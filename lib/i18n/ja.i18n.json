@@ -1558,6 +1558,7 @@
     "editMediaBrowserIntro": "${serverName}のURLを追加または削除します。Plezyは到達可能なURLのうち、レイテンシーが最も低いものを使用します。"
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyngはチャンネルやコンテンツを提供しません。法的に利用を認められているサービスのみを追加してください。必要な権利や許可はすべて、ご自身の責任で取得してください。",
     "appleStoreSourceAuthorization": "このプロバイダーとそのコンテンツへのアクセス権限があることを確認しました。",
     "appleStoreSourceAuthorizationRequired": "このプロバイダーとそのコンテンツへのアクセス権限があることを確認してください。",
     "backupFeeds": "再生時に使用する予備ソースの順序",
@@ -2138,7 +2139,8 @@
     "versionLabel": "バージョン ${version}",
     "appDescription": "Flutter製の美しいPlex・Jellyfin・Embyクライアント",
     "viewLicensesDescription": "サードパーティライブラリのライセンスを表示",
-    "privacyPolicy": "プライバシーポリシー"
+    "privacyPolicy": "プライバシーポリシー",
+    "traktAttribution": "PleazyngはTraktを利用していますが、Traktによる推奨や認定は受けていません。"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})のサーバーが見つかりません",
@@ -3821,6 +3823,7 @@
   "appAccess": {
     "title": "すべての機能を31日間無料で試してみてください。",
     "description": "Pleazyng のすべての機能を使える31日間の無料体験を開始できます。体験期間中の料金やサブスクリプションはありません。体験期間終了後は、ストアに表示される価格で一度購入すると、Pleazyng を無期限で利用できます。",
+    "appleTrialDisclosure": "すべての機能を利用できる31日間の無料トライアルを開始できます。トライアルでの利用は31日後に終了します。サブスクリプション契約や自動課金はありません。トライアル終了後は、${price}で買い切り購入して無期限で利用することを選ばない限り、利用できなくなります。",
     "trialEndedDescription": "あなたの店の価格で1 つの購入で一生のための Pleazyng のすべての機能を解除します。",
     "startTrial": "無料31日間の試験開始",
     "trialActive": "31日間のフルフィードテストがアクティブです。",
@@ -5061,12 +5064,12 @@
     "filterEmptyHelp": "別のコンピューターを選ぶか、未インストールのゲームも表示するか、検索をクリアしてください。",
     "installedOn": "${computer}にインストール済み",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}台のPCにインストール済み",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}台のPCにインストール済み"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "保存済みのPC：${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}台",
+      "other": "保存済みのPC：${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}台"
     },
     "connectToPlayShort": "プレイするにはコンピューターを接続",
     "preferredComputer": "優先するコンピューター",
@@ -7490,8 +7493,8 @@
     "somethingDifferent": "いつもと違う作品",
     "loadFailed": "読み込めませんでした。OKを押して再試行してください",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}件のタイトル",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}件のタイトル"
     },
     "switchTo": "切り替え先",
     "onThisTv": "このテレビで",
@@ -7519,12 +7522,12 @@
     "findNextHintTurnDeck": "前または次の候補へ",
     "findNextHintUndo": "最後のスキップを取り消してから画面を閉じる",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}件のコレクション",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}件のコレクション"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}件のプレイリスト",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}件のプレイリスト"
     },
     "noPlaylistsTitle": "プレイリストはまだありません",
     "noPlaylistsBody": "サーバー上で作成したプレイリストがここに表示されます。",

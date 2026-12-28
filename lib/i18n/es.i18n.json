@@ -1562,6 +1562,7 @@
     "editMediaBrowserIntro": "Añade o elimina URL para ${serverName}. Pleazyng usará la URL accesible con menor latencia."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng no proporciona canales ni contenido. Añade solo un servicio al que tengas autorización legal para acceder. Es tu responsabilidad obtener todos los derechos y permisos necesarios.",
     "appleStoreSourceAuthorization": "Confirmo que tengo autorización para acceder a este proveedor y a su contenido.",
     "appleStoreSourceAuthorizationRequired": "Confirma que tienes autorización para acceder a este proveedor y a su contenido.",
     "backupFeeds": "Fuentes de respaldo en orden de reproducción",
@@ -3829,6 +3830,7 @@
   "appAccess": {
     "title": "Tenta cada función gratis durante 31 días",
     "description": "Comienza un ensayo de 31 días con acceso completo a cada función Pleazyng. no hay cargas durante el ensayo y no hay suscripción. Después del ensayo, una compra de vida al precio de su tienda desbloqueará Pleazyng por vida.",
+    "appleTrialDisclosure": "Inicia una prueba gratuita de 31 días con acceso completo. El acceso de prueba termina al cabo de 31 días. No hay suscripción ni cobros automáticos. Tras la prueba, el acceso termina a menos que elijas adquirir acceso de por vida con un único pago de ${price}.",
     "trialEndedDescription": "Desbloquear cada función en Pleazyng para la vida con una compra al precio de su tienda.",
     "startTrial": "Comienza mi prueba gratuita de 31 días",
     "trialActive": "Su prueba de 31 días de funcionamiento completo está activa.",
@@ -5071,12 +5073,12 @@
     "filterEmptyHelp": "Prueba con otro ordenador, incluye los juegos que no estén instalados o borra la búsqueda.",
     "installedOn": "Instalado en ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "Instalado en ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordenador",
+      "other": "Instalado en ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordenadores"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordenador guardado",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordenadores guardados"
     },
     "connectToPlayShort": "Conecta un ordenador para jugar",
     "preferredComputer": "Ordenador preferido",
@@ -7500,8 +7502,8 @@
     "somethingDifferent": "Algo diferente",
     "loadFailed": "No se ha podido cargar. Pulsa OK para volver a intentarlo",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} título",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} títulos"
     },
     "switchTo": "Cambiar a",
     "onThisTv": "En este televisor",
@@ -7529,12 +7531,12 @@
     "findNextHintTurnDeck": "sugerencia anterior o siguiente",
     "findNextHintUndo": "deshace el último salto y luego sale",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} colección",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} colecciones"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} lista de reproducción",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} listas de reproducción"
     },
     "noPlaylistsTitle": "Aún no hay listas de reproducción",
     "noPlaylistsBody": "Las listas de reproducción que crees en el servidor aparecerán aquí.",

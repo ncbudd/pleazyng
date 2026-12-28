@@ -1553,6 +1553,7 @@
     "editMediaBrowserIntro": "Menambahkan atau menghapus URL untuk ${serverName}. Pleazyng akan menggunakan URL yang dapat diakses dengan latensi terendah."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng tidak menyediakan saluran atau konten. Tambahkan hanya layanan yang secara hukum boleh Anda akses. Anda bertanggung jawab untuk memperoleh semua hak dan izin yang diperlukan.",
     "appleStoreSourceAuthorization": "Saya mengonfirmasi bahwa saya memiliki izin untuk mengakses layanan penyedia ini dan kontennya.",
     "appleStoreSourceAuthorizationRequired": "Konfirmasikan bahwa Anda memiliki izin untuk mengakses layanan penyedia ini dan kontennya.",
     "backupFeeds": "Sumber cadangan menurut urutan pemutaran",
@@ -2132,7 +2133,8 @@
     "versionLabel": "Versi ${version}",
     "appDescription": "Pelanggan yang indah Plex, Jellyfin, dan Emby untuk Flutter",
     "viewLicensesDescription": "Lihat lisensi perpustakaan pihak ketiga",
-    "privacyPolicy": "Kebijakan Privasi"
+    "privacyPolicy": "Kebijakan Privasi",
+    "traktAttribution": "Pleazyng menggunakan Trakt, tetapi tidak mendapat dukungan maupun sertifikasi dari Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Tidak ada server yang ditemukan untuk ${username} (${email})",
@@ -3804,6 +3806,7 @@
   "appAccess": {
     "title": "Cobalah setiap fitur gratis selama 31 hari",
     "description": "Memulai percobaan 31 hari dengan akses penuh ke setiap fitur Pleazyng. tidak ada biaya selama percobaan dan tidak ada langganan. setelah percobaan, satu pembelian seumur hidup pada harga toko Anda membuka Pleazyng seumur hidup.",
+    "appleTrialDisclosure": "Mulai uji coba gratis selama 31 hari dengan akses penuh. Akses uji coba berakhir setelah 31 hari. Tidak ada langganan atau penagihan otomatis. Setelah uji coba, akses berakhir kecuali Anda memilih untuk membeli akses seumur hidup dengan sekali bayar seharga ${price}.",
     "trialEndedDescription": "Unlock setiap fitur di Pleazyng untuk hidup dengan satu pembelian pada harga toko Anda.",
     "startTrial": "Mulai ujian gratis 31 hari saya",
     "trialActive": "31 hari ujian full-feature Anda aktif.",
@@ -5041,10 +5044,10 @@
     "filterEmptyHelp": "Coba komputer lain, sertakan game yang belum terinstal, atau hapus pencarian.",
     "installedOn": "Terinstal di ${computer}",
     "installedComputers": {
-      "other": ""
+      "other": "Terinstal di ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputer"
     },
     "savedComputers": {
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputer tersimpan"
     },
     "connectToPlayShort": "Hubungkan komputer untuk bermain",
     "preferredComputer": "Komputer pilihan",
@@ -7468,8 +7471,7 @@
     "somethingDifferent": "Sesuatu yang berbeda",
     "loadFailed": "Gagal memuat. Tekan OK untuk mencoba lagi",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} judul"
     },
     "switchTo": "Beralih ke",
     "onThisTv": "Di TV ini",
@@ -7497,12 +7499,10 @@
     "findNextHintTurnDeck": "rekomendasi sebelumnya atau berikutnya",
     "findNextHintUndo": "membatalkan tindakan lewati terakhir, lalu keluar",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} koleksi"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} daftar putar"
     },
     "noPlaylistsTitle": "Belum ada daftar putar",
     "noPlaylistsBody": "Daftar putar yang Anda buat di server akan muncul di sini.",

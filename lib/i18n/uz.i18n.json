@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "${serverName} uchun URL-larni qoʻshing yoki olib tashlang. Pleazyng eng kam kechikishga ega boʻlgan mavjud URL-dan foydalanadi."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng kanallar yoki kontent taqdim etmaydi. Faqat qonuniy foydalanish huquqiga ega bo‘lgan xizmatni qo‘shing. Barcha zarur huquq va ruxsatlarni olish uchun siz javobgarsiz.",
     "appleStoreSourceAuthorization": "Bu provayder xizmati va uning kontentidan foydalanishga ruxsatim borligini tasdiqlayman.",
     "appleStoreSourceAuthorizationRequired": "Bu provayder xizmati va uning kontentidan foydalanishga ruxsatingiz borligini tasdiqlang.",
     "backupFeeds": "Ijro tartibidagi zaxira manbalar",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Versiya ${version}",
     "appDescription": "Flutter asosidagi qulay Plex, Jellyfin va Emby mijozi",
     "viewLicensesDescription": "Uchinchi tomon kutubxonalarining litsenziyalarini koʻrish",
-    "privacyPolicy": "Maxfiylik siyosati"
+    "privacyPolicy": "Maxfiylik siyosati",
+    "traktAttribution": "Pleazyng Trakt xizmatidan foydalanadi, ammo Trakt uni na ma’qullagan, na sertifikatlagan"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) uchun serverlar topilmadi",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "31 günni bütün aktiviyatlardan özgürni qaytdan.",
     "description": "Pleazyng’ning barcha funksiyalaridan 31 kun bepul foydalanib ko‘ring. Sinov davrida to‘lov olinmaydi va obuna talab qilinmaydi. Sinovdan so‘ng do‘konda ko‘rsatilgan narxda bir marta xarid qilib, Pleazyng’dan cheksiz foydalanishingiz mumkin.",
+    "appleTrialDisclosure": "Barcha imkoniyatlardan foydalanish uchun 31 kunlik bepul sinov muddatini boshlang. Sinov doirasida foydalanish imkoniyati 31 kundan keyin tugaydi. Obuna yo‘q va to‘lov avtomatik yechilmaydi. Sinov muddati tugagach, ${price} evaziga bir martalik xarid orqali umrbod foydalanishni tanlamasangiz, foydalanish imkoniyati tugaydi.",
     "trialEndedDescription": "Do‘konda ko‘rsatilgan narxda bir marta xarid qilib, Pleazyng’ning barcha funksiyalarini umrbod oching. Obuna talab qilinmaydi.",
     "startTrial": "31 day free proving sizga qaytadi.",
     "trialActive": "31 day full-feature proving siz aktivir.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Boshqa kompyuterni tanlab ko‘ring, o‘rnatilmagan o‘yinlarni ham ko‘rsating yoki qidiruvni tozalang.",
     "installedOn": "${computer} kompyuterida o‘rnatilgan",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ta kompyuterga o‘rnatilgan",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ta kompyuterga o‘rnatilgan"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ta saqlangan kompyuter",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ta saqlangan kompyuter"
     },
     "connectToPlayShort": "O‘ynash uchun kompyuterni ulang",
     "preferredComputer": "Afzal kompyuter",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Boshqacharoq biror narsa",
     "loadFailed": "Yuklab boʻlmadi. Qayta urinish uchun OK tugmasini bosing",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} nom",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} nom"
     },
     "switchTo": "Oʻtish",
     "onThisTv": "Shu televizorda",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "oldingi yoki keyingi tavsiya",
     "findNextHintUndo": "oxirgi oʻtkazib yuborishni bekor qiladi, keyin chiqadi",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} to‘plam",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} to‘plam"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ijro ro‘yxati",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ijro ro‘yxati"
     },
     "noPlaylistsTitle": "Hozircha ijro roʻyxatlari yoʻq",
     "noPlaylistsBody": "Serverda yaratgan ijro roʻyxatlaringiz shu yerda koʻrinadi.",

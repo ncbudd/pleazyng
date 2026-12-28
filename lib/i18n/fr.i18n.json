@@ -1562,6 +1562,7 @@
     "editMediaBrowserIntro": "Ajoutez ou retirez des URL pour ${serverName}. Pleazyng utilisera l'URL joignable avec la latence la plus faible."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng ne fournit ni chaînes ni contenus. N’ajoutez qu’un service auquel vous êtes légalement autorisé à accéder. Il vous incombe d’obtenir tous les droits et toutes les autorisations nécessaires.",
     "appleStoreSourceAuthorization": "Je confirme avoir l’autorisation d’accéder à ce service et à ses contenus.",
     "appleStoreSourceAuthorizationRequired": "Confirmez que vous avez l’autorisation d’accéder à ce service et à ses contenus.",
     "backupFeeds": "Sources de secours par ordre de lecture",
@@ -2142,7 +2143,8 @@
     "versionLabel": "Version ${version}",
     "appDescription": "Un magnifique client Plex, Jellyfin et Emby pour Flutter",
     "viewLicensesDescription": "Afficher les licences des bibliothèques tierces",
-    "privacyPolicy": "Politique de confidentialité"
+    "privacyPolicy": "Politique de confidentialité",
+    "traktAttribution": "Pleazyng utilise Trakt, mais n’est ni approuvé ni certifié par Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Aucun serveur trouvé pour ${username} (${email})",
@@ -3828,6 +3830,7 @@
   "appAccess": {
     "title": "Essayez chaque fonctionnalité gratuitement pendant 31 jours",
     "description": "Démarrez un essai de 31 jours avec un accès complet à chaque fonctionnalité Pleazyng. il n'y a pas de frais pendant le essai et pas d'abonnement. Après le essai, une achat de vie au prix de votre magasin déclenche Pleazyng pour la vie.",
+    "appleTrialDisclosure": "Commencez un essai gratuit de 31 jours avec un accès complet. L’accès d’essai prend fin au bout de 31 jours. Il n’y a ni abonnement ni prélèvement automatique. Après l’essai, vous n’aurez plus accès, sauf si vous choisissez d’acheter un accès à vie pour ${price}, en un seul paiement.",
     "trialEndedDescription": "Déblocage de chaque fonctionnalité dans Pleazyng pour la vie avec une achat au prix de votre magasin.",
     "startTrial": "Démarrer mon essai gratuit de 31 jours",
     "trialActive": "Votre essai de 31 jours en plein fonctionnement est actif.",
@@ -5073,14 +5076,14 @@
     "filterEmptyHelp": "Essayez un autre ordinateur, incluez les jeux non installés ou effacez votre recherche.",
     "installedOn": "Installé sur ${computer}",
     "installedComputers": {
-      "one": "",
-      "many": "",
-      "other": ""
+      "one": "Installé sur ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordinateur",
+      "many": "Installé sur ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordinateurs",
+      "other": "Installé sur ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordinateurs"
     },
     "savedComputers": {
-      "one": "",
-      "many": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordinateur enregistré",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordinateurs enregistrés",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ordinateurs enregistrés"
     },
     "connectToPlayShort": "Connecter un ordinateur pour jouer",
     "preferredComputer": "Ordinateur préféré",
@@ -7504,8 +7507,9 @@
     "somethingDifferent": "Pour changer",
     "loadFailed": "Impossible de charger ce contenu. Appuyez sur OK pour réessayer",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titre",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titres",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titres"
     },
     "switchTo": "Passer à",
     "onThisTv": "Sur ce téléviseur",
@@ -7533,12 +7537,14 @@
     "findNextHintTurnDeck": "suggestion précédente ou suivante",
     "findNextHintUndo": "annule le dernier passage, puis quitte",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collection",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collections",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collections"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} liste de lecture",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} listes de lecture",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} listes de lecture"
     },
     "noPlaylistsTitle": "Pas encore de listes de lecture",
     "noPlaylistsBody": "Les listes de lecture que vous créez sur le serveur s’afficheront ici.",

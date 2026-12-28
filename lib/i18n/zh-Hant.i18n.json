@@ -1558,6 +1558,7 @@
     "editMediaBrowserIntro": "為 ${serverName} 新增或移除 URL。Pleazyng 將使用延遲最低且可連線的 URL。"
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng 不提供任何頻道或內容。請只新增您依法有權使用的服務。您有責任取得所有必要的權利與許可。",
     "appleStoreSourceAuthorization": "我確認已獲授權存取此服務供應商及其內容。",
     "appleStoreSourceAuthorizationRequired": "請確認你已獲授權存取此服務供應商及其內容。",
     "backupFeeds": "依播放順序排列的備用來源",
@@ -2138,7 +2139,8 @@
     "versionLabel": "版本 ${version}",
     "appDescription": "一款精美的 Plex、Jellyfin 與 Emby Flutter 用戶端",
     "viewLicensesDescription": "查看第三方套件的授權條款",
-    "privacyPolicy": "隱私權政策"
+    "privacyPolicy": "隱私權政策",
+    "traktAttribution": "Pleazyng 使用 Trakt，但未獲 Trakt 背書或認證"
   },
   "serverSelection": {
     "noServersFoundForAccount": "找不到 ${username}（${email}） 的伺服器",
@@ -3821,6 +3823,7 @@
   "appAccess": {
     "title": "每個功能都免費嘗試31天",
     "description": "開始一個31天的試用,完全訪問每個Pleazyng功能,在試用期間沒有費用,沒有訂閱,試用後,在您的商店價格上一生購買,終身開鎖Pleazyng。",
+    "appleTrialDisclosure": "開始 31 天免費試用，完整使用所有功能。試用權限將在 31 天後結束。無須訂閱，也不會自動扣款。試用結束後將無法繼續使用，除非您選擇以 ${price} 一次買斷，取得終身使用權。",
     "trialEndedDescription": "依商店顯示的價格一次性購買，即可終身解鎖 Pleazyng 的全部功能，無須訂閱。",
     "startTrial": "開始我的31天免費試驗",
     "trialActive": "您的31天全功能測試已活躍。",
@@ -5061,12 +5064,12 @@
     "filterEmptyHelp": "試試選擇其他電腦、顯示未安裝的遊戲，或清除搜尋條件。",
     "installedOn": "已安裝在 ${computer} 上",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "已安裝在 ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台電腦上",
+      "other": "已安裝在 ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台電腦上"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "已儲存 ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台電腦",
+      "other": "已儲存 ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台電腦"
     },
     "connectToPlayShort": "連線至電腦即可遊玩",
     "preferredComputer": "偏好的電腦",
@@ -7490,8 +7493,8 @@
     "somethingDifferent": "換個口味",
     "loadFailed": "無法載入。按 OK 再試一次",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 個項目",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 個項目"
     },
     "switchTo": "切換至",
     "onThisTv": "這台電視上",
@@ -7519,12 +7522,12 @@
     "findNextHintTurnDeck": "上一個或下一個推薦",
     "findNextHintUndo": "復原上次略過，再離開",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 個收藏集",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 個收藏集"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 個播放清單",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 個播放清單"
     },
     "noPlaylistsTitle": "還沒有播放清單",
     "noPlaylistsBody": "你在伺服器上建立的播放清單會顯示在這裡。",

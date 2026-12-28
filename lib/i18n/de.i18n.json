@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "URLs für ${serverName} hinzufügen oder entfernen. Pleazyng verwendet die erreichbare URL mit der geringsten Latenz."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng stellt keine Sender oder Inhalte bereit. Fügen Sie nur Dienste hinzu, auf die Sie rechtmäßig zugreifen dürfen. Sie sind dafür verantwortlich, alle erforderlichen Rechte und Genehmigungen einzuholen.",
     "appleStoreSourceAuthorization": "Ich bestätige, dass ich auf diesen Anbieter und seine Inhalte zugreifen darf.",
     "appleStoreSourceAuthorizationRequired": "Bestätige, dass du auf diesen Anbieter und seine Inhalte zugreifen darfst.",
     "backupFeeds": "Ersatzquellen in Wiedergabereihenfolge",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Version ${version}",
     "appDescription": "Ein schöner, mit Flutter entwickelter Plex-, Jellyfin- und Emby-Client",
     "viewLicensesDescription": "Lizenzen von Drittanbieter-Bibliotheken anzeigen",
-    "privacyPolicy": "Datenschutzerklärung"
+    "privacyPolicy": "Datenschutzerklärung",
+    "traktAttribution": "Pleazyng nutzt Trakt, wird von Trakt aber weder empfohlen noch zertifiziert"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Keine Server gefunden für ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "Versuchen Sie alle Funktionen für 31 Tage kostenlos",
     "description": "Beginnen Sie eine 31 Tage lang mit vollem Zugang zu jeder Pleazyng Funktion. Es gibt keine Gebühr während der Prüfung und keine Abonnement. Nach der Prüffel, ein Lebensdauer Kauf zu Ihrem Geschäft Preis enthüllt Pleazyng für das Leben.",
+    "appleTrialDisclosure": "Starten Sie eine kostenlose 31-tägige Testphase mit vollem Zugriff. Der Testzugriff endet nach 31 Tagen. Es gibt kein Abo und keine automatische Abbuchung. Nach der Testphase endet der Zugriff, sofern Sie sich nicht für einen einmaligen Kauf für ${price} entscheiden, der Ihnen lebenslangen Zugriff gewährt.",
     "trialEndedDescription": "Entfernen Sie jede Funktion in Pleazyng für das Leben mit einem Kauf zum Preis Ihres Geschäcks.",
     "startTrial": "Start mein 31-tägiges kostenloses Prüfung",
     "trialActive": "Ihr 31-Tage-Full-Feature-Test ist aktiv.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Wähle einen anderen Computer, zeige auch nicht installierte Spiele an oder setze die Suche zurück.",
     "installedOn": "Installiert auf ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "Auf ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Computer installiert",
+      "other": "Auf ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Computern installiert"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} gespeicherter Computer",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} gespeicherte Computer"
     },
     "connectToPlayShort": "Zum Spielen Computer verbinden",
     "preferredComputer": "Bevorzugter Computer",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Mal was anderes",
     "loadFailed": "Konnte nicht geladen werden. Drücke OK, um es erneut zu versuchen",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Titel",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Titel"
     },
     "switchTo": "Wechseln zu",
     "onThisTv": "Auf diesem Fernseher",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "vorheriger oder nächster Vorschlag",
     "findNextHintUndo": "macht das letzte Überspringen rückgängig und schließt dann die Ansicht",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Sammlung",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Sammlungen"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Wiedergabeliste",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} Wiedergabelisten"
     },
     "noPlaylistsTitle": "Noch keine Wiedergabelisten",
     "noPlaylistsBody": "Wiedergabelisten, die du auf dem Server erstellst, erscheinen hier.",

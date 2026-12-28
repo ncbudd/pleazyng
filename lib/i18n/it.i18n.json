@@ -1562,6 +1562,7 @@
     "editMediaBrowserIntro": "Aggiungi o rimuovi gli URL per ${serverName}. Pleazyng userà l'URL raggiungibile con la latenza più bassa."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng non fornisce canali né contenuti. Aggiungi solo un servizio a cui sei legalmente autorizzato ad accedere. È tua responsabilità ottenere tutti i diritti e le autorizzazioni necessari.",
     "appleStoreSourceAuthorization": "Confermo di essere autorizzato ad accedere a questo fornitore e ai suoi contenuti.",
     "appleStoreSourceAuthorizationRequired": "Conferma di essere autorizzato ad accedere a questo fornitore e ai suoi contenuti.",
     "backupFeeds": "Fonti di riserva in ordine di riproduzione",
@@ -2142,7 +2143,8 @@
     "versionLabel": "Versione ${version}",
     "appDescription": "Un elegante client Plex, Jellyfin ed Emby per Flutter",
     "viewLicensesDescription": "Visualizza le licenze delle librerie di terze parti",
-    "privacyPolicy": "Informativa sulla privacy"
+    "privacyPolicy": "Informativa sulla privacy",
+    "traktAttribution": "Pleazyng usa Trakt, ma non è approvata né certificata da Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nessun server trovato per ${username} (${email})",
@@ -3828,6 +3830,7 @@
   "appAccess": {
     "title": "Prova ogni funzione gratuita per 31 giorni",
     "description": "Inizia un test di 31 giorni con accesso completo a ogni funzione Pleazyng. non ci sono costi durante il test e non ci sono abbonamenti. Dopo il test, un acquisto di vita al prezzo del tuo negozio rilascia Pleazyng per tutta la vita.",
+    "appleTrialDisclosure": "Inizia una prova gratuita di 31 giorni con accesso completo. L’accesso di prova termina dopo 31 giorni. Non ci sono abbonamenti né addebiti automatici. Al termine della prova, l’accesso termina, a meno che tu non scelga di acquistare l’accesso a vita con un unico pagamento di ${price}.",
     "trialEndedDescription": "Rimuovere ogni funzionalità in Pleazyng per tutta la vita con un acquisto al prezzo del tuo negozio.",
     "startTrial": "Inizia il mio trial gratuito di 31 giorni",
     "trialActive": "Il tuo test di 31 giorni è attivo.",
@@ -5073,14 +5076,14 @@
     "filterEmptyHelp": "Prova a scegliere un altro computer, a includere i giochi non installati o a cancellare la ricerca.",
     "installedOn": "Installato su ${computer}",
     "installedComputers": {
-      "one": "",
-      "many": "",
-      "other": ""
+      "one": "Installato su ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer",
+      "many": "Installato su ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer",
+      "other": "Installato su ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer"
     },
     "savedComputers": {
-      "one": "",
-      "many": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer salvato",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer salvati",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer salvati"
     },
     "connectToPlayShort": "Collega un computer per giocare",
     "preferredComputer": "Computer preferito",
@@ -7504,8 +7507,9 @@
     "somethingDifferent": "Qualcosa di diverso",
     "loadFailed": "Impossibile caricare il contenuto. Premi OK per riprovare",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titolo",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titoli",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titoli"
     },
     "switchTo": "Passa a",
     "onThisTv": "Su questa TV",
@@ -7533,12 +7537,14 @@
     "findNextHintTurnDeck": "proposta precedente o successiva",
     "findNextHintUndo": "annulla l’ultimo salto, poi esce",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} raccolta",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} raccolte",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} raccolte"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlist",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlist",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlist"
     },
     "noPlaylistsTitle": "Non ci sono ancora playlist",
     "noPlaylistsBody": "Le playlist che crei sul server appariranno qui.",

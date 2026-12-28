@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "Voeg URL's toe aan ${serverName} of verwijder ze. Pleazyng gebruikt de bereikbare URL met de laagste latentie."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng biedt geen kanalen of content aan. Voeg alleen een dienst toe waartoe je rechtmatig toegang hebt. Je bent zelf verantwoordelijk voor het verkrijgen van alle vereiste rechten en toestemmingen.",
     "appleStoreSourceAuthorization": "Ik bevestig dat ik toegang mag krijgen tot deze aanbieder en de bijbehorende content.",
     "appleStoreSourceAuthorizationRequired": "Bevestig dat je toegang mag krijgen tot deze aanbieder en de bijbehorende content.",
     "backupFeeds": "Reservebronnen in afspeelvolgorde",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Versie ${version}",
     "appDescription": "Een mooie Plex-, Jellyfin- en Emby-client voor Flutter",
     "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken",
-    "privacyPolicy": "Privacyverklaring"
+    "privacyPolicy": "Privacyverklaring",
+    "traktAttribution": "Pleazyng maakt gebruik van Trakt, maar wordt niet door Trakt aanbevolen of gecertificeerd"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Geen servers gevonden voor ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "Probeer elke functie gratis voor 31 dagen",
     "description": "Start een 31-daagse proef met volledige toegang tot elke Pleazyng functie. er is geen kosten tijdens de proef en geen abonnement. Na de proef, een levensduur aankoop op de prijs van uw winkel ontbloot Pleazyng voor levensduurt.",
+    "appleTrialDisclosure": "Start een gratis proefperiode van 31 dagen met volledige toegang. Je proeftoegang eindigt na 31 dagen. Er is geen abonnement en er wordt niets automatisch in rekening gebracht. Na de proefperiode stopt je toegang, tenzij je kiest voor levenslange toegang met een eenmalige aankoop van ${price}.",
     "trialEndedDescription": "Ontgrendel elke functie in Pleazyng voor het leven met één aankoop tegen de prijs van uw winkel.",
     "startTrial": "Start mijn 31 dagen gratis proef",
     "trialActive": "Uw 31-daagse full-feature proef is actief.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Probeer een andere computer, toon ook niet-geïnstalleerde games of wis je zoekopdracht.",
     "installedOn": "Geïnstalleerd op ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "Geïnstalleerd op ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computer",
+      "other": "Geïnstalleerd op ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computers"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} opgeslagen computer",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} opgeslagen computers"
     },
     "connectToPlayShort": "Verbind een computer om te spelen",
     "preferredComputer": "Voorkeurscomputer",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Even iets anders",
     "loadFailed": "Laden mislukt. Druk op OK om het opnieuw te proberen",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titel",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titels"
     },
     "switchTo": "Overschakelen naar",
     "onThisTv": "Op deze tv",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "vorige of volgende suggestie",
     "findNextHintUndo": "maakt de laatste keer overslaan ongedaan en sluit daarna af",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collectie",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} collecties"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} afspeellijst",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} afspeellijsten"
     },
     "noPlaylistsTitle": "Nog geen afspeellijsten",
     "noPlaylistsBody": "Afspeellijsten die je op de server maakt, verschijnen hier.",

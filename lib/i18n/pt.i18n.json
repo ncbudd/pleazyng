@@ -1562,6 +1562,7 @@
     "editMediaBrowserIntro": "Adicione ou remova URLs para ${serverName}. O Pleazyng usará a URL acessível com menor latência."
   },
   "iptv": {
+    "appleStoreSourceNotice": "A Pleazyng não disponibiliza canais nem conteúdos. Adicione apenas um serviço a que tenha autorização legal para aceder. É da sua responsabilidade obter todos os direitos e permissões necessários.",
     "appleStoreSourceAuthorization": "Confirmo que tenho autorização para aceder a este fornecedor e aos seus conteúdos.",
     "appleStoreSourceAuthorizationRequired": "Confirme que tem autorização para aceder a este fornecedor e aos seus conteúdos.",
     "backupFeeds": "Fontes alternativas por ordem de reprodução",
@@ -2142,7 +2143,8 @@
     "versionLabel": "Versão ${version}",
     "appDescription": "Um belo cliente de Plex, Jellyfin e Emby feito com Flutter",
     "viewLicensesDescription": "Ver as licenças de bibliotecas de terceiros",
-    "privacyPolicy": "Política de Privacidade"
+    "privacyPolicy": "Política de Privacidade",
+    "traktAttribution": "A Pleazyng utiliza o Trakt, mas não é endossada nem certificada pelo Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nenhum servidor encontrado para ${username} (${email})",
@@ -3828,6 +3830,7 @@
   "appAccess": {
     "title": "Tente todos os recursos grátis por 31 dias",
     "description": "Comece um teste de 31 dias com acesso completo a cada funcionalidade Pleazyng. não há taxa durante o teste e não há assinatura. Após o teste, uma compra de vida no preço da sua loja desbloqueia Pleazyng para a vida.",
+    "appleTrialDisclosure": "Inicie um período experimental gratuito de 31 dias com acesso completo. O acesso durante o período experimental termina ao fim de 31 dias. Não há subscrição nem cobrança automática. Após o período experimental, o acesso termina, a menos que opte por uma compra única de acesso vitalício por ${price}.",
     "trialEndedDescription": "Desbloquear cada funcionalidade em Pleazyng para a vida com uma compra ao preço da sua loja.",
     "startTrial": "Começa o meu teste gratuito de 31 dias",
     "trialActive": "Seu teste de 31 dias de função completa está ativo.",
@@ -5073,14 +5076,14 @@
     "filterEmptyHelp": "Experimente outro computador, inclua jogos que não estão instalados ou limpe a pesquisa.",
     "installedOn": "Instalado em ${computer}",
     "installedComputers": {
-      "one": "",
-      "many": "",
-      "other": ""
+      "one": "Instalado em ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computador",
+      "many": "Instalado em ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computadores",
+      "other": "Instalado em ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computadores"
     },
     "savedComputers": {
-      "one": "",
-      "many": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computador guardado",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computadores guardados",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} computadores guardados"
     },
     "connectToPlayShort": "Ligue um computador para jogar",
     "preferredComputer": "Computador preferido",
@@ -7504,8 +7507,9 @@
     "somethingDifferent": "Algo diferente",
     "loadFailed": "Não foi possível carregar este conteúdo. Prima OK para tentar novamente",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} título",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} títulos",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} títulos"
     },
     "switchTo": "Mudar para",
     "onThisTv": "Nesta TV",
@@ -7533,12 +7537,14 @@
     "findNextHintTurnDeck": "sugestão anterior ou seguinte",
     "findNextHintUndo": "anula o último salto e depois sai",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} coleção",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} coleções",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} coleções"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} lista de reprodução",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} listas de reprodução",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} listas de reprodução"
     },
     "noPlaylistsTitle": "Ainda não há listas de reprodução",
     "noPlaylistsBody": "As listas de reprodução que criar no servidor aparecem aqui.",

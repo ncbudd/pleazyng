@@ -1588,6 +1588,7 @@
     "editMediaBrowserIntro": "إضافة أو إزالة عناوين URL لـ ${serverName}. Pleazyng سوف تستخدم عناوين URL المتاحة مع أدنى تأخير."
   },
   "iptv": {
+    "appleStoreSourceNotice": "لا يوفر Pleazyng أي قنوات أو محتوى. لا تضف إلا خدمة يُسمح لك قانونًا بالوصول إليها. تقع على عاتقك مسؤولية الحصول على جميع الحقوق والأذونات اللازمة.",
     "appleStoreSourceAuthorization": "أؤكد أن لدي الإذن بالوصول إلى هذا المزوّد ومحتواه.",
     "appleStoreSourceAuthorizationRequired": "أكّد أن لديك إذنًا باستخدام هذا المزوّد والوصول إلى محتواه.",
     "backupFeeds": "المصادر الاحتياطية بترتيب التشغيل",
@@ -2172,7 +2173,8 @@
     "versionLabel": "النسخة ${version}",
     "appDescription": "عميل جميل Plex و Jellyfin و Emby لـ Flutter",
     "viewLicensesDescription": "عرض ترخيص المكتبات من طرف ثالث",
-    "privacyPolicy": "سياسة الخصوصية"
+    "privacyPolicy": "سياسة الخصوصية",
+    "traktAttribution": "يستخدم Pleazyng خدمة Trakt، لكن Trakt لا تؤيده ولا تمنحه اعتمادها"
   },
   "serverSelection": {
     "noServersFoundForAccount": "لا توجد خوادم تم العثور عليها في ${username} (${email})",
@@ -3909,6 +3911,7 @@
   "appAccess": {
     "title": "جرّب جميع الميزات مجانًا لمدة 31 يومًا",
     "description": "ابدأ فترة تجريبية لمدة 31 يومًا مع إمكانية استخدام جميع ميزات Pleazyng. لا توجد رسوم خلال الفترة التجريبية ولا اشتراك. بعد انتهاء التجربة، يمكنك فتح Pleazyng مدى الحياة بدفعة واحدة بالسعر المعروض في متجرك.",
+    "appleTrialDisclosure": "ابدأ تجربة مجانية لمدة 31 يومًا مع وصول كامل. ينتهي الوصول التجريبي بعد 31 يومًا. لا يوجد اشتراك ولا تُخصم أي رسوم تلقائيًا. بعد انتهاء التجربة، ينتهي الوصول ما لم تختر شراء وصول مدى الحياة بدفعة واحدة مقابل ${price}.",
     "trialEndedDescription": "افتح جميع ميزات Pleazyng مدى الحياة بدفعة واحدة بالسعر المعروض في متجرك. لا يوجد اشتراك.",
     "startTrial": "بدء تجربتي المجانية لمدة 31 يومًا",
     "trialActive": "تجربتك الكاملة لجميع الميزات لمدة 31 يومًا نشطة.",
@@ -5166,20 +5169,20 @@
     "filterEmptyHelp": "جرّب كمبيوتر آخر، أو اعرض الألعاب غير المثبّتة أيضًا، أو امسح البحث.",
     "installedOn": "مثبّتة على ${computer}",
     "installedComputers": {
-      "zero": "",
-      "one": "",
-      "two": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "zero": "مثبّت على ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} جهاز كمبيوتر",
+      "one": "مثبّت على جهاز كمبيوتر واحد (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "two": "مثبّت على جهازَي كمبيوتر (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "few": "مثبّت على ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} أجهزة كمبيوتر",
+      "many": "مثبّت على ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} جهاز كمبيوتر",
+      "other": "مثبّت على ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} جهاز كمبيوتر"
     },
     "savedComputers": {
-      "zero": "",
-      "one": "",
-      "two": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "zero": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} جهاز كمبيوتر محفوظ",
+      "one": "جهاز كمبيوتر واحد محفوظ (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "two": "جهازا كمبيوتر محفوظان (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} أجهزة كمبيوتر محفوظة",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} جهاز كمبيوتر محفوظ",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} جهاز كمبيوتر محفوظ"
     },
     "connectToPlayShort": "اربط كمبيوتر للعب",
     "preferredComputer": "الكمبيوتر المفضّل",
@@ -7603,8 +7606,12 @@
     "somethingDifferent": "شيء مختلف",
     "loadFailed": "تعذّر تحميل هذا المحتوى. اضغط على OK لإعادة المحاولة",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "zero": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} عنوان",
+      "one": "عنوان واحد (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "two": "عنوانان (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} عناوين",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} عنوانًا",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} عنوان"
     },
     "switchTo": "التبديل إلى",
     "onThisTv": "على هذا التلفزيون",
@@ -7632,12 +7639,20 @@
     "findNextHintTurnDeck": "الاقتراح السابق أو التالي",
     "findNextHintUndo": "يتراجع عن آخر تخطٍّ ثم يخرج",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "zero": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} مجموعة",
+      "one": "مجموعة واحدة (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "two": "مجموعتان (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} مجموعات",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} مجموعة",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} مجموعة"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "zero": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} قائمة تشغيل",
+      "one": "قائمة تشغيل واحدة (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "two": "قائمتا تشغيل (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} قوائم تشغيل",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} قائمة تشغيل",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} قائمة تشغيل"
     },
     "noPlaylistsTitle": "لا توجد قوائم تشغيل بعد",
     "noPlaylistsBody": "ستظهر هنا قوائم التشغيل التي تنشئها على الخادم.",

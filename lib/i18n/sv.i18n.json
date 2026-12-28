@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "Lägg till eller ta bort URL:er för ${serverName}. Pleazyng använder den nåbara URL:en med lägst latens."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng tillhandahåller inga kanaler eller något innehåll. Lägg bara till en tjänst som du har laglig rätt att använda. Du ansvarar för att skaffa alla rättigheter och tillstånd som krävs.",
     "appleStoreSourceAuthorization": "Jag bekräftar att jag har rätt att använda leverantörens tjänst och ta del av dess innehåll.",
     "appleStoreSourceAuthorizationRequired": "Bekräfta att du har behörighet att komma åt leverantören och dess innehåll.",
     "backupFeeds": "Reservkällor i uppspelningsordning",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Version ${version}",
     "appDescription": "En vacker Plex-, Jellyfin- och Emby-klient för Flutter",
     "viewLicensesDescription": "Visa licenser för tredjepartsbibliotek",
-    "privacyPolicy": "Integritetspolicy"
+    "privacyPolicy": "Integritetspolicy",
+    "traktAttribution": "Pleazyng använder Trakt men är varken rekommenderat eller certifierat av Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Inga servrar hittades för ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "Prova varje funktion gratis i 31 dagar",
     "description": "Börja en 31 dagars provning med full tillgång till varje Pleazyng funktion. Det finns ingen avgift under provningen och ingen abonnemang. Efter provningen, en livslängd köp på din butik pris låser upp Pleazyng för livet.",
+    "appleTrialDisclosure": "Starta en kostnadsfri provperiod på 31 dagar med full tillgång. Tillgången under provperioden upphör efter 31 dagar. Det finns ingen prenumeration och ingen automatisk debitering. Efter provperioden upphör tillgången om du inte väljer att köpa livstidstillgång för ${price} genom ett engångsköp.",
     "trialEndedDescription": "Lås upp varje funktion i Pleazyng för liv med ett köp till din butik.",
     "startTrial": "Börja min 31 dagars gratis prövning",
     "trialActive": "Din 31-dagars full-faktura provning är aktiv.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Prova en annan dator, inkludera spel som inte är installerade eller rensa sökningen.",
     "installedOn": "Installerat på ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "Installerat på ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} dator",
+      "other": "Installerat på ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} datorer"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} sparad dator",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} sparade datorer"
     },
     "connectToPlayShort": "Anslut en dator för att spela",
     "preferredComputer": "Föredragen dator",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Något annorlunda",
     "loadFailed": "Det gick inte att läsa in det här. Tryck på OK för att försöka igen",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titel",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titlar"
     },
     "switchTo": "Byt till",
     "onThisTv": "På den här tv:n",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "föregående eller nästa förslag",
     "findNextHintUndo": "ångrar den senaste överhoppningen och stänger sedan vyn",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} samling",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} samlingar"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} spellista",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} spellistor"
     },
     "noPlaylistsTitle": "Inga spellistor än",
     "noPlaylistsBody": "Spellistor du skapar på servern visas här.",

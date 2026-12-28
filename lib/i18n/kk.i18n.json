@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "${serverName} үшін URL мекенжайларды қосыңыз немесе өшіріңіз. Pleazyng ең төмен кідірісі бар қолжетімді URL мекенжайды пайдаланады."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng арналар мен контент ұсынбайды. Пайдалануға заңды құқығыңыз бар қызметті ғана қосыңыз. Барлық қажетті құқықтар мен рұқсаттарды алуға өзіңіз жауаптысыз.",
     "appleStoreSourceAuthorization": "Осы провайдердің қызметі мен контентіне қол жеткізуге құқығым бар екенін растаймын.",
     "appleStoreSourceAuthorizationRequired": "Осы провайдерге және оның контентіне қол жеткізуге рұқсатыңыз бар екенін растаңыз.",
     "backupFeeds": "Ойнату ретімен қосалқы көздер",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Нұсқа ${version}",
     "appDescription": "Flutter негізіндегі ыңғайлы Plex, Jellyfin және Emby клиенті",
     "viewLicensesDescription": "Үшінші тарап кітапханаларының лицензияларын көру",
-    "privacyPolicy": "Құпиялылық саясаты"
+    "privacyPolicy": "Құпиялылық саясаты",
+    "traktAttribution": "Pleazyng Trakt қызметін пайдаланады, бірақ Trakt оны мақұлдамаған да, сертификаттамаған да"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) үшін серверлер табылмады",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "31 күннен кейін бір-бірінен ұзақтығы",
     "description": "Pleazyng-нің барлық функцияларына толық қолжетімділік беретін 31 күндік сынақ мерзімін бастаңыз. Сынақ мерзімі тегін, жазылым жоқ. Одан кейін дүкендегі баға бойынша бір рет сатып алып, Pleazyng-ні шектеусіз пайдалана аласыз.",
+    "appleTrialDisclosure": "Барлық мүмкіндікті 31 күн бойы тегін пайдаланып көріңіз. Сынақ қолжетімділігі 31 күннен кейін аяқталады. Жазылым жоқ және төлем автоматты түрде алынбайды. Сынақ мерзімі аяқталған соң, ${price} төлеп, өмір бойы пайдалану құқығын бір рет сатып алуды таңдасаңыз ғана, қолжетімділік сақталады.",
     "trialEndedDescription": "Дүкендегі баға бойынша бір рет сатып алып, Pleazyng-нің барлық функцияларына өмірлік қолжетімділік алыңыз. Жазылым жоқ.",
     "startTrial": "31 күннен кейінгі ұзақ уақытқа дейін",
     "trialActive": "31 күннен кейінгі тестігінің өтірінің өтірін көтеріңіз.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Басқа компьютерді таңдап көріңіз, орнатылмаған ойындарды да көрсетіңіз немесе іздеу сұрауын тазалаңыз.",
     "installedOn": "${computer} компьютерінде орнатылған",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компьютерге орнатылған",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компьютерге орнатылған"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} сақталған компьютер",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} сақталған компьютер"
     },
     "connectToPlayShort": "Ойнау үшін компьютерді қосыңыз",
     "preferredComputer": "Басымдық берілетін компьютер",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Басқаша бірдеңе",
     "loadFailed": "Жүктеу мүмкін болмады. Қайталап көру үшін OK түймесін басыңыз",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} атау",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} атау"
     },
     "switchTo": "Ауысу",
     "onThisTv": "Осы теледидарда",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "алдыңғы не келесі ұсыныс",
     "findNextHintUndo": "соңғы өткізіп жіберуді болдырмайды, содан кейін шығады",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} топтама",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} топтама"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ойнату тізімі",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} ойнату тізімі"
     },
     "noPlaylistsTitle": "Ойнату тізімдері әзірге жоқ",
     "noPlaylistsBody": "Серверде жасаған ойнату тізімдеріңіз осында көрсетіледі.",

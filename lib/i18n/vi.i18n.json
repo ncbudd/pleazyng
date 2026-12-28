@@ -1553,6 +1553,7 @@
     "editMediaBrowserIntro": "Thêm hoặc xóa URL cho ${serverName}. Pleazyng sẽ sử dụng URL có thể truy cập với độ chậm thấp nhất."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng không cung cấp kênh hay nội dung. Chỉ thêm dịch vụ mà bạn được phép truy cập hợp pháp. Bạn có trách nhiệm xin đầy đủ các quyền và sự cho phép cần thiết.",
     "appleStoreSourceAuthorization": "Tôi xác nhận mình có quyền truy cập dịch vụ của nhà cung cấp này và nội dung của họ.",
     "appleStoreSourceAuthorizationRequired": "Hãy xác nhận bạn có quyền truy cập dịch vụ của nhà cung cấp này và nội dung của họ.",
     "backupFeeds": "Nguồn dự phòng theo thứ tự phát",
@@ -2132,7 +2133,8 @@
     "versionLabel": "Phiên bản ${version}",
     "appDescription": "Một khách hàng đẹp Plex, Jellyfin, và Emby cho Flutter",
     "viewLicensesDescription": "Xem giấy phép của các thư viện bên thứ ba",
-    "privacyPolicy": "Chính sách Privacy"
+    "privacyPolicy": "Chính sách Privacy",
+    "traktAttribution": "Pleazyng sử dụng Trakt nhưng không được Trakt bảo chứng hay chứng nhận"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Không tìm thấy máy chủ cho ${username} (${email})",
@@ -3804,6 +3806,7 @@
   "appAccess": {
     "title": "Cố gắng mọi tính năng miễn phí trong 31 ngày",
     "description": "Bắt đầu một cuộc thử nghiệm 31 ngày với quyền truy cập đầy đủ vào mỗi tính năng Pleazyng. không có phí trong cuộc thử nghiệm và không có đăng ký. sau khi thử nghiệm, một mua hàng suốt đời tại giá của cửa hàng của bạn sẽ mở khóa Pleazyng suốt đời.",
+    "appleTrialDisclosure": "Bắt đầu dùng thử miễn phí 31 ngày với toàn quyền truy cập. Quyền truy cập trong thời gian dùng thử sẽ kết thúc sau 31 ngày. Không có gói đăng ký hay khoản phí tự động. Sau thời gian dùng thử, bạn sẽ không còn quyền truy cập trừ khi chọn mua quyền truy cập trọn đời với khoản thanh toán một lần là ${price}.",
     "trialEndedDescription": "Khóa tất cả các tính năng trong Pleazyng cho đời với một mua tại giá của cửa hàng của bạn.",
     "startTrial": "Bắt đầu bài kiểm tra miễn phí 31 ngày",
     "trialActive": "Thử nghiệm đầy đủ 31 ngày của bạn đang hoạt động.",
@@ -5041,10 +5044,10 @@
     "filterEmptyHelp": "Thử chọn máy tính khác, hiển thị cả trò chơi chưa cài đặt hoặc xóa nội dung tìm kiếm.",
     "installedOn": "Đã cài đặt trên ${computer}",
     "installedComputers": {
-      "other": ""
+      "other": "Đã cài đặt trên ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} máy tính"
     },
     "savedComputers": {
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} máy tính đã lưu"
     },
     "connectToPlayShort": "Kết nối máy tính để chơi",
     "preferredComputer": "Máy tính ưu tiên",
@@ -7468,8 +7471,7 @@
     "somethingDifferent": "Đổi gió",
     "loadFailed": "Không tải được nội dung này. Nhấn OK để thử lại",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tựa"
     },
     "switchTo": "Chuyển sang",
     "onThisTv": "Trên TV này",
@@ -7497,12 +7499,10 @@
     "findNextHintTurnDeck": "gợi ý trước hoặc tiếp theo",
     "findNextHintUndo": "hoàn tác lần bỏ qua gần nhất rồi thoát",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} bộ sưu tập"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} danh sách phát"
     },
     "noPlaylistsTitle": "Chưa có danh sách phát",
     "noPlaylistsBody": "Danh sách phát bạn tạo trên máy chủ sẽ xuất hiện ở đây.",

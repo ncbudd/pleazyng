@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "${serverName} için URL ekleyin veya kaldırın. Pleazyng, erişilebilir olan en düşük gecikmeli URL'yi kullanacak."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng kanal veya içerik sağlamaz. Yalnızca yasal olarak erişim yetkinizin bulunduğu bir hizmeti ekleyin. Gerekli tüm hak ve izinleri almak sizin sorumluluğunuzdadır.",
     "appleStoreSourceAuthorization": "Bu sağlayıcıya ve içeriğine erişim yetkim olduğunu onaylıyorum.",
     "appleStoreSourceAuthorizationRequired": "Bu sağlayıcıya ve içeriklerine erişim yetkiniz olduğunu doğrulayın.",
     "backupFeeds": "Oynatma sırasına göre yedek kaynaklar",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Sürüm ${version}",
     "appDescription": "Flutter için şık bir Plex, Jellyfin ve Emby istemcisi",
     "viewLicensesDescription": "Üçüncü taraf kütüphanelerin lisanslarını görüntüleyin",
-    "privacyPolicy": "Gizlilik Politikası"
+    "privacyPolicy": "Gizlilik Politikası",
+    "traktAttribution": "Pleazyng, Trakt’ı kullanır ancak Trakt tarafından desteklenmez veya sertifikalandırılmaz"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) için sunucu bulunamadı",
@@ -3199,7 +3201,7 @@
     "subtitlePlaybackTimeAnchor1": "1. satırın oynatma konumu",
     "subtitleCueTimeAnchor2": "2. altyazı satırının zamanı",
     "subtitlePlaybackTimeAnchor2": "2. satırın oynatma konumu",
-    "subtitleDriftInvalidAnchors": "",
+    "subtitleDriftInvalidAnchors": "En az 60 saniye arayla artan bağlantı noktaları seçin. Düzeltmeler %80–%125 hız ve ±60 saniye ile sınırlıdır.",
     "subtitleCueTools": "Altyazı satırları",
     "subtitleReplayCue": "Geçerli satırı yeniden oynat",
     "subtitleCopyCue": "Geçerli satırı kopyala",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "31 gün boyunca her özellik ücretsiz olarak deneyin",
     "description": "31 günlük bir denemeyi her Pleazyng özelliğine tam erişimle başlatın. deneme sırasında hiçbir ücret ve abonelik yoktur. deneme sonrasında, mağazanızın fiyatında bir ömür boyu satın alın, ömür bozucu olarak Pleazyng'yi kilitler.",
+    "appleTrialDisclosure": "Tam erişim sunan 31 günlük ücretsiz denemeyi başlatın. Deneme erişimi 31 gün sonra sona erer. Abonelik veya otomatik ücretlendirme yoktur. Deneme süresi dolduğunda, ${price} karşılığında tek seferlik satın alımla ömür boyu erişim edinmeyi seçmezseniz erişiminiz sona erer.",
     "trialEndedDescription": "Dükkanınızın fiyatına tek bir satın alma ile ömür boyu Pleazyng'deki her özellik kilitlenir.",
     "startTrial": "31 günlük ücretsiz sınavı başlatın",
     "trialActive": "31 günlük tam performans denemesi aktif.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Başka bir bilgisayar deneyin, yüklü olmayan oyunları da gösterin veya aramanızı temizleyin.",
     "installedOn": "Yüklü olduğu bilgisayar: ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} bilgisayarda yüklü",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} bilgisayarda yüklü"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kayıtlı bilgisayar",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kayıtlı bilgisayar"
     },
     "connectToPlayShort": "Oynamak için bilgisayar bağla",
     "preferredComputer": "Tercih edilen bilgisayar",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Farklı bir şey",
     "loadFailed": "Yüklenemedi. Tekrar denemek için OK tuşuna basın",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} başlık",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} başlık"
     },
     "switchTo": "Geçiş yap",
     "onThisTv": "Bu TV’de",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "önceki veya sonraki öneri",
     "findNextHintUndo": "son atlamayı geri alır, ardından çıkar",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} koleksiyon",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} koleksiyon"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} oynatma listesi",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} oynatma listesi"
     },
     "noPlaylistsTitle": "Henüz oynatma listesi yok",
     "noPlaylistsBody": "Sunucuda oluşturduğunuz oynatma listeleri burada görünür.",

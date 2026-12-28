@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "اضافه کردن یا حذف URL برای ${serverName}. Pleazyng از URL قابل دسترسی با پایین ترین تاخیر استفاده می کند."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng هیچ کانال یا محتوایی ارائه نمی‌کند. فقط سرویسی را اضافه کنید که قانوناً مجاز به دسترسی به آن هستید. مسئولیت کسب همهٔ حقوق و مجوزهای لازم بر عهدهٔ شماست.",
     "appleStoreSourceAuthorization": "تأیید می‌کنم که مجاز به دسترسی به این ارائه‌دهنده و محتوای آن هستم.",
     "appleStoreSourceAuthorizationRequired": "تأیید کنید که مجاز به دسترسی به این ارائه‌دهنده و محتوای آن هستید.",
     "backupFeeds": "منابع پشتیبان به ترتیب پخش",
@@ -2140,7 +2141,8 @@
     "versionLabel": "نسخه ${version}",
     "appDescription": "یک مشتری زیبا Plex، Jellyfin و Emby برای Flutter",
     "viewLicensesDescription": "مشاهده مجوزهای کتابخانه های شخص ثالث",
-    "privacyPolicy": "سیاست حفظ حریم خصوصی"
+    "privacyPolicy": "سیاست حفظ حریم خصوصی",
+    "traktAttribution": "Pleazyng از Trakt استفاده می‌کند، اما Trakt نه آن را تأیید کرده و نه برای آن گواهی صادر کرده است"
   },
   "serverSelection": {
     "noServersFoundForAccount": "هیچ سرور برای ${username} (${email}) یافت نشد",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "سعی کنید هر ویژگی را به صورت رایگان برای ۳۱ روز امتحان کنید",
     "description": "یک آزمون ۳۱ روزه را با دسترسی کامل به هر ویژگی Pleazyng آغاز کنید.در طول آزمون هیچ هزینه ای وجود ندارد و هیچ اشتراک ای وجود ندارد.پس از آزمون، یک خرید عمر در قیمت فروشگاه شما Pleazyng را برای یک عمر باز می کند.",
+    "appleTrialDisclosure": "دورهٔ آزمایشی رایگان ۳۱روزه را با دسترسی کامل شروع کنید. دسترسی آزمایشی پس از ۳۱ روز پایان می‌یابد. هیچ اشتراکی در کار نیست و هیچ مبلغی به‌طور خودکار دریافت نمی‌شود. پس از پایان دورهٔ آزمایشی، دسترسی شما پایان می‌یابد، مگر اینکه دسترسی مادام‌العمر را با یک‌بار پرداخت به مبلغ ${price} بخرید.",
     "trialEndedDescription": "باز کردن هر ویژگی در Pleazyng برای زندگی با یک خرید در قیمت فروشگاه شما.",
     "startTrial": "امتحان ۳۱ روزه رایگان من را آغاز کنید",
     "trialActive": "آزمون ۳۱ روزه شما فعال است.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "رایانهٔ دیگری را امتحان کنید، بازی‌های نصب‌نشده را هم نمایش دهید یا جستجو را پاک کنید.",
     "installedOn": "نصب‌شده روی ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "روی ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} رایانه نصب شده",
+      "other": "روی ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} رایانه نصب شده"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} رایانهٔ ذخیره‌شده",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} رایانهٔ ذخیره‌شده"
     },
     "connectToPlayShort": "برای بازی، رایانه‌ای متصل کنید",
     "preferredComputer": "رایانهٔ ترجیحی",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "چیزی متفاوت",
     "loadFailed": "بارگیری نشد. برای تلاش دوباره، OK را فشار دهید",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} عنوان",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} عنوان"
     },
     "switchTo": "رفتن به",
     "onThisTv": "در این تلویزیون",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "پیشنهاد قبلی یا بعدی",
     "findNextHintUndo": "آخرین رد کردن را لغو می‌کند و سپس خارج می‌شود",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} مجموعه",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} مجموعه"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} فهرست پخش",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} فهرست پخش"
     },
     "noPlaylistsTitle": "هنوز فهرست پخشی نیست",
     "noPlaylistsBody": "فهرست‌های پخشی که روی سرور می‌سازید، اینجا نمایش داده می‌شوند.",
