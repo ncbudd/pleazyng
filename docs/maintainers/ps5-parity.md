@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors and account screens are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About and persisted motion/contrast controls are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -50,10 +50,12 @@ tests. Keep device-only qualifications in the console acceptance section of
 
 - **Settings:** Flutter TV has 16 settings categories in
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native
-  homebrew menu exposes Appearance, Home layout, Startup, Playback, Player
-  settings, Account and Private connection. No native equivalents were found
-  for Flutter's Language, Parental, Notifications, System backup/update,
-  Help/About or editable remote-control settings.
+  homebrew menu exposes Appearance, Accessibility, Home layout, Startup,
+  Playback, Player settings, Help/About, Account and Private connection.
+  Accessibility exposes persisted reduce-motion and contrast controls. Native
+  equivalents remain open for Flutter's Language, Parental, Notifications,
+  System backup/update and editable remote-control settings; Help/About content
+  also needs a full parity review.
 - **File and book sources:** Flutter lists SMB, NFS, FTP, SFTP, WebDAV,
   Nextcloud, S3-compatible and Google Drive/OneDrive/Dropbox sources plus public
   library integrations. Native guidance covers console/USB files and remote
