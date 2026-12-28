@@ -84,8 +84,9 @@ class PlayerSystem extends PlayerBase
 
   static Future<bool> probeNativeTvHdrMotion() async {
     try {
-      return await const MethodChannel('org.snapetech.pleazyng/system_video')
-              .invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
+      return await const MethodChannel(
+            'org.snapetech.pleazyng/system_video',
+          ).invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
           false;
     } on PlatformException {
       return false;
@@ -470,8 +471,10 @@ class PlayerSystem extends PlayerBase
                   : win.WinVideoPlayerController.networkUrl(uri);
               controller.nativeSurface = nativeSurface;
               _windowsEvents = controller.videoEventStream.listen((_) {}, onError: (Object _) {});
-              await Future.any([controller.initialize(), interrupted.future])
-                  .timeout(const Duration(seconds: 35) - deadline.elapsed);
+              await Future.any([
+                controller.initialize(),
+                interrupted.future,
+              ]).timeout(const Duration(seconds: 35) - deadline.elapsed);
               if (!_current(generation)) return;
               if (controller.value.isInitialized) {
                 _texture = controller.value.textureId;

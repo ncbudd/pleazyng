@@ -1411,17 +1411,29 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
           _notify();
         }),
       );
+      // File-loaded can precede the first decoded picture. P8 may only
+      // reveal its base transfer at playback-restart. Keep the latest
+      // observation for this file and never replace a container record.
+      var probeSequence = 0;
+      Future<void> readVideoCriteria() async {
+        if (!current() || !video || native is! PlayerNative || _currentVideoCriteria?.doviCompatibilityId != null) {
+          return;
+        }
+        final sequence = ++probeSequence;
+        final epoch = _fileEpoch;
+        final criteria = await probeSelectedDolbyVision(native.getProperty);
+        if (current() && epoch == _fileEpoch && sequence == probeSequence && criteria != null) {
+          _currentVideoCriteria = criteria;
+        }
+      }
+
+      if (video && native is PlayerNative) {
+        _subscriptions.add(native.streams.playbackRestart.listen((_) => unawaited(readVideoCriteria())));
+      }
       _subscriptions.add(
         native.streams.fileLoaded.listen((_) {
           if (current()) {
-            if (video && native is PlayerNative && _currentVideoCriteria == null) {
-              final epoch = _fileEpoch;
-              unawaited(
-                probeSelectedDolbyVision(native.getProperty).then((criteria) {
-                  if (current() && epoch == _fileEpoch) _currentVideoCriteria = criteria;
-                }),
-              );
-            }
+            unawaited(readVideoCriteria());
             unawaited(_readChapters(native, generation, _fileIndex));
           }
         }),
@@ -3309,6 +3321,9 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
     _persistProgress = true;
     _onTransientProgress = null;
     _liveInput = false;
+    _baseLayerOwner = null;
+    _currentVideoCriteria = null;
+    _videoRecoveryEpoch = null;
     progress = null;
     _playbackEdition = null;
     _lastKnownFilePositionMs = 0;

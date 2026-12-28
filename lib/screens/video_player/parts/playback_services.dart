@@ -262,12 +262,21 @@ extension _VideoPlayerPlaybackServiceMethods on VideoPlayerScreenState {
       }),
     );
 
+    var probeSequence = 0;
     Future<void> readSelectedVideo() async {
+      final sequence = ++probeSequence;
+      final attempt = _playbackAttempt;
       final external = _pendingExternalPlaybackSource ?? _activeExternalPlaybackSource;
       final generation = _live.streamGeneration;
       if ((!widget.isLive && external == null) || currentPlayer is! PlayerNative) return;
       final video = await probeSelectedDolbyVision(currentPlayer.getProperty);
-      if (!mounted || player != currentPlayer || video == null) return;
+      if (!mounted ||
+          player != currentPlayer ||
+          video == null ||
+          sequence != probeSequence ||
+          !identical(attempt, _playbackAttempt)) {
+        return;
+      }
       if (widget.isLive && _live.streamGeneration == generation) {
         _liveVideoCriteria = video;
       } else if (external != null &&
