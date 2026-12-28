@@ -168,8 +168,9 @@ class NgEpisodeController extends ChangeNotifier {
           copy.index != _item.index ||
           copy.parentIndex != _item.parentIndex ||
           contradicts(ids, ExternalIds.fromMediaMetadata(copy.raw, copy.guid)) ||
-          !keys.add(copy.globalKey))
+          !keys.add(copy.globalKey)) {
         continue;
+      }
       copies.add(TitleCopy(item: copy, role: _roleOf(copy)));
     }
     _setGroup(TitleGroup(copies));

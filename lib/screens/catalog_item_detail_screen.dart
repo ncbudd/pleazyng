@@ -2315,7 +2315,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (_buildStatsChips() case final chips?) chips,
+                          ?_buildStatsChips(),
                           ..._providerFacts(theme, isMobile),
                           if (_hasEpisodes) _buildEpisodesSection(theme),
                           if (_extras != null) ExtrasShelf(session: _extras!),
