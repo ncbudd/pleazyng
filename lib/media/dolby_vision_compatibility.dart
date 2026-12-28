@@ -340,8 +340,9 @@ HlsVideoOutputRange? hlsMasterVideoOutputRange(String manifest) {
             'hevc',
             'mp4v',
           }.contains,
-        ))
+        )) {
           return null;
+        }
       }
       if ((name == 'CODECS' || name == 'SUPPLEMENTAL-CODECS') &&
           value.split(',').any((codec) => dolbyVisionCodecTagPattern.hasMatch(codec.trim()))) {

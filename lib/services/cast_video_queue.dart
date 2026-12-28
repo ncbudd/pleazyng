@@ -57,8 +57,9 @@ ExternalPlaybackTarget? verifiedCastReplacement(ExternalPlaybackTarget original,
       previous.partId != next.partId ||
       before?.partId != after?.partId ||
       before?.start != after?.start ||
-      before?.end != after?.end)
+      before?.end != after?.end) {
     return null;
+  }
   return ExternalPlaybackTarget(
     url: result.videoUrl!,
     mediaInfo: next,

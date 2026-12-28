@@ -698,8 +698,9 @@ class CastMediaService extends ChangeNotifier {
               !serverHasDolbyVisionCompatibilityRoute(
                 backend: DolbyVisionSdrBackend.forBackend(client.backend),
                 source: info.displayCriteria,
-              ))
+              )) {
             rethrow;
+          }
           final encoder = generateSessionIdentifier();
           final replacement = await client.getPlaybackInitialization(
             PlaybackInitializationOptions(
@@ -754,8 +755,9 @@ class CastMediaService extends ChangeNotifier {
           for (var i = 0; i < parts.length; i++) {
             if (parts[i].start != retry[i].start ||
                 parts[i].end != retry[i].end ||
-                parts[i].target.partTimeline?.current.partId != retry[i].target.partTimeline?.current.partId)
+                parts[i].target.partTimeline?.current.partId != retry[i].target.partTimeline?.current.partId) {
               rethrow;
+            }
           }
           candidate.begin(retryToken, accountCurrent);
           parts = retry;
@@ -884,8 +886,9 @@ class CastMediaService extends ChangeNotifier {
       acknowledge: (status) {
         if (status == null ||
             _statusPart(status) != index ||
-            !owner.acknowledgeQueueItem(_ownerToken(status), status.mediaSessionID))
+            !owner.acknowledgeQueueItem(_ownerToken(status), status.mediaSessionID)) {
           return false;
+        }
         if (status.playerState == CastMediaPlayerState.idle && status.idleReason == GoogleCastMediaIdleReason.error) {
           throw const _RejectedCastPart();
         }
