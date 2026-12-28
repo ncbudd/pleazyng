@@ -668,10 +668,23 @@ int main(int argc,char** argv){
     assert(!h.overlay && h.page.title=="Settings");
     click("Appearance");click("Poster size");click("Comfortable");
     assert(h.page.title=="Appearance" && h.appearance.density==5);
+    assert(h.appearance.clockFormat==plztv::ClockFormat::System);
+    click("Clock format");click("System");
+    assert(h.appearance.clockFormat==plztv::ClockFormat::System);
+    click("Clock format");click("12-hour");
+    assert(h.appearance.clockFormat==plztv::ClockFormat::TwelveHour);
+    std::tm clockSample{};clockSample.tm_hour=13;clockSample.tm_min=5;
+    assert(plztv::formatClock(clockSample,plztv::ClockFormat::TwelveHour)=="01:05 PM");
+    assert(plztv::formatClock(clockSample,plztv::ClockFormat::TwentyFourHour)=="13:05");
+    auto systemClock=plztv::formatClock(clockSample,plztv::ClockFormat::System);
+    assert(systemClock=="01:05 PM" || systemClock=="13:05");
     click("Reduce motion");click("Reduce transparency");click("Show clock");click("Poster badges");
     {plz::Hub restored;restored.load();auto a=restored.appearance;
-        assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges);}
-    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still);
+        assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges &&
+               a.clockFormat==plztv::ClockFormat::TwelveHour);}
+    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still &&
+                                         h.appearance.clockFormat==plztv::ClockFormat::System);
+    {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
     h.back();click("Startup section");click("Libraries");
     plz::Hub boot;boot.start();boot.update();
     assert(boot.visible && boot.page.title=="Libraries");

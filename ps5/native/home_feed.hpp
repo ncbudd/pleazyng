@@ -369,9 +369,9 @@
         if(view.fade>=1)view.previous={};
         view.onHero=d.onHero;view.hiddenFocus=overlay;
         view.notice=!d.message.empty()?d.message:d.pending || !d.todo.empty()?"Updating libraries":d.errors?"Some libraries are offline":"";
-        std::time_t seconds=std::time(nullptr);std::tm local{};char clock[16]{};
+        std::time_t seconds=std::time(nullptr);std::tm local{};
         view.clock.clear();
-        if(appearance.clock && localtime_r(&seconds,&local) && std::strftime(clock,sizeof clock,"%H:%M",&local))view.clock=clock;
+        if(appearance.clock && localtime_r(&seconds,&local))view.clock=plztv::formatClock(local,appearance.clockFormat);
         bool launched=overlay || *pendingPosters>=2;
         auto request=[&](const string& url,std::shared_ptr<plztv::Poster> &target,const HomeCard& src){
             if(launched || target->requested || url.empty())return;

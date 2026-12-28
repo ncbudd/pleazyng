@@ -3,7 +3,7 @@
 **Status: in progress.** The native homebrew app and the PS5 Linux package are
 separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
 parity work for the native homebrew app against the Flutter client at
-`ff13d19463dc4de1377941efd203db2aa9d52cae`. Update that baseline when the
+`b70d2fbb90c413a20a54fe61c30d574a6e1205dc`. Update that baseline when the
 Flutter client advances.
 
 ## Completion rule
@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted motion/contrast controls and a stronger poster focus outline are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted motion/contrast controls, a stronger poster focus outline and system/12-hour/24-hour clock formats are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -53,8 +53,9 @@ tests. Keep device-only qualifications in the console acceptance section of
   homebrew menu exposes Appearance, Accessibility, Home layout, Startup,
   Playback, Player settings, Help/About, Account and Private connection.
   Accessibility exposes persisted reduce-motion, contrast and stronger focus
-  outline controls. Native
-  equivalents remain open for Flutter's Language, Parental, Notifications,
+  outline controls. Appearance exposes persisted system, 12-hour and 24-hour
+  clock formats. Native equivalents remain open for Flutter's Language, text size,
+  Parental, Notifications,
   System backup/update and editable remote-control settings. The native Help
   and About pages cover controller basics, playback diagnostics, application
   and player identity, diagnostic privacy and the Dolby Vision limitation;

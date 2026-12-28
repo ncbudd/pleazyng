@@ -370,6 +370,7 @@ struct Hub {
         cJSON_AddItemToObject(j.get(),"reduceMotion",cJSON_CreateBool(appearance.still));
         cJSON_AddItemToObject(j.get(),"strongFocus",cJSON_CreateBool(appearance.strongFocus));
         cJSON_AddItemToObject(j.get(),"homeClock",cJSON_CreateBool(appearance.clock));
+        cJSON_AddNumberToObject(j.get(),"clockFormat",static_cast<int>(appearance.clockFormat));
         cJSON_AddItemToObject(j.get(),"posterBadges",cJSON_CreateBool(appearance.badges));
         cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
@@ -417,6 +418,9 @@ struct Hub {
         appearance.still=cJSON_IsTrue(prop(j.get(),"reduceMotion"));
         appearance.strongFocus=cJSON_IsTrue(prop(j.get(),"strongFocus"));
         appearance.clock=!cJSON_IsFalse(prop(j.get(),"homeClock"));
+        auto* clockFormat=prop(j.get(),"clockFormat");
+        if(cJSON_IsNumber(clockFormat) && clockFormat->valueint>=0 && clockFormat->valueint<=2)
+            appearance.clockFormat=static_cast<plztv::ClockFormat>(clockFormat->valueint);
         appearance.badges=!cJSON_IsFalse(prop(j.get(),"posterBadges"));
         pcQuality={};
         auto* size=prop(j.get(),"directHeight");
