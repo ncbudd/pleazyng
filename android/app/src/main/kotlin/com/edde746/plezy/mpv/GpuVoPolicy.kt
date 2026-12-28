@@ -6,6 +6,21 @@ package com.edde746.plezy.mpv
  * and platform state so the routing matrix is unit-testable.
  */
 internal object GpuVoPolicy {
+  enum class Signal { PQ, HLG, OTHER }
+  fun signal(transfer: String?) = when (transfer?.trim()?.lowercase()) {
+    "pq", "smpte2084", "smpte-st-2084", "st2084", "st-2084" -> Signal.PQ
+    "hlg", "arib-std-b67" -> Signal.HLG
+    else -> Signal.OTHER
+  }
+
+  // The direct video plane can carry HLG. The EGL renderer has a PQ surface
+  // or tone maps to SDR, even on displays which advertise HLG alone.
+  fun canPresent(transfer: String?, pq: Boolean, hlg: Boolean) = when (signal(transfer)) {
+    Signal.PQ -> pq
+    Signal.HLG -> hlg
+    Signal.OTHER -> false
+  }
+
   /**
    * Single-layer Dolby Vision Profile 5 (IPT-PQ-c2) has no compatible base
    * layer: on a device without native DV support it decodes as plain HEVC

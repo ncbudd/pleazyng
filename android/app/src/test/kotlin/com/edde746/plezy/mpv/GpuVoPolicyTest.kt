@@ -16,6 +16,16 @@ import org.junit.Test
  * the reshaping path the only vo that composites RPU metadata (#1902).
  */
 class GpuVoPolicyTest {
+  @Test fun transferAndSinkMustMatch() {
+    for (transfer in listOf("pq", "SMPTE2084", "st-2084", "st2084", "smpte-st-2084")) {
+      assertTrue(GpuVoPolicy.canPresent(transfer, pq = true, hlg = false))
+      assertFalse(GpuVoPolicy.canPresent(transfer, pq = false, hlg = true))
+    }
+    assertTrue(GpuVoPolicy.canPresent(" HLG ", pq = false, hlg = true))
+    assertFalse(GpuVoPolicy.canPresent("arib-std-b67", pq = true, hlg = false))
+    assertFalse(GpuVoPolicy.canPresent("unknown", pq = true, hlg = true))
+  }
+
   @Test fun forcedBaseIsAuthoritativeAndDoesNotDisableP5Reshaping() {
     val forced = GpuVoPolicy.dvRouting("native", true, false)
     assertFalse(GpuVoPolicy.wantsP7FelReconstruction(7L, forced.conversionMode, true, outputAllowed = false))
