@@ -1,21 +1,37 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
+import '../../../utils/media_navigation_helper.dart';
+import '../../core/detail/ng_detail_controller.dart';
 import '../kit/ng_buttons.dart';
-import '../kit/ng_glyph.dart';
+import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
+import 'ng_detail_actions.dart';
+import 'ng_detail_backdrop.dart';
+import 'ng_detail_parts.dart';
+import 'ng_detail_route.dart';
+import 'ng_detail_title.dart';
+import 'ng_movie_page.dart';
+import 'ng_synopsis.dart';
 
-/// Native S5 Obsidian Cinema catalog detail page for Explore / Search
-/// "Not in your library" titles (replaces stock CatalogItemDetailScreen on TV).
-Widget? ngCatalogDetail(BuildContext context, TvCatalogDetailRequest request) => _NgCatalogDetailPage(request: request);
+/// Explore, Search and related titles share the library's canvas, desktop Back
+/// affordance and the actual movie/show pages as soon as a server is known.
+Widget? ngCatalogDetail(
+  BuildContext context,
+  TvCatalogDetailRequest request, {
+  NgDetailSource? source,
+  NgDetailActions actions = const AppDetailActions(),
+}) => ngDetailFrame(_NgCatalogDetailPage(request: request, source: source, actions: actions));
 
 class _NgCatalogDetailPage extends StatefulWidget {
-  const _NgCatalogDetailPage({required this.request});
-
+  const _NgCatalogDetailPage({required this.request, this.source, required this.actions});
+  final NgDetailSource? source;
+  final NgDetailActions actions;
   final TvCatalogDetailRequest request;
 
   @override
@@ -23,6 +39,7 @@ class _NgCatalogDetailPage extends StatefulWidget {
 }
 
 class _NgCatalogDetailPageState extends State<_NgCatalogDetailPage> {
+  final Set<String> _gone = {};
   final ScrollController _scroll = ScrollController();
 
   @override
@@ -33,310 +50,187 @@ class _NgCatalogDetailPageState extends State<_NgCatalogDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
     final req = widget.request;
-    final size = MediaQuery.sizeOf(context);
+    final matches = req.matches.where((item) => !_gone.contains(item.globalKey)).toList();
+    if (matches.isNotEmpty) {
+      final primary = matches.first;
+      return NgDetailPage(
+        key: ValueKey(primary.globalKey),
+        item: primary,
+        source: widget.source,
+        actions: widget.actions,
+        matchedCopies: matches,
+        initialSeasonIndex: req.initialSeasonIndex,
+        // A cached hit may have been deleted. Try the next real copy in place.
+        onUnavailable: () {
+          if (req.onUnavailable case final remove?) {
+            remove(primary);
+          } else {
+            setState(() => _gone.add(primary.globalKey));
+          }
+        },
+        catalogAction: req.onExplore == null
+            ? null
+            : NgPill(
+                key: const ValueKey('catalog-provider'),
+                label: t.navigation.explore,
+                detail: req.availability,
+                detailMaxWidth: 200,
+                height: NgMovieLayout.mainRow,
+                underlay: ngDetailUnderlay,
+                onPressed: req.onExplore,
+              ),
+      );
+    }
+    return _provider(context, req);
+  }
 
+  /// A provider-only title has no server metadata or playable media index.
+  /// Keep the movie composition but offer only real provider actions.
+  Widget _provider(BuildContext context, TvCatalogDetailRequest req) {
+    final tokens = NgTokens.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final titleStyle = NgKit.text(34, 38, tokens.textPrimary, weight: FontWeight.w700);
+    final title = Text(
+      ngTitleLines(req.title, titleStyle, NgMovieLayout.titleWidth),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    final art = req.artwork;
+    final status = req.availability ?? (_gone.isEmpty ? null : t.explore.notInLibrary);
     return Scaffold(
       backgroundColor: tokens.base,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (req.backdropUrl != null && req.backdropUrl!.isNotEmpty)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: size.height * 0.72,
-              child: Image.network(
-                req.backdropUrl!,
-                width: size.width,
-                height: size.height * 0.72,
-                fit: BoxFit.cover,
-                cacheWidth: 1280,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          // S5 Obsidian directional scrim: left-to-right and bottom-to-top
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    tokens.base.withValues(alpha: 0.96),
-                    tokens.base.withValues(alpha: 0.80),
-                    tokens.base.withValues(alpha: 0.30),
-                  ],
-                  stops: const [0.0, 0.48, 1.0],
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, tokens.base.withValues(alpha: 0.65), tokens.base],
-                  stops: const [0.0, 0.56, 0.86],
-                ),
-              ),
-            ),
-          ),
-          // Minimal top-right clock matching NgMoviePage / NgShowPage
-          const Positioned(top: 24, right: 36, child: NgClock()),
+          if (art != null) NgDetailBackdrop(item: art, size: size),
           SingleChildScrollView(
             controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(56, 72, 56, 48),
+            padding: const EdgeInsets.fromLTRB(NgMovieLayout.left, 0, NgMovieLayout.right, 60),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (req.tagline != null && req.tagline!.trim().isNotEmpty) ...[
-                  Text(
-                    req.tagline!.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(
-                      13,
-                      18,
-                      tokens.textTertiary,
-                      weight: FontWeight.w500,
-                    ).copyWith(fontStyle: FontStyle.italic),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: size.width * 0.58),
-                  child: Text(
-                    req.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: NgKit.text(36, 42, tokens.textPrimary, weight: FontWeight.w700),
+                SizedBox(
+                  width: NgMovieLayout.titleWidth,
+                  height: NgMovieLayout.logoBottom,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: art == null
+                        ? title
+                        : NgDetailTitle(item: art, ready: true, text: title, box: NgMovieLayout.logoBox),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: NgMovieLayout.metaTop - NgMovieLayout.logoBottom),
                 Wrap(
                   spacing: 10,
-                  runSpacing: 6,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (req.metaLine.isNotEmpty)
-                      Text(req.metaLine, style: NgKit.text(13.5, 19, tokens.textSecondary, weight: FontWeight.w500)),
-                    if (req.ratingBadge != null && req.ratingBadge!.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: tokens.restFill,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: tokens.hairline),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            NgGlyph('star', size: 12, color: tokens.textPrimary, filled: true),
-                            const SizedBox(width: 4),
-                            Text(
-                              req.ratingBadge!,
-                              style: NgKit.text(12, 16, tokens.textPrimary, weight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
+                    for (final fact in [
+                      if (req.metaLine.isNotEmpty) req.metaLine,
+                      if (req.genres.isNotEmpty) req.genres.take(3).join(' · '),
+                      if (req.ratingBadge != null) '★ ${req.ratingBadge}',
+                    ])
+                      Text(fact, style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500)),
+                  ],
+                ),
+                if (req.overview?.trim() case final overview? when overview.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: NgMovieLayout.synopsisWidth,
+                    child: NgSynopsis(
+                      text: overview,
+                      width: NgMovieLayout.synopsisWidth,
+                      style: NgKit.text(12.5, 18, tokens.textBody),
+                    ),
+                  ),
+                ],
+                if (status != null) ...[
+                  const SizedBox(height: NgMovieLayout.lastLineGap),
+                  Text(status, style: NgKit.text(13, 18, tokens.textSecondary)),
+                ],
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: ngDetailPillGap,
+                  runSpacing: 10,
+                  children: [
+                    for (final (i, copy) in req.libraryCopies.indexed)
+                      NgPill(
+                        key: ValueKey('catalog-copy-$i'),
+                        label: t.ng.inLibrary(title: copy.title),
+                        detail: copy.subtitle.isEmpty ? null : copy.subtitle,
+                        detailMaxWidth: 180,
+                        icon: 'play',
+                        underlay: ngDetailUnderlay,
+                        height: NgMovieLayout.mainRow,
+                        autofocus: i == 0,
+                        onPressed: copy.onOpen,
                       ),
-                    if (req.genres.isNotEmpty)
-                      Text(
-                        req.genres.take(4).join(' · '),
-                        style: NgKit.text(13, 18, tokens.textTertiary, weight: FontWeight.w500),
+                    for (final (i, action) in req.actions.indexed)
+                      NgPill(
+                        key: ValueKey(action.id),
+                        label: action.label,
+                        icon: action.glyph,
+                        underlay: ngDetailUnderlay,
+                        height: NgMovieLayout.mainRow,
+                        autofocus: i == 0 && req.libraryCopies.isEmpty,
+                        onPressed: action.onPressed,
                       ),
                   ],
                 ),
-                if (req.overview != null && req.overview!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: size.width * 0.54),
-                    child: Text(
-                      req.overview!.trim(),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: NgKit.text(14.5, 22, tokens.textSecondary, weight: FontWeight.w400),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 22),
-                // One row of the kit's pills, as on the movie page. A title the viewer already has leads with its
-                // library copy ("In Movies"), so OK goes to the page that plays it; the catalog actions follow.
-                if (req.actions.isNotEmpty || req.libraryCopies.isNotEmpty)
-                  Wrap(
-                    spacing: ngPillGap,
-                    runSpacing: 10,
-                    children: [
-                      for (var i = 0; i < req.libraryCopies.length; i++)
-                        NgPill(
-                          key: ValueKey('catalog-copy-$i'),
-                          label: t.ng.inLibrary(title: req.libraryCopies[i].title),
-                          detail: req.libraryCopies[i].subtitle.isNotEmpty ? req.libraryCopies[i].subtitle : null,
-                          detailMaxWidth: 180,
-                          icon: 'play',
-                          overArt: true,
-                          autofocus: i == 0,
-                          onPressed: req.libraryCopies[i].onOpen,
-                        ),
-                      for (var i = 0; i < req.actions.length; i++)
-                        NgPill(
-                          key: ValueKey(req.actions[i].id),
-                          label: req.actions[i].label,
-                          icon: req.actions[i].glyph,
-                          overArt: true,
-                          autofocus: i == 0 && req.libraryCopies.isEmpty,
-                          onPressed: req.actions[i].onPressed,
-                        ),
-                    ],
-                  ),
-                // Cast & Crew horizontal strip
                 if (req.cast.isNotEmpty) ...[
-                  const SizedBox(height: 32),
-                  Text(t.explore.cast, style: NgKit.text(16, 22, tokens.textPrimary, weight: FontWeight.w600)),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 24),
+                  NgRowTitle(t.explore.cast),
+                  const SizedBox(height: 6),
                   SizedBox(
-                    height: 152,
+                    height: 114,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: req.cast.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 16),
-                      itemBuilder: (_, i) => _CatalogPersonTile(person: req.cast[i]),
+                      separatorBuilder: (_, _) => const SizedBox(width: NgPersonTile.pitch - NgPersonTile.textWidth),
+                      itemBuilder: (_, i) {
+                        final person = req.cast[i];
+                        return NgPersonTile(
+                          person: NgPerson(id: null, name: person.name, role: person.role, thumbPath: person.photoUrl),
+                          serverId: null,
+                          onPressed: person.onOpen,
+                        );
+                      },
                     ),
                   ),
                 ],
-                // Clean facts band (Studios, Country, Released, Age guidance)
-                if (req.facts.isNotEmpty) ...[
-                  const SizedBox(height: 28),
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: tokens.panelSurface.withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: tokens.hairline),
-                    ),
-                    child: Wrap(
-                      spacing: 32,
-                      runSpacing: 14,
-                      children: [
-                        for (final (label, value) in req.facts)
-                          SizedBox(
-                            width: 220,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(label, style: NgKit.text(11.5, 16, tokens.textTertiary, weight: FontWeight.w600)),
-                                const SizedBox(height: 3),
-                                Text(
-                                  value,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: NgKit.text(13.5, 19, tokens.textPrimary, weight: FontWeight.w500),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                if (req.related.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  NgRowTitle(t.discover.moreLikeThis),
+                  SizedBox(
+                    height: tokens.posterSize.height + 70,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: req.related.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (context, i) => NgRelatedPoster(
+                        item: req.related[i],
+                        index: i,
+                        onOpen: () => unawaited(navigateToMediaItemDetails(context, req.related[i])),
+                      ),
                     ),
                   ),
                 ],
+                if (req.tagline?.trim() case final tagline? when tagline.isNotEmpty)
+                  Text(tagline, style: NgKit.text(13, 18, tokens.textSecondary).copyWith(fontStyle: FontStyle.italic)),
+                if (req.providerSections case final sections?) ...[
+                  const SizedBox(height: 16),
+                  sections,
+                ] else
+                  for (final (label, value) in req.facts)
+                    Text('$label   $value', style: NgKit.text(13, 18, tokens.textSecondary)),
               ],
             ),
           ),
+          const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
         ],
-      ),
-    );
-  }
-}
-
-class _CatalogPersonTile extends StatefulWidget {
-  const _CatalogPersonTile({required this.person});
-
-  final TvCatalogPerson person;
-
-  @override
-  State<_CatalogPersonTile> createState() => _CatalogPersonTileState();
-}
-
-class _CatalogPersonTileState extends State<_CatalogPersonTile> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NgTokens.of(context);
-    return Focus(
-      onFocusChange: (f) {
-        if (_focused != f) setState(() => _focused = f);
-      },
-      onKeyEvent: (_, event) {
-        if (event is KeyDownEvent &&
-            widget.person.onOpen != null &&
-            (event.logicalKey == LogicalKeyboardKey.select || event.logicalKey == LogicalKeyboardKey.enter)) {
-          widget.person.onOpen!();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: GestureDetector(
-        onTap: widget.person.onOpen,
-        child: SizedBox(
-          width: 108,
-          child: Column(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: _focused ? tokens.accent : Colors.transparent, width: 2.5),
-                ),
-                child: ClipOval(
-                  child: SizedBox(
-                    width: 88,
-                    height: 88,
-                    child: widget.person.photoUrl != null && widget.person.photoUrl!.isNotEmpty
-                        ? Image.network(
-                            widget.person.photoUrl!,
-                            width: 88,
-                            height: 88,
-                            fit: BoxFit.cover,
-                            cacheWidth: 176,
-                            errorBuilder: (_, _, _) => ColoredBox(
-                              color: tokens.panelSurface,
-                              child: Center(child: NgGlyph('person', size: 28, color: tokens.textTertiary)),
-                            ),
-                          )
-                        : ColoredBox(
-                            color: tokens.panelSurface,
-                            child: Center(child: NgGlyph('person', size: 28, color: tokens.textTertiary)),
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                widget.person.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: NgKit.text(12.5, 16, tokens.textPrimary, weight: FontWeight.w600),
-              ),
-              if (widget.person.role != null && widget.person.role!.isNotEmpty)
-                Text(
-                  widget.person.role!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: NgKit.text(11.5, 15, tokens.textTertiary, weight: FontWeight.w400),
-                ),
-            ],
-          ),
-        ),
       ),
     );
   }

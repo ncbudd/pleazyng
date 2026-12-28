@@ -758,7 +758,7 @@ abstract class MediaServerClient {
   /// sibling. Implementations MUST return every id-verified copy rather than
   /// the first, and MUST NOT truncate — external-id verification is the only
   /// bound, so a long list means the user genuinely owns that many copies and
-  /// the caller (the Explore "In these libraries" chooser) exists to show
+  /// the caller (the shared title page) needs to show
   /// them. Ordering is the implementation's, and callers re-sort.
   ///
   /// Every entry of [titles] is searched, and the union of their id-verified

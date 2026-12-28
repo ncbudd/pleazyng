@@ -200,7 +200,7 @@ class TvScreenHooks {
   /// Manage Libraries (reorder, visibility toggle, and admin actions like Scan/Refresh/Empty Trash).
   final Future<void>? Function(BuildContext context, TvManageLibrariesRequest request)? manageLibraries;
 
-  /// Explore / Search "Not in your library" catalog detail page (his `CatalogItemDetailScreen`).
+  /// Shared title page for catalog items, including library matches.
   final Widget? Function(BuildContext context, TvCatalogDetailRequest request)? catalogDetail;
 
   /// The Connectors page opened on its own (his `ConnectorGrid`): every connector he offers, in his groups.
@@ -3288,6 +3288,14 @@ class TvCatalogDetailRequest {
     this.ratingBadge,
     this.actions = const [],
     this.libraryCopies = const [],
+    this.matches = const [],
+    this.initialSeasonIndex,
+    this.availability,
+    this.onExplore,
+    this.onUnavailable,
+    this.artwork,
+    this.related = const [],
+    this.providerSections,
     this.cast = const [],
     this.facts = const [],
     required this.onBack,
@@ -3303,6 +3311,16 @@ class TvCatalogDetailRequest {
   final String? ratingBadge;
   final List<TvCatalogAction> actions;
   final List<TvCatalogCopy> libraryCopies;
+
+  /// Real, reachable copies, distinct from the rendering-only catalog artwork.
+  final List<MediaItem> matches;
+  final int? initialSeasonIndex;
+  final String? availability;
+  final VoidCallback? onExplore;
+  final ValueChanged<MediaItem>? onUnavailable;
+  final MediaItem? artwork;
+  final List<MediaItem> related;
+  final Widget? providerSections;
   final List<TvCatalogPerson> cast;
   final List<(String label, String value)> facts;
   final VoidCallback onBack;

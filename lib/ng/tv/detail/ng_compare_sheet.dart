@@ -55,8 +55,8 @@ Future<void> showNgCompareSheet(
 
 /// The Compare versions sheet: a Play tile per version across the top (best first, 3D last), then one row per
 /// fact that tells them apart (S2 movie-compare): label column 96, value columns on the tile pitch (196), rows
-/// 28 apart with a hairline above each. Sized to its columns, right edge 36 from the canvas edge; columns narrow
-/// when the canvas is too small for every tile at full width.
+/// 28 apart with a hairline above each. Sized to its columns, right edge 36 from the canvas edge; wide comparisons scroll
+/// together under the Play tiles, keeping the fact labels fixed.
 class NgCompareSheet extends StatelessWidget {
   const NgCompareSheet({
     super.key,
@@ -105,7 +105,7 @@ class NgCompareSheet extends StatelessWidget {
     final n = math.max(1, options.length);
     final wanted = columnsLeft + n * fullPitch + 14;
     final width = math.min(maxWidth, math.max(n <= 2 ? minWidthTwo : minWidth, wanted));
-    final pitch = math.min(fullPitch, (width - columnsLeft - 14) / n);
+    final pitch = ((width - columnsLeft - 14) / n).clamp(168.0, fullPitch).toDouble();
     final rows = _rows(context, s);
     final footer = (whenPlay == null ? 0 : 53) + (options.any((o) => o.stereo3d) ? 68 : 36);
     final spacing = math.min(rowPitch, (canvas.height - rulesTop - footer) / math.max(1, rows.length));
@@ -150,33 +150,6 @@ class NgCompareSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                for (final (i, o) in options.indexed)
-                  Positioned(
-                    left: columnsLeft + i * pitch,
-                    top: tilesTop,
-                    child: Builder(
-                      builder: (context) {
-                        final labels = ngTileLabels(
-                          o,
-                          single: single,
-                          resume: o.progress != null,
-                          // Picture and source already have their own rows below these narrower tiles.
-                          sharedResolution: false,
-                        );
-                        return NgPlayTile(
-                          key: ValueKey('ng-compare-${o.key}'),
-                          title: labels.title,
-                          subtitle: labels.subtitle,
-                          tag: labels.tag,
-                          stereo3d: o.stereo3d,
-                          resume: o.progress,
-                          width: pitch - 12,
-                          autofocus: i == (start < 0 ? 0 : start),
-                          onPressed: () => onPlay(o),
-                        );
-                      },
-                    ),
-                  ),
                 for (final (r, row) in rows.indexed) ...[
                   Positioned(
                     left: 14,
@@ -197,20 +170,66 @@ class NgCompareSheet extends StatelessWidget {
                       style: labelStyle,
                     ),
                   ),
-                  for (final (i, v) in row.values.indexed)
-                    Positioned(
-                      left: columnsLeft + 2 + i * pitch,
-                      top: rulesTop + r * spacing + 5,
-                      width: pitch - 8,
-                      child: Text(
-                        v,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: row.values.toSet().length == 1 && row.values.length > 1 ? sameStyle : valueStyle,
+                ],
+                Positioned(
+                  left: columnsLeft - 6,
+                  right: 14,
+                  top: tilesTop - 8,
+                  height: rulesTop - tilesTop + 8 + rows.length * spacing,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: pitch * n + 6,
+                      child: Stack(
+                        children: [
+                          for (final (i, o) in options.indexed)
+                            Positioned(
+                              left: 6 + i * pitch,
+                              top: 8,
+                              child: Builder(
+                                builder: (context) {
+                                  final labels = ngTileLabels(
+                                    o,
+                                    single: single,
+                                    resume: o.progress != null,
+                                    // Picture and source already have their own rows below these narrower tiles.
+                                    sharedResolution: false,
+                                  );
+                                  return NgPlayTile(
+                                    key: ValueKey('ng-compare-${o.key}'),
+                                    title: labels.title,
+                                    subtitle: labels.subtitle,
+                                    tag: labels.tag,
+                                    stereo3d: o.stereo3d,
+                                    resume: o.progress,
+                                    width: pitch - 12,
+                                    autofocus: i == (start < 0 ? 0 : start),
+                                    onPressed: () => onPlay(o),
+                                  );
+                                },
+                              ),
+                            ),
+                          for (final (r, row) in rows.indexed)
+                            for (final (i, v) in row.values.indexed)
+                              Positioned(
+                                left: 8 + i * pitch,
+                                top: rulesTop - tilesTop + 8 + r * spacing + 5,
+                                width: pitch - 8,
+                                child: Text(
+                                  v,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: row.values.toSet().length == 1 && row.values.length > 1
+                                      ? sameStyle
+                                      : valueStyle,
+                                ),
+                              ),
+                        ],
                       ),
                     ),
-                ],
+                  ),
+                ),
                 Positioned(
                   left: 14,
                   right: 14,

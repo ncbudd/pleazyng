@@ -324,8 +324,12 @@ class MediaDetailScreen extends StatefulWidget {
   final String? initialSeasonId;
   final String? initialEpisodeId;
 
+  /// Server selection and provider details when opened from a catalog.
+  final Widget? catalogControls;
+
   const MediaDetailScreen({
     super.key,
+    this.catalogControls,
     required this.metadata,
     this.isOffline = false,
     this.initialSeasonIndex,
@@ -3847,6 +3851,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                         child: Column(
                           crossAxisAlignment: .start,
                           children: [
+                            if (widget.catalogControls case final controls?) ...[controls, const SizedBox(height: 12)],
                             // Summary
                             if (!isTv && metadata.summary != null && metadata.summary!.isNotEmpty) ...[
                               Text(key: _overviewSectionKey, t.discover.overview, style: sectionTitleStyle),

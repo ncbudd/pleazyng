@@ -37,29 +37,32 @@ bool ngDetailHandles(MediaItem item) => switch (item.kind) {
   _ => false,
 };
 
+/// Both library and catalog routes use one desktop canvas and one Back button.
+Widget ngDetailFrame(Widget page) => PlatformDetector.isDesktopOS()
+    ? NgCanvasScale(
+        desktop: true,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            page,
+            const Positioned(
+              left: 4,
+              top: 12,
+              child: Material(
+                color: Colors.black54,
+                shape: CircleBorder(),
+                child: SizedBox.square(dimension: 40, child: BackButton(color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+      )
+    : page;
+
 PageRoute<T> _fade<T>(String name, Widget page) => PageRouteBuilder<T>(
   opaque: true,
   settings: RouteSettings(name: name),
-  pageBuilder: (_, _, _) => PlatformDetector.isDesktopOS()
-      ? NgCanvasScale(
-          desktop: true,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              page,
-              const Positioned(
-                left: 4,
-                top: 12,
-                child: Material(
-                  color: Colors.black54,
-                  shape: CircleBorder(),
-                  child: SizedBox.square(dimension: 40, child: BackButton(color: Colors.white)),
-                ),
-              ),
-            ],
-          ),
-        )
-      : page,
+  pageBuilder: (_, _, _) => ngDetailFrame(page),
   transitionsBuilder: (_, animation, _, child) => FadeTransition(
     opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
     child: child,
@@ -156,7 +159,14 @@ class NgDetailPage extends StatefulWidget {
     this.actions = const AppDetailActions(),
     this.initialSeasonId,
     this.initialSeasonIndex,
+    this.matchedCopies = const [],
+    this.catalogAction,
+    this.onUnavailable,
   });
+
+  final List<MediaItem> matchedCopies;
+  final Widget? catalogAction;
+  final VoidCallback? onUnavailable;
 
   final MediaItem item;
   final String? initialSeasonId;
@@ -185,7 +195,23 @@ class _NgDetailPageState extends State<NgDetailPage> {
   void initState() {
     super.initState();
     _watchedAtOpen = _controller.watched;
-    unawaited(_controller.load());
+    _controller.addMatchedCopies(widget.matchedCopies);
+    unawaited(_controller.load(discoverCopies: widget.matchedCopies.isEmpty));
+    if (widget.onUnavailable != null) _controller.addListener(_checkAvailability);
+  }
+
+  void _checkAvailability() {
+    if (!_controller.isGone) return;
+    _controller.removeListener(_checkAvailability);
+    widget.onUnavailable?.call();
+  }
+
+  @override
+  void didUpdateWidget(NgDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.matchedCopies != oldWidget.matchedCopies) {
+      _controller.syncMatchedCopies(widget.matchedCopies);
+    }
   }
 
   @override
@@ -226,11 +252,21 @@ class _NgDetailPageState extends State<NgDetailPage> {
               child: c.isShow
                   ? NgSurface(
                       name: 'detail-show',
-                      child: NgShowPage(controller: c, actions: widget.actions, extras: _extras),
+                      child: NgShowPage(
+                        controller: c,
+                        actions: widget.actions,
+                        extras: _extras,
+                        catalogAction: widget.catalogAction,
+                      ),
                     )
                   : NgSurface(
                       name: 'detail-movie',
-                      child: NgMoviePage(controller: c, actions: widget.actions, extras: _extras),
+                      child: NgMoviePage(
+                        controller: c,
+                        actions: widget.actions,
+                        extras: _extras,
+                        catalogAction: widget.catalogAction,
+                      ),
                     ),
             );
           },

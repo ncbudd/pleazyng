@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../media/catalog_item_ref.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../media/media_rating.dart';
 import '../../../media/media_role.dart';
+import '../../../media/title_copies.dart';
+import '../../../utils/external_ids.dart';
 import '../../../media/primary_trailer.dart';
 import '../../../services/catalog/community_ratings.dart';
 import '../../../utils/app_logger.dart';
@@ -178,10 +181,10 @@ class NgDetailController extends ChangeNotifier {
   }
 
   /// Starts every load. Safe to call once.
-  Future<void> load() async {
+  Future<void> load({bool discoverCopies = true}) async {
     await Future.wait([
       _loadFull(),
-      _loadCopies(),
+      if (discoverCopies) _loadCopies(),
       _loadRelated(),
       _loadExtras(),
       _loadWatchlist(),
@@ -237,9 +240,13 @@ class NgDetailController extends ChangeNotifier {
   }
 
   Future<void> _loadCopies() async {
-    if (isShow || _item.kind != MediaKind.movie) return;
+    if (!isShow && _item.kind != MediaKind.movie) return;
     final found = await _guard('copies', () => source.copies(_item));
     if (_disposed || found == null || found.isEmpty) return;
+    if (isShow) {
+      addMatchedCopies(found);
+      return;
+    }
     final all = <String, MediaItem>{for (final c in _group.copies) c.item.globalKey: c.item};
     for (final f in found) {
       all.putIfAbsent(f.globalKey, () => f);
@@ -255,21 +262,93 @@ class NgDetailController extends ChangeNotifier {
       (g) => g.copies.any((c) => c.item.globalKey == _item.globalKey),
       orElse: () => _group,
     );
-    if (mine.copies.length <= _group.copies.length) return;
-    _group = mine;
+    addMatchedCopies([for (final copy in mine.copies) copy.item]);
+  }
+
+  /// Catalog responses are merged by the caller. Its live server list can
+  /// shrink while the page remains open, including during a metadata read.
+  void syncMatchedCopies(List<MediaItem> matches) {
+    if (_disposed) return;
+    final active = {_item.globalKey, for (final match in matches) match.globalKey};
+    final retained = _group.copies.where((c) => active.contains(c.item.globalKey)).toList();
+    if (retained.length != _group.copies.length) {
+      _otherEpisodes.removeWhere((key, _) => !active.contains(key));
+      _group = TitleGroup(retained);
+      _options = ngVersionOptions(_group);
+      _notify();
+    }
+    addMatchedCopies(matches);
+  }
+
+  /// The catalog matcher has already resolved aliases and season gates. Do
+  /// not lose a verified sibling just because its list row lacks a GUID.
+  /// Keep full metadata and focus when a second lookup supplies more copies.
+  void addMatchedCopies(List<MediaItem> matches) {
+    if (_disposed || matches.isEmpty) return;
+    final keys = {for (final copy in _group.copies) copy.item.globalKey};
+    final ids = ExternalIds.fromMediaMetadata(_item.raw, _item.guid);
+    final added = <TitleCopy>[];
+    for (final copy in matches) {
+      if (copy.kind != _item.kind || copy.isCatalogItem || keys.contains(copy.globalKey)) continue;
+      if (contradicts(ids, ExternalIds.fromMediaMetadata(copy.raw, copy.guid))) continue;
+      keys.add(copy.globalKey);
+      added.add(TitleCopy(item: copy, role: _roleOf(copy)));
+    }
+    if (added.isEmpty) return;
+    _group = TitleGroup([..._group.copies, ...added]);
     _options = ngVersionOptions(_group);
     _notify();
-    // Exact labels (HDR, sound) need each copy's streams: fetch the copies that came from list results.
-    for (final copy in mine.copies) {
-      if (copy.item.globalKey == _item.globalKey) continue;
-      unawaited(
-        _guard('copy metadata', () => source.full(copy.item)).then((full) {
-          if (_disposed || full == null) return;
-          _replaceCopy(full);
-          _notify();
-        }),
-      );
+    for (final copy in added) {
+      if (isShow) {
+        unawaited(_loadShowCopy(copy.item));
+      } else {
+        unawaited(_hydrateCopy(copy.item));
+      }
     }
+  }
+
+  Future<void> _hydrateCopy(MediaItem copy) async {
+    final full = await _guard('copy metadata', () => source.full(copy));
+    if (_disposed || full == null || full.globalKey != copy.globalKey) return;
+    _replaceCopy(full);
+    _notify();
+  }
+
+  final _otherEpisodes = <String, MediaItem>{};
+  int _showRefresh = 0;
+
+  /// A show is not a video. Each server supplies its own actual next
+  /// episode and resume position, never another server's item or offset.
+  MediaItem? episodeForCopy(MediaItem show) =>
+      show.globalKey == _item.globalKey ? nextEpisode : _otherEpisodes[show.globalKey];
+
+  Future<void> _loadShowCopy(MediaItem show) async {
+    final refresh = _showRefresh;
+    final episode = await _guard('show copy', () async {
+      final deck = await _guard('copy on deck', () => source.onDeck(show));
+      if (_disposed || deck != null) return deck;
+      final children = await source.children(show);
+      if (_disposed) return null;
+      final seasons = children.where((i) => i.kind == MediaKind.season);
+      final season =
+          seasons.where((i) => initialSeasonIndex != null && i.index == initialSeasonIndex).firstOrNull ??
+          seasons.where((i) => !i.isWatched).firstOrNull ??
+          seasons.firstOrNull;
+      final episodes = (season == null ? children : await source.children(season)).where(
+        (e) => e.kind == MediaKind.episode,
+      );
+      return episodes.where((e) => !e.isWatched).firstOrNull ?? episodes.firstOrNull;
+    });
+    if (_disposed || refresh != _showRefresh || episode == null || episode.kind != MediaKind.episode) return;
+    if (!_group.copies.any((copy) => copy.item.globalKey == show.globalKey)) return;
+    if (episode.serverId != null && episode.serverId != show.serverId) return;
+    _otherEpisodes[show.globalKey] = episode.copyWith(
+      serverId: show.serverId,
+      serverName: show.serverName ?? episode.serverName,
+      libraryId: show.libraryId ?? episode.libraryId,
+      libraryTitle: show.libraryTitle ?? episode.libraryTitle,
+    );
+    _notify();
   }
 
   Future<void> _loadRelated() async {
@@ -363,7 +442,12 @@ class NgDetailController extends ChangeNotifier {
   /// A show after playback: the on-deck episode and the chosen and next season's episodes are read again, so Resume
   /// or Next, the watched marks and the progress bars follow. A failed read keeps what the page has.
   Future<void> refreshShow() async {
-    if (_disposed || _gone || !isShow || _seasons.isEmpty) return;
+    if (_disposed || _gone || !isShow) return;
+    _showRefresh++;
+    for (final copy in _group.copies) {
+      if (copy.item.globalKey != _item.globalKey) unawaited(_loadShowCopy(copy.item));
+    }
+    if (_seasons.isEmpty) return;
     final deck = await _guard('on deck', () => source.onDeck(_item));
     if (_disposed) return;
     if (deck != null) _nextEpisode = deck;

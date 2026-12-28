@@ -21,6 +21,7 @@ import '../parts/ng_fit_lines.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart' show NgFormatTag;
 import 'ng_detail_actions.dart';
+import 'ng_compare_sheet.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
 import 'ng_detail_scroll.dart';
@@ -246,7 +247,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
     final start = _start();
     final room = size.width - NgMovieLayout.controlLeft - NgMovieLayout.right;
 
-    // As many tiles as fit at their own widths, best first.
+    // Keep every version reachable at its own width, best first.
     final labels = [
       for (final o in options)
         ngTileLabels(
@@ -257,22 +258,8 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           sharedResolution: _sharesResolution(options, o),
         ),
     ];
-    var count = options.length;
-    if (count > 0) {
-      final all = ngPlayTileSizes(labels);
-      double used(int n) {
-        var w = 0.0;
-        for (var i = 0; i < n; i++) {
-          w += all.widths[i] + (i > 0 ? NgMovieLayout.tileGap : 0);
-        }
-        return w;
-      }
-
-      while (count > 1 && used(count) > room) {
-        count--;
-      }
-    }
-    final shownLabels = labels.take(count).toList();
+    final count = options.length;
+    final shownLabels = labels;
     final sizes = count == 0
         ? (widths: const <double>[184], height: NgMovieLayout.mainRow, subtitleLines: 1)
         : ngPlayTileSizes(shownLabels);
@@ -383,7 +370,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
           left: NgMovieLayout.left,
           top: NgEpisodeLayout.synopsisTop + dy + ((item.summary ?? '').isNotEmpty && !ngHideSpoiler(item) ? 46 : 0),
           right: NgMovieLayout.right,
-          child: NgTracksLine(item: item, actions: widget.actions, mediaIndex: _start()?.mediaIndex),
+          child: NgTracksLine(item: start?.copy ?? item, actions: widget.actions, mediaIndex: start?.mediaIndex),
         ),
         Positioned(
           key: const ValueKey('tiles'),
@@ -395,7 +382,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                tiles,
+                if (inline) tiles else Flexible(child: NgTitleActionStrip(child: tiles)),
                 if (inline) ...[const SizedBox(width: NgEpisodeLayout.tilesToPills), Flexible(child: pills)],
               ],
             ),
@@ -559,6 +546,22 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         height: height,
         onPressed: () => unawaited(_toggleWatched(context, !watched)),
       ),
+      if (_c.options.length > 1)
+        NgPill(
+          label: t.ng.s3c.detail.compare,
+          icon: 'layers',
+          underlay: ngDetailUnderlay,
+          height: height,
+          onPressed: () => unawaited(
+            showNgCompareSheet(
+              context,
+              item: _c.item,
+              options: _c.options,
+              focusKey: resuming?.key,
+              onPlay: (option) => widget.actions.play(context, option),
+            ),
+          ),
+        ),
       if (resuming != null)
         NgAudioSubsPill(
           item: resuming.copy,

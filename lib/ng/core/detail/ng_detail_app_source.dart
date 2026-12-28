@@ -10,6 +10,7 @@ import '../../../media/media_server_client.dart';
 import '../../../media/title_copies.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/multi_server_provider.dart';
+import '../../../providers/hidden_libraries_provider.dart';
 import '../../../services/data_aggregation_service.dart';
 import '../../../utils/external_ids.dart';
 import '../../../utils/provider_extensions.dart';
@@ -18,17 +19,21 @@ import 'ng_detail_controller.dart';
 
 /// [NgDetailSource] on the app's media clients, copy lookup and watchlist sources.
 class AppDetailSource implements NgDetailSource {
-  AppDetailSource({required this.clientFor, this.aggregation, this.catalog});
+  AppDetailSource({required this.clientFor, this.aggregation, this.catalog, this.servers, this.hidden});
 
   factory AppDetailSource.of(BuildContext context) => AppDetailSource(
     clientFor: (serverId) => context.tryGetMediaClientForServer(serverIdOrNull(serverId)),
     aggregation: context.read<MultiServerProvider?>()?.aggregationService,
     catalog: context.read<CatalogSourcesProvider?>(),
+    servers: context.read<MultiServerProvider?>(),
+    hidden: context.read<HiddenLibrariesProvider?>(),
   );
 
   final MediaServerClient? Function(String? serverId) clientFor;
   final DataAggregationService? aggregation;
   final CatalogSourcesProvider? catalog;
+  final MultiServerProvider? servers;
+  final HiddenLibrariesProvider? hidden;
 
   MediaServerClient? _client(MediaItem item) => clientFor(item.serverId);
 
@@ -43,9 +48,49 @@ class AppDetailSource implements NgDetailSource {
 
   @override
   Future<List<MediaItem>> copies(MediaItem item) async {
-    final known = NgCopyRegistry.instance.siblingsOf(item.globalKey);
+    final online = servers?.onlineServerIds.toSet();
+    await hidden?.ensureInitialized();
+    final excluded = hidden?.hiddenLibraryKeys ?? const <String>{};
+    bool visible(MediaItem copy) =>
+        (online == null || online.contains(copy.serverId)) && !excluded.contains(copy.libraryGlobalKey);
+    final known = NgCopyRegistry.instance.siblingsOf(item.globalKey).where(visible).toList();
     final service = aggregation;
-    if (service == null || item.kind != MediaKind.movie) return known;
+    if (service == null) return known;
+    if (item.kind == MediaKind.show && servers != null) {
+      final result = await service.findByExternalIdsAcrossServers(
+        ExternalIds.fromMediaMetadata(item.raw, item.guid),
+        kind: item.kind,
+        titles: [item.displayTitle],
+        year: item.year,
+        plexGuid: item.guid,
+        serverIds: servers!.expectedServerIds.toSet(),
+      );
+      return [...known, ...result.items.where(visible)];
+    }
+    if (item.kind == MediaKind.episode) {
+      final showId = item.grandparentId;
+      final season = item.parentIndex;
+      final episode = item.index;
+      if (showId == null || season == null || episode == null) return known;
+      final show = await _client(item)?.fetchItem(showId);
+      if (show == null || show.kind != MediaKind.show) return known;
+      final ids = ExternalIds.fromMediaMetadata(show.raw, show.guid);
+      if (!ids.hasCatalogIds && !(show.guid?.startsWith('plex://show/') ?? false)) return known;
+      final result = await service.findTitleCopiesAcrossServers(
+        TitleQuery.episode(
+          showTitle: show.displayTitle,
+          showYear: show.year,
+          showIds: ids,
+          showPlexGuid: show.guid,
+          exactShowOnly: true,
+          season: season,
+          episode: episode,
+          ids: ExternalIds.fromMediaMetadata(item.raw, item.guid),
+        ),
+      );
+      return result.items.where(visible).toList();
+    }
+    if (item.kind != MediaKind.movie) return known;
     final result = await service.findTitleCopiesAcrossServers(
       TitleQuery.movie(
         title: item.title ?? '',
@@ -54,7 +99,7 @@ class AppDetailSource implements NgDetailSource {
         plexGuid: item.guid,
       ),
     );
-    return [...known, ...result.items];
+    return [...known, ...result.items.where(visible)];
   }
 
   @override

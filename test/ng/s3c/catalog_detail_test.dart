@@ -3,12 +3,27 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/ng/core/detail/ng_episode_controller.dart';
+import 'package:plezy/ng/tv/detail/ng_episode_page.dart';
+import 'package:plezy/ng/tv/detail/ng_movie_page.dart';
+import 'package:plezy/ng/tv/detail/ng_show_page.dart';
+import '../../test_helpers/media_items.dart';
+import 'detail_fixtures.dart';
 import 'package:plezy/ng/tv/detail/ng_catalog_detail_page.dart';
 import 'package:plezy/ng/tv/kit/ng_buttons.dart';
 
 import '../../test_helpers/theme.dart';
 import '../kit/kit_board.dart' show loadNgFonts;
 import 's3c_board.dart';
+
+class _Shows extends FakeDetailSource {
+  _Shows(this.episodes);
+  final Map<String, MediaItem> episodes;
+  @override
+  Future<MediaItem?> onDeck(MediaItem show) async => episodes[show.serverId];
+}
 
 /// The Explore / Search title page of something that is not (or not only) in the library: one row of the kit's
 /// pills, the viewer's own copy first.
@@ -106,5 +121,138 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowRight);
     await press(tester, LogicalKeyboardKey.select);
     expect(log, ['b']);
+  });
+
+  MediaItem copy(String server, int height, {MediaKind kind = MediaKind.movie, int number = 1}) => testMediaItem(
+    id: '101',
+    kind: kind,
+    title: 'A Sample Film',
+    serverId: server,
+    serverName: 'Server $server',
+    libraryTitle: kind == MediaKind.movie ? 'Movies' : 'TV',
+    parentIndex: kind == MediaKind.episode ? 1 : null,
+    index: kind == MediaKind.episode ? number : null,
+    mediaVersions: kind == MediaKind.show
+        ? null
+        : [boardVersion(id: server, height: height, videoCodec: 'hevc', audioCodec: 'aac', channels: 2)],
+  );
+
+  testWidgets('catalog movies use the movie page and retain an enriched second server with the same local ID', (
+    tester,
+  ) async {
+    final hd = copy('one', 1080);
+    final uhd = copy('two', 2160);
+    final actions = FakeDetailActions();
+    final source = FakeDetailSource();
+    final copies = ValueNotifier([hd]);
+    addTearDown(copies.dispose);
+    await pumpCanvas(
+      tester,
+      ValueListenableBuilder<List<MediaItem>>(
+        valueListenable: copies,
+        builder: (context, list, _) => ngCatalogDetail(
+          context,
+          TvCatalogDetailRequest(
+            title: hd.displayTitle,
+            metaLine: '',
+            matches: list,
+            onExplore: () => log.add('explore'),
+            onBack: () {},
+          ),
+          source: source,
+          actions: actions,
+        )!,
+      ),
+      canvas: tvCanvas,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NgMoviePage), findsOneWidget);
+    expect(find.byType(NgPlayTile), findsOneWidget);
+    copies.value = [hd, uhd, hd, copy('wrong-kind', 1080, kind: MediaKind.show)];
+    await tester.pumpAndSettle();
+    final tiles = tester.widgetList<NgPlayTile>(find.byType(NgPlayTile)).toList();
+    expect(tiles, hasLength(2));
+    expect(tiles.first.title, contains('4K'));
+    expect(tiles.first.subtitle, contains('Server two'));
+    expect(tiles.last.subtitle, contains('Server one'));
+    expect(find.text(t.ng.s3c.detail.compare), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ng-tile-two:101#0')));
+    expect(actions.calls, contains('play two:101#0'));
+    copies.value = [hd];
+    await tester.pumpAndSettle();
+    expect(find.byType(NgPlayTile), findsOneWidget);
+    expect(find.text(t.ng.s3c.detail.compare), findsNothing);
+    expect(find.byKey(const ValueKey('catalog-provider')), findsOneWidget);
+  });
+
+  testWidgets('a series offers the actual next episode on each matched server', (tester) async {
+    final a = copy('a', 0, kind: MediaKind.show);
+    final b = copy('b', 0, kind: MediaKind.show);
+    final source = _Shows({
+      'a': copy('a', 1080, kind: MediaKind.episode).copyWith(id: 'first'),
+      'b': copy('b', 2160, kind: MediaKind.episode, number: 4).copyWith(id: 'fourth'),
+    });
+    final actions = FakeDetailActions();
+    await pumpCanvas(
+      tester,
+      Builder(
+        builder: (context) => ngCatalogDetail(
+          context,
+          TvCatalogDetailRequest(title: a.displayTitle, metaLine: '', matches: [a, b], onBack: () {}),
+          source: source,
+          actions: actions,
+        )!,
+      ),
+      canvas: tvCanvas,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NgShowPage), findsOneWidget);
+    final tiles = tester.widgetList<NgPlayTile>(find.byType(NgPlayTile)).toList();
+    expect(tiles, hasLength(2));
+    expect(tiles.last.subtitle, contains('Server b'));
+    expect(tiles.last.title, contains('E4'));
+    await tester.tap(find.byKey(const ValueKey('ng-show-play-b:101')));
+    expect(actions.calls, contains('episode fourth'));
+    await tester.tap(find.byKey(const ValueKey('ng-show-copies')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ng-show-choice-b:101')));
+    await tester.pumpAndSettle();
+    expect(actions.calls, contains('open 101'));
+  });
+
+  testWidgets('episode copies remain reachable past the right edge and exclude different episodes', (tester) async {
+    final episode = copy('0', 1080, kind: MediaKind.episode);
+    final source = FakeDetailSource(
+      copyList: [
+        for (int i = 0; i < 9; i++) copy('$i', 1080, kind: MediaKind.episode),
+        copy('wrong', 2160, kind: MediaKind.episode, number: 2),
+      ],
+    );
+    final controller = NgEpisodeController(item: episode, source: source);
+    addTearDown(controller.dispose);
+    await controller.load();
+    final actions = FakeDetailActions();
+    await pumpCanvas(tester, NgEpisodePage(controller: controller, actions: actions));
+    await tester.pumpAndSettle();
+    expect(controller.options, hasLength(9));
+    expect(find.byType(NgPlayTile), findsNWidgets(9));
+    expect(find.text(t.ng.s3c.detail.compare), findsOneWidget);
+    final last = find.byKey(const ValueKey('ng-tile-8:101#0'));
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    expect(actions.calls, contains('play 8:101#0'));
+    final compare = find.text(t.ng.s3c.detail.compare);
+    await tester.ensureVisible(compare);
+    await tester.pumpAndSettle();
+    await tester.tap(compare);
+    await tester.pumpAndSettle();
+    final other = find.byKey(const ValueKey('ng-compare-7:101#0'));
+    await tester.ensureVisible(other);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(other).width, greaterThan(140));
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    expect(actions.calls, contains('play 7:101#0'));
   });
 }

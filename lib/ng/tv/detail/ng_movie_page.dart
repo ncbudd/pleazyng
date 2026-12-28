@@ -90,7 +90,9 @@ const double ngDetailPillGap = 10;
 /// (best first, 3D last and never chosen by itself); Trailer, Watchlist, Mark watched, Compare versions, More;
 /// round cast photos; More like this.
 class NgMoviePage extends StatefulWidget {
-  const NgMoviePage({super.key, required this.controller, required this.actions, this.extras});
+  const NgMoviePage({super.key, required this.controller, required this.actions, this.extras, this.catalogAction});
+
+  final Widget? catalogAction;
 
   final NgDetailController controller;
   final NgDetailActions actions;
@@ -706,6 +708,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
           height: height,
           onPressed: () => _openCompare(context),
         ),
+      ?widget.catalogAction,
       if (resuming != null)
         NgAudioSubsPill(
           item: resuming.copy,
