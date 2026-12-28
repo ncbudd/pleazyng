@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/mpv/models.dart';
@@ -51,7 +53,11 @@ void main() {
             ),
           );
           await tester.pump();
-          await player.open(Media('https://example.test/paused.mp4'), play: false);
+          await tester.runAsync(() async {
+            await player
+                .open(Media('https://example.test/paused.mp4'), play: false)
+                .timeout(const Duration(seconds: 30), onTimeout: () => throw TimeoutException('MPV open stalled'));
+          });
           final surface = tester.state(find.byType(Video));
           methods.clear();
           for (final step in [
@@ -71,7 +77,13 @@ void main() {
           expect(methods.toSet().difference({'setVideoRect'}), isEmpty);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
-          await tester.runAsync(() => player.dispose());
+          await tester.pump();
+          await tester.runAsync(
+            () => player.dispose().timeout(
+              const Duration(seconds: 30),
+              onTimeout: () => throw TimeoutException('MPV dispose stalled'),
+            ),
+          );
         }
       },
     );
