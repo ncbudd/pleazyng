@@ -171,7 +171,7 @@ sub OnMenuSelection(event as object)
         m.plexSection = entry.id
         LoadLibrary(0)
     else if action = "plexPlay"
-        PlayVideo(m.server + entry.part, "mp4", m.mediaToken, index)
+        PlayVideo(m.server + entry.part, entry.format, m.mediaToken, index, entry.backup)
     else if action = "stream"
         Prompt("stream", "HTTPS MP4 or HLS URL")
     else if action = "steam"
@@ -233,7 +233,15 @@ sub OnMenuSelection(event as object)
     else if action = "play"
         bitrate = "8000000"
         if m.highBitrate then bitrate = "24000000"
-        PlayVideo(m.server + "/Videos/" + entry.id + "/master.m3u8?MediaSourceId=" + entry.id + "&VideoCodec=h264&AudioCodec=aac&VideoBitrate=" + bitrate, "hls", m.mediaToken, index)
+        resource = "/Videos/" + entry.id
+        encode = resource + "/master.m3u8?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoBitrate=" + bitrate
+        if entry.sourceId <> invalid then encode = encode + "&MediaSourceId=" + entry.sourceId
+        if entry.bitrate > 0 and entry.bitrate <= Val(bitrate)
+            direct = resource + "/stream." + entry.format + "?Static=true&MediaSourceId=" + entry.sourceId
+            PlayVideo(m.server + direct, entry.format, m.mediaToken, index, {path:encode, format:"hls"})
+        else
+            PlayVideo(m.server + encode, "hls", m.mediaToken, index)
+        end if
     else if action = "signin" or action = "register"
         m.accountAction = action
         Prompt("handle", "Pleazyng account name")
@@ -415,7 +423,7 @@ sub LoadLibrary(page as integer)
         SendRequest("plexLibrary", m.server + "/library/sections/" + m.plexSection + "/all", invalid, headers)
         return
     end if
-    endpoint = "/Items?userId=" + m.mediaUserId + "&Recursive=true&IncludeItemTypes=Movie,Episode,Video&SortBy=DateCreated&SortOrder=Descending&Limit=6&StartIndex=" + offset
+    endpoint = "/Items?userId=" + m.mediaUserId + "&Recursive=true&IncludeItemTypes=Movie,Episode,Video&Fields=MediaSources,MediaStreams&SortBy=DateCreated&SortOrder=Descending&Limit=6&StartIndex=" + offset
     SendRequest("library", m.server + endpoint, invalid, MediaHeaders(m.mediaToken))
 end sub
 
@@ -506,24 +514,42 @@ sub OnResponse(event as object)
         videos = data.MediaContainer.Metadata
         if videos <> invalid
             for each video in videos
-                part = PlexMP4Part(video)
-                if part <> "" and video.title <> invalid
-                    completed = m.finishedMedia.DoesExist(part) or MediaCompleted(video, video.duration, true)
-                    entries.Push({title:video.title, action:"plexPlay", part:part, mediaKey:part, completed:completed})
+                choice = PlexVideoChoice(video)
+                if choice <> invalid and video.title <> invalid
+                    completed = m.finishedMedia.DoesExist(choice.path) or MediaCompleted(video, video.duration, true)
+                    entries.Push({title:video.title, action:"plexPlay", part:choice.path, format:choice.format, backup:choice.backup, mediaKey:choice.path, completed:completed})
                 end if
             end for
         end if
         if m.mediaPage > 0 then entries.Push({title:"Previous page", action:"previous"})
         if videos <> invalid and videos.Count() = 6 then entries.Push({title:"Next page", action:"next"})
         entries.Push({title:"Back to Plex libraries", action:"library"})
-        ShowMenu("Plex movies", "Showing direct-play MP4 movies.", entries, "library")
+        ShowMenu("Plex movies", "Showing compatible MP4 and MKV movies.", entries, "library")
     else if operation = "library"
         if data = invalid or data.Items = invalid then return
         entries = []
         for each item in data.Items
             if RokuID(item.Id, 64) and item.Name <> invalid
                 completed = m.finishedMedia.DoesExist(item.Id) or MediaCompleted(item.UserData, item.RunTimeTicks, false)
-                entries.Push({title:item.Name, id:item.Id, action:"play", mediaKey:item.Id, completed:completed})
+                row = {title:item.Name, id:item.Id, action:"play", mediaKey:item.Id, completed:completed, bitrate:0}
+                if item.MediaSources <> invalid and item.MediaSources.Count() > 0
+                    source = item.MediaSources[0]
+                    if RokuID(source.Id, 128)
+                        row.sourceId = source.Id
+                        if (source.Container = "mp4" or source.Container = "mkv") and source.MediaStreams <> invalid
+                            for each track in source.MediaStreams
+                                if track.Type = "Video" and track.Codec = "hevc" and VideoRank(track, track.Codec) >= 2
+                                    if source.Bitrate <> invalid
+                                        row.format = source.Container
+                                        row.bitrate = Val(source.Bitrate.ToStr())
+                                    end if
+                                    exit for
+                                end if
+                            end for
+                        end if
+                    end if
+                end if
+                entries.Push(row)
             end if
         end for
         if m.mediaPage > 0 then entries.Push({title:"Previous page", action:"previous"})
@@ -562,18 +588,75 @@ sub OnResponse(event as object)
     end if
 end sub
 
-function PlexMP4Part(video as object) as string
-    if video.Media = invalid then return ""
+function VideoRank(track as dynamic, codec as dynamic) as integer
+    if codec = "h264" or codec = invalid then return 1
+    if codec <> "hevc" then return 0
+    device = CreateObject("roDeviceInfo")
+    if not device.CanDecodeVideo({codec:"hevc"}).result then return 0
+    if track = invalid then return 1
+    display = device.GetDisplayProperties()
+    profile = track.DOVIProfile
+    if profile = invalid then profile = track.DvProfile
+    compat = track.DOVIBlCompatID
+    if compat = invalid then compat = track.DvBlSignalCompatibilityId
+    if profile <> invalid then profile = Val(profile.ToStr())
+    if compat <> invalid then compat = Val(compat.ToStr())
+    kind = track.VideoRangeType
+    if profile <> invalid or track.DOVIPresent = true or (kind <> invalid and Left(kind.ToStr(), 4) = "DOVI")
+        if display.DolbyVision = true and (profile = 5 or profile = 8) then return 4
+        if profile = 5 then return 0
+        if profile = 7 and display.HDR10 = true and (compat = 6 or compat = invalid) then return 2
+        if profile <> invalid and profile <> 8 then return 0
+        if compat = 2 or kind = "DOVIWithSDR" then return 2
+        if (compat = 4 or kind = "DOVIWithHLG") and display.HLG = true then return 2
+        if (compat = 1 or kind = "DOVIWithHDR10" or kind = "DOVIWithHDR10Plus") and display.HDR10 = true then return 2
+        return 0
+    end if
+    if kind = "HLG" or track.colorTrc = "arib-std-b67"
+        if display.HLG = true then return 3
+        return 0
+    end if
+    if kind = "HDR10" or kind = "HDR10Plus" or track.colorTrc = "smpte2084"
+        if display.HDR10 = true then return 3
+        return 0
+    end if
+    return 1
+end function
+
+function PlexVideoChoice(video as object) as dynamic
+    if video.Media = invalid then return invalid
+    best = invalid
+    safe = invalid
+    score = 0
     for each media in video.Media
-        if media.container = "mp4" and media.Part <> invalid
-            for each part in media.Part
-                if part.key <> invalid and CreateObject("roRegex", "^/library/parts/[A-Za-z0-9_./-]+[.]mp4$", "i").IsMatch(part.key)
-                    if Instr(1, part.key, "..") = 0 then return part.key
+        if (media.container = "mp4" or media.container = "mkv") and media.Part <> invalid and media.Part.Count() = 1
+            part = media.Part[0]
+            if part.key <> invalid and CreateObject("roRegex", "^/library/parts/[A-Za-z0-9_./-]+[.]" + media.container + "$", "i").IsMatch(part.key) and Instr(1, part.key, "..") = 0
+                stream = invalid
+                if part.Stream <> invalid
+                    for each candidate in part.Stream
+                        if candidate.streamType = 1
+                            stream = candidate
+                            exit for
+                        end if
+                    end for
                 end if
-            end for
+                rank = VideoRank(stream, media.videoCodec)
+                choice = {path:part.key, format:media.container, duration:media.duration}
+                if rank > score
+                    best = choice
+                    score = rank
+                end if
+                if media.videoCodec = "h264" then safe = choice
+            end if
         end if
     end for
-    return ""
+    if best <> invalid and safe <> invalid and best.path <> safe.path
+        if safe.duration <> invalid and best.duration <> invalid
+            if Abs(best.duration - safe.duration) <= 1000 then best.backup = safe
+        end if
+    end if
+    return best
 end function
 
 function RokuID(value as dynamic, maxLength as integer) as boolean
@@ -582,7 +665,8 @@ function RokuID(value as dynamic, maxLength as integer) as boolean
     return CreateObject("roRegex", "^[A-Za-z0-9_-]+$", "").IsMatch(value)
 end function
 
-sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as integer)
+sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as integer, backup = invalid as dynamic, resume = 0 as float)
+    m.videoBackup = invalid
     originalUrl = url
     certificatePath = ""
     mapped = RokuPrivateMapURL(m.privateProfile, originalUrl)
@@ -601,6 +685,8 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
     item = CreateObject("roSGNode", "ContentNode")
     item.url = url
     item.streamFormat = format
+    if resume > 0 then item.playStart = Int(resume)
+    m.videoBackup = backup
     headers = MediaHeaders(token)
     if mapped.matched
         headers = RokuPrivateHeaders(headers, m.privateProfile, originalUrl)
@@ -618,6 +704,7 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
 end sub
 
 sub StopVideo()
+    m.videoBackup = invalid
     m.videoRow = -1
     m.player.control = "stop"
     m.player.visible = false
@@ -684,6 +771,14 @@ function RokuPrivateHeaderArray(headers as object) as object
 end function
 
 sub OnPlayerState(event as object)
+    if event.GetData() = "error" and m.videoBackup <> invalid and m.screen = "library" and m.videoRow >= 0
+        nextVideo = m.videoBackup
+        resumeAt = m.player.position
+        row = m.videoRow
+        StopVideo()
+        PlayVideo(m.server + nextVideo.path, nextVideo.format, m.mediaToken, row, invalid, resumeAt)
+        return
+    end if
     if event.GetData() = "finished" and m.screen = "library" and m.videoRow >= 0 and m.videoRow < m.entries.Count()
         entry = m.entries[m.videoRow]
         if entry.mediaKey <> invalid
