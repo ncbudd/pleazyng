@@ -134,6 +134,8 @@ class _Playback extends ChangeNotifier implements SourcePlayback {
   @override
   PublicationProgress? get progress => null;
   @override
+  bool get currentEntryFinished => false;
+  @override
   PublicationMode get mode => audio ? PublicationMode.listening : PublicationMode.watching;
   @override
   bool get active => true;

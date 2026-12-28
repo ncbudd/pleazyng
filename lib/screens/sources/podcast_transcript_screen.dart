@@ -314,7 +314,7 @@ class _PodcastTranscriptScreenState extends State<PodcastTranscriptScreen> {
               dimension: 116,
               child: SourceCover(
                 entry: widget.entry,
-                watched: active ? playback.progress?.finished == true : widget.finished,
+                watched: active ? playback.currentEntryFinished : widget.finished,
               ),
             ),
             const SizedBox(height: 16),

@@ -347,7 +347,7 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
       },
     };
     final displayTitle = spoken?.entry != null
-        ? _label(spoken!.entry!.displayTitle, spoken.progress?.finished == true)
+        ? _label(spoken!.entry!.displayTitle, spoken.currentEntryFinished)
         : track == null
         ? null
         : _trackLabel(track);

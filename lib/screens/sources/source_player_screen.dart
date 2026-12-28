@@ -1719,7 +1719,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                       color: tokens(context).surface,
                       borderRadius: BorderRadius.circular(tokens(context).radiusLg),
                     ),
-                    child: SourceCover(entry: s.entry!, watched: s.progress?.finished == true),
+                    child: SourceCover(entry: s.entry!, watched: s.currentEntryFinished),
                   ),
           ),
           const SizedBox(height: 24),
@@ -1749,7 +1749,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
             onPressed: () => Navigator.push<void>(
               context,
               MaterialPageRoute(
-                builder: (_) => PodcastTranscriptScreen(entry: s.entry!, finished: s.progress?.finished == true),
+                builder: (_) => PodcastTranscriptScreen(entry: s.entry!, finished: s.currentEntryFinished),
               ),
             ),
             icon: const AppIcon(Symbols.subject_rounded),
@@ -1817,8 +1817,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                     onPressed: () => Navigator.push<void>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) =>
-                            PodcastTranscriptScreen(entry: s.entry!, finished: s.progress?.finished == true),
+                        builder: (_) => PodcastTranscriptScreen(entry: s.entry!, finished: s.currentEntryFinished),
                       ),
                     ),
                   ),

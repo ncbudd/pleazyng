@@ -109,6 +109,7 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
   List<PublicationFile> files = const [];
   List<BookChapter> chapters = const [];
   PublicationProgress? progress;
+  String? _playbackEdition;
   PublicationMode mode = PublicationMode.listening;
   SourceFailure? failure;
   bool opening = false;
@@ -226,6 +227,20 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
       ? ((currentChapter!.endMs - positionMs) / speed).round()
       : null;
   bool get active => entry != null;
+
+  /// A cover can rebuild while the next cursor is still loading. Only the
+  /// selected entry, mode and edition can complete it. Samples never count.
+  bool get currentEntryFinished {
+    final cursor = progress;
+    return cursor != null &&
+        cursor.finished &&
+        cursor.entryKey == entry?.key &&
+        cursor.mode == mode &&
+        cursor.edition == _playbackEdition &&
+        !isLiveInput &&
+        !isSamplePreview;
+  }
+
   bool get video => mode == PublicationMode.watching;
   bool get isTransientInput => !_persistProgress;
   bool get isSamplePreview => files.isNotEmpty && files.every((file) => file.sampleOnly);
@@ -1124,6 +1139,7 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
       sources.requireSession(launchEpoch);
       _profile = sources.profileId;
       _profileGeneration = sources.generation;
+      _playbackEdition = null;
       entry = item;
       files = List.unmodifiable(selected);
       _localOverrides = Map.unmodifiable(effectiveOverrides);
@@ -1166,6 +1182,7 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       final edition = item.playbackEdition(files);
+      _playbackEdition = edition;
       final initial = PublicationProgress(entryKey: item.key, edition: edition, mode: mode, session: const Uuid().v4());
       if (persistProgress) {
         progress = await sources.openProgress(item, initial);
@@ -3229,6 +3246,7 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
     _onTransientProgress = null;
     _liveInput = false;
     progress = null;
+    _playbackEdition = null;
     _lastKnownFilePositionMs = 0;
     _failedFilePositionMs = null;
     failure = null;

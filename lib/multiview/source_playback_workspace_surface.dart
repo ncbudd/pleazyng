@@ -140,7 +140,7 @@ class _SourcePlaybackWorkspaceSurfaceState extends State<SourcePlaybackWorkspace
                   aspectRatio: 1,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(tk.radiusMd),
-                    child: SourceCover(entry: entry, watched: playback.progress?.finished == true),
+                    child: SourceCover(entry: entry, watched: playback.currentEntryFinished),
                   ),
                 ),
                 SizedBox(width: tk.space * 0.75),
