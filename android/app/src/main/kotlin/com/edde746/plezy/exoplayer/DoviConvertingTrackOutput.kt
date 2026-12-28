@@ -28,24 +28,28 @@ import androidx.media3.extractor.TrackOutput
  */
 class DoviConvertingTrackOutput(
   delegate: TrackOutput,
-  private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
+  dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
   private val emitLog: ((String, String, String) -> Unit)? = null
 ) : BufferedTransformingTrackOutput(delegate, INITIAL_BUFFER_SIZE) {
 
   companion object {
-    private const val PROFILE_7 = 7
-    private const val PROFILE_8 = 8
     private const val MAX_INIT_BYTES = 1024L * 1024
     private const val TEMPORAL_ID_MASK = 7
     private const val TAG = "DoviConvertTrack"
     private const val NAL_TYPE_UNSPEC62 = 62
     private const val NAL_TYPE_UNSPEC63 = 63
     private const val LIBDOVI_MODE_TO_81 = 2
-    private const val INITIAL_BUFFER_SIZE = 256 * 1024
+    private const val INITIAL_BUFFER_SIZE = 16 * 1024
     private const val MAX_CONVERTED_RPU_SIZE = 16 * 1024
     private val ANNEX_B_START_CODE = byteArrayOf(0, 0, 0, 1)
   }
 
+  @Volatile internal var formatId: String? = null
+    private set
+  private val requestedMode = dvMode
+  internal var autoRoute: DvFormatRoute? = null
+  @Volatile internal var dvMode = requestedMode
+    private set
   @Volatile var conversionActive = false
     private set
   var strippedNalCount = 0L
@@ -123,6 +127,8 @@ class DoviConvertingTrackOutput(
   override fun format(format: Format) {
     endAnalysis()
     finishedSamples = 0L
+    formatId = format.id
+    resetCounters()
     sourceProfile = null
     analysisFactory = null
     // A new period can change profile, DRM and codec initialization data.
@@ -130,17 +136,14 @@ class DoviConvertingTrackOutput(
     resetBufferedData()
     conversionActive = false
     outputIsProcessed = false
+    dvMode = autoRoute?.mode(format) ?: requestedMode
     if (format.drmInitData != null || dvMode == DvConversionMode.DISABLED) {
       delegate.format(format)
       return
     }
     val codecs = format.codecs
     val transfer = format.colorInfo?.colorTransfer
-    sourceProfile = when {
-      isDvProfile7Codec(codecs) -> PROFILE_7
-      canStripProfile8(codecs, transfer) -> PROFILE_8
-      else -> null
-    }
+    sourceProfile = DvFormatRoute.convertedProfile(codecs, transfer, dvMode)
     if (sourceProfile != null) {
       val codecString = codecs ?: ""
       conversionActive = true
@@ -171,6 +174,20 @@ class DoviConvertingTrackOutput(
     delegate.format(format)
   }
 
+  private fun resetCounters() {
+    sampleCount = 0L
+    convertedRpuCount = 0L
+    strippedNalCount = 0L
+    strippedElNalCount = 0L
+    strippedRpuNalCount = 0L
+    strippedInitNalCount = 0L
+    rpuConversionFailureCount = 0L
+    rpuOutputTooSmallCount = 0L
+    rpuConversionCallCount = 0L
+    totalRpuConversionTimeUs = 0L
+    totalSampleProcessingTimeUs = 0L
+  }
+
   private fun rewrittenFormat(format: Format, codecString: String, strippedInitializationData: List<ByteArray>): Format {
     return when (dvMode) {
       DvConversionMode.DV81 -> {
@@ -198,19 +215,9 @@ class DoviConvertingTrackOutput(
     }
   }
 
-  private fun canStripProfile8(codecs: String?, transfer: Int?): Boolean {
-    val tag = codecs?.lowercase().orEmpty()
-    val profile8 = tag.startsWith("dvhe.08.") || tag.startsWith("dvh1.08.")
-    val compatible = when (transfer) {
-      C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR -> true
-      else -> false
-    }
-    return dvMode == DvConversionMode.HEVC_STRIP && profile8 && compatible
-  }
-
   private fun configureAnalysis(fps: Float, transfer: Int?, init: List<ByteArray>) {
     val missingTransfer = transfer == null || transfer == Format.NO_VALUE
-    val pq = transfer == C.COLOR_TRANSFER_ST2084 || (sourceProfile == PROFILE_7 && missingTransfer)
+    val pq = transfer == C.COLOR_TRANSFER_ST2084 || (sourceProfile == DvFormatRoute.PROFILE_7 && missingTransfer)
     val valid = init.sumOf { it.size.toLong() } in 1L..MAX_INIT_BYTES
     val enabled = generateHdr10Plus && dvMode == DvConversionMode.HEVC_STRIP
     if (enabled && pq && valid) {
@@ -671,11 +678,6 @@ class DoviConvertingTrackOutput(
 
   /** Classify a NAL at sampleBuf[offset..offset+len) without copying. */
   private fun processNalInline(offset: Int, len: Int): NalAction = classifyNal(inputBuffer, offset, len, convertRpu = dvMode == DvConversionMode.DV81)
-
-  private fun isDvProfile7Codec(codecs: String?): Boolean {
-    val normalized = codecs?.lowercase() ?: return false
-    return normalized.startsWith("dvhe.07") || normalized.startsWith("dvh1.07")
-  }
 
   private fun classifyNal(data: ByteArray, offset: Int, len: Int, convertRpu: Boolean): NalAction {
     if (len < 2) return NalAction.KEEP

@@ -15,33 +15,63 @@ required. HDR-to-SDR still requires tone and gamut mapping.
 | P8 with compatibility ID 2 | SDR | Preserve the inspected SDR base semantics. |
 | P8.4 | HLG | Native HLG or color conversion to PQ/SDR; do not relabel HLG as PQ. |
 
-### Android app
+### Selection and recovery
 
-The existing **Disable Dolby Vision** and **HDR-to-SDR conversion** preferences
-are used; there is no additional settings panel.
+The player keeps three facts separate for each open. The source carries the
+Dolby profile and the base compatibility ID. The server decision describes
+whether it copied or encoded the video. For encodes, the HLS master describes
+the delivered transfer. The playback overlay reports a selected route. Physical display output
+requires independent capture.
 
-- mpv now excludes native P5 DV decoding when DV output is disabled. Such a
-  decoder could otherwise re-engage DV on a DV-capable TV despite the setting.
-  P5 takes software decoding plus `gpu-next` reshaping, retaining RPU metadata.
-- Software P5 fallback uses the reshaping renderer under every supported
-  conversion mode, including explicit P7/native modes. Those modes cannot make
-  software-decoded P5 a compatible base layer.
-- Live DV preference changes re-run the same decoder/renderer policy as the
-  preloaded hook. The existing hardware-decoding hold and video-plane arbiter
-  manage the transition and restoration on later files.
-- ExoPlayer now acts on the output preferences previously only queued for a
-  hypothetical future fallback. A DV format with DV disabled, or HDR on an SDR
-  display with player conversion selected, requests the existing in-app mpv
-  handoff. The property is queued before handoff and replayed into the new core.
-  Existing media-generation, seek-position, headers, pause state, and track
-  restoration machinery owns the transition.
-- Compatible P7/P8 HEVC base layers stay on ExoPlayer where native output meets
-  the preference. Automatic/device HDR mapping is preserved; no blanket move
-  of all HDR content to expensive software rendering is introduced.
+- A copied video track can still use local recovery after audio transcoding.
+  A forced compatible encode rejects a copied track. Plex can immediately
+  satisfy the HDR-first request with a declared SDR rendition. Jellyfin and
+  Emby HLG recovery request SDR. The master check rejects conflicting ranges,
+  explicit audio-only codecs and remaining Dolby Vision variants. Missing
+  VIDEO-RANGE on an otherwise acceptable master is interpreted as SDR. Master
+  tags cannot detect a mislabeled elementary stream.
+- An eligible failure retries the local HDR base, compatible server HDR,
+  local SDR base and server SDR as applicable. The retry belongs to the
+  original source and keeps the requested audio track, subtitle preference
+  and playback position. HTTP and audio failures have separate handling.
+  Unrelated watch-history servers cannot supply the conversion.
+- The local probe reads up to 1 MiB of MP4 or Matroska metadata. It can skip
+  an MP4 media payload to reach its index. A demuxed P8 track without a
+  compatibility ID needs original transfer and primaries. A mapped Dolby
+  picture cannot establish the base colour space. Live retry stays within
+  the current tune generation.
+- The embedded players retain the explicit Disable Dolby Vision and HDR-to-SDR
+  preferences. P5 still needs a renderer that understands its RPU and colour
+  representation.
 
-P5 software decoding can be slower than native DV on low-power devices. There is
-no safe wrong-color fallback for P5. A different available rendition is needed
-when the client cannot decode and reshape it at playback speed.
+### Android, Fire OS and HDR10+
+
+Android mpv resets the decoder and FEL filter on a forced compatible-layer
+open. It renegotiates EGL output when the decoded transfer changes, including
+on the next item. Surface changes save the previous options for rollback.
+
+Media3 makes its automatic decision from the current sample description.
+The decoder must advertise the requested profile and level together. The check
+includes size and cadence when available. Native P8 is independent of the P7 converter.
+The P7 to 8.1 path rewrites RPU and removes EL. HEVC fallback removes RPU
+and EL. Protected formats bypass this extractor conversion.
+
+The Android MKV and MP4 HEVC fallback can generate ST 2094-40 when the
+active display offers HDR10+ without Dolby Vision. It uses an auxiliary
+HEVC decoder to measure limited-range 10-bit BT.2020 PQ base pictures.
+The analyzer computes MaxSCL, average MaxRGB, nine percentiles and bright
+pixel fraction for one window. It does not translate artistic Dolby trims.
+A frame serial matches reordered pictures to the original access units.
+The inserted prefix SEI leaves the compressed image and its timestamps
+intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
+backpressure or sustained missed deadlines fall back to ordinary HEVC.
+The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
+pictures use additional memory. Seeking discards pending measurements.
+
+The ST 2094-40 counter counts inserted samples. Only receiver-side verification
+can establish dynamic metadata delivery. The generator is specific to the
+Android Media3 HEVC route. No other output is promoted to HDR10+ from a title
+hint, PQ flag or a generated sample count.
 
 ### Experimental engine: real-time output targets
 
@@ -90,27 +120,29 @@ physical DV signaling. Failed/stale adapters remain ineligible.
 
 ## Platform boundaries
 
-| Path | State after this change |
+| Path | Implemented recovery and remaining evidence |
 | --- | --- |
-| Android mpv/ExoPlayer | The normal mpv AAR includes the paired FEL engine. MPV enables P7 only after engine-identity and filter checks; ExoPlayer keeps the platform decoder route. Device output and reference pixels remain unqualified. |
-| Windows | Ordinary builds use the locked producer's FEL-capable engine; the default-on per-file route preserves the existing path when hook/filter setup fails. D3D11 output and reference pixels remain unqualified. |
-| Linux production app | Ordinary packages include the FEL-capable engine and offline HDR10/SDR tools. Default-on `opengl-next` has a single renderer-creation fallback to `opengl`; Wayland output and reference pixels remain unqualified. |
-| Apple | Ordinary packages include the bundled runtime. It is tried by default on macOS 15 and iOS/tvOS 18, with ordinary playback retained when initialization fails. Physical output and reference pixels remain unqualified. |
-| webOS | Existing native/compatible-base support retained. No portable GPU composer exposed by this change. |
-
-The portable selector remains an adapter contract, not a replacement for native
-app policies. FEL implementations are included in ordinary Android MPV,
-Windows, Linux and supported Apple builds. Universal qualification is still
-incomplete: webOS/Tizen do not expose a local BL/EL composer, and device output,
-reference-pixel accuracy and throughput remain platform-specific evidence gates.
+| Windows | The bundled paired engine tries FEL. A rejected engine or filter selects a named compatible-layer filter and records the reason. Check D3D11 output on hardware. |
+| Linux | The base-layer override excludes the Standard DV lease. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
+| Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
+| LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Neither TV path adds a local FEL composer. |
+| PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The host carrier test does not supply a console HDMI signaling interface. See [console qualification](../../ps5/QUALIFICATION.md). |
+| Roku, Vega and HarmonyOS | Use device playback and compatible library versions or provider transcodes where available. These clients have no shared software FEL or HDR10+ generator. |
+| Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |
 
 ## Validation
 
-Local validation for this change: 44 compiled Kotlin policy tests and 24 Python
-route/output tests passed. Kotlin tests exercise real policy classes with JUnit,
-not translated replicas. Full Android core/plugin compilation and device video
-playback were not run locally. No HDR/FEL pixel accuracy or throughput result is
-inferred from policy tests. Run integration checks on public GitHub-hosted runners under root `AGENTS.md`; qualify target hardware manually. Private JIT supports requested Apple signing, explicitly selected Apple native CI in a trusted main release, and the documented webOS storage overflow.
+The regression cases in `test/media` cover structured metadata, malformed
+headers, track changes, copied video and HLS signaling. The Android tests
+exercise multiple sample descriptions, codec limits, DRM guards and hybrid
+SEI handling. The host fixtures under `test/native/video` check PQ
+statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
+For the JNI test, generate a short Annex B Main 10 clip with B pictures,
+BT.2020 non-constant-luminance matrix and PQ transfer. Use FFprobe packet
+sizes and positions for `clip.csv`. Run `Hdr10PlusRoundtrip.kt` with the
+analyzer and host JNI library, then compare the two FFmpeg framemd5 outputs
+and inspect ST 2094-40 frame side data. Replaying the result must insert
+zero additional messages.
 
 Device qualification should cover P5/P7 MEL/P7 FEL/P8.1/P8.4 on DV, HDR10-only,
 HLG, and SDR outputs; repeated seek and pause; preference changes while playing;

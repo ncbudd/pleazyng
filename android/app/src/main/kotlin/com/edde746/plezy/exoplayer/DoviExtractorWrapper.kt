@@ -1,6 +1,7 @@
 package com.edde746.plezy.exoplayer
 
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -22,6 +23,7 @@ class DoviExtractorOutputWrapper(
   private val trackOutputs = mutableListOf<DoviConvertingTrackOutput>()
 
   internal var generateHdr10Plus = false
+  internal var autoRoute: DvFormatRoute? = null
   fun resetTracks() = trackOutputs.forEach { it.resetAnalysis() }
   fun endTracksAnalysis() = trackOutputs.forEach { it.endAnalysis() }
 
@@ -30,6 +32,7 @@ class DoviExtractorOutputWrapper(
     if (type == C.TRACK_TYPE_VIDEO) {
       return DoviConvertingTrackOutput(original, dvMode, emitLog).also {
         it.generateHdr10Plus = generateHdr10Plus
+        it.autoRoute = autoRoute
         trackOutputs.add(it)
         onVideoTrackWrapped(it)
       }
@@ -52,16 +55,28 @@ class DoviExtractorWrapper(
   private val emitLog: ((String, String, String) -> Unit)? = null
 ) : Extractor {
 
-  @Volatile var doviTrackOutput: DoviConvertingTrackOutput? = null
-    private set
+  // Only the extractor selected by sniffing reaches init. Publish immutable
+  // snapshots so the player thread never iterates the extractor's mutable list.
+  internal var onSelected: ((DoviExtractorWrapper) -> Unit)? = null
+  @Volatile private var tracks = emptyList<DoviConvertingTrackOutput>()
+
+  internal fun selectedTrack(id: String?): DoviConvertingTrackOutput? {
+    val snapshot = tracks
+    return if (id == null) snapshot.singleOrNull()
+    else snapshot.singleOrNull { it.formatId == id } ?: snapshot.singleOrNull()?.takeIf { it.formatId == null }
+  }
   internal var generateHdr10Plus = false
+  internal var autoRoute: DvFormatRoute? = null
   private var outputWrapper: DoviExtractorOutputWrapper? = null
 
   override fun sniff(input: ExtractorInput): Boolean = delegate.sniff(input)
 
   override fun init(output: ExtractorOutput) {
-    val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) { doviTrackOutput = it }
+    tracks = emptyList()
+    onSelected?.invoke(this)
+    val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) { tracks = tracks + it }
     wrapper.generateHdr10Plus = generateHdr10Plus
+    wrapper.autoRoute = autoRoute
     outputWrapper = wrapper
     delegate.init(wrapper)
   }
@@ -80,6 +95,49 @@ class DoviExtractorWrapper(
   override fun release() {
     outputWrapper?.resetTracks()
     outputWrapper = null
+    tracks = emptyList()
     delegate.release()
+  }
+}
+
+/** Re-evaluate each sample description. A decoder advertising P7 can
+ * have a different P8 limit. Native P8 does not require the RPU converter. */
+internal class DvFormatRoute(
+  private val nativeOutput: Boolean,
+  private val converter: Boolean,
+  private val retryP7: Boolean,
+  private val fits: (Int, Int, Format) -> Boolean
+) {
+  companion object {
+    const val PROFILE_7 = 7
+    const val PROFILE_8 = 8
+    private val codec = Regex("""(?:dvhe|dvh1)\.(07|08)\.([0-9]{2})""", RegexOption.IGNORE_CASE)
+    fun convertedProfile(codecs: String?, transfer: Int?, mode: DvConversionMode): Int? {
+      val profile = codec.matchEntire(codecs.orEmpty())?.groupValues?.get(1)?.toInt()
+      val compatible = when (transfer) {
+        C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR -> true
+        else -> false
+      }
+      return when {
+        mode == DvConversionMode.DISABLED -> null
+        profile == PROFILE_7 -> PROFILE_7
+        profile == PROFILE_8 && mode == DvConversionMode.HEVC_STRIP && compatible -> PROFILE_8
+        else -> null
+      }
+    }
+  }
+
+  fun mode(format: Format): DvConversionMode {
+    val match = codec.matchEntire(format.codecs.orEmpty())
+    if (match == null || format.drmInitData != null) return DvConversionMode.DISABLED
+    val profile = match.groupValues[1].toInt()
+    val level = match.groupValues[2].toInt()
+    val retry = profile == PROFILE_7 && retryP7
+    return when {
+      !nativeOutput -> DvConversionMode.HEVC_STRIP
+      !retry && fits(profile, level, format) -> DvConversionMode.DISABLED
+      profile == PROFILE_7 && converter && fits(PROFILE_8, level, format) -> DvConversionMode.DV81
+      else -> DvConversionMode.HEVC_STRIP
+    }
   }
 }

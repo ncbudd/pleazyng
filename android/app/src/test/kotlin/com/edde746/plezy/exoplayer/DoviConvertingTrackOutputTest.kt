@@ -88,6 +88,46 @@ class DoviConvertingTrackOutputTest {
     assertTrue(messages.none { it.startsWith("Bad supplemental sample") })
   }
 
+  @Test fun diagnosticsBelongToTheSniffedExtractorAndSelectedVideoId() {
+    val extractor = RecordingExtractor()
+    val wrapper = DoviExtractorWrapper(extractor)
+    var active: DoviExtractorWrapper? = null
+    wrapper.onSelected = { active = it }
+    assertEquals(null, active)
+    wrapper.init(RecordingExtractorOutput(RecordingTrackOutput()))
+    assertEquals(wrapper, active)
+    val track = Format.Builder().setCodecs("dvhe.07.06").setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+    extractor.output.track(1, C.TRACK_TYPE_VIDEO).format(track.setId("a").build())
+    extractor.output.track(2, C.TRACK_TYPE_VIDEO).format(track.setId("b").setCodecs("dvhe.05.06").build())
+    assertEquals(null, wrapper.selectedTrack(null))
+    assertEquals(7, wrapper.selectedTrack("a")?.sourceProfile)
+    assertEquals(false, wrapper.selectedTrack("b")?.conversionActive)
+    wrapper.release()
+    assertEquals(null, wrapper.selectedTrack("a"))
+  }
+
+  @Test fun choosesProfilesAndLevelsIndependentlyForEveryFormat() {
+    val low = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+      .setCodecs("dvhe.07.06").setWidth(3840).setHeight(2160).setFrameRate(24f).build()
+    val high = low.buildUpon().setCodecs("dvhe.07.09").setFrameRate(60f).build()
+    val single = high.buildUpon().setCodecs("dvh1.08.09").build()
+    val route = DvFormatRoute(true, true, false) { profile, level, format ->
+      profile == 8 || (level <= 6 && format.frameRate <= 24f)
+    }
+    assertEquals(DvConversionMode.DISABLED, route.mode(low))
+    assertEquals(DvConversionMode.DV81, route.mode(high))
+    assertEquals(DvConversionMode.DISABLED, route.mode(single))
+    val retry = DvFormatRoute(true, true, true) { _, _, _ -> true }
+    assertEquals(DvConversionMode.DV81, retry.mode(low))
+    assertEquals(DvConversionMode.DISABLED, retry.mode(single))
+    val missingBridge = DvFormatRoute(true, false, false) { profile, _, _ -> profile == 8 }
+    assertEquals(DvConversionMode.HEVC_STRIP, missingBridge.mode(low))
+    assertEquals(DvConversionMode.DISABLED, missingBridge.mode(single))
+    val noDisplay = DvFormatRoute(false, true, false) { _, _, _ -> true }
+    assertEquals(DvConversionMode.HEVC_STRIP, noDisplay.mode(single))
+    assertEquals(DvConversionMode.DISABLED, noDisplay.mode(low.buildUpon().setCodecs("dvhe.05.06").build()))
+  }
+
   @Test fun compatibleProfile8RetainsItsTransferAndSourceIdentity() {
     val track = RecordingTrackOutput()
     val output = DoviConvertingTrackOutput(track)
