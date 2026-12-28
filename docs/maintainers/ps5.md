@@ -2,6 +2,9 @@
 
 Choose **PS5 homebrew** to launch directly on the console. Choose **PS5 Linux** if you already use Linux on the console and want Pleazyng's full Flutter interface, desktop plug-ins and processing tools. Neither route requires a separate Pleazyng server.
 
+The native homebrew client is being audited for parity with the Flutter
+client. See the [PS5 parity ledger](ps5-parity.md) for scope and current gaps.
+
 ## Native homebrew
 
 This experimental build targets PS5 and PS5 Pro consoles already set up to launch homebrew app modules. Build and archive checks run on Linux. Device qualification is outstanding.
