@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'media_copy_label.dart';
 import '../media/media_item.dart';
 import '../media/media_kind.dart';
 import '../media/media_server_client.dart';
@@ -71,7 +72,7 @@ Future<DownloadVersionConfig?> resolveDownloadVersion(
     final versions = await resolveMediaVersions(metadata, client, fallbackVersions: fallbackVersions);
     if (!context.mounted) return null;
     if (versions.length > 1) {
-      final selectedIndex = await showVersionPickerDialog(context, versions, t.downloads.selectVersion);
+      final selectedIndex = await showVersionPickerDialog(context, versions, t.downloads.selectVersion, item: metadata);
       if (selectedIndex == null || !context.mounted) return null;
       return DownloadVersionConfig(mediaIndex: selectedIndex);
     }
@@ -82,7 +83,7 @@ Future<DownloadVersionConfig?> resolveDownloadVersion(
     final versions = await fetchRepresentativeVersions(client, metadata);
     if (versions != null && versions.length > 1) {
       if (!context.mounted) return null;
-      final selectedIndex = await showVersionPickerDialog(context, versions, t.downloads.selectVersion);
+      final selectedIndex = await showVersionPickerDialog(context, versions, t.downloads.selectVersion, item: metadata);
       if (selectedIndex == null || !context.mounted) return null;
       return DownloadVersionConfig.fromVersion(
         versions[selectedIndex],
@@ -93,6 +94,7 @@ Future<DownloadVersionConfig?> resolveDownloadVersion(
             context,
             episodeVersions,
             '${episode.displayTitle} - ${t.downloads.selectVersion}',
+            item: episode,
           );
         },
       );
@@ -105,10 +107,16 @@ Future<DownloadVersionConfig?> resolveDownloadVersion(
 
 /// Show a dialog for selecting a media version.
 /// Returns the selected index, or null if cancelled.
-Future<int?> showVersionPickerDialog(BuildContext context, List<MediaVersion> versions, String title) {
+Future<int?> showVersionPickerDialog(
+  BuildContext context,
+  List<MediaVersion> versions,
+  String title, {
+  required MediaItem item,
+}) {
   return showOptionPickerDialog<int>(
     context,
     title: title,
+    description: copyLocation(context, item),
     options: List.generate(
       versions.length,
       (index) => (icon: Symbols.video_file_rounded, label: versions[index].displayLabel, value: index),

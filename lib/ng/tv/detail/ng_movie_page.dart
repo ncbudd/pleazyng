@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ng_first_focus.dart';
+import '../../../utils/media_copy_label.dart';
 import '../../../i18n/strings.g.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_extras.dart';
@@ -541,7 +542,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
       // Nothing playable is known yet (or this copy has no media): one plain Play on the item itself.
       return NgPlayTile(
         title: t.ng.s3c.detail.play,
-        subtitle: '',
+        subtitle: copyServerName(context, _c.item) ?? '',
         focusNode: _playNode,
         autofocus: true,
         underlay: ngDetailUnderlay,
@@ -557,8 +558,10 @@ class _NgMoviePageState extends State<NgMoviePage> {
     final labels = [
       for (final o in options)
         () {
+          final server = copyServerName(context, o.copy);
           final l = ngTileLabels(
             o,
+            server: server,
             single: single,
             resume: o.progress != null,
             sharedResolution: _sharesResolution(options, o),
@@ -566,7 +569,11 @@ class _NgMoviePageState extends State<NgMoviePage> {
           // A single resumable copy reads "Resume / 38m left" (S4); its format is in the badges.
           final left = (o.copy.durationMs ?? 0) - (o.copy.viewOffsetMs ?? 0);
           return single && o.progress != null && left > 0
-              ? (title: l.title, subtitle: t.ng.s3c.detail.timeLeft(time: ngDuration(left)), tag: l.tag)
+              ? (
+                  title: l.title,
+                  subtitle: [?server, t.ng.s3c.detail.timeLeft(time: ngDuration(left))].join(NgCaptions.separator),
+                  tag: l.tag,
+                )
               : l;
         }(),
     ];
@@ -801,7 +808,7 @@ class _NgMoviePageState extends State<NgMoviePage> {
         if (remaining > 0) s.timeLeft(time: ngDuration(remaining)),
       ].join(NgCaptions.separator),
       copies: copies,
-      versionPicks: ngVersionPicks(_c.options, _start()),
+      versionPicks: ngVersionPicks(context, _c.options, _start()),
       userRating: item.userRating,
       onPage: {if (_c.trailer != null) 'play_trailer', 'watch', 'unwatch', ...NgTitleShortcuts.onPage},
     );

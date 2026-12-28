@@ -69,13 +69,14 @@ void main() {
       tester,
       host(
         request(
-          copies: [TvCatalogCopy(title: 'Movies', subtitle: '4K', onOpen: () => log.add('copy'))],
+          copies: [TvCatalogCopy(title: 'Tower', subtitle: 'Movies', onOpen: () => log.add('copy'))],
         ),
       ),
       canvas: tvCanvas,
     );
     await tester.pumpAndSettle();
-    expect(find.text(t.ng.inLibrary(title: 'Movies')), findsOneWidget);
+    expect(find.text(t.ng.inLibrary(title: 'Tower')), findsOneWidget);
+    expect(find.text('Movies'), findsOneWidget);
     expect(find.byType(NgPill), findsNWidgets(3));
     await press(tester, LogicalKeyboardKey.select);
     expect(log, ['copy']);

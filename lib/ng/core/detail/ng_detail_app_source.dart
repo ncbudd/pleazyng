@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
+import '../../../media/media_item_merge.dart';
 import '../../../media/media_kind.dart';
 import '../../../media/media_rating.dart';
 import '../../../media/media_server_client.dart';
@@ -32,7 +33,13 @@ class AppDetailSource implements NgDetailSource {
   MediaServerClient? _client(MediaItem item) => clientFor(item.serverId);
 
   @override
-  Future<MediaItem?> full(MediaItem item) async => _client(item)?.fetchItem(item.id);
+  Future<MediaItem?> full(MediaItem item) async {
+    final client = _client(item);
+    if (client == null) return null;
+    final fetched = await client.fetchItem(item.id);
+    if (fetched == null) return null;
+    return mergeFetchedMediaItem(fetched: fetched, existing: item, fallbackServerId: client.serverId);
+  }
 
   @override
   Future<List<MediaItem>> copies(MediaItem item) async {

@@ -165,11 +165,14 @@ class NgPillView extends StatelessWidget {
               NgGlyph(icon!, size: 15, color: glyphColor),
               const SizedBox(width: 7),
             ],
-            Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: NgKit.text(fontSize, 18, labelColor, weight: FontWeight.w600),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: NgKit.text(fontSize, 18, labelColor, weight: FontWeight.w600),
+              ),
             ),
             if (detail != null) ...[
               const SizedBox(width: 8),
@@ -668,11 +671,14 @@ class NgPlayTileView extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: NgKit.text(12.5, 16, titleColor, weight: FontWeight.w600),
+                            Flexible(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: NgKit.text(12.5, 16, titleColor, weight: FontWeight.w600),
+                              ),
                             ),
                             if (tag != null) ...[const SizedBox(width: 6), NgTag(tag!)],
                           ],

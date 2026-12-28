@@ -176,9 +176,8 @@ class _NgCatalogDetailPageState extends State<_NgCatalogDetailPage> {
                         NgPill(
                           key: ValueKey('catalog-copy-$i'),
                           label: t.ng.inLibrary(title: req.libraryCopies[i].title),
-                          detail: req.libraryCopies.length > 1 && req.libraryCopies[i].subtitle.isNotEmpty
-                              ? req.libraryCopies[i].subtitle
-                              : null,
+                          detail: req.libraryCopies[i].subtitle.isNotEmpty ? req.libraryCopies[i].subtitle : null,
+                          detailMaxWidth: 180,
                           icon: 'play',
                           overArt: true,
                           autofocus: i == 0,

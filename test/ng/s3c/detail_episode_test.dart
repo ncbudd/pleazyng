@@ -37,12 +37,14 @@ Future<({FakeDetailActions actions, NgEpisodeController controller})> _pumpEpiso
   Size canvas = boardCanvas,
   bool golden = false,
   bool twoCopies = true,
+  String? serverName,
   bool cast = false,
 }) async {
   final fixture = showBoard();
   final season = fixture.source.seasonsList[1];
   final all = fixture.source.episodesBySeason['ted-s2']!;
   var episode = twoCopies ? _episodeWithTwoCopies(all[3]) : all[3];
+  if (serverName != null) episode = episode.copyWith(serverName: serverName);
   if (cast) {
     episode = episode.copyWith(
       roles: [
@@ -149,6 +151,15 @@ void main() {
       expect(find.text('Play 4K'), findsOneWidget);
       expect(find.text('Play 1080p'), findsOneWidget);
       expect(find.text('Play'), findsNothing);
+    });
+
+    testWidgets('the episode server stays visible on each version', (tester) async {
+      final r = await _pumpEpisode(tester, serverName: 'Living Room');
+      expect(r.controller.options, hasLength(2));
+      for (final option in r.controller.options) {
+        final tile = find.byKey(ValueKey('ng-tile-${option.key}'));
+        expect(find.descendant(of: tile, matching: find.textContaining('Living Room')), findsOneWidget);
+      }
     });
 
     testWidgets('the Audio & subtitles pill is on the episode page and OK opens the chooser', (tester) async {

@@ -1,3 +1,4 @@
+import '../../../utils/media_copy_label.dart';
 import '../../../widgets/video_controls/widgets/performance_overlay/performance_overlay.dart';
 import 'dart:async';
 
@@ -1475,6 +1476,7 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
     if (!showVersions && !showQuality) return;
 
     final versions = versionQuality.availableVersions;
+    final location = showVersions ? copyLocation(context, _controls.metadata) : null;
     final selectedVersion = _controls.selectedMediaIndex;
     int? sourceBitrate;
     int? sourceSize;
@@ -1504,7 +1506,11 @@ class _AdapterPlayerCommands implements NgPlayerCommands {
           versions: showVersions
               ? [
                   for (var i = 0; i < versions.length; i++)
-                    NgVersionQualityOption(label: versions[i].displayLabel, selected: i == selectedVersion),
+                    NgVersionQualityOption(
+                      label: versions[i].displayLabel,
+                      detail: location,
+                      selected: i == selectedVersion,
+                    ),
                 ]
               : const [],
           qualities: showQuality

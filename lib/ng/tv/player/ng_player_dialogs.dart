@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../utils/media_copy_label.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../navigation/ui_hooks.dart';
@@ -156,10 +157,7 @@ class NgMissingEpisodeDialog extends StatelessWidget {
                         if (copy != null) ...[
                           const SizedBox(height: 10),
                           NgPill(
-                            label: t.livingRoom.playCopy(
-                              episode: request.missing,
-                              server: copy.libraryTitle ?? copy.serverName ?? copy.serverId ?? '',
-                            ),
+                            label: t.livingRoom.playCopy(episode: request.missing, server: copyLocation(context, copy)),
                             onPressed: () => request.onPlayCopy(copy),
                           ),
                         ],

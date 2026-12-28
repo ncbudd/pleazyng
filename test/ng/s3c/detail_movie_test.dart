@@ -404,6 +404,31 @@ void main() {
       expect(find.text(t.ng.s3c.detail.whenPlay), findsOneWidget);
     });
 
+    testWidgets('equal-quality copies in identically named libraries identify their own servers', (tester) async {
+      final main = movieVersions().item.copyWith(libraryTitle: 'Movies', serverName: 'Living Room');
+      final other = main.copyWith(serverId: 's2', serverName: 'Attic', viewOffsetMs: 0);
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, (item: main, source: FakeDetailSource(copyList: [other])), actions: actions);
+      final picks = actions.lastMore!.versionPicks;
+      expect(picks, hasLength(2));
+      for (final pick in picks) {
+        final name = pick.option.copy.serverName!;
+        expect(pick.caption, startsWith('$name · Movies'));
+        final tile = find.byKey(ValueKey('ng-tile-${pick.option.key}'));
+        expect(find.descendant(of: tile, matching: find.textContaining(name)), findsOneWidget);
+      }
+      await tester.tap(find.text('Compare versions'));
+      await tester.pumpAndSettle();
+      final compare = find.byType(NgCompareSheet);
+      for (final name in ['Server', 'Living Room', 'Attic']) {
+        expect(find.descendant(of: compare, matching: find.text(name)), findsOneWidget);
+      }
+      final attic = picks.singleWhere((pick) => pick.option.copy.serverName == 'Attic');
+      await tester.tap(find.byKey(ValueKey('ng-compare-${attic.option.key}')));
+      await tester.pumpAndSettle();
+      expect(actions.calls.last, 'play ${attic.option.key}');
+    });
+
     testWidgets('one tile per copy, best first, 3D last; focus starts on the copy in progress', (tester) async {
       await _pumpMovie(tester, movieVersions());
       final tiles = ['Resume 4K', 'Play 1080p', 'Play 3D'];
@@ -471,7 +496,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(NgCompareSheet), findsOneWidget);
-      expect(find.text('Needs 3D TV'), findsNWidgets(2));
+      expect(find.textContaining('Needs 3D TV'), findsNWidgets(2));
       expect(find.text('76.5 GB · 63 Mbps'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();

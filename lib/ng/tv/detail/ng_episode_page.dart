@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../utils/media_copy_label.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../core/detail/ng_detail_prefs.dart';
@@ -229,7 +230,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         ?_c.showTitle,
         if (s != null && e != null) NgEpisodeStrings.shortEpisode(s, e),
       ].join(NgCaptions.separator),
-      versionPicks: ngVersionPicks(_c.options, _start()),
+      versionPicks: ngVersionPicks(context, _c.options, _start()),
       userRating: item.userRating,
       onPage: const {'watch', 'unwatch', 'details', 'series'},
     );
@@ -249,6 +250,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
       for (final o in options)
         ngTileLabels(
           o,
+          server: copyServerName(context, o.copy),
           single: options.length == 1,
           resume: o.progress != null,
           sharedResolution: _sharesResolution(options, o),
@@ -293,7 +295,7 @@ class _NgEpisodePageState extends State<NgEpisodePage> {
         if (count == 0)
           NgPlayTile(
             title: NgEpisodeStrings.play,
-            subtitle: '',
+            subtitle: copyServerName(context, item) ?? '',
             focusNode: _playNode,
             autofocus: true,
             underlay: ngDetailUnderlay,

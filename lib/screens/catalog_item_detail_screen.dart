@@ -1,3 +1,4 @@
+import '../utils/media_copy_label.dart';
 import '../utils/video_player_navigation.dart';
 import '../utils/trailer_urls.dart';
 import '../media/primary_trailer.dart';
@@ -1169,14 +1170,14 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   }
 
   Widget _buildLibraryMatchTile(MediaItem match, int index) {
-    // Plex matches carry their library title; MediaBrowser search-based lookup
-    // only does when the ancestors call succeeded, so fall back to the server
-    // name alone. The subtitle carries whatever else tells two copies apart.
-    final details = [?_libraryMatchQuality(match), ?(match.libraryTitle == null ? null : match.serverName)];
+    final server = copyServerName(context, match) ?? t.downloads.syncRuleUnknownServer;
+    final library = match.libraryTitle?.trim();
+    final title = library == null || library.isEmpty ? server : library;
+    final details = [if (server != title) server, ?_libraryMatchQuality(match)];
     return FocusableListTile(
       focusNode: _libraryMatchFocusNodes[index],
       leading: BackendBadge(backend: match.backend, size: 24),
-      title: Text(match.libraryTitle ?? match.serverName ?? match.backend.dialect?.productName ?? 'Plex'),
+      title: Text(title),
       subtitle: details.isEmpty ? null : Text(details.join(' • ')),
       trailing: AppIcon(
         Directionality.of(context) == ui.TextDirection.rtl
@@ -1996,8 +1997,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                         final match = result.items[index];
                         return FocusableListTile(
                           leading: BackendBadge(backend: match.backend, size: 24),
-                          title: Text(match.libraryTitle ?? match.serverName ?? match.title ?? item.title),
-                          subtitle: Text(match.serverName ?? match.backend.dialect?.productName ?? ''),
+                          title: Text(copyLocation(context, match)),
+                          subtitle: Text(match.displayTitle),
                           onTap: () {
                             Navigator.of(sheetContext).pop();
                             unawaited(navigateToMediaItemDetails(this.context, match));
@@ -2152,8 +2153,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
             final libraryCopies = <TvCatalogCopy>[
               for (final match in _matches ?? const <MediaItem>[])
                 TvCatalogCopy(
-                  title: match.libraryTitle ?? match.displayTitle,
-                  subtitle: match.serverName ?? '',
+                  title: copyServerName(hostContext, match) ?? t.downloads.syncRuleUnknownServer,
+                  subtitle: match.libraryTitle?.trim() ?? '',
                   onOpen: () => unawaited(navigateToMediaItemDetails(hostContext, match)),
                 ),
             ];

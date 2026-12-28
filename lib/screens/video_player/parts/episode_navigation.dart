@@ -161,12 +161,7 @@ extension _VideoPlayerEpisodeNavigationMethods on VideoPlayerScreenState {
                 if (copy != null)
                   FilledButton(
                     onPressed: () => Navigator.pop(dialog, copy),
-                    child: Text(
-                      t.livingRoom.playCopy(
-                        episode: missing,
-                        server: copy.libraryTitle ?? copy.serverName ?? copy.serverId!,
-                      ),
-                    ),
+                    child: Text(t.livingRoom.playCopy(episode: missing, server: copyLocation(context, copy))),
                   ),
                 TextButton(
                   onPressed: () => Navigator.pop(dialog, next),

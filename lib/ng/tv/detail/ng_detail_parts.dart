@@ -103,6 +103,7 @@ int? ngAudiencePercent(MediaItem item) {
   required bool single,
   required bool resume,
   required bool sharedResolution,
+  String? server,
 }) {
   final s = t.ng.s3c.detail;
   // A version button is named by its resolution, 1080p included; the single-copy title just says Play.
@@ -110,7 +111,7 @@ int? ngAudiencePercent(MediaItem item) {
   final audio = option.version == null ? null : ngAudioWords(option.version!);
   final range = ngRangeWord(option.format, option.version);
   if (option.stereo3d) {
-    return (title: s.play3d, subtitle: [s.needs3dTv, ?option.edition].join(NgCaptions.separator), tag: null);
+    return (title: s.play3d, subtitle: [?server, s.needs3dTv, ?option.edition].join(NgCaptions.separator), tag: null);
   }
   final String title;
   if (single || res == null) {
@@ -133,6 +134,7 @@ int? ngAudiencePercent(MediaItem item) {
   // Plain SDR says nothing (the Shield pass: "SDR · Atmos 5.1" reads as noise); HDR names stay.
   final quietRange = range?.toUpperCase() == 'SDR' ? null : range;
   final parts = <String>[
+    ?server,
     if (single && res != null) res else if (sourceWord != null) sourceWord else ?quietRange,
     ?audio,
   ];

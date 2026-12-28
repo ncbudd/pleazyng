@@ -191,8 +191,9 @@ Future<bool> ngAskCopyThenPlay(BuildContext context, MediaItem item) async {
         orElse: () => TitleGroup.single(item, role: NgLibraryRole.standard),
       );
   final options = ngVersionOptions(group);
-  final picks = ngVersionPicks(options, ngStartOption(options));
-  if (picks.length < 2 || !context.mounted) return false;
+  if (!context.mounted) return true;
+  final picks = ngVersionPicks(context, options, ngStartOption(options));
+  if (picks.length < 2) return false;
   final option = await showNgVersionPicker(context, picks: picks);
   if (option != null && context.mounted) {
     await promptAndPlayVersion(context, option.copy, presetVersionIndex: option.mediaIndex);

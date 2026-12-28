@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show the server that owns each streaming copy on Play buttons, in version comparisons and in playback and download pickers.
+- Fill available space on TV actor pages with more rows of credits, add paging arrows and mouse wheel support, and let viewers open and scroll the full biography.
 - Run Intel Rosetta release qualification on the compatible macOS 26 Apple Silicon runner and serialize it with hosted Apple jobs.
 - Require zero dropped frames in the PS5 four-pane host qualification cases.
 - Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
