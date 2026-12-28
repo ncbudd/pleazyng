@@ -1466,33 +1466,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     if (player is! PlayerNative) return;
     final wasActive = identical(_dolbyVisionBaseLayerOverrideOwner, player);
     if (wasActive == baseLayerOnly) return;
-    if (Platform.isWindows) {
-      await player.setProperty('pleazyng-dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
-    }
-    // Packaged Linux mpv also disables EL pairing. A compatible stock core
-    // may still expose mpv's format filter without the Pleazyng option.
-    final hasLinuxBaseLayerFlag = Platform.isLinux && await player.getProperty('dv-base-layer-only') != null;
-    try {
-      if (hasLinuxBaseLayerFlag) {
-        await player.setProperty('dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
-      }
-      await player.command(
-        baseLayerOnly ? ['vf', 'add', '@pleazy-dv-base:format=dolbyvision=no'] : ['vf', 'remove', '@pleazy-dv-base'],
-      );
-    } catch (_) {
-      if (Platform.isWindows) {
-        await player.setProperty('pleazyng-dv-base-layer-only', wasActive ? 'yes' : 'no');
-      }
-      if (hasLinuxBaseLayerFlag) {
-        try {
-          await player.setProperty('dv-base-layer-only', wasActive ? 'yes' : 'no');
-          await player.command(
-            wasActive ? ['vf', 'add', '@pleazy-dv-base:format=dolbyvision=no'] : ['vf', 'remove', '@pleazy-dv-base'],
-          );
-        } catch (_) {}
-      }
-      rethrow;
-    }
+    await setNativeDolbyVisionBaseLayer(player, baseLayerOnly, wasActive: wasActive);
     _dolbyVisionBaseLayerOverrideOwner = baseLayerOnly ? player : null;
   }
 
@@ -1733,11 +1707,24 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       }
       final baseLayer = result.carriesOriginalVideo && compatibleDolbyVisionBaseLayer(displayCriteria) != null;
       final disableDolbyVision = settingsService.read(SettingsService.disableDolbyVision);
+      var linuxRendererReady = session.context.linuxDolbyVisionRendererReady;
+      if (linuxRendererReady == null &&
+          PlayerNative.usesLinuxVideoPlane &&
+          currentPlayer is PlayerNative &&
+          displayCriteria?.hasDolbyVision == true &&
+          result.carriesOriginalVideo) {
+        linuxRendererReady = await VideoDecodeCapabilities.withLinuxDolbyVisionRenderer(
+          () => currentPlayer.getProperty('plezyng-dv-renderer'),
+          () async => VideoDecodeCapabilities.linuxDolbyVisionRendererReady,
+          readEngine: () => currentPlayer.getProperty('plezyng-dv-engine'),
+        );
+        if (!isCurrent()) return false;
+      }
       final linuxDolbyVisionRouteUnavailable =
           PlayerNative.usesLinuxVideoPlane &&
           currentPlayer is PlayerNative &&
           displayCriteria?.hasDolbyVision == true &&
-          (session.context.linuxDolbyVisionRendererReady != true ||
+          (linuxRendererReady != true ||
               (displayCriteria?.doviProfile == 7 && !settingsService.read(SettingsService.experimentalDolbyVision)));
       if (forceDolbyVisionBaseLayer && !baseLayer) {
         throw PlaybackException('The selected Dolby Vision stream has no identified compatible base layer.');
@@ -1753,10 +1740,10 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       if (PlayerNative.usesLinuxVideoPlane &&
           currentPlayer is PlayerNative &&
           displayCriteria?.hasDolbyVision == true &&
-          !result.isTranscoding &&
+          result.carriesOriginalVideo &&
           !disableDolbyVision &&
           !baseLayerOnly &&
-          session.context.linuxDolbyVisionRendererReady == true) {
+          linuxRendererReady == true) {
         appLogger.i(
           'Linux Dolby Vision: opening source through the active paired engine and opengl-next renderer; HDMI Dolby Vision signaling is separate',
         );

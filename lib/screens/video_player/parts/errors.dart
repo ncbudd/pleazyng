@@ -15,6 +15,14 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
     return t.messages.errorLoading(error: redacted);
   }
 
+  MediaDisplayCriteria? _failureVideoCriteria(PlaybackSession? session) {
+    if (widget.isLive) return _liveVideoCriteria;
+    final declared = session?.mediaInfo?.displayCriteria;
+    final external = _pendingExternalPlaybackSource ?? _activeExternalPlaybackSource;
+    if (external == null || session?.metadata.globalKey != external.mediaGlobalKey) return declared;
+    return _externalVideoCriteria[external] ?? declared;
+  }
+
   void _onPlayerError(PlayerError err, {bool dolbyVisionFallbackFailed = false}) {
     appLogger.e('[Player ERROR] ${err.message}');
     if (!mounted || _isExiting.value) return;
@@ -37,7 +45,7 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
     if (_audioCompatibilityFallbackInFlight || _videoCompatibilityFallbackInFlight) return;
     final attempt = _playbackAttempt;
     final replacement = attempt?.dispatchedReload;
-    final source = (replacement == null ? _playbackSession : replacement.session)?.mediaInfo?.displayCriteria;
+    final source = _failureVideoCriteria(replacement == null ? _playbackSession : replacement.session);
     final dolbyVisionVideoFailure = isDolbyVisionVideoFailure(source, err.cause);
     if (_transitionGate.transition == PlaybackTransition.reloadingMedia &&
         attempt != null &&
@@ -93,6 +101,13 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
       case PlaybackFailureAction.ignore:
         return;
       case PlaybackFailureAction.liveRetry:
+        if (dolbyVisionVideoFailure &&
+            compatibleDolbyVisionBaseLayer(source) != null &&
+            (player is PlayerNative || player is PlayerAndroid) &&
+            !identical(_dolbyVisionBaseLayerOverrideOwner, player) &&
+            !identical(_dolbyVisionOutputOverrideOwner, player)) {
+          _liveBaseRetryGeneration = _live.streamGeneration;
+        }
         _beginLiveLadderRetry();
       case PlaybackFailureAction.liveInterrupted:
         showGlobalErrorSnackBar(t.messages.liveStreamInterrupted);
@@ -136,6 +151,8 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
         request.forceVideoConversion ||
         (error.cause == PlayerError.containerUnsupported && request.forceTranscode) ||
         session.isOffline ||
+        _activeExternalPlaybackSource != null ||
+        _pendingExternalPlaybackSource != null ||
         _offlineLibraryMode ||
         widget.isLive ||
         session.reportingClient?.capabilities.videoTranscoding != true ||
@@ -189,6 +206,8 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
         request == null ||
         request.forceAudioConversion ||
         session.isOffline ||
+        _activeExternalPlaybackSource != null ||
+        _pendingExternalPlaybackSource != null ||
         _offlineLibraryMode ||
         widget.isLive ||
         session.reportingClient?.capabilities.videoTranscoding != true ||
@@ -242,7 +261,7 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
   }) {
     final session = failedReplacement?.session ?? _playbackSession;
     final request = failedReplacement?.request ?? _currentOpenRequest;
-    final source = session?.mediaInfo?.displayCriteria;
+    final source = _failureVideoCriteria(session);
     if (session == null ||
         request == null ||
         widget.isLive ||
@@ -281,7 +300,12 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
     final server = shouldAttemptAutomaticDolbyVisionCompatibilityFallback(
       source: source,
       // A downloaded copy can still retry via its reachable server.
-      isOnline: !_offlineLibraryMode && client != null && !client.isOfflineMode,
+      isOnline:
+          !_offlineLibraryMode &&
+          _activeExternalPlaybackSource == null &&
+          _pendingExternalPlaybackSource == null &&
+          client != null &&
+          !client.isOfflineMode,
       isLive: widget.isLive,
       serverSupportsTranscoding:
           client != null &&
@@ -556,7 +580,7 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
       text: log.text,
     );
     final replacement = _playbackAttempt?.dispatchedReload;
-    final source = (replacement == null ? _playbackSession : replacement.session)?.mediaInfo?.displayCriteria;
+    final source = _failureVideoCriteria(replacement == null ? _playbackSession : replacement.session);
     final sourceIsDolbyVision = source?.hasDolbyVision == true;
     final videoRouteFailureCause =
         dvFelFailureCause ??

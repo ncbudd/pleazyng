@@ -51,6 +51,8 @@ import '../media/media_backend.dart';
 import '../media/runtime_playback_capabilities.dart';
 import '../media/dolby_vision_compatibility.dart';
 import '../media/media_display_criteria.dart';
+import '../media/dolby_vision_probe.dart';
+import '../mpv/player/dolby_vision_base_layer.dart';
 import '../media/media_server_user_profile.dart';
 import '../media/media_item.dart';
 import '../media/media_item_types.dart';
@@ -936,6 +938,9 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   // through its own path). The getters below denormalize it for the many
   // existing read sites.
   PlaybackSession? _playbackSession;
+  final _externalVideoCriteria = Expando<MediaDisplayCriteria>();
+  MediaDisplayCriteria? _liveVideoCriteria;
+  int? _liveBaseRetryGeneration;
   ExternalPlaybackSource? _activeExternalPlaybackSource;
   ExternalPlaybackSource? _pendingExternalPlaybackSource;
   SourceController? _externalSourceController;
@@ -1360,6 +1365,8 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     final streamUri = source.isLocal
         ? source.uri
         : await gateway.registerUri(source.uri, headers: source.headers, renew: source.renew);
+    final criteria = _externalVideoCriteria[source] ?? await localDolbyVision(source.uri);
+    if (criteria != null) _externalVideoCriteria[source] = criteria;
     final sidecars = <PlaybackSubtitleSidecar>[];
     final subtitleUri = source.subtitleUri;
     if (subtitleUri != null) {
@@ -1399,6 +1406,15 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       result: PlaybackInitializationResult(
         availableVersions: const [],
         videoUrl: streamUri.toString(),
+        mediaInfo: criteria == null
+            ? null
+            : MediaSourceInfo(
+                videoUrl: streamUri.toString(),
+                displayCriteria: criteria,
+                audioTracks: const [],
+                subtitleTracks: const [],
+                chapters: const [],
+              ),
         subtitleSidecars: sidecars,
         isTranscoding: false,
         isOffline: source.isLocal,

@@ -486,7 +486,9 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     _live.playbackPosition(currentPlayer.currentPosition);
     _live.invalidatePlayback();
 
-    final ds = _live.fallbackLevel < 1;
+    final retryBase = _liveBaseRetryGeneration == _live.streamGeneration;
+    _liveBaseRetryGeneration = null;
+    final ds = retryBase || _live.fallbackLevel < 1;
     final dsa = _live.fallbackLevel < 2;
     appLogger.i('Retrying live stream: directStream=$ds directStreamAudio=$dsa');
 
@@ -519,6 +521,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
           streamUrl,
           targetEpoch: targetEpoch,
           applyOptions: false,
+          compatibilityBase: retryBase,
           isCurrent: isCurrent,
         );
       },
@@ -580,6 +583,7 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     bool awaitClock = false,
     bool? play,
     bool applyOptions = true,
+    bool compatibilityBase = false,
     bool Function()? isCurrent,
     bool timeShifted = false,
     LiveTvPlaybackSession? openingSession,
@@ -596,6 +600,13 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
     _live.streamGeneration++;
     final streamGeneration = _live.streamGeneration;
     bool ownsStream() => ownsOpen() && streamGeneration == _live.streamGeneration;
+    _liveVideoCriteria = null;
+    if (compatibilityBase ||
+        identical(_dolbyVisionBaseLayerOverrideOwner, player) ||
+        identical(_dolbyVisionOutputOverrideOwner, player)) {
+      await _applyDolbyVisionBaseLayer(player, compatibilityBase);
+      if (!ownsStream()) return false;
+    }
     final session = openingSession ?? _live.session;
     final activeIptvSession = session is IptvLiveTvPlaybackSession ? session : null;
     final media = Media(

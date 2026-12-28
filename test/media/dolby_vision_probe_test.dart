@@ -1,0 +1,118 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/dolby_vision_probe.dart';
+
+List<int> word(int value) => (ByteData(4)..setUint32(0, value)).buffer.asUint8List();
+List<int> atom(String id, List<int> bytes) => [...word(bytes.length + 8), ...id.codeUnits, ...bytes];
+List<int> record(int profile, int id) => [
+  1,
+  0,
+  profile << 1,
+  48 | (profile == 7 ? 7 : 5),
+  id << 4,
+  ...List.filled(19, 0),
+];
+List<int> track(int id) {
+  final sample = atom('hvc1', [...List.filled(78, 0), ...atom('dvvC', record(8, id))]);
+  final stsd = atom('stsd', [...word(0), ...word(1), ...sample]);
+  return atom(
+    'trak',
+    atom('mdia', [
+      ...atom('hdlr', [...word(0), ...word(0), ...'vide'.codeUnits]),
+      ...atom('minf', atom('stbl', stsd)),
+    ]),
+  );
+}
+
+List<int> element(List<int> tag, List<int> data) => [...tag, 128 + data.length, ...data];
+
+void main() {
+  test('reads only complete single-track MP4 configurations', () {
+    for (final id in [1, 2, 4]) {
+      final data = Uint8List.fromList(atom('moov', track(id)));
+      final video = parseDolbyVisionHeader(data);
+      expect(video?.doviCompatibilityId, id);
+      expect(video?.doviProfile, 8);
+      expect(video?.doviLevel, 6);
+      expect(video?.doviEnhancementLayerPresent, false);
+      for (var i = 0; i < data.length; i++) {
+        expect(parseDolbyVisionHeader(Uint8List.sublistView(data, 0, i)), null);
+      }
+    }
+    expect(parseDolbyVisionHeader(Uint8List.fromList(atom('moov', [...track(1), ...track(4)]))), null);
+    expect(parseDolbyVisionHeader(Uint8List.fromList(atom('mdat', track(1)))), null);
+  });
+  test('skips payload to a tail moov without reading the movie', () async {
+    final dir = await Directory.systemTemp.createTemp('probe');
+    try {
+      final file = File('${dir.path}/video.mp4');
+      await file.writeAsBytes([
+        ...atom('ftyp', 'isom'.codeUnits),
+        ...atom('mdat', List.filled(1200000, 0)),
+        ...atom('moov', track(4)),
+      ]);
+      expect((await localDolbyVision(file.uri))?.doviCompatibilityId, 4);
+      expect(await localDolbyVision(Uri.parse('https://invalid.test/file.mp4')), null);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+  test('Matroska reads a mapped RPU record in an unknown-length segment', () {
+    final mapping = element(
+      [0x41, 0xe4],
+      [
+        ...element([0x41, 0xe7], 'dvcC'.codeUnits),
+        ...element([0x41, 0xed], record(7, 6)),
+      ],
+    );
+    final stream = element(
+      [0xae],
+      [
+        ...element([0x83], [1]),
+        ...element([0x86], 'V_MPEGH/ISO/HEVC'.codeUnits),
+        ...mapping,
+      ],
+    );
+    final data = Uint8List.fromList([
+      0x1a,
+      0x45,
+      0xdf,
+      0xa3,
+      0x80,
+      0x18,
+      0x53,
+      0x80,
+      0x67,
+      0xff,
+      ...element([0x16, 0x54, 0xae, 0x6b], stream),
+    ]);
+    final video = parseDolbyVisionHeader(data);
+    expect(video?.doviProfile, 7);
+    expect(video?.doviEnhancementLayerPresent, true);
+    expect(video?.doviCompatibilityId, 6);
+    data[10] = 0;
+    expect(parseDolbyVisionHeader(data), null);
+  });
+  test('stale track or mapped PQ cannot relabel a Profile 8 HLG base', () async {
+    final values = {
+      'current-tracks/video/id': '1',
+      'current-tracks/video/dolby-vision-profile': '8',
+      'video-dec-params/colormatrix': 'dolbyvision',
+      'video-dec-params/gamma': 'pq',
+      'video-dec-params/primaries': 'bt.2020',
+    };
+    expect(await probeSelectedDolbyVision((key) async => values[key]), null);
+    values['video-dec-params/colormatrix'] = 'bt.2020-ncl';
+    values['video-dec-params/gamma'] = 'hlg';
+    expect((await probeSelectedDolbyVision((key) async => values[key]))?.transfer, 'hlg');
+    expect(
+      await probeSelectedDolbyVision((key) async {
+        if (key.endsWith('gamma')) values['current-tracks/video/id'] = '2';
+        return values[key];
+      }),
+      null,
+    );
+  });
+}

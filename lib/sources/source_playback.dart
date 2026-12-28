@@ -1,5 +1,9 @@
 import '../utils/automotive_media_profile.dart';
 import '../mpv/player/player_native.dart';
+import '../mpv/player/dolby_vision_base_layer.dart';
+import '../media/dolby_vision_probe.dart';
+import '../media/dolby_vision_compatibility.dart';
+import '../media/media_display_criteria.dart';
 
 import 'dart:async';
 
@@ -139,6 +143,10 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
   bool _resumeAfterInterruption = false;
   bool _useEntryChapters = false;
   int _fileEpoch = 0;
+  int? _videoRecoveryEpoch;
+  Player? _baseLayerOwner;
+  MediaDisplayCriteria? _currentVideoCriteria;
+  bool _playOnRecovery = true;
   int _completedEpoch = -1;
   String? _profile;
   int _profileGeneration = 0;
@@ -1406,13 +1414,44 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
       _subscriptions.add(
         native.streams.fileLoaded.listen((_) {
           if (current()) {
+            if (video && native is PlayerNative && _currentVideoCriteria == null) {
+              final epoch = _fileEpoch;
+              unawaited(
+                probeSelectedDolbyVision(native.getProperty).then((criteria) {
+                  if (current() && epoch == _fileEpoch) _currentVideoCriteria = criteria;
+                }),
+              );
+            }
             unawaited(_readChapters(native, generation, _fileIndex));
           }
         }),
       );
       _subscriptions.add(
-        native.streams.error.listen((_) {
+        native.streams.error.listen((error) {
           if (current()) {
+            if (_videoRecoveryEpoch == _fileEpoch) return;
+            final source = _currentVideoCriteria;
+            if (video &&
+                native is PlayerNative &&
+                !identical(_baseLayerOwner, native) &&
+                compatibleDolbyVisionBaseLayer(source) != null &&
+                isDolbyVisionVideoFailure(source, error.cause) &&
+                (!PlayerNative.usesLinuxVideoPlane ||
+                    (SettingsService.instanceOrNull?.read(SettingsService.dvCompatibilityFallback) ?? true))) {
+              final epoch = _videoRecoveryEpoch = _fileEpoch;
+              final index = _fileIndex;
+              final position = _liveInput ? 0 : currentFilePositionMs;
+              final resume = _playOnRecovery;
+              unawaited(
+                _serialize(() async {
+                  if (!current() || epoch != _fileEpoch || index != _fileIndex) return;
+                  await _openFile(index, position, play: resume, baseOnly: true);
+                }).catchError((Object _) {
+                  /* _serialize publishes the failure */
+                }),
+              );
+              return;
+            }
             _failedFilePositionMs ??= _lastKnownFilePositionMs;
             failure = SourceFailure.unavailable;
             opening = false;
@@ -2147,7 +2186,13 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
     return _queueOrder.isEmpty ? 0 : _queueOrder.last;
   }
 
-  Future<void> _openFile(int index, int localPosition, {bool play = true, bool Function()? isLaunchCurrent}) async {
+  Future<void> _openFile(
+    int index,
+    int localPosition, {
+    bool play = true,
+    bool Function()? isLaunchCurrent,
+    bool baseOnly = false,
+  }) async {
     if (!_valid || player == null || !(isLaunchCurrent?.call() ?? true)) {
       return;
     }
@@ -2166,6 +2211,8 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
     _selectedExternalSubtitlePath = null;
     _activeExternalSubtitleSyncBinding = null;
     _fileEpoch += 1;
+    _currentVideoCriteria = null;
+    _playOnRecovery = play;
     final generation = _generation;
     final fileEpoch = _fileEpoch;
     final edition = progress?.edition;
@@ -2224,6 +2271,21 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
       await native.setProperty('file-local-options/${option.key}', option.value);
     }
     if (!_valid || player != native || !(isLaunchCurrent?.call() ?? true)) return;
+    if (native is PlayerNative) {
+      if (video && uri != null && uri.scheme == 'file') {
+        final criteria = await localDolbyVision(uri);
+        if (!_valid || player != native || fileEpoch != _fileEpoch || !(isLaunchCurrent?.call() ?? true)) return;
+        _currentVideoCriteria = criteria;
+      }
+      final disable = SettingsService.instanceOrNull?.read(SettingsService.disableDolbyVision) ?? false;
+      final override = baseOnly || (disable && compatibleDolbyVisionBaseLayer(_currentVideoCriteria) != null);
+      final wasActive = identical(_baseLayerOwner, native);
+      if (override != wasActive) {
+        await setNativeDolbyVisionBaseLayer(native, override, wasActive: wasActive);
+        _baseLayerOwner = override ? native : null;
+      }
+      if (!_valid || player != native || fileEpoch != _fileEpoch || !(isLaunchCurrent?.call() ?? true)) return;
+    }
     await native.open(
       Media(
         cuePlaybackAddress(file, mediaAddress),
@@ -2461,6 +2523,7 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> play() {
+    _playOnRecovery = true;
     _cancelDailySleepFade(restoreVolume: true);
     if (canRetry) {
       return retry();
@@ -2533,6 +2596,7 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> pause() {
+    _playOnRecovery = false;
     _cancelDailySleepFade(restoreVolume: false);
     return _serialize(() async {
       await player?.pause();
