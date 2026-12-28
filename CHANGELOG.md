@@ -140,7 +140,7 @@
 
 - Record the current-source billing Worker retest: 23 tests pass, sandbox health returns 204, and production capabilities and tip routes remain closed.
 - Record current Play, Cloudflare and Apple billing qualification status, including the outstanding local Apple simulator and store-verification gates.
-- Refresh billing qualification status with 25 passing Worker tests and passing Apple harness checks; keep Play and Apple sandbox transactions open while the Agent VM and Mac runner are unavailable.
+- Refresh billing qualification status with 25 Worker tests and 26 Python Apple harness/build-safety tests passing; keep Play purchase/restore and Apple LOCALTEST qualification pending while the Agent VM and Mac runner are unavailable.
 - Pass 62 focused supporter UI and service tests for lifetime offers, restore, tip gating and Apple trial disclosure; keep these separate from live App Store sandbox qualification.
 - Route Android billing sandbox compilation and packaging through the capacity-selected local JIT runner, and fail closed when private capacity is unavailable.
 - Record the successful 2026-12-24 KSPLD0 local JIT Play AAB build and clarify that its release-mode artifact does not qualify sandbox purchases.

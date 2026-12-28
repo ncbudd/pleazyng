@@ -1,7 +1,7 @@
 # Billing qualification runbook
 
-Snapshot checked 2026-12-28 15:46 UTC against `main` at
-`026e2e1f6367941a6838010618606fd6c67cb3a7`. Worker and Apple harness tests
+Snapshot checked 2026-12-28 15:51 UTC against `main` at
+`9104a12f362195420ab94927e972e27a4b9e2efe`. Worker and Apple harness tests
 below ran against billing source `72a26652c31214af5c74aa39b6064350e96e7944`;
 the intervening source changes are documentation and PS5-only. Recheck live
 state before any deployment, rollout or release action. No account, store,
@@ -79,15 +79,16 @@ capacity observation was expired. The MacBook tailnet peer did not answer at
 15:43 UTC. A full release workflow, run `52328513387`, started at 15:41 UTC;
 at 15:46 UTC it held both KSPLD0 Linux JIT slots, which cannot run Xcode. No
 additional billing build was dispatched while those slots were occupied. The
-shared Agent VM MCP failed its SSH/session check at 15:36 UTC, so no Play or
-App Store UI was opened or changed that day.
+The shared Agent VM MCP status check failed at 15:36 UTC and its screenshot
+retry failed at 15:51 UTC, so no Play or App Store UI was opened or changed
+that day.
 
 At 15:36 UTC, KSPLD0 ADB showed no attached emulator. The two saved AVD states
 remain available in private task storage. No source-bound Play purchase or
 restore run was performed during this check.
 
 On `72a26652c31214af5c74aa39b6064350e96e7944`, both Python harness suites
-passed 13 tests:
+passed 13 tests each (26 total):
 `scripts/stores/test_run_apple_tip_storekit_localtest.py` and
 `scripts/checks/test_apple_billing_sandbox_build.py`. They validate the local
 test harness and sandbox build safeguards; they do not run Xcode or create
