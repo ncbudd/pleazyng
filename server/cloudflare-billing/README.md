@@ -138,6 +138,16 @@ emulators; do not add tester groups or tracks. The Play test must cover each
 active product, verification, token consumption, and restore on a second
 emulator.
 
+Dispatch the Apple workflow from `main` with its explicit broker claim:
+
+```sh
+gh workflow run apple-billing-sandbox.yml --ref main \
+  -f action=ci -f runner_pool=private
+```
+
+The broker leaves untagged workflow dispatches queued, even when Apple capacity
+is available. The action and pool inputs make this route explicit.
+
 ### Existing isolated sandbox Worker
 
 Cloudflare already has a separate `pleazyng-billing-test` Worker at

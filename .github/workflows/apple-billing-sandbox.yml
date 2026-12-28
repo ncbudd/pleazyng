@@ -1,8 +1,22 @@
 name: Pleazyng Apple Billing Sandbox
-run-name: apple-billing-sandbox:${{ github.run_id }}
+# ng-runner-policy: available-capacity-v1
+run-name: ${{ format('action:{0}:pool:{1}', inputs.action, inputs.runner_pool) }}
 
 on:
   workflow_dispatch:
+    inputs:
+      action:
+        description: Run Apple billing sandbox qualification
+        required: true
+        type: choice
+        options: [ci]
+        default: ci
+      runner_pool:
+        description: Require the private Apple JIT runner
+        required: true
+        type: choice
+        options: [private]
+        default: private
 
 permissions:
   contents: read
@@ -10,7 +24,7 @@ permissions:
 jobs:
   build:
     name: Apple billing sandbox simulator build
-    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main'
+    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' && inputs.action == 'ci' && inputs.runner_pool == 'private'
     runs-on:
       group: private-apple-builds
       labels:
