@@ -1281,6 +1281,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     required String? originalContainer,
     DolbyVisionBaseLayer? tvLayer,
     bool tvBaseOnly = false,
+    bool tvForceTexture = false,
     bool tvConvertedHdr = false,
     required bool isTranscoding,
     required bool isLocalMedia,
@@ -1360,7 +1361,11 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
         : null;
     final tvHdr = tvConvertedHdr || tvLayer == DolbyVisionBaseLayer.hdr10 || tvLayer == DolbyVisionBaseLayer.hlg;
     final nativeTvHdr =
-        tvFallback != null && tvHdr && PlatformDetector.isTizenBuild() && await tvFallback.supportsNativeTvHdrMotion();
+        tvFallback != null &&
+        tvHdr &&
+        !tvForceTexture &&
+        PlatformDetector.isTizenBuild() &&
+        await tvFallback.supportsNativeTvHdrMotion();
     if (!shouldContinue()) return const _MediaOpenResult(didOpen: false);
 
     final media = Media(
@@ -1777,6 +1782,9 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
             : null,
         tvLayer: baseLayer ? compatibleDolbyVisionBaseLayer(displayCriteria) : null,
         tvBaseOnly: baseLayerOnly,
+        // A late plane failure has already tried native output. Reopening
+        // that surface would replay the same failure after a successful seek.
+        tvForceTexture: forceDolbyVisionBaseLayer,
         tvConvertedHdr: result.videoOutputRange?.target == DolbyVisionOutputTarget.hdr,
         isTranscoding: result.isTranscoding,
         isLocalMedia: isLocalMedia,

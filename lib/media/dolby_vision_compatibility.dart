@@ -403,6 +403,7 @@ bool shouldAttemptAutomaticDolbyVisionCompatibilityFallback({
 bool isDolbyVisionVideoFailure(MediaDisplayCriteria? source, String? cause) =>
     source?.hasDolbyVision == true &&
     (cause == PlayerError.dolbyVisionVideoRouteFailed ||
+        cause == PlayerError.nativeHdrOutputUnavailable ||
         cause == PlayerError.videoCodecUnsupported ||
         (cause == PlayerError.dolbyVisionFelRouteFailed && source?.doviProfile == 7) ||
         (cause == PlayerError.webOsProfile7NativeRouteFailed && source?.doviProfile == 7));

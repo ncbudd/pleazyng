@@ -1,5 +1,7 @@
 import '../utils/automotive_media_profile.dart';
 import '../mpv/player/player_native.dart';
+import '../mpv/player/platform/player_android.dart';
+import '../mpv/player/platform/player_system.dart';
 import '../mpv/player/dolby_vision_base_layer.dart';
 import '../media/dolby_vision_probe.dart';
 import '../media/dolby_vision_compatibility.dart';
@@ -1443,8 +1445,12 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
           if (current()) {
             if (_videoRecoveryEpoch == _fileEpoch) return;
             final source = _currentVideoCriteria;
+            final localRetry =
+                native is PlayerNative ||
+                native is PlayerAndroid ||
+                (native is PlayerSystem && native.canRetryTvTexture);
             if (video &&
-                native is PlayerNative &&
+                localRetry &&
                 !identical(_baseLayerOwner, native) &&
                 compatibleDolbyVisionBaseLayer(source) != null &&
                 isDolbyVisionVideoFailure(source, error.cause) &&
@@ -2283,20 +2289,46 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
       await native.setProperty('file-local-options/${option.key}', option.value);
     }
     if (!_valid || player != native || !(isLaunchCurrent?.call() ?? true)) return;
-    if (native is PlayerNative) {
-      if (video && uri != null && uri.scheme == 'file') {
-        final criteria = await localDolbyVision(uri);
-        if (!_valid || player != native || fileEpoch != _fileEpoch || !(isLaunchCurrent?.call() ?? true)) return;
-        _currentVideoCriteria = criteria;
-      }
-      final disable = SettingsService.instanceOrNull?.read(SettingsService.disableDolbyVision) ?? false;
-      final override = baseOnly || (disable && compatibleDolbyVisionBaseLayer(_currentVideoCriteria) != null);
+    bool ownsFile() => _valid && player == native && fileEpoch == _fileEpoch && (isLaunchCurrent?.call() ?? true);
+    if (video && uri != null && uri.scheme == 'file') {
+      final criteria = await localDolbyVision(uri);
+      if (!ownsFile()) return;
+      _currentVideoCriteria = criteria;
+    }
+    final settings = SettingsService.instanceOrNull;
+    final disable = settings?.read(SettingsService.disableDolbyVision) ?? false;
+    final layer = compatibleDolbyVisionBaseLayer(_currentVideoCriteria);
+    if (native is PlayerNative || native is PlayerAndroid) {
+      final override = baseOnly || (disable && (layer != null || Platform.isAndroid || PlatformDetector.isAppleTV()));
       final wasActive = identical(_baseLayerOwner, native);
       if (override != wasActive) {
         await setNativeDolbyVisionBaseLayer(native, override, wasActive: wasActive);
         _baseLayerOwner = override ? native : null;
       }
-      if (!_valid || player != native || fileEpoch != _fileEpoch || !(isLaunchCurrent?.call() ?? true)) return;
+      if (!ownsFile()) return;
+    } else if (native is PlayerSystem && native.playerType == 'tvmpv' && video && layer != null) {
+      final hdr = layer != DolbyVisionBaseLayer.sdr;
+      final tizen = PlatformDetector.isTizenBuild();
+      final plane = !baseOnly && tizen && hdr && await native.supportsNativeTvHdrMotion();
+      if (!ownsFile()) return;
+      if (!baseOnly &&
+          shouldAttemptWebOsProfile7NativeRoute(
+            source: _currentVideoCriteria,
+            webOsBuild: PlatformDetector.isWebOSBuild(),
+            enabled:
+                settings?.read(SettingsService.experimentalDolbyVision) ??
+                SettingsService.experimentalDolbyVision.defaultValue,
+            dolbyVisionDisabled: disable,
+            isTranscoding: false,
+          )) {
+        native.requireWebOsDolbyVisionOutputForNextOpen();
+      }
+      native.prepareTvVideoFallback(
+        baseAvailable: true,
+        baseOnly: tizen || baseOnly || disable,
+        hdr: hdr,
+        nativeHdrOutput: plane,
+      );
     }
     await native.open(
       Media(

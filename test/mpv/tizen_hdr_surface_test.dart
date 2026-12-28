@@ -62,6 +62,7 @@ void main() {
         expect(creates.last['nativeHdrOutput'], isNull);
         expect(creates.last['requireWebOsDolbyVisionOutput'], isNull);
         expect(player.usingWebOsDolbyVisionPlane, false);
+        expect(player.canRetryTvTexture, false);
         await player.open(Media('file:///next.mp4'), play: false);
         expect(creates, hasLength(3));
         expect(creates.last['baseLayerOnly'], isNull);
@@ -111,6 +112,7 @@ void main() {
       await player.open(Media('file:///paused-hdr.mkv'), play: false).timeout(const Duration(seconds: 2));
       expect(rectangles, isNotEmpty);
       expect(offeredBeforeReady, isTrue);
+      expect(player.canRetryTvTexture, isTrue);
       expect(player.state.hasRenderedFrame, isTrue);
     } finally {
       player.surfaceRevision.removeListener(layout);

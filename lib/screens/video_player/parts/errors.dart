@@ -290,7 +290,9 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
         !identical(_dolbyVisionBaseLayerOverrideOwner, currentPlayer) &&
         !identical(_dolbyVisionOutputOverrideOwner, currentPlayer) &&
         compatibleDolbyVisionBaseLayer(source) != null &&
-        (currentPlayer is PlayerNative || currentPlayer is PlayerAndroid) &&
+        (currentPlayer is PlayerNative ||
+            currentPlayer is PlayerAndroid ||
+            (currentPlayer is PlayerSystem && currentPlayer.canRetryTvTexture)) &&
         (!PlayerNative.usesLinuxVideoPlane || SettingsService.instance.read(SettingsService.dvCompatibilityFallback));
     final baseLayer = compatibleDolbyVisionBaseLayer(source);
     final localHdrBaseLayer =

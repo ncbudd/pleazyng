@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/dolby_vision_compatibility.dart';
 import 'package:plezy/media/media_display_criteria.dart';
 import 'package:plezy/services/jellyfin_display_metadata.dart';
+import 'package:plezy/mpv/models.dart';
 
 void main() {
   test('Audio transcoding does not describe the Plex video operation', () {
@@ -59,6 +60,12 @@ void main() {
       serverHasDolbyVisionCompatibilityRoute(backend: DolbyVisionSdrBackend.emby, source: source('DoViWithHLG')),
       isTrue,
     );
+  });
+  test('Late native HDR plane rejection only enters DV recovery for DV sources', () {
+    const source = MediaDisplayCriteria(doviProfile: 8, doviCompatibilityId: 4);
+    const ordinary = MediaDisplayCriteria(transfer: 'smpte2084', primaries: 'bt2020');
+    expect(isDolbyVisionVideoFailure(source, PlayerError.nativeHdrOutputUnavailable), isTrue);
+    expect(isDolbyVisionVideoFailure(ordinary, PlayerError.nativeHdrOutputUnavailable), isFalse);
   });
   test('An advertised decoder cannot override invalid layer combinations', () {
     const bad = MediaDisplayCriteria(doviProfile: 8, doviCompatibilityId: 1, doviEnhancementLayerPresent: true);

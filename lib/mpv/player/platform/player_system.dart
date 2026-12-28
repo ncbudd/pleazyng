@@ -49,6 +49,9 @@ class PlayerSystem extends PlayerBase
   bool _nextBaseOnly = false;
   bool _nextBaseAvailable = false;
   bool _nextHdrRecovery = false;
+
+  /// Only an active native plane can still step down to a software texture.
+  bool get canRetryTvTexture => playerType == 'tvmpv' && (_texture == -2 || _texture == -3);
   bool get usingWebOsDolbyVisionPlane => _activeWebOsDolbyVisionOutputRequired && _texture == -2;
 
   // Per open. Only stage an identified compatible base layer. A converted
