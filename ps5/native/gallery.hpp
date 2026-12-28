@@ -33,6 +33,18 @@
         });
         page.pos=std::clamp(selected,0,int(page.rows.size())-1);
     }
+    void accessibilityMenu(bool remember=true,int selected=0){
+        show("Accessibility","Adjust motion and legibility on this console",remember);
+        auto toggle=[this](const char* title,const char* detail,bool& setting){
+            auto flag=&setting;
+            add(title,detail,setting?"On":"Off",[this,flag]{
+                *flag=!*flag;save();accessibilityMenu(false,page.pos);
+            });
+        };
+        toggle("Reduce motion","Skip navigation, poster and spotlight transitions",appearance.still);
+        toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
+        page.pos=std::clamp(selected,0,int(page.rows.size())-1);
+    }
     static char heading(const string& title){
         auto i=title.find_first_not_of(" \t\r\n");
         if(i==string::npos)return '#';

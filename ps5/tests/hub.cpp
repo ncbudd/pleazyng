@@ -678,6 +678,20 @@ int main(int argc,char** argv){
     click("Startup section");click("Home");
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
+    click("Settings");click("Accessibility");
+    assert(h.page.title=="Accessibility" && h.page.rows.size()==2);
+    click("Reduce motion");click("Reduce transparency");
+    assert(h.appearance.still && h.appearance.solid);
+    {plz::Hub restored;restored.load();assert(restored.appearance.still && restored.appearance.solid);}
+    h.back();assert(h.page.title=="Settings");
+    click("Help");
+    assert(h.page.title=="Help" && h.page.rows.size()==6);
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
+    h.back();assert(h.page.title=="Settings");
+    click("About");
+    assert(h.page.title=="About Pleazyng" && h.page.rows[0].badge=="PS5" && h.page.rows[0].detail=="PPSA98637");
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Playback diagnostics";}));
+    h.back();assert(h.page.title=="Settings");h.home();
     click("Find your next");click("Saved picks");assert(h.picks.empty());h.back();h.back();
     {
         plz::Hub list;list.home();list.show("Series","");list.page.gallery=true;

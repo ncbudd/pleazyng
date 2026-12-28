@@ -341,6 +341,27 @@ struct Hub {
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });
     }
+    void help(){
+        show("Help","Controller and playback basics");
+        add("Navigation","Use the D-pad to move, Cross to open and Circle to go back.","Controller",[]{});
+        add("Row actions","Press Options on a focused item to see its available actions.","Controller",[]{});
+        add("Home menu","Press Square from Home to open shelves, layout and settings.","Navigation",[]{});
+        add("Search","Search finds server titles and supported files on this console.","Libraries",[]{});
+        add("Multiview","Select two to four sources. Triangle changes layout; Square pins audio; R3 mutes.","Playback",[]{});
+        add("Playback diagnostics","View decoder, display, FEL, ANVIL and Multiview measurements.","Settings",[this]{playbackDiagnostics();});
+    }
+    void about(){
+        show("About Pleazyng","Native PS5 homebrew client");
+        add("Application ID","PPSA98637","PS5",[]{});
+#ifdef EVO_PLAYER_VERSION
+        add("Embedded player",EVO_PLAYER_VERSION,"Engine",[]{});
+#else
+        add("Embedded player","Version supplied by the native PS5 build","Engine",[]{});
+#endif
+        add("Playback diagnostics","Measurements stay on this console until you choose Save measurements.","Privacy",
+            [this]{playbackDiagnostics();});
+        add("Dolby Vision HDMI","Native signalling is not available through the current VideoOut interface.","Unfinished",[]{});
+    }
     void save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
@@ -895,12 +916,15 @@ struct Hub {
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
                     add("Appearance","Poster size, navigation, clock and labels","",[this]{appearanceMenu();});
+                    add("Accessibility","Reduce motion and improve text contrast","",[this]{accessibilityMenu();});
                     add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});
                     add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
                     add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
                     add("Player settings","Upscaling, display, audio and subtitles","",[]{
                         if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
                     });
+                    add("Help","Controller, search, Multiview and playback guidance","",[this]{help();});
+                    add("About","Application identity, embedded player and privacy","",[this]{about();});
                     add("Pleazyng account","Account and lifetime access","",[this]{account();});
                     add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
                 });
