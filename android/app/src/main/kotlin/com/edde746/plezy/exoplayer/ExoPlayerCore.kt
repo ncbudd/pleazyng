@@ -768,6 +768,10 @@ class ExoPlayerCore(private val activity: Activity) :
       val wrappedExtractorsFactory = androidx.media3.extractor.ExtractorsFactory {
         val currentDvMode = this.dvMode
         val doviEnabled = currentDvMode != DvConversionMode.DISABLED
+        val generatePlus = currentDvMode == DvConversionMode.HEVC_STRIP &&
+          Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+          Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in displayHdrTypes &&
+          Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in displayHdrTypes
         extractorsFactory.createExtractors().map { extractor ->
           when {
             extractor is MatroskaExtractor -> {
@@ -776,6 +780,7 @@ class ExoPlayerCore(private val activity: Activity) :
                 DoviExtractorWrapper(assExtractor, currentDvMode) { level, prefix, message ->
                   emitLog(level, prefix, message)
                 }.also {
+                  it.generateHdr10Plus = generatePlus
                   activeDoviMkvWrapper = it
                 }
               } else {
@@ -788,6 +793,7 @@ class ExoPlayerCore(private val activity: Activity) :
               DoviExtractorWrapper(extractor, currentDvMode) { level, prefix, message ->
                 emitLog(level, prefix, message)
               }.also {
+                it.generateHdr10Plus = generatePlus
                 activeDoviMp4Wrapper = it
               }
             }
@@ -4645,6 +4651,7 @@ class ExoPlayerCore(private val activity: Activity) :
         arrayOf(
           "dvConversionActive" to (dovi?.conversionActive == true),
           "dvConversionMode" to dvMode.name,
+          "hdr10PlusGeneratedSamples" to (activeDoviTrackOutput()?.generatedHdr10PlusFrames ?: 0L),
           "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"),
           "dvSourceProfile" to dvPlaybackInfo?.sourceProfile,
           "dvPlaybackPath" to dvPlaybackInfo?.path,

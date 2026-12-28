@@ -21,14 +21,15 @@ class DoviExtractorOutputWrapper(
 ) : ExtractorOutput {
   private val trackOutputs = mutableListOf<DoviConvertingTrackOutput>()
 
-  fun resetTracks() {
-    trackOutputs.forEach { it.resetBufferedData() }
-  }
+  internal var generateHdr10Plus = false
+  fun resetTracks() = trackOutputs.forEach { it.resetAnalysis() }
+  fun endTracksAnalysis() = trackOutputs.forEach { it.endAnalysis() }
 
   override fun track(id: Int, type: Int): TrackOutput {
     val original = delegate.track(id, type)
     if (type == C.TRACK_TYPE_VIDEO) {
       return DoviConvertingTrackOutput(original, dvMode, emitLog).also {
+        it.generateHdr10Plus = generateHdr10Plus
         trackOutputs.add(it)
         onVideoTrackWrapped(it)
       }
@@ -53,22 +54,32 @@ class DoviExtractorWrapper(
 
   @Volatile var doviTrackOutput: DoviConvertingTrackOutput? = null
     private set
+  internal var generateHdr10Plus = false
   private var outputWrapper: DoviExtractorOutputWrapper? = null
 
   override fun sniff(input: ExtractorInput): Boolean = delegate.sniff(input)
 
   override fun init(output: ExtractorOutput) {
     val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) { doviTrackOutput = it }
+    wrapper.generateHdr10Plus = generateHdr10Plus
     outputWrapper = wrapper
     delegate.init(wrapper)
   }
 
-  override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int = delegate.read(input, seekPosition)
+  override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+    val result = delegate.read(input, seekPosition)
+    if (result == Extractor.RESULT_END_OF_INPUT) outputWrapper?.endTracksAnalysis()
+    return result
+  }
 
   override fun seek(position: Long, timeUs: Long) {
     outputWrapper?.resetTracks()
     delegate.seek(position, timeUs)
   }
 
-  override fun release() = delegate.release()
+  override fun release() {
+    outputWrapper?.resetTracks()
+    outputWrapper = null
+    delegate.release()
+  }
 }

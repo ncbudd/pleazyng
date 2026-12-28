@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+namespace pleazyng::hdr {
+// Scene-independent one-window ST 2094-40 analysis for *final* limited-range
+// BT.2020 non-constant luminance PQ images. Never feed IPT or HLG codes here.
+// No authored trims or display-specific tone curve are inferred.
+struct Statistics {
+    uint32_t maxScl[3]{}, average{}, percentile[9]{}, fraction{};
+    static constexpr unsigned percentages[9] = {1,5,10,25,50,75,90,95,99};
+};
+inline double pqToNits(double code) {
+    const double p = std::pow(std::clamp(code, 0., 1.), 32. / 2523.);
+    return 10000. * std::pow(std::max(p - 3424./4096., 0.) / (2413./128. - 2392./128.*p), 16384./2610.);
+}
+inline double nitsToPq(double nits) {
+    const double v = std::pow(std::clamp(nits / 10000., 0., 1.), 2610./16384.);
+    return std::pow((3424./4096. + 2413./128.*v)/(1. + 2392./128.*v), 2523./32.);
+}
+inline bool measure(const uint8_t *const planes[], const int pitch[], int w, int h, Statistics &out) {
+    if (!planes || !pitch || w < 2 || h < 2 || w > 8192 || h > 4320 || (w | h) & 1) return false;
+    for (int i=0; i<3; ++i)
+        if (!planes[i] || pitch[i] < (i ? w : 2*w) || pitch[i] > 65536) return false;
+    static const auto linear = [] {
+        std::array<unsigned,4096> v{};
+        for (unsigned i=0; i<v.size(); ++i) v[i]=unsigned(std::lround(pqToNits(i/4095.) * 10.));
+        return v;
+    }();
+    auto sample = [](const uint8_t *p) { return int(p[0]) + (int(p[1]) << 8); };
+    // Fixed-point conversion to 12-bit PQ with a 4:2:0 chroma pair per block.
+    auto code = [](int y, int chroma) { return std::clamp((y + chroma + 2048) >> 12, 0, 4095); };
+    uint64_t sum=0;
+    unsigned peak[3]{}, histogram[4096]{};
+    for (int y=0; y<h; y+=2) {
+        auto u=planes[1]+(y/2)*pitch[1], v=planes[2]+(y/2)*pitch[2];
+        for (int x=0; x<w; x+=2) {
+            int cb=sample(u+x)-512, cr=sample(v+x)-512;
+            if (cb>511 || cr>511) return false;
+            int r=27595*cr, g=-3069*cb-10692*cr, b=35220*cb;
+            for (int j=0; j<2; ++j) {
+                const auto row=planes[0]+(y+j)*pitch[0]+2*x;
+                for (int i=0; i<4; i+=2) {
+                    int level=sample(row+i);
+                    if (level>1023) return false;
+                    int l=(level-64)*19147;
+                    unsigned a=code(l,r), d=code(l,g), e=code(l,b);
+                    peak[0]=std::max(peak[0],a); peak[1]=std::max(peak[1],d); peak[2]=std::max(peak[2],e);
+                    auto maximum=std::max({a,d,e});
+                    ++histogram[maximum];
+                    sum+=linear[maximum];
+                }
+            }
+        }
+    }
+    const unsigned pixels=unsigned(w*h);
+    for (unsigned i=0;i<3;++i) out.maxScl[i]=linear[peak[i]];
+    out.average=unsigned((sum+pixels/2)/pixels);
+    unsigned total=0, bright=0, index=0;
+    const auto high=std::max({out.maxScl[0],out.maxScl[1],out.maxScl[2]});
+    for (unsigned i=0;i<4096;++i) {
+        total+=histogram[i];
+        if (high && linear[i]*10 >= high*9) bright+=histogram[i];
+        while (index<9 && uint64_t(total)*100>=uint64_t(pixels)*Statistics::percentages[index]) {
+            out.percentile[index++]=linear[i];
+        }
+    }
+    out.fraction=unsigned((uint64_t(bright)*1000+pixels/2)/pixels);
+    return index==9;
+}
+
+// Prefix SEI, layer 0. Caller supplies the sample's Annex B or length prefix.
+inline std::vector<uint8_t> prefixSei(const Statistics &s, uint8_t temporalIdPlusOne=1) {
+    if (!temporalIdPlusOne || temporalIdPlusOne>7) return {};
+    std::vector<uint8_t> payload{0xb5,0,0x3c,0,1,4,1};
+    unsigned bit=0;
+    auto put=[&](uint32_t v,int width) {
+        while (width--) {
+            if (!bit) payload.push_back(0);
+            payload.back() |= uint8_t(((v>>width)&1u) << (7-bit));
+            bit=(bit+1)&7;
+        }
+    };
+    put(1,2); put(0,27); put(0,1); // profile A, no display peak grid
+    for (auto value:s.maxScl) put(value,17);
+    put(s.average,17); put(9,4);
+    for (int i=0;i<9;++i) { put(Statistics::percentages[i],7); put(s.percentile[i],17); }
+    put(s.fraction,10); put(0,1); put(0,1); put(0,1); // no mastering grid, curve or saturation adjustment
+    std::vector<uint8_t> nal{78,temporalIdPlusOne,4,uint8_t(payload.size())};
+    unsigned zeros=0;
+    for (auto byte:payload) {
+        if (zeros==2 && byte<=3) { nal.push_back(3); zeros=0; }
+        nal.push_back(byte);
+        zeros=byte ? 0 : zeros+1;
+    }
+    nal.push_back(0x80);
+    return nal;
+}
+}

@@ -75,7 +75,40 @@ class DoviConvertingTrackOutput(
   private var loggedSupplementalWrapper = false
   private var outputIsProcessed = false
 
+  internal var generateHdr10Plus = false
+  private var analyzer: Hdr10PlusAnalyzer? = null
+  private var lastAnnexB = false
+  internal val generatedHdr10PlusFrames: Long get() = analyzer?.generated ?: 0L
+
+  internal fun endAnalysis() {
+    analyzer?.end()
+    analyzer = null
+  }
+
+  internal fun resetAnalysis() {
+    analyzer?.discard()
+    resetBufferedData()
+  }
+
+  private fun emitClearSample(bytes: ByteArray, timestamp: Long, sampleFlags: Int) {
+    super.writeTransformedSample(bytes, bytes.size, timestamp, sampleFlags, null)
+  }
+
+  override fun writeTransformedSample(
+    data: ByteArray, length: Int, timeUs: Long, flags: Int, cryptoData: TrackOutput.CryptoData?
+  ) {
+    val analysis = analyzer
+    if (analysis != null && analysis.active && lastAnnexB && length <= 16 * 1024 * 1024 &&
+      cryptoData == null && (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) == 0) {
+      analysis.offer(data.copyOf(length), timeUs, flags)
+    } else {
+      if (analysis?.active == true) endAnalysis()
+      super.writeTransformedSample(data, length, timeUs, flags, cryptoData)
+    }
+  }
+
   override fun format(format: Format) {
+    endAnalysis()
     // A new period can change profile, DRM and codec initialization data.
     // Never associate bytes from the previous sample description with it.
     resetBufferedData()
@@ -86,10 +119,13 @@ class DoviConvertingTrackOutput(
       return
     }
     val codecs = format.codecs
-    if (isDvProfile7Codec(codecs)) {
+    val pqProfile8 = dvMode == DvConversionMode.HEVC_STRIP &&
+      (codecs?.lowercase()?.let { it.startsWith("dvhe.08.") || it.startsWith("dvh1.08.") } == true) &&
+      format.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084
+    if (isDvProfile7Codec(codecs) || pqProfile8) {
       val codecString = codecs ?: ""
       conversionActive = true
-      logInfo("DV Profile 7 detected ($codecString), mode=$dvMode")
+      logInfo("Compatible Dolby Vision stream detected ($codecString), mode=$dvMode")
       when (dvMode) {
         DvConversionMode.DV81 -> logInfo("DV81: Kodi-style libdovi conversion (convert RPU type 62, drop EL type 63)")
         DvConversionMode.HEVC_STRIP -> logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")
@@ -101,6 +137,13 @@ class DoviConvertingTrackOutput(
           "(${format.initializationData.mapIndexed { i, d -> "$i:${d.size}B" }.joinToString()})"
       )
       val strippedInitializationData = stripInitializationData(format.initializationData)
+
+      if (generateHdr10Plus && dvMode == DvConversionMode.HEVC_STRIP &&
+        strippedInitializationData.sumOf { it.size.toLong() } in 1L..1048576L) {
+        val init = java.io.ByteArrayOutputStream()
+        strippedInitializationData.forEach { init.write(it) }
+        analyzer = Hdr10PlusAnalyzer(init.toByteArray(), format.frameRate, ::emitClearSample)
+      }
 
       val newFormat = when (dvMode) {
         DvConversionMode.DV81 -> {
@@ -144,6 +187,7 @@ class DoviConvertingTrackOutput(
     get() = if (outputIsProcessed) outputBuf else inputBuffer
 
   override fun transformSample(inputLength: Int, flags: Int): Int {
+    lastAnnexB = false
     val processStartNs = System.nanoTime()
     if ((flags and C.BUFFER_FLAG_ENCRYPTED) != 0) {
       throw ParserException.createForUnsupportedContainerFeature(
@@ -253,6 +297,7 @@ class DoviConvertingTrackOutput(
       )
     }
 
+    lastAnnexB = isAnnexB
     if (isAnnexB) processAnnexBNals(dataOffset, dataLen) else processLengthPrefixedNals(dataOffset, dataLen)
   }
 

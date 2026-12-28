@@ -33,6 +33,15 @@ foreach(ffmpeg_library avcodec avutil swresample)
         IMPORTED_LOCATION "${MPV_FFMPEG_ROOT}/native/${ANDROID_ABI}/lib${ffmpeg_library}.so")
 endforeach()
 
+if(TARGET dovi_bridge)
+    target_sources(dovi_bridge PRIVATE hdr10plus.cpp)
+    target_compile_features(dovi_bridge PRIVATE cxx_std_17)
+    target_include_directories(dovi_bridge PRIVATE
+        "${MPV_FFMPEG_ROOT}/include/${ANDROID_ABI}"
+        "${MPV_FFMPEG_ROOT}/include")
+    target_link_libraries(dovi_bridge avcodec avutil)
+endif()
+
 add_library(ffmpegJNI SHARED
     media3_ffmpeg_decoder/ffmpeg_jni.cc)
 plezy_elf_exports(ffmpegJNI Java_* JNI_*)
