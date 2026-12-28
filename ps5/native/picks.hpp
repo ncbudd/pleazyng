@@ -82,7 +82,7 @@
             if(watchlistQuery.empty() || matchAt(p.title,watchlistQuery)!=string::npos)matches.push_back(p);
         if(watchlistByTitle)std::stable_sort(matches.begin(),matches.end(),
             [](const Pick& a,const Pick& b){return a.title<b.title;});
-        for(const auto& p:matches)add(p.title,pickSource(p),"",[this,p]{openPick(p,true);});
+        for(const auto& p:matches)add(p.title,pickSource(p),"",[this,p]{openPick(p,true);},{},nullptr,{},0,knownFinished(p.ref));
         if(!removedBookmark.ref.empty())add("Undo removal",removedBookmark.title,"",[this]{
             if(setBookmark(removedBookmark,true))showWatchlist(false);
         });
@@ -180,7 +180,7 @@
             auto same=[](unsigned char a,unsigned char b){return std::tolower(a)==std::tolower(b);};
             if(!filter.empty() && std::search(p.title.begin(),p.title.end(),filter.begin(),filter.end(),same)==p.title.end())continue;
             matches.push_back(p);
-            add(p.title,pickSource(p),"",[this,p]{openPick(p);});
+            add(p.title,pickSource(p),"",[this,p]{openPick(p);},{},nullptr,{},0,knownFinished(p.ref));
         }
         if(!lastRemoval.ref.empty() && !picked(lastRemoval.ref)){
             add("Undo removal",lastRemoval.title,"",[this]{
@@ -258,7 +258,7 @@
                 info+="    "+extension(file);
                 if(positions.count(file) || recent_lookup(file.c_str())>0)status="In progress";
             }
-            add(p.title,info,status,[this,p]{openPick(p);});
+            add(p.title,info,status,[this,p]{openPick(p);},{},nullptr,{},0,knownFinished(p.ref));
         }
         add("Choose together","Vote on these picks","",[this,items]{voteSetup(items);});
     }
@@ -289,7 +289,7 @@
                 else if(selected.size()<(vote?12u:3u))selected.push_back(p);
                 else {page.hint=vote?"Choose up to twelve titles.":"Choose up to three titles.";return;}
                 shortlist(*pool,std::move(selected),vote,false,page.pos);
-            });
+            },{},nullptr,{},0,knownFinished(p.ref));
         }
         page.pos=std::clamp(cursor,0,int(page.rows.size())-1);
     }

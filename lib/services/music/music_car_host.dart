@@ -38,6 +38,9 @@ import '../../providers/libraries_provider.dart';
 import '../../providers/multi_server_provider.dart';
 import '../../screens/music/music_driving_screen.dart';
 import '../../services/settings_service.dart';
+import '../../providers/watch_state_store.dart';
+import '../../sources/publication_library.dart';
+import '../../widgets/watched_indicator.dart' show supportsWatchIndicator;
 import '../../sources/publication_shelf.dart';
 import '../../sources/offline_readiness.dart';
 import '../../widgets/music/music_favorites_shelf.dart';
@@ -116,6 +119,8 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
 
   String? _catalogShape;
   final List<Listenable> _catalogSources = [];
+  final List<Listenable> _completionSources = [];
+  bool _refreshCompletion = false;
   bool _catalogPending = false;
   MusicExperience? _experience;
   void _pinsChanged() {
@@ -163,7 +168,14 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
     _catalogChanged();
     _profiles.addListener(_drivingOwnerChanged);
     WidgetsBinding.instance.addObserver(this);
-    _channel.setMethodCallHandler(_handle);
+    for (final source in [
+      context.read<WatchStateStore?>(),
+      SettingsService.instanceOrNull?.listenable(SettingsService.showWatchedIndicators),
+    ].whereType<Listenable>()) {
+      _completionSources.add(source);
+      source.addListener(_completionChanged);
+    }
+    _channel.setMethodCallHandler(_nativeRequest);
     unawaited(_send('ready').then((_) => _publish()));
   }
 
@@ -201,6 +213,16 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
     } on PlatformException {
       /* Native host can reconnect without affecting audio. */
     }
+  }
+
+  void _completionChanged() {
+    if (!_current || _refreshCompletion) return;
+    _refreshCompletion = true;
+    scheduleMicrotask(() {
+      if (!_current) return;
+      _publish();
+      unawaited(_send('catalogChanged'));
+    });
   }
 
   void _audiobookCatalogChanged() {
@@ -324,25 +346,38 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
         if (_ratingState?.kind == 'rating') 'rating': t.mediaMenu.rate,
       },
     };
+    final displayTitle = spoken?.entry != null
+        ? _label(spoken!.entry!.displayTitle, spoken.progress?.finished == true)
+        : track == null
+        ? null
+        : _trackLabel(track);
     final status = (
       _catalogRevision,
       spoken?.playing ?? _music.isPlaying,
-      track?.displayTitle,
-      spoken?.entry?.displayTitle,
+      displayTitle,
       _music.shuffled,
       spoken?.chapters.length,
       jsonEncode(actions),
       _ratingState,
       track?.trackArtistTitle,
     );
-    if (_publishedStatus == status && DateTime.now().difference(_lastStatus) < const Duration(minutes: 5)) return;
+    if (!_refreshCompletion &&
+        _publishedStatus == status &&
+        DateTime.now().difference(_lastStatus) < const Duration(minutes: 5)) {
+      return;
+    }
     _lastStatus = DateTime.now();
     _publishedStatus = status;
-    if (changed) {
+    if (changed || _refreshCompletion) {
+      _refreshCompletion = false;
       final start = _music.currentIndex.clamp(0, queue.length);
       final revision = _catalogRevision;
       unawaited(() async {
         final spokenRows = await spoken?.spokenQueue();
+        final finished = await _finishedAudio([
+          if (spokenRows != null)
+            for (final row in spokenRows.take(49)) row.item.key,
+        ]);
         if (!_current || revision != _catalogRevision) return;
         await _send('queueWindow', {
           'scope': _itemScope,
@@ -350,18 +385,18 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
           'title': t.music.queue,
           'rows': [
             if (spoken != null && spoken.entry != null)
-              {'index': -1, 'id': 'resume', 'title': spoken.entry!.displayTitle, 'artist': spoken.entry!.series},
+              {'index': -1, 'id': 'resume', 'title': displayTitle, 'artist': spoken.entry!.series},
             if (spokenRows != null)
               for (final (index, row) in spokenRows.take(49).indexed)
                 {
                   'index': index,
                   'id': 'spokenQueue:$_itemScope:${row.id}',
-                  'title': row.item.displayTitle,
+                  'title': _label(row.item.displayTitle, finished.contains(row.item.key)),
                   'artist': row.item.series,
                 },
             if (spoken == null)
               for (var i = start; i < queue.length && i < start + 50; i++)
-                {'index': i, 'title': queue[i].displayTitle, 'artist': queue[i].trackArtistTitle ?? ''},
+                {'index': i, 'title': _trackLabel(queue[i]), 'artist': queue[i].trackArtistTitle ?? ''},
           ],
         });
       }());
@@ -404,7 +439,7 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
         'spoken': spoken != null,
         'playing': spoken?.playing ?? _music.isPlaying,
         'index': _music.currentIndex,
-        'title': spoken?.entry?.displayTitle ?? _music.currentTrack?.displayTitle,
+        'title': displayTitle,
         'artist': spoken?.entry?.author ?? _music.currentTrack?.trackArtistTitle,
       }),
     );
@@ -436,6 +471,10 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
       source.removeListener(_catalogChanged);
     }
     _catalogSources.clear();
+    for (final source in _completionSources) {
+      source.removeListener(_completionChanged);
+    }
+    _completionSources.clear();
     if (identical(_owner, _identity)) {
       // The profile may already have changed. Clear the old native catalog
       // even though normal sends are now rejected by the profile guard.
@@ -743,6 +782,64 @@ class _MusicCarHostState extends State<MusicCarHost> with WidgetsBindingObserver
       playContext: MusicPlayContext(title: query.trim(), kind: MusicPlayContextKind.mix),
     );
     return _current && _music.isPlaying;
+  }
+
+  bool get _showCompletion => SettingsService.instanceOrNull?.read(SettingsService.showWatchedIndicators) ?? true;
+
+  String _label(String title, bool finished) => finished && _showCompletion ? '✓ $title' : title;
+
+  String _trackLabel(MediaItem item) {
+    final current = context.readFreshWatchState(item);
+    return _label(item.displayTitle, supportsWatchIndicator(current) && !current.isUnwatchedOrInProgress);
+  }
+
+  Future<Set<String>> _finishedAudio(Iterable<String> keys) async {
+    final sources = _sourceController;
+    final profile = _profileId;
+    if (sources == null ||
+        profile == null ||
+        sources.profileId != profile ||
+        sources.blocked ||
+        !_showCompletion ||
+        keys.isEmpty) {
+      return const {};
+    }
+    final generation = sources.generation;
+    try {
+      final progress = await sources.repository.progressForEntries(profile, keys);
+      if (_current && sources.current(generation) && sources.profileId == profile) {
+        return finishedPublicationKeys(progress, mode: PublicationMode.listening);
+      }
+    } on Object {
+      // Browsing must also work while the local progress database is unavailable.
+    }
+    return const {};
+  }
+
+  // Android Auto, CarPlay and automotive displays share these text-only rows.
+  // Decorate after matching, so voice queries and playback IDs keep their original values.
+  Future<Object?> _nativeRequest(MethodCall call) async {
+    final result = await _handle(call);
+    if (result is! List<Map<String, Object?>>) return result;
+    if (!_current) return [];
+    if (!_showCompletion) return result;
+    final keys = <String, String>{};
+    for (final row in result) {
+      final id = row['id'];
+      final entry = _audiobookEntries[id];
+      if (id is String && entry != null) keys[id] = entry.key;
+    }
+    final finished = keys.isEmpty ? const <String>{} : await _finishedAudio(keys.values);
+    if (!_current) return [];
+    return [
+      for (final row in result)
+        if (_artworkItems[row['id']]?.item case final MediaItem item)
+          {...row, 'title': _trackLabel(item)}
+        else if (finished.contains(keys[row['id']]))
+          {...row, 'title': _label(row['title'] as String, true)}
+        else
+          row,
+    ];
   }
 
   Future<Object?> _handle(MethodCall call) async {

@@ -104,3 +104,31 @@ test("private route accepts only the native loopback capability URL", async t =>
   ]) await assert.rejects(connect("Jellyfin", "https://media.example.test", "alice", "pw", route));
   assert.equal(calls.length, 0);
 });
+
+test("Plex marks completed movies, preserves a rewatch and scopes local finishes to the connection", async t => {
+  const movie = (id, viewCount, viewOffset) => ({
+    title: "Title", viewCount, viewOffset, duration: 1000,
+    Media: [{Part: [{key: "/library/parts/" + id + "/1/file.mp4"}]}],
+  });
+  const reply = {MediaContainer: {Metadata: [movie(1, 1, 0), movie(2, 2, 45), movie(3)]}};
+  mockServer(t, reply, reply, reply);
+  const client = await connect("Plex", "https://media.example.test", "", "token");
+  const {items} = await client.videos();
+  assert.deepEqual(items.map(item => item.watched), [true, false, false]);
+  client.complete(items[1]);
+  assert.deepEqual((await client.videos()).items.map(item => item.watched), [true, true, false]);
+  const other = await connect("Plex", "https://media.example.test", "", "other");
+  assert.equal((await other.videos()).items[1].watched, false);
+});
+
+for (const provider of ["Jellyfin", "Emby"]) {
+  test(provider + " keeps resume, unknown and explicitly unplayed entries unchecked", async t => {
+    const rows = [{Played:true}, {Played:true, PlaybackPositionTicks:3}, undefined,
+      {Played:false, PlayCount:1}, {PlayCount:2}, {Played:true, PlaybackPositionTicks:100}];
+    mockServer(t, login, {Items: rows.map((UserData, i) => ({
+      Id: "m" + i, Name: "Title", RunTimeTicks: 100, UserData,
+    })), TotalRecordCount: rows.length});
+    const client = await connect(provider, "https://media.example.test", "alex", "pw");
+    assert.deepEqual((await client.videos()).items.map(item => item.watched), [true, false, false, false, true, true]);
+  });
+}

@@ -157,7 +157,7 @@
                 entry.category=="Listen"?"Audio":entry.category=="Watch"?"Videos":"Reading");
         }
         for(auto &pick:picks)if(matchAt(pick.title,q)!=string::npos && localPickPath(pick.ref).empty())
-            add(pick.title,pickSource(pick),"Saved picks",[this,pick]{openPick(pick);},{},nullptr,"Saved picks");
+            add(pick.title,pickSource(pick),"Saved picks",[this,pick]{openPick(pick);},{},nullptr,"Saved picks",0,knownFinished(pick.ref));
         auto servers=connected(true);
         if(servers.empty()){
             page.hint="Local results only. Open Connectors to add a server.";finishBrowse();return;

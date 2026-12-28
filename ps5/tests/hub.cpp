@@ -877,6 +877,15 @@ int main(int argc,char** argv){
         catalog[i].duration_sec=300+10*i;
     }
     std::strcpy(catalog[0].title,"A series");catalog[0].played=1;
+    {
+        plz::Row row{};
+        row.item=plz::Hub::toTitle(catalog[0],"plex","test");
+        assert(row.watched());
+        row.item->resume=1;
+        assert(!row.watched());
+        row.item->resume=0;row.item->live=true;
+        assert(!row.watched());
+    }
     std::strcpy(catalog[1].title,"Series 10");catalog[1].favorite=1;catalog[1].kind=EVO_MEDIA_AUDIO;
     std::strcpy(catalog[2].title,"Series");catalog[2].detail=2;catalog[2].is_folder=1;
     std::strcpy(catalog[3].title,"Series 2");catalog[3].detail=1;catalog[3].resume_pos_sec=5;

@@ -80,13 +80,17 @@ const privateStorage = request => bridgeRequest("privateStore", request);
 setupLibrary(playVideo, () => {
   ++openSequence;
   smoothing.setSource("");
+  video.onended = null;
   video.pause();
   video.removeAttribute("src");
   video.load();
 }, privateRequest, privateStorage);
 
-async function playVideo(mediaURL) {
+async function playVideo(mediaURL, onComplete) {
   const sequence = ++openSequence;
+  video.onended = () => {
+    if (sequence === openSequence && video.ended) onComplete?.();
+  };
   smoothing.setSource(mediaURL);
   video.src = mediaURL;
   try {

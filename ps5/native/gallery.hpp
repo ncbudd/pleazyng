@@ -128,6 +128,7 @@
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
                 card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
+                card->watched=row.watched();
                 card->year=row.item?row.item->year:row.year;
                 if(card->year<1 || card->year>9999)card->year=0;
                 if(gallery.album)card->icon=row.kind=="Albums"?"icon_folder_tree":"icon_list_video";
@@ -138,7 +139,7 @@
         for(size_t i=0;i<gallery.cards.size();++i){
             if(auto v=page.rows[start+i].item){
                 auto &card=*gallery.cards[i];
-                card.favorite=v->favorite;card.watched=v->played;
+                card.favorite=v->favorite;card.watched=page.rows[start+i].watched();
                 card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }
         }

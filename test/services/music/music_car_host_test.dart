@@ -975,6 +975,20 @@ void main() {
     profiles.dispose();
   });
 
+  testWidgets('native queues mark completed tracks and leave active rewatches unchecked', (tester) async {
+    final music = WindowMusic(), profiles = Profiles();
+    final played = testMediaItem(id: 'done', serverId: 'server', kind: MediaKind.track).copyWith(viewCount: 1);
+    final resumed = played.copyWith(viewOffsetMs: 50, durationMs: 100);
+    music.controller.load([played, resumed]);
+    await mount(tester, music, profiles);
+    final rows = await native('browse', {'id': 'queue'}) as List;
+    expect(rows[0]['title'], '✓ ${played.displayTitle}');
+    expect(rows[1]['title'], resumed.displayTitle);
+    await tester.pumpWidget(const SizedBox());
+    music.dispose();
+    profiles.dispose();
+  });
+
   testWidgets('immutable queue status retains native references and duplicate reorder retires them', (tester) async {
     final calls = <MethodCall>[];
     final music = WindowMusic(), profiles = Profiles();

@@ -122,13 +122,13 @@ static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int 
     list.gradient_rect({0,0,1920,138},0,bg.with_alpha(.55f*opacity),bg.with_alpha(0));
 }
 
-static void pleazyngWatchedCheck(DrawList &list,float x,float y){
+static void pleazyngWatchedCheck(DrawList &list,float x,float y,float opacity=1){
     // Draw with UI primitives so all font packs have the same check.
     const Color ink=Color::rgb(plztv::canvas);
-    list.circle(x,y,18,ink.with_alpha(.58f));
-    list.circle(x,y,16,kWhite);
-    list.line(x-8,y,x-2,y+6,4,ink);
-    list.line(x-2,y+6,x+9,y-6,4,ink);
+    list.circle(x,y,18,ink.with_alpha(.58f*opacity));
+    list.circle(x,y,16,kWhite.with_alpha(opacity));
+    list.line(x-8,y,x-2,y+6,4,ink.with_alpha(opacity));
+    list.line(x-2,y+6,x+9,y-6,4,ink.with_alpha(opacity));
 }
 
 // Use the TV app's half-height 2:3 poster and four primary actions.
@@ -365,7 +365,8 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
         pleazyngBackdrop(list,ctx,texture,art?art->width:0,art?art->height:0,accent,opacity);
         if(pleazyng_appearance()->solid)list.rounded_rect({0,0,1190,heroHeight+25},0,p.bg_top.with_alpha(opacity));
         else list.gradient_rect_h({0,0,1280,heroHeight+25},0,p.bg_top.with_alpha(.64f*opacity),p.bg_top.with_alpha(0));
-        list.rounded_rect({x,72,40,5},2.5f,accent.with_alpha(opacity));
+        if(item.watched && pleazyng_appearance()->badges)pleazyngWatchedCheck(list,x+20,74,opacity);
+        else list.rounded_rect({x,72,40,5},2.5f,accent.with_alpha(opacity));
         ui::text(list,f.semibold,fit(f.semibold,item.source,23,860),x+58,82,23,p.text_muted.with_alpha(opacity));
         float size=heroTitleSize;
         while(size>42 && f.display.font->measure(item.title,size)>982)size-=3;

@@ -53,6 +53,13 @@ export async function connect(provider, address, username, password, privateProx
     if (provider === "Emby") headers["X-Emby-Token"] = token;
   }
 
+  // Keep local finishes scoped to this connection. Server titles and stream
+  // URLs stay unchanged, even when a title starts with a check of its own.
+  const finished = new Set();
+  function video(title, path, played, position, duration) {
+    const resuming = position > 0 && !(duration > 0 && position >= duration);
+    return {title, path, watched: finished.has(path) || (played && !resuming)};
+  }
   async function videos(start = 0) {
     const items = [];
     if (plex) {
@@ -61,7 +68,8 @@ export async function connect(provider, address, username, password, privateProx
       for (const item of Metadata) {
         const part = item.Media?.[0]?.Part?.[0]?.key;
         if (/^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(part))
-          items.push({title: item.title, path: part + "?X-Plex-Token="});
+          items.push(video(item.title, part + "?X-Plex-Token=", Number(item.viewCount) > 0,
+            item.viewOffset, item.duration));
       }
       return {items, more: totalSize == null ? Metadata.length === pageSize : start + pageSize < totalSize};
     }
@@ -70,19 +78,27 @@ export async function connect(provider, address, username, password, privateProx
     const {Items, TotalRecordCount} = await res.json();
     for (const item of Items) {
       if (!/^[\w-]+$/.test(item.Id || "")) continue;
-      items.push({title: [item.SeriesName, item.Name].filter(Boolean).join(" · "),
-        path: "/Videos/" + item.Id + "/stream?Static=true&api_key="});
+      const data = item.UserData;
+      items.push(video([item.SeriesName, item.Name].filter(Boolean).join(" · "),
+        "/Videos/" + item.Id + "/stream?Static=true&api_key=",
+        data?.Played ?? (data?.PlayCount > 0), data?.PlaybackPositionTicks, item.RunTimeTicks));
     }
     return {items, more: start + pageSize < TotalRecordCount};
   }
   return {
     videos,
+    complete(item) {
+      if (!token) return;
+      finished.add(item.path);
+      item.watched = true;
+    },
     // HTML video cannot set custom headers. Bind playback to the selected server.
     stream(item) {
       if (!token || !/^\/(Videos|library\/parts)\//.test(item.path)) throw new Error("Invalid video");
       return base + item.path + encodeURIComponent(token);
     },
     async logout() {
+      finished.clear();
       token = "";
       if (!plex) await request("/Sessions/Logout", "POST").catch(() => {});
     },
@@ -243,6 +259,9 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     message.textContent = "Public Jellyfin demo · No password required.";
     submit.focus();
   };
+  function optionLabel(item) {
+    return item.watched ? "✓ " + item.title : item.title;
+  }
   async function showVideos(offset) {
     busy(true);
     message.textContent = "Loading videos…";
@@ -250,7 +269,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       const result = await session.videos(offset);
       page = result;
       start = offset;
-      list.replaceChildren(...page.items.map((item, index) => new Option(item.title, String(index))));
+      list.replaceChildren(...page.items.map((item, index) => new Option(optionLabel(item), String(index))));
       login.hidden = true;
       library.hidden = false;
       previous.hidden = start === 0;
@@ -374,7 +393,14 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   next.onclick = () => showVideos(start + pageSize);
   byId("cancel").onclick = byId("logout").onclick = reset;
   byId("watch").onclick = () => {
-    play(session.stream(page.items[list.selectedIndex]));
+    const owner = session, item = page.items[list.selectedIndex];
+    play(owner.stream(item), () => {
+      if (owner !== session) return;
+      owner.complete(item);
+      page.items.forEach((row, index) => {
+        if (row.path === item.path) list.options[index].text = optionLabel(item);
+      });
+    });
     byId("toggle").focus();
   };
 }

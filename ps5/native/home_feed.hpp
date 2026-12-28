@@ -213,7 +213,7 @@
             if(item.is_folder && item.detail!=2){
                 addHomeCard(q.band,ref,{title,item.subtitle,q.display,[this,provider,title,id,detail=string(item.subtitle)]{
                     openLibrary(title,provider,id,detail);
-                },item.art_url});
+                },item.art_url,nullptr,{},-1,0,item.played && !item.is_live});
             }else{
                 auto media=toTitle(item,provider,q.display);
                 addHomeCard(q.band,ref,{title,item.subtitle,q.display,[this,media]{titleScreen(media);},
@@ -273,7 +273,7 @@
                 [this,path,title,position]{
                     if(path.rfind("evo://",0)!=0)play(path,title);
                     else if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),position))page.hint="Reconnect the library.";
-                }},progress);
+                },{},nullptr,{},-1,0,r.duration>0 && position>=r.duration},progress);
         }
         for(auto *p:connected(false)){
             string id=p->id,name=p->name?p->name:p->id;
@@ -300,6 +300,24 @@
         }});
         syncHomePicks();
     }
+    // Saved lists persist only a provider reference and title. Reuse a known
+    // provider row or exact local finish, never a title match or another user’s data.
+    bool knownFinished(const string& ref)const{
+        string provider,id;
+        if(splitSource(ref,provider,id)){
+            for(auto it=history.rbegin();it!=history.rend();++it)
+                for(const auto& r:it->rows)
+                    if(r.item && r.item->id==id && r.item->provider==provider)return r.watched();
+        }
+        if(dashboard)for(const auto& band:dashboard->bands)
+            for(const auto& card:band.second.cards)
+                if(card.key==ref && card.row.item)return card.row.watched();
+        for(int i=0;i<recent_file_count;i++){
+            const auto& r=recent_files[i];
+            if(ref==r.path)return r.duration>0 && r.last_pos>=r.duration;
+        }
+        return false;
+    }
     void syncHomePicks(){
         auto &d=*dashboard;
         auto &row=d.bands["saved"];
@@ -313,6 +331,7 @@
                 if(it==picks.end())return;
                 savedPicks();openPick(*it);
             }},-1,{}});
+            row.cards.back().row.completed=knownFinished(key);
         }
         d.dirty=true;
     }
@@ -370,6 +389,7 @@
         view.onHero=d.onHero;view.hiddenFocus=overlay;
         view.notice=!d.message.empty()?d.message:d.pending || !d.todo.empty()?"Updating libraries":d.errors?"Some libraries are offline":"";
         std::time_t seconds=std::time(nullptr);std::tm local{};
+        view.hero.watched=card.row.watched();
         view.clock.clear();
         if(appearance.clock && localtime_r(&seconds,&local))view.clock=plztv::formatClock(local,appearance.clockFormat);
         bool launched=overlay || *pendingPosters>=2;
@@ -395,12 +415,13 @@
                     c.image=std::make_shared<plztv::Poster>();
                     c.image->title=c.row.label;c.image->provider=c.row.badge;c.image->subtitle=c.row.detail;
                     c.image->progress=c.progress;
+                    c.image->watched=c.row.watched();
                     if(d.visible[r]=="browse")
                         c.image->icon=c.key=="sources"?"icon_folder_tree":destinations.rows[tabIndex(c.key)].badge;
                     else if(d.visible[r]=="libraries")c.image->icon="icon_folder_tree";
                 }
                 if(auto item=c.row.item){
-                    c.image->watched=item->played;c.image->favorite=item->favorite;
+                    c.image->watched=c.row.watched();c.image->favorite=item->favorite;
                     c.image->progress=item->duration>0 && item->resume>0?
                         std::min(1.f,float(item->resume)/item->duration):(item->played?-1.f:c.progress);
                 }

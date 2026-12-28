@@ -109,6 +109,11 @@ struct Row {
     TitlePtr item=nullptr;
     string kind{};
     int index=-1,year=0;
+    bool completed=false;
+    bool watched()const{
+        if(!item)return completed;
+        return !item->live && item->played && !(item->resume>0 && item->resume<item->duration);
+    }
 };
 struct Browse {
     vector<Row> original;
@@ -562,8 +567,8 @@ struct Hub {
         if(remember && (!page.rows.empty() || page.browse) && history.size()<40)history.push_back(std::move(page));
         page={title,hint,{},0};++generation;busy=false;
     }
-    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0) {
-        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year});
+    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0,bool completed=false) {
+        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed});
     }
     void back(){
         cancelPairing();
@@ -1173,7 +1178,8 @@ struct Hub {
         for(int i=0;i<p.row_count;i++){
             auto& src=page.rows[first+i];auto& row=p.rows[i];
             row.title=src.label.c_str();row.detail=src.detail.c_str();row.badge=src.badge.c_str();
-            row.icon_path=src.label=="Games"?"../icons/icon_gamepad.png":
+            row.icon_path=appearance.badges && src.watched()?"../icons/icon_pleazyng_watched.png":
+                       src.label=="Games"?"../icons/icon_gamepad.png":
                        src.label=="Downloads"?"../icons/icon_download.png":
                        src.label=="Pleazyng account"?"../icons/icon_link.png":
                        src.label=="Player settings"?"../icons/icon_settings.png":

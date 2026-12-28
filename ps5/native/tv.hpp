@@ -173,6 +173,7 @@ struct Spotlight {
     std::string title,subtitle,source;
     std::vector<std::string> summary;
     std::shared_ptr<Poster> art;
+    bool watched=false;
 };
 struct HomeView {
     std::vector<ShelfView> rows;

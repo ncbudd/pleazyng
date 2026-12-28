@@ -6,7 +6,7 @@ import { PrivateConnection, PrivateProfile, PrivateRoute } from './PrivateConnec
 
 @Component
 export struct LibraryBrowser {
-  openMedia: (url: string, headers: Record<string, string>) => void = () => {};
+  openMedia: (url: string, headers: Record<string, string>, finished: () => void) => void = () => {};
   @State private address: string = '';
   @State private user: string = '';
   @State private credential: string = '';
@@ -182,6 +182,17 @@ export struct LibraryBrowser {
     finally { if (generation === this.generation) this.busy = false; }
   }
 
+  private play(server: Library, item: Entry): void {
+    this.openMedia(server.mediaUrl(item), server.headers(), () => {
+      if (this.server !== server) return;
+      server.markComplete(item);
+      this.entries = this.entries.map((row: Entry): Entry => {
+        if (row.id !== item.id) return row;
+        return { id: row.id, title: row.title, playable: true, watched: true };
+      });
+    });
+  }
+
   private async connect(): Promise<void> {
     const generation = ++this.generation;
     this.busy = true;
@@ -325,11 +336,11 @@ export struct LibraryBrowser {
           Button('Disconnect').onClick(() => this.disconnect())
         }
         ForEach(this.entries, (item: Entry) => {
-          Button(item.title).enabled(!this.busy).onClick(() => {
-            if (item.playable && this.server) this.openMedia(this.server.mediaUrl(item), this.server.headers());
+          Button(item.watched ? '✓ ' + item.title : item.title).enabled(!this.busy).onClick(() => {
+            if (item.playable && this.server) this.play(this.server, item);
             else this.load(item.id, 0, this.parents.concat([item.id]));
           })
-        }, (item: Entry) => item.id)
+        }, (item: Entry) => item.id + (item.watched ? ':played' : ':new'))
         if (this.hasMore) {
           Button('More').enabled(!this.busy).onClick(() => this.load(this.parents[this.depth - 1] ?? '', this.start + 60, this.parents))
         }

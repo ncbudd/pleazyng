@@ -139,7 +139,7 @@ struct Player {
 
   private async open(
     source: string, local: boolean, headers: Record<string, string> = {}, preferSdr: boolean = false,
-    audioOnly: boolean = false
+    audioOnly: boolean = false, finished?: () => void
   ): Promise<void> {
     if (!local && !/^https?:\/\/[^\s/]+/i.test(source)) {
       this.status = 'Enter an HTTP or HTTPS media address.';
@@ -155,7 +155,7 @@ struct Player {
       // direct file with this flag cannot produce a compatible rendition.
       if (!this.alive || generation !== this.generation || !preferredHdr || this.elapsedMs > 0 ||
           error?.code !== 5400106 || !/\.m3u8$/i.test(source.split(/[?#]/)[0])) return false;
-      this.open(source, false, headers, true, audioOnly);
+      this.open(source, false, headers, true, audioOnly, finished);
       return true;
     };
     try {
@@ -195,6 +195,8 @@ struct Player {
               if (this.player !== player || generation !== this.generation) return;
             }
             if (!this.inBackground || this.insidePip) await player.play();
+          } else if (state === 'completed' && generation === this.generation) {
+            if (finished) finished();
           } else if (state === 'playing' || state === 'paused') {
             this.pip?.updatePiPControlStatus(PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE,
               state === 'playing' ? PiPWindow.PiPControlStatus.PLAY : PiPWindow.PiPControlStatus.PAUSE);
@@ -329,13 +331,13 @@ struct Player {
               if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.player?.seek(Math.floor(value));
             })
           }
-          LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>) => {
-            this.open(url, false, headers);
+          LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void) => {
+            this.open(url, false, headers, false, false, finished);
           } }).visibility(this.showLibrary ? Visibility.Visible : Visibility.None)
-          PodcastBrowser({ onPlay: (address: string, title: string) => {
+          PodcastBrowser({ onPlay: (address: string, title: string, finished: () => void) => {
             this.podcastTitle = title;
             this.showPodcasts = false;
-            this.open(address, false, {}, false, true);
+            this.open(address, false, {}, false, true, finished);
           } }).visibility(this.showPodcasts ? Visibility.Visible : Visibility.None)
           if (this.status) { Text(this.status).fontColor(Color.White) }
         }.padding(12).width('100%')

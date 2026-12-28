@@ -47,6 +47,7 @@ class ProfileSearch {
     final multiServer = context.read<MultiServerProvider>();
     final hidden = context.read<HiddenLibrariesProvider>();
     final sources = context.read<SourceController?>();
+    final vodRepository = context.read<IptvSourceRepository?>();
     final abort = AbortController();
     _activeSearchAbort = abort;
     final hadServers = multiServer.hasConnectedServers;
@@ -170,7 +171,7 @@ class ProfileSearch {
         iptvVod = value;
         progress();
         if (!current() || value.items.isEmpty || profileId == null || profileId != value.profileId) return;
-        final repository = context.read<IptvSourceRepository?>();
+        final repository = vodRepository;
         if (repository == null) return;
         final groups = <(String, IptvVodKind), List<IptvVodItem>>{};
         for (final item in value.items) {
