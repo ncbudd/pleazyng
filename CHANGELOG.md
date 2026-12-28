@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.
 - Recognize Pleazyng's exact unpublished PS5 title reservation while continuing to reject conflicting catalog entries.
 - Mark the Android Automotive microphone feature as optional so Amazon device filtering can include compatible vehicles.
 - Build the Windows Steam codec retry test before CTest runs it, and guard the native reliability target list against this omission.
