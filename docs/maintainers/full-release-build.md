@@ -147,9 +147,11 @@ inputs are available, `python3 scripts/resume_release.py RUN_ID` requests a
 failed-jobs retry on the same immutable run. GitHub reruns the affected
 dependents. Console output includes the run URL.
 
-Hybrid recovery accepts private jobs only from `ng-shared-main-jit` and only
-when the run retains an unexpired source-bound runner-selection receipt for the
-corresponding CI, build, or Tizen lane.
+Hybrid recovery accepts shared Linux, Android, and webOS JIT jobs only from
+`ng-shared-main-jit`. Apple native reliability, Apple platform builds, and
+Intel Rosetta qualification may use `private-apple-builds`. Each private job
+must retain an unexpired source-bound runner-selection receipt for its CI,
+build, or Tizen lane; other groups and cross-lane assignments are rejected.
 
 If the tag writer fails after **Record qualified source** succeeds, an operator
 with tag permission can verify the saved evidence with

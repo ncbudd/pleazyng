@@ -3,7 +3,11 @@
 ## [Unreleased]
 
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
+- Require zero dropped frames in the PS5 four-pane host qualification cases.
+- Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
+- Scope Android Gradle cache keys to Android build inputs so unrelated repository files cannot time out the cache post-step.
 - Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.
+- Fill the remaining untranslated interface text in every language. The new translations are machine-drafted; the Trakt attribution, Apple trial disclosure and IPTV store source notice stay in English.
 - Recognize Pleazyng's exact unpublished PS5 title reservation while continuing to reject conflicting catalog entries.
 - Mark the Android Automotive microphone feature as optional so Amazon device filtering can include compatible vehicles.
 - Build the Windows Steam codec retry test before CTest runs it, and guard the native reliability target list against this omission.

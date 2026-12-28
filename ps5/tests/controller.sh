@@ -13,6 +13,7 @@ g++ -std=c++20 -O2 -pthread -DPLZ_NATIVE_PANE -ffunction-sections -fdata-section
     -I"$player/../../third_party/ps5-homebrew-ui/src" -I"$player/ui_kit/include" \
     -I"$player/media/include" -I"$player/include" -I"$player/pp/include" \
     ps5/tests/gpu_alloc.cpp "$tmp/pane.o" "$player/ui_kit/src/hui_agc_batch.cpp" "${media[@]}" -o "$tmp/gpu-alloc"
+export PLEAZYNG_REQUIRE_NO_DROPS=1
 "$tmp/gpu-alloc"
 for color in red blue yellow green; do
   ffmpeg -nostdin -v error -f lavfi -i "color=$color:s=3840x2160:r=24" -f lavfi -i "sine=frequency=440:sample_rate=48000" \

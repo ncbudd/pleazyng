@@ -679,10 +679,12 @@ int main(int argc,char** argv){
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
     click("Settings");click("Accessibility");
-    assert(h.page.title=="Accessibility" && h.page.rows.size()==2);
-    click("Reduce motion");click("Reduce transparency");
-    assert(h.appearance.still && h.appearance.solid);
-    {plz::Hub restored;restored.load();assert(restored.appearance.still && restored.appearance.solid);}
+    assert(h.page.title=="Accessibility" && h.page.rows.size()==3);
+    assert(plztv::focusOutlineWidthPixels(true)-plztv::focusOutlineWidthPixels(false)>3.19f);
+    click("Reduce motion");click("Reduce transparency");click("Stronger focus outline");
+    assert(h.appearance.still && h.appearance.solid && h.appearance.strongFocus);
+    {plz::Hub restored;restored.load();assert(restored.appearance.still && restored.appearance.solid &&
+                                              restored.appearance.strongFocus);}
     h.back();assert(h.page.title=="Settings");
     click("Help");
     assert(h.page.title=="Help" && h.page.rows.size()==6);

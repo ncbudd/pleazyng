@@ -30,7 +30,10 @@ MAX_WORKERS = 16
 MAX_ATTEMPTS = 8
 READ_SIZE = 1024 * 1024
 REQUEST_TIMEOUT_SECONDS = 90
-ARCHIVE_DOWNLOAD_TIMEOUT_SECONDS = 15 * 60
+# The first pinned Apple Flutter SDK fetch can traverse a slow private NFS
+# path. Keep the resumable ranged transfer alive long enough for a multi-GiB
+# archive while retaining the per-request timeout and retry limits below.
+ARCHIVE_DOWNLOAD_TIMEOUT_SECONDS = 45 * 60
 # Keep this per-job SDK cache under RUNNER_TEMP so the worker removes it after
 # each job. Account for the actual download/extraction peak plus metadata
 # headroom on the cache volume; private Apple jobs place this cache on NFS.

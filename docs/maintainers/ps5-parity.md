@@ -3,7 +3,7 @@
 **Status: in progress.** The native homebrew app and the PS5 Linux package are
 separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
 parity work for the native homebrew app against the Flutter client at
-`9f48643cae75dc82bccf6d8eade83cd9cc9d356e`. Update that baseline when the
+`ff13d19463dc4de1377941efd203db2aa9d52cae`. Update that baseline when the
 Flutter client advances.
 
 ## Completion rule
@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About and persisted motion/contrast controls are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted motion/contrast controls and a stronger poster focus outline are present. | The native guide does not cover the full Flutter settings catalog. Audit every persisted setting and accessible interaction. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -52,7 +52,8 @@ tests. Keep device-only qualifications in the console acceptance section of
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native
   homebrew menu exposes Appearance, Accessibility, Home layout, Startup,
   Playback, Player settings, Help/About, Account and Private connection.
-  Accessibility exposes persisted reduce-motion and contrast controls. Native
+  Accessibility exposes persisted reduce-motion, contrast and stronger focus
+  outline controls. Native
   equivalents remain open for Flutter's Language, Parental, Notifications,
   System backup/update and editable remote-control settings. The native Help
   and About pages cover controller basics, playback diagnostics, application
@@ -89,7 +90,7 @@ equivalent.
 | --- | --- | --- |
 | ANVIL Fast | The 4K CPU path keeps full-resolution motion search and uses a 240 × 144 padded model input. The reported long run averaged 22.41 ms for ANVIL-S Fast and 19.82 ms for ANVIL-M Fast, with deadline misses in both modes. | Integrate a device compute queue into the embedded player, then measure sustained 4K inference and playback cadence on PS5 and PS5 Pro. |
 | ANVIL full resolution | [`motion.hpp`](../../ps5/native/motion.hpp) accepts an optional `plz_compute`, but the production player integration in [`integrate.py`](../../ps5/integrate.py) never assigns it. `GraphQueue` is exercised by the generic host command validator; that validator does not execute the shader. Packaged shader artifacts therefore do not prove a PS5 runtime dispatch. | Add a real player-owned queue and lifetime-safe frame handoff, verify model output against the CPU reference, and qualify the frame deadline on both consoles. |
-| Four-pane multiview | The reported run submitted all 28,800 frames with no drops; two panes exceeded timing limits. [`gpu_alloc.cpp`](../../ps5/tests/gpu_alloc.cpp) requires real-time timing only when `PLEAZYNG_REQUIRE_REALTIME` is set. | Fix the two slow-pane cases and make sustained cadence part of the required acceptance run, then confirm on console. |
+| Four-pane multiview | The controller host suite now fails on any dropped pane frame; the reported 28,800-frame run had no drops, but two panes exceeded timing limits. [`gpu_alloc.cpp`](../../ps5/tests/gpu_alloc.cpp) still requires real-time timing only when `PLEAZYNG_REQUIRE_REALTIME` is set. | Fix the two slow-pane cases and make sustained cadence part of the required acceptance run, then confirm on console. |
 | Profile 7 FEL | All six reconstruction fixtures passed in the report. The downloaded package provenance still says `cross-build only` and `console_tested: false`. | Play and recover Profile 7 FEL on PS5 and PS5 Pro, with layer-use and output diagnostics recorded. |
 | Dolby Vision HDMI | Display replacement detection and stale-flip protection are implemented. The native UI still reports that VideoOut has no Standard Dolby Vision signalling control. | Verify an app-callable native signalling route and sink behavior on hardware before claiming Dolby Vision HDMI output. |
 | Native-client parity | The route inventory above is not a behavioral parity pass. Shared settings, providers, subtitle tools, game catalog and save workflows, and other feature areas remain open. | Complete the workflow matrix against the same Flutter revision, with behavior and persistence tests for each shared workflow and explicit platform exclusions. |

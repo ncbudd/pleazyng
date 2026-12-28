@@ -32,26 +32,13 @@ void main() {
     }
   });
 
-  test('untranslated Steam experience labels use the English fallback', () async {
+  test('Steam experience labels are translated in the parent locales', () async {
     final english = await AppLocale.en.build();
 
-    for (final locale in AppLocale.values.where((locale) => locale != AppLocale.en)) {
+    for (final locale in [AppLocale.pl, AppLocale.ru, AppLocale.ja]) {
       final translations = await locale.build();
-      expect(
-        translations.games.gameDetails,
-        english.games.gameDetails,
-        reason: '${locale.languageTag} must use the English fallback for untranslated Steam copy',
-      );
-      expect(
-        translations.games.steamBetaTitle,
-        english.games.steamBetaTitle,
-        reason: '${locale.languageTag} must use English for revised Steam copy awaiting translation review',
-      );
-      expect(
-        translations.games.remoteSessions,
-        english.games.remoteSessions,
-        reason: '${locale.languageTag} must use English for new Companion Remote copy awaiting translation review',
-      );
+      expect(translations.games.gameDetails, isNot(english.games.gameDetails), reason: locale.languageTag);
+      expect(translations.games.remoteSessions, isNot(english.games.remoteSessions), reason: locale.languageTag);
     }
   });
 }

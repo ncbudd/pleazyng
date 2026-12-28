@@ -102,6 +102,37 @@ class GradleRepositoryTests(unittest.TestCase):
         for block in (ci, release):
             self.assertIn("run: python3 scripts/prepare_gradle_repositories.py", block)
 
+    def test_android_gradle_cache_hash_is_scoped_to_build_inputs(self):
+        expected_globs = [
+            "android/**/*.gradle*",
+            "android/**/gradle.properties",
+            "android/**/gradle-wrapper.properties",
+            "packages/**/android/**/*.gradle*",
+            "packages/**/android/**/gradle.properties",
+            "packages/**/android/**/gradle-wrapper.properties",
+            "test/android/**/*.gradle*",
+            "test/android/**/gradle.properties",
+            "test/android/**/gradle-wrapper.properties",
+            "scripts/gradle/**/*.gradle*",
+        ]
+        for workflow_path, job_name in (
+            (".github/workflows/ci.yml", "android-test"),
+            (".github/workflows/build.yml", "android-variant"),
+        ):
+            with self.subTest(workflow=workflow_path):
+                block = job_block((ROOT / workflow_path).read_text(), job_name)
+                step = block.split("- name: Cache Gradle\n", 1)[1]
+                step = re.split(r"\n      - ", step, maxsplit=1)[0]
+                cache_key = re.search(
+                    r"^\s+key: (.+)$", step, re.MULTILINE
+                ).group(1)
+                hash_expression = re.search(
+                    r"hashFiles\(([^)]*)\)", cache_key
+                ).group(1)
+                self.assertEqual(
+                    re.findall(r"'([^']+)'", hash_expression), expected_globs
+                )
+
     def test_android_api_lint_retries_only_transient_dependency_failures(self):
         ci = job_block((ROOT / ".github/workflows/ci.yml").read_text(), "android-test")
         step = ci.split("- name: Check Android API compatibility\n", 1)[1]

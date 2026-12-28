@@ -611,7 +611,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ env.TRUSTED_BUILD_CACHE_VERSION }}-${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle.properties', 'android/**/gradle-wrapper.properties', 'packages/**/android/**/*.gradle*', 'packages/**/android/**/gradle.properties', 'packages/**/android/**/gradle-wrapper.properties', 'test/android/**/*.gradle*', 'test/android/**/gradle.properties', 'test/android/**/gradle-wrapper.properties', 'scripts/gradle/**/*.gradle*') }}
 
       - name: Install shared Gradle repositories
         run: python3 scripts/prepare_gradle_repositories.py
