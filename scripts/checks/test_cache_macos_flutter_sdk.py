@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from scripts.cache_macos_flutter_sdk import (
+    ARCHIVE_DOWNLOAD_TIMEOUT_SECONDS,
     INSTALL_SAFETY_MARGIN_BYTES,
     MIN_FREE_BYTES,
     _archive_uncompressed_size,
@@ -33,6 +34,9 @@ from scripts.cache_macos_flutter_sdk import (
 
 
 class FlutterSdkCacheTest(unittest.TestCase):
+    def test_archive_download_deadline_covers_slow_private_nfs_fetch(self) -> None:
+        self.assertGreaterEqual(ARCHIVE_DOWNLOAD_TIMEOUT_SECONDS, 45 * 60)
+
     def test_measured_peaks_fit_small_local_reserve(self) -> None:
         gib = 1024**3
         self.assertEqual(MIN_FREE_BYTES, 4 * gib)
