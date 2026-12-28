@@ -1576,8 +1576,10 @@ native_isolation = (ROOT / ".github/workflows/native-emulator-isolation.yml").re
 require(
     "|| 'xcode-27' }}" in candidate_intel
     and "|| 'macos-26' }}" not in candidate_intel
+    and "group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.intel_rosetta == 'private' && 'intel-rosetta' || 'hosted' }}" in candidate_intel
+    and "queue: max" in candidate_intel
     and "[\"ubuntu-24.04\",\"windows-2025\",\"xcode-27\"]" in native_isolation,
-    "Rosetta containment must use the available hosted Apple Silicon class",
+    "Rosetta containment must use the available hosted Apple Silicon class and serialize with hosted Apple jobs",
 )
 require(
     "uses: ./.github/workflows/ci.yml" in captured_ci
