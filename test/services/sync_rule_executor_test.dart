@@ -454,7 +454,29 @@ void main() {
       isOffline: false,
       force: true,
     );
-    client.items = [library[2], library[1], library[2]];
+    client.items = [
+      testMediaItem(
+        id: 'c',
+        backend: MediaBackend.jellyfin,
+        kind: MediaKind.track,
+        serverId: client.serverId.value,
+        playlistItemId: 'entry-c-1',
+      ),
+      testMediaItem(
+        id: 'b',
+        backend: MediaBackend.jellyfin,
+        kind: MediaKind.track,
+        serverId: client.serverId.value,
+        playlistItemId: 'entry-b',
+      ),
+      testMediaItem(
+        id: 'c',
+        backend: MediaBackend.jellyfin,
+        kind: MediaKind.track,
+        serverId: client.serverId.value,
+        playlistItemId: 'entry-c-2',
+      ),
+    ];
     await sync();
     Future<List<String>> offline() async =>
         (await store.ownedPlaylistTracks(playlist, library, account)).map((e) => e.id).toList();
@@ -778,7 +800,13 @@ class _PlaylistPagingClient implements MediaServerClient {
   final Object authenticationSessionId = Object();
   int? totalCount;
   List<MediaItem> items = [
-    testMediaItem(id: 'episode-1', backend: MediaBackend.jellyfin, kind: MediaKind.episode, title: 'Episode'),
+    testMediaItem(
+      id: 'episode-1',
+      backend: MediaBackend.jellyfin,
+      kind: MediaKind.episode,
+      title: 'Episode',
+      playlistItemId: 'entry-episode-1',
+    ),
   ];
   final playlistPageCalls = <({int? start, int? size})>[];
 
