@@ -360,7 +360,7 @@ jobs:
     concurrency:
       group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.intel_rosetta == 'private' && 'intel-rosetta' || 'hosted' }}
       queue: max
-    runs-on: ${{ github.repository == 'snapetech-org/pleazyng' && github.actor == 'snapetech' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner_pool != 'public' && inputs.tvos_runner_pool != 'hosted' && !inputs.private_apple_signing_unavailable && needs.select-runners.outputs.intel_rosetta == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-intel-rosetta"]}}', github.run_id)) || 'xcode-27' }}
+    runs-on: ${{ github.repository == 'snapetech-org/pleazyng' && github.actor == 'snapetech' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner_pool != 'public' && inputs.tvos_runner_pool != 'hosted' && !inputs.private_apple_signing_unavailable && needs.select-runners.outputs.intel_rosetta == 'private' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-intel-rosetta"]}}', github.run_id)) || 'macos-26' }}
     timeout-minutes: 30
     permissions:
       contents: read

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Serialize Intel Rosetta release qualification with hosted Apple jobs so it waits for an Xcode slot instead of competing for unavailable capacity.
+- Run Intel Rosetta release qualification on the compatible macOS 26 Apple Silicon runner and serialize it with hosted Apple jobs.
 - Require zero dropped frames in the PS5 four-pane host qualification cases.
 - Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
 - Add persisted system, 12-hour and 24-hour clock formats to native PS5 appearance settings.

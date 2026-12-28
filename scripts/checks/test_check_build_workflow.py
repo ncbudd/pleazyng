@@ -71,6 +71,7 @@ class BuildWorkflowGuardTest(unittest.TestCase):
     def test_rosetta_candidate_serializes_with_hosted_apple_jobs(self):
         job = yaml.safe_load(self._workflow())['jobs']['candidate-intel']
 
+        self.assertIn("|| 'macos-26' }}", job['runs-on'])
         self.assertEqual(
             job['concurrency'],
             {

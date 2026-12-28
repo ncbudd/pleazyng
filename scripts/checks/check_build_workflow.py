@@ -1574,11 +1574,11 @@ trusted_gate = job("validate-trusted-ref")
 candidate_intel = job("candidate-intel")
 native_isolation = (ROOT / ".github/workflows/native-emulator-isolation.yml").read_text(encoding="utf-8")
 require(
-    "|| 'xcode-27' }}" in candidate_intel
-    and "|| 'macos-26' }}" not in candidate_intel
+    "|| 'macos-26' }}" in candidate_intel
+    and "|| 'xcode-27' }}" not in candidate_intel
     and "group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.intel_rosetta == 'private' && 'intel-rosetta' || 'hosted' }}" in candidate_intel
     and "queue: max" in candidate_intel
-    and "[\"ubuntu-24.04\",\"windows-2025\",\"xcode-27\"]" in native_isolation,
+    and "[\"ubuntu-24.04\",\"windows-2025\",\"macos-26\"]" in native_isolation,
     "Rosetta containment must use the available hosted Apple Silicon class and serialize with hosted Apple jobs",
 )
 require(
