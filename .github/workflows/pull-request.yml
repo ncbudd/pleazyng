@@ -109,10 +109,10 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get --enforce-lockfile
 
-      - name: Install Pillow native build dependency
+      - name: Install Pillow native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libjpeg-dev
+          sudo apt-get install --no-install-recommends -y libjpeg-dev libwebp-dev
 
       - name: Install pinned branding check dependencies
         run: python3 -m pip install --requirement scripts/codegen/requirements-branding.txt
