@@ -13,6 +13,7 @@ import '../../../navigation/main_screen_scope.dart';
 import '../../../providers/download_provider.dart';
 import '../../../providers/multi_server_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
+import '../../../providers/watch_state_store.dart';
 import '../../../screens/downloads/downloads_screen.dart' show DownloadsScreen;
 import '../../../services/music/music_playback_service.dart';
 import '../../../services/background_work_diagnostics_service.dart';
@@ -24,6 +25,7 @@ import '../../../utils/snackbar_helper.dart';
 import '../../../widgets/background_download_warning_banner.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../../../widgets/system_clock.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/downloads/ng_downloads_model.dart';
 import '../detail/ng_more_panel.dart';
 import '../focus/ng_back_ladder.dart';
@@ -457,7 +459,10 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
       height: size,
       child: DecoratedBox(
         decoration: BoxDecoration(color: tokens.restFill, borderRadius: BorderRadius.circular(5)),
-        child: ClipRRect(borderRadius: BorderRadius.circular(5), child: art),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: WatchedArtwork(item: item, child: art),
+        ),
       ),
     );
   }
@@ -525,24 +530,26 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
 
   Widget _leafRow(NgDlLeaf leaf, {double indent = 0, bool withArt = true}) {
     final tokens = NgTokens.of(context);
-    final end = [if (leaf.meta.isNotEmpty) leaf.meta, if (leaf.watched) t.ng.b6.downloads.watched].join(' · ');
+    final media = leaf.item;
+    final item = media == null || !leaf.watched || media.isWatched ? media : media.withWatchedFlag(true);
+    Widget end(bool watched) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!withArt && watched) ...[NgGlyph('check', size: 16, color: tokens.watched), const SizedBox(width: 6)],
+        Text(
+          [if (!withArt && leaf.meta.isNotEmpty) leaf.meta, if (watched) t.ng.b6.downloads.watched].join(' · '),
+          style: NgKit.text(13, 20, tokens.textSecondary, weight: FontWeight.w600, tabular: true),
+        ),
+      ],
+    );
     Widget row = Builder(
       builder: (rowContext) => NgRow(
         label: leaf.title,
         caption: withArt && leaf.meta.isNotEmpty ? leaf.meta : null,
-        leading: withArt ? _thumb(leaf.localArt, leaf.item) : null,
-        end: withArt
-            ? (leaf.watched
-                  ? NgRowEnd.custom(
-                      Text(
-                        t.ng.b6.downloads.watched,
-                        style: NgKit.text(13, 20, tokens.textSecondary, weight: FontWeight.w600),
-                      ),
-                    )
-                  : null)
-            : NgRowEnd.custom(
-                Text(end, style: NgKit.text(13, 20, tokens.textSecondary, weight: FontWeight.w600, tabular: true)),
-              ),
+        leading: withArt ? _thumb(leaf.localArt, item) : null,
+        end: NgRowEnd.custom(
+          item == null ? end(false) : WatchedStatus(item: rowContext.withFreshWatchState(item), builder: end),
+        ),
         onPressed: leaf.item == null ? null : () => widget.actions.open(rowContext, leaf.item!),
         onMenu: leaf.item == null ? null : () => widget.actions.showMenu(rowContext),
         height: withArt ? 54 : 40,
@@ -566,7 +573,13 @@ class NgDownloadsScreenState extends State<NgDownloadsScreen> with FocusableTab 
           child: NgGlyph('chev', size: 14, color: tokens.textTertiary),
         ),
         end: NgRowEnd.custom(
-          Text(end, style: NgKit.text(13, 20, tokens.textSecondary, weight: FontWeight.w600, tabular: true)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (item != null) WatchedCheck(item: item),
+              Text(end, style: NgKit.text(13, 20, tokens.textSecondary, weight: FontWeight.w600, tabular: true)),
+            ],
+          ),
         ),
         onPressed: () => setState(() => open ? _open.remove(key) : _open.add(key)),
         onMenu: item == null ? null : () => widget.actions.showMenu(rowContext),

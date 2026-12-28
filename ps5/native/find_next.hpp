@@ -193,6 +193,7 @@
                 v.title=c.title;v.reason=c.reason;
                 v.facts=c.category+"   ·   "+c.source;
                 if(auto t=c.media){
+                    v.watched=t->played;
                     if(!t->facts.empty())v.facts+="   ·   "+t->facts;
                     v.summary=lines(t->summary,false,66);
                     if(!c.cover.empty() && c.cover!=t->art)v.poster=std::make_shared<plztv::Poster>();

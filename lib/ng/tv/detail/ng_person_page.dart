@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_person_controller.dart';
 import '../../core/media/ng_format.dart';
+import '../../core/titles/title_group.dart';
 import '../home/ng_captions.dart';
 import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
@@ -606,6 +608,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
                   child: _PersonPoster(
                     key: ValueKey('ng-person-title-$key'),
                     title: title,
+                    sharedTitle: _c.sharedTitle(title.item),
                     focusNode: _posterNode(key),
                     autofocus: i == 0,
                     peek: peek,
@@ -691,6 +694,7 @@ class _PersonPoster extends StatefulWidget {
   const _PersonPoster({
     super.key,
     required this.title,
+    required this.sharedTitle,
     required this.focusNode,
     required this.autofocus,
     required this.peek,
@@ -700,6 +704,7 @@ class _PersonPoster extends StatefulWidget {
   });
 
   final NgPersonTitle title;
+  final TitleGroup? sharedTitle;
   final FocusNode focusNode;
   final bool autofocus;
   final bool peek;
@@ -719,7 +724,8 @@ class _PersonPosterState extends State<_PersonPoster> {
     final item = widget.title.item;
     final badges = NgCaptions.badges(NgTitleFormat.of(item));
     final size = NgPersonLayout.poster;
-    final progress = NgCaptions.progress(item);
+    final state = widget.title.onServer ? ngCardWatchItem(context, item, sharedTitle: widget.sharedTitle) : null;
+    final progress = state == null ? null : NgCaptions.progress(state);
     return Focus(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
@@ -745,6 +751,7 @@ class _PersonPosterState extends State<_PersonPoster> {
             fit: StackFit.expand,
             children: [
               NgArt.poster(item, width: size.width, height: size.height, radius: 0),
+              if (state != null) WatchedIndicator.compact(item: state),
               if (progress != null)
                 Align(
                   alignment: Alignment.bottomCenter,

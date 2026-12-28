@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:plezy/ng/tv/parts/ng_art.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_backend.dart';
@@ -177,6 +178,10 @@ void main() {
       expect(find.text('2007 · Watched'), findsOneWidget);
       expect(find.text('2011'), findsOneWidget);
       expect(find.byType(NgListPoster), findsNWidgets(4));
+      expect(
+        find.descendant(of: find.byType(NgListPoster), matching: find.byIcon(Symbols.check_rounded)),
+        findsNWidgets(2),
+      );
       final size = tester.getSize(find.byType(NgListPoster).first);
       expect(size.width, 110);
     });

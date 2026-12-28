@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:plezy/providers/watch_state_store.dart';
+import 'package:plezy/utils/watch_state_notifier.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
@@ -176,6 +179,25 @@ void main() {
       ),
     ),
   );
+
+  testWidgets('a saved library poster follows watched events independently of its bookmark', (tester) async {
+    final store = WatchStateStore();
+    addTearDown(store.dispose);
+    final list = LocalWatchlist(profile.activeId, settings);
+    await list.setSaved(movie, saved: true, current: () => true);
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: store, child: app(offline: true)));
+    await tester.pumpAndSettle();
+    final card = find.descendant(of: find.byType(Card), matching: find.byIcon(Symbols.check_rounded));
+    expect(card, findsNothing);
+    WatchStateNotifier().notifyWatched(item: movie);
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+    expect(find.byTooltip(localWatchlistLabel(true)), findsOneWidget);
+    WatchStateNotifier().notifyWatched(item: movie, isNowWatched: false);
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(list.contains(movie), isTrue);
+  });
 
   testWidgets('phone saves offline, switches profiles, cancels and confirms removal', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 640));

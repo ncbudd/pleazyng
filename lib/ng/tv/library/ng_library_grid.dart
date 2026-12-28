@@ -256,7 +256,7 @@ class NgTitleGrid extends StatelessWidget {
       shape: HomeCardShape.poster,
       size: size,
       format: title.format,
-      progress: shareWatched ? title.progress : null,
+      sharedTitle: shareWatched ? title : null,
       focusKey: keyFor(index),
       alignCaptionEnd: column >= columns - 2,
       captionAlways: true,

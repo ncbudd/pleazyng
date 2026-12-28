@@ -456,6 +456,10 @@ class _NgPersonRoutePageState extends State<NgPersonRoutePage> {
   late final NgPersonController _controller = NgPersonController(
     name: widget.request.name,
     // A person route can be pushed above the shell's preferences provider.
+    shareWatched:
+        context.read<NgLibraryPrefs?>()?.shareWatched ??
+        SettingsService.instanceOrNull?.read(NgLibraryPrefs.sharePref) ??
+        true,
     mergeCopies:
         context.read<NgLibraryPrefs?>()?.mergeCopies ??
         SettingsService.instanceOrNull?.read(NgLibraryPrefs.mergePref) ??

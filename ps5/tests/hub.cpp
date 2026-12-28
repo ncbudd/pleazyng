@@ -477,6 +477,11 @@ static void musicChecks(){
 }
 #include "party.cpp"
 int main(int argc,char** argv){
+    assert(plztv::showWatchedCheck(true,true,-1.f));
+    assert(plztv::showWatchedCheck(true,true,1.f));
+    assert(!plztv::showWatchedCheck(true,true,.25f));
+    assert(!plztv::showWatchedCheck(false,true,0.f));
+    assert(!plztv::showWatchedCheck(true,false,0.f));
     if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
     if(argc==2){networkGrid(argv[1]);return 0;}
     {

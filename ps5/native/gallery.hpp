@@ -131,12 +131,15 @@
                 card->year=row.item?row.item->year:row.year;
                 if(card->year<1 || card->year>9999)card->year=0;
                 if(gallery.album)card->icon=row.kind=="Albums"?"icon_folder_tree":"icon_list_video";
-                if(auto v=row.item){
-                    card->favorite=v->favorite;card->watched=v->played;
-                    if(v->duration>0 && v->resume>0)
-                        card->progress=std::min(1.f,float(v->resume)/v->duration);
-                }
                 gallery.cards.push_back(std::move(card));
+            }
+        }
+        // A watched toggle can change the existing item without replacing its art.
+        for(size_t i=0;i<gallery.cards.size();++i){
+            if(auto v=page.rows[start+i].item){
+                auto &card=*gallery.cards[i];
+                card.favorite=v->favorite;card.watched=v->played;
+                card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }
         }
         gallery.focus=page.pos;gallery.hint=page.hint;

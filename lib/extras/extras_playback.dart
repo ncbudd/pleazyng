@@ -21,7 +21,7 @@ Future<void> playExtra(BuildContext context, ExtrasSession session, ExtraEntry e
   final native = session.nativeItem(entry);
   if (native != null) {
     try {
-      await session.store.recordProgress(entry.id, seconds: seconds);
+      await session.recordProgress(entry.id, seconds: seconds);
     } catch (_) {
       /* best-effort: Playback does not require saved progress. */
     }
@@ -143,7 +143,7 @@ class _ExtraPlaybackScreenState extends State<ExtraPlaybackScreen> with WidgetsB
       _startupTimer?.cancel();
       _web = null;
       try {
-        await widget.session.store.recordProgress(widget.entry.id);
+        await widget.session.recordProgress(widget.entry.id);
       } catch (_) {
         /* best-effort: Handoff already succeeded. */
       }
@@ -226,11 +226,7 @@ class _ExtraPlaybackScreenState extends State<ExtraPlaybackScreen> with WidgetsB
               if (kind == 'ended' || (_position - _lastSaved).abs() >= 10) {
                 _lastSaved = _position;
                 try {
-                  await widget.session.store.recordProgress(
-                    widget.entry.id,
-                    seconds: _position,
-                    completed: kind == 'ended',
-                  );
+                  await widget.session.recordProgress(widget.entry.id, seconds: _position, completed: kind == 'ended');
                 } catch (_) {
                   /* best-effort: Player remains usable without persistence. */
                 }

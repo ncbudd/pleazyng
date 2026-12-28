@@ -34,6 +34,7 @@ import '../../widgets/app_menu.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
+import '../../widgets/watched_indicator.dart';
 import '../settings/services_settings_screen.dart';
 import 'source_video_navigation.dart';
 import 'publication_handoff.dart';
@@ -932,6 +933,7 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), tk = tokens(context), audio = _entry.audio;
+    final finished = finishedPublicationKeys(_progress).contains(_entry.key);
     final editionFiles = _entry.files
         .where((file) => !file.loanExpired && (!file.sampleOnly || file.previewableSample))
         .toList(growable: false);
@@ -979,7 +981,9 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
             icon: const AppIcon(Symbols.subject_rounded),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute<void>(builder: (_) => PodcastTranscriptScreen(entry: _entry)),
+              MaterialPageRoute<void>(
+                builder: (_) => PodcastTranscriptScreen(entry: _entry, finished: finished),
+              ),
             ),
           ),
         if (source?.kind == FileSourceKind.nfs && _entry.files.isNotEmpty)
@@ -1046,7 +1050,11 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
                   children: [
                     LayoutBuilder(
                       builder: (context, size) {
-                        final cover = SizedBox(width: 180, height: 270, child: SourceCover(entry: _entry));
+                        final cover = SizedBox(
+                          width: 180,
+                          height: 270,
+                          child: SourceCover(entry: _entry, watched: finished),
+                        );
                         final details = Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1422,7 +1430,8 @@ class _SourceDetailScreenState extends State<SourceDetailScreen> {
                           if (_syncDestinations[progress.key] case final destination?)
                             '${t.fileSources.sync} · ${isolateDisplayText(destination)}',
                         ].join(' · '),
-                        progress: progress.fraction,
+                        leading: progress.finished ? WatchedBadge(label: t.fileSources.finished) : null,
+                        progress: progress.finished ? null : progress.fraction,
                         icon: progress.mode == PublicationMode.reading
                             ? Symbols.menu_book_rounded
                             : progress.mode == PublicationMode.listening

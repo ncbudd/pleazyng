@@ -93,6 +93,11 @@ struct CardFocus {
         return current;
     }
 };
+// A completed play can coexist with a resume point during a rewatch.
+// Give that active progress priority, just as the Flutter cards do.
+inline bool showWatchedCheck(bool badges,bool watched,float progress){
+    return badges && watched && !(progress>0 && progress<1);
+}
 struct Poster {
     mutable CardFocus focus;
     std::string title,subtitle,provider,icon;
@@ -179,7 +184,7 @@ struct HomeView {
 struct Details {
     std::string title,facts,status,caption,reason;
     std::shared_ptr<Poster> poster;
-    bool discovery=false,undo=false,requested=false;
+    bool discovery=false,undo=false,requested=false,watched=false;
     int index=0,total=0;
     std::vector<std::string> summary,actions;
     std::vector<uint32_t> pixels;

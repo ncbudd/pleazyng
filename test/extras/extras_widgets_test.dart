@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:plezy/extras/extras_models.dart';
 import 'package:plezy/extras/extras_playback.dart';
@@ -56,6 +57,25 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('only completed extras get checks, independently of the watched parent', (tester) async {
+    final state = session();
+    addTearDown(state.dispose);
+    await state.recordProgress('0', seconds: 20);
+    await host(
+      tester,
+      Scaffold(body: ExtrasShelf(session: state)),
+      size: const Size(1920, 1080),
+      scale: 1,
+    );
+    expect(find.byIcon(Symbols.check_rounded), findsNothing);
+    await state.recordProgress('0', completed: true);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Symbols.check_rounded), findsOneWidget);
+    expect(extraDisplayItem(entry(0), session: state).isWatched, isTrue);
+    expect(extraDisplayItem(entry(1), session: state).isWatched, isFalse);
+    expect(await state.store.completedIds(), {'0'});
+  });
 
   for (final rtl in [false, true]) {
     testWidgets('browser is scrollable at 320px and 200% text, RTL=$rtl', (tester) async {

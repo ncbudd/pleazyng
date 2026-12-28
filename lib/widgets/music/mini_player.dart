@@ -23,6 +23,7 @@ import '../../utils/video_player_navigation.dart';
 import '../media_context_menu.dart';
 import '../optimized_media_image.dart';
 import '../overlay_sheet.dart';
+import '../watched_indicator.dart';
 
 /// Suppresses the mini-player while the top PAGE route of the profile
 /// navigator is a full-screen playback surface (the video player or the
@@ -351,13 +352,17 @@ class _MiniPlayerCardState extends State<_MiniPlayerCard> with ContextMenuTapMix
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(tk.radiusSm),
-                              child: OptimizedMediaImage(
-                                client: client,
-                                imagePath: widget.track.thumbPath,
-                                imageType: ImageType.square,
-                                width: 48,
-                                height: 48,
-                                fallbackIcon: Symbols.music_note_rounded,
+                              child: WatchedArtwork(
+                                item: widget.track,
+                                showProgress: false,
+                                child: OptimizedMediaImage(
+                                  client: client,
+                                  imagePath: widget.track.thumbPath,
+                                  imageType: ImageType.square,
+                                  width: 48,
+                                  height: 48,
+                                  fallbackIcon: Symbols.music_note_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 10),

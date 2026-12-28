@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
@@ -81,6 +82,7 @@ class _NgIptvVodDetailPage extends StatelessWidget {
                   spacing: 8,
                   children: [
                     _VodBadge(label: 'IPTV VOD'),
+                    if (request.watched) const WatchedBadge(),
                     if (request.codecBadge != null && request.codecBadge!.isNotEmpty)
                       _VodBadge(label: request.codecBadge!.toUpperCase()),
                   ],
@@ -131,6 +133,7 @@ class _NgIptvVodDetailPage extends StatelessWidget {
                     children: [
                       for (final s in request.seasons)
                         _SeasonChip(
+                          watched: request.watchedSeasons.contains(s),
                           label: 'Season $s',
                           selected: s == request.selectedSeason,
                           autofocus: request.onPlayMovie == null && s == request.selectedSeason,
@@ -241,7 +244,14 @@ class _VodActionPillState extends State<_VodActionPill> {
 }
 
 class _SeasonChip extends StatefulWidget {
-  const _SeasonChip({required this.label, required this.selected, required this.autofocus, required this.onPressed});
+  final bool watched;
+  const _SeasonChip({
+    required this.watched,
+    required this.label,
+    required this.selected,
+    required this.autofocus,
+    required this.onPressed,
+  });
 
   final String label;
   final bool selected;
@@ -284,7 +294,13 @@ class _SeasonChipState extends State<_SeasonChip> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: _focused ? Colors.transparent : tokens.hairline),
           ),
-          child: Text(widget.label, style: NgKit.text(13.5, 18, fg, weight: FontWeight.w600)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.watched) const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: WatchedBadge()),
+              Text(widget.label, style: NgKit.text(13.5, 18, fg, weight: FontWeight.w600)),
+            ],
+          ),
         ),
       ),
     );
@@ -335,20 +351,23 @@ class _VodEpisodeCardState extends State<_VodEpisodeCard> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: widget.episode.thumbUrl != null && widget.episode.thumbUrl!.isNotEmpty
-                      ? Image.network(
-                          widget.episode.thumbUrl!,
-                          fit: BoxFit.cover,
-                          cacheWidth: 428,
-                          errorBuilder: (_, _, _) => ColoredBox(
+                  child: CompletedArtwork(
+                    finished: widget.episode.watched,
+                    child: widget.episode.thumbUrl != null && widget.episode.thumbUrl!.isNotEmpty
+                        ? Image.network(
+                            widget.episode.thumbUrl!,
+                            fit: BoxFit.cover,
+                            cacheWidth: 428,
+                            errorBuilder: (_, _, _) => ColoredBox(
+                              color: tokens.panelSurface,
+                              child: Center(child: NgGlyph('film', size: 24, color: tokens.textTertiary)),
+                            ),
+                          )
+                        : ColoredBox(
                             color: tokens.panelSurface,
                             child: Center(child: NgGlyph('film', size: 24, color: tokens.textTertiary)),
                           ),
-                        )
-                      : ColoredBox(
-                          color: tokens.panelSurface,
-                          child: Center(child: NgGlyph('film', size: 24, color: tokens.textTertiary)),
-                        ),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),

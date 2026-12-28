@@ -165,6 +165,7 @@ class AppNgStationSource extends ChangeNotifier implements NgStationSource {
       preview: [
         for (final track in _preview)
           NgStationTrack(
+            item: track,
             key: track.globalKey,
             title: track.displayTitle,
             artist: track.trackArtistTitle,

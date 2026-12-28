@@ -19,7 +19,8 @@ import '../../widgets/focused_scroll_scaffold.dart';
 import 'source_widgets.dart';
 
 class PodcastTranscriptScreen extends StatefulWidget {
-  const PodcastTranscriptScreen({super.key, required this.entry});
+  const PodcastTranscriptScreen({super.key, required this.entry, this.finished = false});
+  final bool finished;
   final SourceEntry entry;
   @override
   State<PodcastTranscriptScreen> createState() => _PodcastTranscriptScreenState();
@@ -309,7 +310,13 @@ class _PodcastTranscriptScreenState extends State<PodcastTranscriptScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox.square(dimension: 116, child: SourceCover(entry: widget.entry)),
+            SizedBox.square(
+              dimension: 116,
+              child: SourceCover(
+                entry: widget.entry,
+                watched: active ? playback.progress?.finished == true : widget.finished,
+              ),
+            ),
             const SizedBox(height: 16),
             Text(widget.entry.displayTitle, style: Theme.of(context).textTheme.headlineSmall),
             if (widget.entry.author.isNotEmpty) Text(widget.entry.author),

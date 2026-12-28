@@ -23,6 +23,7 @@ import '../../utils/media_server_http_client.dart';
 import '../../utils/music_navigation.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/watched_indicator.dart';
 
 typedef _HistorySource = ({MediaLibrary library, PlexClient client, Object authentication});
 
@@ -357,7 +358,7 @@ class _HistoryTrackTile extends StatelessWidget {
     final local = date.toLocal();
     final format = MaterialLocalizations.of(context);
     return ListTile(
-      title: Text(item.displayTitle),
+      title: WatchedLabel(item: item, child: Text(item.displayTitle)),
       subtitle: Text(
         '${item.trackArtistTitle ?? ''}\n${format.formatFullDate(local)} ${format.formatTimeOfDay(TimeOfDay.fromDateTime(local))}',
       ),

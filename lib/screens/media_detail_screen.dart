@@ -103,6 +103,7 @@ import '../widgets/app_bar_back_button.dart';
 import '../utils/desktop_window_padding.dart';
 import '../widgets/horizontal_scroll_with_arrows.dart';
 import '../widgets/media_context_menu.dart';
+import '../widgets/watched_indicator.dart';
 import '../widgets/watchlist_source_chooser.dart';
 import 'libraries/state_messages.dart';
 import '../widgets/overlay_sheet.dart';
@@ -2940,6 +2941,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                             },
                           )),
               );
+              topImage = WatchedArtwork(item: season, child: topImage);
             }
             return Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
@@ -2966,6 +2968,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     label: season.title!,
                     isSelected: index == _selectedSeasonIndex,
                     topImage: topImage,
+                    leading: topImage == null ? WatchedCheck(item: season) : null,
                     focusNode: _seasonTabFocusNodes.length > index ? _seasonTabFocusNodes[index] : null,
                     onSelect: () {
                       if (index == _selectedSeasonIndex) return;

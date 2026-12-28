@@ -7,6 +7,7 @@ import '../../../services/music/music_audio_policy.dart';
 import '../../../services/music/music_autoeq.dart';
 import '../../../services/music/music_playback_service.dart';
 import '../../../widgets/music/repeat_mode.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_overlays.dart';
 import '../kit/ng_rows.dart';
@@ -62,6 +63,7 @@ class NgQueuePanel extends StatelessWidget {
       key: ValueKey('ng-queue-$i-${item.id}'),
       label: item.displayTitle,
       caption: item.trackArtistTitle,
+      end: NgRowEnd.custom(WatchedCheck(item: item)),
       current: i == current,
       autofocus: i == current,
       onPressed: () {

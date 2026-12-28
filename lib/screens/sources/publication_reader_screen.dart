@@ -1768,7 +1768,11 @@ class _PublicationReaderScreenState extends State<_FullPublicationReaderScreen> 
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(width: 160, height: 240, child: SourceCover(entry: widget.entry)),
+                  SizedBox(
+                    width: 160,
+                    height: 240,
+                    child: SourceCover(entry: widget.entry, watched: _progress?.finished == true),
+                  ),
                   const SizedBox(height: 24),
                   Text(t.fileSources.browserReaderHelp, textAlign: TextAlign.center),
                   const SizedBox(height: 16),

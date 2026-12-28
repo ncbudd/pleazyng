@@ -382,6 +382,7 @@ class TvSourcesMenuGroup {
 @immutable
 class TvSourcesRow {
   const TvSourcesRow({
+    this.watched = false,
     required this.title,
     required this.glyph,
     this.subtitle,
@@ -396,6 +397,7 @@ class TvSourcesRow {
   final String title;
   final String? subtitle;
   final TvSourcesGlyph glyph;
+  final bool watched;
   final double? progress;
   final bool chevron;
   final VoidCallback? onTap;
@@ -3360,7 +3362,14 @@ class TvWatchTogetherRequest {
 
 @immutable
 class TvIptvVodEpisode {
-  const TvIptvVodEpisode({required this.title, required this.subtitle, this.thumbUrl, required this.onPlay});
+  final bool watched;
+  const TvIptvVodEpisode({
+    this.watched = false,
+    required this.title,
+    required this.subtitle,
+    this.thumbUrl,
+    required this.onPlay,
+  });
 
   final String title;
   final String subtitle;
@@ -3370,7 +3379,11 @@ class TvIptvVodEpisode {
 
 @immutable
 class TvIptvVodDetailRequest {
+  final bool watched;
+  final Set<int> watchedSeasons;
   const TvIptvVodDetailRequest({
+    this.watched = false,
+    this.watchedSeasons = const {},
     required this.title,
     required this.metaLine,
     this.plot,

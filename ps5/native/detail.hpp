@@ -66,6 +66,10 @@
             if(!ok){h.page.hint="The server declined the change";return;}
             auto &value=t->watched?t->item->played:t->item->favorite;
             value=!value;
+            if(t->watched){
+                t->item->resume=0;
+                if(auto view=h.page.details){view->watched=value;view->progress=-1;}
+            }
             h.page.rows[t->row].label=flagTitle(*t->item,t->watched);
             h.page.hint="Updated on "+t->item->name;
         },req);
@@ -115,7 +119,7 @@
         }
         auto view=std::make_shared<plztv::Details>();
         page.details=view;
-        view->title=item->title;view->facts=item->facts;
+        view->title=item->title;view->facts=item->facts;view->watched=item->played;
         view->summary=lines(item->summary,false,74);
         bool resumable=!item->folder && !item->live && item->resume>0 &&
                        (item->duration<=0 || item->resume<item->duration);

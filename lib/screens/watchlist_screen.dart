@@ -10,6 +10,7 @@ import '../media/catalog_item_ref.dart';
 import '../media/ids.dart';
 import '../media/media_item.dart';
 import '../media/media_kind.dart';
+import '../media/media_server_client.dart';
 import '../mixins/refreshable.dart';
 import '../mixins/tab_visibility_aware.dart';
 import '../navigation/main_screen_scope.dart';
@@ -18,6 +19,7 @@ import '../profiles/active_profile_provider.dart';
 import '../providers/catalog_sources_provider.dart';
 import '../providers/download_provider.dart';
 import '../providers/multi_server_provider.dart';
+import '../providers/watch_state_store.dart';
 import '../providers/watchlist_feed.dart';
 import '../services/catalog/catalog_source.dart';
 import '../services/catalog/library_watchlist_candidates.dart';
@@ -28,6 +30,7 @@ import '../utils/snackbar_helper.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/local_watchlist_action.dart';
 import '../widgets/optimized_media_image.dart';
+import '../widgets/watched_indicator.dart';
 
 enum _Order { list, title, year }
 
@@ -59,6 +62,7 @@ class _WatchlistScreenState extends State<WatchlistScreen>
   _Order _order = _Order.list;
   bool _visible = true;
   bool _opening = false;
+  int _watchRevision = 0;
   static const _device = 'device';
   static const _all = 'all';
 
@@ -152,6 +156,7 @@ class _WatchlistScreenState extends State<WatchlistScreen>
   @override
   void onTabShown() {
     _visible = true;
+    if (mounted) setState(() => _watchRevision++);
     for (final feed in _feeds.values) {
       feed.setVisible(true);
     }
@@ -164,6 +169,7 @@ class _WatchlistScreenState extends State<WatchlistScreen>
   void refresh() => manualRefresh();
 
   Future<void> _refresh() async {
+    if (mounted) setState(() => _watchRevision++);
     await Future.wait([for (final feed in _feeds.values) feed.refresh()]);
   }
 
@@ -500,6 +506,7 @@ class _WatchlistScreenState extends State<WatchlistScreen>
                                       entry: entry,
                                       source: _label(entry),
                                       offline: widget.offline,
+                                      revision: _watchRevision,
                                       onOpen: () => _open(entry),
                                       onRemove: () => _remove(entry),
                                     ),
@@ -568,12 +575,14 @@ class _WatchlistCard extends StatelessWidget {
     required this.entry,
     required this.source,
     required this.offline,
+    required this.revision,
     required this.onOpen,
     required this.onRemove,
   });
   final _Entry entry;
   final String source;
   final bool offline;
+  final int revision;
   final VoidCallback onOpen;
   final VoidCallback onRemove;
 
@@ -582,7 +591,9 @@ class _WatchlistCard extends StatelessWidget {
     final item = entry.item;
     final server = item.serverId;
     final id = server == null ? null : ServerId(server);
-    final client = id == null || offline ? null : context.read<MultiServerProvider?>()?.getClientForServer(id);
+    final servers = context.watch<MultiServerProvider?>();
+    final client = id == null || offline ? null : servers?.getClientForServer(id);
+    final online = id != null && client != null && servers?.serverManager.isClientOnline(id) == true;
     final local = id == null ? null : context.read<DownloadProvider?>()?.getArtworkLocalPath(id, item.thumbPath);
     final theme = Theme.of(context);
     final caption = [
@@ -609,6 +620,17 @@ class _WatchlistCard extends StatelessWidget {
                     fallbackIcon: Symbols.movie_rounded,
                   ),
                 ),
+                if (id != null && !item.isCatalogItem)
+                  _WatchlistIndicator(
+                    key: ValueKey((
+                      localWatchlistOf(context)?.profileId,
+                      item.globalKey,
+                      online ? client : null,
+                      revision,
+                    )),
+                    item: item,
+                    client: online ? client : null,
+                  ),
                 Material(
                   color: Colors.transparent,
                   child: Semantics(
@@ -638,6 +660,44 @@ class _WatchlistCard extends StatelessWidget {
         Text(item.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
         Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
       ],
+    );
+  }
+}
+
+/// Bookmarks deliberately omit playback history. Resolve only mounted library
+/// cards, once per profile, client and refresh. Never send catalog IDs to a server.
+class _WatchlistIndicator extends StatefulWidget {
+  const _WatchlistIndicator({super.key, required this.item, this.client});
+
+  final MediaItem item;
+  final MediaServerClient? client;
+
+  @override
+  State<_WatchlistIndicator> createState() => _WatchlistIndicatorState();
+}
+
+class _WatchlistIndicatorState extends State<_WatchlistIndicator> {
+  late final _request = widget.client?.fetchItem(widget.item.id);
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    bool matches(MediaItem m) => m.globalKey == item.globalKey && m.backend == item.backend && m.kind == item.kind;
+    final downloaded = context.select<DownloadProvider?, MediaItem?>((downloads) {
+      final items = item.kind == MediaKind.movie ? downloads?.downloadedMovies : downloads?.downloadedShows;
+      return items?.where(matches).firstOrNull;
+    });
+    return FutureBuilder<MediaItem?>(
+      future: _request,
+      builder: (context, snapshot) {
+        final fresh = snapshot.data;
+        final media = fresh != null && matches(fresh) ? fresh : downloaded ?? item;
+        return WatchedIndicator(
+          item: context.withFreshWatchState(media),
+          size: WatchedIndicatorSize.compact,
+          topLeft: Directionality.of(context) == TextDirection.ltr,
+        );
+      },
     );
   }
 }

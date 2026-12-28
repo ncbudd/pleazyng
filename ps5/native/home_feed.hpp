@@ -401,7 +401,8 @@
                 }
                 if(auto item=c.row.item){
                     c.image->watched=item->played;c.image->favorite=item->favorite;
-                    if(item->duration>0 && item->resume>0)c.image->progress=std::min(1.f,float(item->resume)/item->duration);
+                    c.image->progress=item->duration>0 && item->resume>0?
+                        std::min(1.f,float(item->resume)/item->duration):(item->played?-1.f:c.progress);
                 }
                 if(&card==&c && !view.hero.art)view.hero.art=c.image;
                 view.rows.back().posters.push_back(c.image);

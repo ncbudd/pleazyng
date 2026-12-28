@@ -18,6 +18,7 @@ import '../../services/music/music_smart_playlist.dart';
 import '../../services/plex_client.dart';
 import '../../utils/provider_extensions.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/watched_indicator.dart';
 import '../libraries/filters_bottom_sheet.dart';
 
 class MusicSmartPlaylistScreen extends StatefulWidget {
@@ -257,7 +258,10 @@ class _MusicSmartPlaylistScreenState extends State<MusicSmartPlaylistScreen> {
             ],
           ),
           for (final track in _preview)
-            ListTile(title: Text(track.displayTitle), subtitle: Text(track.trackArtistTitle ?? '')),
+            ListTile(
+              title: WatchedLabel(item: track, child: Text(track.displayTitle)),
+              subtitle: Text(track.trackArtistTitle ?? ''),
+            ),
         ],
       ),
     );

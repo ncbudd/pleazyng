@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../discovery/discovery_choice.dart';
 import '../../i18n/strings.g.dart';
+import '../../sources/publication_library.dart';
 import '../../sources/publication_shelf.dart';
 import '../../sources/source_controller.dart';
 import '../../sources/source_models.dart';
@@ -220,6 +221,7 @@ class RemoteCloudHomeRailState extends State<RemoteCloudHomeRail> {
     if (entries.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final watchedKeys = finishedPublicationKeys(_progress, mode: PublicationMode.watching);
     final tvMode = widget.tvMode;
     final tvScale = tvMode ? TvLayoutConstants.scaleOf(context) : 1.0;
     return Padding(
@@ -272,7 +274,8 @@ class RemoteCloudHomeRailState extends State<RemoteCloudHomeRail> {
                   child: SourcePosterCard(
                     entry: entry,
                     onTap: () => _openEntry(entry),
-                    progress: watched?.fraction,
+                    watched: watchedKeys.contains(entry.key),
+                    progress: watchedKeys.contains(entry.key) ? null : watched?.fraction,
                     focusNode: index == 0 ? _firstCardFocusNode : null,
                     onNavigateUp: widget.onNavigateUp,
                     onNavigateDown: widget.onNavigateDown,

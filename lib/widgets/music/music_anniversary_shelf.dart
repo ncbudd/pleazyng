@@ -12,6 +12,7 @@ import '../../screens/music/album_detail_screen.dart';
 import '../../services/music/music_anniversaries.dart';
 import '../../services/music/music_experience.dart';
 import '../../utils/media_server_http_client.dart' show AbortController;
+import '../watched_indicator.dart';
 
 class MusicAnniversaryShelf extends StatefulWidget {
   const MusicAnniversaryShelf({super.key});
@@ -107,7 +108,7 @@ class _MusicAnniversaryShelfState extends State<MusicAnniversaryShelf> {
         children: [
           for (final album in albums)
             ListTile(
-              title: Text(album.displayTitle),
+              title: WatchedLabel(item: album, child: Text(album.displayTitle)),
               subtitle: Text('${album.parentTitle ?? ''} · ${album.originallyAvailableAt?.split('T').first ?? ''}'),
               onTap: () =>
                   Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => AlbumDetailScreen(album: album))),

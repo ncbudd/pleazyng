@@ -9,6 +9,7 @@ import '../../../iptv/iptv_models.dart';
 import '../../../iptv/iptv_source_repository.dart';
 import '../../../iptv/iptv_vod_progress_sync_service.dart';
 import '../../../screens/iptv/iptv_vod_screen.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/livetv/ng_livetv_extras_model.dart';
 import '../focus/ng_focus_key.dart';
 import '../focus/ng_focus_target.dart';
@@ -138,7 +139,7 @@ class _NgVodState extends State<NgVod> {
         itemBuilder: (context, i) => _VodCard(
           key: ValueKey('ng-vod-${items[i].id}'),
           item: items[i],
-          progress: s.progressFor(items[i].id)?.fraction,
+          progress: s.progressFor(items[i].id),
           onOpen: () => unawaited(s.open(context, items[i])),
           onMenu: () => unawaited(s.reload()),
         ),
@@ -225,7 +226,7 @@ class _VodCard extends StatefulWidget {
   const _VodCard({super.key, required this.item, required this.onOpen, required this.onMenu, this.progress});
 
   final IptvVodItem item;
-  final double? progress;
+  final IptvVodProgress? progress;
   final VoidCallback onOpen;
   final VoidCallback onMenu;
 
@@ -242,7 +243,7 @@ class _VodCardState extends State<_VodCard> {
     final item = widget.item;
     const size = Size(110, 165);
     final sub = [if (item.year != null) '${item.year}', if (item.kind == IptvVodKind.series) t.iptv.series].join(' · ');
-    final progress = widget.progress;
+    final progress = widget.progress?.fraction;
     return NgFocusTarget(
       focusKey: NgFocusKey('ltv-vod/item:${item.sourceId}:${item.id}'),
       onFocusChange: (focused) => setState(() => _focused = focused),
@@ -274,7 +275,9 @@ class _VodCardState extends State<_VodCard> {
                     fit: StackFit.expand,
                     children: [
                       NgArt(path: item.posterUrl, serverId: null, width: size.width, height: size.height),
-                      if (progress != null && progress > 0)
+                      if (widget.progress?.finished == true)
+                        const Positioned(top: 3, left: 3, child: WatchedBadge())
+                      else if (progress != null && progress > 0)
                         Align(
                           alignment: Alignment.bottomCenter,
                           child: NgProgressBar(fraction: progress),
@@ -308,7 +311,7 @@ class _VodCardState extends State<_VodCard> {
 }
 
 /// Keith's `IptvVodScreen` data: the profile's VOD sources (after the progress sync), the cached then refreshed
-/// categories and titles of the chosen source and kind, and the unfinished progress for the poster bars.
+/// categories and titles of the chosen source and kind, and completion and resume state for the posters.
 class AppNgVodSource extends NgVodSource {
   AppNgVodSource({required this.repository, required this.profileId});
 
@@ -453,14 +456,8 @@ class AppNgVodSource extends NgVodSource {
 
   Future<void> _loadProgress(String sourceId, IptvVodKind kind) async {
     try {
-      final rows = await repository.vodProgresses(profileId, sourceId, kind);
+      final latest = await repository.vodPosterProgress(profileId, sourceId, kind);
       if (_disposed || _sourceId != sourceId || _kind != kind) return;
-      final latest = <String, IptvVodProgress>{};
-      for (final row in rows) {
-        if (row.finished || row.positionMs <= 0) continue;
-        final previous = latest[row.itemId];
-        if (previous == null || row.updatedAt > previous.updatedAt) latest[row.itemId] = row;
-      }
       _progress = latest;
       _emit();
     } on Object {

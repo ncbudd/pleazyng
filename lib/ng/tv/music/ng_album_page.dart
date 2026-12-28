@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/music/ng_music_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
@@ -205,6 +206,7 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                WatchedCheck(item: track),
                 if (playing) ...[
                   Text(m.playing, style: NgKit.text(13, 20, accent, weight: FontWeight.w600)),
                   const SizedBox(width: 16),
@@ -304,12 +306,15 @@ class _NgAlbumPageState extends State<NgAlbumPage> {
                     height: _cover,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: NgMusicCover(
-                        path: album.thumbPath,
-                        serverId: album.serverId,
-                        size: _cover,
-                        glyph: 'music',
-                        artwork: widget.actions.artworkFor(album),
+                      child: WatchedArtwork(
+                        item: album,
+                        child: NgMusicCover(
+                          path: album.thumbPath,
+                          serverId: album.serverId,
+                          size: _cover,
+                          glyph: 'music',
+                          artwork: widget.actions.artworkFor(album),
+                        ),
                       ),
                     ),
                   ),

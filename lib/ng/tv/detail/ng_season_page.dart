@@ -1,3 +1,4 @@
+import '../../../providers/watch_state_store.dart';
 import '../../../utils/platform_detector.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -10,11 +11,11 @@ import 'package:flutter/services.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/media/ng_format.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
-import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
 import '../kit/ng_pressable.dart';
@@ -488,7 +489,7 @@ class _SeasonEpisodeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = episode;
+    final e = context.withFreshWatchState(episode);
     final name = NgSeasonStrings.episodeName(e.index, e.title ?? '');
     return NgPressable(
       focusNode: focusNode,
@@ -504,7 +505,7 @@ class _SeasonEpisodeRow extends StatelessWidget {
         final tokens = NgTokens.of(context);
         final format = NgTitleFormat.of(e);
         final res = format.resolution == null ? null : ngQuietResolutionWord(format.resolution!);
-        final progress = e.isWatched ? null : NgCaptions.progress(e);
+        final progress = NgCaptions.progress(e);
         final minutes = e.durationMs == null ? null : NgSeasonStrings.minutes((e.durationMs! / 60000).round());
         final Color? fill = state.pressed
             ? Color.alphaBlend(NgKit.pressedTint, tokens.restFill)
@@ -543,6 +544,7 @@ class _SeasonEpisodeRow extends StatelessWidget {
                           type: ImageType.thumb,
                         ),
                       ),
+                      WatchedIndicator.compact(item: e),
                       if (progress != null)
                         Positioned(left: 6, right: 6, bottom: 5, child: NgBar(fraction: progress, height: 3)),
                     ],
@@ -574,17 +576,20 @@ class _SeasonEpisodeRow extends StatelessWidget {
                       ),
                     ],
                     if (res != null) ...[const SizedBox(width: 8), NgTag(res)],
-                    if (e.isWatched) ...[
-                      const SizedBox(width: 12),
-                      NgGlyph('check', size: 12, color: tokens.watched),
-                      const SizedBox(width: 4),
-                      Text(
-                        NgSeasonStrings.watched,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: NgKit.text(13, 18, tokens.watched, weight: FontWeight.w500),
-                      ),
-                    ],
+                    WatchedStatus(
+                      item: e,
+                      builder: (visible) => visible
+                          ? Padding(
+                              padding: const EdgeInsetsDirectional.only(start: 12),
+                              child: Text(
+                                NgSeasonStrings.watched,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: NgKit.text(13, 18, tokens.watched, weight: FontWeight.w500),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ],
                 ),
               ),

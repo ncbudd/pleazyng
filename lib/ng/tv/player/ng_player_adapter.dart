@@ -440,6 +440,7 @@ List<NgQueueEntry> ngMapQueue({
   return [
     for (final item in visible)
       NgQueueEntry(
+        item: item,
         id: queueItemIdFor?.call(item)?.toString() ?? item.globalKey,
         title: (item.title?.trim().isNotEmpty ?? false) ? item.title!.trim() : item.displayTitle,
         subtitle: formatQueueItemSubtitle(item),

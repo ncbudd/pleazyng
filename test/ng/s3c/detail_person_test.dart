@@ -2,6 +2,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:provider/provider.dart';
+import 'package:plezy/providers/watch_state_store.dart';
+import 'package:plezy/services/settings_service.dart';
+import 'package:plezy/utils/watch_state_notifier.dart';
+import 'package:plezy/widgets/unwatched_count_badge.dart';
+import 'package:plezy/ng/tv/home/ng_home_cards.dart';
+import '../../test_helpers/prefs.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
@@ -145,6 +153,102 @@ void main() {
   });
 
   group('person page behaviour', () {
+    testWidgets('movie and show badges follow playback, filters and appearance preferences', (tester) async {
+      resetSharedPreferencesForTest();
+      await SettingsService.getInstance();
+      final settings = SettingsService.instance;
+      await settings.write(SettingsService.showWatchedIndicators, true);
+      await settings.write(SettingsService.showUnwatchedCount, true);
+      final movie = _titles().first.withWatchedFlag(true);
+      final show = testMediaItem(id: 'tv', serverId: 's1', kind: MediaKind.show, leafCount: 8, viewedLeafCount: 8);
+      final partial = testMediaItem(id: 'some', serverId: 's1', kind: MediaKind.show, leafCount: 8, viewedLeafCount: 4);
+      final rewatch = testMediaItem(
+        id: 'again',
+        serverId: 's1',
+        kind: MediaKind.movie,
+        viewCount: 1,
+        viewOffsetMs: 10,
+        durationMs: 100,
+      );
+      final controller = NgPersonController(name: 'Actor', source: _Source([movie, show, partial, rewatch]));
+      final store = WatchStateStore();
+      addTearDown(store.dispose);
+      addTearDown(controller.dispose);
+      addTearDown(NgCopyRegistry.instance.clear);
+      await BoardArt.prepare(tester, [movie.thumbPath]);
+      await controller.load();
+      await pumpCanvas(
+        tester,
+        ChangeNotifierProvider.value(
+          value: store,
+          child: NgPersonPage(controller: controller, actions: FakeDetailActions()),
+        ),
+      );
+      await tester.pump();
+      Finder on(MediaItem item, Finder badge) =>
+          find.descendant(of: find.byKey(ValueKey('ng-person-title-${item.globalKey}')), matching: badge);
+      final check = find.byIcon(Symbols.check_rounded);
+      expect(on(movie, check), findsOneWidget);
+      expect(on(show, check), findsOneWidget);
+      expect(on(rewatch, check), findsNothing);
+      expect(on(partial, find.byType(UnwatchedCountBadge)), findsOneWidget);
+      expect(
+        tester.getRect(on(movie, check)).overlaps(tester.getRect(on(movie, find.byType(NgQualityBadges)))),
+        isFalse,
+      );
+      await settings.write(SettingsService.showWatchedIndicators, false);
+      await tester.pump();
+      expect(on(movie, check), findsNothing);
+      expect(on(partial, find.byType(UnwatchedCountBadge)), findsOneWidget);
+      await settings.write(SettingsService.showWatchedIndicators, true);
+      WatchStateNotifier().notifyWatched(item: movie, isNowWatched: false);
+      await tester.pump();
+      await tester.pump();
+      expect(on(movie, check), findsNothing);
+      expect(on(show, check), findsOneWidget);
+      controller.select(controller.filters.indexOf(NgPersonFilter.shows));
+      await tester.pump();
+      expect(on(show, check), findsOneWidget);
+      WatchStateNotifier().notifyWatched(item: partial);
+      await tester.pump();
+      await tester.pump();
+      expect(on(partial, check), findsOneWidget);
+      expect(on(partial, find.byType(UnwatchedCountBadge)), findsNothing);
+    });
+
+    testWidgets('filmography honors sharing without moving the check to unrelated titles', (tester) async {
+      final movies = [
+        for (final id in ['one', 'two'])
+          testMediaItem(
+            id: id,
+            kind: MediaKind.movie,
+            title: 'Movie',
+            libraryId: id,
+            serverId: 's1',
+            guid: 'plex://movie/group',
+            viewCount: id == 'two' ? 1 : 0,
+          ),
+      ];
+      addTearDown(NgCopyRegistry.instance.clear);
+      for (final shared in [true, false]) {
+        final controller = NgPersonController(name: 'Actor', source: _Source(movies), shareWatched: shared);
+        addTearDown(controller.dispose);
+        await controller.load();
+        expect(controller.shown, hasLength(1));
+        final display = controller.shown.single.item;
+        expect(display.id, 'one');
+        await pumpCanvas(tester, NgPersonPage(controller: controller, actions: FakeDetailActions()));
+        await tester.pump();
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('ng-person-title-${display.globalKey}')),
+            matching: find.byIcon(Symbols.check_rounded),
+          ),
+          shared ? findsOneWidget : findsNothing,
+        );
+      }
+    });
+
     testWidgets('shows the name, the filter chips with counts and the titles; the bio spacing is tidied', (
       tester,
     ) async {

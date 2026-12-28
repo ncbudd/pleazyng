@@ -775,7 +775,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       artworkDim: widget.artworkDim,
     );
     final overlays = <Widget>[
-      if (item is MediaItem && _showsWatchedIndicator(item)) WatchedIndicator(item: item),
+      if (item is MediaItem && supportsWatchIndicator(item)) WatchedIndicator(item: item),
       if (badgeLabels.isNotEmpty) _CatalogBadges(labels: badgeLabels),
     ];
     return ExcludeSemantics(
@@ -1048,7 +1048,7 @@ class _MediaCardList extends StatelessWidget {
                           knownHeight: catalogItem == null ? null : _posterHeight(),
                         ),
                       ),
-                      if (item is MediaItem && _showsWatchedIndicator(item as MediaItem))
+                      if (item is MediaItem && supportsWatchIndicator(item as MediaItem))
                         WatchedIndicator(item: item as MediaItem),
                     ],
                   ),
@@ -1218,13 +1218,6 @@ Widget _clipPosterImage(BuildContext context, Object item, Widget image) {
 /// Focus border radius matching [_clipPosterImage]'s clip shape.
 double _posterFocusRadius(BuildContext context, Object item) =>
     _isArtist(item) ? _circularFocusRadius : tokens(context).radiusSm;
-
-/// Watched/progress overlays are suppressed for artists: a corner checkmark
-/// sits outside the circular artwork and play-state on an artist is noise.
-/// Albums/tracks keep the standard treatment (albums have no in-progress
-/// state to draw; tracks can show watched/resume state). Photos and their
-/// albums have no play state at all.
-bool _showsWatchedIndicator(MediaItem item) => item.kind != MediaKind.artist && !item.kind.isPhotoContent;
 
 Widget _buildPosterImage(
   BuildContext context,

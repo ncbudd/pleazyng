@@ -49,6 +49,15 @@ class IptvSourceRepository {
   IptvSourceRepository(this._database);
 
   final AppDatabase _database;
+  // The provider does not supply episode counts with series posters. Reuse
+  // details already visited without a network request for every visible series.
+  final _vodEpisodeIds = <(String, String, String), Set<String>>{};
+
+  Future<Map<String, IptvVodProgress>> vodPosterProgress(String profile, String source, IptvVodKind kind) async =>
+      IptvVodProgress.forPosters(
+        await vodProgresses(profile, source, kind),
+        episodesFor: (item) => _vodEpisodeIds[(profile, source, item)],
+      );
   final _recordingDispatchClients = <DispatcharrDvrClient>{};
   int _recordingDispatchGeneration = 0;
   late final seriesRules = IptvSeriesRules(_database, (profile, source) => channels(profile, sourceId: source));
@@ -893,6 +902,10 @@ class IptvSourceRepository {
             _safeVodArtwork(_firstStringValue(info, const ['backdrop_path', 'backdrop', 'backdrop_url']), config) ??
             series.backdropUrl,
       );
+      final key = (profileId, sourceId, series.id);
+      _vodEpisodeIds.remove(key);
+      _vodEpisodeIds[key] = {for (final episode in episodes) episode.id};
+      if (_vodEpisodeIds.length > 128) _vodEpisodeIds.remove(_vodEpisodeIds.keys.first);
       return IptvVodSeriesDetails(series: updatedSeries, episodes: episodes);
     } on SourceException catch (error) {
       throw IptvImportException(_iptvCodeForSourceFailure(error));
@@ -1928,6 +1941,7 @@ class IptvSourceRepository {
   }
 
   Future<void> deleteSource(String profileId, String sourceId) async {
+    _vodEpisodeIds.removeWhere((key, _) => key.$1 == profileId && key.$2 == sourceId);
     await _database.runIdentityMutation(
       () => _database.customUpdate(
         'DELETE FROM iptv_sources WHERE profile_id=? AND id=?',
@@ -1946,6 +1960,7 @@ class IptvSourceRepository {
   }
 
   Future<void> deleteProfile(String profileId) async {
+    _vodEpisodeIds.removeWhere((key, _) => key.$1 == profileId);
     final recordings = await localRecordings(profileId);
     Object? failure;
     for (final recording in recordings) {

@@ -19,6 +19,7 @@ import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../services/music/music_server_recommendations.dart';
 import '../../utils/media_navigation_helper.dart';
+import '../watched_indicator.dart';
 
 /// The server's actual music recommendation families, independently of local
 /// listening charts. No recommendation data is persisted across accounts.
@@ -281,7 +282,7 @@ class _MusicServerShelvesState extends State<MusicServerShelves> {
               children: [
                 for (final item in shelf.hub.items)
                   ListTile(
-                    title: Text(item.displayTitle),
+                    title: WatchedLabel(item: item, child: Text(item.displayTitle)),
                     subtitle: Text(item.trackArtistTitle ?? item.parentTitle ?? ''),
                     onTap: () => _open(shelf, item),
                   ),

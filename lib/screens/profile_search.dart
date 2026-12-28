@@ -6,6 +6,8 @@ typedef ProfileSearchOutcome = ({
   List<MediaItem> seerr,
   List<MediaItem> catalogs,
   List<SourceEntry> files,
+  Set<String> finishedFiles,
+  Set<IptvVodItem> finishedVod,
   List<IptvVodItem> iptvVod,
   String? iptvVodProfileId,
   bool partial,
@@ -51,6 +53,8 @@ class ProfileSearch {
     final profileId = context.read<ActiveProfileProvider?>()?.activeId;
 
     SearchAggregationResult? result;
+    Set<String> finishedFiles = const {};
+    final finishedVod = <IptvVodItem>{};
     ({List<SourceEntry> entries, bool available, bool failed}) files = (
       entries: const [],
       available: false,
@@ -106,6 +110,8 @@ class ProfileSearch {
         seerr: seerr ?? const [],
         catalogs: catalogItems,
         files: sourceEntries,
+        finishedFiles: finishedFiles,
+        finishedVod: Set<IptvVodItem>.unmodifiable(finishedVod),
         iptvVod: iptvVod.items,
         iptvVodProfileId: iptvVod.profileId,
         partial: partial,
@@ -136,9 +142,21 @@ class ProfileSearch {
     // Attach handlers as each leg starts. Local results and fast servers can
     // render while a slow catalog is still under its independent deadline.
     final futures = <Future<void>>[
-      _searchIndex(sources, query).then((value) {
+      _searchIndex(sources, query).then((value) async {
         files = value;
         progress();
+        if (!current() || sources == null || value.entries.isEmpty) return;
+        final profile = sources.profileId;
+        if (profile == null || sources.blocked) return;
+        final generation = sources.generation;
+        try {
+          final cursors = await sources.repository.progressForEntries(profile, value.entries.map((e) => e.key));
+          if (!current() || !sources.current(generation) || sources.profileId != profile) return;
+          finishedFiles = finishedPublicationKeys(cursors);
+          if (finishedFiles.isNotEmpty) progress();
+        } on Object {
+          // A missing progress cache must not hide a matching file.
+        }
       }),
       _searchSeerr(query).then((value) {
         seerr = value;
@@ -148,9 +166,27 @@ class ProfileSearch {
         catalogSearch = value;
         progress();
       }),
-      _searchIptvVod(query).then((value) {
+      _searchIptvVod(query).then((value) async {
         iptvVod = value;
         progress();
+        if (!current() || value.items.isEmpty || profileId == null || profileId != value.profileId) return;
+        final repository = context.read<IptvSourceRepository?>();
+        if (repository == null) return;
+        final groups = <(String, IptvVodKind), List<IptvVodItem>>{};
+        for (final item in value.items) {
+          (groups[(item.sourceId, item.kind)] ??= []).add(item);
+        }
+        for (final group in groups.entries) {
+          if (!current()) return;
+          try {
+            final states = await repository.vodPosterProgress(profileId, group.key.$1, group.key.$2);
+            if (!current()) return;
+            finishedVod.addAll(group.value.where((item) => states[item.id]?.finished == true));
+          } on Object {
+            // Progress is optional and the next source can still succeed.
+          }
+        }
+        if (finishedVod.isNotEmpty) progress();
       }),
       if (profileId != null)
         _loadIdentityCrosswalks(profileId).then((value) {

@@ -2,17 +2,17 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_item_types.dart';
 import '../../../media/media_rating.dart';
+import '../../../providers/watch_state_store.dart';
 import '../../../services/settings_service.dart';
 import '../../../utils/rating_utils.dart' show ratingSourceLabel;
 import '../../../utils/media_image_helper.dart';
 import '../../../widgets/media_rating_badge.dart' show mediaRatingLabel;
-import '../../../widgets/app_icon.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_versions.dart';
 import '../../core/media/ng_duration.dart';
@@ -309,7 +309,7 @@ String ngInitials(String name) {
 }
 
 /// An episode card (S2 show): still 176 x 99 radius 12, "4 · Title" 13/600, then the length and a quality tag.
-/// Watched episodes carry a sage tick; one in progress, the bar.
+/// Watched episodes carry a check on the still; one in progress, the bar.
 class NgEpisodeCard extends StatefulWidget {
   const NgEpisodeCard({
     super.key,
@@ -352,7 +352,7 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final e = widget.episode;
+    final e = context.withFreshWatchState(widget.episode);
     final dimmed = NgDimRow.of(context);
     final format = NgTitleFormat.of(e);
     final res = format.resolution == null ? null : ngQuietResolutionWord(format.resolution!);
@@ -405,6 +405,7 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                         type: ImageType.thumb,
                       ),
                     ),
+                    WatchedIndicator.compact(item: e),
                     if (progress != null)
                       Align(
                         alignment: Alignment.bottomCenter,
@@ -445,10 +446,6 @@ class _NgEpisodeCardState extends State<NgEpisodeCard> {
                               style: NgKit.text(12, 16, tokens.textTertiary, weight: FontWeight.w500, tabular: true),
                             ),
                           if (res != null) ...[const SizedBox(width: 8), NgTag(res)],
-                          if (e.isWatched) ...[
-                            const SizedBox(width: 8),
-                            AppIcon(Symbols.check_rounded, size: 14, color: tokens.watched),
-                          ],
                         ],
                       ),
                       // A fixed slot under the runtime, so the rows below never move; the plot fades in by opacity only.

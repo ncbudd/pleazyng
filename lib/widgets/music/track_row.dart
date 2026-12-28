@@ -17,6 +17,7 @@ import '../app_icon.dart';
 import '../download_status_icon.dart';
 import '../media_context_menu.dart';
 import 'equalizer_icon.dart';
+import '../watched_indicator.dart';
 
 /// List row for a music track:
 /// `[track # | equalizer] [title + optional artist] [duration] [⋮]`.
@@ -243,6 +244,7 @@ class _TrackRowState extends State<TrackRow> with ContextMenuTapMixin<TrackRow>,
                   ),
                 ),
                 const SizedBox(width: 8),
+                WatchedCheck(item: widget.item),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: .center,

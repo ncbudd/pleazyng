@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/media/ng_duration.dart';
 import '../kit/ng_glyph.dart';
 import '../theme/ng_tokens.dart';
@@ -95,12 +96,15 @@ class _NgTitleRowState extends State<NgTitleRow> {
         const SizedBox(width: 20),
         SizedBox(
           width: 28,
-          child: item.isWatched
-              ? Align(
-                  alignment: Alignment.centerRight,
-                  child: NgGlyph('check', size: 16, color: tokens.textSecondary, strokeWidth: 2.2),
-                )
-              : null,
+          child: WatchedStatus(
+            item: item,
+            builder: (visible) => visible
+                ? Align(
+                    alignment: Alignment.centerRight,
+                    child: NgGlyph('check', size: 16, color: tokens.textSecondary, strokeWidth: 2.2),
+                  )
+                : const SizedBox.shrink(),
+          ),
         ),
         if (widget.selected != null) ...[const SizedBox(width: 16), NgRowEnd.checkbox(widget.selected!)],
       ],
@@ -109,7 +113,7 @@ class _NgTitleRowState extends State<NgTitleRow> {
 
   @override
   Widget build(BuildContext context) {
-    final item = widget.title.cardItem(shared: widget.shareWatched);
+    final item = ngCardWatchItem(context, widget.title.display, sharedTitle: widget.shareWatched ? widget.title : null);
     final caption = _caption(item);
     return NgFocusTarget(
       focusKey: widget.focusKey,

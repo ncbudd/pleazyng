@@ -3,6 +3,27 @@ import 'package:plezy/sources/publication_library.dart';
 import 'package:plezy/sources/source_models.dart';
 
 void main() {
+  test('checks follow reading, listening and watching separately and respect resumed editions', () {
+    PublicationProgress sample(PublicationMode mode, bool finished) => PublicationProgress(
+      entryKey: 'mixed',
+      edition: mode.name,
+      mode: mode,
+      session: 's',
+      positionMs: 42,
+      finished: finished,
+    );
+    for (final mode in PublicationMode.values) {
+      final completed = sample(mode, true);
+      expect(finishedPublicationKeys([completed], mode: mode), {'mixed'});
+      for (final other in PublicationMode.values.where((m) => m != mode)) {
+        expect(finishedPublicationKeys([completed], mode: other), isEmpty);
+        final resumed = sample(other, false);
+        expect(finishedPublicationKeys([completed, resumed]), isEmpty);
+        expect(finishedPublicationKeys([resumed, completed], mode: mode), {'mixed'});
+      }
+    }
+  });
+
   const folder = SourceEntry(sourceId: 'library', id: 'folder', title: 'Folder', kind: SourceItemKind.folder);
   const finished = SourceEntry(sourceId: 'library', id: 'finished', title: 'Finished', kind: SourceItemKind.audiobook);
   const current = SourceEntry(sourceId: 'library', id: 'current', title: 'Current', kind: SourceItemKind.audiobook);

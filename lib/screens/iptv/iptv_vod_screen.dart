@@ -17,6 +17,7 @@ import '../../theme/mono_tokens.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/optimized_media_image.dart';
+import '../../widgets/watched_indicator.dart';
 import '../sources/source_player_screen.dart';
 import '../../utils/snackbar_helper.dart';
 
@@ -147,14 +148,8 @@ class _IptvVodScreenState extends State<IptvVodScreen> {
 
   Future<void> _loadVodProgress(String sourceId, IptvVodKind kind) async {
     try {
-      final rows = await context.read<IptvSourceRepository>().vodProgresses(widget.profileId, sourceId, kind);
+      final latest = await context.read<IptvSourceRepository>().vodPosterProgress(widget.profileId, sourceId, kind);
       if (!mounted || _sourceId != sourceId || _kind != kind) return;
-      final latest = <String, IptvVodProgress>{};
-      for (final row in rows) {
-        if (row.finished || row.positionMs <= 0) continue;
-        final previous = latest[row.itemId];
-        if (previous == null || row.updatedAt > previous.updatedAt) latest[row.itemId] = row;
-      }
       setState(() => _progressByItem = latest);
     } on Object {
       // Progress is a convenience layer; an unavailable cache must not hide the catalogue.
@@ -369,13 +364,16 @@ class _VodPosterCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: OptimizedMediaImage.poster(
-                  imagePath: item.posterUrl,
-                  width: double.infinity,
-                  height: double.infinity,
+                child: CompletedArtwork(
+                  finished: progress?.finished == true,
+                  child: OptimizedMediaImage.poster(
+                    imagePath: item.posterUrl,
+                    width: double.infinity,
+                    height: double.infinity,
+                  ),
                 ),
               ),
-              if (progress != null && progress!.fraction > 0)
+              if (progress != null && !progress!.finished && progress!.fraction > 0)
                 LinearProgressIndicator(value: progress!.fraction, minHeight: 3),
               Padding(
                 padding: const EdgeInsets.fromLTRB(9, 8, 9, 10),
@@ -419,6 +417,26 @@ class IptvVodDetailsScreen extends StatefulWidget {
 
 class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
   IptvVodSeriesDetails? _seriesDetails;
+  Set<String> _finished = const {};
+  int _progressRevision = 0;
+
+  Future<void> _refreshChecks() async {
+    final revision = ++_progressRevision;
+    final item = widget.item;
+    try {
+      final rows = await context.read<IptvSourceRepository>().vodProgresses(widget.profileId, item.sourceId, item.kind);
+      if (!mounted || revision != _progressRevision || widget.item != item) return;
+      setState(
+        () => _finished = {
+          for (final row in rows)
+            if (row.itemId == item.id && row.finished) row.episodeId,
+        },
+      );
+    } on Object {
+      // An unavailable cache must not prevent browsing or playback.
+    }
+  }
+
   int? _season;
   bool _loading = false;
   bool _playing = false;
@@ -426,6 +444,7 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_refreshChecks());
     if (widget.item.kind == IptvVodKind.series) unawaited(_loadSeries());
   }
 
@@ -532,7 +551,10 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
       if (!mounted) return;
       showSnackBar(context, t.iptv.vodPlaybackFailed);
     } finally {
-      if (mounted) setState(() => _playing = false);
+      if (mounted) {
+        setState(() => _playing = false);
+        unawaited(_refreshChecks());
+      }
     }
   }
 
@@ -541,6 +563,17 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
     final item = _seriesDetails?.series ?? widget.item;
     final theme = Theme.of(context);
     final episodes = _seriesDetails?.episodes.where((episode) => episode.season == _season).toList() ?? const [];
+    final bySeason = <int, bool>{};
+    for (final ep in _seriesDetails?.episodes ?? const <IptvVodEpisode>[]) {
+      bySeason[ep.season] = (bySeason[ep.season] ?? true) && _finished.contains(ep.id);
+    }
+    final finishedSeasons = {
+      for (final s in bySeason.keys)
+        if (bySeason[s]!) s,
+    };
+    final watched = item.kind == IptvVodKind.movie
+        ? _finished.contains('')
+        : bySeason.isNotEmpty && bySeason.length == finishedSeasons.length;
     final tvVod = UiHooks.tvScreens?.iptvVodDetail;
     if (tvVod != null) {
       final seasons = _seriesDetails?.episodes.map((e) => e.season).toSet().toList() ?? const <int>[];
@@ -553,6 +586,8 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
       final built = tvVod(
         context,
         TvIptvVodDetailRequest(
+          watched: watched,
+          watchedSeasons: finishedSeasons,
           title: item.title,
           metaLine: metaLine,
           plot: item.plot,
@@ -578,6 +613,7 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
           episodes: [
             for (final ep in episodes)
               TvIptvVodEpisode(
+                watched: _finished.contains(ep.id),
                 title: 'E${ep.episode.toString().padLeft(2, '0')} · ${ep.title}',
                 subtitle: ep.durationSeconds != null && ep.durationSeconds! > 0
                     ? _formatDuration(ep.durationSeconds!)
@@ -611,7 +647,10 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: OptimizedMediaImage.poster(imagePath: item.posterUrl, width: 132, height: 198),
+                      child: CompletedArtwork(
+                        finished: watched,
+                        child: OptimizedMediaImage.poster(imagePath: item.posterUrl, width: 132, height: 198),
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -682,7 +721,14 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
                             in _seriesDetails!.episodes.map((episode) => episode.season).toSet().toList()..sort())
                           DropdownMenuItem(
                             value: season,
-                            child: Text(season == 0 ? t.iptv.specials : '${t.iptv.season} $season'),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (finishedSeasons.contains(season))
+                                  const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: WatchedBadge()),
+                                Text(season == 0 ? t.iptv.specials : '${t.iptv.season} $season'),
+                              ],
+                            ),
                           ),
                       ],
                       onChanged: (value) => setState(() => _season = value),
@@ -696,7 +742,10 @@ class _IptvVodDetailsScreenState extends State<IptvVodDetailsScreen> {
                           child: SizedBox(
                             width: 96,
                             height: 54,
-                            child: OptimizedMediaImage.thumb(imagePath: episode.posterUrl, width: 96, height: 54),
+                            child: CompletedArtwork(
+                              finished: _finished.contains(episode.id),
+                              child: OptimizedMediaImage.thumb(imagePath: episode.posterUrl, width: 96, height: 54),
+                            ),
                           ),
                         ),
                         title: Text(

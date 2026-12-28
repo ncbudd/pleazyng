@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
@@ -210,7 +212,11 @@ class NgSourceRow extends StatelessWidget {
         icon: _glyph(r.glyph),
         leading: r.marker == null ? null : SizedBox(width: 22, height: 22, child: FittedBox(child: r.marker)),
         enabled: r.onTap != null,
-        end: percent != null ? NgRowEnd.value(percent, chevron: false) : (r.chevron ? NgRowEnd.chevron() : null),
+        end: r.watched
+            ? NgRowEnd.custom(WatchedBadge(label: t.fileSources.finished))
+            : percent != null
+            ? NgRowEnd.value(percent, chevron: false)
+            : (r.chevron ? NgRowEnd.chevron() : null),
         onPressed: r.onTap,
         onMenu: r.menu.isEmpty
             ? null

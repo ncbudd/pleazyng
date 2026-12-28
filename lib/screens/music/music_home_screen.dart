@@ -40,6 +40,7 @@ import 'music_history_screen.dart';
 import 'music_smart_playlist_screen.dart';
 import 'music_reconciliation_screen.dart';
 import 'music_shared_playlists_screen.dart';
+import '../../widgets/watched_indicator.dart';
 
 Future<void> openMusicHome(BuildContext context) async {
   final navigator = Navigator.of(context);
@@ -259,7 +260,7 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
       if (items.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(t.musicTools.noHistory)),
       for (final item in items.take(30))
         ListTile(
-          title: Text(item.displayTitle),
+          title: WatchedLabel(item: item, child: Text(item.displayTitle)),
           subtitle: Text(item.trackArtistTitle ?? ''),
           leading: const AppIcon(Symbols.music_note_rounded),
           onTap: () => _experience.music.playFromList(
@@ -380,7 +381,13 @@ class _MusicHomeScreenState extends State<MusicHomeScreen> {
                   ),
                   for (var index = 0; index < _chart.length; index++)
                     ListTile(
-                      leading: Text('${index + 1}'),
+                      leading: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_group == MusicChartGroup.tracks) WatchedCheck(item: _chart[index].item),
+                          Text('${index + 1}'),
+                        ],
+                      ),
                       title: Text(switch (_group) {
                         MusicChartGroup.tracks => _chart[index].item.displayTitle,
                         MusicChartGroup.albums => _chart[index].item.albumTitle ?? _chart[index].item.displayTitle,

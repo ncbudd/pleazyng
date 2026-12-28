@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_extras.dart';
 import '../../core/media/ng_format.dart';
@@ -336,10 +337,16 @@ class _NgShowPageState extends State<NgShowPage> {
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(
-            _facts(),
-            badges: {if ((item.contentRating ?? '').isNotEmpty) _yearRange(item) != null ? 1 : 0},
-            trailing: [for (final b in _badges(eps)) NgFormatTag(label: b, accent: b == '4K')],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              WatchedCheck(item: item),
+              NgFactsLine(
+                _facts(),
+                badges: {if ((item.contentRating ?? '').isNotEmpty) _yearRange(item) != null ? 1 : 0},
+                trailing: [for (final b in _badges(eps)) NgFormatTag(label: b, accent: b == '4K')],
+              ),
+            ],
           ),
         ),
       ),

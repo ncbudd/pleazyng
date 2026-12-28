@@ -122,6 +122,15 @@ static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int 
     list.gradient_rect({0,0,1920,138},0,bg.with_alpha(.55f*opacity),bg.with_alpha(0));
 }
 
+static void pleazyngWatchedCheck(DrawList &list,float x,float y){
+    // Draw with UI primitives so all font packs have the same check.
+    const Color ink=Color::rgb(plztv::canvas);
+    list.circle(x,y,18,ink.with_alpha(.58f));
+    list.circle(x,y,16,kWhite);
+    list.line(x-8,y,x-2,y+6,4,ink);
+    list.line(x-2,y+6,x+9,y-6,4,ink);
+}
+
 // Use the TV app's half-height 2:3 poster and four primary actions.
 // Horizontal navigation turns the deck. Vertical navigation changes action.
 static void pleazyngDeck(DrawList &list,const Context &ctx,const plztv::Details &d){
@@ -136,7 +145,9 @@ static void pleazyngDeck(DrawList &list,const Context &ctx,const plztv::Details 
     list.gradient_rect_h({0,0,1530,765},0,p.bg_top.with_alpha(.94f),p.bg_top.with_alpha(0));
     std::string label="Find your next";
     if(d.total)label+="    ·    "+std::to_string(d.index+1)+" of "+std::to_string(d.total);
-    ui::text(list,f.semibold,label,x,87,25,p.text_muted);
+    const bool checked=showWatchedCheck(pleazyng_appearance()->badges,d.watched,d.progress);
+    if(checked)pleazyngWatchedCheck(list,x+18,78);
+    ui::text(list,f.semibold,label,x+(checked?46:0),87,25,p.text_muted);
     auto poster=d.poster;
     if(poster && !poster->pixels.empty()){
         auto image=ctx.textures.pixels(poster->pixels.data(),poster->width,poster->height,
@@ -186,7 +197,9 @@ static bool pleazyngTitle(DrawList &list,const Context &ctx){
         reinterpret_cast<std::uint64_t>(d->pixels.data()));
     pleazyngBackdrop(list,ctx,tex,d->width,d->height,accent);
     list.gradient_rect_h({0,0,1350,795},0,p.bg_top.with_alpha(.8f),p.bg_top.with_alpha(0));
-    list.rounded_rect({x,141,44,5},2.5f,accent);
+    if(plztv::showWatchedCheck(pleazyng_appearance()->badges,d->watched,d->progress))
+        pleazyngWatchedCheck(list,x+20,143);
+    else list.rounded_rect({x,141,44,5},2.5f,accent);
     ui::text(list,f.semibold,fit(f.semibold,d->status,24,900),x+62,152,24,p.text_muted);
     float size=plztv::heroTitleSize;
     while(size>42 && f.display.font->measure(d->title,size)>1010)size-=3;
@@ -240,11 +253,15 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
         ui::text(list,f.semibold,fit(f.semibold,card.provider,21,width-22),r.cx(),r.cy()+40,
                  21,p.text_muted,Align::center);
     }
-    if(pleazyng_appearance()->badges && (card.favorite || card.watched)){
-        const char *flag=card.watched?(card.favorite?"Watched   +":"Watched"):"Favorite";
+    const bool badges=pleazyng_appearance()->badges;
+    const bool checked=showWatchedCheck(badges,card.watched,card.progress);
+    if(checked)pleazyngWatchedCheck(list,r.x+28,r.y+28);
+    if(badges && card.favorite){
+        const char *flag=checked?"+":"Favorite";
         float w=f.semibold.font->measure(flag,18)+26;
-        list.rounded_rect({r.x+10,r.y+10,w,36},18,Color::rgb(canvas,.86f));
-        ui::text(list,f.semibold,flag,r.x+23,r.y+34,18,kWhite);
+        float left=r.x+(checked?52:10);
+        list.rounded_rect({left,r.y+10,w,36},18,Color::rgb(canvas,.86f));
+        ui::text(list,f.semibold,flag,left+13,r.y+34,18,kWhite);
     }
     if(card.progress>0){
         const float thickness=(4.f+lift)*1.6f;

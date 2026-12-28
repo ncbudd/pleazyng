@@ -1,4 +1,6 @@
 import 'ng_more_panel.dart' show ngItemMenuPresenter;
+import '../../../providers/watch_state_store.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../music/ng_music_playlist_page.dart';
 import 'dart:async';
 
@@ -664,7 +666,7 @@ class _NgListPageState extends State<NgListPage> {
                   },
                   label: item.displayTitle,
                   caption: _subtitle(item),
-                  leading: NgArt.poster(item, width: 40, height: 40, radius: 6),
+                  leading: WatchedArtwork(item: item, child: NgArt.poster(item, width: 40, height: 40, radius: 6)),
                   end: NgRowEnd.custom(
                     Text(
                       ngTrackLength(item.durationMs),
@@ -718,10 +720,9 @@ class _NgListPosterState extends State<NgListPoster> {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
-    final item = widget.item;
+    final item = context.withFreshWatchState(widget.item);
     final badges = NgCaptions.badges(NgTitleFormat.of(item));
     final progress = NgCaptions.progress(item);
-    final sub = [?NgCaptions.year(item), if (item.isWatched) NgListStrings.watched].join(' · ');
     return NgFocusTarget(
       focusKey: NgFocusKey('list/item:${item.globalKey}'),
       onFocusChange: (focused) {
@@ -756,6 +757,7 @@ class _NgListPosterState extends State<NgListPoster> {
                   fit: StackFit.expand,
                   children: [
                     NgArt.poster(item, width: NgListPoster.size.width, height: NgListPoster.size.height, radius: 0),
+                    WatchedIndicator.compact(item: item),
                     if (progress != null)
                       Align(
                         alignment: Alignment.bottomCenter,
@@ -789,14 +791,20 @@ class _NgListPosterState extends State<NgListPoster> {
                         weight: FontWeight.w600,
                       ),
                     ),
-                    if (sub.isNotEmpty)
-                      Text(
-                        sub,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
-                      ),
+                    WatchedStatus(
+                      item: item,
+                      builder: (watched) {
+                        final sub = [?NgCaptions.year(item), if (watched) NgListStrings.watched].join(' · ');
+                        if (sub.isEmpty) return const SizedBox.shrink();
+                        return Text(
+                          sub,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w500),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),

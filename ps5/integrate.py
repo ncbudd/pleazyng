@@ -172,7 +172,11 @@ def plex_home(app):
     replace(source,'        plex_set_media_artwork(it, server_index, thumb, art);',"""        char views[32]={0};
         plex_xml_attribute(tag + prefix_len, tag_end, "summary", it->overview, sizeof it->overview);
         plex_xml_attribute(tag + prefix_len, tag_end, "viewCount", views, sizeof views);
-        it->played = strtoll(views,NULL,10)>0;
+        char plz_leaf_total_text[32]={0}, plz_viewed_leaf_text[32]={0};
+        plex_xml_attribute(tag + prefix_len, tag_end, "leafCount", plz_leaf_total_text, sizeof plz_leaf_total_text);
+        plex_xml_attribute(tag + prefix_len, tag_end, "viewedLeafCount", plz_viewed_leaf_text, sizeof plz_viewed_leaf_text);
+        long long plz_leaf_total=strtoll(plz_leaf_total_text,NULL,10);
+        it->played = plz_leaf_total>0 && plz_viewed_leaf_text[0] ? strtoll(plz_viewed_leaf_text,NULL,10)>=plz_leaf_total : strtoll(views,NULL,10)>0;
         plex_set_media_artwork(it, server_index, thumb, art);""")
 
 

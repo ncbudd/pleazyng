@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../focus/back_press.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/tv_screen_hooks.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../detail/ng_detail_backdrop.dart';
 import '../detail/ng_movie_page.dart' show NgMovieLayout;
 import '../kit/ng_buttons.dart';
@@ -161,7 +162,7 @@ class _NgDiscoveryListState extends State<NgDiscoveryList> {
                   height: 44,
                   child: Center(child: NgGlyph(row.glyph, size: 22, color: NgTokens.of(context).textSecondary)),
                 )
-              : NgArt.poster(row.art!, width: 32, height: 44, radius: 4),
+              : WatchedArtwork(item: row.art, child: NgArt.poster(row.art!, width: 32, height: 44, radius: 4)),
           enabled: row.onOpen != null,
           onPressed: row.onOpen ?? () {},
           onMenu: row.menu.isEmpty ? null : () => unawaited(_menu(row)),
@@ -242,7 +243,16 @@ class NgVoteStage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (voting && r.art != null) ...[
-                      NgArt.poster(r.art!, key: const ValueKey('ng-vote-poster'), width: 150, height: 225, radius: 8),
+                      WatchedArtwork(
+                        item: r.art,
+                        child: NgArt.poster(
+                          r.art!,
+                          key: const ValueKey('ng-vote-poster'),
+                          width: 150,
+                          height: 225,
+                          radius: 8,
+                        ),
+                      ),
                       const SizedBox(height: 16),
                     ],
                     if (!voting) ...[NgGlyph(r.glyph, size: 40, color: tokens.accent), const SizedBox(height: 16)],
