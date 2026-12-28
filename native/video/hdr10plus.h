@@ -34,42 +34,48 @@ inline bool measure(const uint8_t *const planes[], const int pitch[], int w, int
     }();
     auto sample = [](const uint8_t *p) { return int(p[0]) + (int(p[1]) << 8); };
     // Fixed-point conversion to 12-bit PQ with a 4:2:0 chroma pair per block.
-    auto code = [](int y, int chroma) { return std::clamp((y + chroma + 2048) >> 12, 0, 4095); };
-    uint64_t sum=0;
-    unsigned peak[3]{}, histogram[4096]{};
+    auto code = [](int value) { return std::clamp((value + 2048) >> 12, 0, 4095); };
+    // A 2x2 block shares chroma. The brightest channel is the same at
+    // all four sites, and each channel peaks at the highest luma site.
+    // Rounding, saturation and PQ decoding are all monotonic.
+    int peak[3]{};
+    unsigned histogram[4096]{};
     for (int y=0; y<h; y+=2) {
         auto u=planes[1]+(y/2)*pitch[1], v=planes[2]+(y/2)*pitch[2];
+        auto top=planes[0]+y*pitch[0], bottom=top+pitch[0];
         for (int x=0; x<w; x+=2) {
-            int cb=sample(u+x)-512, cr=sample(v+x)-512;
-            if (cb>511 || cr>511) return false;
-            int r=27595*cr, g=-3069*cb-10692*cr, b=35220*cb;
-            for (int j=0; j<2; ++j) {
-                const auto row=planes[0]+(y+j)*pitch[0]+2*x;
-                for (int i=0; i<4; i+=2) {
-                    int level=sample(row+i);
-                    if (level>1023) return false;
-                    int l=(level-64)*19147;
-                    unsigned a=code(l,r), d=code(l,g), e=code(l,b);
-                    peak[0]=std::max(peak[0],a); peak[1]=std::max(peak[1],d); peak[2]=std::max(peak[2],e);
-                    auto maximum=std::max({a,d,e});
-                    ++histogram[maximum];
-                    sum+=linear[maximum];
-                }
-            }
+            int cb=sample(u+x), cr=sample(v+x);
+            int a=sample(top+2*x), b=sample(top+2*x+2);
+            int c=sample(bottom+2*x), d=sample(bottom+2*x+2);
+            if ((cb|cr|a|b|c|d)>1023) return false;
+            cb-=512;
+            cr-=512;
+            int red=27595*cr, green=-3069*cb-10692*cr, blue=35220*cb;
+            int luma=(std::max({a,b,c,d})-64)*19147;
+            peak[0]=std::max(peak[0],luma+red);
+            peak[1]=std::max(peak[1],luma+green);
+            peak[2]=std::max(peak[2],luma+blue);
+            int offset=std::max({red,green,blue})-64*19147;
+            ++histogram[code(a*19147+offset)];
+            ++histogram[code(b*19147+offset)];
+            ++histogram[code(c*19147+offset)];
+            ++histogram[code(d*19147+offset)];
         }
     }
     const unsigned pixels=unsigned(w*h);
-    for (unsigned i=0;i<3;++i) out.maxScl[i]=linear[peak[i]];
-    out.average=unsigned((sum+pixels/2)/pixels);
+    for (unsigned i=0;i<3;++i) out.maxScl[i]=linear[code(peak[i])];
+    uint64_t sum=0;
     unsigned total=0, bright=0, index=0;
     const auto high=std::max({out.maxScl[0],out.maxScl[1],out.maxScl[2]});
     for (unsigned i=0;i<4096;++i) {
         total+=histogram[i];
+        sum+=uint64_t(histogram[i])*linear[i];
         if (high && linear[i]*10 >= high*9) bright+=histogram[i];
         while (index<9 && uint64_t(total)*100>=uint64_t(pixels)*Statistics::percentages[index]) {
             out.percentile[index++]=linear[i];
         }
     }
+    out.average=unsigned((sum+pixels/2)/pixels);
     out.fraction=unsigned((uint64_t(bright)*1000+pixels/2)/pixels);
     return index==9;
 }

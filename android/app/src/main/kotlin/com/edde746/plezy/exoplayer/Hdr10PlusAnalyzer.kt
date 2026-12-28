@@ -17,10 +17,10 @@ internal class Hdr10PlusAnalyzer(
   companion object {
     const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_PICTURES = 16
-    private const val FRAME_BUDGET_NS = 750_000_000L
+    private const val FRAME_BUDGET_NS = 850_000_000L
     private const val DEFAULT_FPS = 30f
     private const val MAX_FPS = 120f
-    private const val LATE_LIMIT = 4
+    private const val MAX_DEBT_FRAMES = 4L
     private const val TEMPORAL_ID_MASK = 7
     private const val HEVC_VCL_LIMIT = 32
     private const val HEVC_TYPE_MASK = 0x7e
@@ -62,7 +62,7 @@ internal class Hdr10PlusAnalyzer(
   private var serial = 0L
   private var ptr = 0L
   private var stopped = false
-  private var slow = 0
+  private var debtNs = 0L
   private val budget = (FRAME_BUDGET_NS / (if (fps in 1f..MAX_FPS) fps else DEFAULT_FPS)).toLong()
 
   // Null output means that the stream should continue as ordinary HEVC.
@@ -75,7 +75,7 @@ internal class Hdr10PlusAnalyzer(
     ptr = 0
     queue.clear()
     bytes = 0
-    slow = 0
+    debtNs = 0L
     serial = 0
   }
 
@@ -96,6 +96,7 @@ internal class Hdr10PlusAnalyzer(
   }
 
   fun offer(data: ByteArray, time: Long, flags: Int) {
+    val start = System.nanoTime()
     val vcl = firstSlice(data)
     val full = queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
     if (stopped || vcl < 0 || full) {
@@ -111,14 +112,15 @@ internal class Hdr10PlusAnalyzer(
     }
     queue.addLast(UnitData(data, time, flags, ++serial, vcl))
     bytes += data.size
-    val start = System.nanoTime()
     if (ptr == 0L || !send(ptr, data, serial) || !drain()) {
       stop()
       return
     }
-    // Never starve playback to sustain an optional second HEVC decoder.
-    slow = if (System.nanoTime() - start > budget) slow + 1 else maxOf(0, slow - 1)
-    if (slow >= LATE_LIMIT) stop()
+    // A frame-threaded decoder finishes in bursts. Charge actual elapsed
+    // time, including scanning and insertion, against 85% of a frame period.
+    // One fast packet cannot hide sustained overload or build up credit.
+    debtNs = maxOf(0L, debtNs + (System.nanoTime() - start) - budget)
+    if (debtNs >= MAX_DEBT_FRAMES * budget) stop()
   }
 
   private fun drain(): Boolean {

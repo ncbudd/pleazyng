@@ -67,6 +67,11 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
+The analyzer uses three decoder threads and budgets 85% of the frame
+period. Once accumulated excess time reaches four such periods it flushes
+pending samples unchanged and stops inserting metadata. A decoder may
+retain previous frame side data. Count inserted messages in the stream
+separately from inspecting decoder output.
 
 The ST 2094-40 counter counts inserted samples. Only receiver-side verification
 can establish dynamic metadata delivery. The generator is specific to the
@@ -142,7 +147,12 @@ BT.2020 non-constant-luminance matrix and PQ transfer. Use FFprobe packet
 sizes and positions for `clip.csv`. Run `Hdr10PlusRoundtrip.kt` with the
 analyzer and host JNI library, then compare the two FFmpeg framemd5 outputs
 and inspect ST 2094-40 frame side data. Replaying the result must insert
-zero additional messages.
+zero additional messages. With no arguments the harness uses a relaxed
+deadline and asserts full coverage, seek handling and hybrid preservation.
+Pass the frame rate as the sole argument to exercise the production timing
+budget from a cold start. Compare decoded hashes even when the analyzer
+reports partial coverage. The timing test measures extraction and analysis
+on the host, excluding real presentation, network and display costs.
 
 Device qualification should cover P5/P7 MEL/P7 FEL/P8.1/P8.4 on DV, HDR10-only,
 HLG, and SDR outputs; repeated seek and pause; preference changes while playing;

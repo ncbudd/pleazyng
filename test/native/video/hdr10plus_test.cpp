@@ -2,9 +2,48 @@
 #include "../../../native/video/hdr10plus.h"
 #include <cassert>
 #include <cstdio>
+#include <random>
 using namespace pleazyng::hdr;
 
+// Reference the three channels independently so the block maximum and
+// histogram shortcuts cannot silently change the encoded picture statistics.
+static void checkBlocks() {
+    std::mt19937 rng(73);
+    uint16_t y[16], u[4], v[4];
+    const uint8_t* planes[]={reinterpret_cast<uint8_t*>(y),reinterpret_cast<uint8_t*>(u),
+                             reinterpret_cast<uint8_t*>(v)};
+    const int pitch[]={8,4,4};
+    for(int test=0;test<128;++test) {
+        for(auto& level:y) level=rng()%1024;
+        for(auto& sample:u) sample=rng()%1024;
+        for(auto& sample:v) sample=rng()%1024;
+        Statistics result;
+        assert(measure(planes,pitch,4,4,result));
+        unsigned peaks[3]{}, distribution[16]{}, sum=0;
+        for(int i=0;i<16;++i) {
+            int block=i/8*2+i%4/2, cb=u[block]-512, cr=v[block]-512;
+            int delta[]={27595*cr,-3069*cb-10692*cr,35220*cb};
+            for(int channel=0;channel<3;++channel) {
+                int code=std::clamp(((y[i]-64)*19147+delta[channel]+2048)>>12,0,4095);
+                unsigned light=unsigned(std::lround(pqToNits(code/4095.)*10.));
+                peaks[channel]=std::max(peaks[channel],light);
+                distribution[i]=std::max(distribution[i],light);
+            }
+            sum+=distribution[i];
+        }
+        std::sort(distribution,distribution+16);
+        assert(std::equal(peaks,peaks+3,result.maxScl));
+        assert(result.average==(sum+8)/16);
+        for(int i=0;i<9;++i)
+            assert(result.percentile[i]==distribution[(16*Statistics::percentages[i]-1)/100]);
+    }
+    v[3]=1024;
+    Statistics invalid;
+    assert(!measure(planes,pitch,4,4,invalid));
+}
+
 int main() {
+    checkBlocks();
     for (int i=1;i<=1023;++i) {
         double code=i/1023.;
         assert(std::abs(nitsToPq(pqToNits(code))-code)<1e-8);

@@ -25,7 +25,10 @@ struct Analyzer {
         if (env->ExceptionCheck()) return false;
         ctx->extradata_size=n;
         ctx->thread_count=3;
-        ctx->thread_type=FF_THREAD_SLICE;
+        // Single-slice HEVC cannot reliably keep a slice pool busy. Overlap
+        // decode with measurement. The serial follows the picture through
+        // frame threading and the extractor drains delayed frames at EOF.
+        ctx->thread_type=FF_THREAD_FRAME;
         // Limit the side decoder before allocating reference frames.
         ctx->max_pixels=4096*2304;
         return avcodec_open2(ctx,hevc,nullptr)>=0;
