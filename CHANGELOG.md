@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
 - Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.
 - Recognize Pleazyng's exact unpublished PS5 title reservation while continuing to reject conflicting catalog entries.
 - Mark the Android Automotive microphone feature as optional so Amazon device filtering can include compatible vehicles.
