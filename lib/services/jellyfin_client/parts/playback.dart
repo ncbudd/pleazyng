@@ -346,6 +346,8 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
     String? playSessionId;
     var playMethod = 'DirectPlay';
     var isTranscoding = false;
+    var videoOperation = VideoOperation.unknown;
+    HlsVideoOutputRange? outputRange;
     TranscodeFallbackReason? fallbackReason;
 
     // Tracks negotiate with the audio device profile and ignore the
@@ -375,6 +377,13 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
               mediaInfo.displayCriteria,
               container: bundle.container,
             ));
+    // Jellyfin video encodes and Emby HLG tone mapping target SDR.
+    // A video copy can still carry the original HDR or Dolby stream.
+    final targetRange =
+        backend == MediaBackend.jellyfin ||
+            compatibleDolbyVisionBaseLayer(originalMediaInfo.displayCriteria) == DolbyVisionBaseLayer.hlg
+        ? DolbyVisionOutputTarget.sdr
+        : options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr;
     final forceCompatibleDolbyVisionTranscode =
         !isTrack &&
         options.requestsCompatibleDolbyVisionRendition(
@@ -474,11 +483,8 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
         allowAudioStreamCopy: forceAudioConversion ? false : null,
         receiverAc3: receiverAc3,
         forceVideoTranscode: forceCompatibleDolbyVisionTranscode || forceVideoConversion,
-        requireHdrOutput:
-            forceCompatibleDolbyVisionTranscode && options.dolbyVisionOutputTarget == DolbyVisionOutputTarget.hdr,
-        requireSdrOutput:
-            forceCompatibleDolbyVisionTranscode &&
-            (options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr) == DolbyVisionOutputTarget.sdr,
+        requireHdrOutput: forceCompatibleDolbyVisionTranscode && targetRange == DolbyVisionOutputTarget.hdr,
+        requireSdrOutput: forceCompatibleDolbyVisionTranscode && targetRange == DolbyVisionOutputTarget.sdr,
         // A capped preset is the only way a transcode is asked for, and on one the server
         // burns the selected embedded stream in rather than serving it as a file the client
         // would fetch as well. A selected external *file* keeps `External`, so it is still
@@ -541,15 +547,17 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
         playSessionId = urlSessionId != null && urlSessionId.isNotEmpty
             ? urlSessionId
             : (negotiatedSessionId is String ? negotiatedSessionId : null);
-        if (forceCompatibleDolbyVisionTranscode) {
-          await _verifyDolbyVisionCompatibilityManifest(
+        videoOperation = mediaBrowserVideoOperation(transcodingUrl);
+        if (forceCompatibleDolbyVisionTranscode ||
+            (originalMediaInfo.displayCriteria?.hasDolbyVision == true && videoOperation != VideoOperation.copy)) {
+          outputRange = await _verifyDolbyVisionCompatibilityManifest(
             transcodingUrl,
             itemId: itemId,
             playSessionId: playSessionId,
             position: position - (partTimeline?.current.start ?? Duration.zero),
             source: originalMediaInfo,
             container: bundle.container,
-            outputTarget: options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr,
+            outputTarget: targetRange,
           );
         }
         videoUrl = _withApiKey(transcodingUrl);
@@ -621,9 +629,9 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
       subtitleSidecars: subtitleSidecars,
       isOffline: false,
       isTranscoding: isTranscoding,
-      dolbyVisionOutputTarget: isTranscoding && forceCompatibleDolbyVisionTranscode
-          ? options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr
-          : null,
+      videoOperation: outputRange == null ? videoOperation : VideoOperation.encode,
+      videoOutputRange: outputRange,
+      dolbyVisionOutputTarget: outputRange?.target,
       fallbackReason: fallbackReason,
       activeAudioStreamId: requestedAudioStreamId,
       playSessionId: playSessionId,
@@ -636,7 +644,7 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
   /// Verify the negotiated HLS output before a DV compatibility transcode is
   /// exposed to the player. Jellyfin/Emby's PlaybackInfo response describes
   /// the source, while the HLS master declares the actual output range.
-  Future<void> _verifyDolbyVisionCompatibilityManifest(
+  Future<HlsVideoOutputRange> _verifyDolbyVisionCompatibilityManifest(
     String transcodingUrl, {
     required String itemId,
     required String? playSessionId,
@@ -652,10 +660,8 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
         maxBytes: 64 * 1024,
       );
       final manifest = utf8.decode(bytes, allowMalformed: false);
-      final compatibleOutput = outputTarget == DolbyVisionOutputTarget.hdr
-          ? hlsMasterDeclaresHdrVideoOutput(manifest)
-          : hlsMasterDeclaresSdrVideoOutput(manifest);
-      if (!compatibleOutput) {
+      final range = hlsMasterVideoOutputRange(manifest);
+      if (range == null || range.target != outputTarget) {
         appLogger.w(
           'Dolby Vision ${outputTarget.name.toUpperCase()} fallback did not declare a compatible HLS output range; refusing the unverified rendition',
         );
@@ -665,7 +671,8 @@ mixin _JellyfinPlaybackMethods on _JellyfinClientInternals {
           container: container,
         );
       }
-      appLogger.i('Dolby Vision compatibility transcode declares ${outputTarget.name.toUpperCase()} HLS output');
+      appLogger.i('Dolby Vision compatibility transcode declares ${range.name.toUpperCase()} HLS output');
+      return range;
     } catch (error, stackTrace) {
       try {
         await reportPlaybackStopped(itemId: itemId, position: position, playSessionId: playSessionId);

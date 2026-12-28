@@ -321,7 +321,7 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
             (SettingsService.instanceOrNull?.read(SettingsService.experimentalDolbyVision) ??
                 SettingsService.experimentalDolbyVision.defaultValue),
         dolbyVisionDisabled: SettingsService.instanceOrNull?.read(SettingsService.disableDolbyVision) ?? false,
-        isTranscoding: result.isTranscoding,
+        isTranscoding: !result.carriesOriginalVideo,
       );
       if (shouldAttemptWebOsProfile7) {
         if (currentPlayer.playerType == 'webos') {

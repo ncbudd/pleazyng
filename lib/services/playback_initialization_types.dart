@@ -309,6 +309,13 @@ class PlaybackInitializationResult {
   /// `true` when [videoUrl] points at a backend transcoding stream.
   final bool isTranscoding;
 
+  /// Keep the actual negotiated video separate from the audio/mux decision.
+  final VideoOperation videoOperation;
+  final HlsVideoOutputRange? videoOutputRange;
+  bool get carriesOriginalVideo => !isTranscoding || videoOperation == VideoOperation.copy && videoOutputRange == null;
+  String? get videoTransfer =>
+      playbackVideoTransfer(mediaInfo?.displayCriteria, originalVideo: carriesOriginalVideo, output: videoOutputRange);
+
   /// Verified output tier requested for a Dolby Vision compatibility encode.
   /// Null means this result was not produced by that fallback route.
   final DolbyVisionOutputTarget? dolbyVisionOutputTarget;
@@ -357,6 +364,8 @@ class PlaybackInitializationResult {
     this.subtitleSidecars = const [],
     this.isOffline = false,
     this.isTranscoding = false,
+    this.videoOperation = VideoOperation.unknown,
+    this.videoOutputRange,
     this.dolbyVisionOutputTarget,
     this.fallbackReason,
     this.activeAudioStreamId,
@@ -374,6 +383,8 @@ class PlaybackInitializationResult {
       subtitleSidecars: subtitleSidecars ?? this.subtitleSidecars,
       isOffline: isOffline,
       isTranscoding: isTranscoding,
+      videoOperation: videoOperation,
+      videoOutputRange: videoOutputRange,
       dolbyVisionOutputTarget: dolbyVisionOutputTarget,
       fallbackReason: fallbackReason,
       activeAudioStreamId: activeAudioStreamId,

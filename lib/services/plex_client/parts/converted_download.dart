@@ -4,7 +4,7 @@ extension _PlexConvertedDownloads on PlexClient {
   /// A forced Plex video encode does not promise a particular output range.
   /// Verify the requested HLS range and stop the just-started session if the
   /// output is mixed, untagged HDR, or still Dolby Vision.
-  Future<void> _verifyDolbyVisionCompatibilityManifest(
+  Future<HlsVideoOutputRange> _verifyDolbyVisionCompatibilityManifest(
     String transcodeUrl,
     String transcodeSessionId, {
     required MediaSourceInfo? source,
@@ -14,12 +14,12 @@ extension _PlexConvertedDownloads on PlexClient {
     try {
       final bytes = await _http.getBytes(transcodeUrl, timeout: MediaServerTimeouts.plexProbe, maxBytes: 64 * 1024);
       final manifest = utf8.decode(bytes, allowMalformed: false);
-      final compatibleOutput = outputTarget == DolbyVisionOutputTarget.hdr
-          ? hlsMasterDeclaresHdrVideoOutput(manifest)
-          : hlsMasterDeclaresSdrVideoOutput(manifest);
-      if (compatibleOutput) {
-        appLogger.i('Dolby Vision compatibility transcode declares ${outputTarget.name.toUpperCase()} HLS output');
-        return;
+      final range = hlsMasterVideoOutputRange(manifest);
+      // Plex uses the same encode request for both tiers. Reuse an already
+      // compatible SDR answer to the HDR-first request rather than encoding twice.
+      if (range != null && (range.target == outputTarget || range == HlsVideoOutputRange.sdr)) {
+        appLogger.i('Dolby Vision compatibility transcode declares ${range.name.toUpperCase()} HLS output');
+        return range;
       }
       appLogger.w(
         'Plex Dolby Vision ${outputTarget.name.toUpperCase()} fallback did not declare a compatible HLS output range; refusing the unverified rendition',

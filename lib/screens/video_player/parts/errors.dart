@@ -261,13 +261,12 @@ extension _VideoPlayerErrorMethods on VideoPlayerScreenState {
     final failedHdrCompatibilityTranscode = failedCompatibilityOutputTarget == DolbyVisionOutputTarget.hdr;
     final failedSdrCompatibilityTranscode = failedCompatibilityOutputTarget == DolbyVisionOutputTarget.sdr;
     final alreadyRequestedVideoEncode =
-        session.isTranscoding &&
-        (!request.forceAudioConversion || request.forceVideoConversion) &&
+        !session.context.result.carriesOriginalVideo &&
         !failedHdrCompatibilityTranscode &&
         !failedSdrCompatibilityTranscode;
     final currentPlayer = player;
     final localBaseLayerAvailable =
-        !alreadyRequestedVideoEncode &&
+        session.context.result.carriesOriginalVideo &&
         !request.forceDolbyVisionBaseLayer &&
         !identical(_dolbyVisionBaseLayerOverrideOwner, currentPlayer) &&
         !identical(_dolbyVisionOutputOverrideOwner, currentPlayer) &&

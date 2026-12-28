@@ -468,20 +468,19 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
   /// On Android mpv, announce the stream's transfer (`content-color-transfer`)
   /// from server metadata so an HDR session can get a BT.2020 PQ GL surface
   /// if it ever renders through GL (software fallback, hardware decoding
-  /// off). Transcoded streams stay unannounced: the server may tone-map, so
-  /// the default SDR surface is the safe target. This is a surface-format
+  /// off). Use the actual output for verified transcodes and keep original
+  /// tags only when the server copied the video. This is a surface-format
   /// hint set before the decoder exists, not display matching — the display
   /// mode itself is negotiated from what mpv demuxes and decodes on every
   /// platform.
   Future<void> _announceContentColorTransfer({
     required Player player,
-    required MediaDisplayCriteria? displayCriteria,
-    required bool isTranscoding,
+    required PlaybackInitializationResult result,
   }) async {
     // needsDecoderRefreshAfterDisplaySwitch is how this file distinguishes
     // the two Android backends (true = the mpv core).
     if (!Platform.isAndroid || !player.needsDecoderRefreshAfterDisplaySwitch) return;
-    final transfer = isTranscoding ? null : displayCriteria?.transfer;
+    final transfer = result.videoTransfer;
     await player.setProperty('content-color-transfer', transfer ?? 'unknown');
   }
 
@@ -1657,11 +1656,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
 
       if (beforeColorHint != null && !await beforeColorHint()) return false;
 
-      await _announceContentColorTransfer(
-        player: currentPlayer,
-        displayCriteria: displayCriteria,
-        isTranscoding: result.isTranscoding,
-      );
+      await _announceContentColorTransfer(player: currentPlayer, result: result);
 
       if (beforeArm != null && !await beforeArm()) return false;
 
@@ -1717,7 +1712,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
         );
         if (!isCurrent()) return false;
       }
-      final baseLayer = !result.isTranscoding && compatibleDolbyVisionBaseLayer(displayCriteria) != null;
+      final baseLayer = result.carriesOriginalVideo && compatibleDolbyVisionBaseLayer(displayCriteria) != null;
       final disableDolbyVision = settingsService.read(SettingsService.disableDolbyVision);
       final linuxDolbyVisionRouteUnavailable =
           PlayerNative.usesLinuxVideoPlane &&
