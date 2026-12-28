@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Guard local watchlist updates when their detail page is disposed or the active profile changes.
 - Add Watchlist above Libraries on PS5. Console bookmarks have their own search, title sorting, playback and undo, separate from Saved Picks.
 - Restore a permanent Watchlist above Libraries and a one-press movie and show bookmark. Browse profile-specific device saves offline, search and filter connected lists, and remove titles from a chosen source.
 - Add mouse paging arrows to horizontal lists throughout the app and let viewers scroll down to see the year and other details under posters.

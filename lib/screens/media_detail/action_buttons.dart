@@ -484,8 +484,9 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
 
     final locallySaved = local?.contains(metadata) ?? false;
     void toggleLocal() {
-      if (local != null && _canUseDetail)
+      if (local != null && _canUseDetail) {
         unawaited(changeLocalWatchlist(context, local, metadata, saved: !locallySaved));
+      }
     }
 
     final bookmark = local == null
