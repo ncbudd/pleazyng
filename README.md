@@ -566,7 +566,8 @@ are not counted. **Experimental** and **Partial** describe implemented paths
 with remaining qualification or functionality limits. Plex includes its
 official apps, Plex Media Server, Plexamp and Plex Photos where named.
 Each cell puts its status first, with scope notes in italic parentheses below it.
-See the [comparison notes, sources and remaining gaps](docs/FEATURE_COMPARISON.md).
+See the [comparison notes, sources and remaining gaps](docs/FEATURE_COMPARISON.md)
+and [what Plezy would need before this fork could retire](docs/FORK_RETIREMENT.md).
 
 ### Capabilities outside these clients
 
