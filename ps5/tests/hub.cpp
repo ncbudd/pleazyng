@@ -385,6 +385,7 @@ static void dashboardChecks(){
     h.sunshine=oldSunshine;h.picks=oldPicks;
     h.openDrawer();h.railCursor=prior;
     assert(h.drawerRow(h.drawerCount()-1).label=="Settings");
+    h.input(Down);assert(h.drawerRow(h.railCursor).label=="Watchlist");
     h.input(Down);h.input(Down);h.input(Cross);
     assert(h.page.title=="Cinema 0" && jobs.back().parent=="lib:movies:0");
     answer(5,episodes,2);h.back();assert(h.page.homeFeed && h.section==h.tabIndex("discover"));
@@ -786,10 +787,18 @@ int main(int argc,char** argv){
     auto candidate=std::make_shared<plz::TitleItem>();
     candidate->title="Remember me";candidate->id="video:0:512";candidate->provider="plex";candidate->name="Plex";
     candidate->art="https://library.example.org/poster?key=neverPersist";
-    h.titleScreen(candidate);reply("bad image");click("Save for later");
+    h.titleScreen(candidate);reply("bad image");click("Add to Watchlist");
+    assert(h.watchlist.size()==1 && h.picks.empty());
+    assert(!h.setBookmark({"evo://plex/video:0:512?key=private","Title"},true));
+    click("Save for later");
     assert(h.picks.size()==1 && !h.validPick("evo://plex/video:0:512?key=private","Title"));
     assert(plz::readSmall("pleazyng-library.json",512*1024).find("neverPersist")==std::string::npos);
     {plz::Hub again;again.home();assert(again.picked("evo://plex/video:0:512"));}
+    {plz::Hub again;again.home();assert(again.bookmarked("evo://plex/video:0:512"));}
+    h.back();click("Watchlist");click("Remember me");click("Remove from Watchlist");
+    assert(h.watchlist.empty() && h.picks.size()==1 && h.page.title=="Watchlist");
+    click("Undo removal");assert(h.watchlist.size()==1);
+    click("Remember me");click("Remove from Watchlist");
     h.back();click("Saved picks");click("Remember me");click("Remove from picks");
     assert(h.picks.empty() && h.page.title=="Saved picks");h.back();
     click("Search");enter("series");assert(h.busy && !h.rail());

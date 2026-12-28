@@ -124,6 +124,7 @@
         artwork(item->art,view,{},item->provider=="plex");
         if(item->folder){
             add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
+            watchlistAction(item);
             autoAction(item->provider,item->id,item->title);
         }else{
             string ref="evo://"+item->provider+"/"+item->id;
@@ -137,6 +138,7 @@
                 add("Resume",caption,"",[launch,item]{launch(item->resume);});
             }
             add("Play",item->live?"Tune in live":"Start at the beginning","",[launch]{launch(0);});
+            watchlistAction(item);
             add("Add to Multiview","Watch alongside another source","",[this,ref,item]{
                 if(pin(ref,item->title,item))paneMenu();
                 else page.hint="Already selected or all four panes are in use.";

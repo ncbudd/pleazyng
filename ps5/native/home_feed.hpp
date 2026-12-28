@@ -289,7 +289,7 @@
                 singleCatalog(name,id,"","",0);
             }});
         }
-        for(const string id:{"libraries","find-next","saved-picks","search","explore","liveTv","music","games","multiview","requests","downloads","connectors","profile","settings"}){
+        for(const string id:{"watchlist","libraries","find-next","saved-picks","search","explore","liveTv","music","games","multiview","requests","downloads","connectors","profile","settings"}){
             Row entry=destinations.rows[tabIndex(id)];
             entry.badge="Pleazyng";
             entry.choose=[this,id]{section=tabIndex(id);auto fn=destinations.rows[section].choose;fn();};

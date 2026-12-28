@@ -1025,6 +1025,7 @@ struct Hub {
             if(id=="profile")add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
             if(id=="music")add("Music","Albums, playlists, servers and the play queue","icon_speaker",[this]{musicHome();});
             if(id=="find-next")add("Find your next","Choose something to watch","icon_sparkles",[this]{findNext();});
+            if(id=="watchlist")add("Watchlist","Movies and shows saved on this console","icon_favorites",[this]{showWatchlist();});
             if(id=="saved-picks")add("Saved picks","Your list on this console","icon_favorites",[this]{savedPicks();});
             if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{connectors();});
             if(id=="multiview")add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add Watchlist above Libraries on PS5. Console bookmarks have their own search, title sorting, playback and undo, separate from Saved Picks.
 - Restore a permanent Watchlist above Libraries and a one-press movie and show bookmark. Browse profile-specific device saves offline, search and filter connected lists, and remove titles from a chosen source.
 - Show the server that owns each streaming copy on Play buttons, in version comparisons and in playback and download pickers.
 - Fill available space on TV actor pages with more rows of credits, add paging arrows and mouse wheel support, and let viewers open and scroll the full biography.

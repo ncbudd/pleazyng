@@ -58,7 +58,7 @@ class Package(unittest.TestCase):
             integrate.tabs(out)
             routes = json.loads("[" + out.read_text().split("[]={", 1)[1].split("}", 1)[0] + "]")
             self.assertEqual(routes, [
-                "profile", "search", "discover", "libraries", "music", "liveTv", "explore",
+                "profile", "search", "discover", "watchlist", "libraries", "music", "liveTv", "explore",
                 "find-next", "saved-picks", "requests", "connectors", "games", "downloads",
                 "multiview", "settings",
             ])
