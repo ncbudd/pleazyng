@@ -17,6 +17,7 @@
 - Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
 - Add persisted system, 12-hour and 24-hour clock formats to native PS5 appearance settings.
 - Add a local activity log viewer that redacts older entries again, plus packaged privacy, license and project-notice pages in native PS5 Help and About.
+- Add native PS5 problem reports with same-network phone links and local current or previous-run report saves.
 - Copy PS5 streaming dependency sources without requiring NFS permission or extended-attribute preservation.
 - Scope Android Gradle cache keys to Android build inputs so unrelated repository files cannot time out the cache post-step.
 - Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.

@@ -28,6 +28,8 @@ In Settings → Appearance try all five poster sizes. Verify that Up and Down fo
 
 Never attach a room code, pairing code, password, token, playlist URL or account file to an issue.
 
+For Help → Problem report, verify the phone link on the same network while Pleazyng remains open. Save the current report and, after one relaunch, the previous-run report. Confirm the files land on the USB stick when mounted or in Pleazyng storage otherwise, contain credential-redacted logs, and exclude network-share passwords. Disable the phone link by disconnecting the network or making the log server unavailable; the local save actions must remain visible. The phone page may draft a public issue, but it must not submit or attach a report without an explicit user action.
+
 The normal controller suite simulates account responses. It exercises the app HTTPS client against a loopback server for Plex pairing, sign-out, DVR HTTP methods and private byte ranges. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. Use `PLEAZYNG_LIVE_PLEX=native` on a host with direct internet access to exercise the generated provider, app HTTPS worker and packaged certificate bundle together. This mode requires direct HTTPS to plex.tv. The libcurl mode uses the host proxy settings. Console networking, display and account approval still need step 1.
 
 ## Playback measurements

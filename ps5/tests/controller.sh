@@ -120,8 +120,9 @@ objcopy -G evo_net_connect_list -G evo_net_get_ssl_ctx "$tmp/room-net.o"
 gcc -std=c11 -I"$player/ui/include" -c "$player/ui/src/qrcodegen.c" -o "$tmp/qrcodegen.o"
 gcc -std=gnu11 -ffunction-sections -fdata-sections -I"$player/include" \
   -c "$player/src/evo_boot_log.c" -o "$tmp/boot-log.o"
+gcc -std=c11 -I"$player/include" -c "$player/src/evo_prev_run.c" -o "$tmp/prev-run.o"
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "$tmp/room-net.o" "$tmp/qrcodegen.o" \
-  "$tmp/boot-log.o" -Wl,--gc-sections -lssl "${flags[@]}" "${media[@]}" -o "$tmp/controller"
+  "$tmp/boot-log.o" "$tmp/prev-run.o" -Wl,--gc-sections -lssl "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 room_fixture=$(realpath ps5/tests/party.py)
 (cd "$tmp/https" && python3 "$room_fixture" "$tmp/controller")
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"

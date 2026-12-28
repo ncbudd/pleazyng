@@ -76,6 +76,17 @@ double recent_lookup(const char*){return 0;}
 int recent_forget(const char*){return 1;}
 const char* evo_data_dir(){return ".";}
 const char* evo_data_path(const char* file){return file;}
+static std::string localAddress="192.0.2.20";
+extern "C" void evo_keyboard_local_ip(char* out,size_t cap){
+    if(!out || !cap)return;
+    std::snprintf(out,cap,"%s",localAddress.c_str());
+}
+static int savedReportRun=-1;
+static int saveReportFixture(char* out,size_t cap,int lastRun){
+    savedReportRun=lastRun;
+    if(out && cap)std::snprintf(out,cap,"/mnt/usb0/%s",lastRun?"evo_report_last_run.txt":"evo_report.txt");
+    return 1;
+}
 static std::string client;
 extern "C" int sceSystemServiceLoadExec(const char* path,const char**){client=path;return -1;}
 static evo_keyboard_cb kb;
@@ -713,9 +724,42 @@ int main(int argc,char** argv){
                                               restored.appearance.strongFocus);}
     h.back();assert(h.page.title=="Settings");
     click("Help");
-    assert(h.page.title=="Help" && h.page.rows.size()==7);
+    assert(h.page.title=="Help" && h.page.rows.size()==8);
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Activity log";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Problem report";}));
+    {
+        plz::Hub report;
+        report.problemReport();
+        assert(report.reportQrSize==400 && report.reportQr.size()==400u*400u);
+        auto phone=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Phone report link";});
+        assert(phone!=report.page.rows.end() && phone->detail.find("192.0.2.20:9780/report")!=std::string::npos);
+        assert(std::any_of(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Previous run report" && row.badge=="Unavailable";}));
+        localAddress.clear();report.problemReport();
+        assert(report.reportQrSize==0 && report.reportQr.empty());
+        phone=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Phone report link";});
+        assert(phone!=report.page.rows.end() && phone->badge=="Offline");
+        localAddress="192.0.2.20";
+        report.problemReport();
+        auto current=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Save current report";});
+        assert(current!=report.page.rows.end());current->choose();
+        assert(report.page.title=="Report not saved");
+        report.saveProblemReport(0,&saveReportFixture);
+        assert(report.page.title=="Problem report saved" && savedReportRun==0);
+        assert(report.page.rows.front().detail=="/mnt/usb0/evo_report.txt");
+        {
+            std::ofstream previous("report-run.log");
+            previous<<"INFO  log session start: previous fixture\nsoft close: parked\n";
+        }
+        assert(evo_prev_run_save("report-run.log","report-prev.log",4096)==EVO_PREV_RUN_CLOSED);
+        report.problemReport();
+        auto last=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Save previous run report";});
+        assert(last!=report.page.rows.end());
+        report.saveProblemReport(1,&saveReportFixture);
+        assert(report.page.title=="Previous run report saved" && savedReportRun==1);
+        assert(report.page.rows.front().detail=="/mnt/usb0/evo_report_last_run.txt");
+        std::remove("report-run.log");std::remove("report-prev.log");
+    }
     {
         std::ofstream log("evo.log",std::ios::binary);
         for(int i=0;i<100;i++){

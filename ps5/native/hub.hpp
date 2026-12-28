@@ -19,6 +19,7 @@
 #include <openssl/sha.h>
 #include "party_socket.hpp"
 #include "evo_boot_log.h"
+#include "evo_prev_run.h"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -134,6 +135,8 @@ struct Hub {
     string privatePairCode;
     vector<uint32_t> privateQr;
     int privateQrSize=0;
+    vector<uint32_t> reportQr;
+    int reportQrSize=0;
     Page page;
     vector<Page> history;
     std::function<void(string)> submit;
@@ -374,6 +377,47 @@ struct Hub {
         add("Multiview","Select two to four sources. Triangle changes layout; Square pins audio; R3 mutes.","Playback",[]{});
         add("Playback diagnostics","View decoder, display, FEL, ANVIL and Multiview measurements.","Settings",[this]{playbackDiagnostics();});
         add("Activity log","Read recent credential-redacted player entries stored locally. Nothing is uploaded.","Privacy",[this]{activityLog();});
+        add("Problem report","Review or save credential-redacted diagnostics for this run or the previous one.","Help",[this]{problemReport();});
+    }
+    void problemReport(){
+        show("Problem report","Open the phone link on the same network while Pleazyng stays running. Review a public issue draft before opening it.");
+        reportQr.clear();reportQrSize=0;
+        int port=evo_log_server_port();
+        char ip[32]{};
+        evo_keyboard_local_ip(ip,sizeof ip);
+        if(port>0 && ip[0]){
+            string link="http://"+string(ip)+":"+std::to_string(port)+"/report";
+            uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(5)],qr[qrcodegen_BUFFER_LEN_FOR_VERSION(5)];
+            if(qrcodegen_encodeText(link.c_str(),temp,qr,qrcodegen_Ecc_MEDIUM,
+                qrcodegen_VERSION_MIN,5,qrcodegen_Mask_AUTO,true)){
+                const int modules=qrcodegen_getSize(qr),box=400,scale=box/(modules+8);
+                if(scale>=2){
+                    reportQrSize=box;reportQr.assign(size_t(box)*box,0xffffffffu);
+                    const int start=(box-modules*scale)/2;
+                    for(int y=0;y<modules;y++)for(int x=0;x<modules;x++)if(qrcodegen_getModule(qr,x,y))
+                        for(int py=0;py<scale;py++)for(int px=0;px<scale;px++)
+                            reportQr[size_t(start+y*scale+py)*box+start+x*scale+px]=0xff000000u;
+                }
+            }
+            add("Phone report link",link,"Phone",[]{});
+        }else add("Phone report link","Unavailable. Save a local report below.","Offline",[]{});
+        add("Report contents","Version, build, platform statistics, settings and credential-redacted logs. Network-share passwords are excluded.","Privacy",[]{});
+        add("Save current report","Write this run's report to USB or Pleazyng storage.","Local",[this]{saveProblemReport(0);});
+        if(evo_prev_run_state()!=EVO_PREV_RUN_NONE)
+            add("Save previous run report","Write the previous session log to USB or Pleazyng storage.","Last run",[this]{saveProblemReport(1);});
+        else add("Previous run report","No earlier run log is available.","Unavailable",[]{});
+    }
+    void saveProblemReport(int lastRun,int(*saveReport)(char*,size_t,int)=evo_report_save_run){
+        char path[192]{};
+        if(saveReport && saveReport(path,sizeof path,lastRun)){
+            show(lastRun?"Previous run report saved":"Problem report saved","Review the local file before sharing it.");
+            add("Saved report path",path,"Local",[]{});
+            add("Report contents","Credential-redacted logs, settings and diagnostic details are in this file.","Privacy",[]{});
+            add("Back to report options","Choose another report or return to Help.","Help",[this]{problemReport();});
+        }else{
+            show("Report not saved","No file was written. Use the phone report link if it is available.");
+            add("Back to report options","Return to the local save and phone-link choices.","Help",[this]{problemReport();});
+        }
     }
     void activityLog(){
         show("Activity log","Recent local entries. This page does not send or save a copy.");
@@ -1225,6 +1269,7 @@ struct Hub {
         inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
         if(!privatePairCode.empty())drawPrivateQr(fb,w,h);
+        else if(page.title=="Problem report")drawQr(reportQr,reportQrSize,fb,w,h);
         inList=false;
     }
 
@@ -1287,12 +1332,15 @@ struct Hub {
     }
 
     void drawPrivateQr(uint32_t* fb,int width,int height){
-        if(!fb || privateQrSize<=0 || privateQr.size()!=size_t(privateQrSize)*privateQrSize ||
-           width<privateQrSize || height<privateQrSize)return;
-        const int left=width-privateQrSize-72, top=(height-privateQrSize)/2;
+        drawQr(privateQr,privateQrSize,fb,width,height);
+    }
+
+    void drawQr(const vector<uint32_t>& pixels,int size,uint32_t* fb,int width,int height){
+        if(!fb || size<=0 || pixels.size()!=size_t(size)*size || width<size || height<size)return;
+        const int left=width-size-72, top=(height-size)/2;
         if(left<0 || top<0)return;
-        for(int y=0;y<privateQrSize;y++)
-            std::copy_n(privateQr.data()+size_t(y)*privateQrSize,privateQrSize,fb+size_t(top+y)*width+left);
+        for(int y=0;y<size;y++)
+            std::copy_n(pixels.data()+size_t(y)*size,size,fb+size_t(top+y)*width+left);
     }
 };
 inline Hub& hub(){static Hub instance;return instance;}
