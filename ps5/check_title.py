@@ -9,6 +9,18 @@ from prepare import PROJECT, TITLE
 
 CATALOG = "darkxex/ps5-homebrew-catalog"
 STORE = "Ephellon/game-store-catalog"
+OWN_RESERVATION = {
+    "name": "Pleazyng",
+    "kind": "app",
+    "category": "video",
+    "description": "Experimental native PS5 media client with Plex, Jellyfin and Emby integrations, built on EVO Player.",
+    "license": "GPL-3.0",
+    "author": "Snape Tech",
+    "version": "v3.0.64",
+    "artifact_url": None,
+    "sha256": None,
+    "icon_url": None,
+}
 
 
 def fetch(url):
@@ -30,7 +42,13 @@ def check_catalog(title, tree, get_record):
         if not path.startswith("apps/" + title):
             continue
         record = get_record(path)
-        if record["titleid"] != title or record.get("source_repo") != "https://" + PROJECT:
+        own_repository = record.get("source_repo") == "https://" + PROJECT
+        own_reservation = (
+            record.get("source_repo") is None
+            and all(field in record and record[field] == value
+                    for field, value in OWN_RESERVATION.items())
+        )
+        if record.get("titleid") != title or not (own_repository or own_reservation):
             raise ValueError(f"{title} is already listed or reserved in {path}. Do not install or publish.")
     return len(paths)
 
