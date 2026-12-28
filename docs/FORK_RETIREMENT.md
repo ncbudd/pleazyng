@@ -41,25 +41,25 @@ the [README comparison](../README.md#feature-comparison).
 
 ## Languages
 
-This one goes both ways: Pleazyng offers more languages, and Plezy's are more
-complete.
+Pleazyng offers more languages than Plezy, and the two are now close on how
+complete they are.
 
-| December 28, 2026                 | Plezy        | Pleazyng               |
-| --------------------------------- | ------------ | ---------------------- |
-| English messages                  | 2,342        | 7,038                  |
-| Languages besides English         | 22           | 36                     |
-| Languages at least 90% translated | 22           | 0                      |
-| Languages at least 50% translated | 22           | 32                     |
-| Typical (median) language         | 95%          | 56%                    |
-| Most complete                     | Turkish, 96% | Spanish and Uzbek, 58% |
+| December 28, 2026                 | Plezy        | Pleazyng       |
+| --------------------------------- | ------------ | -------------- |
+| English messages                  | 2,342        | 7,038          |
+| Languages besides English         | 22           | 36             |
+| Languages at least 90% translated | 22           | 32             |
+| Languages at least 50% translated | 22           | 32             |
+| Typical (median) language         | 95%          | 94%            |
+| Most complete                     | Turkish, 96% | Ukrainian, 95% |
 
 Pleazyng adds Arabic, Bengali, Czech, Hebrew, Hindi, Indonesian, Malay, Persian,
 Thai, Ukrainian, and Vietnamese, plus regional Spanish, French, and Brazilian
-Portuguese. Those three regional versions hold only deliberate differences from the main
-language, so their low scores are expected. Untranslated messages appear in English.
+Portuguese. The four regional versions hold only deliberate differences from the
+main language, so their low scores are expected. The text added on 2026-12-28 is
+machine-drafted and not reviewed by native speakers.
 
-A message counts as translated when it exists and differs from the English. **For
-the 22 languages both apps share, Pleazyng is the one with catching up to do.**
+A message counts as translated when it exists and differs from the English.
 
 ## Keeping this page current
 
