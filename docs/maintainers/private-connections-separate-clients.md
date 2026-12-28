@@ -85,17 +85,18 @@ Vega saves only the selected server, provider config and Tailscale state as an a
 
 ## Current headless verification
 
-On Pleazyng source `947e867f3e30a9377e589afbf5d5550d2939efa4` (2026-12-25),
+On Pleazyng source `026e2e1f6367941a6838010618606fd6c67cb3a7` (2026-12-28),
 the shared route and the independent clients passed these headless checks:
 
 | Coverage | Result | What it exercises |
 | --- | --- | --- |
 | Shared Go engine | `go vet -tags=ts_omit_logtail ./...` and `go test -count=1 -tags=ts_omit_logtail ./...` passed | WireGuard parsing and routing, Tailcat pairing, tailnet state, proxy origin policy, paired-client gateways, storage and lifecycle tests. |
 | Real private playback | `PLEAZYNG_TEST_PRIVATE_PLAYBACK=1 go test -count=1 -timeout=150s -tags=ts_omit_logtail -run TestFlutterPrivatePlayback .` passed | Two in-process WireGuard peers, an HTTP server reachable only through the peer, authenticated server discovery, HLS rewriting and an authenticated byte-range segment request. |
-| Flutter clients | 92 tests passed across `test/private_network_test.dart`, `test/utils/happy_eyeballs_test.dart`, `test/utils/failover_http_client_test.dart`, `test/utils/media_server_http_client_redirects_test.dart` and `test/mpv/webos_media_proxy_test.dart` | Encrypted profile restore, fail-closed route selection, redirects, transport cancellation, failover behavior and native-player playlist/range handling. |
-| Vega OS client | `npm test --prefix vega`: 31 tests passed | Private profile validation, encrypted-profile restore and API/library/playback requests without direct fallback. |
+| Flutter clients | 94 tests passed across `test/private_network_test.dart`, `test/utils/happy_eyeballs_test.dart`, `test/utils/failover_http_client_test.dart`, `test/utils/media_server_http_client_redirects_test.dart` and `test/mpv/webos_media_proxy_test.dart` | Encrypted profile restore, fail-closed route selection, redirects, transport cancellation, failover behavior and native-player playlist/range handling. |
+| Vega OS client | `npm test --prefix vega`: 32 tests passed | Private profile validation, encrypted-profile restore and API/library/playback requests without direct fallback. |
 | Roku client | `roku/tests/test_private_connection_package.py`: 1 test passed | Required pairing adapter, QR generator, crypto support and notices are present in the built package. |
-| PS5 host suite | `bash ps5/test.sh`: passed, including 14 Python tests and C++ host fixtures | Controller, package contracts, reader path, and host rendering fixtures. Console pairing and playback remain unqualified. |
+| PS5 host suite | `bash ps5/test.sh`: passed, including 15 Python tests and C++ host fixtures | Controller, package contracts, reader path, and host rendering fixtures. Console pairing and playback remain unqualified. |
+| Separate-client package gates | `python3 -m unittest scripts.packaging.test_platform_package_gates -v`: 8 tests passed | Validates HarmonyOS, Vega and Roku package wrapper behavior with test fixtures; it does not replace a real HarmonyOS SDK build or device qualification. |
 
 These checks ran on Linux x64. They do not replace the per-platform package,
 architecture, emulator or physical-device evidence in the table above. The
