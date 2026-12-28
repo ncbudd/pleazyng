@@ -58,11 +58,11 @@ The optional integration test creates two temporary userspace WireGuard peers. I
 
 ## Platform evidence
 
-The table records development checks through December 25, 2026. None of the entries certify store delivery or playback on hardware. Flutter targets use the shared native route. Vega, HarmonyOS, Roku and PS5 have separate client adapters; Tizen uses the Flutter client with a distinct native build and package route.
+The platform-specific package and device evidence below keeps its original source revision and date. The shared headless route matrix was rerun on source `026e2e1f6367941a6838010618606fd6c67cb3a7` on December 28, 2026; exact results are in the [separate-client verification record](private-connections-separate-clients.md#current-headless-verification). None of the entries certify store delivery or playback on hardware. Flutter targets use the shared native route. Vega, HarmonyOS, Roku and PS5 have separate client adapters; Tizen uses the Flutter client with a distinct native build and package route.
 
 | Target | Build route | Evidence and remaining work |
 | --- | --- | --- |
-| Linux x64 | Dart native asset hook and host C compiler | Go vet and native tests passed; the two-peer transport/playback test passed; the focused Flutter suite passed (92 tests). Real player and network-change testing remain. |
+| Linux x64 | Dart native asset hook and host C compiler | Go vet and native tests passed; the two-peer transport/playback test passed; the refreshed focused Flutter suite passed (94 tests). Real player and network-change testing remain. |
 | Linux ARM64 | Native ARM64 compiler or matching cross compiler | Library cross-built with Zig targeting aarch64-linux-gnu. Verify distribution ABI and installed package. |
 | Android, Android TV, Fire OS | Flutter hook and NDK Clang | ARMv7, ARM64 and x86-64 libraries cross-built with NDK 29 and API 25. A debug APK was built, inspected for all three libraries and exported symbols, installed in an isolated Android 36 x86-64 emulator, and launched. The pre-login Private connections, provider choice and WireGuard form were inspected headlessly. Physical camera, store, TV remote and playback qualification remain. |
 | Windows x64 and ARM64 | MinGW-compatible compiler for the selected architecture | DLLs cross-built using MinGW x64 and Zig ARM64. Verify actual Windows build host tools, bundling and loading. |
