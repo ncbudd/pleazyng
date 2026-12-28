@@ -255,8 +255,11 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
         list.rounded_rect(bar,0,accent);
         if(lift<1)list.rounded_rect(bar,0,Color::rgb(platinum,.25f*(1.f-lift)));
     }
-    if(focused)list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
-                   kWhite.with_alpha(0),1.6f*focusRingWidth,kWhite.with_alpha(focusRingAlpha));
+    if(focused){
+        list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
+                           kWhite.with_alpha(0),focusOutlineWidthPixels(pleazyng_appearance()->strongFocus),
+                           kWhite.with_alpha(focusRingAlpha));
+    }
     if(grid){
         const float baseline=grid->captionBaseline(y+height,lift);
         ui::text(list,f.semibold,fit(f.semibold,card.title,grid->titleSize,width),x,baseline,

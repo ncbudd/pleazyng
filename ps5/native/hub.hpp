@@ -368,6 +368,7 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
         cJSON_AddItemToObject(j.get(),"reduceTransparency",cJSON_CreateBool(appearance.solid));
         cJSON_AddItemToObject(j.get(),"reduceMotion",cJSON_CreateBool(appearance.still));
+        cJSON_AddItemToObject(j.get(),"strongFocus",cJSON_CreateBool(appearance.strongFocus));
         cJSON_AddItemToObject(j.get(),"homeClock",cJSON_CreateBool(appearance.clock));
         cJSON_AddItemToObject(j.get(),"posterBadges",cJSON_CreateBool(appearance.badges));
         cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
@@ -414,6 +415,7 @@ struct Hub {
             appearance.density=density->valueint;
         appearance.solid=cJSON_IsTrue(prop(j.get(),"reduceTransparency"));
         appearance.still=cJSON_IsTrue(prop(j.get(),"reduceMotion"));
+        appearance.strongFocus=cJSON_IsTrue(prop(j.get(),"strongFocus"));
         appearance.clock=!cJSON_IsFalse(prop(j.get(),"homeClock"));
         appearance.badges=!cJSON_IsFalse(prop(j.get(),"posterBadges"));
         pcQuality={};

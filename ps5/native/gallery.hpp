@@ -43,6 +43,7 @@
         };
         toggle("Reduce motion","Skip navigation, poster and spotlight transitions",appearance.still);
         toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
+        toggle("Stronger focus outline","Use a thicker outline around focused posters",appearance.strongFocus);
         page.pos=std::clamp(selected,0,int(page.rows.size())-1);
     }
     static char heading(const string& title){

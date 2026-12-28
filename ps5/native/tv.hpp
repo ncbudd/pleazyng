@@ -71,11 +71,14 @@ struct Poster {
 // affects only poster geometry and navigation, never playback resolution.
 struct Appearance {
     int density=3;
-    bool solid=false,still=false,clock=true,badges=true;
+    bool solid=false,still=false,strongFocus=false,clock=true,badges=true;
     float scale()const{
         return posterScales[std::clamp(density,1,5)-1];
     }
 };
+inline float focusOutlineWidthPixels(bool stronger){
+    return 1.6f*(focusRingWidth+(stronger?2.f:0.f));
+}
 // NgCardFrame grows from its centre, preserving the artwork aspect ratio.
 inline float focusGrowth(float extent){return extent*(focusScale-1.f);}
 struct GridLayout {
