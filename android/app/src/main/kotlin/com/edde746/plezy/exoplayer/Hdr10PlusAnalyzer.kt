@@ -33,7 +33,7 @@ internal class Hdr10PlusAnalyzer(
 
   // Null output means that the stream should continue as ordinary HEVC.
   val active: Boolean get() = !stopped
-  var generated = 0L
+  @Volatile var generated = 0L
     private set
 
   fun discard() {

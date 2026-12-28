@@ -8,7 +8,7 @@ import androidx.media3.common.ParserException
 import androidx.media3.extractor.TrackOutput
 
 /**
- * TrackOutput wrapper that processes DV Profile 7 HEVC samples based on conversion mode:
+ * TrackOutput wrapper that processes DV Profile 7 and compatible Profile 8 samples based on conversion mode:
  *
  * - DV81: Convert RPU NALs via libdovi mode 2 to Profile 8.1, present as
  *   video/dolby-vision with dvhe.08.XX codec string. Conversion failures drop
@@ -42,7 +42,7 @@ class DoviConvertingTrackOutput(
     private val ANNEX_B_START_CODE = byteArrayOf(0, 0, 0, 1)
   }
 
-  var conversionActive = false
+  @Volatile var conversionActive = false
     private set
   var strippedNalCount = 0L
     private set
@@ -76,17 +76,25 @@ class DoviConvertingTrackOutput(
   private var outputIsProcessed = false
 
   internal var generateHdr10Plus = false
-  private var analyzer: Hdr10PlusAnalyzer? = null
+  @Volatile internal var sourceProfile: Int? = null
+    private set
+  @Volatile private var analyzer: Hdr10PlusAnalyzer? = null
+  @Volatile private var finishedSamples = 0L
+  private var analysisFactory: (() -> Hdr10PlusAnalyzer)? = null
   private var lastAnnexB = false
-  internal val generatedHdr10PlusFrames: Long get() = analyzer?.generated ?: 0L
+  internal val generatedHdr10PlusFrames: Long get() = analyzer?.generated ?: finishedSamples
 
   internal fun endAnalysis() {
-    analyzer?.end()
+    val current = analyzer ?: return
+    current.end()
+    finishedSamples = current.generated
     analyzer = null
   }
 
   internal fun resetAnalysis() {
     analyzer?.discard()
+    // Seeking after EOF can reuse this extractor without a new format.
+    if (analyzer == null) analyzer = analysisFactory?.invoke()
     resetBufferedData()
   }
 
@@ -109,6 +117,9 @@ class DoviConvertingTrackOutput(
 
   override fun format(format: Format) {
     endAnalysis()
+    finishedSamples = 0L
+    sourceProfile = null
+    analysisFactory = null
     // A new period can change profile, DRM and codec initialization data.
     // Never associate bytes from the previous sample description with it.
     resetBufferedData()
@@ -119,10 +130,12 @@ class DoviConvertingTrackOutput(
       return
     }
     val codecs = format.codecs
-    val pqProfile8 = dvMode == DvConversionMode.HEVC_STRIP &&
+    val transfer = format.colorInfo?.colorTransfer
+    val compatibleProfile8 = dvMode == DvConversionMode.HEVC_STRIP &&
       (codecs?.lowercase()?.let { it.startsWith("dvhe.08.") || it.startsWith("dvh1.08.") } == true) &&
-      format.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084
-    if (isDvProfile7Codec(codecs) || pqProfile8) {
+      (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG || transfer == C.COLOR_TRANSFER_SDR)
+    if (isDvProfile7Codec(codecs) || compatibleProfile8) {
+      sourceProfile = if (compatibleProfile8) 8 else 7
       val codecString = codecs ?: ""
       conversionActive = true
       logInfo("Compatible Dolby Vision stream detected ($codecString), mode=$dvMode")
@@ -139,10 +152,15 @@ class DoviConvertingTrackOutput(
       val strippedInitializationData = stripInitializationData(format.initializationData)
 
       if (generateHdr10Plus && dvMode == DvConversionMode.HEVC_STRIP &&
+        (transfer == C.COLOR_TRANSFER_ST2084 ||
+          (sourceProfile == 7 && (transfer == null || transfer == Format.NO_VALUE))) &&
         strippedInitializationData.sumOf { it.size.toLong() } in 1L..1048576L) {
         val init = java.io.ByteArrayOutputStream()
         strippedInitializationData.forEach { init.write(it) }
-        analyzer = Hdr10PlusAnalyzer(init.toByteArray(), format.frameRate, ::emitClearSample)
+        val csd = init.toByteArray()
+        val fps = format.frameRate
+        analysisFactory = { Hdr10PlusAnalyzer(csd, fps, ::emitClearSample) }
+        analyzer = analysisFactory?.invoke()
       }
 
       val newFormat = when (dvMode) {

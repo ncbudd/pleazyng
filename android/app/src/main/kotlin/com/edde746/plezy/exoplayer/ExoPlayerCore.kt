@@ -1715,7 +1715,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private fun buildDvPlaybackInfo(format: Format?, decoderName: String?): DvPlaybackInfo? {
     val doviTrack = activeDoviTrackOutput()
     val conversionActive = doviTrack?.conversionActive == true
-    val sourceProfile = if (conversionActive) 7 else (dolbyVisionProfile(format) ?: return null)
+    val sourceProfile = (if (conversionActive) doviTrack?.sourceProfile else dolbyVisionProfile(format)) ?: return null
     val decoder = decoderName ?: decoderInitName ?: "unknown"
     val mimeType = format?.sampleMimeType
 
@@ -1723,7 +1723,7 @@ class ExoPlayerCore(private val activity: Activity) :
       conversionActive && dvMode == DvConversionMode.DV81 ->
         "P7 -> P8.1" to "Profile 7 conversion is active; RPU metadata is converted to Profile 8.1"
       conversionActive && dvMode == DvConversionMode.HEVC_STRIP ->
-        "P7 -> HEVC" to "Profile 7 HEVC strip is active; DV RPU/EL metadata is removed"
+        "P$sourceProfile -> HEVC" to "Profile $sourceProfile HEVC base layer selected"
       mimeType != MimeTypes.VIDEO_DOLBY_VISION ->
         "Non-DV track format" to "Selected track MIME is ${mimeType ?: "unknown"} for Profile $sourceProfile"
       else ->

@@ -1,6 +1,7 @@
 package com.edde746.plezy.exoplayer
 
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -85,6 +86,26 @@ class DoviConvertingTrackOutputTest {
     assertEquals(1, delegateTrack.samples.size)
     assertArrayEquals(valid, delegateTrack.samples.single())
     assertTrue(messages.none { it.startsWith("Bad supplemental sample") })
+  }
+
+  @Test fun compatibleProfile8RetainsItsTransferAndSourceIdentity() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    activateProfile7(output)
+    assertEquals(7, output.sourceProfile)
+    val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvh1.08.06")
+    for (transfer in listOf(C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR)) {
+      output.format(single.setColorInfo(ColorInfo.Builder().setColorTransfer(transfer).build()).build())
+      assertEquals(8, output.sourceProfile)
+      assertEquals(MimeTypes.VIDEO_H265, track.formats.last().sampleMimeType)
+      assertEquals(transfer, track.formats.last().colorInfo?.colorTransfer)
+      val slice = byteArrayOf(0, 0, 0, 1, 2, 1, 4)
+      feed(output, slice + byteArrayOf(0, 0, 0, 1, 124, 1, 4), 0)
+      assertArrayEquals(slice, track.samples.last())
+    }
+    output.format(single.setColorInfo(null).build())
+    assertEquals(null, output.sourceProfile)
+    assertEquals(MimeTypes.VIDEO_DOLBY_VISION, track.formats.last().sampleMimeType)
   }
 
   @Test fun formatSwitchRewritesEachDescriptionAndStopsAtSingleLayer() {
