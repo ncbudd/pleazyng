@@ -128,7 +128,7 @@ void stopBridge(){
     endBridgeLocked(BridgeState::Stopped);
 }
 static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOwner *owner,bool rehearsal=false,bool direct=false,
-                        icc::Platform *driver=nullptr){
+                        icc::Platform *driver=nullptr,uint64_t generation=0,bool automatic=false){
     std::lock_guard<std::mutex> guard(probeLock);
     expireBridgeLocked();
     updateWireLocked();
@@ -148,7 +148,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
         auto test=std::make_shared<BridgeSession>();
         test->sink=sink;
         if(rehearsal)test->output.emplace(test->simulator.emplace(test->model.emplace()));
-        else if(driver)test->output.emplace(test->hardware.emplace(*driver));
+        else if(driver)test->output.emplace(test->hardware.emplace(*driver,generation));
         else if(owner)test->output.emplace(*owner);
         test->map=map;
         test->mode=mode;
@@ -156,6 +156,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
         bridge=std::move(test);
     }catch(const std::bad_alloc&){return false;}
     bridgeStats={};
+    bridgeStats.automatic=automatic;
     bridgeStats.directRequested=direct;
     bridgeStats.rehearsal=rehearsal;
     bridgeStats.onboard=owner || driver;
@@ -181,7 +182,8 @@ bool armRehearsal(const Sink& sink,const plz_output_sample& mode,bool direct){
 }
 bool armTransmitter(const Sink& sink,const plz_output_sample& mode){
     auto *driver=icc::platform.load();
-    return driver && driver->available(sink,plz_output_vic(&mode)) && startBridge(sink,mode,nullptr,false,true,driver);
+    const auto generation=driver?driver->available(sink,plz_output_vic(&mode)):0;
+    return generation && startBridge(sink,mode,nullptr,false,true,driver,generation);
 }
 bool armOnboard(const Sink& sink,const plz_output_sample& mode,DisplayOwner& owner){
     return startBridge(sink,mode,&owner);
@@ -242,6 +244,17 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
     return s.newest;
 }
 } // namespace plzdv
+extern "C" int pleazyng_dv_auto_start(int w,int h){
+    using namespace plzdv;
+    auto *driver=icc::platform.load();
+    if(!driver || w!=3840 || h<2 || h>2160 || (h&1))return 0;
+    try{
+        Sink tv;
+        plz_output_sample mode{};
+        const auto generation=driver->candidate(tv,mode);
+        return generation && startBridge(tv,mode,nullptr,false,true,driver,generation,true);
+    }catch(const std::bad_alloc&){return 0;}
+}
 extern "C" int pleazyng_dv_direct_requested(){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);

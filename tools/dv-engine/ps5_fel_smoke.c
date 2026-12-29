@@ -47,7 +47,7 @@ int main(int argc, char **argv) {
     AVCodecContext *base = NULL;
     AVFrame *picture = NULL, *el = NULL;
     AVPacket *packet = NULL;
-    plz_fel fel = {0};
+    plz_fel fel = {.auto_output=1};
     AVDictionary *options = NULL;
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     int opened = avformat_open_input(&input, argv[1], av_find_input_format("mov"), &options);

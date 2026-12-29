@@ -106,6 +106,7 @@ static void plz_sender_close(plz_el_sender *s){
 
 typedef struct {
     int enabled, length_bytes, count, preview;
+    int auto_output,auto_attempted;
     AVCodecContext *ctx;
     AVFrame *queue[16];
     plz_el_sender *sender;
@@ -129,7 +130,7 @@ static void plz_fel_reset(plz_fel *f,int close){
         plz_sender_close(f->sender);
         f->sender=NULL;
     }
-    f->pending=f->unresolved=0;
+    f->pending=f->unresolved=f->auto_attempted=0;
     if(f->probeToken)pleazyng_dv_revoke(f->probeToken);
     f->probeToken=f->frameToken=0;
     av_freep(&f->scratch);
@@ -953,6 +954,14 @@ static inline int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetad
     return plz_compose_planes(f,b,e,md,NULL,NULL);
 }
 
+// Once per foreground segment. A failed or manually stopped session
+// must not keep rearming itself on every RPU. A seek starts a new segment.
+static inline void plz_auto_output(plz_fel *f,int w,int h){
+    if(!f->auto_output || f->auto_attempted || f->preview || f->output)return;
+    f->auto_attempted=1;
+    if(pleazyng_dv_status().state!=PLZ_DV_ARMED)pleazyng_dv_auto_start(w,h);
+}
+
 static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,
                                            int64_t pts,const plz_main10_view *native){
     // Leave the carrier test armed until a valid timestamp-matched pair
@@ -961,6 +970,7 @@ static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,cons
     if(!e || !plz_pts_match(b,pts) || e->pts!=pts || !plz_fel_pair_valid(b,e))return 0;
     // An independent pane must never consume a foreground analyzer request.
     if(f->preview)return plz_compose_planes(f,b,e,md,NULL,native);
+    plz_auto_output(f,b->width,b->height);
     int probe=pleazyng_dv_claim();
     if(!probe && !f->output)return plz_compose_planes(f,b,e,md,NULL,native);
     uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;
@@ -982,7 +992,8 @@ static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOV
 // opponent picture directly from the source, including cross-channel MMR.
 // Called only for an armed diagnostic or a bound presenter.
 static inline int plz_single_wanted(const plz_fel *f){
-    return f->output || pleazyng_dv_status().state==PLZ_DV_ARMED;
+    return !f->preview && (f->output || (f->auto_output && !f->auto_attempted) ||
+                           pleazyng_dv_status().state==PLZ_DV_ARMED);
 }
 static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
                                                  int profile,int64_t pts,const plz_main10_view *native){
@@ -990,6 +1001,7 @@ static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const A
        (profile!=5 && profile!=7 && profile!=8) || !plz_fel_pair_valid(src,src))return 0;
     plz_curve *t=av_malloc(3*sizeof(*t));
     if(!t || !plz_mapping_tables(md,t,profile)){av_free(t);return 0;}
+    plz_auto_output(f,src->width,src->height);
     const int probe=pleazyng_dv_claim();
     if(!probe && !f->output){av_free(t);return 0;}
     const uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;

@@ -10,6 +10,35 @@ using Error=icc::Failure;
 int main(){
     auto edid=fixture::standard();
     auto tv=parseEdid(edid.data(),edid.size());
+    {
+        Host host;
+        Sink actual;
+        plz_output_sample mode{};
+        mode.width=3840;mode.height=2160;mode.mode.resolution=12;
+        mode.mode.size=sizeof(mode.mode);mode.mode.refresh=mode.portRefresh=3;
+        mode.dynamicRange=1;
+        auto bad=mode;
+        bad.flags=1;
+        assert(!host.port.publish(host.link(),tv,&bad));
+        ++host.gen;
+        bad=mode;bad.dynamicRange=2;
+        assert(!host.port.publish(host.link(),tv,&bad));
+        ++host.gen;
+        bad=mode;bad.mode.refresh=bad.portRefresh=4;
+        assert(!host.port.publish(host.link(),tv,&bad));
+        ++host.gen;
+        assert(host.port.publish(host.link(),tv,&mode));
+        plz_output_sample sampled{};
+        auto generation=host.port.candidate(actual,sampled);
+        assert(generation==host.gen && actual.edid==tv.edid && plz_same_timing(&mode,&sampled));
+        host.port.invalidate(generation);
+        assert(!host.port.candidate(actual,sampled));
+        ++host.gen;
+        assert(host.port.publish(host.link(),tv,&mode));
+        icc::Hardware stale(host,generation);
+        assert(stale.claimMuted(actual,97)==Converter::Unknown && !host.sent && !host.handbacks);
+        assert(host.port.available(tv,97)==host.gen);
+    }
     for(auto scenario:{Fault::None,Fault::Stale,Fault::MissingIrq,Fault::Notice,Fault::AckOnly}){
         Host host;
         assert(host.publish(tv));

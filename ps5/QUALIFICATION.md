@@ -233,6 +233,12 @@ completion, last ID 2 and no remote errors. A missing platform resource
 grant leaves direct signalling unavailable. A rehearsal always leaves
 `dvBridgeConsoleVsif` false, even when a real driver is registered.
 
+For an installed display driver with a live mode grant, play the clip
+from **Dolby Vision → Auto** without manually arming a test. Check
+`dvBridgeAutomatic` and `dvBridgeOnboard`, then test Off on a new open.
+Reconnect the same TV before the first flip and verify that a stale
+request submits zero commands. Qualify the new generation separately.
+
 Use the [offline vendor packet comparison](hdmi/vendor-path.md) to check
 a stable live reference against independent measurements and distinguish
 AVI content type from HDMI Forum ALLM. The Linux FLAVA3 implementation

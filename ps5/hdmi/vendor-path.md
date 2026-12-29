@@ -145,15 +145,21 @@ an ALLM acknowledgement conveys no such grant.
 2. Construct a process-lifetime `icc::DisplayArbiter` with the shared bus
    and nonblocking callbacks to copy notifications to the host queue and
    schedule normal display restoration. Register it once with `icc::install`.
-   No callback can reenter the player. Publish the measured `Link` and
-   `Sink` from the modeset owner. Call `withdraw` before reconfiguration
+   No callback can reenter the player. From the display thread, use
+   `publish(link, sink, &active)` with the measured Link, Sink and active
+   VideoOut sample for one generation. Publishing without a mode only
+   permits the manual experiment. Call `withdraw` before reconfiguration
    and wait for handback if busy. Call `invalidate` immediately on unplug,
    including reconnects with identical EDID.
-3. An eligible port permits **Onboard HDMI → Onboard Dolby Vision**.
-   The player checks eligibility again before touching a mailbox. A failed
-   claim leaves ordinary playback available. The controller grants access
-   only for the individual exchanges, never for the entire film.
-4. Check `dvIccRequests`, `dvIccReplies`, `dvIccRemoteStatus`,
+3. **Playback → Dolby Vision → Auto** lets either foreground decoder
+   request the published output on a supported 3840-wide picture. Off,
+   preview panes and already bound presenters skip automatic selection.
+   Automatic selection runs once per segment. A seek resets it. Manual
+   probes and rehearsals take precedence. **Onboard HDMI → Onboard Dolby
+   Vision** remains available for an explicit test. Both paths pin the
+   grant generation and check the live display again before sending a
+   command. A failed claim leaves ordinary playback available.
+4. `dvBridgeAutomatic` records how the session started. Check `dvIccRequests`, `dvIccReplies`, `dvIccRemoteStatus`,
    `dvIccError`, the notification, stale and polled counts, and the
    independent video capture. Acknowledgement alone cannot establish the
    packet on the wire or reception by a TV.

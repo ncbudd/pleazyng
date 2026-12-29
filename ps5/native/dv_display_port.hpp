@@ -4,6 +4,7 @@
 // rest of the platform. These are Pleazyng interfaces, not Sony exports.
 #pragma once
 #include "dv_icc.hpp"
+#include "videoout_mode.h"
 #include <mutex>
 
 namespace plzdv::icc {
@@ -68,6 +69,7 @@ private:
     Return handback;
     std::mutex policy;
     Link link{};
+    std::optional<plz_output_sample> mode;
     std::array<uint8_t,512> edid{};
     size_t length=0;
     uint64_t held=0;
@@ -83,7 +85,7 @@ private:
     // Call from the modeset owner after validating the *actual* output.
     // While held, defer ordinary colour, ALLM, VRR and modeset operations.
 public:
-    bool publish(const Link& fresh,const Sink& sink){
+    bool publish(const Link& fresh,const Sink& sink,const plz_output_sample *active=nullptr){
         std::lock_guard<std::mutex> lock(policy);
         if(!fresh.generation || fresh.generation<=link.generation)return false;
         online.store(0);
@@ -94,6 +96,13 @@ public:
         if(!parseEdid(sink.edid.data(),sink.edid.size()).allows(fresh.vic))return false;
         length=sink.edid.size();
         std::copy_n(sink.edid.data(),length,edid.data());
+        // Only the display owner queries VideoOut. A decoder must never
+        // read a render-thread handle or initialize system queries itself.
+        mode.reset();
+        if(active){
+            if(plz_output_vic(active)!=fresh.vic || active->dynamicRange!=1 || (active->flags&1))return false;
+            mode=*active;
+        }
         online.store(link.generation);
         return current(link.generation);
     }
@@ -111,13 +120,21 @@ public:
         online.store(0);
         return true;
     }
-    bool available(const Sink& tv,unsigned vic){
+    uint64_t available(const Sink& tv,unsigned vic){
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
-        return lock && matches(tv,vic);
+        return lock && matches(tv,vic)?link.generation:0;
     }
-    Lease reserve(const Sink& tv,unsigned vic)override{
+    uint64_t candidate(Sink& tv,plz_output_sample& active){
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
-        if(!lock || !matches(tv,vic))return {};
+        if(!lock || !mode || held || !current(link.generation))return 0;
+        tv=parseEdid(edid.data(),length);
+        if(!matches(tv,link.vic))return 0;
+        active=*mode;
+        return link.generation;
+    }
+    Lease reserve(const Sink& tv,unsigned vic,uint64_t expected=0)override{
+        std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
+        if(!lock || (expected && link.generation!=expected) || !matches(tv,vic))return {};
         held=link.generation;
         return {held,link.chip,true,true,true,true};
     }

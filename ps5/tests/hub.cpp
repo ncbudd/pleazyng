@@ -1866,7 +1866,7 @@ int main(int argc,char** argv){
     click("Multiview recordings");assert(!h.mosaic.keepPictures);
     {plz::Hub restored;restored.load();assert(!restored.mosaic.keepPictures);}
     click("Multiview recordings");assert(h.mosaic.keepPictures);
-    click("Dolby Vision Profile 7");
+    click("Dolby Vision");
     assert(!felAuto);plz::Hub reload;reload.home();assert(!reload.autoFel);h.back();
     h.home();click("Games");click("Connect to Sunshine");enter("https://host.invalid/?token=x");
     assert(!h.pcMenu && h.sunshine.empty());

@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
     AVFrame *picture = av_frame_alloc();
     AVPacket *packet = av_packet_alloc();
     AVDictionary *options = NULL;
-    plz_fel state = {0};
+    plz_fel state = {.auto_output=1};
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     int opened = avformat_open_input(&input, argv[1], av_find_input_format("mov"), &options);
     av_dict_free(&options);

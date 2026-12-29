@@ -60,8 +60,10 @@ extern "C" int begin_test(unsigned expected){
             assert(direct && !rehearsal);
             auto& hw=peripheral.emplace();
             assert(icc::install(hw.port));
-            assert(hw.port.publish({2,Converter::Flava3,97,8,true,true,true,true},display));
-            assert(armTransmitter(display,mode));
+            // Publish a live mode, but never arm the transmitter here.
+            // The tested foreground decoder must select it itself.
+            assert(hw.port.publish({2,Converter::Flava3,97,8,true,true,true,true},display,&mode));
+            assert(!pleazyng_dv_bridge_active());
             receiver=hw.start(timed?900:90);
             onboard=true;
             return paced;
@@ -91,7 +93,7 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         const unsigned staged=paced?3u:1u;
         if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||
                        report.controller.error!=icc::Failure::None))return 0;
-        if(report.onboard!=onboard || report.signalAccepted!=onboard || report.rehearsal!=rehearsal ||
+        if(report.automatic!=onboard || report.onboard!=onboard || report.signalAccepted!=onboard || report.rehearsal!=rehearsal ||
            report.directRequested!=direct || report.directOffered!=direct || report.directRc ||
            report.directFrames!=(direct && pictures>staged?pictures-staged:0))return 0;
         if(rehearsal && (!report.modelEnabled || !report.modelRevealed))return 0;

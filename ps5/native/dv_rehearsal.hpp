@@ -15,7 +15,8 @@ class FlavaRehearsal final : public icc::Platform {
     uint16_t serial=0xfffe; // exercise transaction ID wrap on every run
 public:
     bool enabled=false,revealed=false,restored=false;
-    icc::Lease reserve(const Sink& tv,unsigned vic)override{
+    icc::Lease reserve(const Sink& tv,unsigned vic,uint64_t expectedGeneration=0)override{
+        if(expectedGeneration)return {};
         if(leased || !tv.allows(vic))return {};
         leased=true;quiet=false;
         live=enabled=revealed=restored=false;

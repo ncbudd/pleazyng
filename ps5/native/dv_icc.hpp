@@ -96,7 +96,7 @@ struct Lease {
 // the channel before its next use. No callback can reenter the player.
 struct Platform {
     virtual ~Platform()=default;
-    virtual Lease reserve(const Sink&,unsigned vic)=0;
+    virtual Lease reserve(const Sink&,unsigned vic,uint64_t expectedGeneration)=0;
     virtual bool current(uint64_t generation)=0;
     virtual bool begin(uint64_t generation,Channel& channel)=0;
     virtual void finish(bool synchronized)=0;
@@ -120,6 +120,7 @@ struct Mmio {
 template<class Device=Mmio>
 class Controller final : public DisplayOwner {
     Platform& host;
+    const uint64_t expectedGeneration;
     Lease lease{};
     bool synchronized=true,quiet=false;
     unsigned timing=0;
@@ -203,7 +204,8 @@ class Controller final : public DisplayOwner {
     }
 public:
     Report stats;
-    explicit Controller(Platform& platform):host(platform){}
+    explicit Controller(Platform& platform,uint64_t generation=0):
+        host(platform),expectedGeneration(generation){}
     Controller(const Controller&)=delete;
     Controller& operator=(const Controller&)=delete;
     ~Controller(){if(lease.generation)release(false);}
@@ -211,8 +213,8 @@ public:
         if(lease.generation || !synchronized || !tv.allows(vic) || tv.edid.empty() ||
            (vic!=93 && vic!=97))return Converter::Unknown;
         timing=vic;
-        lease=host.reserve(tv,vic);
-        if(!lease.eligible() || !current()){
+        lease=host.reserve(tv,vic,expectedGeneration);
+        if(!lease.eligible() || (expectedGeneration && lease.generation!=expectedGeneration) || !current()){
             fail(Failure::Lease);
             if(lease.generation)release(false);
             return Converter::Unknown;

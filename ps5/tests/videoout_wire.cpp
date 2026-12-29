@@ -373,15 +373,20 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         icc::Link link{1,Converter::Flava3,97,8,true,true,true,true};
         assert(icc::install(host.port) && !icc::install(host.port));
         assert(!armTransmitter(live,mode));
-        assert(host.port.publish(link,live) && armTransmitter(live,mode));
+        assert(host.port.publish(link,live) && !pleazyng_dv_auto_start(3840,2160));
+        assert(armTransmitter(live,mode));
         host.port.invalidate(link.generation);
+        // A receiver can reconnect with identical EDID and timing. The
+        // previously armed session must not claim the new generation.
+        link.generation=2;
+        assert(host.port.publish(link,live,&mode));
         wire_analyzer(queue(0),0,edid.data(),8,nullptr);
         auto r=bridgeReport();
         assert(!r.active() && !r.signalAccepted && !r.shown && r.controller.error==icc::Failure::Lease);
         assert(!r.controller.sent);
         wire_compatibility(0,0,edid.data(),0);
-        link.generation=2;
-        assert(host.port.publish(link,live) && armTransmitter(live,mode));
+        assert(!pleazyng_dv_auto_start(1920,1080) && !pleazyng_dv_auto_start(3840,2159));
+        assert(pleazyng_dv_auto_start(3840,2160) && bridgeReport().automatic);
         auto pid=host.start();
         for(int i=0;i<2;i++){
             wire_analyzer(queue(i),i,edid.data(),0,capture.data());

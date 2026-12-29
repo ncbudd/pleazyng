@@ -31,7 +31,7 @@ public:
     }
     icc::Link link()const{return {gen,Converter::Flava3,97,8,true,true,true,true};}
     bool publish(const Sink& tv){return port.publish(link(),tv);}
-    icc::Lease reserve(const Sink& tv,unsigned vic)override{return port.reserve(tv,vic);}
+    icc::Lease reserve(const Sink& tv,unsigned vic,uint64_t expected=0)override{return port.reserve(tv,vic,expected);}
     bool begin(uint64_t id,icc::Channel& chan)override{
         if(!port.begin(id,chan))return false;
         if(fault==Fault::Busy)page.tx.written=1;

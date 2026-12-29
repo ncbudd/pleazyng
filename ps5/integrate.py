@@ -616,6 +616,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
                       plz_p7_layers(pc);
     int wanted_native =""")
     replace(decoder, "    ffmpeg_apply_tuning(v->ctx, p);", """    v->fel.enabled=try_fel;
+    v->fel.auto_output=atomic_load(&plz_fel_auto);
     if(try_fel && pc->extradata && pc->extradata_size>=23 && pc->extradata[0]==1)
         v->fel.length_bytes=(pc->extradata[21]&3)+1;
     ffmpeg_apply_tuning(v->ctx, p);
@@ -1894,6 +1895,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     # Select the transfer independently of optional RPU parser allocation.
     base_branch='    } else if (d->idx == NAT_HEVC10 && evo_dovi_stream_has_rpu(par)) {'
     replace(native,base_branch,base_branch+'''
+        n->fel.auto_output=pleazyng_fel_enabled();
         n->plz_base=plz_base_transfer(par);
         n->plz_profile=evo_dovi_stream_profile(par);
         if(n->plz_base)n->color_trc=n->plz_base;''')
@@ -1920,6 +1922,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     replace(native,'            evo_dovi_params_default(&n->dovi_default);\n','')
     replace(native,'    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {',
             '''    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {
+        n->fel.auto_output=pleazyng_fel_enabled();
         n->plz_profile=5;
         n->color_trc=AVCOL_TRC_SMPTE2084;
         evo_dovi_params_default(&n->dovi_default);''')

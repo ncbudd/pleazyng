@@ -540,6 +540,7 @@ struct Hub {
             cJSON_AddItemToObject(root.get(),"dvBridgeOnboard",cJSON_CreateBool(external.onboard));
             auto flag=[&](const char *key,bool value){cJSON_AddItemToObject(root.get(),key,cJSON_CreateBool(value));};
             flag("dvBridgeRehearsal",external.rehearsal);
+            flag("dvBridgeAutomatic",external.automatic);
             if(external.rehearsal || external.onboard){
                 const auto& events=external.controller;
                 number(root.get(),"dvIccRequests",events.sent);
@@ -653,7 +654,7 @@ struct Hub {
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
         add("Playback diagnostics","Display mode, ANVIL timing and Multiview frame counts","",[this]{playbackDiagnostics();});
-        add("Dolby Vision Profile 7","Use embedded FEL reconstruction when compatible",autoFel?"Auto":"Off",[this]{
+        add("Dolby Vision","Reconstruct Profile 7 FEL and use supported onboard Dolby Vision output",autoFel?"Auto":"Off",[this]{
             autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
         });
         add("Multiview recordings",mosaic.keepPictures?"Buffer under load to retain frames. Live streams follow broadcast time.":

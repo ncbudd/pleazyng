@@ -243,6 +243,18 @@ static void check_grid(void){
 
 int main(int argc,char **argv){
     check_grid();
+    plz_fel selected={0};
+    plz_auto_output(&selected,3840,2160);
+    assert(!selected.auto_attempted);
+    selected.auto_output=selected.preview=1;
+    plz_auto_output(&selected,3840,2160);
+    assert(!selected.auto_attempted && !plz_single_wanted(&selected));
+    selected.preview=0;
+    assert(plz_single_wanted(&selected));
+    plz_auto_output(&selected,3840,2160);
+    assert(selected.auto_attempted && !plz_single_wanted(&selected));
+    plz_fel_reset(&selected,0);
+    assert(selected.auto_output && !selected.auto_attempted);
     assert(plz_base_threads(3840,1600,4,FF_THREAD_FRAME)==7);
     assert(plz_base_threads(1920,1080,4,FF_THREAD_FRAME)==4);
     assert(plz_base_threads(3840,2160,3,FF_THREAD_FRAME)==3);
