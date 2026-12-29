@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted motion/contrast controls, a stronger poster focus outline and system/12-hour/24-hour clock formats are present. Help includes a local credential-redacted activity log; About includes the packaged privacy policy, licenses and project notices. | The native guide does not cover the full Flutter settings catalog. Language, text size, parental controls, notifications, backup/update and editable remote settings remain open. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. Phone reports use the local player endpoint; report files stay on USB or app storage until the user shares them. | The native guide does not cover the full Flutter settings catalog. Language, parental controls, notifications, backup/update, editable remote settings and settings reset remain open. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -52,18 +52,23 @@ tests. Keep device-only qualifications in the console acceptance section of
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native
   homebrew menu exposes Appearance, Accessibility, Home layout, Startup,
   Playback, Player settings, Help/About, Account and Private connection.
-  Accessibility exposes persisted reduce-motion, contrast and stronger focus
-  outline controls. Appearance exposes persisted system, 12-hour and 24-hour
-  clock formats. Native equivalents remain open for Flutter's Language, text size,
+  Accessibility exposes persisted Default/Large/Larger text size, reduce-motion,
+  contrast and stronger focus outline controls. Text size is applied through the
+  embedded player's shared UI text primitives. Appearance exposes persisted
+  system, 12-hour and 24-hour clock formats. Native equivalents remain open for Flutter's Language,
   Parental, Notifications,
   System backup/update and editable remote-control settings. The native Help
-  pages cover controller basics, playback diagnostics and recent local activity;
-  the viewer reapplies the embedded player's credential redactor to older log
-  lines before display.
-  About provides the packaged privacy policy, licenses and project notices along
+  pages cover controller basics, playback diagnostics, recent local activity
+  and problem reports. The activity viewer reapplies the embedded player's
+  credential redactor to older log lines. Problem reports can be reviewed from
+  a same-network phone page or saved locally for the current or previous run;
+  report sharing stays user-directed.
+  Connectors can issue a read-only first-page catalog request for each
+  configured source and report a bounded available/unavailable result. Back
+  navigation fences late responses, and retry starts a fresh check. About
+  provides the packaged privacy policy, licenses and project notices along
   with application/player identity, diagnostic privacy and the Dolby Vision
-  limitation. Connection testing, log upload, problem reporting and settings
-  reset still lack equivalent native workflows.
+  limitation. Settings reset still lacks an equivalent native workflow.
 - **File and book sources:** Flutter lists SMB, NFS, FTP, SFTP, WebDAV,
   Nextcloud, S3-compatible and Google Drive/OneDrive/Dropbox sources plus public
   library integrations. Native guidance covers console/USB files and remote
@@ -93,9 +98,9 @@ equivalent.
 
 | Area | Current evidence | Exit condition |
 | --- | --- | --- |
-| ANVIL Fast | The 4K CPU path keeps full-resolution motion search and uses a 240 × 144 padded model input. The reported long run averaged 22.41 ms for ANVIL-S Fast and 19.82 ms for ANVIL-M Fast, with deadline misses in both modes. | Integrate a device compute queue into the embedded player, then measure sustained 4K inference and playback cadence on PS5 and PS5 Pro. |
+| ANVIL Fast | The 4K CPU path keeps full-resolution motion search. It starts with a 240 × 144 padded model input, halves both inference dimensions after an overrun (down to 64 × 48 after padding), and restores one step after 120 timely corrections. In a host run of 7,200 intervals per model, S applied 6,658 corrections at 20.65 ms mean (83 deadline stops, 459 recovery skips, 112 late midpoints); M applied 6,934 at 19.30 ms mean (22 stops, 244 skips, 35 late). The host test has no decode or pacing and does not qualify console cadence. | Measure adaptive model size, deadline misses, applied corrections and playback cadence on PS5 and PS5 Pro under sustained load. |
 | ANVIL full resolution | [`motion.hpp`](../../ps5/native/motion.hpp) accepts an optional `plz_compute`, but the production player integration in [`integrate.py`](../../ps5/integrate.py) never assigns it. `GraphQueue` is exercised by the generic host command validator; that validator does not execute the shader. Packaged shader artifacts therefore do not prove a PS5 runtime dispatch. | Add a real player-owned queue and lifetime-safe frame handoff, verify model output against the CPU reference, and qualify the frame deadline on both consoles. |
-| Four-pane multiview | The controller host suite now fails on any dropped pane frame; the reported 28,800-frame run had no drops, but two panes exceeded timing limits. [`gpu_alloc.cpp`](../../ps5/tests/gpu_alloc.cpp) still requires real-time timing only when `PLEAZYNG_REQUIRE_REALTIME` is set. | Fix the two slow-pane cases and make sustained cadence part of the required acceptance run, then confirm on console. |
+| Four-pane multiview | The latest rebased controller run submitted 144/144 pictures in each pane for 4K AVC, HEVC Main10 and mixed-format cases, with zero drops. Several ordinary HEVC Main10 and one mixed-format pane missed the six-second span target under host load. The deliberate blocked-upload case retained all 144 pictures per pane and reported the injected long gaps as timing misses. A previous 28,800-frame run also had no drops and two slow panes. | Extend the real-time run to sustained playback and confirm decoder choice, cadence and audio sync on PS5 and PS5 Pro. |
 | Profile 7 FEL | All six reconstruction fixtures passed in the report. The downloaded package provenance still says `cross-build only` and `console_tested: false`. | Play and recover Profile 7 FEL on PS5 and PS5 Pro, with layer-use and output diagnostics recorded. |
 | Dolby Vision HDMI | Display replacement detection and stale-flip protection are implemented. The native UI still reports that VideoOut has no Standard Dolby Vision signalling control. | Verify an app-callable native signalling route and sink behavior on hardware before claiming Dolby Vision HDMI output. |
 | Native-client parity | The route inventory above is not a behavioral parity pass. Shared settings, providers, subtitle tools, game catalog and save workflows, and other feature areas remain open. | Complete the workflow matrix against the same Flutter revision, with behavior and persistence tests for each shared workflow and explicit platform exclusions. |
@@ -140,4 +145,6 @@ independently adapted from the projects credited in
 [`ps5.md`](ps5.md#upstream-sources). Their source authors contributed to those
 upstream projects and are not represented as contributors to or endorsers of
 Pleazyng. The ANVIL implementation and pinned model source are recorded in
-[`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).
+[`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md). The problem-report
+page surfaces the pinned player's redacted report writer, previous-run snapshot
+and local phone endpoint described in the same source-credit section.

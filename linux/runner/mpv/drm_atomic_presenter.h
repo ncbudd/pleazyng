@@ -11,7 +11,6 @@
 #include <string>
 
 #include "drm_dv_connector.h"
-
 #include "dv_sink.h"
 
 namespace mpv {

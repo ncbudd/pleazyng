@@ -84,15 +84,15 @@ struct Kernel {
     low_latency = !supports_standard;
     properties[44].push_back({106, "DVBRIDGE_DV_LOW_LATENCY_LAB", atomic | DRM_MODE_PROP_RANGE});
     properties[44].push_back({107, "EDID", DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE, 777});
-    std::memset(edid.data()+1, 255, 6);
+    std::memset(edid.data() + 1, 255, 6);
     edid[126] = 1;
     // CTA extension, V2, 12-bit YCbCr422, 3095 PQ target, P3-like gamut.
-    const uint8_t cta[] = {2,3,16,16,0xeb,1,0x46,0xd0,0,0x41,0,128,136,98,0x76,0x8d};
-    std::memcpy(edid.data()+128, cta, sizeof(cta));
+    const uint8_t cta[] = {2, 3, 16, 16, 0xeb, 1, 0x46, 0xd0, 0, 0x41, 0, 128, 136, 98, 0x76, 0x8d};
+    std::memcpy(edid.data() + 128, cta, sizeof(cta));
     if (supports_standard) edid[139] |= 2;
     for (size_t i = 0; i < 127; ++i) {
       edid[127] -= edid[i];
-      edid[255] -= edid[128+i];
+      edid[255] -= edid[128 + i];
     }
   }
   bool wrong_signal_range = false;
@@ -116,7 +116,8 @@ struct Kernel {
     if (operation == DRM_IOCTL_MODE_GETPROPBLOB) {
       auto& blob = *static_cast<drm_mode_get_blob*>(data);
       assert(blob.blob_id == 777);
-      if (blob.data && blob.length == edid.size()) std::memcpy(reinterpret_cast<void*>(blob.data), edid.data(), edid.size());
+      if (blob.data && blob.length == edid.size())
+        std::memcpy(reinterpret_cast<void*>(blob.data), edid.data(), edid.size());
       blob.length = edid.size();
     } else if (operation == DRM_IOCTL_SET_CLIENT_CAP) {
       const auto& cap = *static_cast<drm_set_client_cap*>(data);
@@ -270,7 +271,8 @@ struct Kernel {
       if (standard && !(request.flags & DRM_MODE_ATOMIC_TEST_ONLY)) {
         for (auto& property : properties.at(44)) {
           const auto value = commit.values.find({44, property.id});
-          if (value != commit.values.end() && !((ignore_signal || (ignore_clear && disable)) && property.id == (low_latency ? 106u : 102u)))
+          if (value != commit.values.end() &&
+              !((ignore_signal || (ignore_clear && disable)) && property.id == (low_latency ? 106u : 102u)))
             property.value = value->second;
         }
       }
@@ -351,7 +353,7 @@ int main() {
   Run([] {
     Fixture f;
     f.state.AddDvSink(false);
-    f.state.properties[44].erase(f.state.properties[44].end()-2);
+    f.state.properties[44].erase(f.state.properties[44].end() - 2);
     assert(!f.ConfigureDv() && f.state.commits.empty());
   });
   Run([] {

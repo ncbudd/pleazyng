@@ -140,6 +140,64 @@
         else if(p->sign_in && p->qc_cancel)passwordLogin(p);
         else openSource(p->id);
     }
+    struct SourceProbe { Hub* owner; unsigned version; string id,name; };
+    void sourceProbeResult(string id,string name,bool okay,int count){
+        busy=false;loading="Connecting";
+        show("Connection test",name+(okay?" responded":" did not respond"),false);
+        add(name,okay?"The first catalog page returned "+std::to_string(std::max(0,count))+" entries.":
+            "The source could not load a catalog page. Check its address, sign-in and secure connection.",
+            okay?"Available":"Unavailable",[]{});
+        auto retry=[this,id]{
+            if(auto* p=evo_provider_find(id.c_str()))testSourceConnection(p);
+        };
+        add("Try again","Repeat the read-only catalog check","",retry);
+        add("Back","Return to configured sources","",[this]{back();});
+    }
+    void testSourceConnection(const evo_provider_t* p){
+        if(!p || !p->id || !p->name || !p->list_catalog){
+            page.hint="This source does not support a catalog check.";return;
+        }
+        if(p->is_configured && !p->is_configured()){
+            page.hint="Configure this source before testing it.";return;
+        }
+        if(p->needs_sign_in && p->needs_sign_in()){
+            chooseConnector(p);return;
+        }
+        const string id=p->id,name=p->name;
+        show("Testing connection","Loading the first catalog page from "+name,
+             page.title!="Connection test");
+        add(name,"Sending a read-only request","Testing",[]{});
+        busy=true;
+        auto* probe=new SourceProbe{this,generation,id,name};
+        const int rc=p->list_catalog("",0,[](int okay,const evo_provider_item_t*,int count,int,void* arg){
+            std::unique_ptr<SourceProbe> request(static_cast<SourceProbe*>(arg));
+            auto& h=*request->owner;
+            if(!h.visible || h.generation!=request->version)return;
+            h.sourceProbeResult(request->id,request->name,okay!=0,count);
+        },probe);
+        if(rc<0){
+            delete probe;
+            sourceProbeResult(id,name,false,0);
+        }
+    }
+    void sourceConnections(){
+        show("Test source connections","Choose a configured catalog source for a read-only check");
+        int available=0;
+        for(int i=0;i<evo_provider_count();i++){
+            const auto* p=evo_provider_at(i);
+            if(!p || !p->id || !p->name || !p->is_configured || !p->is_configured() ||
+               !(p->caps&EVO_PROVIDER_CAP_CATALOG) || !p->list_catalog)continue;
+            ++available;
+            const string id=p->id,name=p->name;
+            if(p->needs_sign_in && p->needs_sign_in())
+                add(name,"Sign in before checking the catalog","Sign in",[this,p]{chooseConnector(p);});
+            else
+                add(name,"Read the first catalog page without changing server data","Test",
+                    [this,p]{testSourceConnection(p);});
+        }
+        if(!available)add("No configured catalog sources","Connect or configure a media source first","",[]{});
+        add("Back","Return to Connectors","",[this]{back();});
+    }
     void connectors(bool remember=true){
         show("Connectors","Choose a service to connect or browse",remember);
         for(string id:{"plex","jellyfin","emby","addons","nuvio","iptv","xtream"}){
@@ -152,6 +210,7 @@
                 id=="xtream"?"Xtream Codes server and account":id=="iptv"?"M3U playlist URL or USB file":"Configure Nuvio or add a manifest";
             add(p->name,linked?"Open your library":description,linked?"Connected":"",[this,p]{chooseConnector(p);});
         }
+        add("Test configured sources","Check a source with a read-only catalog request","",[this]{sourceConnections();});
         add("Manage sources","Edit addresses, discover LAN servers, add manifests or sign out","",[this]{openSource("");});
         add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
         add("Seerr","Connect your request server","",[this]{seerr();});

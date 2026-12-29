@@ -391,6 +391,7 @@ class MpvPlayerCore private constructor(
   /** Set only after mpv accepted the named P7 FEL format filter. This proves
    * graph configuration, not that the EL was paired or the output is accurate. */
   @Volatile private var p7FelFilterActive: Boolean = false
+
   @Volatile private var dvBaseFilterActive = false
 
   /** Present only in the paired-frame experimental engine, queried from the
@@ -399,8 +400,11 @@ class MpvPlayerCore private constructor(
 
   // Saved only after all four surface options have been applied.
   @Volatile private var previousSurfaceOptions: Map<String, String>? = null
+
   @Volatile private var panelPq = false
+
   @Volatile private var panelHlg = false
+
   @Volatile private var lastContentTransfer = "unknown"
 
   private fun updatePanelRanges() {
@@ -2349,8 +2353,11 @@ class MpvPlayerCore private constructor(
     synchronized(hdrToneMapLock) {
       val needsToneMap = GpuVoPolicy.needsHdrToneMapping(
         gamma = videoGamma,
-        displaySupportsHdr = if (wantsHdrSurface(videoGamma))
-          GpuVoPolicy.canPresent(videoGamma, panelPq, panelHlg) else displayHdrSupported,
+        displaySupportsHdr = if (wantsHdrSurface(videoGamma)) {
+          GpuVoPolicy.canPresent(videoGamma, panelPq, panelHlg)
+        } else {
+          displayHdrSupported
+        },
         conversionMode = hdrSdrConversionMode,
         sdkInt = Build.VERSION.SDK_INT
       )
@@ -3086,10 +3093,16 @@ class MpvPlayerCore private constructor(
         if (disposing || lastContentTransfer != transfer) return@withLock
         val saved = previousSurfaceOptions
         if ((outputFormat != null) == (saved != null)) return@withLock
-        val desired = if (outputFormat == null) (saved ?: return@withLock) else linkedMapOf(
-          "android-surface-colorspace" to "bt2020-pq", "egl-output-format" to outputFormat,
-          "target-trc" to "pq", "target-prim" to "bt.2020"
-        )
+        val desired = if (outputFormat == null) {
+          (saved ?: return@withLock)
+        } else {
+          linkedMapOf(
+            "android-surface-colorspace" to "bt2020-pq",
+            "egl-output-format" to outputFormat,
+            "target-trc" to "pq",
+            "target-prim" to "bt.2020"
+          )
+        }
         applySurfaceOptions(desired, outputFormat != null)
       }
     }

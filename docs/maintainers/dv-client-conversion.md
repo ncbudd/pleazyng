@@ -76,7 +76,10 @@ respects explicit software decoding.
 
 The auxiliary HEVC decoder measures limited-range 10-bit BT.2020 PQ base
 pictures. On Android 13 and later it first checks for a second, low-priority
-hardware decoder that can expose P010 images. A failed startup or unusable
+hardware decoder that can expose P010 images. The decoder output must confirm
+all three colour fields even when the source container omits them. An even
+crop origin and padded strides are supported within the visible plane limits.
+A failed startup or unusable
 image before the first emission allows a replay of the buffered prefix through
 FFmpeg. A failure after emission resumes ordinary HEVC without replaying
 reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
@@ -89,7 +92,8 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
-The FFmpeg route uses three decoder threads. Both decoders can split 1080p
+The FFmpeg route uses three decoder threads, or five on 64-bit systems
+reporting at least eight cores and 6 GiB of RAM. Both decoders can split 1080p
 and larger images between the caller and up to two persistent helpers.
 They merge exact channel maxima and all 4096 bins before calculating global
 percentiles. All workers finish before returning the borrowed frame.
@@ -101,14 +105,19 @@ more input consumes the reserve. A blocked hardware input gets one retry
 after draining available output, including at end of stream.
 When a decoder initially returns no picture, the first seven inputs have a
 declining startup allowance capped at 250 ms. All startup time remains
-charged. By input eight the standard threshold applies.
+charged. Unused submission time can offset the wait for that first batch
+of parallel work. It expires during idle time and cannot be banked as
+buffered video. By input eight the standard threshold applies.
 Four periods of excess time after exhausting the reserve flush pending
 samples unchanged. Only timing failures retry. After two seconds of input,
-the next IDR may start a fresh analysis session. The delay doubles on
+the next IDR, BLA or CRA may start a fresh analysis session. The delay doubles on
 repeated overload up to 32 seconds. A healthy run resets the delay. The
 Android diagnostics field `hdr10PlusBudgetTrips` counts these transitions.
-Open GOPs without another IDR stay on
-the base. An authored message during cooldown cancels generation. A decoder may
+After a seek or fresh start at a CRA, leading RASL pictures can depend on
+unavailable references. They retain their original compressed bytes and order.
+The auxiliary decoder skips only those leading RASLs. It measures RADLs and
+the next uninterrupted GOP normally. An authored message during cooldown
+cancels generation. A decoder may
 retain previous frame side data. Count inserted messages in the stream
 separately from inspecting decoder output.
 
@@ -178,7 +187,13 @@ HDR/SDR images. The compositor
 does not drive native HDMI signalling or reproduce display-specific trims.
 Missing metadata, unsupported formats and missing FEL pairs preserve the base.
 The GPU path loads OpenCL dynamically, checks the transfer of each plane
-and reruns the complete picture on CPU on failure. Repeated deadline misses
+and reruns the complete picture on CPU on failure. Both implementations read
+planar 10-bit and P010 base and enhancement images, including mixed layouts.
+The native PQ plane repacks P010 without changing its sample values or
+mastering metadata. HLG gets a separate conversion to PQ. The SDR texture
+can read either layout. Reconstruction and measurement reuse the playback
+chain's worker pool. Output converters own separate pools and release them
+with their renderers. Repeated deadline misses
 switch the video chain to its compatible base. Inspect the player stats
 `dvFelFrames`, `dvReshapedFrames`, `dvBaseFrames`, `dvGpuFrames`
 and `dvCompositionDegraded`. Counts refer to prepared pictures.
@@ -213,7 +228,38 @@ after adding the residual. Under an identity transform, 512 stays 512 in
 `scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
 Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
 kernel execution. It compares the kernel against CPU output, including
-nonuniform half-resolution residuals and cubic MMR.
+nonuniform half-resolution residuals, mixed P010 layers and cubic MMR.
+The meter also compares parallel and serial statistics for padded images.
+The UHD invocation times 120 alternating planar and P010 measurements.
+This timer excludes the cost of decoding and composition.
+
+## Windows experimental TV-led output
+
+The [paired Windows build](https://github.com/snapetech-org/mpv-build/commit/cee85c398ef39ac18836f41067587d907a21e16b) offers
+one reconstructed frame with its matching display metadata to the primary
+embedded player. Older engines continue through GPU-next. A separate
+exclusive BGRA8 surface carries the TV-led picture. The normal swapchain
+remains available for recovery and never receives packed samples.
+
+The NVIDIA driver must report a compatible Standard display through
+[the public NVAPI header](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h)
+and accept the experimental NV_HDR_MODE_DOLBY_VISION setting. The presenter
+checks the current HDMI path, adapter, full-range RGB8 driver readback,
+exclusive output and raster before presenting. It does not change resolution
+or refresh rate. Use a single unscaled 1080p or UHD HDMI output at 23–60 Hz,
+a matching full-width video and fullscreen playback with no input for five
+seconds. Vertical letterboxing is permitted. A blend, subtitle overlay,
+pause, HDR Off, DV Off, focus loss, disconnect or stale picture releases the
+route. The worker clears the private surface and attempts to restore the
+previous driver state on exit.
+
+Inspect `plezyng-dv-output-owner`. The value `nvapi-mode7-presented`
+requires both a successful DXGI present and mode readback. The counters
+describe unique pictures within that active session. Confirm the display
+with an [HDMI capture](hdmi-capture.md) including an HDR10 or SDR return.
+Repeat with a subtitle, seek, keyboard interaction, focus loss and hotplug.
+This experimental output requires hardware verification. NVIDIA labels
+mode 7 experimental. No arbitrary VSIF or HDR10 flag substitutes for it.
 
 ## Media3 and mpv recovery
 
@@ -244,7 +290,7 @@ signaling must be checked independently.
 | Linux | The base-layer override excludes both TV-led and player-led DV leases. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
 | Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
 | LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
-| PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P7 FEL, MEL and P8 picture metadata in both decoders. A console HDMI signaling interface is still required. See [console qualification](../../ps5/QUALIFICATION.md). |
+| PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P5 IPT, P7 FEL, MEL and P8 picture metadata in both decoders. Missing P5 metadata uses a nominal IPT transform for compatibility playback. A console HDMI signaling interface is still required. See [console qualification](../../ps5/QUALIFICATION.md). |
 | Roku, Vega and HarmonyOS | Use device playback and compatible library versions or provider transcodes where available. These clients have no shared software FEL or HDR10+ generator. |
 | Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |
 
@@ -258,7 +304,12 @@ statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
 Run `bash test/native/video/check_hdr10plus.sh 320x180 3840x2160`
 with a JDK, Kotlin, Python 3, FFmpeg with libx265, the FFmpeg development
 libraries and a C++17 compiler. The generated clips and decoded hashes are
-temporary and stay on the test machine. Set `HDR10PLUS_CYCLES=120` to check
+temporary and stay on the test machine. The small fixture checks open-GOP
+recovery after a forced deadline miss and a seek. Set `HDR10PLUS_STRICT=1`
+and `HDR10PLUS_TRIALS=10` for ten separate cold starts. Each must generate
+metadata on every picture, stay under the 85% budget including startup and
+draining, pass the FFprobe metadata check and preserve all decoded hashes.
+Set `HDR10PLUS_CYCLES=120` to check
 2880 pictures at 24 fps with a strict aggregate 85% budget, zero deadline
 trips, byte-identical generated packets across repeats and bounded test memory.
 Set `HDR10PLUS_B_FRAMES=1` to use a higher-memory 4K fixture with reordered

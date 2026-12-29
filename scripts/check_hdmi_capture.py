@@ -14,6 +14,14 @@ import sys
 import zlib
 
 
+# HDMI data-island TERC4 symbols, shown MSB first, serialized bit 0 first.
+# Channel assignment and BCH convention can also be checked against
+# https://github.com/hdl-util/hdmi/tree/master/src
+TERC4 = (0x29c, 0x263, 0x2e4, 0x2e2, 0x171, 0x11e, 0x18e, 0x13c,
+         0x2cc, 0x139, 0x19c, 0x2c6, 0x28e, 0x271, 0x163, 0x2c3)
+NIBBLE = {code: index for index, code in enumerate(TERC4)}
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -34,12 +42,75 @@ def number(row, field, low=0, high=(1 << 63)-1):
     return value
 
 
+def decode_island(words):
+    """Decode the 32 HDMI packet clocks after removal of sync and TERC4."""
+    require(isinstance(words, list) and len(words) == 32 and
+            all(type(w) is int and 0 <= w < 512 for w in words), "invalid HDMI island")
+    header = bytearray(4)
+    lanes = [bytearray(8) for _ in range(4)]
+    for i, word in enumerate(words):
+        header[i // 8] |= (word & 1) << (i % 8)
+        for j in range(4):
+            pair = ((word >> (1+j)) & 1) | (((word >> (5+j)) & 1) << 1)
+            lanes[j][i // 4] |= pair << (2*(i % 4))
+    for block in (header, *lanes):
+        state = 0
+        for byte in block:
+            state ^= byte
+            for _ in range(8):
+                state = (state >> 1) ^ (0x83 if state & 1 else 0)
+        require(state == 0, "bad HDMI island BCH")
+    body = b"".join(lane[:7] for lane in lanes)
+    size = header[2] + 1
+    require(size <= 28 and not any(body[size:]), "invalid HDMI island length or padding")
+    return bytes(header[:3]) + body[:size]
+
+
+def payload_word(triplet):
+    require(isinstance(triplet, list) and len(triplet) == 3 and
+            all(type(x) is int and x in NIBBLE for x in triplet), "invalid TERC4 symbol")
+    blue, green, red = (NIBBLE[x] for x in triplet)
+    return ((blue >> 2) & 1) | (green << 1) | (red << 5)
+
+
+def observation(row, key, kind, size):
+    # All representations supplied by an analyzer must independently agree.
+    island, symbols = key + "Island", key + "Terc4"
+    values = []
+    if key in row:
+        values.append(None if row[key] is None else packet(row[key], kind, size))
+    for field in (island, symbols):
+        if field not in row:
+            continue
+        words = row[field]
+        if words is None:
+            values.append(None)
+            continue
+        if field == symbols:
+            require(isinstance(words, list) and len(words) == 32, "expected 32 TERC4 clocks")
+            words = [payload_word(triplet) for triplet in words]
+        values.append(packet(decode_island(words).hex(), kind, size))
+    require(values, f"missing {key} observation")
+    require(all(item == values[0] for item in values), "inconsistent HDMI observations")
+    return values[0]
+
+
+def check_timing(vic, width, height, refresh):
+    # Progressive CTA modes emitted by the PS5 and desktop presenters.
+    codes = {16: 60, 31: 50, 32: 24, 33: 25, 34: 30, 93: 24, 94: 25, 95: 30, 96: 50, 97: 60}
+    if vic not in codes:
+        return
+    hz = codes[vic]
+    require((width, height) == ((3840, 2160) if vic >= 93 else (1920, 1080)), "VIC raster mismatch")
+    require(abs(refresh-hz) < .002 or (hz in (24, 30, 60) and
+            abs(refresh-Fraction(hz*1000, 1001)) < .002), "VIC refresh mismatch")
+
+
 def check_mode(row, mode):
-    avi = packet(row.get("avi"), 0x82, 13)
-    require(avi[1] in (2, 3, 4), "unsupported AVI version")
-    require("vsif" in row and "drm" in row, "missing VSIF or DRM observation")
-    vendor = None if row["vsif"] is None else packet(row["vsif"], 0x81, 27)
-    drm = None if row["drm"] is None else packet(row["drm"], 0x87, 26)
+    avi = observation(row, "avi", 0x82, 13)
+    require(avi and avi[1] in (2, 3, 4), "unsupported AVI version")
+    vendor = observation(row, "vsif", 0x81, 27)
+    drm = observation(row, "drm", 0x87, 26)
     if vendor:
         require(vendor[1] == 1, "bad vendor packet version")
     if drm:
@@ -86,14 +157,18 @@ def check_reference(row, avi, vendor, probe):
     require(len(matches) == 1 and avi[7] == vic and matches[0].get("avi") == list(avi) and
             matches[0].get("vendor") == list(vendor), "unexpected PS5 timing or InfoFrames")
 
+    for key, expected in (("aviIsland", avi), ("vendorIsland", vendor)):
+        if key in matches[0]:
+            require(decode_island(matches[0][key]) == expected, "PS5 island mismatch")
 
-def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
+
+def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
     start = previous = initial = picture = None
     timing = last_vendor = None
-    changes = ticks = references = 0
+    changes = ticks = references = raw = 0
     while True:
         line = stream.readline(8193)
         if not line:
@@ -104,16 +179,23 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
         now = number(row, "ns")
         index = number(row, "picture")
         avi, vendor = check_mode(row, mode)
+        covered = all(row.get(name) is None or name + "Island" in row or name + "Terc4" in row
+                      for name in ("avi", "vsif", "drm"))
+        require(covered or not require_islands, f"missing raw packet at refresh {ticks}")
+        raw += int(covered)
         current = (number(row, "width", 1, 8192), number(row, "height", 1, 4320), avi[7], row["bits"])
         if not ticks:
             start = now
             initial = index
             timing = current
+            check_timing(avi[7], current[0], current[1], refresh)
         else:
             require(current == timing, "link timing changed")
             require(0 < now - previous and abs((now - previous) * refresh / 1_000_000_000 - 1) < .25,
                     f"missing or mistimed refresh at {ticks}")
             require(index in (picture, picture + 1), f"skipped or reversed picture at {ticks}")
+            if mode == "hdr10plus" and index == picture:
+                require(last_vendor == vendor, f"HDR10+ changed within held picture at refresh {ticks}")
             changes += int(last_vendor != vendor)
         require(abs(index - initial - (now - start) * fps / 1_000_000_000) < 1.1,
                 f"source cadence drift at refresh {ticks}")
@@ -128,8 +210,62 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
     if mode == "hdr10plus":
         require(changes > 0, "use material with changing HDR10+ metadata")
     return {"mode": mode, "refreshes": ticks, "pictures": picture - initial + 1,
-            "vendorChanges": changes, "matchedReferences": references,
+            "width": timing[0], "height": timing[1], "vic": timing[2],
+            "vendorChanges": changes, "matchedReferences": references, "islandRefreshes": raw,
             "result": "trace consistent", "hardwareVerified": False}
+
+
+def carrier_metadata(path):
+    """Recover Pleazyng's Standard DV packets from a captured active RGB24 raster."""
+    with path.open("rb") as stream:
+        # Up to five packets, each sent three times, one parity bit per RGB pixel.
+        prefix = stream.read(5*3*1024*3)
+    payload = bytearray()
+    size = sequence = None
+    for index in range(5):
+        offset = index*3072*3
+        block = prefix[offset:offset+3072*3]
+        require(len(block) == 3072*3, "truncated Dolby carrier")
+        bits = bytearray(384)
+        for i in range(3072):
+            # RGB contains the packed 12-bit luma and chroma. Parity of all
+            # 24 bits is invariant to the placement of their low nibbles.
+            code = block[3*i] ^ block[3*i+1] ^ block[3*i+2]
+            bits[i//8] |= (code.bit_count() & 1) << (7-i%8)
+        part = bits[:128]
+        require(part == bits[128:256] == bits[256:], "Dolby metadata repetitions differ")
+        crc = 0xffffffff
+        for byte in part[:124]:
+            crc ^= byte << 24
+            for _ in range(8):
+                crc = ((crc << 1) ^ (0x04c11db7 if crc & 0x80000000 else 0)) & 0xffffffff
+        require(crc == int.from_bytes(part[124:], "big"), "bad Dolby packet CRC")
+        if index == 0:
+            sequence = part[1]
+            size = int.from_bytes(part[3:5], "big")
+            require(82 <= size <= 512 and sequence >> 4 == sequence & 15, "invalid Dolby metadata header")
+        start = 3 if index else 5
+        count = min(124-start, size-len(payload))
+        last = len(payload)+count == size
+        kind = (3 if last else 2) if index else (0 if last else 1)
+        require(part[0] == kind << 6 and part[1] == sequence and part[2] == 0, "bad Dolby packet sequence")
+        require(not any(part[start+count:124]), "nonzero Dolby packet padding")
+        payload.extend(part[start:start+count])
+        if last:
+            break
+    require(len(payload) == size and payload[60] == 12 and payload[61] in (0, 2),
+            "unrecognized Dolby payload")
+    levels = []
+    offset = 71
+    for _ in range(payload[70]):
+        require(offset+5 <= size, "truncated Dolby block")
+        length = int.from_bytes(payload[offset:offset+4], "big")
+        levels.append(payload[offset+4])
+        require(0 < length <= size-offset-5, "invalid Dolby block size")
+        offset += 5+length
+    require(offset == size and levels[:1] == [1] and payload[71:75] == bytes.fromhex("00000006"),
+            "invalid Dolby block table")
+    return {"packets": index+1, "metadataId": sequence & 15, "levels": levels, "payloadBytes": size}
 
 
 def rgb_crc(path, width, height):
@@ -151,6 +287,8 @@ def main():
     cli.add_argument("--seconds", type=int, default=120)
     cli.add_argument("--probe", type=Path)
     cli.add_argument("--rgb", type=Path)
+    cli.add_argument("--require-islands", action="store_true",
+                     help="require BCH-protected observations for every present InfoFrame")
     args = cli.parse_args()
     try:
         probe = None
@@ -158,13 +296,16 @@ def main():
             require(args.probe.stat().st_size <= 8*1024*1024, "oversized probe")
             probe = json.loads(args.probe.read_bytes())
             require(isinstance(probe, dict), "invalid PS5 measurements")
-        if args.rgb:
-            require(probe is not None, "RGB capture requires --probe")
-            crc = rgb_crc(args.rgb, number(probe, "dvCarrierWidth", 1, 3840),
-                          number(probe, "dvCarrierHeight", 1, 2160))
-            require(crc == probe.get("dvReferenceRgbCrc32"), "captured raster differs from probe")
         with args.trace.open("rb") as trace:
-            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds, probe)
+            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds, probe, args.require_islands)
+        if args.rgb:
+            require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
+            crc = rgb_crc(args.rgb, report["width"], report["height"])
+            decoded = carrier_metadata(args.rgb)
+            if probe is not None:
+                require(crc == probe.get("dvReferenceRgbCrc32"), "captured raster differs from probe")
+                require(decoded["packets"] == probe.get("dvCarrierPackets"), "packet count differs from probe")
+            report.update(rgbCrc32=crc, carrier=decoded)
         print(json.dumps(report, sort_keys=True))
     except (OSError, ValueError, RecursionError) as error:
         sys.exit(f"HDMI trace rejected: {error}")

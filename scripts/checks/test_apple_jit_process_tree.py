@@ -378,7 +378,7 @@ class CancellationTests(unittest.TestCase):
         helper = self.root / ".apple-jit-process-tree.py"
         shell = self.root.parent / "fixture-cleanup.sh"
         shell.write_text((ROOT / "scripts/cleanup_apple_jit_scratch.sh").read_text().replace(
-            'readonly NFS_MOUNT="/Volumes/p"', f'readonly NFS_MOUNT="{nfs}"'))
+            'readonly NFS_MOUNT="/Volumes/s"', f'readonly NFS_MOUNT="{nfs}"'))
         for status in [1, 0]:
             with self.subTest(observer_status=status):
                 target.mkdir(exist_ok=True)

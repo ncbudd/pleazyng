@@ -13,13 +13,20 @@ constexpr size_t kMetadataLimit = 512;
 constexpr uint16_t kCodeMax = 4095;
 
 void WriteWord(uint8_t* output, uint16_t word) {
-  output[0] = word >> 8;
+  output[0] = static_cast<uint8_t>(word >> 8);
   output[1] = word & 0xff;
 }
 
 void WriteLong(uint8_t* output, uint32_t word) {
-  WriteWord(output, word >> 16);
+  WriteWord(output, static_cast<uint16_t>(word >> 16));
   WriteWord(output + 2, word & 0xffff);
+}
+
+unsigned Parity(unsigned word) {
+  // At most twelve significant input bits. Portable to MSVC and ARM64.
+  word ^= word >> 8;
+  word ^= word >> 4;
+  return (0x6996u >> (word & 15u)) & 1u;
 }
 
 uint32_t PacketCrc(const uint8_t* data, size_t size) {
@@ -53,7 +60,7 @@ uint8_t* AppendBlock(std::vector<uint8_t>& payload, uint8_t level, size_t length
   if (payload[70] == PLEAZYNG_STANDARD_DV_MAX_BLOCKS || payload.size() + 5 + length > kMetadataLimit) return nullptr;
   const auto at = payload.size();
   payload.resize(at + 5 + length);
-  WriteLong(payload.data() + at, length);
+  WriteLong(payload.data() + at, static_cast<uint32_t>(length));
   payload[at + 4] = level;
   ++payload[70];
   return payload.data() + at + 5;
@@ -170,7 +177,7 @@ std::optional<StandardDvPacketBatch> PrepareStandardDvPackets(
     const size_t data_size = std::min(remaining, crc_offset - data_offset);
     const bool last = data_size == remaining;
     packet[0] = (first ? (last ? 0 : 1) : (last ? 3 : 2)) << 6;
-    packet[1] = (next.metadata_id << 4) | next.metadata_id;
+    packet[1] = static_cast<uint8_t>((next.metadata_id << 4) | next.metadata_id);
     if (first) WriteWord(packet.data() + 3, static_cast<uint16_t>(next.payload.size()));
     std::copy_n(next.payload.end() - remaining, data_size, packet.begin() + data_offset);
     WriteLong(packet.data() + crc_offset, PacketCrc(packet.data(), crc_offset));
@@ -215,7 +222,7 @@ bool PackStandardDvCarrier(
           const auto& packet = packets.packets[pixel / StandardDvPacketBatch::kPixelsPerPacket];
           const unsigned bit = pixel % (8u * packet.size());
           const unsigned data = (packet[bit / 8] >> (7 - bit % 8)) & 1u;
-          c = (c & ~1u) | (data ^ __builtin_parity((c >> 1) ^ y));
+          c = (c & ~1u) | (data ^ Parity((c >> 1) ^ y));
         }
         target[col + component] = ((c >> 4) << 16) | ((y >> 4) << 8) | ((c & 15) << 4) | (y & 15);
       }

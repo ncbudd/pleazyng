@@ -1,10 +1,12 @@
 package com.edde746.plezy.exoplayer
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
 import androidx.media3.common.ParserException
 import androidx.media3.common.util.ParsableByteArray
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.TrackOutput
 import java.io.EOFException
 
@@ -17,6 +19,7 @@ import java.io.EOFException
  * Bytes after the sample remain buffered for later metadata; unreferenced bytes before it are
  * discarded. Extractor decorators must call [resetBufferedData] when a seek abandons pending data.
  */
+@OptIn(UnstableApi::class)
 abstract class BufferedTransformingTrackOutput(
   protected val delegate: TrackOutput,
   initialBufferSize: Int,
@@ -120,7 +123,11 @@ abstract class BufferedTransformingTrackOutput(
   }
 
   protected open fun writeTransformedSample(
-    data: ByteArray, length: Int, timeUs: Long, flags: Int, cryptoData: TrackOutput.CryptoData?
+    data: ByteArray,
+    length: Int,
+    timeUs: Long,
+    flags: Int,
+    cryptoData: TrackOutput.CryptoData?
   ) {
     outputParsable.reset(data, length)
     delegate.sampleData(outputParsable, length, TrackOutput.SAMPLE_DATA_PART_MAIN)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly NFS_MOUNT="/Volumes/p"
+readonly NFS_MOUNT="/Volumes/s"
 readonly NFS_RUNS_ROOT="$NFS_MOUNT/runs"
 
 if [[ $# -ne 1 ]]; then
@@ -79,9 +79,9 @@ else
 
   mount_line="$(/sbin/mount | /usr/bin/awk -v mountpoint="$NFS_MOUNT" '$3 == mountpoint { print; exit }')"
   case "$mount_line" in
-    kspld0*:/mnt/disks/gamespool0/plezyng-native-build-*" on $NFS_MOUNT (nfs,"*) ;;
+    kspls0*:/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229" on $NFS_MOUNT (nfs,"*) ;;
     *)
-      echo "Expected the Pleazyng NFS export from kspld0 at $NFS_MOUNT; found: ${mount_line:-no mount}" >&2
+      echo "Expected the Pleazyng NFS export from kspls0 at $NFS_MOUNT; found: ${mount_line:-no mount}" >&2
       exit 1
       ;;
   esac

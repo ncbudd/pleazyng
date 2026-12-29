@@ -6,8 +6,8 @@
 #include <cstdio>
 #include <vector>
 
-#include "standard_dv_frame.h"
 #include "low_latency_dv.h"
+#include "standard_dv_frame.h"
 
 namespace {
 
@@ -57,13 +57,13 @@ void TestFrameAdapter() {
   assert(!adapter.Pack(next, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size()));
   assert(adapter.pictures() == 0 && adapter.fel_pictures() == 0);
   mpv::StandardDvFrameAdapter ll;
-  ll.SetTarget({2800, {1,0,0,0,1,0,0,0,1}});
+  ll.SetTarget({2800, {1, 0, 0, 0, 1, 0, 0, 0, 1}});
   for (size_t i = 0; i < rgba.size(); i += 4) {
     rgba[i] = 256;
-    rgba[i+1] = rgba[i+2] = 2048;
+    rgba[i + 1] = rgba[i + 2] = 2048;
   }
   auto pack = [&]() {
-    return ll.Pack(frame, *candidate, rgba.data(), kWidth*4, rgba.size(), carrier.data(), kWidth, carrier.size());
+    return ll.Pack(frame, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size());
   };
   assert(pack());
   // Uniform black, including the first row where Standard embeds parity bits.
@@ -72,32 +72,95 @@ void TestFrameAdapter() {
   assert(!pack());
   rgba[0] = rgba[4] = 3760;
   assert(pack());
-  auto luma = [](uint32_t word) { return ((word >> 8) & 255)*16 + (word & 15); };
+  auto luma = [](uint32_t word) { return ((word >> 8) & 255) * 16 + (word & 15); };
   assert(luma(carrier[0]) > 2600 && luma(carrier[0]) < 2660 && luma(carrier[0]) == luma(carrier[1]));
-  assert(!ll.Pack(frame, *candidate, rgba.data(), kWidth*4, rgba.size()-1, carrier.data(), kWidth, carrier.size()));
-  assert(!ll.Pack(frame, *candidate, rgba.data(), kWidth*4, rgba.size(), carrier.data(), kWidth, carrier.size()-1));
+  assert(!ll.Pack(frame, *candidate, rgba.data(), kWidth * 4, rgba.size() - 1, carrier.data(), kWidth, carrier.size()));
+  assert(!ll.Pack(frame, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size() - 1));
   // Check independent scalar and runtime-selected lanes over a 4:2:2
   // chroma sweep. Include HDR highlights and non-picture alpha bits.
-  mpv::DvTarget p3{2800, {1.34f,-.28f,-.06f,-.07f,1.08f,-.01f,0,-.03f,1.03f}};
+  mpv::DvTarget p3{2800, {1.34f, -.28f, -.06f, -.07f, 1.08f, -.01f, 0, -.03f, 1.03f}};
   ll.SetTarget(p3);
   const mpv::low_latency::Transfer table;
   mpv::low_latency::Mapper reference(table, p3, frame);
   for (size_t i = 0; i < carrier.size(); ++i) {
-    rgba[4*i] = 256 + i%3504;
-    rgba[4*i+1] = 1024 + (i*17)%2048;
-    rgba[4*i+2] = 768 + (i*71)%2560;
-    rgba[4*i+3] = 65535;
+    rgba[4 * i] = 256 + i % 3504;
+    rgba[4 * i + 1] = 1024 + (i * 17) % 2048;
+    rgba[4 * i + 2] = 768 + (i * 71) % 2560;
+    rgba[4 * i + 3] = 65535;
   }
   assert(pack());
-  auto chroma = [](uint32_t word) { return ((word >> 16) & 255)*16 + ((word >> 4) & 15); };
+  auto chroma = [](uint32_t word) { return ((word >> 16) & 255) * 16 + ((word >> 4) & 15); };
   for (size_t i = 0; i < carrier.size(); i += 2) {
-    auto a = reference.Map(&rgba[i*4]), b = reference.Map(&rgba[i*4+4]);
+    auto a = reference.Map(&rgba[i * 4]), b = reference.Map(&rgba[i * 4 + 4]);
     for (int j = 0; j < 2; ++j) {
-      auto word = mpv::low_latency::Carrier(j ? b.y : a.y, j ? .5f*(a.v+b.v) : .5f*(a.u+b.u));
-      assert(std::abs(int(luma(word))-int(luma(carrier[i+j]))) <= 1);
-      assert(std::abs(int(chroma(word))-int(chroma(carrier[i+j]))) <= 1);
+      auto word = mpv::low_latency::Carrier(j ? b.y : a.y, j ? .5f * (a.v + b.v) : .5f * (a.u + b.u));
+      assert(std::abs(int(luma(word)) - int(luma(carrier[i + j]))) <= 1);
+      assert(std::abs(int(chroma(word)) - int(chroma(carrier[i + j]))) <= 1);
     }
   }
+  const auto original = carrier;
+  pleazyng_standard_dv_frame_v2 graded{};
+  graded.frame = frame;
+  graded.frame.version = PLEAZYNG_STANDARD_DV_FRAME_VERSION_2;
+  graded.frame.size = sizeof(graded);
+  graded.frame.trim_count = 1;
+  auto& l2 = graded.frame.trims[0];
+  l2[0] = 2800;
+  std::fill_n(l2 + 1, 5, 2048);
+  l2[6] = UINT16_MAX;
+  graded.block_count = 1;
+  auto& l8 = graded.blocks[0];
+  l8 = {8, 29, {72}};
+  for (int i = 1; i < 17; i += 2) l8.data[i] = 8;
+  std::fill_n(l8.data + 17, 12, 128);
+  auto check = [&](int level, bool changed) {
+    auto mapped = ll.Prepare(graded, true);
+    auto tv = adapter.Prepare(graded, true);
+    assert(mapped && tv && mapped->trim.level == level && !tv->trim.level);
+    assert(mapped->packets.next_state.payload == tv->packets.next_state.payload);
+    assert(
+        ll.Pack(graded.frame, *mapped, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size()));
+    assert((original != carrier) == changed);
+    mpv::low_latency::Mapper manual(table, p3, graded.frame, mapped->trim);
+    const uint16_t black[] = {256, 2048, 2048};
+    auto dark = manual.Map(black);
+    assert(mpv::low_latency::Carrier(dark.y, dark.u) == 0x801000);
+    for (size_t i = 0; i < carrier.size(); i += 2) {
+      auto a = manual.Map(&rgba[i * 4]), b = manual.Map(&rgba[i * 4 + 4]);
+      for (int j = 0; j < 2; ++j) {
+        auto w = mpv::low_latency::Carrier(j ? b.y : a.y, j ? .5f * (a.v + b.v) : .5f * (a.u + b.u));
+        assert(std::abs(int(luma(w)) - int(luma(carrier[i + j]))) <= 1);
+        assert(std::abs(int(chroma(w)) - int(chroma(carrier[i + j]))) <= 1);
+      }
+    }
+  };
+  check(2, false);  // Unknown target. Neutral L2 with -1 spatial sentinel.
+  l2[1] = 2240;
+  check(2, true);
+  graded.block_count = 2;
+  graded.blocks[1] = {10, 6, {72, 10, 240, 0, 1, 0}};
+  check(8, false);  // Custom target at 2800 takes precedence. Neutral vectors.
+  l8.data[1] = 16;
+  check(2, true);  // Ignore out-of-domain controls when rendering locally.
+  l8.data[1] = 8;
+  l8.data[21] = 0;
+  check(8, true);
+  l8.data[21] = 128;
+  l8.data[25] = 210;
+  check(8, true);
+  for (int i : {1, 3, 5, 7, 9, 13, 15}) {
+    l8.data[i] = i == 5 ? 6 : 10;
+    check(8, true);
+  }
+  l8.data[9] = 0;
+  check(8, true);
+  graded.block_count = 1;
+  l8.data[0] = 27;
+  check(2, true);  // Exact L2 beats a more distant L8.
+  l2[0] = 2081;
+  check(8, true);
+  l8.data[0] = 1;
+  check(0, false);  // No SDR grade on an HDR target.
   adapter.Presented(std::move(*candidate));
   assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
   auto repeated = adapter.Prepare(frame, true);

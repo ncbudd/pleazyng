@@ -2,6 +2,7 @@
 // BT.2100 limited-range, non-constant luminance 4:2:0. Callers have
 // already selected a compatible base layer or decoded an ordinary HDR frame.
 #pragma once
+#include "dv_workers.h"
 #include <math.h>
 #include <pthread.h>
 #include <stddef.h>
@@ -13,6 +14,7 @@ struct pz_planes {
     const uint8_t *data[3];
     ptrdiff_t stride[3];
     int w, h;
+    bool p010;
 };
 
 struct pz_rgb { float r, g, b; };
@@ -44,14 +46,20 @@ static inline int pz_index(float x) {
 }
 static inline bool pz_valid_planes(const struct pz_planes *p) {
     if (!p || p->w <= 0 || p->w > 8192 || p->h <= 0 || p->h > 8192) return false;
-    for (int i = 0; i < 3; ++i) {
-        int bytes = i ? ((p->w + 1)/2)*2 : p->w*2;
+    if (p->p010 && ((p->w | p->h) & 1)) return false;
+    for (int i = 0; i < (p->p010 ? 2 : 3); ++i) {
+        int bytes = i && !p->p010 ? ((p->w + 1)/2)*2 : p->w*2;
         if (!p->data[i] || ((uintptr_t)p->data[i] & 1) || (p->stride[i] & 1) ||
             (p->stride[i] > -bytes && p->stride[i] < bytes)) return false;
     }
     return true;
 }
 static inline float pz_sample(const struct pz_planes *p, int i, int x, int y) {
+    if (p->p010) {
+        int plane=!!i;
+        const uint16_t *row=(const void *)(p->data[plane]+y*p->stride[plane]);
+        return row[i ? 2*x+i-1 : x] >> 6;
+    }
     return ((const uint16_t *)(p->data[i] + y*p->stride[i]))[x];
 }
 static inline float pz_y2020(struct pz_rgb v) {
@@ -76,17 +84,36 @@ static inline float pz_encode_pq(float light) {
 // Reuse the scratch picture until the VO is destroyed. Never modify a
 // decoder-owned frame (paused redraws and captures can reference it).
 struct pz_pq_buffer { uint16_t *data; size_t capacity; };
-static inline bool pz_hlg_to_pq(const struct pz_planes *p, struct pz_pq_buffer *out, bool left) {
-    if (!out || !pz_valid_planes(p) || ((p->w | p->h) & 1)) return false;
-    const size_t pixels = (size_t)p->w * p->h;
-    if (out->capacity < pixels) {
-        uint16_t *next = realloc(out->data, pixels*3);
-        if (!next) return false;
-        out->data = next;
-        out->capacity = pixels;
+struct pz_pq_job {
+    const struct pz_planes *src;
+    struct pz_pq_buffer *out;
+    bool left,hlg;
+};
+
+static void pz_pq_rows(void *context,int band,int count) {
+    const struct pz_pq_job *job=context;
+    const struct pz_planes *p=job->src;
+    struct pz_pq_buffer *out=job->out;
+    const bool left=job->left;
+    const size_t pixels=(size_t)p->w*p->h;
+    int first=2*(p->h/2*band/count), end=2*(p->h/2*(band+1)/count);
+    if (!job->hlg) {
+        // The native plane takes planar, right-aligned PQ samples.
+        for (int y=first;y<end;y++) {
+            const uint16_t *row=(const void *)(p->data[0]+y*p->stride[0]);
+            for (int x=0;x<p->w;x++) out->data[y*p->w+x]=row[x]>>6;
+        }
+        for (int y=first/2;y<end/2;y++) {
+            const uint16_t *row=(const void *)(p->data[1]+y*p->stride[1]);
+            size_t off=pixels+y*(p->w/2);
+            for (int x=0;x<p->w/2;x++) {
+                out->data[off+x]=row[2*x]>>6;
+                out->data[off+pixels/4+x]=row[2*x+1]>>6;
+            }
+        }
+        return;
     }
-    pthread_once(&pz_initialized, pz_init_transfer);
-    for (int y = 0; y < p->h; y += 2) {
+    for (int y=first;y<end;y+=2) {
         for (int x = 0; x < p->w; x += 2) {
             float cb = 0, cr = 0;
             for (int j = 0; j < 4; ++j) {
@@ -104,22 +131,48 @@ static inline bool pz_hlg_to_pq(const struct pz_planes *p, struct pz_pq_buffer *
             out->data[offset + pixels/4] = (uint16_t)(512.5f + 896*cr);
         }
     }
+}
+
+static inline bool pz_planar_pq(const struct pz_planes *p,struct pz_pq_buffer *out,
+                                bool left,bool hlg,struct pz_pool **pool) {
+    if (!out || !pz_valid_planes(p) || ((p->w | p->h) & 1) || (!p->p010 && !hlg)) return false;
+    const size_t pixels=(size_t)p->w*p->h;
+    if (out->capacity < pixels) {
+        uint16_t *next = realloc(out->data, pixels*3);
+        if (!next) return false;
+        out->data = next;
+        out->capacity = pixels;
+    }
+    if (hlg) pthread_once(&pz_initialized,pz_init_transfer);
+    struct pz_pq_job job={p,out,left,hlg};
+    pz_run(p->h>=256?pool:NULL,pz_pq_rows,&job);
     return true;
+}
+
+static inline bool pz_hlg_to_pq(const struct pz_planes *p,struct pz_pq_buffer *out,bool left) {
+    return pz_planar_pq(p,out,left,true,NULL);
 }
 // Map absolute display light into the sRGB texture before compositing UI.
 // Extended Reinhard with a 1000-nit default white point and hue-preserving gain.
 // Desaturate out-of-gamut Rec.709 values towards the same mapped luminance.
-static inline bool pz_map_hdr_to_sdr(const struct pz_planes *p, bool hlg, float peak, uint8_t *dst,
-                                 ptrdiff_t stride, int width, int height) {
-    if (!pz_valid_planes(p) || !dst || width < 1 || height < 1 || width > 8192 || height > 8192 ||
-        (stride > -4*width && stride < 4*width)) return false;
-    pthread_once(&pz_initialized, pz_init_transfer);
-    // Retain the default for HLG, absent metadata or dim scenes. Roll off
-    // brighter PQ highlights to the measured scene peak instead of clipping.
-    float white = !hlg && isfinite(peak) && peak > 1000 && peak <= 10000 ? peak : 1000;
-    float shoulder = 100 / (white * white);
-    for (int y = 0; y < height; ++y) {
-        uint8_t *row = dst + stride*y;
+struct pz_sdr_job {
+    const struct pz_planes *src;
+    uint8_t *dst;
+    ptrdiff_t stride;
+    int width,height;
+    bool hlg;
+    float shoulder;
+};
+
+static void pz_sdr_rows(void *context,int band,int count) {
+    const struct pz_sdr_job *job=context;
+    const struct pz_planes *p=job->src;
+    const int width=job->width,height=job->height;
+    const float shoulder=job->shoulder;
+    const bool hlg=job->hlg;
+    const int end=height*(band+1)/count;
+    for (int y=height*band/count;y<end;++y) {
+        uint8_t *row = job->dst + job->stride*y;
         int sy = ((2*y+1)*p->h)/(2*height);
         for (int x = 0; x < width; ++x) {
             int sx = ((2*x+1)*p->w)/(2*width);
@@ -139,7 +192,23 @@ static inline bool pz_map_hdr_to_sdr(const struct pz_planes *p, bool hlg, float 
             row[4*x+3] = 255;
         }
     }
+}
+
+static inline bool pz_render_sdr(struct pz_pool **pool,const struct pz_planes *p, bool hlg, float peak, uint8_t *dst,
+                                 ptrdiff_t stride, int width, int height) {
+    if (!pz_valid_planes(p) || !dst || width < 1 || height < 1 || width > 8192 || height > 8192 ||
+        (stride > -4*width && stride < 4*width)) return false;
+    pthread_once(&pz_initialized, pz_init_transfer);
+    // Retain the default for HLG, absent metadata or dim scenes. Roll off
+    // brighter PQ highlights to the measured scene peak instead of clipping.
+    float white = !hlg && isfinite(peak) && peak > 1000 && peak <= 10000 ? peak : 1000;
+    struct pz_sdr_job job={p,dst,stride,width,height,hlg,100 / (white * white)};
+    pz_run(height>=256?pool:NULL,pz_sdr_rows,&job);
     return true;
+}
+static inline bool pz_map_hdr_to_sdr(const struct pz_planes *p, bool hlg, float peak, uint8_t *dst,
+                                     ptrdiff_t stride, int width, int height) {
+    return pz_render_sdr(NULL,p,hlg,peak,dst,stride,width,height);
 }
 
 static inline bool pz_hdr_to_sdr(const struct pz_planes *p, bool hlg, uint8_t *dst,

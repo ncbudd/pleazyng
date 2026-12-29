@@ -19,7 +19,7 @@ void main() {
       expect(data.containsKey('hdr_active'), isFalse);
       expect(data.containsKey('output_override'), platform == 'linux');
       expect(data.containsKey('tone_mapping'), platform == 'linux');
-      expect(data.containsKey('native_dv_output_owner'), platform == 'linux');
+      expect(data.containsKey('native_dv_output_owner'), platform == 'linux' || platform == 'windows');
       expect(data.containsKey('native_dv_active'), isFalse);
       if (platform == 'linux') {
         expect(data['native_dv_output_owner'], contains('native-dv=unavailable'));

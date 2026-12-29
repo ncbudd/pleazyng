@@ -39,7 +39,7 @@ class BillingSandboxScratchTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.owner_file.chmod(0o600)
-        self.addCleanup(setattr, scratch, "NFS_RUNS_ROOT", Path("/Volumes/p/runs"))
+        self.addCleanup(setattr, scratch, "NFS_RUNS_ROOT", Path("/Volumes/s/runs"))
 
     def add_build_output(self):
         output = self.task_root / "signed-simulator-app"
@@ -98,7 +98,7 @@ class BillingSandboxScratchTests(unittest.TestCase):
 
         with patch.object(scratch.sys, "platform", "darwin"), patch.object(
                 scratch.subprocess, "check_output", return_value=(
-                    f"{scratch.NFS_SOURCE} on /Volumes/p (nfs, rw)\n")), patch.object(
+                    f"{scratch.NFS_SOURCE} on /Volumes/s (nfs, rw)\n")), patch.object(
                 scratch, "NFS_RUNS_ROOT", self.root):
             retained = scratch.finish(self.run_id, self.attempt, self.sha, retain_app=True)
 
@@ -120,7 +120,7 @@ class BillingSandboxScratchTests(unittest.TestCase):
 
         with patch.object(scratch.sys, "platform", "darwin"), patch.object(
                 scratch.subprocess, "check_output", return_value=(
-                    f"{scratch.NFS_SOURCE} on /Volumes/p (nfs, rw)\n")), patch.object(
+                    f"{scratch.NFS_SOURCE} on /Volumes/s (nfs, rw)\n")), patch.object(
                 scratch, "NFS_RUNS_ROOT", self.root):
             retained = scratch.finish(self.run_id, self.attempt, self.sha, retain_app=False)
 
@@ -136,7 +136,7 @@ class BillingSandboxScratchTests(unittest.TestCase):
         self.owner_file.write_text("run_id=other\n", encoding="utf-8")
         with patch.object(scratch.sys, "platform", "darwin"), patch.object(
                 scratch.subprocess, "check_output", return_value=(
-                    f"{scratch.NFS_SOURCE} on /Volumes/p (nfs, rw)\n")), patch.object(
+                    f"{scratch.NFS_SOURCE} on /Volumes/s (nfs, rw)\n")), patch.object(
                 scratch, "NFS_RUNS_ROOT", self.root):
             with self.assertRaisesRegex(scratch.BuildError, "does not match"):
                 scratch.finish(self.run_id, self.attempt, self.sha, retain_app=False)
@@ -153,7 +153,7 @@ class BillingSandboxScratchTests(unittest.TestCase):
         with patch.object(scratch, "LSOF", lsof), patch.object(
                 scratch.sys, "platform", "darwin"), patch.object(
                 scratch.subprocess, "check_output", return_value=(
-                    f"{scratch.NFS_SOURCE} on /Volumes/p (nfs, rw)\n")), patch.object(
+                    f"{scratch.NFS_SOURCE} on /Volumes/s (nfs, rw)\n")), patch.object(
                 scratch.subprocess, "run", return_value=SimpleNamespace(returncode=1, stdout="", stderr="")), patch.object(
                 scratch, "NFS_RUNS_ROOT", self.root):
             scratch.discard(self.run_id, self.attempt, self.sha)
@@ -162,9 +162,9 @@ class BillingSandboxScratchTests(unittest.TestCase):
     def test_discard_refuses_an_unverified_mount(self):
         self.prepare_retained_output()
         with patch.object(scratch.sys, "platform", "darwin"), patch.object(
-                scratch.subprocess, "check_output", return_value="other:/export on /Volumes/p (nfs, rw)\n"), patch.object(
+                scratch.subprocess, "check_output", return_value="other:/export on /Volumes/s (nfs, rw)\n"), patch.object(
                 scratch, "NFS_RUNS_ROOT", self.root):
-            with self.assertRaisesRegex(scratch.BuildError, "verified kspld0 NFS export"):
+            with self.assertRaisesRegex(scratch.BuildError, "verified kspls0 NFS export"):
                 scratch.discard(self.run_id, self.attempt, self.sha)
         self.assertTrue(self.retained_root.exists())
 

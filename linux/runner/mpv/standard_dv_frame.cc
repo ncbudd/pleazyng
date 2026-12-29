@@ -1,5 +1,7 @@
 #include "standard_dv_frame.h"
+#ifndef _WIN32
 #include "low_latency_dv.h"
+#endif
 
 #include <algorithm>
 #include <iterator>
@@ -56,15 +58,22 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
       (frame.pts_ns < pts_ns_ || static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
   auto packets = PrepareStandardDvPackets(meta, metadata_, discontinuity, frame.width, frame.height);
   if (!packets || (repeat && packets->next_state.payload != metadata_.payload)) return std::nullopt;
-  return PreparedStandardDvFrame{frame.sequence, frame.pts_ns, fel, std::move(*packets)};
+  return PreparedStandardDvFrame{
+      frame.sequence, frame.pts_ns, fel, std::move(*packets),
+      target_.peak_pq ? low_latency::SelectTrim(meta, target_.peak_pq) : low_latency::Trim{}};
 }
 
 bool StandardDvFrameAdapter::Pack(
     const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared, const uint16_t* rgba,
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
   if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
+#ifdef _WIN32
+  if (target_.peak_pq) return false;
+#else
   if (target_.peak_pq)
-    return low_latency::Pack(target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length);
+    return low_latency::Pack(
+        target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length, prepared.trim);
+#endif
   const std::array<StandardDvPlane, 3> planes = {
       {{rgba, rgba_stride, rgba_length, 4},
        {rgba + 1, rgba_stride, rgba_length - 1, 4},

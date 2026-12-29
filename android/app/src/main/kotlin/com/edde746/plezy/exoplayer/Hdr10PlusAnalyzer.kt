@@ -20,8 +20,13 @@ internal class Hdr10PlusAnalyzer(
     private const val MAX_PICTURES = 16
     private const val DEFAULT_FPS = 30f
     private const val MAX_FPS = 120f
-    private const val IDR_WITH_RADL = 19
-    private const val IDR_NO_LEADING = 20
+    private const val BLA = 16
+    private const val CRA = 21
+    private const val RADL = 6
+    private const val RASL = 8
+    private const val RASL_R = 9
+    private const val PREFIX_SEI = 39
+    private const val SUFFIX_SEI = 40
     private const val MAX_COOLDOWN_SECONDS = 32
     private const val INITIAL_COOLDOWN_SECONDS = 2
     private const val TEMPORAL_ID_MASK = 7
@@ -49,18 +54,55 @@ internal class Hdr10PlusAnalyzer(
       return if (bytes.hasRemaining()) null else copy
     }
 
-    private fun firstSlice(data: ByteArray): Int {
-      var i = 0
-      var slice = -1
-      while (i + SHORT_PREFIX + HEADER_SIZE <= data.size) {
-        // Keep authored ST 2094-40, including suffix SEI and co-packed messages.
-        if (data[i] == HDR10_PLUS_ID.first() && data.size - i >= HDR10_PLUS_ID.size &&
-          HDR10_PLUS_ID.indices.all { data[i + it] == HDR10_PLUS_ID[it] }) return -1
-        val prefix = data[i].toInt() == 0 && data[i + 1].toInt() == 0 && data[i + 2].toInt() == 1
-        if (slice < 0 && prefix && ((data[i + SHORT_PREFIX].toInt() and HEVC_TYPE_MASK) ushr 1) < HEVC_VCL_LIMIT) {
-          slice = if (i > 0 && data[i - 1].toInt() == 0) i - 1 else i
+    // Return the header after 00 00 01. A byte other than 0 or 1 cannot be
+    // part of that pattern, so skip over most of a compressed slice.
+    private fun nextHeader(data: ByteArray, from: Int): Int {
+      var i = from + 2
+      while (i < data.size - HEADER_SIZE) {
+        when (data[i].toInt()) {
+          0 -> i++
+          1 -> {
+            if (data[i - 1].toInt() == 0 && data[i - 2].toInt() == 0) return i + 1
+            i += SHORT_PREFIX
+          }
+          else -> i += SHORT_PREFIX
         }
-        ++i
+      }
+      return data.size
+    }
+
+    private fun pictureType(input: ByteArray, vcl: Int): Int {
+      val prefix = if (input[vcl + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
+      return (input[vcl + prefix].toInt() and HEVC_TYPE_MASK) ushr 1
+    }
+
+    private fun hasAuthored(data: ByteArray, start: Int, end: Int): Boolean {
+      for (i in start..end - HDR10_PLUS_ID.size) {
+        if (data[i] == HDR10_PLUS_ID.first() &&
+          HDR10_PLUS_ID.indices.all { data[i + it] == HDR10_PLUS_ID[it] }
+        ) {
+          return true
+        }
+      }
+      return false
+    }
+
+    private fun firstSlice(data: ByteArray): Int {
+      var header = nextHeader(data, 0)
+      var slice = -1
+      while (header < data.size) {
+        val type = (data[header].toInt() and HEVC_TYPE_MASK) ushr 1
+        val next = nextHeader(data, header + HEADER_SIZE)
+        if (type == PREFIX_SEI || type == SUFFIX_SEI) {
+          // Only SEI can carry authored ST 2094-40. A matching sequence
+          // inside compressed picture data must not disable the analyzer.
+          val end = if (next == data.size) next else next - SHORT_PREFIX
+          if (hasAuthored(data, header + HEADER_SIZE, end)) return -1
+        } else if (slice < 0 && type < HEVC_VCL_LIMIT) {
+          val long = header >= LONG_PREFIX && data[header - LONG_PREFIX].toInt() == 0
+          slice = header - if (long) LONG_PREFIX else SHORT_PREFIX
+        }
+        header = next
       }
       return slice
     }
@@ -68,9 +110,15 @@ internal class Hdr10PlusAnalyzer(
 
   private class Framing(val lengths: Boolean, val wrapped: Boolean)
   private class UnitData(
-    val bytes: ByteArray, val time: Long, val flags: Int, val id: Long, val vcl: Int, val framing: Framing
+    val bytes: ByteArray,
+    val time: Long,
+    val flags: Int,
+    val id: Long,
+    val vcl: Int,
+    val framing: Framing
   ) {
     var sei: ByteArray? = null
+    var passThrough = false
   }
 
   private val queue = ArrayDeque<UnitData>()
@@ -83,13 +131,16 @@ internal class Hdr10PlusAnalyzer(
   val timing = HdrAnalysisTiming(rate)
   private var cooldown = INITIAL_COOLDOWN_SECONDS
   private var skip = 0
-  private var waitForIdr = false
+  private var waitForAccess = false
+  private var leading = false
   internal var clock: () -> Long = System::nanoTime
+
   @Volatile var overruns = 0
     private set
 
   // Null output means that the stream should continue as ordinary HEVC.
   val active: Boolean get() = !stopped
+
   @Volatile var generated = 0L
     private set
 
@@ -99,14 +150,15 @@ internal class Hdr10PlusAnalyzer(
     timing.reset()
     bytes = 0
     serial = 0
-    waitForIdr = false
+    waitForAccess = false
+    leading = false
     skip = 0
     cooldown = INITIAL_COOLDOWN_SECONDS
     stopped = false
   }
 
   fun end() {
-    if (!waitForIdr && !stopped) {
+    if (!waitForAccess && !stopped) {
       if (!decoder.submitAndDrain(null, 0, ::drain) && retryBuffered()) {
         decoder.submitAndDrain(null, 0, ::drain)
       }
@@ -129,12 +181,18 @@ internal class Hdr10PlusAnalyzer(
       val size = if (data.size >= LONG_PREFIX) ByteBuffer.wrap(data).int else 0
       if (size !in HEADER_SIZE..(data.size - LONG_PREFIX)) return null
       data.copyOfRange(LONG_PREFIX, LONG_PREFIX + size)
-    } else data
+    } else {
+      data
+    }
     return if (lengthPrefixed) annexB(main) else main
   }
 
   fun offer(
-    data: ByteArray, time: Long, flags: Int, lengthPrefixed: Boolean = false, wrapped: Boolean = false
+    data: ByteArray,
+    time: Long,
+    flags: Int,
+    lengthPrefixed: Boolean = false,
+    wrapped: Boolean = false
   ) {
     val start = clock()
     val full = stopped || queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
@@ -143,21 +201,35 @@ internal class Hdr10PlusAnalyzer(
     if (input == null || vcl < 0) {
       stop()
       emit(data, time, flags)
-    } else if (waitForIdr && !resumeAtIdr(input, vcl)) {
+    } else if (waitForAccess && !resumeAtAccess(input, vcl)) {
       emit(data, time, flags)
     } else if (!decoder.ensureOpen()) {
       stop()
       emit(data, time, flags)
     } else {
-      submit(UnitData(data, time, flags, ++serial, vcl + if (wrapped) LONG_PREFIX else 0,
-        Framing(lengthPrefixed, wrapped)), input, start)
+      val frame = UnitData(
+        data,
+        time,
+        flags,
+        ++serial,
+        vcl,
+        Framing(lengthPrefixed, wrapped)
+      )
+      submit(frame, input, start)
     }
   }
 
   private fun submit(frame: UnitData, input: ByteArray, start: Long) {
+    val type = pictureType(input, frame.vcl)
+    if (serial == 1L) {
+      leading = type in BLA..CRA
+    } else if (type !in RADL..RASL_R) {
+      leading = false
+    }
+    frame.passThrough = leading && type in RASL..RASL_R
     queue.addLast(frame)
     bytes += frame.bytes.size
-    val submitted = decoder.submitAndDrain(input, serial, ::drain)
+    val submitted = if (frame.passThrough) emitReady() else decoder.submitAndDrain(input, serial, ::drain)
     if (!submitted && !retryBuffered()) {
       stop()
       return
@@ -168,7 +240,7 @@ internal class Hdr10PlusAnalyzer(
       stop()
       overruns++
       stopped = false
-      waitForIdr = true
+      waitForAccess = true
       skip = (cooldown * rate).toInt()
       cooldown = minOf(cooldown * 2, MAX_COOLDOWN_SECONDS)
     } else if (timing.caughtUp && serial >= cooldown * rate) {
@@ -180,21 +252,20 @@ internal class Hdr10PlusAnalyzer(
 
   // Only a timing failure is transient. Continue checking every access unit
   // during cooldown, so even one authored SEI permanently suppresses generation.
-  // Reset the auxiliary decoder at a closed random access point. A CRA can
-  // have leading pictures needing old references, so keep waiting in that case.
-  private fun resumeAtIdr(input: ByteArray, vcl: Int): Boolean {
+  // For a fresh decoder, RASL pictures following the first IRAP can require
+  // missing pre-seek references. Keep them in presentation decoder input order
+  // but do not ask the new auxiliary decoder for their suppressed output.
+  private fun resumeAtAccess(input: ByteArray, vcl: Int): Boolean {
     if (skip > 0) {
       skip--
       return false
     }
-    val prefix = if (input[vcl + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
-    val type = (input[vcl + prefix].toInt() and HEVC_TYPE_MASK) ushr 1
-    if (type == IDR_WITH_RADL || type == IDR_NO_LEADING) {
+    if (pictureType(input, vcl) in BLA..CRA) {
       timing.reset()
       serial = 0L
-      waitForIdr = false
+      waitForAccess = false
     }
-    return !waitForIdr
+    return !waitForAccess
   }
 
   // Some codecs accept the configuration, then expose only eight-bit or
@@ -204,10 +275,12 @@ internal class Hdr10PlusAnalyzer(
     if (!decoder.usingHardware || queue.peekFirst()?.id != 1L) return false
     decoder.closeDecoder()
     queue.forEach { it.sei = null }
-    return decoder.ensureOpen(softwareOnly = true) && queue.toList().all { frame ->
-      val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
-      input != null && decoder.submitAndDrain(input, frame.id, ::drain)
-    }
+    return decoder.ensureOpen(softwareOnly = true) &&
+      queue.toList().all { frame ->
+        if (frame.passThrough) return@all true
+        val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
+        input != null && decoder.submitAndDrain(input, frame.id, ::drain)
+      }
   }
 
   private fun drain(): Boolean {
@@ -217,7 +290,9 @@ internal class Hdr10PlusAnalyzer(
       val frame = if (response.size in minimumSize..MAX_RESPONSE_BYTES) {
         val id = ByteBuffer.wrap(response).long
         queue.firstOrNull { it.id == id }
-      } else null
+      } else {
+        null
+      }
       if (frame == null || frame.sei != null) return false
       frame.sei = response
       response = if (emitReady()) decoder.poll() else null
@@ -228,24 +303,33 @@ internal class Hdr10PlusAnalyzer(
   private fun emitReady(): Boolean {
     while (queue.isNotEmpty()) {
       val head = queue.first
-      val sei = head.sei ?: break
-      val i = head.vcl
-      val prefix = if (!head.framing.lengths && head.bytes[i + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
-      val tid = head.bytes[i + prefix + 1].toInt() and TEMPORAL_ID_MASK
-      if (tid == 0) return false
-      sei[SERIAL_BYTES + 1] = tid.toByte()
-      val inserted = LONG_PREFIX + sei.size - SERIAL_BYTES
-      val output = ByteArray(head.bytes.size + inserted)
-      head.bytes.copyInto(output, 0, 0, i)
-      if (head.framing.wrapped) ByteBuffer.wrap(output).putInt(0, ByteBuffer.wrap(head.bytes).int + inserted)
-      if (head.framing.lengths) ByteBuffer.wrap(output).putInt(i, sei.size - SERIAL_BYTES)
-      else output[i + LONG_PREFIX - 1] = 1
-      sei.copyInto(output, i + LONG_PREFIX, SERIAL_BYTES)
-      head.bytes.copyInto(output, i + inserted, i)
-      queue.removeFirst()
-      bytes -= head.bytes.size
-      generated++
-      emit(output, head.time, head.flags)
+      if (head.passThrough) {
+        queue.removeFirst()
+        bytes -= head.bytes.size
+        emit(head.bytes, head.time, head.flags)
+      } else {
+        val sei = head.sei ?: break
+        val i = head.vcl + if (head.framing.wrapped) LONG_PREFIX else 0
+        val prefix = if (!head.framing.lengths && head.bytes[i + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
+        val tid = head.bytes[i + prefix + 1].toInt() and TEMPORAL_ID_MASK
+        if (tid == 0) return false
+        sei[SERIAL_BYTES + 1] = tid.toByte()
+        val inserted = LONG_PREFIX + sei.size - SERIAL_BYTES
+        val output = ByteArray(head.bytes.size + inserted)
+        head.bytes.copyInto(output, 0, 0, i)
+        if (head.framing.wrapped) ByteBuffer.wrap(output).putInt(0, ByteBuffer.wrap(head.bytes).int + inserted)
+        if (head.framing.lengths) {
+          ByteBuffer.wrap(output).putInt(i, sei.size - SERIAL_BYTES)
+        } else {
+          output[i + LONG_PREFIX - 1] = 1
+        }
+        sei.copyInto(output, i + LONG_PREFIX, SERIAL_BYTES)
+        head.bytes.copyInto(output, i + inserted, i)
+        queue.removeFirst()
+        bytes -= head.bytes.size
+        generated++
+        emit(output, head.time, head.flags)
+      }
     }
     return true
   }
@@ -259,11 +343,46 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     val inputBlocked: Boolean get() = false
   }
 
-  fun measureP010(id: Long, w: Int, h: Int, buffers: Array<ByteBuffer>, strides: IntArray): ByteArray? =
-    analyzeP010(ptr, id, intArrayOf(w, h), buffers, strides)
+  data class Region(val width: Int, val height: Int, val left: Int = 0, val top: Int = 0) {
+    fun visible(buffers: Array<ByteBuffer>, strides: IntArray): Array<ByteBuffer>? {
+      val aligned = left >= 0 && top >= 0 && (left or top) and 1 == 0
+      return if (!aligned || buffers.size != P010_PLANES || strides.size != P010_PLANES) {
+        null
+      } else {
+        Array(P010_PLANES) { i ->
+          val rows = if (i == 0) top else top / 2
+          val plane = buffers[i].duplicate()
+          val offset = rows.toLong() * strides[i] + 2L * left
+          if (strides[i] < 2L * (left.toLong() + width) || offset !in 0L until plane.remaining().toLong()) return null
+          plane.position(plane.position() + offset.toInt())
+          plane.slice()
+        }
+      }
+    }
+  }
+
+  fun measureP010(
+    id: Long,
+    region: Region,
+    buffers: Array<ByteBuffer>,
+    strides: IntArray
+  ): ByteArray? {
+    // DirectBufferCapacity ignores limit and position. Slice all three
+    // views to the accessible range before handing them to the workers.
+    val visible = region.visible(buffers, strides) ?: return null
+    return analyzeP010(ptr, id, intArrayOf(region.width, region.height), visible, strides)
+  }
+
+  private companion object {
+    const val P010_PLANES = 3
+  }
 
   private external fun analyzeP010(
-    ptr: Long, id: Long, size: IntArray, buffers: Array<ByteBuffer>, strides: IntArray
+    ptr: Long,
+    id: Long,
+    size: IntArray,
+    buffers: Array<ByteBuffer>,
+    strides: IntArray
   ): ByteArray?
   private external fun create(csd: ByteArray?): Long
   private external fun send(ptr: Long, data: ByteArray?, serial: Long): Boolean
@@ -272,6 +391,7 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
 
   private var ptr = 0L
   private var hardware: Auxiliary? = null
+
   @Volatile var provider = "none"
     private set
 
@@ -316,7 +436,6 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     val decoder = hardware
     return if (decoder == null) receive(ptr) else decoder.poll(this)
   }
-
 }
 
 /** Charge actual analysis time. Only already earned headroom may absorb bursts.
@@ -340,6 +459,7 @@ internal class HdrAnalysisTiming(private val fps: Float) {
   @Volatile private var playback = Playback(1f, SECOND_BUDGET_NS)
   private var previousEnd: Long? = null
   private var priming = 0
+  private var pendingNs = 0L
   private var debtNs = 0L
   val caughtUp: Boolean get() = debtNs <= 0L
 
@@ -352,6 +472,7 @@ internal class HdrAnalysisTiming(private val fps: Float) {
 
   fun reset() {
     debtNs = 0L
+    pendingNs = 0L
     previousEnd = null
     priming = 0
     playback = Playback(playback.speed, SECOND_BUDGET_NS)
@@ -366,11 +487,22 @@ internal class HdrAnalysisTiming(private val fps: Float) {
     // produces the first picture. Bound that cold start separately. Charge
     // its full time and return to the normal threshold within eight inputs.
     if (previousEnd == null && !emitted) priming = PRIMING_FRAMES
-    val idle = start - (previousEnd ?: start)
+    val idle = maxOf(0L, start - (previousEnd ?: start))
     if (debtNs < 0) debtNs = (debtNs + idle).coerceIn(-current.reserve, 0L)
     previousEnd = end
-    val floor = if (emitted) -current.reserve else 0L
-    debtNs = maxOf(floor, debtNs + (end - start) - budget)
+    // Frame-threaded decode does the work of the first batch concurrently.
+    // Do not throw away its unused submission time and then charge the
+    // entire batch to the last packet. Keep it local to priming, never
+    // grant it as read-ahead credit, and expire it on input stalls.
+    val primingCredit = maxOf(0L, pendingNs - idle)
+    val net = debtNs + (end - start) - budget
+    val consumed = minOf(primingCredit, maxOf(0L, net))
+    pendingNs = if (!emitted && priming > 1) {
+      minOf(MAX_PRIMING_NS, primingCredit - consumed + maxOf(0L, -net))
+    } else {
+      0L
+    }
+    debtNs = maxOf(if (emitted) -current.reserve else 0L, net - consumed)
     if (priming > 0) priming--
     val allowance = minOf(MAX_PRIMING_NS, PRIMING_FRAMES * budget) * priming / PRIMING_FRAMES
     return debtNs >= MAX_DEBT_FRAMES * budget + allowance

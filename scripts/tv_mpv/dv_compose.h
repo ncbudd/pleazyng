@@ -3,6 +3,7 @@
 // references. Carry the residual at floating point up to the final packing.
 #pragma once
 #include "hdr_transfer.h"
+#include "dv_workers.h"
 #include <limits.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/buffer.h>
@@ -145,15 +146,15 @@ struct pz_band {
     const struct pz_transform *t;
     uint8_t **dst;
     const ptrdiff_t *pitch;
-    int first,last;
 };
 
-static void *pz_reconstruct_rows(void *opaque) {
+static void pz_reconstruct_rows(void *opaque,int index,int count) {
     const struct pz_band *job=opaque;
     const struct pz_transform *t=job->t;
     const struct pz_planes *bl=job->bl,*el=job->el;
     bool half=el && el->w!=bl->w;
-    for (int y=job->first;y<job->last;y+=2) {
+    int first=2*(bl->h/2*index/count),last=2*(bl->h/2*(index+1)/count);
+    for (int y=first;y<last;y+=2) {
         uint16_t *row[3];
         for (int c=0;c<3;c++) row[c]=(void *)(job->dst[c]+(y>>!!c)*job->pitch[c]);
         for (int x=0;x<bl->w;x+=2) {
@@ -184,32 +185,21 @@ static void *pz_reconstruct_rows(void *opaque) {
             row[2][x/2]=(uint16_t)(512.5f+224*red/1.4746f);
         }
     }
-    return NULL;
 }
 
 #include "dv_opencl.h"
 
-static inline bool pz_compose(struct pz_gpu **gpu,const struct pz_transform *t,const struct pz_planes *bl,
+static inline bool pz_compose(struct pz_pool **pool,struct pz_gpu **gpu,const struct pz_transform *t,const struct pz_planes *bl,
                               const struct pz_planes *el,uint8_t **dst,const ptrdiff_t *pitch) {
     if (!pz_valid_planes(bl) || ((bl->w|bl->h)&1) || !dst || !pitch) return false;
     if (!t->residual) el=NULL;
     if (t->residual && (!pz_valid_planes(el) || ((el->w|el->h)&1) ||
         !((bl->w==el->w && bl->h==el->h) || (bl->w==2*el->w && bl->h==2*el->h)))) return false;
-    struct pz_planes output={{dst[0],dst[1],dst[2]}, {pitch[0],pitch[1],pitch[2]}, bl->w,bl->h};
+    struct pz_planes output={{dst[0],dst[1],dst[2]}, {pitch[0],pitch[1],pitch[2]}, bl->w,bl->h,false};
     if (!pz_valid_planes(&output)) return false;
     pthread_once(&pz_initialized,pz_init_transfer);
     if (pz_try_gpu(gpu,t,bl,el,dst,pitch)) return true;
-    enum { N=4 };
-    pthread_t workers[N];
-    struct pz_band bands[N];
-    bool launched[N]={false};
-    int count=bl->h>=256?N:1;
-    for (int i=0;i<count;i++) {
-        bands[i]=(struct pz_band){bl,el,t,dst,pitch,2*(bl->h/2*i/count),2*(bl->h/2*(i+1)/count)};
-        if (i+1==count || pthread_create(workers+i,NULL,pz_reconstruct_rows,bands+i))
-            pz_reconstruct_rows(bands+i);
-        else launched[i]=true;
-    }
-    for (int i=0;i<count;i++) if (launched[i]) pthread_join(workers[i],NULL);
+    struct pz_band band={bl,el,t,dst,pitch};
+    pz_run(bl->h>=256?pool:NULL,pz_reconstruct_rows,&band);
     return true;
 }

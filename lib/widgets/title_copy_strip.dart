@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../focus/focusable_action_bar.dart';
 import '../i18n/strings.g.dart';
@@ -155,7 +156,7 @@ class TitleCopyStrip extends StatelessWidget {
             id,
             copyServerName(context, item) ?? t.downloads.syncRuleUnknownServer,
             item.libraryTitle,
-            selected ? Icons.check : Icons.tv,
+            selected ? Symbols.check_rounded : Symbols.tv_rounded,
             selected ? null : () => onShow(item),
           ),
         );
@@ -163,12 +164,18 @@ class TitleCopyStrip extends StatelessWidget {
         final quality = buildMediaQualityLabels(item, versionIndex: choice.index);
         final verb = item.hasActiveProgress ? t.common.resume : t.common.play;
         actions.add(
-          tile(id, [verb, ...quality].join(' · '), location, Icons.play_arrow, () => onPlay(item, choice.index)),
+          tile(
+            id,
+            [verb, ...quality].join(' · '),
+            location,
+            Symbols.play_arrow_rounded,
+            () => onPlay(item, choice.index),
+          ),
         );
       }
     }
     if (onExplore != null) {
-      actions.add(tile('detail-explore', t.navigation.explore, availability, Icons.explore_outlined, onExplore));
+      actions.add(tile('detail-explore', t.navigation.explore, availability, Symbols.explore_rounded, onExplore));
     }
     return SizedBox(
       height: height(context),

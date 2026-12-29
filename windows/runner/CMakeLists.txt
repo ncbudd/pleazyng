@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 project(runner LANGUAGES CXX)
 
+set(PLEAZYNG_DV_OUTPUT
+  "mpv/windows_dv.cpp"
+  "../../linux/runner/mpv/standard_dv_carrier.cc"
+  "../../linux/runner/mpv/standard_dv_frame.cc"
+)
+set_source_files_properties(${PLEAZYNG_DV_OUTPUT} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "fold_panels.cpp"
@@ -12,6 +19,7 @@ add_executable(${BINARY_NAME} WIN32
   "win32_window.cpp"
   "mpv/display_mode_manager.cpp"
   "mpv/mpv_player.cpp"
+  ${PLEAZYNG_DV_OUTPUT}
   "mpv/mpv_plugin.cpp"
   "visualizer/visualizer_session.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -39,7 +47,7 @@ target_compile_features(simdutf PUBLIC cxx_std_17)
 target_compile_options(simdutf PRIVATE /W0)
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app flutter_wrapper_plugin)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "dxgi.lib" "advapi32.lib" "mfuuid.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "dxgi.lib" "d3d11.lib" "advapi32.lib" "mfuuid.lib")
 set_source_files_properties("microsoft_collections.cpp" PROPERTIES COMPILE_OPTIONS "/std:c++20" SKIP_PRECOMPILE_HEADERS ON)
 target_link_libraries(${BINARY_NAME} PRIVATE windowsapp)
 target_link_libraries(${BINARY_NAME} PRIVATE "${MPV_LIB_DIR}/libmpv.dll.a")
@@ -111,6 +119,9 @@ option(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS
   "Build the focused Windows mpv property-result contract tests" OFF)
 if(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS)
   enable_testing()
+  add_executable(windows_dv_mode_test "mpv/windows_dv_mode_test.cpp")
+  target_compile_features(windows_dv_mode_test PRIVATE cxx_std_17)
+  add_test(NAME windows_dv_mode_test COMMAND windows_dv_mode_test)
 
   add_executable(mpv_property_result_contract_test
     "../../shared/mpv/mpv_player_common_test.cpp"
@@ -121,13 +132,14 @@ if(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS)
 
   add_executable(mpv_player_property_contract_test
     "mpv/mpv_player.cpp"
+    ${PLEAZYNG_DV_OUTPUT}
     "mpv/mpv_player_property_contract_test.cpp"
   )
   apply_standard_settings(mpv_player_property_contract_test)
   target_compile_definitions(mpv_player_property_contract_test PRIVATE "NOMINMAX")
   target_link_libraries(
     mpv_player_property_contract_test
-    PRIVATE flutter_wrapper_plugin "${MPV_LIB_DIR}/libmpv.dll.a" simdutf "comctl32.lib" "user32.lib" "dxgi.lib"
+    PRIVATE flutter_wrapper_plugin "${MPV_LIB_DIR}/libmpv.dll.a" simdutf "comctl32.lib" "user32.lib" "dxgi.lib" "d3d11.lib"
   )
   target_include_directories(
     mpv_player_property_contract_test

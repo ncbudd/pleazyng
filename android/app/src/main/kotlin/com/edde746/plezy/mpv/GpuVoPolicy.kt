@@ -232,8 +232,7 @@ internal object GpuVoPolicy {
 
   // Only bind the base filter when the selected route has already given up
   // native DV. The engine still checks actual picture transfer and format.
-  fun needsCompatibilityFilter(profile: Long?, options: DvDecoderOptions): Boolean =
-    (profile == 7L && options.p7Mode == "strip") || (profile == 8L && !options.dolbyVision)
+  fun needsCompatibilityFilter(profile: Long?, options: DvDecoderOptions): Boolean = (profile == 7L && options.p7Mode == "strip") || (profile == 8L && !options.dolbyVision)
 
   /** The `dv-conversion-mode` values [dvDecoderOptions] accepts. */
   val DV_CONVERSION_MODES: Set<String> = setOf("auto", "disabled", "native", "dv81", "hevc", "hevc_strip")

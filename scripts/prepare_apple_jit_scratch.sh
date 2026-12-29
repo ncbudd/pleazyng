@@ -3,9 +3,9 @@ set -euo pipefail
 
 # Keep task paths short: Dart's macOS native-asset step writes absolute Mach-O
 # install names, and the long volume name exhausted the bundled dylib's header pad.
-readonly NFS_MOUNT="/Volumes/p"
+readonly NFS_MOUNT="/Volumes/s"
 readonly NFS_RUNS_ROOT="$NFS_MOUNT/runs"
-readonly NFS_PRIMARY_MOUNT="/Volumes/plezyng-native-build-kspld0"
+readonly NFS_PRIMARY_MOUNT="/Volumes/pleazyng-apple-jit-kspls0"
 
 usage() {
   echo "Usage: $0 <job-id> <minimum-free-gib> [nfs-derived-data|nfs-intermediates|local-xcode]" >&2
@@ -99,18 +99,18 @@ fi
 mount_line="$(/sbin/mount | /usr/bin/awk -v mountpoint="$NFS_MOUNT" '$3 == mountpoint { print; exit }')"
 primary_mount_line="$(/sbin/mount | /usr/bin/awk -v mountpoint="$NFS_PRIMARY_MOUNT" '$3 == mountpoint { print; exit }')"
 case "$mount_line" in
-  kspld0*:/mnt/disks/gamespool0/plezyng-native-build-*" on $NFS_MOUNT (nfs,"*) ;;
+  kspls0*:/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229" on $NFS_MOUNT (nfs,"*) ;;
   *)
-    echo "Expected the Pleazyng NFS export from kspld0 at $NFS_MOUNT; found: ${mount_line:-no mount}" >&2
+    echo "Expected the Pleazyng NFS export from kspls0 at $NFS_MOUNT; found: ${mount_line:-no mount}" >&2
     exit 1
     ;;
 esac
 primary_source="$(/usr/bin/awk '{ print $1 }' <<< "$primary_mount_line")"
 short_source="$(/usr/bin/awk '{ print $1 }' <<< "$mount_line")"
 case "$primary_source" in
-  kspld0*:/mnt/disks/gamespool0/plezyng-native-build-*) ;;
+  kspls0*:/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229) ;;
   *)
-    echo "Expected the primary Pleazyng NFS export at $NFS_PRIMARY_MOUNT; found: ${primary_mount_line:-no mount}" >&2
+    echo "Expected the primary KSPLS0 NFS export at $NFS_PRIMARY_MOUNT; found: ${primary_mount_line:-no mount}" >&2
     exit 1
     ;;
 esac

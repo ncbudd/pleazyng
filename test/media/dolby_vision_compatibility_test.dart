@@ -469,15 +469,18 @@ sdr.m3u8
 hdr.m3u8
 ''';
 
-    expect(hlsMasterDeclaresSdrVideoOutput(sdr), isTrue);
-    expect(hlsMasterDeclaresSdrVideoOutput(mixed), isFalse);
-    expect(hlsMasterDeclaresSdrVideoOutput('#EXTM3U\n#EXTINF:4.0,\nsegment.ts'), isFalse);
-    expect(hlsMasterDeclaresSdrVideoOutput('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\nstream.m3u8'), isTrue);
+    expect(hlsMasterVideoOutputRange(sdr), HlsVideoOutputRange.sdr);
+    expect(hlsMasterVideoOutputRange(mixed), isNull);
+    expect(hlsMasterVideoOutputRange('#EXTM3U\n#EXTINF:4.0,\nsegment.ts'), isNull);
+    expect(
+      hlsMasterVideoOutputRange('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\nstream.m3u8'),
+      HlsVideoOutputRange.sdr,
+    );
   });
 
   test('SDR verification reads the actual HLS attributes and rejects lingering Dolby Vision', () {
     bool accepts(String attributes, {String prefix = '#EXT-X-STREAM-INF'}) =>
-        hlsMasterDeclaresSdrVideoOutput('#EXTM3U\r\n$prefix:$attributes\r\nstream.m3u8\r\n');
+        hlsMasterVideoOutputRange('#EXTM3U\r\n$prefix:$attributes\r\nstream.m3u8\r\n') == HlsVideoOutputRange.sdr;
 
     expect(accepts('BANDWIDTH=1000,CODECS="avc1.4d,mp4a.40.2",VIDEO-RANGE=SDR'), isTrue);
     expect(accepts('BANDWIDTH=1000,NAME="label,VIDEO-RANGE=PQ",VIDEO-RANGE=SDR'), isTrue);
@@ -487,22 +490,19 @@ hdr.m3u8
     expect(accepts('BANDWIDTH=1000,CODECS="dvh1.05.06,mp4a.40.2"'), isFalse);
     expect(accepts('BANDWIDTH=1000,VIDEO-RANGE=SDR,SUPPLEMENTAL-CODECS="dav1.10.09/db4h"'), isFalse);
     expect(accepts('BANDWIDTH=1000,CODECS="dvhe.08.06"', prefix: '#EXT-X-I-FRAME-STREAM-INF'), isFalse);
-    expect(hlsMasterDeclaresSdrVideoOutput('#EXTM3Uoops\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nstream.m3u8'), isFalse);
+    expect(hlsMasterVideoOutputRange('#EXTM3Uoops\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nstream.m3u8'), isNull);
   });
 
   test('SDR verification requires a playable variant with a URI', () {
     const master = '#EXTM3U\n';
     const variant = '#EXT-X-STREAM-INF:BANDWIDTH=1000\n';
     const iframe = '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=500,URI="iframes.m3u8"\n';
-    expect(hlsMasterDeclaresSdrVideoOutput('$master$iframe${variant}stream.m3u8'), isTrue);
-    expect(hlsMasterDeclaresSdrVideoOutput('$master$iframe'), isFalse);
-    expect(hlsMasterDeclaresSdrVideoOutput('$master$variant'), isFalse);
-    expect(hlsMasterDeclaresSdrVideoOutput('$master$variant${variant}stream.m3u8'), isFalse);
-    expect(hlsMasterDeclaresSdrVideoOutput('$master${variant}file name.m3u8'), isFalse);
-    expect(
-      hlsMasterDeclaresSdrVideoOutput('$master${variant}stream.m3u8\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=500'),
-      isFalse,
-    );
+    expect(hlsMasterVideoOutputRange('$master$iframe${variant}stream.m3u8'), HlsVideoOutputRange.sdr);
+    expect(hlsMasterVideoOutputRange('$master$iframe'), isNull);
+    expect(hlsMasterVideoOutputRange('$master$variant'), isNull);
+    expect(hlsMasterVideoOutputRange('$master$variant${variant}stream.m3u8'), isNull);
+    expect(hlsMasterVideoOutputRange('$master${variant}file name.m3u8'), isNull);
+    expect(hlsMasterVideoOutputRange('$master${variant}stream.m3u8\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=500'), isNull);
   });
 
   test('automatic fallback retries native/local Dolby Vision failures once', () {

@@ -704,19 +704,23 @@ and package-manager artifacts remain x64. Linux ARM64 uses `ubuntu-24.04-arm`.
 The Mac remains reserved for Apple work. See
 [the Windows toolchain runbook](../../windows/tool/build-toolchain.md).
 
-Apple JIT source workspaces use `/Volumes/p/runs/...`, a short mount alias of
-the same kspld0 NFS export that is also mounted at
-`/Volumes/plezyng-native-build-kspld0`. The Dart macOS native-asset step rewrites
+Apple JIT source workspaces use `/Volumes/s/runs/...`, a short mount alias of
+the same KSPLS0 LVM NFS export that is also mounted at
+`/Volumes/pleazyng-apple-jit-kspls0`. The Dart macOS native-asset step rewrites
 dylib install names to absolute workspace paths; the longer mount path exceeded
 the bundled SMB library's Mach-O header padding. The JIT account cannot mount
-shares itself, so the Mac host must provide `/Volumes/p` before dispatch. The mount target and client identity are private owner-managed configuration; verify them against the current owner runbook on the Mac host. Its LaunchDaemon reconnects the existing Tailscale identity and retries every 60 seconds if Tailscale is not ready at startup. The Apple
-scratch preflight checks that `/p` is the expected NFS export and fails before
-checkout or build work if it is absent. Xcode build products remain on local
-APFS; only the task-scoped source workspace and scratch data use NFS. Keep the
-existing long mount for the Mac-backed Linux ARM64 worker and leave both mounts
-in place while any Mac job owns the shared slot. The Apple Steam-source hook
-also removes AppleDouble files after its pinned source checkout, since that
-checkout is generated during the Xcode build after the initial workspace copy.
+shares itself, so the Mac host must provide `/Volumes/s` before dispatch. The
+mount helper verifies the Mac's Tailscale routes to both NFS servers and retries
+every 60 seconds if Tailscale is not ready at startup. The Apple scratch
+preflight checks that `/Volumes/s` is the expected KSPLS0 NFS export and fails
+before checkout or build work if it is absent. Xcode build products remain on
+local APFS; only the task-scoped source workspace and scratch data use NFS.
+Keep the existing
+`/Volumes/plezyng-native-build-kspld0` mount for the Mac-backed Linux ARM64
+worker and leave it in place while any job owns that workspace. The Apple
+Steam-source hook also removes AppleDouble files after its pinned source
+checkout, since that checkout is generated during the Xcode build after the
+initial workspace copy.
 
 Release-channel workflows set `GH_REPO` before checkout, so their release gates
 and downloads do not depend on a previous workspace. The runner bootstrap installs

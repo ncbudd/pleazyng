@@ -267,9 +267,22 @@ int main(int argc,char **argv){
         assert(pleazyng_dv_observed()==(profile==8));
         test_complete(profile==8);
     }
+    h->bl_video_full_range_flag=1;
+    color->signal_color_space=2;
+    color->ycc_to_rgb_offset[0]=(AVRational){0,1};
+    test_arm();
+    uint64_t ipt=plz_single_carrier(&f,base,md,5,44);
+    assert(ipt && pleazyng_dv_tiled() && plz_row(base,0,0)[0]==512);
+    test_expected(44,2048);
+    pleazyng_dv_observe_flip(ipt,44);
+    assert(pleazyng_dv_observed());
+    test_complete(1);
+    color->signal_color_space=0;
+    color->ycc_to_rgb_offset[0]=(AVRational){1,16};
+    h->bl_video_full_range_flag=0;
     memcpy(m->nlq,original,sizeof(original));
     h->disable_residual_flag=0;
-    puts("4K MEL and Profile 8 opponent picture, tiled carrier and seek recovery passed");
+    puts("4K Profile 5, MEL and Profile 8 opponent pictures, tiled carrier and seek recovery passed");
     av_frame_free(&base);av_frame_free(&enhancement);
     puts("4K FEL to queued HDMI scanout and seek recovery passed");
     puts("FEL + authored FFmpeg metadata to 12-bit Standard DV carrier passed");

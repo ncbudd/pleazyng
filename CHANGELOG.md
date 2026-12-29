@@ -19,6 +19,10 @@
 - Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
 - Add persisted system, 12-hour and 24-hour clock formats to native PS5 appearance settings.
 - Add a local activity log viewer that redacts older entries again, plus packaged privacy, license and project-notice pages in native PS5 Help and About.
+- Add native PS5 problem reports with same-network phone links and local current or previous-run report saves.
+- Add persisted PS5 Default/Large/Larger accessibility text size across native Hub and embedded-player menus.
+- Adapt PS5 ANVIL Fast inference size after deadline misses while keeping motion search at source resolution, then restore quality after timely playback.
+- Add read-only PS5 connection checks for configured catalog sources, with retry, sign-in guidance and stale-response protection.
 - Copy PS5 streaming dependency sources without requiring NFS permission or extended-attribute preservation.
 - Scope Android Gradle cache keys to Android build inputs so unrelated repository files cannot time out the cache post-step.
 - Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.
@@ -167,7 +171,7 @@
 - Route Android billing sandbox compilation and packaging through the capacity-selected local JIT runner, and fail closed when private capacity is unavailable.
 - Record the successful 2026-12-24 KSPLD0 local JIT Play AAB build and clarify that its release-mode artifact does not qualify sandbox purchases.
 - Record the Apple sandbox tester and NFS-backed Mac capacity; document the Packer admission PR and GitHub Actions billing gate blocking the private simulator workflow.
-- Build the Apple billing simulator candidate with sources, Flutter cache, temporary files, and Xcode DerivedData on kspld0 NFS, reducing the local APFS floor to 4 GiB.
+- Build the Apple billing simulator candidate with sources, Flutter cache, temporary files, and Xcode DerivedData on the KSPLS0 LVM NFS share, reducing the local APFS floor to 4 GiB.
 - Specify the two-simulator Apple sandbox lifetime restore and three-tip qualification flow without TestFlight or tester groups.
 - Bound the Play billing qualification bundle to arm64 and x64 so its AOT compilers fit the local JIT memory envelope.
 - Bootstrap the pinned Rust launcher for Android MilkRust staging and align sandbox native ABIs with the arm64/x64 qualification bundle.

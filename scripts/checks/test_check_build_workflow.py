@@ -103,9 +103,9 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             prepare_step['if'], "runner.environment == 'self-hosted' && inputs.apple-scratch-job != ''"
         )
         self.assertIn('prepare_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB" 20 nfs-intermediates', prepare_step['run'])
-        self.assertIn("format('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk'", steps[flutter_cache]['env']['FLUTTER_CACHE_ROOT'])
+        self.assertIn("format('/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk'", steps[flutter_cache]['env']['FLUTTER_CACHE_ROOT'])
         setup_path = next(step for step in steps if step.get('name') == 'Add cached Flutter SDK to PATH')
-        self.assertIn('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk', setup_path['with']['cache-path'])
+        self.assertIn('/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk', setup_path['with']['cache-path'])
 
         build = yaml.safe_load(self._workflow())['jobs']
         for job_name, scratch_job in (('build-ios', 'ios'), ('build-tvos', 'tvos'), ('build-macos', 'macos')):

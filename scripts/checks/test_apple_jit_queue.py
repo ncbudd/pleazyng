@@ -65,9 +65,28 @@ def private_release_ci():
 
 
 class AppleQueueTests(unittest.TestCase):
+    def test_mac_mount_helper_routes_apple_scratch_to_kspls0(self):
+        mount_helper = (ROOT / "scripts/mount_macos_native_build_nfs.sh").read_text(encoding="utf-8")
+        self.assertIn('kspls0_host="kspls0.tail.snape.local"', mount_helper)
+        self.assertIn('kspls0_ip="100.64.0.7"', mount_helper)
+        self.assertIn('client_ip="100.64.0.2"', mount_helper)
+        self.assertIn('mount_one /Volumes/pleazyng-apple-jit-kspls0 "$kspls0_export"', mount_helper)
+        self.assertIn('mount_one /Volumes/s "$kspls0_export"', mount_helper)
+        self.assertIn('mount_one /Volumes/plezyng-native-build-kspld0 "$kspld0_export"', mount_helper)
+
+    def test_kspls0_export_is_limited_to_the_mac_runner_and_task_root(self):
+        export = (ROOT / "ops/kspls0/pleazyng-apple-jit.exports").read_text(encoding="utf-8")
+        self.assertEqual(
+            export.splitlines()[-1],
+            "/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229 "
+            "100.64.0.2(rw,sync,root_squash,no_subtree_check,sec=sys)",
+        )
+        self.assertNotIn("all_squash", export)
+        self.assertNotIn("192.168.50.0/24", export)
+
     def test_standalone_private_apple_launcher_defaults_to_nfs_workspace(self):
         launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
-        self.assertIn('readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/p/runs}"', launcher)
+        self.assertIn('readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/s/runs}"', launcher)
         self.assertIn("free_kib >= 4 * 1024 * 1024", launcher)
         self.assertIn("nfs_free_kib >= 40 * 1024 * 1024", launcher)
         self.assertIn('export TMPDIR="$WORKSPACE_ROOT/_temp"', launcher)
@@ -83,7 +102,7 @@ class AppleQueueTests(unittest.TestCase):
                 evidence_run_dir = Path(scratch) / "42"
                 self.assertEqual(queue.launch_job("42", 123, 1, evidence_run_dir), 0)
             environment = launch.call_args.kwargs["env"]
-            self.assertEqual(environment["APPLE_JIT_RUNS_ROOT"], "/Volumes/p/runs")
+            self.assertEqual(environment["APPLE_JIT_RUNS_ROOT"], "/Volumes/s/runs")
             self.assertEqual(environment["APPLE_JIT_EVIDENCE_DIR"], str(evidence_run_dir))
 
     def test_apple_billing_workflow_keeps_flutter_cache_on_nfs(self):
@@ -535,7 +554,7 @@ class DerivedDataCleanupTests(unittest.TestCase):
         (path / "Logs").mkdir()
         (path / "Logs/build.log").write_text("diagnostic")
         with (path / "info.plist").open("wb") as stream:
-            plistlib.dump({"WorkspacePath": f"/Volumes/p/runs/p{run_id}-1-ios/ios/Runner.xcworkspace"}, stream)
+            plistlib.dump({"WorkspacePath": f"/Volumes/s/runs/p{run_id}-1-ios/ios/Runner.xcworkspace"}, stream)
         return path
 
     def test_success_clears_only_matching_output_and_preserves_logs(self):

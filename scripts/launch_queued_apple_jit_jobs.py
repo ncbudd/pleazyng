@@ -39,7 +39,7 @@ PRIVATE_APPLE_JOBS = {
     APPLE_BILLING_SANDBOX_WORKFLOW: {"Apple billing sandbox simulator build": "apple-billing-sandbox"},
 }
 POLL_SECONDS = 15
-APPLE_JIT_RUNS_ROOT = "/Volumes/p/runs"
+APPLE_JIT_RUNS_ROOT = "/Volumes/s/runs"
 MAX_LAUNCH_ATTEMPTS = 3
 
 

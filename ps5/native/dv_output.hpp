@@ -33,8 +33,10 @@ inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m,int profile=
        md->ext_block_size<sizeof(AVDOVIDmData))return false;
     auto h=av_dovi_get_header(md);
     auto c=av_dovi_get_color(md);
-    if(profile!=0 && profile!=7 && profile!=8)return false;
-    if(profile==8 ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10))return false;
+    const bool ipt=profile==5;
+    if(profile!=0 && !ipt && profile!=7 && profile!=8)return false;
+    if(ipt && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag))return false;
+    if((ipt || profile==8) ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10))return false;
     if(profile==7){
         const auto map=av_dovi_get_mapping(md);
         if(map->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ || h->coef_log2_denom>32)return false;
@@ -44,13 +46,14 @@ inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m,int profile=
     }
     if(h->vdr_bit_depth!=12 || h->bl_bit_depth!=10 ||
        c->signal_bit_depth!=12 || c->signal_full_range_flag!=1 || c->signal_chroma_format ||
-       c->signal_color_space || c->signal_eotf!=UINT16_MAX || c->signal_eotf_param0 ||
+       c->signal_color_space!=(ipt?2:0) || c->signal_eotf!=UINT16_MAX || c->signal_eotf_param0 ||
        c->signal_eotf_param1 || c->signal_eotf_param2)return false;
     for(int i=0;i<3;i++){
         auto off=c->ycc_to_rgb_offset[i];
-        if(off.den<=0 || int64_t(off.num)*(i?2:16)!=off.den)return false;
+        if(off.den<=0 || (ipt && !i ? off.num!=0 : int64_t(off.num)*(i?2:16)!=off.den))return false;
     }
     m={};
+    if(ipt)m.space=StandardDvColorSpace::kIpt;
     for(int i=0;i<9;i++)
         if(!coefficient(c->ycc_to_rgb_matrix[i],8192,m.opponent_to_rgb_q13[i]) ||
            !coefficient(c->rgb_to_lms_matrix[i],16384,m.rgb_to_lms_q14[i]))return false;
@@ -421,6 +424,7 @@ extern "C" int pleazyng_dv_queue_profile(plz_dv_stream *stream,uint64_t epoch,co
 namespace plzdv {
 static std::mutex probeLock;
 static Sink probeSink;
+static unsigned probeHz;
 static uint64_t probeSerial,awaitingFlip;
 static int64_t probeTime;
 static bool observed;
@@ -455,14 +459,14 @@ std::optional<ProbeReference> probeReference(const Sink& connected){
 static std::atomic<const plz_tile_row*> tileMap{nullptr};
 static std::atomic<int> tiled{0};
 
-void requestProbe(const Sink& connected){
+void requestProbe(const Sink& connected,unsigned hz){
     std::lock_guard<std::mutex> guard(probeLock);
     if(report.load()==PLZ_DV_PROCESSING)return;
     awaitingFlip=0;
     observed=false;
     reference.reset();
     tiled.store(0);
-    probeSink=connected;
+    probeSink=connected;probeHz=hz;
     report.store(PLZ_DV_ARMED);
 }
 }
@@ -510,13 +514,15 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
     try {
         if(!authored(static_cast<const AVDOVIMetadata*>(raw),m,profile)){report.store(PLZ_DV_UNSUPPORTED_METADATA);return 0;}
         Sink connected;
+        unsigned hz;
         {
             std::lock_guard<std::mutex> guard(probeLock);
-            connected=probeSink;
+            connected=probeSink;hz=probeHz;
         }
         // Inspect a compatible candidate from the live EDID. The current
         // timing is unknown. Never submit the probe or mark it displayed.
         for(unsigned vic:{93,94,95,96,97,32,33,34,31,16}){
+            if(hz && nominalHz(vic)!=hz)continue;
             if(!signal(connected,vic,w,w==3840?2160:1080))continue;
             Stream probe;
             // The caller keeps its allocation through this synchronous test.

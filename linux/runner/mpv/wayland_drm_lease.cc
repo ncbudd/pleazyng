@@ -406,10 +406,15 @@ std::string WaylandDrmLease::Diagnostics() const {
   std::ostringstream result;
   const bool signaled = impl_->presenter && impl_->presenter->standard_dv_signaled();
   const bool low_latency = signaled && impl_->presenter->low_latency_target().peak_pq;
-  result << "native-dv=" << (low_latency ? "low-latency-kernel-confirmed" :
-                              signaled ? "standard-kernel-confirmed" : "unavailable") << ";lease-state=" << state
-         << ";offers=" << offers.size() << ";standard-dv-driver-candidates=" << candidates
-         << ";carrier=" << (low_latency ? "low-latency-422-12" : signaled ? "standard-rgb8" : "inactive")
+  result << "native-dv="
+         << (low_latency ? "low-latency-kernel-confirmed"
+             : signaled  ? "standard-kernel-confirmed"
+                         : "unavailable")
+         << ";lease-state=" << state << ";offers=" << offers.size() << ";standard-dv-driver-candidates=" << candidates
+         << ";carrier="
+         << (low_latency ? "low-latency-422-12"
+             : signaled  ? "standard-rgb8"
+                         : "inactive")
          << ";atomic-presenter=" << (impl_->presenter ? "leased" : "inactive")
          << ";atomic-presented-frames=" << (impl_->presenter ? impl_->presenter->presented_frames() : 0)
          << ";last-output-clear=" << (impl_->last_clear_uncertain ? "uncertain" : "no-failure-recorded");

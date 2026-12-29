@@ -2,6 +2,7 @@
 // The player headers, feed parser, cJSON, reader and controller code are real.
 // Simulate the OS, a single queued HTTP response and the keyboard close order.
 #include <cassert>
+#include <cstdio>
 #include "edid.hpp"
 #include <fstream>
 #include "evo/Common.hpp"
@@ -56,6 +57,16 @@ static evo_provider_t server;
 void evo_provider_set_enabled(const char*,int){}
 static evo_provider_items_cb searchDone;
 static void *searchArg;
+static evo_provider_items_cb sourceProbeDone;
+static void *sourceProbeArg;
+static int sourceProbeCalls;
+static bool sourceProbeReject;
+static void answerSourceProbe(int okay,int count){
+    assert(sourceProbeDone);
+    auto done=sourceProbeDone;void* arg=sourceProbeArg;
+    sourceProbeDone=nullptr;sourceProbeArg=nullptr;
+    done(okay,nullptr,count,0,arg);
+}
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t){return 0;}
 static int rowLimit=0;
 int evo_provider_row_limit(){return rowLimit;}
@@ -76,6 +87,17 @@ double recent_lookup(const char*){return 0;}
 int recent_forget(const char*){return 1;}
 const char* evo_data_dir(){return ".";}
 const char* evo_data_path(const char* file){return file;}
+static std::string localAddress="192.0.2.20";
+extern "C" void evo_keyboard_local_ip(char* out,size_t cap){
+    if(!out || !cap)return;
+    std::snprintf(out,cap,"%s",localAddress.c_str());
+}
+static int savedReportRun=-1;
+static int saveReportFixture(char* out,size_t cap,int lastRun){
+    savedReportRun=lastRun;
+    if(out && cap)std::snprintf(out,cap,"/mnt/usb0/%s",lastRun?"evo_report_last_run.txt":"evo_report.txt");
+    return 1;
+}
 static std::string client;
 extern "C" int sceSystemServiceLoadExec(const char* path,const char**){client=path;return -1;}
 static evo_keyboard_cb kb;
@@ -146,7 +168,7 @@ static plz_dv_report dvReport{};
 extern "C" int pleazyng_dv_tiled(){return 1;}
 extern "C" plz_flip_stats pleazyng_flip_stats(){return {17,16,2,3,2,1};}
 extern "C" int pleazyng_dv_observed(){return 0;}
-void plzdv::requestProbe(const plzdv::Sink&){dvReport.state=PLZ_DV_ARMED;}
+void plzdv::requestProbe(const plzdv::Sink&,unsigned){dvReport.state=PLZ_DV_ARMED;}
 std::optional<plzdv::ProbeReference> plzdv::probeReference(const plzdv::Sink& live){
     if(!live.allows(93) || dvReport.state!=PLZ_DV_PACKED)return {};
     return plzdv::ProbeReference{0xded7a860u,9007199254740993LL,93};
@@ -511,6 +533,12 @@ int main(int argc,char** argv){
         assert(view.page.rows[view.page.rows.size()-3].label=="Connected HDMI display");
         assert(view.page.rows[view.page.rows.size()-3].badge=="VIC 93 97");
         assert(view.page.rows[view.page.rows.size()-2].badge=="VIC 93 97");
+        for(auto label:{"Auto","24 Hz","60 Hz"}){
+            int pos=int(view.page.rows.size())-4;
+            assert(view.page.rows[pos].badge==label);
+            view.page.pos=pos;view.input(evo::PadButtons::Cross);
+        }
+        assert(!view.dvProbeRate);
         view.session="SECRET_TOKEN";view.server="https://private/";
         view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
         auto raw=plz::readSmall("pleazyng-playback.json",32768);
@@ -557,6 +585,11 @@ int main(int argc,char** argv){
     auto click=[&](std::string name){
         auto& rows=h.page.rows;
         auto it=std::find_if(rows.begin(),rows.end(),[&](auto& row){return row.label==name;});
+        if(it==rows.end()){
+            std::fprintf(stderr,"controller test: row '%s' missing on '%s'; available:",name.c_str(),h.page.title.c_str());
+            for(const auto& row:rows)std::fprintf(stderr," [%s]",row.label.c_str());
+            std::fputc('\n',stderr);
+        }
         assert(it!=rows.end());
         h.page.pos=int(it-rows.begin());h.input(PadButtons::Cross);
     };
@@ -641,6 +674,28 @@ int main(int argc,char** argv){
     assert(h.page.rows[0].badge=="Connected");h.home();
     server.qc_start=nullptr;server.qc_poll=nullptr;server.qc_cancel=nullptr;server.is_signed_in=nullptr;
     server.is_configured=[](){return 1;};
+    server.id="jellyfin";server.name="Jellyfin";server.caps=EVO_PROVIDER_CAP_CATALOG;
+    server.list_catalog=[](const char* parent,int page,evo_provider_items_cb done,void* arg){
+        assert(!parent[0] && page==0);++sourceProbeCalls;
+        if(sourceProbeReject)return -1;
+        sourceProbeDone=done;sourceProbeArg=arg;return 0;
+    };
+    h.home();click("Connectors");click("Test configured sources");
+    assert(h.page.title=="Test source connections" && h.page.rows.size()==2);
+    click("Jellyfin");assert(h.page.title=="Testing connection" && sourceProbeCalls==1);
+    h.input(PadButtons::Circle);assert(h.page.title=="Test source connections");
+    answerSourceProbe(0,0);assert(h.page.title=="Test source connections");
+    click("Jellyfin");answerSourceProbe(1,2);
+    assert(h.page.title=="Connection test" && h.page.rows[0].badge=="Available");
+    click("Try again");assert(h.page.title=="Testing connection" && sourceProbeCalls==3);
+    answerSourceProbe(0,0);
+    assert(h.page.rows[0].badge=="Unavailable" && h.page.rows[0].detail.find("secure connection")!=std::string::npos);
+    sourceProbeReject=true;click("Try again");
+    assert(h.page.title=="Connection test" && h.page.rows[0].badge=="Unavailable");
+    sourceProbeReject=false;click("Back");assert(h.page.title=="Test source connections");
+    h.back();assert(h.page.title=="Connectors");h.home();
+    server.id="plex";server.name="Plex";server.caps=EVO_PROVIDER_CAP_SEARCH;
+    server.list_catalog=nullptr;
     server.search=[](const char* q,int page,evo_provider_items_cb done,void* arg){
         assert(!page && std::string(q)=="series");searchDone=done;searchArg=arg;return 0;
     };
@@ -695,7 +750,7 @@ int main(int argc,char** argv){
     {plz::Hub restored;restored.load();auto a=restored.appearance;
         assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges &&
                a.clockFormat==plztv::ClockFormat::TwelveHour);}
-    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still &&
+    click("Restore appearance");assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.appearance.still &&
                                          h.appearance.clockFormat==plztv::ClockFormat::System);
     {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
     h.back();click("Startup section");click("Libraries");
@@ -705,17 +760,56 @@ int main(int argc,char** argv){
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
     click("Settings");click("Accessibility");
-    assert(h.page.title=="Accessibility" && h.page.rows.size()==3);
+    assert(h.page.title=="Accessibility" && h.page.rows.size()==4);
+    assert(h.appearance.textSize==0 && h.appearance.textScale()==1.f);
+    click("Text size");click("Large");
+    assert(h.page.title=="Accessibility" && h.appearance.textSize==1 && h.appearance.textScale()==1.2f);
+    click("Text size");click("Larger");
+    assert(h.page.title=="Accessibility" && h.appearance.textSize==2 && h.appearance.textScale()==1.4f);
     assert(plztv::focusOutlineWidthPixels(true)-plztv::focusOutlineWidthPixels(false)>3.19f);
     click("Reduce motion");click("Reduce transparency");click("Stronger focus outline");
     assert(h.appearance.still && h.appearance.solid && h.appearance.strongFocus);
     {plz::Hub restored;restored.load();assert(restored.appearance.still && restored.appearance.solid &&
-                                              restored.appearance.strongFocus);}
+                                              restored.appearance.strongFocus && restored.appearance.textSize==2 &&
+                                              restored.appearance.textScale()==1.4f);}
     h.back();assert(h.page.title=="Settings");
     click("Help");
-    assert(h.page.title=="Help" && h.page.rows.size()==7);
+    assert(h.page.title=="Help" && h.page.rows.size()==8);
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Activity log";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Problem report";}));
+    {
+        plz::Hub report;
+        report.problemReport();
+        assert(report.reportQrSize==400 && report.reportQr.size()==400u*400u);
+        auto phone=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Phone report link";});
+        assert(phone!=report.page.rows.end() && phone->detail.find("192.0.2.20:9780/report")!=std::string::npos);
+        assert(std::any_of(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Previous run report" && row.badge=="Unavailable";}));
+        localAddress.clear();report.problemReport();
+        assert(report.reportQrSize==0 && report.reportQr.empty());
+        phone=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Phone report link";});
+        assert(phone!=report.page.rows.end() && phone->badge=="Offline");
+        localAddress="192.0.2.20";
+        report.problemReport();
+        auto current=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Save current report";});
+        assert(current!=report.page.rows.end());current->choose();
+        assert(report.page.title=="Report not saved");
+        report.saveProblemReport(0,&saveReportFixture);
+        assert(report.page.title=="Problem report saved" && savedReportRun==0);
+        assert(report.page.rows.front().detail=="/mnt/usb0/evo_report.txt");
+        {
+            std::ofstream previous("report-run.log");
+            previous<<"INFO  log session start: previous fixture\nsoft close: parked\n";
+        }
+        assert(evo_prev_run_save("report-run.log","report-prev.log",4096)==EVO_PREV_RUN_CLOSED);
+        report.problemReport();
+        auto last=std::find_if(report.page.rows.begin(),report.page.rows.end(),[](const auto& row){return row.label=="Save previous run report";});
+        assert(last!=report.page.rows.end());
+        report.saveProblemReport(1,&saveReportFixture);
+        assert(report.page.title=="Previous run report saved" && savedReportRun==1);
+        assert(report.page.rows.front().detail=="/mnt/usb0/evo_report_last_run.txt");
+        std::remove("report-run.log");std::remove("report-prev.log");
+    }
     {
         std::ofstream log("evo.log",std::ios::binary);
         for(int i=0;i<100;i++){

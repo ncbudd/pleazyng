@@ -363,15 +363,6 @@ HlsVideoOutputRange? hlsMasterVideoOutputRange(String manifest) {
   return outputRange;
 }
 
-/// HLS range and codec signaling verify the encoded output format. They do not
-/// certify Dolby-reference pixels or the server's configured transcoder.
-bool hlsMasterDeclaresSdrVideoOutput(String manifest) => hlsMasterVideoOutputRange(manifest) == HlsVideoOutputRange.sdr;
-
-bool hlsMasterDeclaresHdrVideoOutput(String manifest) {
-  final range = hlsMasterVideoOutputRange(manifest);
-  return range == HlsVideoOutputRange.pq || range == HlsVideoOutputRange.hlg;
-}
-
 bool _isHlsVariantUri(String value) =>
     value.isNotEmpty && !value.startsWith('#') && !value.contains(RegExp(r'\s')) && Uri.tryParse(value) != null;
 

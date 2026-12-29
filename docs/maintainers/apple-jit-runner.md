@@ -19,9 +19,10 @@ route.
 
 The private Mac runner keeps at least 4 GiB free on local APFS for runner
 registration, its local control files and small tool state. Each private
-Apple job uses an owner-verified workspace under `/Volumes/p/runs` on the
-kspld0 NFS export. The broker and launcher require both configured NFS mount
-aliases to reference that same export with at least 40 GiB free. The launcher
+Apple job uses an owner-verified workspace under `/Volumes/s/runs` on the
+KSPLS0 NFS export, also mounted at `/Volumes/pleazyng-apple-jit-kspls0`. The
+broker and launcher require both configured NFS mount aliases to reference
+that same export with at least 40 GiB free. The launcher
 places the runner work directory and its per-job temporary directory on the
 NFS workspace, sets `TMPDIR` there, and keeps runner configuration and
 diagnostics on local APFS. The checksum-verified Flutter SDK archive,
@@ -242,15 +243,14 @@ SIGTERM and preserved an unrelated active process. Build a fresh small fixture
 executable with `xcrun clang`; relocating signed `/bin` programs can cause macOS
 to terminate the copied program before the observer can inspect it.
 
-The build-only NFS export on kspld0 is configured in
-`/etc/exports.d/plezyng-mpv-build.exports`. Keep its reproducible scratch data on
-`async` writes; `sync` made metadata-heavy workspace copies, Git checkouts and
-DMG staging take many minutes. The authorized Mac client and pinned SSH
-host-key identity are recorded in the owner runbook. Preserve all client,
-ownership and root-squash options. Update only this export with
-`exportfs -i -o` using the complete existing option list; do not restart active
-runners or reload unrelated exports. This scratch policy permits write
-acknowledgement before stable storage and is not a policy for personal data.
+The dedicated KSPLS0 NFS export is configured in
+`/etc/exports.d/pleazyng-apple-jit.exports` from the versioned
+`ops/kspls0/pleazyng-apple-jit.exports` file in this repository. The export root
+is `/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229`, owned
+by UID/GID `60020` with mode `0700`; it grants only Mac Tailnet client
+`100.64.0.2` access. Preserve `root_squash`, `sync`, the exact client address
+and the 40 GiB free-space gate. Apply only this export with `exportfs -i -o`;
+do not reload unrelated exports or restart KSPLS0 while it hosts services.
 
 Before each launch, the controller also changes the Mac's default
 `net.inet.tcp.delayed_ack=3` to `0`. The measured 12-file NFS probe improved
@@ -429,7 +429,7 @@ route), and keeps a 4 GiB base reserve plus a 0.8 GiB safety margin there. It
 does not reserve an additional 30 GiB of local APFS when the build workspace
 is on NFS. The runner control files and diagnostics stay on local APFS because
 the NFS export does not support the lock file required by GitHub's runner. The
-default launcher route creates the run-scoped workspace under `/Volumes/p/runs`
+default launcher route creates the run-scoped workspace under `/Volumes/s/runs`
 and links the runner's `_work` directory to it. It verifies both mounts, the
 export, local APFS free space and NFS free space before creating either
 directory. Existing local runner directories remain untouched.

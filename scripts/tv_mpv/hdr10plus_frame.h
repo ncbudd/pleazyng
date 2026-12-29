@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "hdr10plus_meter.h"
+#include "dv_workers.h"
 #include "video/mp_image.h"
 #include "video/fmt-conversion.h"
 #include <libavutil/hdr_dynamic_metadata.h>
@@ -37,30 +38,66 @@ static AVBufferRef *pz_hdr_plus_buffer(const struct pz_hdr_statistics *s) {
     return buf;
 }
 
+struct pz_histogram {
+    int peak[3];
+    unsigned bins[4096];
+    bool ok;
+};
+struct pz_hdr_job {
+    bool packed;
+    int w,h;
+    const uint8_t *data[3];
+    int pitch[3];
+    struct pz_histogram *bands;
+};
+static void pz_meter_rows(void *opaque,int index,int count) {
+    struct pz_hdr_job *job=opaque;
+    struct pz_histogram *b=job->bands+index;
+    int first=2*(job->h/2*index/count),last=2*(job->h/2*(index+1)/count);
+    b->ok=pz_hdr_rows(job->packed,job->data,job->pitch,job->w,first,last,b->peak,b->bins);
+}
+
+static bool pz_measure_picture(const struct mp_image *img,bool packed,
+                               struct pz_pool **pool,struct pz_hdr_statistics *s) {
+    struct pz_hdr_job job={.packed=packed,.w=img->w,.h=img->h};
+    for (int i=0;i<3;i++) {
+        int plane=packed && i==2?1:i;
+        if (!img->planes[plane] || img->stride[plane]<0 || img->stride[plane]>65536) return false;
+        job.pitch[i]=img->stride[plane];
+        job.data[i]=img->planes[plane];
+    }
+    if (!pz_hdr_valid(packed,job.data,job.pitch,img->w,img->h)) return false;
+    if (packed) job.data[2]+=2;
+    if (img->w*img->h<1920*1080) pool=NULL;
+    struct pz_histogram *b=av_calloc(pool?PZ_BANDS:1,sizeof(*b));
+    if (!b) return false;
+    job.bands=b;
+    int count=pz_run(pool,pz_meter_rows,&job);
+    for (int i=1;i<count;i++) {
+        b[0].ok &= b[i].ok;
+        for (int c=0;c<3;c++) b[0].peak[c]=pz_hdr_max(b[0].peak[c],b[i].peak[c]);
+        for (int j=0;j<4096;j++) b[0].bins[j]+=b[i].bins[j];
+    }
+    pthread_once(&pz_init_hdr_plus,pz_init_hdr_meter);
+    bool ok=b[0].ok && pz_hdr_summary(b[0].peak,b[0].bins,pz_linear_light,img->w,img->h,s);
+    av_free(b);
+    return ok;
+}
+
 // Only for the *output* of the Profile 7/8 compatibility filter. Do not
 // read opaque surfaces, apply an IPT transform twice or replace authored SEI.
-static bool pz_attach_hdr_plus(struct mp_image *img) {
+static bool pz_attach_hdr_plus(struct mp_image *img,struct pz_pool **pool) {
     const struct mp_image_params *p=&img->params;
+    enum AVPixelFormat format=imgfmt2pixfmt(img->imgfmt);
     if (!p->no_dovi || img->dovi || img->enhancement_layer ||
-        imgfmt2pixfmt(img->imgfmt)!=AV_PIX_FMT_YUV420P10LE ||
+        (format!=AV_PIX_FMT_YUV420P10LE && format!=AV_PIX_FMT_P010LE) ||
         p->color.transfer!=PL_COLOR_TRC_PQ || p->color.primaries!=PL_COLOR_PRIM_BT_2020 ||
         p->repr.sys!=PL_COLOR_SYSTEM_BT_2020_NC || p->repr.levels!=PL_COLOR_LEVELS_LIMITED)
         return false;
     for (int i=0;i<img->num_ff_side_data;i++)
         if (img->ff_side_data[i].type==AV_FRAME_DATA_DYNAMIC_HDR_PLUS) return false;
-    const uint8_t *data[]={img->planes[0],img->planes[1],img->planes[2]};
-    int pitch[3];
-    for (int i=0;i<3;i++) {
-        if (img->stride[i]<0 || img->stride[i]>65536) return false;
-        pitch[i]=img->stride[i];
-    }
-    if (!pz_hdr_valid(false,data,pitch,img->w,img->h)) return false;
-    int peak[3]={0};
-    unsigned bins[4096]={0};
     struct pz_hdr_statistics s;
-    pthread_once(&pz_init_hdr_plus,pz_init_hdr_meter);
-    if (!pz_hdr_rows(false,data,pitch,img->w,0,img->h,peak,bins) ||
-        !pz_hdr_summary(peak,bins,pz_linear_light,img->w,img->h,&s)) return false;
+    if (!pz_measure_picture(img,format==AV_PIX_FMT_P010LE,pool,&s)) return false;
     AVBufferRef *buf=pz_hdr_plus_buffer(&s);
     if (!buf) return false;
     struct mp_ff_side_data sd={.type=AV_FRAME_DATA_DYNAMIC_HDR_PLUS,.buf=buf};

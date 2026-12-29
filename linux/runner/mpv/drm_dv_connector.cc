@@ -162,7 +162,8 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     }
   }
   result.queried = true;
-  if (!result.standard_dv_property && !result.low_latency_property) result.error = "standard-dv-driver-property-missing";
+  if (!result.standard_dv_property && !result.low_latency_property)
+    result.error = "standard-dv-driver-property-missing";
   return result;
 }
 

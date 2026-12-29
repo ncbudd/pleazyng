@@ -28,20 +28,19 @@ inline bool DvGamut(const uint8_t* v, DvTarget& target) {
   const float y[] = {0.25f + (v[6] >> 3) / 256.f, 0.5f + (v[4] >> 1) / 256.f, 0.03125f + (v[6] & 7) / 256.f};
   for (int i = 0; i < 3; ++i)
     if (x[i] + y[i] > 1.006f) return false;
-  const float xyz[3][3] = {{.636958f,.144617f,.168881f}, {.262700f,.677998f,.059302f},
-                           {0.f,.028073f,1.060985f}};
+  const float xyz[3][3] = {{.636958f, .144617f, .168881f}, {.262700f, .677998f, .059302f}, {0.f, .028073f, 1.060985f}};
   for (int i = 0; i < 3; ++i) {
-    int a = (i+1)%3, b = (i+2)%3;
-    float dx = y[a] - y[b], dy = x[b] - x[a], d = x[a]*y[b] - y[a]*x[b];
-    if (dx*x[i] + dy*y[i] + d < .12f) return false;
+    int a = (i + 1) % 3, b = (i + 2) % 3;
+    float dx = y[a] - y[b], dy = x[b] - x[a], d = x[a] * y[b] - y[a] * x[b];
+    if (dx * x[i] + dy * y[i] + d < .12f) return false;
     float white = 0;
     for (int c = 0; c < 3; ++c) {
-      float t = (dx+d)*xyz[0][c] + (dy+d)*xyz[1][c] + d*xyz[2][c];
-      target.gamut[3*i+c] = t;
+      float t = (dx + d) * xyz[0][c] + (dy + d) * xyz[1][c] + d * xyz[2][c];
+      target.gamut[3 * i + c] = t;
       white += t;
     }
     if (white < .01f) return false;
-    for (int c = 0; c < 3; ++c) target.gamut[3*i+c] /= white;
+    for (int c = 0; c < 3; ++c) target.gamut[3 * i + c] /= white;
   }
   return true;
 }
@@ -49,9 +48,9 @@ inline bool DvGamut(const uint8_t* v, DvTarget& target) {
 // Accept only an unambiguous, checksum-valid CTA Dolby VSVDB. Earlier
 // revisions keep their Standard route. Never infer a target from HDR10.
 inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
-  constexpr uint8_t header[] = {0,255,255,255,255,255,255,0};
-  if (!edid || size < 256 || size > 4096 || std::memcmp(edid, header, sizeof(header)) ||
-      size != (1u + edid[126]) * 128) return {};
+  constexpr uint8_t header[] = {0, 255, 255, 255, 255, 255, 255, 0};
+  if (!edid || size < 256 || size > 4096 || std::memcmp(edid, header, sizeof(header)) || size != (1u + edid[126]) * 128)
+    return {};
   std::optional<DvSink> sink;
   for (size_t offset = 0; offset < size; offset += 128) {
     const uint8_t* block = edid + offset;
@@ -77,7 +76,8 @@ inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
         cap.standard = v[2] & 2;
         if ((v[0] & 1) && (block[3] & 0x10) && DvGamut(v, cap.low_latency))
           cap.low_latency.peak_pq = 2055 + 65 * (v[2] >> 3);
-      } else return {};
+      } else
+        return {};
     }
   }
   return sink;

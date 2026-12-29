@@ -50,8 +50,11 @@ class MpvPlayer {
 
   // Set before initialization. The P7 experiment is per-file and fails closed
   // when this engine does not accept mpv's enhancement-layer filter.
-  void ConfigureDolbyVisionExperiment(bool enabled) {
-    if (!mpv_) experimental_dv_ = enabled;
+  void ConfigureDolbyVisionExperiment(bool enabled, bool primary_video = true) {
+    if (!mpv_) {
+      experimental_dv_ = enabled;
+      dv_primary_video_ = primary_video;
+    }
   }
 
   // Disposes mpv and the video window.
@@ -160,6 +163,7 @@ class MpvPlayer {
   std::mutex visualization_mutex_;
   std::atomic<double> visualization_pts_{std::numeric_limits<double>::quiet_NaN()};
   bool experimental_dv_ = true;
+  bool dv_primary_video_ = false;
   bool fel_engine_available_ = false;
   std::atomic<bool> dolby_vision_base_layer_only_{false};
   std::atomic<bool> p7_fel_route_active_{false};

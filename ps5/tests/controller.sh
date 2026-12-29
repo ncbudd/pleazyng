@@ -118,10 +118,21 @@ gcc -std=gnu11 -ffunction-sections -fdata-sections -DEVO_NET_CA_BUNDLE='"root.pe
     -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" -c "$player/addons/src/evo_net.c" -o "$tmp/room-net.o"
 objcopy -G evo_net_connect_list -G evo_net_get_ssl_ctx "$tmp/room-net.o"
 gcc -std=c11 -I"$player/ui/include" -c "$player/ui/src/qrcodegen.c" -o "$tmp/qrcodegen.o"
+# The controller is a source contract test. Compile its Hub against the current
+# PS5 overlay, while keeping generated route and token headers from the pinned
+# prepared player fixture.
+mkdir -p "$tmp/current"
+cp -a ps5/native "$tmp/current/pleazyng"
+cp "$player/include/pleazyng/tabs.hpp" "$player/include/pleazyng/tv_tokens.hpp" "$tmp/current/pleazyng/"
+ui_root="$player/../../third_party/ps5-homebrew-ui"
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$ui_root/src" ps5/tests/text_scale.cpp \
+  "$ui_root/src/gfx/font.cpp" -o "$tmp/text-scale"
+"$tmp/text-scale" "$ui_root/assets/fonts/inter-regular.huifont"
 gcc -std=gnu11 -ffunction-sections -fdata-sections -I"$player/include" \
   -c "$player/src/evo_boot_log.c" -o "$tmp/boot-log.o"
+gcc -std=c11 -I"$player/include" -c "$player/src/evo_prev_run.c" -o "$tmp/prev-run.o"
 g++ -std=c++17 -pthread ps5/tests/hub.cpp "$tmp/json.o" "$tmp/room-net.o" "$tmp/qrcodegen.o" \
-  "$tmp/boot-log.o" -Wl,--gc-sections -lssl "${flags[@]}" "${media[@]}" -o "$tmp/controller"
+  "$tmp/boot-log.o" "$tmp/prev-run.o" -Wl,--gc-sections -lssl -I"$tmp/current" "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 room_fixture=$(realpath ps5/tests/party.py)
 (cd "$tmp/https" && python3 "$room_fixture" "$tmp/controller")
 ffmpeg -nostdin -v error -f lavfi -i "color=green:s=320x180:r=1" -frames:v 1 -threads 1 "$tmp/play.jpg"

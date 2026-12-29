@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 WORKER = "https://pleazyng-billing-test.snape.tech/account/v1/capabilities?store=apple"
-NFS_SOURCE = "kspld0.tail.snape.local:/mnt/disks/gamespool0/pleazyng-native-build-20261027"
+NFS_SOURCE = "kspls0.tail.snape.local:/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229"
 MIN_LOCAL_APFS_FREE_GIB = 4
 MIN_NFS_FREE_GIB = 40
 
@@ -150,7 +150,7 @@ def validate_disk_capacity(local_free: int, nfs_free: int) -> None:
         )
     if nfs_free < MIN_NFS_FREE_GIB * gib:
         raise BuildError(
-            f"The kspld0 NFS workspace needs at least {MIN_NFS_FREE_GIB} GiB free "
+            f"The kspls0 NFS workspace needs at least {MIN_NFS_FREE_GIB} GiB free "
             "for sources, caches, temporary files, and Xcode build data."
         )
 
@@ -162,9 +162,9 @@ def preflight_nfs(root: Path) -> None:
         mounts = subprocess.check_output(["/sbin/mount"], text=True, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.CalledProcessError) as error:
         raise BuildError("Could not inspect the Apple NFS workspace mount.") from error
-    source = _mount_source(mounts, "/Volumes/p")
+    source = _mount_source(mounts, "/Volumes/s")
     if source != NFS_SOURCE:
-        raise BuildError("The Apple billing workspace is not on the verified kspld0 NFS export.")
+        raise BuildError("The Apple billing workspace is not on the verified kspls0 NFS export.")
     if not root.is_dir() or root.is_symlink():
         raise BuildError("The staged billing task root is missing or redirected.")
     if stat.S_IMODE(root.stat().st_mode) != 0o700:
@@ -172,7 +172,7 @@ def preflight_nfs(root: Path) -> None:
     if root.stat().st_uid != os.geteuid():
         raise BuildError("The staged billing task root is not owned by the JIT service user.")
     root_real = root.resolve()
-    if not root_real.is_relative_to(Path("/Volumes/p/runs")):
+    if not root_real.is_relative_to(Path("/Volumes/s/runs")):
         raise BuildError("The staged billing task root escaped the NFS run-scratch directory.")
     local_free = shutil.disk_usage("/").free
     nfs_free = shutil.disk_usage(root).free

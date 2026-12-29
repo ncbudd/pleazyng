@@ -130,12 +130,15 @@ static void check_fast(int quality,int count){
     int used=0,aborted=0,late=0,skipped=0;
     int64_t peak=0,total=0;
     for(int i=1;i<=count;i++){
+        int factor=plz_anvil_fast_factor(&m.fast,plz_anvil_factor(quality,3840,2160));
         int64_t t=av_gettime_relative();
         assert(plz_interpolate(&m,f[i%2],(int64_t)i*41666,count==1?0:t));
         int64_t dt=av_gettime_relative()-t;
         if(m.anvil_used){
             ++used;total+=dt;
-            assert(m.refine->net.w==240 && m.refine->net.h==144 && m.refine->net.steps==1);
+            int width=(plz_anvil_extent(3840,factor)+15)&~15;
+            int height=(plz_anvil_extent(2160,factor)+15)&~15;
+            assert(m.refine->net.w==width && m.refine->net.h==height && m.refine->net.steps==1);
         }
         aborted+=m.anvil_deadline;skipped+=m.anvil_skipped;
         late+=dt>41666;
@@ -225,6 +228,7 @@ int main(int argc,char **argv){
     assert(!m.anvil_cooldown && m.backoff==2);
     assert(plz_interpolate(&m,a,6*41666,0));
     if(m.anvil_used)assert(!m.backoff);
+    assert(m.fast.factor==4 && m.fast.on_time==1);
     m.quality=1;
     plz_motion_reset(&base);
     plz_motion_reset(&m);

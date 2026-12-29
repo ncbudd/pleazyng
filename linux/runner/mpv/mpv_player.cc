@@ -813,10 +813,10 @@ bool MpvPlayer::RenderToSurface(EGLSurface surface, int width, int height) {
 bool MpvPlayer::ReadStandardDvVideo(int* width, int* height, double* fps) {
   std::lock_guard<std::mutex> lock(native_mutex_);
   const auto& source = source_hdr_metadata_;
-  if (disposed_ || !mpv_ || standard_dv_base_only_ || !standard_dv_engine_version_ || !standard_dv_picture_ready_ || !source.dolby_vision ||
-      !standard_dv_subtitles_off_ || !standard_dv_secondary_subtitles_off_ || source.width < 2 || source.width % 2 ||
-      source.height < 2 || source.height > 2160 || !std::isfinite(standard_dv_source_fps_) ||
-      standard_dv_source_fps_ < 1.0 || standard_dv_source_fps_ > 120.0)
+  if (disposed_ || !mpv_ || standard_dv_base_only_ || !standard_dv_engine_version_ || !standard_dv_picture_ready_ ||
+      !source.dolby_vision || !standard_dv_subtitles_off_ || !standard_dv_secondary_subtitles_off_ ||
+      source.width < 2 || source.width % 2 || source.height < 2 || source.height > 2160 ||
+      !std::isfinite(standard_dv_source_fps_) || standard_dv_source_fps_ < 1.0 || standard_dv_source_fps_ > 120.0)
     return false;
   *width = source.width;
   *height = source.height;
@@ -1433,8 +1433,8 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
         // Retire any lease and invalidate its queued frame on an explicit override.
         {
           std::lock_guard<std::mutex> lock(native_mutex_);
-          standard_dv_base_only_ = node.format == MPV_FORMAT_STRING && node.u.string &&
-                                   plezy::mpv_common::ParseEnabledFlag(node.u.string);
+          standard_dv_base_only_ =
+              node.format == MPV_FORMAT_STRING && node.u.string && plezy::mpv_common::ParseEnabledFlag(node.u.string);
         }
         NotifyStandardDvSource(StandardDvSourceEvent::kEligibilityChanged);
         break;

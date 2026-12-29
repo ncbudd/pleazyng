@@ -28,7 +28,7 @@ Future<bool> changeLocalWatchlist(
   bool current() => context.mounted && localWatchlistOf(context)?.profileId == list.profileId;
   try {
     final changed = await list.setSaved(item, saved: saved, current: current);
-    if (changed && context.mounted && localWatchlistOf(context)?.profileId == list.profileId) {
+    if (changed && context.mounted && current()) {
       showAppSnackBar(
         context,
         '${saved ? t.explore.addedToWatchlist : t.explore.removedFromWatchlist} · ${t.discover.findNext.localOnly}',
@@ -36,9 +36,7 @@ Future<bool> changeLocalWatchlist(
     }
     return changed;
   } catch (_) {
-    if (context.mounted && localWatchlistOf(context)?.profileId == list.profileId) {
-      showErrorSnackBar(context, t.explore.watchlistUpdateFailed);
-    }
+    if (context.mounted && current()) showErrorSnackBar(context, t.explore.watchlistUpdateFailed);
     return false;
   }
 }

@@ -257,10 +257,38 @@ int main(){
     fixture.blocks[2].level=254;
     pleazyng_dv_request();assert(pleazyng_dv_claim());pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(!pleazyng_dv_status().probeVic);
-    requestProbe(sink);assert(pleazyng_dv_claim());
+    {
+        StandardDvMetadata ipt;
+        fixture.head.disable_residual_flag=1;
+        assert(!authored(&md,ipt,5));
+        fixture.head.bl_video_full_range_flag=1;
+        c.signal_color_space=2;
+        assert(!authored(&md,ipt,5)); // limited-range luma offset
+        c.ycc_to_rgb_offset[0]={0,1};
+        assert(authored(&md,ipt,5) && ipt.space==StandardDvColorSpace::kIpt);
+        assert(!authored(&md,ipt,8));
+        Transport p5;
+        assert(p5.prepare(ipt,yuv.data(),yuv.size(),w,h,101)==PLZ_DV_PACKED && verify(p5));
+        assert(p5.pending->next_state.payload[61]==2 && p5.pending->next_state.payload[20]==0);
+        fixture.head.vdr_rpu_profile=1;
+        assert(!authored(&md,ipt,5));
+        fixture.head.vdr_rpu_profile=0;
+        fixture.head.bl_video_full_range_flag=0;
+        fixture.head.disable_residual_flag=0;
+        c.signal_color_space=0;
+        c.ycc_to_rgb_offset[0]={1,16};
+    }
+    assert(probeRates(sink)==std::vector<unsigned>({0,24,60}));
+    assert(probeRates({})==std::vector<unsigned>({0}));
+    assert(nominalHz(16)==60 && nominalHz(31)==50 && nominalHz(33)==25 && nominalHz(34)==30);
+    requestProbe(sink,50);assert(pleazyng_dv_claim());
+    assert(!pleazyng_dv_finish(&md,yuv.data(),w,h,100));
+    assert(!probeReference(sink) && !pleazyng_dv_status().probeVic);
+    requestProbe(sink,60);assert(pleazyng_dv_claim());
     requestProbe({}); // Re-arming cannot change the claimed sink.
     auto stale=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(stale && !pleazyng_dv_observed());
+    assert(probeReference(sink)->vic==97);
     requestProbe(sink);assert(pleazyng_dv_claim());
     auto current=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(current && stale!=current);

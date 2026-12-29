@@ -1,9 +1,11 @@
 package com.edde746.plezy.exoplayer
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -16,6 +18,7 @@ import androidx.media3.extractor.TrackOutput
  * to insert DoviConvertingTrackOutput for DV processing.
  * Shared by DoviExtractorWrapper for both MP4 and MKV containers.
  */
+@OptIn(UnstableApi::class)
 class DoviExtractorOutputWrapper(
   private val delegate: ExtractorOutput,
   private val dvMode: DvConversionMode,
@@ -51,6 +54,7 @@ class DoviExtractorOutputWrapper(
  * Wraps the video TrackOutput with DoviConvertingTrackOutput to perform
  * DV Profile 7 → 8.1 conversion via inline NAL processing.
  */
+@OptIn(UnstableApi::class)
 class DoviExtractorWrapper(
   private val delegate: Extractor,
   private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
@@ -60,6 +64,7 @@ class DoviExtractorWrapper(
   // Only the extractor selected by sniffing reaches init. Publish immutable
   // snapshots so the player thread never iterates the extractor's mutable list.
   internal var onSelected: ((DoviExtractorWrapper) -> Unit)? = null
+
   @Volatile private var tracks = emptyList<DoviConvertingTrackOutput>()
 
   // Codec selection runs on the playback thread. Use the published snapshot
@@ -68,8 +73,11 @@ class DoviExtractorWrapper(
 
   internal fun selectedTrack(id: String?): DoviConvertingTrackOutput? {
     val snapshot = tracks
-    return if (id == null) snapshot.singleOrNull()
-    else snapshot.singleOrNull { it.formatId == id } ?: snapshot.singleOrNull()?.takeIf { it.formatId == null }
+    return if (id == null) {
+      snapshot.singleOrNull()
+    } else {
+      snapshot.singleOrNull { it.formatId == id } ?: snapshot.singleOrNull()?.takeIf { it.formatId == null }
+    }
   }
   internal var generateHdr10Plus = false
   internal var autoRoute: DvFormatRoute? = null
@@ -106,11 +114,11 @@ class DoviExtractorWrapper(
   }
 }
 
+@OptIn(UnstableApi::class)
 internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
   companion object {
     fun acceptsError(code: Int, format: Format?): Boolean {
-      val decoderError = code in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+      val decoderError = code in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
       return decoderError && MimeTypes.isVideo(format?.sampleMimeType)
     }
   }
@@ -118,6 +126,7 @@ internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
 
 /** Re-evaluate each sample description. A decoder advertising P7 can
  * have a different P8 limit. Native P8 does not require the RPU converter. */
+@OptIn(UnstableApi::class)
 internal class DvFormatRoute(
   private val nativeOutput: Boolean,
   private val converter: Boolean,
@@ -156,17 +165,22 @@ internal class DvFormatRoute(
     }
   }
 
-  private fun compatible(profile: Int, level: Int, format: Format): DvConversionMode =
-    if (profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)) DvConversionMode.DV81
-    else DvConversionMode.HEVC_STRIP
+  private fun compatible(profile: Int, level: Int, format: Format): DvConversionMode = if (profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)) {
+    DvConversionMode.DV81
+  } else {
+    DvConversionMode.HEVC_STRIP
+  }
 
   // Calculate against the source description before a P7 -> P8 rewrite.
   // P8 with unknown base compatibility must go to the in-app renderer.
   fun retry(format: Format, selected: DvConversionMode): DvRetry? {
     val profile = convertedProfile(format.codecs, format.colorInfo?.colorTransfer, DvConversionMode.HEVC_STRIP)
     if (profile == null || format.drmInitData != null || selected == DvConversionMode.HEVC_STRIP) return null
-    val next = if (selected == DvConversionMode.DV81) DvConversionMode.HEVC_STRIP
-    else compatible(profile, format.codecs.orEmpty().takeLast(2).toInt(), format)
+    val next = if (selected == DvConversionMode.DV81) {
+      DvConversionMode.HEVC_STRIP
+    } else {
+      compatible(profile, format.codecs.orEmpty().takeLast(2).toInt(), format)
+    }
     return DvRetry(profile, next)
   }
 }

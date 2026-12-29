@@ -1,8 +1,9 @@
 #ifndef PLEAZY_LINUX_MPV_STANDARD_DV_FRAME_H_
 #define PLEAZY_LINUX_MPV_STANDARD_DV_FRAME_H_
 
-#include "standard_dv_carrier.h"
 #include "dv_sink.h"
+#include "dv_trim.h"
+#include "standard_dv_carrier.h"
 
 namespace mpv {
 
@@ -11,6 +12,7 @@ struct PreparedStandardDvFrame {
   int64_t pts_ns;
   bool fel_composed;
   StandardDvPacketBatch packets;
+  low_latency::Trim trim{};
 };
 
 // Keep this state with the lease, not the renderer. Preparing (or rejecting)

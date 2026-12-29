@@ -19,7 +19,7 @@ static const AVBufferRef *pz_metadata(const struct mp_image *img) {
 
 static struct pz_planes pz_source(const struct mp_image *img) {
     return (struct pz_planes){{img->planes[0],img->planes[1],img->planes[2]},
-        {img->stride[0],img->stride[1],img->stride[2]},img->w,img->h};
+        {img->stride[0],img->stride[1],img->stride[2]},img->w,img->h,imgfmt2pixfmt(img->imgfmt)==AV_PIX_FMT_P010LE};
 }
 static void pz_drop_mapping(struct mp_image *img,bool converted) {
     if (!converted) mp_image_params_restore_dovi_mapping(&img->params);
@@ -52,26 +52,32 @@ static void pz_chroma_phase(struct pz_transform *t,enum pl_chroma_location bl,en
     t->el_y8=pz_siting_y(bl)-2*pz_siting_y(el)-1;
 }
 
-static enum pz_picture pz_convert_frame(struct mp_image **ref,int profile,bool allow,struct pz_gpu **gpu) {
+static bool pz_can_read(const struct mp_image *img) {
+    enum AVPixelFormat fmt=imgfmt2pixfmt(img->imgfmt);
+    return fmt==AV_PIX_FMT_YUV420P10LE || fmt==AV_PIX_FMT_P010LE;
+}
+
+static enum pz_picture pz_convert_frame(struct mp_image **ref,int profile,bool allow,struct pz_gpu **gpu,
+                                        struct pz_pool **pool) {
     struct mp_image *bl=*ref, *el=bl->enhancement_layer;
     if (profile!=7 && profile!=8) return PZ_BASE;
     // Unstamped or approximate matches cannot supply an RPU or a residual.
     if (profile!=7 || bl->params.no_enhancement_layer || !el ||
         bl->pts==MP_NOPTS_VALUE || el->pts==MP_NOPTS_VALUE ||
         !isfinite(bl->pts) || !isfinite(el->pts) || fabs(bl->pts-el->pts)>1e-6 ||
-        imgfmt2pixfmt(el->imgfmt)!=AV_PIX_FMT_YUV420P10LE) el=NULL;
+        !pz_can_read(el)) el=NULL;
     const AVBufferRef *meta=pz_metadata(bl);
     if (!meta && el) meta=pz_metadata(el);
     struct pz_transform transform;
-    if (!allow || bl->params.no_dovi || imgfmt2pixfmt(bl->imgfmt)!=AV_PIX_FMT_YUV420P10LE ||
+    if (!allow || bl->params.no_dovi || !pz_can_read(bl) ||
         !pz_build_transform(&transform,meta,profile) || (transform.residual && !el)) goto base;
 
     if (el) pz_chroma_phase(&transform,bl->params.chroma_location,el->params.chroma_location);
-    struct mp_image *dst=mp_image_alloc(bl->imgfmt,bl->w,bl->h);
+    struct mp_image *dst=mp_image_alloc(pixfmt2imgfmt(AV_PIX_FMT_YUV420P10LE),bl->w,bl->h);
     if (!dst) goto base;
     struct pz_planes in=pz_source(bl),extra=el?pz_source(el):(struct pz_planes){0};
     const ptrdiff_t stride[]={dst->stride[0],dst->stride[1],dst->stride[2]};
-    if (!pz_compose(gpu,&transform,&in,el?&extra:NULL,dst->planes,stride)) {
+    if (!pz_compose(pool,gpu,&transform,&in,el?&extra:NULL,dst->planes,stride)) {
         mp_image_unrefp(&dst);
         goto base;
     }

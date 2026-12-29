@@ -17,7 +17,7 @@ def integrate(tree):
     (tree / 'player/dv_kernel.h').write_text("static const char *pz_kernel = " + json.dumps(kernel) + ";\n")
     shutil.copyfile(source.parent.parent / 'shared/tv_mpv/opencl_devices.h', tree / 'player/opencl_devices.h')
     shutil.copyfile(source.parent.parent / "native/video/hdr10plus_meter.h", tree / "player/hdr10plus_meter.h")
-    for name in ('hdr10plus_frame.h', 'dv_compose.h', 'dv_opencl.h', 'opencl_blend.h', 'dv_frame.h', 'hdr_transfer.h'):
+    for name in ('dv_workers.h', 'hdr10plus_frame.h', 'dv_compose.h', 'dv_opencl.h', 'opencl_blend.h', 'dv_frame.h', 'hdr_transfer.h'):
         shutil.copyfile(Path(__file__).with_name(name), tree / 'player' / name)
     replace('options/options.h', '    int video_sync;', '''    int pleazyng_dv;
     int video_sync;''')
@@ -25,6 +25,7 @@ def integrate(tree):
     {"video-sync", OPT_CHOICE(video_sync,''')
     replace('player/core.h', 'typedef struct MPContext {', '''typedef struct MPContext {
     struct pz_gpu *pz_gpu;
+    struct pz_pool *pz_workers;
     int pz_late, pz_plus_late, pz_plus_frames;
     int64_t pz_plus_retry;
     bool pz_degraded;
@@ -37,6 +38,7 @@ def integrate(tree):
 __attribute__((visibility("default"))) int mpv_pleazyng_dv_abi(void);
 int mpv_pleazyng_dv_abi(void) { return 1; }''')
     replace('player/video.c', '        vo_chain_uninit(mpctx->vo_chain);', """        pz_gpu_destroy(&mpctx->pz_gpu);
+        pz_pool_close(&mpctx->pz_workers);
         mpctx->pz_late = 0;
         mpctx->pz_plus_late = mpctx->pz_plus_frames = 0;
         mpctx->pz_plus_retry = 0;
@@ -50,7 +52,7 @@ int mpv_pleazyng_dv_abi(void) { return 1; }''')
         if (profile == 7 || profile == 8) {
             bool enabled = mode == 1 && !mpctx->pz_degraded;
             int64_t start = mp_time_ns();
-            enum pz_picture path = pz_convert_frame(&frame, profile, enabled, &mpctx->pz_gpu);
+            enum pz_picture path = pz_convert_frame(&frame, profile, enabled, &mpctx->pz_gpu, &mpctx->pz_workers);
             double fps = frame->nominal_fps;
             if (!(fps >= 1 && fps <= 240)) fps = 24;
             double budget = .85e9 / (fps * mpctx->opts->playback_speed);
@@ -68,7 +70,7 @@ int mpv_pleazyng_dv_abi(void) { return 1; }''')
             // cost trip the FEL fallback or run on an opaque NDL surface.
             int64_t now = mp_time_ns();
             if (now >= mpctx->pz_plus_retry && now - start < budget &&
-                pz_attach_hdr_plus(frame)) {
+                pz_attach_hdr_plus(frame, &mpctx->pz_workers)) {
                 if (mpctx->pz_plus_frames < INT_MAX) ++mpctx->pz_plus_frames;
                 mpctx->pz_plus_late = mp_time_ns() - start > budget ? mpctx->pz_plus_late + 1 : 0;
                 if (mpctx->pz_plus_late >= 3) {

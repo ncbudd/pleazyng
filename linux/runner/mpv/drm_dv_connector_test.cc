@@ -64,8 +64,10 @@ int Ioctl(int, unsigned long request, void* argument) {
   } else if (request == DRM_IOCTL_MODE_GETPROPERTY) {
     auto& property = *static_cast<drm_mode_get_property*>(argument);
     assert(property.prop_id == 73);
-    std::strcpy(property.name, kernel.low_latency ? "DVBRIDGE_DV_LOW_LATENCY_LAB" :
-                               kernel.property_exists ? "DVBRIDGE_DV_STANDARD_LAB" : "HDR_OUTPUT_METADATA");
+    std::strcpy(
+        property.name, kernel.low_latency       ? "DVBRIDGE_DV_LOW_LATENCY_LAB"
+                       : kernel.property_exists ? "DVBRIDGE_DV_STANDARD_LAB"
+                                                : "HDR_OUTPUT_METADATA");
     property.flags = DRM_MODE_PROP_RANGE | (kernel.property_atomic ? DRM_MODE_PROP_ATOMIC : 0) |
                      (kernel.property_mutable ? 0 : DRM_MODE_PROP_IMMUTABLE);
     property.count_values = 2;
