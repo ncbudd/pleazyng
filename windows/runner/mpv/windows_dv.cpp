@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "windows_dv.h"
-#include "windows_dv_mode.h"
-#include "../../../linux/runner/mpv/standard_dv_frame.h"
 
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -14,6 +13,9 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+
+#include "../../../linux/runner/mpv/standard_dv_frame.h"
+#include "windows_dv_mode.h"
 
 namespace mpv::windv {
 namespace {
@@ -24,11 +26,11 @@ using Clock = std::chrono::steady_clock;
 // Only the optional driver shipped with Windows/NVIDIA is loaded. Public
 // interface IDs from https://github.com/NVIDIA/nvapi/blob/main/nvapi_interface.h
 struct Driver {
-  using Query = void* (__cdecl *)(uint32_t);
-  using Init = int (__cdecl *)();
-  using Resolve = int (__cdecl *)(const char*, uint32_t*);
-  using GetCaps = int (__cdecl *)(uint32_t, Caps*);
-  using Configure = int (__cdecl *)(uint32_t, Color*);
+  using Query = void*(__cdecl*)(uint32_t);
+  using Init = int(__cdecl*)();
+  using Resolve = int(__cdecl*)(const char*, uint32_t*);
+  using GetCaps = int(__cdecl*)(uint32_t, Caps*);
+  using Configure = int(__cdecl*)(uint32_t, Color*);
   HMODULE module = nullptr;
   Init unload = nullptr;
   Configure configure = nullptr;
@@ -66,8 +68,8 @@ bool IdleFullscreen(HWND host, HMONITOR monitor) {
   RECT rect{};
   MONITORINFO info{sizeof(info), {}, {}, 0};
   return host && monitor && IsWindowVisible(host) && GetAncestor(host, GA_ROOT) == GetForegroundWindow() &&
-         GetLastInputInfo(&input) && GetTickCount() - input.dwTime >= 5000 &&
-         GetMonitorInfoW(monitor, &info) && GetWindowRect(host, &rect) && EqualRect(&rect, &info.rcMonitor);
+         GetLastInputInfo(&input) && GetTickCount() - input.dwTime >= 5000 && GetMonitorInfoW(monitor, &info) &&
+         GetWindowRect(host, &rect) && EqualRect(&rect, &info.rcMonitor);
 }
 
 // A cloned, rotated or scaled path can alter individual tunnel bytes.
@@ -81,14 +83,15 @@ bool DirectHdmi(const wchar_t* device, DISPLAYCONFIG_PATH_TARGET_INFO& result) {
   for (UINT32 i = 0; i < n; ++i) {
     const auto& path = paths[i];
     DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
-    source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source),
-                     path.sourceInfo.adapterId, path.sourceInfo.id};
+    source.header = {
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source), path.sourceInfo.adapterId, path.sourceInfo.id};
     if (DisplayConfigGetDeviceInfo(&source.header)) return false;
     if (lstrcmpiW(source.viewGdiDeviceName, device)) continue;
     const auto& t = path.targetInfo;
     if (found || !t.targetAvailable || t.outputTechnology != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI ||
         t.rotation != DISPLAYCONFIG_ROTATION_IDENTITY || t.scaling != DISPLAYCONFIG_SCALING_IDENTITY ||
-        t.scanLineOrdering != DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE) return false;
+        t.scanLineOrdering != DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE)
+      return false;
     result = t;
     found = true;
   }
@@ -138,7 +141,8 @@ struct Screen {
       if (!DirectHdmi(info.szDevice, next) || next.id != path.id ||
           next.adapterId.HighPart != path.adapterId.HighPart || next.adapterId.LowPart != path.adapterId.LowPart ||
           next.refreshRate.Numerator != path.refreshRate.Numerator ||
-          next.refreshRate.Denominator != path.refreshRate.Denominator) return false;
+          next.refreshRate.Denominator != path.refreshRate.Denominator)
+        return false;
       recheck = Clock::now() + 500ms;
     }
     return true;
@@ -146,8 +150,9 @@ struct Screen {
 
   bool Probe() {
     info.cbSize = sizeof(info);
-    if (!IdleFullscreen(host, monitor) || !GetMonitorInfoW(monitor, &info) ||
-        !DirectHdmi(info.szDevice, path) || !path.refreshRate.Denominator) return false;
+    if (!IdleFullscreen(host, monitor) || !GetMonitorInfoW(monitor, &info) || !DirectHdmi(info.szDevice, path) ||
+        !path.refreshRate.Denominator)
+      return false;
     width = static_cast<UINT>(info.rcMonitor.right - info.rcMonitor.left);
     height = static_cast<UINT>(info.rcMonitor.bottom - info.rcMonitor.top);
     if (!((width == 1920 && height == 1080) || (width == 3840 && height == 2160))) return false;
@@ -171,13 +176,16 @@ struct Screen {
       }
       if (output) break;
     }
-    if (!output || FAILED(D3D11CreateDevice(gpu.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context))) return false;
+    if (!output || FAILED(D3D11CreateDevice(
+                       gpu.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
+                       D3D11_SDK_VERSION, &device, nullptr, &context)))
+      return false;
     // A private presentation surface. Never write the carrier to Flutter's
     // compositor or to the normal mpv swapchain. The player keeps its clock.
-    window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
-        L"STATIC", L"", WS_POPUP | WS_DISABLED | SS_BLACKRECT, info.rcMonitor.left, info.rcMonitor.top,
-        static_cast<int>(width), static_cast<int>(height), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    window = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"STATIC", L"", WS_POPUP | WS_DISABLED | SS_BLACKRECT,
+        info.rcMonitor.left, info.rcMonitor.top, static_cast<int>(width), static_cast<int>(height), nullptr, nullptr,
+        GetModuleHandleW(nullptr), nullptr);
     if (!window) return false;
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width = width;
@@ -194,7 +202,8 @@ struct Screen {
       return false;
     ShowWindow(window, SW_SHOWNOACTIVATE);
     if (!Check() || chain->SetFullscreenState(TRUE, output.Get()) != S_OK ||
-        FAILED(chain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0))) return false;
+        FAILED(chain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0)))
+      return false;
     recheck = {};
     return Check() && mode.Enter();
   }
@@ -213,7 +222,8 @@ struct Screen {
     ComPtr<ID3D11Texture2D> texture;
     if (!Check() || FAILED(chain->GetFullscreenState(&exclusive, &active)) || !exclusive || !active ||
         FAILED(active->GetDesc(&display)) || display.Monitor != monitor ||
-        FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&texture))) || !mode.Confirm()) return false;
+        FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&texture))) || !mode.Confirm())
+      return false;
     D3D11_TEXTURE2D_DESC desc{};
     texture->GetDesc(&desc);
     if (desc.Width != width || desc.Height != height || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return false;
@@ -366,13 +376,13 @@ std::string Status(HWND host) {
   if (!s) return "native-dv=unavailable";
   std::lock_guard<std::mutex> lock(s->mutex);
   return std::string("native-dv=unverified;lease-state=") + (s->enabled ? s->state : "disabled") +
-      ";acknowledged-pictures=" + std::to_string(s->acknowledged) +
-      ";fel-composed-pictures=" + std::to_string(s->composed);
+         ";acknowledged-pictures=" + std::to_string(s->acknowledged) +
+         ";fel-composed-pictures=" + std::to_string(s->composed);
 }
 
 extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
-    uintptr_t window, uint64_t token, unsigned op, const pleazyng_standard_dv_frame_v2* meta,
-    const uint16_t* pixels, size_t length) noexcept {
+    uintptr_t window, uint64_t token, unsigned op, const pleazyng_standard_dv_frame_v2* meta, const uint16_t* pixels,
+    size_t length) noexcept {
   try {
     auto host = reinterpret_cast<HWND>(window);
     auto s = Find(host);
@@ -405,10 +415,10 @@ extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
       }
       return s->ready;
     }
-    if (op != 2 || !s->ready || !meta || !pixels ||
-        meta->frame.version != PLEAZYNG_STANDARD_DV_FRAME_VERSION_2 || meta->frame.size != sizeof(*meta) ||
-        !meta->frame.width || !meta->frame.height || meta->frame.width > 3840 || meta->frame.height > 2160 ||
-        length != size_t{4} * meta->frame.width * meta->frame.height) return 0;
+    if (op != 2 || !s->ready || !meta || !pixels || meta->frame.version != PLEAZYNG_STANDARD_DV_FRAME_VERSION_2 ||
+        meta->frame.size != sizeof(*meta) || !meta->frame.width || !meta->frame.height || meta->frame.width > 3840 ||
+        meta->frame.height > 2160 || length != size_t{4} * meta->frame.width * meta->frame.height)
+      return 0;
     if (s->pending) {
       if (++s->misses >= 3) s->Cancel("late-frames", true);
       return s->ready;

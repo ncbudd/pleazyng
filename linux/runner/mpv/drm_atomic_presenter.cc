@@ -231,14 +231,13 @@ struct DrmAtomicPresenter::Impl {
   static constexpr auto kStandard = "DVBRIDGE_DV_STANDARD_LAB";
   static constexpr auto kLowLatency = "DVBRIDGE_DV_LOW_LATENCY_LAB";
 
-  static bool IsDvSwitch(const char* name) {
-    return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency);
-  }
+  static bool IsDvSwitch(const char* name) { return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency); }
 
   std::optional<DvSink> ReadSink() {
     const auto prop = connector_properties.find("EDID");
-    if (prop == connector_properties.end() || !(prop->second.flags & DRM_MODE_PROP_BLOB) ||
-        !prop->second.value || prop->second.value > UINT32_MAX) return {};
+    if (prop == connector_properties.end() || !(prop->second.flags & DRM_MODE_PROP_BLOB) || !prop->second.value ||
+        prop->second.value > UINT32_MAX)
+      return {};
     drm_mode_get_blob blob{};
     blob.blob_id = prop->second.value;
     if (Ioctl(DRM_IOCTL_MODE_GETPROPBLOB, &blob) < 0 || blob.length < 256 || blob.length > 4096) return {};
@@ -289,7 +288,8 @@ struct DrmAtomicPresenter::Impl {
     if (!Properties(connector, DRM_MODE_OBJECT_CONNECTOR, &applied)) return false;
     const auto edid = connector_properties.find("EDID");
     if (enabled && edid != connector_properties.end() &&
-        (!applied.count("EDID") || applied.at("EDID").value != edid->second.value)) return false;
+        (!applied.count("EDID") || applied.at("EDID").value != edid->second.value))
+      return false;
     for (const auto& signal : signal_properties) {
       const auto found = applied.find(signal.name);
       const uint64_t restored = IsDvSwitch(signal.name) ? 0 : signal.property.value;

@@ -67,17 +67,18 @@ internal class P010Decoder private constructor(
     private fun compatible(value: Int?, expected: Int) = value == null || value == Format.NO_VALUE || value == expected
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun select(request: MediaFormat): String? =
-      MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
-        !info.isEncoder && info.isHardwareAccelerated && !info.isAlias &&
-          info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
-          runCatching {
-            val caps = info.getCapabilitiesForType(MIME)
-            caps.maxSupportedInstances >= MIN_DECODERS &&
-              MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
-              caps.isFormatSupported(request)
-          }.getOrDefault(false)
-      }?.name
+    private fun select(request: MediaFormat): String? = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+      !info.isEncoder &&
+        info.isHardwareAccelerated &&
+        !info.isAlias &&
+        info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
+        runCatching {
+          val caps = info.getCapabilitiesForType(MIME)
+          caps.maxSupportedInstances >= MIN_DECODERS &&
+            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
+            caps.isFormatSupported(request)
+        }.getOrDefault(false)
+    }?.name
   }
 
   override var inputBlocked = false
@@ -138,14 +139,21 @@ internal class P010Decoder private constructor(
     val output = codec.getOutputFormat(slot)
     if (output.getInteger(MediaFormat.KEY_COLOR_STANDARD) != MediaFormat.COLOR_STANDARD_BT2020 ||
       output.getInteger(MediaFormat.KEY_COLOR_TRANSFER) != MediaFormat.COLOR_TRANSFER_ST2084 ||
-      output.getInteger(MediaFormat.KEY_COLOR_RANGE) != MediaFormat.COLOR_RANGE_LIMITED) return null
+      output.getInteger(MediaFormat.KEY_COLOR_RANGE) != MediaFormat.COLOR_RANGE_LIMITED
+    ) {
+      return null
+    }
     return codec.getOutputImage(slot)?.use { image ->
       val crop = image.cropRect
       val planes = image.planes
-      val bounds = crop.width() == width && crop.height() == height &&
-        crop.right <= image.width && crop.bottom <= image.height
-      val layout = planes.size == PLANE_COUNT && planes[0].pixelStride == 2 &&
-        planes[1].pixelStride == UV_STEP && planes[2].pixelStride == UV_STEP
+      val bounds = crop.width() == width &&
+        crop.height() == height &&
+        crop.right <= image.width &&
+        crop.bottom <= image.height
+      val layout = planes.size == PLANE_COUNT &&
+        planes[0].pixelStride == 2 &&
+        planes[1].pixelStride == UV_STEP &&
+        planes[2].pixelStride == UV_STEP
       if (image.format != ImageFormat.YCBCR_P010 || !bounds || !layout) return@use null
       val buffers = Array(PLANE_COUNT) { planes[it].buffer }
       val strides = IntArray(PLANE_COUNT) { planes[it].rowStride }

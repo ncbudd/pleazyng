@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "motion_weights.hpp"
 #include "anvil.hpp"
+#include "anvil_fast_policy.h"
 #include "anvil_compute.h"
 
 #ifndef PLZ_ANVIL_PATH
@@ -318,6 +319,7 @@ typedef struct {
     plz_flow_job work;
     plz_compute *compute;
     int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped;
+    plz_anvil_fast_policy fast;
     AVSliceThread *workers;
     plz_refinement *refine;
     AVFrame *previous,*middle;
@@ -333,6 +335,7 @@ static void plz_motion_reset(plz_motion *s){
         av_freep(&s->refine);
     }
     s->compute=NULL;
+    s->fast=(plz_anvil_fast_policy){0};
     s->queued=s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=s->backoff=0;
 }
 
@@ -545,7 +548,8 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     if(ok && try_anvil){
         int result=PLZ_REFINE_UNAVAILABLE;
         int medium=s->quality==2 || s->quality==4;
-        int factor=plz_anvil_factor(s->quality,m->width,m->height);
+        int baseFactor=plz_anvil_factor(s->quality,m->width,m->height);
+        int factor=s->quality>=3?plz_anvil_fast_factor(&s->fast,baseFactor):baseFactor;
         plz_refinement *r=s->refine;
         if(plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
         else if(r){
@@ -557,12 +561,18 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         }
         s->anvil_used=result==PLZ_REFINE_APPLIED;
         s->anvil_deadline=result==PLZ_REFINE_DEADLINE;
-        if(s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline))){
+        int missed=s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline));
+        if(missed){
             // Model loading can consume the first interval. Retry Fast
-            // promptly, then back off on consecutive overruns.
+            // promptly, then back off on consecutive overruns. Fast also
+            // halves its inference dimensions until the model fits the budget.
+            if(s->quality>=3)plz_anvil_fast_miss(&s->fast,baseFactor);
             s->backoff=s->quality<3 || s->backoff>=12?24:s->backoff?2*s->backoff:1;
             s->anvil_cooldown=s->backoff;
-        }else if(s->anvil_used)s->backoff=0;
+        }else if(s->anvil_used){
+            s->backoff=0;
+            if(s->quality>=3)plz_anvil_fast_applied(&s->fast,baseFactor);
+        }
     }
 done:
     av_frame_free(&a);return ok;

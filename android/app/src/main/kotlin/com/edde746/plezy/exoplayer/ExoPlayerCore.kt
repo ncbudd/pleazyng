@@ -572,6 +572,7 @@ class ExoPlayerCore(private val activity: Activity) :
   // DV conversion state
   private var dvMode: DvConversionMode = DvConversionMode.DISABLED
   private var debugDvModeOverride: DvConversionMode? = null
+
   @Volatile private var dvRetries = emptyMap<Int, DvConversionMode>()
   private var currentVideoFormat: Format? = null
   private var dolbyVisionOutputAllowed = true
@@ -582,6 +583,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private var lastDvPlaybackInfo: DvPlaybackInfo? = null
 
   @Volatile private var activeDoviWrapper: DoviExtractorWrapper? = null
+
   @Volatile private var extractorEpoch = 0L
 
   private fun getConfiguredDvMode(): DvConversionMode {
@@ -727,10 +729,14 @@ class ExoPlayerCore(private val activity: Activity) :
           } else {
             val candidates = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
             if (MimeTypes.isVideo(mimeType)) {
-              val preferPlus = mimeType == MimeTypes.VIDEO_H265 && hdr10PlusDisplay() &&
-                activeDoviWrapper?.hasPqFallback() == true && !requiresSecureDecoder
+              val preferPlus = mimeType == MimeTypes.VIDEO_H265 &&
+                hdr10PlusDisplay() &&
+                activeDoviWrapper?.hasPqFallback() == true &&
+                !requiresSecureDecoder
               preferredVideoDecoders(candidates, hardwareDecoding, preferPlus)
-            } else candidates
+            } else {
+              candidates
+            }
           }
         }
       }
@@ -775,12 +781,16 @@ class ExoPlayerCore(private val activity: Activity) :
         val epoch = extractorEpoch
         val selected: (DoviExtractorWrapper) -> Unit = { if (epoch == extractorEpoch) activeDoviWrapper = it }
         val currentDvMode = this.dvMode
-        val autoRoute = if (debugDvModeOverride == null) DvFormatRoute(
-          nativeOutput = dolbyVisionOutputAllowed && Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in displayHdrTypes,
-          converter = DoviBridge.isAvailable(),
-          retries = dvRetries,
-          fits = DoviBridge::supportsFormat
-        ) else null
+        val autoRoute = if (debugDvModeOverride == null) {
+          DvFormatRoute(
+            nativeOutput = dolbyVisionOutputAllowed && Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in displayHdrTypes,
+            converter = DoviBridge.isAvailable(),
+            retries = dvRetries,
+            fits = DoviBridge::supportsFormat
+          )
+        } else {
+          null
+        }
         val doviEnabled = autoRoute != null || currentDvMode != DvConversionMode.DISABLED
         // The per-track HEVC fallback may win even on a dual-format
         // display when no decoder supports this Dolby profile/level.
@@ -1398,7 +1408,10 @@ class ExoPlayerCore(private val activity: Activity) :
     val isVideoRenderer = rendererFormat?.sampleMimeType?.startsWith("video/") == true
     // Never spend a video retry on a failing audio decoder or a transport error.
     if (DvRetry.acceptsError(error.errorCode, rendererFormat) &&
-      retryWithDvConversion("decoder error ${error.errorCode}")) return
+      retryWithDvConversion("decoder error ${error.errorCode}")
+    ) {
+      return
+    }
     if (
       VideoDecoderRecoveryPolicy.isTransientVideoDecoderError(error.errorCode, isVideoRenderer) &&
       retryVideoDecoderInPlace(PlaybackException.getErrorCodeName(error.errorCode))
@@ -1671,8 +1684,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
   private fun isEncodedAudioMimeType(mimeType: String): Boolean = mimeType.startsWith("audio/") && mimeType != MimeTypes.AUDIO_RAW
 
-  private fun activeDoviTrackOutput(): DoviConvertingTrackOutput? =
-    activeDoviWrapper?.selectedTrack(currentVideoFormat?.id ?: exoPlayer?.videoFormat?.id)
+  private fun activeDoviTrackOutput(): DoviConvertingTrackOutput? = activeDoviWrapper?.selectedTrack(currentVideoFormat?.id ?: exoPlayer?.videoFormat?.id)
 
   private fun dolbyVisionProfile(format: Format?): Int? {
     val codecs = format?.codecs?.lowercase() ?: return null
@@ -1720,17 +1732,21 @@ class ExoPlayerCore(private val activity: Activity) :
       live = currentMediaIsLive,
       protectedContent = format.drmInitData != null
     )
-    val needed = paired || DvOutputPolicy.needsClientConversion(
-      profile = dolbyVisionProfile(format),
-      isDolbyVisionFormat = format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION,
-      dolbyVisionAllowed = dolbyVisionOutputAllowed,
-      isHdr = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG,
-      hdrOutput = DvOutputPolicy.HdrOutput(displaySupportsFormat(format), hdrSdrConversionMode, Build.VERSION.SDK_INT)
-    )
+    val needed = paired ||
+      DvOutputPolicy.needsClientConversion(
+        profile = dolbyVisionProfile(format),
+        isDolbyVisionFormat = format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION,
+        dolbyVisionAllowed = dolbyVisionOutputAllowed,
+        isHdr = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG,
+        hdrOutput = DvOutputPolicy.HdrOutput(displaySupportsFormat(format), hdrSdrConversionMode, Build.VERSION.SDK_INT)
+      )
     if (!needed) return false
     val uri = currentMediaUri ?: return false
-    val reason = if (paired) "Profile 7 conversion would discard EL; trying paired mpv playback"
-    else "Client color conversion requires compatible player"
+    val reason = if (paired) {
+      "Profile 7 conversion would discard EL; trying paired mpv playback"
+    } else {
+      "Client color conversion requires compatible player"
+    }
     emitLog("info", "dv-route", reason)
     requestFormatFallback(
       mediaGeneration = currentMediaGeneration,
@@ -4131,9 +4147,12 @@ class ExoPlayerCore(private val activity: Activity) :
   fun play() {
     pendingPlayWhenReady = null
     val player = exoPlayer ?: return
-    val eligible = !currentMediaIsLive && !player.playWhenReady &&
-      player.playbackState == Player.STATE_READY && player.isCurrentMediaItemSeekable &&
-      !pendingAudioRendererBounce && selectedAudioFormat() != null
+    val eligible = !currentMediaIsLive &&
+      !player.playWhenReady &&
+      player.playbackState == Player.STATE_READY &&
+      player.isCurrentMediaItemSeekable &&
+      !pendingAudioRendererBounce &&
+      selectedAudioFormat() != null
     pausedAudio.resumeTarget(player.currentPosition, eligible)?.let { player.seekTo(it) }
     player.play()
   }

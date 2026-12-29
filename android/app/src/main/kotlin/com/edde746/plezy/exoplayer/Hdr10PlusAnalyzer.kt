@@ -79,7 +79,10 @@ internal class Hdr10PlusAnalyzer(
     private fun hasAuthored(data: ByteArray, start: Int, end: Int): Boolean {
       for (i in start..end - HDR10_PLUS_ID.size) {
         if (data[i] == HDR10_PLUS_ID.first() &&
-          HDR10_PLUS_ID.indices.all { data[i + it] == HDR10_PLUS_ID[it] }) return true
+          HDR10_PLUS_ID.indices.all { data[i + it] == HDR10_PLUS_ID[it] }
+        ) {
+          return true
+        }
       }
       return false
     }
@@ -107,7 +110,12 @@ internal class Hdr10PlusAnalyzer(
 
   private class Framing(val lengths: Boolean, val wrapped: Boolean)
   private class UnitData(
-    val bytes: ByteArray, val time: Long, val flags: Int, val id: Long, val vcl: Int, val framing: Framing
+    val bytes: ByteArray,
+    val time: Long,
+    val flags: Int,
+    val id: Long,
+    val vcl: Int,
+    val framing: Framing
   ) {
     var sei: ByteArray? = null
     var passThrough = false
@@ -126,11 +134,13 @@ internal class Hdr10PlusAnalyzer(
   private var waitForAccess = false
   private var leading = false
   internal var clock: () -> Long = System::nanoTime
+
   @Volatile var overruns = 0
     private set
 
   // Null output means that the stream should continue as ordinary HEVC.
   val active: Boolean get() = !stopped
+
   @Volatile var generated = 0L
     private set
 
@@ -171,12 +181,18 @@ internal class Hdr10PlusAnalyzer(
       val size = if (data.size >= LONG_PREFIX) ByteBuffer.wrap(data).int else 0
       if (size !in HEADER_SIZE..(data.size - LONG_PREFIX)) return null
       data.copyOfRange(LONG_PREFIX, LONG_PREFIX + size)
-    } else data
+    } else {
+      data
+    }
     return if (lengthPrefixed) annexB(main) else main
   }
 
   fun offer(
-    data: ByteArray, time: Long, flags: Int, lengthPrefixed: Boolean = false, wrapped: Boolean = false
+    data: ByteArray,
+    time: Long,
+    flags: Int,
+    lengthPrefixed: Boolean = false,
+    wrapped: Boolean = false
   ) {
     val start = clock()
     val full = stopped || queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
@@ -191,16 +207,25 @@ internal class Hdr10PlusAnalyzer(
       stop()
       emit(data, time, flags)
     } else {
-      val frame = UnitData(data, time, flags, ++serial, vcl,
-        Framing(lengthPrefixed, wrapped))
+      val frame = UnitData(
+        data,
+        time,
+        flags,
+        ++serial,
+        vcl,
+        Framing(lengthPrefixed, wrapped)
+      )
       submit(frame, input, start)
     }
   }
 
   private fun submit(frame: UnitData, input: ByteArray, start: Long) {
     val type = pictureType(input, frame.vcl)
-    if (serial == 1L) leading = type in BLA..CRA
-    else if (type !in RADL..RASL_R) leading = false
+    if (serial == 1L) {
+      leading = type in BLA..CRA
+    } else if (type !in RADL..RASL_R) {
+      leading = false
+    }
     frame.passThrough = leading && type in RASL..RASL_R
     queue.addLast(frame)
     bytes += frame.bytes.size
@@ -250,11 +275,12 @@ internal class Hdr10PlusAnalyzer(
     if (!decoder.usingHardware || queue.peekFirst()?.id != 1L) return false
     decoder.closeDecoder()
     queue.forEach { it.sei = null }
-    return decoder.ensureOpen(softwareOnly = true) && queue.toList().all { frame ->
-      if (frame.passThrough) return@all true
-      val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
-      input != null && decoder.submitAndDrain(input, frame.id, ::drain)
-    }
+    return decoder.ensureOpen(softwareOnly = true) &&
+      queue.toList().all { frame ->
+        if (frame.passThrough) return@all true
+        val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
+        input != null && decoder.submitAndDrain(input, frame.id, ::drain)
+      }
   }
 
   private fun drain(): Boolean {
@@ -264,7 +290,9 @@ internal class Hdr10PlusAnalyzer(
       val frame = if (response.size in minimumSize..MAX_RESPONSE_BYTES) {
         val id = ByteBuffer.wrap(response).long
         queue.firstOrNull { it.id == id }
-      } else null
+      } else {
+        null
+      }
       if (frame == null || frame.sei != null) return false
       frame.sei = response
       response = if (emitReady()) decoder.poll() else null
@@ -290,8 +318,11 @@ internal class Hdr10PlusAnalyzer(
         val output = ByteArray(head.bytes.size + inserted)
         head.bytes.copyInto(output, 0, 0, i)
         if (head.framing.wrapped) ByteBuffer.wrap(output).putInt(0, ByteBuffer.wrap(head.bytes).int + inserted)
-        if (head.framing.lengths) ByteBuffer.wrap(output).putInt(i, sei.size - SERIAL_BYTES)
-        else output[i + LONG_PREFIX - 1] = 1
+        if (head.framing.lengths) {
+          ByteBuffer.wrap(output).putInt(i, sei.size - SERIAL_BYTES)
+        } else {
+          output[i + LONG_PREFIX - 1] = 1
+        }
         sei.copyInto(output, i + LONG_PREFIX, SERIAL_BYTES)
         head.bytes.copyInto(output, i + inserted, i)
         queue.removeFirst()
@@ -315,20 +346,26 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
   data class Region(val width: Int, val height: Int, val left: Int = 0, val top: Int = 0) {
     fun visible(buffers: Array<ByteBuffer>, strides: IntArray): Array<ByteBuffer>? {
       val aligned = left >= 0 && top >= 0 && (left or top) and 1 == 0
-      return if (!aligned || buffers.size != P010_PLANES || strides.size != P010_PLANES) null
-      else Array(P010_PLANES) { i ->
-        val rows = if (i == 0) top else top / 2
-        val plane = buffers[i].duplicate()
-        val offset = rows.toLong() * strides[i] + 2L * left
-        if (strides[i] < 2L * (left.toLong() + width) || offset !in 0L until plane.remaining().toLong()) return null
-        plane.position(plane.position() + offset.toInt())
-        plane.slice()
+      return if (!aligned || buffers.size != P010_PLANES || strides.size != P010_PLANES) {
+        null
+      } else {
+        Array(P010_PLANES) { i ->
+          val rows = if (i == 0) top else top / 2
+          val plane = buffers[i].duplicate()
+          val offset = rows.toLong() * strides[i] + 2L * left
+          if (strides[i] < 2L * (left.toLong() + width) || offset !in 0L until plane.remaining().toLong()) return null
+          plane.position(plane.position() + offset.toInt())
+          plane.slice()
+        }
       }
     }
   }
 
   fun measureP010(
-    id: Long, region: Region, buffers: Array<ByteBuffer>, strides: IntArray
+    id: Long,
+    region: Region,
+    buffers: Array<ByteBuffer>,
+    strides: IntArray
   ): ByteArray? {
     // DirectBufferCapacity ignores limit and position. Slice all three
     // views to the accessible range before handing them to the workers.
@@ -341,7 +378,11 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
   }
 
   private external fun analyzeP010(
-    ptr: Long, id: Long, size: IntArray, buffers: Array<ByteBuffer>, strides: IntArray
+    ptr: Long,
+    id: Long,
+    size: IntArray,
+    buffers: Array<ByteBuffer>,
+    strides: IntArray
   ): ByteArray?
   private external fun create(csd: ByteArray?): Long
   private external fun send(ptr: Long, data: ByteArray?, serial: Long): Boolean
@@ -350,6 +391,7 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
 
   private var ptr = 0L
   private var hardware: Auxiliary? = null
+
   @Volatile var provider = "none"
     private set
 
@@ -394,7 +436,6 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     val decoder = hardware
     return if (decoder == null) receive(ptr) else decoder.poll(this)
   }
-
 }
 
 /** Charge actual analysis time. Only already earned headroom may absorb bursts.
@@ -458,7 +499,9 @@ internal class HdrAnalysisTiming(private val fps: Float) {
     val consumed = minOf(primingCredit, maxOf(0L, net))
     pendingNs = if (!emitted && priming > 1) {
       minOf(MAX_PRIMING_NS, primingCredit - consumed + maxOf(0L, -net))
-    } else 0L
+    } else {
+      0L
+    }
     debtNs = maxOf(if (emitted) -current.reserve else 0L, net - consumed)
     if (priming > 0) priming--
     val allowance = minOf(MAX_PRIMING_NS, PRIMING_FRAMES * budget) * priming / PRIMING_FRAMES

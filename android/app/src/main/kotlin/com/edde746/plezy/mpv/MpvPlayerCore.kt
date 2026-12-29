@@ -391,6 +391,7 @@ class MpvPlayerCore private constructor(
   /** Set only after mpv accepted the named P7 FEL format filter. This proves
    * graph configuration, not that the EL was paired or the output is accurate. */
   @Volatile private var p7FelFilterActive: Boolean = false
+
   @Volatile private var dvBaseFilterActive = false
 
   /** Present only in the paired-frame experimental engine, queried from the

@@ -58,9 +58,9 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
       (frame.pts_ns < pts_ns_ || static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
   auto packets = PrepareStandardDvPackets(meta, metadata_, discontinuity, frame.width, frame.height);
   if (!packets || (repeat && packets->next_state.payload != metadata_.payload)) return std::nullopt;
-  return PreparedStandardDvFrame{frame.sequence, frame.pts_ns, fel, std::move(*packets),
-                                 target_.peak_pq ? low_latency::SelectTrim(meta, target_.peak_pq)
-                                                 : low_latency::Trim{}};
+  return PreparedStandardDvFrame{
+      frame.sequence, frame.pts_ns, fel, std::move(*packets),
+      target_.peak_pq ? low_latency::SelectTrim(meta, target_.peak_pq) : low_latency::Trim{}};
 }
 
 bool StandardDvFrameAdapter::Pack(
@@ -71,8 +71,8 @@ bool StandardDvFrameAdapter::Pack(
   if (target_.peak_pq) return false;
 #else
   if (target_.peak_pq)
-    return low_latency::Pack(target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length,
-                             prepared.trim);
+    return low_latency::Pack(
+        target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length, prepared.trim);
 #endif
   const std::array<StandardDvPlane, 3> planes = {
       {{rgba, rgba_stride, rgba_length, 4},

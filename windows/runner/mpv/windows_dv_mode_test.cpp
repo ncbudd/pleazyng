@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "windows_dv_mode.h"
-#include <cstdlib>
-#include <initializer_list>
+
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 using namespace mpv::windv;
 

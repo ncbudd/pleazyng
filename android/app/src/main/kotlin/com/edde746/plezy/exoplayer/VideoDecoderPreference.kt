@@ -22,6 +22,8 @@ internal fun preferredVideoDecoders(
     hardware.sortedByDescending { codec ->
       codec.profileLevels.any { it.profile == CodecProfileLevel.HEVCProfileMain10HDR10Plus }
     }
-  } else hardware
+  } else {
+    hardware
+  }
   return ranked + software
 }

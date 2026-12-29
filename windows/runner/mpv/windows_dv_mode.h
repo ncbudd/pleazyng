@@ -30,13 +30,12 @@ inline bool Standard(const Caps& caps, bool uhd60) {
   if (!(caps.flags & 32u) || (uhd60 && !(caps.vendor & (1u << 11)))) return false;
   return (version == 2 && link >= 2) || (version == 1 && link == 1);
 }
-inline bool Tunnel(const Color& c) {
-  return c.mode == kDolby && !c.format && !c.range && c.bpc == kEightBits;
-}
+inline bool Tunnel(const Color& c) { return c.mode == kDolby && !c.format && !c.range && c.bpc == kEightBits; }
 
 // Control returns true only on NVAPI_OK. Restore even if SET reports failure
 // after partially applying a change. Do not overwrite another owner's new mode.
-template<class Driver> class Mode {
+template <class Driver>
+class Mode {
  public:
   explicit Mode(Driver& driver) : driver_(driver) {}
   Mode(const Mode&) = delete;

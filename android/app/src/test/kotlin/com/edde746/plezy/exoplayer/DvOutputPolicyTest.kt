@@ -11,7 +11,11 @@ class DvOutputPolicyTest {
     for (profile in listOf(null, 5, 7, 8)) {
       for (mask in 0..15) {
         val request = DvOutputPolicy.preferPairedPlayback(
-          profile, mask and 1 != 0, mask and 2 != 0, mask and 4 != 0, mask and 8 != 0
+          profile,
+          mask and 1 != 0,
+          mask and 2 != 0,
+          mask and 4 != 0,
+          mask and 8 != 0
         )
         org.junit.Assert.assertEquals(profile == 7 && mask == 3, request)
       }

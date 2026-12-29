@@ -117,7 +117,9 @@ object DoviBridge {
     }
     val highest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       MediaCodecInfo.CodecProfileLevel.DolbyVisionLevel8k60
-    } else MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd60
+    } else {
+      MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd60
+    }
     val maxLevel = Integer.numberOfTrailingZeros(highest) + 1
     val required = if (level in 1..maxLevel) 1 shl (level - 1) else Int.MAX_VALUE
     return dolbyVisionDecoders.any { decoder ->
@@ -156,8 +158,10 @@ object DoviBridge {
   }
 
   val deviceSupportsDvProfile8: Boolean by lazy {
-    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
-      deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt))
+    (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+        deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt)
+      )
       .also { Log.i(TAG, "Device advertises DV Profile 8 (DvheSt): $it") }
   }
 

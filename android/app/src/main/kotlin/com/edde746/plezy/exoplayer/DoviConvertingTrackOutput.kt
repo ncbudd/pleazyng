@@ -51,10 +51,13 @@ class DoviConvertingTrackOutput(
     private set
   private val requestedMode = dvMode
   internal var autoRoute: DvFormatRoute? = null
+
   @Volatile internal var dvMode = requestedMode
     private set
+
   @Volatile internal var retry: DvRetry? = null
     private set
+
   @Volatile var conversionActive = false
     private set
   var strippedNalCount = 0L
@@ -89,16 +92,22 @@ class DoviConvertingTrackOutput(
   private var outputIsProcessed = false
 
   internal var generateHdr10Plus = false
+
   @Volatile internal var sourceProfile: Int? = null
     private set
+
   @Volatile private var analyzer: Hdr10PlusAnalyzer? = null
+
   @Volatile private var lastProvider = "none"
   internal val analysisProvider: String get() = analyzer?.provider ?: lastProvider
   internal val analysisTiming: HdrAnalysisTiming? get() = analyzer?.timing
   internal val analysisOverruns: Int get() = analyzer?.overruns ?: finishedOverruns
+
   @Volatile private var finishedOverruns = 0
+
   @Volatile private var finishedSamples = 0L
   private var analysisFactory: (() -> Hdr10PlusAnalyzer)? = null
+
   @Volatile internal var hasPqFallback = false
     private set
   private var lastAnnexB = false
@@ -125,7 +134,11 @@ class DoviConvertingTrackOutput(
   }
 
   override fun writeTransformedSample(
-    data: ByteArray, length: Int, timeUs: Long, flags: Int, cryptoData: TrackOutput.CryptoData?
+    data: ByteArray,
+    length: Int,
+    timeUs: Long,
+    flags: Int,
+    cryptoData: TrackOutput.CryptoData?
   ) {
     val analysis = analyzer
     val wrapped = (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) != 0
@@ -206,30 +219,28 @@ class DoviConvertingTrackOutput(
     totalSampleProcessingTimeUs = 0L
   }
 
-  private fun rewrittenFormat(format: Format, codecString: String, strippedInitializationData: List<ByteArray>): Format {
-    return when (dvMode) {
-      DvConversionMode.DV81 -> {
-        // Parse DV level from codec string: "dvhe.07.06" → 6
-        val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
-        val newCodecs = "dvhe.08.%02d".format(java.util.Locale.ROOT, level)
-        val dvConfigRecord = buildDv81ConfigRecord(level)
-        logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
+  private fun rewrittenFormat(format: Format, codecString: String, strippedInitializationData: List<ByteArray>): Format = when (dvMode) {
+    DvConversionMode.DV81 -> {
+      // Parse DV level from codec string: "dvhe.07.06" → 6
+      val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
+      val newCodecs = "dvhe.08.%02d".format(java.util.Locale.ROOT, level)
+      val dvConfigRecord = buildDv81ConfigRecord(level)
+      logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
 
-        format.buildUpon()
-          .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
-          .setCodecs(newCodecs)
-          .setInitializationData(strippedInitializationData + dvConfigRecord)
-          .build()
-      }
-      else -> {
-        // HEVC_STRIP: present as plain HEVC
-        logInfo("HEVC_STRIP: rewriting to video/hevc")
-        format.buildUpon()
-          .setSampleMimeType(MimeTypes.VIDEO_H265)
-          .setCodecs(null)
-          .setInitializationData(strippedInitializationData)
-          .build()
-      }
+      format.buildUpon()
+        .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+        .setCodecs(newCodecs)
+        .setInitializationData(strippedInitializationData + dvConfigRecord)
+        .build()
+    }
+    else -> {
+      // HEVC_STRIP: present as plain HEVC
+      logInfo("HEVC_STRIP: rewriting to video/hevc")
+      format.buildUpon()
+        .setSampleMimeType(MimeTypes.VIDEO_H265)
+        .setCodecs(null)
+        .setInitializationData(strippedInitializationData)
+        .build()
     }
   }
 
@@ -354,9 +365,12 @@ class DoviConvertingTrackOutput(
     // Trust lengths only if every HEVC header is valid and the chain covers
     // exactly the main sample, excluding any Media3 supplemental payload.
     val isAnnexB = !validLengthChain(dataOffset, dataLen) &&
-      inputBuffer[dataOffset].toInt() == 0 && inputBuffer[dataOffset + 1].toInt() == 0 &&
-      (inputBuffer[dataOffset + 2].toInt() == 1 ||
-        (inputBuffer[dataOffset + 2].toInt() == 0 && inputBuffer[dataOffset + 3].toInt() == 1))
+      inputBuffer[dataOffset].toInt() == 0 &&
+      inputBuffer[dataOffset + 1].toInt() == 0 &&
+      (
+        inputBuffer[dataOffset + 2].toInt() == 1 ||
+          (inputBuffer[dataOffset + 2].toInt() == 0 && inputBuffer[dataOffset + 3].toInt() == 1)
+        )
 
     if (sampleCount == 0L) {
       logDebug(
@@ -375,8 +389,12 @@ class DoviConvertingTrackOutput(
     while (end - pos >= 6) {
       val size = readInt32BE(inputBuffer, pos)
       val validSize = size in 2..(end - pos - 4)
-      if (!validSize || inputBuffer[pos + 4].toInt() < 0 ||
-        (inputBuffer[pos + 5].toInt() and TEMPORAL_ID_MASK) == 0) return false
+      if (!validSize ||
+        inputBuffer[pos + 4].toInt() < 0 ||
+        (inputBuffer[pos + 5].toInt() and TEMPORAL_ID_MASK) == 0
+      ) {
+        return false
+      }
       pos += size + 4
     }
     return pos == end

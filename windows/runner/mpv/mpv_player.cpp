@@ -1,5 +1,4 @@
 #include "mpv_player.h"
-#include "windows_dv.h"
 
 #include <commctrl.h>
 #include <dxgi.h>
@@ -14,6 +13,7 @@
 #include "../../../shared/visualization/music_pcm_downmix.h"
 #include "../../../shared/visualization/music_pcm_fanout.h"
 #include "sanitize_utf8.h"
+#include "windows_dv.h"
 
 namespace mpv {
 
