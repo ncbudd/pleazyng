@@ -106,7 +106,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(wait, click)
         self.assertIn("time.sleep(0.25)", harness[leave:hover])
         self.assertIn("beyond even its 220px expanded width", harness)
-        self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1")', harness)
+        self.assertIn('("xdotool", "mousemove", str(x), str(y), "click", "1")', harness)
         self.assertIn('search_field = "Search everything"', harness)
         self.assertIn('self.fill(search_field, "Maestro Movie")', harness)
         self.assertNotIn('self.request("fill", search_field, "Maestro Movie")', harness)
@@ -121,7 +121,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
 
         self.assertEqual(
             run.call_args.args[0],
-            ("xdotool", "mousemove", "--sync", "68", "118", "click", "1"),
+            ("xdotool", "mousemove", "68", "118", "click", "1"),
         )
         self.assertEqual(
             session.events,

@@ -251,7 +251,10 @@ class DesktopUiSession:
 
     def pointer_click(self, x: int, y: int, *, purpose: str) -> None:
         subprocess.run(
-            ("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"),
+            # `--sync` waits for a pointer-motion event. When the preceding
+            # hover already placed the pointer here, xdotool can wait until
+            # timeout even though the requested coordinates are correct.
+            ("xdotool", "mousemove", str(x), str(y), "click", "1"),
             env=self.environment,
             check=True,
             stdout=subprocess.DEVNULL,
