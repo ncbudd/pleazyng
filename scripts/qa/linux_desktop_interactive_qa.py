@@ -263,7 +263,11 @@ class DesktopUiSession:
         self.click("Find server")
         self.wait("Maestro Jellyfin", timeout=60)
         self.capture("server-discovery")
-        self.click("Maestro Jellyfin")
+        # Jellyfin discovery selects a single reachable server automatically
+        # and presents its credentials form. The result row is informational,
+        # not an actionable control, on that route.
+        if "Username" not in self.labels(self.nodes()):
+            self.click("Maestro Jellyfin")
         self.wait("Username")
         self.wait("Password")
         self.wait("Sign in")

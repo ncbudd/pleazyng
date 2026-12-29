@@ -73,6 +73,11 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("elif command == 'bounds':", helper)
         self.assertIn("component.get_extents(Atspi.CoordType.SCREEN)", helper)
 
+    def test_discovered_single_jellyfin_server_uses_its_visible_credentials_form(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        self.assertIn('if "Username" not in self.labels(self.nodes()):', harness)
+        self.assertIn('self.click("Maestro Jellyfin")', harness)
+
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn("startup-timeout-accessibility.json", harness)
