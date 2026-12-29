@@ -10,14 +10,17 @@
     bool picked(const string& ref)const{
         return std::any_of(picks.begin(),picks.end(),[&](const Pick& p){return p.ref==ref;});
     }
+    bool persistPickCollections(const vector<Pick>& saved,const vector<Pick>& listed){
+        if(!profileStoreReady)return true;
+        std::vector<ProfilePick> scopedPicks,scopedWatchlist;
+        for(const auto& p:saved)scopedPicks.push_back({p.ref,p.title});
+        for(const auto& p:listed)scopedWatchlist.push_back({p.ref,p.title});
+        return profileStore.setCollections(profileStore.activeId(),scopedPicks,scopedWatchlist);
+    }
     bool writePicks(cJSON *state){
         writePickList(state,"picks",picks);
         writePickList(state,"watchlist",watchlist);
-        if(!profileStoreReady)return true;
-        std::vector<ProfilePick> scopedPicks,scopedWatchlist;
-        for(const auto& p:picks)scopedPicks.push_back({p.ref,p.title});
-        for(const auto& p:watchlist)scopedWatchlist.push_back({p.ref,p.title});
-        return profileStore.setCollections(profileStore.activeId(),scopedPicks,scopedWatchlist);
+        return persistPickCollections(picks,watchlist);
     }
     static void writePickList(cJSON *state,const char *key,const vector<Pick>& items){
         auto *list=cJSON_CreateArray();
@@ -72,6 +75,8 @@
     }
     bool setBookmark(Pick pick,bool keep){
         if(!validBookmark(pick) || bookmarked(pick.ref)==keep)return false;
+        const auto previous=watchlist;
+        const auto previousRemoved=removedBookmark;
         if(keep){
             if(watchlist.size()>=128){page.hint="Remove a Watchlist title to make room.";return false;}
             watchlist.insert(watchlist.begin(),pick);
@@ -81,7 +86,13 @@
                 [&](const Pick& p){return p.ref==pick.ref;}),watchlist.end());
             removedBookmark=pick;
         }
-        save();
+        if(!save()){
+            watchlist=previous;
+            removedBookmark=previousRemoved;
+            if(!persistPickCollections(picks,watchlist))
+                page.hint="Could not restore the previous Watchlist after the save failed.";
+            return false;
+        }
         return true;
     }
     void watchlistAction(const TitlePtr& item){
@@ -120,6 +131,10 @@
     }
     bool setPick(const string& ref,const string& title,bool keep){
         if(!validPick(ref,title))return false;
+        const auto previousPicks=picks;
+        const auto previousDecisions=decisions;
+        const auto previousSkips=skips;
+        const bool previousDeckDirty=deckDirty;
         if(keep && !picked(ref)){
             if(picks.size()>=128){page.hint="Remove a saved pick to make room.";return false;}
             picks.insert(picks.begin(),{ref,title});
@@ -129,7 +144,17 @@
         deckDirty=true;
         if(!keep)forgetDecision(ref);
         if(dashboard)syncHomePicks();
-        save();return true;
+        if(!save()){
+            picks=previousPicks;
+            decisions=previousDecisions;
+            skips=previousSkips;
+            deckDirty=previousDeckDirty;
+            if(dashboard)syncHomePicks();
+            if(!persistPickCollections(picks,watchlist))
+                page.hint="Could not restore the previous saved titles after the save failed.";
+            return false;
+        }
+        return true;
     }
     void pickAction(const TitlePtr& item){
         auto ref=pickRef(item);

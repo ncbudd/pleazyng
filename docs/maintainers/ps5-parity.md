@@ -33,7 +33,7 @@ set has not been audited end to end against Flutter behavior.
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
 | Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, and profile-scoped portable Hub and embedded-player preferences are implemented and covered by controller tests. Existing installations migrate their current portable preferences to the active profile; new profiles start with native and player defaults. | Plex Home and server-identity switching, profile-owned connections, episode notifications and personal media data, reconnect behavior, and device acceptance remain open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
-| Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |
+| Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. Saved picks and Watchlist are stored per local profile; a failed library save restores the in-memory and profile-scoped collection. | Full Flutter workflow and provider comparison remains open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
 | Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. Its subtitle picker handles embedded, downloaded and sidecar tracks, manual delay and scale, and audio-activity Auto-Sync for local files. | Continue comparing track actions, external subtitle workflows and correction persistence. Flutter's local speech recognition, translation, transcript review, revision history and supported server attachment remain unported. Physical HDMI signalling remains unavailable through the documented app interface; native DV output is still unverified. |
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
@@ -109,6 +109,10 @@ tests. Keep device-only qualifications in the console acceptance section of
 - **Games:** Flutter TV includes the Games library and its settings. The native
   entry exposes Steam and Sunshine streaming; no native RomM catalog or
   save-sync workflow was found.
+- **Saved picks:** native picks and Watchlist are separate per-profile lists.
+  Storage-failure tests confirm that a failed save restores the old list and
+  does not leave a partial profile-scoped mutation. Provider action, offline
+  recovery and Flutter workflow comparisons remain open.
 - **Music:** native PS5 supports local/server albums, playlists, queues and
   playback. Flutter additionally exposes Subsonic, device handoff, advanced
   sound controls, visualizer presets and service-specific discovery. No

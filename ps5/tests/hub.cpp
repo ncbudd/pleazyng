@@ -733,10 +733,36 @@ static void profileSwitchChecks(){
     std::filesystem::remove_all(dir);
 }
 
+static void pickPersistenceChecks(){
+    char temp[]="/tmp/pleazyng-pick-save-test-XXXXXX";
+    char* dir=mkdtemp(temp);assert(dir);
+    const auto previous=std::filesystem::current_path();
+    assert(chdir(dir)==0);
+    {
+        plz::Hub h;
+        h.load();
+        assert(h.profileStoreReady && h.picks.empty() && h.watchlist.empty());
+        assert(mkdir("pleazyng-library.json.tmp",0700)==0);
+        assert(!h.setPick("evo://plex/video:0:710","Not persisted",true));
+        assert(h.picks.empty() && !h.picked("evo://plex/video:0:710"));
+        assert(h.profileStore.active()->picks.empty());
+        assert(rmdir("pleazyng-library.json.tmp")==0);
+
+        assert(mkdir("pleazyng-library.json.tmp",0700)==0);
+        assert(!h.setBookmark({"evo://plex/video:0:711","Not persisted"},true));
+        assert(h.watchlist.empty() && !h.bookmarked("evo://plex/video:0:711"));
+        assert(h.profileStore.active()->watchlist.empty());
+        assert(rmdir("pleazyng-library.json.tmp")==0);
+    }
+    std::filesystem::current_path(previous);
+    std::filesystem::remove_all(dir);
+}
+
 int main(int argc,char** argv){
     profileStoreChecks();
     profilePreferenceMigrationChecks();
     profileSwitchChecks();
+    pickPersistenceChecks();
     assert(plztv::showWatchedCheck(true,true,-1.f));
     assert(plztv::showWatchedCheck(true,true,1.f));
     assert(!plztv::showWatchedCheck(true,true,.25f));
