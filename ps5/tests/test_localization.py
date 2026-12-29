@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,26 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class LocalizationGenerationTests(unittest.TestCase):
+    def test_prepare_import_works_as_package_and_build_script(self):
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from ps5.prepare import content_version; assert content_version('3.0.64') == '03.000.064'",
+            ],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            [sys.executable, str(ROOT / "ps5/prepare.py"), "--help"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
     def test_all_catalogs_have_endonyms(self):
         if (ROOT / "lib/i18n/en.i18n.json").is_file():
             names = locale_names(ROOT / "lib/i18n/locale_names.g.dart")

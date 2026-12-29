@@ -5,7 +5,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-from localization import generate as generate_localization
+if __package__:
+    from .localization import generate as generate_localization
+else:
+    from localization import generate as generate_localization
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
