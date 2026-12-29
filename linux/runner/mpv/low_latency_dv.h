@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #include <immintrin.h>
 #endif
@@ -311,21 +313,82 @@ struct Rows {
   }
 };
 
-// Partition contiguous rows and run work inline if a thread cannot start.
+// One bounded pool per render thread, shared by player-led Dolby Vision and
+// RGB10. Jobs borrow frame mappings, so every dispatch joins at the barrier,
+// including malformed frames and partial thread startup.
+class ConversionWorkers {
+  using Function = void* (*)(void*);
+  static constexpr size_t kHelpers = 11;
+  std::array<pthread_t, kHelpers> threads_{};
+  std::array<void*, kHelpers> jobs_{};
+  size_t helpers_ = 0, queued_ = 0, pending_ = 0;
+  Function run_ = nullptr;
+  bool stopping_ = false;
+  std::mutex mutex_;
+  std::condition_variable work_, done_;
+
+  static void* Loop(void* opaque) {
+    auto& pool = *static_cast<ConversionWorkers*>(opaque);
+    std::unique_lock<std::mutex> lock(pool.mutex_);
+    for (;;) {
+      pool.work_.wait(lock, [&] { return pool.stopping_ || pool.queued_; });
+      if (pool.stopping_) return nullptr;
+      auto* job = pool.jobs_[--pool.queued_];
+      auto run = pool.run_;
+      lock.unlock();
+      run(job);
+      lock.lock();
+      if (!--pool.pending_) pool.done_.notify_one();
+    }
+  }
+
+ public:
+  ~ConversionWorkers() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      stopping_ = true;
+    }
+    work_.notify_all();
+    for (size_t i = 0; i < helpers_; ++i) pthread_join(threads_[i], nullptr);
+  }
+
+  template <typename Job, size_t limit>
+  void Dispatch(std::array<Job, limit>& jobs, size_t count) {
+    static_assert(limit <= kHelpers + 1);
+    while (helpers_ + 1 < count) {
+      if (pthread_create(&threads_[helpers_], nullptr, Loop, this)) break;
+      ++helpers_;
+    }
+    const size_t background = std::min(count - 1, helpers_);
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      run_ = Job::Run;
+      for (size_t i = 0; i < background; ++i) jobs_[i] = &jobs[i];
+      pending_ = queued_ = background;
+    }
+    work_.notify_all();
+    for (size_t i = background; i < count; ++i) Job::Run(&jobs[i]);
+    std::unique_lock<std::mutex> lock(mutex_);
+    done_.wait(lock, [&] { return !pending_; });
+    jobs_.fill(nullptr);
+  }
+};
+
+inline ConversionWorkers& RenderWorkers() {
+  thread_local ConversionWorkers pool;
+  return pool;
+}
+
 template <typename Job, size_t limit>
 bool RunRows(std::array<Job, limit>& jobs, size_t workers) {
-  std::array<pthread_t, limit> threads{};
-  std::array<bool, limit> started{};
-  for (size_t i = 0; i < workers; ++i) {
-    if (i + 1 < workers) started[i] = pthread_create(&threads[i], nullptr, Job::Run, &jobs[i]) == 0;
-    if (!started[i]) Job::Run(&jobs[i]);
-  }
-  bool valid = true;
-  for (size_t i = 0; i < workers; ++i) {
-    if (started[i]) pthread_join(threads[i], nullptr);
-    valid &= jobs[i].valid;
-  }
-  return valid;
+  if (!workers || workers > limit) return false;
+  if (workers == 1)
+    Job::Run(&jobs[0]);
+  else
+    RenderWorkers().Dispatch(jobs, workers);
+  for (size_t i = 0; i < workers; ++i)
+    if (!jobs[i].valid) return false;
+  return true;
 }
 
 inline bool Pack(

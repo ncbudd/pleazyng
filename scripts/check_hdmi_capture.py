@@ -165,11 +165,13 @@ def check_reference(row, avi, vendor, probe):
 
 
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,
-                  reference_rgb=None):
+                  reference_rgb=None, hdr10plus_reference=None):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
     require(prefixes is None or mode == "standard-dv", "carrier prefixes require Standard DV")
+    require(hdr10plus_reference is None or mode == "hdr10plus", "HDR10+ reference needs HDR10+ mode")
+    expected_vendor = None
     carrier = CarrierSequence(prefixes) if prefixes is not None else None
     start = previous = initial = picture = None
     timing = last_vendor = None
@@ -204,6 +206,18 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
             changes += int(last_vendor != vendor)
         require(abs(index - initial - (now - start) * fps / 1_000_000_000) < 1.1,
                 f"source cadence drift at refresh {ticks}")
+        if hdr10plus_reference is not None:
+            require(row["bits"] == 10 and avi[4] & 0xe0 == 0 and avi[6] & 12 == 8 and avi[6] & 0x70 == 0x60,
+                    "expected full-range 10-bit BT.2020 RGB")
+            if index != picture:
+                line = hdr10plus_reference.readline(57).rstrip(b"\r\n")
+                require(len(line) == 54, f"missing or malformed HDR10+ reference for picture {index}")
+                expected_vendor = bytes.fromhex(line.decode("ascii"))
+                require(len(expected_vendor) == 27 and expected_vendor[:3] == bytes.fromhex("8b8490")
+                        and expected_vendor[3] in (0, 64) and expected_vendor[14:26] == bytes(12)
+                        and expected_vendor[26] == 64, "invalid generated HDR10+ payload")
+                references += 1
+            require(vendor[4:] == expected_vendor, f"HDR10+ payload differs at refresh {ticks}")
         if carrier:
             carrier.read(ticks, index == picture)
         if row.get("reference") is True:
@@ -221,6 +235,8 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
     require(probe is None or references == 1, "mark exactly one PS5 reference refresh")
     if mode == "hdr10plus":
         require(changes > 0, "use material with changing HDR10+ metadata")
+    if hdr10plus_reference is not None:
+        require(not hdr10plus_reference.read(1), "extra HDR10+ reference data")
     if carrier:
         require(not prefixes.read(1), "extra Dolby carrier data")
     return {"mode": mode, "refreshes": ticks, "pictures": picture - initial + 1,
@@ -330,6 +346,8 @@ def main():
     cli.add_argument("--seconds", type=int, default=120)
     cli.add_argument("--probe", type=Path)
     cli.add_argument("--rgb", type=Path)
+    cli.add_argument("--hdr10plus-reference", type=Path,
+                     help="Linux acknowledged vendor payloads, one hex line per unique source picture")
     cli.add_argument("--carrier-prefixes", type=Path,
                      help="first 15360 active RGB24 pixels per refresh, concatenated in trace order")
     cli.add_argument("--require-islands", action="store_true",
@@ -342,9 +360,10 @@ def main():
             probe = json.loads(args.probe.read_bytes())
             require(isinstance(probe, dict), "invalid PS5 measurements")
         source = args.carrier_prefixes.open("rb") if args.carrier_prefixes else nullcontext()
-        with source as prefixes, args.trace.open("rb") as trace:
+        hdr = args.hdr10plus_reference.open("rb") if args.hdr10plus_reference else nullcontext()
+        with source as prefixes, hdr as vendor, args.trace.open("rb") as trace:
             report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds,
-                                   probe, args.require_islands, prefixes, args.rgb)
+                                   probe, args.require_islands, prefixes, args.rgb, vendor)
         if args.rgb:
             require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
             crc = rgb_crc(args.rgb, report["width"], report["height"])

@@ -143,6 +143,14 @@ void TestFrameAdapter() {
     assert(reference == carrier && scalar.payload == measured->hdr10plus.payload);
     assert(!mpv::hdr10plus::Pack(
         1, picture, rgba.data(), kWidth * 4, rgba.size() - 1, reference.data(), kWidth, reference.size(), scalar));
+    mpv::Hdr10PlusTrace trace;
+    trace.Record(1, measured->hdr10plus, 0);
+    assert(trace.data().empty());
+    trace.Record(1, measured->hdr10plus, 1);
+    trace.Record(1, measured->hdr10plus, 1);
+    assert(trace.data().size() == 55 && trace.data().find("8b849040") == 0);
+    for (int i = 2; i <= 14401; ++i) trace.Record(i, measured->hdr10plus, 1);
+    assert(trace.data().size() == 55 * 14400);
     plus.SetTarget({}, 0);
     assert(convert() && measured->hdr10plus.Valid(0));
     rgba[0] = 4096;
@@ -324,6 +332,42 @@ uint8_t RecoverBit(uint32_t rgb) {
   return parity;
 }
 
+void TestWorkers() {
+  // Multiple row bands with partial vector boundaries and one bright
+  // outlier. Compare bytes after an interrupted frame and a format switch.
+  constexpr size_t w = 1024, h = 512;
+  const auto meta = Metadata();
+  pleazyng_standard_dv_frame picture{};
+  picture.width = w;
+  picture.height = h;
+  picture.flags = PLEAZYNG_STANDARD_DV_ACTIVE_AREA;
+  picture.active_area[0] = 5;
+  picture.active_area[3] = 2;
+  picture.source_max_pq = meta.source_max_pq;
+  std::copy(meta.opponent_to_rgb_q13.begin(), meta.opponent_to_rgb_q13.end(), picture.opponent_to_rgb_q13);
+  std::copy(meta.rgb_to_lms_q14.begin(), meta.rgb_to_lms_q14.end(), picture.rgb_to_lms_q14);
+  std::vector<uint16_t> pixels(w * h * 4, 2048);
+  for (size_t i = 0; i < w * h; ++i) {
+    pixels[4 * i] = 256 + (i * 17) % 2400;
+    pixels[4 * i + 1] += (i * 3) % 128;
+  }
+  pixels[4 * (w * 270 + 99)] = 3759;
+  std::vector<uint32_t> scalar(w * h), fast(w * h);
+  auto pack = [&](std::vector<uint32_t>& out, bool vector, mpv::Hdr10PlusFrame& hdr) {
+    return mpv::hdr10plus::Pack(
+        1, picture, pixels.data(), w * 4, pixels.size(), out.data(), w, out.size(), hdr, vector);
+  };
+  mpv::Hdr10PlusFrame expected, actual;
+  assert(pack(scalar, false, expected));
+  assert(pack(fast, true, actual) && scalar == fast && expected.payload == actual.payload);
+  pixels[pixels.size() - 2] = 4096;
+  assert(!pack(fast, true, actual) && !actual.Valid(1));
+  pixels[pixels.size() - 2] = 2048;
+  mpv::DvTarget target{2800, {1, 0, 0, 0, 1, 0, 0, 0, 1}};
+  assert(mpv::low_latency::Pack(target, picture, pixels.data(), w * 4, pixels.size(), fast.data(), w, fast.size()));
+  assert(pack(fast, true, actual) && scalar == fast && expected.payload == actual.payload);
+}
+
 // Exercise the conversion at full raster size without assuming that the
 // host CPU, simulated input or memory mapping represent an HDMI device.
 int Benchmark(int count) {
@@ -369,6 +413,7 @@ int Benchmark(int count) {
 int main() {
   if (auto* n = std::getenv("PLEAZYNG_BENCH_HDR10PLUS_FRAMES")) return Benchmark(std::atoi(n));
   TestFrameAdapter();
+  TestWorkers();
   auto metadata = Metadata();
   const auto first = mpv::PrepareStandardDvPackets(metadata, {}, false, kWidth, kHeight);
   assert(first && first->count == 1 && first->next_state.metadata_id == 0);

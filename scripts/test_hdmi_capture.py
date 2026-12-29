@@ -122,6 +122,29 @@ class HdmiCaptureTests(unittest.TestCase):
             stream = io.StringIO(json.dumps(next(samples("standard-dv"))))
             inspect_trace(stream, "standard-dv", 60, 24, 1, require_islands=True)
 
+    def test_generated_hdr10plus_reference(self):
+        rows = list(samples("hdr10plus"))
+        reference = bytearray()
+        for row in rows:
+            payload = bytearray(bytes.fromhex(row["vsif"])[4:])
+            payload[-1] = 64
+            row["vsif"] = frame(0x81, 1, 27, *payload)
+            row["avi"] = frame(0x82, 2, 13, 0, 0xe0, 0x68, 97)
+            if len(reference) == row["picture"] * 55:
+                reference.extend(payload.hex().encode() + b"\n")
+
+        def check(expected):
+            stream = io.StringIO("".join(json.dumps(row) + "\n" for row in rows))
+            return inspect_trace(stream, "hdr10plus", 60, 24, 1, hdr10plus_reference=io.BytesIO(expected))
+
+        self.assertEqual(check(reference)["matchedReferences"], 24)
+        for bad in (reference[55:], reference[:-55], reference + reference[:55], b"Z" + reference[1:]):
+            with self.assertRaises(ValueError):
+                check(bad)
+        rows[0]["bits"] = 12
+        with self.assertRaisesRegex(ValueError, "10-bit"):
+            check(reference)
+
     def test_held_picture(self):
         rows = list(samples("hdr10plus"))
         rows[1]["vsif"] = rows[3]["vsif"]

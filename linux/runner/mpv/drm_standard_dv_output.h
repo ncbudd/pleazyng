@@ -37,6 +37,7 @@ class DrmStandardDvOutput {
   bool Submit(
       DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame);
   bool Acknowledge(DrmAtomicPresenter& presenter);
+  const char* hdr10plus_reference() const { return trace_ ? trace_->data().c_str() : ""; }
   const StandardDvFrameAdapter& adapter() const { return adapter_; }
 
  private:
@@ -46,6 +47,7 @@ class DrmStandardDvOutput {
   uint64_t accepted_ = 0;
   StandardDvFrameAdapter adapter_;
   std::optional<PreparedStandardDvFrame> pending_;
+  std::optional<Hdr10PlusTrace> trace_;
 };
 
 }  // namespace mpv

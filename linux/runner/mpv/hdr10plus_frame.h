@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 
 namespace mpv {
 
@@ -23,6 +24,29 @@ struct Hdr10PlusFrame {
       if (payload[i]) return false;
     return true;
   }
+};
+
+// Lease owned. The render thread copies the frame adapter, never this log.
+class Hdr10PlusTrace {
+ public:
+  void Record(uint64_t sequence, const Hdr10PlusFrame& frame, int version) {
+    // Diagnostic opt-in. Retain just the 27 vendor bytes of each unique
+    // acknowledged picture, bounded to two minutes at up to 120 fps.
+    if (version >= 0 && sequence > last_ && reference_.size() < 14400 * 55 && frame.Valid(version)) {
+      last_ = sequence;
+      constexpr char hex[] = "0123456789abcdef";
+      for (uint8_t byte : frame.payload) {
+        reference_ += hex[byte >> 4];
+        reference_ += hex[byte & 15];
+      }
+      reference_ += '\n';
+    }
+  }
+  const std::string& data() const { return reference_; }
+
+ private:
+  uint64_t last_ = 0;
+  std::string reference_;
 };
 
 }  // namespace mpv

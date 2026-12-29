@@ -91,6 +91,18 @@ over 1/24 s. Physical acceptance still needs a changing source and the
 HDMI analyzer trace checked by `scripts/check_hdmi_capture.py --mode hdr10plus`.
 A kernel property readback cannot establish link bit depth or TV activation.
 
+For byte-level comparison set `PLEAZYNG_HDR10PLUS_TRACE=1` before starting
+the player. During the same active lease, save the string returned by
+`getProperty("plezyng-hdr10plus-reference")` as plain text. Each line contains
+the 27 vendor bytes in hex for one acknowledged source picture. Redraws are
+excluded. Collection stops at 14,400 pictures and ends with the lease.
+No video or filenames are recorded. Align the reference and analyzer trace
+to the same first and last source pictures. Pass the text file with
+`--hdr10plus-reference` and use `--require-islands` to check the wire bytes,
+full-range 10-bit RGB, repeated refreshes and BCH. A successful comparison
+establishes consistency of the supplied evidence. The analyzer must still
+be physically connected to the HDMI path under test.
+
 ## Standard Dolby Vision on a leased HDMI output
 
 The embedded `opengl-next` backend sends a versioned frame record and its

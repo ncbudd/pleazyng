@@ -6,6 +6,8 @@
 #include <sys/mman.h>
 
 #include <cerrno>
+#include <cstdlib>
+#include <cstring>
 #include <utility>
 
 namespace mpv {
@@ -65,6 +67,8 @@ bool DrmStandardDvOutput::Configure(
     buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height, presenter.hdr10plus_version() >= 0);
     if (!buffer) return false;
   }
+  const char* trace = std::getenv("PLEAZYNG_HDR10PLUS_TRACE");
+  if (presenter.hdr10plus_version() >= 0 && trace && !std::strcmp(trace, "1")) trace_.emplace();
   adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version());
   width_ = width;
   height_ = height;
@@ -101,6 +105,7 @@ bool DrmStandardDvOutput::Acknowledge(DrmAtomicPresenter& presenter) {
       presenter.presented_frames() != accepted_ + 1)
     return false;
   ++accepted_;
+  if (trace_) trace_->Record(pending_->sequence, pending_->hdr10plus, presenter.hdr10plus_version());
   adapter_.Presented(std::move(*pending_));
   pending_.reset();
   return true;
