@@ -136,9 +136,12 @@ private fun checkStream(args: Array<String>) {
   println("Generated $inserted for $received pictures in $elapsedNs ns at $fps fps budget, " +
     "${analyzer.overruns} budget trips")
   if (args.isNotEmpty() && strict(repeats)) {
-    check(analyzer.overruns == 0)
-    check(inserted == received.toLong())
-    check(elapsedNs <= received * 850_000_000.0 / fps)
+    // Distinguish a measured deadline miss from a dropped picture, decoder
+    // failure or an underrun. The caller still verifies the output stream.
+    check(inserted == received.toLong() || analyzer.overruns > 0)
+    if (analyzer.overruns > 0 || elapsedNs > received * 850_000_000.0 / fps) {
+      kotlin.system.exitProcess(75)
+    }
   }
   if (args.isNotEmpty()) return
   check(inserted == frames.size.toLong())

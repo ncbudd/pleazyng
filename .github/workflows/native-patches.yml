@@ -32,6 +32,11 @@ on:
       - 'scripts/checks/check_native_patch_stacks.py'
       - '.github/workflows/native-patches.yml'
   workflow_dispatch:
+    inputs:
+      hdr_soak:
+        description: Run the 4K HDR10+ cold-start and paced playback benchmarks
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -61,3 +66,51 @@ jobs:
         run: bash test/native/video/check_hdr_output.sh
       - name: Check HEVC picture order, HDR10+ payloads, recovery and decoded hashes
         run: HDR10PLUS_STRICT=1 bash test/native/video/check_hdr10plus.sh 320x180
+  hdr-4k:
+    if: inputs.hdr_soak || (github.event_name == 'push' && contains(github.event.head_commit.message, '[hdr-soak]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - trials: 10
+            cycles: 1
+          - trials: 1
+            cycles: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install HEVC test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg libavcodec-dev libavutil-dev
+      - name: Measure 4K24 software decoding and check picture integrity
+        env:
+          HDR10PLUS_STRICT: '1'
+          HDR10PLUS_B_FRAMES: '1'
+          HDR10PLUS_PACED: '1'
+          HDR10PLUS_TRIALS: ${{ matrix.trials }}
+          HDR10PLUS_CYCLES: ${{ matrix.cycles }}
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/hdr10plus.log"
+          status=0
+          bash test/native/video/check_hdr10plus.sh 3840x2160 >"$log" 2>&1 || status=$?
+          cat "$log"
+          {
+            echo '### 4K24 HDR10+ host measurements'
+            echo "This runner has $(nproc) available CPUs. The first stream checks correctness at a relaxed deadline."
+            echo
+            echo '```'
+            grep -E '^(Paced run|Generated [0-9]+ for|3840x2160|Measured prefix)' "$log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Timing is a measurement on this shared CPU. Underruns, crashes,
+          # missing frames, wrong metadata and changed pixels fail the job.
+          if [[ $status == 75 ]] && grep -q '^3840x2160 passed ' "$log"; then
+            echo '::warning::4K24 missed the strict HDR10+ budget. See the measured results in the summary.'
+          else
+            exit "$status"
+          fi

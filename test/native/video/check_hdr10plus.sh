@@ -71,7 +71,7 @@ for size in "${@:-320x180}"; do
     fi
     python3 "$native/check_hdr10plus_packets.py" result.hevc "$coverage" clip.hevc
     if (( status != 0 )); then
-      (( trial > 0 )) || exit "$status"
+      (( trial > 0 && status == 75 )) || exit "$status"
       echo "$size trial $trial failed with status $status, decoded hashes match" >&2
       failures=$((failures+1))
       continue
@@ -96,4 +96,5 @@ PY
   done
   echo "$size passed $passed/$trials timed trials (strict=${HDR10PLUS_STRICT:-0}, cycles=${HDR10PLUS_CYCLES:-1})"
 done
-(( failures == 0 ))
+# Report a timing-only failure separately after *all* correctness checks.
+if (( failures )); then exit 75; fi
