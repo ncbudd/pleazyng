@@ -3297,6 +3297,12 @@ The 33-test side-navigation widget suite passes on `kspld0` with the regression
 checking that structure. Exact-source platform requalification is pending this
 app change.
 
+The profile/settings flow now runs the existing deep settings and connector
+sweep on every non-TV device, including the iPhone and iPad simulator lanes;
+TV keeps its dedicated remote-navigation coverage. The flow contract regression
+checks that split. Exact-source Apple requalification will include the expanded
+settings sweep.
+
 Commit `c51716de7` starts exact-source public CI run
 [`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)
 to validate the missing `windows_dv_mode_test` target fix. The corrected

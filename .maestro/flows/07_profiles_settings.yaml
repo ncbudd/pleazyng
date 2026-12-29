@@ -179,7 +179,6 @@ tags:
           direction: UP
 - runFlow:
     when:
-      platform: Android
       true: ${!output.useTvRemoteNavigation}
     file: ../subflows/settings_deep_checks.yaml
 # Leave the next flow on Home. Settings is a pushed route, and one Back returns
