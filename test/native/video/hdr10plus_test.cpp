@@ -112,6 +112,14 @@ static void checkWorkers() {
         assert(analyzer.process(planes,pitch,w,h,bands));
         assert(prefixSei(single)==prefixSei(bands));
     }
+    // A bad last chroma pair must invalidate its worker, even if another
+    // thread already finished. The next picture starts with clean counters.
+    const auto last=v.back();
+    v.back()=1024;
+    assert(!analyzer.process(planes,pitch,w,h,bands));
+    v.back()=last;
+    assert(analyzer.process(planes,pitch,w,h,bands));
+    assert(prefixSei(single)==prefixSei(bands));
     for (auto& a:y) a=uint16_t(a<<6);
     planes[1]=reinterpret_cast<uint8_t*>(uv.data());
     planes[2]=planes[1]+2;

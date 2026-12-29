@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "hdr10plus.h"
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -25,14 +26,25 @@ class PictureAnalyzer {
     const uint8_t *const *planes=nullptr;
     const int *pitch=nullptr;
     int width=0, height=0;
+    std::atomic<int> nextRow{0};
 
     void analyze(unsigned index) {
         auto &b=bands[index];
         b.histogram={};
-        auto boundary=[&](unsigned i){ return int(height/2*i/(helpers+1)*2); };
-        const int first=boundary(index), end=boundary(index+1);
-        b.ok=packed ? measureRows<true>(planes,pitch,width,first,end,b.histogram,height)
-                    : measureRows<false>(planes,pitch,width,first,end,b.histogram,height);
+        // Big and little cores finish unequal regions at different rates.
+        // Claim short, chroma-aligned strips without sharing any histograms.
+        // A late helper can receive no rows, including the merging caller.
+        b.histogram.light.count=width*height/10000+1;
+        b.ok=true;
+        constexpr int rows=32;
+        for (;;) {
+            const int first=nextRow.fetch_add(rows,std::memory_order_relaxed);
+            if (first>=height) break;
+            const int end=std::min(first+rows,height);
+            b.ok=packed ? measureRows<true>(planes,pitch,width,first,end,b.histogram,height)
+                        : measureRows<false>(planes,pitch,width,first,end,b.histogram,height);
+            if (!b.ok) break;
+        }
     }
     void loop(unsigned index) {
         uint64_t seen=0;
@@ -81,6 +93,7 @@ public:
         {
             std::lock_guard<std::mutex> guard(lock);
             planes=data; pitch=stride; width=w; height=h; packed=p010;
+            nextRow.store(0,std::memory_order_relaxed);
             pending=helpers;
             ++serial;
         }

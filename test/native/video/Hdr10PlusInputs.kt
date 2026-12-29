@@ -430,14 +430,20 @@ internal fun checkP010Throughput(count: Int) {
   val slice = byteArrayOf(0, 0, 0, 1, 38, 1, -128)
   var received = 0
   val analyzer = Hdr10PlusAnalyzer(byteArrayOf(), 24f, { source }) { bytes, time, _ ->
-    check(time == received.toLong() && bytes.size > slice.size && bytes[4].toInt() == 78)
+    check(time == received.toLong())
+    if (bytes.size == slice.size) {
+      check(bytes.contentEquals(slice))
+    } else {
+      check(bytes.size > slice.size && bytes[4].toInt() == 78)
+    }
     received++
   }
   val start = System.nanoTime()
   repeat(count) { analyzer.offer(slice, it.toLong(), 0) }
   analyzer.end()
   val elapsed = System.nanoTime() - start
-  println("P010 JNI measurement only: $received UHD frames, $elapsed ns")
+  println("P010 JNI measurement only: ${analyzer.generated}/$received UHD frames, " +
+    "${analyzer.overruns} budget trips, $elapsed ns")
   check(received == count && analyzer.generated == count.toLong() && analyzer.overruns == 0)
   check(elapsed <= count * 850_000_000.0 / 24)
 }
