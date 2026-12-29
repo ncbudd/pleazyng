@@ -140,6 +140,8 @@ jobs:
 
       - name: Install patched Flutter engine
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           flutter precache --windows
           .\windows\tool\install-patched-engine.ps1

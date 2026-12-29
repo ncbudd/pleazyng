@@ -30,6 +30,13 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("cmake --build $buildDir --config Debug", self.workflow["jobs"]["windows-ui"]["steps"][-3]["run"])
         self.assertIn("windows_desktop_interactive_qa.ps1", self.workflow["jobs"]["windows-ui"]["steps"][-2]["run"])
 
+    def test_patched_engine_installer_has_read_only_github_api_auth(self) -> None:
+        install = next(
+            step for step in self.workflow["jobs"]["windows-ui"]["steps"]
+            if step.get("name") == "Install patched Flutter engine"
+        )
+        self.assertEqual(install["env"], {"GH_TOKEN": "${{ github.token }}"})
+
     def test_interaction_uses_accessibility_and_exercises_local_first_run_and_settings(self) -> None:
         for required in (
             "AutomationElement",
