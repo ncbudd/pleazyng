@@ -10,6 +10,7 @@
 
 namespace plz {
 struct PortableSettings {
+    std::string appLanguage="en";
     bool catalogList=false;
     int libraryDensity=3;
     int textSize=0;
@@ -92,10 +93,15 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("autoFel",next.autoFel) &&
         boolean("groupByServer",next.groupByServer) &&
         boolean("rotateHome",next.rotateHome);
+    cJSON *language=cJSON_GetObjectItemCaseSensitive(settings,"appLanguage");
+    if(language){
+        if(!cJSON_IsString(language) || !language->valuestring ||
+           std::strlen(language->valuestring)<2 || std::strlen(language->valuestring)>16)valid=false;
+        else next.appLanguage=language->valuestring;
+    }
     cJSON *startup=cJSON_GetObjectItemCaseSensitive(settings,"startup");
     static const std::vector<std::string> startupValues={
-        "discover","libraries","requests","liveTv","explore","search","downloads",
-        "games","profile","music","find-next","watchlist","saved-picks","connectors","multiview","settings"
+        "discover","libraries","liveTv","explore","search","games"
     };
     if(!cJSON_IsString(startup) || !startup->valuestring ||
        std::find(startupValues.begin(),startupValues.end(),startup->valuestring)==startupValues.end())valid=false;
@@ -118,6 +124,7 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddNumberToObject(root,"schema",1);
     cJSON_AddStringToObject(root,"format","org.snapetech.pleazyng.ps5-settings");
     cJSON_AddItemToObject(root,"settings",settings);
+    cJSON_AddStringToObject(settings,"appLanguage",value.appLanguage.c_str());
     cJSON_AddItemToObject(settings,"catalogList",cJSON_CreateBool(value.catalogList));
     cJSON_AddNumberToObject(settings,"libraryDensity",value.libraryDensity);
     cJSON_AddNumberToObject(settings,"textSize",value.textSize);

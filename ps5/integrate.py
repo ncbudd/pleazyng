@@ -222,9 +222,12 @@ def integrate(app):
     tabs(app / "include/pleazyng/tabs.hpp")
     if __package__:
         from .tv import generate
+        from .localization import generate as generate_localization
     else:
         from tv import generate
+        from localization import generate as generate_localization
     generate(app / "include/pleazyng/tv_tokens.hpp")
+    generate_localization(Path(__file__).resolve().parents[1], app / "include/pleazyng/localization.hpp")
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#define PLZ_NATIVE_PANE\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();

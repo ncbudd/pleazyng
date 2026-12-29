@@ -7,6 +7,7 @@
 #include "videoout_report.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
+#include "localization.hpp"
 #include "tv.hpp"
 #include "multiview.hpp"
 #include "console_video.hpp"
@@ -140,6 +141,7 @@ struct Hub {
     unsigned generation=0;
     bool visible=false, busy=false,loaded=false;
     string privatePairCode;
+    string appLanguage="en";
     vector<uint32_t> privateQr;
     int privateQrSize=0;
     vector<uint32_t> reportQr;
@@ -397,6 +399,7 @@ struct Hub {
     }
     PortableSettings portableSettings()const{
         PortableSettings value;
+        value.appLanguage=appLanguage;
         value.catalogList=catalogList;
         value.libraryDensity=appearance.density;
         value.textSize=appearance.textSize;
@@ -419,11 +422,13 @@ struct Hub {
         return value;
     }
     bool applyPortableSettings(const PortableSettings& value){
+        if(!i18n::supportsLanguage(value.appLanguage.c_str()))return false;
         bool validStartup=false;
         for(const char* option:plztv::startup)if(value.startup==option){validStartup=true;break;}
         if(!validStartup)return false;
         PortableSettings previous=portableSettings();
         auto apply=[this](const PortableSettings& next){
+            appLanguage=next.appLanguage;
             catalogList=next.catalogList;
             appearance.density=next.libraryDensity;
             appearance.textSize=next.textSize;
@@ -543,8 +548,23 @@ struct Hub {
         if(!writable)add("No writable USB drive","Connect a USB drive to export settings.","Unavailable",[]{});
         if(!available)add("No backup found","Look for pleazyng-settings.json at the root of a USB drive.","Unavailable",[]{});
     }
+    void languageMenu(bool remember=true){
+        show("Language","",remember);
+        for(const auto& language:i18n::languages){
+            string code=language.code;
+            string badge=code==appLanguage?i18n::text("Selected",appLanguage):"";
+            if(page.rows.size()<1520)page.rows.push_back({language.name,code,badge,[this,code]{
+                appLanguage=code;
+                if(!save()){
+                    show("Language","Changes are available for this session but could not be saved.",false);
+                    return;
+                }
+                languageMenu(false);
+            }});
+        }
+    }
     bool resetNativeSettings(){
-        appearance={};catalogList=false;pcQuality={};startup="discover";
+        appearance={};catalogList=false;pcQuality={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
         hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
         groupByServer=true;rotateHome=true;
@@ -730,6 +750,7 @@ struct Hub {
     }
     bool save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
+        cJSON_AddStringToObject(j.get(),"appLanguage",appLanguage.c_str());
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
         cJSON_AddNumberToObject(j.get(),"textSize",appearance.textSize);
@@ -783,6 +804,8 @@ struct Hub {
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
         if(data.empty())return;
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+        string savedLanguage=str(j.get(),"appLanguage");
+        if(i18n::supportsLanguage(savedLanguage.c_str()))appLanguage=std::move(savedLanguage);
         mosaic.keepPictures=!cJSON_IsFalse(prop(j.get(),"keepPictures"));
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
@@ -848,9 +871,12 @@ struct Hub {
     void show(string title,string hint,bool remember=true){
         if(page.homeFeed && dashboard)dropHomeArt();
         if(remember && (!page.rows.empty() || page.browse) && history.size()<40)history.push_back(std::move(page));
+        title=i18n::text(title,appLanguage);hint=i18n::text(hint,appLanguage);
         page={title,hint,{},0};++generation;busy=false;
     }
     void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0,bool completed=false) {
+        if(!item)label=i18n::text(label,appLanguage);
+        detail=i18n::text(detail,appLanguage);badge=i18n::text(badge,appLanguage);
         if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed});
     }
     void back(){
@@ -1324,6 +1350,7 @@ struct Hub {
             if(id=="settings"){
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
+                    add("Language","Select the native Hub text language","",[this]{languageMenu();});
                     add("Appearance","Poster size, navigation, clock and labels","",[this]{appearanceMenu();});
                     add("Accessibility","Reduce motion and improve text contrast","",[this]{accessibilityMenu();});
                     add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});

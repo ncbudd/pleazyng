@@ -30,6 +30,7 @@ set has not been audited end to end against Flutter behavior.
 
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
+| Interface language | The native Hub reads the same 37 locale catalogs as Flutter for exact, unambiguous static strings. The persisted language selector uses locale endonyms; user-provided media titles remain unchanged and missing strings fall back to English. | Static Hub text is covered where the catalogs contain a single matching translation. Embedded-player screens and catalog-missing or ambiguous phrases remain open. |
 | Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). | Route coverage exists; interaction, profile and state parity audit remains open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |

@@ -519,6 +519,7 @@ int main(int argc,char** argv){
     assert(!plztv::showWatchedCheck(true,false,0.f));
     {
         plz::PortableSettings original;
+        original.appLanguage="fr-CA";
         original.catalogList=true;original.libraryDensity=5;original.textSize=2;
         original.reduceTransparency=true;original.reduceMotion=true;original.strongFocus=true;
         original.homeClock=false;original.clockFormat=2;original.posterBadges=false;
@@ -531,6 +532,7 @@ int main(int argc,char** argv){
         plz::PortableSettings restored;
         assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
         assert(restored.catalogList && restored.libraryDensity==5 && restored.textSize==2 &&
+               restored.appLanguage=="fr-CA" &&
                restored.reduceTransparency && restored.reduceMotion && restored.strongFocus &&
                !restored.homeClock && restored.clockFormat==2 && !restored.posterBadges &&
                restored.directHeight==1440 && restored.directFps==120 && !restored.directHevc &&
@@ -545,6 +547,28 @@ int main(int argc,char** argv){
         auto end=bad.find(',',at);assert(end!=std::string::npos);
         bad.replace(at,end-at,"\"directHeight\":999");
         assert(!plz::parsePortableSettings(bad,restored));
+        bad=encoded;at=bad.find("\"startup\":\"libraries\"");assert(at!=std::string::npos);
+        bad.replace(at,std::strlen("\"startup\":\"libraries\""),"\"startup\":\"settings\"");
+        assert(!plz::parsePortableSettings(bad,restored));
+        auto legacy=encoded;at=legacy.find("\"appLanguage\":\"fr-CA\",");assert(at!=std::string::npos);
+        legacy.erase(at,std::strlen("\"appLanguage\":\"fr-CA\","));
+        assert(plz::parsePortableSettings(legacy,restored) && restored.appLanguage=="en");
+    }
+    assert(plz::i18n::supportsLanguage("fr-CA") && !plz::i18n::supportsLanguage("xx-XX"));
+    assert(plz::i18n::text("Settings","fr")=="Paramètres");
+    assert(plz::i18n::text("Settings","es")=="Settings");
+    {
+        std::remove("pleazyng-library.json");
+        plz::Hub languageView;languageView.home();languageView.languageMenu();
+        auto french=std::find_if(languageView.page.rows.begin(),languageView.page.rows.end(),
+            [](const plz::Row& row){return row.label=="Français";});
+        assert(french!=languageView.page.rows.end());french->choose();
+        assert(languageView.appLanguage=="fr" && languageView.page.title=="Langue");
+        auto invalid=languageView.portableSettings();invalid.appLanguage="xx-XX";
+        assert(!languageView.applyPortableSettings(invalid) && languageView.appLanguage=="fr");
+        auto saved=plz::readSmall("pleazyng-library.json",512*1024);
+        assert(saved.find("\"appLanguage\":\"fr\"")!=std::string::npos);
+        std::remove("pleazyng-library.json");
     }
     if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
     if(argc==2){networkGrid(argv[1]);return 0;}
