@@ -517,6 +517,35 @@ int main(int argc,char** argv){
     assert(!plztv::showWatchedCheck(true,true,.25f));
     assert(!plztv::showWatchedCheck(false,true,0.f));
     assert(!plztv::showWatchedCheck(true,false,0.f));
+    {
+        plz::PortableSettings original;
+        original.catalogList=true;original.libraryDensity=5;original.textSize=2;
+        original.reduceTransparency=true;original.reduceMotion=true;original.strongFocus=true;
+        original.homeClock=false;original.clockFormat=2;original.posterBadges=false;
+        original.directHeight=1440;original.directFps=120;original.directHevc=false;
+        original.keepPictures=false;original.autoFel=false;original.groupByServer=false;
+        original.rotateHome=false;original.startup="libraries";
+        original.homeOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
+        original.hiddenBands={"recent","saved"};
+        std::string encoded=plz::portableSettingsJson(original);
+        plz::PortableSettings restored;
+        assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
+        assert(restored.catalogList && restored.libraryDensity==5 && restored.textSize==2 &&
+               restored.reduceTransparency && restored.reduceMotion && restored.strongFocus &&
+               !restored.homeClock && restored.clockFormat==2 && !restored.posterBadges &&
+               restored.directHeight==1440 && restored.directFps==120 && !restored.directHevc &&
+               !restored.keepPictures && !restored.autoFel && !restored.groupByServer &&
+               !restored.rotateHome && restored.startup=="libraries" &&
+               restored.homeOrder==original.homeOrder && restored.hiddenBands==original.hiddenBands);
+        for(auto privateField:{"server","apiKey","parentalPinHash","parentalLockedChannels","progress","subscriptions","password"})
+            assert(encoded.find(privateField)==std::string::npos);
+        auto bad=encoded;auto at=bad.find("\"schema\":1");assert(at!=std::string::npos);bad.replace(at,10,"\"schema\":2");
+        assert(!plz::parsePortableSettings(bad,restored));
+        bad=encoded;at=bad.find("\"directHeight\":1440");assert(at!=std::string::npos);
+        auto end=bad.find(',',at);assert(end!=std::string::npos);
+        bad.replace(at,end-at,"\"directHeight\":999");
+        assert(!plz::parsePortableSettings(bad,restored));
+    }
     if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
     if(argc==2){networkGrid(argv[1]);return 0;}
     {

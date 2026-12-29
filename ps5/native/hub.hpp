@@ -11,6 +11,8 @@
 #include "multiview.hpp"
 #include "console_video.hpp"
 #include "direct.hpp"
+#include "settings_backup.hpp"
+#include <fcntl.h>
 #include <cerrno>
 #include <chrono>
 #include <ctime>
@@ -34,6 +36,7 @@ extern "C" {
 }
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <cstdlib>
 #include <functional>
 #include <utility>
@@ -391,6 +394,152 @@ struct Hub {
             std::to_string(pleazyng_neural_count())+" generated",[]{
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });
+    }
+    PortableSettings portableSettings()const{
+        PortableSettings value;
+        value.catalogList=catalogList;
+        value.libraryDensity=appearance.density;
+        value.textSize=appearance.textSize;
+        value.reduceTransparency=appearance.solid;
+        value.reduceMotion=appearance.still;
+        value.strongFocus=appearance.strongFocus;
+        value.homeClock=appearance.clock;
+        value.clockFormat=static_cast<int>(appearance.clockFormat);
+        value.posterBadges=appearance.badges;
+        value.directHeight=pcQuality.height;
+        value.directFps=pcQuality.fps;
+        value.directHevc=pcQuality.hevc;
+        value.keepPictures=mosaic.keepPictures;
+        value.autoFel=autoFel;
+        value.groupByServer=groupByServer;
+        value.rotateHome=rotateHome;
+        value.startup=startup;
+        value.homeOrder=homeOrder;
+        value.hiddenBands.assign(hiddenBands.begin(),hiddenBands.end());
+        return value;
+    }
+    bool applyPortableSettings(const PortableSettings& value){
+        if(std::find(plztv::startup.begin(),plztv::startup.end(),value.startup)==plztv::startup.end())return false;
+        PortableSettings previous=portableSettings();
+        auto apply=[this](const PortableSettings& next){
+            catalogList=next.catalogList;
+            appearance.density=next.libraryDensity;
+            appearance.textSize=next.textSize;
+            appearance.solid=next.reduceTransparency;
+            appearance.still=next.reduceMotion;
+            appearance.strongFocus=next.strongFocus;
+            appearance.clock=next.homeClock;
+            appearance.clockFormat=static_cast<plztv::ClockFormat>(next.clockFormat);
+            appearance.badges=next.posterBadges;
+            pcQuality.height=next.directHeight;
+            pcQuality.fps=next.directFps;
+            pcQuality.hevc=next.directHevc;
+            mosaic.keepPictures=next.keepPictures;
+            autoFel=next.autoFel;
+            pleazyng_fel_set(autoFel);
+            groupByServer=next.groupByServer;
+            rotateHome=next.rotateHome;
+            startup=next.startup;
+            homeOrder=next.homeOrder;
+            hiddenBands=std::set<string>(next.hiddenBands.begin(),next.hiddenBands.end());
+            dashboard.reset();
+            refreshHome=true;
+        };
+        apply(value);
+        if(save())return true;
+        apply(previous);
+        return false;
+    }
+    static string settingsBackupPath(int drive){
+        return "/mnt/usb"+std::to_string(drive)+"/pleazyng-settings.json";
+    }
+    static bool settingsBackupUsb(int drive,bool writing){
+        string root="/mnt/usb"+std::to_string(drive);
+        struct stat st{};
+        return !stat(root.c_str(),&st) && S_ISDIR(st.st_mode) &&
+               access(root.c_str(),writing?W_OK:R_OK)==0;
+    }
+    static bool writeSettingsBackupFile(const string& path,const string& data){
+        if(data.empty() || data.size()>16384)return false;
+        string pattern=path+".tmp.XXXXXX";
+        vector<char> name(pattern.begin(),pattern.end());name.push_back('\0');
+        int fd=mkstemp(name.data());
+        if(fd<0)return false;
+        bool ok=true;
+        size_t offset=0;
+        while(offset<data.size()){
+            ssize_t n=write(fd,data.data()+offset,data.size()-offset);
+            if(n<0 && errno==EINTR)continue;
+            if(n<=0){ok=false;break;}
+            offset+=static_cast<size_t>(n);
+        }
+        if(ok && fsync(fd))ok=false;
+        if(close(fd))ok=false;
+        if(ok && rename(name.data(),path.c_str())==0)return true;
+        unlink(name.data());
+        return false;
+    }
+    static bool readSettingsBackupFile(const string& path,string& data){
+        int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW);
+        if(fd<0)return false;
+        struct stat st{};
+        bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=16384;
+        if(ok){
+            string next(static_cast<size_t>(st.st_size),'\0');
+            size_t offset=0;
+            while(offset<next.size()){
+                ssize_t n=read(fd,next.data()+offset,next.size()-offset);
+                if(n<0 && errno==EINTR)continue;
+                if(n<=0){ok=false;break;}
+                offset+=static_cast<size_t>(n);
+            }
+            if(ok)data=std::move(next);
+        }
+        close(fd);
+        return ok;
+    }
+    void exportSettingsBackup(int drive){
+        string path=settingsBackupPath(drive);
+        string data=portableSettingsJson(portableSettings());
+        if(!settingsBackupUsb(drive,true) || !writeSettingsBackupFile(path,data)){
+            page.hint="Could not write the settings backup to USB "+std::to_string(drive)+".";return;
+        }
+        page.hint="Saved portable settings to "+path;
+    }
+    void importSettingsBackup(const string& path){
+        string data;
+        PortableSettings value;
+        if(!readSettingsBackupFile(path,data) || !parsePortableSettings(data,value)){
+            page.hint="This is not a valid Pleazyng PS5 settings backup.";return;
+        }
+        if(!applyPortableSettings(value)){
+            page.hint="Settings were not saved. Current preferences were restored.";return;
+        }
+        show("Settings imported","Portable display, Home and playback preferences were restored. Sign-ins, parental controls, history and saved media stay on this console.");
+        add("Return to Settings","", "",[this]{back();back();});
+    }
+    void settingsBackup(){
+        show("Settings backup","Export or restore portable PS5 preferences. Account data and personal media are not included.");
+        bool writable=false,available=false;
+        for(int i=0;i<4;i++){
+            string path=settingsBackupPath(i);
+            if(settingsBackupUsb(i,true)){
+                writable=true;
+                add("Export to USB "+std::to_string(i),"Replace pleazyng-settings.json with portable preferences","Export",
+                    [this,i]{exportSettingsBackup(i);});
+            }
+            struct stat st{};
+            if(settingsBackupUsb(i,false) && !lstat(path.c_str(),&st) && S_ISREG(st.st_mode)){
+                available=true;
+                add("Restore from USB "+std::to_string(i),"Use the saved portable preferences","Import",[this,path]{
+                    show("Restore settings","This replaces portable Hub preferences. Sign-ins, parental controls, history and saved media stay on this console.");
+                    add("Restore this backup","Press Cross again to confirm","",[this,path]{importSettingsBackup(path);});
+                    add("Cancel","Keep current settings","",[this]{back();});
+                });
+            }
+        }
+        if(!writable)add("No writable USB drive","Connect a USB drive to export settings.","Unavailable",[]{});
+        if(!available)add("No backup found","Look for pleazyng-settings.json at the root of a USB drive.","Unavailable",[]{});
     }
     bool resetNativeSettings(){
         appearance={};catalogList=false;pcQuality={};startup="discover";
@@ -1186,6 +1335,7 @@ struct Hub {
                     add("About","Application identity, embedded player and privacy","",[this]{about();});
                     add("Pleazyng account","Account and lifetime access","",[this]{account();});
                     add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
+                    add("Settings backup","Export or restore portable preferences on USB","",[this]{settingsBackup();});
                     add("Restore default settings","Reset native and embedded player preferences","",[this]{restoreSettings();});
                 });
             }

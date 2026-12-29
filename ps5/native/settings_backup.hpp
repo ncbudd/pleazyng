@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "cJSON.h"
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace plz {
+struct PortableSettings {
+    bool catalogList=false;
+    int libraryDensity=3;
+    int textSize=0;
+    bool reduceTransparency=false;
+    bool reduceMotion=false;
+    bool strongFocus=false;
+    bool homeClock=true;
+    int clockFormat=0;
+    bool posterBadges=true;
+    int directHeight=2160;
+    int directFps=60;
+    bool directHevc=true;
+    bool keepPictures=true;
+    bool autoFel=true;
+    bool groupByServer=true;
+    bool rotateHome=true;
+    std::string startup="discover";
+    std::vector<std::string> homeOrder;
+    std::vector<std::string> hiddenBands;
+};
+
+inline bool portableStringArray(cJSON *object,const char *key,
+                                const std::vector<std::string>& allowed,
+                                std::vector<std::string>& out,bool unique){
+    cJSON *array=cJSON_GetObjectItemCaseSensitive(object,key);
+    if(!cJSON_IsArray(array) || cJSON_GetArraySize(array)>32)return false;
+    std::vector<std::string> next;
+    for(cJSON *item=array->child;item;item=item->next){
+        if(!cJSON_IsString(item) || !item->valuestring)return false;
+        std::string value=item->valuestring;
+        if(value.empty() || std::find(allowed.begin(),allowed.end(),value)==allowed.end() ||
+           (unique && std::find(next.begin(),next.end(),value)!=next.end()))return false;
+        next.push_back(std::move(value));
+    }
+    out=std::move(next);
+    return true;
+}
+
+inline bool parsePortableSettings(const std::string& data,PortableSettings& out){
+    if(data.empty() || data.size()>16384)return false;
+    cJSON *root=cJSON_ParseWithLength(data.data(),data.size());
+    if(!root)return false;
+    auto cleanup=[&]{cJSON_Delete(root);};
+    cJSON *schema=cJSON_GetObjectItemCaseSensitive(root,"schema");
+    cJSON *format=cJSON_GetObjectItemCaseSensitive(root,"format");
+    cJSON *settings=cJSON_GetObjectItemCaseSensitive(root,"settings");
+    if(!cJSON_IsNumber(schema) || schema->valuedouble!=1 || !cJSON_IsString(format) ||
+       !format->valuestring || std::strcmp(format->valuestring,"org.snapetech.pleazyng.ps5-settings") ||
+       !cJSON_IsObject(settings)){
+        cleanup();return false;
+    }
+    PortableSettings next;
+    auto boolean=[&](const char *key,bool& value){
+        cJSON *item=cJSON_GetObjectItemCaseSensitive(settings,key);
+        if(!cJSON_IsBool(item))return false;
+        value=cJSON_IsTrue(item);return true;
+    };
+    auto integer=[&](const char *key,int& value,int lo,int hi){
+        cJSON *item=cJSON_GetObjectItemCaseSensitive(settings,key);
+        if(!cJSON_IsNumber(item) || item->valuedouble<lo || item->valuedouble>hi ||
+           item->valuedouble!=(double)item->valueint)return false;
+        value=item->valueint;return true;
+    };
+    bool valid=
+        boolean("catalogList",next.catalogList) &&
+        integer("libraryDensity",next.libraryDensity,1,5) &&
+        integer("textSize",next.textSize,0,2) &&
+        boolean("reduceTransparency",next.reduceTransparency) &&
+        boolean("reduceMotion",next.reduceMotion) &&
+        boolean("strongFocus",next.strongFocus) &&
+        boolean("homeClock",next.homeClock) &&
+        integer("clockFormat",next.clockFormat,0,2) &&
+        boolean("posterBadges",next.posterBadges) &&
+        integer("directHeight",next.directHeight,720,2160) &&
+        (next.directHeight==720 || next.directHeight==1080 || next.directHeight==1440 || next.directHeight==2160) &&
+        integer("directFps",next.directFps,30,120) &&
+        (next.directFps==30 || next.directFps==60 || next.directFps==120) &&
+        boolean("directHevc",next.directHevc) &&
+        boolean("keepPictures",next.keepPictures) &&
+        boolean("autoFel",next.autoFel) &&
+        boolean("groupByServer",next.groupByServer) &&
+        boolean("rotateHome",next.rotateHome);
+    cJSON *startup=cJSON_GetObjectItemCaseSensitive(settings,"startup");
+    static const std::vector<std::string> startupValues={
+        "discover","libraries","requests","liveTv","explore","search","downloads",
+        "games","profile","music","find-next","watchlist","saved-picks","connectors","multiview","settings"
+    };
+    if(!cJSON_IsString(startup) || !startup->valuestring ||
+       std::find(startupValues.begin(),startupValues.end(),startup->valuestring)==startupValues.end())valid=false;
+    else next.startup=startup->valuestring;
+    static const std::vector<std::string> homeSections={
+        "resume","nextup","recent","latest","saved","favorites","libraries","browse"
+    };
+    valid=valid && portableStringArray(settings,"homeOrder",homeSections,next.homeOrder,true) &&
+          portableStringArray(settings,"hiddenBands",homeSections,next.hiddenBands,true);
+    if(valid)for(const auto& item:next.hiddenBands)
+        if(std::find(next.homeOrder.begin(),next.homeOrder.end(),item)==next.homeOrder.end())valid=false;
+    cleanup();
+    if(valid)out=std::move(next);
+    return valid;
+}
+
+inline std::string portableSettingsJson(const PortableSettings& value){
+    cJSON *root=cJSON_CreateObject(),*settings=cJSON_CreateObject();
+    if(!root || !settings){cJSON_Delete(root);cJSON_Delete(settings);return {};}
+    cJSON_AddNumberToObject(root,"schema",1);
+    cJSON_AddStringToObject(root,"format","org.snapetech.pleazyng.ps5-settings");
+    cJSON_AddItemToObject(root,"settings",settings);
+    cJSON_AddItemToObject(settings,"catalogList",cJSON_CreateBool(value.catalogList));
+    cJSON_AddNumberToObject(settings,"libraryDensity",value.libraryDensity);
+    cJSON_AddNumberToObject(settings,"textSize",value.textSize);
+    cJSON_AddItemToObject(settings,"reduceTransparency",cJSON_CreateBool(value.reduceTransparency));
+    cJSON_AddItemToObject(settings,"reduceMotion",cJSON_CreateBool(value.reduceMotion));
+    cJSON_AddItemToObject(settings,"strongFocus",cJSON_CreateBool(value.strongFocus));
+    cJSON_AddItemToObject(settings,"homeClock",cJSON_CreateBool(value.homeClock));
+    cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
+    cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
+    cJSON_AddNumberToObject(settings,"directHeight",value.directHeight);
+    cJSON_AddNumberToObject(settings,"directFps",value.directFps);
+    cJSON_AddItemToObject(settings,"directHevc",cJSON_CreateBool(value.directHevc));
+    cJSON_AddItemToObject(settings,"keepPictures",cJSON_CreateBool(value.keepPictures));
+    cJSON_AddItemToObject(settings,"autoFel",cJSON_CreateBool(value.autoFel));
+    cJSON_AddItemToObject(settings,"groupByServer",cJSON_CreateBool(value.groupByServer));
+    cJSON_AddItemToObject(settings,"rotateHome",cJSON_CreateBool(value.rotateHome));
+    cJSON_AddStringToObject(settings,"startup",value.startup.c_str());
+    cJSON *order=cJSON_CreateArray(),*hidden=cJSON_CreateArray();
+    if(!order || !hidden){cJSON_Delete(order);cJSON_Delete(hidden);cJSON_Delete(root);return {};}
+    for(const auto& item:value.homeOrder)cJSON_AddItemToArray(order,cJSON_CreateString(item.c_str()));
+    for(const auto& item:value.hiddenBands)cJSON_AddItemToArray(hidden,cJSON_CreateString(item.c_str()));
+    cJSON_AddItemToObject(settings,"homeOrder",order);
+    cJSON_AddItemToObject(settings,"hiddenBands",hidden);
+    char *raw=cJSON_PrintUnformatted(root);
+    std::string result=raw?raw:"";
+    std::free(raw);cJSON_Delete(root);
+    return result;
+}
+} // namespace plz
