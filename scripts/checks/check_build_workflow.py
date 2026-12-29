@@ -1719,8 +1719,8 @@ require(
     < apple_flutter_action.find("name: Prepare the pinned Flutter SDK in the per-job cache")
     and "inputs.apple-scratch-job" in apple_flutter_prepare
     and 'prepare_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB" 20 nfs-intermediates' in apple_flutter_prepare
-    and "/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk" in apple_flutter_cache
-    and "/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk" in apple_flutter_path,
+    and "/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk" in apple_flutter_cache
+    and "/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk" in apple_flutter_path,
     "Private Apple jobs must prepare owner-scoped NFS scratch before Flutter SDK download and extraction",
 )
 for apple_job_name, scratch_job in (("build-ios", "ios"), ("build-tvos", "tvos"), ("build-macos", "macos")):
@@ -1744,20 +1744,28 @@ require(
     and "printf 'APPLE_DERIVED_DATA_PATH=%s/DerivedData\\n' \"$task_root\"" in apple_scratch_script
     and "printf 'APPLE_SOURCE_PACKAGES_DIR=%s/build/%s/SourcePackages\\n' \"$task_root\" \"$scratch_job\"" in apple_scratch_script
     and "scratch_mode=nfs-intermediates" in (ROOT / "scripts/cleanup_apple_jit_scratch.sh").read_text()
-    and 'expected_derived_data="/Volumes/p/runs/p${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${platform}/DerivedData"' in (ROOT / "scripts/refresh_apple_spm.sh").read_text()
+    and 'expected_derived_data="/Volumes/s/runs/p${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${platform}/DerivedData"' in (ROOT / "scripts/refresh_apple_spm.sh").read_text()
     and 'APPLE_HOSTED_SCRATCH:-' in (ROOT / "scripts/refresh_apple_spm.sh").read_text(),
     "Private Apple runs must keep Xcode intermediates on NFS and products on APFS, with hosted paths local",
 )
 require(
-    all('readonly NFS_MOUNT="/Volumes/p"' in script for script in apple_scratch_helper_scripts)
-    and 'readonly NFS_PRIMARY_MOUNT="/Volumes/plezyng-native-build-kspld0"' in apple_scratch_script
+    all('readonly NFS_MOUNT="/Volumes/s"' in script for script in apple_scratch_helper_scripts)
+    and 'readonly NFS_PRIMARY_MOUNT="/Volumes/pleazyng-apple-jit-kspls0"' in apple_scratch_script
     and 'if [[ "$short_source" != "$primary_source" ]]' in apple_scratch_script
-    and all('readonly NFS_MOUNT="/Volumes/plezyng-native-build-kspld0"' not in script for script in apple_scratch_helper_scripts)
+    and all('readonly NFS_MOUNT="/Volumes/pleazyng-apple-jit-kspls0"' not in script for script in apple_scratch_helper_scripts)
     and 'hosted_tmp_real="$(cd /tmp && /bin/pwd -P)"' in apple_scratch_script
     and '[[ "$hosted_tmp_real" != "/private/tmp" ]]' in apple_scratch_script
     and "printf 'PLEZYNG_HOSTED_APPLE_SCRATCH_ROOT=%s\\n' \"$hosted_tmp_real\"" in apple_scratch_script
-    and 'expected_cloned_dir="/Volumes/p/runs/' in (ROOT / "scripts/refresh_apple_spm.sh").read_text(),
+    and 'expected_cloned_dir="/Volumes/s/runs/' in (ROOT / "scripts/refresh_apple_spm.sh").read_text(),
     "Apple source workspaces must use the short NFS alias so native-asset install names fit Mach-O headers",
+)
+apple_mount_helper = (ROOT / "scripts/mount_macos_native_build_nfs.sh").read_text()
+require(
+    'kspls0_host="kspls0.tail.snape.local"' in apple_mount_helper
+    and 'kspls0_export="${kspls0_host}:/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229"' in apple_mount_helper
+    and 'mount_one /Volumes/s "$kspls0_export"' in apple_mount_helper
+    and 'mount_one /Volumes/plezyng-native-build-kspld0 "$kspld0_export"' in apple_mount_helper,
+    "Apple JIT scratch must use KSPLS0 while preserving the Mac-backed Linux ARM64 mount",
 )
 require(
     "printf 'APPLE_SOURCE_PACKAGES_DIR=%s/%s/SourcePackages\\n' \"$local_build_dir\" \"$scratch_job\"" in apple_scratch_script

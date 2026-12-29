@@ -91,7 +91,7 @@ runs:
       shell: bash
       env:
         FLUTTER_VERSION: ${{ inputs.flutter-version }}
-        FLUTTER_CACHE_ROOT: ${{ runner.environment == 'self-hosted' && inputs.apple-scratch-job != '' && format('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk', github.run_id, github.run_attempt, inputs.apple-scratch-job) || format('{0}/flutter-sdk', runner.temp) }}
+        FLUTTER_CACHE_ROOT: ${{ runner.environment == 'self-hosted' && inputs.apple-scratch-job != '' && format('/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk', github.run_id, github.run_attempt, inputs.apple-scratch-job) || format('{0}/flutter-sdk', runner.temp) }}
       run: |
         set -euo pipefail
         python3 scripts/cache_macos_flutter_sdk.py ensure \
@@ -105,5 +105,5 @@ runs:
         flutter-version: ${{ inputs.flutter-version }}
         architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
         cache: false
-        cache-path: ${{ runner.environment == 'self-hosted' && inputs.apple-scratch-job != '' && format('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk', github.run_id, github.run_attempt, inputs.apple-scratch-job) || format('{0}/flutter-sdk', runner.temp) }}/stable-${{ inputs.flutter-version }}-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+        cache-path: ${{ runner.environment == 'self-hosted' && inputs.apple-scratch-job != '' && format('/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk', github.run_id, github.run_attempt, inputs.apple-scratch-job) || format('{0}/flutter-sdk', runner.temp) }}/stable-${{ inputs.flutter-version }}-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
         pub-cache: false

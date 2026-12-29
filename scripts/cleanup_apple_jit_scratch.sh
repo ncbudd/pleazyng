@@ -8,7 +8,7 @@ if [[ "${APPLE_JIT_JOB_STATUS:-}" == cancelled ]]; then
   exit 0
 fi
 
-readonly NFS_MOUNT="/Volumes/p"
+readonly NFS_MOUNT="/Volumes/s"
 readonly NFS_RUNS_ROOT="$NFS_MOUNT/runs"
 
 if [[ $# -ne 1 || ! "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then

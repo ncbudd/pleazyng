@@ -17,7 +17,7 @@ from build_apple_billing_sandbox_simulator import BuildError, NFS_SOURCE
 import run_apple_tip_storekit_localtest as apple_tip_localtest
 
 
-NFS_RUNS_ROOT = Path("/Volumes/p/runs")
+NFS_RUNS_ROOT = Path("/Volumes/s/runs")
 LSOF = Path("/usr/sbin/lsof")
 
 
@@ -39,8 +39,8 @@ def verify_nfs_mount() -> None:
         mounts = subprocess.check_output(["/sbin/mount"], text=True, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.CalledProcessError) as error:
         raise BuildError("Could not inspect the Apple NFS workspace mount.") from error
-    if f"{NFS_SOURCE} on /Volumes/p (nfs," not in mounts:
-        raise BuildError("Apple billing scratch is not on the verified kspld0 NFS export.")
+    if f"{NFS_SOURCE} on /Volumes/s (nfs," not in mounts:
+        raise BuildError("Apple billing scratch is not on the verified kspls0 NFS export.")
 
 
 def verify_task(run_id: str, attempt: str, sha: str) -> tuple[Path, Path, Path]:

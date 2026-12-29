@@ -10,7 +10,7 @@ readonly SERVICE_USER="gha-jit-macos"
 readonly SERVICE_HOME="/Users/gha-jit-macos"
 readonly LOCAL_RUNS_ROOT="$SERVICE_HOME/Library/Caches/gha-jit-macos/runs"
 readonly RUNS_ROOT="$LOCAL_RUNS_ROOT"
-readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/p/runs}"
+readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/s/runs}"
 readonly CACHE_PATH="${APPLE_JIT_RUNNER_CACHE:-$SERVICE_HOME/Library/Caches/gha-jit-macos/runner-cache/actions-runner-osx-arm64-2.338.0.tar.gz}"
 readonly CACHE_SHA256="${APPLE_JIT_RUNNER_CACHE_SHA256:-df4cebda25c86a886ed204e49fee63f5c2e7cec5f447b5c98440a826bbdf9df2}"
 readonly REMOTE_PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -21,8 +21,8 @@ readonly RESUME_RUNNER_ROOT="${APPLE_JIT_RESUME_EXTRACTED_RUNNER:-0}"
   exit 1
 }
 
-if [[ "$WORK_RUNS_ROOT" != "$LOCAL_RUNS_ROOT" && "$WORK_RUNS_ROOT" != "/Volumes/p/runs" ]]; then
-  echo "APPLE_JIT_RUNS_ROOT must be the default local path or the verified NFS workspace /Volumes/p/runs." >&2
+if [[ "$WORK_RUNS_ROOT" != "$LOCAL_RUNS_ROOT" && "$WORK_RUNS_ROOT" != "/Volumes/s/runs" ]]; then
+  echo "APPLE_JIT_RUNS_ROOT must be the default local path or the verified NFS workspace /Volumes/s/runs." >&2
   exit 1
 fi
 
@@ -175,23 +175,23 @@ else
   [[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
 fi
 [[ -d "\$RUNS_ROOT" && ! -L "\$RUNS_ROOT" && -w "\$RUNS_ROOT" ]]
-if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+if [[ "\$WORK_RUNS_ROOT" == /Volumes/s/runs ]]; then
   [[ -d "\$WORK_RUNS_ROOT" && ! -L "\$WORK_RUNS_ROOT" && -w "\$WORK_RUNS_ROOT" ]]
   [[ ! -e "\$WORKSPACE_PARENT" && ! -L "\$WORKSPACE_PARENT" ]]
 fi
 
 free_kib="\$(/bin/df -Pk / | /usr/bin/awk 'NR == 2 {print \$4}')"
 (( free_kib >= 4 * 1024 * 1024 )) || { echo "Apple JIT needs at least 4 GiB free on local APFS for the runner installation; large workspaces and temporary files use verified NFS." >&2; /bin/df -h / >&2; exit 1; }
-[[ -d /Volumes/plezyng-native-build-kspld0 ]]
-short_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/p" {print; exit}')"
-primary_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/plezyng-native-build-kspld0" {print; exit}')"
+[[ -d /Volumes/pleazyng-apple-jit-kspls0 ]]
+short_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/s" {print; exit}')"
+primary_mount="\$(/sbin/mount | /usr/bin/awk '\$3 == "/Volumes/pleazyng-apple-jit-kspls0" {print; exit}')"
 short_source="\$(/usr/bin/awk '{print \$1}' <<<"\$short_mount")"
 primary_source="\$(/usr/bin/awk '{print \$1}' <<<"\$primary_mount")"
-case "\$short_mount" in kspld0*:/mnt/disks/gamespool0/plezyng-native-build-*" on /Volumes/p (nfs,"*) ;; *) echo "Unexpected NFS mount at /Volumes/p: \$short_mount" >&2; exit 1 ;; esac
+case "\$short_mount" in kspls0*:/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229" on /Volumes/s (nfs,"*) ;; *) echo "Unexpected NFS mount at /Volumes/s: \$short_mount" >&2; exit 1 ;; esac
 [[ "\$short_source" == "\$primary_source" ]] || { echo "The two Apple NFS paths do not reference the same export." >&2; exit 1; }
-if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
-  nfs_free_kib="\$(/bin/df -Pk /Volumes/p/runs | /usr/bin/awk 'NR == 2 {print \$4}')"
-  (( nfs_free_kib >= 40 * 1024 * 1024 )) || { echo "Apple JIT needs at least 40 GiB free on NFS." >&2; /bin/df -h /Volumes/p/runs >&2; exit 1; }
+if [[ "\$WORK_RUNS_ROOT" == /Volumes/s/runs ]]; then
+  nfs_free_kib="\$(/bin/df -Pk /Volumes/s/runs | /usr/bin/awk 'NR == 2 {print \$4}')"
+  (( nfs_free_kib >= 40 * 1024 * 1024 )) || { echo "Apple JIT needs at least 40 GiB free on NFS." >&2; /bin/df -h /Volumes/s/runs >&2; exit 1; }
 fi
 cache_sha="\$(/usr/bin/shasum -a 256 "\$CACHE_PATH" | /usr/bin/awk '{print \$1}')"
 [[ "\$cache_sha" == "\$CACHE_SHA256" ]] || { echo "Pinned Apple runner cache checksum mismatch." >&2; exit 1; }
@@ -254,10 +254,10 @@ unset BASH_ENV ENV CDPATH
 [[ "$HOME" == /Users/gha-jit-macos ]]
 [[ "$PATH" == /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ]]
 [[ "$RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs ]]
-[[ "$WORK_RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs || "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]
+[[ "$WORK_RUNS_ROOT" == /Users/gha-jit-macos/Library/Caches/gha-jit-macos/runs || "$WORK_RUNS_ROOT" == /Volumes/s/runs ]]
 [[ "$RUN_ROOT" == "$RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
 [[ "$RUNNER_ROOT" == "$RUN_ROOT/runner" ]]
-if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+if [[ "$WORK_RUNS_ROOT" == /Volumes/s/runs ]]; then
   [[ "$WORKSPACE_ROOT" == "$WORKSPACE_PARENT/workspace" ]]
 else
   [[ "$WORKSPACE_PARENT" == "$RUNNER_ROOT" && "$WORKSPACE_ROOT" == "$RUNNER_ROOT/_work" ]]
@@ -274,7 +274,7 @@ else
   /bin/mkdir -m 700 "$RUNNER_ROOT"
   /usr/bin/tar -xzf "$CACHE_PATH" -C "$RUNNER_ROOT"
 fi
-if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+if [[ "$WORK_RUNS_ROOT" == /Volumes/s/runs ]]; then
   [[ "$WORKSPACE_PARENT" == "$WORK_RUNS_ROOT/$RUN_ID-$JOB_ID-attempt$RUN_ATTEMPT" ]]
   [[ ! -e "$WORKSPACE_PARENT" && ! -L "$WORKSPACE_PARENT" ]]
   /bin/mkdir -m 700 -p "$WORKSPACE_ROOT"
@@ -285,7 +285,7 @@ else
   [[ "$WORKSPACE_PARENT" == "$RUNNER_ROOT" && "$WORKSPACE_ROOT" == "$RUNNER_ROOT/_work" ]]
   /bin/mkdir -m 700 "$WORKSPACE_ROOT"
 fi
-if [[ "$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+if [[ "$WORK_RUNS_ROOT" == /Volumes/s/runs ]]; then
   [[ ! -e "$RUNNER_ROOT/_work" && ! -L "$RUNNER_ROOT/_work" ]]
   /bin/ln -s "$WORKSPACE_ROOT" "$RUNNER_ROOT/_work"
 else
@@ -444,7 +444,7 @@ shutil.rmtree(run_root)
 PY
 [[ ! -e "\$RUN_ROOT" && ! -L "\$RUN_ROOT" ]]
 printf 'Removed completed one-job runner directory: %s\n' "$run_root"
-if [[ "\$WORK_RUNS_ROOT" == /Volumes/p/runs ]]; then
+if [[ "\$WORK_RUNS_ROOT" == /Volumes/s/runs ]]; then
   [[ "\$WORKSPACE_PARENT" == "\$WORK_RUNS_ROOT/$run_id-$job_id-attempt$run_attempt" ]]
   [[ "\$WORKSPACE_ROOT" == "\$WORKSPACE_PARENT/workspace" ]]
   /usr/bin/python3 - "\$WORKSPACE_PARENT" "\$WORKSPACE_ROOT" "$run_id" "$job_id" "$run_attempt" <<'PY'
@@ -454,7 +454,7 @@ import shutil
 import sys
 
 parent, workspace = map(Path, sys.argv[1:3])
-expected_parent = Path("/Volumes/p/runs") / f"{sys.argv[3]}-{sys.argv[4]}-attempt{sys.argv[5]}"
+expected_parent = Path("/Volumes/s/runs") / f"{sys.argv[3]}-{sys.argv[4]}-attempt{sys.argv[5]}"
 if parent != expected_parent or workspace != parent / "workspace":
     raise SystemExit("Refusing to remove an NFS workspace outside this completed job.")
 if parent.is_symlink() or workspace.is_symlink() or not workspace.is_dir():

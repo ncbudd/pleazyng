@@ -1,0 +1,3 @@
+# Dedicated task scratch for the Pleazyng private Apple JIT runner.
+# Mac Tailnet client only; preserve service UID/GID and root squashing.
+/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229 100.64.0.2(rw,sync,root_squash,no_subtree_check,sec=sys)
