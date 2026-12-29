@@ -21,9 +21,9 @@ covered.
 
 ## Active cross-platform checkpoint — 2026-12-29
 
-Task branch head is `b132d5c9f6e72e5bee1194367b715b7e2e347f9d`. The product
-source remains `f673a72924981003088a2f289bbbb68e86c468be`; these commits change
-QA workflows and harnesses.
+The latest workflow harness revision is `b132d5c9f6e72e5bee1194367b715b7e2e347f9d`.
+The product source remains `f673a72924981003088a2f289bbbb68e86c468be`; these
+commits change QA workflows and harnesses.
 
 - Commit `0977ebccd` adds all six codec playback and track-selection flows to
   both iPhone and iPad simulator passes, with separate retained output folders.
@@ -62,10 +62,13 @@ QA workflows and harnesses.
   [`52464485261`](https://github.com/snapetech-org/pleazyng/actions/runs/52464485261).
   Neither is tvOS UI interaction evidence.
 - PS5 package run `52464138035`, PS5 Linux package run `52464485027`, and Tizen
-  x64 tester package run `52464879043` completed successfully. Those results
-  establish package/build evidence only. Tizen ARM package run
-  [`52464879166`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879166)
-  remains in progress; no Tizen emulator install or screen interaction has run.
+  x64 and ARM tester package runs
+  [`52464879043`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879043)
+  and [`52464879166`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879166)
+  completed successfully. Those results establish package/build evidence only.
+  Their artifacts are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/artifacts/`;
+  no Tizen emulator install or screen interaction has run.
 - webOS validation run
   [`52461422868`](https://github.com/snapetech-org/pleazyng/actions/runs/52461422868)
   failed before platform jobs because the checked-in native artifact pin is
