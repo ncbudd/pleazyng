@@ -24,6 +24,11 @@ GPU_FILES = ("anvil.sb", "anvil.reflection", "anvil.sha256")
 GPU_PATHS = {"assets/pleazyng/" + name for name in GPU_FILES}
 GPU_MODEL_FILES = ("anvil-s.bin", "anvil-m.bin")
 GPU_ASSET_PATHS = GPU_PATHS | {"assets/pleazyng/" + name for name in GPU_MODEL_FILES}
+PS5_SOURCE_PATTERNS = (
+    "*.cpp", "*.inc", "*.c", "*.h", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE",
+    "tests/*.py", "tests/*.h", "tests/*.hpp", "tests/*.cpp", "tests/*.c", "tests/*.sh", "shaders/*.comp",
+    "licenses/*.txt", "native/*.cpp", "native/*.hpp", "native/*.h",
+)
 REQUIRED = {
     *GPU_PATHS, "assets/licenses/pleazyng/OpenAGC-LICENSE",
     "assets/licenses/pleazyng/PRIVACY.md",
@@ -63,6 +68,11 @@ def player_headers(tree):
         yield header.relative_to(tree).as_posix()
 
 
+def ps5_source_files():
+    for pattern in PS5_SOURCE_PATTERNS:
+        yield from sorted(HERE.glob(pattern))
+
+
 def source_bundle(tree, target):
     # Only tracked upstream files, the explicit downstream additions and the
     # exact FFmpeg source. Never archive a checkout's .git, .env or build state.
@@ -92,9 +102,8 @@ def source_bundle(tree, target):
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
-        for pattern in ("*.cpp", "*.inc", "*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.h", "tests/*.hpp", "tests/*.cpp", "tests/*.c", "tests/*.sh", "shaders/*.comp", "licenses/*.txt", "native/*.cpp", "native/*.hpp", "native/*.h"):
-            for file in sorted(HERE.glob(pattern)):
-                tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
+        for file in ps5_source_files():
+            tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
                      "assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx", "assets/motion_models/manifest.json",
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",

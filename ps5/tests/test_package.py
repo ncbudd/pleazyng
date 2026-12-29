@@ -84,6 +84,7 @@ int main(void)
         self.assertIn("pleazyng_vm_operation_lock.c", integration)
         self.assertIn("player/third_party/openagc/src/pleazyng_vm_operation_lock.c", source_release)
         self.assertIn("pleazyng/ps5/install_openagc_vm_lock.py", source_release)
+        self.assertIn(release.HERE / "openagc_vm_operation_lock.h", set(release.ps5_source_files()))
 
     def test_privacy_policy_is_required_by_package_and_source_build(self):
         asset = "assets/licenses/pleazyng/PRIVACY.md"
