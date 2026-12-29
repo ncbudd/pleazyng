@@ -308,8 +308,10 @@ class DesktopUiSession:
         # that belong to the TV shell.
         # The collapsed desktop rail expands on pointer hover and intentionally
         # keeps its icon rows from receiving clicks until that animation ends.
-        # The collapsed Search icon is centered inside the rail near x=68;
-        # hovering at x=40 falls outside its MouseRegion at this CI viewport.
+        # Xvfb starts its pointer at (0, 0), inside the rail's 80px MouseRegion;
+        # leave the region first so moving to Search produces a real enter event.
+        self.hover(120, 118)
+        time.sleep(0.1)
         self.hover(68, 118)
         self.wait("Search", timeout=10)
         self.click("Search")

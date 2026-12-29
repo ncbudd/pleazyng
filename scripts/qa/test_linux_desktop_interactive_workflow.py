@@ -87,11 +87,14 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
 
     def test_collapsed_navigation_is_hovered_open_before_search_click(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
-        hover = harness.index("self.hover(68, 118)")
+        leave = harness.index("self.hover(120, 118)")
+        hover = harness.index("self.hover(68, 118)", leave)
         wait = harness.index('self.wait("Search", timeout=10)', hover)
         click = harness.index('self.click("Search")', wait)
+        self.assertLess(leave, hover)
         self.assertLess(hover, wait)
         self.assertLess(wait, click)
+        self.assertIn("time.sleep(0.1)", harness[leave:hover])
         self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y))', harness)
 
     def test_discovered_single_jellyfin_server_uses_its_visible_credentials_form(self):
