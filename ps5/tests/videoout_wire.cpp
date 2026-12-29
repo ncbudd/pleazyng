@@ -165,6 +165,14 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     assert(sequenceReport().count==1 && sequenceReport().virtualSink && !sequenceReport().stableTiming);
     pleazyng_dv_revoke(next);
     assert(sequenceReport().state==SequenceState::Discontinuity);
+    startSequence({},0,0);
+    auto paused=prepare(0);
+    wire_compatibility(paused,0,nullptr,0);
+    auto original=pleazyng_videoout_link().probe.marker;
+    prepare(1);
+    for(int i=0;i<120;++i)wire_compatibility(paused,0,nullptr,0);
+    assert(sequenceReport().state==SequenceState::MissedFlip && sequenceReport().count==1);
+    assert(pleazyng_videoout_link().probe.marker==original);
     startSequence(live,0,97);
     for(int i=0;i<24;++i){
         auto token=prepare(i);

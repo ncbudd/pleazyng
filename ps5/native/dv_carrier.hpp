@@ -232,8 +232,9 @@ inline std::optional<StandardDvPacketBatch> PrepareStandardDvPackets(
 }
 
 inline uint32_t CarrierPixel(const StandardDvPacketBatch& packets,size_t pixel,uint32_t y,uint32_t c){
-  if(pixel<packets.count*StandardDvPacketBatch::kPixelsPerPacket){
-    const auto& packet=packets.packets[pixel/StandardDvPacketBatch::kPixelsPerPacket];
+  const size_t index=pixel/StandardDvPacketBatch::kPixelsPerPacket;
+  if(index<packets.packets.size() && index<packets.count){
+    const auto& packet=packets.packets[index];
     const unsigned bit=pixel%(8u*packet.size());
     const unsigned data=(packet[bit/8]>>(7-bit%8))&1u;
     c=(c&~1u)|(data^__builtin_parity((c>>1)^y));

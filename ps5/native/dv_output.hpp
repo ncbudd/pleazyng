@@ -576,6 +576,8 @@ struct Sequence {
     Stream stream;
     Sink sink;
     unsigned hz=0,activeVic=0,waited=0;
+    std::optional<plz_output_sample> timing;
+    std::optional<int> sourceProfile;
     uint64_t token=0,ticket=0;
     SequenceSample next{};
 };
@@ -649,6 +651,11 @@ static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *r
     };
     try {
         if(!yuv)return fail(SequenceState::NoMemory);
+        // A new decoder can start at a larger PTS. Don't join its samples
+        // to a previous movie, even when both links use the same VIC.
+        if(run->sourceProfile && *run->sourceProfile!=profile)
+            return fail(SequenceState::Discontinuity);
+        run->sourceProfile=profile;
         StandardDvMetadata m;
         if(!raw || !authored(static_cast<const AVDOVIMetadata*>(raw),m,profile))
             return fail(SequenceState::Unsupported);
@@ -724,7 +731,10 @@ extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t ma
         if(++run.waited>=120)endSequence(SequenceState::MissedFlip);
         return;
     }
-    if(!marker || pts!=run.next.pts){endSequence(SequenceState::MissedFlip);return;}
+    if(!marker || pts!=run.next.pts ||
+       (measurements.count && marker<=measurements.samples[measurements.count-1].marker)){
+        endSequence(SequenceState::MissedFlip);return;
+    }
     if(!measurements.virtualSink){
         uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]={};
         try {
@@ -733,9 +743,13 @@ extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t ma
                 endSequence(SequenceState::DisplayChanged);return;
             }
         } catch(const std::bad_alloc&){endSequence(SequenceState::NoMemory);return;}
-        if(before && after && plz_same_timing(before,after) && plz_output_vic(after)==measurements.vic)
+        // Two individually stable flips can straddle a link change, even
+        // when VIC and EDID stay identical (e.g. 23.976 to 24 Hz).
+        if(before && after && plz_same_timing(before,after) && plz_output_vic(after)==measurements.vic &&
+           (!run.timing || plz_same_timing(&*run.timing,before))){
+            if(!run.timing)run.timing=*after;
             ++measurements.stableTiming;
-        else if(run.activeVic && !run.hz){endSequence(SequenceState::DisplayChanged);return;}
+        }else if(run.activeVic && !run.hz){endSequence(SequenceState::DisplayChanged);return;}
     }
     if(!run.stream.complete(run.ticket,true)){endSequence(SequenceState::Discontinuity);return;}
     pendingSample.store(false);

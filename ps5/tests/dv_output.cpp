@@ -362,6 +362,43 @@ int main(){
     assert(result.probeVic==93);
     assert(result.state==PLZ_DV_PACKED && result.width==w && result.height==h && result.packets==1);
     {
+        auto live=[](uint8_t* reply){
+            auto data=fixture::standard();
+            reply[0]=2;
+            std::copy(data.begin(),data.end(),reply+1);
+            return int(PLZ_EDID_READ);
+        };
+        constexpr uint64_t first=UINT64_C(0x20000000000001);
+        for(int fault=0;fault<5;++fault){
+            plz_output_sample link{};
+            link.mode.size=sizeof(link.mode);
+            link.mode.refresh=link.portRefresh=1;
+            link.mode.resolution=12;
+            link.width=w;link.height=h;
+            startSequence(sink,0,93);
+            assert(pleazyng_dv_claim());
+            auto token=pleazyng_dv_finish(&md,yuv.data(),w,h,1);
+            assert(token);
+            pleazyng_dv_sequence_flip(token,1,first,&link,&link,live);
+            assert(sequenceReport().active() && sequenceReport().stableTiming==1);
+            assert(pleazyng_dv_claim());
+            if(fault==4){
+                fixture.head.disable_residual_flag=1;
+                assert(!pleazyng_dv_finish_profile(&md,yuv.data(),w,h,2,8));
+                fixture.head.disable_residual_flag=0;
+                assert(sequenceReport().state==SequenceState::Discontinuity);
+            }else{
+                token=pleazyng_dv_finish(&md,yuv.data(),w,h,2);
+                assert(token);
+                if(fault==2)link.mode.refresh=link.portRefresh=4;
+                if(fault==3)++link.mode.depth;
+                pleazyng_dv_sequence_flip(token,2,fault<2?first-fault:first+1,&link,&link,live);
+                assert(sequenceReport().state==(fault<2?SequenceState::MissedFlip:SequenceState::DisplayChanged));
+            }
+            assert(sequenceReport().count==1 && sequenceReport().stableTiming==1 && !pleazyng_dv_claim());
+        }
+    }
+    {
         plz_dv_stream stream;
         auto id=pleazyng_dv_epoch(&stream);
         auto send=[&](int64_t time,size_t words){
