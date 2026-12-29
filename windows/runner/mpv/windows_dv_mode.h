@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 
 namespace mpv::windv {
 
@@ -32,6 +33,11 @@ inline bool Standard(const Caps& caps, bool uhd60) {
 }
 inline bool Tunnel(const Color& c) { return c.mode == kDolby && !c.format && !c.range && c.bpc == kEightBits; }
 
+inline bool SameOutput(const Color& a, const Color& b) {
+  return a.mode == b.mode && a.format == b.format && a.range == b.range && a.bpc == b.bpc &&
+         a.descriptor == b.descriptor && std::memcmp(a.mastering, b.mastering, sizeof(a.mastering)) == 0;
+}
+
 // Control returns true only on NVAPI_OK. Restore even if SET reports failure
 // after partially applying a change. Do not overwrite another owner's new mode.
 template <class Driver>
@@ -48,7 +54,10 @@ class Mode {
     requested.mode = kDolby;
     requested.bpc = kEightBits;
     claimed_ = true;
-    if (driver_.Control(requested) && Confirm()) return true;
+    if (driver_.Control(requested) && Confirm()) {
+      entered_ = true;
+      return true;
+    }
     Restore();
     return false;
   }
@@ -59,14 +68,18 @@ class Mode {
   bool Restore() {
     if (!claimed_) return true;
     Color current;
-    if (driver_.Control(current) && current.mode != kDolby && current.mode != saved_.mode) {
+    if (driver_.Control(current) && current.mode != kDolby && (entered_ || current.mode != saved_.mode)) {
+      // A third party can select our previous mode with different mastering,
+      // quantization or bit depth. That state belongs to the new owner.
       claimed_ = false;
       return true;
     }
+    // Until verified, a failed restore can leave our own partial state.
+    entered_ = false;
     Color restore = saved_;
     restore.command = 1;
     Color readback;
-    if (!driver_.Control(restore) || !driver_.Control(readback) || readback.mode != saved_.mode) return false;
+    if (!driver_.Control(restore) || !driver_.Control(readback) || !SameOutput(readback, saved_)) return false;
     claimed_ = false;
     return true;
   }
@@ -74,6 +87,6 @@ class Mode {
  private:
   Driver& driver_;
   Color saved_;
-  bool claimed_ = false;
+  bool claimed_ = false, entered_ = false;
 };
 }  // namespace mpv::windv

@@ -16,6 +16,7 @@
 
 #include "../../../linux/runner/mpv/standard_dv_frame.h"
 #include "windows_dv_mode.h"
+#include "windows_dv_queue.h"
 
 namespace mpv::windv {
 namespace {
@@ -249,22 +250,20 @@ struct Session {
   HWND host;
   std::mutex mutex;
   std::condition_variable wake;
-  bool enabled, requested = false, ready = false, pending = false, stopped = false;
+  bool enabled, requested = false, ready = false, stopped = false;
   bool started = false;
   uint64_t cookie = 0, acknowledged = 0, composed = 0;
   std::atomic<uint64_t> epoch{0};
-  unsigned misses = 0;
+  PictureQueue queue;
   const char* state = "waiting-for-renderer";
   Clock::time_point retry{}, last{};
-  pleazyng_standard_dv_frame_v2 frame{};
-  std::vector<uint16_t> samples;
 
   // Caller holds mutex. Invalidate even a picture being prepared on the
   // presenter thread. A released or replaced slot never inherits its history.
   void Cancel(const char* reason, bool backoff = false) {
     if (requested) ++epoch;
-    requested = ready = pending = false;
-    misses = 0;
+    requested = ready = false;
+    queue.Reset();
     if (backoff) retry = Clock::now() + 15s;
     if (backoff || Clock::now() >= retry) state = reason;
     wake.notify_one();
@@ -294,14 +293,10 @@ struct Session {
           }
         }
         while (current == epoch && requested && !stopped) {
-          wake.wait_for(guard, 10ms, [&] { return pending || !requested || current != epoch; });
+          wake.wait_for(guard, 10ms, [&] { return queue.pending() || !requested || current != epoch; });
           if (!requested || current != epoch) break;
-          const bool submit = pending;
-          const auto candidate = frame;
-          if (submit) {
-            data.swap(samples);
-            pending = false;
-          }
+          pleazyng_standard_dv_frame_v2 candidate{};
+          const bool submit = queue.Take(candidate, data);
           guard.unlock();
           MSG msg;
           while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -329,7 +324,7 @@ struct Session {
       guard.lock();
       if (!requested) {
         std::vector<uint16_t>().swap(data);
-        std::vector<uint16_t>().swap(samples);
+        queue.ReleaseStorage();
       }
     }
   }
@@ -377,6 +372,7 @@ void Reset(HWND host) {
   if (!s) return;
   std::lock_guard<std::mutex> lock(s->mutex);
   s->Cancel("source-changed");
+  s->queue.NewSource();
   s->acknowledged = s->composed = 0;
   s->retry = {};
 }
@@ -386,7 +382,8 @@ std::string Status(HWND host) {
   std::lock_guard<std::mutex> lock(s->mutex);
   return std::string("native-dv=unverified;lease-state=") + (s->enabled ? s->state : "disabled") +
          ";acknowledged-pictures=" + std::to_string(s->acknowledged) +
-         ";fel-composed-pictures=" + std::to_string(s->composed);
+         ";fel-composed-pictures=" + std::to_string(s->composed) +
+         ";replaced-pictures=" + std::to_string(s->queue.replaced());
 }
 
 extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
@@ -400,6 +397,8 @@ extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
     if (s->stopped) return 0;
     if (op == 0) {
       s->Cancel("connected");
+      s->queue.NewSource();
+      s->acknowledged = s->composed = 0;
       return s->cookie = ++sequence;
     }
     if (!token || token != s->cookie) return 0;
@@ -424,18 +423,13 @@ extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
       }
       return s->ready;
     }
-    if (op != 2 || !s->ready || !meta || !pixels || meta->frame.version != PLEAZYNG_STANDARD_DV_FRAME_VERSION_2 ||
-        meta->frame.size != sizeof(*meta) || !meta->frame.width || !meta->frame.height || meta->frame.width > 3840 ||
-        meta->frame.height > 2160 || length != size_t{4} * meta->frame.width * meta->frame.height)
+    if (op != 2 || !s->ready || !meta) return 0;
+    const auto result = s->queue.Offer(*meta, pixels, length);
+    if (result == PictureQueue::Result::kInvalid || result == PictureQueue::Result::kOverloaded) {
+      s->Cancel(result == PictureQueue::Result::kInvalid ? "invalid-picture" : "late-frames", true);
       return 0;
-    if (s->pending) {
-      if (++s->misses >= 3) s->Cancel("late-frames", true);
-      return s->ready;
     }
-    s->misses = 0;
-    s->frame = *meta;
-    s->samples.assign(pixels, pixels + length);
-    s->pending = true;
+    if (result == PictureQueue::Result::kRepeat) return 1;
     s->last = Clock::now();
     s->wake.notify_one();
     return 1;

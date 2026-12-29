@@ -6,6 +6,7 @@ on:
       - 'ps5/tests/dv_*.cpp'
       - 'ps5/tests/edid.hpp'
       - 'linux/runner/mpv/**'
+      - 'windows/runner/mpv/windows_dv*'
       - 'linux/runner/wayland/drm-lease-*'
       - 'shared/mpv/pleazyng_standard_dv_frame.h'
       - 'scripts/*hdmi_capture.py'
@@ -25,6 +26,7 @@ on:
       - 'ps5/tests/dv_*.cpp'
       - 'ps5/tests/edid.hpp'
       - 'linux/runner/mpv/**'
+      - 'windows/runner/mpv/windows_dv*'
       - 'linux/runner/wayland/drm-lease-*'
       - 'shared/mpv/pleazyng_standard_dv_frame.h'
       - 'scripts/*hdmi_capture.py'
@@ -57,6 +59,24 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/checks/check_native_patch_stacks.py "${{ matrix.stack }}"
+  windows-dv:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compile the DXGI presenter and test queue and driver recovery
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /EHsc /std:c++17 /O2 /DNOMINMAX /DUNICODE /D_UNICODE ^
+            windows\runner\mpv\windows_dv.cpp windows\runner\mpv\windows_dv_mode_test.cpp ^
+            linux\runner\mpv\standard_dv_carrier.cc linux\runner\mpv\standard_dv_frame.cc ^
+            dxgi.lib d3d11.lib user32.lib /Fe:windows-dv.exe || exit /b 1
+          windows-dv.exe
   hdr-output:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
