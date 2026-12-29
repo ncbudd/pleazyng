@@ -769,6 +769,10 @@ struct Hub {
         add("Dolby Vision HDMI","Native signalling is not available through the current VideoOut interface.","Unfinished",[]{});
     }
     bool save(){
+        if(!persistActiveProfilePreferences()){
+            page.hint="Could not save this profile's Home and startup settings.";
+            return false;
+        }
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddStringToObject(j.get(),"appLanguage",appLanguage.c_str());
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
@@ -824,7 +828,10 @@ struct Hub {
         loaded=true;
         profileStoreReady=profileStore.load();
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
-        if(data.empty())return;
+        if(data.empty()){
+            restoreActiveProfilePreferences(true);
+            return;
+        }
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
         string savedLanguage=str(j.get(),"appLanguage");
         if(i18n::supportsLanguage(savedLanguage.c_str()))appLanguage=std::move(savedLanguage);
@@ -889,6 +896,7 @@ struct Hub {
             auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
             if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,9999),std::clamp(l->valueint,0,60000)};
         }
+        restoreActiveProfilePreferences(true);
     }
     void show(string title,string hint,bool remember=true){
         if(page.homeFeed && dashboard)dropHomeArt();

@@ -31,7 +31,7 @@ set has not been audited end to end against Flutter behavior.
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
-| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, and separate saved picks and Watchlists are implemented and covered by controller tests. | Plex Home and server-identity switching, profile-owned connections, broader profile-scoped settings and notifications, reconnect behavior, and device acceptance remain open. |
+| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, and profile-scoped startup and Home shelf preferences are implemented and covered by controller tests. | Plex Home and server-identity switching, profile-owned connections, remaining profile-scoped settings and notifications, reconnect behavior, and device acceptance remain open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
@@ -51,11 +51,13 @@ tests. Keep device-only qualifications in the console acceptance section of
 
 - **Profiles:** The native Hub now has a console-local profile registry with
   optional four-digit PIN verification, atomic private storage, and per-profile
-  saved picks and Watchlists. It does not yet rebind Plex Home or other server
-  identities, assign connections to profiles, or scope the remaining settings,
-  episode notifications and personal media data. The Flutter profile picker
-  does those identity and connection-binding steps, so local profile selection
-  alone is not full profile parity.
+  saved picks, Watchlists, startup destination, Home shelf order and visibility,
+  and spotlight rotation. Existing installations migrate the active profile's
+  legacy startup and Home preferences. It does not yet rebind Plex Home or other
+  server identities, assign connections to profiles, or scope appearance and
+  playback settings, episode notifications and personal media data. The Flutter
+  profile picker does those identity and connection-binding steps, so local
+  profile selection alone is not full profile parity.
 
 - **Settings:** Flutter TV has 16 settings categories in
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native

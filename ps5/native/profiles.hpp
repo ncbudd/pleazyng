@@ -33,6 +33,11 @@ struct LocalProfile {
   std::vector<ProfilePick> picks;
   std::vector<ProfilePick> watchlist;
   bool collectionsPresent = false;
+  bool preferencesPresent = false;
+  std::string startup = "discover";
+  std::vector<std::string> homeOrder = {"resume", "nextup", "recent", "latest", "saved", "favorites", "libraries", "browse"};
+  std::vector<std::string> hiddenHome;
+  bool rotateHome = true;
 };
 
 // Console-local profile identity and saved-title scope. PINs are stored only
@@ -60,7 +65,10 @@ class ProfileStore {
     int fd = open(path_.c_str(), O_RDONLY | O_NOFOLLOW);
     if (fd < 0) {
       if (errno != ENOENT) return false;
-      profiles_.push_back({"default", "Default", "", {}, {}, false});
+      LocalProfile profile;
+      profile.id = "default";
+      profile.name = "Default";
+      profiles_.push_back(std::move(profile));
       return save();
     }
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > maxFileBytes) {
@@ -103,6 +111,7 @@ class ProfileStore {
         continue;
       const auto* present = cJSON_GetObjectItemCaseSensitive(row, "collectionsPresent");
       profile.collectionsPresent = cJSON_IsTrue(present);
+      readPreferences(row, profile);
       readPicks(row, "picks", profile.picks);
       readPicks(row, "watchlist", profile.watchlist);
       profiles_.push_back(std::move(profile));
@@ -129,7 +138,10 @@ class ProfileStore {
     cJSON_AddItemToObject(root, "profiles", rows);
     for (const auto& profile : profiles_) {
       if (!validId(profile.id) || normalizeName(profile.name).empty() || profile.pinHash.size() > 256 ||
-          profile.picks.size() > maxItems || profile.watchlist.size() > maxItems) {
+          profile.picks.size() > maxItems || profile.watchlist.size() > maxItems ||
+          (profile.preferencesPresent &&
+           (!validStartup(profile.startup) || !validHomeOrder(profile.homeOrder) ||
+            !validHiddenHome(profile.hiddenHome)))) {
         cJSON_Delete(root);
         return false;
       }
@@ -138,6 +150,7 @@ class ProfileStore {
       cJSON_AddStringToObject(row, "name", profile.name.c_str());
       cJSON_AddStringToObject(row, "pinHash", profile.pinHash.c_str());
       cJSON_AddItemToObject(row, "collectionsPresent", cJSON_CreateBool(profile.collectionsPresent));
+      writePreferences(row, profile);
       writePicks(row, "picks", profile.picks);
       writePicks(row, "watchlist", profile.watchlist);
       cJSON_AddItemToArray(rows, row);
@@ -196,7 +209,13 @@ class ProfileStore {
       id.clear();
     }
     if (id.empty()) return false;
-    profiles_.push_back({id, name, pinHash, {}, {}, true});
+    LocalProfile profile;
+    profile.id = id;
+    profile.name = name;
+    profile.pinHash = pinHash;
+    profile.collectionsPresent = true;
+    profile.preferencesPresent = true;
+    profiles_.push_back(std::move(profile));
     if (!save()) {
       profiles_.pop_back();
       return false;
@@ -245,6 +264,31 @@ class ProfileStore {
     return false;
   }
 
+  bool setPreferences(const std::string& id, const std::string& startup,
+                      const std::vector<std::string>& homeOrder,
+                      const std::vector<std::string>& hiddenHome, bool rotateHome) {
+    auto* profile = find(id);
+    if (!profile || !validStartup(startup) || !validHomeOrder(homeOrder) || !validHiddenHome(hiddenHome))
+      return false;
+    auto previousStartup = profile->startup;
+    auto previousOrder = profile->homeOrder;
+    auto previousHidden = profile->hiddenHome;
+    const bool previousRotate = profile->rotateHome;
+    const bool previousPresent = profile->preferencesPresent;
+    profile->startup = startup;
+    profile->homeOrder = homeOrder;
+    profile->hiddenHome = hiddenHome;
+    profile->rotateHome = rotateHome;
+    profile->preferencesPresent = true;
+    if (save()) return true;
+    profile->startup = std::move(previousStartup);
+    profile->homeOrder = std::move(previousOrder);
+    profile->hiddenHome = std::move(previousHidden);
+    profile->rotateHome = previousRotate;
+    profile->preferencesPresent = previousPresent;
+    return false;
+  }
+
   bool remove(const std::string& id) {
     if (profiles_.size() <= 1 || activeId_ == id) return false;
     auto it = std::find_if(profiles_.begin(), profiles_.end(), [&](const auto& p) { return p.id == id; });
@@ -276,6 +320,87 @@ class ProfileStore {
     if (id.size() != 32) return false;
     return std::all_of(
         id.begin(), id.end(), [](unsigned char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+  }
+  static const std::vector<std::string>& defaultHomeOrder() {
+    static const std::vector<std::string> values = {"resume", "nextup", "recent", "latest", "saved", "favorites", "libraries", "browse"};
+    return values;
+  }
+  static const std::vector<std::string>& startupValues() {
+    static const std::vector<std::string> values = {"discover", "libraries", "liveTv", "explore", "search", "games"};
+    return values;
+  }
+  static bool validStartup(const std::string& id) {
+    const auto& values = startupValues();
+    return std::find(values.begin(), values.end(), id) != values.end();
+  }
+  static bool validHomeOrder(const std::vector<std::string>& values) {
+    if (values.size() != defaultHomeOrder().size()) return false;
+    std::set<std::string> seen;
+    for (const auto& value : values) {
+      if (std::find(defaultHomeOrder().begin(), defaultHomeOrder().end(), value) == defaultHomeOrder().end() ||
+          !seen.insert(value).second)
+        return false;
+    }
+    return seen.size() == defaultHomeOrder().size();
+  }
+  static bool validHiddenHome(const std::vector<std::string>& values) {
+    std::set<std::string> seen;
+    for (const auto& value : values) {
+      if (value == "browse" ||
+          std::find(defaultHomeOrder().begin(), defaultHomeOrder().end(), value) == defaultHomeOrder().end() ||
+          !seen.insert(value).second)
+        return false;
+    }
+    return values.size() <= defaultHomeOrder().size() - 1;
+  }
+  static void readPreferences(const cJSON* row, LocalProfile& profile) {
+    const auto* present = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "preferencesPresent");
+    if (!cJSON_IsTrue(present)) return;
+    profile.preferencesPresent = true;
+    auto startup = value(row, "startup");
+    if (validStartup(startup)) profile.startup = std::move(startup);
+    const auto* order = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "homeOrder");
+    if (cJSON_IsArray(order) && cJSON_GetArraySize(order) <= 16) {
+      std::vector<std::string> parsed;
+      for (auto* item = order->child; item; item = item->next) {
+        if (!cJSON_IsString(item) || !item->valuestring) continue;
+        const std::string id = item->valuestring;
+        if (std::find(defaultHomeOrder().begin(), defaultHomeOrder().end(), id) == defaultHomeOrder().end() ||
+            std::find(parsed.begin(), parsed.end(), id) != parsed.end())
+          continue;
+        parsed.push_back(id);
+      }
+      for (const auto& id : defaultHomeOrder())
+        if (std::find(parsed.begin(), parsed.end(), id) == parsed.end()) parsed.push_back(id);
+      profile.homeOrder = std::move(parsed);
+    }
+    profile.hiddenHome.clear();
+    const auto* hidden = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "hiddenHome");
+    if (cJSON_IsArray(hidden) && cJSON_GetArraySize(hidden) <= 16) {
+      for (auto* item = hidden->child; item; item = item->next) {
+        if (!cJSON_IsString(item) || !item->valuestring) continue;
+        const std::string id = item->valuestring;
+        if (id == "browse" ||
+            std::find(defaultHomeOrder().begin(), defaultHomeOrder().end(), id) == defaultHomeOrder().end() ||
+            std::find(profile.hiddenHome.begin(), profile.hiddenHome.end(), id) != profile.hiddenHome.end())
+          continue;
+        profile.hiddenHome.push_back(id);
+      }
+    }
+    const auto* rotate = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "rotateHome");
+    profile.rotateHome = !cJSON_IsFalse(rotate);
+  }
+  static void writePreferences(cJSON* row, const LocalProfile& profile) {
+    cJSON_AddItemToObject(row, "preferencesPresent", cJSON_CreateBool(profile.preferencesPresent));
+    if (!profile.preferencesPresent) return;
+    cJSON_AddStringToObject(row, "startup", profile.startup.c_str());
+    auto* order = cJSON_CreateArray();
+    cJSON_AddItemToObject(row, "homeOrder", order);
+    for (const auto& id : profile.homeOrder) cJSON_AddItemToArray(order, cJSON_CreateString(id.c_str()));
+    auto* hidden = cJSON_CreateArray();
+    cJSON_AddItemToObject(row, "hiddenHome", hidden);
+    for (const auto& id : profile.hiddenHome) cJSON_AddItemToArray(hidden, cJSON_CreateString(id.c_str()));
+    cJSON_AddItemToObject(row, "rotateHome", cJSON_CreateBool(profile.rotateHome));
   }
   static std::string normalizeName(const std::string& raw) {
     size_t begin = 0, end = raw.size();

@@ -40,14 +40,47 @@
         },true);
     }
 
+    bool persistActiveProfilePreferences(){
+        if(!profileStoreReady)return true;
+        return profileStore.setPreferences(profileStore.activeId(),startup,homeOrder,
+            vector<string>(hiddenBands.begin(),hiddenBands.end()),rotateHome);
+    }
+
+    void restoreActiveProfilePreferences(bool migrateLegacy){
+        const auto* profile=profileStoreReady?profileStore.active():nullptr;
+        if(!profile)return;
+        if(profile->preferencesPresent){
+            startup=profile->startup;
+            homeOrder=profile->homeOrder;
+            hiddenBands=std::set<string>(profile->hiddenHome.begin(),profile->hiddenHome.end());
+            rotateHome=profile->rotateHome;
+        }else if(migrateLegacy){
+            profileStore.setPreferences(profile->id,startup,homeOrder,
+                vector<string>(hiddenBands.begin(),hiddenBands.end()),rotateHome);
+        }else{
+            startup="discover";
+            homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
+            hiddenBands.clear();
+            rotateHome=true;
+            profileStore.setPreferences(profile->id,startup,homeOrder,{},rotateHome);
+        }
+        dashboard.reset();
+        refreshHome=true;
+    }
+
     void switchProfile(const string& id){
         const string previousId=profileStore.activeId();
         if(id==previousId){profileMenu(false);return;}
         const auto oldPicks=picks,oldWatchlist=watchlist;
+        const auto oldStartup=startup;
+        const auto oldHomeOrder=homeOrder;
+        const auto oldHiddenBands=hiddenBands;
+        const bool oldRotateHome=rotateHome;
         if(!save()){page.hint="Could not save the current profile before switching.";return;}
         if(!profileStore.setActive(id)){
             page.hint="Could not activate that profile.";return;
         }
+        restoreActiveProfilePreferences(false);
         const auto* profile=profileStore.active();
         if(!profile){profileStore.setActive(previousId);page.hint="That profile is no longer available.";return;}
         picks.clear();watchlist.clear();
@@ -59,6 +92,8 @@
         if(!save()){
             profileStore.setActive(previousId);
             picks=oldPicks;watchlist=oldWatchlist;
+            startup=oldStartup;homeOrder=oldHomeOrder;hiddenBands=oldHiddenBands;rotateHome=oldRotateHome;
+            dashboard.reset();refreshHome=true;
             page.hint="Could not save the new active profile. The previous profile remains active.";
             profileMenu(false);return;
         }
