@@ -68,6 +68,29 @@ raster are both supplied, the marked prefix must match the raster. This
 check covers the metadata area. It cannot detect corruption elsewhere in
 the picture without a full raster comparison.
 
+## Comparing Standard Dolby Vision metadata with the player
+
+On Windows or Linux set `PLEAZYNG_STANDARD_DV_TRACE=1` before starting
+Pleazyng. During a single uninterrupted TV-led session, export the player
+property `plezyng-standard-dv-reference` as plain text. Each line holds
+the one-byte metadata ID, one byte indicating whether the producer composed
+FEL, and the reconstructed metadata payload, all in hexadecimal. The player
+keeps up to 14,400 unique acknowledged pictures. Repeated presentations,
+failed submissions and pictures still in the queue add no lines.
+
+Align the reference with the first unique picture in the analyzer trace.
+The analyzer still needs one prefix per refresh. The comparison checks
+the complete payload and ID for every unique picture and exact repeats
+for holds. For a known Profile 7 FEL sequence, also use `--require-fel`.
+Omit that option for MEL, Profile 8 and mixed content. The composition flag
+comes from the engine. Pixel reconstruction quality needs a separate
+comparison against a reference decode.
+
+```sh
+python3 scripts/check_hdmi_capture.py display.jsonl --mode standard-dv --fps 24 --refresh 60 \
+  --carrier-prefixes prefixes.rgb --dv-reference acknowledged.hex --require-islands --require-fel
+```
+
 ## Running a trial
 
 Use a fixed-rate clip with changing highlights, continuous picture numbers,

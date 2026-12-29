@@ -170,12 +170,16 @@ def check_reference(row, avi, vendor, probe):
 
 
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,
-                  reference_rgb=None, hdr10plus_reference=None):
+                  reference_rgb=None, hdr10plus_reference=None, dv_reference=None, require_fel=False):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
     require(prefixes is None or mode == "standard-dv", "carrier prefixes require Standard DV")
     require(hdr10plus_reference is None or mode == "hdr10plus", "HDR10+ reference needs HDR10+ mode")
+    require(dv_reference is None or (mode == "standard-dv" and prefixes is not None),
+            "Dolby reference requires Standard DV and carrier prefixes")
+    require(not require_fel or dv_reference is not None, "FEL check requires a Dolby reference")
+    matched_dv = composed = 0
     expected_vendor = None
     carrier = CarrierSequence(prefixes) if prefixes is not None else None
     start = previous = initial = picture = None
@@ -225,6 +229,18 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
             require(vendor[4:] == expected_vendor, f"HDR10+ payload differs at refresh {ticks}")
         if carrier:
             carrier.read(ticks, index == picture)
+            if dv_reference is not None and index != picture:
+                line = dv_reference.readline(1031).rstrip(b"\r\n")
+                require(len(line) == 4 + len(carrier.payload) * 2,
+                        f"missing or malformed Dolby reference for picture {index}")
+                reference = bytes.fromhex(line.decode("ascii"))
+                require(len(reference) == len(carrier.payload) + 2 and reference[1] in (0, 1),
+                        "invalid Dolby picture reference")
+                require(reference[0] == carrier.identifier and reference[2:] == carrier.payload,
+                        f"Dolby metadata differs at picture {index}")
+                require(not require_fel or reference[1], f"missing FEL composition flag at picture {index}")
+                matched_dv += 1
+                composed += reference[1]
         if row.get("reference") is True:
             require(probe is not None, "reference marker requires a probe")
             check_reference(row, avi, vendor, probe)
@@ -242,12 +258,15 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
         require(changes > 0, "use material with changing HDR10+ metadata")
     if hdr10plus_reference is not None:
         require(not hdr10plus_reference.read(1), "extra HDR10+ reference data")
+    if dv_reference is not None:
+        require(not dv_reference.read(1), "extra Dolby picture references")
     if carrier:
         require(not prefixes.read(1), "extra Dolby carrier data")
     return {"mode": mode, "refreshes": ticks, "pictures": picture - initial + 1,
             "width": timing[0], "height": timing[1], "vic": timing[2],
             "vendorChanges": changes, "matchedReferences": references, "islandRefreshes": raw,
             "carrierRefreshes": ticks if carrier else 0, "metadataChanges": carrier.changes if carrier else None,
+            "matchedDolbyPictures": matched_dv, "producerFelPictures": composed,
             "result": "trace consistent", "hardwareVerified": False}
 
 
@@ -353,6 +372,10 @@ def main():
     cli.add_argument("--rgb", type=Path)
     cli.add_argument("--hdr10plus-reference", type=Path,
                      help="Linux acknowledged vendor payloads, one hex line per unique source picture")
+    cli.add_argument("--dv-reference", type=Path,
+                     help="Windows or Linux acknowledged Standard DV metadata, one hex line per picture")
+    cli.add_argument("--require-fel", action="store_true",
+                     help="require the producer FEL composition flag for every matched Dolby picture")
     cli.add_argument("--carrier-prefixes", type=Path,
                      help="first 15360 active RGB24 pixels per refresh, concatenated in trace order")
     cli.add_argument("--require-islands", action="store_true",
@@ -366,9 +389,10 @@ def main():
             require(isinstance(probe, dict), "invalid PS5 measurements")
         source = args.carrier_prefixes.open("rb") if args.carrier_prefixes else nullcontext()
         hdr = args.hdr10plus_reference.open("rb") if args.hdr10plus_reference else nullcontext()
-        with source as prefixes, hdr as vendor, args.trace.open("rb") as trace:
+        dv = args.dv_reference.open("rb") if args.dv_reference else nullcontext()
+        with source as prefixes, hdr as vendor, dv as metadata, args.trace.open("rb") as trace:
             report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds,
-                                   probe, args.require_islands, prefixes, args.rgb, vendor)
+                                   probe, args.require_islands, prefixes, args.rgb, vendor, metadata, args.require_fel)
         if args.rgb:
             require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
             crc = rgb_crc(args.rgb, report["width"], report["height"])

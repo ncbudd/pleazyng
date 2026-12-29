@@ -11,4 +11,5 @@ void Unregister(HWND host);
 void Enable(HWND host, bool enabled);
 void Reset(HWND host);
 std::string Status(HWND host);
+std::string Reference(HWND host);
 }  // namespace mpv::windv

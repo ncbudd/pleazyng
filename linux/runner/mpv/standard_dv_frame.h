@@ -41,6 +41,8 @@ class StandardDvFrameAdapter {
   uint64_t pictures() const { return pictures_; }
   uint64_t fel_pictures() const { return fel_pictures_; }
 
+  friend class StandardDvTrace;
+
  private:
   std::optional<PreparedStandardDvFrame> Prepare(
       const pleazyng_standard_dv_frame& frame, bool require_fel, const pleazyng_standard_dv_block* blocks,
@@ -54,6 +56,34 @@ class StandardDvFrameAdapter {
   DvTarget target_;
   int plus_version_ = -1;
   bool static_hdr10_ = false;
+};
+
+// Owner-thread only. A trace covers one uninterrupted Standard output
+// session. Hold it outside the adapter copied to the render worker.
+class StandardDvTrace {
+ public:
+  void Record(const StandardDvFrameAdapter& adapter) {
+    if (adapter.pq_rgb() || adapter.target_.peak_pq || adapter.sequence_ <= last_ || count_ >= 14400) return;
+    const auto& state = adapter.metadata_;
+    if (state.payload.empty() || state.payload.size() > 512) return;
+    auto append = [&](uint8_t byte) {
+      constexpr char hex[] = "0123456789abcdef";
+      data_ += hex[byte >> 4];
+      data_ += hex[byte & 15];
+    };
+    append(state.metadata_id);
+    append(adapter.last_fel_ ? 1 : 0);
+    for (auto byte : state.payload) append(byte);
+    data_ += '\n';
+    last_ = adapter.sequence_;
+    ++count_;
+  }
+  const std::string& data() const { return data_; }
+
+ private:
+  uint64_t last_ = 0;
+  unsigned count_ = 0;
+  std::string data_;
 };
 
 }  // namespace mpv

@@ -41,6 +41,7 @@ class DrmStandardDvOutput {
       bool prefer_static = false);
   bool RetryRejectedMode(DrmAtomicPresenter& presenter);
   bool Acknowledge(DrmAtomicPresenter& presenter);
+  const char* dv_reference() const { return dv_trace_ ? dv_trace_->data().c_str() : ""; }
   const char* hdr10plus_reference() const { return trace_ ? trace_->data().c_str() : ""; }
   const StandardDvFrameAdapter& adapter() const { return adapter_; }
 
@@ -53,6 +54,7 @@ class DrmStandardDvOutput {
   StandardDvFrameAdapter adapter_;
   std::optional<PreparedStandardDvFrame> pending_;
   std::optional<Hdr10PlusTrace> trace_;
+  std::optional<StandardDvTrace> dv_trace_;
 };
 
 }  // namespace mpv

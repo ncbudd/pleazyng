@@ -97,6 +97,37 @@ class HdmiCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "refresh 5: Dolby metadata repetitions"):
             check(damaged)
 
+    def test_dolby_picture_reference(self):
+        trace = "".join(json.dumps(row) + "\n" for row in samples("standard-dv"))
+        data = capture(15, 1) * 3 + capture(0, 0) * 57
+
+        def record(identifier, refresh, fel):
+            body = bytearray(82)
+            body[1], body[60] = refresh, 12
+            body[70:76] = bytes.fromhex("010000000601")
+            return (bytes([identifier, fel]) + body).hex().encode() + b"\n"
+
+        def check(ref, require_fel=True):
+            return inspect_trace(io.StringIO(trace), "standard-dv", 60, 24, 1, prefixes=io.BytesIO(data),
+                                 dv_reference=io.BytesIO(ref), require_fel=require_fel)
+
+        start, rest = record(15, 1, 1), record(0, 0, 1)
+        valid = start + rest * 23
+        report = check(valid)
+        self.assertEqual((report["matchedDolbyPictures"], report["producerFelPictures"]), (24, 24))
+        self.assertFalse(report["hardwareVerified"])
+        mixed = record(15, 1, 0) + rest * 23
+        self.assertEqual(check(mixed, False)["producerFelPictures"], 23)
+        for bad, error in ((mixed, "missing FEL"), (valid + rest, "extra Dolby"), (valid[:-10], "malformed"),
+                           (rest * 24, "metadata differs"), (record(15, 0, 1) + rest * 23, "metadata differs"),
+                           (record(15, 1, 2) + rest * 23, "invalid Dolby")):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                check(bad)
+        with self.assertRaisesRegex(ValueError, "requires Standard DV"):
+            inspect_trace(io.StringIO(trace), "standard-dv", 60, 24, 1, dv_reference=io.BytesIO(valid))
+        with self.assertRaisesRegex(ValueError, "requires a Dolby reference"):
+            inspect_trace(io.StringIO(trace), "standard-dv", 60, 24, 1, require_fel=True)
+
     def test_terc4_capture(self):
         rows = list(samples("standard-dv"))
         for row in rows:

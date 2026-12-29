@@ -881,6 +881,10 @@ void MpvPlayer::GetPropertyAsync(const std::string& name, GetPropertyCallback ca
     return;
   }
 
+  if (name == "plezyng-standard-dv-reference") {
+    if (callback) callback(0, windv::Reference(hwnd_));
+    return;
+  }
   if (name == "plezyng-dv-output-owner") {
     if (callback) callback(0, windv::Status(hwnd_));
     return;

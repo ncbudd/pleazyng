@@ -104,6 +104,9 @@ bool DrmStandardDvOutput::Allocate(DrmAtomicPresenter& presenter, uint32_t width
       return false;
     }
   }
+  const char* standard = std::getenv("PLEAZYNG_STANDARD_DV_TRACE");
+  if (!rgb10 && !presenter.low_latency_target().peak_pq && standard && !std::strcmp(standard, "1"))
+    dv_trace_.emplace();
   const char* trace = std::getenv("PLEAZYNG_HDR10PLUS_TRACE");
   if (presenter.hdr10plus_version() >= 0 && trace && !std::strcmp(trace, "1")) trace_.emplace();
   adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version(), presenter.static_hdr10());
@@ -154,6 +157,7 @@ bool DrmStandardDvOutput::Acknowledge(DrmAtomicPresenter& presenter) {
   ++accepted_;
   if (trace_) trace_->Record(pending_->sequence, pending_->hdr10plus, presenter.hdr10plus_version());
   adapter_.Presented(std::move(*pending_));
+  if (dv_trace_) dv_trace_->Record(adapter_);
   pending_.reset();
   return true;
 }

@@ -2108,6 +2108,10 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
       } else if (strcmp(fl_value_get_string(name_value), "plezyng-dv-renderer") == 0) {
         g_autoptr(FlValue) value = fl_value_new_string(self->player->DolbyVisionRendererStatus().c_str());
         response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+      } else if (strcmp(fl_value_get_string(name_value), "plezyng-standard-dv-reference") == 0) {
+        const char* trace = self->standard_dv && self->standard_dv->output ? self->standard_dv->output->dv_reference() : "";
+        g_autoptr(FlValue) value = fl_value_new_string(trace);
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
       } else if (strcmp(fl_value_get_string(name_value), "plezyng-hdr10plus-reference") == 0) {
         const char* trace =
             self->standard_dv && self->standard_dv->output ? self->standard_dv->output->hdr10plus_reference() : "";

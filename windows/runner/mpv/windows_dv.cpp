@@ -255,6 +255,7 @@ struct Session {
   uint64_t cookie = 0, acknowledged = 0, composed = 0;
   std::atomic<uint64_t> epoch{0};
   PictureQueue queue;
+  std::optional<StandardDvTrace> trace;
   const char* state = "waiting-for-renderer";
   Clock::time_point retry{}, last{};
 
@@ -285,6 +286,11 @@ struct Session {
         guard.lock();
         if (current == epoch && requested) {
           if (ok) {
+            wchar_t flag[2]{};
+            trace.reset();
+            if (GetEnvironmentVariableW(L"PLEAZYNG_STANDARD_DV_TRACE", flag, 2) == 1 && flag[0] == L'1')
+              trace.emplace();
+            acknowledged = composed = 0;
             ready = true;
             last = Clock::now();
             state = "waiting-for-raster";
@@ -313,6 +319,7 @@ struct Session {
             state = "nvapi-mode7-presented";
             acknowledged = screen.adapter.pictures();
             composed = screen.adapter.fel_pictures();
+            if (trace) trace->Record(screen.adapter);
           }
         }
         guard.unlock();
@@ -372,9 +379,16 @@ void Reset(HWND host) {
   if (!s) return;
   std::lock_guard<std::mutex> lock(s->mutex);
   s->Cancel("source-changed");
+  s->trace.reset();
   s->queue.NewSource();
   s->acknowledged = s->composed = 0;
   s->retry = {};
+}
+std::string Reference(HWND host) {
+  auto s = Find(host);
+  if (!s) return {};
+  std::lock_guard<std::mutex> lock(s->mutex);
+  return s->trace ? s->trace->data() : std::string{};
 }
 std::string Status(HWND host) {
   auto s = Find(host);
@@ -397,6 +411,7 @@ extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
     if (s->stopped) return 0;
     if (op == 0) {
       s->Cancel("connected");
+      s->trace.reset();
       s->queue.NewSource();
       s->acknowledged = s->composed = 0;
       return s->cookie = ++sequence;

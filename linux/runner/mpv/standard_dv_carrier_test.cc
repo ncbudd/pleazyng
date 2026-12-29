@@ -273,11 +273,19 @@ void TestFrameAdapter() {
   check(8, true);
   l8.data[0] = 1;
   check(0, false);  // No SDR grade on an HDR target.
+  mpv::StandardDvTrace receipt;
+  receipt.Record(adapter);
+  assert(receipt.data().empty());
+  const auto length = candidate->packets.next_state.payload.size();
   adapter.Presented(std::move(*candidate));
+  receipt.Record(adapter);
+  assert(receipt.data().size() == length * 2 + 5 && receipt.data().find("0001") == 0);
   assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
   auto repeated = adapter.Prepare(frame, true);
   assert(repeated);
   adapter.Presented(std::move(*repeated));
+  receipt.Record(adapter);
+  assert(receipt.data().size() == length * 2 + 5);
   assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
   auto changed = frame;
   changed.flags = 0;
@@ -291,6 +299,8 @@ void TestFrameAdapter() {
   auto ordinary = adapter.Prepare(plain, false);
   assert(ordinary);
   adapter.Presented(std::move(*ordinary));
+  receipt.Record(adapter);
+  assert(receipt.data().find("\n0100") == length * 2 + 4);
   assert(adapter.pictures() == 2 && adapter.fel_pictures() == 1);
   auto skipped = plain;
   skipped.sequence += 2;
