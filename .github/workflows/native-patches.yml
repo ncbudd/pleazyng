@@ -1,10 +1,36 @@
 name: Native patch stacks
 on:
   pull_request:
-    paths: ['scripts/tv_mpv/**', 'native/visualizer/**', 'mpv-build.lock.json', 'scripts/checks/check_native_patch_stacks.py', '.github/workflows/native-patches.yml']
+    paths:
+      - 'linux/runner/mpv/**'
+      - 'linux/runner/wayland/drm-lease-*'
+      - 'shared/mpv/pleazyng_standard_dv_frame.h'
+      - 'scripts/*hdmi_capture.py'
+      - 'native/video/hdr10plus*.h'
+      - 'test/native/video/**'
+      - 'android/app/src/main/cpp/hdr10plus.cpp'
+      - 'android/app/src/main/kotlin/**/Hdr10PlusAnalyzer.kt'
+      - 'scripts/tv_mpv/**'
+      - 'native/visualizer/**'
+      - 'mpv-build.lock.json'
+      - 'scripts/checks/check_native_patch_stacks.py'
+      - '.github/workflows/native-patches.yml'
   push:
     branches: [main]
-    paths: ['scripts/tv_mpv/**', 'native/visualizer/**', 'mpv-build.lock.json', 'scripts/checks/check_native_patch_stacks.py', '.github/workflows/native-patches.yml']
+    paths:
+      - 'linux/runner/mpv/**'
+      - 'linux/runner/wayland/drm-lease-*'
+      - 'shared/mpv/pleazyng_standard_dv_frame.h'
+      - 'scripts/*hdmi_capture.py'
+      - 'native/video/hdr10plus*.h'
+      - 'test/native/video/**'
+      - 'android/app/src/main/cpp/hdr10plus.cpp'
+      - 'android/app/src/main/kotlin/**/Hdr10PlusAnalyzer.kt'
+      - 'scripts/tv_mpv/**'
+      - 'native/visualizer/**'
+      - 'mpv-build.lock.json'
+      - 'scripts/checks/check_native_patch_stacks.py'
+      - '.github/workflows/native-patches.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,3 +46,18 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/checks/check_native_patch_stacks.py "${{ matrix.stack }}"
+  hdr-output:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install display and HEVC test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdrm-dev libwayland-dev ffmpeg libavcodec-dev libavutil-dev
+      - name: Verify Dolby Vision and HDR10+ carriers, leases and readback
+        run: bash test/native/video/check_hdr_output.sh
+      - name: Check HEVC picture order, HDR10+ payloads, recovery and decoded hashes
+        run: HDR10PLUS_STRICT=1 bash test/native/video/check_hdr10plus.sh 320x180

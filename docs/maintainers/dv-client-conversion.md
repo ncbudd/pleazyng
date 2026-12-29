@@ -135,7 +135,11 @@ buffered video. By input eight the standard threshold applies.
 Four periods of excess time after exhausting the reserve flush pending
 samples unchanged. Only timing failures retry. After two seconds of input,
 the next IDR, BLA or CRA may start a fresh analysis session. The delay doubles on
-repeated overload up to 32 seconds. While forwarding unmodified samples,
+repeated overload up to 32 seconds. After four seconds of passthrough the
+next random access picture can retry early if the player is actively playing
+and both the earned processing credit and the current buffered reserve exceed
+or equal 500 ms. The 85% budget and four-period threshold still apply.
+While forwarding unmodified samples,
 the analyzer charges elapsed work and repays the overrun before earning
 any reserve. Restarting the decoder retains this earned headroom only
 while the corresponding video remains buffered. A healthy run resets the delay. The
@@ -328,6 +332,10 @@ headers, track changes, copied video and HLS signaling. The Android tests
 exercise multiple sample descriptions, codec limits, DRM guards and hybrid
 SEI handling. The host fixtures under `test/native/video` check PQ
 statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
+The native patch workflow runs the small HEVC fixture and
+`bash test/native/video/check_hdr_output.sh`. The latter requires Linux
+DRM and Wayland development headers, a C++17 compiler, pkg-config and
+Python 3. It exercises the presentation contracts without a display.
 Run `bash test/native/video/check_hdr10plus.sh 320x180 3840x2160`
 with a JDK, Kotlin, Python 3, FFmpeg with libx265, the FFmpeg development
 libraries and a C++17 compiler. The generated clips and decoded hashes are

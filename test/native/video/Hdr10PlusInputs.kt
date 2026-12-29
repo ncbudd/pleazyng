@@ -118,6 +118,7 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   checkTiming()
   checkRates()
   checkRestart()
+  checkBufferedRetry()
   checkPrebuffer()
   checkWrapped(csd, frames, expected)
   val hardware = BrokenImageDecoder()
@@ -276,11 +277,19 @@ private fun checkRestart() {
     val timing = HdrAnalysisTiming(25f)
     timing.update(2000, 1f, playing = true)
     check(timing.late(0, 300_000_000L, true))
+    check(!timing.canRetry(300_000_000L))
     repeat(50) { i ->
       val t = 300_000_000L + i * 40_000_000L
       if (i % 5 == 0) timing.update(2000, 1f, playing = true)
       timing.late(t, t + 100_000L, true)
     }
+    check(timing.canRetry(2_300_000_000L))
+    check(!timing.canRetry(3_300_000_000L))
+    timing.update(2000, 1f, playing = false)
+    check(!timing.canRetry(2_300_000_000L))
+    timing.update(200, 1f, playing = true)
+    check(!timing.canRetry(2_300_000_000L))
+    timing.update(2000, 1f, playing = true)
     timing.restart()
     repeat(4) { check(!timing.late(2_300_000_000L, 2_300_000_000L, false)) }
     if (empty) timing.update(0, 1f, playing = true)
@@ -374,6 +383,45 @@ private class P010Source(private val w: Int, private val h: Int) : HdrAnalysisDe
   }
 
   override fun release() = Unit
+}
+
+// Three forced stalls grow the normal cooldown to eight seconds. Only an
+// active player with paid-off debt may retry at the earlier four-second IRAP.
+private fun checkBufferedRetry() {
+  val idr = byteArrayOf(0, 0, 0, 1, 38, 1, -128)
+  val ordinary = byteArrayOf(0, 0, 0, 1, 2, 1, -128)
+  var emitted = 0L
+  var submitted = 0L
+  val analyzer = Hdr10PlusAnalyzer(byteArrayOf(), 24f, { P010Source(16, 16) }) { _, pts, _ ->
+    check(pts == emitted++)
+  }
+  var now = 0L
+  var duration = 0L
+  var end = false
+  analyzer.clock = {
+    if (end) now += duration
+    end = !end
+    now
+  }
+  fun offer(stall: Boolean = false, playing: Boolean = true, slice: ByteArray = idr) {
+    duration = if (stall) 2_000_000_000L else 1_000_000L
+    analyzer.timing.update(2000, 1f, playing)
+    analyzer.offer(slice, submitted++, 0)
+    check(!end)
+  }
+  for ((i, seconds) in listOf(2, 4, 4).withIndex()) {
+    offer(stall = true)
+    check(analyzer.overruns == i + 1)
+    repeat(seconds * 24) { offer() }
+    check(analyzer.generated == i + 1L)
+  }
+  offer(playing = false)
+  offer(slice = ordinary)
+  check(analyzer.generated == 3L)
+  offer()
+  check(analyzer.generated == 4L && analyzer.overruns == 3)
+  analyzer.end()
+  check(emitted == submitted)
 }
 
 internal fun checkP010Throughput(count: Int) {

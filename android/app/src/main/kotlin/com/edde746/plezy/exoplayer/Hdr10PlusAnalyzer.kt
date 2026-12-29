@@ -27,6 +27,7 @@ internal class Hdr10PlusAnalyzer(
     private const val SUFFIX_SEI = 40
     private const val MAX_COOLDOWN_SECONDS = 32
     private const val INITIAL_COOLDOWN_SECONDS = 2
+    private const val BUFFERED_RETRY_SECONDS = 4
     private const val TEMPORAL_ID_MASK = 7
     private const val HEVC_VCL_LIMIT = 32
     private const val HEVC_TYPE_MASK = 0x7e
@@ -128,6 +129,7 @@ internal class Hdr10PlusAnalyzer(
   val timing = HdrAnalysisTiming(fps)
   private var cooldown = INITIAL_COOLDOWN_SECONDS
   private var skip = 0
+  private var forwarded = 0
   private var waitForAccess = false
   private var leading = false
   internal var clock: () -> Long = System::nanoTime
@@ -150,6 +152,7 @@ internal class Hdr10PlusAnalyzer(
     waitForAccess = false
     leading = false
     skip = 0
+    forwarded = 0
     cooldown = INITIAL_COOLDOWN_SECONDS
     stopped = false
   }
@@ -198,7 +201,7 @@ internal class Hdr10PlusAnalyzer(
     if (input == null || vcl < 0) {
       stop()
       emit(data, time, flags)
-    } else if (waitForAccess && !resumeAtAccess(input, vcl)) {
+    } else if (waitForAccess && !resumeAtAccess(input, vcl, start)) {
       emit(data, time, flags)
       // The presentation decoder keeps running during cooldown. Charge
       // passthrough too, so recovery can use real, earned buffer headroom.
@@ -241,6 +244,7 @@ internal class Hdr10PlusAnalyzer(
       overruns++
       stopped = false
       waitForAccess = true
+      forwarded = 0
       skip = (cooldown * timing.fps).toInt()
       cooldown = minOf(cooldown * 2, MAX_COOLDOWN_SECONDS)
     } else if (timing.caughtUp && serial >= cooldown * timing.fps) {
@@ -255,17 +259,22 @@ internal class Hdr10PlusAnalyzer(
   // For a fresh decoder, RASL pictures following the first IRAP can require
   // missing pre-seek references. Keep them in presentation decoder input order
   // but do not ask the new auxiliary decoder for their suppressed output.
-  private fun resumeAtAccess(input: ByteArray, vcl: Int): Boolean {
-    if (skip > 0) {
-      skip--
+  private fun resumeAtAccess(input: ByteArray, vcl: Int, now: Long): Boolean {
+    // A missed batch used to suppress every retry for up to 32 seconds,
+    // even after the player recovered a full buffer. Never relax the work
+    // budget or restart between random access pictures.
+    val due = skip == 0 || (forwarded >= BUFFERED_RETRY_SECONDS * timing.fps && timing.canRetry(now))
+    if (!due || pictureType(input, vcl) !in BLA..CRA) {
+      if (skip > 0) {
+        skip--
+        forwarded++
+      }
       return false
     }
-    if (pictureType(input, vcl) in BLA..CRA) {
-      timing.restart()
-      serial = 0L
-      waitForAccess = false
-    }
-    return !waitForAccess
+    timing.restart()
+    serial = 0L
+    waitForAccess = false
+    return true
   }
 
   // Some codecs accept the configuration, then expose only eight-bit or
@@ -464,6 +473,7 @@ internal class HdrAnalysisTiming(private val declaredFps: Float) {
     private const val MAX_DEBT_FRAMES = 4L
     private const val PRIMING_FRAMES = 8
     private const val MAX_PRIMING_NS = 250_000_000L
+    private const val RECOVERED_NS = 2 * MAX_PRIMING_NS
     private const val MAX_BUFFER_MS = 6_000L
     private const val SECOND_MS = 1000
     private const val MS_TO_NS = 1_000_000L
@@ -485,7 +495,7 @@ internal class HdrAnalysisTiming(private val declaredFps: Float) {
     if (valid > 0) fps = valid
   }
 
-  private class Playback(val speed: Float, val reserve: Long) {
+  private class Playback(val speed: Float, val reserve: Long, val playing: Boolean = false) {
     // Only the extractor modifies this. A fresh observation replaces the
     // ceiling. It never adds to the amount actually earned.
     var remaining = reserve
@@ -536,7 +546,7 @@ internal class HdrAnalysisTiming(private val declaredFps: Float) {
     val rate = if (speed in MIN_SPEED..MAX_SPEED) speed else 1f
     // Reserve no more than half of known read-ahead, capped at three seconds.
     val earnedLimit = (bufferMs.coerceIn(0, MAX_BUFFER_MS) * MS_TO_NS / 2 / rate).toLong()
-    playback = Playback(rate, minOf(MAX_BUFFER_MS * MS_TO_NS / 2, earnedLimit))
+    playback = Playback(rate, minOf(MAX_BUFFER_MS * MS_TO_NS / 2, earnedLimit), playing)
   }
 
   fun reset() {
@@ -546,6 +556,14 @@ internal class HdrAnalysisTiming(private val declaredFps: Float) {
     previousEnd = null
     priming = 0
     playback = Playback(playback.speed, SECOND_BUDGET_NS)
+  }
+
+  // Require both real playout headroom and repaid work. Merely reporting a
+  // large buffer, pausing, or waiting for input never earns an early retry.
+  fun canRetry(now: Long): Boolean {
+    val current = playback
+    val idle = maxOf(0L, now - (previousEnd ?: return false))
+    return current.playing && debtNs <= -RECOVERED_NS && current.remaining - idle >= RECOVERED_NS
   }
 
   fun restart() {
