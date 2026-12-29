@@ -392,6 +392,31 @@ struct Hub {
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });
     }
+    bool resetNativeSettings(){
+        appearance={};catalogList=false;pcQuality={};startup="discover";
+        homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
+        hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
+        groupByServer=true;rotateHome=true;
+        mosaic.keepPictures=true;autoFel=true;pleazyng_fel_set(1);
+        dashboard.reset();refreshHome=true;
+        return save();
+    }
+    void restoreSettings(){
+        show("Restore default settings","Restore display, Home, playback and player settings. Saved media, sign-ins and parental controls stay on this console.");
+        add("Restore defaults","Press Cross again to confirm this change","",[this]{
+            bool nativeSaved=resetNativeSettings();
+            auto* settings=Application::getInstance().getSettingsService();
+            bool playerSaved=settings && settings->resetSettings();
+            show("Settings reset",nativeSaved && playerSaved?
+                 "Default settings have been restored.":
+                 "Some defaults are active for this session but could not be saved.");
+            add("Hub settings",nativeSaved?"Default layout and playback settings saved":"Storage write failed","",[]{});
+            add("Player settings",playerSaved?"Embedded player defaults saved":"Could not save embedded player defaults","",[]{});
+            add("Kept on this console","Accounts, provider sign-ins, parental controls, watch history, bookmarks and saved picks","Personal data",[]{});
+            add("Return to Settings","", "",[this]{back();back();});
+        });
+        add("Cancel","Keep the current settings","",[this]{back();});
+    }
     void help(){
         show("Help","Controller and playback basics");
         add("Navigation","Use the D-pad to move, Cross to open and Circle to go back.","Controller",[]{});
@@ -1161,6 +1186,7 @@ struct Hub {
                     add("About","Application identity, embedded player and privacy","",[this]{about();});
                     add("Pleazyng account","Account and lifetime access","",[this]{account();});
                     add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
+                    add("Restore default settings","Reset native and embedded player preferences","",[this]{restoreSettings();});
                 });
             }
         }

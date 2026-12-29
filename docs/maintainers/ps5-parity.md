@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. Per-channel PIN locks are persisted for IPTV, Xtream, Jellyfin and Emby; the provider player gates direct channel activation and Hub routes gate Multiview, saved picks and Watch Together. | Compare remaining feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. Phone reports use the local player endpoint; report files stay on USB or app storage until the user shares them. | Language, notifications, backup/update, editable remote settings and settings reset remain open. Parental playback and channel locks still need console acceptance. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Phone reports use the local player endpoint; report files stay on USB or app storage until the user shares them. | Language, notifications, system backup and editable remote settings remain open. Parental playback and channel locks still need console acceptance. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -56,8 +56,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   contrast and stronger focus outline controls. Text size is applied through the
   embedded player's shared UI text primitives. Appearance exposes persisted
   system, 12-hour and 24-hour clock formats. Native equivalents remain open for Flutter's Language,
-  Notifications,
-  System backup/update and editable remote-control settings. The native Help
+  Notifications, system backup and editable remote-control settings. The native Help
   pages cover controller basics, playback diagnostics, recent local activity
   and problem reports. The activity viewer reapplies the embedded player's
   credential redactor to older log lines. Problem reports can be reviewed from
@@ -68,7 +67,9 @@ tests. Keep device-only qualifications in the console acceptance section of
   navigation fences late responses, and retry starts a fresh check. About
   provides the packaged privacy policy, licenses and project notices along
   with application/player identity, diagnostic privacy and the Dolby Vision
-  limitation. Settings reset still lacks an equivalent native workflow.
+  limitation. Settings reset restores Hub and embedded-player preferences behind
+  an explicit confirmation while preserving sign-ins, personal media data and
+  parental controls.
 - **File and book sources:** Flutter lists SMB, NFS, FTP, SFTP, WebDAV,
   Nextcloud, S3-compatible and Google Drive/OneDrive/Dropbox sources plus public
   library integrations. Native guidance covers console/USB files and remote
@@ -147,4 +148,7 @@ upstream projects and are not represented as contributors to or endorsers of
 Pleazyng. The ANVIL implementation and pinned model source are recorded in
 [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md). The problem-report
 page surfaces the pinned player's redacted report writer, previous-run snapshot
-and local phone endpoint described in the same source-credit section.
+and local phone endpoint described in the same source-credit section. The
+confirmed settings reset independently adapts [@edde746's upstream Plezy
+settings page](https://github.com/edde746/plezy/commit/19ab6a21b9b92b4c0d866a0e88c35277bf46df7f);
+the source record is in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).

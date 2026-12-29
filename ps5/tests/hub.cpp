@@ -11,10 +11,17 @@
 #include "evo_rmlui_bridge.h"
 #include "pleazyng_home.hpp"
 namespace evo {
+struct TestSettingsService {
+    int resets=0;
+    bool save=true;
+    bool resetSettings(){++resets;return save;}
+};
 struct Application {
     static Application& getInstance(){static Application app;return app;}
     Application* getScreenManager(){return this;}
+    TestSettingsService* getSettingsService(){return &settings;}
     void navigateTo(ScreenId){}
+    TestSettingsService settings;
     std::string played;
     bool startPlaybackAsync(const std::string& path,double,const std::string&){played=path;return true;}
 };
@@ -1524,4 +1531,34 @@ int main(int argc,char** argv){
     h.parentalSettings();click("Lock with PIN");assert(kb && secret);enter("1357");
     assert(!h.parentalEnabled && h.parentalPinHash.empty());
     {plz::Hub restored;restored.load();assert(!restored.parentalEnabled && restored.parentalPinHash.empty());}
+
+    // Reset preferences across the Hub and player while preserving user data.
+    h.parentalEnabled=true;h.parentalPinHash="preserved-pin-hash";
+    h.parentalLockedChannels.insert("evo://jellyfin/tv:239");
+    h.picks={{"evo://plex/video:0:999","Saved film"}};
+    h.watchlist={{"evo://plex/video:0:998","Watch later"}};
+    h.feeds={"https://feeds.example/podcast.xml"};h.positions["book.epub"]={2,7};
+    h.appearance.density=5;h.appearance.textSize=2;h.catalogList=true;
+    h.homeOrder={"browse","recent"};h.hiddenBands.insert("recent");
+    h.libraryOrder={"evo://jellyfin/lib:movies:1"};
+    h.hiddenLibraries.insert("evo://jellyfin/lib:movies:1");
+    h.groupByServer=false;h.rotateHome=false;h.startup="games";
+    h.pcQuality.height=720;h.mosaic.keepPictures=false;h.autoFel=false;
+    h.home();click("Settings");click("Restore default settings");
+    assert(h.page.title=="Restore default settings");click("Restore defaults");
+    assert(h.page.title=="Settings reset" && Application::getInstance().settings.resets==1);
+    assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.catalogList);
+    assert(h.homeOrder.front()=="resume" && h.hiddenBands.empty() && h.libraryOrder.empty() &&
+           h.hiddenLibraries.empty() && h.groupByServer && h.rotateHome);
+    assert(h.startup=="discover" && h.pcQuality.height==2160 && h.pcQuality.fps==60 &&
+           h.mosaic.keepPictures && h.autoFel);
+    assert(h.parentalEnabled && h.parentalPinHash=="preserved-pin-hash" &&
+           h.parentalChannelLocked("evo://jellyfin/tv:239"));
+    assert(h.picks.size()==1 && h.watchlist.size()==1 && h.feeds.size()==1 && h.positions.at("book.epub").first==2);
+    {plz::Hub restored;restored.load();
+        assert(restored.parentalEnabled && restored.parentalPinHash=="preserved-pin-hash" &&
+               restored.parentalChannelLocked("evo://jellyfin/tv:239"));
+        assert(restored.picks.size()==1 && restored.watchlist.size()==1 && restored.feeds.size()==1 &&
+               restored.positions.at("book.epub").second==7);
+        assert(restored.appearance.density==3 && restored.homeOrder.front()=="resume" && restored.startup=="discover");}
 }

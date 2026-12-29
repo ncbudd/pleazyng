@@ -613,6 +613,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     if (v->ctx)
         avcodec_free_context""")
     motion(app, decoder)
+    settings_reset(app)
     main10(app,decoder)
     single_layer(app)
 
@@ -757,6 +758,98 @@ static atomic_int plz_fel_auto=1;''')
     for action in ('flush','close'):
         start=f'void evo_vdec_{action}(evo_vdec *v)\n{{\n    if (!v)\n        return;'
         replace(decoder,start,start+'\n    plz_post_reset(&v->post);')
+
+
+def settings_reset(app):
+    interface=app / 'core/include/evo/interfaces/ISettingsService.hpp'
+    header=app / 'core/include/evo/services/SettingsService.hpp'
+    service=app / 'core/src/services/SettingsService.cpp'
+    screen=app / 'core/src/screens/SettingsScreen.cpp'
+    replace(screen, 'namespace {\n\nconstexpr int kMaxDefs',
+            'namespace {\n\nbool s_resetSettingsArmed=false;\n\nconstexpr int kMaxDefs')
+    replace(interface, '    virtual bool saveSettings() = 0;',
+            '    virtual bool saveSettings() = 0;\n    virtual bool resetSettings() { return false; }')
+    replace(header, '    bool saveSettings() override;',
+            '    bool saveSettings() override;\n    bool resetSettings() override;')
+    replace(service, '/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */', '''bool SettingsService::resetSettings() {
+    const bool browserWasEnabled=m_webBrowser;
+    const bool castWasEnabled=m_castReceiverEnabled;
+    SettingsService defaults;
+#define PLZ_DEFAULT(field) field=defaults.field
+    PLZ_DEFAULT(m_resumePlaybackEnabled);PLZ_DEFAULT(m_autoPlayNext);
+    PLZ_DEFAULT(m_defaultViewMode);PLZ_DEFAULT(m_autoSubtitlesEnabled);
+    PLZ_DEFAULT(m_sortFoldersFirst);PLZ_DEFAULT(m_themeName);
+    PLZ_DEFAULT(m_soundFeedbackEnabled);PLZ_DEFAULT(m_lightbarFeedbackEnabled);
+    PLZ_DEFAULT(m_subtitleFontFace);PLZ_DEFAULT(m_subtitleSize);
+    PLZ_DEFAULT(m_subtitleColor);PLZ_DEFAULT(m_subtitleLift);
+    PLZ_DEFAULT(m_subtitleBackground);PLZ_DEFAULT(m_askStream);
+    PLZ_DEFAULT(m_secondarySubtitlePosition);PLZ_DEFAULT(m_secondarySubtitleColor);
+    PLZ_DEFAULT(m_secondarySubtitleSize);PLZ_DEFAULT(m_secondarySubtitleBackground);
+    PLZ_DEFAULT(m_keyboardType);PLZ_DEFAULT(m_decoderPreference);
+    PLZ_DEFAULT(m_upscaler);PLZ_DEFAULT(m_aiNetwork);PLZ_DEFAULT(m_aiRestoreEnabled);
+    PLZ_DEFAULT(m_motionSmoothing);PLZ_DEFAULT(m_deepBlacks);PLZ_DEFAULT(m_refreshRateMode);
+    PLZ_DEFAULT(m_hdrOutputMode);PLZ_DEFAULT(m_audioOutputChannels);PLZ_DEFAULT(m_volumeBoost);
+    PLZ_DEFAULT(m_audioDelayMs);PLZ_DEFAULT(m_networkBuffer);PLZ_DEFAULT(m_audioPassthroughEnabled);
+    PLZ_DEFAULT(m_stereoUpmixEnabled);PLZ_DEFAULT(m_phoneSpeakerEnabled);
+    PLZ_DEFAULT(m_matchVideoRate);PLZ_DEFAULT(m_webBrowser);PLZ_DEFAULT(m_debugOverlayEnabled);
+    PLZ_DEFAULT(m_hdrPeak);PLZ_DEFAULT(m_audioLanguage);PLZ_DEFAULT(m_subtitleLanguage);
+    PLZ_DEFAULT(m_addonAutoPick);PLZ_DEFAULT(m_skipSegments);PLZ_DEFAULT(m_castReceiverEnabled);
+    PLZ_DEFAULT(m_castPort);PLZ_DEFAULT(m_castDeviceName);PLZ_DEFAULT(m_castNativePlayerEnabled);
+#undef PLZ_DEFAULT
+    setThemeName(m_themeName);setSoundFeedbackEnabled(m_soundFeedbackEnabled);
+    setLightbarFeedbackEnabled(m_lightbarFeedbackEnabled);setKeyboardType(m_keyboardType);
+    setSubtitleFontFace(m_subtitleFontFace);setSubtitleSize(m_subtitleSize);
+    setSubtitleColor(m_subtitleColor);setSubtitleLift(m_subtitleLift);
+    setSubtitleBackground(m_subtitleBackground);
+    setSecondarySubtitlePosition(m_secondarySubtitlePosition);
+    setSecondarySubtitleColor(m_secondarySubtitleColor);
+    setSecondarySubtitleSize(m_secondarySubtitleSize);
+    setSecondarySubtitleBackground(m_secondarySubtitleBackground);
+    setAudioLanguage(m_audioLanguage);setSubtitleLanguage(m_subtitleLanguage);
+    setAudioDelayMs(m_audioDelayMs);
+    m_webBrowser=browserWasEnabled;setWebBrowserEnabled(defaults.m_webBrowser);
+    if(castWasEnabled)evo_cast_receiver_stop();
+    m_castReceiverEnabled=false;setCastReceiverEnabled(defaults.m_castReceiverEnabled);
+    setCastDeviceName(m_castDeviceName);
+    evo_log_server_set_port(EVO_LOG_SERVER_PORT);
+    return saveSettings();
+}
+
+/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */''')
+    replace(screen, '    QuitEvo,', '    QuitEvo,\n    ResetSettings,')
+    replace(screen, 'SettingKey::ConsoleModel, SettingKey::MemoryMode, SettingKey::SoftwareUpdate, SettingKey::QuitEvo,',
+            'SettingKey::ConsoleModel, SettingKey::MemoryMode, SettingKey::SoftwareUpdate, SettingKey::QuitEvo, SettingKey::ResetSettings,')
+    replace(screen, '    case SettingKey::QuitEvo:\n        d = actionDef(key, "QUIT EVO", "RELEASE EVERYTHING, THEN CLOSE FROM THE SWITCHER",', '''    case SettingKey::ResetSettings:
+        d = actionDef(key, "RESET SETTINGS",
+                      s_resetSettingsArmed ? "PRESS CROSS AGAIN TO RESTORE DEFAULTS" :
+                      "RESTORE PLAYER DEFAULTS. ACCOUNTS AND MEDIA ARE KEPT.",
+                      "../icons/icon_rotate_ccw.png", s_resetSettingsArmed ? "CONFIRM" : "");
+        break;
+
+    case SettingKey::QuitEvo:
+        d = actionDef(key, "QUIT EVO", "RELEASE EVERYTHING, THEN CLOSE FROM THE SWITCHER",''')
+    replace(screen, '    case SettingKey::QuitEvo:\n        evo_feedback(EVO_FB_OPEN);', '''    case SettingKey::ResetSettings: {
+        if(!s_resetSettingsArmed){
+            s_resetSettingsArmed=true;
+            evo_feedback(EVO_FB_OPEN);
+            toast("RESET SETTINGS", "PRESS CROSS AGAIN TO RESTORE DEFAULTS");
+            return true;
+        }
+        s_resetSettingsArmed=false;
+        auto* settings=Application::getInstance().getSettingsService();
+        if(settings && settings->resetSettings()){
+            evo_feedback(EVO_FB_CONFIRM);
+            toast("SETTINGS RESET", "PLAYER DEFAULTS RESTORED");
+        }else{
+            evo_feedback(EVO_FB_BOUNDARY);
+            toast("RESET FAILED", "PLAYER SETTINGS COULD NOT BE SAVED");
+        }
+        return true;
+    }
+    case SettingKey::QuitEvo:
+        evo_feedback(EVO_FB_OPEN);''')
+    replace(screen, 'bool SettingsSectionScreen::handleInput(uint32_t pressed, uint32_t held, uint32_t released) {', '''bool SettingsSectionScreen::handleInput(uint32_t pressed, uint32_t held, uint32_t released) {
+    if(s_resetSettingsArmed && pressed && !(pressed & PadButtons::Cross))s_resetSettingsArmed=false;''')
 
 
 def textures(app):
