@@ -35,6 +35,7 @@ two uninterrupted minutes. Repeat after seeking, changing displays and
 switching to an SDR title. Check the display's mode readout independently.
 
 ```sh
+python3 scripts/check_hdmi_capture.py player-led.jsonl --mode low-latency-dv --fps 24 --refresh 24
 python3 scripts/check_hdmi_capture.py pq.jsonl --mode hdr10plus --fps 24000/1001 --refresh 60000/1001
 python3 scripts/check_hdmi_capture.py tunnel.jsonl --mode standard-dv --fps 24 --refresh 24 \
   --probe pleazyng-playback.json --rgb matched.rgb
@@ -42,8 +43,11 @@ python3 scripts/check_hdmi_capture.py tunnel.jsonl --mode standard-dv --fps 24 -
 
 Other modes are `hdr10`, `hlg` and `sdr`. Use the actual transport refresh
 rate. The HDR10+ check covers changing VSIF metadata with PQ static metadata.
-It does not decode HDMI EMP transport. The DV check covers Standard TV-led
-RGB tunnelling. It excludes low-latency DV. Variable refresh, interpolation
+It does not decode HDMI EMP transport. The TV-led DV check covers RGB
+tunnelling. For `low-latency-dv`, capture the actual HDMI signal after
+the driver unpacks the carrier. Expect the low-latency Dolby VSIF,
+limited 12-bit YCbCr 4:2:2, Rec.2020 NCL and no static HDR packet. The
+PS5 RGB reference is only applicable to Standard output. Variable refresh, interpolation
 and rate switching require separate analysis. The checker rejects picture
 skips, timing gaps, cadence drift and incompatible packets. A successful
 comparison always reports `hardwareVerified: false` because this software

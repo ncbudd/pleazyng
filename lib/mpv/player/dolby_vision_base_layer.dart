@@ -12,29 +12,37 @@ Future<void> setNativeDolbyVisionBaseLayer(Player player, bool baseLayerOnly, {r
     return;
   }
   if (player is! PlayerNative || wasActive == baseLayerOnly) return;
-  if (Platform.isWindows) {
-    await player.setProperty('pleazyng-dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
-  }
-  // Packaged Linux mpv also disables EL pairing. A compatible stock core
-  // may still expose mpv's format filter without the Pleazyng option.
-  final hasLinuxBaseLayerFlag = Platform.isLinux && await player.getProperty('dv-base-layer-only') != null;
+  // Both paired desktop engines expose this option. It stops demux pairing
+  // before opening a dependent stream. A stock engine still has vf=format.
+  final paired = (Platform.isLinux || Platform.isWindows) && await player.getProperty('dv-base-layer-only') != null;
+  const label = '@pleazy-dv-base';
+  final filter = paired ? '$label:format=dolbyvision=no:enhancement-layer=no' : '$label:format=dolbyvision=no';
+  Future<void> applyFilter(bool enable) => player.command(enable ? ['vf', 'add', filter] : ['vf', 'remove', label]);
+  bool windowsChanged = false;
+  bool pairingChanged = false;
   try {
-    if (hasLinuxBaseLayerFlag) {
-      await player.setProperty('dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
-    }
-    await player.command(
-      baseLayerOnly ? ['vf', 'add', '@pleazy-dv-base:format=dolbyvision=no'] : ['vf', 'remove', '@pleazy-dv-base'],
-    );
-  } catch (_) {
     if (Platform.isWindows) {
-      await player.setProperty('pleazyng-dv-base-layer-only', wasActive ? 'yes' : 'no');
+      await player.setProperty('pleazyng-dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
+      windowsChanged = true;
     }
-    if (hasLinuxBaseLayerFlag) {
+    if (paired) {
+      await player.setProperty('dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
+      pairingChanged = true;
+    }
+    await applyFilter(baseLayerOnly);
+  } catch (_) {
+    // Roll back independent state even if one of the restore calls fails.
+    if (pairingChanged) {
       try {
         await player.setProperty('dv-base-layer-only', wasActive ? 'yes' : 'no');
-        await player.command(
-          wasActive ? ['vf', 'add', '@pleazy-dv-base:format=dolbyvision=no'] : ['vf', 'remove', '@pleazy-dv-base'],
-        );
+      } catch (_) {}
+      try {
+        await applyFilter(wasActive);
+      } catch (_) {}
+    }
+    if (windowsChanged) {
+      try {
+        await player.setProperty('pleazyng-dv-base-layer-only', wasActive ? 'yes' : 'no');
       } catch (_) {}
     }
     rethrow;

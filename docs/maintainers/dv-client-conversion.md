@@ -206,12 +206,33 @@ Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
 kernel execution. It compares the kernel against CPU output, including
 nonuniform half-resolution residuals and cubic MMR.
 
+## Media3 and mpv recovery
+
+An automatic, lossy Media3 P7 conversion on the selected clear on-demand
+track can reopen the original source in the embedded paired player. The
+handoff carries position and play state. Manual conversions, live sessions,
+protected formats, retry routes, companion slots and disabled experiments
+bypass this preference. Native playback and P8 do not trigger this P7 rule.
+
+On Windows and Linux, explicit base recovery stops dependent-stream pairing
+when the engine exposes `dv-base-layer-only`. The format filter then disables
+EL inheritance and Dolby processing. An older engine keeps the original
+format-only fallback. Android binds the equivalent named filter when its
+decoder policy chooses a compatible base, then removes it on route change.
+
+The [mpv-build decoded-picture meter](https://github.com/snapetech-org/mpv-build/blob/9d65acc8f0a8554b844b2b9b5049669aff664dc3/docs/dv-hdr10plus.md)
+requires a rebuilt and verified engine. It measures compatible software PQ
+pictures and may approximate a CM 2.9 Level 2 luminance curve. Existing
+HDR10+ wins. Hardware frames stay on their existing path and Adreno
+suppression is preserved. Generated metadata is renderer input. Receiver
+signaling must be checked independently.
+
 ## Platform boundaries
 
 | Path | Implemented recovery and remaining evidence |
 | --- | --- |
 | Windows | The bundled paired engine tries FEL. A rejected engine or filter selects a named compatible-layer filter and records the reason. Check D3D11 output on hardware. |
-| Linux | The base-layer override excludes the Standard DV lease. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
+| Linux | The base-layer override excludes both TV-led and player-led DV leases. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
 | Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
 | LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
 | PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P7 FEL, MEL and P8 picture metadata in both decoders. A console HDMI signaling interface is still required. See [console qualification](../../ps5/QUALIFICATION.md). |

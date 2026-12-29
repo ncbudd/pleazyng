@@ -24,6 +24,9 @@ def samples(mode, fps=24, refresh=60, count=60):
         if mode == "standard-dv":
             row.update(bits=8, avi=frame(0x82, 2, 13, 0, 0x20, 8, 97),
                        vsif=frame(0x81, 1, 27, 0x46, 0xd0, 0, 2))
+        elif mode == "low-latency-dv":
+            row.update(bits=12, avi=frame(0x82, 2, 13, 0x20, 0xe0, 0x60, 97),
+                       vsif=frame(0x81, 1, 27, 0x46, 0xd0, 0, 3))
         elif mode == "sdr":
             row.update(bits=8, avi=frame(0x82, 2, 13, 0, 0xa0, 0, 97))
         else:
@@ -40,11 +43,25 @@ def validate(rows, mode="standard-dv", probe=None, fps=24, refresh=60):
 
 class HdmiCaptureTests(unittest.TestCase):
     def test_modes(self):
-        for mode in ("standard-dv", "sdr", "hlg", "hdr10", "hdr10plus"):
+        for mode in ("standard-dv", "low-latency-dv", "sdr", "hlg", "hdr10", "hdr10plus"):
             with self.subTest(mode=mode):
                 report = validate(samples(mode), mode)
                 self.assertEqual(report["pictures"], 24)
                 self.assertFalse(report["hardwareVerified"])
+
+    def test_player_led_rejects_tunnel_or_wrong_link(self):
+        mode = "low-latency-dv"
+        for change in ({"bits": 8}, {"drm": frame(0x87, 1, 26, 2)},
+                       {"vsif": frame(0x81, 1, 27, 0x46, 0xd0, 0, 2)},
+                       {"avi": frame(0x82, 2, 13, 0, 0xe0, 0x60, 97)},
+                       {"avi": frame(0x82, 2, 13, 0x20, 0xe0, 0x50, 97)},
+                       {"avi": frame(0x82, 2, 13, 0x20, 0xe0, 0x60, 97, 0x40)}):
+            rows = list(samples(mode))
+            rows[25].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(rows, mode)
+        with self.assertRaises(ValueError):
+            validate(samples(mode), mode, probe={})
 
     def test_fractional_clock(self):
         fps, hz = Fraction(24000, 1001), Fraction(60000, 1001)

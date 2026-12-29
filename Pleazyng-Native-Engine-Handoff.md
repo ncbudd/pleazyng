@@ -14,6 +14,8 @@ Finish the engine update. Build and publish the fork's native binaries, verify t
 | Engine's upstream parent | [edde746/mpv-build at 8f92123](https://github.com/edde746/mpv-build/commit/8f921233bb2eecf0a414173ed3982f7c32a03ba6) |
 | App changes on [Pleazyng/main](https://github.com/snapetech-org/pleazyng/commit/e94cfca612a05fd2cbf4ca6bac7e8bbc343d2d2b) | `e94cfca612a05fd2cbf4ca6bac7e8bbc343d2d2b` includes [47d151fe7](https://github.com/snapetech-org/pleazyng/commit/47d151fe7d483ca2cc6147773b41e46428d35884) |
 | Newer [Android Profile 7 routing change](https://github.com/snapetech-org/pleazyng/commit/d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57) to preserve | `d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57` was app main at the last fetch. |
+| Decoded PQ measurement and parallel 4K filter | [mpv-build 9d65acc](https://github.com/snapetech-org/mpv-build/commit/9d65acc8f0a8554b844b2b9b5049669aff664dc3) includes the filter, suppression guard and test harness. |
+| Embedded Linux and Android routes | [Linux e28a48e](https://github.com/snapetech-org/pleazyng/commit/e28a48e303c4f48c650fe575aefc21ac9b9d1e3f) and [Android 3aa41fc](https://github.com/snapetech-org/pleazyng/commit/3aa41fc7ee2610669b2c79ca5ebcc9975c629087) |
 | Last verified app pin, December 11 | `02b898e1fb7ca57eb2bd6c627d8abcdb070d03aa` |
 
 Both forks contained their respective upstream main tips at review. The engine merge covered 220 upstream commits with 51 conflicts. Pleazyng already contained [Plezy main](https://github.com/edde746/plezy/commit/b3d4e66da12e340c8653c777f85aef5bb777ad97). Selected fixes from the Kotlin line through [a353419e8](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671), newer than [beta.14](https://github.com/edde746/plezy/commit/9d615adf9320b84ba9b9b4eff27c5142d65e6f16), were adapted to Flutter. Preserve those decisions. Do not repeat the merges or replace the embedded FEL stack with upstream release packages.
@@ -34,8 +36,8 @@ E="$WORK/mpv-build"
 A="$WORK/pleazyng"
 gh repo clone "$ENGINE" "$E" -- --branch main --single-branch
 gh repo clone "$APP" "$A" -- --branch main --single-branch
-git -C "$E" merge-base --is-ancestor ad44c72cf3178459ef722e915f4c26c4301db895 HEAD
-git -C "$A" merge-base --is-ancestor d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57 HEAD
+git -C "$E" merge-base --is-ancestor 9d65acc8f0a8554b844b2b9b5049669aff664dc3 HEAD
+git -C "$A" merge-base --is-ancestor 3aa41fc7ee2610669b2c79ca5ebcc9975c629087 HEAD
 git -C "$E" log --oneline ad44c72..HEAD
 git -C "$A" log --oneline e94cfca61..HEAD
 SOURCE=$(git -C "$E" rev-parse HEAD)
@@ -158,6 +160,7 @@ flutter test --no-pub --concurrency=1 \
   test/services/multi_server_manager_test.dart \
   test/services/video_volume_controller_test.dart \
   test/widgets/volume_control_test.dart \
+  test/mpv/dolby_vision_routing_test.dart \
   test/mpv/audio_resume_test.dart \
   test/mpv/player_android_content_frame_rate_test.dart \
   test/media/dolby_vision_playback_test.dart
@@ -216,5 +219,7 @@ gh run list -R "$APP" --commit "$PIN_COMMIT" -L 15
 ```
 
 If app main moves, preserve local work and regenerate the pin on the updated base. Repeat the relevant checks. Never force-push. For a failed workflow, inspect `gh run view RUN_ID -R "$ENGINE" --log-failed`, correct the cause and revalidate. Leave the prior pin in place on any missing group or digest mismatch. If a regression appears after the push, revert only the pin commit through normal Git history, recheck the restored assets and report that strict current-revision validation will remain blocked until the replacement build.
+
+For the Dolby Vision changes, retain evidence from the [decoded-picture tests](https://github.com/snapetech-org/mpv-build/blob/9d65acc8f0a8554b844b2b9b5049669aff664dc3/docs/dv-hdr10plus.md). Verify the Windows Adreno opt-out, the Android Off setting, clear P7, native P8, HDR10+ with existing metadata and untagged HLG. Test Linux TV-led and low-latency output separately per [the HDMI runbook](docs/maintainers/linux-native-dolby-vision.md). Label unobserved receiver behavior as unknown.
 
 **Return to Keith** with links to the engine checks, publication run, published manifest and app pin commit. Include the old and new SHAs, four group results, asset verification, strict preflight, test counts, device coverage, pending checks and any remaining blocker. Distinguish verified source, published binaries and tested playback.

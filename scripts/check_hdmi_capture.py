@@ -49,6 +49,12 @@ def check_mode(row, mode):
         require(depth == 8 and drm is None, "expected 8-bit tunnel without static HDR")
         require(avi[4] & 0xe0 == 0 and avi[6] & 12 == 8, "expected full-range RGB")
         require(vendor and vendor[4:8] == bytes.fromhex("46d00002"), "missing TV-led Dolby VSIF")
+    elif mode == "low-latency-dv":
+        require(depth == 12 and drm is None, "expected 12-bit player-led output without static HDR")
+        require(avi[4] & 0xe0 == 0x20 and avi[8] & 0xc0 == 0, "expected limited YCbCr 4:2:2")
+        require(avi[5] & 0xc0 == 0xc0 and avi[6] & 0x70 == 0x60, "expected BT.2020 NCL")
+        require(vendor and vendor[4:7] == bytes.fromhex("46d000") and vendor[7] & 3 == 3,
+                "missing player-led Dolby VSIF")
     elif mode == "sdr":
         require(vendor is None and (drm is None or drm[4] == 0), "HDR metadata on SDR")
     else:
@@ -83,7 +89,7 @@ def check_reference(row, avi, vendor, probe):
 
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
-    require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv"), "unknown mode")
+    require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
     start = previous = initial = picture = None
     timing = last_vendor = None
@@ -139,7 +145,7 @@ def rgb_crc(path, width, height):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("trace", type=Path)
-    cli.add_argument("--mode", choices=("standard-dv", "hdr10plus", "hdr10", "hlg", "sdr"), required=True)
+    cli.add_argument("--mode", choices=("standard-dv", "low-latency-dv", "hdr10plus", "hdr10", "hlg", "sdr"), required=True)
     cli.add_argument("--refresh", type=Fraction, required=True)
     cli.add_argument("--fps", type=Fraction, required=True)
     cli.add_argument("--seconds", type=int, default=120)
