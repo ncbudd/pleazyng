@@ -215,7 +215,7 @@ but the Flutter integration runner cannot attach its debug connection. This
 runner issue remains open for a separate correction and hosted requalification.
 Platform and device qualification remains incomplete.
 
-## Linux pointer fallback requalification — 2026-12-29 10:31 UTC
+## Linux pointer fallback fix and requalification — 2026-12-29 10:43 UTC
 
 Exact-source Linux run
 [`52498374943`](https://github.com/snapetech-org/pleazyng/actions/runs/52498374943)
@@ -233,12 +233,19 @@ retained under
 The harness now moves to the requested pointer coordinates before clicking and
 targets `Search everything`. A regression test checks the actual `xdotool`
 arguments and recorded coordinates. All 16 Linux workflow tests, Python
-compilation and `git diff --check` pass locally. Exact-source Linux
-requalification is pending this fix's push. At this checkpoint, Android/iOS
-matrix `52498375067` remains active on the prior QA head with Fire TV, phone
-and Fold building interaction APKs; Fire Tablet and iOS jobs are queued.
-Universal macOS UI run `52500087848` is also queued. Those runs use the same
-product source `e8bd270c9` and are being preserved independently.
+compilation and `git diff --check` pass locally. Commit `fe23380fc` is pushed.
+Exact-source Linux requalification
+[`52503309003`](https://github.com/snapetech-org/pleazyng/actions/runs/52503309003)
+is running both x64 and ARM64 lanes. The push also queued Android/iOS aggregate
+`52503309334`; its run snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52503309334.json`.
+That duplicate was canceled before platform interaction builds started. The
+prior Android/iOS matrix
+[`52498375067`](https://github.com/snapetech-org/pleazyng/actions/runs/52498375067)
+continues on product source `e8bd270c9`, with Fire TV, phone and Fold active,
+Fire Tablet queued, and iOS source/lock jobs queued. Universal macOS UI run
+[`52500087848`](https://github.com/snapetech-org/pleazyng/actions/runs/52500087848)
+also remains queued. These unaffected lanes are preserved independently.
 
 ## Latest execution checkpoint — 2026-12-29 04:02 UTC
 
