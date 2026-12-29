@@ -70,6 +70,7 @@ class TvScreenHooks {
     this.sourcesPage,
     this.sourcePoster,
     this.podcasts,
+    this.watchlist,
     this.addSource,
     this.sourceForm,
     this.checklist,
@@ -262,6 +263,9 @@ class TvScreenHooks {
 
   /// The Podcasts page, a show's episodes, or all episodes.
   final Widget? Function(BuildContext context, TvPodcasts page)? podcasts;
+
+  /// The Watchlist page: the saved titles of this device and of every connected list.
+  final Widget? Function(BuildContext context, TvWatchlist page)? watchlist;
 
   /// The first step of adding a source: which kind.
   final Widget? Function(BuildContext context, TvAddSource page)? addSource;
@@ -551,6 +555,87 @@ class TvPodcastShelf {
   /// Opens the whole list from a last card, when the shelf shows only its start.
   final VoidCallback? onMore;
   final String moreLabel;
+}
+
+/// One choice above the Watchlist posters (which list, which kind, which order). [selected] while it narrows or
+/// reorders the list.
+@immutable
+class TvWatchlistControl {
+  const TvWatchlistControl({required this.label, required this.glyph, required this.selected, required this.onTap});
+
+  final String label;
+  final String glyph;
+  final bool selected;
+  final VoidCallback onTap;
+}
+
+/// One saved title. The same title saved in two lists is two cards: each belongs to its own list.
+@immutable
+class TvWatchlistCard {
+  const TvWatchlistCard({
+    required this.id,
+    required this.title,
+    required this.caption,
+    required this.cover,
+    required this.onTap,
+    this.menu = const [],
+  });
+
+  /// Keeps the card (and the focus on it) when the list reloads or is reordered.
+  final String id;
+  final String title;
+
+  /// The year and the list the title is saved in.
+  final String caption;
+  final Widget cover;
+  final VoidCallback onTap;
+
+  /// What else can be done with the card (remove it from its list).
+  final List<TvSourcesMenuItem> menu;
+}
+
+/// The Watchlist page.
+@immutable
+class TvWatchlist {
+  const TvWatchlist({
+    required this.title,
+    required this.loading,
+    required this.focusNode,
+    required this.controls,
+    required this.query,
+    required this.searchLabel,
+    required this.onSearch,
+    required this.cards,
+    this.count,
+    this.refresh,
+    this.more = const [],
+    this.emptyText,
+    this.emptyAction,
+  });
+
+  final String title;
+
+  /// How many titles are listed; ends in a plus while a list has further pages.
+  final String? count;
+  final bool loading;
+
+  /// Where the remote lands when the page is chosen: the first poster, or the first control of an empty page.
+  final FocusNode focusNode;
+  final List<TvWatchlistControl> controls;
+  final String query;
+  final String searchLabel;
+  final void Function(String query) onSearch;
+
+  /// Reloads the connected lists; null with none connected.
+  final TvSourcesAction? refresh;
+  final List<TvWatchlistCard> cards;
+
+  /// One per connected list that has a further page or failed to load.
+  final List<TvSourcesAction> more;
+
+  /// Set when there is nothing to show; [emptyAction] is what to do about it (clear the filters, find a title).
+  final String? emptyText;
+  final TvSourcesAction? emptyAction;
 }
 
 /// The Podcasts page. One of [shelves], [shows] or [episodes] is filled.
@@ -3297,6 +3382,7 @@ class TvCatalogDetailRequest {
     this.related = const [],
     this.providerSections,
     this.cast = const [],
+    this.castTitle,
     this.facts = const [],
     required this.onBack,
   });
@@ -3322,6 +3408,9 @@ class TvCatalogDetailRequest {
   final List<MediaItem> related;
   final Widget? providerSections;
   final List<TvCatalogPerson> cast;
+
+  /// The cast row's own title when it is not "Cast" (an anime provider lists characters).
+  final String? castTitle;
   final List<(String label, String value)> facts;
   final VoidCallback onBack;
 }
