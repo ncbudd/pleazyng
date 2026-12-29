@@ -37,6 +37,22 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(install["env"], {"GH_TOKEN": "${{ github.token }}"})
 
+    def test_hosted_native_downloads_use_checksum_verified_direct_routes(self) -> None:
+        download = next(
+            step for step in self.workflow["jobs"]["windows-ui"]["steps"]
+            if step.get("name") == "Download and verify pinned Windows native dependencies"
+        )
+        self.assertEqual(download["env"]["PLEZYNG_ALLOW_DIRECT_DOWNLOADS"], "1")
+        for script in (
+            "download-pinned-mpv.ps1",
+            "download-pinned-simdutf.ps1",
+            "download-pinned-winsparkle.ps1",
+            "download-pinned-sdl3.ps1",
+            "download-pinned-torrent-dependencies.ps1",
+        ):
+            with self.subTest(script=script):
+                self.assertIn(script, download["run"])
+
     def test_interaction_uses_accessibility_and_exercises_local_first_run_and_settings(self) -> None:
         for required in (
             "AutomationElement",

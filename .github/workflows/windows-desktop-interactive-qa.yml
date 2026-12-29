@@ -150,6 +150,7 @@ jobs:
         shell: pwsh
         env:
           PLEZYNG_WINDOWS_CURL_PATH: ${{ steps.setup_flutter_windows.outputs.windows_curl_path }}
+          PLEZYNG_ALLOW_DIRECT_DOWNLOADS: "1"
           GH_TOKEN: ${{ github.token }}
         run: |
           .\windows\tool\download-pinned-mpv.ps1 -Architecture '${{ matrix.arch }}'
