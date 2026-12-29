@@ -1,7 +1,7 @@
 # Billing qualification runbook
 
-Snapshot checked 2026-12-29 04:09 UTC against `main` at
-`9a17472202ba248ffc6cb908ca7a7075b3437104`. Android Play sandbox QA used a
+Snapshot checked 2026-12-29 04:24 UTC against `main` at
+`af0cae8b958e17a9de157933b11ffe8e974672ae`. Android Play sandbox QA used a
 clean APK built from `238c47791193b344f49c482d8606ed50ebaac862`. Cloudflare
 Worker tests passed on `efb90553a4127dc19092cd2bf33c703071b0e94c`; the later
 `49452e3e2` commit changed no files under `server/cloudflare-billing`. The
@@ -96,12 +96,14 @@ automatic tip capability as proof that production tips are enabled.
 
 Commit `b9a4107cc2070adc5cd58aca4b3575688f60ee0b` added simulator UI cases for
 the trial, lifetime unlock and each tip. Both Apple harness suites passed 13
-tests each (26 total) on this checkout:
+tests each (26 total) on current `main` at
+`af0cae8b958e17a9de157933b11ffe8e974672ae`, against candidate source
+`6fb0d6281d6da667c7866d81fd7a5d0eafeb16f0`:
 `scripts/stores/test_run_apple_tip_storekit_localtest.py` and
-`scripts/checks/test_apple_billing_sandbox_build.py` on candidate source
-`6fb0d6281d6da667c7866d81fd7a5d0eafeb16f0`. They validate the local test
-harness and sandbox build safeguards; they do not run Xcode or create StoreKit
-transactions.
+`scripts/checks/test_apple_billing_sandbox_build.py`. The Apple JIT
+queue/controller suite also passed all 50 tests on that main revision. These
+suites validate the local test harness, sandbox build safeguards and runner
+controller; they do not run Xcode or create StoreKit transactions.
 
 Apple billing workflow run `52348027387`, job `161908142263`, was still queued
 on source `50a28bd3e1cb05c64f4128398f567dd3f82e9e7e`, with no steps started,
@@ -125,10 +127,10 @@ cancellation records. Runner-group inventory and JIT runner configuration
 remain authenticated.
 
 During this attempt, the KSPLS0 LVM mount disappeared while the host's
-`kspls0-datapool-maintenance fsck` operation was active. At the 04:08 UTC
+`kspls0-datapool-maintenance fsck` operation was active. At the 04:24 UTC
 check, `e2fsck -f -y -C 0 /dev/mapper/datapool_lvm-media` was still active; the
-LVM filesystem was not mounted. The NFS client path returned I/O errors, and
-the KSPLS0 NFS service/export was inactive at the last status check. Do not
+LVM filesystem was not mounted. KSPLS0's NFS and SMB services were inactive,
+and the KSPLD0 NFS client mount remained stale. Do not
 write to the underlying root filesystem at the mountpoint, mount the LV, or
 restart the export until that maintenance process finishes and the volume is
 verified. The previous
