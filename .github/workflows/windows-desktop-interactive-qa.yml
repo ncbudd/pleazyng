@@ -138,6 +138,11 @@ jobs:
         shell: pwsh
         run: flutter pub get --enforce-lockfile --no-example
 
+      - name: Build the pinned Whisper ARM64 backend with Clang
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: python scripts/prepare_windows_arm64_whisper.py
+
       - name: Install patched Flutter engine
         shell: pwsh
         env:

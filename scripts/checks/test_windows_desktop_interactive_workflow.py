@@ -37,6 +37,14 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(install["env"], {"GH_TOKEN": "${{ github.token }}"})
 
+    def test_arm64_whisper_is_prepared_before_flutter_configures_the_app(self) -> None:
+        steps = self.workflow["jobs"]["windows-ui"]["steps"]
+        whisper = next(step for step in steps if step.get("name") == "Build the pinned Whisper ARM64 backend with Clang")
+        app_build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
+        self.assertEqual(whisper["if"], "matrix.arch == 'arm64'")
+        self.assertIn("scripts/prepare_windows_arm64_whisper.py", whisper["run"])
+        self.assertLess(steps.index(whisper), steps.index(app_build))
+
     def test_hosted_native_downloads_use_checksum_verified_direct_routes(self) -> None:
         download = next(
             step for step in self.workflow["jobs"]["windows-ui"]["steps"]
