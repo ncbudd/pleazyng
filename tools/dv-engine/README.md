@@ -159,6 +159,7 @@ directory and a final `step-frames` count (up to 240):
 
 ```bash
 mkdir -p build/dv-synthetic-p7/readbacks
+cp build/dv-synthetic-p7/manifest.json build/dv-synthetic-p7/readbacks/
 /tmp/plezy-dv-real-clip build/dv-synthetic-p7/synthetic-p7-fel.mp4 \
   build/dv-synthetic-p7/readbacks build/dv-synthetic-p7/step.log 20.5 no 48
 python3 tools/dv-engine/verify_p7_frame_markers.py \
@@ -166,9 +167,14 @@ python3 tools/dv-engine/verify_p7_frame_markers.py \
   --report build/dv-synthetic-p7/marker-report.json
 ```
 
-Generate that fixture with `--frame-markers`; the helper pauses and advances
-one newly presented frame at a time, skipping redraw/repeat notifications. The
-verifier requires both authored marker tracks to read as 0 through 47. Use a
+Generate that fixture with `--frame-markers`. The helper pauses and advances
+one newly presented frame at a time, skipping redraw/repeat notifications.
+For the default 48 pictures the verifier requires both tracks to read as
+0 through 47. For a shorter run, use the same count for generation, stepping
+and `--expected-frames`. The six-bit identifiers support 24 to 64 pictures
+in even increments. At 32 pictures or fewer the top bit stays low. The
+verifier checks that patch against the median threshold of the other
+patches on the same layer. A false high still changes the decoded ID. Use a
 separate fixture and capture directory for each decode/render mode. This
 qualifies marker identity through the captured render path only; it does not
 measure P7 reference pixels, seek/EOF behavior or physical HDR output.
