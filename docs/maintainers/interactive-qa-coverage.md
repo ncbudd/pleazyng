@@ -17,7 +17,7 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-29 03:18 UTC
+## Latest execution checkpoint — 2026-12-29 03:31 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
 includes the current-main snapshot merged at `97ab73bd7`, accessibility fix
@@ -37,11 +37,20 @@ APK install, media-browser discovery, absence of a general launcher, parked
 setup intent/activity, music launch, local-media permission dismissal, source
 selector launch and selection, headless service startup, and service-before-
 activity ordering. GitHub artifact `18110701074` retains its interaction
-evidence. Phone `52436378049`, Fold `52436377886`, Fire TV `52436377828`,
-universal tablet `52436378080`, and API 28 `52436377872` are still building
-their exact-source interaction APKs.
-Fire Tablet `52436377866` and Automotive Amazon `52436377993` are queued. iOS
-source run `52436377984` is queued. These runs predate the merge at `6d9c2b348`.
+evidence.
+
+Phone run `52436378049` built its exact-source APK successfully, then failed
+before app installation because the hosted runner could not unzip the Android
+36 Google APIs x86_64 system image (`Error reading Zip content from a
+SeekableByteChannel`). Diagnostics completed and artifact `18111795774`
+preserves available evidence. This is a runner image-download failure, not an
+app interaction result; only that failed emulator step is being retried.
+
+Fold `52436377886` and Fire TV `52436377828` are still building their exact-
+source interaction APKs; universal tablet `52436378080` is preparing the
+Jellyfin fixture, and API 28 `52436377872` is exercising playback. Fire Tablet
+`52436377866` and Automotive Amazon `52436377993` are queued. iOS source run
+`52436377984` is queued. These runs predate the merge at `6d9c2b348`.
 
 Older source runs recorded two lane failures: Automotive universal
 `52433176990` timed out launching parked setup, and Fire TV `52433176805`
