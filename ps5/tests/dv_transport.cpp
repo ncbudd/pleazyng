@@ -20,7 +20,7 @@ extern "C" void test_expected(int64_t pts,unsigned code){
     uint32_t pixel=inFlight->raster.get()[3840*2160-1];
     assert(((pixel>>4&0xff0)|(pixel&15))==code);
 }
-extern "C" void test_present(int64_t pts){test_expected(pts,2051);}
+extern "C" void test_present(int64_t pts){test_expected(pts,2049);}
 extern "C" void test_complete(int valid){
     assert(inFlight && output.complete(inFlight->ticket,true)==bool(valid));
     inFlight.reset();

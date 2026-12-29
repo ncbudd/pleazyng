@@ -121,6 +121,7 @@ int main(int argc,char **argv) {
     AVDOVIRpuDataHeader *h=av_dovi_get_header(meta);
     AVDOVIDataMapping *m=av_dovi_get_mapping(meta);
     AVDOVIColorMetadata *color=av_dovi_get_color(meta);
+    color->signal_eotf=UINT16_MAX;
     h->bl_bit_depth=h->el_bit_depth=10; h->coef_log2_denom=10;
     m->nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
     for(int i=0;i<9;i++)
@@ -188,6 +189,16 @@ int main(int argc,char **argv) {
     m->curves[1].mmr_coef[0][2][6]=-64;
     compare_paths(&gpu,buf,0);
     struct pz_transform t;
+    color->signal_eotf=0;
+    assert(!pz_build_transform(&t,buf,8));
+    color->signal_eotf=UINT16_MAX;
+    color->signal_eotf_param0=1;
+    assert(!pz_build_transform(&t,buf,8));
+    color->signal_eotf_param0=0;
+    color->signal_color_space=1;
+    assert(!pz_build_transform(&t,buf,8));
+    color->signal_color_space=0;
+    assert(pz_build_transform(&t,buf,8));
     m->curves[1].mmr_order[0]=4;
     assert(!pz_build_transform(&t,buf,8));
     m->curves[1].mmr_order[0]=1;

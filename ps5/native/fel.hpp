@@ -138,7 +138,7 @@ static AVFrame *plz_fel_take(plz_fel *f,int64_t pts){
 typedef struct {
     float mapped[1024],residual[1024],denom;
     float co[7][3];
-    int plain;
+    int plain,low[3],high[3];
     int8_t mmr[1024];
     const AVDOVIReshapingCurve *curve;
 } plz_curve;
@@ -163,11 +163,18 @@ static int plz_mapping_tables(const AVDOVIMetadata *md,plz_curve *table,int prof
         t->denom=unit;
         for(int j=1;j<cv->num_pivots;j++)
             if(cv->pivots[j]<=cv->pivots[j-1] || cv->pivots[j]>1023)return 0;
+        // Every MMR input has its own pivot interval.
+        for(int k=0;k<3;k++){
+            table[k].low[c]=cv->pivots[0];
+            table[k].high[c]=cv->pivots[cv->num_pivots-1];
+        }
         t->plain=1;
         int s=0;
         for(int i=0;i<1024;i++){
-            while(s+2<cv->num_pivots && i>=cv->pivots[s+1])s++;
-            float x=i/1023.f;
+            int code=i<t->low[c]?t->low[c]:i>t->high[c]?t->high[c]:i;
+            while(s+2<cv->num_pivots && code>=cv->pivots[s+1])s++;
+            // The Dolby mapping domain divides by two to the bit depth.
+            float x=code/1024.f;
             if(cv->mapping_idc[s]==AV_DOVI_MAPPING_POLYNOMIAL && cv->poly_order[s]<=2){
                 const int64_t *p=cv->poly_coef[s];
                 t->mapped[i]=unit*(p[0]+x*(p[1]+x*(cv->poly_order[s]==2?p[2]:0)));
@@ -191,13 +198,17 @@ static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
     return plz_mapping_tables(md,table,0);
 }
 
+static inline float plz_input(const plz_curve *t,int c,int code){
+    code&=1023;
+    return (code<t->low[c]?t->low[c]:code>t->high[c]?t->high[c]:code)/1024.f;
+}
 static inline float plz_unquantized(const plz_curve *t,int bl,int el,int y,int u,int v){
     bl&=1023;
     float result=t->mapped[bl];
     int piece=t->mmr[bl];
     if(piece>=0){
         const AVDOVIReshapingCurve *cv=t->curve;
-        float a=y/1023.f,b=u/1023.f,c=v/1023.f;
+        float a=plz_input(t,0,y),b=plz_input(t,1,u),c=plz_input(t,2,v);
         float basis[]={a,b,c,a*b,a*c,b*c,a*b*c};
         for(int j=0;j<cv->mmr_order[piece];j++){
             float dot=0;
@@ -208,18 +219,22 @@ static inline float plz_unquantized(const plz_curve *t,int bl,int el,int y,int u
             result+=t->denom*dot;
         }
     }
-    float low=t->curve->pivots[0]/1023.f;
-    float high=t->curve->pivots[t->curve->num_pivots-1]/1023.f;
+    float low=t->curve->pivots[0]/1024.f;
+    float high=t->curve->pivots[t->curve->num_pivots-1]/1024.f;
     result=(result<low?low:result>high?high:result)+t->residual[el&1023];
     return result<=0?0:result>=1?1:result;
 }
+static inline uint16_t plz_code(float value,unsigned scale){
+    unsigned code=(unsigned)(value*scale+.5f);
+    return (uint16_t)(code<scale?code:scale-1);
+}
 static inline uint16_t plz_sample(const plz_curve *t,int bl,int el,int y,int u,int v){
-    return (uint16_t)(plz_unquantized(t,bl,el,y,u,v)*1023.f+.5f);
+    return plz_code(plz_unquantized(t,bl,el,y,u,v),1024);
 }
 static inline uint16_t plz_both(const plz_curve *t,int bl,int el,int y,int u,int v,uint16_t *full){
     float x=plz_unquantized(t,bl,el,y,u,v);
-    *full=(uint16_t)(x*4095.f+.5f);
-    return (uint16_t)(x*1023.f+.5f);
+    *full=plz_code(x,4096);
+    return plz_code(x,1024);
 }
 static inline uint16_t *plz_row(AVFrame *a,int c,int y){
     return (uint16_t *)(a->data[c]+(ptrdiff_t)y*a->linesize[c]);
@@ -230,7 +245,7 @@ static inline __m128 plz_values(const uint16_t *row){
     return _mm_cvtepi32_ps(samples);
 }
 static inline __m128 plz_normal(const uint16_t *row){
-    return plz_values(row)*_mm_set1_ps(1.f/1023);
+    return plz_values(row)*_mm_set1_ps(1.f/1024);
 }
 
 // Four 10-bit luma samples. Clamp the polynomial once when preparing the table.
@@ -239,7 +254,7 @@ static inline __m128 plz_four(const float *lut,const uint16_t *p){
 }
 static inline __m128i plz_four_luma(const plz_curve *t,const uint16_t *a,const uint16_t *e){
     __m128 x=plz_four(t->mapped,a)+plz_four(t->residual,e);
-    return _mm_cvttps_epi32(x*_mm_set1_ps(1023)+_mm_set1_ps(.5f));
+    return _mm_cvttps_epi32(x*_mm_set1_ps(1024)+_mm_set1_ps(.5f));
 }
 static inline void plz_luma(const plz_curve *t,uint16_t *a,const uint16_t *e){
     __m128i v=_mm_packs_epi32(plz_four_luma(t,a,e),plz_four_luma(t,a+4,e+4));
@@ -297,8 +312,9 @@ static inline void plz_chroma(const plz_curve *t,uint16_t *out,const uint16_t *e
         v+=a*(_mm_set1_ps(t->co[k][0])+a*(_mm_set1_ps(t->co[k][1])+a*_mm_set1_ps(t->co[k][2])));
     }
     __m128 r=_mm_set_ps(t->residual[el[3]&1023],t->residual[el[2]&1023],t->residual[el[1]&1023],t->residual[el[0]&1023]);
-    v=_mm_min_ps(one,_mm_max_ps(zero,v))+r;
-    v=_mm_min_ps(one,_mm_max_ps(zero,v))*_mm_set1_ps(1023)+_mm_set1_ps(.5f);
+    v=_mm_min_ps(_mm_set1_ps(1023.f/1024),_mm_max_ps(zero,v))+r;
+    v=_mm_min_ps(one,_mm_max_ps(zero,v))*_mm_set1_ps(1024)+_mm_set1_ps(.5f);
+    v=_mm_min_ps(_mm_set1_ps(1023),v);
     __m128i result=_mm_cvttps_epi32(v);
     _mm_storel_epi64((__m128i*)out,_mm_packs_epi32(result,result));
 }
@@ -306,7 +322,8 @@ static inline void plz_chroma(const plz_curve *t,uint16_t *out,const uint16_t *e
 // Quantize twice from the same reconstructed samples. Deriving either
 // output from the other loses residual detail near rounding boundaries.
 static inline __m128i plz_codes(__m128 value,float scale){
-    return _mm_cvttps_epi32(value*_mm_set1_ps(scale)+_mm_set1_ps(.5f));
+    __m128 codes=value*_mm_set1_ps(scale)+_mm_set1_ps(.5f);
+    return _mm_cvttps_epi32(_mm_min_ps(_mm_set1_ps(scale-1),codes));
 }
 static inline __m128 plz_fel_clamp_unit4(__m128 x){
     return _mm_min_ps(_mm_set1_ps(1),_mm_max_ps(_mm_setzero_ps(),x));
@@ -314,8 +331,8 @@ static inline __m128 plz_fel_clamp_unit4(__m128 x){
 static inline void plz_dual_luma(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full){
     __m128 l=plz_fel_clamp_unit4(plz_four(t->mapped,a)+plz_four(t->residual,e));
     __m128 r=plz_fel_clamp_unit4(plz_four(t->mapped,a+4)+plz_four(t->residual,e+4));
-    _mm_storeu_si128((__m128i*)full,_mm_packs_epi32(plz_codes(l,4095),plz_codes(r,4095)));
-    _mm_storeu_si128((__m128i*)a,_mm_packs_epi32(plz_codes(l,1023),plz_codes(r,1023)));
+    _mm_storeu_si128((__m128i*)full,_mm_packs_epi32(plz_codes(l,4096),plz_codes(r,4096)));
+    _mm_storeu_si128((__m128i*)a,_mm_packs_epi32(plz_codes(l,1024),plz_codes(r,1024)));
 }
 static inline void plz_dual_chroma(const plz_curve *t,uint16_t *out,const uint16_t *el,
                                    const __m128 *basis,uint16_t *full){
@@ -333,8 +350,9 @@ static inline void plz_dual_chroma(const plz_curve *t,uint16_t *out,const uint16
         }
         v+=_mm_set1_ps(t->denom)*dot;
     }
-    v=plz_fel_clamp_unit4(plz_fel_clamp_unit4(v)+plz_four(t->residual,el));
-    __m128i hi=plz_codes(v,4095),lo=plz_codes(v,1023);
+    v=_mm_min_ps(_mm_set1_ps(1023.f/1024),_mm_max_ps(_mm_setzero_ps(),v));
+    v=plz_fel_clamp_unit4(v+plz_four(t->residual,el));
+    __m128i hi=plz_codes(v,4096),lo=plz_codes(v,1024);
     _mm_storel_epi64((__m128i*)full,_mm_packs_epi32(hi,hi));
     _mm_storel_epi64((__m128i*)out,_mm_packs_epi32(lo,lo));
 }
@@ -366,7 +384,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
                 int i=x/2;
                 __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
                 __m128i sum=_mm_madd_epi16(_mm_add_epi16(y0,y1),_mm_set1_epi16(1));
-                __m128 divisor=_mm_set1_ps(1023);
+                __m128 divisor=_mm_set1_ps(1024);
                 __m128 l=_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2))/divisor;
                 __m128 p=plz_values(u+i)/divisor,q=plz_values(v+i)/divisor;
                 __m128 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
@@ -390,7 +408,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             const int i=x/2;
             __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
             __m128i sum=_mm_madd_epi16(_mm_add_epi16(y0,y1),_mm_set1_epi16(1));
-            __m128 l=_mm_mul_ps(_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2)),_mm_set1_ps(1.f/1023));
+            __m128 l=_mm_mul_ps(_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2)),_mm_set1_ps(1.f/1024));
             __m128 p=plz_normal(u+i),q=plz_normal(v+i);
             __m128 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
             plz_chroma(t+1,u+i,eu+i,basis);
@@ -436,7 +454,7 @@ static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetad
         const AVDOVIReshapingCurve *cv=t[c].curve;
         if(cv->pivots[0] || cv->pivots[cv->num_pivots-1]!=1023 || (c && cv->num_pivots!=2))fast=0;
     }
-    if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1.f,fmaxf(0.f,t->mapped[k]));
+    if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1023.f/1024,fmaxf(0.f,t->mapped[k]));
     if(!f->workers && b->width>=960)
         avpriv_slicethread_create(&f->workers,&f->job,plz_rows,NULL,4);
     f->job=(plz_job){b,e,t,fast,opponent};

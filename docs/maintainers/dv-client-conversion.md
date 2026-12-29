@@ -175,6 +175,13 @@ This assumption about the relative layer grid needs verification against
 reference pictures. The PS5 test covers all 49 chroma location pairs against
 a floating-point reference, including the vectorized loop and scalar tail.
 
+The PS5 software composer and carrier use the
+[pinned reshape domain](https://github.com/haasn/libplacebo/blob/275f7dea27924cdd34ab2e6c20e448b6bc4fab65/src/shaders/colorspace.c).
+Mapping divides each 10-bit code by 1024 and bounds each input to its own
+pivot interval. The compatibility picture and carrier quantize independently
+after adding the residual. Under an identity transform, 512 stays 512 in
+10 bits and becomes 2048 in 12 bits. The test checks all 1024 input codes.
+
 `scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
 Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
 kernel execution. It compares the kernel against CPU output, including

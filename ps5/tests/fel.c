@@ -127,6 +127,29 @@ int main(int argc,char **argv){
         m->nlq[c].nlq_offset=c==0?512:c==1?516:514;
         m->nlq[c].vdr_in_max=1<<20;
     }
+    // Identity maps every 10-bit code to the same 10-bit value and
+    // exactly four times that value in a 12-bit carrier.
+    {
+        plz_curve identity[3];
+        h->disable_residual_flag=1;
+        assert(plz_mapping_tables(md,identity,8));
+        for(int code=0;code<1024;code++){
+            uint16_t twelve=0;
+            assert(plz_both(identity,code,0,code,512,512,&twelve)==code);
+            assert(twelve==4*code);
+        }
+        assert(plz_code(1.f,1024)==1023 && plz_code(1.f,4096)==4095);
+        m->curves[0].pivots[0]=64;m->curves[0].pivots[1]=940;
+        m->curves[1].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
+        m->curves[1].mmr_order[0]=1;m->curves[1].mmr_coef[0][0][0]=1<<20;
+        assert(plz_mapping_tables(md,identity,8));
+        assert(plz_sample(identity+1,512,0,1,512,512)==64);
+        assert(plz_sample(identity+1,512,0,1023,512,512)==940);
+        m->curves[0].pivots[0]=0;m->curves[0].pivots[1]=1023;
+        m->curves[1].mapping_idc[0]=AV_DOVI_MAPPING_POLYNOMIAL;
+        m->curves[1].mmr_coef[0][0][0]=0;
+        h->disable_residual_flag=0;
+    }
     assert(!plz_compose(&f,b,e,NULL) && !plz_compose(&f,b,e,md));
     for(int c=0;c<3;c++)m->nlq[c].linear_deadzone_slope=2048;
     h->disable_residual_flag=1;
@@ -160,7 +183,7 @@ int main(int argc,char **argv){
     plz_luma(&lut,pixels,corrections);
     for(int k=0;k<8;k++){
         float val=lut.mapped[k]+lut.residual[k];
-        assert(pixels[k]==(val<0?0:val>1?1023:(int)(val*1023+.5f)));
+        assert(pixels[k]==(val<0?0:val>=1?1023:(int)(val*1024+.5f)));
     }
     // Compare the SIMD MMR and scalar paths at the right-edge tail.
     src.width=126;assert(plz_copy_main10(&b,&src));
@@ -180,7 +203,7 @@ int main(int argc,char **argv){
     assert(full && plz_compose_planes(&f,b,e,md,full));
     // The authored residual changes the 12-bit picture even when it cannot
     // move the 10-bit compatibility code by a single step.
-    assert(plz_row(b,0,0)[0]==512 && full[0]==2051 && full[128*128-1]==2051);
+    assert(plz_row(b,0,0)[0]==512 && full[0]==2049 && full[128*128-1]==2049);
     av_free(full);
     e->pts=12345;
     pleazyng_dv_request();
@@ -238,7 +261,7 @@ int main(int argc,char **argv){
         assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
         uint64_t probe=plz_single_carrier(&f,base,md,profile,43);
         assert(probe && pleazyng_dv_tiled() && plz_row(base,0,0)[0]==512);
-        test_expected(43,2050);
+        test_expected(43,2048);
         if(profile==7)plz_fel_reset(&f,0);
         pleazyng_dv_observe_flip(probe,43);
         assert(pleazyng_dv_observed()==(profile==8));

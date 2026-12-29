@@ -37,6 +37,10 @@ static inline bool pz_build_transform(struct pz_transform *t, const AVBufferRef 
     const AVDOVIRpuDataHeader *h = av_dovi_get_header(meta);
     const AVDOVIDataMapping *m = av_dovi_get_mapping(meta);
     const AVDOVIColorMetadata *c = av_dovi_get_color(meta);
+    // The matrix path below assumes a PQ opponent signal. Leave
+    // incompatible metadata on the original, correctly tagged base.
+    if (c->signal_eotf!=UINT16_MAX || c->signal_eotf_param0 || c->signal_eotf_param1 ||
+        c->signal_eotf_param2 || c->signal_color_space) return false;
     if (h->bl_bit_depth != 10 || h->coef_log2_denom > 32 ||
         (!h->disable_residual_flag && (profile != 7 || h->el_bit_depth != 10 ||
                                      m->nlq_method_idc != AV_DOVI_NLQ_LINEAR_DZ))) return false;
@@ -47,7 +51,7 @@ static inline bool pz_build_transform(struct pz_transform *t, const AVBufferRef 
     const float hpe[9] = {3.06439677f,-2.16596123f,.10155741f, -.65613131f,1.78556941f,-.12943951f,
                           .01736063f,-.04724453f,1.02988947f};
     for (int i=0;i<9;i++) {
-        if (!c->ycc_to_rgb_matrix[i].den || !c->rgb_to_lms_matrix[i].den) return false;
+        if (c->ycc_to_rgb_matrix[i].den<=0 || c->rgb_to_lms_matrix[i].den<=0) return false;
         t->nonlinear[i] = av_q2d(c->ycc_to_rgb_matrix[i]);
         if (fabsf(t->nonlinear[i]) > 32 || fabs(av_q2d(c->rgb_to_lms_matrix[i])) > 32) return false;
     }
@@ -57,7 +61,7 @@ static inline bool pz_build_transform(struct pz_transform *t, const AVBufferRef 
             t->linear[i] += hpe[i/3*3+k] * av_q2d(c->rgb_to_lms_matrix[k*3+i%3]);
     }
     for (int i=0;i<3;i++) {
-        if (!c->ycc_to_rgb_offset[i].den) return false;
+        if (c->ycc_to_rgb_offset[i].den<=0) return false;
         t->offset[i] = av_q2d(c->ycc_to_rgb_offset[i]);
         if (fabsf(t->offset[i])>2) return false;
         struct pz_curve *curve = t->curves+i;
