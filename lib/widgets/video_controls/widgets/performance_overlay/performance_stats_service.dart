@@ -545,7 +545,9 @@ class PerformanceStatsService {
         hasPmeMetadata ? _optionalPlayerProperty('vf-metadata/plezy-pme/engine') : Future.value(null), // 41
         hasPmeMetadata ? _optionalPlayerProperty('vf-metadata/plezy-pme/processing-width') : Future.value(null), // 42
         hasPmeMetadata ? _optionalPlayerProperty('vf-metadata/plezy-pme/processing-height') : Future.value(null), // 43
-        Platform.isLinux ? _optionalPlayerProperty('plezyng-dv-output-owner') : Future.value(null), // 44
+        Platform.isLinux || Platform.isWindows
+            ? _optionalPlayerProperty('plezyng-dv-output-owner')
+            : Future.value(null), // 44
         Platform.isLinux ? _optionalPlayerProperty('dv-base-layer-only') : Future.value(null), // 45
         Platform.isWindows ? _optionalPlayerProperty('plezyng-dv-fallback-reason') : Future.value(null), // 46
       ]);
@@ -771,11 +773,11 @@ class PerformanceStatsService {
         linuxDvOutputOwner: stats.dvOutputOwner,
       ),
     );
-    // The native Linux ownership detail includes a presented-frame counter.
+    // The native desktop ownership detail includes a presented-frame counter.
     // Keep its current value in emitted diagnostics, but omit it from the
     // change key so the 500 ms stats poll does not turn into log spam.
     final diagnosticKey = diagnostic.replaceAllMapped(
-      RegExp(r'(atomic-presented-frames=)\d+'),
+      RegExp(r'((?:atomic-presented-frames|acknowledged-pictures|fel-composed-pictures)=)\d+'),
       (match) => '${match[1]}<counter>',
     );
     if (diagnosticKey != _lastHdrDiagnosticKey) {

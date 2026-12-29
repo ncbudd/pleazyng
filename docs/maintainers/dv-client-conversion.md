@@ -224,6 +224,34 @@ Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
 kernel execution. It compares the kernel against CPU output, including
 nonuniform half-resolution residuals and cubic MMR.
 
+## Windows experimental TV-led output
+
+The [paired Windows build](https://github.com/snapetech-org/mpv-build/commit/cee85c398ef39ac18836f41067587d907a21e16b) offers
+one reconstructed frame with its matching display metadata to the primary
+embedded player. Older engines continue through GPU-next. A separate
+exclusive BGRA8 surface carries the TV-led picture. The normal swapchain
+remains available for recovery and never receives packed samples.
+
+The NVIDIA driver must report a compatible Standard display through
+[the public NVAPI header](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h)
+and accept the experimental NV_HDR_MODE_DOLBY_VISION setting. The presenter
+checks the current HDMI path, adapter, full-range RGB8 driver readback,
+exclusive output and raster before presenting. It does not change resolution
+or refresh rate. Use a single unscaled 1080p or UHD HDMI output at 23–60 Hz,
+a matching full-width video and fullscreen playback with no input for five
+seconds. Vertical letterboxing is permitted. A blend, subtitle overlay,
+pause, HDR Off, DV Off, focus loss, disconnect or stale picture releases the
+route. The worker clears the private surface and attempts to restore the
+previous driver state on exit.
+
+Inspect `plezyng-dv-output-owner`. The value `nvapi-mode7-presented`
+requires both a successful DXGI present and mode readback. The counters
+describe unique pictures within that active session. Confirm the display
+with an [HDMI capture](hdmi-capture.md) including an HDR10 or SDR return.
+Repeat with a subtitle, seek, keyboard interaction, focus loss and hotplug.
+This experimental output requires hardware verification. NVIDIA labels
+mode 7 experimental. No arbitrary VSIF or HDR10 flag substitutes for it.
+
 ## Media3 and mpv recovery
 
 An automatic, lossy Media3 P7 conversion on the selected clear on-demand

@@ -1,4 +1,5 @@
 #include "mpv_player.h"
+#include "windows_dv.h"
 
 #include <commctrl.h>
 #include <dxgi.h>
@@ -740,9 +741,11 @@ bool MpvPlayer::Initialize(HWND view) {
   // Default to warn-level logging; Dart side can raise to "v" if debug logging is enabled.
   mpv_request_log_messages(mpv_, "warn");
 
+  if (hwnd_ && dv_primary_video_ && experimental_dv_) windv::Register(hwnd_, hdr_enabled_);
   // Initialize mpv.
   int err = mpv_initialize(mpv_);
   if (err < 0) {
+    windv::Unregister(hwnd_);
     if (hwnd_) {
       DetachMpvInnerSubclass();
       forward_target_view_ = nullptr;
@@ -790,6 +793,7 @@ bool MpvPlayer::Initialize(HWND view) {
 }
 
 void MpvPlayer::Dispose() {
+  windv::Unregister(hwnd_);
   StopEventLoop();
   StopDolbyVisionHookLoop();
 
@@ -857,6 +861,7 @@ void MpvPlayer::SetPropertyAsync(const std::string& name, const std::string& val
 
   if (name == "pleazyng-dv-base-layer-only") {
     dolby_vision_base_layer_only_.store(plezy::mpv_common::ParseEnabledFlag(value), std::memory_order_release);
+    windv::Enable(hwnd_, hdr_enabled_ && !dolby_vision_base_layer_only_.load());
     if (callback) callback(0);
     return;
   }
@@ -876,6 +881,10 @@ void MpvPlayer::GetPropertyAsync(const std::string& name, GetPropertyCallback ca
     return;
   }
 
+  if (name == "plezyng-dv-output-owner") {
+    if (callback) callback(0, windv::Status(hwnd_));
+    return;
+  }
   if (name == "plezyng-dv-fallback-reason") {
     if (callback) callback(0, p7_fallback_reason_.load(std::memory_order_acquire));
     return;
@@ -1228,8 +1237,10 @@ void MpvPlayer::EventLoop() {
 
 void MpvPlayer::HandleMpvEvent(mpv_event* event) {
   if (event->event_id == MPV_EVENT_START_FILE || event->event_id == MPV_EVENT_END_FILE ||
-      event->event_id == MPV_EVENT_SEEK)
+      event->event_id == MPV_EVENT_SEEK) {
     visualization_pts_.store(std::numeric_limits<double>::quiet_NaN());
+    if (!audio_only_) windv::Reset(hwnd_);
+  }
   if (plezy::mpv_common::DispatchReplyEvent(
           pending_requests_, event, [](const char* value) { return SanitizeUtf8(value); })) {
     return;
@@ -1404,6 +1415,7 @@ void MpvPlayer::ReleaseHeldEvents() {
 
 void MpvPlayer::SetHDREnabled(bool enabled, StatusCallback callback) {
   hdr_enabled_ = enabled;
+  windv::Enable(hwnd_, enabled && !dolby_vision_base_layer_only_.load());
   if (!mpv_) {
     if (callback) callback(0);
     return;

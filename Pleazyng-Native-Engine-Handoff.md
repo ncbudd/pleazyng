@@ -16,6 +16,7 @@ Finish the engine update. Build and publish the fork's native binaries, verify t
 | Newer [Android Profile 7 routing change](https://github.com/snapetech-org/pleazyng/commit/d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57) to preserve | `d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57` was app main at the last fetch. |
 | Decoded PQ measurement and parallel 4K filter | [mpv-build 9d65acc](https://github.com/snapetech-org/mpv-build/commit/9d65acc8f0a8554b844b2b9b5049669aff664dc3) includes the filter, suppression guard and test harness. |
 | Embedded Linux and Android routes | [Linux e28a48e](https://github.com/snapetech-org/pleazyng/commit/e28a48e303c4f48c650fe575aefc21ac9b9d1e3f) and [Android 3aa41fc](https://github.com/snapetech-org/pleazyng/commit/3aa41fc7ee2610669b2c79ca5ebcc9975c629087) |
+| Windows TV-led renderer | [mpv-build cee85c3](https://github.com/snapetech-org/mpv-build/commit/cee85c398ef39ac18836f41067587d907a21e16b) adds the matching v2 metadata and Windows frame callback. Include the new Windows key in the publication. |
 | Last verified app pin, December 11 | `02b898e1fb7ca57eb2bd6c627d8abcdb070d03aa` |
 
 Both forks contained their respective upstream main tips at review. The engine merge covered 220 upstream commits with 51 conflicts. Pleazyng already contained [Plezy main](https://github.com/edde746/plezy/commit/b3d4e66da12e340c8653c777f85aef5bb777ad97). Selected fixes from the Kotlin line through [a353419e8](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671), newer than [beta.14](https://github.com/edde746/plezy/commit/9d615adf9320b84ba9b9b4eff27c5142d65e6f16), were adapted to Flutter. Preserve those decisions. Do not repeat the merges or replace the embedded FEL stack with upstream release packages.
@@ -36,7 +37,7 @@ E="$WORK/mpv-build"
 A="$WORK/pleazyng"
 gh repo clone "$ENGINE" "$E" -- --branch main --single-branch
 gh repo clone "$APP" "$A" -- --branch main --single-branch
-git -C "$E" merge-base --is-ancestor 9d65acc8f0a8554b844b2b9b5049669aff664dc3 HEAD
+git -C "$E" merge-base --is-ancestor cee85c398ef39ac18836f41067587d907a21e16b HEAD
 git -C "$A" merge-base --is-ancestor 3aa41fc7ee2610669b2c79ca5ebcc9975c629087 HEAD
 git -C "$E" log --oneline ad44c72..HEAD
 git -C "$A" log --oneline e94cfca61..HEAD

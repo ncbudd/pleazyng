@@ -73,6 +73,7 @@ MpvPlayerPlugin::MpvPlayerPlugin(
     : registrar_(registrar),
       platform_thread_id_(::GetCurrentThreadId()),
       audio_only_(audio_only),
+      primary_video_(!audio_only && channel_name == "com.plezy/mpv_player"),
       platform_task_message_(
           platform_task_message != 0 ? platform_task_message
                                      : (audio_only ? kAudioPlatformTaskMessage : kPlatformTaskMessage)) {
@@ -661,7 +662,7 @@ void MpvPlayerPlugin::HandleMethodCall(
 
     const uint64_t generation = player_generation_.fetch_add(1, std::memory_order_acq_rel) + 1;
     player_ = std::make_unique<MpvPlayer>(audio_only_);
-    player_->ConfigureDolbyVisionExperiment(experimental_dolby_vision);
+    player_->ConfigureDolbyVisionExperiment(experimental_dolby_vision, primary_video_);
     bool success = player_->Initialize(view);
 
     if (success) {
