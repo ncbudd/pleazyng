@@ -3024,3 +3024,46 @@ Package-only d9 results are separate: PS5 `52518072697`, Vega `52516295738`,
 and Tizen `52516299948` succeeded, but they do not establish interactive UI
 coverage or qualification of the current branch head. tvOS, webOS, aerynOS,
 physical-device and complete feature-surface qualification remain open.
+
+### Exact-source desktop, Android and iOS interaction runs — 2026-12-29 13:18 UTC
+
+Commit `832b809abef606bcf4b5ed727adea0fc4d9754ca` is the pushed QA branch
+head. It replaces the nested desktop Back icon button with one explicitly
+labeled interaction target after the prior Linux AT-SPI attempts still exposed
+an unnamed button. Five focused Back widget tests, 19 Linux workflow-contract
+tests, Dart formatting, and the commit hook passed locally. The target-source
+Linux run
+[`52527700245`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700245)
+is building x64 and ARM64 apps; it has not reached launch or interaction yet.
+
+The exact-source Windows run
+[`52527700334`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700334)
+is still building both architectures. Its x64 lane is at the app build and
+ARM64 is compiling its native Whisper backend. No Windows interaction result
+exists yet. The earlier diagnostic run
+[`52524615815`](https://github.com/snapetech-org/pleazyng/actions/runs/52524615815)
+from `8456a5740` is also still at the app build; retain both runs until their
+own jobs finish and inspect their evidence separately.
+
+The exact-source Android/iOS aggregate
+[`52527700326`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700326)
+has two active Android lanes building interaction APKs: phone x86_64 and
+Amazon Fire TV. Neither has started app interaction. The Fire Tablet lane is
+queued. The iOS simulator app producer and Podfile-lock
+qualification are queued, so no current-source iPhone or iPad interaction has
+started. The universal tablet, Fold, both Automotive variants, and Android API
+28 lanes have not yet produced interactive results in this run. The exact
+source universal macOS interaction run
+[`52527700598`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700598)
+is queued, with no macOS launch result.
+
+The older d9aa21fad package runs are now complete, unlike the earlier
+checkpoint: PS5 run `52518072697`, Amazon Vega run `52516295738`, and Samsung
+Tizen run `52516299948` succeeded. Those results are package-only and are not
+exact-source `832b809ab` qualification. The unsigned Apple compile
+`52518206036` remains queued on d9aa21fad, so there is no current-source tvOS
+compile or interactive result. webOS and aerynOS still have no current-source
+interactive evidence. The previous failed Linux and Windows runs and all
+canceled superseded runs remain preserved as historical evidence; none is
+counted as a pass for this head. The feature-surface backlog and full goal
+remain open.
