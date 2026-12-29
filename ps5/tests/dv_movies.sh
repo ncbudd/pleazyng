@@ -66,6 +66,9 @@ import json, os, pathlib, sys
 data, = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line.startswith("{")]
 if data["pacedPictures"] != 2880 or data["hardwareVerified"] is not False:
     raise SystemExit("Incomplete FEL presentation trace")
+if (sum(data[name] for name in ("producerMisses", "wakeMisses", "flipMisses")) != data["missedNextPts"]
+        or data["producerMisses"] > data["notReadyAtPts"]):
+    raise SystemExit("Inconsistent FEL deadline attribution")
 if data["missedNextPts"] or data["notReadyAtPts"]:
     print("::warning::4K FEL missed host deadlines. Inspect the presentation counters.")
 if "GITHUB_STEP_SUMMARY" in os.environ:

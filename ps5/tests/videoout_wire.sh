@@ -51,6 +51,16 @@ with capture.open("rb", buffering=0) as stream:
         guard.observe(picture)
         assert picture[0] == sample["rasterRgbCrc32"]
 assert guard.wait() == 24 and guard.changes == 24
+# Independently recover metadata from full scanouts and match the C++
+# playback report through wraparound. No display hardware is involved.
+from check_hdmi_capture import CarrierSequence
+with capture.open("rb") as stream:
+    carrier = CarrierSequence(stream)
+    for index in range(24):
+        stream.seek(index * 3840 * 2160 * 3)
+        carrier.read(index, False)
+    assert carrier.changes == 23
+    assert carrier.crc == int((root / "retired.crc").read_text())
 with capture.open("rb") as stream, (root / "rows.rgb").open("w+b") as rows:
     rows.write(stream.read(3840 * 4 * 3))
     stream.seek(3840 * 1080 * 3)

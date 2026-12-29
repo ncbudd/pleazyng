@@ -212,7 +212,8 @@ def check_generated_payload(payload):
 
 
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,
-                  reference_rgb=None, hdr10plus_reference=None, dv_reference=None, require_fel=False, hdr10plus_link="rgb10"):
+                  reference_rgb=None, hdr10plus_reference=None, dv_reference=None, require_fel=False, hdr10plus_link="rgb10",
+                  *, onboard_signal=None):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", *TV_LED, "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
@@ -238,6 +239,9 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
         now = number(row, "ns")
         index = number(row, "picture")
         avi, vendor = check_mode(row, mode)
+        if onboard_signal is not None:
+            require(row.get("simulated", False) is False and "vsifs" not in row and
+                    (avi, vendor) == onboard_signal, f"unexpected onboard signal at refresh {ticks}")
         covered = all(row.get(name) is None or name + "Island" in row or name + "Terc4" in row
                       for name in ("avi", "vsif", "drm"))
         require(covered or not require_islands, f"missing raw packet at refresh {ticks}")
@@ -307,6 +311,7 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
             "width": timing[0], "height": timing[1], "vic": timing[2],
             "vendorChanges": changes, "matchedReferences": references, "islandRefreshes": raw,
             "carrierRefreshes": ticks if carrier else 0, "metadataChanges": carrier.changes if carrier else None,
+            "metadataCrc32": carrier.crc if carrier else None,
             "matchedDolbyPictures": matched_dv, "producerFelPictures": composed,
             "result": "trace consistent", "hardwareVerified": False}
 
@@ -316,7 +321,7 @@ class CarrierSequence:
     def __init__(self, stream):
         self.stream = stream
         self.prefix = self.payload = self.identifier = None
-        self.packets = self.changes = 0
+        self.packets = self.changes = self.crc = 0
 
     def read(self, tick, held):
         data = self.stream.read(PREFIX_BYTES)
@@ -335,6 +340,10 @@ class CarrierSequence:
             self.changes += int(changed)
         self.prefix, self.payload = data, payload
         self.identifier, self.packets = info["metadataId"], info["packets"]
+        # Same record as metadataCrc32 in the PS5 bridge. Count each retired
+        # picture once, even when its metadata is identical to the previous one.
+        header = bytes([self.identifier]) + len(payload).to_bytes(2, "big")
+        self.crc = zlib.crc32(header + payload, self.crc)
 
 
 def carrier_metadata(path):

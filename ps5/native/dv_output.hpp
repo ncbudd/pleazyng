@@ -682,9 +682,8 @@ static int64_t probeTime;
 static uint64_t observed;
 static std::optional<ProbeReference> reference;
 
-// CRC-32/ISO-HDLC over active RGB bytes in scan order. Ignore the unused
-// alpha byte and tiling padding. Never retain or export the picture itself.
-inline uint32_t rgbCrc(const uint32_t *raster,size_t pixels){
+// One step of CRC-32/ISO-HDLC, before the final complement.
+inline uint32_t crcByte(uint32_t value,uint8_t byte){
     static constexpr auto lut=[]{
         std::array<uint32_t,256> table{};
         for(unsigned i=0;i<256;++i){
@@ -694,10 +693,26 @@ inline uint32_t rgbCrc(const uint32_t *raster,size_t pixels){
         }
         return table;
     }();
+    return (value>>8)^lut[(value^byte)&255];
+}
+
+// Compare with CarrierSequence in check_hdmi_capture.py. Include unchanged
+// metadata on a new picture, but never include held, rejected or queued flips.
+inline uint32_t metadataCrc32(uint32_t previous,const StandardDvPacketState& picture){
+    uint32_t value=crcByte(~previous,picture.metadata_id);
+    value=crcByte(value,uint8_t(picture.payload.size()>>8));
+    value=crcByte(value,uint8_t(picture.payload.size()));
+    for(auto byte:picture.payload)value=crcByte(value,byte);
+    return ~value;
+}
+
+// Active RGB bytes in scan order. Ignore the unused alpha byte and tiling
+// padding. Never retain or export the picture itself.
+inline uint32_t rgbCrc(const uint32_t *raster,size_t pixels){
     uint32_t value=UINT32_MAX;
     for(size_t i=0;i<pixels;++i){
         uint32_t pixel=raster[i];
-        for(int shift:{16,8,0})value=(value>>8)^lut[(value^(pixel>>shift))&255];
+        for(int shift:{16,8,0})value=crcByte(value,uint8_t(pixel>>shift));
     }
     return ~value;
 }

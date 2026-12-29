@@ -417,6 +417,7 @@ extern "C" void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sampl
     if(bridgeStats.shown && s.next->next_state.metadata_id!=s.presented.metadata_id)
         ++bridgeStats.metadataChanges;
     s.presented=std::move(s.next->next_state);
+    bridgeStats.metadataCrc=metadataCrc32(bridgeStats.metadataCrc,s.presented);
     s.next.reset();
     auto now=WireClock::now();
     if(bridgeStats.shown){

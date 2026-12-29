@@ -3,6 +3,7 @@
 """Offline PS5 HDMI insertion experiments. No device access or packet submission."""
 import argparse
 from contextlib import nullcontext
+from fractions import Fraction
 import json
 from pathlib import Path
 import re
@@ -10,7 +11,7 @@ import sys
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_hdmi_capture import HDMI14_DV, hdmi14
+from check_hdmi_capture import HDMI14_DV, hdmi14, inspect_trace
 from check_hdmi_capture import PREFIX_BYTES, check_mode, check_reference, decode_carrier, number, packet, require
 
 # Fixed observations for these experiments, not generic Dolby/Forum decoders.
@@ -379,6 +380,26 @@ def onboard(probe, rows, realtime=None, automatic=False):
             "rasterVerified": False, "path": samples["path"]}
 
 
+def onboard_trace(probe, rows, realtime, trace, prefixes, refresh, automatic=False):
+    """Match the entire stopped fixture to the analyzer, including every held refresh."""
+    require(realtime in REHEARSAL_CLIPS and prefixes is not None, "missing fixture or prefixes")
+    result = onboard(probe, rows, realtime, automatic)
+    mode = HDMI14_DV if result["hdmi14b"] else "standard-dv"
+    signal = bytes.fromhex(rows[1]["avi"]), bytes.fromhex(rows[1]["vsifs"][0])
+    _, count, ticks = REHEARSAL_CLIPS[realtime]
+    fps = Fraction(24000000, ticks)
+    observed = inspect_trace(trace, mode, refresh, fps, 1, require_islands=True,
+                             prefixes=prefixes, onboard_signal=signal)
+    # The endpoints need not be aligned to vblank. A fractional refresh
+    # rounds either way, but a whole missing or extra refresh is a failure.
+    require(observed["pictures"] == count and abs(observed["refreshes"] - count*refresh/fps) < 1,
+            "incomplete or overlong fixture capture")
+    require(observed["metadataChanges"] == number(probe, "dvBridgeMetadataChanges", 0, count-1) and
+            observed["metadataCrc32"] == number(probe, "dvBridgeMetadataCrc32", 0, 0xffffffff),
+            "captured Dolby metadata differs from retired pictures")
+    return {**result, "continuousSignalMatched": True, "capture": observed}
+
+
 def _presentation(probe, realtime, framed, simulated):
     status = probe.get("dvBridgeStatus")
     shown = number(probe, "dvBridgeShown", 2, 2880 if simulated else (1 << 32)-1)
@@ -497,7 +518,14 @@ if __name__ == "__main__":
                         help="require uninterrupted playback at the specified receiver kit cadence")
     parser.add_argument("--require-automatic", action="store_true",
                         help="reject manually armed onboard sessions")
+    parser.add_argument("--trace", type=Path, help="complete per-refresh analyzer JSONL")
+    parser.add_argument("--carrier-prefixes", type=Path, help="46,080 active RGB bytes per refresh")
+    parser.add_argument("--refresh", type=Fraction, help="measured link rate, e.g. 60000/1001")
     args = parser.parse_args()
+    continuous = (args.trace, args.carrier_prefixes, args.refresh)
+    if any(item is not None for item in continuous) and not (
+            all(continuous) and args.operation == "onboard" and args.require_realtime):
+        parser.error("use --trace, --carrier-prefixes and --refresh together with onboard --require-realtime")
     if args.require_realtime and args.operation not in ("rehearsal", "onboard"):
         parser.error("--require-realtime needs rehearsal or onboard")
     if args.require_automatic and args.operation != "onboard":
@@ -518,8 +546,13 @@ if __name__ == "__main__":
             if args.operation == "sony-control":
                 report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
             elif args.operation == "onboard":
-                report = onboard(raw, json.loads(args.windows.read_text(encoding="utf-8")),
-                                 args.require_realtime, args.require_automatic)
+                windows = json.loads(args.windows.read_text(encoding="utf-8"))
+                if args.trace:
+                    with args.trace.open("rb") as trace, args.carrier_prefixes.open("rb") as prefixes:
+                        report = onboard_trace(raw, windows, args.require_realtime, trace, prefixes,
+                                               args.refresh, args.require_automatic)
+                else:
+                    report = onboard(raw, windows, args.require_realtime, args.require_automatic)
             elif args.operation == "rehearsal":
                 report = rehearsal(raw, args.require_realtime)
             elif args.operation == "burst":

@@ -509,6 +509,10 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     wire_compatibility(0,0,edid.data(),0);
     assert(!surfaces.pending && !surfaces.front);
     puts("Onboard rehearsal kept normal video. Direct scanout matched reference CRCs and survived late flips, rejection and allocation failures");
+    // Independent zlib vectors for ID 1, length 3, payload 01 02 03.
+    const StandardDvPacketState vector{{1,2,3},1};
+    assert(metadataCrc32(0,vector)==0xc2d684e7u);
+    assert(metadataCrc32(0xc2d684e7u,vector)==0x1ce51de4u);
     assert(!armBridge({},mode) && !armBridge(live,{}));
     assert(armBridge(live,mode));
     assert(!startBars(live,mode) && !armWire(live,mode) && !armAnalyzerSequence(live,mode));
@@ -519,13 +523,18 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(expected.samples[i].rasterCrc==rgbCrc(capture.data(),capture.size()));
         assert(!pleazyng_dv_observed());
     }
+    auto sequenceCrc=bridgeReport().metadataCrc;
+    assert(sequenceCrc);
+    assert(std::ofstream("retired.crc")<<sequenceCrc);
     wire_analyzer(0,INT64_MIN,edid.data(),0,capture.data());
+    assert(bridgeReport().metadataCrc==sequenceCrc);
     assert(bridgeReport().held==1 && expected.samples[23].rasterCrc==rgbCrc(capture.data(),capture.size()));
     queue(24);
     queue(25);
     auto chosen=queue(26),omitted=queue(27);
-    assert(bridgeReport().skipped==1);
+    assert(bridgeReport().skipped==1 && bridgeReport().metadataCrc==sequenceCrc);
     wire_analyzer(chosen,26,edid.data(),0,capture.data());
+    assert(bridgeReport().metadataCrc!=sequenceCrc);
     auto check=rgbCrc(capture.data(),capture.size());
     wire_analyzer(omitted,27,edid.data(),0,capture.data());
     assert(check==rgbCrc(capture.data(),capture.size()));

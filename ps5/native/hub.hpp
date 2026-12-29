@@ -537,6 +537,7 @@ struct Hub {
             number(root.get(),"dvBridgeHeld",external.held);
             number(root.get(),"dvBridgeSkipped",external.skipped);
             number(root.get(),"dvBridgeMetadataChanges",external.metadataChanges);
+            number(root.get(),"dvBridgeMetadataCrc32",external.metadataCrc);
             cJSON_AddStringToObject(root.get(),"dvBridgeMarker",std::to_string(external.marker).c_str());
             if(external.shown)cJSON_AddStringToObject(root.get(),"dvBridgePtsUs",std::to_string(external.pts).c_str());
             cJSON_AddItemToObject(root.get(),"dvBridgeConsoleVsif",cJSON_CreateBool(external.signalAccepted));

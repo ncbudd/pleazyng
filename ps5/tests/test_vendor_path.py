@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import io
+import json
 import unittest
 
 from ps5.hdmi import vendor_path as vp
@@ -13,7 +15,7 @@ class VendorPath(unittest.TestCase):
         off = dict(avi=self.avi.hex(), vsifs=[])
         return vp.compare([off, dict(avi=self.avi.hex(), vsifs=vsifs, **other), off])
 
-    def test_onboard_requires_a_real_controller_and_matching_transition(self):
+    def onboard_measurements(self):
         run = dict(schema=1, dvControllerBound=True, dvBridgeOnboard=True, dvBridgeConsoleVsif=True,
                    dvBridgeRehearsal=False, dvBridgeAutomatic=True, dvBridgeModelEnabled=False,
                    dvBridgeModelRevealed=False, dvBridgeModelRestored=False, dvBridgeStatus="Stopped",
@@ -27,7 +29,43 @@ class VendorPath(unittest.TestCase):
                    dvBridgeMissedNextPts=0, dvBridgeMaxEarlyUs=0, dvBridgeMaxLateUs=0)
         off = dict(avi=self.avi.hex(), vsifs=[])
         active = dict(off, vsifs=[self.vsif.hex()], bits=8, drm=None)
-        windows = [off, active, off]
+        return run, [off, active, off]
+
+    def test_continuous_capture_matches_retired_metadata_through_rollover(self):
+        from test_hdmi_capture import AVI, VENDOR, capture, samples
+        run, windows = self.onboard_measurements()
+        # zlib CRC over 240 records (ID mod 16, 00 52, L1 with body[1] = index).
+        run.update(dvBridgeMetadataCrc32=0x285019b7, dvBridgeMetadataChanges=239)
+        rows = list(samples("standard-dv", count=600))
+        for row in rows:
+            row.update(aviIsland=AVI, vsifIsland=VENDOR)
+        rgb = io.BytesIO()
+        for i in range(240):
+            rgb.write(capture(i % 16, i) * (3 if i % 2 == 0 else 2))
+
+        def match(probe, records):
+            trace = io.StringIO("".join(json.dumps(row) + "\n" for row in records))
+            rgb.seek(0)
+            return vp.onboard_trace(probe, windows, "p8-10s", trace, rgb, 60, automatic=True)
+
+        result = match(run, rows)
+        self.assertTrue(result["continuousSignalMatched"])
+        self.assertEqual(result["capture"]["islandRefreshes"], 600)
+        self.assertFalse(result["hardwareVerified"] or result["rasterVerified"])
+        for bad in (dict(dvBridgeMetadataChanges=238), dict(dvBridgeMetadataCrc32=42)):
+            with self.assertRaisesRegex(ValueError, "differs from retired"):
+                match(dict(run, **bad), rows)
+        for changes in (dict(simulated=True), dict(vsifIsland=None, vsif=None), dict(vsifs=[]),
+                        dict(aviIsland=None), dict(picture=122)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                match(run, rows[:300] + [dict(rows[300], **changes)] + rows[301:])
+        rgb.truncate(599 * vp.PREFIX_BYTES)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            match(run, rows[:-1])
+
+    def test_onboard_requires_a_real_controller_and_matching_transition(self):
+        run, windows = self.onboard_measurements()
+        off, active, _ = windows
         result = vp.onboard(run, windows, "p8-10s", automatic=True)
         self.assertTrue(result["automatic"] and result["packetTransition"] and result["consoleVsifSubmitted"])
         self.assertFalse(result["hardwareVerified"] or result["rasterVerified"] or result["simulatedController"])

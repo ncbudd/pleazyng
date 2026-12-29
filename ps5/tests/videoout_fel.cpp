@@ -251,7 +251,8 @@ class PacedDisplay {
     void present(){
         auto origin=Clock::now();
         unsigned starved=0,missed=0;
-        int64_t maxWait=0,firstFlip=0;
+        unsigned decodeMisses=0,wakeMisses=0,flipMisses=0;
+        int64_t maxWait=0,firstFlip=0,maxWake=0,maxFlip=0;
         std::unique_lock<std::mutex> guard(lock);
         while(shown<total){
             changed.wait(guard,[&]{return stopped || sent>shown;});
@@ -266,11 +267,22 @@ class PacedDisplay {
                 maxWait=std::max<int64_t>(maxWait,std::chrono::duration_cast<Us>(frame.ready-due).count());
             }
             std::this_thread::sleep_until(due);
+            const auto awake=Clock::now();
             const bool ok=displayPicture(frame.token,frame.pts,frame.index,frame.profile)!=0;
             // Include registration and controller startup. Measure the last
             // completion before waiting for shutdown and reaping the peer.
             if(!shown)firstFlip=std::chrono::duration_cast<Us>(completion-startup).count();
-            if(completion>deadline)++missed;
+            // Attribute each missed deadline to the first stage that crossed it.
+            // Producer starvation at PTS alone may still recover before the next PTS.
+            maxWake=std::max<int64_t>(maxWake,std::chrono::duration_cast<Us>(
+                awake-std::max(due,frame.ready)).count());
+            maxFlip=std::max<int64_t>(maxFlip,std::chrono::duration_cast<Us>(completion-awake).count());
+            if(completion>deadline){
+                ++missed;
+                if(frame.ready>deadline)++decodeMisses;
+                else if(awake>deadline)++wakeMisses;
+                else ++flipMisses;
+            }
             guard.lock();
             if(!ok)stopped=true;
             else ++shown;
@@ -278,8 +290,10 @@ class PacedDisplay {
             if(stopped)return;
         }
         std::printf("{\"pacedPictures\":%u,\"prerollPictures\":3,\"notReadyAtPts\":%u,"
-                    "\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"firstFlipUs\":%lld,\"hardwareVerified\":false}\n",
-                    shown,starved,(long long)maxWait,missed,(long long)firstFlip);
+                    "\"producerMisses\":%u,\"wakeMisses\":%u,\"flipMisses\":%u,"
+                    "\"maxWakeUs\":%lld,\"maxFlipUs\":%lld,\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"firstFlipUs\":%lld,\"hardwareVerified\":false}\n",
+                    shown,starved,decodeMisses,wakeMisses,flipMisses,(long long)maxWake,
+                    (long long)maxFlip,(long long)maxWait,missed,(long long)firstFlip);
     }
 public:
     int submit(uint64_t token,int64_t pts,int index,unsigned profile){

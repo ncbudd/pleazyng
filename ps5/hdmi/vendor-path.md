@@ -327,6 +327,31 @@ capture to check pixel integrity and a physical receiver check.
 Neither the packet transition nor a controller reply sets
 `hardwareVerified`.
 
+### Check the full movie signal
+
+Export the [per-refresh analyzer trace and RGB prefixes](../../docs/maintainers/hdmi-capture.md)
+from the same playback, starting at the first displayed picture. End the
+capture at the end of the last picture's duration. Include every repeated
+refresh. Use raw AVI and vendor data islands or TERC4 symbols. Include an
+explicit null for the absent static HDR packet. Supply the actual link
+rate. For example, a 59.94 Hz link with the long FEL clip uses this check.
+
+```sh
+python3 ps5/hdmi/vendor_path.py onboard measurements.json --windows windows.json \
+  --require-automatic --require-realtime p7-120s --refresh 60000/1001 \
+  --trace analyzer.jsonl --carrier-prefixes prefixes.rgb
+```
+
+The report requires 2,880 pictures and 7,200 refreshes for this pairing.
+Every refresh must match the active window's AVI and vendor packets.
+Each retired picture contributes its one-byte metadata ID, two-byte
+big-endian payload length and payload to the running CRC-32/ISO-HDLC
+in `dvBridgeMetadataCrc32`. Held refreshes repeat the captured prefix
+and contribute no extra record. The checker also compares the number of
+payload changes. A match establishes consistency between the supplied
+records. It cannot authenticate the capture, check pixels outside the
+prefix or prove that the TV displayed the intended image.
+
 ## Rehearse the controller with normal video
 
 1. Connect a Standard Dolby Vision TV. Use fixed 3840 × 2160 SDR at 24 or
@@ -612,6 +637,10 @@ with three tokens. It omits the console's audio clock and GPU upload.
 - `maxStarvationUs` measures the worst such delay.
 - `missedNextPts` counts flips that finished after the next picture was due,
   including time spent waiting for the host scheduler.
+- `producerMisses`, `wakeMisses` and `flipMisses` split those misses by
+  the first stage to cross the deadline. A late picture is counted once.
+- `maxWakeUs` measures from the later of readiness and PTS until the
+  presenter can run. `maxFlipUs` covers presentation through retirement.
 
 The clock never restarts to hide a stall. Late frames still go through the
 same marker and metadata checks in order. The test does not emulate a TV's

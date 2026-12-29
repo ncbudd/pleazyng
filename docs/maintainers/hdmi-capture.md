@@ -68,6 +68,11 @@ raster are both supplied, the marked prefix must match the raster. This
 check covers the metadata area. It cannot detect corruption elsewhere in
 the picture without a full raster comparison.
 
+For a PS5 onboard playback run, [compare the continuous capture with
+the console measurements](../../ps5/hdmi/vendor-path.md#check-the-full-movie-signal).
+Use the same recording for the off/on/off observations and the movie trace.
+Only the movie portion goes into the per-refresh files.
+
 ## Comparing Standard Dolby Vision metadata with the player
 
 On Windows or Linux set `PLEAZYNG_STANDARD_DV_TRACE=1` before starting
