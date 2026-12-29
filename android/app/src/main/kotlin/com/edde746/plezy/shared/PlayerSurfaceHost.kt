@@ -43,9 +43,9 @@ internal object PlayerSurfaceHost {
   // Android 12+ can latch a surface's position one draw before its crop.
   // Request the follow-up draw even while Flutter's controls are idle.
   fun redrawAfterResize(view: SurfaceView?, holder: SurfaceHolder, width: Int, height: Int) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && width > 0 && height > 0 && view != null && view.holder === holder) {
-      view.rootView.postInvalidateOnAnimation()
-    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || width <= 0 || height <= 0) return
+    if (view == null || view.holder !== holder) return
+    view.rootView.postInvalidateOnAnimation()
   }
 
   fun createVideoSurface(activity: Activity, callback: SurfaceHolder.Callback): SurfaceView = SurfaceView(activity).apply {

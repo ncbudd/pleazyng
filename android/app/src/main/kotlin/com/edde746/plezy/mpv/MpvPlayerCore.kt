@@ -3299,10 +3299,9 @@ class MpvPlayerCore private constructor(
         // Both direct and fallback mpv use this path. Let AudioTrack queue
         // codec-safe silence for TV receivers during passthrough pauses.
         // Keep the driver's bounded feed and honor explicit mpv settings.
-        if (name == "audio-spdif" && !audioOnly && !userStreamSilence &&
-          (value.isNotBlank() || receiverKeepAlive) && TvDetection.isTv(context)) {
+        if (name == "audio-spdif" && !audioOnly && !userStreamSilence) {
           val wanted = value.isNotBlank()
-          if (wanted != receiverKeepAlive) {
+          if (wanted != receiverKeepAlive && TvDetection.isTv(context)) {
             writeProperty("audio-stream-silence", if (wanted) "yes" else "no")
             receiverKeepAlive = wanted
           }
