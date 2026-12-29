@@ -115,41 +115,28 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: ExcludeFocus(
-          child: Tooltip(
-            message: semanticLabel,
-            excludeFromSemantics: true,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: IconButton(
-                onPressed: _handlePressed,
-                iconSize: 20,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                style: IconButton.styleFrom(
-                  backgroundColor: _hovered ? hover : base,
-                  foregroundColor: icon,
-                  shape: const CircleBorder(),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  overlayColor: Colors.transparent,
-                ),
-                icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: IconButton(
+              tooltip: semanticLabel,
+              onPressed: _handlePressed,
+              iconSize: 20,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              style: IconButton.styleFrom(
+                backgroundColor: _hovered ? hover : base,
+                foregroundColor: icon,
+                shape: const CircleBorder(),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                overlayColor: Colors.transparent,
               ),
+              icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
             ),
           ),
         ),
       ),
     );
-    // Keep the labeled action outside FocusableWrapper: Linux AT-SPI can drop
-    // that wrapper's label from media-detail routes in native release builds.
-    final accessibleButton = Semantics(
-      container: true,
-      label: semanticLabel,
-      button: true,
-      onTap: _handlePressed,
-      excludeSemantics: true,
-      child: button,
-    );
 
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: accessibleButton) : accessibleButton;
+    return widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button;
   }
 }

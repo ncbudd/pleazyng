@@ -51,6 +51,7 @@ void main() {
 
     final finder = find.bySemanticsLabel(t.common.back);
     expect(finder, findsOneWidget);
+    expect(tester.widget<IconButton>(find.byType(IconButton)).tooltip, t.common.back);
     final data = tester.getSemantics(finder).getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
