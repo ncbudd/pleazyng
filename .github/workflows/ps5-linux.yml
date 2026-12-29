@@ -9,6 +9,11 @@ on:
     paths:
       - '.github/workflows/ps5-linux.yml'
       - 'linux/packaging/pleazyng-ps5.sh'
+      - 'linux/packaging/ps5-check.cc'
+      - 'linux/packaging/build-ps5-check.sh'
+      - 'linux/packaging/test-ps5-session.sh'
+      - 'linux/packaging/test_ps5_linux_package.py'
+      - 'linux/runner/mpv/ps5_dv_check.h'
       - 'linux/packaging/package-ps5-linux.py'
       # These bind the leased output and frame clock to the real player.
       # The isolated carrier tests don't compile Flutter's render worker.
@@ -20,6 +25,23 @@ permissions:
   contents: read
 
 jobs:
+  console-session:
+    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main'
+    # Noble's labwc 0.7 lacks --session. Test the separate text login
+    # launcher on a current compositor without changing the release ABI.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check a disposable PS5 session with a headless Wayland display
+        run: |
+          set -euo pipefail
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 labwc xwayland libdrm-dev libwayland-dev
+          linux/packaging/test-ps5-session.sh
+
   portable:
     if: github.repository == 'snapetech-org/pleazyng' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' && startsWith(github.ref, 'refs/heads/qa/')))
     runs-on: ubuntu-24.04

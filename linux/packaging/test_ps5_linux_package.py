@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import pty
 import runpy
 import subprocess
 import tarfile
@@ -11,6 +12,61 @@ packager = runpy.run_path(str(Path(__file__).with_name("package-ps5-linux.py")))
 
 
 class LinuxConsoleArchive(unittest.TestCase):
+    @unittest.skipIf(os.geteuid() == 0, "The text session deliberately refuses root")
+    def test_disposable_console_session(self):
+        with TemporaryDirectory(prefix="ps5 kit ' ") as directory:
+            root = Path(directory)
+            launcher = Path(__file__).with_name("pleazyng-ps5.sh").resolve()
+            (root / launcher.name).write_bytes(launcher.read_bytes())
+            env = dict(os.environ, PATH=directory + ":" + os.environ["PATH"], XDG_RUNTIME_DIR=directory,
+                       DISPLAY="", WAYLAND_DISPLAY="", WAYLAND_SOCKET="", XDG_SESSION_TYPE="tty")
+            master, slave = pty.openpty()
+            self.addCleanup(os.close, master)
+            self.addCleanup(os.close, slave)
+
+            def executable(name, script):
+                binary = root / name
+                binary.write_text("#!/bin/bash\nset -eu\n" + script)
+                binary.chmod(0o755)
+
+            executable("labwc", """
+[[ $1 == -C && $2 == "$PWD" && $3 == -S && $4 == 'bash ./session' ]]
+[[ $LABWC_UPDATE_ACTIVATION_ENV == 0 ]]
+if [[ ${LOSE_SESSION:-} == yes ]]; then exit 0; fi
+export WAYLAND_DISPLAY=wayland-test
+exec bash ./session <&-
+""")
+            checker = """
+[[ $WAYLAND_DISPLAY == wayland-test && $PLEAZYNG_PS5_LINUX == 1 && $GDK_BACKEND == wayland ]]
+echo "called $*"
+if [[ ${1:-} == --check-dolby-vision ]]; then exit "${PROBE_RESULT:-0}"; fi
+exit "${RESULT:-0}"
+"""
+            executable("pleazyng-ps5-check", checker)
+
+            def session(expected, *args, **settings):
+                result = subprocess.run(["bash", str(root / launcher.name), *args], text=True, stdin=slave,
+                                        capture_output=True, env={**env, **settings}, timeout=6)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertFalse(list(root.glob("pleazyng-hdmi.*")))
+                return result.stdout.splitlines()
+
+            option = "--console-dolby-vision"
+            self.assertEqual(session(2, option, DISPLAY=":1"), [])
+            self.assertEqual(session(2, option, WAYLAND_DISPLAY="wayland-0"), [])
+            self.assertEqual(session(2, option, "film.mp4"), [])
+            self.assertEqual(session(2, "--console-player"), [])
+            self.assertEqual(session(3, option, LOSE_SESSION="yes"), [])
+            check = ["called --check-dolby-vision"]
+            both = check + ["called --test-dolby-vision"]
+            self.assertEqual(session(2, option, PROBE_RESULT="2"), check)
+            self.assertEqual(session(3, option, RESULT="3"), both)
+            self.assertEqual(session(0, option), both)
+            executable("pleazyng.sh", checker)
+            executable("pleazyng", "exit 99")
+            self.assertEqual(session(0, "--console-player"), ["called "])
+            self.assertEqual(session(0, option), both)
+
     def test_display_diagnostics_are_explicit(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

@@ -260,6 +260,37 @@ test, presentation or cleanup error. Record the TV mode separately. A driver
 confirmation cannot verify VSIF transmission, pixel integrity or movie playback.
 For the Sony OS package use [Playback diagnostics](../../ps5/hdmi/vendor-path.md#test-a-single-carrier-on-sony-os).
 
+#### PS5 Linux with one TV
+
+If your only TV is never offered, log out of the graphical desktop and
+use a local text console as your normal user. Install labwc with the
+`--session` option and DRM support (0.8.3 or later) and GNU coreutils.
+This [compositor offers desktop outputs for leasing](https://github.com/labwc/labwc/blob/master/src/output.c).
+Run the test first, then launch the full app separately.
+
+```sh
+./pleazyng-ps5.sh --console-dolby-vision
+./pleazyng-ps5.sh --console-player
+```
+
+The first command starts a temporary labwc session, checks the display,
+shows the bars only on successful discovery and prints the log on exit.
+The second runs the regular full-screen player until you quit. Its normal
+HDR settings and fallback still apply. Each session has its own temporary
+configuration. The player still needs the PS5 driver, TV support and a
+granted display lease. Do not run these options through SSH or sudo.
+
+The signal test can also run without Flutter. With C and C++17 compilers,
+pkg-config and development files for libdrm and Wayland, build the checker
+in an empty directory next to a copy of the launcher.
+
+```sh
+kit=$(mktemp -d)
+linux/packaging/build-ps5-check.sh "$kit/pleazyng-ps5-check"
+install -m755 linux/packaging/pleazyng-ps5.sh "$kit/"
+"$kit/pleazyng-ps5.sh" --console-dolby-vision
+```
+
 ## Building and verification
 
 Use Linux x86-64 with Docker, Git, Python 3.11 or newer, Node.js 20 or newer, g++, curl, ImageMagick, pkg-config, FFmpeg and development headers for zlib, libxml2, libavcodec, libavformat, libavutil, libswresample and libswscale. Use a clean checkout. Run from the repository root.
