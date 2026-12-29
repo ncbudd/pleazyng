@@ -20,7 +20,7 @@ typedef struct {
 
 static inline int plz_pop_picture(plz_lookahead *q,pp_frame *out){
     const plz_decoded *slot=&q->frames[q->head];
-    if(slot->result==1)*out=slot->picture;
+    if(slot->result>0)*out=slot->picture;
     q->head=(q->head+1)%PLZ_DV_READY;
     if(!--q->count)q->draining=0;
     return slot->result;
@@ -59,7 +59,10 @@ static inline int plz_stage_picture(plz_lookahead *q,pp_frame *out,int result,in
     if(!retain && !q->count)return result;
     plz_decoded *slot=&q->frames[(q->head+q->count)%PLZ_DV_READY];
     slot->result=result;
-    if(result==1){
+    // Result 2 borrows FFmpeg's current AVFrame for swscale. The
+    // playback clock still reads the frame header before that conversion.
+    // Draining prevents another receive from invalidating the AVFrame.
+    if(result>0){
         slot->picture=*out;
         if(m){
             slot->metadata=*m;

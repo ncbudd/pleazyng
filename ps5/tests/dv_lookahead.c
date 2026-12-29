@@ -48,11 +48,17 @@ int main(void){
         assert(plz_stage_picture(&q,&frame,1,1)==PLZ_DV_FILL);
         frame.pts_us=10;m.plz_probe_token=2;
         assert(plz_stage_picture(&q,&frame,1,1)==PLZ_DV_FILL);
-        frame.pts_us=20;m.plz_probe_token=0;
+        // A format change still has a timestamp and dimensions even
+        // when FFmpeg owns the pixels until the software mapper runs.
+        frame=(pp_frame){.pts_us=20,.width=1920,.height=1080,.color_trc=16};
         assert(plz_stage_picture(&q,&frame,result,1)==1 && frame.pts_us==0);
         assert(q.draining && plz_pop_picture(&q,&frame)==1 && frame.pts_us==10);
+        frame=(pp_frame){.pts_us=INT64_MIN};
         assert(q.draining && plz_pop_picture(&q,&frame)==result);
-        assert(!q.draining && !q.count && (result!=1 || frame.pts_us==20));
+        assert(!q.draining && !q.count);
+        if(result>0)assert(frame.pts_us==20 && frame.width==1920 && frame.height==1080 &&
+                           frame.color_trc==16 && !frame.dovi);
+        else assert(frame.pts_us==INT64_MIN);
     }
     uint8_t memory[8*16];
     const uint8_t *held[8];
