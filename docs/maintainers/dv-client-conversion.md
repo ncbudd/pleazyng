@@ -123,6 +123,32 @@ discarded enhancement; only the existing independent FEL evidence contract can
 claim reconstruction. A qualified FEL adapter may output SDR without claiming
 physical DV signaling. Failed/stale adapters remain ineligible.
 
+### LG webOS and Samsung Tizen layer processing
+
+The webOS NDL path still has first choice for eligible native playback.
+A failed NDL startup can retry internal software decoding with composition.
+The Tizen PQ plane and both TV textures receive the same composed frame.
+Base-only playback and explicit Off bypass enhancement decoding. The TV builds
+check for the new composition ABI and invalidate older cached engines.
+
+The decoder pairs timestamped images and reads FFmpeg metadata from the
+base or matched enhancement image. The compositor implements polynomial and
+MMR reshaping, inverse linear dead-zone quantization, full or half-size EL,
+authored colour transforms and PQ packing. Half-size layers use bilinear
+interpolation. These are client-rendered HDR/SDR images. The compositor
+does not drive native HDMI signalling or reproduce display-specific trims.
+Missing metadata, unsupported formats and missing FEL pairs preserve the base.
+The GPU path loads OpenCL dynamically, checks the transfer of each plane
+and reruns the complete picture on CPU on failure. Repeated deadline misses
+switch the video chain to its compatible base. Inspect the player stats
+`dvFelFrames`, `dvReshapedFrames`, `dvBaseFrames`, `dvGpuFrames`
+and `dvCompositionDegraded`. Counts refer to prepared pictures.
+
+`scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
+Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
+kernel execution. It compares the kernel against CPU output, including
+nonuniform half-resolution residuals and cubic MMR.
+
 ## Platform boundaries
 
 | Path | Implemented recovery and remaining evidence |
@@ -130,7 +156,7 @@ physical DV signaling. Failed/stale adapters remain ineligible.
 | Windows | The bundled paired engine tries FEL. A rejected engine or filter selects a named compatible-layer filter and records the reason. Check D3D11 output on hardware. |
 | Linux | The base-layer override excludes the Standard DV lease. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
 | Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
-| LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Neither TV path adds a local FEL composer. |
+| LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
 | PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The host carrier test does not supply a console HDMI signaling interface. See [console qualification](../../ps5/QUALIFICATION.md). |
 | Roku, Vega and HarmonyOS | Use device playback and compatible library versions or provider transcodes where available. These clients have no shared software FEL or HDR10+ generator. |
 | Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |

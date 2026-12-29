@@ -1398,7 +1398,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       if (tvFallback != null) {
         tvFallback.prepareTvVideoFallback(
           baseAvailable: tvLayer != null,
-          baseOnly: tvBaseOnly || PlatformDetector.isTizenBuild(),
+          baseOnly: tvBaseOnly,
           hdr: tvHdr,
           nativeHdrOutput: nativeTvHdr,
         );
@@ -1781,7 +1781,9 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
             ? result.selectedVersion?.container
             : null,
         tvLayer: baseLayer ? compatibleDolbyVisionBaseLayer(displayCriteria) : null,
-        tvBaseOnly: baseLayerOnly,
+        tvBaseOnly:
+            baseLayerOnly ||
+            (displayCriteria?.doviProfile == 7 && !settingsService.read(SettingsService.experimentalDolbyVision)),
         // A late plane failure has already tried native output. Reopening
         // that surface would replay the same failure after a successful seek.
         tvForceTexture: forceDolbyVisionBaseLayer,

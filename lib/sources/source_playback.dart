@@ -2325,7 +2325,12 @@ class SourcePlayback extends ChangeNotifier with WidgetsBindingObserver {
       }
       native.prepareTvVideoFallback(
         baseAvailable: true,
-        baseOnly: tizen || baseOnly || disable,
+        baseOnly:
+            baseOnly ||
+            disable ||
+            (_currentVideoCriteria?.doviProfile == 7 &&
+                !(settings?.read(SettingsService.experimentalDolbyVision) ??
+                    SettingsService.experimentalDolbyVision.defaultValue)),
         hdr: hdr,
         nativeHdrOutput: plane,
       );

@@ -19,6 +19,7 @@ struct pz_rgb { float r, g, b; };
 #define PZ_STEPS 4096
 static struct {
     float scene[PZ_STEPS+1], gain[PZ_STEPS+1], pq[PZ_STEPS+1], nits[PZ_STEPS+1];
+    float pq_full[PZ_STEPS+1];
     uint8_t srgb[PZ_STEPS+1];
 } pz_tables;
 static pthread_once_t pz_initialized = PTHREAD_ONCE_INIT;
@@ -32,6 +33,8 @@ static void pz_init_transfer(void) {
         pz_tables.gain[i] = 1000 * pow(x, .4);
         const double a = pow(x*x*.1, m1), b = pow(x, 1/m2);
         pz_tables.pq[i] = pow((c1+c2*a)/(1+c3*a), m2);
+        const double full = pow(x*x, m1);
+        pz_tables.pq_full[i] = pow((c1+c2*full)/(1+c3*full),m2);
         pz_tables.nits[i] = 10000 * pow(fmax(b-c1, 0)/(c2-c3*b), 1/m1);
         pz_tables.srgb[i] = lround(255*(x <= .0031308 ? 12.92*x : 1.055*pow(x, 1./2.4)-.055));
     }

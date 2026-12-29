@@ -164,6 +164,8 @@ class PlayerSystem extends PlayerBase
   String? _window;
   String? _output, _decoder, _displayMode;
   int? _detailFrames, _detailDrops;
+  bool _dvDegraded = false;
+  int _gpuFrames = 0, _felFrames = 0, _reshapeFrames = 0, _baseFrames = 0;
   final _detailClock = Stopwatch();
   int _nextDetailReport = 0;
   WebOsHdPacing _pacing = WebOsHdPacing();
@@ -506,7 +508,8 @@ class PlayerSystem extends PlayerBase
           }
         }
         if (!_current(generation)) return;
-        final localBase = baseOnly || (baseAvailable && !requireNativeDolbyVisionOutput && _window == null);
+        final localBase = baseOnly || (baseAvailable && motion);
+        final compose = baseAvailable && !localBase;
         try {
           if (playerType != 'mediafoundation') {
             await _create(
@@ -518,6 +521,7 @@ class PlayerSystem extends PlayerBase
               requireNativeOutput: requireNativeDolbyVisionOutput,
               nativeHdrOutput: nativeHdrOutput,
               baseLayerOnly: localBase,
+              composeDolbyVision: compose,
               motion: motion,
               preset: preset,
             );
@@ -526,7 +530,7 @@ class PlayerSystem extends PlayerBase
           await _prepare(
             generation,
             id,
-            canRetry: detail || motion || _texture == -2 || nativeHdrOutput,
+            canRetry: detail || motion || _texture == -2 || nativeHdrOutput || compose,
             requireNativeOutput: requireNativeDolbyVisionOutput,
           );
           if (motion) _activeTvMotionPreset = preset;
@@ -538,6 +542,7 @@ class PlayerSystem extends PlayerBase
           }
           // One retry of the same URI inside the same open. Only the
           // explicitly staged compatibility path can use the SDR mapper.
+          final retryComposition = compose && (requireNativeDolbyVisionOutput || _texture == -2);
           await methodChannel.invokeMethod<void>('dispose', {'id': id});
           await _closeWindow();
           if (!_current(generation)) return;
@@ -549,7 +554,8 @@ class PlayerSystem extends PlayerBase
             id,
             uri,
             nativeSurface: false,
-            baseLayerOnly: baseAvailable,
+            baseLayerOnly: baseAvailable && !retryComposition,
+            composeDolbyVision: retryComposition,
             nativeHdrOutput: nativeHdrOutput && !retryLocal,
           );
           if (!_current(generation)) return;
@@ -605,6 +611,7 @@ class PlayerSystem extends PlayerBase
     int hdStartMs = 0,
     bool nativeSurface = true,
     bool baseLayerOnly = false,
+    bool composeDolbyVision = false,
     bool motion = false,
     bool requireNativeOutput = false,
     bool nativeHdrOutput = false,
@@ -620,6 +627,7 @@ class PlayerSystem extends PlayerBase
         if (motion) ...{'motion': true, 'motionPreset': preset.name},
         if (nativeHdrOutput) 'nativeHdrOutput': true,
         if (baseLayerOnly) 'baseLayerOnly': true,
+        if (composeDolbyVision) 'composeDolbyVision': true,
         'nativeSurface': nativeSurface,
         'uri': uri.toString(),
         'hardwareDecoding': hardwareDecoding,
@@ -786,6 +794,11 @@ class PlayerSystem extends PlayerBase
     _motionWidth = (info['motionWidth'] as num?)?.toInt();
     _motionHeight = (info['motionHeight'] as num?)?.toInt();
     _output = info['output'] as String?;
+    _dvDegraded = info['dvCompositionDegraded'] == true;
+    _gpuFrames = (info['dvGpuFrames'] as num?)?.toInt() ?? 0;
+    _felFrames = (info['dvFelFrames'] as num?)?.toInt() ?? 0;
+    _reshapeFrames = (info['dvReshapedFrames'] as num?)?.toInt() ?? 0;
+    _baseFrames = (info['dvBaseFrames'] as num?)?.toInt() ?? 0;
     _decoder = info['hardwareDecoder'] as String?;
     _displayMode = info['displayMode'] as String?;
     if (_output == 'tv-hd-detail') {
@@ -1015,6 +1028,11 @@ class PlayerSystem extends PlayerBase
   Future<Map<String, dynamic>> getStats() async => {
     'player': playerType,
     if (_output != null) 'videoOutput': _output,
+    if (_dvDegraded) 'dvCompositionDegraded': true,
+    if (_gpuFrames > 0) 'dvGpuFrames': _gpuFrames,
+    if (_felFrames > 0) 'dvFelFrames': _felFrames,
+    if (_reshapeFrames > 0) 'dvReshapedFrames': _reshapeFrames,
+    if (_baseFrames > 0) 'dvBaseFrames': _baseFrames,
     if (_displayMode?.isNotEmpty == true) 'displayMode': _displayMode,
     if (_decoder != null && _decoder!.isNotEmpty) 'hwdec': _decoder,
     if (_motionAlgorithm?.isNotEmpty == true) 'motionAlgorithm': _motionAlgorithm,
@@ -1081,6 +1099,8 @@ class PlayerSystem extends PlayerBase
     _nextDetailReport = 0;
     _pacing = WebOsHdPacing();
     _detailFrames = _detailDrops = null;
+    _dvDegraded = false;
+    _gpuFrames = _felFrames = _reshapeFrames = _baseFrames = 0;
     _poll?.cancel();
     final id = _id;
     _id = null;

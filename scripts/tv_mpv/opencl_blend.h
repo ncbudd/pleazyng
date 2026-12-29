@@ -51,11 +51,7 @@ static void tv_blend_close(TvBlend* b) {
   b->attempted = 1;
 }
 
-static int tv_blend_open(TvBlend* b) {
-  static const char* source =
-      "__kernel void blend(__global const uchar *a,__global const uchar *b,"
-      "__global uchar *out,int weight) {size_t i=get_global_id(0);"
-      "out[i]=(a[i]*(128-weight)+b[i]*weight+64)>>7;}";
+static int tv_kernel_open(TvBlend* b, const char* source, const char* name) {
   b->attempted = 1;
   void* platforms[TV_CL_LIMIT];
   unsigned count = 0;
@@ -100,7 +96,7 @@ static int tv_blend_open(TvBlend* b) {
         b->queue = b->create_queue(b->context, device, 0, NULL);
         b->program = b->create_program(b->context, 1, &source, NULL, NULL);
         if (b->queue && b->program && !b->build_program(b->program, 1, &device, NULL, NULL, NULL))
-          b->kernel = b->create_kernel(b->program, "blend", NULL);
+          b->kernel = b->create_kernel(b->program, name, NULL);
         if (b->kernel) {
           b->provider = t == 0 ? "OpenCL accelerator" : "OpenCL GPU";
           return 1;
@@ -115,6 +111,14 @@ static int tv_blend_open(TvBlend* b) {
 fail:
   tv_blend_close(b);
   return 0;
+}
+
+static inline int tv_blend_open(TvBlend* b) {
+  static const char* source =
+      "__kernel void blend(__global const uchar *a,__global const uchar *b,"
+      "__global uchar *out,int weight) {size_t i=get_global_id(0);"
+      "out[i]=(a[i]*(128-weight)+b[i]*weight+64)>>7;}";
+  return tv_kernel_open(b, source, "blend");
 }
 
 static int tv_blend_current_plane(
@@ -140,7 +144,7 @@ static int tv_blend_current_plane(
   return 1;
 }
 
-static int tv_blend_plane(
+static inline int tv_blend_plane(
     TvBlend* b, const uint8_t* a, int a_pitch, const uint8_t* c, int c_pitch, uint8_t* dst, int dst_pitch, int width,
     int height, int weight) {
   if (width <= 0 || height <= 0 || width > a_pitch || width > c_pitch || width > dst_pitch ||

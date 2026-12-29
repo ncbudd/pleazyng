@@ -4,6 +4,8 @@ import shutil
 
 
 def integrate(tree: Path):
+    from install_dv import integrate as compose
+    compose(tree)
     path = tree / 'video/out/libmpv_sw.c'
     code = path.read_text()
     anchor = '        if (mp_sws_scale(p->sws, &dst, &src) < 0) {'

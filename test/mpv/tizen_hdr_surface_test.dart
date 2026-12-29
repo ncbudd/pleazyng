@@ -58,13 +58,15 @@ void main() {
         expect(creates, hasLength(2));
         expect(creates.first[lg ? 'requireWebOsDolbyVisionOutput' : 'nativeHdrOutput'], true);
         expect(creates.last['uri'], creates.first['uri']);
-        expect(creates.last['baseLayerOnly'], true);
+        expect(creates.last['baseLayerOnly'], lg ? isNull : isTrue);
+        expect(creates.last['composeDolbyVision'], lg ? isTrue : isNull);
         expect(creates.last['nativeHdrOutput'], isNull);
         expect(creates.last['requireWebOsDolbyVisionOutput'], isNull);
         expect(player.usingWebOsDolbyVisionPlane, false);
         expect(player.canRetryTvTexture, false);
         await player.open(Media('file:///next.mp4'), play: false);
         expect(creates, hasLength(3));
+        expect(creates.last['composeDolbyVision'], isNull);
         expect(creates.last['baseLayerOnly'], isNull);
       } finally {
         await player.dispose();
