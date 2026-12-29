@@ -1,9 +1,10 @@
 // Run with dart scripts/test_audio_resume.dart. No plugins or audio devices required.
 import 'dart:async';
+import 'dart:io';
 
-import '../lib/mpv/player/audio_output_hold.dart';
-import '../lib/mpv/player/audio_resume_preroll.dart';
-import '../lib/mpv/player/resume_audio_track.dart';
+import 'package:plezy/mpv/player/audio_output_hold.dart';
+import 'package:plezy/mpv/player/audio_resume_preroll.dart';
+import 'package:plezy/mpv/player/resume_audio_track.dart';
 
 void check(bool condition, String reason) {
   if (!condition) throw StateError(reason);
@@ -249,5 +250,5 @@ Future<void> main() async {
   track.paused(source, null);
   session.complete();
   check(!await waiting, 'a stale session played after a second pause');
-  print('Audio recovery and resume checks passed.');
+  stdout.writeln('Audio recovery and resume checks passed.');
 }
