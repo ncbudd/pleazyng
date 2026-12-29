@@ -2226,7 +2226,11 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                 TvCatalogAction(
                   id: 'catalog_watchlist',
                   glyph: saved ? 'check' : 'plus',
-                  label: saved ? t.explore.removeFromWatchlist : t.explore.addToWatchlist,
+                  // Beside the device's own list, say whose list this one is.
+                  label: [
+                    saved ? t.explore.removeFromWatchlist : t.explore.addToWatchlist,
+                    if (local != null) _watchlistSource!.displayName,
+                  ].join(' · '),
                   onPressed: () => unawaited(_toggleWatchlist()),
                 ),
               );
@@ -2323,6 +2327,9 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                         ],
                       ),
                 cast: cast,
+                castTitle: const {CatalogSourceId.mal, CatalogSourceId.anilist}.contains(item.source)
+                    ? t.explore.characters
+                    : null,
                 facts: facts,
                 onBack: () => Navigator.pop(hostContext),
               ),
