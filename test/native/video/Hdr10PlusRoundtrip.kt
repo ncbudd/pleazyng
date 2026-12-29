@@ -88,6 +88,15 @@ private class Playout(private val fps: Float, private val repeats: Int) {
   }
 }
 
+private fun checkDeadlines(inserted: Long, received: Int, overruns: Int, elapsedNs: Long, fps: Float) {
+  // Distinguish a measured deadline miss from a dropped picture, decoder
+  // failure or an underrun. The caller still verifies the output stream.
+  check(inserted == received.toLong() || overruns > 0)
+  if (overruns > 0 || elapsedNs > received * 850_000_000.0 / fps) {
+    kotlin.system.exitProcess(75)
+  }
+}
+
 private fun checkStream(args: Array<String>) {
   val (fps, repeats) = timing(args)
   val clip = File("clip.hevc").readBytes()
@@ -136,12 +145,7 @@ private fun checkStream(args: Array<String>) {
   println("Generated $inserted for $received pictures in $elapsedNs ns at $fps fps budget, " +
     "${analyzer.overruns} budget trips")
   if (args.isNotEmpty() && strict(repeats)) {
-    // Distinguish a measured deadline miss from a dropped picture, decoder
-    // failure or an underrun. The caller still verifies the output stream.
-    check(inserted == received.toLong() || analyzer.overruns > 0)
-    if (analyzer.overruns > 0 || elapsedNs > received * 850_000_000.0 / fps) {
-      kotlin.system.exitProcess(75)
-    }
+    checkDeadlines(inserted, received, analyzer.overruns, elapsedNs, fps)
   }
   if (args.isNotEmpty()) return
   check(inserted == frames.size.toLong())

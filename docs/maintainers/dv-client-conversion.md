@@ -332,6 +332,19 @@ headers, track changes, copied video and HLS signaling. The Android tests
 exercise multiple sample descriptions, codec limits, DRM guards and hybrid
 SEI handling. The host fixtures under `test/native/video` check PQ
 statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
+For a repeatable 4K host benchmark, select `hdr_soak` in the
+[Native patch stacks workflow](../../.github/workflows/native-patches.yml)
+or include `[hdr-soak]` in an eligible main push. Separate runners test ten
+cold starts and two minutes of paced playback with B pictures. Each runner
+checks one reference stream with a relaxed deadline before its timed trials. Read the
+strict pass count, generated picture count, budget trips and minimum
+simulated buffer in the job summary. The first 24 pictures are decoded
+and hashed. Later cycles check packet bytes and timestamps in place.
+The script exits 75 on timing misses after checking output integrity.
+The two benchmark jobs report those misses as warnings. Other errors
+including buffer underruns fail the jobs. A successful job alone does
+not establish real-time performance or physical display output.
+
 The native patch workflow runs the small HEVC fixture and
 `bash test/native/video/check_hdr_output.sh`. The latter requires Linux
 DRM and Wayland development headers, a C++17 compiler, pkg-config and
