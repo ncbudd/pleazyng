@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
             REQUIRE(el && picture->width == 3840 && picture->height == 2160 && el->width == 1920 && el->height == 1080);
             REQUIRE(picture->format == AV_PIX_FMT_YUV420P10LE && el->format == AV_PIX_FMT_YUV420P10LE);
             REQUIRE(marker(picture, 0) == sample && marker(el, 1) == sample);
-            REQUIRE(av_frame_make_writable(picture) >= 0);
+            // Exercise shared HEVC reference frames exactly as playback does.
             const AVFrameSideData *metadata = av_frame_get_side_data(picture, AV_FRAME_DATA_DOVI_METADATA);
             REQUIRE(metadata && plz_compose_timed(&fel, picture, el, (const AVDOVIMetadata *)metadata->data, pts));
             REQUIRE(retire_picture(fel.frameToken, pts, sample));

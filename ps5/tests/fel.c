@@ -19,6 +19,46 @@ static AVFrame *rectangle(int width,int height,int level){
     return a;
 }
 static AVFrame *picture(int width,int level){return rectangle(width,width,level);}
+// Simulate HEVC retaining its reference and the presenter holding an older
+// composed frame across a resolution change and a seek.
+static void check_references(AVDOVIMetadata *md,int scale){
+    enum {w=972,h=76,pixels=w*h};
+    plz_fel f={0};
+    AVFrame *src=rectangle(w,h,0),*el=rectangle(w/scale,h/scale,514);
+    src->pts=7123;src->chroma_location=AVCHROMA_LOC_TOPLEFT;
+    AVFrameSideData *side=av_frame_new_side_data(src,AV_FRAME_DATA_SEI_UNREGISTERED,16);
+    assert(side);memset(side->data,0xa5,16);
+    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++)
+        plz_row(src,c,y)[x]=(x*17+y*53+c*131)&1023;
+    AVFrame *ref=av_frame_clone(src),*held=av_frame_clone(src);
+    uint16_t *want=av_malloc(pixels*3),*actual=av_malloc(pixels*3);
+    assert(ref && held && want && actual && av_frame_make_writable(ref)>=0);
+    assert(plz_compose_planes(&f,ref,el,md,want,NULL) && !f.displayPool);
+    assert(plz_compose_planes(&f,held,el,md,actual,NULL) && f.displayPool);
+    assert(held->pts==7123 && held->chroma_location==src->chroma_location);
+    assert(held->extended_data==held->data && av_frame_is_writable(held));
+    assert(av_frame_get_side_data(held,AV_FRAME_DATA_SEI_UNREGISTERED)->data[15]==0xa5);
+    assert(!memcmp(actual,want,pixels*3));
+    uint8_t *last=NULL;
+    for(int pass=0;pass<2;pass++){
+        AVFrame *next=av_frame_clone(src);
+        assert(next && plz_compose(&f,next,el,md));
+        assert(next->data[0]!=held->data[0] && (!last || last==next->data[0]));
+        last=next->data[0];
+        av_frame_free(&next);
+    }
+    AVFrame *small=picture(128,320),*other=av_frame_clone(small),*extra=picture(64,512);
+    assert(other && plz_compose(&f,other,extra,md));
+    plz_fel_reset(&f,0);
+    assert(!f.displayPool && !f.displayBytes);
+    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+        assert(!memcmp(plz_row(held,c,y),plz_row(ref,c,y),2*(w>>!!c)));
+        for(int x=0;x<(w>>!!c);x++)assert(plz_row(src,c,y)[x]==((x*17+y*53+c*131)&1023));
+    }
+    av_frame_free(&small);av_frame_free(&other);av_frame_free(&extra);
+    av_frame_free(&src);av_frame_free(&ref);av_frame_free(&held);av_frame_free(&el);
+    av_free(actual);av_free(want);plz_fel_reset(&f,1);
+}
 // Compare every 10-bit and 12-bit code with the scalar reference, including
 // the final four columns, mixed MMR orders and both enhancement layer sizes.
 static void check_dual(AVDOVIMetadata *md,int scale,int order,int other,int path){
@@ -123,7 +163,7 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
         uv[y*stride+2*x]=plz_row(b,1,y)[x];
         uv[y*stride+2*x+1]=plz_row(b,2,y)[x];
     }
-    plz_main10_view view={(uint8_t*)slot,(uint8_t*)uv,2*stride,2*stride};
+    plz_main10_view view={(uint8_t*)slot,(uint8_t*)uv,2*stride,2*stride,NULL,0};
     AVFrame *dst=rectangle(w,h,0);
     plz_map_rows(f,dst,NULL,t,mapped,&view);
     assert(!f->job.native && !memcmp(mapped,out,pixels*3));
@@ -320,6 +360,7 @@ int main(int argc,char **argv){
     av_frame_free(&e);e=picture(128,514);e->width=126;
     m->curves[1].mmr_order[0]=3;
     m->curves[1].mmr_coef[0][1][3]=2048;m->curves[1].mmr_coef[0][2][4]=-1024;
+    check_references(md,1);check_references(md,2);
     assert(plz_compose(&f,b,e,md));
     assert(plz_row(b,1,0)[62]==plz_row(b,1,0)[0]);
     av_frame_free(&e);av_frame_free(&b);

@@ -27,6 +27,7 @@ void pleazyng_pane_sw_close(void *handle){
     if(!p)return;
     while(p->layer.count)av_frame_free(&p->layer.queue[--p->layer.count]);
     avcodec_free_context(&p->layer.ctx);
+    av_buffer_pool_uninit(&p->layer.displayPool);
     if(p->layer.workers)avpriv_slicethread_free(&p->layer.workers);
     av_free(p);
 }
@@ -40,18 +41,15 @@ const evo_dovi_params *pleazyng_pane_sw_frame(void *handle,AVFrame *b){
     const int64_t pts=b->best_effort_timestamp!=AV_NOPTS_VALUE?b->best_effort_timestamp:b->pts;
     AVFrame *el=plz_fel_take(&p->layer,pts);
     const AVFrameSideData *sd=av_frame_get_side_data(b,AV_FRAME_DATA_DOVI_METADATA);
-    // av_frame_make_writable can replace the side data while the slice
-    // workers still need the original mapping curves.
+    // Retain the RPU through all synchronous slice jobs.
     AVBufferRef *hold=sd && sd->buf && sd->size>=sizeof(AVDOVIMetadata)?av_buffer_ref(sd->buf):NULL;
     int mapped=0;
     if(hold){
         const AVDOVIMetadata *md=(const AVDOVIMetadata*)sd->data;
         if(plz_single_layer(md,p->profile,&p->colour)){
             plz_curve *t=av_malloc(3*sizeof(*t));
-            if(t && plz_mapping_tables(md,t,p->profile) && av_frame_make_writable(b)>=0){
-                plz_map_rows(&p->layer,b,NULL,t,NULL,NULL);
-                mapped=1;
-            }
+            if(t && plz_mapping_tables(md,t,p->profile))
+                mapped=plz_map_display(&p->layer,b,NULL,t,NULL,NULL);
             av_free(t);
         }else if(el && p->profile==7 && el->pts==pts && evo_dovi_params_from_av(md,&p->colour)==0){
             mapped=plz_compose(&p->layer,b,el,md);

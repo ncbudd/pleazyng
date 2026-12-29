@@ -15,11 +15,13 @@ typedef struct AVSliceThread AVSliceThread;
 extern int avpriv_slicethread_create(AVSliceThread **,void *,void (*)(void *,int,int,int,int),void (*)(void *),int);
 extern void avpriv_slicethread_free(AVSliceThread **);
 extern void avpriv_slicethread_execute(AVSliceThread *,int,int);
-// Borrowed only during the synchronous slice job. The decoder owns both
-// planes and may reuse the slot as soon as composition returns.
+// Borrowed only during the synchronous slice job. A separate Cr plane
+// distinguishes planar FFmpeg references from native interleaved UV.
 typedef struct {
     const uint8_t *luma,*chroma;
     int y_stride,uv_stride;
+    const uint8_t *cr;
+    int cr_stride;
 } plz_main10_view;
 
 typedef struct {
@@ -41,6 +43,8 @@ typedef struct {
     void *packJob;
     uint16_t *scratch;
     size_t scratchBytes;
+    AVBufferPool *displayPool;
+    size_t displayBytes;
     // Only a presenter with atomic DV signalling may bind this at open.
     plz_dv_stream *output;
     uint64_t probeToken,frameToken;
@@ -51,6 +55,8 @@ static void plz_fel_reset(plz_fel *f,int close){
     f->probeToken=f->frameToken=0;
     av_freep(&f->scratch);
     f->scratchBytes=0;
+    av_buffer_pool_uninit(&f->displayPool);
+    f->displayBytes=0;
     if(f->output)pleazyng_dv_flush(f->output);
     while(f->count)av_frame_free(&f->queue[--f->count]);
     if(close){
@@ -381,6 +387,11 @@ static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,
     memcpy(plz_row(dst,0,y+1),first+src->y_stride,w*2);
     const uint16_t *uv=(const uint16_t*)(src->chroma+(ptrdiff_t)(y/2)*src->uv_stride);
     uint16_t *u=plz_row(dst,1,y/2),*v=plz_row(dst,2,y/2);
+    if(src->cr){
+        memcpy(u,uv,w);
+        memcpy(v,src->cr+(ptrdiff_t)(y/2)*src->cr_stride,w);
+        return;
+    }
     int x=0;
     for(;x+8<=w/2;x+=8){
         __m128i lo=_mm_loadu_si128((const __m128i*)(uv+2*x));
@@ -658,13 +669,49 @@ static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t 
     f->job=(plz_job){0};
 }
 
+// HEVC references frequently remain in the decoder's picture buffer. Avoid
+// allocating and copying a full reference on the decode thread. Each worker
+// copies its own pair just before mapping it, while the old buffers are held.
+// Replace only the video planes. Side data (including the live RPU), timing,
+// colour and crop fields stay attached to the original AVFrame.
+static int plz_map_display(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t *opponent,
+                           const plz_main10_view *native){
+    if(av_frame_is_writable(b)){
+        plz_map_rows(f,b,e,t,opponent,native);
+        return 1;
+    }
+    if(!b->buf[0] || b->extended_data!=b->data || b->nb_extended_buf || b->hw_frames_ctx)return 0;
+    const int ys=FFALIGN(2*b->width,64),cs=FFALIGN(b->width,64);
+    const size_t ybytes=(size_t)ys*b->height+64,cbytes=(size_t)cs*(b->height/2)+64;
+    const size_t bytes=ybytes+2*cbytes;
+    if(f->displayBytes!=bytes){
+        av_buffer_pool_uninit(&f->displayPool);
+        f->displayBytes=bytes;
+    }
+    if(!f->displayPool)f->displayPool=av_buffer_pool_init(bytes,av_buffer_allocz);
+    AVBufferRef *out=f->displayPool?av_buffer_pool_get(f->displayPool):NULL;
+    if(!out)return 0;
+    const plz_main10_view source={b->data[0],b->data[1],b->linesize[0],b->linesize[1],b->data[2],b->linesize[2]};
+    AVBufferRef *previous[AV_NUM_DATA_POINTERS];
+    memcpy(previous,b->buf,sizeof(previous));
+    memset(b->buf,0,sizeof(b->buf));
+    b->buf[0]=out;
+    b->data[0]=out->data;
+    b->data[1]=out->data+ybytes;
+    b->data[2]=b->data[1]+cbytes;
+    b->linesize[0]=ys;b->linesize[1]=b->linesize[2]=cs;
+    for(int i=3;i<AV_NUM_DATA_POINTERS;i++){b->data[i]=NULL;b->linesize[i]=0;}
+    plz_map_rows(f,b,e,t,opponent,native?native:&source);
+    for(int i=0;i<AV_NUM_DATA_POINTERS;i++)av_buffer_unref(&previous[i]);
+    return 1;
+}
+
 static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent,
                               const plz_main10_view *native){
     if(!plz_fel_pair_valid(b,e))return 0;
     plz_curve *t=av_malloc(sizeof(*t)*3);
     if(!t || !plz_fel_tables(md,t)){av_free(t);return 0;}
-    int ok=av_frame_make_writable(b)>=0;
-    if(ok)plz_map_rows(f,b,e,t,opponent,native);
+    int ok=plz_map_display(f,b,e,t,opponent,native);
     av_free(t);
     return ok;
 }

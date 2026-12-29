@@ -19,7 +19,7 @@ static int plz_prepare_main10(AVFrame **dst,const pp_frame *src,plz_main10_view 
     }
     b->pts=src->pts_us;
     b->best_effort_timestamp=AV_NOPTS_VALUE;
-    *view=(plz_main10_view){src->planes[0],src->planes[1],src->strides[0],src->strides[1]};
+    *view=(plz_main10_view){src->planes[0],src->planes[1],src->strides[0],src->strides[1],NULL,0};
     return 1;
 }
 
