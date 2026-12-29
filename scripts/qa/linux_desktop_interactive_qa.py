@@ -359,7 +359,7 @@ class DesktopUiSession:
             # reliably but do not turn the initial hover into the rail's
             # expanded state. The collapsed rail's own tap target expands it;
             # use that actual UI gesture before continuing with Search.
-            self.pointer_click(68, 118, purpose="expand collapsed navigation rail")
+            self.pointer_click(68, 42, purpose="open collapsed navigation rail menu")
         self.wait("Search", timeout=10)
         self.click("Search")
         search_field = "Search movies, shows, music..."

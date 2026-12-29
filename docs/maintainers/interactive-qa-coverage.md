@@ -98,8 +98,13 @@ Flutter integration tests reuse a binding already installed by their runner.
   failure can distinguish an app startup exit from a runner connection failure.
   The revised diagnostic run
   [52491131637](https://github.com/snapetech-org/pleazyng/actions/runs/52491131637)
-  is in progress on Windows x64 and ARM64, still in the app build step. The
-  preflight launch and Flutter interaction runner have not executed yet.
+  reached both Windows app builds. The x64 staged app stayed alive and logged
+  its first frame, but Flutter's integration runner again failed with "The log
+  reader stopped unexpectedly, or never started." ARM64 was canceled after
+  preserving x64 evidence. The artifact and full logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52491131637/`.
+  This remains an unresolved runner-connection failure; Windows interactive
+  qualification is still open.
 - The Android phone job in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   passed fresh authentication and Jellyfin onboarding, then failed because the
@@ -134,8 +139,17 @@ Flutter integration tests reuse a binding already installed by their runner.
   Android qualification still need their own exact-source lanes.
 - The corrected Linux desktop UI run
   [`52493155831`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155831)
-  is in progress on x64 and ARM64, still compiling the app. Neither job has
-  reached launch or screen interaction yet.
+  failed on ARM64 after reaching Search, where the harness timed out waiting
+  for the Search navigation label. The saved screenshot shows that its
+  fallback click at `(68, 118)` selected the Search icon instead of opening
+  the rail menu at `(68, 42)`. The failure artifact and full job log are
+  retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52493155831/`.
+  Its x64 sibling was canceled after preserving that evidence. A duplicate
+  run, [`52496680430`](https://github.com/snapetech-org/pleazyng/actions/runs/52496680430),
+  was canceled from the same known-bad pointer source after saving its run
+  snapshot. The fallback target is corrected locally; exact-source Linux
+  requalification is pending the push.
 - Universal macOS UI run
   [`52481366361`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366361)
   is queued. The older unsigned iOS, macOS and tvOS compile/test lanes are queued in
@@ -178,6 +192,28 @@ is still in the app build step. The Windows x64/ARM64 diagnostic run
 is also still in the app build step; its launch diagnostics and interactive
 runner have not executed. Preserve both runs and keep their source revisions
 separate. No cross-platform completion is claimed.
+
+## Latest execution checkpoint — 2026-12-29 10:03 UTC
+
+Commit `33d9d4ad5` is pushed with the Android More accessibility regex and
+matching contract assertions. Its headless matrix
+[`52496680420`](https://github.com/snapetech-org/pleazyng/actions/runs/52496680420)
+has started an Android Fold job; the iOS app and Podfile-lock jobs remain
+queued. Android phone, Fire TV and Fold interaction jobs are in progress, and
+Fire Tablet is queued. The selector correction has not yet completed Android
+interaction.
+
+The same push started Linux run
+[`52496680430`](https://github.com/snapetech-org/pleazyng/actions/runs/52496680430)
+from before the Linux fallback correction. It was canceled after the prior
+exact-source screenshot and log established that its pointer target was wrong;
+the run snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-linux-ui-52496680430.json`.
+The code and workflow contract now target the actual menu button at `(68, 42)`.
+Windows `52491131637` established that the staged app reaches its first frame,
+but the Flutter integration runner cannot attach its debug connection. This
+runner issue remains open for a separate correction and hosted requalification.
+Platform and device qualification remains incomplete.
 
 ## Latest execution checkpoint — 2026-12-29 04:02 UTC
 

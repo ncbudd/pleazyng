@@ -92,7 +92,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         leave = harness.index("self.hover(300, 118)")
         hover = harness.index("self.hover(68, 118)", leave)
         hover_wait = harness.index('self.wait("Search", timeout=2)', hover)
-        fallback = harness.index('self.pointer_click(68, 118, purpose="expand collapsed navigation rail")', hover_wait)
+        fallback = harness.index('self.pointer_click(68, 42, purpose="open collapsed navigation rail menu")', hover_wait)
         wait = harness.index('self.wait("Search", timeout=10)', fallback)
         click = harness.index('self.click("Search")', wait)
         self.assertLess(leave, hover)
