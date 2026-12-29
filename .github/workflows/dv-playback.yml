@@ -40,6 +40,7 @@ jobs:
         if: always() && env.FLUTTER_ROOT != ''
         run: |
           files=(lib/media/dolby_vision_playback.dart test/media/dolby_vision_playback_test.dart
+                 lib/media/dolby_vision_probe.dart test/media/dolby_vision_probe_test.dart
                  lib/widgets/video_controls/widgets/performance_overlay/performance_stats*.dart
                  test/widgets/performance_stats_service_test.dart)
           bash scripts/format_dart.sh "${files[@]}"

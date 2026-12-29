@@ -5,6 +5,8 @@ import 'media_display_criteria.dart';
 
 const _limit = 1024 * 1024;
 const _dvcC = 0x64766343, _dvvC = 0x64767643;
+const _moov = 0x6d6f6f76, _trak = 0x7472616b, _mdia = 0x6d646961, _hdlr = 0x68646c72;
+const _minf = 0x6d696e66, _stbl = 0x7374626c, _stsd = 0x73747364;
 typedef _Element = ({int id, int start, int end});
 
 /// Probe a local file only. Skip the mdat rather than reading the movie to
@@ -25,13 +27,26 @@ Future<MediaDisplayCriteria?> localDolbyVision(Uri uri) async {
       final h = ByteData.sublistView(header);
       final type = h.getUint32(4);
       final mkv = offset == 0 && h.getUint32(0) == 0x1a45dfa3;
-      final length = h.getUint32(0) == 1 ? h.getUint64(8) : h.getUint32(0);
-      if (mkv || type == 0x6d6f6f76) {
-        if (!mkv && (length < 8 || length > size - offset)) return null;
-        await file.setPosition(offset);
-        return parseDolbyVisionHeader(await file.read((mkv ? size : length).clamp(0, _limit)));
+      if (mkv) {
+        await file.setPosition(0);
+        return parseDolbyVisionHeader(await file.read(size.clamp(0, _limit)));
       }
-      if (length < 8 || length > size - offset) return null;
+      final short = h.getUint32(0);
+      final prefix = short == 1 ? 16 : 8;
+      if (header.length < prefix) return null;
+      final length = switch (short) {
+        0 => size - offset,
+        1 => h.getUint64(8),
+        _ => short,
+      };
+      if (length < prefix || length > size - offset) return null;
+      if (type == _moov) {
+        if (length > _limit || short == 0) {
+          return parseDolbyVisionHeader(await _movieMetadata(file, offset + prefix, offset + length));
+        }
+        await file.setPosition(offset);
+        return parseDolbyVisionHeader(await file.read(length));
+      }
       offset += length;
     }
   } on Object {
@@ -44,6 +59,64 @@ Future<MediaDisplayCriteria?> localDolbyVision(Uri uri) async {
     }
   }
   return null;
+}
+
+/// A feature-length MP4 can have megabytes of timestamps and byte offsets.
+/// Keep only the structural path to each handler and sample description.
+/// Reuse the same record parser and account for every track, including tracks
+/// after very large tables. Depth is bounded by the allowed parent/child pairs.
+Future<Uint8List> _movieMetadata(RandomAccessFile file, int start, int end) async {
+  const keep = {
+    _moov: {_trak},
+    _trak: {_mdia},
+    _mdia: {_hdlr, _minf},
+    _minf: {_stbl},
+    _stbl: {_stsd},
+  };
+  final bytes = Uint8List(_limit);
+  final output = ByteData.sublistView(bytes);
+  var written = 0;
+  var budget = _limit;
+  var boxes = 4096;
+
+  Future<Uint8List> read(int offset, int length) async {
+    if (length > budget) throw const FormatException();
+    budget -= length;
+    await file.setPosition(offset);
+    final data = await file.read(length);
+    if (data.length != length) throw const FormatException();
+    return data;
+  }
+
+  Future<void> copyBox(int id, int pos, int limit) async {
+    final base = written;
+    written += 8;
+    final children = keep[id];
+    if (children == null) {
+      final length = limit - pos;
+      if (length > bytes.length - written) throw const FormatException();
+      bytes.setRange(written, written + length, await read(pos, length));
+      written += length;
+    } else {
+      while (pos < limit) {
+        if (--boxes < 0 || limit - pos < 8) throw const FormatException();
+        final header = ByteData.sublistView(await read(pos, 8));
+        final short = header.getUint32(0);
+        final child = header.getUint32(4);
+        final prefix = short == 1 ? 16 : 8;
+        if (limit - pos < prefix) throw const FormatException();
+        final length = short == 1 ? ByteData.sublistView(await read(pos + 8, 8)).getUint64(0) : short;
+        if (length < prefix || length > limit - pos) throw const FormatException();
+        if (children.contains(child)) await copyBox(child, pos + prefix, pos + length);
+        pos += length;
+      }
+    }
+    output.setUint32(base, written - base);
+    output.setUint32(base + 4, id);
+  }
+
+  await copyBox(_moov, start, end);
+  return Uint8List.sublistView(bytes, 0, written);
 }
 
 /// Read structured configuration records, never filenames or arbitrary
@@ -87,7 +160,7 @@ MediaDisplayCriteria? parseDolbyVisionHeader(Uint8List bytes) {
       final remaining = end - pos;
       // The outer Segment can extend beyond the probe. Only complete
       // track lists are eligible, even for a million-byte metadata block.
-      if (length > remaining && id != 0x18538067) throw const FormatException();
+      if (length > remaining && !(mkv && id == 0x18538067)) throw const FormatException();
       final next = pos + (length > remaining ? remaining : length);
       yield (id: id, start: pos, end: next);
       pos = next;
@@ -101,7 +174,8 @@ MediaDisplayCriteria? parseDolbyVisionHeader(Uint8List bytes) {
       for (final track in children(tracks.start, tracks.end).where((e) => e.id == 0xae)) {
         final fields = children(track.start, track.end).toList();
         final type = fields.singleWhere((e) => e.id == 0x83);
-        if (type.end - type.start != 1 || bytes[type.start] != 1) continue;
+        if (type.end <= type.start || type.end - type.start > 8) return null;
+        if (bytes[type.end - 1] != 1 || bytes.getRange(type.start, type.end - 1).any((v) => v != 0)) continue;
         videos++;
         final codec = fields.singleWhere((e) => e.id == 0x86);
         if (String.fromCharCodes(bytes, codec.start, codec.end) != 'V_MPEGH/ISO/HEVC') continue;
@@ -115,18 +189,18 @@ MediaDisplayCriteria? parseDolbyVisionHeader(Uint8List bytes) {
         }
       }
     } else {
-      final moov = children(0, bytes.length).singleWhere((e) => e.id == 0x6d6f6f76);
-      for (final track in children(moov.start, moov.end).where((e) => e.id == 0x7472616b)) {
-        final mdia = children(track.start, track.end).singleWhere((e) => e.id == 0x6d646961);
-        final handler = children(mdia.start, mdia.end).singleWhere((e) => e.id == 0x68646c72);
-        if (handler.end - handler.start < 12 || b.getUint32(handler.start + 8) != 0x76696465) continue;
+      final moov = children(0, bytes.length).singleWhere((e) => e.id == _moov);
+      for (final track in children(moov.start, moov.end).where((e) => e.id == _trak)) {
+        final mdia = children(track.start, track.end).singleWhere((e) => e.id == _mdia);
+        final handler = children(mdia.start, mdia.end).singleWhere((e) => e.id == _hdlr);
+        if (handler.end - handler.start < 12) return null;
+        if (b.getUint32(handler.start + 8) != 0x76696465) continue;
         videos++;
         var parent = mdia;
-        for (final id in [0x6d696e66, 0x7374626c, 0x73747364]) {
-          // minf, stbl, stsd
+        for (final id in [_minf, _stbl, _stsd]) {
           parent = children(parent.start, parent.end).singleWhere((e) => e.id == id);
         }
-        if (b.getUint32(parent.start + 4) != 1) return null;
+        if (parent.end - parent.start < 8 || b.getUint32(parent.start + 4) != 1) return null;
         final sample = children(parent.start + 8, parent.end).single;
         if (!const {0x68657631, 0x68766331, 0x64766831, 0x64766865}.contains(sample.id)) return null;
         records.addAll(children(sample.start + 78, sample.end).where((e) => e.id == _dvcC || e.id == _dvvC));

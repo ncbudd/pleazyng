@@ -14,14 +14,15 @@ List<int> record(int profile, int id) => [
   id << 4,
   ...List.filled(19, 0),
 ];
-List<int> track(int id) {
-  final sample = atom('hvc1', [...List.filled(78, 0), ...atom('dvvC', record(8, id))]);
+List<int> track(int id, {int profile = 8, List<int> tables = const []}) {
+  final config = atom(profile == 7 ? 'dvcC' : 'dvvC', record(profile, id));
+  final sample = atom('hvc1', [...List.filled(78, 0), ...config]);
   final stsd = atom('stsd', [...word(0), ...word(1), ...sample]);
   return atom(
     'trak',
     atom('mdia', [
       ...atom('hdlr', [...word(0), ...word(0), ...'vide'.codeUnits]),
-      ...atom('minf', atom('stbl', stsd)),
+      ...atom('minf', atom('stbl', [...tables, ...stsd])),
     ]),
   );
 }
@@ -59,6 +60,30 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+  test('large movie indexes preserve the selected layer and expose late conflicting tracks', () async {
+    final dir = await Directory.systemTemp.createTemp('probe-index');
+    try {
+      final file = File('${dir.path}/large.mp4');
+      final table = atom('stsz', [...word(0), ...word(0), ...word(270000), ...Uint8List(1080000)]);
+      for (final (profile, id) in [(7, 6), (8, 1), (8, 2), (8, 4)]) {
+        final body = track(id, profile: profile, tables: table);
+        await file.writeAsBytes([...word(1), ...'moov'.codeUnits, ...word(0), ...word(body.length + 16), ...body]);
+        final criteria = await localDolbyVision(file.uri);
+        expect(criteria?.doviProfile, profile);
+        expect(criteria?.doviCompatibilityId, id);
+        expect(criteria?.doviEnhancementLayerPresent, profile == 7);
+      }
+      final first = track(6, profile: 7);
+      await file.writeAsBytes(atom('moov', [...first, ...atom('free', table), ...track(4)]));
+      expect(await localDolbyVision(file.uri), isNull);
+      await file.writeAsBytes(atom('moov', [...first, ...atom('free', table), ...word(128), ...'trak'.codeUnits]));
+      expect(await localDolbyVision(file.uri), isNull);
+      await file.writeAsBytes([...word(0), ...'moov'.codeUnits, ...first]);
+      expect((await localDolbyVision(file.uri))?.doviProfile, 7);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
   test('Matroska reads a mapped RPU record in an unknown-length segment', () {
     final mapping = element(
       [0x41, 0xe4],
@@ -70,7 +95,7 @@ void main() {
     final stream = element(
       [0xae],
       [
-        ...element([0x83], [1]),
+        ...element([0x83], [0, 1]),
         ...element([0x86], 'V_MPEGH/ISO/HEVC'.codeUnits),
         ...mapping,
       ],
