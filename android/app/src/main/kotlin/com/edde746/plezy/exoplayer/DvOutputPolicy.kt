@@ -18,6 +18,17 @@ internal object DvOutputPolicy {
     }
   }
 
+  // Reopen the original container before a lossy extractor rewrite reaches
+  // presentation. A decoder accepting P7 already, manual conversion choices
+  // and live/protectedContent sources stay on their selected backend.
+  fun preferPairedPlayback(
+    sourceProfile: Int?,
+    automatic: Boolean,
+    allowed: Boolean,
+    live: Boolean,
+    protectedContent: Boolean
+  ): Boolean = sourceProfile == 7 && automatic && allowed && !live && !protectedContent
+
   fun needsClientConversion(
     profile: Int?,
     isDolbyVisionFormat: Boolean,

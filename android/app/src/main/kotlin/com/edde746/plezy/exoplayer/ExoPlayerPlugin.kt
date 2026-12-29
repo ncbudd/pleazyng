@@ -132,8 +132,9 @@ open class ExoPlayerPlugin(
   private var mpvForwardGeneration: Int? = null
   private var mpvSignalGate: MpvSignalGate? = null
   private var mpvCoreNeedsReplacement = false
+  private var experimentalDolbyVision = true
   internal var createMpvCore: (Activity) -> MpvPlayerCore =
-    { MpvPlayerCore(it, hardwareDecoding = fallbackHardwareDecoding()) }
+    { MpvPlayerCore(it, hardwareDecoding = fallbackHardwareDecoding(), experimentalDolbyVision = experimentalDolbyVision) }
   private var sessionHardwareDecoding = true
 
   internal var initializeMpvCore: (MpvPlayerCore, (Boolean) -> Unit) -> Unit = { core, onInitialized ->
@@ -401,6 +402,7 @@ open class ExoPlayerPlugin(
         return@runOnUiThread
       }
       ++sessionGeneration
+      experimentalDolbyVision = call.argument<Boolean>("experimentalDolbyVision") ?: true
       // Do NOT clear pendingMpvProperties here: Dart queues its startup
       // properties (sub-ass, subtitle fonts, ...) before initialize, and the
       // fallback replay in setupMpvFallback needs them. Dispose/detach clear.
@@ -428,6 +430,7 @@ open class ExoPlayerPlugin(
         }
         playerCore = core
         coreInstanceId = call.argument<Number>("instanceId")?.toLong()
+        core.allowPairedPlayback = experimentalDolbyVision
         core.setTranscodeBufferCapSeconds(transcodeBufferSeconds)
         sessionHardwareDecoding = hardwareDecoding
         val useHardware = fallbackHardwareDecoding()

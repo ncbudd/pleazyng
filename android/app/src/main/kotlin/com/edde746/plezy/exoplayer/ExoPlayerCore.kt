@@ -1706,10 +1706,20 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
+  internal var allowPairedPlayback = false
+
   private fun requestClientColorConversion(format: Format): Boolean {
     if (disposing) return false
     val transfer = format.colorInfo?.colorTransfer
-    val needed = DvOutputPolicy.needsClientConversion(
+    val converted = activeDoviTrackOutput()?.takeIf { it.conversionActive && it.formatId == format.id }
+    val paired = DvOutputPolicy.preferPairedPlayback(
+      sourceProfile = converted?.sourceProfile,
+      automatic = debugDvModeOverride == null && dvRetries.isEmpty(),
+      allowed = allowPairedPlayback && dolbyVisionOutputAllowed,
+      live = currentMediaIsLive,
+      protectedContent = format.drmInitData != null
+    )
+    val needed = paired || DvOutputPolicy.needsClientConversion(
       profile = dolbyVisionProfile(format),
       isDolbyVisionFormat = format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION,
       dolbyVisionAllowed = dolbyVisionOutputAllowed,
@@ -1718,13 +1728,15 @@ class ExoPlayerCore(private val activity: Activity) :
     )
     if (!needed) return false
     val uri = currentMediaUri ?: return false
-    emitLog("info", "dv-route", "Client color conversion requested; handing off to mpv")
+    val reason = if (paired) "Profile 7 conversion would discard EL; trying paired mpv playback"
+    else "Client color conversion requires compatible player"
+    emitLog("info", "dv-route", reason)
     requestFormatFallback(
       mediaGeneration = currentMediaGeneration,
       uri = uri,
       positionMs = effectivePosition,
       playWhenReady = exoPlayer?.playWhenReady ?: true,
-      errorMessage = "Client color conversion requires compatible player"
+      errorMessage = reason
     )
     return true
   }
