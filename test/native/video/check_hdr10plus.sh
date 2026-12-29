@@ -20,6 +20,7 @@ android="$root/android/app/src/main"
   -I"$java_home/include" -I"$java_home/include/$platform" "${cflags[@]}" \
   "$android/cpp/hdr10plus.cpp" "${libs[@]}" -o "$lib"
 kotlinc "$android/kotlin/com/edde746/plezy/exoplayer/Hdr10PlusAnalyzer.kt" \
+  "$android/kotlin/com/edde746/plezy/exoplayer/DvBitstreamSanitizer.kt" \
   "$native/Hdr10PlusRoundtrip.kt" "$native/Hdr10PlusInputs.kt" -d roundtrip.jar
 if [[ -n ${HDR10PLUS_P010_FRAMES:-} ]]; then
   kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt p010 "$HDR10PLUS_P010_FRAMES"

@@ -138,7 +138,7 @@ charged. Unused submission time can offset the wait for that first batch
 of parallel work. It expires during idle time and cannot be banked as
 buffered video. By input eight the standard threshold applies.
 Four periods of excess time after exhausting the reserve flush pending
-samples unchanged. Only timing failures retry. After two seconds of input,
+samples unchanged. For timing failures, after two seconds of input,
 the next IDR, BLA or CRA may start a fresh analysis session. The delay doubles on
 repeated overload up to 32 seconds. After four seconds of passthrough the
 next random access picture can retry early if the player is actively playing
@@ -393,7 +393,7 @@ compositing, real-time audio, hardware display and thermal throttling on a TV.
 For manual JNI testing, generate a short Annex B Main 10 clip with B pictures,
 BT.2020 non-constant-luminance matrix and PQ transfer. Use FFprobe packet
 sizes and positions for `clip.csv`. Compile `Hdr10PlusRoundtrip.kt` and
-`Hdr10PlusInputs.kt` with the analyzer. Run `Hdr10PlusRoundtripKt` with
+`Hdr10PlusInputs.kt` with the analyzer and `DvBitstreamSanitizer.kt`. Run `Hdr10PlusRoundtripKt` with
 the host JNI library, then compare the two FFmpeg framemd5 outputs
 and inspect ST 2094-40 frame side data. Replaying the result must insert
 zero additional messages. With no arguments the harness uses a relaxed

@@ -43,7 +43,7 @@ class DvBitstreamSanitizer {
   }
 
   /** Reusable staging buffer — grown as needed, never shrunk. */
-  private var scratch = ByteArray(INITIAL_SCRATCH_SIZE)
+  private var scratch = ByteArray(0)
 
   /**
    * Scans `[position, limit)` of [data] for Annex B NAL units and removes the selected
@@ -57,7 +57,7 @@ class DvBitstreamSanitizer {
     val startPos = data.position()
     val len = data.limit() - startPos
     if (len == 0) return 0
-    if (scratch.size < len) scratch = ByteArray(maxOf(len, scratch.size * 2))
+    if (scratch.size < len) scratch = ByteArray(maxOf(len, INITIAL_SCRATCH_SIZE, scratch.size * 2))
     val buf = scratch
     data.get(buf, 0, len)
     data.position(startPos)
@@ -142,6 +142,12 @@ class DvBitstreamSanitizer {
   private var rbsp = ByteArray(INITIAL_RBSP_SIZE)
   private var cursor = 0
 
+  // Analyze the same registered T.35 messages we remove on native Dolby
+  // decoders. Only the private RBSP staging area is changed. This also
+  // handles the 0010 oriented code and ignores IDs inside unrelated SEI.
+  internal fun hasHdr10Plus(buf: ByteArray, start: Int, end: Int): Boolean =
+    end - start >= MIN_MESSAGE_BYTES && compactMessages(unescape(buf, start, end), detectOnly = true) >= 0
+
   // Examine the complete RBSP before touching the input. A malformed message
   // preserves the original NAL, including earlier valid messages.
   private fun withoutHdr10Plus(buf: ByteArray, start: Int, end: Int): Int {
@@ -187,7 +193,7 @@ class DvBitstreamSanitizer {
     return provider && rbsp[cursor] == COUNTRY_US.toByte() && rbsp[cursor + HDR_APP_OFFSET].toInt() == HDR_APP
   }
 
-  private fun compactMessages(size: Int): Int {
+  private fun compactMessages(size: Int, detectOnly: Boolean = false): Int {
     cursor = 0
     var kept = 0
     var removed = false
@@ -200,6 +206,8 @@ class DvBitstreamSanitizer {
       val hdr = isHdrMessage(type, length)
       cursor += length.toInt()
       if (hdr) {
+        // A valid registered message still rules out insertion if a later message is damaged.
+        if (detectOnly) return 0
         removed = true
       } else {
         System.arraycopy(rbsp, first, rbsp, kept, cursor - first)

@@ -36,7 +36,6 @@ internal class Hdr10PlusAnalyzer(
     private const val HEADER_SIZE = 2
     private const val MAX_RESPONSE_BYTES = 256
     private const val SERIAL_BYTES = 8
-    private val HDR10_PLUS_ID = byteArrayOf(0xb5.toByte(), 0, 0x3c, 0, 1, 4)
 
     // MediaCodec and FFmpeg accept Annex B. Keep the original sample
     // and all its length fields for downstream output.
@@ -75,18 +74,7 @@ internal class Hdr10PlusAnalyzer(
       return (input[vcl + prefix].toInt() and HEVC_TYPE_MASK) ushr 1
     }
 
-    private fun hasAuthored(data: ByteArray, start: Int, end: Int): Boolean {
-      for (i in start..end - HDR10_PLUS_ID.size) {
-        if (data[i] == HDR10_PLUS_ID.first() &&
-          HDR10_PLUS_ID.indices.all { data[i + it] == HDR10_PLUS_ID[it] }
-        ) {
-          return true
-        }
-      }
-      return false
-    }
-
-    private fun firstSlice(data: ByteArray): Int {
+    private fun firstSlice(data: ByteArray, sei: DvBitstreamSanitizer): Int {
       var header = nextHeader(data, 0)
       var slice = -1
       while (header < data.size) {
@@ -96,7 +84,7 @@ internal class Hdr10PlusAnalyzer(
           // Only SEI can carry authored ST 2094-40. A matching sequence
           // inside compressed picture data must not disable the analyzer.
           val end = if (next == data.size) next else next - SHORT_PREFIX
-          if (hasAuthored(data, header + HEADER_SIZE, end)) return -1
+          if (sei.hasHdr10Plus(data, header + HEADER_SIZE, end)) return -1
         } else if (slice < 0 && type < HEVC_VCL_LIMIT) {
           val long = header >= LONG_PREFIX && data[header - LONG_PREFIX].toInt() == 0
           slice = header - if (long) LONG_PREFIX else SHORT_PREFIX
@@ -121,6 +109,7 @@ internal class Hdr10PlusAnalyzer(
   }
 
   private val queue = ArrayDeque<UnitData>()
+  private val seiReader = DvBitstreamSanitizer()
   private var bytes = 0
   private var serial = 0L
   private val decoder = HdrAnalysisDecoder(init, accelerate)
@@ -168,7 +157,8 @@ internal class Hdr10PlusAnalyzer(
     stop()
   }
 
-  private fun stop() {
+  private fun stop(recoverHardware: Boolean = false) {
+    val resume = recoverHardware && decoder.usingHardware
     stopped = true
     decoder.closeDecoder()
     while (queue.isNotEmpty()) {
@@ -176,6 +166,15 @@ internal class Hdr10PlusAnalyzer(
       emit(frame.bytes, frame.time, frame.flags)
     }
     bytes = 0
+    // After an emission we cannot reconstruct the current GOP's references.
+    // Resume once at the next IRAP without trying this codec again.
+    if (resume) {
+      softwareOnly = true
+      stopped = false
+      waitForAccess = true
+      forwarded = 0
+      skip = 0
+    }
   }
 
   private fun video(data: ByteArray, lengthPrefixed: Boolean, wrapped: Boolean): ByteArray? {
@@ -200,9 +199,9 @@ internal class Hdr10PlusAnalyzer(
     // Drain a stalled auxiliary codec before the waiting queue grows past
     // its bounds. Still inspect this AU for authored metadata and an IRAP.
     val full = queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
-    if (!stopped && full && !recoverHardware()) stop()
+    if (!stopped && full) stop(recoverHardware = true)
     val input = if (stopped || data.size > MAX_BYTES) null else video(data, lengthPrefixed, wrapped)
-    val vcl = input?.let { firstSlice(it) } ?: -1
+    val vcl = input?.let { firstSlice(it, seiReader) } ?: -1
     if (input == null || vcl < 0) {
       stop()
       emit(data, time, flags)
@@ -239,7 +238,7 @@ internal class Hdr10PlusAnalyzer(
     bytes += frame.bytes.size
     val submitted = if (frame.passThrough) emitReady() else decoder.submitAndDrain(input, serial, ::drain)
     if (!submitted && !retryBuffered()) {
-      if (!recoverHardware()) stop()
+      stop(recoverHardware = true)
       return
     }
     // A frame-threaded decoder finishes in bursts. Charge actual elapsed
@@ -257,20 +256,6 @@ internal class Hdr10PlusAnalyzer(
       // slower decoder. Only back off when the new attempt also runs late.
       cooldown = INITIAL_COOLDOWN_SECONDS
     }
-  }
-
-  // Hardware loss after the first emission leaves an incomplete GOP. Flush
-  // in decode order exactly once, then wait for the next random access point.
-  // Do not try the failing codec again until a seek or a new format.
-  private fun recoverHardware(): Boolean {
-    if (!decoder.usingHardware) return false
-    stop()
-    softwareOnly = true
-    stopped = false
-    waitForAccess = true
-    forwarded = 0
-    skip = 0
-    return true
   }
 
   // Continue checking every access unit

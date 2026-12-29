@@ -116,6 +116,7 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   if (System.getenv("HDR10PLUS_OPEN_GOP") == "1") checkOpenGop(csd, frames, expected)
   checkBlockedInput(csd, frames.first())
   checkMidstreamLoss(csd, frames, expected)
+  checkAuthoredSei()
   checkTiming()
   checkRates()
   checkRestart()
@@ -317,6 +318,34 @@ private fun checkPrebuffer() {
   timing.prebuffer(1000)
   timing.reset()
   check(timing.late(0, 400_000_000L, false))
+}
+
+private fun checkAuthoredSei() {
+  val vcl = byteArrayOf(0, 0, 0, 1, 38, 1, -128)
+  val standard = byteArrayOf(-75, 0, 60, 0, 1, 4, 1)
+  val alternate = byteArrayOf(-75, 0, 60, 0, 16, 4, 1)
+  val prefix = byteArrayOf(0, 0, 1, 78, 1)
+  val suffix = byteArrayOf(0, 0, 1, 80, 1)
+  val registered = byteArrayOf(4, 7)
+  val unrelated = byteArrayOf(5, 23) + ByteArray(16) { 42 } + standard
+  val end = byteArrayOf(-128)
+  fun checkSample(sample: ByteArray, authored: Boolean) {
+    val original = sample.copyOf()
+    var count = 0
+    val analyzer = Hdr10PlusAnalyzer(byteArrayOf(), 1f, { P010Source(16, 16) }) { bytes, _, _ ->
+      if (authored) check(bytes.contentEquals(original)) else check(bytes.size > original.size)
+      count++
+    }
+    analyzer.offer(sample, 0L, 0)
+    analyzer.end()
+    check(count == 1 && sample.contentEquals(original))
+    check(analyzer.generated == if (authored) 0L else 1L)
+  }
+  checkSample(prefix + registered + standard + end + vcl, true)
+  checkSample(vcl + suffix + registered + alternate + end, true)
+  checkSample(prefix + registered + standard + byteArrayOf(4, 77) + end + vcl, true)
+  checkSample(prefix + unrelated + registered + alternate + end + vcl, true)
+  checkSample(prefix + unrelated + end + vcl, false)
 }
 
 // After a valid P010 measurement simulate a runtime image failure, a
