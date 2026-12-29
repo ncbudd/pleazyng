@@ -108,17 +108,21 @@ use the dispatch ref for QA flows and helpers. Confirm that app-affecting files
 in the dispatch ref match the producer SHA before using this mode. Android API
 28 always uses the selected release APK with the dispatch ref's harness.
 
-When a canonical release build is blocked, run the Fold lane with:
+When a canonical release build is blocked, run a single source-only Android
+emulator lane with:
 
 ```bash
 gh workflow run foldable-android.yml --ref BRANCH -f target=fold -f source_only=true
 ```
 
-This builds and interacts with the workflow's exact source
-commit on a disposable Fold AVD without consuming a release artifact. It runs
-the posture smoke, full Android Maestro suite and profile regressions. This is
-source-level emulator evidence; it does not qualify a release package. The
-source-only path currently supports the Fold target only.
+The `fold`, `phone`, `firetv`, `tablet`, `tablet-universal`, `android-legacy`,
+and `automotive` targets (including `automotive-universal` and
+`automotive-amazon`) build and interact with the workflow's exact source commit
+on disposable hosted emulators without consuming a release artifact. The Fold
+lane also checks posture changes. Phone, Fold, universal tablet, Fire TV, Fire
+Tablet, and API 28 run their listed Maestro journeys; Automotive runs its
+service-first media and parked setup checks. This is source-level emulator
+evidence; it does not qualify a release package or signed/store behavior.
 
 The iOS lane has different source selection. With `build_source=true`, it builds
 and checkpoints a simulator app from the dispatch ref using the Apple native

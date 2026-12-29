@@ -19,7 +19,7 @@ on:
         required: false
         default: false
       source_only:
-        description: Build and interact with the exact workflow source on a disposable Fold emulator without requiring a release APK; target must be fold.
+        description: Build and interact with the exact workflow source on a disposable Android emulator without requiring a release package; select one Android target.
         type: boolean
         required: false
         default: false
@@ -51,7 +51,7 @@ on:
         required: false
         default: false
       source_only:
-        description: Build and interact with the exact workflow source on a disposable Fold emulator without a release APK; target must be fold.
+        description: Build and interact with the exact workflow source on a disposable Android emulator without a release package; select one Android target.
         type: boolean
         required: false
         default: false
@@ -128,7 +128,7 @@ jobs:
               raise SystemExit("The selected canonical build run has an invalid source SHA.")
           print(f"source_sha={source_sha}")
           PY
-      - name: Resolve exact workflow commit for source-only Android Fold QA
+      - name: Resolve exact workflow commit for source-only Android QA
         if: ${{ inputs.source_only }}
         id: source_only
         env:
@@ -136,10 +136,12 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
-          [[ "$TARGET" == fold ]] || {
-            echo 'Source-only Android QA currently supports only the Fold emulator target.' >&2
+          case "$TARGET" in
+            fold|phone|firetv|tablet|tablet-universal|automotive|automotive-universal|automotive-amazon|android-legacy) ;;
+            *) echo 'Source-only Android QA requires one supported Android target; use a specific Android target, not all or iOS.' >&2
             exit 2
-          }
+            ;;
+          esac
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$SOURCE_SHA" == "$GITHUB_SHA" ]]
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
@@ -412,7 +414,8 @@ jobs:
     uses: ./.github/workflows/android-firetv-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}
+      source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
+      source_only: ${{ inputs.source_only }}
     permissions:
       actions: read
       contents: read
@@ -425,6 +428,7 @@ jobs:
     with:
       release_run: ${{ inputs.release_run }}
       source_sha: ${{ needs.source.outputs.source_sha }}
+      source_only: ${{ inputs.source_only }}
     permissions:
       actions: read
       contents: read
@@ -460,7 +464,8 @@ jobs:
     uses: ./.github/workflows/android-tablet-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}
+      source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
+      source_only: ${{ inputs.source_only }}
     permissions:
       actions: read
       contents: read
@@ -472,9 +477,10 @@ jobs:
     uses: ./.github/workflows/android-universal-tablet-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}
+      source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
       flow_path: ${{ inputs.flow_path }}
       device_class: tablet
+      source_only: ${{ inputs.source_only }}
     permissions:
       actions: read
       contents: read
@@ -486,9 +492,10 @@ jobs:
     uses: ./.github/workflows/android-universal-tablet-interactive-qa.yml
     with:
       release_run: ${{ inputs.release_run }}
-      source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}
+      source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
       flow_path: ${{ inputs.flow_path }}
       device_class: phone
+      source_only: ${{ inputs.source_only }}
     permissions:
       actions: read
       contents: read
@@ -501,7 +508,8 @@ jobs:
     with:
       release_run: ${{ inputs.release_run }}
       variant: ${{ inputs.target == 'automotive-universal' && 'universal' || inputs.target == 'automotive-amazon' && 'amazon' || 'all' }}
-      source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}
+      source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
+      source_only: ${{ inputs.source_only }}
     permissions:
       actions: read
       contents: read

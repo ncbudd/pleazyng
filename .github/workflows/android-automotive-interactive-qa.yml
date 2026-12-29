@@ -6,7 +6,8 @@ on:
       release_run:
         description: Successful release build containing the Automotive APK variants.
         type: string
-        required: true
+        required: false
+        default: ''
       variant:
         description: Select all variants or one package variant.
         type: string
@@ -17,6 +18,11 @@ on:
         type: string
         required: false
         default: ''
+      source_only:
+        description: Build and interact with the exact source commit without requiring a release APK.
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   actions: read
@@ -96,6 +102,7 @@ jobs:
             > "$RUNNER_TEMP/automotive-source-apk-sha256.txt"
 
       - name: Verify the selected successful release run
+        if: ${{ !inputs.source_only }}
         id: verify-artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -208,6 +215,7 @@ jobs:
           "$RUNNER_TEMP/maestro/bin/maestro" --version
 
       - name: Download the exact Automotive artifact
+        if: ${{ !inputs.source_only }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ steps.verify-artifact.outputs.artifact_name }}
@@ -216,6 +224,7 @@ jobs:
           run-id: ${{ inputs.release_run }}
 
       - name: Verify this Automotive APK and its provenance
+        if: ${{ !inputs.source_only }}
         env:
           ARTIFACT_DIR: ${{ runner.temp }}/automotive-release
           APK_NAME: ${{ matrix.apk }}
@@ -291,7 +300,7 @@ jobs:
 
       - name: Exercise Automotive service-first media host and parked setup
         env:
-          AUTOMOTIVE_APK: ${{ runner.temp }}/automotive-release/${{ matrix.apk }}
+          AUTOMOTIVE_APK: ${{ inputs.source_only && format('{0}/pleazyng-automotive-source.apk', runner.temp) || format('{0}/automotive-release/{1}', runner.temp, matrix.apk) }}
           AUTOMOTIVE_EVIDENCE: ${{ runner.temp }}/automotive-qualification
           SOURCE_SHA: ${{ inputs.source_sha }}
           VARIANT: ${{ matrix.variant }}
@@ -357,7 +366,7 @@ jobs:
             .automotive-workflow-tools/.maestro/automotive/01_parked_setup.yaml
 
       - name: Uninstall release APK before changing signing identity
-        if: ${{ inputs.source_sha != '' }}
+        if: ${{ inputs.source_sha != '' && !inputs.source_only }}
         timeout-minutes: 4
         shell: bash
         run: |
@@ -365,7 +374,7 @@ jobs:
           python3 scripts/ci/run_with_timeout.py 120 adb -s emulator-5554 uninstall org.snapetech.pleazyng
 
       - name: Exercise same-source Automotive service and parked setup
-        if: ${{ inputs.source_sha != '' }}
+        if: ${{ inputs.source_sha != '' && !inputs.source_only }}
         env:
           AUTOMOTIVE_APK: ${{ runner.temp }}/pleazyng-automotive-source.apk
           AUTOMOTIVE_EVIDENCE: ${{ runner.temp }}/automotive-source-qualification
