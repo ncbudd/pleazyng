@@ -39,8 +39,7 @@ internal class Hdr10PlusAnalyzer(
 
     // MediaCodec and FFmpeg accept Annex B. Keep the original sample
     // and all its length fields for downstream output.
-    private fun annexB(data: ByteArray): ByteArray? {
-      val copy = data.copyOf()
+    private fun annexB(copy: ByteArray): ByteArray? {
       val bytes = ByteBuffer.wrap(copy)
       while (bytes.remaining() >= LONG_PREFIX) {
         val index = bytes.position()
@@ -85,9 +84,18 @@ internal class Hdr10PlusAnalyzer(
           // inside compressed picture data must not disable the analyzer.
           val end = if (next == data.size) next else next - SHORT_PREFIX
           if (sei.hasHdr10Plus(data, header + HEADER_SIZE, end)) return -1
-        } else if (slice < 0 && type < HEVC_VCL_LIMIT) {
-          val long = header >= LONG_PREFIX && data[header - LONG_PREFIX].toInt() == 0
-          slice = header - if (long) LONG_PREFIX else SHORT_PREFIX
+        } else if (type < HEVC_VCL_LIMIT) {
+          // Exactly one base picture per extractor sample. A second first
+          // slice, orphan continuation or another layer cannot share its ID.
+          val first = data[header].toInt()
+          val second = data[header + 1].toInt() and 0xff
+          if (first and 0x81 != 0 || second !in 1..TEMPORAL_ID_MASK || header + HEADER_SIZE >= data.size) return -1
+          val firstSlice = data[header + HEADER_SIZE] < 0
+          if (firstSlice != (slice < 0)) return -1
+          if (firstSlice) {
+            val long = header >= LONG_PREFIX && data[header - LONG_PREFIX].toInt() == 0
+            slice = header - if (long) LONG_PREFIX else SHORT_PREFIX
+          }
         }
         header = next
       }
@@ -182,9 +190,13 @@ internal class Hdr10PlusAnalyzer(
       val size = if (data.size >= LONG_PREFIX) ByteBuffer.wrap(data).int else 0
       if (size !in HEADER_SIZE..(data.size - LONG_PREFIX)) return null
       data.copyOfRange(LONG_PREFIX, LONG_PREFIX + size)
+    } else if (lengthPrefixed) {
+      data.copyOf()
     } else {
       data
     }
+    // The analysis copy is already private. Convert its length words in
+    // place, keeping the original sample for presentation and replay.
     return if (lengthPrefixed) annexB(main) else main
   }
 

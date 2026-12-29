@@ -117,6 +117,7 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   checkBlockedInput(csd, frames.first())
   checkMidstreamLoss(csd, frames, expected)
   checkAuthoredSei()
+  checkAccessUnits()
   checkTiming()
   checkRates()
   checkRestart()
@@ -318,6 +319,31 @@ private fun checkPrebuffer() {
   timing.prebuffer(1000)
   timing.reset()
   check(timing.late(0, 400_000_000L, false))
+}
+
+private fun checkAccessUnits() {
+  val first = byteArrayOf(0, 0, 1, 38, 1, -128)
+  val continuation = byteArrayOf(0, 0, 1, 38, 1, 64)
+  val cases = listOf(
+    first + continuation to true,
+    continuation to false,
+    first + first to false,
+    first.copyOf(5) to false,
+    first.copyOf().apply { this[3] = 39 } to false,
+    first.copyOf().apply { this[4] = 9 } to false
+  )
+  for ((accessUnit, valid) in cases) for (lengths in listOf(false, true)) {
+    val raw = if (lengths) accessUnit.asLengths() else accessUnit
+    val original = raw.copyOf()
+    var count = 0
+    val analyzer = Hdr10PlusAnalyzer(byteArrayOf(), 1f, { P010Source(16, 16) }) { bytes, _, _ ->
+      if (valid) check(bytes.size > raw.size) else check(bytes.contentEquals(original))
+      count++
+    }
+    analyzer.offer(raw, 0L, 0, lengthPrefixed = lengths)
+    analyzer.end()
+    check(original.contentEquals(raw) && count == 1 && analyzer.generated == (if (valid) 1L else 0L))
+  }
 }
 
 private fun checkAuthoredSei() {

@@ -80,9 +80,10 @@ hardware decoder that can expose P010 images. The decoder output must confirm
 all three colour fields even when the source container omits them. An even
 crop origin and padded strides are supported within the visible plane limits.
 P010 accepts a single interleaved CbCr view or separate Cb and Cr views.
-A failed startup or unusable
-image before the first emission allows a replay of the buffered prefix through
-FFmpeg. A failure after emission resumes ordinary HEVC without replaying
+The player tries each eligible hardware codec until one starts. If an
+input slot is busy, it drains available output before waiting to retry.
+An unusable image before the first emission allows a replay of the buffered
+prefix through FFmpeg. A failure after emission resumes ordinary HEVC without replaying
 reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
 which decoder actually opened.
 The analyzer computes MaxSCL, average MaxRGB, nine distribution fields and
@@ -93,6 +94,9 @@ The last label carries the 99.98th percentile of MaxRGB. A bounded heap
 retains the exact upper tail of the measured luminance samples across
 workers. No artistic Dolby trims are translated.
 A frame serial matches reordered pictures to the original access units.
+The analyzer accepts multiple slices for one base picture. Ambiguous samples
+containing multiple pictures, a non-base layer or orphan continuation slices
+pass through untouched and end generation for that format.
 The inserted prefix SEI leaves the compressed image and its timestamps
 intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
@@ -346,7 +350,8 @@ statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
 For a repeatable 4K host benchmark, select `hdr_soak` in the
 [Native patch stacks workflow](../../.github/workflows/native-patches.yml)
 or include `[hdr-soak]` in an eligible main push. Separate runners test ten
-cold starts and two minutes of paced playback with B pictures. Each runner
+cold starts each for all-intra and B-picture streams, then two minutes of
+paced playback with B pictures. Each runner
 checks one reference stream with a relaxed deadline before its timed trials. Read the
 strict pass count, generated picture count, budget trips and minimum
 simulated buffer in the job summary. The first 24 pictures are decoded

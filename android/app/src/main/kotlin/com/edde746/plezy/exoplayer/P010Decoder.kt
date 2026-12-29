@@ -31,6 +31,7 @@ internal class P010Decoder private constructor(
     private const val UV_STEP = 4
     private const val IO_WAIT_US = 8_000L
     private const val DRAIN_WAIT_US = 25_000L
+    private const val MAX_OUTPUT_EVENTS = 4
     private const val MIME = MediaFormat.MIMETYPE_VIDEO_HEVC
 
     fun open(source: Format, init: ByteArray): P010Decoder? {
@@ -44,7 +45,6 @@ internal class P010Decoder private constructor(
       val size = source.width in 2..MAX_WIDTH && source.height in 2..MAX_HEIGHT
       val compatible = size && pq && source.drmInitData == null
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !compatible) return null
-      var allocated: MediaCodec? = null
       return runCatching {
         val request = MediaFormat.createVideoFormat(MIME, source.width, source.height).apply {
           setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010)
@@ -52,15 +52,23 @@ internal class P010Decoder private constructor(
           setInteger(MediaFormat.KEY_PRIORITY, 1)
           if (source.frameRate > 0) setFloat(MediaFormat.KEY_FRAME_RATE, source.frameRate)
         }
-        val chosen = select(request) ?: return@runCatching null
+        // Enumeration order need not match allocation availability. Release
+        // each failed instance before trying the next compatible hardware codec.
+        candidates(request).firstNotNullOfOrNull { name ->
+          start(name, request, init, source)
+        }
+      }.getOrNull()
+    }
+
+    private fun start(name: String, request: MediaFormat, init: ByteArray, source: Format): P010Decoder? {
+      val codec = runCatching { MediaCodec.createByCodecName(name) }.getOrNull() ?: return null
+      return runCatching {
         request.setByteBuffer("csd-0", ByteBuffer.wrap(init))
-        val decoder = MediaCodec.createByCodecName(chosen)
-        allocated = decoder
-        decoder.configure(request, null, null, 0)
-        decoder.start()
-        P010Decoder(decoder, source.width, source.height)
+        codec.configure(request, null, null, 0)
+        codec.start()
+        P010Decoder(codec, source.width, source.height)
       }.getOrElse {
-        runCatching { allocated?.release() }
+        runCatching { codec.release() }
         null
       }
     }
@@ -68,9 +76,8 @@ internal class P010Decoder private constructor(
     private fun compatible(value: Int?, expected: Int) = value == null || value == Format.NO_VALUE || value == expected
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun select(request: MediaFormat): String? {
-      val entries = codecs()
-      return entries.firstOrNull { info ->
+    private fun candidates(request: MediaFormat): List<String> {
+      return codecs().filter { info ->
         !info.isEncoder &&
           info.isHardwareAccelerated &&
           !info.isAlias &&
@@ -81,7 +88,7 @@ internal class P010Decoder private constructor(
               MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
               caps.isFormatSupported(request)
           }.getOrDefault(false)
-      }?.name
+      }.map { it.name }
     }
 
     private fun codecs() = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
@@ -94,9 +101,12 @@ internal class P010Decoder private constructor(
   private val info = MediaCodec.BufferInfo()
 
   override fun submit(data: ByteArray?, id: Long): Boolean {
+    // Drain already decoded images before blocking for an input slot.
+    // The caller retries only packets the codec has not consumed.
+    val waitUs = if (inputBlocked) IO_WAIT_US else 0L
     inputBlocked = false
     return try {
-      val index = codec.dequeueInputBuffer(IO_WAIT_US)
+      val index = codec.dequeueInputBuffer(waitUs)
       if (index < 0) {
         inputBlocked = index == MediaCodec.INFO_TRY_AGAIN_LATER
         return false
@@ -112,18 +122,23 @@ internal class P010Decoder private constructor(
     }
   }
 
+  @Suppress("DEPRECATION") // Synchronous codecs may still report INFO_OUTPUT_BUFFERS_CHANGED.
   override fun poll(owner: HdrAnalysisDecoder): ByteArray? {
     if (ended) return ByteArray(0)
     return try {
-      var slot = codec.dequeueOutputBuffer(info, if (draining) DRAIN_WAIT_US else 0)
-      if (slot == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-        slot = codec.dequeueOutputBuffer(info, if (draining) DRAIN_WAIT_US else 0)
+      // A resolution or format transition can post several control
+      // events before the next picture. Bound the total EOS wait.
+      val deadline = if (draining) System.nanoTime() / 1000 + DRAIN_WAIT_US else 0L
+      repeat(MAX_OUTPUT_EVENTS) {
+        val waitUs = if (draining) (deadline - System.nanoTime() / 1000).coerceAtLeast(0) else 0L
+        val slot = codec.dequeueOutputBuffer(info, waitUs)
+        when {
+          slot >= 0 -> return read(owner, slot)
+          slot == MediaCodec.INFO_TRY_AGAIN_LATER && !draining -> return ByteArray(0)
+          slot != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && slot != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> return null
+        }
       }
-      when {
-        slot >= 0 -> read(owner, slot)
-        slot == MediaCodec.INFO_TRY_AGAIN_LATER && !draining -> ByteArray(0)
-        else -> null
-      }
+      null
     } catch (_: RuntimeException) {
       null
     }

@@ -9,6 +9,7 @@ on:
       - 'windows/runner/mpv/windows_dv*'
       - 'linux/runner/wayland/drm-lease-*'
       - 'shared/mpv/pleazyng_standard_dv_frame.h'
+      - 'shared/mpv/standard_dv_picture.h'
       - 'scripts/*hdmi_capture.py'
       - 'native/video/hdr10plus*.h'
       - 'test/native/video/**'
@@ -30,6 +31,7 @@ on:
       - 'windows/runner/mpv/windows_dv*'
       - 'linux/runner/wayland/drm-lease-*'
       - 'shared/mpv/pleazyng_standard_dv_frame.h'
+      - 'shared/mpv/standard_dv_picture.h'
       - 'scripts/*hdmi_capture.py'
       - 'native/video/hdr10plus*.h'
       - 'test/native/video/**'
@@ -143,8 +145,13 @@ jobs:
         include:
           - trials: 10
             cycles: 1
+            b_frames: 0
+          - trials: 10
+            cycles: 1
+            b_frames: 1
           - trials: 1
             cycles: 120
+            b_frames: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -157,7 +164,7 @@ jobs:
       - name: Measure 4K24 software decoding and check picture integrity
         env:
           HDR10PLUS_STRICT: '1'
-          HDR10PLUS_B_FRAMES: '1'
+          HDR10PLUS_B_FRAMES: ${{ matrix.b_frames }}
           HDR10PLUS_PACED: '1'
           HDR10PLUS_TRIALS: ${{ matrix.trials }}
           HDR10PLUS_CYCLES: ${{ matrix.cycles }}
@@ -173,7 +180,7 @@ jobs:
           bash test/native/video/check_hdr10plus.sh 3840x2160 >"$log" 2>&1 || status=$?
           cat "$log"
           {
-            echo '### 4K24 HDR10+ host measurements'
+            echo "### 4K24 HDR10+ host measurements (B pictures = $HDR10PLUS_B_FRAMES)"
             echo "This runner has $(nproc) available CPUs. The first stream checks correctness at a relaxed deadline."
             echo
             echo '```'
