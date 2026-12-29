@@ -370,14 +370,18 @@ class DesktopUiSession:
         # _onHoverEnter treats it as a duplicate and leaves the rail open.
         time.sleep(0.25)
         self.hover(68, 118)
+        # Let the 250ms rail expansion animation and its accessibility-tree
+        # update finish before AT-SPI starts walking the live Flutter tree.
+        time.sleep(0.25)
         try:
             self.wait("Search", timeout=2)
         except TimeoutError:
             # Some Xvfb window-manager combinations deliver pointer clicks
             # reliably but do not turn the initial hover into the rail's
-            # expanded state. The collapsed rail's own tap target expands it;
-            # use that actual UI gesture before continuing with Search.
-            self.pointer_click(68, 42, purpose="open collapsed navigation rail menu")
+            # expanded state. Tap the Search row itself: when collapsed, that
+            # first tap expands the rail; once expanded, the same visible row
+            # selects Search.
+            self.pointer_click(68, 118, purpose="open or select Search in the collapsed navigation rail")
         self.wait("Search", timeout=10)
         self.click("Search")
         search_field = "Search everything"

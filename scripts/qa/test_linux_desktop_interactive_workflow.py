@@ -87,16 +87,21 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("elif command == 'bounds':", helper)
         self.assertIn("component.get_extents(Atspi.CoordType.SCREEN)", helper)
 
-    def test_collapsed_navigation_uses_pointer_fallback_before_search_click(self):
+    def test_collapsed_navigation_settles_then_uses_search_row_pointer_fallback(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         leave = harness.index("self.hover(300, 118)")
         hover = harness.index("self.hover(68, 118)", leave)
-        hover_wait = harness.index('self.wait("Search", timeout=2)', hover)
-        fallback = harness.index('self.pointer_click(68, 42, purpose="open collapsed navigation rail menu")', hover_wait)
+        settle = harness.index("time.sleep(0.25)", hover)
+        hover_wait = harness.index('self.wait("Search", timeout=2)', settle)
+        fallback = harness.index(
+            'self.pointer_click(68, 118, purpose="open or select Search in the collapsed navigation rail")', hover_wait
+        )
         wait = harness.index('self.wait("Search", timeout=10)', fallback)
         click = harness.index('self.click("Search")', wait)
         self.assertLess(leave, hover)
         self.assertLess(hover, hover_wait)
+        self.assertLess(hover, settle)
+        self.assertLess(settle, hover_wait)
         self.assertLess(hover_wait, fallback)
         self.assertLess(wait, click)
         self.assertIn("time.sleep(0.25)", harness[leave:hover])
@@ -112,19 +117,19 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         session.environment = {}
         session.events = []
         with patch.object(linux_desktop_interactive_qa.subprocess, "run") as run:
-            session.pointer_click(68, 42, purpose="open collapsed navigation rail menu")
+            session.pointer_click(68, 118, purpose="select Search in the expanded navigation rail")
 
         self.assertEqual(
             run.call_args.args[0],
-            ("xdotool", "mousemove", "--sync", "68", "42", "click", "1"),
+            ("xdotool", "mousemove", "--sync", "68", "118", "click", "1"),
         )
         self.assertEqual(
             session.events,
             [
                 {
                     "action": "click",
-                    "purpose": "open collapsed navigation rail menu",
-                    "position": {"x": 68, "y": 42},
+                    "purpose": "select Search in the expanded navigation rail",
+                    "position": {"x": 68, "y": 118},
                     "method": "pointer",
                 }
             ],
