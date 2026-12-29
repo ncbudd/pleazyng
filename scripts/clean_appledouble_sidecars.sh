@@ -20,6 +20,7 @@ fi
 case "${GITHUB_JOB:-}:${APPLE_SCRATCH_JOB:-}" in
   build-ios:*) scratch_job="ios" ;;
   build-macos:*) scratch_job="macos" ;;
+  macos-ui:*) scratch_job="macos" ;;
   apple-native-ios-suite:ios) scratch_job="ios" ;;
   apple-native-test:ios|apple-native-test:macos|apple-native-test:tvos) scratch_job="$APPLE_SCRATCH_JOB" ;;
   apple-native-suite:ios|apple-native-suite:macos|apple-native-suite:tvos) scratch_job="$APPLE_SCRATCH_JOB" ;;
@@ -34,7 +35,15 @@ case "${GITHUB_JOB:-}:${APPLE_SCRATCH_JOB:-}" in
 esac
 
 workspace="$1"
-if [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]]; then
+if [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" && "${GITHUB_JOB:-}" == "macos-ui" ]]; then
+  if [[ -z "${RUNNER_TEMP:-}" || ! -d "$RUNNER_TEMP" || -z "${GITHUB_WORKSPACE:-}" \
+      || "$workspace" != "$GITHUB_WORKSPACE" || -L "$workspace" || ! -d "$workspace" \
+      || "$(cd "$workspace" && /bin/pwd -P)" != "$GITHUB_WORKSPACE" ]]; then
+    echo "Refusing to clean anything except the task-owned macOS QA checkout: $workspace" >&2
+    exit 1
+  fi
+  task_root="$workspace"
+elif [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]]; then
   if [[ -z "${RUNNER_TEMP:-}" || ! -d "$RUNNER_TEMP" ]]; then
     echo "Hosted AppleDouble cleanup requires a real RUNNER_TEMP." >&2
     exit 1

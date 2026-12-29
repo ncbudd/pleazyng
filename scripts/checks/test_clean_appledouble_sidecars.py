@@ -59,6 +59,23 @@ class HostedCleanupTests(unittest.TestCase):
         self.assertEqual(self.git_object_sidecar.read_text(), 'Git object sidecar')
         self.assertTrue(self.protected.exists())
 
+    def test_macos_ui_cleans_only_its_exact_hosted_checkout(self):
+        environment = {
+            'GITHUB_JOB': 'macos-ui',
+            'GITHUB_WORKSPACE': str(self.workspace),
+        }
+        result = self.invoke(**environment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.sidecar.exists())
+        self.assertFalse(self.root_sidecar.exists())
+        self.assertTrue(self.protected.exists())
+
+        self.sidecar.write_text('task-owned sidecar')
+        redirected = self.invoke(self.outside, **environment)
+        self.assertNotEqual(redirected.returncode, 0)
+        self.assertTrue(self.sidecar.exists())
+        self.assertTrue(self.protected.exists())
+
     def test_repair_checkout_is_distinct_from_workflow_ownership(self):
         result = self.invoke(GITHUB_SHA='b' * 40, COMPILE_SOURCE_SHA=self.environment['GITHUB_SHA'])
         self.assertEqual(result.returncode, 0, result.stderr)
