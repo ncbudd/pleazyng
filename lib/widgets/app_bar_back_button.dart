@@ -103,18 +103,15 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
 
     final semanticLabel = widget.semanticLabel ?? t.common.back;
     final button = Semantics(
-      // Keep the accessible control outside the focus subtree. Native Linux
-      // AT-SPI exposed the nested version as an unnamed push button even when
-      // the Flutter semantics tree reported this label.
+      // Keep the shared focus wrapper's labeled button node separate from
+      // surrounding detail semantics for native Linux accessibility.
       container: true,
-      excludeSemantics: true,
-      label: semanticLabel,
-      button: true,
-      onTap: _handlePressed,
+      explicitChildNodes: true,
       child: FocusableWrapper(
         focusNode: widget.focusNode,
         onSelect: _handlePressed,
         onKeyEvent: _handleKeyEvent,
+        semanticLabel: semanticLabel,
         includeFocusSemantics: false,
         autoScroll: false,
         disableScale: true,

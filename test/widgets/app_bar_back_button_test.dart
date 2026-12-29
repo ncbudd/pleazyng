@@ -4,6 +4,7 @@ import 'dart:ui' show SemanticsAction;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/focus/focusable_wrapper.dart';
 import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/widgets/app_bar_back_button.dart';
@@ -55,11 +56,12 @@ void main() {
     final data = tester.getSemantics(finder).getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
-    final semanticWidget = find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.label == t.common.back,
+    final wrapper = find.byWidgetPredicate(
+      (widget) => widget is FocusableWrapper && widget.semanticLabel == t.common.back,
     );
-    expect(tester.widget<Semantics>(semanticWidget).container, isTrue);
-    expect(tester.widget<Semantics>(semanticWidget).excludeSemantics, isTrue);
+    expect(wrapper, findsOneWidget);
+    expect(tester.widget<FocusableWrapper>(wrapper).excludeChildSemantics, isTrue);
+    expect(tester.widget<FocusableWrapper>(wrapper).includeFocusSemantics, isFalse);
     semantics.dispose();
   });
 

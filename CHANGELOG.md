@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Expose the Back control through the shared labeled focus semantics.
+- Ensure desktop screen readers announce Back as a named button.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
 - Prevent player teardown from stalling when no temporary subtitle files are retained.
