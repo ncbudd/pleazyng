@@ -83,7 +83,10 @@ Flutter integration tests reuse a binding already installed by their runner.
   that the debug log reader stopped or never started. ARM64 was canceled under
   fail-fast. The retained evidence contains only the staged build identity;
   no interaction events were emitted. Root cause is still unknown, so Windows
-  x64/ARM64 interactive qualification remains open.
+  x64/ARM64 interactive qualification remains open. The next workflow
+  revision records a standalone staged-app launch's stdout, stderr, lifetime
+  and exit code, then retains verbose Flutter test-runner output so the next
+  failure can distinguish an app startup exit from a runner connection failure.
 - The Android phone job in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   passed fresh authentication and Jellyfin onboarding, then failed because the
