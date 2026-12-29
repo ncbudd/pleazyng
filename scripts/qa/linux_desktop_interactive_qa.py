@@ -163,8 +163,28 @@ class DesktopUiSession:
         )
 
     def click(self, label: str) -> None:
-        self.request("click", label)
-        self.events.append({"action": "click", "control": label})
+        try:
+            self.request("click", label)
+        except subprocess.CalledProcessError:
+            bounds = self.request("bounds", label)
+            if not isinstance(bounds, dict) or bounds.get("width", 0) <= 0 or bounds.get("height", 0) <= 0:
+                raise RuntimeError(f"Linux accessibility control has no clickable bounds: {label}")
+            x = int(bounds["x"] + bounds["width"] / 2)
+            y = int(bounds["y"] + bounds["height"] / 2)
+            subprocess.run(
+                ("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"),
+                env=self.environment,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=10,
+            )
+            self.events.append(
+                {"action": "click", "control": label, "method": "accessible-bounds pointer fallback"}
+            )
+        else:
+            self.events.append({"action": "click", "control": label, "method": "AT-SPI action"})
 
     def key(self, value: str) -> None:
         subprocess.run(
@@ -242,6 +262,7 @@ class DesktopUiSession:
         self.fill("Server URLs", self.url)
         self.click("Find server")
         self.wait("Maestro Jellyfin", timeout=60)
+        self.capture("server-discovery")
         self.click("Maestro Jellyfin")
         self.wait("Username")
         self.wait("Password")

@@ -89,6 +89,12 @@ def main():
     elif command == 'actions':
         action = node.get_action_iface()
         result = [action.get_action_name(i) for i in range(action.get_n_actions())] if action else []
+    elif command == 'bounds':
+        component = node.get_component_iface()
+        if component is None:
+            raise RuntimeError('Control has no accessible screen bounds: ' + label)
+        bounds = component.get_extents(Atspi.CoordType.SCREEN)
+        result = {'x': bounds.x, 'y': bounds.y, 'width': bounds.width, 'height': bounds.height}
     elif command == 'tap':
         action = node.get_action_iface()
         index = next(i for i in range(action.get_n_actions()) if action.get_action_name(i) == 'Tap')

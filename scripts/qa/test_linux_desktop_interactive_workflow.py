@@ -64,6 +64,15 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("except (RuntimeError, subprocess.CalledProcessError):", harness)
         self.assertIn('self.request("length", label) == len(value)', harness)
 
+    def test_server_result_click_has_an_accessible_bounds_fallback_and_capture(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        helper = (ROOT / "scripts/aerynos/guest_ui.py").read_text(encoding="utf-8")
+        self.assertIn('self.request("bounds", label)', harness)
+        self.assertIn('"mousemove", "--sync"', harness)
+        self.assertIn('self.capture("server-discovery")', harness)
+        self.assertIn("elif command == 'bounds':", helper)
+        self.assertIn("component.get_extents(Atspi.CoordType.SCREEN)", helper)
+
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn("startup-timeout-accessibility.json", harness)
