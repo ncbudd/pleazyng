@@ -200,33 +200,6 @@ jobs:
           $env:APPDATA = Join-Path $profileRoot 'Roaming'
           $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
           New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA, $env:PLEAZYNG_QA_EVIDENCE | Out-Null
-          $app = Join-Path (Get-Location) 'build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe'
-          $stdout = Join-Path $env:PLEAZYNG_QA_EVIDENCE 'startup-stdout.log'
-          $stderr = Join-Path $env:PLEAZYNG_QA_EVIDENCE 'startup-stderr.log'
-          $startup = Join-Path $env:PLEAZYNG_QA_EVIDENCE 'startup-process.json'
-          $process = $null
-          try {
-            $process = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-            Start-Sleep -Seconds 8
-            $process.Refresh()
-            $report = [ordered]@{
-              architecture = $env:PLEAZYNG_ARCH
-              process_id = $process.Id
-              remained_alive_for_seconds = -not $process.HasExited
-              exit_code = if ($process.HasExited) { $process.ExitCode } else { $null }
-            }
-            $report | ConvertTo-Json | Set-Content -LiteralPath $startup -Encoding utf8
-          } catch {
-            $_ | Out-String | Set-Content -LiteralPath (Join-Path $env:PLEAZYNG_QA_EVIDENCE 'startup-launch-error.txt') -Encoding utf8
-          } finally {
-            if ($null -ne $process) {
-              $process.Refresh()
-              if (-not $process.HasExited) {
-                Stop-Process -Id $process.Id -Force
-                $process.WaitForExit(5000) | Out-Null
-              }
-            }
-          }
           $flutterLog = Join-Path $env:PLEAZYNG_QA_EVIDENCE 'flutter-test-verbose.log'
           flutter test --verbose --no-pub -d windows -r expanded integration_test/windows_desktop_interactive_qa_test.dart *>&1 | Tee-Object -FilePath $flutterLog
           if ($LASTEXITCODE -ne 0) { throw "Windows Flutter integration QA failed with exit code $LASTEXITCODE" }
