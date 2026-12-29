@@ -491,6 +491,9 @@ static void start_standard_dv(MpvPlugin* self) {
   std::optional<mpv::DrmLeaseTarget> target;
   for (const auto& offer : self->video_surface->drm_lease().Offers()) {
     if (!offer.driver.can_request_video_lease() || (preferred && offer.name != preferred)) continue;
+    // Keep the working compositor HDR path unless the selected lease
+    // offers a dynamic mode or the user explicitly chose this connector.
+    if (!preferred && offer.driver.static_only() && self->video_surface->hdr_active()) continue;
     if (target) return;  // Never take an ambiguous output away from the compositor.
     target = offer.target;
   }

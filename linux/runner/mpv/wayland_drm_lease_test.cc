@@ -294,6 +294,30 @@ int main() {
     server.Drain(owner);
     assert(owner.Diagnostics().find("ps5-hdmi=") == std::string::npos);
   }
+  for (int change : {0, 1, 2, 3}) {
+    Server server;
+    server.AddDevice();
+    server.driver_supported = false;
+    uint32_t edid = 100;
+    mpv::WaylandDrmLease owner(
+        [&](int fd, uint32_t id, bool leased) {
+          auto report = server.Probe(fd, id, leased);
+          report.hdr10_property = leased && change == 3 ? 83 : 82;
+          report.hdmi_edid_blob = leased && change == 2 ? 101 : edid;
+          return report;
+        },
+        IdleEvents);
+    server.Connect(owner);
+    const auto offer = owner.Offers().at(0);
+    assert(offer.driver.static_only());
+    if (change == 1) ++edid;
+    assert(owner.Request(offer.target) == (change != 1));
+    server.Drain(owner);
+    assert((owner.leased_fd() >= 0) == (change == 0));
+    assert(owner.Diagnostics().find("ps5-hdmi=") == std::string::npos);
+    owner.Release();
+    server.Drain(owner);
+  }
   for (bool changed : {false, true}) {
     Server server;
     server.AddDevice();

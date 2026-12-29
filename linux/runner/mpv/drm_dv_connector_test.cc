@@ -16,6 +16,8 @@ namespace {
 struct Kernel {
   bool atomic = true;
   bool plus = false, bad_edid = false, hdr10_only = false;
+  bool plain = false, pq = true, rgb2020 = true, rgb_control = true;
+  unsigned max_depth = 12;
   bool connected = true;
   bool hdmi = true;
   bool amd = false;
@@ -63,7 +65,15 @@ int Ioctl(int, unsigned long request, void* argument) {
     auto& properties = *static_cast<drm_mode_obj_get_properties*>(argument);
     assert(properties.obj_id == 44 && properties.obj_type == DRM_MODE_OBJECT_CONNECTOR);
     ++kernel.property_reads;
-    if (kernel.plus || kernel.bridge || kernel.ps5) {
+    if (kernel.plain) {
+      if (properties.props_ptr) {
+        auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
+        auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
+        for (unsigned i = 0; i < 5; ++i) ids[i] = 74 + i;
+        values[1] = 900;
+      }
+      properties.count_props = 5;
+    } else if (kernel.plus || kernel.bridge || kernel.ps5) {
       if (properties.props_ptr) {
         auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
         auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
@@ -90,7 +100,24 @@ int Ioctl(int, unsigned long request, void* argument) {
       property.flags = DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE;
       return 0;
     }
-    if (kernel.plus) {
+    if (kernel.plain && property.prop_id >= 76) {
+      if (property.prop_id == 76) {
+        std::strcpy(property.name, "max bpc");
+        property.flags = DRM_MODE_PROP_RANGE;
+        property.count_values = 2;
+        if (property.values_ptr) {
+          auto* limits = reinterpret_cast<uint64_t*>(property.values_ptr);
+          limits[0] = 8;
+          limits[1] = kernel.max_depth;
+        }
+      } else {
+        std::strcpy(property.name, property.prop_id == 77 ? "Colorspace" :
+                                   kernel.rgb_control ? "Broadcast RGB" : "unrelated");
+        property.flags = DRM_MODE_PROP_ENUM;
+      }
+      return 0;
+    }
+    if (kernel.plus || kernel.plain) {
       std::strcpy(
           property.name, property.prop_id == 73   ? "HDR10PLUS_VSIF"
                          : property.prop_id == 74 ? "HDR_OUTPUT_METADATA"
@@ -130,7 +157,12 @@ int Ioctl(int, unsigned long request, void* argument) {
       p[127] = kernel.bad_edid ? 6 : 5;
       const uint8_t cta[] = {2, 3, 18, 0, 0xe5, 1, 0x8b, 0x84, 0x90, 1, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
       const uint8_t standard[] = {2, 3, 16, 16, 0xeb, 1, 0x46, 0xd0, 0, 0x41, 0, 130, 136, 98, 0x76, 0x8d};
-      if (kernel.plus || kernel.hdr10_only)
+      if (kernel.plain) {
+        const uint8_t plain[] = {2, 3, 12, 0, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
+        std::memcpy(p + 128, plain, sizeof(plain));
+        if (!kernel.pq) p[138] = 8;  // HLG alone cannot carry the PQ conversion.
+        if (!kernel.rgb2020) p[134] = 0x40;
+      } else if (kernel.plus || kernel.hdr10_only)
         std::memcpy(p + 128, cta, sizeof(cta));
       else
         std::memcpy(p + 128, standard, sizeof(standard));
@@ -246,6 +278,26 @@ int main() {
   assert(!probe().can_request_video_lease());
   kernel.bad_edid = false;
   kernel.property_mutable = false;
+  assert(!probe().can_request_video_lease());
+  kernel = {};
+  kernel.plain = true;
+  result = probe(true);
+  assert(result.can_request_video_lease() && result.static_only() && !result.can_request_standard_dv_lease());
+  assert(result.hdr10_property == 74 && result.hdmi_edid_blob == 900 && !result.ps5_edid_blob);
+  kernel.pq = false;
+  assert(!probe().can_request_video_lease());
+  kernel.pq = true;
+  kernel.rgb2020 = false;
+  assert(!probe().can_request_video_lease());
+  kernel.rgb2020 = true;
+  kernel.rgb_control = false;
+  assert(!probe().can_request_video_lease());
+  kernel.rgb_control = true;
+  kernel.max_depth = 8;
+  assert(!probe().can_request_video_lease());
+  kernel.max_depth = 10;
+  assert(probe().can_request_video_lease());
+  kernel.bad_edid = true;
   assert(!probe().can_request_video_lease());
   close(fd);
   std::printf("DRM connector query: %u simulated probes passed (no output writes)\n", probes);

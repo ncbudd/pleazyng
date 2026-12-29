@@ -40,7 +40,7 @@ class DrmAtomicPresenter {
  public:
   using ReadEvents = ssize_t (*)(int, void*, size_t);
   explicit DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr,
-                              uint32_t expected_ps5_edid = 0);
+                              uint32_t expected_ps5_edid = 0, uint32_t expected_hdmi_edid = 0);
   ~DrmAtomicPresenter();
   DrmAtomicPresenter(const DrmAtomicPresenter&) = delete;
   DrmAtomicPresenter& operator=(const DrmAtomicPresenter&) = delete;

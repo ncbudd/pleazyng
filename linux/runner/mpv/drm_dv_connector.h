@@ -28,9 +28,16 @@ struct DrmDvConnector {
   // Track the PS5 TV through offer, grant and initial modeset. A different
   // EDID needs a fresh admission even when the DP connector ID is unchanged.
   uint32_t ps5_edid_blob = 0;
+  uint32_t hdmi_edid_blob = 0;
+  uint32_t hdr10_property = 0;
 
   bool can_request_video_lease() const {
-    return can_request_standard_dv_lease() || (queried && atomic_client && connected_hdmi && hdr10plus_property);
+    return can_request_standard_dv_lease() ||
+           (queried && atomic_client && connected_hdmi && (hdr10plus_property || (hdr10_property && hdmi_edid_blob)));
+  }
+
+  bool static_only() const {
+    return hdr10_property && !hdr10plus_property && !standard_dv_property && !low_latency_property;
   }
 
   bool can_request_standard_dv_lease() const {

@@ -304,7 +304,8 @@ struct Kernel {
       assert(commit.values.at({44, 101}) == (pq && !disable ? (plus ? 899 : 900) + blob_created : 0));
       if (plus || commit.values.count({44, 108}))
         assert(commit.values.at({44, 108}) == (plus && !disable ? 900 + blob_created : 0));
-      assert(commit.values.at({44, 102}) == (standard && !pq && !low_latency && !disable ? 1u : 0u));
+      if (!pq || commit.values.count({44, 102}))
+        assert(commit.values.at({44, 102}) == (standard && !pq && !low_latency && !disable ? 1u : 0u));
       if (commit.values.count({44, 106}) || low_latency)
         assert(commit.values.at({44, 106}) == (low_latency && !disable ? 1u : 0u));
       if (standard) {
@@ -356,10 +357,10 @@ struct Fixture {
   int fd = open("/dev/null", O_RDWR | O_CLOEXEC);
   std::unique_ptr<mpv::DrmAtomicPresenter> presenter;
   std::vector<std::tuple<uint32_t, bool, bool>> retired;
-  explicit Fixture(uint32_t expected_edid = 0) {
+  explicit Fixture(uint32_t expected_edid = 0, uint32_t hdmi_edid = 0) {
     assert(fd >= 0);
     kernel = &state;
-    presenter = std::make_unique<mpv::DrmAtomicPresenter>(fd, Ioctl, nullptr, expected_edid);
+    presenter = std::make_unique<mpv::DrmAtomicPresenter>(fd, Ioctl, nullptr, expected_edid, hdmi_edid);
   }
   ~Fixture() {
     presenter.reset();
@@ -402,6 +403,27 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
+  for (bool changed : {false, true}) Run([changed] {
+    Fixture f(0, changed ? 778 : 777);
+    f.state.AddPlusSink();
+    auto& props = f.state.properties[44];
+    props.pop_back();  // No VSIF property.
+    props.erase(props.begin() + 2);  // No Dolby switch.
+    f.state.plus = false;
+    f.state.static_pq = true;
+    if (changed) {
+      assert(!f.ConfigureDv() && f.state.commits.empty());
+      assert(f.presenter->error() == "hdmi-display-changed-before-modeset");
+      return;
+    }
+    assert(f.ConfigureDv() && f.presenter->static_hdr10());
+    auto pq = f.Frame(1001);
+    pq.hdr10plus.static_pq = true;
+    pq.hdr10plus.max_nits = 1000;
+    assert(f.presenter->Submit(pq) && !f.presenter->hdr10_signaled());
+    assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->standard_dv_signaled());
+    assert(f.presenter->Stop());
+  });
   Run([] {
     Fixture f;
     f.state.AddPlusSink();

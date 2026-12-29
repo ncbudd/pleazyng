@@ -68,6 +68,8 @@ struct WaylandDrmLease::Impl {
   uint32_t requested_low_latency = 0;
   uint32_t requested_hdr10plus = 0;
   uint32_t requested_ps5_edid = 0;
+  uint32_t requested_hdmi_edid = 0;
+  uint32_t requested_hdr10 = 0;
   uint64_t next_offer = 1;
   uint64_t offer_revision = 0;
   bool registry_complete = false;
@@ -200,6 +202,7 @@ struct WaylandDrmLease::Impl {
         report.standard_dv_property != self->requested_property ||
         report.low_latency_property != self->requested_low_latency ||
         report.hdr10plus_property != self->requested_hdr10plus ||
+        report.hdr10_property != self->requested_hdr10 || report.hdmi_edid_blob != self->requested_hdmi_edid ||
         report.ps5_edid_blob != self->requested_ps5_edid) {
       close(received_fd);
       self->EndLease("lease-connector-validation-failed");
@@ -207,7 +210,7 @@ struct WaylandDrmLease::Impl {
     }
     self->fd = received_fd;
     self->presenter = std::make_unique<DrmAtomicPresenter>(
-        received_fd, nullptr, self->read_events, report.ps5_edid_blob);
+        received_fd, nullptr, self->read_events, report.ps5_edid_blob, report.hdmi_edid_blob);
     self->state = "leased";
   }
 
@@ -230,6 +233,7 @@ struct WaylandDrmLease::Impl {
     lease = nullptr;
     requested = {};
     requested_property = requested_low_latency = requested_hdr10plus = requested_ps5_edid = 0;
+    requested_hdmi_edid = requested_hdr10 = 0;
     state = reason;
   }
 
@@ -378,6 +382,8 @@ bool WaylandDrmLease::Request(const DrmLeaseTarget& target) {
     // of when the queued Wayland offer update reaches this client.
     const auto current = self.probe(device.fd, connector.id, false);
     if (!current.can_request_video_lease() || current.device != target.device ||
+        current.hdmi_edid_blob != connector.driver.hdmi_edid_blob ||
+        current.hdr10_property != connector.driver.hdr10_property ||
         current.ps5_edid_blob != connector.driver.ps5_edid_blob)
       return false;
     auto* request = wp_drm_lease_device_v1_create_lease_request(device.proxy);
@@ -390,6 +396,8 @@ bool WaylandDrmLease::Request(const DrmLeaseTarget& target) {
     self.requested_low_latency = current.low_latency_property;
     self.requested_hdr10plus = current.hdr10plus_property;
     self.requested_ps5_edid = current.ps5_edid_blob;
+    self.requested_hdmi_edid = current.hdmi_edid_blob;
+    self.requested_hdr10 = current.hdr10_property;
     self.state = "requested";
     static const wp_drm_lease_v1_listener listener = {Impl::LeaseFd, Impl::LeaseFinished};
     wp_drm_lease_v1_add_listener(self.lease, &listener, &self);

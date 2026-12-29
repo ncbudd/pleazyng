@@ -109,6 +109,7 @@ struct DrmAtomicPresenter::Impl {
   bool standard_dv = false;
   bool ps5_link = false;
   uint32_t expected_ps5_edid = 0;
+  uint32_t expected_hdmi_edid = 0;
   uint32_t port_number = 0;
   bool standard_dv_signaled = false;
   DrmScanoutFrame current;
@@ -501,9 +502,10 @@ struct DrmAtomicPresenter::Impl {
 };
 
 DrmAtomicPresenter::DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl, ReadEvents read_events,
-                                       uint32_t expected_ps5_edid)
+                                       uint32_t expected_ps5_edid, uint32_t expected_hdmi_edid)
     : impl_(std::make_unique<Impl>(owned_fd, ioctl, read_events)) {
   impl_->expected_ps5_edid = expected_ps5_edid;
+  impl_->expected_hdmi_edid = expected_hdmi_edid;
 }
 DrmAtomicPresenter::~DrmAtomicPresenter() { Stop(); }
 
@@ -542,6 +544,9 @@ bool DrmAtomicPresenter::Configure(
   if (self.expected_ps5_edid && (!self.ps5_link || !self.connector_properties.count("EDID") ||
                                  self.connector_properties.at("EDID").value != self.expected_ps5_edid))
     return self.Fail("ps5-display-changed-before-modeset");
+  if (self.expected_hdmi_edid && (self.ps5_link || !self.connector_properties.count("EDID") ||
+                                  self.connector_properties.at("EDID").value != self.expected_hdmi_edid))
+    return self.Fail("hdmi-display-changed-before-modeset");
   if (self.ps5_link && !self.standard_dv) return self.Fail("ps5-hdmi-dv-only");
   if (!Impl::Has(self.connector_properties, "CRTC_ID", DRM_MODE_PROP_OBJECT) ||
       !Impl::Has(self.crtc_properties, "MODE_ID", DRM_MODE_PROP_BLOB) ||

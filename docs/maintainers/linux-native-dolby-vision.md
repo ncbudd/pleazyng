@@ -122,7 +122,16 @@ same transaction as the static metadata. Confirm the vendor property is zero
 and report `hdr10=kernel-confirmed` only after the flip. Remaining frames
 skip metering. An invalid picture, a readback mismatch, a rejected static
 submission or six more consecutive slow conversions returns playback to
-the embedded renderer. Ordinary static-only desktops keep their compositor.
+the embedded renderer.
+
+When the compositor cannot supply HDR, an unambiguous HDMI lease with
+static HDR10 alone can now carry the reconstructed PQ raster directly.
+It requires a valid PQ and BT.2020 RGB EDID, static metadata support,
+10 bpc, full RGB and a successful atomic mode test. The EDID blob identity
+must still match the offer at request, grant, modeset and flip. No Dolby
+switch or HDR10+ vendor property is needed for that route. An active HDR
+compositor keeps static-only playback unless the user explicitly sets
+`PLEAZYNG_STANDARD_DV_CONNECTOR`. Generic DP adapters remain ineligible.
 
 On hardware OpenGL ES 3.1 or later a compute shader reads the reconstructed
 RGBA16 texture directly. It packs RGB10, counts active picture samples and

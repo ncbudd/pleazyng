@@ -149,8 +149,8 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     result.error = "connector-properties-unstable";
     return result;
   }
-  uint32_t vendor = 0, edid = 0;
-  bool hdr = false, duplicate = false;
+  uint32_t vendor = 0, edid = 0, hdr = 0;
+  bool duplicate = false, depth = false, range = false, colorspace = false;
   bool bridge = false, deep_color = false, dedicated = false, ll_switch = false;
   for (size_t i = 0; i < properties.size(); ++i) {
     const uint32_t id = properties[i];
@@ -160,6 +160,19 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     const bool lab = !std::strcmp(prop.name, kBridgeStandardDv);
     const bool ps5 = !std::strcmp(prop.name, kPs5StandardDv);
     const bool low_latency = !std::strcmp(prop.name, "DVBRIDGE_DV_LOW_LATENCY_LAB");
+    const auto type = prop.flags & (DRM_MODE_PROP_LEGACY_TYPE | DRM_MODE_PROP_EXTENDED_TYPE);
+    if (!ps5_link && !(prop.flags & DRM_MODE_PROP_IMMUTABLE)) {
+      if (!std::strcmp(prop.name, "max bpc") && type == DRM_MODE_PROP_RANGE && prop.count_values == 2) {
+        uint64_t limits[2]{};
+        prop.values_ptr = Address(limits);
+        depth = !call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) && prop.count_values == 2 &&
+                limits[0] <= 10 && limits[1] >= 10;
+      }
+      if (type == DRM_MODE_PROP_ENUM) {
+        range |= !std::strcmp(prop.name, "Broadcast RGB");
+        colorspace |= !std::strcmp(prop.name, "Colorspace");
+      }
+    }
     if (ps5_link) {
       ll_switch |= low_latency;
       dedicated |= ps5;
@@ -180,8 +193,8 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
           duplicate |= vendor != 0;
           vendor = id;
         } else if (!std::strcmp(prop.name, "HDR_OUTPUT_METADATA")) {
-          duplicate |= hdr;
-          hdr = true;
+          duplicate |= hdr != 0;
+          hdr = id;
         }
       }
       continue;
@@ -196,8 +209,8 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       selected = id;
     }
   }
-  // Avoid taking an ordinary HDR monitor away from the compositor just
-  // because the driver exposes the same vendor property on every connector.
+  // A lease offer is only a candidate. Require the sink's PQ and RGB
+  // support even when a driver advertises HDR properties on every port.
   const bool invalid_bridge =
       ps5_link && bridge &&
       (dedicated || !deep_color || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
@@ -206,7 +219,7 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     result.error = "connector-is-not-connected-hdmi";
     return result;
   }
-  if (ps5_link || (!duplicate && vendor && edid && hdr)) {
+  if (ps5_link || (!duplicate && edid && hdr)) {
     drm_mode_get_blob blob{};
     blob.blob_id = edid;
     if (!call(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) && blob.length >= 256 && blob.length <= 4096) {
@@ -216,8 +229,12 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
         const auto sink = ParseDvSink(bytes.data(), bytes.size());
         if (ps5_link) {
           if (sink && sink->standard) result.ps5_edid_blob = edid;
-        } else if (sink && sink->hdr10plus_version >= 0) {
-          result.hdr10plus_property = vendor;
+        } else if (sink && sink->pq_rgb) {
+          result.hdmi_edid_blob = edid;
+          if (sink->hdr10plus_version >= 0) result.hdr10plus_property = vendor;
+          // The grant must additionally pass the exact Full and BT2020_RGB
+          // enum checks, mode test and property readback in the presenter.
+          if (depth && range && colorspace) result.hdr10_property = hdr;
         }
       }
     }
