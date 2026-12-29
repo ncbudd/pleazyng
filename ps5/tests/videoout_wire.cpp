@@ -237,6 +237,57 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     std::ofstream("burst.json")<<json;
     std::free(json);
     cJSON_Delete(root);
+    const auto expected=sequenceReport();
+    auto queue=[&](int i){
+        f.level.l1={50,2999,uint16_t(1200+i)};
+        assert(pleazyng_dv_claim() && !pleazyng_dv_claim());
+        auto token=pleazyng_dv_finish(&f.md,yuv,3840,2160,i);
+        assert(token);
+        return token;
+    };
+    assert(!armBridge({},mode) && !armBridge(live,{}));
+    assert(armBridge(live,mode));
+    assert(!startBars(live,mode) && !armWire(live,mode) && !armAnalyzerSequence(live,mode));
+    for(int i=0;i<24;i++){
+        wire_analyzer(queue(i),i,edid.data(),0,capture.data());
+        auto r=bridgeReport();
+        assert(r.active() && r.shown==unsigned(i+1) && r.pts==i && r.metadataChanges==unsigned(i));
+        assert(expected.samples[i].rasterCrc==rgbCrc(capture.data(),capture.size()));
+        assert(!pleazyng_dv_observed());
+    }
+    wire_analyzer(0,INT64_MIN,edid.data(),0,capture.data());
+    assert(bridgeReport().held==1 && expected.samples[23].rasterCrc==rgbCrc(capture.data(),capture.size()));
+    queue(24);
+    queue(25);
+    auto chosen=queue(26),omitted=queue(27);
+    assert(bridgeReport().skipped==1);
+    wire_analyzer(chosen,26,edid.data(),0,capture.data());
+    auto check=rgbCrc(capture.data(),capture.size());
+    wire_analyzer(omitted,27,edid.data(),0,capture.data());
+    assert(check==rgbCrc(capture.data(),capture.size()));
+    assert(bridgeReport().held==2 && bridgeReport().skipped==3 && bridgeReport().shown==25);
+    wire_analyzer(queue(28),28,edid.data(),0,nullptr);
+    wire_compatibility(0,0,edid.data(),0);
+    assert(bridgeReport().state==BridgeState::Stopped);
+    for(int fault=1;fault<=7;++fault){
+        assert(armBridge(live,mode));
+        auto token=queue(0);
+        wire_analyzer(token,fault==6?1:0,fault==7?nullptr:edid.data(),fault,nullptr);
+        assert(!pleazyng_dv_bridge_active() && !bridgeReport().shown);
+    }
+    assert(armBridge(live,mode));
+    wire_analyzer(queue(0),0,edid.data(),0,nullptr);
+    wire_analyzer(queue(1),2,edid.data(),6,nullptr);
+    assert(bridgeReport().state==BridgeState::Missed);
+    assert(armBridge(live,mode));
+    pleazyng_dv_revoke(queue(0));
+    assert(!bridgeReport().active() && armBridge(live,mode));
+    bridge->deadline=WireClock::now();
+    assert(!pleazyng_dv_claim() && bridgeReport().state==BridgeState::Expired);
+    assert(armBridge(live,mode) && pleazyng_dv_claim());
+    stopBridge();
+    assert(!pleazyng_dv_finish(&f.md,yuv,3840,2160,0) && !pleazyng_dv_bridge_active());
+    puts("Continuous RGB output matches the analyzer, including rollover, redraws, drops and shutdown");
     for(unsigned v:{16,31,32,33,34,93,94,95,96,97}){
         VendorImages image{HdmiFrames{uint8_t(v)}};
         assert(image.valid(v));

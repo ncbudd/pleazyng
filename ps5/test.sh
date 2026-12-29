@@ -28,6 +28,7 @@ g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/parental_controls.cpp -
 python3 -B -c 'from pathlib import Path; import sys, ps5.tv; ps5.tv.generate(Path(sys.argv[1]))' "$tmp/tv_tokens.hpp"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$tmp" ps5/tests/card_focus.cpp -o "$tmp/card-focus"
 "$tmp/card-focus"
+python3 -B scripts/test_ps5_hdmi_capture.py
 python3 -B -m unittest discover -s ps5/tests -v
 bash -n ps5/build.sh
 bash -n ps5/tests/dv_pinned.sh

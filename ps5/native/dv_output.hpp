@@ -226,6 +226,7 @@ public:
     }
 private:
     friend class Stream;
+    friend struct BridgeSession;
     struct Picture {
         StandardDvMetadata metadata;
         std::shared_ptr<uint32_t> pixels;
@@ -234,8 +235,9 @@ private:
     };
     // This part is independent of presentation history. The decoder can
     // release both the 12-bit source and its metadata before the flip.
+    template<bool Tiled=false>
     static int convert(Picture& picture,std::shared_ptr<Recycle>& recycle,StandardDvMetadata m,
-                       const uint16_t *yuv,size_t words,int w,int h,int64_t time){
+                       const uint16_t *yuv,size_t words,int w,int h,int64_t time,const plz_tile_row *map=nullptr){
         if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
            words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
         const int rasterHeight=w==3840?2160:w==1920 && h<1080?1080:h;
@@ -248,7 +250,8 @@ private:
             m.active_area=area;
         }
         const size_t pixels=size_t(w)*h;
-        const size_t bytes=size_t(w)*rasterHeight*sizeof(uint32_t);
+        if constexpr(Tiled)if(!map || w!=3840 || rasterHeight!=2160)return PLZ_DV_INVALID_FRAME;
+        const size_t bytes=(Tiled?plz_tiled_words(w,rasterHeight):size_t(w)*rasterHeight)*sizeof(uint32_t);
         if(!recycle)try {
             recycle=std::make_shared<Recycle>();
         }catch(const std::bad_alloc&){return PLZ_DV_NO_MEMORY;}
@@ -257,11 +260,19 @@ private:
         // Place full-width cropped pictures without scaling, keeping
         // the original chroma phase across the black bars.
         const unsigned black=m.space==StandardDvColorSpace::kIpt?0:256;
-        for(int row=0;row<rasterHeight;row++){
+        // For live output write each group of four pixels directly to
+        // scanout order. The map's four-word runs are checked at arming.
+        // Initialize the padded bottom edge as well as the active rows.
+        for(int row=0;row<(Tiled?2176:rasterHeight);row++){
             const int y=row-top;
             const size_t first=size_t(row)*w;
+            auto tiledAt=[&](int x){
+                return dest.get()+size_t(row&~127)*w+(x/512)*65536+map[row%128][x%512];
+            };
             if(y<0 || y>=h){
-                std::fill_n(dest.get()+first,w,UINT32_C(0x800000)|(black<<4));
+                if constexpr(Tiled){
+                    for(int x=0;x<w;x+=4)std::fill_n(tiledAt(x),4,UINT32_C(0xff800000)|(black<<4));
+                }else std::fill_n(dest.get()+first,w,UINT32_C(0x800000)|(black<<4));
                 continue;
             }
             // Chroma phase stays relative to the decoded picture, even
@@ -290,9 +301,15 @@ private:
                     auto low=_mm_or_si128(_mm_and_si128(v,mask),_mm_slli_epi16(_mm_and_si128(c,mask),4));
                     auto gy=_mm_or_si128(low,_mm_slli_epi16(_mm_srli_epi16(v,4),8));
                     auto red=_mm_srli_epi16(c,4);
-                    auto out=reinterpret_cast<__m128i*>(dest.get()+first+col);
-                    _mm_storeu_si128(out,_mm_unpacklo_epi16(gy,red));
-                    _mm_storeu_si128(out+1,_mm_unpackhi_epi16(gy,red));
+                    if constexpr(Tiled){
+                        red=_mm_or_si128(red,_mm_set1_epi16(-256));
+                        _mm_storeu_si128(reinterpret_cast<__m128i*>(tiledAt(col)),_mm_unpacklo_epi16(gy,red));
+                        _mm_storeu_si128(reinterpret_cast<__m128i*>(tiledAt(col+4)),_mm_unpackhi_epi16(gy,red));
+                    }else{
+                        auto out=reinterpret_cast<__m128i*>(dest.get()+first+col);
+                        _mm_storeu_si128(out,_mm_unpacklo_epi16(gy,red));
+                        _mm_storeu_si128(out+1,_mm_unpackhi_epi16(gy,red));
+                    }
                 };
                 for(;x+16<=w;x+=16){
                     auto u=filter(cb+x/2),v=filter(cb+pixels/4+x/2);
@@ -309,7 +326,9 @@ private:
                 if((hi|lo|value)>4095)return PLZ_DV_INVALID_FRAME;
                 const size_t i=first+x;
                 const unsigned c=(3*hi+lo+2)/4;
-                dest.get()[i]=((c>>4)<<16)|((value>>4)<<8)|((c&15)<<4)|(value&15);
+                const auto rgb=((c>>4)<<16)|((value>>4)<<8)|((c&15)<<4)|(value&15);
+                if constexpr(Tiled)*tiledAt(x)=rgb|UINT32_C(0xff000000);
+                else dest.get()[i]=rgb;
             }
         }
         std::shared_ptr<uint32_t> owned;
@@ -626,7 +645,9 @@ void stopSequence(){
     std::lock_guard<std::mutex> guard(probeLock);
     endSequence(SequenceState::Cancelled);
 }
+#include "dv_bridge.hpp"
 static bool startSequenceLocked(const Sink& connected,unsigned hz,unsigned activeVic,const plz_output_sample *mode){
+    if(bridge)return false;
     expireAnalyzerLocked();
     if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return false;
     if(mode && (wire.waiting() || !tileMap.load() || !wireEligible(connected,*mode) ||
@@ -671,6 +692,7 @@ bool armAnalyzerSequence(const Sink& connected,const plz_output_sample& mode){
 }
 bool armWire(const Sink& connected,const plz_output_sample& mode){
     std::lock_guard<std::mutex> guard(probeLock);
+    if(bridge)return false;
     if(barsRunning.load() || !wireEligible(connected,mode) || !tileMap.load() || sequence || report.load()==PLZ_DV_PROCESSING ||
        wire.state==WireState::Submitted || wire.waiting())return false;
     try {probeSink=connected;} catch(const std::bad_alloc&){return false;}
@@ -839,6 +861,7 @@ namespace plzdv {
 
 void requestProbe(const Sink& connected,unsigned hz,std::optional<unsigned> activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
+    if(bridge)return;
     if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || wire.state==WireState::Submitted)return;
     clearWireLocked(WireState::Idle);
     endSequence(SequenceState::Cancelled);
@@ -860,9 +883,11 @@ extern "C" int pleazyng_dv_claim(){
     std::lock_guard<std::mutex> guard(plzdv::probeLock);
     plzdv::updateWireLocked();
     plzdv::expireAnalyzerLocked();
+    plzdv::expireBridgeLocked();
     uint64_t armed=PLZ_DV_ARMED;
     if(!plzdv::report.compare_exchange_strong(armed,PLZ_DV_PROCESSING))return 0;
     plzdv::claimedSequence=plzdv::sequence;
+    plzdv::claimedBridge=plzdv::bridge;
     return 1;
 }
 extern "C" plz_dv_report pleazyng_dv_status(){
@@ -884,6 +909,7 @@ extern "C" void pleazyng_dv_revoke(uint64_t token){
     if(token && wire.token==token && (wire.waiting() || wire.state==WireState::Submitted))
         clearWireLocked(WireState::Refused);
     if(token && sequence && sequence->token==token)endSequence(SequenceState::Discontinuity);
+    if(token && bridge && token==bridge->newest)endBridgeLocked(BridgeState::Stopped);
 }
 extern "C" int pleazyng_dv_observed(){return pleazyng_dv_observed_token()!=0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){
@@ -897,11 +923,14 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
                                                 int64_t time,int profile){
     using namespace plzdv;
     std::shared_ptr<Sequence> run;
+    std::shared_ptr<BridgeSession> live;
     {
         std::lock_guard<std::mutex> guard(probeLock);
+        live=std::move(claimedBridge);
         run=std::move(claimedSequence);
         if(run && run!=sequence){report.store(PLZ_DV_IDLE);return 0;}
     }
+    if(live)return prepareBridge(live,raw,yuv,w,h,time,profile);
     if(run)return prepareSample(run,raw,yuv,w,h,time,profile);
     StandardDvMetadata m;
     if(!raw){report.store(PLZ_DV_NO_PAIR);return 0;}

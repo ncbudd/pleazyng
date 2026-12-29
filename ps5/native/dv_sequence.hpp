@@ -100,6 +100,30 @@ inline const char *wireName(WireState s){
 inline bool wireEligible(const Sink& sink,const plz_output_sample& s){
     return !sink.edid.empty() && sink.allows(plz_output_vic(&s)) && s.dynamicRange==1 && !(s.flags&1);
 }
+enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory };
+struct BridgeReport {
+    BridgeState state=BridgeState::Idle;
+    unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;
+    uint64_t marker=0;
+    int64_t pts=INT64_MIN;
+    bool active()const{return state==BridgeState::Armed || state==BridgeState::Playing;}
+};
+inline const char *bridgeName(BridgeState s){
+    switch(s){
+        case BridgeState::Armed:return "Waiting for video";
+        case BridgeState::Playing:return "Sending packed RGB";
+        case BridgeState::Stopped:return "Stopped";
+        case BridgeState::Expired:return "Expired";
+        case BridgeState::Changed:return "Output changed";
+        case BridgeState::Missed:return "Frame lost";
+        case BridgeState::Unsupported:return "Unsupported video";
+        case BridgeState::NoMemory:return "Out of memory";
+        default:return "Off";
+    }
+}
+BridgeReport bridgeReport();
+bool armBridge(const Sink&,const plz_output_sample&);
+void stopBridge();
 enum class BarState { Idle, Running, Ended, Interrupted, Cancelled };
 struct BarReport {
     BarState state=BarState::Idle;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PS5 fixed UHD bars only. Verify RGB24 or briefly operate an inline HDMI test unit."""
+"""Check PS5 UHD bars or operate a monitored inline transmitter for packed UHD video."""
 import argparse
 from contextlib import contextmanager, nullcontext
 import hashlib
@@ -13,7 +13,13 @@ import signal
 import stat
 import sys
 import time
+import threading
 import zlib
+
+if __package__:
+    from .check_hdmi_capture import PREFIX_BYTES, decode_carrier
+else:
+    from check_hdmi_capture import PREFIX_BYTES, decode_carrier
 
 # Independent renderer readbacks. Each hash covers all active RGB24 bytes,
 # including the three embedded metadata copies. No alpha or row padding.
@@ -190,20 +196,122 @@ def recover(unit, path):
     path.unlink()
 
 
-def live_frame(fd, deadline):
+def live_frame(fd, deadline, video=False, witness=False):
     # Stream the hash in chunks. A stalled analyzer must not leave the test
     # enabled indefinitely. Do not accumulate old frames in an app buffer.
     digest = hashlib.sha256()
-    remaining = SIZE
+    prefix = bytearray()
+    crc = 0
+    # A frame grabber may send the first four RGB rows followed by one
+    # unmodified center row, in order, from the same refresh.
+    remaining = PREFIX_BYTES + 3840 * 3 if witness else SIZE
     while remaining:
         left = deadline - time.monotonic()
         if left <= 0 or not select.select([fd], [], [], left)[0]:
             raise TimeoutError("No timely capture")
         data = os.read(fd, min(remaining, 262144))
         require(data, "Capture ended")
-        digest.update(data)
+        if video:
+            if len(prefix) < PREFIX_BYTES:
+                prefix.extend(data[:PREFIX_BYTES - len(prefix)])
+            crc = zlib.crc32(data, crc)
+        else:
+            digest.update(data)
         remaining -= len(data)
+    if video:
+        try:
+            header, payload = decode_carrier(prefix)
+        except ValueError:
+            return None
+        return crc, header["metadataId"], bytes(payload)
     return digest.hexdigest()
+
+
+def save_original(path, state):
+    with path.open("x", encoding="utf8") as dst:
+        json.dump(state, dst)
+        dst.flush()
+        os.fsync(dst.fileno())
+
+
+class VideoGuard:
+    # Continue draining and validating the capture during serial round trips.
+    # Only counters and the last validated metadata survive each refresh.
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.stop = threading.Event()
+        self.previous = None
+        self.error = None
+        self.frames = self.changes = 0
+        self.last = 0
+
+    def observe(self, sample):
+        if self.previous is None:
+            if sample is None or sample[1] != 0 or sample[2][1] != 1:
+                return
+        else:
+            require(sample is not None, "Lost the packed Dolby picture")
+            _, last_id, last_payload = self.previous
+            expected = (last_id + (sample[2] != last_payload)) & 15
+            require(sample[1] == expected, "Discontinuous Dolby metadata")
+        if self.previous != sample:
+            self.changes += 1
+        self.previous = sample
+        self.frames += 1
+        self.last = time.monotonic()
+
+    def capture(self, read_picture):
+        start = time.monotonic()
+        try:
+            while not self.stop.is_set():
+                sample = read_picture(time.monotonic() + 0.75)
+                with self.condition:
+                    self.observe(sample)
+                    require(self.changes >= 3 or time.monotonic() - start < 75,
+                            "No moving Dolby carrier within 75 seconds")
+                    self.condition.notify_all()
+        except Exception as exc:
+            with self.condition:
+                self.error = exc
+                self.condition.notify_all()
+
+    def wait(self, after=0):
+        with self.condition:
+            while not self.error and (self.changes < 3 or self.frames <= after):
+                self.condition.wait(0.25)
+                if self.last:
+                    require(time.monotonic() - self.last < 0.75, "Stalled video")
+            if self.error:
+                raise self.error
+            require(time.monotonic() - self.last < 0.25, "Stale video")
+            return self.frames
+
+
+def run_video(unit, state, path, read_picture):
+    guard = VideoGuard()
+    reader = threading.Thread(target=guard.capture, args=(read_picture,), daemon=True)
+    reader.start()
+    try:
+        seen = guard.wait()
+        require(snapshot(unit) == state, "Device configuration changed while waiting")
+        seen = guard.wait(seen)
+        save_original(path, state)
+        try:
+            unit.change("vsistr", packet_string(state["original"]))
+            seen = guard.wait(seen)
+            unit.change("vsicustom", "on")
+            print("Inline override enabled. Press Ctrl-C before stopping playback.", file=sys.stderr)
+            try:
+                while True:
+                    seen = guard.wait(seen)
+            except KeyboardInterrupt:
+                return seen
+        finally:
+            restore(unit, state)
+            path.unlink()
+    finally:
+        guard.stop.set()
+        reader.join(timeout=1)
 
 
 def run(unit, state, path, read_picture, clock=time.monotonic):
@@ -224,10 +332,7 @@ def run(unit, state, path, read_picture, clock=time.monotonic):
         require(read_picture(clock() + 1) == STEADY, "Not the steady PS5 test picture")
     require(snapshot(unit) == state, "Device configuration changed while waiting")
     require(clock() - start < 4, "Stale capture before setup")
-    with path.open("x", encoding="utf8") as dst:
-        json.dump(state, dst)
-        dst.flush()
-        os.fsync(dst.fileno())
+    save_original(path, state)
     try:
         unit.change("vsistr", packet_string(state["original"]))
         require(read_picture(clock() + 1) == STEADY and clock() - start < 5, "Signal changed during setup")
@@ -249,7 +354,10 @@ def main():
     mode.add_argument("--capture", type=Path, help="raw UHD RGB24 file or - for a finite stream")
     mode.add_argument("--inspect", action="store_true", help="read serial configuration only")
     mode.add_argument("--run-bars", action="store_true", help="temporary inline VSI using live RGB on stdin")
+    mode.add_argument("--run-video", action="store_true", help="monitor live upstream UHD RGB24 and set inline VSI")
     mode.add_argument("--recover", action="store_true", help="disable the test and restore saved VSI")
+    parser.add_argument("--sample-rows", action="store_true",
+                        help="with --run-video, use RGB24 rows 0 through 3 and 1080 from every refresh")
     parser.add_argument("--avi", help="measured full input AVI hex, including checksum")
     parser.add_argument("--vsif", help="measured downstream VSIF hex for offline inspection")
     parser.add_argument("--report", type=Path, help="compare the full bars capture with pleazyng-playback.json")
@@ -258,6 +366,7 @@ def main():
     args = parser.parse_args()
     out = {"hardwareVerified": False, "consoleVsifSubmitted": False}
     try:
+        require(not args.sample_rows or args.run_video, "--sample-rows requires --run-video")
         if args.avi:
             out["vic"] = avi_vic(bytes.fromhex(args.avi.replace(":", "")))
         if args.capture:
@@ -273,7 +382,7 @@ def main():
                 out["sampledPacketsMatch"] = True
         else:
             require(args.port and not args.vsif and not args.report, "Use --port, without --vsif or --report")
-            if args.run_bars:
+            if args.run_bars or args.run_video:
                 require(not args.state.exists(), "Pending recovery file. Check the instrument first.")
                 require(args.avi and stat.S_ISFIFO(os.fstat(0).st_mode),
                         "Need measured --avi and an upstream live raw RGB24 pipe")
@@ -284,13 +393,17 @@ def main():
                 else:
                     state = snapshot(unit)
                     out.update(state)
-                    if args.run_bars:
+                    if args.run_video:
+                        print("Arm External Dolby Vision and play a movie. Keep the live tap running.", file=sys.stderr)
+                        out["monitoredFrames"] = run_video(unit, state, args.state, lambda end: live_frame(0, end, True, args.sample_rows))
+                        out["restored"] = True
+                    elif args.run_bars:
                         print("Waiting for 4K HDMI test bars. Keep the upstream capture running.", file=sys.stderr)
                         out["steadySamples"] = run(unit, state, args.state, lambda end: live_frame(0, end))
                         out["restored"] = True
         print(json.dumps(out, indent=2))
     except (OSError, ValueError, KeyboardInterrupt, ImportError) as exc:
-        if args.state.exists() and (args.run_bars or args.recover):
+        if args.state.exists() and (args.run_bars or args.run_video or args.recover):
             print("Restore unconfirmed. Check Custom VSI is off. Keep " + str(args.state), file=sys.stderr)
         parser.error(str(exc) or "Interrupted")
 

@@ -59,11 +59,13 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
     plz_frame_probe=token;
     ++g_agc_dev.flip_arg;
     flipRc=fault==1?-1:0;
+    int bridge=pleazyng_dv_bridge_active();
+    g_agc_dev.is_player_mode=bridge;
     g_agc_dev.is_hdr=fault==2;
     range=fault==3?2:1;
     if(fault==4)refresh=portRate=1;
     int rc=plz_submit_video_flip();
-    if(captured || fault==1 || fault==5){
+    if(captured || fault==1 || fault==5 || (bridge && !fault)){
         assert(*pixels!=0x12345678u && g_agc_dev.video_pts[i]==INT64_MIN && g_agc_dev.ui_dirty[i]);
     }else assert(*pixels==0x12345678u);
     if(rc){
@@ -77,7 +79,7 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
         g_agc_dev.active_backbuffer=1-i;
         if(captured)evo_agc_runtime_read_scanout(captured,3840,2160);
     }
-    g_agc_dev.is_hdr=0;
+    g_agc_dev.is_hdr=0;g_agc_dev.is_player_mode=0;
     range=1;refresh=portRate=3;
     live_edid=NULL;
     flipRc=0;

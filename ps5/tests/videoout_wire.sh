@@ -33,12 +33,28 @@ python3 -B ps5/hdmi/vendor_path.py record "$tmp/stream.jsonl" --rgb "$tmp/burst.
 python3 -B ps5/hdmi/vendor_path.py burst "$tmp/burst.json" --index "$tmp/stream.jsonl"
 python3 -B - "$tmp" <<'PY'
 import json
+import time
 from pathlib import Path
 import sys
 from ps5.hdmi.vendor_path import burst, scanout
 root = Path(sys.argv[1])
 sequence = json.loads((root / "burst.json").read_text())["dvSequence"]
 capture = root / "burst.rgb"
+from scripts.ps5_hdmi_capture import VideoGuard, live_frame
+guard = VideoGuard()
+with capture.open("rb", buffering=0) as stream:
+    for sample in sequence["samples"]:
+        picture = live_frame(stream.fileno(), time.monotonic() + 5, video=True)
+        guard.observe(picture)
+        assert picture[0] == sample["rasterRgbCrc32"]
+assert guard.wait() == 24 and guard.changes == 24
+with capture.open("rb") as stream, (root / "rows.rgb").open("w+b") as rows:
+    rows.write(stream.read(3840 * 4 * 3))
+    stream.seek(3840 * 1080 * 3)
+    rows.write(stream.read(3840 * 3))
+    rows.seek(0)
+    assert live_frame(rows.fileno(), time.monotonic() + 2, True, True)[1] == 0
+
 index = root / "stream.jsonl"
 data = index.read_bytes()
 assert len(data) < 4096
@@ -105,5 +121,9 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
         "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
     "$tmp/fel-wire" "$PS5_FEL_CLIP"
-    PS5_ANALYZER_SEQUENCE=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_ANALYZER_SEQUENCE=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    if [[ -n ${PS5_FEL_LONG_CLIP:-} ]]; then
+        PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
+    fi
 fi

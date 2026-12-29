@@ -260,6 +260,23 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
+        auto external=plzdv::bridgeReport();
+        add("External Dolby Vision",external.active()?
+            "Stop the inline controller before leaving the movie. Menus and subtitles are hidden.":
+            "Requires an inline HDMI packet inserter and a live RGB capture.",
+            external.active()?"Stop":plzdv::bridgeName(external.state),[this,refresh]{
+                if(plzdv::bridgeReport().active()){plzdv::stopBridge();refresh();return;}
+                show("External Dolby Vision","Start the inline controller first. Packed video looks distorted without it. No menus or subtitles during playback.");
+                add("Cancel","Keep normal playback.","",[this]{back();});
+                add("Arm for next movie","Play a 4K Dolby Vision title within 60 seconds. Use fixed 4K SDR and full RGB.","Arm",[this,refresh]{
+                    int status=0;
+                    auto sink=liveSink(status);
+                    bool ok=plzdv::armBridge(sink,pleazyng_videoout_link().active);
+                    back();refresh();
+                    if(!ok)page.hint="Stop other tests. Check the live Standard Dolby Vision EDID and fixed 4K SDR at 24 or 60 Hz.";
+                    else page.hint="Play within 60 seconds. Stop the controller before closing playback.";
+                });
+            });
         auto bars=plzdv::barReport();
         add("4K HDMI test bars","30 seconds of packed RGB for an analyzer or an inline Dolby packet inserter.",
             plzdv::barName(bars.state),[this,refresh]{
@@ -380,6 +397,20 @@ struct Hub {
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
         plzdv::writeSequence(root.get(),plzdv::sequenceReport());
+        auto external=plzdv::bridgeReport();
+        if(external.state!=plzdv::BridgeState::Idle){
+            cJSON_AddStringToObject(root.get(),"dvBridgeStatus",plzdv::bridgeName(external.state));
+            number(root.get(),"dvBridgeVic",external.vic);
+            number(root.get(),"dvBridgeProfile",external.profile);
+            number(root.get(),"dvBridgeQueued",external.queued);
+            number(root.get(),"dvBridgeShown",external.shown);
+            number(root.get(),"dvBridgeHeld",external.held);
+            number(root.get(),"dvBridgeSkipped",external.skipped);
+            number(root.get(),"dvBridgeMetadataChanges",external.metadataChanges);
+            cJSON_AddStringToObject(root.get(),"dvBridgeMarker",std::to_string(external.marker).c_str());
+            if(external.shown)cJSON_AddStringToObject(root.get(),"dvBridgePtsUs",std::to_string(external.pts).c_str());
+            cJSON_AddItemToObject(root.get(),"dvBridgeConsoleVsif",cJSON_CreateFalse());
+        }
         auto bars=plzdv::barReport();
         if(bars.state!=plzdv::BarState::Idle){
             cJSON_AddStringToObject(root.get(),"dvBarsStatus",plzdv::barName(bars.state));

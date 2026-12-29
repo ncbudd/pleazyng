@@ -48,7 +48,7 @@ bool startBars(const Sink& sink,const plz_output_sample& mode){
     std::lock_guard<std::mutex> guard(probeLock);
     auto map=tileMap.load();
     unsigned vic=plz_output_vic(&mode);
-    if(!map || bars || sequence || wire.waiting() || wire.state==WireState::Submitted ||
+    if(!map || bars || bridge || sequence || wire.waiting() || wire.state==WireState::Submitted ||
        report.load()==PLZ_DV_ARMED || report.load()==PLZ_DV_PROCESSING ||
        (vic!=93 && vic!=97) || !wireEligible(sink,mode))return false;
     try{

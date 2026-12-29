@@ -36,6 +36,11 @@ plz_dv_report pleazyng_dv_status(void);
 int pleazyng_dv_claim(void);
 // Timed fixed-pattern source for the external HDMI bench only.
 int pleazyng_dv_bars_active(void);
+// Explicit one-playback external inserter. No Sony OS packet submission.
+int pleazyng_dv_bridge_active(void);
+int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,const plz_output_sample *mode,
+    int player,int width,int height,size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t));
+void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sample *mode,int (*readEdid)(uint8_t*));
 int pleazyng_dv_bars_copy(uint64_t marker,const plz_output_sample *mode,int width,int height,
     size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t));
 void pleazyng_dv_bars_retire(uint64_t marker,const plz_output_sample *after,int (*readEdid)(uint8_t*));

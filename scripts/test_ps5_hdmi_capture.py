@@ -231,6 +231,46 @@ class BenchTest(unittest.TestCase):
             thread.join(2)
         self.assertEqual(len(self.unit.writes), 4)
 
+    def test_video_acquisition(self):
+        guard = bench.VideoGuard()
+        guard.observe(None)
+        guard.observe((1, 0, b"00"))
+        guard.observe((2, 1, b"0\1"))
+        self.assertEqual(guard.frames, 0)
+        guard.observe((3, 0, b"0\1"))
+        guard.observe((3, 0, b"0\1"))
+        guard.observe((4, 1, b"0\0"))
+        self.assertEqual(guard.changes, 2)  # The fixed bars never arm video.
+        guard.observe((5, 1, b"0\0"))
+        self.assertEqual(guard.wait(), 4)
+        for n in range(2, 35):
+            guard.observe((n+4, n & 15, bytes([0, 0, n])))
+        for invalid in (None, (45, 2, b"0\0"), (46, 4, bytes([0, 0, 34]))):
+            with self.assertRaises(ValueError):
+                guard.observe(invalid)
+
+    def test_video_restores_on_loss(self):
+        for fail in ("before", "during", "after"):
+            unit = Model()
+            def picture(end):
+                time.sleep(0.005)
+                if fail == "before" or fail == "during" and unit.writes or unit.get("vsicustom") == "on":
+                    return None
+                return time.monotonic_ns(), 0, b"0\1"
+            if fail == "before":
+                with self.assertRaises(TimeoutError):
+                    bench.run_video(unit, STATE, self.path, lambda _: self.timeout())
+            else:
+                with self.assertRaisesRegex(ValueError, "Lost"):
+                    bench.run_video(unit, STATE, self.path, picture)
+            self.assertEqual(("vsicustom", "on") in unit.writes, fail == "after")
+            self.assertEqual(bench.snapshot(unit), STATE)
+            self.assertFalse(self.path.exists())
+
+    @staticmethod
+    def timeout():
+        raise TimeoutError("No capture")
+
     def test_lost_capture(self):
         rd, wr = os.pipe()
         try:

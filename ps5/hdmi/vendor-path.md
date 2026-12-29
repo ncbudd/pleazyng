@@ -274,3 +274,77 @@ false even when a downstream instrument transmits a vendor packet.
 Do not infer packet presence, display mode or playback performance
 from the flip counter. The first and steady raw raster SHA-256 values
 are pinned in `ps5/tests/videoout_wire.sh`.
+
+## Send a movie through an inline transmitter on Sony OS
+
+**External Dolby Vision** is an opt-in bench mode. The console supplies
+continuous packed RGB8. A separate instrument inserts the Standard Dolby
+Vision vendor InfoFrame. A TV alone will see distorted colours. This mode
+does not send a vendor packet from Sony OS, implement low-latency DV or
+replace display management on the television.
+
+1. Start with the fixed bars above. Use a TV that advertises Standard
+   Dolby Vision in the live EDID. Set fixed 2160p24 or 2160p60, SDR,
+   full RGB8, no refresh matching and no VRR. Measure the actual input
+   AVI, pixel depth and absence of static HDR. Keep scaling, colour
+   conversion, overlays and other packet overrides disabled throughout.
+2. Connect a lossless capture tap **upstream** of a supported inline unit.
+   Send the unit's output to the TV. On a POSIX host with Python 3.10+
+   connect the original [Vertex](https://www.hdfury.com/docs/HDfuryVertex.pdf#page=48)
+   or [Integral 2](https://www.hdfury.com/docs/HDfuryIntegral2.pdf#page=51)
+   serial port. Inspect its settings. Unknown replies or active overrides
+   prevent startup. Use the same device and working directory throughout.
+3. Set `AVI` to the measured full input packet in hex including checksum.
+   Feed an unbuffered, live, frame-aligned RGB24 pipe at the input refresh
+   rate. Include every active pixel in raster order without padding or
+   alpha. Alternatively use `--sample-rows` with exactly rows 0, 1, 2, 3
+   and 1080 from each refresh in that order. That is 57,600 bytes per
+   refresh, including all metadata packets and one picture witness.
+   This reduced feed cannot verify the other pixels. Never use a recorded
+   feed to control the instrument. A FIFO alone cannot establish freshness.
+
+```sh
+python3 -B scripts/ps5_hdmi_capture.py --inspect --port /dev/ttyUSB0
+python3 -B scripts/ps5_hdmi_capture.py --run-video --port /dev/ttyUSB0 --avi "$AVI" < /tmp/ps5-live.rgb
+```
+
+4. Wait for the host prompt. On the console choose **Settings → Playback
+   → Playback diagnostics → External Dolby Vision → Arm for next movie**.
+   Play the 120-second marked Profile 7 clip within 60 seconds. The
+   controller waits up to 75 seconds for an initial reset and three
+   distinct valid samples. It checks the three metadata copies, packet
+   CRCs and metadata ID progression while operating the serial port.
+   Identical repeated frames are allowed. Inspect the downstream VSIF,
+   AVI, frame integrity, TV mode and audio sync independently. The
+   controller does not measure downstream output.
+5. **Press Ctrl+C on the host before stopping playback**, seeking,
+   switching inputs or opening menus. Wait for restoration. Stop normal
+   playback with the controller and save measurements. The packed
+   surface hides UI and subtitles. Unscheduled signal loss triggers
+   restoration, but serial control cannot switch atomically with a flip.
+   An ordinary frame may briefly coincide with a stale packet. On loss
+   of the serial link, crash or unconfirmed restoration, disable Custom
+   VSI on the instrument. Keep the recovery file and run this after
+   reconnecting the same unit.
+
+```sh
+python3 -B scripts/ps5_hdmi_capture.py --recover --port /dev/ttyUSB0
+```
+
+Check `dvBridgeStatus`, `dvBridgeProfile`, `dvBridgeVic`, `dvBridgeQueued`,
+`dvBridgeShown`, `dvBridgeSkipped`, `dvBridgeHeld`, `dvBridgeMetadataChanges`,
+`dvBridgeMarker` and `dvBridgePtsUs`. The player accepts authored 3840-wide
+pictures, including short rasters centred with black bars. It retains
+three decoded candidates and the last displayed surface. Only confirmed
+VideoOut flips advance metadata history. Omitted pictures can hold the
+previous carrier for up to 250 ms of media time. A mismatched token or
+timestamp, rejected flip, changed link or missing display ends the run.
+`dvBridgeConsoleVsif` remains false. A downstream capture is necessary to
+establish wire behaviour.
+
+Run `python3 -B scripts/test_ps5_hdmi_capture.py` for serial emulation.
+The prepared-player test `ps5/tests/videoout_wire.sh` compares complete
+4K readbacks with the analyzer and checks both capture formats. Supply
+`PS5_FEL_CLIP` and optionally `PS5_FEL_LONG_CLIP` as absolute paths to the
+24-picture and 120-cycle marked clips for real FFmpeg decode, composition
+and continuous flip timing on the host. The timed run omits readback.

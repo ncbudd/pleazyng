@@ -784,7 +784,8 @@ static atomic_int plz_fel_auto=1;''')
     replace(decoder, '    int r = vdec_receive_inner(v, out);', '''    int r=plz_post_pending(&v->post,out);
     if(!r){
         r=vdec_receive_inner(v,out);
-        int mode=atomic_load(&plz_neural);
+        // Synthesized midpoints have no authored carrier or presentation token.
+        int mode=pleazyng_dv_bridge_active()?0:atomic_load(&plz_neural);
         if(r==1 && mode){
             if(v->post.motion.quality!=mode-1)plz_post_reset(&v->post);
             v->post.motion.quality=mode-1;

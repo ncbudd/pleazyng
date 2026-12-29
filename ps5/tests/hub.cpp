@@ -196,6 +196,14 @@ extern "C" int pleazyng_dv_observed(){return 0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){return 0;}
 extern "C" plz_link_report pleazyng_videoout_link(){return {};}
 static plzdv::SequenceReport sequenceFixture;
+static plzdv::BridgeReport bridgeFixture;
+plzdv::BridgeReport plzdv::bridgeReport(){return bridgeFixture;}
+bool plzdv::armBridge(const Sink& sink,const plz_output_sample&){
+    if(!sink.allows(97))return false;
+    bridgeFixture.state=BridgeState::Armed;
+    return true;
+}
+void plzdv::stopBridge(){bridgeFixture.state=BridgeState::Stopped;}
 static plzdv::BarReport barsFixture;
 plzdv::BarReport plzdv::barReport(){return barsFixture;}
 bool plzdv::startBars(const Sink& sink,const plz_output_sample&){
@@ -913,6 +921,17 @@ int main(int argc,char** argv){
         assert(!view.dvProbeRate);
         int simulation=int(view.page.rows.size())-5;
         int analyzer=simulation-1;
+        assert(view.page.rows[analyzer-2].label=="External Dolby Vision");
+        view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
+        assert(!view.page.pos && view.page.rows[0].label=="Cancel");
+        view.input(evo::PadButtons::Cross);
+        assert(!bridgeFixture.active());
+        view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
+        view.page.pos=1;view.input(evo::PadButtons::Cross);
+        assert(bridgeFixture.active() && view.page.rows[analyzer-2].badge=="Stop");
+        view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
+        assert(!bridgeFixture.active());
+        bridgeFixture.shown=24;bridgeFixture.marker=9007199254740995ULL;
         assert(view.page.rows[analyzer-1].label=="4K HDMI test bars");
         view.page.pos=analyzer-1;view.input(evo::PadButtons::Cross);
         assert(!view.page.pos && view.page.rows[0].label=="Cancel");
@@ -957,6 +976,9 @@ int main(int argc,char** argv){
         auto raw=plz::readSmall("pleazyng-playback.json",32768);
         assert(raw.find("SECRET_TOKEN")==std::string::npos && raw.find("private")==std::string::npos);
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
+        assert(plz::prop(saved.get(),"dvBridgeShown")->valueint==24);
+        assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeConsoleVsif")));
+        assert(std::string(plz::prop(saved.get(),"dvBridgeMarker")->valuestring)=="9007199254740995");
         auto sequence=plz::prop(saved.get(),"dvSequence");
         assert(cJSON_IsTrue(plz::prop(sequence,"simulation")) && cJSON_IsFalse(plz::prop(sequence,"dolbyVsifSubmitted")));
         auto example=cJSON_GetArrayItem(plz::prop(sequence,"samples"),0);

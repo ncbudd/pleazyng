@@ -5,6 +5,12 @@
 def wire_videoout(app, replace):
     runtime = app / "media/src/evo_agc_runtime.c"
     loop = app / "core/src/Application.cpp"
+    # Preserve fixed RGB8 timing for the external transmitter only while
+    # explicitly armed. Do not change any persisted HDR preferences.
+    replace(loop, "const int want = (isPlayer && setting_on && (trc == 16 || trc == 18))",
+            "const int want = (isPlayer && setting_on && !pleazyng_dv_bridge_active() && (trc == 16 || trc == 18))")
+    replace(loop, "const bool rrMatch = rrMode !=", "const bool rrMatch = !pleazyng_dv_bridge_active() && rrMode !=")
+    replace(loop, "const bool rrPlayback = !rrMatch &&", "const bool rrPlayback = !pleazyng_dv_bridge_active() && !rrMatch &&")
     replace(loop,"        int uiActive = (frame < 10)", """        // Keep the diagnostic clock running when the normal menu would
         // sleep. Repaint both UI buffers after cancellation or expiry.
         static unsigned barRepaint=0;
@@ -32,7 +38,7 @@ def wire_videoout(app, replace):
 #include "pleazyng/videoout_link.h"
 static plz_videoout plz_vo;
 static uint64_t plz_frame_probe;
-static int plz_bar_pending;
+static int plz_bar_pending,plz_bridge_pending;
 // Select the transfer before deriving HDR state or applying a static peak.
 // The reshaped result is PQ, but a compatible P8 base can also be SDR or HLG.
 static int plz_dv_base_fallback(int trc,int ten,const void **raw){
@@ -52,7 +58,7 @@ plz_flip_stats pleazyng_flip_stats(void){
     plz_vo=(plz_videoout){0};
     plz_link=(plz_link_report){0};
     pleazyng_dv_set_tilemap(PS5_tilemap);
-    plz_frame_probe=0;plz_bar_pending=0;""")
+    plz_frame_probe=0;plz_bar_pending=plz_bridge_pending=0;""")
     replace(runtime, "static void agc_wait_gpu_idle(unsigned timeout_ms)", """// Query only the port owned by this player. A timeout cannot authorize
 // reusing the buffer still on the panel, including during a mode change.
 static int plz_poll_flip(void){
@@ -65,6 +71,12 @@ static int plz_poll_flip(void){
         plz_output_sample after=plz_read_output();
         pleazyng_dv_bars_retire(status[3],&after,pleazyng_read_videoout_edid);
         plz_bar_pending=0;
+    }
+    if(plz_bridge_pending){
+        plz_output_sample after=plz_read_output();
+        pleazyng_dv_bridge_retire(status[3],&after,pleazyng_read_videoout_edid);
+        plz_bridge_pending=0;
+        token=0;
     }
     plz_output_retired(token,status[3],plz_vo.pts);
     agc_mode_switch_presented();
@@ -92,7 +104,13 @@ static int plz_submit_video_flip(void){
         plz_bar_pending=pleazyng_dv_bars_copy(g_agc_dev.flip_arg,&mode,g_agc_dev.width,g_agc_dev.height,
             scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
     }
-    if(plz_frame_probe){
+    if(pleazyng_dv_bridge_active()){
+        if(!plz_frame_probe)plz_before=plz_read_output();
+        int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
+        plz_bridge_pending=pleazyng_dv_bridge_copy(g_agc_dev.flip_arg,plz_frame_probe,pts,&plz_before,
+            g_agc_dev.is_player_mode,g_agc_dev.width,g_agc_dev.height,scanout_tiled_bytes(),
+            pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+    }else if(plz_frame_probe){
         int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         pleazyng_dv_wire_copy(plz_frame_probe,pts,&plz_before,g_agc_dev.width,g_agc_dev.height,
             scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
@@ -105,6 +123,10 @@ static int plz_submit_video_flip(void){
     return rc;
 }
 static void plz_drop_frame(void){
+    if(plz_bridge_pending){
+        pleazyng_dv_bridge_retire(0,NULL,NULL);
+        plz_bridge_pending=0;
+    }
     if(plz_bar_pending || pleazyng_dv_bars_active()){
         pleazyng_dv_bars_retire(0,NULL,NULL);
         plz_bar_pending=0;
@@ -166,6 +188,10 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
             g_agc_dev.flip_waits+=fwaits;
             if(plz_vo.marker){
                 plz_flip_timeout(&plz_vo);
+                if(plz_bridge_pending){
+                    pleazyng_dv_bridge_retire(0,NULL,NULL);
+                    plz_bridge_pending=0;
+                }
                 if(plz_bar_pending){
                     pleazyng_dv_bars_retire(0,NULL,NULL);
                     plz_bar_pending=0;
@@ -190,10 +216,12 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
     for(int i=0;i<EVO_AGC_FRAME_SLOTS;i++)if(g_agc_dev.fence_expect[i])return -1;"""))
     replace(runtime, "    evo_agc_runtime_frame_begin();\n\n    const uint32_t slot", """    evo_agc_runtime_frame_begin();
     if(!g_agc_dev.frame_active)return -1;
-    color_trc=plz_dv_base_fallback(color_trc,ten_bit,&dovi);
     const uint64_t probe=dovi?((const evo_dovi_params*)dovi)->plz_probe_token:0;
+    color_trc=plz_dv_base_fallback(color_trc,ten_bit,&dovi);
 
     const uint32_t slot""")
+    replace(runtime, "const int interp_active = agc_motion_smoothing_plan(",
+            "const int interp_active = !pleazyng_dv_bridge_active() && agc_motion_smoothing_plan(")
     replace(runtime, "    evo_agc_runtime_note_video_pts(pts_us);\n    return 0;", """    evo_agc_runtime_note_video_pts(pts_us);
     plz_frame_probe=probe;
     return 0;""")
