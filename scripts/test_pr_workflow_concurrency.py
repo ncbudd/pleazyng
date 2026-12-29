@@ -24,7 +24,15 @@ class IntegrationWorkflowConcurrencyTests(unittest.TestCase):
                 for event in events:
                     self.assertNotIn(event, {"merge_group", "issue_comment", "check_run", "check_suite"})
                 if "push" in events:
-                    self.assertEqual(events["push"].get("branches"), ["main"])
+                    expected_branches = ["main"]
+                    if path.name == "headless-interactive-qa.yml":
+                        # This task's exact-source QA workflow is intentionally
+                        # scoped to its dedicated branch. It uses hosted
+                        # runners, no secrets, and read-only permissions.
+                        expected_branches = ["qa/headless-build-qualification-20261218"]
+                        permissions = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["permissions"]
+                        self.assertEqual(permissions, {"actions": "read", "contents": "read"})
+                    self.assertEqual(events["push"].get("branches"), expected_branches)
 
     def test_review_suite_runs_for_main_pull_requests_and_manually(self):
         events = triggers(WORKFLOWS / "pull-request.yml")

@@ -17,7 +17,7 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-29 03:56 UTC
+## Latest execution checkpoint — 2026-12-29 04:02 UTC
 
 Fire TV run
 [`52436377828`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377828)
@@ -40,6 +40,14 @@ its phone, Fold and Fire TV jobs are building same-source interaction APKs.
 Those jobs do not include this correction. The next push will start a fresh
 matrix from the corrected immutable source. The cross-platform goal remains
 open.
+
+The push-triggered exact-source workflow started run
+[`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+from `5cdb215a5359c27d7782a306e75966d24a2facca`. A local CI guard check
+initially rejected its dedicated QA-branch filter because the guard only
+allowed `main` pushes. The guard now recognizes this one exact branch-scoped
+workflow and verifies its top-level permissions remain `actions: read` and
+`contents: read`; all other push workflows still require `main`.
 
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
