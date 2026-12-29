@@ -2006,6 +2006,19 @@ void main() {
       );
     }
 
+    testWidgets('desktop detail exposes a labeled Back button', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final show = buildShow();
+      await pumpPhoneDetail(tester, singleSeasonClient(show), show);
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pump();
+
+      final back = find.bySemanticsLabel(t.common.back);
+      expect(back, findsOneWidget);
+      expect(tester.getSemantics(back).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
+    });
+
     testWidgets('phone hero title fallback uses the light theme foreground', (tester) async {
       // The hero scrim washes artwork toward the near-white light background;
       // the old hard-coded white title vanished into it on bright covers.
