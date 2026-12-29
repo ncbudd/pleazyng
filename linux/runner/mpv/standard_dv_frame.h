@@ -3,6 +3,7 @@
 
 #include "standard_dv_carrier.h"
 #include "dv_sink.h"
+#include "dv_trim.h"
 
 namespace mpv {
 
@@ -11,6 +12,7 @@ struct PreparedStandardDvFrame {
   int64_t pts_ns;
   bool fel_composed;
   StandardDvPacketBatch packets;
+  low_latency::Trim trim{};
 };
 
 // Keep this state with the lease, not the renderer. Preparing (or rejecting)

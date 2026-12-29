@@ -89,9 +89,22 @@ the first page flip. The opposite DV switch is explicitly cleared.
 The CPU mapper uses the frame's two authored matrices and scene peak,
 compresses highlights to the EDID peak, and reduces saturation toward
 neutral at the sink gamut boundary. It packs limited-range Rec.2020 PQ
-4:2:2 with all twelve bits devoted to picture data. It does not reproduce
-Dolby's proprietary display management or CM 4.0 creative trims. The
-scalar and AVX2 paths share tables and run in bounded row groups.
+4:2:2 with all twelve bits devoted to picture data.
+
+The local mapper selects the closest authored L2 or L8 peak within 320
+PQ codes of the display, preferring L8 at equal distance. It resolves
+known preset IDs and custom L10 targets. It skips unknown IDs, invalid
+controls and distant grades. A bounded display PQ curve handles slope,
+offset, power, mid contrast and highlight clipping. Global saturation,
+compression-dependent chroma weighting and six hue and saturation controls
+operate before gamut compression. Neutral trims keep the ungraded output
+unchanged. These are Pleazyng approximations. They do not implement Dolby's
+proprietary spatial processing, multi-scale weight or reference display
+management. The TV-led paths pass through authored metadata unchanged.
+
+Target values and neutral encodings were checked against the
+[dovi_tool L8 definitions](https://github.com/quietvoid/dovi_tool/blob/9752fa9dc11c5536c24ae683f869c2e058a823d3/dolby_vision/src/rpu/extension_metadata/blocks/level8.rs).
+The scalar and AVX2 paths share tables and run in bounded row groups.
 Six consecutive late render jobs return playback to the compositor.
 `low-latency-kernel-confirmed` means that the applied connector state was
 read back after a matching flip. It makes no assertion about HDMI captures.

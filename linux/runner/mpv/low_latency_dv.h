@@ -13,6 +13,7 @@
 #endif
 
 #include "dv_sink.h"
+#include "dv_trim.h"
 #include "standard_dv_carrier.h"
 
 namespace mpv {
@@ -34,8 +35,8 @@ struct Transfer {
       pq[i] = std::pow((c1 + c2*t) / (1 + c3*t), m2);
     }
   }
-  float Encode(float value) const {
-    return pq[static_cast<int>(16384 * std::sqrt(std::sqrt(std::clamp(value * .0001f, 0.f, 1.f))) + .5f)];
+  static float Encode(float value, const float* codes) {
+    return codes[static_cast<int>(16384 * std::sqrt(std::sqrt(std::clamp(value * .0001f, 0.f, 1.f))) + .5f)];
   }
 };
 
@@ -47,8 +48,42 @@ struct Mapper {
   float black, peak, knee, roll;
   float nonlinear[9]{}, linear[9]{};
 
-  Mapper(const Transfer& table, const DvTarget& sink, const pleazyng_standard_dv_frame& frame)
+  std::array<float, 16385> adjusted;
+  bool tone = false, sectors = false;
+  float add[3][3]{}, subtract[3][3]{};
+  float saturation_gain = 1, chroma_weight = 0;
+
+  const float* Codes() const { return tone ? adjusted.data() : lut.pq; }
+
+  Mapper(const Transfer& table, const DvTarget& sink, const pleazyng_standard_dv_frame& frame,
+         const Trim& trim = {})
       : lut(table), target(sink) {
+    tone = trim.Tone();
+    if (tone) {
+      const float cap = sink.peak_pq / 4095.f;
+      for (size_t i = 0; i < adjusted.size(); ++i)
+        adjusted[i] = cap*trim.ToneMap(std::min(1.f, lut.pq[i]/cap));
+      adjusted[0] = 0;
+    }
+    saturation_gain = 1 + trim.saturation;
+    chroma_weight = trim.chroma;
+    // Decompose each colour into an achromatic component, a primary
+    // and a secondary. The two nonzero weights vary continuously at hue
+    // boundaries. Rotate towards adjacent hues while preserving grey.
+    constexpr float y[] = {.2627f, .678f, .0593f};
+    for (int i = 0; i < 3; ++i) {
+      const int j = (i+1)%3, k = (i+2)%3;
+      for (int sign : {1, -1}) {
+        const int slot = (2*i + (sign < 0 ? 3 : 0)) % 6;
+        float sat = trim.sat[slot], hue = .25f*trim.hue[slot];
+        if (!sat && !hue) continue;
+        sectors = true;
+        for (int c = 0; c < 3; ++c) {
+          float spin = ((c == j)-(c == k)) - (y[j]-y[k]);
+          (sign > 0 ? add : subtract)[c][i] = sign * (sat*((c == i)-y[i]) + hue*spin);
+        }
+      }
+    }
     black = (frame.flags & PLEAZYNG_STANDARD_DV_IPT) ? 0 : 256;
     peak = lut.nits[target.peak_pq];
     float scene = lut.nits[frame.level1[1] ? frame.level1[1] : frame.source_max_pq];
@@ -75,6 +110,22 @@ struct Mapper {
       const float* row = linear + c*3;
       value[c] = std::max(0.f, row[0]*rgb[0] + row[1]*rgb[1] + row[2]*rgb[2]);
     }
+    if (sectors) {
+      float hi[3], lo[3];
+      for (int i = 0; i < 3; ++i) {
+        float a = value[(i+1)%3], b = value[(i+2)%3];
+        hi[i] = std::max(0.f, value[i]-std::max(a,b));
+        lo[i] = std::max(0.f, std::min(a,b)-value[i]);
+      }
+      for (int c = 0; c < 3; ++c) {
+        float a = 0, b = 0;
+        for (int i = 0; i < 3; ++i) {
+          a += hi[i]*add[c][i];
+          b += lo[i]*subtract[c][i];
+        }
+        value[c] = std::max(0.f, value[c] + (a+b));
+      }
+    }
     float maximum = std::max({value[0], value[1], value[2]});
     float gain = 1;
     if (maximum > knee) {
@@ -84,16 +135,22 @@ struct Mapper {
     // Compress towards the same-luminance neutral until all three sink
     // channels are in range. The wire colour system remains Rec.2020.
     const float neutral = .2627f*value[0] + .678f*value[1] + .0593f*value[2];
-    float saturation = 1;
+    float saturation = saturation_gain*(1 + chroma_weight*(1-gain));
+    if (saturation > 1) {
+      float low = std::min({value[0],value[1],value[2]});
+      if (low < neutral) saturation = std::min(saturation, neutral/(neutral-low));
+      if (maximum > neutral)
+        saturation = std::min(saturation, std::max(0.f,(peak/gain-neutral)/(maximum-neutral)));
+    }
     for (int c = 0; c < 3; ++c) {
       const float* row = target.gamut.data() + 3*c;
       float s = row[0]*value[0] + row[1]*value[1] + row[2]*value[2];
-      if (s < 0) saturation = std::min(saturation, neutral / (neutral-s));
-      if (s*gain > peak && s > neutral)
+      if (s < 0 || (saturation > 1 && s < neutral)) saturation = std::min(saturation, neutral / (neutral-s));
+      if ((s*gain > peak || saturation > 1) && s > neutral)
         saturation = std::min(saturation, std::max(0.f, (peak/gain-neutral)/(s-neutral)));
     }
     for (int c = 0; c < 3; ++c)
-      rgb[c] = lut.Encode(gain * (neutral + saturation*(value[c]-neutral)));
+      rgb[c] = Transfer::Encode(gain * (neutral + saturation*(value[c]-neutral)), Codes());
     float luma = .2627f*rgb[0] + .678f*rgb[1] + .0593f*rgb[2];
     return {luma, (rgb[2]-luma)/1.8814f, (rgb[0]-luma)/1.4746f};
   }
@@ -142,6 +199,19 @@ DV_AVX inline bool VectorRow(const Mapper& m, const uint16_t* in, uint32_t* out,
     }
     for (int c = 0; c < 3; ++c)
       linear[c] = _mm256_max_ps(zero, Dot(m.linear+3*c, rgb[0],rgb[1],rgb[2]));
+    if (m.sectors) {
+      __m256 pos[3], neg[3];
+      for (int i = 0; i < 3; ++i) {
+        auto a = linear[(i+1)%3], b = linear[(i+2)%3];
+        pos[i] = _mm256_max_ps(zero,_mm256_sub_ps(linear[i],_mm256_max_ps(a,b)));
+        neg[i] = _mm256_max_ps(zero,_mm256_sub_ps(_mm256_min_ps(a,b),linear[i]));
+      }
+      for (int c = 0; c < 3; ++c) {
+        auto delta = _mm256_add_ps(Dot(m.add[c],pos[0],pos[1],pos[2]),
+                                   Dot(m.subtract[c],neg[0],neg[1],neg[2]));
+        linear[c] = _mm256_max_ps(zero,_mm256_add_ps(linear[c],delta));
+      }
+    }
     __m256 high = _mm256_max_ps(linear[0], _mm256_max_ps(linear[1],linear[2]));
     __m256 over = _mm256_max_ps(zero, _mm256_sub_ps(high,knee));
     __m256 shoulder = _mm256_div_ps(over, _mm256_add_ps(one, _mm256_mul_ps(over, _mm256_set1_ps(m.roll))));
@@ -154,21 +224,32 @@ DV_AVX inline bool VectorRow(const Mapper& m, const uint16_t* in, uint32_t* out,
       lo = _mm256_min_ps(lo,s);
     }
     __m256 sat = one;
-    if (_mm256_movemask_ps(_mm256_cmp_ps(lo,zero,_CMP_LT_OQ))) {
-      __m256 ratio = _mm256_div_ps(grey, _mm256_max_ps(_mm256_set1_ps(1e-15f), _mm256_sub_ps(grey,lo)));
-      sat = _mm256_blendv_ps(one, ratio, _mm256_cmp_ps(lo,zero,_CMP_LT_OQ));
+    if (m.saturation_gain != 1 || m.chroma_weight) {
+      sat = _mm256_mul_ps(_mm256_set1_ps(m.saturation_gain),
+              _mm256_add_ps(one,_mm256_mul_ps(_mm256_set1_ps(m.chroma_weight),_mm256_sub_ps(one,gain))));
+      hi = _mm256_max_ps(hi,high);
+      lo = _mm256_min_ps(lo,_mm256_min_ps(linear[0],_mm256_min_ps(linear[1],linear[2])));
     }
-    __m256 above = _mm256_cmp_ps(_mm256_mul_ps(hi,gain),peak,_CMP_GT_OQ);
+    __m256 boost = _mm256_cmp_ps(sat,one,_CMP_GT_OQ);
+    __m256 below = _mm256_or_ps(_mm256_cmp_ps(lo,zero,_CMP_LT_OQ),
+                                 _mm256_and_ps(boost,_mm256_cmp_ps(lo,grey,_CMP_LT_OQ)));
+    if (_mm256_movemask_ps(below)) {
+      __m256 ratio = _mm256_div_ps(grey, _mm256_max_ps(_mm256_set1_ps(1e-15f), _mm256_sub_ps(grey,lo)));
+      sat = _mm256_min_ps(sat, _mm256_blendv_ps(sat, ratio, below));
+    }
+    __m256 clip = _mm256_cmp_ps(_mm256_mul_ps(hi,gain),peak,_CMP_GT_OQ);
+    __m256 above = _mm256_and_ps(_mm256_cmp_ps(hi,grey,_CMP_GT_OQ),
+                                 _mm256_or_ps(boost,clip));
     if (_mm256_movemask_ps(above)) {
       __m256 num = _mm256_sub_ps(_mm256_div_ps(peak,gain),grey);
       __m256 ratio = _mm256_div_ps(num, _mm256_max_ps(_mm256_set1_ps(1e-15f), _mm256_sub_ps(hi,grey)));
-      sat = _mm256_min_ps(sat, _mm256_blendv_ps(one,_mm256_max_ps(zero,ratio),above));
+      sat = _mm256_min_ps(sat, _mm256_blendv_ps(sat,_mm256_max_ps(zero,ratio),above));
     }
     for (int c = 0; c < 3; ++c) {
       __m256 result = _mm256_add_ps(grey,_mm256_mul_ps(sat,_mm256_sub_ps(linear[c],grey)));
       result = _mm256_mul_ps(_mm256_mul_ps(result,gain), _mm256_set1_ps(.0001f));
       result = _mm256_sqrt_ps(_mm256_sqrt_ps(_mm256_min_ps(one,_mm256_max_ps(zero,result))));
-      rgb[c] = Lookup(m.lut.pq, _mm256_mul_ps(result,_mm256_set1_ps(16384)));
+      rgb[c] = Lookup(m.Codes(), _mm256_mul_ps(result,_mm256_set1_ps(16384)));
     }
     __m256 y = Dot(luma,rgb[0],rgb[1],rgb[2]);
     __m256 cb = _mm256_sub_ps(rgb[2],y), cr = _mm256_sub_ps(rgb[0],y);
@@ -220,14 +301,15 @@ struct Rows {
 };
 
 inline bool Pack(const DvTarget& target, const pleazyng_standard_dv_frame& frame, const uint16_t* rgba,
-                 size_t pitch, size_t length, uint32_t* dst, size_t stride, size_t capacity) {
+                 size_t pitch, size_t length, uint32_t* dst, size_t stride, size_t capacity,
+                 const Trim& trim = {}) {
   const size_t w = frame.width, h = frame.height;
   if (!rgba || !dst || !w || !h || w > 4096 || h > 2160 || (w & 1) || pitch < w*4 || stride < w ||
       pitch > SIZE_MAX/h || stride > SIZE_MAX/h || length < (h-1)*pitch + w*4 || capacity < (h-1)*stride + w ||
       frame.level1[1] > 4095 || frame.source_max_pq > 4095 || target.peak_pq < 2055 || target.peak_pq > 4095)
     return false;
   static const Transfer table;
-  Mapper mapper(table, target, frame);
+  Mapper mapper(table, target, frame, trim);
   constexpr size_t limit = 12;
   const size_t workers = w*h < 500000 ? 1 : std::clamp<long>(sysconf(_SC_NPROCESSORS_ONLN), 1, limit);
   std::array<Rows, limit> jobs{};
