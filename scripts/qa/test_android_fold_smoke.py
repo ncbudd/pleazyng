@@ -28,7 +28,7 @@ class FoldableWorkflowDiagnosticsTests(unittest.TestCase):
     def test_failure_diagnostics_have_bounded_adb_calls_and_preserve_outputs(self) -> None:
         workflow = (ROOT / ".github/workflows/foldable-android.yml").read_text()
         diagnostics = workflow.split("- name: Print emulator diagnostics", 1)[1].split(
-            "- name: Record release and Maestro APK identities", 1
+            "- name: Record selected and Maestro APK identities", 1
         )[0]
 
         self.assertIn("timeout --kill-after=5s 15s adb", diagnostics)

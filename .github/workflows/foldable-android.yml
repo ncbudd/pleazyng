@@ -300,7 +300,7 @@ jobs:
             echo 'Android package manager did not remain ready after boot.' >&2
             exit 1
           fi
-      - name: Exercise release APK across postures
+      - name: Exercise the selected APK across postures
         run: |
           adb -s emulator-5554 install -r --no-streaming "$RUNNER_TEMP/pleazyng.apk"
           python3 scripts/qa/android_fold_smoke.py
@@ -366,7 +366,7 @@ jobs:
               "$RUNNER_TEMP/fold-failure.xml" >/dev/null 2>&1 || true
           fi
           tail -100 "$RUNNER_TEMP/fold-crash-log.txt" || true
-      - name: Record release and Maestro APK identities
+      - name: Record selected and Maestro APK identities
         if: always()
         env:
           SOURCE_ONLY: ${{ inputs.source_only }}

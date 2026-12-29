@@ -209,7 +209,7 @@ jobs:
               output.write("\n")
           PY
 
-      - name: Run the release smoke and API 28 playback flow
+      - name: Run API 28 playback interactions after optional release smoke
         env:
           MAESTRO_APK_PATH: ${{ runner.temp }}/pleazyng-legacy-maestro.apk
           MAESTRO_DEVICE_ID: emulator-5554
