@@ -212,9 +212,9 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
   }
   // The PS5-specific property identifies the port itself. For the older
   // bridge ABI require the known GPU, port, EDID and complementary switch.
-  const bool invalid_bridge = ps5_link && bridge &&
-                              (dedicated || duplicate || !deep_color || !edid ||
-                               !IsPs5ProBridgePort(fd, output.connector_type_id, call));
+  const bool invalid_bridge =
+      ps5_link && bridge &&
+      (dedicated || duplicate || !deep_color || !edid || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
   if (ps5_link && (!result.standard_dv_property || ll_switch || invalid_bridge)) {
     result.standard_dv_property = 0;
     result.error = "connector-is-not-connected-hdmi";

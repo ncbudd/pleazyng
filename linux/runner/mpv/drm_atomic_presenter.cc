@@ -1,7 +1,5 @@
 #include "drm_atomic_presenter.h"
 
-#include "ps5_drm_link.h"
-
 #include <drm.h>
 #include <poll.h>
 #include <sys/ioctl.h>
@@ -18,6 +16,8 @@
 #include <optional>
 #include <utility>
 #include <vector>
+
+#include "ps5_drm_link.h"
 
 namespace mpv {
 namespace {
@@ -294,8 +294,7 @@ struct DrmAtomicPresenter::Impl {
         return false;
       if (bridge) {
         if (!Has(connector_properties, kBridgeDeepColor, DRM_MODE_PROP_RANGE) ||
-            !Range(connector_properties.at(kBridgeDeepColor), 0, 1, true) ||
-            !IsPs5ProBridgePort(fd, port_number, call))
+            !Range(connector_properties.at(kBridgeDeepColor), 0, 1, true) || !IsPs5ProBridgePort(fd, port_number, call))
           return false;
         // HDR10 deep color conflicts with the byte-preserving RGB8 tunnel.
         signal_properties.push_back({kBridgeDeepColor, connector_properties.at(kBridgeDeepColor), 0});
