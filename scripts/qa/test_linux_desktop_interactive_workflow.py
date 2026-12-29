@@ -101,9 +101,32 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(wait, click)
         self.assertIn("time.sleep(0.25)", harness[leave:hover])
         self.assertIn("beyond even its 220px expanded width", harness)
-        self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y))', harness)
-        self.assertIn('("xdotool", "click", "1")', harness)
+        self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1")', harness)
+        self.assertIn('search_field = "Search everything"', harness)
         self.assertIn('"purpose": purpose', harness)
+
+    def test_pointer_click_moves_to_the_requested_target_before_clicking(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.environment = {}
+        session.events = []
+        with patch.object(linux_desktop_interactive_qa.subprocess, "run") as run:
+            session.pointer_click(68, 42, purpose="open collapsed navigation rail menu")
+
+        self.assertEqual(
+            run.call_args.args[0],
+            ("xdotool", "mousemove", "--sync", "68", "42", "click", "1"),
+        )
+        self.assertEqual(
+            session.events,
+            [
+                {
+                    "action": "click",
+                    "purpose": "open collapsed navigation rail menu",
+                    "position": {"x": 68, "y": 42},
+                    "method": "pointer",
+                }
+            ],
+        )
 
     def test_wait_retries_a_transient_accessibility_dump_error(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)

@@ -233,7 +233,7 @@ class DesktopUiSession:
 
     def pointer_click(self, x: int, y: int, *, purpose: str) -> None:
         subprocess.run(
-            ("xdotool", "click", "1"),
+            ("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"),
             env=self.environment,
             check=True,
             stdout=subprocess.DEVNULL,
@@ -362,7 +362,7 @@ class DesktopUiSession:
             self.pointer_click(68, 42, purpose="open collapsed navigation rail menu")
         self.wait("Search", timeout=10)
         self.click("Search")
-        search_field = "Search movies, shows, music..."
+        search_field = "Search everything"
         self.wait(search_field)
         self.click(search_field)
         self.request("fill", search_field, "Maestro Movie")

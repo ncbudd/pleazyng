@@ -215,6 +215,31 @@ but the Flutter integration runner cannot attach its debug connection. This
 runner issue remains open for a separate correction and hosted requalification.
 Platform and device qualification remains incomplete.
 
+## Linux pointer fallback requalification — 2026-12-29 10:31 UTC
+
+Exact-source Linux run
+[`52498374943`](https://github.com/snapetech-org/pleazyng/actions/runs/52498374943)
+failed on both x64 and ARM64 after successful sign-in. The retained interaction
+trace requested a click at `(68, 42)`, but `pointer_click` only sent `xdotool
+click 1`; the pointer remained at its previous hover position `(68, 118)` and
+selected Search instead of opening the NG rail. The captured accessibility tree
+shows the current Search field label `Search everything`, while the old harness
+waited for a rail `Search` label that never appeared. This evidence points to
+two harness defects; it does not establish an application defect. The run
+snapshot, full architecture logs, screenshots and interaction artifacts are
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52498374943/`.
+
+The harness now moves to the requested pointer coordinates before clicking and
+targets `Search everything`. A regression test checks the actual `xdotool`
+arguments and recorded coordinates. All 16 Linux workflow tests, Python
+compilation and `git diff --check` pass locally. Exact-source Linux
+requalification is pending this fix's push. At this checkpoint, Android/iOS
+matrix `52498375067` remains active on the prior QA head with Fire TV, phone
+and Fold building interaction APKs; Fire Tablet and iOS jobs are queued.
+Universal macOS UI run `52500087848` is also queued. Those runs use the same
+product source `e8bd270c9` and are being preserved independently.
+
 ## Latest execution checkpoint — 2026-12-29 04:02 UTC
 
 Fire TV run
