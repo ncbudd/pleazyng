@@ -97,6 +97,22 @@ jobs:
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             python3-gi gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11
 
+      - name: Ensure Rust launcher for MilkRust
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null; then
+            sudo apt-get install -y --no-install-recommends rustup
+          fi
+          rustup --version
+
+      - name: Build the pinned Linux MilkRust runtime
+        shell: bash
+        run: >-
+          python3 scripts/visualizer/build_runtime.py
+          --platform linux
+          --architectures "${{ matrix.arch }}"
+          --output build/visualizer-native
+
       - name: Build same-source Linux desktop debug app
         shell: bash
         env:

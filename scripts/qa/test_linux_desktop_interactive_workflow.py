@@ -32,6 +32,13 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(build["env"], {"GH_TOKEN": "${{ github.token }}"})
         self.assertNotIn("GH_TOKEN", self.workflow.get("env", {}))
 
+    def test_pinned_visualizer_runtime_is_built_before_flutter(self):
+        runtime = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build the pinned Linux MilkRust runtime")
+        build = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build same-source Linux desktop debug app")
+        self.assertLess(runtime, build)
+        self.assertIn("scripts/visualizer/build_runtime.py", self.steps[runtime]["run"])
+        self.assertIn('--architectures "${{ matrix.arch }}"', self.steps[runtime]["run"])
+
     def test_evidence_identity_is_created_before_any_fallible_build_step(self):
         identity = next(i for i, step in enumerate(self.steps) if step.get("name") == "Record source and app identity")
         build = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build same-source Linux desktop debug app")
