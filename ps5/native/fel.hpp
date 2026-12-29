@@ -14,11 +14,19 @@ typedef struct AVSliceThread AVSliceThread;
 extern int avpriv_slicethread_create(AVSliceThread **,void *,void (*)(void *,int,int,int,int),void (*)(void *),int);
 extern void avpriv_slicethread_free(AVSliceThread **);
 extern void avpriv_slicethread_execute(AVSliceThread *,int,int);
+// Borrowed only during the synchronous slice job. The decoder owns both
+// planes and may reuse the slot as soon as composition returns.
+typedef struct {
+    const uint8_t *luma,*chroma;
+    int y_stride,uv_stride;
+} plz_main10_view;
+
 typedef struct {
     AVFrame *b,*e;
     void *tables;
     int fast;
     uint16_t *opponent;
+    const plz_main10_view *native;
 } plz_job;
 
 
@@ -351,6 +359,29 @@ static inline void plz_chroma(const plz_curve *t,uint16_t *out,const uint16_t *e
     }
 }
 
+// Populate exactly two luma rows and their shared chroma row. Do this in
+// the worker that consumes them so we never serialize a second whole-frame
+// pass over the display surface. The UV stride can include decoder padding.
+static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,int y){
+    const int w=dst->width;
+    const uint8_t *first=src->luma+(ptrdiff_t)y*src->y_stride;
+    memcpy(plz_row(dst,0,y),first,w*2);
+    memcpy(plz_row(dst,0,y+1),first+src->y_stride,w*2);
+    const uint16_t *uv=(const uint16_t*)(src->chroma+(ptrdiff_t)(y/2)*src->uv_stride);
+    uint16_t *u=plz_row(dst,1,y/2),*v=plz_row(dst,2,y/2);
+    int x=0;
+    for(;x+8<=w/2;x+=8){
+        __m128i lo=_mm_loadu_si128((const __m128i*)(uv+2*x));
+        __m128i hi=_mm_loadu_si128((const __m128i*)(uv+2*x+8));
+        // Sign-extend each 16-bit word so signed packing preserves all bits.
+        __m128i a=_mm_srai_epi32(_mm_slli_epi32(lo,16),16);
+        __m128i b=_mm_srai_epi32(_mm_slli_epi32(hi,16),16);
+        _mm_storeu_si128((__m128i*)(u+x),_mm_packs_epi32(a,b));
+        _mm_storeu_si128((__m128i*)(v+x),_mm_packs_epi32(_mm_srai_epi32(lo,16),_mm_srai_epi32(hi,16)));
+    }
+    for(;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
+}
+
 static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     (void)thread;(void)threads;
     plz_job *j=opaque;
@@ -358,6 +389,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     plz_curve *t=j->tables;
     uint16_t temp[3*4096];
     for(int y=(b->height/2*job/jobs)*2;y<(b->height/2*(job+1)/jobs)*2;y+=2){
+        if(j->native)plz_read_main10_pair(j->native,b,y);
         uint16_t *u=plz_row(b,1,y/2),*v=plz_row(b,2,y/2);
         uint16_t *a=plz_row(b,0,y),*d=plz_row(b,0,y+1);
         uint16_t *ea=NULL,*ed=NULL,*eu=NULL,*ev=NULL;
@@ -466,7 +498,8 @@ static int plz_fel_pair_valid(const AVFrame *b,const AVFrame *e){
     return b->width==e->width*2 && b->height==e->height*2 && !((e->width|e->height)&1);
 }
 
-static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t *opponent){
+static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t *opponent,
+                         const plz_main10_view *native){
     if(!e)for(int c=0;c<3;c++)if(t[c].plain)
         for(int k=0;k<1024;k++)plz_both(t+c,k,0,0,0,0,&t[c].single[k]);
     int fast=t[0].plain && !t[1].plain && !t[2].plain;
@@ -477,18 +510,19 @@ static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t 
     if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1023.f/1024,fmaxf(0.f,t->mapped[k]));
     if(!f->workers && b->width>=960)
         avpriv_slicethread_create(&f->workers,&f->job,plz_rows,NULL,4);
-    f->job=(plz_job){b,e,t,fast,opponent};
+    f->job=(plz_job){b,e,t,fast,opponent,native};
     if(f->workers)avpriv_slicethread_execute(f->workers,12,0);
     else plz_rows(&f->job,0,0,1,1);
     f->job=(plz_job){0};
 }
 
-static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent){
+static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent,
+                              const plz_main10_view *native){
     if(!plz_fel_pair_valid(b,e))return 0;
     plz_curve *t=av_malloc(sizeof(*t)*3);
     if(!t || !plz_fel_tables(md,t)){av_free(t);return 0;}
     int ok=av_frame_make_writable(b)>=0;
-    if(ok)plz_map_rows(f,b,e,t,opponent);
+    if(ok)plz_map_rows(f,b,e,t,opponent,native);
     av_free(t);
     return ok;
 }
@@ -500,24 +534,29 @@ static inline int plz_pts_match(const AVFrame *b,int64_t pts){
 }
 
 static inline int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md){
-    return plz_compose_planes(f,b,e,md,NULL);
+    return plz_compose_planes(f,b,e,md,NULL,NULL);
 }
 
-static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,int64_t pts){
+static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,
+                                           int64_t pts,const plz_main10_view *native){
     // Leave the carrier test armed until a valid timestamp-matched pair
     // arrives. Invalid surfaces also skip the full-resolution allocation.
     f->frameToken=0;
     if(!e || !plz_pts_match(b,pts) || e->pts!=pts || !plz_fel_pair_valid(b,e))return 0;
     int probe=pleazyng_dv_claim();
-    if(!probe && !f->output)return plz_compose(f,b,e,md);
+    if(!probe && !f->output)return plz_compose_planes(f,b,e,md,NULL,native);
     uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;
     uint16_t *full=av_malloc((size_t)b->width*b->height*3);
-    int composed=plz_compose_planes(f,b,e,md,full);
+    int composed=plz_compose_planes(f,b,e,md,full,native);
     if(probe)f->probeToken=f->frameToken=pleazyng_dv_finish(composed?md:NULL,full,b->width,b->height,pts);
     if(f->output && composed && full)
         pleazyng_dv_queue(f->output,epoch,md,full,(size_t)b->width*b->height*3/2,b->width,b->height,pts);
     else av_free(full);
     return composed;
+}
+
+static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,int64_t pts){
+    return plz_compose_source_timed(f,b,e,md,pts,NULL);
 }
 
 // Keep the display's native 10-bit reference intact. Compute the 12-bit
@@ -538,7 +577,7 @@ static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMe
     const int w=src->width,h=src->height;
     const size_t pixels=(size_t)w*h;
     uint16_t *full=av_malloc(pixels*3);
-    if(full)plz_map_rows(f,src,NULL,t,full);
+    if(full)plz_map_rows(f,src,NULL,t,full,NULL);
     av_free(t);
     uint64_t token=0;
     if(probe){

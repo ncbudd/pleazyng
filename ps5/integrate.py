@@ -1750,7 +1750,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
             if(!e->valid || e->pts!=best->pts || out->dovi!=&e->p || !e->metadata)continue;
             evo_dovi_params *p=&v->reconstructed;
             if(!plz_single_layer(e->metadata,7,p) && evo_dovi_params_from_av(e->metadata,p)==0 &&
-               plz_copy_main10(&v->display,out) && plz_compose_timed(&v->fel,v->display,el,e->metadata,best->pts)){
+               plz_compose_main10(&v->fel,&v->display,out,el,e->metadata,best->pts)){
                 for(int i=0;i<3;i++){
                     p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
                     out->planes[i]=v->display->data[i];

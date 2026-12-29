@@ -42,7 +42,7 @@ static void check_dual(AVDOVIMetadata *md,int scale,int order){
     assert(ref && av_frame_make_writable(ref)==0);
     uint16_t *actual=av_malloc(pixels*3),*expected=av_malloc(pixels*3);
     assert(actual && expected);
-    plz_job scalar={ref,e,tables,0,expected},vector={b,e,tables,1,actual};
+    plz_job scalar={ref,e,tables,0,expected,NULL},vector={b,e,tables,1,actual,NULL};
     plz_rows(&scalar,0,0,1,1);
     for(int job=0;job<7;job++)plz_rows(&vector,job,0,7,1);
     assert(!memcmp(actual,expected,pixels*3));
@@ -50,6 +50,51 @@ static void check_dual(AVDOVIMetadata *md,int scale,int order){
         assert(!memcmp(plz_row(b,c,y),plz_row(ref,c,y),2*(width>>!!c)));
     av_free(actual);av_free(expected);
     av_frame_free(&b);av_frame_free(&ref);av_frame_free(&e);
+}
+// A padded, deliberately non-SIMD-aligned decoder slot. Compare against
+// independently populated planar rows, including a non-vector tail, both
+// enhancement sizes, every 12-bit carrier component and the display frame.
+static void check_native(plz_fel *f,AVDOVIMetadata *md,int scale){
+    enum { w=972,h=76,ys=w+5,cs=w+9,n=ys*h+cs*h/2+1 };
+    uint16_t *slot=av_malloc(n*2),*expected=av_malloc(w*h*3),*actual=av_malloc(w*h*3);
+    assert(slot && expected && actual);
+    memset(slot,0xa5,n*2);
+    uint16_t *y0=slot+1,*uv=y0+ys*h;
+    pp_frame src={.format=PP_FRAME_NV12_10,.width=w,.height=h,.pts_us=123,
+                  .planes={(uint8_t*)y0,(uint8_t*)uv},.strides={ys*2,cs*2}};
+    AVFrame *b=rectangle(w,h,0),*e=rectangle(w/scale,h/scale,0),*dst=NULL;
+    e->pts=123;
+    for(int c=0;c<3;c++){
+        for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++){
+            uint16_t value=(x*67+y*101+c*53)&1023;
+            plz_row(b,c,y)[x]=value;
+            if(c)uv[y*cs+x*2+c-1]=value;else y0[y*ys+x]=value;
+        }
+        for(int y=0;y<(e->height>>!!c);y++)for(int x=0;x<(e->width>>!!c);x++)
+            plz_row(e,c,y)[x]=(x*17+y+509+c)&1023;
+    }
+    uint16_t *snapshot=av_memdup(slot,n*2);
+    assert(snapshot && plz_compose_planes(f,b,e,md,expected,NULL));
+    plz_main10_view view;
+    assert(plz_prepare_main10(&dst,&src,&view));
+    assert(plz_compose_planes(f,dst,e,md,actual,&view));
+    assert(!memcmp(actual,expected,w*h*3));
+    AVFrame *held=av_frame_clone(dst);
+    f->frameToken=91;
+    assert(held && !plz_compose_main10(f,&dst,&src,e,md,124) && !f->frameToken);
+    assert(!plz_compose_main10(f,&dst,&src,e,md,AV_NOPTS_VALUE));
+    src.pts_us=124;
+    assert(!plz_compose_main10(f,&dst,&src,e,md,123));
+    src.pts_us=123;
+    assert(plz_compose_main10(f,&dst,&src,e,md,123) && !f->job.native);
+    assert(dst->pts==123 && dst->data[0]!=held->data[0]);
+    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+        assert(!memcmp(plz_row(b,c,y),plz_row(held,c,y),2*(w>>!!c)));
+        assert(!memcmp(plz_row(b,c,y),plz_row(dst,c,y),2*(w>>!!c)));
+    }
+    assert(!memcmp(slot,snapshot,n*2));
+    av_free(slot);av_free(snapshot);av_free(actual);av_free(expected);
+    av_frame_free(&held);av_frame_free(&dst);av_frame_free(&b);av_frame_free(&e);
 }
 // Exercise the worker pool, non-vector tail, clipped domains and mixed
 // mappings. Read the source again after dispatch to detect any writes.
@@ -62,7 +107,7 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
         plz_row(b,c,y)[x]=(x*19+y*23+37*c+x*y)&1023;
     uint16_t *out=av_malloc(pixels*3);
     assert(out);
-    plz_map_rows(f,b,NULL,t,out);
+    plz_map_rows(f,b,NULL,t,out,NULL);
     for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++){
         int code=plz_row(b,c,y)[x];
         assert(code==((x*19+y*23+37*c+x*y)&1023));
@@ -218,6 +263,7 @@ int main(int argc,char **argv){
     assert(plz_compose(&f,b,e,md));
     assert(plz_row(b,0,7)[1]==515 && plz_row(b,1,0)[1]==510 && plz_row(b,2,0)[1]==514);
     assert(y[7][1]==512 && uv[0][2]==513);
+    check_native(&f,md,1);check_native(&f,md,2);
     // Strong luma corrections must saturate in both directions.
     plz_curve lut={0};
     uint16_t pixels[]={0,1,2,3,4,5,6,7},corrections[]={0,1,2,3,4,5,6,7};
@@ -244,7 +290,7 @@ int main(int argc,char **argv){
     b=picture(128,512);e=picture(64,514);
     m->nlq[0].linear_deadzone_slope=200;
     uint16_t *full=av_malloc(128*128*3);
-    assert(full && plz_compose_planes(&f,b,e,md,full));
+    assert(full && plz_compose_planes(&f,b,e,md,full,NULL));
     // The authored residual changes the 12-bit picture even when it cannot
     // move the 10-bit compatibility code by a single step.
     assert(plz_row(b,0,0)[0]==512 && full[0]==2049 && full[128*128-1]==2049);
