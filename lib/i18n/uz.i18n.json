@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Bosh sahifadagi qatorlar",
           "rowsCount": "${count} ta qator",
           "librariesInSidebar": "Yon panelda kutubxonalar",
+          "sidebarItems": "Yon panelning boshqa elementlari",
+          "sidebarItemsHidden": "${count} ta yashirilgan",
           "oneDiscoveryRow": "Bitta kashfiyot qatori",
           "keepWatchingNextEpisodes": "Keyingi qismlar ham «Tomosha qilishda davom etish» qatorida koʻrinadi",
           "sidebar": "Yon panel",

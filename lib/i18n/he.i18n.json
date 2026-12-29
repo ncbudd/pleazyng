@@ -7284,6 +7284,8 @@
           "rowsOnHome": "שורות במסך הבית",
           "rowsCount": "${count} שורות",
           "librariesInSidebar": "ספריות בסרגל הצד",
+          "sidebarItems": "פריטים אחרים בסרגל הצד",
+          "sidebarItemsHidden": "מוסתרים: ${count}",
           "oneDiscoveryRow": "שורת גילוי אחת",
           "keepWatchingNextEpisodes": "הפרקים הבאים מופיעים ב'המשך צפייה'",
           "sidebar": "סרגל צד",

@@ -1,3 +1,4 @@
+import '../../../profiles/profile.dart' show profileScopedPrefsKey;
 import '../../../services/settings_service.dart';
 
 /// What "When I press Play" does on a title with several copies (set-04). 3D is never chosen by itself.
@@ -31,6 +32,11 @@ abstract final class NgPrefs {
 
   /// The rail's More row is open (the file and book shelves, Podcasts, Saved picks, Games, Connectors).
   static const railMoreExpandedPref = BoolPref('ng_rail_more_expanded', defaultValue: false);
+
+  /// The sidebar entries a profile keeps out of its sidebar, by entry id (`tab:watchlist`, `find-next`,
+  /// `source:files`). The pages themselves stay; only the TV sidebar reads this.
+  static StringListPref railHiddenForProfile(String profileId) =>
+      StringListPref(profileScopedPrefsKey(profileId, 'ng_rail_hidden'));
 
   static T _read<T>(Pref<T> pref, T fallback) => SettingsService.instanceOrNull?.read(pref) ?? fallback;
 

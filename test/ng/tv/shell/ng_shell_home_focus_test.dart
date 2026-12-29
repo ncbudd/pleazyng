@@ -900,6 +900,40 @@ void lateFocusTests() {
     expect(key.currentState!.isRailOpen, isFalse, reason: 'Left moves the caret in a text field');
   });
 
+  testWidgets('a page whose entry is hidden from the sidebar opens the rail on Home, not on the profile', (
+    tester,
+  ) async {
+    final key = GlobalKey<NgShellFrameState>();
+    final button = FocusNode();
+    addTearDown(button.dispose);
+    await pumpNgTv(
+      tester,
+      NgShellFrame(
+        key: key,
+        entries: const [_profile, _search, _home, _settings],
+        // The page in front (say Watchlist, reached from a title page) has no entry: the profile hid it.
+        currentEntryId: null,
+        homeEntryId: _home.id,
+        content: Material(
+          child: TextButton(focusNode: button, onPressed: () {}, child: const Text('One')),
+        ),
+        onChoose: (_) {},
+        onGoHome: () {},
+        onBackAtHome: () {},
+        onContentNeedsFocus: () {},
+        profileMenuTitle: 'Profile',
+        profileMenu: () => const [],
+      ),
+    );
+    button.requestFocus();
+    await tester.pumpAndSettle();
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    expect(key.currentState!.isRailOpen, isTrue);
+    expect(focusedNgKey(tester), NgRailKeys.entry(_home.id));
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    expect(button.hasPrimaryFocus, isTrue, reason: 'back on the page');
+  });
+
   testWidgets('a page behind More: the strip at rest stays short, the open list lands on the page itself', (
     tester,
   ) async {

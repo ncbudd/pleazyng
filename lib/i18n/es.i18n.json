@@ -7278,6 +7278,8 @@
           "rowsOnHome": "Filas en Inicio",
           "rowsCount": "${count} filas",
           "librariesInSidebar": "Bibliotecas en la barra lateral",
+          "sidebarItems": "Otros elementos de la barra lateral",
+          "sidebarItemsHidden": "Ocultos: ${count}",
           "oneDiscoveryRow": "Una fila de descubrimiento",
           "keepWatchingNextEpisodes": "Seguir viendo incluye los próximos episodios",
           "sidebar": "Barra lateral",

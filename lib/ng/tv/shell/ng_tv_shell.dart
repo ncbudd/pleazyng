@@ -234,6 +234,12 @@ class NgTvShellState extends State<NgTvShell>
   ValueListenable<bool>? _gamesTabListenable;
   ValueListenable<bool>? _profileShowExploreTabListenable;
   String? _boundExploreProfileId;
+
+  /// Rebuilds the sidebar when the profile changes what it keeps out of it (Settings, Home and sidebar).
+  ValueListenable<List<String>>? _railHiddenListenable;
+
+  /// Every entry the profile could hide, in sidebar order, for that settings page.
+  List<NgRailEntry> _railChoices = const [];
   RouteObserver<PageRoute<dynamic>>? _profileRouteObserver;
   bool _lastHasLiveTv = false;
   bool _lastHasExplore = false;
@@ -466,6 +472,7 @@ class NgTvShellState extends State<NgTvShell>
     _catalogSourcesProvider?.removeListener(_handleCatalogSourcesChanged);
     _requestsAccount?.removeListener(_handleRequestsChanged);
     _railPreferences?.removeListener(_rebuildRail);
+    _railHiddenListenable?.removeListener(_rebuildRail);
     _showExploreTabListenable?.removeListener(_handleCatalogSourcesChanged);
     _gamesTabListenable?.removeListener(_handleTabAvailabilityChanged);
     _profileShowExploreTabListenable?.removeListener(_handleCatalogSourcesChanged);
@@ -568,6 +575,11 @@ class NgTvShellState extends State<NgTvShell>
         ? null
         : settings.listenable(SettingsService.showGamesTabForProfile(profileId));
     _gamesTabListenable?.addListener(_handleTabAvailabilityChanged);
+    _railHiddenListenable?.removeListener(_rebuildRail);
+    _railHiddenListenable = profileId == null || settings == null
+        ? null
+        : settings.listenable(NgPrefs.railHiddenForProfile(profileId));
+    _railHiddenListenable?.addListener(_rebuildRail);
     _handleTabAvailabilityChanged();
     _handleCatalogSourcesChanged();
   }
@@ -1112,14 +1124,23 @@ class NgTvShellState extends State<NgTvShell>
       libraryKey: 'source:${shelf.name}',
     );
 
-    return buildNgRailEntries(
+    final profileName = context.select<ActiveProfileProvider, String?>((p) => p.active?.displayName) ?? t.ng.profile;
+    // Read here, not from the listenable: that is bound after the first frame, and the sidebar must not show a
+    // hidden entry until then.
+    final profileId = context.select<ActiveProfileProvider, String?>((p) => p.activeId);
+    final hiddenIds = profileId == null || settings == null
+        ? const <String>{}
+        : settings.read(NgPrefs.railHiddenForProfile(profileId)).toSet();
+    // [everything]: the list with every fold open and nothing hidden, which is what the settings page offers.
+    List<NgRailEntry> build({required bool everything}) => buildNgRailEntries(
       librariesLabel: t.navigation.libraries,
-      expanded: settings?.read(SettingsService.librariesSectionExpanded) ?? true,
+      expanded: everything || (settings?.read(SettingsService.librariesSectionExpanded) ?? true),
       collapsedServers: _collapsedServers,
       connectorsLabel: t.connectorBrowser.title,
       savedPicksLabel: t.discover.findNext.saved,
       moreLabel: t.ng.more,
-      showMore: _railMoreShown,
+      showMore: everything || _railMoreShown,
+      hiddenIds: everything ? const {} : hiddenIds,
       configuredIds: {
         ..._storedDestinations,
         if (sources != null && !sources.blocked) ...configuredSourceDestinations(sources.sources, sources.shelves),
@@ -1183,10 +1204,16 @@ class NgTvShellState extends State<NgTvShell>
         nowPlayingIcon: Symbols.graphic_eq_rounded,
         reconnect: t.common.reconnect,
         reconnectIcon: Symbols.refresh_rounded,
-        profileLabel: context.select<ActiveProfileProvider, String?>((p) => p.active?.displayName) ?? t.ng.profile,
+        profileLabel: profileName,
         profileIcon: Symbols.account_circle_rounded,
       ),
     );
+
+    _railChoices = [
+      for (final entry in build(everything: true))
+        if (entry.hideable) entry,
+    ];
+    return build(everything: false);
   }
 
   // ---- Profile menu ----
@@ -1535,8 +1562,13 @@ class NgTvShellState extends State<NgTvShell>
     final hasPlex = context.select<MultiServerProvider, bool>((p) => p.hasOnlinePlexServers);
     return NgSurface(
       name: 'shell',
-      child: ChangeNotifierProvider<NgLibraryPrefs>.value(
-        value: _libraryPrefs,
+      child: MultiProvider(
+        providers: [
+          Provider<NgRailChoices>.value(
+            value: NgRailChoices(profileId: activeProvider.activeId, entries: _railChoices),
+          ),
+          ChangeNotifierProvider<NgLibraryPrefs>.value(value: _libraryPrefs),
+        ],
         child: CoveredRouteFocusBoundary(
           child: Focus(
             canRequestFocus: false,

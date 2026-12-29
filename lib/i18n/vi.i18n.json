@@ -7247,6 +7247,8 @@
           "rowsOnHome": "Các hàng trên Trang chủ",
           "rowsCount": "${count} hàng",
           "librariesInSidebar": "Thư viện trong thanh bên",
+          "sidebarItems": "Mục khác trong thanh bên",
+          "sidebarItemsHidden": "${count} mục bị ẩn",
           "oneDiscoveryRow": "Một hàng khám phá",
           "keepWatchingNextEpisodes": "Mục Xem tiếp có cả các tập kế tiếp",
           "sidebar": "Thanh bên",

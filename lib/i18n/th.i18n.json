@@ -7247,6 +7247,8 @@
           "rowsOnHome": "แถวบนหน้าหลัก",
           "rowsCount": "${count} แถว",
           "librariesInSidebar": "คลังสื่อในแถบด้านข้าง",
+          "sidebarItems": "รายการอื่นในแถบด้านข้าง",
+          "sidebarItemsHidden": "ซ่อนอยู่ ${count} รายการ",
           "oneDiscoveryRow": "แสดงแถวค้นพบเพียงแถวเดียว",
           "keepWatchingNextEpisodes": "รวมตอนถัดไปในรายการดูต่อ",
           "sidebar": "แถบด้านข้าง",

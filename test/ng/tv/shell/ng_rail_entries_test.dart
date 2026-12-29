@@ -444,6 +444,82 @@ void main() {
     });
   });
 
+  group('entries a profile keeps out of its sidebar', () {
+    final tabs = NavigationTab.getVisibleTabs(isOffline: false, hasLiveTv: true, hasExplore: true, hasGames: true);
+    final libraries = [_library(id: 'm1', title: 'Movies', kind: MediaKind.movie)];
+    const files = NgRailEntry(
+      id: 'source:files',
+      action: NgRailAction.library,
+      label: 'Files and books',
+      libraryKey: 'source:files',
+    );
+    List<NgRailEntry> build({Set<String> hiddenIds = const {}, bool showMore = true, String? moreLabel = 'More'}) =>
+        buildNgRailEntries(
+          visibleTabs: tabs,
+          libraries: libraries,
+          groupByServer: false,
+          isOffline: false,
+          hasNowPlaying: false,
+          words: _testVocabulary(),
+          sources: const [files],
+          connectorsLabel: 'Connectors',
+          savedPicksLabel: 'Saved picks',
+          moreLabel: moreLabel,
+          showMore: showMore,
+          hiddenIds: hiddenIds,
+        );
+    List<String> ids(List<NgRailEntry> entries) => [for (final e in entries) e.id];
+
+    test('every page but Home and Settings can be hidden; the profile, the libraries and the folds cannot', () {
+      final hideable = [
+        for (final e in build())
+          if (e.hideable) e.id,
+      ];
+      expect(hideable, [
+        'tab:search',
+        'tab:watchlist',
+        'music',
+        'tab:liveTv',
+        'tab:explore',
+        'find-next',
+        'tab:downloads',
+        'source:files',
+        'saved-picks',
+        'tab:games',
+        'connectors',
+      ]);
+    });
+
+    test('a hidden entry leaves the sidebar and the rest keep their order', () {
+      final all = ids(build());
+      final some = ids(build(hiddenIds: {'tab:watchlist', 'find-next', 'source:files'}));
+      expect(some, [
+        for (final id in all)
+          if (id != 'tab:watchlist' && id != 'find-next' && id != 'source:files') id,
+      ]);
+      // Without the More row the same entries sit in the main list, and go the same way.
+      final flat = ids(build(hiddenIds: {'source:files', 'connectors'}, moreLabel: null));
+      expect(flat, isNot(contains('source:files')));
+      expect(flat, isNot(contains('connectors')));
+      expect(flat, contains('tab:games'));
+    });
+
+    test('an id that may not be hidden is ignored', () {
+      final all = ids(build());
+      expect(
+        ids(build(hiddenIds: {'profile', 'tab:discover', 'tab:settings', 'library:s1:m1', 'libraries', 'more'})),
+        all,
+      );
+    });
+
+    test('More goes with its last entry, open or closed', () {
+      const everything = {'source:files', 'saved-picks', 'tab:games', 'connectors'};
+      expect(ids(build(hiddenIds: everything)), isNot(contains('more')));
+      expect(ids(build(hiddenIds: everything, showMore: false)), isNot(contains('more')));
+      expect(ids(build(hiddenIds: {'source:files', 'saved-picks', 'tab:games'}, showMore: false)), contains('more'));
+    });
+  });
+
   group('merged copy libraries (R2)', () {
     final movies = _library(id: 'm1', title: 'Movies', kind: MediaKind.movie);
     final movies4k = _library(id: 'm2', title: 'Movies4k', kind: MediaKind.movie);

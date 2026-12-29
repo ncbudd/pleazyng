@@ -10,6 +10,7 @@ import '../../../../widgets/library_management_sheet.dart';
 import '../../../../widgets/settings_builder.dart';
 import '../ng_settings.dart';
 import '../ng_settings_rows.dart';
+import 'ng_set_sidebar_items.dart';
 
 String? _rowsCountValue(List<String>? order) {
   if (order == null || order.isEmpty) return null;
@@ -26,6 +27,7 @@ class NgSetHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = t.ng.s3.set.home;
+    final sidebar = ngSidebarChoices(context);
     return NgSettingsPage(
       title: h.title,
       children: [
@@ -43,6 +45,7 @@ class NgSetHome extends StatelessWidget {
           chevron: true,
           onPressed: () => unawaited(showLibraryManagementSheet(context)),
         ),
+        if (sidebar != null) NgSidebarItemsRow(choices: sidebar),
         NgPrefSwitch(pref: SettingsService.useGlobalHubs, label: h.oneDiscoveryRow),
         NgPrefSwitch(pref: SettingsService.nextUpOnHome, label: h.keepWatchingNextEpisodes),
         NgPrefSegmented<bool>(

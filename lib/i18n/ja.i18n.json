@@ -7269,6 +7269,8 @@
           "rowsOnHome": "ホームに表示する行数",
           "rowsCount": "${count}行",
           "librariesInSidebar": "サイドバーにライブラリを表示",
+          "sidebarItems": "サイドバーのその他の項目",
+          "sidebarItemsHidden": "${count}件を非表示",
           "oneDiscoveryRow": "新しい作品を探す行を1つ表示",
           "keepWatchingNextEpisodes": "「視聴を続ける」に次のエピソードも表示",
           "sidebar": "サイドバー",

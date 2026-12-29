@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Ana sayfadaki satırlar",
           "rowsCount": "${count} satır",
           "librariesInSidebar": "Kenar çubuğundaki kitaplıklar",
+          "sidebarItems": "Diğer kenar çubuğu öğeleri",
+          "sidebarItemsHidden": "${count} gizli",
           "oneDiscoveryRow": "Tek keşif satırı",
           "keepWatchingNextEpisodes": "İzlemeye devam et bölümünde sonraki bölümler de yer alır",
           "sidebar": "Kenar çubuğu",

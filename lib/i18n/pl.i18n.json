@@ -7328,6 +7328,8 @@
           "rowsOnHome": "Rzędy na ekranie głównym",
           "rowsCount": "Liczba rzędów: ${count}",
           "librariesInSidebar": "Biblioteki na pasku bocznym",
+          "sidebarItems": "Inne pozycje paska bocznego",
+          "sidebarItemsHidden": "Ukryte: ${count}",
           "oneDiscoveryRow": "Jeden rząd z propozycjami",
           "keepWatchingNextEpisodes": "Następne odcinki w sekcji „Oglądaj dalej”",
           "sidebar": "Pasek boczny",

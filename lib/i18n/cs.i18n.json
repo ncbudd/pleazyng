@@ -7322,6 +7322,8 @@
           "rowsOnHome": "Řádky na domovské obrazovce",
           "rowsCount": "Počet řádků: ${count}",
           "librariesInSidebar": "Knihovny v postranním panelu",
+          "sidebarItems": "Další položky postranního panelu",
+          "sidebarItemsHidden": "Skryto: ${count}",
           "oneDiscoveryRow": "Jeden řádek s tipy k objevování",
           "keepWatchingNextEpisodes": "V nabídce Pokračovat ve sledování zobrazovat i další díly",
           "sidebar": "Postranní panel",

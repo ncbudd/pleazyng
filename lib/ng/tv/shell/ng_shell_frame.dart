@@ -205,7 +205,8 @@ class NgShellFrameState extends State<NgShellFrame> {
       if (!mounted || !_railOpen) return;
       // Read once the open list is built: it can hold entries the strip at rest leaves out (the More group), and
       // the page in front may be one of them.
-      final target = widget.currentEntryId ?? _firstFocusableId();
+      // A page whose entry is hidden from the sidebar has none to return to: Home, not the profile at the top.
+      final target = widget.currentEntryId ?? widget.homeEntryId ?? _firstFocusableId();
       final controller = NgFocusScope.maybeOf(context);
       if (target == null || controller == null || !controller.focus(NgRailKeys.entry(target))) {
         _railScope.requestFocus();
