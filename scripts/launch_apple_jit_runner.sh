@@ -67,28 +67,43 @@ readonly REPO="${repository_full#*/}"
 readonly API_ROOT="/orgs/$ORG/actions"
 readonly RUN_URL="repos/$ORG/$REPO/actions/runs/$run_id"
 use_public_actions_read=0
+api_response=""
+public_actions_get() {
+  local path="$1"
+  curl --fail --silent --show-error \
+    --connect-timeout 5 --max-time 20 \
+    --header 'Accept: application/vnd.github+json' \
+    --header 'X-GitHub-Api-Version: 2022-11-28' \
+    "https://api.github.com/$path"
+}
+
 run_api_read() {
   local path="$1"
   local run_path="repos/$ORG/$REPO/actions/runs/"
+  local job_path="repos/$ORG/$REPO/actions/jobs/"
   local suffix response
-  [[ "$path" == "$run_path"* ]] || {
-    echo "Refusing unauthenticated read outside this repository's public Actions run API." >&2
+  if [[ "$path" == "$run_path"* ]]; then
+    suffix="${path#"$run_path"}"
+    [[ "$suffix" =~ ^[0-9]+(/jobs\?per_page=100)?$ ]] || {
+      echo "Refusing an unrecognized public Actions run API path." >&2
+      return 1
+    }
+  elif [[ "$path" == "$job_path"* ]]; then
+    suffix="${path#"$job_path"}"
+    [[ "$suffix" =~ ^[0-9]+$ ]] || {
+      echo "Refusing an unrecognized public Actions job API path." >&2
+      return 1
+    }
+  else
+    echo "Refusing unauthenticated read outside this repository's public Actions run/job API." >&2
     return 1
-  }
-  suffix="${path#"$run_path"}"
-  [[ "$suffix" =~ ^[0-9]+(/jobs\?per_page=100)?$ ]] || {
-    echo "Refusing an unrecognized public Actions run API path." >&2
-    return 1
-  }
+  fi
   if [[ "$use_public_actions_read" == 1 ]]; then
-    curl --fail --silent --show-error \
-      --header 'Accept: application/vnd.github+json' \
-      --header 'X-GitHub-Api-Version: 2022-11-28' \
-      "https://api.github.com/$path"
+    api_response="$(public_actions_get "$path")"
     return
   fi
   if response="$(gh api "$path" 2>&1)"; then
-    printf '%s\n' "$response"
+    api_response="$response"
     return
   fi
   if [[ "$response" != *"API rate limit exceeded"* ]]; then
@@ -97,13 +112,11 @@ run_api_read() {
   fi
   use_public_actions_read=1
   printf 'Apple JIT launcher: authenticated run reads are rate limited; using public HTTPS GETs for run/job metadata.\n' >&2
-  curl --fail --silent --show-error \
-    --header 'Accept: application/vnd.github+json' \
-    --header 'X-GitHub-Api-Version: 2022-11-28' \
-    "https://api.github.com/$path"
+  api_response="$(public_actions_get "$path")"
 }
 
-run_json="$(run_api_read "$RUN_URL")"
+run_api_read "$RUN_URL"
+run_json="$api_response"
 run_status="$(jq -r '.status' <<<"$run_json")"
 run_attempt="$(jq -er '.run_attempt | select(type == "number")' <<<"$run_json")"
 if [[ "$(jq -r '.event' <<<"$run_json")" != workflow_dispatch \
@@ -128,7 +141,8 @@ if [[ "$run_status" != queued && "$run_status" != in_progress && "$run_status" !
   exit 1
 fi
 
-jobs_json="$(run_api_read "$RUN_URL/jobs?per_page=100")"
+run_api_read "$RUN_URL/jobs?per_page=100"
+jobs_json="$api_response"
 job_json="$(jq -ce --argjson id "$job_id" '[.jobs[] | select(.id == $id)] | if length == 1 then .[0] else error("job not found or ambiguous") end' <<<"$jobs_json")"
 if [[ "$(jq -r '.status' <<<"$job_json")" != queued ]]; then
   echo "Job $job_id is $(jq -r '.status' <<<"$job_json"); only queued jobs can be provisioned." >&2
@@ -359,7 +373,8 @@ REMOTE_LAUNCH
 # terminal GitHub job before deciding whether its retained tree may be drained.
 job_after=""
 for _ in {1..60}; do
-  job_after="$(gh api "$RUN_URL/jobs?per_page=100" | jq -ce --argjson id "$job_id" '[.jobs[] | select(.id == $id)] | if length == 1 then .[0] else error("job not found or ambiguous") end')"
+  run_api_read "$RUN_URL/jobs?per_page=100"
+  job_after="$(jq -ce --argjson id "$job_id" '[.jobs[] | select(.id == $id)] | if length == 1 then .[0] else error("job not found or ambiguous") end' <<<"$api_response")"
   [[ "$(jq -r '.status' <<<"$job_after")" == completed ]] && break
   sleep 2
 done
@@ -411,8 +426,10 @@ if [[ -n "${APPLE_JIT_EVIDENCE_DIR:-}" ]]; then
     # A job can finish cancellation before the workflow reaches its terminal
     # state. Poll fresh records rather than failing on that normal transition.
     for _ in {1..90}; do
-      cancelled_run="$(gh api "$RUN_URL")"
-      cancelled_job="$(gh api "repos/$ORG/$REPO/actions/jobs/$job_id")"
+      run_api_read "$RUN_URL"
+      cancelled_run="$api_response"
+      run_api_read "repos/$ORG/$REPO/actions/jobs/$job_id"
+      cancelled_job="$api_response"
       if jq -e '.status == "completed" and .conclusion == "cancelled"' <<<"$cancelled_run" >/dev/null \
         && jq -e '.status == "completed" and .conclusion == "cancelled"' <<<"$cancelled_job" >/dev/null; then
         cancellation_ready=1

@@ -159,9 +159,77 @@ class AppleQueueTests(unittest.TestCase):
         launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
         self.assertIn("run_api_read()", launcher)
         self.assertIn('"$RUN_URL/jobs?per_page=100"', launcher)
+        self.assertEqual(launcher.count('run_api_read "$RUN_URL/jobs?per_page=100"'), 2)
+        self.assertNotIn('gh api "$RUN_URL/jobs?per_page=100"', launcher)
+        self.assertNotIn('$(run_api_read ', launcher)
+        self.assertIn('local job_path="repos/$ORG/$REPO/actions/jobs/"', launcher)
+        self.assertIn('cancelled_run="$api_response"', launcher)
+        self.assertIn(
+            'cancelled_job="$api_response"',
+            launcher,
+        )
+        self.assertIn('--connect-timeout 5 --max-time 20', launcher)
+        self.assertIn('api_response="$(public_actions_get "$path")"', launcher)
         self.assertIn('[[ "$response" != *"API rate limit exceeded"* ]]', launcher)
         self.assertIn("https://api.github.com/$path", launcher)
         self.assertIn('gh api --method POST "$API_ROOT/runners/generate-jitconfig"', launcher)
+
+    def test_private_launcher_public_fallback_persists_and_is_bounded(self):
+        launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
+        helper_start = launcher.index("use_public_actions_read=0\n")
+        helper_end = launcher.index('\nrun_api_read "$RUN_URL"', helper_start)
+        helpers = launcher[helper_start:helper_end]
+
+        with tempfile.TemporaryDirectory(prefix="pleazyng-apple-read-helper-") as temporary:
+            root = Path(temporary)
+            gh = root / "gh"
+            curl = root / "curl"
+            script = root / "exercise-helper.sh"
+            gh_log = root / "gh.log"
+            curl_log = root / "curl.log"
+            gh.write_text(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$GH_LOG\"\n"
+                "printf '%s\\n' 'gh: API rate limit exceeded' >&2\nexit 1\n",
+                encoding="utf-8",
+            )
+            curl.write_text(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$CURL_LOG\"\n"
+                "for last do :; done\n"
+                "case \"$last\" in\n"
+                "  */actions/runs/42/jobs\\?per_page=100) printf '%s\\n' '{\"jobs\":[]}' ;;\n"
+                "  */actions/jobs/123) printf '%s\\n' '{\"id\":123}' ;;\n"
+                "  */actions/runs/42) printf '%s\\n' '{\"id\":42}' ;;\n"
+                "  *) printf 'unexpected URL: %s\\n' \"$last\" >&2; exit 2 ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            gh.chmod(0o755)
+            curl.chmod(0o755)
+            script.write_text(
+                "#!/usr/bin/env bash\nset -euo pipefail\n"
+                'ORG="snapetech-org"\nREPO="pleazyng"\n'
+                f"{helpers}\n"
+                'run_api_read "repos/$ORG/$REPO/actions/runs/42"\n'
+                "[[ \"$api_response\" == '{\"id\":42}' ]]\n"
+                'run_api_read "repos/$ORG/$REPO/actions/runs/42/jobs?per_page=100"\n'
+                "[[ \"$api_response\" == '{\"jobs\":[]}' ]]\n"
+                'run_api_read "repos/$ORG/$REPO/actions/jobs/123"\n'
+                "[[ \"$api_response\" == '{\"id\":123}' ]]\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["bash", str(script)],
+                env={**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"],
+                     "GH_LOG": str(gh_log), "CURL_LOG": str(curl_log)},
+                capture_output=True,
+                text=True,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(gh_log.read_text(encoding="utf-8").splitlines()), 1)
+            curl_calls = curl_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(curl_calls), 3)
+            self.assertTrue(all("--connect-timeout 5 --max-time 20" in call for call in curl_calls))
 
     def test_trusted_main_store_signing_preflight_is_admitted(self):
         run = failed_release()
