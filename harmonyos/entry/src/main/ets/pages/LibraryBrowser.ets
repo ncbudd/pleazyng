@@ -1,12 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
-import { Entry, Library } from './Library';
+import { Alternate, Entry, Library } from './Library';
 import { PrivateConnection, PrivateProfile, PrivateRoute } from './PrivateConnection';
 
 @Component
 export struct LibraryBrowser {
-  openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: string) => void = () => {};
+  openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: Alternate[]) => void = () => {};
   @State private address: string = '';
   @State private user: string = '';
   @State private credential: string = '';
@@ -190,7 +190,7 @@ export struct LibraryBrowser {
         if (row.id !== item.id) return row;
         return { id: row.id, title: row.title, playable: true, watched: true };
       });
-    }, server.fallbackUrl(item));
+    }, server.fallbackUrls(item));
   }
 
   private async connect(): Promise<void> {

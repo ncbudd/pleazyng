@@ -77,7 +77,7 @@ test("private route carries sign-in, library and playback without direct fallbac
   const client = await connect("Jellyfin", "https://media.example.test/jf", "alice", "pw", route);
   await client.videos();
   assert.equal(calls[0].url, route + "jf/Users/AuthenticateByName");
-  assert.equal(calls[1].url, route + "jf/Items?UserId=user-1&Recursive=true&IncludeItemTypes=Movie,Episode,Video&SortBy=SortName&StartIndex=0&Limit=40");
+  assert.equal(calls[1].url, route + "jf/Items?UserId=user-1&Recursive=true&IncludeItemTypes=Movie,Episode,Video&Fields=MediaSources,MediaStreams&SortBy=SortName&StartIndex=0&Limit=40");
   assert.equal(client.stream({path:"/Videos/movie-1/stream?Static=true&api_key="}),
     route + "jf/Videos/movie-1/stream?Static=true&api_key=session-token");
   assert.equal(calls.some(call => call.url.includes("media.example.test")), false);
@@ -89,7 +89,7 @@ test("HTTP media servers stay on the private route and retain their base path", 
   const client = await connect("Jellyfin", "http://media.example.test:8096/jf", "alice", "pw", route);
   await client.videos();
   assert.equal(calls[0].url, route + "jf/Users/AuthenticateByName");
-  assert.equal(calls[1].url, route + "jf/Items?UserId=user-1&Recursive=true&IncludeItemTypes=Movie,Episode,Video&SortBy=SortName&StartIndex=0&Limit=40");
+  assert.equal(calls[1].url, route + "jf/Items?UserId=user-1&Recursive=true&IncludeItemTypes=Movie,Episode,Video&Fields=MediaSources,MediaStreams&SortBy=SortName&StartIndex=0&Limit=40");
   assert.equal(calls.some(call => call.url.includes("media.example.test")), false);
 });
 
@@ -154,4 +154,37 @@ test("Plex alternate excludes stacked, foreign and different-length movies", asy
   const client = await connect("Plex", "https://host", "", "secret");
   const {items} = await client.videos();
   assert.equal(client.fallback(items[0]), "https://host" + part(6) + "?X-Plex-Token=secret");
+});
+
+test("Plex retries one explicit non-Dolby encode per range and preserves the server", async t => {
+  const copy = (n, type, codec = "hevc", extra = {}) => ({
+    container: "mp4", videoCodec: codec, duration: 92000,
+    Part: [{key: "/library/parts/" + n + "/2/movie.mp4",
+      Stream: [{streamType: 1, videoRangeType: type, ...extra}]}],
+  });
+  mockServer(t, {MediaContainer:{Metadata:[{title:"Film", Media:[
+    copy(1,"DOVIWithHDR10"), copy(2,"HDR10","hevc",{DOVIProfile:7}),
+    copy(3,"SDR","h264"), copy(4,"HLG"), copy(5,"HDR10"), copy(6,"HDR10Plus"),
+    copy(7,"HDR10"), {...copy(8,"HDR10Plus"),duration:93001},
+  ]}]}});
+  const client = await connect("Plex","https://host","","secret");
+  const {items:[item]} = await client.videos();
+  const path = n => "https://host/library/parts/" + n + "/2/movie.mp4?X-Plex-Token=secret";
+  assert.deepEqual(client.fallbacks(item,true),[6,5,4,3].map(path));
+  assert.deepEqual(client.fallbacks(item),[path(3)]);
+  await client.logout();
+  assert.deepEqual(client.fallbacks(item,true),[]);
+});
+
+test("Jellyfin alternatives require the same cut and a local source ID", async t => {
+  const copy = (Id, RunTimeTicks=900000000) => ({Id,RunTimeTicks,Container:"mp4",
+    MediaStreams:[{Type:"Video",Codec:"hevc",VideoRangeType:"HDR10"}]});
+  mockServer(t, login, {Items:[{Id:"film",MediaSources:[
+    copy("first"),copy("short",800000000),copy("bad&device"),copy("usable"),
+  ]}]});
+  const client = await connect("Jellyfin","https://host","user","pass");
+  const {items:[item]} = await client.videos();
+  assert.equal(client.fallbacks(item,true).length,2);
+  assert.match(client.fallbacks(item,true)[0], /MediaSourceId=usable&api_key=/);
+  assert.match(client.fallbacks(item,false)[0], /AllowVideoStreamCopy=false/);
 });

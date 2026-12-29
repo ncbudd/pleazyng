@@ -4,6 +4,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
 import { Pane, splitPanes } from './Pane';
+import { hdrCapability } from '@kit.ArkGraphics2D';
+import { Alternate, nextAlternate } from './Library';
 import { LibraryBrowser } from './LibraryBrowser';
 import { PodcastBrowser } from './PodcastBrowser';
 import { PrivateConnection } from './PrivateConnection';
@@ -141,7 +143,7 @@ struct Player {
 
   private async open(
     source: string, local: boolean, headers: Record<string, string> = {}, preferSdr: boolean = false,
-    audioOnly: boolean = false, finished?: () => void, fallback: string = '', resumeMs: number = 0
+    audioOnly: boolean = false, finished?: () => void, fallback: Alternate[] = [], resumeMs: number = 0
   ): Promise<void> {
     if (!local && !/^https?:\/\/[^\s/]+/i.test(source)) {
       this.status = 'Enter an HTTP or HTTPS media address.';
@@ -152,12 +154,20 @@ struct Player {
     let preferredHdr = false;
     const enhance = this.superResolution && !audioOnly && !preferSdr;
     let detailRequested = false;
-    const retrySdr = (error: BusinessError): boolean => {
-      if (!this.alive || generation !== this.generation || preferSdr || audioOnly || local ||
-          error?.code !== 5400106) return false;
-      const adaptive = preferredHdr && /\.(m3u8|mpd)$/i.test(source.split(/[?#]/)[0]);
-      if (!fallback && !adaptive) return false;
-      this.open(fallback || source, false, headers, true, false, finished, '', this.elapsedMs);
+    let canPq = false;
+    let canHlg = false;
+    let position = resumeMs;
+    const retryFormat = (error: BusinessError): boolean => {
+      if (!this.alive || generation !== this.generation || audioOnly || local || error?.code !== 5400106) return false;
+      const i = nextAlternate(fallback, source, canPq, canHlg);
+      if (i >= 0) {
+        const copy = fallback[i];
+        const sdr = copy.signal === 'sdr' || copy.signal === 'hevc' || copy.signal === 'encode';
+        this.open(copy.url, false, headers, sdr, false, finished, fallback.slice(i + 1), position);
+        return true;
+      }
+      if (preferSdr || !preferredHdr || !/\.(m3u8|mpd)$/i.test(source.split(/[?#]/)[0])) return false;
+      this.open(source, false, headers, true, false, finished, [], position);
       return true;
     };
     try {
@@ -188,7 +198,7 @@ struct Player {
             await player.prepare();
           } else if (state === 'prepared') {
             this.duration = Math.max(0, player.duration);
-            if (preferSdr) {
+            if (preferSdr || resumeMs > 0) {
               this.status = 'Using compatibility playback.';
               if (resumeMs > 0 && this.duration > resumeMs) player.seek(Math.floor(resumeMs));
             }
@@ -210,7 +220,7 @@ struct Player {
               state === 'playing' ? PiPWindow.PiPControlStatus.PLAY : PiPWindow.PiPControlStatus.PAUSE);
           }
         } catch (error) {
-          if (this.player === player && !retrySdr(error as BusinessError)) this.status = 'Playback could not start.';
+          if (this.player === player && !retryFormat(error as BusinessError)) this.status = 'Playback could not start.';
         }
       });
       player.on('videoSizeChange', (width: number, height: number) => {
@@ -219,9 +229,13 @@ struct Player {
         this.surfaceHeight = height;
         try { this.pip?.updateContentSize(width, height); } catch (_) {}
       });
-      player.on('timeUpdate', (time: number) => { if (this.player === player) this.elapsedMs = time; });
+      player.on('timeUpdate', (time: number) => {
+        if (this.player !== player) return;
+        this.elapsedMs = time;
+        if (time > 0) position = time;
+      });
       player.on('error', (error: BusinessError) => {
-        if (this.player === player && !retrySdr(error)) this.status = 'This source could not be played.';
+        if (this.player === player && !retryFormat(error)) this.status = 'This source could not be played.';
       });
       if (local) {
         const file = fs.openSync(source, fs.OpenMode.READ_ONLY);
@@ -232,7 +246,9 @@ struct Player {
           try {
             const id = this.host?.getWindowProperties().displayId;
             const screen = id === undefined ? display.getDefaultDisplaySync() : display.getDisplayByIdSync(id);
-            preferredHdr = screen.hdrFormats.some((format: number) => format >= 1 && format <= 3);
+            canPq = screen.hdrFormats.includes(hdrCapability.HDRFormat.VIDEO_HDR10);
+            canHlg = screen.hdrFormats.includes(hdrCapability.HDRFormat.VIDEO_HLG);
+            preferredHdr = canPq || canHlg || screen.hdrFormats.some((format: number) => format >= 1 && format <= 3);
           } catch (_) { /* Use the default strategy if capabilities are unavailable. */ }
         }
         const stream = media.createMediaSourceWithUrl(source, headers);
@@ -240,7 +256,7 @@ struct Player {
       }
     } catch (error) {
       if (generation === this.generation) {
-        if (retrySdr(error as BusinessError)) return;
+        if (retryFormat(error as BusinessError)) return;
         this.status = 'Unable to open media.';
         this.state = 'idle';
         await this.releasePlayer();
@@ -381,7 +397,7 @@ struct Player {
               if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.player?.seek(Math.floor(value));
             })
           }
-          LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: string) => {
+          LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: Alternate[]) => {
             this.open(url, false, headers, false, false, finished, fallback);
           } }).visibility(this.showLibrary ? Visibility.Visible : Visibility.None)
           PodcastBrowser({ onPlay: (address: string, title: string, finished: () => void) => {

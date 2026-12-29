@@ -1,6 +1,8 @@
-// One retry for a rejected format or decoder failure. The library owns the
+// A bounded list for format and decoder failures. The library owns every
 // alternate URL. An arbitrary address never gets sent to a media server.
 export function playWithRecovery({video, mediaURL, fallbackURL, current, source, onComplete, start, message}) {
+  const choices = Array.isArray(fallbackURL) ? fallbackURL : [fallbackURL];
+  const pending = [...new Set(choices.filter(url => url && url !== mediaURL))].slice(0, 6);
   let attempt = 0;
   async function open(url, resume = 0) {
     const serial = ++attempt;
@@ -8,11 +10,11 @@ export function playWithRecovery({video, mediaURL, fallbackURL, current, source,
     function fail(error) {
       if (!active()) return;
       const code = video.error?.code;
-      if (serial === 1 && fallbackURL && fallbackURL !== url &&
+      if (pending.length &&
           (code === 3 || code === 4 || error?.name === "NotSupportedError")) {
         const position = video.currentTime;
         message("Trying compatible video…");
-        return open(fallbackURL, Number.isFinite(position) ? position : 0);
+        return open(pending.shift(), Number.isFinite(position) && position > 0 ? position : resume);
       }
       message("Playback failed.");
     }

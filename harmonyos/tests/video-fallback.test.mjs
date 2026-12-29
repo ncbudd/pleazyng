@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {stripTypeScriptTypes} from "node:module";
+import test from "node:test";
+
+// Run the production ArkTS selection logic with only the device and HTTP layer stubbed.
+const raw = readFileSync(new URL("../entry/src/main/ets/pages/Library.ets", import.meta.url), "utf8");
+const source = stripTypeScriptTypes(raw.replace(/^import .*$/gm, ""));
+const {Library, nextAlternate} = await import("data:text/javascript;base64," +
+  Buffer.from("const util = {generateRandomUUID: () => 'device'};\n" + source).toString("base64"));
+
+test("Plex chooses one compatible copy per range without mixing cuts or retaining stale copies", async () => {
+  const client = new Library("https://host/base", true);
+  const path = n => "/library/parts/" + n + "/1/movie.mp4";
+  const copy = (id, videoRangeType, videoCodec = "hevc", extra = {}) => ({
+    videoCodec, duration: 90000, container: "mp4",
+    Part: [{key: path(id), Stream: [{streamType: 1, videoRangeType, ...extra}]}],
+  });
+  const Media = [copy(1, "DOVIWithHDR10"), copy(2, "HDR10", "hevc", {DOVIProfile: 7}),
+    {...copy(3, "HDR10"), duration: 91001}, copy(4, "HLG"), copy(5, "SDR", "h264"),
+    copy(6, "HDR10"), copy(7, "HDR10Plus"), copy(8, "HDR10"), copy(9, "SDR")];
+  client.request = async () => JSON.stringify({MediaContainer: {Metadata: [{title: "Film", Media}]}});
+  const {entries: [row]} = await client.browse("/library/sections/1/all", 0);
+  const choices = client.fallbackUrls(row);
+  assert.deepEqual(choices.map(c => c.signal), ["plus", "pq", "hlg", "sdr", "hevc"]);
+  assert.deepEqual(choices.map(c => c.url), [7, 6, 4, 5, 9].map(id => "https://host/base" + path(id)));
+  assert.equal(nextAlternate(choices, "", false, false), 3);
+  assert.equal(nextAlternate(choices, "", false, true), 2);
+  assert.equal(nextAlternate(choices, choices[0].url, true, false), 1);
+  assert.equal(nextAlternate(choices.slice(0, 3), "", false, false), -1);
+  Media[0].Part.push({key: path(10)});
+  await client.browse("/library/sections/1/all", 0);
+  assert.deepEqual(client.fallbackUrls(row), []);
+});
+
+test("Jellyfin and Emby keep alternate sources and the final encode on the private route", async () => {
+  const proxy = "http://127.0.0.1:8765/lease/";
+  const client = new Library("https://host/media", false, {proxy});
+  const copy = (Id, RunTimeTicks = 900000000) => ({Id, RunTimeTicks, Container: "mp4",
+    MediaStreams: [{Type: "Video", Codec: "hevc", ColorTransfer: "smpte2084"}]});
+  const MediaSources = [copy("first"), copy("short", 880000000), copy("bad&id"),
+    {...copy("blocked"), SupportsDirectPlay: false}, copy("good")];
+  client.request = async () => JSON.stringify({Items: [
+    {Name: "Film", Id: "movie", MediaType: "Video", MediaSources},
+    {Name: "Audio", Id: "music", MediaType: "Audio", MediaSources},
+  ]});
+  const {entries: [film, audio]} = await client.browse("shelf", 0);
+  const choices = client.fallbackUrls(film);
+  assert.deepEqual(choices.map(c => c.signal), ["pq", "encode"]);
+  assert.equal(choices[0].url, proxy + "media/Videos/movie/stream?static=true&MediaSourceId=good");
+  assert.ok(choices[1].url.startsWith(proxy + "media/Videos/movie/master.m3u8?"));
+  assert.match(choices[1].url, /AllowVideoStreamCopy=false&AllowAudioStreamCopy=false/);
+  assert.deepEqual(client.fallbackUrls(audio), []);
+});

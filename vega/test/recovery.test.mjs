@@ -33,3 +33,20 @@ test("network failures and replaced opens cannot trigger conversion", async () =
   video.onerror();
   assert.equal(video.src, "direct");
 });
+
+test("sequential format rejection preserves the last position and exhausts each URL once", async () => {
+  const opened = [];
+  const video = {play: async () => {}, error:{code:4}, currentTime:51, duration:95};
+  await playWithRecovery({video, mediaURL:"dv", fallbackURL:["dv","plus","plus","pq","safe"],
+    current:()=>true, source:u=>opened.push(u), start(){}, message(){}});
+  const stale = video.onerror;
+  await stale();
+  video.currentTime=0;
+  await video.onerror();
+  await stale();
+  await video.onerror();
+  video.onloadedmetadata();
+  assert.equal(video.currentTime,51);
+  await video.onerror();
+  assert.deepEqual(opened,["dv","plus","pq","safe"]);
+});

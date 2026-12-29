@@ -236,14 +236,10 @@ sub OnMenuSelection(event as object)
         bitrate = "8000000"
         if m.highBitrate then bitrate = "24000000"
         resource = "/Videos/" + entry.id
-        encode = resource + "/master.m3u8?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoBitrate=" + bitrate
+        encode = resource + "/master.m3u8?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=" + bitrate
         if entry.sourceId <> invalid then encode = encode + "&MediaSourceId=" + entry.sourceId
-        if entry.bitrate > 0 and entry.bitrate <= Val(bitrate)
-            direct = resource + "/stream." + entry.format + "?Static=true&MediaSourceId=" + entry.sourceId
-            PlayVideo(m.server + direct, entry.format, m.mediaToken, index, {path:encode, format:"hls"})
-        else
-            PlayVideo(m.server + encode, "hls", m.mediaToken, index)
-        end if
+        best = VideoAlternates(entry.copies, Val(bitrate), 10000000, {path:encode, format:"hls"})
+        PlayVideo(m.server + best.path, best.format, m.mediaToken, index, best.backup)
     else if action = "signin" or action = "register"
         m.accountAction = action
         Prompt("handle", "Pleazyng account name")
@@ -533,23 +529,30 @@ sub OnResponse(event as object)
         for each item in data.Items
             if RokuID(item.Id, 64) and item.Name <> invalid
                 completed = m.finishedMedia.DoesExist(item.Id) or MediaCompleted(item.UserData, item.RunTimeTicks, false)
-                row = {title:item.Name, id:item.Id, action:"play", mediaKey:item.Id, completed:completed, bitrate:0}
+                row = {title:item.Name, id:item.Id, action:"play", mediaKey:item.Id, completed:completed, copies:[]}
                 if item.MediaSources <> invalid and item.MediaSources.Count() > 0
-                    source = item.MediaSources[0]
-                    if RokuID(source.Id, 128)
-                        row.sourceId = source.Id
-                        if (source.Container = "mp4" or source.Container = "mkv") and source.MediaStreams <> invalid
-                            for each track in source.MediaStreams
-                                if track.Type = "Video" and track.Codec = "hevc" and VideoRank(track, track.Codec) >= 2
-                                    if source.Bitrate <> invalid
-                                        row.format = source.Container
-                                        row.bitrate = Val(source.Bitrate.ToStr())
-                                    end if
-                                    exit for
-                                end if
-                            end for
+                    first = item.MediaSources[0]
+                    if RokuID(first.Id, 128) then row.sourceId = first.Id
+                    duration = first.RunTimeTicks
+                    if duration = invalid then duration = item.RunTimeTicks
+                    for each source in item.MediaSources
+                        sameCut = (source.Id = first.Id)
+                        if duration <> invalid and source.RunTimeTicks <> invalid
+                            if duration > 0 and source.RunTimeTicks > 0 and Abs(source.RunTimeTicks - duration) <= 10000000 then sameCut = true
                         end if
-                    end if
+                        if sameCut and RokuID(source.Id, 128) and source.Bitrate <> invalid and source.SupportsDirectPlay <> false
+                            if (source.Container = "mp4" or source.Container = "mkv") and source.MediaStreams <> invalid
+                                for each track in source.MediaStreams
+                                    if track.Type = "Video" and track.IsExternal <> true
+                                        rank = VideoRank(track, track.Codec)
+                                        path = "/Videos/" + item.Id + "/stream." + source.Container + "?Static=true&MediaSourceId=" + source.Id
+                                        if rank > 0 and track.Codec <> invalid then row.copies.Push({path:path, format:source.Container, rank:rank, bitrate:Val(source.Bitrate.ToStr()), duration:duration})
+                                        exit for
+                                    end if
+                                end for
+                            end if
+                        end if
+                    end for
                 end if
                 entries.Push(row)
             end if
@@ -591,11 +594,14 @@ sub OnResponse(event as object)
 end sub
 
 function VideoRank(track as dynamic, codec as dynamic) as integer
-    if codec = "h264" or codec = invalid then return 1
-    if codec <> "hevc" then return 0
+    if codec = invalid then return 0
+    if codec <> "hevc" and codec <> "h264" then return 0
     device = CreateObject("roDeviceInfo")
-    if not device.CanDecodeVideo({codec:"hevc"}).result then return 0
-    if track = invalid then return 1
+    if codec = "hevc" and not device.CanDecodeVideo({codec:"hevc"}).result then return 0
+    if track = invalid
+        if codec = "hevc" then return 2
+        return 1
+    end if
     display = device.GetDisplayProperties()
     profile = track.DOVIProfile
     if profile = invalid then profile = track.DvProfile
@@ -604,32 +610,81 @@ function VideoRank(track as dynamic, codec as dynamic) as integer
     if profile <> invalid then profile = Val(profile.ToStr())
     if compat <> invalid then compat = Val(compat.ToStr())
     kind = track.VideoRangeType
+    if kind <> invalid then kind = UCase(kind.ToStr())
+    transfer = track.colorTrc
+    if transfer = invalid then transfer = track.ColorTransfer
     if profile <> invalid or track.DOVIPresent = true or (kind <> invalid and Left(kind.ToStr(), 4) = "DOVI")
-        if display.DolbyVision = true and (profile = 5 or profile = 8) then return 4
-        if profile = 5 then return 0
-        if profile = 7 and display.HDR10 = true and (compat = 6 or compat = invalid) then return 2
+        if codec <> "hevc" or track.DOVIBLPresent = false or track.DvBlPresentFlag = false then return 0
+        if profile = 7
+            if compat <> invalid and compat <> 6 then return 0
+            if compat = invalid and kind <> "DOVIWITHHDR10" and kind <> "DOVIWITHHDR10PLUS" and transfer <> "smpte2084" then return 0
+            if display.HDR10 = true then return 3
+            return 0
+        end if
+        if track.DOVIELPresent = true or track.DvElPresentFlag = true then return 0
+        if profile = 8 and compat <> invalid and compat <> 1 and compat <> 2 and compat <> 4 then return 0
+        if display.DolbyVision = true and (profile = 5 or profile = 8) and track.DOVIRPUPresent <> false and track.DvRpuPresentFlag <> false then return 6
         if profile <> invalid and profile <> 8 then return 0
-        if compat = 2 or kind = "DOVIWithSDR" then return 2
-        if (compat = 4 or kind = "DOVIWithHLG") and display.HLG = true then return 2
-        if (compat = 1 or kind = "DOVIWithHDR10" or kind = "DOVIWithHDR10Plus") and display.HDR10 = true then return 2
+        ' A known compatibility ID wins over less specific range labels.
+        if compat = invalid
+            if kind = "DOVIWITHSDR" then compat = 2
+            if kind = "DOVIWITHHLG" then compat = 4
+            if kind = "DOVIWITHHDR10" or kind = "DOVIWITHHDR10PLUS" then compat = 1
+        end if
+        if compat = 2 then return 3
+        if compat = 4 and display.HLG = true then return 3
+        if compat = 1 and display.HDR10 = true then return 3
         return 0
     end if
-    if kind = "HLG" or track.colorTrc = "arib-std-b67"
-        if display.HLG = true then return 3
+    if kind = "HLG" or transfer = "arib-std-b67"
+        if display.HLG = true then return 4
         return 0
     end if
-    if kind = "HDR10" or kind = "HDR10Plus" or track.colorTrc = "smpte2084"
-        if display.HDR10 = true then return 3
+    if kind = "HDR10PLUS" and display.Hdr10Plus = true then return 5
+    if kind = "HDR10" or kind = "HDR10PLUS" or transfer = "smpte2084"
+        if display.HDR10 = true then return 4
         return 0
     end if
+    if codec = "hevc" then return 2
     return 1
+end function
+
+' Rebuild a bounded chain on each play. Never mutate the library choices
+' or attach a different edition, a stacked part or a repeated URL.
+function VideoAlternates(copies as object, ceiling as integer, tolerance as integer, lastChoice as dynamic) as dynamic
+    selected = invalid
+    score = 0
+    for each candidate in copies
+        allowed = (ceiling = 0) or (candidate.bitrate > 0 and candidate.bitrate <= ceiling)
+        if allowed and candidate.rank > score
+            score = candidate.rank
+            selected = candidate
+        end if
+    end for
+    if selected = invalid then return lastChoice
+    previous = lastChoice
+    used = {}
+    used[selected.path] = true
+    for level = 1 to score - 1
+        for each candidate in copies
+            allowed = (ceiling = 0) or (candidate.bitrate > 0 and candidate.bitrate <= ceiling)
+            if allowed and candidate.rank = level and not used.DoesExist(candidate.path)
+                if selected.duration <> invalid and candidate.duration <> invalid
+                    if selected.duration > 0 and candidate.duration > 0 and Abs(selected.duration - candidate.duration) <= tolerance
+                        previous = {path:candidate.path, format:candidate.format, backup:previous}
+                        used[candidate.path] = true
+                        exit for
+                    end if
+                end if
+            end if
+        end for
+    end for
+    return {path:selected.path, format:selected.format, backup:previous}
 end function
 
 function PlexVideoChoice(video as object) as dynamic
     if video.Media = invalid then return invalid
-    best = invalid
-    safe = invalid
-    score = 0
+    copies = []
     for each media in video.Media
         if (media.container = "mp4" or media.container = "mkv") and media.Part <> invalid and media.Part.Count() = 1
             part = media.Part[0]
@@ -643,22 +698,14 @@ function PlexVideoChoice(video as object) as dynamic
                         end if
                     end for
                 end if
-                rank = VideoRank(stream, media.videoCodec)
-                choice = {path:part.key, format:media.container, duration:media.duration}
-                if rank > score
-                    best = choice
-                    score = rank
-                end if
-                if media.videoCodec = "h264" then safe = choice
+                codec = media.videoCodec
+                if stream <> invalid and stream.codec <> invalid then codec = stream.codec
+                rank = VideoRank(stream, codec)
+                if rank > 0 then copies.Push({path:part.key, format:media.container, duration:media.duration, rank:rank, bitrate:0})
             end if
         end if
     end for
-    if best <> invalid and safe <> invalid and best.path <> safe.path
-        if safe.duration <> invalid and best.duration <> invalid
-            if Abs(best.duration - safe.duration) <= 1000 then best.backup = safe
-        end if
-    end if
-    return best
+    return VideoAlternates(copies, 0, 1000, invalid)
 end function
 
 function RokuID(value as dynamic, maxLength as integer) as boolean
@@ -689,6 +736,7 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
     item.streamFormat = format
     if resume > 0 then item.playStart = Int(resume)
     m.videoBackup = backup
+    m.videoResume = resume
     headers = MediaHeaders(token)
     if mapped.matched
         headers = RokuPrivateHeaders(headers, m.privateProfile, originalUrl)
@@ -806,9 +854,10 @@ sub OnPlayerState(event as object)
     if event.GetData() = "error" and m.videoBackup <> invalid and m.screen = "library" and m.videoRow >= 0
         nextVideo = m.videoBackup
         resumeAt = m.player.position
+        if resumeAt <= 0 then resumeAt = m.videoResume
         row = m.videoRow
         StopVideo()
-        PlayVideo(m.server + nextVideo.path, nextVideo.format, m.mediaToken, row, invalid, resumeAt)
+        PlayVideo(m.server + nextVideo.path, nextVideo.format, m.mediaToken, row, nextVideo.backup, resumeAt)
         return
     end if
     if event.GetData() = "finished" and m.screen = "library" and m.videoRow >= 0 and m.videoRow < m.entries.Count()

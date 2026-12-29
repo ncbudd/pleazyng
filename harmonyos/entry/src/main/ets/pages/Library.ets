@@ -3,14 +3,49 @@ import { util } from '@kit.ArkTS';
 import { PrivateRoute } from './PrivateConnection';
 
 interface Playback { Played?: boolean; PlayCount?: number; PlaybackPositionTicks?: number; UnplayedItemCount?: number; }
+interface Stream {
+  streamType?: number; codec?: string; videoRangeType?: string; colorTrc?: string;
+  Type?: string; Codec?: string; VideoRangeType?: string; ColorTransfer?: string;
+  DOVIProfile?: number; DvProfile?: number; DOVIPresent?: boolean; DOVIRPUPresent?: boolean;
+}
+interface Source {
+  Id: string; Container?: string; RunTimeTicks?: number; MediaStreams?: Stream[]; SupportsDirectPlay?: boolean;
+}
+export interface Alternate { url: string; signal: string; }
+
+export function nextAlternate(copies: Alternate[], current: string, pq: boolean, hlg: boolean): number {
+  return copies.findIndex((copy: Alternate) => {
+    if (copy.url === current) return false;
+    if (copy.signal === 'plus' || copy.signal === 'pq') return pq;
+    if (copy.signal === 'hlg') return hlg;
+    return copy.signal === 'sdr' || copy.signal === 'hevc' || copy.signal === 'encode';
+  });
+}
+
+function alternateSignal(track?: Stream, codec?: string): string {
+  const range = track?.VideoRangeType ?? track?.videoRangeType ?? '';
+  const transfer = track?.ColorTransfer ?? track?.colorTrc ?? '';
+  if (track?.DOVIProfile != null || track?.DvProfile != null ||
+    track?.DOVIPresent || track?.DOVIRPUPresent || /^DOVI/i.test(range)) return '';
+  if (codec === 'hevc') {
+    if (range === 'HDR10Plus') return 'plus';
+    if (range === 'HLG' || transfer === 'arib-std-b67') return 'hlg';
+    if (range === 'HDR10' || transfer === 'smpte2084') return 'pq';
+    if (range === 'SDR' || transfer === 'bt709') return 'hevc';
+  }
+  if (codec === 'h264' && (!range || range === 'SDR') &&
+    (!transfer || transfer === 'bt709' || transfer === 'smpte170m')) return 'sdr';
+  return '';
+}
+
 interface Item {
   Id: string; Name: string; MediaType?: string; IsFolder?: boolean; Type?: string;
-  UserData?: Playback; RunTimeTicks?: number;
+  UserData?: Playback; RunTimeTicks?: number; MediaSources?: Source[];
 }
 interface Items { Items: Item[]; TotalRecordCount?: number; }
 interface User { Id: string; }
 interface Login { AccessToken: string; User: User; }
-interface Part { key: string; }
+interface Part { key: string; Stream?: Stream[]; }
 interface Version { Part: Part[]; videoCodec?: string; container?: string; duration?: number; }
 interface PlexItem {
   key: string; title: string; type: string; ratingKey?: string; Media?: Version[];
@@ -44,7 +79,15 @@ export class Library {
   private plex: boolean;
   private secret: string = '';
   private userId: string = '';
-  private alternate: Map<string, string> = new Map<string, string>();
+  private alternate: Map<string, Alternate[]> = new Map<string, Alternate[]>();
+
+  private remember(id: string, path: string, signal: string): void {
+    if (!signal || path === id) return;
+    const choices: Alternate[] = this.alternate.get(id) ?? [];
+    if (choices.some((entry: Alternate) => entry.signal === signal || entry.url === path)) return;
+    choices.push({ url: path, signal: signal });
+    this.alternate.set(id, choices);
+  }
   private finished: Set<string> = new Set<string>();
 
   markComplete(entry: Entry): void {
@@ -112,15 +155,16 @@ export class Library {
         } else if (node.Media?.length && node.Media[0].Part?.length) {
           const part = node.Media[0].Part[0].key;
           const duration = node.Media[0].duration ?? node.duration ?? 0;
+          this.alternate.delete(part);
           if (duration > 0 && node.Media[0].Part.length === 1) {
             for (let version of node.Media) {
-              if (version.Part?.length !== 1 || version.container !== 'mp4' || version.videoCodec !== 'h264' ||
-                  Math.abs((version.duration ?? 0) - duration) > 1000) continue;
+              const length = version.duration ?? 0;
+              if (version.Part?.length !== 1 || version.container !== 'mp4' ||
+                  !(length > 0 && Math.abs(length - duration) <= 1000)) continue;
               const key = version.Part[0].key;
-              if (key !== part && /^\/library\/parts\/\d+\/\d+\/[\w-]+\.mp4$/i.test(key)) {
-                this.alternate.set(part, key);
-                break;
-              }
+              if (!/^\/library\/parts\/\d+\/\d+\/[\w-]+\.mp4$/i.test(key)) continue;
+              const track = version.Part[0].Stream?.find((s: Stream) => s.streamType === 1);
+              this.remember(part, key, alternateSignal(track, track?.codec ?? version.videoCodec));
             }
           }
           if (/^\/library\/parts\//.test(part)) entries.push({ id: part, title: node.title, playable: true, watched: this.finished.has(part) || plexWatched(node) });
@@ -132,25 +176,44 @@ export class Library {
     }
     const prefix = '/Users/' + this.userId;
     const data = JSON.parse(await this.request(!parent ? prefix + '/Views' :
-      prefix + '/Items?ParentId=' + encodeURIComponent(parent) + '&SortBy=SortName&StartIndex=' + start +
+      prefix + '/Items?Fields=MediaSources,MediaStreams&ParentId=' + encodeURIComponent(parent) + '&SortBy=SortName&StartIndex=' + start +
       '&Limit=' + size)) as Items;
     const entries: Entry[] = [];
     for (let row of data.Items) {
       if (row.IsFolder || !parent) entries.push({ id: row.Id, title: row.Name, playable: false, watched: !!parent && userWatched(row) });
       else if (row.MediaType === 'Video' || row.MediaType === 'Audio') {
         const path = (row.MediaType === 'Audio' ? '/Audio/' : '/Videos/') + encodeURIComponent(row.Id) + '/stream?static=true';
+        this.alternate.delete(path);
+        if (row.MediaType === 'Video' && row.MediaSources && row.MediaSources.length > 1) {
+          const first = row.MediaSources[0];
+          const duration = first.RunTimeTicks ?? row.RunTimeTicks ?? 0;
+          for (const copy of row.MediaSources.slice(1)) {
+            const length = copy.RunTimeTicks ?? 0;
+            if (copy.SupportsDirectPlay === false || !copy.Id || !/^[\w-]+$/.test(copy.Id) || copy.Id === first.Id || copy.Container !== 'mp4' ||
+                !(duration > 0 && length > 0 && Math.abs(duration - length) <= 10000000)) continue;
+            const track = copy.MediaStreams?.find((s: Stream) => s.Type === 'Video');
+            this.remember(path, path + '&MediaSourceId=' + copy.Id, alternateSignal(track, track?.Codec));
+          }
+        }
         entries.push({ id: path, title: row.Name, playable: true, watched: this.finished.has(path) || userWatched(row) });
       }
     }
     return { entries: entries, more: !!parent && start + size < (data.TotalRecordCount ?? 0) };
   }
 
-  fallbackUrl(entry: Entry): string {
-    const other = this.alternate.get(entry.id);
-    if (this.plex) return other ? this.routeUrl(other) : '';
-    if (!/^\/Videos\/[\w-]+\/stream\?static=true$/.test(entry.id)) return '';
-    return this.routeUrl(entry.id.split('/stream?')[0] + '/master.m3u8?VideoCodec=h264&AudioCodec=aac' +
-      '&AllowVideoStreamCopy=false&VideoBitrate=12000000&DeviceId=' + this.device);
+  fallbackUrls(entry: Entry): Alternate[] {
+    const result: Alternate[] = [];
+    const choices: Alternate[] = this.alternate.get(entry.id) ?? [];
+    for (const signal of ['plus', 'pq', 'hlg', 'sdr', 'hevc']) {
+      const copy = choices.find((item: Alternate) => item.signal === signal);
+      if (copy) result.push({ url: this.routeUrl(copy.url), signal: signal });
+    }
+    if (!this.plex && /^\/Videos\/[\w-]+\/stream\?static=true$/.test(entry.id)) {
+      const path = entry.id.split('/stream?')[0] + '/master.m3u8?VideoCodec=h264&AudioCodec=aac' +
+        '&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=' + this.device;
+      result.push({ url: this.routeUrl(path), signal: 'encode' });
+    }
+    return result;
   }
 
   mediaUrl(entry: Entry): string { return this.routeUrl(entry.id); }

@@ -3,6 +3,24 @@ import { parsePrivateProfile } from "./private-profile.js";
 export const demoServer = "https://demo.jellyfin.org/stable";
 const pageSize = 40;
 
+// Keep one same-cut candidate per signal. A WebView's HDR media query
+// permits a trial only. Unsupported decoders can still reject the source.
+function alternateSignal(track, codec) {
+  const kind = track?.VideoRangeType ?? track?.videoRangeType;
+  if (track?.DOVIProfile != null || track?.DvProfile != null || track?.DOVIPresent ||
+      track?.DOVIRPUPresent || /^DOVI/i.test(kind || "")) return null;
+  const transfer = track?.ColorTransfer ?? track?.colorTrc;
+  if (codec === "hevc") {
+    if (kind === "HDR10Plus") return "plus";
+    if (kind === "HLG" || transfer === "arib-std-b67") return "hlg";
+    if (kind === "HDR10" || transfer === "smpte2084") return "pq";
+    if (kind === "SDR" || transfer === "bt709") return "hevc";
+  }
+  if (codec === "h264" && (!kind || kind === "SDR") &&
+      (!transfer || transfer === "bt709" || transfer === "smpte170m")) return "sdr";
+  return null;
+}
+
 export async function connect(provider, address, username, password, privateProxy = "") {
   const url = new URL(address.trim());
   if (!new Set(["http:", "https:"]).has(url.protocol) || url.username || url.password || /[?#]/.test(url.href) ||
@@ -57,6 +75,18 @@ export async function connect(provider, address, username, password, privateProx
   // URLs stay unchanged, even when a title starts with a check of its own.
   const finished = new Set();
   const recovery = new WeakMap();
+  function remember(row, signal, path) {
+    if (!signal) return;
+    const choices = recovery.get(row) ?? new Map();
+    if (!choices.has(signal)) choices.set(signal, path);
+    recovery.set(row, choices);
+  }
+  function fallbacks(row, hdr = false) {
+    if (!token) return [];
+    const order = hdr ? ["plus", "pq", "hlg", "sdr", "hevc", "encode"] : ["sdr", "hevc", "encode"];
+    return order.map(signal => recovery.get(row)?.get(signal)).filter(Boolean)
+      .map(path => base + path + encodeURIComponent(token));
+  }
   function video(title, path, played, position, duration) {
     const resuming = position > 0 && !(duration > 0 && position >= duration);
     return {title, path, watched: finished.has(path) || (played && !resuming)};
@@ -77,15 +107,18 @@ export async function connect(provider, address, username, password, privateProx
         // A different encode of the same item, never the next file of a stack.
         const duration = item.Media[0].duration ?? item.duration;
         if (item.Media[0].Part.length !== 1 || !(duration > 0)) continue;
-        const alternate = item.Media.slice(1).find(m => m.Part?.length === 1 &&
-          valid(m.Part[0].key) && m.Part[0].key !== part && m.container === "mp4" &&
-          m.videoCodec === "h264" && Math.abs((m.duration ?? 0) - duration) <= 1000);
-        if (alternate) recovery.set(row, alternate.Part[0].key + "?X-Plex-Token=");
+        for (const m of item.Media.slice(1)) {
+          const key = m.Part?.[0]?.key;
+          if (m.Part?.length !== 1 || !valid(key) || key === part || m.container !== "mp4" ||
+              !(m.duration > 0 && Math.abs(m.duration - duration) <= 1000)) continue;
+          const track = m.Part[0].Stream?.find(s => Number(s.streamType) === 1);
+          remember(row, alternateSignal(track, track?.codec ?? m.videoCodec), key + "?X-Plex-Token=");
+        }
       }
       return {items, more: totalSize == null ? Metadata.length === pageSize : start + pageSize < totalSize};
     }
     const path = provider === "Emby" ? "/Users/" + user + "/Items?" : "/Items?UserId=" + user + "&";
-    const res = await request(path + "Recursive=true&IncludeItemTypes=Movie,Episode,Video&SortBy=SortName&StartIndex=" + start + "&Limit=" + pageSize);
+    const res = await request(path + "Recursive=true&IncludeItemTypes=Movie,Episode,Video&Fields=MediaSources,MediaStreams&SortBy=SortName&StartIndex=" + start + "&Limit=" + pageSize);
     const {Items, TotalRecordCount} = await res.json();
     for (const item of Items) {
       if (!/^[\w-]+$/.test(item.Id || "")) continue;
@@ -93,7 +126,16 @@ export async function connect(provider, address, username, password, privateProx
       items.push(video([item.SeriesName, item.Name].filter(Boolean).join(" · "),
         "/Videos/" + item.Id + "/stream?Static=true&api_key=",
         data?.Played ?? (data?.PlayCount > 0), data?.PlaybackPositionTicks, item.RunTimeTicks));
-      recovery.set(items.at(-1), "/Videos/" + item.Id + "/master.m3u8?VideoCodec=h264&AudioCodec=aac" +
+      const sources = Array.isArray(item.MediaSources) ? item.MediaSources : [];
+      const duration = sources[0]?.RunTimeTicks ?? item.RunTimeTicks;
+      for (const m of sources.slice(1)) {
+        if (m.SupportsDirectPlay === false || !/^[\w-]+$/.test(m.Id || "") || m.Id === sources[0].Id || m.Container !== "mp4" ||
+            !(duration > 0 && m.RunTimeTicks > 0 && Math.abs(m.RunTimeTicks - duration) <= 10000000)) continue;
+        const track = m.MediaStreams?.find(s => s.Type === "Video");
+        remember(items.at(-1), alternateSignal(track, track?.Codec),
+          "/Videos/" + item.Id + "/stream?Static=true&MediaSourceId=" + m.Id + "&api_key=");
+      }
+      remember(items.at(-1), "encode", "/Videos/" + item.Id + "/master.m3u8?VideoCodec=h264&AudioCodec=aac" +
         "&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=" + device + "&api_key=");
     }
     return {items, more: start + pageSize < TotalRecordCount};
@@ -110,10 +152,8 @@ export async function connect(provider, address, username, password, privateProx
       if (!token || !/^\/(Videos|library\/parts)\//.test(item.path)) throw new Error("Invalid video");
       return base + item.path + encodeURIComponent(token);
     },
-    fallback(item) {
-      const path = recovery.get(item);
-      return token && path ? base + path + encodeURIComponent(token) : null;
-    },
+    fallbacks,
+    fallback(item) { return fallbacks(item)[0] ?? null; },
     async logout() {
       finished.clear();
       token = "";
@@ -417,7 +457,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       page.items.forEach((row, index) => {
         if (row.path === item.path) list.options[index].text = optionLabel(item);
       });
-    }, owner.fallback(item));
+    }, owner.fallbacks(item, globalThis.matchMedia?.("(video-dynamic-range: high)")?.matches));
     byId("toggle").focus();
   };
 }
