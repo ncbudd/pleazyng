@@ -702,6 +702,22 @@ class LifecycleTests(unittest.TestCase):
 
 
 class CiGroupTests(unittest.TestCase):
+    def test_onboarding_home_scrolls_each_navigation_destination_into_view(self) -> None:
+        flow = (ROOT_DIR / ".maestro/flows/02_onboarding_home.yaml").read_text()
+
+        libraries = flow.index('- assertVisible: "(?s)^Libraries.*"')
+        search_repeat = flow.index("- repeat:", libraries)
+        search_assertion = flow.index('- assertVisible: "(?s)^Search.*"', search_repeat)
+        downloads_repeat = flow.index("- repeat:", search_assertion)
+        downloads_assertion = flow.index('- assertVisible: "(?s)^Downloads.*"', downloads_repeat)
+
+        self.assertIn('times: 24', flow[search_repeat:search_assertion])
+        self.assertIn('notVisible: "(?s)^Search.*"', flow[search_repeat:search_assertion])
+        self.assertIn('pressKey: "Remote Dpad Down"', flow[search_repeat:search_assertion])
+        self.assertIn('times: 24', flow[downloads_repeat:downloads_assertion])
+        self.assertIn('notVisible: "(?s)^Downloads.*"', flow[downloads_repeat:downloads_assertion])
+        self.assertIn('pressKey: "Remote Dpad Down"', flow[downloads_repeat:downloads_assertion])
+
     def test_android_9_group_covers_core_catalog_media_and_recovery_flows(self) -> None:
         recipes = run_maestro_ci.GROUPS["android-9"]
 

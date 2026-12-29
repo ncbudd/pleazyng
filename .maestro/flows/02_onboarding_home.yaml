@@ -22,5 +22,21 @@ tags:
       - waitForAnimationToEnd:
           timeout: 1000
 - assertVisible: "(?s)^Libraries.*"
+- repeat:
+    times: 24
+    while:
+      notVisible: "(?s)^Search.*"
+    commands:
+      - pressKey: "Remote Dpad Down"
+      - waitForAnimationToEnd:
+          timeout: 1000
 - assertVisible: "(?s)^Search.*"
+- repeat:
+    times: 24
+    while:
+      notVisible: "(?s)^Downloads.*"
+    commands:
+      - pressKey: "Remote Dpad Down"
+      - waitForAnimationToEnd:
+          timeout: 1000
 - assertVisible: "(?s)^Downloads.*"

@@ -17,7 +17,7 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-29 03:31 UTC
+## Latest execution checkpoint — 2026-12-29 03:37 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
 includes the current-main snapshot merged at `97ab73bd7`, accessibility fix
@@ -45,6 +45,18 @@ before app installation because the hosted runner could not unzip the Android
 SeekableByteChannel`). Diagnostics completed and artifact `18111795774`
 preserves available evidence. This is a runner image-download failure, not an
 app interaction result; only that failed emulator step is being retried.
+
+API 28 run
+[`52436377872`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377872)
+installed and launched the exact-source app. Fresh-install choices passed, but
+Jellyfin onboarding failed when the flow checked that Downloads was visible
+after only moving D-pad focus back to Libraries; the app's rail scrolls items
+into view as focus moves. The Android Back flow passed. Artifact `18111351240`
+preserves emulator diagnostics and Maestro output. The flow now advances D-pad
+focus through Search and Downloads before checking them, with a harness
+regression. The focused Maestro suite passes 109 tests and both YAML files
+parse. A new branch-push matrix will validate the fix on current-source Android
+forms and iOS.
 
 Fold `52436377886` and Fire TV `52436377828` are still building their exact-
 source interaction APKs; universal tablet `52436378080` is preparing the
