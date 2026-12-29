@@ -11,6 +11,15 @@ tags:
 - pressKey: "Remote Dpad Left"
 - pressKey: "Remote Dpad Down"
 - pressKey: "Remote Dpad Down"
+# The Libraries header toggles the rail section. Select the seeded library row
+# below it to navigate into the library's Recommended tab.
+- assertVisible:
+    text: "(?s)^Libraries.*"
+    focused: true
+- pressKey: "Remote Dpad Down"
+- assertVisible:
+    text: "(?s)^Maestro Movies.*"
+    focused: true
 - pressKey: "Remote Dpad Center"
 - extendedWaitUntil:
     visible: "Recommended"

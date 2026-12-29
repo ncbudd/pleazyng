@@ -17,7 +17,31 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-29 03:37 UTC
+## Latest execution checkpoint — 2026-12-29 03:56 UTC
+
+Fire TV run
+[`52436377828`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377828)
+reproduced the earlier “Recommended” visibility failure after Jellyfin
+onboarding and the Android Back flow passed. Its artifact
+`firetv-interactive-evidence-52436377828` (`18111039637`, 409,357,436 bytes)
+is retained on GitHub. Inspection of the navigation code and flow found that
+the script focused the Libraries section header and pressed Center; that
+header only expands or collapses the sidebar. The seeded `Maestro Movies`
+library row is the selectable destination. The TV library browse and TV focus
+regression flows now assert focus on Libraries, move down to the focused
+`Maestro Movies` row, then activate it. The flow contract checks that order.
+All 109 local Maestro tests pass, both edited Maestro files parse as their two
+YAML documents, and `git diff --check` passes.
+
+Current-source Android/iOS run
+[`52442313118`](https://github.com/snapetech-org/pleazyng/actions/runs/52442313118)
+is pinned to the earlier source `4d44c621b662677e563ea9d2ee066d5274fde960`;
+its phone, Fold and Fire TV jobs are building same-source interaction APKs.
+Those jobs do not include this correction. The next push will start a fresh
+matrix from the corrected immutable source. The cross-platform goal remains
+open.
+
+## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
 includes the current-main snapshot merged at `97ab73bd7`, accessibility fix
