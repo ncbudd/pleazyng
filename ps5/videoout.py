@@ -59,6 +59,10 @@ def wire_videoout(app, replace):
     if (pb->lock)
         pthread_mutex_unlock(mtx(pb));
     return got;""")
+    replace(loop, "            pp_video_frame f;", """            // Run on the render thread even while waiting for the first
+            // decoded frame. No HDMI signalling occurs until selection.
+            if(pleazyng_dv_bridge_active())pleazyng_dv_prepare_surfaces();
+            pp_video_frame f;""")
     replace(loop, "int64_t current_pts = g_pp_pb.display_pts_us;",
             "int64_t current_pts = have ? f.plz_pts_us : INT64_MIN;")
     text = runtime.read_text()
@@ -125,6 +129,10 @@ static void plz_write_analyzer_frame(const uint32_t *tiled,size_t bytes){
     g_agc_dev.ui_dirty[index]=1;
 }
 #include "pleazyng/dv_surfaces.h"
+void pleazyng_dv_prepare_surfaces(void){
+    if(!plz_vo.marker && !plz_surface.pending &&
+       pleazyng_dv_direct_requested()==PLZ_DV_DIRECT_NEW)plz_update_surfaces();
+}
 static int plz_submit_video_flip(void){
     if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;
     plz_update_surfaces();

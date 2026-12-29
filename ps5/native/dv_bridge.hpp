@@ -293,6 +293,11 @@ extern "C" void pleazyng_dv_direct_flip(int retired){
     }
 }
 extern "C" int pleazyng_dv_bridge_active(){return plzdv::bridgeActive.load();}
+extern "C" int pleazyng_dv_bridge_room(){
+    using namespace plzdv;
+    std::lock_guard<std::mutex> guard(probeLock);
+    return bridge && bridge->count<bridge->slots.size();
+}
 extern "C" int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,
         const plz_output_sample *mode,int player,int w,int h,size_t bytes,
         int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){

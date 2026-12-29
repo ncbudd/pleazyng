@@ -806,9 +806,40 @@ static atomic_int plz_fel_auto=1;''')
         }else if((r || !mode) && v->post.motion.enabled)
             plz_post_reset(&v->post);
     }''')
+    # The foreground decoder may reconstruct while earlier pictures wait
+    # for the presentation clock. Do not change the public receive contract
+    # used by panes or external callers.
+    replace(decoder, '#define FFMPEG_FRAME_RING 4', '''#include "pleazyng/dv_lookahead.h"
+#define FFMPEG_FRAME_RING PLZ_DV_PLANES''')
+    replace(decoder, '    plz_post post;', '    plz_post post;\n    plz_lookahead ahead;')
+    replace(decoder, ' || !v->frames[3]) {', ' || !v->frames[3] || !v->frames[4]) {')
+    replace(decoder, '    int next_idx = (v->frame_idx + 1) % FFMPEG_FRAME_RING;', '''    int ring=(v->ahead.count || pleazyng_dv_bridge_active())?FFMPEG_FRAME_RING:4;
+    int next_idx = (v->frame_idx + 1) % ring;''')
+    replace(decoder, 'int evo_vdec_receive(evo_vdec *v, pp_frame *out)\n{', '''int plz_movie_receive(evo_vdec *v,pp_frame *out,int more,int64_t now,int64_t margin){
+    if(!v)return -1;
+    plz_lookahead *q=&v->ahead;
+    if(q->count && (q->draining || !more || plz_picture_due(q,now,margin) || !pleazyng_dv_bridge_room()))
+        return plz_pop_picture(q,out);
+    int r=evo_vdec_receive(v,out);
+    return plz_stage_picture(q,out,r,more && pleazyng_dv_bridge_active());
+}
+
+int evo_vdec_receive(evo_vdec *v, pp_frame *out)
+{''')
+    movie=app / 'media/src/evo_playback.c'
+    replace(movie, '#include "evo_vdec.h"', '''#include "evo_vdec.h"
+#include "pleazyng/dv_lookahead.h"
+#include "pleazyng/dv_output.h"
+extern int plz_movie_receive(evo_vdec *,pp_frame *,int,int64_t,int64_t);''')
+    replace(movie, '        int recv_ret = evo_vdec_receive(g_vdec, &pf);   /* job 1 — pure decode */', '''        int more=g_pp_pb.active && !g_pp_pb.seek_discarding &&
+                 (pleazyng_dv_bridge_active() || pleazyng_dv_auto_ready()) && !pb_scrub_hold &&
+                 (video_video_pending_pkt || packet_queue_count(&video_packet_queue)>0);
+        int64_t now=more && g_pp_pb.clock.started?pp_clock_media_us(&g_pp_pb.clock):INT64_MIN;
+        int recv_ret=plz_movie_receive(g_vdec,&pf,more,now,g_pp_pb.clock.max_early_us);
+        if(recv_ret==PLZ_DV_FILL)continue;''')
     for action in ('flush','close'):
         start=f'void evo_vdec_{action}(evo_vdec *v)\n{{\n    if (!v)\n        return;'
-        replace(decoder,start,start+'\n    plz_post_reset(&v->post);')
+        replace(decoder,start,start+'\n    v->ahead=(plz_lookahead){0};\n    plz_post_reset(&v->post);')
 
 
 def settings_reset(app):
@@ -1721,6 +1752,7 @@ int evo_dovi_parse_annexb(evo_dovi_parser *p,const uint8_t *au,int size,evo_dovi
 """)
     replace(source,'#include "evo_dovi.h"','''#include "evo_dovi.h"
 #include "pleazyng/native_video.hpp"
+#include "pleazyng/dv_lookahead.h"
 extern int pleazyng_fel_enabled(void);
 extern void pleazyng_fel_note(int);
 extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dovi_params *,AVDOVIMetadata **);''')
@@ -1731,6 +1763,10 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
     int plz_live;
     plz_fel fel;
     AVFrame *display;
+    AVFrame *plz_surfaces[PLZ_DV_PLANES];
+    unsigned plz_surface_index,plz_held_index;
+    const uint8_t *plz_held[PLZ_DV_BORROWED];
+    int plz_drained;
     evo_dovi_params reconstructed;''')
     replace(source,'    int rc = evo_dovi_parse_annexb(n->dovi, au, size, &e->p);','''    // Reserve a slot for each access unit, including missing/invalid RPUs.
     // Otherwise a reused PTS can silently inherit the previous shot.
@@ -1745,6 +1781,34 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
     int rc=pleazyng_parse_metadata(n->dovi,au,size,&e->p,n->fel.enabled?&e->metadata:NULL);''')
     replace(source,'            evo_dovi_parser_set_map_only(n->dovi, 1);','''            n->fel.enabled=pleazyng_fel_enabled() && plz_p7_layers(par);
             evo_dovi_parser_set_map_only(n->dovi, 1);''')
+    replace(source,'static int decode_one(evo_vdec_native *n, const uint8_t *au, int size,','''static unsigned plz_target(evo_vdec_native *n){
+    const uint8_t *busy[RO_SLOTS+PLZ_DV_BORROWED];
+    unsigned used=0;
+    for(int i=0;i<RO_SLOTS;i++)if(n->ro[i].used && n->ro[i].borrowed)busy[used++]=n->ro[i].data;
+    for(unsigned i=0;i<PLZ_DV_BORROWED;i++)if(n->plz_held[i])busy[used++]=n->plz_held[i];
+    return plz_pick_target(n->frame_mem,n->frame_size,FRAME_POOL_SLOTS,n->au_ring,busy,used);
+}
+
+static int decode_one(evo_vdec_native *n, const uint8_t *au, int size,''')
+    replace(source,'    unsigned fslot = n->au_ring % FRAME_POOL_SLOTS;', '''    unsigned fslot=plz_target(n);
+    if(fslot==FRAME_POOL_SLOTS)return -1;''')
+    replace(source,'        unsigned slot = n->au_ring % FRAME_POOL_SLOTS;','''        if(n->ro_count==RO_SLOTS || n->plz_drained)return;
+        unsigned slot=plz_target(n);
+        if(slot==FRAME_POOL_SLOTS)return;''')
+    replace(source,'''        if (frc != 0)
+            break;
+        if (!(out.valid && out.picture_count))
+            break;''','''        if(frc!=0 || !(out.valid && out.picture_count)){
+            n->plz_drained=1;
+            break;
+        }''')
+    # Refill the reorder window as it empties. One Flush loop cannot
+    # hold the decoder tail when the output ring was already nearly full.
+    replace(source,'    if (v->ro_count <= threshold)','''    if(v->flushing && !v->plz_drained && v->ro_count<RO_SLOTS)drain_decoder(v);
+    if (v->ro_count <= threshold)''')
+    replace(source,'    v->au_ring        = 0;','''    v->au_ring        = 0;
+    v->plz_drained=0;
+    memset(v->plz_held,0,sizeof(v->plz_held));''')
     replace(source,'        drain_decoder(v);\n        v->flushing = 1;','''        plz_fel_feed(&v->fel,NULL);
         drain_decoder(v);
         v->flushing = 1;''')
@@ -1754,13 +1818,19 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
         for(unsigned k=1;el && k<=DOVI_RING;k++){
             struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
             if(!e->valid || e->pts!=best->pts || out->dovi!=&e->p || !e->metadata)continue;
+            // Keep published fallback pixels stable through the upload.
+            // Previews have their own private display, never this ring.
+            unsigned depth=pleazyng_dv_bridge_active()?PLZ_DV_PLANES:3;
+            unsigned slot=v->plz_surface_index%depth;
+            AVFrame **surface=v->fel.preview?&v->display:&v->plz_surfaces[slot];
             evo_dovi_params *p=&v->reconstructed;
             if(!plz_single_layer(e->metadata,7,p) && evo_dovi_params_from_av(e->metadata,p)==0 &&
-               plz_compose_main10(&v->fel,&v->display,out,el,e->metadata,best->pts)){
+               plz_compose_main10(&v->fel,surface,out,el,e->metadata,best->pts)){
+                if(!v->fel.preview)v->plz_surface_index=(slot+1)%depth;
                 for(int i=0;i<3;i++){
                     p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
-                    out->planes[i]=v->display->data[i];
-                    out->strides[i]=v->display->linesize[i];
+                    out->planes[i]=(*surface)->data[i];
+                    out->strides[i]=(*surface)->linesize[i];
                 }
                 out->format=PP_FRAME_YUV420P10;out->coded_height=0;
                 p->plz_probe_token=v->fel.frameToken;
@@ -1773,6 +1843,8 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
         av_frame_free(&el);
         pleazyng_fel_note(used);
     }
+    v->plz_held[v->plz_held_index]=out->format==PP_FRAME_NV12_10?out->planes[0]:NULL;
+    v->plz_held_index=(v->plz_held_index+1)%PLZ_DV_BORROWED;
     best->used = 0;''')
     replace(source,'        evo_dovi_parser_flush(v->dovi);','''        plz_fel_reset(&v->fel,0);
         for(int i=0;i<DOVI_RING;i++){
@@ -1782,6 +1854,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
         evo_dovi_parser_flush(v->dovi);''')
     replace(source,'    free(v->dovi_ring);','''    plz_fel_reset(&v->fel,1);
     av_frame_free(&v->display);
+    for(unsigned i=0;i<PLZ_DV_PLANES;i++)av_frame_free(&v->plz_surfaces[i]);
     if(v->dovi_ring)for(int i=0;i<DOVI_RING;i++)av_freep(&v->dovi_ring[i].metadata);
     free(v->dovi_ring);''')
 

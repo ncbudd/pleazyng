@@ -149,6 +149,7 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
         "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP" --cycles 1
+    PS5_LATE_OFFER=1 PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP" --cycles 1
     python3 -B scripts/emulate_ps5_hdmi_video.py "$tmp/movie.rows"
     if [[ -n ${PS5_DV_KIT:-} ]]; then
         gcc -std=gnu11 -O2 -pthread "${native_flags[@]}" -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"

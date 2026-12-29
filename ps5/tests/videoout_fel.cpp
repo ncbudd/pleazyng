@@ -22,7 +22,7 @@ static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
 static bool burst,continuous,timed,direct,rehearsal,paced;
 static unsigned pictures,total;
-static bool onboard;
+static bool onboard,lateOffer;
 static std::chrono::steady_clock::time_point startup,completion;
 #ifdef __linux__
 static std::optional<fixture::Loopback> peripheral;
@@ -39,6 +39,7 @@ extern "C" int begin_test(unsigned expected){
     burst=std::getenv("PS5_ANALYZER_SEQUENCE")!=nullptr;
     paced=std::getenv("PS5_BRIDGE_PACED")!=nullptr;
     assert(!paced || (continuous && timed && expected>=3));
+    lateOffer=std::getenv("PS5_LATE_OFFER")!=nullptr;
     if(paced)startup=std::chrono::steady_clock::now();
     auto mode=pleazyng_videoout_link().active;
     if(auto path=std::getenv("PS5_COMPARE_RASTERS")){
@@ -89,8 +90,9 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         if(paced)completion=std::chrono::steady_clock::now();
         auto report=bridgeReport();
         ++pictures;
-        // The decoder fills the queue before the first flip offers surfaces.
-        const unsigned staged=paced?3u:1u;
+        // A render tick after the first decode can register the pool
+        // while the remaining pictures are still being prepared.
+        const unsigned staged=paced && lateOffer?3u:1u;
         if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||
                        report.controller.error!=icc::Failure::None))return 0;
         if(report.automatic!=onboard || report.onboard!=onboard || report.signalAccepted!=onboard || report.rehearsal!=rehearsal ||
@@ -223,6 +225,7 @@ public:
     int submit(uint64_t token,int64_t pts,int index,unsigned profile){
         std::unique_lock<std::mutex> guard(lock);
         if(stopped || !token || sent>=total || sent-shown>=slots.size())return 0;
+        if(!sent && !lateOffer)pleazyng_dv_prepare_surfaces();
         slots[sent%slots.size()]={token,pts,index,profile,Clock::now()};
         if(++sent==slots.size())consumer=std::thread(&PacedDisplay::present,this);
         changed.notify_one();

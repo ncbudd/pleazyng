@@ -31,6 +31,11 @@ gcc -std=gnu11 "${flags[@]}" -c "$player/media/src/evo_vdec_ffmpeg.c" -o "$tmp/d
 # actual app-module decoder declarations before starting the cross-build.
 gcc -std=gnu11 "${flags[@]}" -DEVO_APP_MODULE -fsyntax-only "$player/media/src/evo_vdec_native.c"
 gcc -std=gnu11 "${flags[@]}" -fsyntax-only "$player/media/src/evo_demux.c"
+gcc -std=gnu11 "${flags[@]}" -fsyntax-only "$player/media/src/evo_playback.c"
+gcc -std=gnu11 "${flags[@]}" ps5/tests/dv_lookahead.c -o "$tmp/ahead"
+"$tmp/ahead"
+gcc -std=gnu11 "${flags[@]}" -DEVO_APP_MODULE ps5/tests/dv_native_tail.c "${libs[@]}" -o "$tmp/tail"
+"$tmp/tail"
 gcc -std=gnu11 "${flags[@]}" "$player/media/src/evo_dovi.c" ps5/tests/dv_single_layer.c \
   "${libs[@]}" -o "$tmp/single"
 "$tmp/single"

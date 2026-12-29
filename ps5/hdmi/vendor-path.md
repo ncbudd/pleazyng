@@ -485,8 +485,22 @@ with both `PS5_FEL_CLIP` and `PS5_FEL_LONG_CLIP` for the continuous 2,880-pictur
 adds a separate run. The producer decodes and packs each picture into
 the bridge. A display thread starts after three pictures and consumes
 the matching tokens on a monotonic clock at the stream's exact PTS.
-The producer waits for a slot when all three are occupied. The first
-three rasters use staging while VideoOut registers the direct buffers.
+The producer waits for a slot when all three are occupied. A render
+tick after the first picture offers the direct buffers during queue fill.
+Set `PS5_LATE_OFFER=1` to reproduce a delayed render thread, where the
+first flip registers the pool and three rasters use staging. The short
+test exercises both timings.
+
+The console decoder can now prepare up to two additional planar pictures
+or one borrowed Main10 picture before entering the existing clock wait.
+It drains when the next picture is due, the carrier queue fills, input
+runs out, or the output path changes. Seek discards the queue. Only
+packed pictures participate. Preview panes keep their own buffers.
+The native decoder keeps displayed and queued Main10 surfaces out of
+the target set for both Decode and Flush. Reconstructed FEL frames use
+a separate, lazily allocated display ring. No hardware pool growth is
+required. The host timing test measures decode through simulated flip
+with three tokens. It omits the console's audio clock and GPU upload.
 
 - `firstFlipUs` includes the initial queue fill, surface registration and
   startup commands. The final deadline excludes controller teardown.
