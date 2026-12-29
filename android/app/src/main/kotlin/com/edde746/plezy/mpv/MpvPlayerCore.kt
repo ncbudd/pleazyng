@@ -391,6 +391,7 @@ class MpvPlayerCore private constructor(
   /** Set only after mpv accepted the named P7 FEL format filter. This proves
    * graph configuration, not that the EL was paired or the output is accurate. */
   @Volatile private var p7FelFilterActive: Boolean = false
+  @Volatile private var dvBaseFilterActive = false
 
   /** Present only in the paired-frame experimental engine, queried from the
    * loaded libmpv after initialization rather than inferred from an AAR name. */
@@ -1100,6 +1101,7 @@ class MpvPlayerCore private constructor(
       dvOutputAllowed = true
       pendingDvProfile = null
       p7FelFilterActive = false
+      dvBaseFilterActive = false
       previousSurfaceOptions = null
       lastContentTransfer = "unknown"
       panelPq = false
@@ -1892,6 +1894,7 @@ class MpvPlayerCore private constructor(
       canPlayP5Natively = p5Decoder != null && routing.allowNativeP5,
       felEngine = needsP7Fel
     )
+    configureDvBaseFilter(p, profile, options)
     writeDvDecoderOptions(options)
     if (profile != null) {
       // Unconditional for every DV file: this line is what a wrong-colour
@@ -1920,6 +1923,25 @@ class MpvPlayerCore private constructor(
       Log.i(TAG, if (needsP7Fel) "DV P7: software decode + gpu-next FEL graph" else "DV P5 (bitstream) without native support: software decode + gpu-next reshaping")
     }
     setGpuVoRequirement(GpuVoPolicy.REASON_DV_RESHAPE, needs)
+  }
+
+  // The named filter is pass-through for opaque MediaCodec surfaces.
+  // A software fallback can measure the decoded PQ base without a readback.
+  private fun configureDvBaseFilter(p: MpvPlayer, profile: Long?, options: GpuVoPolicy.DvDecoderOptions) {
+    val enabled = felEngineAvailable && GpuVoPolicy.needsCompatibilityFilter(profile, options)
+    if (enabled == dvBaseFilterActive) return
+    try {
+      if (enabled) {
+        p.command("vf", "add", "@pleazy-dv-base:format=dolbyvision=no:enhancement-layer=no")
+      } else {
+        p.command("vf", "remove", "@pleazy-dv-base")
+      }
+      dvBaseFilterActive = enabled
+    } catch (error: Exception) {
+      // A stale strip filter would corrupt P5 or silently discard a new EL.
+      if (!enabled) throw error
+      emitLog("info", "dv-base-filter", "unsupported, retaining decoder fallback")
+    }
   }
 
   /** Add/remove only Plezy's named filter; existing user filters remain intact.
@@ -1987,15 +2009,15 @@ class MpvPlayerCore private constructor(
     val needsP5Reshape = profile == 5L && GpuVoPolicy.softwareDecodeNeedsDvReshaping(profile, mode, hwdecCurrent = "no")
     val needs = needsP5Reshape || needsP7Fel
     // Reset stale native/paired options even if the new file uses the same vo.
-    writeDvDecoderOptions(
-      GpuVoPolicy.dvDecoderOptions(
-        mode,
-        routing.displaySupportsDv,
-        profile,
-        canPlayP5Natively = false,
-        felEngine = needsP7Fel
-      )
+    val options = GpuVoPolicy.dvDecoderOptions(
+      mode,
+      routing.displaySupportsDv,
+      profile,
+      canPlayP5Natively = false,
+      felEngine = needsP7Fel
     )
+    configureDvBaseFilter(p, profile, options)
+    writeDvDecoderOptions(options)
     val output = if (needs) "gpu-next" else motionProcessingRenderer ?: initialVideoOutput(hardwareDecoding = false)
     if (output == softwareVideoOutput) return
     val decision = "profile=$profile mode=$mode felEngine=${if (felEngineAvailable) "paired" else "compatibility"} " +

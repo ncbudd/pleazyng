@@ -16,6 +16,22 @@ import org.junit.Test
  * the reshaping path the only vo that composites RPU metadata (#1902).
  */
 class GpuVoPolicyTest {
+  @Test
+  fun `compatibility filter is confined to stripped P7 or a non DV P8 decoder`() {
+    for (profile in listOf(null, 5L, 7L, 8L, 10L)) {
+      for (mode in GpuVoPolicy.DV_CONVERSION_MODES) {
+        for (display in listOf(false, true)) {
+          val options = GpuVoPolicy.dvDecoderOptions(mode, display, profile, false)
+          val stripped = profile == 7L && mode in setOf("hevc", "hevc_strip")
+          val fallback = profile in listOf(7L, 8L) && mode == "auto" && !display
+          assertEquals(stripped || fallback, GpuVoPolicy.needsCompatibilityFilter(profile, options))
+        }
+      }
+    }
+    val paired = GpuVoPolicy.dvDecoderOptions("auto", false, 7L, false, felEngine = true)
+    assertFalse(GpuVoPolicy.needsCompatibilityFilter(7L, paired))
+  }
+
   @Test fun transferAndSinkMustMatch() {
     for (transfer in listOf("pq", "SMPTE2084", "st-2084", "st2084", "smpte-st-2084")) {
       assertTrue(GpuVoPolicy.canPresent(transfer, pq = true, hlg = false))

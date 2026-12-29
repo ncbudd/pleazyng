@@ -230,6 +230,11 @@ internal object GpuVoPolicy {
   /** `dolby_vision` and `dv_p7_mode` for the bundled FFmpeg's `vd-lavc-o`. */
   data class DvDecoderOptions(val dolbyVision: Boolean, val p7Mode: String)
 
+  // Only bind the base filter when the selected route has already given up
+  // native DV. The engine still checks actual picture transfer and format.
+  fun needsCompatibilityFilter(profile: Long?, options: DvDecoderOptions): Boolean =
+    (profile == 7L && options.p7Mode == "strip") || (profile == 8L && !options.dolbyVision)
+
   /** The `dv-conversion-mode` values [dvDecoderOptions] accepts. */
   val DV_CONVERSION_MODES: Set<String> = setOf("auto", "disabled", "native", "dv81", "hevc", "hevc_strip")
 

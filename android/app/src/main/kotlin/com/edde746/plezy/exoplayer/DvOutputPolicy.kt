@@ -6,6 +6,7 @@ import com.edde746.plezy.mpv.GpuVoPolicy
  * honor an explicit output preference or receives Profile 5 as ordinary video. */
 internal object DvOutputPolicy {
   private const val PROFILE_IPT_PQ = 5
+  private const val PROFILE_DUAL_LAYER = 7
 
   data class HdrOutput(val supported: Boolean, val conversionMode: String, val sdkInt: Int)
 
@@ -20,14 +21,14 @@ internal object DvOutputPolicy {
 
   // Reopen the original container before a lossy extractor rewrite reaches
   // presentation. A decoder accepting P7 already, manual conversion choices
-  // and live/protectedContent sources stay on their selected backend.
+  // and live or protected sources stay on their selected backend.
   fun preferPairedPlayback(
     sourceProfile: Int?,
     automatic: Boolean,
     allowed: Boolean,
     live: Boolean,
     protectedContent: Boolean
-  ): Boolean = sourceProfile == 7 && automatic && allowed && !live && !protectedContent
+  ): Boolean = sourceProfile == PROFILE_DUAL_LAYER && automatic && allowed && !live && !protectedContent
 
   fun needsClientConversion(
     profile: Int?,

@@ -133,8 +133,13 @@ open class ExoPlayerPlugin(
   private var mpvSignalGate: MpvSignalGate? = null
   private var mpvCoreNeedsReplacement = false
   private var experimentalDolbyVision = true
-  internal var createMpvCore: (Activity) -> MpvPlayerCore =
-    { MpvPlayerCore(it, hardwareDecoding = fallbackHardwareDecoding(), experimentalDolbyVision = experimentalDolbyVision) }
+  internal var createMpvCore: (Activity) -> MpvPlayerCore = {
+    MpvPlayerCore(
+      it,
+      hardwareDecoding = fallbackHardwareDecoding(),
+      experimentalDolbyVision = experimentalDolbyVision
+    )
+  }
   private var sessionHardwareDecoding = true
 
   internal var initializeMpvCore: (MpvPlayerCore, (Boolean) -> Unit) -> Unit = { core, onInitialized ->
