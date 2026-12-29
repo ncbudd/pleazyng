@@ -267,6 +267,55 @@ class DoviConvertingTrackOutputTest {
     assertEquals(MimeTypes.VIDEO_DOLBY_VISION, target.formats.last().sampleMimeType)
   }
 
+  @Test fun profileSevenRequiresCompatibleRecordsAndPqBeforeConversionOrRetry() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    val config = record(6).apply {
+      this[2] = 14
+      this[3] = 0x37
+    }
+    val seven = profile8(9).setCodecs("dvhe.07.06")
+    val color = ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).build()
+    for (bad in listOf(record(1), config.copyOf(4), config.clone().apply { this[3] = 0x35 },
+      config.clone().apply { this[4] = 0x10 }
+    )) {
+      output.baseRecords.matroska(9, bad)
+      val original = seven.build()
+      output.format(original)
+      assertEquals(original, track.formats.last())
+      assertEquals(false, output.hasPqFallback)
+    }
+    output.baseRecords.matroska(9, config)
+    output.format(seven.build())
+    val fallback = track.formats.last().colorInfo
+    assertEquals(C.COLOR_TRANSFER_ST2084, fallback?.colorTransfer)
+    assertEquals(C.COLOR_SPACE_BT2020, fallback?.colorSpace)
+    assertEquals(C.COLOR_RANGE_LIMITED, fallback?.colorRange)
+    val conflict = seven.setColorInfo(color).build()
+    output.autoRoute = DvFormatRoute(true, true, emptyMap()) { _, _, _ -> true }
+    output.format(conflict)
+    assertEquals(null, output.retry)
+    output.autoRoute = DvFormatRoute(true, true, emptyMap()) { p, _, _ -> p == 8 }
+    output.format(conflict)
+    assertEquals(conflict, track.formats.last())
+    assertEquals(false, output.conversionActive)
+    assertEquals(null, output.retry)
+  }
+
+  @Test fun incompatibleColourNeverEnablesGenerationOrStripping() {
+    val target = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(target)
+    for (color in listOf(
+      ColorInfo.Builder().setColorSpace(C.COLOR_SPACE_BT709).build(),
+      ColorInfo.Builder().setColorRange(C.COLOR_RANGE_FULL).build()
+    )) {
+      val source = profile8(9).setInitializationData(listOf(record(1))).setColorInfo(color).build()
+      output.format(source)
+      assertEquals(source, target.formats.last())
+      assertEquals(false, output.hasPqFallback)
+    }
+  }
+
   @Test fun rejectsConflictingMissingOrUnsupportedBases() {
     val target = RecordingTrackOutput()
     val output = DoviConvertingTrackOutput(target)
@@ -375,11 +424,20 @@ class DoviConvertingTrackOutputTest {
   }
 
   @Test fun profile8FallbackRemovesOneRpuPerPictureAndPreservesReorderedTimestamps() {
-    for ((id, transfer) in listOf(1 to C.COLOR_TRANSFER_ST2084, 4 to C.COLOR_TRANSFER_HLG)) {
+    val profiles = mapOf(
+      "1" to C.COLOR_TRANSFER_ST2084,
+      "2" to C.COLOR_TRANSFER_SDR,
+      "4" to C.COLOR_TRANSFER_HLG,
+      "dvb" to C.COLOR_TRANSFER_HLG
+    )
+    for ((id, transfer) in profiles) {
       val source = extract("rpu-$id.mp4", DvConversionMode.DISABLED)
       val base = extract("rpu-$id.mp4", DvConversionMode.HEVC_STRIP)
       assertEquals(MimeTypes.VIDEO_DOLBY_VISION, source.formats.last().sampleMimeType)
-      assertEquals(MimeTypes.VIDEO_H265, base.formats.last().sampleMimeType)
+      val color = source.formats.last().colorInfo
+      assertEquals("8.$id, $color", MimeTypes.VIDEO_H265, base.formats.last().sampleMimeType)
+      val space = if (id == "2") C.COLOR_SPACE_BT709 else C.COLOR_SPACE_BT2020
+      assertEquals(space, base.formats.last().colorInfo?.colorSpace)
       assertEquals(transfer, base.formats.last().colorInfo?.colorTransfer)
       assertEquals(24, source.samples.size)
       assertTrue(source.timestamps.zipWithNext().any { (a, b) -> a > b })
@@ -424,7 +482,7 @@ class DoviConvertingTrackOutputTest {
   ): RecordingTrackOutput {
     val subtitles = DefaultSubtitleParserFactory()
     val extractor = when (file) {
-      "standard.mp4", "rpu-1.mp4", "rpu-4.mp4",
+      "standard.mp4", "rpu-1.mp4", "rpu-2.mp4", "rpu-4.mp4", "rpu-dvb.mp4",
       "synthetic-p7-fel.mp4", "synthetic-p7-mel.mp4" -> Mp4Extractor(subtitles)
       "frag.mp4" -> FragmentedMp4Extractor(subtitles)
       else -> ZlibMatroskaExtractor(subtitles, AssHandler())

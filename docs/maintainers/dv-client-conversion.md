@@ -395,11 +395,33 @@ unsuitable for assessing artistic grades or proprietary display management.
 The tool checks each picture for an RPU and parsed Dolby metadata, B-frame
 reordering, frame count and the exact presentation timeline. To reproduce
 the small Android test assets, use `--resolution test --seconds 1` and
-profiles 8.1 and 8.4 respectively.
+profiles 8.1, 8.2, 8.4 and 8.4 with `--dvb` respectively. Profiles 8.1
+and 8.4 have a fixed CM 2.9 Level 1 test shot so the output path can
+transport its brightness fields. These values are synthetic.
+
+[Dolby's public table](https://ott.dolby.com/OnDelKits/Dolby_Vision_Online_Delivery_Kit/v1/Documentation/Specs/Visio_Profiles/help_files/topics/c_dovi_profiles_public.html)
+lists cross-compatibility IDs 1 and 4 for Profile 8. The 8.2 fixture exercises
+legacy ID 2 readers. It uses a limited BT.709 gray scale, 100 nit reference
+white and an independently generated polynomial mapping of the neutral
+levels from BT.1886 into PQ. Do not apply its RPU to other pictures.
+For 8.4 the regular fixture uses HLG VUI. The DVB variant carries VUI
+transfer 14 and an alternative transfer SEI specifying HLG. Inspect the
+decoded pictures as well as the stream header. Both must recover to HLG.
+
+Android requires consistent profile, flags, compatibility, transfer,
+range and primaries before rewriting a described track. A P7 track
+identified only by codec still implies PQ. A conflicting configuration
+blocks stripping, retries to 8.1 and HDR10+ generation, while preserving
+the original format for the decoder. Native and protected formats pass
+through unchanged.
 
 ```sh
 python3 tools/dv-engine/generate_synthetic_p8.py --profile 8.1 --seconds 120 pq.mp4
 python3 tools/dv-engine/generate_synthetic_p8.py --profile 8.4 --seconds 10 hlg.mp4
+python3 tools/dv-engine/generate_synthetic_p8.py --profile 8.4 --dvb --seconds 10 dvb.mp4
+python3 tools/dv-engine/generate_synthetic_p8.py --profile 8.2 --seconds 10 bars.mp4
+python3 scripts/test_android_hdr_device.py bars.mp4 --route base
+python3 scripts/test_android_hdr_device.py dvb.mp4 --route base
 python3 scripts/test_android_hdr_device.py pq.mp4 --route native
 python3 scripts/test_android_hdr_device.py pq.mp4 --route plus
 python3 scripts/test_android_hdr_device.py pq.mp4 --route base
@@ -424,6 +446,8 @@ base trials apply. For P8 with compatibility ID 2, use the base trial on SDR.
 Use a PQ source without authored HDR10+ for the generation trial. The test
 forces each requested extractor path to isolate failures. It disables audio
 and text. It does not test mpv FEL reconstruction or automatic backend changes.
+The host checks the decoded transfer and parsed metadata of every picture
+before transfer. The generation trial rejects authored HDR10+.
 Use `--inspect` for the local stream check, `--serial` to select the device
 and `--timeout` in seconds to allow longer clips. ADB copies only the clip
 to a random filename in the debug app cache and removes it after the run.

@@ -6,7 +6,7 @@ extern "C" void begin_test() {
     plzdv::startSequence({}, 24, 0);
 }
 
-extern "C" int retire_picture(uint64_t token, int64_t pts, int index) {
+extern "C" int retire_profile(uint64_t token, int64_t pts, int index, unsigned profile) {
     using namespace plzdv;
     if (token) pleazyng_dv_sequence_flip(token, pts, index + 1, nullptr, nullptr, nullptr);
     const auto report = sequenceReport();
@@ -20,5 +20,9 @@ extern "C" int retire_picture(uint64_t token, int64_t pts, int index) {
     const bool last = report.count == report.samples.size();
     return report.state == (last ? SequenceState::Complete : SequenceState::Sampling) &&
            !report.stableTiming && report.vic == 93 && result.pts == pts && result.marker == unsigned(index + 1) &&
-           result.packets && result.profile == 7;
+           result.packets && result.profile == profile;
+}
+
+extern "C" int retire_picture(uint64_t token, int64_t pts, int index) {
+    return retire_profile(token, pts, index, 7);
 }

@@ -172,7 +172,7 @@ internal class DvFormatRoute(
       }
       return when {
         mode == DvConversionMode.DISABLED -> null
-        profile == PROFILE_7 -> PROFILE_7
+        profile == PROFILE_7 && transfer == C.COLOR_TRANSFER_ST2084 -> PROFILE_7
         profile == PROFILE_8 && mode == DvConversionMode.HEVC_STRIP && compatible -> PROFILE_8
         else -> null
       }

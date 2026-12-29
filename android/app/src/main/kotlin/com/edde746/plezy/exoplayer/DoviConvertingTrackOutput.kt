@@ -175,7 +175,7 @@ class DoviConvertingTrackOutput(
       val strippedInitializationData = stripInitializationData(format.initializationData)
 
       val compatible = withBaseTransfer(format, transfer)
-      hasPqFallback = pqFallback(transfer)
+      hasPqFallback = transfer == C.COLOR_TRANSFER_ST2084 && dvMode == DvConversionMode.HEVC_STRIP
       if (generateHdr10Plus && hasPqFallback) {
         hdr.configure(compatible, strippedInitializationData, startupMs, contentFrameRate)
       }
@@ -193,11 +193,10 @@ class DoviConvertingTrackOutput(
   }
 
   private fun withBaseTransfer(format: Format, transfer: Int?): Format {
-    if (sourceProfile != DvFormatRoute.PROFILE_8 || transfer == null ||
-      format.colorInfo?.colorTransfer == transfer
-    ) return format
+    if (transfer == null) return format
     val color = format.colorInfo?.buildUpon() ?: ColorInfo.Builder()
-    return format.buildUpon().setColorInfo(color.setColorTransfer(transfer).build()).build()
+    color.setColorTransfer(transfer).setColorRange(C.COLOR_RANGE_LIMITED).setColorSpace(dvBaseSpace(transfer))
+    return format.buildUpon().setColorInfo(color.build()).build()
   }
 
   private fun resetCounters() {
@@ -212,12 +211,6 @@ class DoviConvertingTrackOutput(
     rpuConversionCallCount = 0L
     totalRpuConversionTimeUs = 0L
     totalSampleProcessingTimeUs = 0L
-  }
-
-  private fun pqFallback(transfer: Int?): Boolean {
-    val unspecified = transfer == null || transfer == Format.NO_VALUE
-    val pq = transfer == C.COLOR_TRANSFER_ST2084 || (sourceProfile == DvFormatRoute.PROFILE_7 && unspecified)
-    return pq && dvMode == DvConversionMode.HEVC_STRIP
   }
 
   private fun rewrittenFormat(format: Format, codecString: String, strippedInitializationData: List<ByteArray>): Format = when (dvMode) {

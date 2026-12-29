@@ -21,6 +21,20 @@ PLUS = dict(route="plus", ended=True, sourceProfile=8, width=3840, height=2160, 
 
 
 class AndroidHdrReports(unittest.TestCase):
+    def test_source_requires_matching_decoded_frames_and_metadata(self):
+        hlg = ("frame|pix_fmt=yuv420p10le|color_range=tv|color_space=bt2020nc|color_primaries=bt2020|"
+               "color_transfer=arib-std-b67|side_data_type=Dolby Vision RPU Data|"
+               "side_data_type=Dolby Vision Metadata|")
+        device.validate_pictures([hlg], 1, 7, False)
+        for frames in ([], [hlg, hlg], [hlg.replace("Metadata", "unknown")], [hlg.replace("tv", "pc")],
+                       [hlg.replace("arib-std-b67", "bt2020-10")], [hlg.replace("bt2020nc", "bt709")]):
+            with self.assertRaises(ValueError):
+                device.validate_pictures(frames, 1, 7, False)
+        pq = hlg.replace("arib-std-b67", "smpte2084") + "side_data_type=HDR Dynamic Metadata SMPTE2094-40"
+        device.validate_pictures([pq], 1, 6, False)
+        with self.assertRaises(ValueError):
+            device.validate_pictures([pq], 1, 6, True)
+
     def test_pq_fallback_never_passes_as_full_coverage(self):
         self.assertEqual(device.issues(CLIP, "plus", PLUS), [])
         for bad in (dict(transfer=7), dict(ended=False), dict(decoderSupportsPlus=False), dict(generated=23), dict(displayTypes=[2]),

@@ -19,7 +19,30 @@ APP = "org.snapetech.pleazyng"
 BASE = {(7, 6): 6, (8, 1): 6, (8, 2): 3, (8, 4): 7}
 
 
-def describe(path):
+def validate_pictures(lines, packets, transfer, meter):
+    """Inspect the decoded transfer, including a DVB alternative transfer SEI."""
+    trc = {6: "smpte2084", 7: "arib-std-b67", 3: "bt709"}[transfer]
+    required = {
+        "pix_fmt=yuv420p10le", "color_range=tv", "color_transfer=" + trc,
+        "color_space=" + ("bt709" if transfer == 3 else "bt2020nc"),
+        "color_primaries=" + ("bt709" if transfer == 3 else "bt2020"),
+    }
+    count = 0
+    for line in lines:
+        if not line.startswith("frame|"):
+            continue
+        count += 1
+        if not required.issubset(line.strip().split("|")):
+            raise ValueError(f"picture {count} does not decode as limited Main 10 {trc}")
+        if any(line.count("side_data_type=Dolby Vision " + name) != 1 for name in ("RPU Data", "Metadata")):
+            raise ValueError(f"picture {count} requires exactly one RPU and valid parsed metadata")
+        if meter and ("SMPTE2094-40" in line or "HDR10+" in line):
+            raise ValueError("the generation trial requires a base without authored HDR10+")
+    if count != packets:
+        raise ValueError(f"decoded {count} pictures for {packets} packets")
+
+
+def describe(path, meter=False):
     if path.suffix.lower() not in {".mp4", ".mkv"}:
         raise ValueError("expected an MP4 or Matroska clip")
     raw = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
@@ -34,6 +57,20 @@ def describe(path):
     packets = int(stream["nb_read_packets"])
     if packets <= 0:
         raise ValueError("empty clip")
+    # Stream the frame records so a long soak does not accumulate a
+    # second copy of every picture's metadata in the host process.
+    command = ["ffprobe", "-v", "error", "-err_detect", "crccheck+explode", "-threads", "1",
+               "-select_streams", "v:0", "-show_entries",
+               "frame=pix_fmt,color_transfer,color_space,color_primaries,color_range:frame_side_data=side_data_type",
+               "-of", "compact", str(path.resolve())]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
+        try:
+            validate_pictures(process.stdout, packets, transfer, meter)
+        except BaseException:
+            process.kill()
+            raise
+        if process.wait():
+            raise ValueError("failed decoding the test clip")
     return dict(profile=profile, compatibility=compat, transfer=transfer, packets=packets,
                 width=stream["width"], height=stream["height"])
 
@@ -122,7 +159,7 @@ def main():
     args = parser.parse_args()
     if not 10 <= args.timeout <= 3600:
         parser.error("timeout must be 10 to 3600 seconds")
-    clip = describe(args.clip)
+    clip = describe(args.clip, args.route == "plus")
     if args.route == "dv81" and clip["profile"] != 7:
         parser.error("the 8.1 conversion requires Profile 7 input")
     if args.route == "plus" and clip["transfer"] != 6:

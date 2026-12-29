@@ -212,6 +212,27 @@ presentation timestamps and a Profile 7 packet history for the 24 simulated
 flips. An unmarked clip must fail. This exercise cannot measure Sony OS
 packet insertion, TV reception or real-time throughput.
 
+For Profile 7 MEL or Profile 8, build the single-layer test with the same
+libraries. Use the 4K [generated inputs](../../docs/maintainers/dv-client-conversion.md#android-decoder-and-display-trials)
+with a multiple of 24 pictures. Pass each file separately.
+
+```bash
+cc -std=gnu11 -O2 -pthread $(pkg-config --cflags libavformat libavcodec libavutil) \
+  -c tools/dv-engine/ps5_p8_smoke.c -o "$out/p8.o"
+c++ -std=c++17 -O2 -pthread $(pkg-config --cflags libavutil) \
+  tools/dv-engine/ps5_fel_flips.cc "$out/p8.o" \
+  $(pkg-config --libs libavformat libavcodec libavutil) -o "$out/single"
+for clip in mel/synthetic-p7-mel.mp4 pq.mp4 bars.mp4 hlg.mp4 dvb.mp4; do
+  "$out/single" "$clip" || exit 1
+done
+```
+
+The single-layer test requires decoded base colours matching the record,
+a valid RPU and a virtual flip for every picture. For the SDR gray scale
+it also checks the decoded bar centres and the composer's 12-bit PQ values.
+A FEL input must fail this test because the single-layer path cannot
+recover its residual. Use the dual-layer `check` executable above for FEL.
+
 For a sustained host test, repeat the same marked sequence with continuous
 timestamps. The following commands use the executable and clip from above.
 

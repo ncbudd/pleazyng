@@ -409,13 +409,14 @@ def _encode_x265(
         "--frames", str(frames),
         "--pools", "4",
         "--frame-threads", "2",
+        "--colorprim", "bt2020",
+        "--transfer", "smpte2084",
+        "--colormatrix", "bt2020nc",
+        "--range", "limited",
+        "--chromaloc", "2",
     ]
     if hdr10:
         command += [
-            "--colorprim", "bt2020",
-            "--transfer", "smpte2084",
-            "--colormatrix", "bt2020nc",
-            "--range", "limited",
             "--hdr10",
             "--master-display", "G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(100000000,50)",
             "--max-cll", "10000,400",
@@ -432,13 +433,14 @@ def _encode_ffmpeg(executable, output, log_path, *, width, height, frames,
     # trial constrain rate and level at encode time on each actual layer.
     level, rate = ("5.1", 30000) if hdr10 else ("4.1", 10000)
     params = (
-        f"pools=none:frame-threads=2:keyint={keyint}:min-keyint={keyint}:bframes={bframes}:"
+        f"pools=none:frame-threads=1:keyint={keyint}:min-keyint={keyint}:bframes={bframes}:"
         f"rc-lookahead={bframes + 1}:b-adapt=0:scenecut=0:open-gop=0:aud=1:"
         f"crf=8:level-idc={level}:vbv-maxrate={rate}:vbv-bufsize={rate}"
+        ":colorprim=9:transfer=16:colormatrix=9:range=limited:chromaloc=2"
     )
     if hdr10:
         params += (
-            ":colorprim=9:transfer=16:colormatrix=9:range=limited:hdr10=1:"
+            ":hdr10=1:"
             "master-display=G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(100000000,50):"
             "max-cll=10000,400"
         )
