@@ -129,6 +129,73 @@ Choose **Motion smoothing → Neural** in player settings to enable interpolatio
 
 Settings → Playback shows generated midpoints and the subset refined by either ANVIL model. Missing weights or an allocation failure leave the confidence prediction intact. Sustained overruns of the confidence path temporarily suspend interpolation. Test counts, cadence and A/V sync on a console. Scene cuts, discontinuities and unsupported frames skip interpolation. The build checks both pinned desktop ONNX graphs and packed weights, checks the row schedule at every padded height through 2160, compares output to independent 1080p and 4K reference values and includes both representations in the source archive. Regenerate the confidence weights with `python3 ps5/train_motion.py` using NumPy and scikit-learn on the development host.
 
+### Sony OS 4K HDMI test bars
+
+Open Settings → Playback → Playback diagnostics → 4K HDMI test bars.
+Use fixed 2160p24 or 2160p60 in SDR, full RGB8, with refresh matching and
+ALLM off. The connected display must advertise Standard Dolby Vision.
+Choose **Show for 30 seconds**. Circle cancels. Save the diagnostic report.
+The console sends a packed test picture. It supplies no Dolby vendor
+InfoFrame. With a direct TV connection expect a distorted image.
+A retired flip or a TV mode badge alone cannot verify pixel integrity.
+
+On a separate measurement host, use Python 3.10+ to check lossless active
+video (3840 × 2160 RGB24, top row first, no blanking or stride padding).
+This is the fixed pattern only. A matching steady picture is required.
+For a downstream capture, optionally include both measured InfoFrames
+from a matching refresh as hex, including headers and checksums.
+
+```sh
+python3 -B scripts/ps5_hdmi_capture.py --capture bars.rgb
+python3 -B scripts/ps5_hdmi_capture.py --capture bars.rgb --avi "$AVI" --vsif "$VSIF"
+```
+
+#### Optional inline packet test
+
+An external HDMI instrument can supply the missing packet for a short
+fixed-pattern experiment. The serial commands follow the original
+[Vertex](https://www.hdfury.com/docs/HDfuryVertex.pdf#page=48) and
+[Integral 2](https://www.hdfury.com/docs/HDfuryIntegral2.pdf#page=51)
+manuals. This path has been exercised against a serial emulator only.
+It does not enable movie output. Leave scaling, colour conversion, OSD,
+packet overrides and suppression off. Check for conflicting HDR and
+vendor packets independently. Keep the controls within reach. An
+override may persist through a power cycle if communication is lost.
+
+1. Connect a lossless analyzer upstream of the instrument and the TV
+   downstream. On a POSIX host, verify the instrument and its existing
+   settings with the read-only command below. An unknown reply stops the
+   test. Use the same unit throughout.
+2. Set `AVI` to the measured input AVI hex. Start a live analyzer feed
+   through a named pipe, here `/tmp/ps5-live.rgb`. The capture must be
+   fresh, frame-aligned and unbuffered, include the first scene-reset
+   picture and deliver at least two samples per second. Never replay a
+   file into the live controller. A pipe cannot prove sample provenance.
+3. Run the second command, wait for “Waiting for 4K HDMI test bars” and
+   select **Show for 30 seconds** within 45 seconds. Leave the pattern up
+   until the host confirms restoration. To stop early, press Ctrl+C on
+   the host first. The controller checks the reset picture, three steady
+   samples, unchanged settings and a fourth steady sample before enabling
+   the custom packet for about six seconds.
+4. Record the downstream AVI, Dolby VSIF, raw RGB and TV mode during
+   the test and after restoration. Verify that the eight steps are neutral
+   and the display returns to normal. A successful serial readback only
+   confirms instrument settings. Check every refresh for continuity.
+
+```sh
+python3 -B scripts/ps5_hdmi_capture.py --inspect --port /dev/ttyUSB0
+python3 -B scripts/ps5_hdmi_capture.py --run-bars --port /dev/ttyUSB0 --avi "$AVI" < /tmp/ps5-live.rgb
+```
+
+If restoration is unconfirmed, turn Custom VSI off on the instrument.
+Keep `ps5-vsi-recovery.json`. Reconnect the same unit and run the
+following from the original directory. Recheck the saved string and
+ensure Custom VSI is off before normal use.
+
+```sh
+python3 -B scripts/ps5_hdmi_capture.py --recover --port /dev/ttyUSB0
+```
+
 ### Embedded game sessions
 
 Open **Games → Connect to Sunshine** and enter the hostname or IPv4 address of your PC. Include the HTTP port if it differs from 47989. Enter the displayed PIN in Sunshine. Select an app or resume the running one. Pleazyng leaves any other running app alone. A changed certificate stops the connection. Check the PC before pairing again.

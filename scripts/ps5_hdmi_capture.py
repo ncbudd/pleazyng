@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""PS5 fixed UHD bars only. Verify RGB24 or briefly operate an inline HDMI test unit."""
+import argparse
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import stat
+import sys
+import time
+
+# Independent renderer readbacks. Each hash covers all active RGB24 bytes,
+# including the three embedded metadata copies. No alpha or row padding.
+FIRST = "4f37cb2eab235a1cd1cf2dd498d4775aab5ad658b891d3f48a61c80552ce78ef"
+STEADY = "5094c38c97ae24ffafe70eb76ba409e73a4ab2509677257ccb0361874f7bc616"
+SIZE = 3840 * 2160 * 3
+VSIF = bytes.fromhex("81011b4b46d00002") + bytes(23)
+TOGGLES = ("vsicustom", "vsidisable", "avicustom", "avidisable", "hdrcustom", "hdrdisable")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def avi_vic(avi):
+    require(len(avi) == 17 and avi[0] == 0x82 and avi[1] in (2, 3, 4) and
+            avi[2] == 13 and not sum(avi) % 256, "Bad AVI length, header or checksum")
+    require(not avi[4] & 0xe0 and not avi[5] & 0xc0 and avi[6] & 12 == 8 and
+            avi[7] in (93, 97) and not avi[8] & 15,
+            "Expected full-range RGB, default colorimetry, no repetition and 2160p24/60")
+    return avi[7]
+
+
+def inspect_rgb(path):
+    size = path.stat().st_size
+    require(size and not size % SIZE, "Expected complete 3840x2160 RGB24 pictures")
+    buf = bytearray(SIZE)
+    first = last = None
+    steady = 0
+    with path.open("rb") as src:
+        for i in range(size // SIZE):
+            require(src.readinto(buf) == SIZE, "Short RGB read")
+            digest = hashlib.sha256(buf).hexdigest()
+            if digest not in (FIRST, STEADY):
+                continue
+            if first is None:
+                first = i
+            require(last is None or i == last + 1, "Damaged picture between matching frames")
+            require(not steady or digest == STEADY, "Unexpected scene reset")
+            steady += digest == STEADY
+            last = i
+        require(not src.read(1), "Capture changed during inspection")
+    require(steady, "No exact steady picture")
+    return dict(firstMatch=first, lastMatch=last, steady=steady, outside=size // SIZE - (last - first + 1))
+
+
+def parse_reply(key, raw):
+    # Some firmware echoes the command. Never accept an echo as readback.
+    lines = [s.strip().lower() for s in raw.decode("ascii").splitlines()
+             if s.strip() and not s.strip().lower().startswith(("#get ", "#set "))]
+    require(len(lines) == 1, f"Ambiguous or missing {key} reply")
+    value = re.sub(rf"^#?{key}(?:\s*[:=]\s*|\s+)", "", lines[0])
+    if key == "ver":
+        require(re.fullmatch(r"(?:hd\s*fury\s+)?(?:vertex|integral\s*2)\b[^\r\n]*", value) and
+                not re.search(r"vertex[\s-]*2\b", value), "Expected original Vertex or Integral 2 identity")
+        return value
+    if key == "vsistr":
+        require(re.fullmatch(r"[a-f0-9]{2}(?::[a-f0-9]{2}){30,31}", value), "Unrecognized VSI storage")
+        return value
+    require(key in TOGGLES and value in ("on", "off"), f"Unknown {key} setting")
+    return value
+
+
+class Serial:
+    """Local 19200 8N1, one bounded transaction at a time."""
+    def __init__(self, fd):
+        self.fd = fd
+
+    def send(self, command):
+        import termios
+        termios.tcflush(self.fd, termios.TCIFLUSH)
+        cmd = ("#" + command + "\r").encode("ascii")
+        require(os.write(self.fd, cmd) == len(cmd), "Short serial write")
+
+    def get(self, key):
+        self.send("get " + key)
+        reply = bytearray()
+        end = time.monotonic() + 0.8
+        while (left := end - time.monotonic()) > 0:
+            timeout = min(left, 0.08) if reply.endswith((b"\n", b"\r")) else left
+            if not select.select([self.fd], [], [], timeout)[0]:
+                break
+            chunk = os.read(self.fd, 512)
+            require(chunk and len(reply) + len(chunk) <= 1024, "Serial stream lost or too long")
+            reply.extend(chunk)
+        require(reply.endswith((b"\n", b"\r")), "Timed out reading " + key)
+        return parse_reply(key, reply)
+
+    def change(self, key, value):
+        self.send(f"set {key} {value}")
+        time.sleep(0.16)
+        require(self.get(key) == value, "Failed to verify " + key)
+
+
+@contextmanager
+def connect(port):
+    import fcntl
+    import termios
+    import tty
+    fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        require(os.isatty(fd) and all(not os.isatty(i) or os.fstat(i).st_rdev != os.fstat(fd).st_rdev
+                                     for i in (0, 1, 2)), "Select the instrument's serial port")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        old = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd, termios.TCSANOW)
+            attr = termios.tcgetattr(fd)
+            attr[2] = termios.CLOCAL | termios.CREAD | termios.CS8
+            attr[4] = attr[5] = termios.B19200
+            termios.tcsetattr(fd, termios.TCSANOW, attr)
+            yield Serial(fd)
+        finally:
+            termios.tcsetattr(fd, termios.TCSANOW, old)
+    finally:
+        os.close(fd)
+
+
+def snapshot(unit):
+    model = unit.get("ver")
+    for key in TOGGLES:
+        require(unit.get(key) == "off", f"{key} already active. Keep the existing configuration.")
+    return {"model": model, "original": unit.get("vsistr")}
+
+
+def packet_string(original):
+    # Device configuration examples use a 32-byte slot. HDMI sends only
+    # header (3), checksum (1) and the 27-byte payload. Preserve slot length.
+    return (VSIF + (b"\x00" if original.count(":") == 31 else b"")).hex(":")
+
+
+def restore(unit, state):
+    # Disable first, even when the command enabling the override timed out.
+    # Retry transient errors before touching the saved packet.
+    for attempt in range(3):
+        try:
+            unit.change("vsicustom", "off")
+            unit.change("vsistr", state["original"])
+            require(unit.get("vsicustom") == "off", "VSI override still enabled")
+            return
+        except (OSError, ValueError):
+            if attempt == 2:
+                raise
+
+
+def recover(unit, path):
+    state = json.loads(path.read_text())
+    require(isinstance(state, dict) and unit.get("ver") == state.get("model"), "Different device identity")
+    saved = state.get("original")
+    require(isinstance(saved, str) and re.fullmatch(r"[a-f0-9]{2}(?::[a-f0-9]{2}){30,31}", saved),
+            "Invalid recovery file")
+    require(unit.get("vsistr") in (saved, packet_string(saved)), "VSI changed since the test")
+    restore(unit, state)
+    path.unlink()
+
+
+def live_frame(fd, deadline):
+    # Stream the hash in chunks. A stalled analyzer must not leave the test
+    # enabled indefinitely. Do not accumulate old frames in an app buffer.
+    digest = hashlib.sha256()
+    remaining = SIZE
+    while remaining:
+        left = deadline - time.monotonic()
+        if left <= 0 or not select.select([fd], [], [], left)[0]:
+            raise TimeoutError("No timely capture")
+        data = os.read(fd, min(remaining, 262144))
+        require(data, "Capture ended")
+        digest.update(data)
+        remaining -= len(data)
+    return digest.hexdigest()
+
+
+def run(unit, state, path, read_picture, clock=time.monotonic):
+    # This is a short bench test, not an output mode. Require reset, then
+    # three steady readbacks. Arbitrary video or the UI never triggers it.
+    limit = clock() + 45
+    while read_picture(limit) != FIRST:
+        require(clock() < limit, "Did not see the initial picture")
+    start = clock()
+    # The first flip may be visible for several refreshes. A second reset
+    # after reaching steady state would be a new run, so refuse it.
+    first_steady = read_picture(clock() + 1)
+    while first_steady == FIRST:
+        require(clock() - start < 2, "Initial picture held too long")
+        first_steady = read_picture(clock() + 1)
+    require(first_steady == STEADY, "Not the steady PS5 test picture")
+    for _ in range(2):
+        require(read_picture(clock() + 1) == STEADY, "Not the steady PS5 test picture")
+    require(snapshot(unit) == state, "Device configuration changed while waiting")
+    require(clock() - start < 4, "Stale capture before setup")
+    with path.open("x", encoding="utf8") as dst:
+        json.dump(state, dst)
+        dst.flush()
+        os.fsync(dst.fileno())
+    try:
+        unit.change("vsistr", packet_string(state["original"]))
+        require(read_picture(clock() + 1) == STEADY and clock() - start < 5, "Signal changed during setup")
+        unit.change("vsicustom", "on")
+        stop = clock() + 6
+        matches = 0
+        while clock() < stop:
+            require(read_picture(clock() + 0.75) == STEADY, "Carrier lost during test")
+            matches += 1
+        return matches
+    finally:
+        restore(unit, state)
+        path.unlink()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--capture", type=Path, help="offline raw UHD RGB24 file")
+    mode.add_argument("--inspect", action="store_true", help="read serial configuration only")
+    mode.add_argument("--run-bars", action="store_true", help="temporary inline VSI using live RGB on stdin")
+    mode.add_argument("--recover", action="store_true", help="disable the test and restore saved VSI")
+    parser.add_argument("--avi", help="measured full input AVI hex, including checksum")
+    parser.add_argument("--vsif", help="measured downstream VSIF hex for offline inspection")
+    parser.add_argument("--port", help="local serial device for an HDfury Vertex or Integral 2")
+    parser.add_argument("--state", type=Path, default=Path("ps5-vsi-recovery.json"))
+    args = parser.parse_args()
+    out = {"hardwareVerified": False, "consoleVsifSubmitted": False}
+    try:
+        if args.avi:
+            out["vic"] = avi_vic(bytes.fromhex(args.avi.replace(":", "")))
+        if args.capture:
+            require(not args.port and bool(args.avi) == bool(args.vsif),
+                    "Supply both measured InfoFrames or neither, without a port")
+            out.update(inspect_rgb(args.capture))
+            if args.vsif:
+                require(bytes.fromhex(args.vsif.replace(":", "")) == VSIF, "Wrong VSIF")
+                out["sampledPacketsMatch"] = True
+        else:
+            require(args.port and not args.vsif, "Specify --port on the bench host")
+            if args.run_bars:
+                require(not args.state.exists(), "Pending recovery file. Check the instrument first.")
+                require(args.avi and stat.S_ISFIFO(os.fstat(0).st_mode),
+                        "Need measured --avi and an upstream live raw RGB24 pipe")
+            with connect(args.port) as unit:
+                if args.recover:
+                    recover(unit, args.state)
+                    out["restored"] = True
+                else:
+                    state = snapshot(unit)
+                    out.update(state)
+                    if args.run_bars:
+                        print("Waiting for 4K HDMI test bars. Keep the upstream capture running.", file=sys.stderr)
+                        out["steadySamples"] = run(unit, state, args.state, lambda end: live_frame(0, end))
+                        out["restored"] = True
+        print(json.dumps(out, indent=2))
+    except (OSError, ValueError, KeyboardInterrupt, ImportError) as exc:
+        if args.state.exists() and (args.run_bars or args.recover):
+            print("Restore unconfirmed. Check Custom VSI is off. Keep " + str(args.state), file=sys.stderr)
+        parser.error(str(exc) or "Interrupted")
+
+
+if __name__ == "__main__":
+    def stop(*_):
+        raise KeyboardInterrupt
+    for sig in {signal.SIGTERM, getattr(signal, "SIGHUP", signal.SIGTERM)}:
+        signal.signal(sig, stop)
+    main()
