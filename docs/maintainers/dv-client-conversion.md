@@ -337,10 +337,28 @@ signaling must be checked independently.
 | Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
 | LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
 | PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P5 IPT, P7 FEL, MEL and P8 picture metadata in both decoders. Missing P5 metadata uses a nominal IPT transform for compatibility playback. The Sony OS package still needs a transmitter interface. PS5 Linux has a separate [experimental driver](../../ps5/hdmi/README.md). See [console qualification](../../ps5/QUALIFICATION.md). |
-| Roku, Vega and HarmonyOS | Use device playback and compatible library versions or provider transcodes where available. These clients have no shared software FEL or HDR10+ generator. |
+| Roku | Rank direct copies by decoder, display and bitrate. A P7 compatible base needs HDR10 and supporting metadata. P8 compatibility IDs distinguish PQ, SDR and HLG. A playback failure advances through lower ranked copies, then a Jellyfin or Emby encode when available. |
+| Vega and HarmonyOS | Try the original first. An eligible decoder rejection can retry a separate HDR10+, HDR10, HLG or SDR MP4 copy. Vega uses the video HDR media query. HarmonyOS checks PQ and HLG independently. Jellyfin and Emby can supply a final H.264/AAC HLS encode. |
 | Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |
 
+Roku, Vega and HarmonyOS use the device decoder for these paths. They do
+not reconstruct FEL or generate HDR10+ locally. Alternate library copies
+must be on the same server and item, with a known duration within one second
+of the reference. Duration is a heuristic and cannot identify different cuts
+of equal length. An HDR10+ source on a PQ display can play as HDR10.
+
 ## Validation
+
+Run the Vega and HarmonyOS selection tests using Node 24. The HarmonyOS
+tests load the production library logic with simulated device and network
+services. The Roku tests use the off-device BrightScript interpreter
+(`brs` 0.45.0) with explicit display combinations and a simulated decoder.
+
+```sh
+node --test vega/test/*.test.mjs harmonyos/tests/video-fallback.test.mjs
+brs -r roku/tests roku/components/PleazyngScene.brs roku/tests/video_fallback.brs
+python3 -m unittest discover -s roku/tests
+```
 
 The regression cases in `test/media` cover structured metadata, malformed
 headers, track changes, copied video and HLS signaling. The Android tests

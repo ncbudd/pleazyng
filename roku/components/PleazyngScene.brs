@@ -598,11 +598,17 @@ function VideoRank(track as dynamic, codec as dynamic) as integer
     if codec <> "hevc" and codec <> "h264" then return 0
     device = CreateObject("roDeviceInfo")
     if codec = "hevc" and not device.CanDecodeVideo({codec:"hevc"}).result then return 0
+    return VideoSignalRank(track, codec, device.GetDisplayProperties())
+end function
+
+' The caller has verified that the codec can be decoded. Rank only the
+' signal and the compatible base. Unknown capability flags do not grant HDR.
+function VideoSignalRank(track as dynamic, codec as string, display as dynamic) as integer
+    if display = invalid then display = {}
     if track = invalid
         if codec = "hevc" then return 2
         return 1
     end if
-    display = device.GetDisplayProperties()
     profile = track.DOVIProfile
     if profile = invalid then profile = track.DvProfile
     compat = track.DOVIBlCompatID
@@ -613,7 +619,7 @@ function VideoRank(track as dynamic, codec as dynamic) as integer
     if kind <> invalid then kind = UCase(kind.ToStr())
     transfer = track.colorTrc
     if transfer = invalid then transfer = track.ColorTransfer
-    if profile <> invalid or track.DOVIPresent = true or (kind <> invalid and Left(kind.ToStr(), 4) = "DOVI")
+    if profile <> invalid or track.DOVIPresent = true or track.DOVIRPUPresent = true or track.DvRpuPresentFlag = true or (kind <> invalid and Left(kind, 4) = "DOVI")
         if codec <> "hevc" or track.DOVIBLPresent = false or track.DvBlPresentFlag = false then return 0
         if profile = 7
             if compat <> invalid and compat <> 6 then return 0
@@ -623,7 +629,7 @@ function VideoRank(track as dynamic, codec as dynamic) as integer
         end if
         if track.DOVIELPresent = true or track.DvElPresentFlag = true then return 0
         if profile = 8 and compat <> invalid and compat <> 1 and compat <> 2 and compat <> 4 then return 0
-        if display.DolbyVision = true and (profile = 5 or profile = 8) and track.DOVIRPUPresent <> false and track.DvRpuPresentFlag <> false then return 6
+        if display.DolbyVision = true and (profile = 5 or profile = 8) and track.DOVIRPUPresent <> false and track.DvRpuPresentFlag <> false then return 7
         if profile <> invalid and profile <> 8 then return 0
         ' A known compatibility ID wins over less specific range labels.
         if compat = invalid
@@ -640,9 +646,9 @@ function VideoRank(track as dynamic, codec as dynamic) as integer
         if display.HLG = true then return 4
         return 0
     end if
-    if kind = "HDR10PLUS" and display.Hdr10Plus = true then return 5
+    if kind = "HDR10PLUS" and display.Hdr10Plus = true then return 6
     if kind = "HDR10" or kind = "HDR10PLUS" or transfer = "smpte2084"
-        if display.HDR10 = true then return 4
+        if display.HDR10 = true then return 5
         return 0
     end if
     if codec = "hevc" then return 2
@@ -652,34 +658,36 @@ end function
 ' Rebuild a bounded chain on each play. Never mutate the library choices
 ' or attach a different edition, a stacked part or a repeated URL.
 function VideoAlternates(copies as object, ceiling as integer, tolerance as integer, lastChoice as dynamic) as dynamic
-    selected = invalid
-    score = 0
-    for each candidate in copies
-        allowed = (ceiling = 0) or (candidate.bitrate > 0 and candidate.bitrate <= ceiling)
-        if allowed and candidate.rank > score
-            score = candidate.rank
-            selected = candidate
-        end if
-    end for
-    if selected = invalid then return lastChoice
-    previous = lastChoice
+    if copies.Count() = 0 then return lastChoice
+    duration = copies[0].duration
     used = {}
-    used[selected.path] = true
-    for level = 1 to score - 1
+    first = invalid
+    tail = invalid
+    ' Take higher ranks first so duplicate server rows cannot demote a URL.
+    for level = 7 to 1 step -1
         for each candidate in copies
             allowed = (ceiling = 0) or (candidate.bitrate > 0 and candidate.bitrate <= ceiling)
             if allowed and candidate.rank = level and not used.DoesExist(candidate.path)
-                if selected.duration <> invalid and candidate.duration <> invalid
-                    if selected.duration > 0 and candidate.duration > 0 and Abs(selected.duration - candidate.duration) <= tolerance
-                        previous = {path:candidate.path, format:candidate.format, backup:previous}
-                        used[candidate.path] = true
-                        exit for
+                sameCut = (candidate.path = copies[0].path)
+                if duration <> invalid and candidate.duration <> invalid
+                    if duration > 0 and candidate.duration > 0 and Abs(duration - candidate.duration) <= tolerance then sameCut = true
+                end if
+                if sameCut
+                    choice = {path:candidate.path, format:candidate.format, backup:lastChoice}
+                    if first = invalid
+                        first = choice
+                    else
+                        tail.backup = choice
                     end if
+                    tail = choice
+                    used[candidate.path] = true
+                    exit for
                 end if
             end if
         end for
     end for
-    return {path:selected.path, format:selected.format, backup:previous}
+    if first = invalid then return lastChoice
+    return first
 end function
 
 function PlexVideoChoice(video as object) as dynamic

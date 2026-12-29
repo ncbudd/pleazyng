@@ -1,0 +1,76 @@
+' brs -r roku/tests roku/components/PleazyngScene.brs roku/tests/video_fallback.brs
+sub Main()
+    full = {DolbyVision:true, HDR10:true, Hdr10Plus:true, HLG:true}
+    pq = {HDR10:true}
+    sdr = {}
+    fel = {DvProfile:7, DvBlSignalCompatibilityId:6, DvElPresentFlag:true}
+    if VideoSignalRank(fel, "hevc", full) <> 3 then FailVideo("FEL base")
+    if VideoSignalRank(fel, "hevc", sdr) <> 0 then FailVideo("FEL rejected for SDR")
+    if VideoSignalRank({DOVIProfile:7}, "hevc", full) <> 0 then FailVideo("unknown P7 base")
+    if VideoSignalRank({DOVIProfile:5}, "hevc", pq) <> 0 then FailVideo("no P5 base")
+    if VideoSignalRank({DOVIProfile:5}, "hevc", full) <> 7 then FailVideo("native P5")
+    eight = {DOVIProfile:8, DOVIBLCompatID:1, DOVIBLPresent:true}
+    if VideoSignalRank(eight, "hevc", full) <> 7 then FailVideo("native P8")
+    if VideoSignalRank(eight, "hevc", pq) <> 3 then FailVideo("P8.1 base")
+    eight.DOVIRPUPresent = false
+    if VideoSignalRank(eight, "hevc", full) <> 3 then FailVideo("missing RPU")
+    eight.DOVIBLCompatID = 2
+    if VideoSignalRank(eight, "hevc", sdr) <> 3 then FailVideo("P8.2 base")
+    eight.DOVIBLCompatID = 4
+    if VideoSignalRank(eight, "hevc", full) <> 3 then FailVideo("P8.4 base")
+    if VideoSignalRank(eight, "hevc", pq) <> 0 then FailVideo("P8.4 is HLG")
+    eight.DOVIBLPresent = false
+    if VideoSignalRank(eight, "hevc", full) <> 0 then FailVideo("missing base")
+    plus = {VideoRangeType:"HDR10Plus"}
+    if VideoSignalRank(plus, "hevc", full) <> 6 then FailVideo("HDR10+")
+    if VideoSignalRank(plus, "hevc", pq) <> 5 then FailVideo("HDR10+ compatible PQ")
+    if VideoSignalRank(plus, "hevc", invalid) <> 0 then FailVideo("unknown display")
+    if VideoSignalRank({colorTrc:"arib-std-b67"}, "hevc", pq) <> 0 then FailVideo("HLG")
+    if VideoSignalRank({}, "h264", sdr) <> 1 then FailVideo("plain H264")
+    if VideoSignalRank({}, "hevc", sdr) <> 2 then FailVideo("plain HEVC")
+
+    if VideoSignalRank({DOVIRPUPresent:true}, "hevc", sdr) <> 0 then FailVideo("unknown Dolby base")
+    if VideoSignalRank({VideoRangeType:"HLG"}, "hevc", full) <> 4 then FailVideo("HLG supported")
+    copies = [
+        {path:"dv", rank:7, duration:91000, bitrate:10000000, format:"mkv"}
+        {path:"plus", rank:6, duration:90000, bitrate:7000000, format:"mp4"}
+        {path:"plus", rank:5, duration:90000, bitrate:7000000, format:"mp4"}
+        {path:"short", rank:5, duration:88999, bitrate:4000000, format:"mp4"}
+        {path:"pq", rank:5, duration:90000, bitrate:6000000, format:"mp4"}
+        {path:"hlg", rank:4, duration:91000, bitrate:5000000, format:"mp4"}
+        {path:"unknown", rank:3, bitrate:5000000, format:"mp4"}
+        {path:"sdr", rank:1, duration:91000, bitrate:3000000, format:"mp4"}
+    ]
+    encode = {path:"server", format:"hls"}
+    choice = VideoAlternates(copies, 8000000, 1000, encode)
+    for each expected in ["plus", "pq", "hlg", "sdr", "server"]
+        if choice = invalid or choice.path <> expected then FailVideo("retry order")
+        choice = choice.backup
+    end for
+    if choice <> invalid or copies[1].backup <> invalid then FailVideo("chain retained")
+    choice = VideoAlternates(copies, 0, 1000, invalid)
+    if choice.path <> "dv" or choice.backup.path <> "plus" or choice.backup.backup.path <> "pq" then FailVideo("unlimited")
+    choice = VideoAlternates(copies, 1000000, 1000, encode)
+    if choice.path <> "server" then FailVideo("bitrate limit")
+    copies.Push({path:"other", rank:7, duration:120000, bitrate:1000000, format:"mp4"})
+    choice = VideoAlternates(copies, 8000000, 1000, encode)
+    if choice.path <> "plus" then FailVideo("wrong edition")
+    ' brs 0.45 exposes an HEVC decoder and no HDR display capabilities.
+    plex = {Media: [
+        {videoCodec:"hevc", container:"mkv", duration:90000, Part:[{key:"/library/parts/1/2/movie.mkv", Stream:[{streamType:1, DOVIProfile:5}]}]}
+        {videoCodec:"hevc", container:"mp4", duration:90000, Part:[{key:"https://other/movie.mp4"}]}
+        {videoCodec:"h264", container:"mp4", duration:90000, Part:[{key:"/library/parts/2/2/movie.mp4"}]}
+        {videoCodec:"hevc", container:"mkv", duration:90000, Part:[{key:"/library/parts/3/2/movie.mkv"}]}
+    ]}
+    choice = PlexVideoChoice(plex)
+    if choice.path <> "/library/parts/3/2/movie.mkv" then FailVideo("Plex selection")
+    if choice.backup.path <> "/library/parts/2/2/movie.mp4" or choice.backup.backup <> invalid then FailVideo("Plex fallback")
+    print "Roku Dolby Vision, HDR and SDR selection and retry chains passed"
+end sub
+
+sub FailVideo(reason as string)
+    print "Video fallback failed at " + reason
+    ' Produce a nonzero interpreter exit for failed assertions.
+    invalidTest = invalid
+    invalidTest.fail()
+end sub
