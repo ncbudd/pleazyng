@@ -87,7 +87,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
 
     def test_collapsed_navigation_is_hovered_open_before_search_click(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
-        hover = harness.index("self.hover(40, 118)")
+        hover = harness.index("self.hover(68, 118)")
         wait = harness.index('self.wait("Search", timeout=10)', hover)
         click = harness.index('self.click("Search")', wait)
         self.assertLess(hover, wait)
