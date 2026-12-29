@@ -143,12 +143,13 @@ typedef struct {
     const AVDOVIReshapingCurve *curve;
 } plz_curve;
 
-static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
+static int plz_mapping_tables(const AVDOVIMetadata *md,plz_curve *table,int profile){
     if(!md)return 0;
     const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
     const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
-    if(h->disable_residual_flag || h->bl_bit_depth!=10 || h->el_bit_depth!=10 ||
-       h->coef_log2_denom>32 || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ)return 0;
+    if((profile!=0 && profile!=7 && profile!=8) || h->bl_bit_depth!=10 || h->coef_log2_denom>32)return 0;
+    if(profile==8 ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10 ||
+       m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))return 0;
     const float unit=1.f/(1ULL<<h->coef_log2_denom);
     int active=0;
     for(int c=0;c<3;c++){
@@ -156,6 +157,8 @@ static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
         const AVDOVIReshapingCurve *cv=t->curve=m->curves+c;
         const AVDOVINLQParams *n=m->nlq+c;
         if(cv->num_pivots<2 || cv->num_pivots>9 || n->nlq_offset>1023)return 0;
+        if(profile==7 && (n->nlq_offset || n->linear_deadzone_slope || n->linear_deadzone_threshold ||
+            n->vdr_in_max!=(UINT64_C(1)<<h->coef_log2_denom)))return 0;
         if(n->linear_deadzone_slope || n->linear_deadzone_threshold)active=1;
         t->denom=unit;
         for(int j=1;j<cv->num_pivots;j++)
@@ -176,12 +179,16 @@ static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
                 t->mmr[i]=(int8_t)s;
                 t->mapped[i]=cv->mmr_constant[s]*unit;
             }else return 0;
+            if(profile){t->residual[i]=0;continue;}
             int r=i-(int)n->nlq_offset;
             float mag=(fabsf((float)r)-.5f)*n->linear_deadzone_slope+n->linear_deadzone_threshold;
             t->residual[i]=(r==0?0:r<0?-unit:unit)*fminf(mag,(float)n->vdr_in_max);
         }
     }
-    return active;
+    return profile!=0 || active;
+}
+static int plz_fel_tables(const AVDOVIMetadata *md,plz_curve *table){
+    return plz_mapping_tables(md,table,0);
 }
 
 static inline float plz_unquantized(const plz_curve *t,int bl,int el,int y,int u,int v){
@@ -445,4 +452,49 @@ static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOV
         pleazyng_dv_queue(f->output,epoch,md,full,(size_t)b->width*b->height*3/2,b->width,b->height,pts);
     else av_free(full);
     return composed;
+}
+
+// Keep the display's native 10-bit reference intact. Compute the 12-bit
+// opponent picture directly from the source, including cross-channel MMR.
+// Called only for an armed diagnostic or a bound presenter.
+static inline int plz_single_wanted(const plz_fel *f){
+    return f->output || pleazyng_dv_status().state==PLZ_DV_ARMED;
+}
+static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
+                                           int profile,int64_t pts){
+    if(!src || !md || pts==AV_NOPTS_VALUE || !plz_single_wanted(f) ||
+       (profile!=7 && profile!=8) || !plz_fel_pair_valid(src,src))return 0;
+    plz_curve *t=av_malloc(3*sizeof(*t));
+    if(!t || !plz_mapping_tables(md,t,profile)){av_free(t);return 0;}
+    const int probe=pleazyng_dv_claim();
+    if(!probe && !f->output){av_free(t);return 0;}
+    const uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;
+    const int w=src->width,h=src->height;
+    const size_t pixels=(size_t)w*h;
+    uint16_t *full=av_malloc(pixels*3);
+    if(full)for(int y=0;y<h;y+=2){
+        const uint16_t *a=plz_row(src,0,y),*d=plz_row(src,0,y+1);
+        const uint16_t *u=plz_row(src,1,y/2),*v=plz_row(src,2,y/2);
+        uint16_t *first=full+(size_t)y*w,*second=first+w;
+        uint16_t *cb=full+pixels+(size_t)(y/2)*(w/2),*cr=cb+pixels/4;
+        for(int x=0;x<w;x+=2){
+            const int i=x/2,p=u[i],q=v[i],l=(a[x]+a[x+1]+d[x]+d[x+1]+2)/4;
+            for(int k=x;k<x+2;k++){
+                plz_both(t,a[k],0,a[k],p,q,first+k);
+                plz_both(t,d[k],0,d[k],p,q,second+k);
+            }
+            plz_both(t+1,p,0,l,p,q,cb+i);
+            plz_both(t+2,q,0,l,p,q,cr+i);
+        }
+    }
+    av_free(t);
+    uint64_t token=0;
+    if(probe){
+        token=pleazyng_dv_finish_profile(md,full,w,h,pts,profile);
+        f->probeToken=token;
+    }
+    if(f->output && full)
+        pleazyng_dv_queue_profile(f->output,epoch,md,full,pixels*3/2,w,h,pts,profile);
+    else av_free(full);
+    return token;
 }

@@ -94,7 +94,8 @@ static bool pz_try_gpu(struct pz_gpu **owner,const struct pz_transform *t,const 
     if (!*owner) *owner=calloc(1,sizeof(**owner));
     struct pz_gpu *g=*owner;
     if (!g) return false;
-    while (g->cl.kernel || (!g->cl.attempted && tv_kernel_open(&g->cl,pz_kernel,"dv_compose"))) {
+    const TvKernel kernel={pz_kernel,"dv_compose"};
+    while (g->cl.kernel || (!g->cl.attempted && tv_kernel_open(&g->cl,kernel))) {
         if (pz_gpu_run(g,t,bl,el,dst,pitch)) return true;
         // Synchronize even a partial read before the CPU overwrites dst.
         unsigned next=g->cl.next_device;

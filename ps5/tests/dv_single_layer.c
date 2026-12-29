@@ -43,6 +43,11 @@ int main(void){
         assert(!plz_single_layer(md,7,&b));
         m->nlq[j].linear_deadzone_slope=0;
     }
+    m->curves[2].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
+    m->curves[2].mmr_order[0]=4;
+    assert(!plz_single_layer(md,7,&b));
+    m->curves[2].mmr_order[0]=2;
+    assert(plz_single_layer(md,7,&b));
     m->curves[0].pivots[1]=0;
     assert(!plz_single_layer(md,7,&b));
     av_free(md);

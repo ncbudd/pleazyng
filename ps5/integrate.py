@@ -490,7 +490,8 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     if(v->fel.enabled){
         AVFrame *el=plz_fel_take(&v->fel,pts_us);
         const AVFrameSideData *sd=av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA);
-        if(el && sd && evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
+        if(el && sd && !plz_single_layer(sd->data,7,&v->dovi[next_idx]) &&
+           evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
             AVBufferRef *metadata=av_buffer_ref(sd->buf);
             if(metadata){
                 composed=plz_compose_timed(&v->fel,frame,el,(const AVDOVIMetadata *)sd->data,pts_us);
@@ -1167,7 +1168,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
             struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
             if(!e->valid || e->pts!=best->pts || !e->metadata)continue;
             evo_dovi_params *p=&v->reconstructed;
-            if(evo_dovi_params_from_av(e->metadata,p)==0 &&
+            if(!plz_single_layer(e->metadata,7,p) && evo_dovi_params_from_av(e->metadata,p)==0 &&
                plz_copy_main10(&v->display,out) && plz_compose_timed(&v->fel,v->display,el,e->metadata,best->pts)){
                 for(int i=0;i<3;i++){
                     p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
@@ -1235,6 +1236,11 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
             n->linear_deadzone_slope || n->linear_deadzone_threshold)) return 0;
         const AVDOVIReshapingCurve *cv=&m->curves[c];
         if(cv->num_pivots<2 || cv->num_pivots>9 || color->ycc_to_rgb_offset[c].den<=0) return 0;
+        for(int j=0;j+1<cv->num_pivots;j++){
+            if(cv->mapping_idc[j]==AV_DOVI_MAPPING_POLYNOMIAL && cv->poly_order[j]<=2)continue;
+            if(cv->mapping_idc[j]==AV_DOVI_MAPPING_MMR && cv->mmr_order[j]>=1 && cv->mmr_order[j]<=3)continue;
+            return 0;
+        }
         for(int j=1;j<cv->num_pivots;j++)
             if(cv->pivots[j]<=cv->pivots[j-1] || cv->pivots[j]>1023) return 0;
     }
@@ -1249,7 +1255,9 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     v->plz_profile = pc ? evo_dovi_stream_profile(pc) : 0;
     v->dovi_map = !v->dovi_p5''')
     replace(decoder,'            if (sd) {\n                evo_dovi_params_map_only', '''            if (v->plz_base) out->color_trc=v->plz_base;
-            if (sd && v->plz_base && plz_single_layer(sd->data,v->plz_profile,&v->dovi[next_idx])) {
+            if (sd && pts_us!=AV_NOPTS_VALUE && v->plz_base && plz_single_layer(sd->data,v->plz_profile,&v->dovi[next_idx])) {
+                v->dovi[next_idx].plz_probe_token=plz_single_carrier(&v->fel,frame,
+                    (const AVDOVIMetadata *)sd->data,v->plz_profile,pts_us);
                 out->dovi=&v->dovi[next_idx];
                 out->dovi_size=sizeof(evo_dovi_params);
                 out->color_trc=AVCOL_TRC_SMPTE2084;
@@ -1270,7 +1278,16 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     if(n->plz_profile==7 || n->plz_profile==8)return NULL;
     n->dovi_misses++;''')
     replace(native, '''        out->dovi      = dovi_for_pts(v, best->pts);
-        out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=dovi_for_pts(v,best->pts);
+        out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=best->pts==AV_NOPTS_VALUE && v->plz_base ? NULL : dovi_for_pts(v,best->pts);
+        if(v->plz_base && p && p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && plz_single_wanted(&v->fel)){
+            for(unsigned k=1;k<=DOVI_RING;k++){
+                struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
+                if(!e->valid || e->pts!=best->pts || &e->p!=p || !e->metadata)continue;
+                if(plz_copy_main10(&v->display,out))
+                    e->p.plz_probe_token=plz_single_carrier(&v->fel,v->display,e->metadata,v->plz_profile,best->pts);
+                break;
+            }
+        }
         if(v->plz_profile==8 && (!v->plz_base || !p || p->lohi[2][3]!=EVO_DOVI_KIND_RESHAPE))p=NULL;
         out->dovi=p;
         out->dovi_size=p?sizeof(evo_dovi_params):0;

@@ -12,14 +12,15 @@ extern "C" void test_arm(void){
 static plz_dv_stream output;
 static std::optional<plzdv::Scanout> inFlight;
 extern "C" plz_dv_stream *test_channel(){return &output;}
-extern "C" void test_present(int64_t pts){
+extern "C" void test_expected(int64_t pts,unsigned code){
     auto data=fixture::standard();
     auto sink=plzdv::parseEdid(data.data(),data.size());
     inFlight=output.acquire(output.epoch(),pts,sink,93);
     assert(inFlight && inFlight->pts==pts && inFlight->width==3840 && inFlight->height==2160);
     uint32_t pixel=inFlight->raster.get()[3840*2160-1];
-    assert(((pixel>>4&0xff0)|(pixel&15))==2051);
+    assert(((pixel>>4&0xff0)|(pixel&15))==code);
 }
+extern "C" void test_present(int64_t pts){test_expected(pts,2051);}
 extern "C" void test_complete(int valid){
     assert(inFlight && output.complete(inFlight->ticket,true)==bool(valid));
     inFlight.reset();

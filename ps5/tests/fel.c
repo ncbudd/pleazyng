@@ -7,6 +7,7 @@
 extern void test_arm(void);
 extern plz_dv_stream *test_channel(void);
 extern void test_present(int64_t pts);
+extern void test_expected(int64_t pts,unsigned code);
 extern void test_complete(int valid);
 static AVFrame *rectangle(int width,int height,int level){
     AVFrame *a=av_frame_alloc();
@@ -69,7 +70,7 @@ int main(int argc,char **argv){
     FILE *file=fopen(argv[1],"rb");assert(file);
     uint8_t data[65536],wrapped[131072];
     int len=fread(data,1,sizeof data,file);fclose(file);
-    assert(len>8 && len<sizeof data);
+    assert(len>8 && (size_t)len<sizeof data);
     plz_fel f={.enabled=1,.length_bytes=4};
     int used=0;
     for(int i=plz_start(data,len,0);i<len;){
@@ -206,6 +207,28 @@ int main(int argc,char **argv){
         }
         test_complete(n!=0);
     }
+    AVDOVINLQParams original[3];
+    memcpy(original,m->nlq,sizeof(original));
+    test_arm();
+    assert(!plz_single_carrier(&f,base,md,7,43)); // FEL must retain its residual
+    assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
+    for(int c=0;c<3;c++)m->nlq[c]=(AVDOVINLQParams){.vdr_in_max=1<<20};
+    for(int profile=7;profile<=8;profile++){
+        h->disable_residual_flag=profile==8;
+        test_arm();
+        assert(!plz_single_carrier(&f,base,md,profile,AV_NOPTS_VALUE));
+        assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
+        uint64_t probe=plz_single_carrier(&f,base,md,profile,43);
+        assert(probe && pleazyng_dv_tiled() && plz_row(base,0,0)[0]==512);
+        test_expected(43,2050);
+        if(profile==7)plz_fel_reset(&f,0);
+        pleazyng_dv_observe_flip(probe,43);
+        assert(pleazyng_dv_observed()==(profile==8));
+        test_complete(profile==8);
+    }
+    memcpy(m->nlq,original,sizeof(original));
+    h->disable_residual_flag=0;
+    puts("4K MEL and Profile 8 opponent picture, tiled carrier and seek recovery passed");
     av_frame_free(&base);av_frame_free(&enhancement);
     puts("4K FEL to queued HDMI scanout and seek recovery passed");
     puts("FEL + authored FFmpeg metadata to 12-bit Standard DV carrier passed");

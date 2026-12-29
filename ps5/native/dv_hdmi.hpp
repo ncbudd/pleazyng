@@ -105,7 +105,7 @@ inline Sink parseVideoOutEdid(const uint8_t* reply,size_t bytes){
     // The documented VideoOut raw probe returned 09 FF FF FF FF FF FF 00.
     // Accept only that exact transport quirk, after validating the original
     // extension count and every original block checksum. Saved EDIDs stay strict.
-    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || edid[126]+1!=blocks)
+    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || size_t(edid[126])+1!=blocks)
         return {SinkStatus::Invalid};
     std::array<uint8_t,512> normalized{};
     std::copy_n(edid,length,normalized.begin());

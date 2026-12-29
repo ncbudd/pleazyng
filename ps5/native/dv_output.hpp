@@ -27,13 +27,22 @@ inline bool coefficient(AVRational value,int scale,int16_t &word){
 
 // Read the authored frame metadata, not the later HDR10 shader parameters.
 // The pinned 7.1 FFmpeg exposes DM blocks. Older host test headers do not.
-inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m){
+inline bool authored(const AVDOVIMetadata *md,StandardDvMetadata& m,int profile=0){
 #if LIBAVUTIL_VERSION_MAJOR >= 59
     if(!md || md->num_ext_blocks<1 || md->num_ext_blocks>AV_DOVI_MAX_EXT_BLOCKS ||
        md->ext_block_size<sizeof(AVDOVIDmData))return false;
     auto h=av_dovi_get_header(md);
     auto c=av_dovi_get_color(md);
-    if(h->vdr_bit_depth!=12 || h->disable_residual_flag || h->bl_bit_depth!=10 || h->el_bit_depth!=10 ||
+    if(profile!=0 && profile!=7 && profile!=8)return false;
+    if(profile==8 ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10))return false;
+    if(profile==7){
+        const auto map=av_dovi_get_mapping(md);
+        if(map->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ || h->coef_log2_denom>32)return false;
+        for(const auto &n:map->nlq)
+            if(n.nlq_offset || n.linear_deadzone_threshold || n.linear_deadzone_slope ||
+               n.vdr_in_max!=(UINT64_C(1)<<h->coef_log2_denom))return false;
+    }
+    if(h->vdr_bit_depth!=12 || h->bl_bit_depth!=10 ||
        c->signal_bit_depth!=12 || c->signal_full_range_flag!=1 || c->signal_chroma_format ||
        c->signal_color_space || c->signal_eotf!=UINT16_MAX || c->signal_eotf_param0 ||
        c->signal_eotf_param1 || c->signal_eotf_param2)return false;
@@ -398,10 +407,14 @@ extern "C" void pleazyng_dv_flush(plz_dv_stream *stream){
 }
 extern "C" int pleazyng_dv_queue(plz_dv_stream *stream,uint64_t epoch,const void *raw,
                                   uint16_t *yuv,size_t words,int w,int h,int64_t pts){
+    return pleazyng_dv_queue_profile(stream,epoch,raw,yuv,words,w,h,pts,0);
+}
+extern "C" int pleazyng_dv_queue_profile(plz_dv_stream *stream,uint64_t epoch,const void *raw,
+                                          uint16_t *yuv,size_t words,int w,int h,int64_t pts,int profile){
     try {
         std::shared_ptr<const uint16_t> pixels(yuv,av_free);
         plzdv::StandardDvMetadata m;
-        if(!stream || !pixels || !raw || !plzdv::authored(static_cast<const AVDOVIMetadata*>(raw),m))return 0;
+        if(!stream || !pixels || !raw || !plzdv::authored(static_cast<const AVDOVIMetadata*>(raw),m,profile))return 0;
         return stream->enqueue(epoch,std::move(m),std::move(pixels),words,w,h,pts);
     } catch(const std::bad_alloc&){return 0;}
 }
@@ -457,12 +470,16 @@ extern "C" int pleazyng_dv_observed(){
     return plzdv::observed;
 }
 extern "C" uint64_t pleazyng_dv_finish(const void *raw,const uint16_t *yuv,int w,int h,int64_t time){
+    return pleazyng_dv_finish_profile(raw,yuv,w,h,time,0);
+}
+extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *yuv,int w,int h,
+                                                int64_t time,int profile){
     using namespace plzdv;
     StandardDvMetadata m;
     if(!raw){report.store(PLZ_DV_NO_PAIR);return 0;}
     if(!yuv){report.store(PLZ_DV_NO_MEMORY);return 0;}
     try {
-        if(!authored(static_cast<const AVDOVIMetadata*>(raw),m)){report.store(PLZ_DV_UNSUPPORTED_METADATA);return 0;}
+        if(!authored(static_cast<const AVDOVIMetadata*>(raw),m,profile)){report.store(PLZ_DV_UNSUPPORTED_METADATA);return 0;}
         Sink connected;
         {
             std::lock_guard<std::mutex> guard(probeLock);
