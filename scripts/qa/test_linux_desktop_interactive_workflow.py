@@ -60,6 +60,8 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn('--app "$PLEAZYNG_APP"', ui["run"])
         install = next(step for step in self.steps if step.get("name") == "Install desktop and accessibility dependencies")
         self.assertIn("gnome-keyring", install["run"])
+        self.assertIn("gir1.2-atspi-2.0", install["run"])
+        self.assertNotIn("gir1.2-at-spi-2.0", install["run"])
 
     def test_fresh_desktop_profile_selects_start_fresh_before_server_onboarding(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")

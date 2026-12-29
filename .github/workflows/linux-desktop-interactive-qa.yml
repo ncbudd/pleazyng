@@ -95,7 +95,7 @@ jobs:
             libstdc++-12-dev libmpv-dev libepoxy-dev libcurl4-openssl-dev libevdev-dev \
             libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            python3-gi gir1.2-at-spi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11 \
+            python3-gi gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11 \
             gnome-keyring
 
       - name: Ensure Rust launcher for MilkRust
