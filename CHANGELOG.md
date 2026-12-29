@@ -5,6 +5,7 @@
 - Keep the TV Explore remote on rating, fact and crew rows before it reaches later actions.
 - Keep collapsed desktop and TV navigation destinations available to screen readers and assistive controls.
 - Keep command-driven Android HDR and desktop HDMI capture checks in their artifact-aware workflows, and format the current native sources.
+- Keep the Android Dolby Vision helper signatures within native Detekt line limits while preserving Kotlin formatter compliance.
 
 - Keep the desktop HDMI capture smoke test in its artifact-driven workflow, guard HDR10+ test buffer sizes against overflow, and avoid platform-directory lookups when there are no staged subtitles to clean up.
 - Replace the previous saved private connection when its address is edited, and stop its old route.
