@@ -161,11 +161,10 @@ internal class P010Decoder private constructor(
     }
   }
 
-  private fun validLayout(planes: Array<android.media.Image.Plane>) =
-    planes.size in INTERLEAVED_PLANES..PLANE_COUNT &&
-      planes[0].pixelStride == 2 &&
-      planes[1].pixelStride == UV_STEP &&
-      (planes.size == INTERLEAVED_PLANES || planes[2].pixelStride == UV_STEP)
+  private fun validLayout(planes: Array<android.media.Image.Plane>) = planes.size in INTERLEAVED_PLANES..PLANE_COUNT &&
+    planes[0].pixelStride == 2 &&
+    planes[1].pixelStride == UV_STEP &&
+    (planes.size == INTERLEAVED_PLANES || planes[2].pixelStride == UV_STEP)
 
   override fun release() {
     runCatching { codec.release() }

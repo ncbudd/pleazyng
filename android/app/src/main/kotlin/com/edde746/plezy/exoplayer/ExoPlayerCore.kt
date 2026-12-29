@@ -1091,7 +1091,10 @@ class ExoPlayerCore(private val activity: Activity) :
           val duration = player.duration
           val bufferedPosition = player.bufferedPosition
           activeDoviTrackOutput()?.analysisTiming?.update(
-            player.totalBufferedDuration, player.playbackParameters.speed, player.isPlaying, detectedFrameRate
+            player.totalBufferedDuration,
+            player.playbackParameters.speed,
+            player.isPlaying,
+            detectedFrameRate
           )
           updateVideoDecoderRecoveryHealth(currentPosition, player.isPlaying)
           updateRenderedFrameProgress(player)
