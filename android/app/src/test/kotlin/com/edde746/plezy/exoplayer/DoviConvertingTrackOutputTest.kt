@@ -98,7 +98,9 @@ class DoviConvertingTrackOutputTest {
     assertEquals(wrapper, active)
     val track = Format.Builder().setCodecs("dvhe.07.06").setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
     extractor.output.track(1, C.TRACK_TYPE_VIDEO).format(track.setId("a").build())
+    assertEquals(true, wrapper.hasPqFallback())
     extractor.output.track(2, C.TRACK_TYPE_VIDEO).format(track.setId("b").setCodecs("dvhe.05.06").build())
+    assertEquals(false, wrapper.hasPqFallback())
     assertEquals(null, wrapper.selectedTrack(null))
     assertEquals(7, wrapper.selectedTrack("a")?.sourceProfile)
     assertEquals(false, wrapper.selectedTrack("b")?.conversionActive)
@@ -136,6 +138,7 @@ class DoviConvertingTrackOutputTest {
     val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvh1.08.06")
     for (transfer in listOf(C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR)) {
       output.format(single.setColorInfo(ColorInfo.Builder().setColorTransfer(transfer).build()).build())
+      assertEquals(transfer == C.COLOR_TRANSFER_ST2084, output.hasPqFallback)
       assertEquals(8, output.sourceProfile)
       assertEquals(MimeTypes.VIDEO_H265, track.formats.last().sampleMimeType)
       assertEquals(transfer, track.formats.last().colorInfo?.colorTransfer)
@@ -144,6 +147,7 @@ class DoviConvertingTrackOutputTest {
       assertArrayEquals(slice, track.samples.last())
     }
     output.format(single.setColorInfo(null).build())
+    assertEquals(false, output.hasPqFallback)
     assertEquals(null, output.sourceProfile)
     assertEquals(MimeTypes.VIDEO_DOLBY_VISION, track.formats.last().sampleMimeType)
   }

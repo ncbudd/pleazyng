@@ -56,9 +56,24 @@ includes size and cadence when available. Native P8 is independent of the P7 con
 The P7 to 8.1 path rewrites RPU and removes EL. HEVC fallback removes RPU
 and EL. Protected formats bypass this extractor conversion.
 
-The Android MKV and MP4 HEVC fallback can generate ST 2094-40 when the
-active display offers HDR10+ without Dolby Vision. It uses an auxiliary
-HEVC decoder to measure limited-range 10-bit BT.2020 PQ base pictures.
+On Android, the Media3 wrappers for MKV, MP4, fragmented MP4 and TS can
+generate ST 2094-40 for a recognized Dolby track taking the HEVC fallback.
+This includes dual-format displays where Dolby decoding fails for that
+profile or level. A display must advertise HDR10+. Untagged HEVC and other
+extractors bypass this generator. The analyzer handles Annex B and four-byte
+length prefixes. It updates the Media3 main sample size when present and
+preserves any trailing supplemental bytes. For clear PQ fallback on an
+HDR10+ display the player ranks hardware HEVC decoders advertising the
+Main 10 HDR10+ profile first. It retains the other decoder candidates and
+respects explicit software decoding.
+
+The auxiliary HEVC decoder measures limited-range 10-bit BT.2020 PQ base
+pictures. On Android 13 and later it first checks for a second, low-priority
+hardware decoder that can expose P010 images. A failed startup or unusable
+image before the first emission allows a replay of the buffered prefix through
+FFmpeg. A failure after emission resumes ordinary HEVC without replaying
+reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
+which decoder actually opened.
 The analyzer computes MaxSCL, average MaxRGB, nine percentiles and bright
 pixel fraction for one window. It does not translate artistic Dolby trims.
 A frame serial matches reordered pictures to the original access units.
@@ -67,7 +82,7 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
-The analyzer uses three decoder threads and budgets 85% of the frame
+The FFmpeg route uses three decoder threads. Both routes budget 85% of the frame
 period. Once accumulated excess time reaches four such periods it flushes
 pending samples unchanged and stops inserting metadata. A decoder may
 retain previous frame side data. Count inserted messages in the stream
@@ -168,13 +183,20 @@ headers, track changes, copied video and HLS signaling. The Android tests
 exercise multiple sample descriptions, codec limits, DRM guards and hybrid
 SEI handling. The host fixtures under `test/native/video` check PQ
 statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
-For the JNI test, generate a short Annex B Main 10 clip with B pictures,
+Run `bash test/native/video/check_hdr10plus.sh 320x180 3840x2160`
+with a JDK, Kotlin, Python 3, FFmpeg with libx265, the FFmpeg development
+libraries and a C++17 compiler. The generated clips and decoded hashes are
+temporary and stay on the test machine.
+
+For manual JNI testing, generate a short Annex B Main 10 clip with B pictures,
 BT.2020 non-constant-luminance matrix and PQ transfer. Use FFprobe packet
-sizes and positions for `clip.csv`. Run `Hdr10PlusRoundtrip.kt` with the
-analyzer and host JNI library, then compare the two FFmpeg framemd5 outputs
+sizes and positions for `clip.csv`. Compile `Hdr10PlusRoundtrip.kt` and
+`Hdr10PlusInputs.kt` with the analyzer. Run `Hdr10PlusRoundtripKt` with
+the host JNI library, then compare the two FFmpeg framemd5 outputs
 and inspect ST 2094-40 frame side data. Replaying the result must insert
 zero additional messages. With no arguments the harness uses a relaxed
-deadline and asserts full coverage, seek handling and hybrid preservation.
+deadline and asserts full coverage, seek handling, hybrid preservation,
+P010 bounds, supplemental framing and a failed hardware decoder replay.
 Pass the frame rate as the sole argument to exercise the production timing
 budget from a cold start. Compare decoded hashes even when the analyzer
 reports partial coverage. The timing test measures extraction and analysis

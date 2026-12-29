@@ -58,6 +58,13 @@ int main() {
     assert(result.percentile[4]==0 && result.percentile[5]==100000);
     for(auto peak:result.maxScl) assert(peak==100000);
     auto nal=prefixSei(result);
+    uint16_t packed[]={64<<6,64<<6,0,0,940<<6,940<<6,0,0},uv[]={512<<6,512<<6};
+    const uint8_t* interleaved[]={reinterpret_cast<uint8_t*>(packed),reinterpret_cast<uint8_t*>(uv),
+                                  reinterpret_cast<uint8_t*>(uv+1)};
+    int padded[]={8,4,4};
+    Statistics p010;
+    assert(measure<true>(interleaved,padded,2,2,p010));
+    assert(prefixSei(p010)==nal);
     assert(nal[0]==78 && nal[1]==1 && nal[2]==4 && nal.back()==128);
     for(size_t i=2;i<nal.size();++i) assert(nal[i-2] || nal[i-1] || nal[i]>2);
     assert(prefixSei(result,0).empty());

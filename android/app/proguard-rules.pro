@@ -52,4 +52,4 @@
 -keep class com.edde746.plezy.games.RommIsolatedService { *; }
 
 # The HDR10+ analyzer binds these methods by their JNI names.
--keepclasseswithmembernames class com.edde746.plezy.exoplayer.Hdr10PlusAnalyzer { native <methods>; }
+-keepclasseswithmembernames class com.edde746.plezy.exoplayer.HdrAnalysisDecoder { native <methods>; }

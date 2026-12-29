@@ -10,8 +10,9 @@ import java.util.ArrayDeque
  * Owned and called exclusively by the extractor thread.
  */
 internal class Hdr10PlusAnalyzer(
-  private val init: ByteArray,
+  init: ByteArray,
   fps: Float,
+  accelerate: (() -> HdrAnalysisDecoder.Auxiliary?)? = null,
   private val emit: (ByteArray, Long, Int) -> Unit
 ) {
   companion object {
@@ -31,6 +32,21 @@ internal class Hdr10PlusAnalyzer(
     private const val SERIAL_BYTES = 8
     private val HDR10_PLUS_ID = byteArrayOf(0xb5.toByte(), 0, 0x3c, 0, 1, 4)
 
+    // MediaCodec and FFmpeg accept Annex B. Keep the original sample
+    // and all its length fields for downstream output.
+    private fun annexB(data: ByteArray): ByteArray? {
+      val copy = data.copyOf()
+      val bytes = ByteBuffer.wrap(copy)
+      while (bytes.remaining() >= LONG_PREFIX) {
+        val index = bytes.position()
+        val size = bytes.int
+        if (size !in HEADER_SIZE..bytes.remaining()) return null
+        bytes.putInt(index, 1)
+        bytes.position(bytes.position() + size)
+      }
+      return if (bytes.hasRemaining()) null else copy
+    }
+
     private fun firstSlice(data: ByteArray): Int {
       var i = 0
       var slice = -1
@@ -48,19 +64,18 @@ internal class Hdr10PlusAnalyzer(
     }
   }
 
-  private external fun create(csd: ByteArray): Long
-  private external fun send(ptr: Long, data: ByteArray?, serial: Long): Boolean
-  private external fun receive(ptr: Long): ByteArray?
-  private external fun destroy(ptr: Long)
-
-  private class UnitData(val bytes: ByteArray, val time: Long, val flags: Int, val id: Long, val vcl: Int) {
+  private class Framing(val lengths: Boolean, val wrapped: Boolean)
+  private class UnitData(
+    val bytes: ByteArray, val time: Long, val flags: Int, val id: Long, val vcl: Int, val framing: Framing
+  ) {
     var sei: ByteArray? = null
   }
 
   private val queue = ArrayDeque<UnitData>()
   private var bytes = 0
   private var serial = 0L
-  private var ptr = 0L
+  private val decoder = HdrAnalysisDecoder(init, accelerate)
+  val provider: String get() = decoder.provider
   private var stopped = false
   private var debtNs = 0L
   private val budget = (FRAME_BUDGET_NS / (if (fps in 1f..MAX_FPS) fps else DEFAULT_FPS)).toLong()
@@ -71,23 +86,24 @@ internal class Hdr10PlusAnalyzer(
     private set
 
   fun discard() {
-    if (ptr != 0L) destroy(ptr)
-    ptr = 0
+    decoder.closeDecoder()
     queue.clear()
     bytes = 0
     debtNs = 0L
     serial = 0
+    stopped = false
   }
 
   fun end() {
-    if (ptr != 0L && send(ptr, null, 0)) drain()
+    if ((!decoder.submit(null, 0) || !drain()) && retryBuffered()) {
+      if (decoder.submit(null, 0)) drain()
+    }
     stop()
   }
 
   private fun stop() {
     stopped = true
-    if (ptr != 0L) destroy(ptr)
-    ptr = 0
+    decoder.closeDecoder()
     while (queue.isNotEmpty()) {
       val frame = queue.removeFirst()
       emit(frame.bytes, frame.time, frame.flags)
@@ -95,36 +111,58 @@ internal class Hdr10PlusAnalyzer(
     bytes = 0
   }
 
-  fun offer(data: ByteArray, time: Long, flags: Int) {
+  private fun video(data: ByteArray, lengthPrefixed: Boolean, wrapped: Boolean): ByteArray? {
+    val main = if (wrapped) {
+      val size = if (data.size >= LONG_PREFIX) ByteBuffer.wrap(data).int else 0
+      if (size !in HEADER_SIZE..(data.size - LONG_PREFIX)) return null
+      data.copyOfRange(LONG_PREFIX, LONG_PREFIX + size)
+    } else data
+    return if (lengthPrefixed) annexB(main) else main
+  }
+
+  private fun full(size: Int) = stopped || queue.size >= MAX_PICTURES || size > MAX_BYTES - bytes
+
+  fun offer(
+    data: ByteArray, time: Long, flags: Int, lengthPrefixed: Boolean = false, wrapped: Boolean = false
+  ) {
     val start = System.nanoTime()
-    val vcl = firstSlice(data)
-    val full = queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
-    if (stopped || vcl < 0 || full) {
+    val input = if (full(data.size)) null else video(data, lengthPrefixed, wrapped)
+    val vcl = input?.let { firstSlice(it) } ?: -1
+    if (input == null || vcl < 0 || !decoder.ensureOpen()) {
       stop()
       emit(data, time, flags)
       return
     }
-    if (ptr == 0L) {
-      ptr = try {
-        System.loadLibrary("dovi_bridge")
-        create(init)
-      } catch (_: LinkageError) { 0L }
-    }
-    queue.addLast(UnitData(data, time, flags, ++serial, vcl))
+    val offset = if (wrapped) LONG_PREFIX else 0
+    queue.addLast(UnitData(data, time, flags, ++serial, offset + vcl, Framing(lengthPrefixed, wrapped)))
     bytes += data.size
-    if (ptr == 0L || !send(ptr, data, serial) || !drain()) {
+    val submitted = decoder.submit(input, serial) && drain()
+    if (!submitted && !retryBuffered()) {
       stop()
       return
     }
     // A frame-threaded decoder finishes in bursts. Charge actual elapsed
-    // time, including scanning and insertion, against 85% of a frame period.
+    // time for submission, analysis and insertion, against 85% of a frame period.
     // One fast packet cannot hide sustained overload or build up credit.
     debtNs = maxOf(0L, debtNs + (System.nanoTime() - start) - budget)
     if (debtNs >= MAX_DEBT_FRAMES * budget) stop()
   }
 
+  // Some codecs accept the configuration, then expose only eight-bit or
+  // Surface output. Replay only an intact prefix, never interdependent
+  // frames after the first reference has already been emitted.
+  private fun retryBuffered(): Boolean {
+    if (!decoder.usingHardware || queue.peekFirst()?.id != 1L) return false
+    decoder.closeDecoder()
+    queue.forEach { it.sei = null }
+    return decoder.ensureOpen(softwareOnly = true) && queue.toList().all { frame ->
+      val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
+      input != null && decoder.submit(input, frame.id) && drain()
+    }
+  }
+
   private fun drain(): Boolean {
-    var response = receive(ptr)
+    var response = decoder.poll()
     while (response != null && response.isNotEmpty()) {
       val minimumSize = SERIAL_BYTES + HEADER_SIZE + 2
       val frame = if (response.size in minimumSize..MAX_RESPONSE_BYTES) {
@@ -133,7 +171,7 @@ internal class Hdr10PlusAnalyzer(
       } else null
       if (frame == null || frame.sei != null) return false
       frame.sei = response
-      response = if (emitReady()) receive(ptr) else null
+      response = if (emitReady()) decoder.poll() else null
     }
     return response != null
   }
@@ -143,14 +181,16 @@ internal class Hdr10PlusAnalyzer(
       val head = queue.first
       val sei = head.sei ?: break
       val i = head.vcl
-      val prefix = if (head.bytes[i + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
+      val prefix = if (!head.framing.lengths && head.bytes[i + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
       val tid = head.bytes[i + prefix + 1].toInt() and TEMPORAL_ID_MASK
       if (tid == 0) return false
       sei[SERIAL_BYTES + 1] = tid.toByte()
       val inserted = LONG_PREFIX + sei.size - SERIAL_BYTES
       val output = ByteArray(head.bytes.size + inserted)
       head.bytes.copyInto(output, 0, 0, i)
-      output[i + LONG_PREFIX - 1] = 1
+      if (head.framing.wrapped) ByteBuffer.wrap(output).putInt(0, ByteBuffer.wrap(head.bytes).int + inserted)
+      if (head.framing.lengths) ByteBuffer.wrap(output).putInt(i, sei.size - SERIAL_BYTES)
+      else output[i + LONG_PREFIX - 1] = 1
       sei.copyInto(output, i + LONG_PREFIX, SERIAL_BYTES)
       head.bytes.copyInto(output, i + inserted, i)
       queue.removeFirst()
@@ -160,4 +200,58 @@ internal class Hdr10PlusAnalyzer(
     }
     return true
   }
+}
+
+internal class HdrAnalysisDecoder(private val init: ByteArray, private val accelerate: (() -> Auxiliary?)? = null) {
+  interface Auxiliary {
+    fun submit(data: ByteArray?, id: Long): Boolean
+    fun poll(owner: HdrAnalysisDecoder): ByteArray?
+    fun release()
+  }
+
+  external fun measureP010(id: Long, w: Int, h: Int, buffers: Array<ByteBuffer>, strides: IntArray): ByteArray?
+  private external fun create(csd: ByteArray): Long
+  private external fun send(ptr: Long, data: ByteArray?, serial: Long): Boolean
+  private external fun receive(ptr: Long): ByteArray?
+  private external fun destroy(ptr: Long)
+
+  private var ptr = 0L
+  private var hardware: Auxiliary? = null
+  @Volatile var provider = "none"
+    private set
+
+  fun closeDecoder() {
+    hardware?.release()
+    hardware = null
+    if (ptr != 0L) destroy(ptr)
+    ptr = 0
+  }
+
+  val usingHardware: Boolean get() = hardware != null
+
+  fun ensureOpen(softwareOnly: Boolean = false): Boolean {
+    if (ptr != 0L || hardware != null) return true
+    try {
+      System.loadLibrary("dovi_bridge")
+      hardware = if (softwareOnly) null else accelerate?.invoke()
+      if (hardware == null) ptr = create(init)
+    } catch (_: LinkageError) {
+      closeDecoder()
+    }
+    provider = when {
+      hardware != null -> "MediaCodec P010"
+      ptr != 0L -> "FFmpeg"
+      else -> "none"
+    }
+    return hardware != null || ptr != 0L
+  }
+
+  fun submit(data: ByteArray?, id: Long): Boolean =
+    hardware?.submit(data, id) ?: (ptr != 0L && send(ptr, data, id))
+
+  fun poll(): ByteArray? {
+    val decoder = hardware
+    return if (decoder == null) receive(ptr) else decoder.poll(this)
+  }
+
 }

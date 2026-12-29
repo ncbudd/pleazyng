@@ -34,9 +34,23 @@ struct Analyzer {
         return avcodec_open2(ctx,hevc,nullptr)>=0;
     }
 };
+static jbyteArray response(JNIEnv* env,int64_t id,const pleazyng::hdr::Statistics& stats) {
+    try {
+        auto nal=pleazyng::hdr::prefixSei(stats);
+        jbyte serial[8];
+        for (int i=0;i<8;++i) serial[i]=jbyte(uint64_t(id)>>(56-i*8));
+        auto result=env->NewByteArray(jsize(8+nal.size()));
+        if (result) {
+            env->SetByteArrayRegion(result,0,8,serial);
+            env->SetByteArrayRegion(result,8,jsize(nal.size()),reinterpret_cast<const jbyte*>(nal.data()));
+        }
+        return result;
+    } catch (...) { return nullptr; }
+}
 }
 
-#define JNI_METHOD(name) Java_com_edde746_plezy_exoplayer_Hdr10PlusAnalyzer_##name
+
+#define JNI_METHOD(name) Java_com_edde746_plezy_exoplayer_HdrAnalysisDecoder_##name
 extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(create)(JNIEnv* env,jobject,jbyteArray init) {
     auto state=std::unique_ptr<Analyzer>(new(std::nothrow) Analyzer());
     if (!state || !init || !state->init(env,init)) return 0;
@@ -73,16 +87,31 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(receive)(JNIEnv* env,jobject,
         f->color_range==AVCOL_RANGE_JPEG || av_frame_get_side_data(f,AV_FRAME_DATA_DYNAMIC_HDR_PLUS)) return nullptr;
     pleazyng::hdr::Statistics stats{};
     if (!pleazyng::hdr::measure(f->data,f->linesize,f->width,f->height,stats)) return nullptr;
-    try {
-        auto nal=pleazyng::hdr::prefixSei(stats);
-        jbyte serial[8];
-        for (int i=0;i<8;++i) serial[i]=jbyte(uint64_t(f->pts)>>(56-i*8));
-        av_frame_unref(f);
-        auto result=env->NewByteArray(jsize(8+nal.size()));
-        if (result) {
-            env->SetByteArrayRegion(result,0,8,serial);
-            env->SetByteArrayRegion(result,8,jsize(nal.size()),reinterpret_cast<const jbyte*>(nal.data()));
-        }
-        return result;
-    } catch (...) { return nullptr; }
+    const auto id=f->pts;
+    av_frame_unref(f);
+    return response(env,id,stats);
+}
+
+// Only direct, bounded P010 planes from MediaCodec.getOutputImage. Keep
+// ownership with the image and finish reading before the codec releases it.
+extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(measureP010)(
+    JNIEnv* env,jobject,jlong id,jint w,jint h,jobjectArray buffers,jintArray strides) {
+    if (id<=0 || !buffers || !strides || w<2 || h<2 || w>4096 || h>2304 || ((w|h)&1) ||
+        env->GetArrayLength(buffers)!=3 || env->GetArrayLength(strides)!=3) return nullptr;
+    jint pitch[3];
+    env->GetIntArrayRegion(strides,0,3,pitch);
+    if (env->ExceptionCheck()) return nullptr;
+    const uint8_t* planes[3];
+    for (int c=0;c<3;++c) {
+        jobject b=env->GetObjectArrayElement(buffers,c);
+        if (!b || pitch[c]<2*w || pitch[c]>65536 || (pitch[c]&1)) return nullptr;
+        int rows=c?h/2:h;
+        int bytes=c?2*w-2:2*w;
+        if (env->GetDirectBufferCapacity(b)<jlong(rows-1)*pitch[c]+bytes) return nullptr;
+        planes[c]=static_cast<const uint8_t*>(env->GetDirectBufferAddress(b));
+        if (!planes[c]) return nullptr;
+    }
+    pleazyng::hdr::Statistics stats{};
+    if (!pleazyng::hdr::measure<true>(planes,pitch,w,h,stats)) return nullptr;
+    return response(env,id,stats);
 }

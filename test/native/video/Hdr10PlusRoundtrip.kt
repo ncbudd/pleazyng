@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
   println("Generated $inserted for ${frames.size} pictures in $elapsedNs ns at $fps fps budget")
   if (args.isNotEmpty()) return
   check(inserted == frames.size.toLong())
+  checkInputs(csd, frames, output)
   var count = 0
   val hybrid = Hdr10PlusAnalyzer(csd, 1f) { bytes, _, _ -> check(bytes.contentEquals(output[count++])) }
   output.forEachIndexed { index, data -> hybrid.offer(data, index.toLong(), 0) }

@@ -60,6 +60,10 @@ class DoviExtractorWrapper(
   internal var onSelected: ((DoviExtractorWrapper) -> Unit)? = null
   @Volatile private var tracks = emptyList<DoviConvertingTrackOutput>()
 
+  // Codec selection runs on the playback thread. Use the published snapshot
+  // and avoid accessing ExoPlayer's application-thread format properties.
+  internal fun hasPqFallback(): Boolean = tracks.singleOrNull()?.hasPqFallback == true
+
   internal fun selectedTrack(id: String?): DoviConvertingTrackOutput? {
     val snapshot = tracks
     return if (id == null) snapshot.singleOrNull()

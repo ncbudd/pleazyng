@@ -87,14 +87,19 @@ class DoviConvertingTrackOutput(
   @Volatile internal var sourceProfile: Int? = null
     private set
   @Volatile private var analyzer: Hdr10PlusAnalyzer? = null
+  @Volatile private var lastProvider = "none"
+  internal val analysisProvider: String get() = analyzer?.provider ?: lastProvider
   @Volatile private var finishedSamples = 0L
   private var analysisFactory: (() -> Hdr10PlusAnalyzer)? = null
+  @Volatile internal var hasPqFallback = false
+    private set
   private var lastAnnexB = false
   internal val generatedHdr10PlusFrames: Long get() = analyzer?.generated ?: finishedSamples
 
   internal fun endAnalysis() {
     val current = analyzer ?: return
     current.end()
+    lastProvider = current.provider
     finishedSamples = current.generated
     analyzer = null
   }
@@ -114,10 +119,10 @@ class DoviConvertingTrackOutput(
     data: ByteArray, length: Int, timeUs: Long, flags: Int, cryptoData: TrackOutput.CryptoData?
   ) {
     val analysis = analyzer
-    val unwrapped = cryptoData == null && (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) == 0
-    val canAnalyze = lastAnnexB && length <= Hdr10PlusAnalyzer.MAX_BYTES && unwrapped
+    val wrapped = (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) != 0
+    val canAnalyze = length <= Hdr10PlusAnalyzer.MAX_BYTES && cryptoData == null
     if (analysis != null && analysis.active && canAnalyze) {
-      analysis.offer(data.copyOf(length), timeUs, flags)
+      analysis.offer(data.copyOf(length), timeUs, flags, lengthPrefixed = !lastAnnexB, wrapped = wrapped)
     } else {
       if (analysis?.active == true) endAnalysis()
       super.writeTransformedSample(data, length, timeUs, flags, cryptoData)
@@ -127,10 +132,12 @@ class DoviConvertingTrackOutput(
   override fun format(format: Format) {
     endAnalysis()
     finishedSamples = 0L
+    lastProvider = "none"
     formatId = format.id
     resetCounters()
     sourceProfile = null
     analysisFactory = null
+    hasPqFallback = false
     // A new period can change profile, DRM and codec initialization data.
     // Never associate bytes from the previous sample description with it.
     resetBufferedData()
@@ -160,7 +167,7 @@ class DoviConvertingTrackOutput(
       )
       val strippedInitializationData = stripInitializationData(format.initializationData)
 
-      configureAnalysis(format.frameRate, transfer, strippedInitializationData)
+      configureAnalysis(format, transfer, strippedInitializationData)
 
       val newFormat = rewrittenFormat(format, codecString, strippedInitializationData)
 
@@ -215,16 +222,17 @@ class DoviConvertingTrackOutput(
     }
   }
 
-  private fun configureAnalysis(fps: Float, transfer: Int?, init: List<ByteArray>) {
+  private fun configureAnalysis(format: Format, transfer: Int?, init: List<ByteArray>) {
     val missingTransfer = transfer == null || transfer == Format.NO_VALUE
     val pq = transfer == C.COLOR_TRANSFER_ST2084 || (sourceProfile == DvFormatRoute.PROFILE_7 && missingTransfer)
     val valid = init.sumOf { it.size.toLong() } in 1L..MAX_INIT_BYTES
-    val enabled = generateHdr10Plus && dvMode == DvConversionMode.HEVC_STRIP
-    if (enabled && pq && valid) {
+    hasPqFallback = pq && dvMode == DvConversionMode.HEVC_STRIP
+    if (generateHdr10Plus && hasPqFallback && valid) {
       val bytes = java.io.ByteArrayOutputStream()
       init.forEach { bytes.write(it) }
       val csd = bytes.toByteArray()
-      analysisFactory = { Hdr10PlusAnalyzer(csd, fps, ::emitClearSample) }
+      val accelerate = { P010Decoder.open(format, csd) }
+      analysisFactory = { Hdr10PlusAnalyzer(csd, format.frameRate, accelerate, ::emitClearSample) }
       analyzer = analysisFactory?.invoke()
     }
   }

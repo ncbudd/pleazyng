@@ -360,6 +360,8 @@ class ExoPlayerCore(private val activity: Activity) :
   // Per open, include the available modes of this display. Rate matching may
   // have already selected a mode that temporarily advertises no HDR (#2302).
   @Volatile private var displayHdrTypes = IntArray(0)
+  private fun hdr10PlusDisplay() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+    Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in displayHdrTypes
 
   // FPS detection from frame timestamps (fallback when Format.frameRate is NO_VALUE)
   @Volatile private var detectedFrameRate: Float = -1f
@@ -724,7 +726,11 @@ class ExoPlayerCore(private val activity: Activity) :
             emptyList()
           } else {
             val candidates = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
-            if (MimeTypes.isVideo(mimeType)) preferredVideoDecoders(candidates, hardwareDecoding) else candidates
+            if (MimeTypes.isVideo(mimeType)) {
+              val preferPlus = mimeType == MimeTypes.VIDEO_H265 && hdr10PlusDisplay() &&
+                activeDoviWrapper?.hasPqFallback() == true && !requiresSecureDecoder
+              preferredVideoDecoders(candidates, hardwareDecoding, preferPlus)
+            } else candidates
           }
         }
       }
@@ -776,10 +782,9 @@ class ExoPlayerCore(private val activity: Activity) :
           fits = DoviBridge::supportsFormat
         ) else null
         val doviEnabled = autoRoute != null || currentDvMode != DvConversionMode.DISABLED
-        val generatePlus = currentDvMode == DvConversionMode.HEVC_STRIP &&
-          Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-          Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in displayHdrTypes &&
-          Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in displayHdrTypes
+        // The per-track HEVC fallback may win even on a dual-format
+        // display when no decoder supports this Dolby profile/level.
+        val generatePlus = hdr10PlusDisplay()
         extractorsFactory.createExtractors().map { extractor ->
           when {
             extractor is MatroskaExtractor -> {
@@ -798,7 +803,8 @@ class ExoPlayerCore(private val activity: Activity) :
               // Wrap with approximate seeking for MKV files without Cues
               CuelessSeekExtractorWrapper(inner)
             }
-            doviEnabled && (extractor is Mp4Extractor || extractor is FragmentedMp4Extractor) -> {
+            doviEnabled &&
+              (extractor is Mp4Extractor || extractor is FragmentedMp4Extractor || extractor is TsExtractor) -> {
               DoviExtractorWrapper(extractor, currentDvMode) { level, prefix, message ->
                 emitLog(level, prefix, message)
               }.also {
@@ -4666,6 +4672,7 @@ class ExoPlayerCore(private val activity: Activity) :
       // Snapshot the selected extractor once per report.
       "dvConversionActive" to (dovi?.conversionActive == true),
       "dvConversionMode" to (dovi?.dvMode ?: dvMode).name,
+      "hdr10PlusAnalysisProvider" to (dovi?.analysisProvider ?: "none"),
       "hdr10PlusGeneratedSamples" to (dovi?.generatedHdr10PlusFrames ?: 0L),
       "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"),
       "dvSourceProfile" to dvPlaybackInfo?.sourceProfile,

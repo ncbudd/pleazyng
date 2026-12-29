@@ -23,16 +23,19 @@ inline double nitsToPq(double nits) {
     const double v = std::pow(std::clamp(nits / 10000., 0., 1.), 2610./16384.);
     return std::pow((3424./4096. + 2413./128.*v)/(1. + 2392./128.*v), 2523./32.);
 }
+// Android P010 has the ten most significant bits of each word and
+// interleaved U/V. The planar FFmpeg format uses the low ten bits.
+template<bool p010=false>
 inline bool measure(const uint8_t *const planes[], const int pitch[], int w, int h, Statistics &out) {
     if (!planes || !pitch || w < 2 || h < 2 || w > 8192 || h > 4320 || (w | h) & 1) return false;
     for (int i=0; i<3; ++i)
-        if (!planes[i] || pitch[i] < (i ? w : 2*w) || pitch[i] > 65536) return false;
+        if (!planes[i] || pitch[i] < (i && !p010 ? w : 2*w) || pitch[i] > 65536) return false;
     static const auto linear = [] {
         std::array<unsigned,4096> v{};
         for (unsigned i=0; i<v.size(); ++i) v[i]=unsigned(std::lround(pqToNits(i/4095.) * 10.));
         return v;
     }();
-    auto sample = [](const uint8_t *p) { return int(p[0]) + (int(p[1]) << 8); };
+    auto sample = [](const uint8_t *p) { return (int(p[0]) + (int(p[1]) << 8)) >> (p010 ? 6 : 0); };
     // Fixed-point conversion to 12-bit PQ with a 4:2:0 chroma pair per block.
     auto code = [](int value) { return std::clamp((value + 2048) >> 12, 0, 4095); };
     // A 2x2 block shares chroma. The brightest channel is the same at
@@ -44,7 +47,8 @@ inline bool measure(const uint8_t *const planes[], const int pitch[], int w, int
         auto u=planes[1]+(y/2)*pitch[1], v=planes[2]+(y/2)*pitch[2];
         auto top=planes[0]+y*pitch[0], bottom=top+pitch[0];
         for (int x=0; x<w; x+=2) {
-            int cb=sample(u+x), cr=sample(v+x);
+            const int chroma=p010?2*x:x;
+            int cb=sample(u+chroma), cr=sample(v+chroma);
             int a=sample(top+2*x), b=sample(top+2*x+2);
             int c=sample(bottom+2*x), d=sample(bottom+2*x+2);
             if ((cb|cr|a|b|c|d)>1023) return false;
