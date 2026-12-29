@@ -138,10 +138,13 @@ static void check_native(plz_fel *f,AVDOVIMetadata *md,int scale){
         for(int y=0;y<(e->height>>!!c);y++)for(int x=0;x<(e->width>>!!c);x++)
             plz_row(e,c,y)[x]=(x*17+y+509+c)&1023;
     }
+    b->chroma_location=f->native_chroma=AVCHROMA_LOC_TOP;
+    e->chroma_location=AVCHROMA_LOC_BOTTOMLEFT;
     uint16_t *snapshot=av_memdup(slot,n*2);
     assert(snapshot && plz_compose_planes(f,b,e,md,expected,NULL));
     plz_main10_view view;
     assert(plz_prepare_main10(&dst,&src,&view));
+    dst->chroma_location=b->chroma_location;
     assert(plz_compose_planes(f,dst,e,md,actual,&view));
     assert(!memcmp(actual,expected,w*h*3));
     AVFrame *held=av_frame_clone(dst);
@@ -153,6 +156,8 @@ static void check_native(plz_fel *f,AVDOVIMetadata *md,int scale){
     src.pts_us=123;
     assert(plz_compose_main10(f,&dst,&src,e,md,123) && !f->job.native);
     assert(dst->pts==123 && dst->data[0]!=held->data[0]);
+    assert(dst->chroma_location==AVCHROMA_LOC_TOP);
+    f->native_chroma=AVCHROMA_LOC_UNSPECIFIED;
     for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
         assert(!memcmp(plz_row(b,c,y),plz_row(held,c,y),2*(w>>!!c)));
         assert(!memcmp(plz_row(b,c,y),plz_row(dst,c,y),2*(w>>!!c)));
@@ -183,8 +188,9 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
         uv[y*stride+2*x+1]=plz_row(b,2,y)[x];
     }
     plz_main10_view view={(uint8_t*)slot,(uint8_t*)uv,2*stride,2*stride,NULL,0};
-    AVFrame *dst=rectangle(w,h,0);
-    plz_map_rows(f,dst,NULL,t,mapped,&view);
+    AVFrame shape={.width=w,.height=h};
+    plz_map_rows(f,&shape,NULL,t,mapped,&view);
+    AVFrame *dst=NULL;
     assert(!f->job.native && !memcmp(mapped,out,pixels*3));
     pp_frame pane={.format=PP_FRAME_NV12_10,.width=w,.height=h,.pts_us=405,
                    .planes={view.luma,view.chroma},.strides={2*stride,2*stride}};
@@ -246,13 +252,17 @@ int main(int argc,char **argv){
     plz_fel selected={0};
     plz_auto_output(&selected,3840,2160);
     assert(!selected.auto_attempted);
+    assert(plz_apply_rpu(&selected,5));
+    assert(!plz_apply_rpu(&selected,7) && !plz_apply_rpu(&selected,8));
     selected.auto_output=selected.preview=1;
+    assert(plz_apply_rpu(&selected,7) && plz_apply_rpu(&selected,8));
     plz_auto_output(&selected,3840,2160);
     assert(!selected.auto_attempted && !plz_single_wanted(&selected));
     selected.preview=0;
-    assert(plz_single_wanted(&selected));
+    assert(!pleazyng_dv_auto_ready() && !plz_single_wanted(&selected));
     plz_auto_output(&selected,3840,2160);
-    assert(selected.auto_attempted && !plz_single_wanted(&selected));
+    assert(!selected.auto_attempted && !plz_single_wanted(&selected));
+    selected.auto_attempted=1;
     plz_fel_reset(&selected,0);
     assert(selected.auto_output && !selected.auto_attempted);
     assert(plz_base_threads(3840,1600,4,FF_THREAD_FRAME)==7);
@@ -548,7 +558,6 @@ int main(int argc,char **argv){
     color->signal_color_space=0;
     color->ycc_to_rgb_offset[0]=(AVRational){1,16};
     h->bl_video_full_range_flag=0;
-    AVFrame *display=NULL;
     const int pitch=3840+32;
     uint16_t *surface=av_malloc(pitch*2160*3);
     assert(surface);
@@ -559,9 +568,18 @@ int main(int argc,char **argv){
         h->disable_residual_flag=profile==8;
         native.pts_us=profile+38;
         test_arm();
-        assert(!plz_single_main10(&f,&display,&native,md,profile,native.pts_us-1));
+        assert(!plz_single_main10(&f,&native,md,profile,native.pts_us-1));
+        pp_frame bad=native;
+        bad.strides[0]=7679;
+        assert(!plz_single_main10(&f,&bad,md,profile,native.pts_us));
+        bad=native;bad.strides[1]--;
+        assert(!plz_single_main10(&f,&bad,md,profile,native.pts_us));
+        bad=native;bad.planes[1]++;
+        assert(!plz_single_main10(&f,&bad,md,profile,native.pts_us));
+        bad=native;bad.height=2162;
+        assert(!plz_single_main10(&f,&bad,md,profile,native.pts_us));
         assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
-        uint64_t probe=plz_single_main10(&f,&display,&native,md,profile,native.pts_us);
+        uint64_t probe=plz_single_main10(&f,&native,md,profile,native.pts_us);
         assert(probe && pleazyng_dv_tiled() && !f.job.native);
         test_expected(native.pts_us,2048);
         pleazyng_dv_observe_flip(probe,native.pts_us);
@@ -569,7 +587,6 @@ int main(int argc,char **argv){
         test_complete(1);
     }
     for(int i=0;i<pitch*2160*3/2;i++)assert(surface[i]==512);
-    av_frame_free(&display);
     av_free(surface);
     memcpy(m->nlq,original,sizeof(original));
     h->disable_residual_flag=0;

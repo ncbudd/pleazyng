@@ -133,7 +133,8 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     # pinned archive above only includes the elementary-stream decoder.
     pkg-config --atleast-version=59 libavutil
     read -ra media <<< "$(pkg-config --cflags --libs libavformat libavcodec libavutil)"
-    gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_fel_smoke.c "${media[@]}" -o "$tmp/fel.o"
+    native_flags=(-DPLZ_TEST_MAIN10 -I"$player/pp/include")
+    gcc -std=gnu11 -O2 -pthread "${native_flags[@]}" -c tools/dv-engine/ps5_fel_smoke.c "${media[@]}" -o "$tmp/fel.o"
     g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
         "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
     "$tmp/fel-wire" "$PS5_FEL_CLIP"
@@ -143,11 +144,14 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
         "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    # Compare the native surface consumer with the same planar reference.
+    PS5_NATIVE_MAIN10=1 PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
+        "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP" --cycles 1
     python3 -B scripts/emulate_ps5_hdmi_video.py "$tmp/movie.rows"
     if [[ -n ${PS5_DV_KIT:-} ]]; then
-        gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"
+        gcc -std=gnu11 -O2 -pthread "${native_flags[@]}" -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"
         g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
             "$tmp/port.o" "$tmp/single.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/single-wire"
         if [[ -n ${PS5_DV_PACED:-} ]]; then
@@ -166,6 +170,8 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
             PS5_COMPARE_RASTERS="$tmp/$name.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
                 "$tmp/single-wire" "$clip" --first-cycle
             PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
+                "$tmp/single-wire" "$clip" --first-cycle
+            PS5_NATIVE_MAIN10=1 PS5_COMPARE_RASTERS="$tmp/$name.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
                 "$tmp/single-wire" "$clip" --first-cycle
             PS5_COMPARE_RASTERS="$tmp/$name.crc" icc_movie "$tmp/single-wire" "$clip" --first-cycle
             if [[ $profile == 7 ]]; then clip="$PS5_DV_KIT/Profile-7-MEL-10s.mp4"; fi

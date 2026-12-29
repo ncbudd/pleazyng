@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLZ_TEST_MAIN10
+#include "../../ps5/tests/main10_fixture.h"
+#endif
 
 extern int begin_test(unsigned pictures);
 extern int retire_picture(uint64_t token, int64_t pts, int index);
@@ -49,6 +52,11 @@ int main(int argc, char **argv) {
     AVPacket *packet = NULL;
     plz_fel fel = {.auto_output=1};
     AVDictionary *options = NULL;
+#ifdef PLZ_TEST_MAIN10
+    const int native = getenv("PS5_NATIVE_MAIN10") != NULL;
+    main10_fixture fixture = {0};
+    AVFrame *display = NULL;
+#endif
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     int opened = avformat_open_input(&input, argv[1], av_find_input_format("mov"), &options);
     av_dict_free(&options);
@@ -93,7 +101,18 @@ int main(int argc, char **argv) {
             REQUIRE(marker(picture, 0) == sample && marker(el, 1) == sample);
             // Exercise shared HEVC reference frames exactly as playback does.
             const AVFrameSideData *metadata = av_frame_get_side_data(picture, AV_FRAME_DATA_DOVI_METADATA);
-            REQUIRE(metadata && plz_compose_timed(&fel, picture, el, (const AVDOVIMetadata *)metadata->data, pts));
+            REQUIRE(metadata);
+            const AVDOVIMetadata *md = (const AVDOVIMetadata *)metadata->data;
+#ifdef PLZ_TEST_MAIN10
+            if (native) {
+                REQUIRE(fill_main10(&fixture, picture, pts));
+                fel.native_chroma = params->chroma_location;
+                REQUIRE(plz_compose_main10(&fel, &display, &fixture.slot, el, md, pts));
+            } else
+#endif
+            {
+                REQUIRE(plz_compose_timed(&fel, picture, el, md, pts));
+            }
             REQUIRE(retire_picture(fel.frameToken, pts, sample));
             av_frame_free(&el);
             av_frame_unref(picture);
@@ -121,6 +140,11 @@ int main(int argc, char **argv) {
     }
     status = 0;
 cleanup:
+#ifdef PLZ_TEST_MAIN10
+    if (native && !status) fprintf(stderr, "%d padded native Main10 surfaces checked\n", index);
+    av_free(fixture.storage);
+    av_frame_free(&display);
+#endif
     av_frame_free(&el);
     av_packet_free(&packet);
     av_frame_free(&picture);

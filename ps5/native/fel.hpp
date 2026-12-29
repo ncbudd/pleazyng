@@ -25,6 +25,13 @@ typedef struct {
     int cr_stride;
 } plz_main10_view;
 
+static inline int plz_nv12_10_valid(const plz_main10_view *v,int w,int h){
+    return v && v->luma && v->chroma && !v->cr &&
+           w>0 && w<=4096 && h>0 && h<=2160 && !((w|h)&1) &&
+           v->y_stride>=2*w && v->uv_stride>=2*w &&
+           !(((uintptr_t)v->chroma|v->uv_stride)&1);
+}
+
 typedef struct {
     AVFrame *b,*e;
     void *tables;
@@ -107,6 +114,7 @@ static void plz_sender_close(plz_el_sender *s){
 typedef struct {
     int enabled, length_bytes, count, preview;
     int auto_output,auto_attempted;
+    enum AVChromaLocation native_chroma;
     AVCodecContext *ctx;
     AVFrame *queue[16];
     plz_el_sender *sender;
@@ -531,13 +539,12 @@ static inline void plz_chroma(const plz_curve *t,uint16_t *out,const uint16_t *e
 // Populate exactly two luma rows and their shared chroma row. Do this in
 // the worker that consumes them so we never serialize a second whole-frame
 // pass over the display surface. The UV stride can include decoder padding.
-static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,int y){
-    const int w=dst->width;
+static inline void plz_load_main10_pair(const plz_main10_view *src,int w,int y,
+                                        uint16_t *top,uint16_t *bottom,uint16_t *u,uint16_t *v){
     const uint8_t *first=src->luma+(ptrdiff_t)y*src->y_stride;
-    memcpy(plz_row(dst,0,y),first,w*2);
-    memcpy(plz_row(dst,0,y+1),first+src->y_stride,w*2);
+    memcpy(top,first,w*2);
+    memcpy(bottom,first+src->y_stride,w*2);
     const uint16_t *uv=(const uint16_t*)(src->chroma+(ptrdiff_t)(y/2)*src->uv_stride);
-    uint16_t *u=plz_row(dst,1,y/2),*v=plz_row(dst,2,y/2);
     if(src->cr){
         memcpy(u,uv,w);
         memcpy(v,src->cr+(ptrdiff_t)(y/2)*src->cr_stride,w);
@@ -554,6 +561,11 @@ static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,
         _mm_storeu_si128((__m128i*)(v+x),_mm_packs_epi32(_mm_srai_epi32(lo,16),_mm_srai_epi32(hi,16)));
     }
     for(;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
+}
+
+static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,int y){
+    plz_load_main10_pair(src,dst->width,y,plz_row(dst,0,y),plz_row(dst,0,y+1),
+                         plz_row(dst,1,y/2),plz_row(dst,2,y/2));
 }
 
 // An eight-sample chroma group consumes two 16-sample luma rows. The
@@ -718,9 +730,17 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     // Single-layer tables have zero residual at every code.
     if(!e && !j->opponent)memset(temp,0,b->width*sizeof(*temp));
     for(int y=(b->height/2*job/jobs)*2;y<(b->height/2*(job+1)/jobs)*2;y+=2){
-        if(j->native)plz_read_main10_pair(j->native,b,y);
-        uint16_t *u=plz_row(b,1,y/2),*v=plz_row(b,2,y/2);
-        uint16_t *a=plz_row(b,0,y),*d=plz_row(b,0,y+1);
+        uint16_t *a,*d,*u,*v;
+        if(j->native && !e && j->opponent){
+            // No residual or display write. Reuse the worker's EL scratch
+            // for one NV12 pair, leaving the decoder reference untouched.
+            a=temp;d=a+b->width;u=d+b->width;v=u+b->width/2;
+            plz_load_main10_pair(j->native,b->width,y,a,d,u,v);
+        }else{
+            if(j->native)plz_read_main10_pair(j->native,b,y);
+            u=plz_row(b,1,y/2);v=plz_row(b,2,y/2);
+            a=plz_row(b,0,y);d=plz_row(b,0,y+1);
+        }
         uint16_t *ea=NULL,*ed=NULL,*eu=NULL,*ev=NULL;
         if(e && e->width!=b->width){
             ea=temp;ed=ea+b->width;eu=ed+b->width;ev=eu+b->width/2;
@@ -958,8 +978,13 @@ static inline int plz_compose(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetad
 // must not keep rearming itself on every RPU. A seek starts a new segment.
 static inline void plz_auto_output(plz_fel *f,int w,int h){
     if(!f->auto_output || f->auto_attempted || f->preview || f->output)return;
-    f->auto_attempted=1;
-    if(pleazyng_dv_status().state!=PLZ_DV_ARMED)pleazyng_dv_auto_start(w,h);
+    // Decode can start before the renderer publishes its tile map or
+    // display grant. Do not spend the segment's attempt on an absent port.
+    if(pleazyng_dv_status().state==PLZ_DV_ARMED)f->auto_attempted=1;
+    else if(pleazyng_dv_auto_ready()){
+        f->auto_attempted=1;
+        pleazyng_dv_auto_start(w,h);
+    }
 }
 
 static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,
@@ -990,15 +1015,25 @@ static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOV
 
 // Keep the display's native 10-bit reference intact. Compute the 12-bit
 // opponent picture directly from the source, including cross-channel MMR.
-// Called only for an armed diagnostic or a bound presenter.
+// Also called on the first eligible RPU for automatic output selection.
 static inline int plz_single_wanted(const plz_fel *f){
-    return !f->preview && (f->output || (f->auto_output && !f->auto_attempted) ||
-                           pleazyng_dv_status().state==PLZ_DV_ARMED);
+    return !f->preview && (f->output || pleazyng_dv_status().state==PLZ_DV_ARMED ||
+                           (f->auto_output && !f->auto_attempted && pleazyng_dv_auto_ready()));
+}
+
+// P5 has no usable compatible base. Its IPT conversion must remain active.
+// For P7 and P8 an explicit Off selects the original transfer and suppresses
+// both reshaping and the per-shot peak, except on a requested diagnostic.
+static inline int plz_apply_rpu(const plz_fel *f,int profile){
+    return profile==5 || f->auto_output || plz_single_wanted(f);
 }
 static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
                                                  int profile,int64_t pts,const plz_main10_view *native){
     if(!md || !plz_pts_match(src,pts) || !plz_single_wanted(f) ||
-       (profile!=5 && profile!=7 && profile!=8) || !plz_fel_pair_valid(src,src))return 0;
+       (profile!=5 && profile!=7 && profile!=8))return 0;
+    if(native){
+        if(!plz_nv12_10_valid(native,src->width,src->height))return 0;
+    }else if(!plz_fel_pair_valid(src,src))return 0;
     plz_curve *t=av_malloc(3*sizeof(*t));
     if(!t || !plz_mapping_tables(md,t,profile)){av_free(t);return 0;}
     plz_auto_output(f,src->width,src->height);

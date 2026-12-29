@@ -29,10 +29,11 @@ int main(){
         ++host.gen;
         assert(host.port.publish(host.link(),tv,&mode));
         plz_output_sample sampled{};
+        assert(host.port.autoReady());
         auto generation=host.port.candidate(actual,sampled);
         assert(generation==host.gen && actual.edid==tv.edid && plz_same_timing(&mode,&sampled));
         host.port.invalidate(generation);
-        assert(!host.port.candidate(actual,sampled));
+        assert(!host.port.autoReady() && !host.port.candidate(actual,sampled));
         ++host.gen;
         assert(host.port.publish(host.link(),tv,&mode));
         icc::Hardware stale(host,generation);
@@ -46,6 +47,7 @@ int main(){
         icc::Hardware driver(host);
         OnboardOutput display(driver);
         assert(display.prepare(tv,97));
+        assert(!host.port.autoReady());
         assert(!host.port.withdraw() && !host.port.reserve(tv,97).generation);
         assert(host.sent==2 && !host.handbacks);
         assert(display.retire() && display.retire() && host.sent==3);

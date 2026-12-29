@@ -1882,6 +1882,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     v->plz_profile = pc ? evo_dovi_stream_profile(pc) : 0;
     v->dovi_map = !v->dovi_p5''')
     replace(decoder,'            if (sd) {\n                evo_dovi_params_map_only', '''            if (v->plz_base) out->color_trc=v->plz_base;
+            if (!plz_apply_rpu(&v->fel,v->plz_profile)) sd=NULL;
             if (sd && pts_us!=AV_NOPTS_VALUE && v->plz_base && plz_single_layer(sd->data,v->plz_profile,&v->dovi[next_idx])) {
                 v->dovi[next_idx].plz_base_trc=v->plz_base;
                 v->dovi[next_idx].plz_probe_token=plz_single_carrier(&v->fel,frame,
@@ -1896,6 +1897,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     base_branch='    } else if (d->idx == NAT_HEVC10 && evo_dovi_stream_has_rpu(par)) {'
     replace(native,base_branch,base_branch+'''
         n->fel.auto_output=pleazyng_fel_enabled();
+        n->fel.native_chroma=par->chroma_location;
         n->plz_base=plz_base_transfer(par);
         n->plz_profile=evo_dovi_stream_profile(par);
         if(n->plz_base)n->color_trc=n->plz_base;''')
@@ -1950,6 +1952,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     n->dovi_misses++;''')
     replace(native, '''        out->dovi      = dovi_for_pts(v, best->pts);
         out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=!v->dovi || best->pts==AV_NOPTS_VALUE ? NULL : dovi_for_pts(v,best->pts);
+        if(!plz_apply_rpu(&v->fel,v->plz_profile))p=NULL;
         if(!p && v->plz_profile==5)p=&v->dovi_default;
         if((v->plz_base || v->plz_profile==5) && p && p!=&v->dovi_default &&
            p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && (v->fel.preview || plz_single_wanted(&v->fel))){
@@ -1959,7 +1962,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
                 if(v->fel.preview){
                     if(!plz_preview_main10(&v->fel,&v->display,out,e->metadata,v->plz_profile))
                         p=v->plz_profile==5?&v->dovi_default:NULL;
-                }else e->p.plz_probe_token=plz_single_main10(&v->fel,&v->display,out,e->metadata,v->plz_profile,best->pts);
+                }else e->p.plz_probe_token=plz_single_main10(&v->fel,out,e->metadata,v->plz_profile,best->pts);
                 break;
             }
         }

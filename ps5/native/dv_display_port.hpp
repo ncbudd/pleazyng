@@ -124,6 +124,10 @@ public:
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
         return lock && matches(tv,vic)?link.generation:0;
     }
+    bool autoReady(){
+        std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
+        return lock && mode && !held && current(link.generation);
+    }
     uint64_t candidate(Sink& tv,plz_output_sample& active){
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
         if(!lock || !mode || held || !current(link.generation))return 0;

@@ -154,7 +154,11 @@ an ALLM acknowledgement conveys no such grant.
 3. **Playback → Dolby Vision → Auto** lets either foreground decoder
    request the published output on a supported 3840-wide picture. Off,
    preview panes and already bound presenters skip automatic selection.
-   Automatic selection runs once per segment. A seek resets it. Manual
+   Decoding may start before the display grant or tile map arrives.
+   Playback continues on the compatible path until both are ready.
+   A failed or stopped attempt stays off until a seek or a new title.
+   Off uses the original compatible base transfer for P7 and P8. P5
+   still needs the IPT conversion because it has no such base. Manual
    probes and rehearsals take precedence. **Onboard HDMI → Onboard Dolby
    Vision** remains available for an explicit test. Both paths pin the
    grant generation and check the live display again before sending a

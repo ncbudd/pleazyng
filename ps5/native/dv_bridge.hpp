@@ -244,6 +244,10 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
     return s.newest;
 }
 } // namespace plzdv
+extern "C" int pleazyng_dv_auto_ready(){
+    auto *driver=plzdv::icc::platform.load();
+    return driver && plzdv::tileMap.load() && driver->autoReady();
+}
 extern "C" int pleazyng_dv_auto_start(int w,int h){
     using namespace plzdv;
     auto *driver=icc::platform.load();

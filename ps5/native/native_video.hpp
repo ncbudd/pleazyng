@@ -4,12 +4,14 @@
 #pragma once
 #include "fel.hpp"
 #include "pp_frame.h"
+static inline int plz_view_main10(const pp_frame *src,plz_main10_view *view){
+    if(!src || src->format!=PP_FRAME_NV12_10 || src->width>4096 || src->height>2160)return 0;
+    *view=(plz_main10_view){src->planes[0],src->planes[1],src->strides[0],src->strides[1],NULL,0};
+    return plz_nv12_10_valid(view,src->width,src->height);
+}
+
 static int plz_prepare_main10(AVFrame **dst,const pp_frame *src,plz_main10_view *view){
-    if(!dst || !src || src->format!=PP_FRAME_NV12_10 || !src->planes[0] || !src->planes[1] ||
-        !src->width || src->width>4096 || !src->height || src->height>2160 ||
-        (((uintptr_t)src->planes[1]|src->strides[1])&1) ||
-        ((src->width|src->height)&1) || src->strides[0]<(int)src->width*2 ||
-        src->strides[1]<(int)src->width*2)return 0;
+    if(!dst || !plz_view_main10(src,view))return 0;
     AVFrame *b=*dst;
     if(!b || !av_frame_is_writable(b) || b->format!=AV_PIX_FMT_YUV420P10LE || b->width!=(int)src->width || b->height!=(int)src->height){
         av_frame_free(dst);
@@ -19,7 +21,6 @@ static int plz_prepare_main10(AVFrame **dst,const pp_frame *src,plz_main10_view 
     }
     b->pts=src->pts_us;
     b->best_effort_timestamp=AV_NOPTS_VALUE;
-    *view=(plz_main10_view){src->planes[0],src->planes[1],src->strides[0],src->strides[1],NULL,0};
     return 1;
 }
 
@@ -31,12 +32,16 @@ static int plz_copy_main10(AVFrame **dst,const pp_frame *src){
 }
 
 // Deinterleave in the same slice that maps the RPU, including for MEL.
-static inline uint64_t plz_single_main10(plz_fel *f,AVFrame **dst,const pp_frame *src,
+static inline uint64_t plz_single_main10(plz_fel *f,const pp_frame *src,
                                          const AVDOVIMetadata *md,int profile,int64_t pts){
     plz_main10_view view;
     if(!src || !md || pts==AV_NOPTS_VALUE || src->pts_us!=pts || !plz_single_wanted(f) ||
-       !plz_prepare_main10(dst,src,&view))return 0;
-    return plz_single_source_carrier(f,*dst,md,profile,pts,&view);
+       !plz_view_main10(src,&view))return 0;
+    // Only geometry and PTS are needed. The synchronous workers consume
+    // the borrowed native planes before the decoder can recycle them.
+    AVFrame shape={.width=src->width,.height=src->height,.format=AV_PIX_FMT_YUV420P10LE,
+                   .pts=pts,.best_effort_timestamp=AV_NOPTS_VALUE};
+    return plz_single_source_carrier(f,&shape,md,profile,pts,&view);
 }
 
 // UI panes have no Dolby pixel shader. Reshape their private surface once
@@ -61,5 +66,8 @@ static inline int plz_compose_main10(plz_fel *f,AVFrame **dst,const pp_frame *sr
     f->frameToken=0;
     if(!src || !el || pts==AV_NOPTS_VALUE || src->pts_us!=pts || el->pts!=pts ||
        !plz_prepare_main10(dst,src,&view))return 0;
+    // pp_frame carries no chroma site. Preserve the base stream's declared
+    // sample position when interpolating the enhancement layer.
+    (*dst)->chroma_location=f->native_chroma;
     return plz_compose_source_timed(f,*dst,el,md,pts,&view);
 }

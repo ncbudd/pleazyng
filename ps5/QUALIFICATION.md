@@ -169,6 +169,15 @@ to compare decoded samples with HDMI RGB captures. A completed
 when run on the console. It still reports `dolbyVsifSubmitted=false`.
 The host fixture exercises the same code with a simulated port.
 
+With `PS5_DV_KIT` set, the test also repacks each FFmpeg picture into
+a padded Main10 decoder slot with independent Y and UV strides. It feeds
+the native surface consumer and compares each packed RGB checksum with
+the planar reference for FEL, MEL, PQ, SDR and both HLG fixtures. This
+checks the layout and composition code. The test does not invoke the
+console HEVC decoder or measure its speed. Single-layer playback uses
+each worker's row scratch instead of a second 23.7 MiB UHD surface.
+FEL retains its writable display frame and the stream's chroma location.
+
 On December 29, 2026 the x86 AVX2 host run used 2,880 marked Main10 base
 pictures from a cache, decoded 1080p enhancement data and modeled flips.
 The worker reconstructed 4K at 35.374 fps alone and 34.964 fps with a

@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLZ_TEST_MAIN10
+#include "../../ps5/tests/main10_fixture.h"
+#endif
 
 extern int begin_test(unsigned pictures);
 extern int retire_profile(uint64_t, int64_t, int, unsigned);
@@ -52,6 +55,10 @@ int main(int argc, char **argv) {
     AVPacket *packet = av_packet_alloc();
     AVDictionary *options = NULL;
     plz_fel state = {.auto_output=1};
+#ifdef PLZ_TEST_MAIN10
+    const int native = getenv("PS5_NATIVE_MAIN10") != NULL;
+    main10_fixture fixture = {0};
+#endif
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     int opened = avformat_open_input(&input, argv[1], av_find_input_format("mov"), &options);
     av_dict_free(&options);
@@ -109,7 +116,16 @@ int main(int argc, char **argv) {
                 av_frame_free(&el);
             }
             if (transfer == AVCOL_TRC_BT709) REQUIRE(check_bars(picture, md));
-            uint64_t token = plz_single_carrier(&state, picture, md, cfg->dv_profile, pts);
+            uint64_t token;
+#ifdef PLZ_TEST_MAIN10
+            if (native) {
+                REQUIRE(fill_main10(&fixture, picture, pts));
+                token = plz_single_main10(&state, &fixture.slot, md, cfg->dv_profile, pts);
+            } else
+#endif
+            {
+                token = plz_single_carrier(&state, picture, md, cfg->dv_profile, pts);
+            }
             REQUIRE(retire_profile(token, pts, sample, cfg->dv_profile));
             av_frame_unref(picture);
             if (timed) {
@@ -141,6 +157,10 @@ finished:
     }
     status = 0;
 cleanup:
+#ifdef PLZ_TEST_MAIN10
+    if (native && !status) fprintf(stderr, "%d padded native Main10 surfaces checked\n", index);
+    av_free(fixture.storage);
+#endif
     plz_fel_reset(&state, 1);
     av_packet_free(&packet);
     av_frame_free(&picture);
