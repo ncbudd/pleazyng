@@ -230,7 +230,8 @@ def integrate(app):
     generate_localization(
         Path(__file__).resolve().parents[1],
         app / "include/pleazyng/localization.hpp",
-        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp"),
+        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp",
+                     app / "assets/rml"),
     )
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#define PLZ_NATIVE_PANE\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
@@ -1490,6 +1491,28 @@ inline float paragraph(gfx::DrawList &list, const FontRef &font, const char (&va
 
 
 def player_localization(app):
+    rml_app=app / "ui_rml/src/evo_rmlui_app.cpp"
+    replace(rml_app,'#include "evo_rmlui_app.h"',
+            '#include "evo_rmlui_app.h"\n#include "pleazyng/rml_localization.hpp"')
+    data=rml_app.read_text()
+    data,app_count=re.subn(
+        r'(\b\w+\s*=\s*)(\w+->LoadDocument\([^;\n]*\));',
+        r'\1plz::i18n::rml::localize(\2);',data)
+    if app_count!=18:
+        raise ValueError(f"Expected 18 embedded RML document loads, found {app_count}")
+    rml_app.write_text(data)
+
+    rml_provider=app / "ui_rml/src/evo_rmlui_provider.cpp"
+    replace(rml_provider,'#include "evo_rmlui_app.h"',
+            '#include "evo_rmlui_app.h"\n#include "pleazyng/rml_localization.hpp"')
+    data=rml_provider.read_text()
+    data,provider_count=re.subn(
+        r'(\b\w+\s*=\s*)(\w+->LoadDocument\([^;\n]*\));',
+        r'\1plz::i18n::rml::localize(\2);',data)
+    if provider_count!=2:
+        raise ValueError(f"Expected 2 provider RML document loads, found {provider_count}")
+    rml_provider.write_text(data)
+
     settings=app / "core/src/screens/SettingsScreen.cpp"
     replace(settings,'#include "evo_rmlui_bridge.h"',
             '#include "evo_rmlui_bridge.h"\n#include "pleazyng/localization.hpp"')

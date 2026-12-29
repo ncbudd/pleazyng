@@ -1,5 +1,6 @@
 """Generate the native PS5 text subset from Pleazyng's locale catalogs."""
 import argparse
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -48,12 +49,28 @@ def locale_names(path):
     return names
 
 
+class RmlText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.values = set()
+
+    def handle_data(self, data):
+        value = " ".join(data.split())
+        if value:
+            self.values.add(value)
+
+
 def native_literals(native, extra_roots=()):
     literals = set()
     pattern = re.compile(r'"(?:[^"\\]|\\.)*"')
     for root in (Path(native), *(Path(path) for path in extra_roots)):
         paths = [root] if root.is_file() else sorted(root.rglob("*"))
         for path in paths:
+            if path.suffix == ".rml":
+                parser = RmlText()
+                parser.feed(path.read_text(encoding="utf-8"))
+                literals.update(parser.values)
+                continue
             if path.suffix not in {".h", ".hpp", ".c", ".cpp"}:
                 continue
             for raw in pattern.findall(path.read_text()):

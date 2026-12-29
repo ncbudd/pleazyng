@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+
 if __package__:
     from .localization import generate as generate_localization
 else:
@@ -155,7 +156,8 @@ def adapt(tree, version):
     generate_localization(
         ROOT,
         app / "include/pleazyng/localization.hpp",
-        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp"),
+        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp",
+                     app / "assets/rml"),
     )
     # Make the on-device history distinguish our version from engine history.
     history = app / "include/evo_changelog.h"
