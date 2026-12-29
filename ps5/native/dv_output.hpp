@@ -389,10 +389,10 @@ private:
         if(!out)return PLZ_DV_NO_MEMORY;
         std::atomic<bool> invalid{false};
         auto task=[&](int part,int total){
-            // Assign complete 128-line tile rows. Neighbour chroma rows are
-            // read-only, even at a split or a cropped picture boundary.
-            const int first=Tiled?128*(17*part/total):0;
-            const int last=Tiled?128*(17*(part+1)/total):rasterHeight;
+            // Assign complete tile rows or disjoint linear scanlines.
+            // Chroma neighbours are read-only and relative to the picture.
+            const int first=Tiled?128*(17*part/total):rasterHeight*part/total;
+            const int last=Tiled?128*(17*(part+1)/total):rasterHeight*(part+1)/total;
             auto result=packRows<Tiled>(out,yuv,pixels,w,h,top,first,last,map,m.space,direct);
             // Each worker must drain its own streaming stores before the
             // prefix parity pass or reuse of a partially written surface.
@@ -402,10 +402,10 @@ private:
             if(result!=PLZ_DV_PACKED)
                 invalid.store(true,std::memory_order_relaxed);
         };
-        if(Tiled && dispatch){
+        if(dispatch){
             dispatch(owner,[](void *job,int part,int total){
                 (*static_cast<decltype(task)*>(job))(part,total);
-            },&task,17);
+            },&task,Tiled?17:12);
         }else task(0,1);
         if(invalid.load(std::memory_order_relaxed))return PLZ_DV_INVALID_FRAME;
         std::shared_ptr<uint32_t> owned=std::move(target);
@@ -510,7 +510,7 @@ public:
         clear();
     }
     bool enqueue(uint64_t id,StandardDvMetadata m,std::shared_ptr<const uint16_t> pixels,
-                 size_t words,int w,int h,int64_t pts){
+                 size_t words,int w,int h,int64_t pts,plz_dv_dispatch dispatch=nullptr,void *owner=nullptr){
         if(!pixels || pts==INT64_MIN || (w!=1920 && w!=3840) ||
            h<2 || h%2 || h>(w==1920?1080:2160) || words!=size_t(w)*h*3/2)return false;
         std::lock_guard<std::mutex> decode(producer);
@@ -531,7 +531,7 @@ public:
             pool=cache;
         }
         Picture pic;
-        const auto result=Transport::convert(pic,pool,std::move(m),pixels.get(),words,w,h,pts);
+        const auto result=Transport::convert(pic,pool,std::move(m),pixels.get(),words,w,h,pts,nullptr,dispatch,owner);
         std::lock_guard<std::mutex> guard(lock);
         if(result!=PLZ_DV_PACKED)return dropped();
         if(!ordered())return false;
@@ -594,11 +594,17 @@ extern "C" int pleazyng_dv_queue(plz_dv_stream *stream,uint64_t epoch,const void
 }
 extern "C" int pleazyng_dv_queue_profile(plz_dv_stream *stream,uint64_t epoch,const void *raw,
                                           uint16_t *yuv,size_t words,int w,int h,int64_t pts,int profile){
+    std::unique_ptr<uint16_t,decltype(&av_free)> owned(yuv,av_free);
+    return pleazyng_dv_queue_borrowed(stream,epoch,raw,yuv,words,w,h,pts,profile,nullptr,nullptr);
+}
+extern "C" int pleazyng_dv_queue_borrowed(plz_dv_stream *stream,uint64_t epoch,const void *raw,
+                                          const uint16_t *yuv,size_t words,int w,int h,int64_t pts,int profile,
+                                          plz_dv_dispatch dispatch,void *owner){
     try {
-        std::shared_ptr<const uint16_t> pixels(yuv,av_free);
+        std::shared_ptr<const uint16_t> pixels(std::shared_ptr<const uint16_t>{},yuv);
         plzdv::StandardDvMetadata m;
         if(!stream || !pixels || !raw || !plzdv::authored(static_cast<const AVDOVIMetadata*>(raw),m,profile))return 0;
-        return stream->enqueue(epoch,std::move(m),std::move(pixels),words,w,h,pts);
+        return stream->enqueue(epoch,std::move(m),std::move(pixels),words,w,h,pts,dispatch,owner);
     } catch(const std::bad_alloc&){return 0;}
 }
 namespace plzdv {
@@ -786,7 +792,7 @@ bool armWire(const Sink& connected,const plz_output_sample& mode){
     return true;
 }
 static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *raw,const uint16_t *yuv,
-                              int w,int h,int64_t time,int profile){
+                              int w,int h,int64_t time,int profile,plz_dv_dispatch dispatch,void *owner){
     auto fail=[](SequenceState state){
         std::lock_guard<std::mutex> guard(probeLock);
         endSequence(state);
@@ -813,7 +819,7 @@ static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *r
         auto& stream=run->stream;
         const auto epoch=stream.epoch();
         std::shared_ptr<const uint16_t> borrowed(std::shared_ptr<const uint16_t>{},yuv);
-        if(!stream.enqueue(epoch,std::move(m),borrowed,size_t(w)*h*3/2,w,h,time))
+        if(!stream.enqueue(epoch,std::move(m),borrowed,size_t(w)*h*3/2,w,h,time,dispatch,owner))
             return fail(SequenceState::Discontinuity);
         auto frame=stream.acquire(epoch,time,run->sink,vic);
         if(!frame || !VendorImages(frame->infoframes).valid(vic))return fail(SequenceState::Unsupported);
@@ -1012,7 +1018,7 @@ extern "C" uint64_t pleazyng_dv_finish_sliced(const void *raw,const uint16_t *yu
         if(run && run!=sequence){report.store(PLZ_DV_IDLE);return 0;}
     }
     if(live)return prepareBridge(live,raw,yuv,w,h,time,profile,dispatch,owner);
-    if(run)return prepareSample(run,raw,yuv,w,h,time,profile);
+    if(run)return prepareSample(run,raw,yuv,w,h,time,profile,dispatch,owner);
     StandardDvMetadata m;
     if(!raw){report.store(PLZ_DV_NO_PAIR);return 0;}
     if(!yuv){report.store(PLZ_DV_NO_MEMORY);return 0;}
@@ -1033,7 +1039,7 @@ extern "C" uint64_t pleazyng_dv_finish_sliced(const void *raw,const uint16_t *yu
             Stream probe;
             // The caller keeps its allocation through this synchronous test.
             std::shared_ptr<const uint16_t> borrowed(std::shared_ptr<const uint16_t>{},yuv);
-            if(!probe.enqueue(probe.epoch(),m,borrowed,size_t(w)*h*3/2,w,h,time))break;
+            if(!probe.enqueue(probe.epoch(),m,borrowed,size_t(w)*h*3/2,w,h,time,dispatch,owner))break;
             auto frame=probe.acquire(probe.epoch(),time,connected,vic);
             if(!frame)break; // Use the carrier path for a specific error code.
             // Verify before giving an analyzer test access to any bytes.

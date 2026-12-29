@@ -441,6 +441,7 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
     const int order=nu>nv?nu:nv;
     const __m256 unit=_mm256_set1_ps(1.f/1024);
     const __m256 denom=_mm256_set1_ps(t->denom);
+    const __m256 lo=_mm256_set1_ps(t->low[0]/1024.f),hi=_mm256_set1_ps(t->high[0]/1024.f);
     int x=0;
     for(;x+16<=width;x+=16){
         const int i=x/2;
@@ -448,6 +449,7 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
         __m256i bottom=_mm256_loadu_si256((const __m256i*)(d+x));
         __m256i sum=_mm256_madd_epi16(_mm256_add_epi16(top,bottom),_mm256_set1_epi16(1));
         __m256 l=_mm256_cvtepi32_ps(_mm256_srli_epi32(_mm256_add_epi32(sum,_mm256_set1_epi32(2)),2))*unit;
+        l=_mm256_min_ps(hi,_mm256_max_ps(lo,l));
         __m256 p=_mm256_cvtepi32_ps(plz_indices8(u+i))*unit,q=_mm256_cvtepi32_ps(plz_indices8(v+i))*unit;
         __m256 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
         __m256 u1=_mm256_setzero_ps(),v1=u1,u2=u1,v2=u1,u3=u1,v3=u1;
@@ -480,6 +482,13 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
     return x;
 }
 #undef PLZ_WIDE
+
+// A Profile 8.4 luma curve can start above zero and end below 1023.
+// MMR clips the rounded 2x2 average, not the four individual samples.
+static inline __m128 plz_mmr_luma(const plz_curve *t,__m128i sum){
+    __m128 l=_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2))*_mm_set1_ps(1.f/1024);
+    return _mm_min_ps(_mm_set1_ps(t->high[0]/1024.f),_mm_max_ps(_mm_set1_ps(t->low[0]/1024.f),l));
+}
 
 static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     (void)thread;(void)threads;
@@ -529,7 +538,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
                 __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
                 __m128i sum=_mm_madd_epi16(_mm_add_epi16(y0,y1),_mm_set1_epi16(1));
                 __m128 divisor=_mm_set1_ps(1024);
-                __m128 l=_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2))/divisor;
+                __m128 l=plz_mmr_luma(t,sum);
                 __m128 p=plz_values(u+i)/divisor,q=plz_values(v+i)/divisor;
                 __m128 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
                 if(!e){
@@ -567,7 +576,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             const int i=x/2;
             __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
             __m128i sum=_mm_madd_epi16(_mm_add_epi16(y0,y1),_mm_set1_epi16(1));
-            __m128 l=_mm_mul_ps(_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2)),_mm_set1_ps(1.f/1024));
+            __m128 l=plz_mmr_luma(t,sum);
             __m128 p=plz_normal(u+i),q=plz_normal(v+i);
             __m128 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
             plz_chroma(t+1,u+i,eu+i,basis,NULL);
@@ -616,10 +625,9 @@ static void plz_dispatch(void *opaque,plz_dv_slice slice,void *job,int count){
     f->pack=NULL;
     f->packJob=NULL;
 }
-// A queue consumes its storage. Continuous VideoOut consumes it synchronously,
-// so reuse that allocation until reset or a change in raster dimensions.
+// Both presentation paths synchronously pack the planes into a separate
+// raster. Retain one scratch buffer across frames, never across a seek.
 static uint16_t *plz_opponent_buffer(plz_fel *f,size_t bytes){
-    if(f->output || !pleazyng_dv_bridge_active())return av_malloc(bytes);
     if(f->scratchBytes!=bytes){
         av_freep(&f->scratch);
         f->scratch=av_malloc(bytes);
@@ -633,11 +641,14 @@ static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t 
     if(!e)for(int c=0;c<3;c++)if(t[c].plain)
         for(int k=0;k<1024;k++)plz_both(t+c,k,0,0,0,0,&t[c].single[k]);
     int fast=t[0].plain && !t[1].plain && !t[2].plain;
-    for(int c=0;c<3;c++){
+    for(int c=1;c<3;c++){
         const AVDOVIReshapingCurve *cv=t[c].curve;
-        if(cv->pivots[0] || cv->pivots[cv->num_pivots-1]!=1023 || (c && cv->num_pivots!=2))fast=0;
+        if(cv->num_pivots!=2 || cv->pivots[0] || cv->pivots[1]!=1023)fast=0;
     }
-    if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1023.f/1024,fmaxf(0.f,t->mapped[k]));
+    if(fast){
+        const float low=t->low[0]/1024.f,high=t->high[0]/1024.f;
+        for(int k=0;k<1024;k++)t->mapped[k]=fminf(high,fmaxf(low,t->mapped[k]));
+    }
     if(fast && b->width>=16 && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))fast=2;
     if(!f->workers && b->width>=960)
         avpriv_slicethread_create(&f->workers,f,plz_worker,NULL,4);
@@ -684,8 +695,8 @@ static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,cons
     if(probe)f->probeToken=f->frameToken=pleazyng_dv_finish_sliced(
         composed?md:NULL,full,b->width,b->height,pts,0,plz_dispatch,f);
     if(f->output && composed && full)
-        pleazyng_dv_queue(f->output,epoch,md,full,(size_t)b->width*b->height*3/2,b->width,b->height,pts);
-    else if(full!=f->scratch)av_free(full);
+        pleazyng_dv_queue_borrowed(f->output,epoch,md,full,(size_t)b->width*b->height*3/2,
+                                   b->width,b->height,pts,0,plz_dispatch,f);
     return composed;
 }
 
@@ -719,8 +730,7 @@ static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const A
         f->probeToken=token;
     }
     if(f->output && full)
-        pleazyng_dv_queue_profile(f->output,epoch,md,full,pixels*3/2,w,h,pts,profile);
-    else if(full!=f->scratch)av_free(full);
+        pleazyng_dv_queue_borrowed(f->output,epoch,md,full,pixels*3/2,w,h,pts,profile,plz_dispatch,f);
     return token;
 }
 static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../native/dv_output.hpp"
 #include <cassert>
+#include <cstring>
 #include <thread>
 #include "edid.hpp"
 #include <cstdio>
@@ -412,6 +413,34 @@ int main(){
     {
         plz_dv_stream stream;
         auto id=pleazyng_dv_epoch(&stream);
+        // Pack an odd top crop in reverse slice order. Overwrite the
+        // borrowed source before presentation and check every raster byte
+        // against a serial, independently owned picture including padding.
+        for(int rows:{h,h-6}){
+            plz_dv_stream single,split;
+            int jobs=0;
+            auto reverse=[](void *ctx,plz_dv_slice slice,void *job,int count){
+                *static_cast<int*>(ctx)=count;
+                for(int i=count;i-->0;)slice(job,i,count);
+            };
+            const auto words=size_t(w)*rows*3/2;
+            auto copy=static_cast<uint16_t*>(av_memdup(yuv.data(),words*2));
+            assert(copy && pleazyng_dv_queue(&single,single.epoch(),&md,copy,words,w,rows,1));
+            auto give=[&]{
+                return pleazyng_dv_queue_borrowed(&split,split.epoch(),&md,yuv.data(),words,w,rows,1,0,reverse,&jobs);
+            };
+            auto saved=yuv[words-1];
+            yuv[words-1]=4096;
+            assert(!give());
+            yuv[words-1]=saved;
+            jobs=0;
+            assert(give() && jobs>1);
+            yuv[words-1]^=0xff;
+            auto a=single.acquire(single.epoch(),1,sink,93),b=split.acquire(split.epoch(),1,sink,93);
+            assert(a && b && a->packets==b->packets && a->metadataId==b->metadataId);
+            assert(!std::memcmp(a->raster.get(),b->raster.get(),pixels*sizeof(uint32_t)));
+            yuv[words-1]=saved;
+        }
         auto send=[&](int64_t time,size_t words){
             auto copy=static_cast<uint16_t*>(av_memdup(yuv.data(),yuv.size()*2));
             assert(copy);

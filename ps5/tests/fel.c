@@ -255,6 +255,17 @@ int main(int argc,char **argv){
         check_single(&f,md);
         assert(plz_sample(identity+1,512,0,1,512,512)==64);
         assert(plz_sample(identity+1,512,0,1023,512,512)==940);
+        // Typical HLG mapping has clipped luma and two full-domain MMR
+        // curves. Exercise both vector widths against scalar expectations.
+        m->curves[2].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
+        m->curves[2].mmr_order[0]=3;m->curves[2].mmr_coef[0][2][0]=1<<20;
+        check_single(&f,md);
+        int cpu=av_get_cpu_flags();
+        av_force_cpu_flags(cpu&~AV_CPU_FLAG_AVX2);
+        check_single(&f,md);
+        av_force_cpu_flags(cpu);
+        m->curves[2].mapping_idc[0]=AV_DOVI_MAPPING_POLYNOMIAL;
+        m->curves[2].mmr_coef[0][2][0]=0;
         m->curves[0].pivots[0]=0;m->curves[0].pivots[1]=1023;
         m->curves[1].mapping_idc[0]=AV_DOVI_MAPPING_POLYNOMIAL;
         m->curves[1].mmr_coef[0][0][0]=0;
@@ -356,14 +367,18 @@ int main(int argc,char **argv){
     // A seek invalidates the old flip, including when the next PTS repeats.
     f.output=test_channel();
     AVFrame *base=rectangle(3840,2160,512),*enhancement=rectangle(1920,1080,514);
+    uint16_t *scratch=NULL;
     for(int n=0;n<3;n++){
         enhancement->pts=n==2?42:41;
         if(n<2)test_arm();
         assert(plz_compose_timed(&f,base,enhancement,md,enhancement->pts));
+        assert(f.scratch && f.scratchBytes==3840*2160*3);
+        if(n==1)scratch=f.scratch;
+        if(n==2)assert(scratch==f.scratch);
         uint64_t token=f.frameToken;
         assert(!!token==(n<2) && pleazyng_dv_tiled());
         test_present(enhancement->pts);
-        if(!n)plz_fel_reset(&f,0);
+        if(!n){plz_fel_reset(&f,0);assert(!f.scratch && !f.scratchBytes);}
         if(n<2){
             pleazyng_dv_observe_flip(token,enhancement->pts-1);
             assert(!pleazyng_dv_observed());

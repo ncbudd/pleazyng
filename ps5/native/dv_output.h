@@ -74,6 +74,10 @@ int pleazyng_dv_queue_profile(plz_dv_stream *,uint64_t,const void *,uint16_t *,s
 // All callbacks finish before this returns. The picture never owns that team.
 typedef void (*plz_dv_slice)(void *job,int index,int count);
 typedef void (*plz_dv_dispatch)(void *owner,plz_dv_slice slice,void *job,int count);
+// Borrow both the source and the worker team. Only the finished raster
+// enters the presentation queue. The older owning calls above still consume.
+int pleazyng_dv_queue_borrowed(plz_dv_stream *,uint64_t,const void *,const uint16_t *,size_t,
+                                int,int,int64_t,int,plz_dv_dispatch,void *);
 uint64_t pleazyng_dv_finish_sliced(const void *,const uint16_t *,int,int,int64_t,int,plz_dv_dispatch,void *);
 uint64_t pleazyng_dv_finish_profile(const void *,const uint16_t *,int,int,int64_t,int);
 uint64_t pleazyng_dv_finish(const void *metadata,const uint16_t *yuv,int width,int height,int64_t pts);
