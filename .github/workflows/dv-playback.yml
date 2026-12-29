@@ -4,10 +4,16 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/dv-playback.yml'
-      - 'lib/media/dolby_vision*.dart'
+      - 'lib/media/dolby*.dart'
+      - 'lib/media/media_display_criteria.dart'
+      - 'lib/services/jellyfin_display_metadata.dart'
+      - 'lib/services/plex_mappers.dart'
       - 'lib/mpv/player/dolby_vision_base_layer.dart'
       - 'lib/widgets/video_controls/widgets/performance_overlay/performance_stats*.dart'
       - 'test/media/dolby*.dart'
+      - 'test/media/media_display_criteria_test.dart'
+      - 'test/services/jellyfin_display_metadata_test.dart'
+      - 'test/services/plex_mappers_test.dart'
       - 'test/mpv/dolby_vision*.dart'
       - 'test/widgets/performance_stats_service_test.dart'
       - 'test/screens/video_player/dolby_vision*.dart'
@@ -35,6 +41,8 @@ jobs:
       - name: Test profile selection, conversion, diagnostics and recovery
         run: |
           flutter test --reporter expanded test/media/dolby*.dart test/mpv/dolby_vision*.dart \
+            test/media/media_display_criteria_test.dart test/services/jellyfin_display_metadata_test.dart \
+            test/services/plex_mappers_test.dart \
             test/screens/video_player/dolby_vision*.dart test/widgets/performance_stats_service_test.dart
       - name: Check playback diagnostics formatting
         if: always() && env.FLUTTER_ROOT != ''

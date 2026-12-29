@@ -35,8 +35,17 @@ requires independent capture.
   original source and keeps the requested audio track, subtitle preference
   and playback position. HTTP and audio failures have separate handling.
   Unrelated watch-history servers cannot supply the conversion.
-- The local probe reads up to 1 MiB of MP4 or Matroska metadata. It can skip
-  an MP4 media payload to reach its index. A demuxed P8 track without a
+- The local probe limits metadata to 1 MiB. It skips MP4 media payloads and
+  large sample tables. For Matroska it follows up to 128 element headers,
+  skips known-size padding and attachments, and requires complete Tracks.
+  Open-ended Segments work at all eight EBML size widths. Unknown-size
+  intervening elements defer to the demuxer.
+- Plex, Jellyfin and Emby give priority to explicit track fields. In a
+  codec string such as `dvh1.08.04/db1p`, 04 is the decoder level. The
+  registered brand after the slash identifies a PQ base. For Profile 8,
+  `db4g` and `db4h` indicate HLG and legacy `db2g` indicates SDR. Conflicting
+  profiles, levels or known brands suppress inference from the suffix.
+  A demuxed P8 track without a
   compatibility ID needs original transfer and primaries. A mapped Dolby
   picture cannot establish the base colour space. Live retry stays within
   the current tune generation.
@@ -289,6 +298,15 @@ Mapping divides each 10-bit code by 1024 and bounds each input to its own
 pivot interval. The compatibility picture and carrier quantize independently
 after adding the residual. Under an identity transform, 512 stays 512 in
 10 bits and becomes 2048 in 12 bits. The test checks all 1024 input codes.
+
+When FFmpeg still owns a reference to the decoded picture, the PS5
+composer takes a separate surface from an AVBufferPool. Workers copy their
+own rows and apply the mapping before releasing the original planes.
+The test keeps a decoder reference and a presented picture across buffer
+reuse, a resolution change and a seek. Both full and half-size enhancement
+layers must match the writable-frame result at 10 and 12 bits. For HDMI
+readback across the six fixtures see the
+[simulated VideoOut checks](../../ps5/hdmi/vendor-path.md#test-a-single-carrier-on-sony-os).
 
 `scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
 Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
