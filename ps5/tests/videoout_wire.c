@@ -44,6 +44,11 @@ int wire_flip(const uint32_t *bgra,uint32_t *captured,int64_t pts,unsigned vic,i
     last=(plz_probe_link){before,after,completed,completed};
     return 1;
 }
+void wire_owner_offer(const uint8_t *edid){
+    live_edid=edid;
+    plz_refresh_owner();
+    live_edid=NULL;
+}
 void wire_register_only(void){plz_update_surfaces();}
 void wire_deny(int step){
     assert(!allocated && !mapped && !directLive);

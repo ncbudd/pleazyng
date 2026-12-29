@@ -4,6 +4,7 @@
 #pragma once
 #include "videoout_mode.h"
 #include "dv_output.h"
+#include "dv_owner.h"
 #include <string.h>
 
 _Static_assert(sizeof(plz_output_mode)==32 && offsetof(plz_output_mode,refresh)==8 &&
@@ -122,4 +123,10 @@ plz_link_report pleazyng_videoout_link(void){
     plz_link_report report=plz_link;
     report.active=plz_read_output();
     return report;
+}
+
+static void plz_refresh_owner(void){
+    if(!pleazyng_dv_owner_requested())return;
+    plz_output_sample active=plz_read_output();
+    pleazyng_dv_poll_owner(g_agc_dev.video_handle,&active,pleazyng_read_videoout_edid);
 }

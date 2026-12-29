@@ -191,6 +191,36 @@ use the [HDMI trace checker](../../docs/maintainers/hdmi-capture.md) with
 checks every refresh against the timing, and accepts the same RGB24
 metadata prefixes and picture references as the Dolby OUI mode.
 
+### VideoOut ownership in the native player
+
+The renderer now binds a platform owner through
+[`dv_owner.h`](../native/dv_owner.h). A linked driver calls
+`pleazyng_dv_bind_videoout` once with its process-lifetime operations.
+It must own the display policy and the managed ICC service. It must return
+zero from `claim` only after atomically reserving the same live generation
+for this application. The inspect callback receives the existing VideoOut
+handle. It must report the controller's actual properties and normalized
+EDID. A receiver's advertised capabilities alone cannot establish those
+properties.
+
+The renderer independently checks VideoOut timing, SDR status and the
+entire live EDID before publishing the offer. The first selected picture
+claims the generation before mute. A denial sends zero commands. HDR and
+refresh changes withdraw an unclaimed offer and defer while the controller
+is held. Closing the port stops the session before closing VideoOut. The
+restore callback queues the ordinary surface and display policy. A dirty
+handback requires a fresh modeset before the next offer.
+
+On disconnect, call `pleazyng_dv_invalidate_videoout(generation)` immediately.
+Once a new mode has settled, call `pleazyng_dv_refresh_videoout()` to request
+a new sample on the render thread. Increment the generation even when the
+same TV reconnects. Calls from controller callbacks must never wait on
+the player.
+
+The host tests exercise this interface with the generated VideoOut runtime,
+a simulated port and a separately compiled reference query. They cover the
+Dolby OUI and HDMI 1.4b packets. These tests do not grant hardware access.
+
 ### Platform integration boundary
 
 **Sony OS has no identified provider for either transport.** The

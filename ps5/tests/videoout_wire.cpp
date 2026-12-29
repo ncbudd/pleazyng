@@ -557,37 +557,39 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(count==17);
         for(int n=count;n--;)slice(job,n,count);
     };
-    constexpr int cropped=1606;
-    f.levels[0].l1={50,2999,1200};
-    assert(armBridge(live,mode) && pleazyng_dv_claim());
-    auto ticket=pleazyng_dv_finish_sliced(&f.md,yuv,3840,cropped,1,0,reverse,nullptr);
-    assert(ticket);
-    wire_analyzer(ticket,1,edid.data(),0,capture.data());
-    StandardDvMetadata meta;
-    assert(authored(&f.md,meta,0));
-    Transport linear;
-    assert(linear.prepare(meta,yuv,3840*cropped*3/2,3840,cropped,1)==PLZ_DV_PACKED);
-    auto picture=linear.scanout(live,97);
-    assert(picture);
-    for(size_t n=0;n<capture.size();n++)
-        assert(capture[n]==(picture->raster.get()[n]|0xff000000u));
-    stopBridge();
-    assert(armDirect(live,mode));
-    wire_compatibility(0,0,edid.data(),0); // register during menu display
-    assert(bridgeReport().directOffered && pleazyng_dv_claim());
-    ticket=pleazyng_dv_finish_sliced(&f.md,yuv,3840,cropped,1,0,reverse,nullptr);
-    assert(ticket);
-    wire_analyzer(ticket,1,edid.data(),0,capture.data());
-    assert(bridgeReport().directFrames==1);
-    for(size_t n=0;n<capture.size();n++)
-        assert(capture[n]==(picture->raster.get()[n]|0xff000000u));
-    assert(pleazyng_dv_claim());
-    std::vector<uint16_t> bad(3840*cropped*3/2);
-    bad[3840*1080]=4096;
-    assert(!pleazyng_dv_finish_sliced(&f.md,bad.data(),3840,cropped,2,0,reverse,nullptr));
-    assert(bridgeReport().state==BridgeState::Unsupported);
-    wire_compatibility(0,0,edid.data(),0);
-    wire_compatibility(0,0,edid.data(),0);
+    // Odd chroma phase, even placement crossing tile rows, full UHD.
+    for(int cropped:{1606,1604,2160}){
+        f.levels[0].l1={50,2999,1200};
+        assert(armBridge(live,mode) && pleazyng_dv_claim());
+        auto ticket=pleazyng_dv_finish_sliced(&f.md,yuv,3840,cropped,1,0,reverse,nullptr);
+        assert(ticket);
+        wire_analyzer(ticket,1,edid.data(),0,capture.data());
+        StandardDvMetadata meta;
+        assert(authored(&f.md,meta,0));
+        Transport linear;
+        assert(linear.prepare(meta,yuv,3840*cropped*3/2,3840,cropped,1)==PLZ_DV_PACKED);
+        auto picture=linear.scanout(live,97);
+        assert(picture);
+        for(size_t n=0;n<capture.size();n++)
+            assert(capture[n]==(picture->raster.get()[n]|0xff000000u));
+        stopBridge();
+        assert(armDirect(live,mode));
+        wire_compatibility(0,0,edid.data(),0); // register during menu display
+        assert(bridgeReport().directOffered && pleazyng_dv_claim());
+        ticket=pleazyng_dv_finish_sliced(&f.md,yuv,3840,cropped,1,0,reverse,nullptr);
+        assert(ticket);
+        wire_analyzer(ticket,1,edid.data(),0,capture.data());
+        assert(bridgeReport().directFrames==1);
+        for(size_t n=0;n<capture.size();n++)
+            assert(capture[n]==(picture->raster.get()[n]|0xff000000u));
+        assert(pleazyng_dv_claim());
+        std::vector<uint16_t> bad(3840*cropped*3/2);
+        bad.back()=4096; // final Cr sample, including the adjacent-row read
+        assert(!pleazyng_dv_finish_sliced(&f.md,bad.data(),3840,cropped,2,0,reverse,nullptr));
+        assert(bridgeReport().state==BridgeState::Unsupported);
+        wire_compatibility(0,0,edid.data(),0);
+        wire_compatibility(0,0,edid.data(),0);
+    }
     puts("Continuous RGB output matches the analyzer, including rollover, redraws, drops and shutdown");
     for(unsigned v:{16,31,32,33,34,93,94,95,96,97}){
         VendorImages image{HdmiFrames{uint8_t(v)}};

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../native/dv_videoout_owner.hpp"
+#include "edid.hpp"
+#include <cassert>
+#include <cstdio>
+
+using namespace plzdv;
+static auto edid=fixture::standard();
+static unsigned claims,returns;
+static bool reject,disconnect;
+static plz_dv_snapshot offer{};
+
+static int inspect(void*,int32_t handle,plz_dv_snapshot *out){
+    assert(handle==42);
+    *out=offer;
+    return 0;
+}
+static int claim(void*,uint64_t generation){
+    assert(generation==offer.generation);
+    ++claims;
+    if(disconnect)pleazyng_dv_invalidate_videoout(generation);
+    return reject?-1:0;
+}
+static int query(void*,uint64_t,uint8_t*,uint8_t*,unsigned){
+    assert(false); // no attempt here is allowed to reach the transmitter
+    return -1;
+}
+static void restore(void*,uint64_t generation,int clean){
+    assert(generation==offer.generation && !clean && !pleazyng_dv_allow_modeset());
+    ++returns;
+}
+static int readSink(uint8_t *reply){
+    *reply=2;
+    std::copy(edid.begin(),edid.end(),reply+1);
+    return PLZ_EDID_READ;
+}
+
+int main(){
+    plz_dv_owner owner{PLZ_OWNER_ABI,sizeof(plz_dv_owner),nullptr,inspect,claim,query,restore};
+    auto bad=owner;
+    bad.bytes--;
+    assert(!pleazyng_dv_bind_videoout(&bad));
+    bad=owner;
+    bad.claim=nullptr;
+    assert(!pleazyng_dv_bind_videoout(&bad) && !icc::platform.load());
+    assert(pleazyng_dv_bind_videoout(&owner) && !pleazyng_dv_bind_videoout(&owner));
+    auto& port=*icc::platform.load();
+    auto tv=parseEdid(edid.data(),edid.size());
+    offer.edid_bytes=tv.edid.size();
+    std::copy(tv.edid.begin(),tv.edid.end(),offer.edid);
+    offer.vic=97;
+    plz_output_sample mode{};
+    mode.width=3840;mode.height=2160;mode.mode.resolution=12;
+    mode.mode.size=sizeof(mode.mode);mode.mode.refresh=mode.portRefresh=3;
+    mode.dynamicRange=1;
+    auto poll=[&]{
+        ++offer.generation;
+        pleazyng_dv_refresh_videoout();
+        assert(pleazyng_dv_owner_requested());
+        pleazyng_dv_poll_owner(42,&mode,readSink);
+        assert(!pleazyng_dv_owner_requested());
+        return port.autoReady();
+    };
+    for(unsigned bit=1;bit<=PLZ_OWNER_REQUIRED;bit<<=1){
+        offer.properties=PLZ_OWNER_REQUIRED^bit;
+        assert(!poll());
+    }
+    offer.properties=PLZ_OWNER_REQUIRED;
+    offer.edid[32]^=1;
+    assert(!poll());
+    offer.edid[32]^=1;
+    mode.dynamicRange=2;
+    assert(!poll());
+    mode.dynamicRange=1;
+    assert(poll() && pleazyng_dv_allow_modeset() && !port.autoReady());
+    assert(poll());
+    pleazyng_dv_invalidate_videoout(offer.generation);
+    assert(!port.autoReady() && !claims);
+    reject=true;
+    assert(poll());
+    icc::Hardware denied(port,offer.generation);
+    assert(denied.claimMuted(tv,97)==Converter::Unknown);
+    assert(claims==1 && !returns && !port.autoReady());
+    reject=false;disconnect=true;
+    assert(poll());
+    icc::Hardware lost(port,offer.generation);
+    assert(lost.claimMuted(tv,97)==Converter::Unknown);
+    assert(claims==2 && returns==1 && !port.autoReady());
+    disconnect=false;
+    assert(poll());
+    auto lease=port.reserve(tv,97,offer.generation);
+    assert(lease.eligible() && !pleazyng_dv_allow_modeset());
+    port.restore(lease.generation,false);
+    assert(returns==2 && pleazyng_dv_allow_modeset());
+    puts("VideoOut owner checked live sink, mode, claim, withdrawal, revocation and handback");
+}

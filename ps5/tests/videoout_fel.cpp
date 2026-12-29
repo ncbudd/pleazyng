@@ -26,13 +26,29 @@ static bool onboard,lateOffer,managed;
 #ifdef PLZ_QUERY_REFERENCE
 extern "C" void test_query_reset();
 extern "C" int test_query(uint8_t*,uint8_t*,unsigned);
-static bool handback;
+extern "C" void wire_owner_offer(const uint8_t *);
+static bool claimed,handback;
+static int inspectDriver(void*,int32_t handle,plz_dv_snapshot *snapshot){
+    assert(handle==42);
+    if(handback)return -1;
+    snapshot->generation=2;
+    snapshot->properties=PLZ_OWNER_REQUIRED;
+    snapshot->vic=97;
+    snapshot->edid_bytes=display.edid.size();
+    std::copy(display.edid.begin(),display.edid.end(),snapshot->edid);
+    return 0;
+}
+static int claimDriver(void*,uint64_t generation){
+    assert(!claimed && generation==2);
+    claimed=true;
+    return 0;
+}
 static int driverQuery(void*,uint64_t generation,uint8_t *tx,uint8_t *rx,unsigned budget){
-    assert(!handback && generation==2 && budget==100);
+    assert(claimed && !handback && generation==2 && budget==100);
     return test_query(tx,rx,0);
 }
-static void restoreDriver(void*,uint64_t generation,bool clean){
-    assert(!handback && generation==2 && clean);
+static void restoreDriver(void*,uint64_t generation,int clean){
+    assert(claimed && !handback && generation==2 && clean && !pleazyng_dv_allow_modeset());
     handback=true;
 }
 #endif
@@ -73,7 +89,8 @@ extern "C" int begin_test(unsigned expected){
             using namespace plzdv;
             assert(direct && !rehearsal && !std::getenv("PS5_TEST_ICC"));
             test_query_reset();
-            static icc::DisplayArbiter driver(driverQuery,nullptr,restoreDriver);
+            plz_dv_owner driver{PLZ_OWNER_ABI,sizeof(plz_dv_owner),nullptr,inspectDriver,
+                                claimDriver,driverQuery,restoreDriver};
             if(std::getenv("PS5_TEST_HDMI14")){
                 edid=fixture::legacy();
                 // For byte-identical comparisons vary the VSIF alone. A
@@ -83,8 +100,9 @@ extern "C" int begin_test(unsigned expected){
                 display=parseEdid(edid.data(),edid.size());
                 assert(display.legacy() && display.dmVersion==4);
             }
-            assert(icc::install(driver));
-            assert(driver.publish({2,Converter::Flava3,97,8,true,true,true,true},display,&mode));
+            assert(pleazyng_dv_bind_videoout(&driver));
+            wire_owner_offer(edid.data());
+            assert(pleazyng_dv_auto_ready() && !claimed);
             assert(!pleazyng_dv_bridge_active());
             onboard=managed=true;
             return paced;

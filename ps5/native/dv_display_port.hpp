@@ -61,6 +61,7 @@ public:
 class DisplayArbiter final : public Platform {
 public:
     using Notify=void(*)(void*,const uint8_t*,size_t);
+    using Claim=bool(*)(void*,uint64_t);
     using Return=void(*)(void*,uint64_t,bool);
 private:
     Arbiter *bus=nullptr;
@@ -70,6 +71,7 @@ private:
     void *context;
     Notify forward;
     Return handback;
+    Claim claim=nullptr;
     std::mutex policy;
     Link link{};
     std::optional<plz_output_sample> mode;
@@ -81,8 +83,8 @@ public:
     DisplayArbiter(Arbiter& controller,void *cookie,Notify enqueue,Return restore):
         bus(&controller),context(cookie),forward(enqueue),handback(restore){}
     // The owner retains interrupt, notification and transaction ID handling.
-    DisplayArbiter(Query submit,void *cookie,Return restore):
-        query(submit),context(cookie),forward(nullptr),handback(restore){}
+    DisplayArbiter(Query submit,void *cookie,Return restore,Claim take=nullptr):
+        query(submit),context(cookie),forward(nullptr),handback(restore),claim(take){}
     bool managed()const{return query!=nullptr;}
 private:
     bool matches(const Sink& tv,unsigned vic){
@@ -152,6 +154,14 @@ public:
     Lease reserve(const Sink& tv,unsigned vic,uint64_t expected=0)override{
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
         if(!lock || (expected && link.generation!=expected) || !matches(tv,vic))return {};
+        // The offer is advisory. Require the display owner's exclusive
+        // reservation immediately before the first controller operation.
+        if(claim && !claim(context,link.generation)){
+            online.store(0);
+            return {};
+        }
+        // A hotplug racing a successful claim is caught by claimMuted's
+        // current() check. Return the lease so the owner gets its handback.
         held=link.generation;
         return {held,link.chip,true,true,true,true};
     }
@@ -181,11 +191,14 @@ public:
             if(!held || generation!=held)return;
             clean=clean && current(generation);
             online.store(0);
-            held=0;
         }
         // The host queues an ordinary modeset even on a successful clear.
         // A new publish is necessary after handback.
         handback(context,generation,clean);
+        // Keep ordinary modesets and replacement offers blocked until
+        // the driver has queued its restoration, even on a dirty exit.
+        std::lock_guard<std::mutex> lock(policy);
+        held=0;
     }
 };
 // A platform port registers a process-lifetime owner during startup. The

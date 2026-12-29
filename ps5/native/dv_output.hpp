@@ -5,16 +5,18 @@
 #include "dv_hdmi.hpp"
 #include "dv_sequence.hpp"
 #include "dv_rehearsal.hpp"
+#include "dv_videoout_owner.hpp"
 #include <atomic>
 #include <chrono>
 #ifdef __SSE2__
-#include <emmintrin.h>
+#include <immintrin.h>
 #endif
 #include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <new>
 extern "C" {
+#include <libavutil/cpu.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/version.h>
 #include <libavutil/mem.h>
@@ -300,13 +302,76 @@ private:
         }
         return valid12(seen)?PLZ_DV_PACKED:PLZ_DV_INVALID_FRAME;
     }
+    // Put consecutive scanlines in the two AVX2 lanes. After interleaving
+    // the channels, each vector is two complete four-pixel tile rows.
+    // Both rows use the same central 4:2:0 sample but different neighbours.
+    #define PLZ_TILE_AVX2 __attribute__((target("avx2")))
+    PLZ_TILE_AVX2 static inline __m256i pairLoad(const uint16_t *a,const uint16_t *b){
+        return _mm256_set_m128i(_mm_loadu_si128(reinterpret_cast<const __m128i*>(b)),
+                                _mm_loadu_si128(reinterpret_cast<const __m128i*>(a)));
+    }
+    PLZ_TILE_AVX2 static inline __m256i pairChroma(const PackRow *lines,size_t offset,__m256i& seen){
+        const auto center=_mm256_broadcastsi128_si256(
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(lines[0].cb+offset)));
+        const auto side=pairLoad(lines[0].adjacent+offset,lines[1].adjacent+offset);
+        seen=_mm256_or_si256(seen,_mm256_or_si256(center,side));
+        const auto weighted=_mm256_add_epi16(_mm256_mullo_epi16(center,_mm256_set1_epi16(3)),side);
+        return _mm256_srli_epi16(_mm256_add_epi16(weighted,_mm256_set1_epi16(2)),2);
+    }
+    PLZ_TILE_AVX2 static inline void pairPixels(const PackRow *lines,int x,__m256i c,__m256i& seen,__m256i *out){
+        const auto l=pairLoad(lines[0].luma+x,lines[1].luma+x);
+        seen=_mm256_or_si256(seen,l);
+        const auto mask=_mm256_set1_epi16(15);
+        const auto low=_mm256_or_si256(_mm256_and_si256(l,mask),_mm256_slli_epi16(_mm256_and_si256(c,mask),4));
+        const auto gy=_mm256_or_si256(low,_mm256_slli_epi16(_mm256_srli_epi16(l,4),8));
+        const auto red=_mm256_or_si256(_mm256_srli_epi16(c,4),_mm256_set1_epi16(-256));
+        out[0]=_mm256_unpacklo_epi16(gy,red);
+        out[1]=_mm256_unpackhi_epi16(gy,red);
+    }
+    PLZ_TILE_AVX2 static int pairedRows(uint32_t *dest,const uint16_t *src,size_t pixels,int w,int h,int top,
+                                       int start,int end,const plz_tile_row *map,unsigned black){
+        __m256i seen=_mm256_setzero_si256();
+        for(int row=start;row<end;row+=4){
+            if(row<top || row+4>top+h){
+                if(directRows(dest,src,pixels,w,h,top,row,row+4,map,black)!=PLZ_DV_PACKED)
+                    return PLZ_DV_INVALID_FRAME;
+                continue;
+            }
+            PackRow lines[4];
+            for(int i=0;i<4;++i)lines[i].set(src,pixels,w,h,row+i-top);
+            const auto *offsets=map[row%128];
+            for(int x=0;x<w;x+=16){
+                __m256i group[2][4];
+                for(int i=0;i<2;++i){
+                    const auto *pair=lines+i*2;
+                    const auto u=pairChroma(pair,x/2,seen);
+                    const auto v=pairChroma(pair,pixels/4+x/2,seen);
+                    pairPixels(pair,x,_mm256_unpacklo_epi16(u,v),seen,group[i]);
+                    pairPixels(pair,x+8,_mm256_unpackhi_epi16(u,v),seen,group[i]+2);
+                }
+                auto *tile=dest+size_t(row&~127)*w+(x/512)*65536;
+                for(int k=0;k<4;++k){
+                    auto *out=reinterpret_cast<__m256i*>(tile+offsets[x%512+4*k]);
+                    _mm256_stream_si256(out,group[0][k]);
+                    _mm256_stream_si256(out+1,group[1][k]);
+                }
+            }
+        }
+        return _mm256_testz_si256(seen,_mm256_set1_epi16(-4096))?PLZ_DV_PACKED:PLZ_DV_INVALID_FRAME;
+    }
+    #undef PLZ_TILE_AVX2
 #endif
     template<bool Tiled>
     static int packRows(uint32_t *dest,const uint16_t *yuv,size_t pixels,int w,int h,int top,
                         int start,int end,const plz_tile_row *map,StandardDvColorSpace space,bool direct){
         const unsigned black=space==StandardDvColorSpace::kIpt?0:256;
 #ifdef __SSE2__
-        if constexpr(Tiled)if(direct)return directRows(dest,yuv,pixels,w,h,top,start,end,map,black);
+        if constexpr(Tiled)if(direct){
+            // Odd placement changes the chroma phase within a tile.
+            if(!(top&1) && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))
+                return pairedRows(dest,yuv,pixels,w,h,top,start,end,map,black);
+            return directRows(dest,yuv,pixels,w,h,top,start,end,map,black);
+        }
 #else
         (void)direct;
 #endif
@@ -1080,3 +1145,8 @@ extern "C" uint64_t pleazyng_dv_finish_sliced(const void *raw,const uint16_t *yu
 }
 
 #include "dv_bars.hpp"
+
+extern "C" void pleazyng_dv_close_videoout(){
+    plzdv::stopBridge();
+    plzdv::icc::videoOwner.modeset();
+}

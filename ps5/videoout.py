@@ -139,6 +139,7 @@ void pleazyng_dv_prepare_surfaces(void){
 }
 static int plz_submit_video_flip(void){
     if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;
+    plz_refresh_owner();
     plz_update_surfaces();
     if(plz_frame_probe)plz_before=plz_read_output();
     int index=g_agc_dev.active_backbuffer;
@@ -252,7 +253,7 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
 
 """)
     replace(runtime, "        sceVideoOutClose(g_agc_dev.video_handle);",
-            "        sceVideoOutClose(g_agc_dev.video_handle);\n        plz_surface_closed();")
+            "        pleazyng_dv_close_videoout();\n        sceVideoOutClose(g_agc_dev.video_handle);\n        plz_surface_closed();")
     front = "const uint32_t *src = (const uint32_t *)g_agc_dev.scanout_buffers[front];"
     if runtime.read_text().count(front) != 2:
         raise ValueError("Check VideoOut readback paths")
@@ -268,7 +269,7 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
     text = runtime.read_text()
     if text.count("    agc_wait_gpu_idle(200);") != 2:
         raise ValueError("Check HDR and refresh-rate drains")
-    runtime.write_text(text.replace("    agc_wait_gpu_idle(200);", """    if(g_agc_dev.frame_active || !plz_poll_flip())return -1;
+    runtime.write_text(text.replace("    agc_wait_gpu_idle(200);", """    if(g_agc_dev.frame_active || !plz_poll_flip() || !pleazyng_dv_allow_modeset())return -1;
     agc_wait_gpu_idle(200);
     for(int i=0;i<EVO_AGC_FRAME_SLOTS;i++)if(g_agc_dev.fence_expect[i])return -1;"""))
     replace(runtime, "    evo_agc_runtime_frame_begin();\n\n    const uint32_t slot", """    evo_agc_runtime_frame_begin();
