@@ -35,7 +35,7 @@ set has not been audited end to end against Flutter behavior.
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
-| Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. | Player controls and subtitle workflows need parity audit. Physical HDMI signalling remains unavailable through the documented app interface; native DV output is still unverified. |
+| Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. Its subtitle picker handles embedded, downloaded and sidecar tracks, manual delay and scale, and audio-activity Auto-Sync for local files. | Continue comparing track actions, external subtitle workflows and correction persistence. Flutter's local speech recognition, translation, transcript review, revision history and supported server attachment remain unported. Physical HDMI signalling remains unavailable through the documented app interface; native DV output is still unverified. |
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. Per-channel PIN locks are persisted for IPTV, Xtream, Jellyfin and Emby; the provider player gates direct channel activation and Hub routes gate Multiview, saved picks and Watch Together. | Compare remaining feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
@@ -88,7 +88,12 @@ tests. Keep device-only qualifications in the console acceptance section of
   adapters for the other source families were found.
 - **Subtitle tools:** Flutter exposes local speech recognition, translation,
   cue synchronization, review, revision history and supported server
-  attachment. No matching native PS5 UI or model/runtime integration was found.
+  attachment. The native player already has embedded, downloaded and sidecar
+  track selection, manual delay/scale correction, and local-file Auto-Sync that
+  compares subtitle timing with audio-derived speech activity. Auto-Sync does
+  not recognize or translate speech. The Flutter transcript, translation,
+  review/revision and server-attachment workflows still have no native
+  equivalent or bundled speech model/runtime.
 - **Games:** Flutter TV includes the Games library and its settings. The native
   entry exposes Steam and Sunshine streaming; no native RomM catalog or
   save-sync workflow was found.

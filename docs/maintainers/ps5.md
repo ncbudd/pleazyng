@@ -36,6 +36,15 @@ The phone diagnostics page keeps playback details local. Opening a GitHub draft 
 2. Press **Square** on Home to reopen the Pleazyng menu. Press **Triangle** to search connected servers. **Options → Files and sources** opens the player launcher. Use **Connectors** for the complete provider picker.
 3. Use the D-pad to move, Cross to select and Circle to go back. Play a title, select a subtitle or audio track and stop. Choose the title on Home to resume. Use **Options → Remove from recents** on a recent title to remove its local entry.
 
+The embedded player's subtitle picker supports embedded tracks, downloaded
+subtitles and local sidecars. It offers manual delay and subtitle-rate
+correction, plus **Auto-Sync** for local files. Auto-Sync compares subtitle
+timings against speech activity measured from the media audio and applies a
+bounded delay/rate correction; it does not create a transcript or translate
+dialogue. Remote playback is marked local-files-only for Auto-Sync. If analysis
+cannot find a reliable match, use the manual controls. Check Auto-Sync progress,
+cancellation, fallback and per-title track/sync persistence on console.
+
 The native client uses the EVO media engine, its FFmpeg fallback and native controller interface. The console and connected display determine the actual decoder, audio route and HDR output. A tone-mapped Dolby Vision stream does not prove native Dolby Vision output or Profile 7 FEL playback.
 
 ### Sign in on a TV
@@ -154,6 +163,7 @@ Record the package SHA-256, console model, firmware, launcher, display and recei
 | Persistence | Sign in, relaunch, disconnect and sign out. Separate app data and existing EVO installs stay intact. |
 | Library | Each shortcut opens the correct setup or server. Triangle switches both ways. Resume, removal, next episode and server progress agree. |
 | Streams | Validate 1080p AVC, 4K HEVC Main 10, HDR10, unsupported codec fallback, seek, A/V sync, subtitles and track changes. Record the actual output. |
+| Subtitle timing | On a local file, try embedded and external subtitle tracks, Auto-Sync progress and cancellation, and manual delay/rate correction after an uncertain match. Reopen the title and verify the selected track and correction. Confirm network playback reports the local-file restriction. |
 | TV and network | Test M3U, Xtream, guide loading, channel changes, dropped connections, local storage and network shares. |
 | Multiview | Switch between independent feeds with distinguishable sound, close during connection, reopen, resume an in-progress title and promote it to fullscreen. Confirm live channels stay live and seekable titles continue from the selected pane. Check audio sync and memory. |
 | Games | Test each client from both ZIP and image installations. Pair, stream video and audio, record the delivered dimensions and decoder, use the controller, quit and relaunch Pleazyng. Retry with the native slot busy and compare frame dimensions on FFmpeg. Confirm the single title and its data remain intact. |
