@@ -16,12 +16,22 @@ env:
     when:
       true: ${output.useTvRemoteNavigation}
     commands:
-      # The TV shell keeps its library rail icon-only; open the Music page,
-      # then use its More menu to reach the legacy library browser and grouping.
+      # Follow the same tested remote path as the TV library-browse flow.
+      # The Libraries header expands the section; the Music row opens the page.
       - pressKey: "Remote Dpad Left"
       - pressKey: "Remote Dpad Down"
       - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Libraries.*"
+          focused: true
       - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Maestro Movies.*"
+          focused: true
+      - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Maestro Music.*"
+          focused: true
       - pressKey: "Remote Dpad Center"
       - extendedWaitUntil:
           visible: "(?s)^Regression Album.*"

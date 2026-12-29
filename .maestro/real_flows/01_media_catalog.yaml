@@ -20,16 +20,25 @@ env:
     when:
       true: ${output.useTvRemoteNavigation}
     commands:
-      # The TV rail is icon-only while Home is focused. Move focus up to the
-      # Search icon and activate it with the remote center key.
+      # Bring focus to the collapsed rail, then walk down until Search owns
+      # focus. This follows the same path as the passing onboarding-home flow
+      # and stays stable when optional destinations appear in the rail.
       - repeat:
-          times: 3
+          times: 4
+          while:
+            notVisible: "Libraries"
+          commands:
+            - pressKey: "Remote Dpad Left"
+            - waitForAnimationToEnd:
+                timeout: 1000
+      - repeat:
+          times: 24
           while:
             notVisible:
               text: "(?s)^Search.*"
               focused: true
           commands:
-            - pressKey: "Remote Dpad Up"
+            - pressKey: "Remote Dpad Down"
             - waitForAnimationToEnd:
                 timeout: 1000
       - assertVisible:

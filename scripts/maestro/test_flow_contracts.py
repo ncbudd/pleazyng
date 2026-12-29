@@ -19,8 +19,11 @@ class MaestroFlowContractTests(unittest.TestCase):
         tv_start = flow.index('true: ${output.useTvRemoteNavigation}')
         tv_end = flow.index('true: ${!output.useTvRemoteNavigation}', tv_start)
         tv_flow = flow[tv_start:tv_end]
-        self.assertEqual(tv_flow.count('pressKey: "Remote Dpad Down"'), 3)
         tv_route = (
+            'text: "(?s)^Libraries.*"\n          focused: true',
+            'text: "(?s)^Maestro Movies.*"\n          focused: true',
+            'text: "(?s)^Maestro Music.*"\n          focused: true',
+            'pressKey: "Remote Dpad Center"',
             'tapOn: "(?s)^More.*"',
             'tapOn: "(?s)^Open the music library.*"',
             'tapOn: "Maestro Music"',
@@ -46,6 +49,12 @@ class MaestroFlowContractTests(unittest.TestCase):
         self.assertIn('file: ../subflows/onboard_jellyfin_tv_device.yaml', flow)
         self.assertIn('text: "(?s)^Search.*"', flow)
         self.assertIn('focused: true', flow)
+        tv_start = flow.index('# Bring focus to the collapsed rail')
+        tv_end = flow.index('true: ${!output.useTvRemoteNavigation}', tv_start)
+        tv_navigation = flow[tv_start:tv_end]
+        self.assertIn('pressKey: "Remote Dpad Left"', tv_navigation)
+        self.assertIn('pressKey: "Remote Dpad Down"', tv_navigation)
+        self.assertNotIn('pressKey: "Remote Dpad Up"', tv_navigation)
         self.assertIn('pressKey: "Remote Dpad Center"', flow)
         self.assertLess(
             flow.index('pressKey: "Remote Dpad Center"'),
