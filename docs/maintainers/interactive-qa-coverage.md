@@ -3264,3 +3264,40 @@ and
 [`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
 are still packaging. tvOS, webOS, aerynOS, physical-device and complete
 feature-surface coverage remain open.
+
+### Linux AT-SPI reconnect and follow-up validation — 2026-12-29 22:02 UTC
+
+Linux run
+[`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
+completed with ARM64 failure and its x64 sibling canceled. The ARM64 app
+completed Jellyfin sign-in and reached Home. After the collapsed-rail Search
+pointer click, the next AT-SPI tree request timed out inside the guest UI
+service. The saved screen still shows Home with the Search icon visible; no
+Search interaction was recorded. Full run metadata, the ARM64 artifact, and a
+failure summary are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/linux-failure-52617451761/`.
+Linux remains unqualified.
+
+The current working change restarts the task-owned AT-SPI service and retries
+one timed-out, read-only tree dump. It does not replay clicks or text input.
+The Linux workflow test suite now has 20 passing tests, including checks that
+a timed-out dump can reconnect and that a timed-out click is never replayed.
+This correction still needs a pushed exact-source x64 and ARM64 run.
+
+Commit `c51716de7` starts exact-source public CI run
+[`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)
+to validate the missing `windows_dv_mode_test` target fix. The corrected
+Windows UI run
+[`52621674430`](https://github.com/snapetech-org/pleazyng/actions/runs/52621674430)
+is also active on x64 and ARM64. Focused Android phone minified/R8 run
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+is building. Source-`54a8d9daa` Android/iOS aggregate
+[`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
+and macOS run
+[`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
+remain queued. Tizen ARM package
+[`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
+is still building, while Tizen x64 package
+[`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
+has succeeded. Package completion alone does not qualify UI behavior or a
+physical device.

@@ -48,13 +48,7 @@ class DesktopUiSession:
         self.last_accessibility_error: str | None = None
 
     def start(self) -> None:
-        self.service = subprocess.Popen(
-            (sys.executable, str(GUEST_UI), "serve"),
-            env=self.environment,
-            stdout=self.ui_log,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
+        self._start_accessibility_service()
         self.process = subprocess.Popen(
             (str(self.app_path),),
             cwd=self.app_path.parent,
@@ -73,19 +67,53 @@ class DesktopUiSession:
         self.wait_any(("Connect to Jellyfin", "Sign in with Plex", "Plex"), timeout=90)
         self.capture("fresh-onboarding")
 
+    def _start_accessibility_service(self) -> None:
+        self.service = subprocess.Popen(
+            (sys.executable, str(GUEST_UI), "serve"),
+            env=self.environment,
+            stdout=self.ui_log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+
+    def _restart_accessibility_service(self) -> None:
+        service = self.service
+        if service is not None and service.poll() is None:
+            service.terminate()
+            try:
+                service.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                service.kill()
+                service.wait(timeout=5)
+        self.events.append(
+            {"action": "restart", "component": "AT-SPI service", "reason": "accessibility dump timed out"}
+        )
+        self._start_accessibility_service()
+
     def request(self, action: str, *arguments: str) -> object:
         if self.service is not None and self.service.poll() is not None:
             raise RuntimeError("Linux accessibility service exited; see accessibility.log")
-        result = subprocess.run(
-            (sys.executable, str(GUEST_UI), "request", action, *arguments),
-            cwd=ROOT,
-            env=self.environment,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=40,
-        )
-        return json.loads(result.stdout)
+        for attempt in range(2):
+            try:
+                result = subprocess.run(
+                    (sys.executable, str(GUEST_UI), "request", action, *arguments),
+                    cwd=ROOT,
+                    env=self.environment,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=40,
+                )
+                return json.loads(result.stdout)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                detail = str(getattr(error, "stderr", "") or error).lower()
+                if action != "dump" or attempt > 0 or "timed out" not in detail:
+                    raise
+                # A stale AT-SPI client can stop replying while the live Flutter
+                # tree changes during navigation. Reconnect once for this
+                # read-only tree query; never replay clicks or text entry.
+                self._restart_accessibility_service()
+        raise RuntimeError("Linux accessibility dump retry exhausted")
 
     def nodes(self) -> list[dict[str, object]]:
         result = self.request("dump")

@@ -3,7 +3,7 @@ import subprocess
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import yaml
 
@@ -207,6 +207,39 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
 
         self.assertEqual(calls, 2)
         self.assertIsNone(session.last_accessibility_error)
+
+    def test_timed_out_read_restarts_accessibility_service_without_replaying_actions(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.environment = {}
+        session.service = SimpleNamespace(poll=lambda: None)
+        session._restart_accessibility_service = Mock()
+        results = [
+            subprocess.CalledProcessError(
+                1,
+                ("guest_ui.py", "dump"),
+                stderr="TimeoutError: timed out while reading AT-SPI response",
+            ),
+            SimpleNamespace(stdout="[]"),
+        ]
+        with patch.object(linux_desktop_interactive_qa.subprocess, "run", side_effect=results) as run:
+            self.assertEqual(session.request("dump"), [])
+
+        session._restart_accessibility_service.assert_called_once_with()
+        self.assertEqual(run.call_count, 2)
+
+        session._restart_accessibility_service.reset_mock()
+        with patch.object(
+            linux_desktop_interactive_qa.subprocess,
+            "run",
+            side_effect=subprocess.CalledProcessError(
+                1,
+                ("guest_ui.py", "click", "Search"),
+                stderr="TimeoutError: timed out while reading AT-SPI response",
+            ),
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                session.request("click", "Search")
+        session._restart_accessibility_service.assert_not_called()
 
     def test_discovered_single_jellyfin_server_uses_its_visible_credentials_form(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
