@@ -14,9 +14,77 @@ import prepare
 import integrate
 import release
 import tv
+from install_openagc_vm_lock import install as install_openagc_vm_lock
 
 
 class Package(unittest.TestCase):
+    def test_openagc_vm_lock_is_installed_linked_and_serializes_callers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "openagc"
+            source = root / "src"
+            source.mkdir(parents=True)
+            (source / "runtime.c").write_text("/* pinned runtime marker */\n")
+            for name in ("memory.c", "driver_prospero.c"):
+                (source / name).write_text(
+                    '#include <ps5/kernel.h>\n'
+                    'void operation(void) { kernel_vm_operation_lock(); '
+                    'kernel_vm_operation_unlock(); }\n'
+                )
+
+            install_openagc_vm_lock(root)
+            install_openagc_vm_lock(root)
+
+            for name in ("memory.c", "driver_prospero.c"):
+                text = (source / name).read_text()
+                self.assertEqual(
+                    text.count('#include "openagc/pleazyng_vm_operation_lock.h"'), 1
+                )
+            self.assertTrue((root / "include/openagc/pleazyng_vm_operation_lock.h").is_file())
+            self.assertTrue((source / "pleazyng_vm_operation_lock.c").is_file())
+
+            test = Path(tmp) / "lock_test.c"
+            test.write_text(r'''#include "openagc/pleazyng_vm_operation_lock.h"
+#include <pthread.h>
+
+static long counter;
+static void *worker(void *unused)
+{
+    (void)unused;
+    for (int i = 0; i < 50000; ++i) {
+        kernel_vm_operation_lock();
+        ++counter;
+        kernel_vm_operation_unlock();
+    }
+    return 0;
+}
+
+int main(void)
+{
+    pthread_t workers[8];
+    for (int i = 0; i < 8; ++i)
+        if (pthread_create(&workers[i], 0, worker, 0)) return 2;
+    for (int i = 0; i < 8; ++i)
+        if (pthread_join(workers[i], 0)) return 3;
+    return counter == 400000 ? 0 : 1;
+}
+''')
+            executable = Path(tmp) / "lock_test"
+            subprocess.run([
+                "cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                "-Werror=implicit-function-declaration", "-pthread",
+                f"-I{root / 'include'}", str(source / "pleazyng_vm_operation_lock.c"),
+                str(test), "-o", str(executable),
+            ], check=True)
+            subprocess.run([str(executable)], check=True)
+
+        build = (release.HERE / "build.sh").read_text()
+        integration = (release.HERE / "integrate.py").read_text()
+        source_release = (release.HERE / "release.py").read_text()
+        self.assertIn("install_openagc_vm_lock.py", build)
+        self.assertIn("pleazyng_vm_operation_lock.c", integration)
+        self.assertIn("player/third_party/openagc/src/pleazyng_vm_operation_lock.c", source_release)
+        self.assertIn("pleazyng/ps5/install_openagc_vm_lock.py", source_release)
+
     def test_privacy_policy_is_required_by_package_and_source_build(self):
         asset = "assets/licenses/pleazyng/PRIVACY.md"
         self.assertIn(asset, release.REQUIRED)

@@ -232,7 +232,7 @@ OPENAGC_SOURCE_NAMES := runtime.c capabilities.c memory.c cb.c cb_builders.c \\
     register_defaults_versions.c acb.c dcb.c texture.c shader.c graphics.c \\
     game_compat.c driver_ops.c driver_registry.c driver_sony_exports.c \\
     agc_workload_packet.c agc_workload_state.c videoout_patch.c videoout_prospero.c \\
-    driver_prospero.c
+    driver_prospero.c pleazyng_vm_operation_lock.c
 ifneq ($(wildcard $(OPENAGC_ROOT)/src/runtime.c),)
     OPENAGC_SRCS := $(addprefix $(OPENAGC_ROOT)/src/,$(OPENAGC_SOURCE_NAMES))
     CFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -I$(OPENAGC_ROOT)/include
