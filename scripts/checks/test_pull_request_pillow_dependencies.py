@@ -20,6 +20,7 @@ class PullRequestPillowDependenciesTest(unittest.TestCase):
         apt_step = steps[apt_index]["run"]
 
         self.assertIn("libjpeg-dev", apt_step)
+        self.assertIn("libwebp-dev", apt_step)
         self.assertIn("zlib1g-dev", apt_step)
         self.assertLess(apt_index, branding_index)
         self.assertIn("scripts/codegen/requirements-branding.txt", steps[branding_index]["run"])

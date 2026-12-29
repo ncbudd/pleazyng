@@ -104,7 +104,7 @@ jobs:
         run: |
           sudo python3 scripts/configure_hosted_apt.py "$RUNNER_ENVIRONMENT"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang build-essential cmake ffmpeg libjpeg-dev zlib1g-dev
+          sudo apt-get install -y --no-install-recommends clang build-essential cmake ffmpeg libjpeg-dev libwebp-dev zlib1g-dev
 
       - name: Install Flutter dependencies
         run: flutter pub get --enforce-lockfile

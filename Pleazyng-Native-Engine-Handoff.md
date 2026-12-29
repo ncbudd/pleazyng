@@ -4,7 +4,7 @@
 
 Finish the engine update. Build and publish the fork's native binaries, verify them, update every Pleazyng pin together, test the result and push the reviewed pin commit to `snapetech-org/pleazyng` on `main`. Return the evidence listed at the end. Leave app version numbers, app releases, store submissions, signing and announcements alone.
 
-**Live status, 2026-12-29 05:53 UTC:** the engine publication is run [52443561173](https://github.com/snapetech-org/mpv-build/actions/runs/52443561173) on source `cee85c398ef39ac18836f41067587d907a21e16b`. Android (all four ABIs and the AAR), Linux x86_64/aarch64 and Windows x86_64/aarch64 have passed. The patch regression job and all six Apple jobs remain queued without runner assignment on `xcode-27`; no manifest commit or release-group publication exists yet. Follow this run and do not dispatch a duplicate. The latest app head is `31f54e0e21bfc54f39317bce744894a00718e398`, with compact native localization data bundled in the PS5 source. Its PS5 build [52459205315](https://github.com/snapetech-org/pleazyng/actions/runs/52459205315) is running. The preceding build [52457644674](https://github.com/snapetech-org/pleazyng/actions/runs/52457644674) failed because its source bundle omitted localization data; `73db4bd0` added catalogs to the source bundle and build path filter, then build [52458080871](https://github.com/snapetech-org/pleazyng/actions/runs/52458080871) passed build and staged-release verification. It uploaded [PS5 artifact 18119601264](https://github.com/snapetech-org/pleazyng/actions/runs/52458080871/artifacts/18119601264) (593,319,012 bytes; artifact SHA-256 `095c0bc85878d5573021d14f3682f4b22407ca7c275c3842969906b856ba94ca`). Commit `31f54e0e` replaces the full catalog payload with compact data and adds a header-rebuild regression test; its current local `bash ps5/test.sh` passes all 25 tests. The earlier PS5 run [52456863034](https://github.com/snapetech-org/pleazyng/actions/runs/52456863034) on `fcb3b43e` was cancelled after a newer build started. The earlier PS5 build on `a9ddda6e3434fd7d2aa743ab354dd263446901c5` also passed and uploaded the [PS5 artifact](https://github.com/snapetech-org/pleazyng/actions/runs/52453018843/artifacts/18117142569) (SHA-256 `0ca3caebf5f7b32e3d6625178b85d0646d6467795caf73aa24bbcfcc8680bf24`). The app lock still verifies for its old packages, but the strict current-engine-revision check fails until publication completes.
+**Live status, 2026-12-29 06:34 UTC:** engine main remains [a92133d](https://github.com/snapetech-org/mpv-build/commit/a92133d301a33cb523d2cd04ac9a231ec08ca3e0), which adds a capacity-selected private Apple JIT route while retaining `xcode-27` hosted fallback. The earlier publication run [52443561173](https://github.com/snapetech-org/mpv-build/actions/runs/52443561173), dispatched on `cee85c3` with the old public-only workflow, was cancelled at 06:12 UTC; its Android, Linux and Windows jobs had passed and no manifest was pushed. CI run [52462701992](https://github.com/snapetech-org/mpv-build/actions/runs/52462701992) on `a92133d` was cancelled after `Demo apps / Build iOS` failed to link: `MPVSpatial` references unresolved `CoreMedia.CMTime` comparison/addition operators and `seconds`/`isNumeric` accessors. The macOS demo, patch-series check, Apple-license check and four Android ABI builds passed; the AAR and spatial-audio jobs had not finished when the run was cancelled. A newer native publication run [52462823528](https://github.com/snapetech-org/mpv-build/actions/runs/52462823528) is already active on `a92133d`; as of 06:34 UTC, Linux aarch64, both Windows builds and all Android ABIs passed, Linux x86_64 and the Android AAR were running, and the six Apple jobs plus patch regression tests were still queued without runner assignment. Pleazyng's live selector returned `private`, but the publication run has not received an Apple runner yet; follow this run and do not dispatch a duplicate. Packer main contains the matching broker admission change at [f6dabc8](https://github.com/snapetech-org/packer/commit/f6dabc83a89dafbf0844b928a3d1b701b0360572), and its private CI run [52458913735](https://github.com/snapetech-org/packer/actions/runs/52458913735) passed. Pleazyng main is now [7a51c83](https://github.com/snapetech-org/pleazyng/commit/7a51c83c189e51d9244b0f796ca20b0b6d9b094f), which includes the fresh-capacity Apple selector from `546b8a4`; the latest commit adds Pillow build libraries to hosted PR jobs and does not address the engine's Swift linker failure. The latest completed PS5 build remains [52459205315](https://github.com/snapetech-org/pleazyng/actions/runs/52459205315) on `31f54e0e`; staged-release verification passed and uploaded [PS5 artifact 18118869005](https://github.com/snapetech-org/pleazyng/actions/runs/52459205315/artifacts/18118869005) (588,277,481 bytes; artifact SHA-256 `68805f3cab0f60ecda82758823e283d630ac8e4f1d885d95a20d07c74da05167`). The strict app lock still verifies for its old packages, but the current-engine-revision check fails until publication completes.
 
 ## Starting points
 
@@ -13,7 +13,11 @@ Finish the engine update. Build and publish the fork's native binaries, verify t
 | Engine merge on [mpv-build/main](https://github.com/snapetech-org/mpv-build/commit/ad44c72cf3178459ef722e915f4c26c4301db895) | `ad44c72cf3178459ef722e915f4c26c4301db895` |
 | Engine's upstream parent | [edde746/mpv-build at 8f92123](https://github.com/edde746/mpv-build/commit/8f921233bb2eecf0a414173ed3982f7c32a03ba6) |
 | App changes on [Pleazyng/main](https://github.com/snapetech-org/pleazyng/commit/e94cfca612a05fd2cbf4ca6bac7e8bbc343d2d2b) | `e94cfca612a05fd2cbf4ca6bac7e8bbc343d2d2b` includes [47d151fe7](https://github.com/snapetech-org/pleazyng/commit/47d151fe7d483ca2cc6147773b41e46428d35884) |
-| Latest app code commit | [Pleazyng `31f54e0`](https://github.com/snapetech-org/pleazyng/commit/31f54e0e21bfc54f39317bce744894a00718e398), including the newer Dolby Vision and compact PS5 localization source bundle. |
+| Latest app code commit on main | [Pleazyng `7a51c83`](https://github.com/snapetech-org/pleazyng/commit/7a51c83c189e51d9244b0f796ca20b0b6d9b094f), retaining the newer Dolby Vision changes and the fresh-capacity selector from `546b8a4`. |
+| Latest engine workflow | [mpv-build `a92133d`](https://github.com/snapetech-org/mpv-build/commit/a92133d301a33cb523d2cd04ac9a231ec08ca3e0), with private Apple JIT routing for trusted main publication runs. |
+| Active native publication | [mpv-build run `52462823528`](https://github.com/snapetech-org/mpv-build/actions/runs/52462823528) on `a92133d`; Apple jobs remain unassigned. |
+| Matching JIT admission policy | [Packer `f6dabc8`](https://github.com/snapetech-org/packer/commit/f6dabc83a89dafbf0844b928a3d1b701b0360572); its private CI passed in [52458913735](https://github.com/snapetech-org/packer/actions/runs/52458913735). |
+| Latest successful PS5 package build | [Pleazyng run `52459205315`](https://github.com/snapetech-org/pleazyng/actions/runs/52459205315), source `31f54e0e`, artifact `18118869005`. |
 | Newer [Android Profile 7 routing change](https://github.com/snapetech-org/pleazyng/commit/d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57) to preserve | `d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57`, retained by current app main. |
 | Decoded PQ measurement and parallel 4K filter | [mpv-build 9d65acc](https://github.com/snapetech-org/mpv-build/commit/9d65acc8f0a8554b844b2b9b5049669aff664dc3) includes the filter, suppression guard and test harness. |
 | Embedded Linux and Android routes | [Linux e28a48e](https://github.com/snapetech-org/pleazyng/commit/e28a48e303c4f48c650fe575aefc21ac9b9d1e3f) and [Android 3aa41fc](https://github.com/snapetech-org/pleazyng/commit/3aa41fc7ee2610669b2c79ca5ebcc9975c629087) |
@@ -49,7 +53,7 @@ gh run list -R "$ENGINE" -w publish.yml -b main -L 12 \
   --json databaseId,displayTitle,headSha,event,status,conclusion,url
 ```
 
-Review any newer commits. If ancestry fails, investigate the divergence before proceeding. If a main build is already running, follow it, then refresh both checkouts. A scheduled Windows cache maintenance run does not publish all groups. To check for an existing publication, run the following read-only check. If it passes, skip step 2 and still verify the release assets in step 3.
+Review any newer commits. If ancestry fails, investigate the divergence before proceeding. If a main publication run is active, follow it, then refresh both checkouts; do not dispatch a duplicate. Run [52443561173](https://github.com/snapetech-org/mpv-build/actions/runs/52443561173) is cancelled and used the old public-only workflow at `cee85c3`. CI run [52462701992](https://github.com/snapetech-org/mpv-build/actions/runs/52462701992) on `a92133d` was cancelled after the iOS demo linker failure recorded above; do not rerun unchanged source. Publication run [52462823528](https://github.com/snapetech-org/mpv-build/actions/runs/52462823528) is already active on that source. Follow it and do not dispatch another publication. A scheduled Windows cache maintenance run does not publish all groups. To check for an existing publication, run the following read-only check. If it passes, skip step 2 and still verify the release assets in step 3.
 
 ```bash
 if (cd "$E" && python3 - <<'PY'
@@ -72,6 +76,8 @@ If the app also passes the strict check on the same revision, skip the pin commi
 
 For each dispatch, capture the new run URL or use the matching list below. Confirm workflow, main branch, source SHA and start time. Use `gh run watch RUN_ID -R "$ENGINE" --exit-status` with the actual numeric ID. If that command lacks permission, poll `gh run view RUN_ID -R "$ENGINE" --json status,conclusion,headSha,url`. Require a successful result before advancing.
 
+Do not rerun CI on `a92133d`: the completed run [52462701992](https://github.com/snapetech-org/mpv-build/actions/runs/52462701992) failed at the iOS demo link step. A fresh CI run requires a corrected immutable engine commit. Publication run [52462823528](https://github.com/snapetech-org/mpv-build/actions/runs/52462823528) is already in progress on `a92133d`; follow its final result, verify actual Apple runner assignment, and do not dispatch a second run. If it fails, retain the logs and correct the source before starting one replacement run.
+
 ```bash
 cd "$E"
 python3 scripts/patches.py check
@@ -83,13 +89,21 @@ gh workflow run ci.yml -R "$ENGINE" --ref main \
 gh run list -R "$ENGINE" -w ci.yml -b main --commit "$SOURCE" -L 5
 ```
 
-After [CI](https://github.com/snapetech-org/mpv-build/actions/workflows/ci.yml) passes, confirm source main is unchanged. Dispatch [Publish binaries](https://github.com/snapetech-org/mpv-build/actions/workflows/publish.yml) once. Use these exact inputs for the web UI if the CLI is unavailable.
+After [CI](https://github.com/snapetech-org/mpv-build/actions/workflows/ci.yml) passes, confirm source main is unchanged. Refresh the app checkout and use its fresh-capacity selector: `private` routes only the reviewed Apple jobs to the private JIT pool; `public` uses hosted `xcode-27`. The `apple_runner_pool` input remains `hosted`. Dispatch [Publish binaries](https://github.com/snapetech-org/mpv-build/actions/workflows/publish.yml) once, then verify that private jobs actually receive a runner before assuming the selector worked. If a job stays unassigned, preserve the run and diagnostics; do not start a duplicate.
 
 ```bash
 git -C "$E" fetch origin main
 test "$(git -C "$E" rev-parse origin/main)" = "$SOURCE"
+git -C "$A" fetch origin main
+git -C "$A" merge --ff-only origin/main
+RUNNER_POOL_TAG=$(cd "$A" && PYTHONPATH=scripts python3 -c 'from release_all_platforms import select_native_runner_pool; print(select_native_runner_pool("auto"))' | tail -n 1)
+case "$RUNNER_POOL_TAG" in
+  public|private) ;;
+  *) echo "Unexpected native runner selection: $RUNNER_POOL_TAG" >&2; exit 1 ;;
+esac
+printf 'Native Apple pool: %s\n' "$RUNNER_POOL_TAG"
 gh workflow run publish.yml -R "$ENGINE" --ref main \
-  -f action_tag=build -f runner_pool_tag=public \
+  -f action_tag=build -f runner_pool_tag="$RUNNER_POOL_TAG" \
   -f platform_group=all -f apple_runner_pool=hosted
 gh run list -R "$ENGINE" -w publish.yml -b main --commit "$SOURCE" -L 5
 ```
