@@ -93,7 +93,7 @@
 - Clarify that empty Ed25519 key configuration disables only schema-v1 visualizer catalogs; the pinned canonical schema-v2 Sigstore route still supports signed remote updates.
 - Expose the profile picker with an accessible name and submit new profiles with D-pad navigation on Android TV.
 - Keep the Discover profile switch button as a separate, correctly bounded accessibility target after changing profiles.
-- Expose the localized Back label and action through one native button semantics node and cover its operable semantics in widget tests.
+- Keep the localized Back label and action in a distinct semantics container so nested detail semantics preserve its name, and cover the operable button node in widget tests.
 - Resolve the Windows app working directory from its executable so the Flutter data bundle loads from any launcher.
 - Add owner-scoped, nonpublishing QA routes for public platforms, Linux Snap, Tizen tester packages, and private high-storage webOS; provision Go for same-source Automotive interaction APKs; and align profile flow coverage with current wizard controls.
 - Wait for the source database before the navigation shell reads configured destinations on the first Files and books launch.

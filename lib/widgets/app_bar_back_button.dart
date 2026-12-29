@@ -104,6 +104,9 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
     final semanticLabel = widget.semanticLabel ?? t.common.back;
     final button = FocusableWrapper(
       focusNode: widget.focusNode,
+      semanticLabel: semanticLabel,
+      excludeChildSemantics: true,
+      semanticsContainer: true,
       onSelect: _handlePressed,
       onKeyEvent: _handleKeyEvent,
       includeFocusSemantics: false,
@@ -139,17 +142,6 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       ),
     );
 
-    // A single explicit node keeps Flutter's nested focus and icon semantics
-    // from reaching Linux AT-SPI as an unnamed button on detail routes.
-    final accessibleButton = Semantics(
-      container: true,
-      label: semanticLabel,
-      button: true,
-      onTap: _handlePressed,
-      excludeSemantics: true,
-      child: button,
-    );
-
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: accessibleButton) : accessibleButton;
+    return widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button;
   }
 }
