@@ -197,10 +197,11 @@ class DesktopUiSession:
         while time.monotonic() < deadline:
             try:
                 retained = self.request("form-text", label) == value
-            except RuntimeError:
+            except (RuntimeError, subprocess.CalledProcessError):
                 # The shared guest helper deliberately limits text readback to
-                # its authored fields. For this task's server URL and username
-                # fields, verify only the character count through AT-SPI.
+                # its authored fields, and exits non-zero for an unsupported
+                # form-text request. For the server URL and username fields,
+                # verify only the character count through AT-SPI.
                 retained = self.request("length", label) == len(value)
             if retained:
                 self.events.append({"action": "fill", "control": label, "characters": len(value)})

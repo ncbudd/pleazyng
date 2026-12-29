@@ -59,6 +59,11 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(choice, dismiss)
         self.assertLess(dismiss, server_onboarding)
 
+    def test_server_form_falls_back_when_helper_rejects_text_readback(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        self.assertIn("except (RuntimeError, subprocess.CalledProcessError):", harness)
+        self.assertIn('self.request("length", label) == len(value)', harness)
+
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn("startup-timeout-accessibility.json", harness)
