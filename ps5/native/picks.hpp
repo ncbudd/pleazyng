@@ -10,9 +10,14 @@
     bool picked(const string& ref)const{
         return std::any_of(picks.begin(),picks.end(),[&](const Pick& p){return p.ref==ref;});
     }
-    void writePicks(cJSON *state){
+    bool writePicks(cJSON *state){
         writePickList(state,"picks",picks);
         writePickList(state,"watchlist",watchlist);
+        if(!profileStoreReady)return true;
+        std::vector<ProfilePick> scopedPicks,scopedWatchlist;
+        for(const auto& p:picks)scopedPicks.push_back({p.ref,p.title});
+        for(const auto& p:watchlist)scopedWatchlist.push_back({p.ref,p.title});
+        return profileStore.setCollections(profileStore.activeId(),scopedPicks,scopedWatchlist);
     }
     static void writePickList(cJSON *state,const char *key,const vector<Pick>& items){
         auto *list=cJSON_CreateArray();
@@ -40,6 +45,14 @@
         return std::any_of(watchlist.begin(),watchlist.end(),[&](const Pick& p){return p.ref==ref;});
     }
     void readPicks(cJSON *state){
+        const auto* active=profileStoreReady?profileStore.active():nullptr;
+        if(active && active->collectionsPresent){
+            for(const auto& p:active->picks)
+                if(validPick(p.ref,p.title) && !picked(p.ref))picks.push_back({p.ref,p.title});
+            for(const auto& p:active->watchlist)
+                if(validBookmark({p.ref,p.title}) && !bookmarked(p.ref))watchlist.push_back({p.ref,p.title});
+            return;
+        }
         auto *list=prop(state,"picks");
         if(cJSON_IsArray(list))for(auto *r=list->child;r && picks.size()<128;r=r->next){
             auto ref=str(r,"ref"),title=str(r,"title");
@@ -49,6 +62,12 @@
         if(cJSON_IsArray(list))for(auto *r=list->child;r && watchlist.size()<128;r=r->next){
             Pick p{str(r,"ref"),str(r,"title")};
             if(validBookmark(p) && !bookmarked(p.ref))watchlist.push_back(p);
+        }
+        if(active){
+            std::vector<ProfilePick> scopedPicks,scopedWatchlist;
+            for(const auto& p:picks)scopedPicks.push_back({p.ref,p.title});
+            for(const auto& p:watchlist)scopedWatchlist.push_back({p.ref,p.title});
+            profileStore.setCollections(active->id,scopedPicks,scopedWatchlist);
         }
     }
     bool setBookmark(Pick pick,bool keep){

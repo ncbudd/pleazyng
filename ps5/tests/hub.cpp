@@ -3,8 +3,11 @@
 // Simulate the OS, a single queued HTTP response and the keyboard close order.
 #include <cassert>
 #include <cstdio>
+#include <filesystem>
 #include "edid.hpp"
 #include <fstream>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "evo/Common.hpp"
 #include "evo_nav.h"
 #include "evo_recent.h"
@@ -518,7 +521,86 @@ static void musicChecks(){
     std::remove("Music/10.flac");std::remove("Music/2.flac");std::remove("pleazyng-music.json");
 }
 #include "party.cpp"
+static void profileStoreChecks(){
+    char temp[]="/tmp/pleazyng-profile-test-XXXXXX";
+    char* dir=mkdtemp(temp);assert(dir);
+    const std::string path=std::string(dir)+"/profiles.json";
+    plz::ProfileStore profiles(path);
+    assert(profiles.load() && profiles.profiles().size()==1);
+    assert(profiles.active() && profiles.active()->id=="default");
+    assert(profiles.setCollections("default",{{"evo://plex/one","One"}},{}));
+    const auto pin=plz::parental::hashPin("2468");assert(!pin.empty());
+    std::string second;
+    assert(profiles.create("  Kids  ",pin,&second));
+    assert(second.size()==32 && second!="default" && profiles.activeId()=="default");
+    assert(profiles.setCollections(second,{{"evo://plex/two","Two"}},{{"evo://plex/show","Show"}}));
+    assert(profiles.setActive(second));
+    assert(profiles.rename(second,"Young viewers"));
+    plz::ProfileStore restored(path);
+    assert(restored.load() && restored.activeId()==second);
+    assert(restored.active()->name=="Young viewers" && restored.active()->pinHash==pin);
+    assert(plz::parental::verifyPin("2468",restored.active()->pinHash));
+    assert(!plz::parental::verifyPin("1357",restored.active()->pinHash));
+    assert(restored.active()->picks.size()==1 && restored.active()->picks.front().title=="Two");
+    assert(restored.active()->watchlist.size()==1 && restored.active()->watchlist.front().title=="Show");
+    assert(restored.find("default")->picks.front().title=="One");
+    assert(!restored.create("\n",""));
+    assert(!restored.rename(second,std::string(97,'x')));
+    assert(!restored.setCollections(second,{{"evo://plex/bad","unsafe://title"}},{}));
+    assert(!restored.remove(second));
+    assert(restored.setActive("default") && restored.remove(second));
+    assert(!restored.remove("default"));
+    struct stat info{};assert(stat(path.c_str(),&info)==0 && (info.st_mode&0777)==0600);
+    const auto corrupt=std::string(dir)+"/corrupt.json";
+    {FILE* file=std::fopen(corrupt.c_str(),"wb");assert(file);std::fputs("{broken",file);std::fclose(file);}
+    plz::ProfileStore bad(corrupt);assert(!bad.load());
+    std::filesystem::remove_all(dir);
+}
+
+static void profileSwitchChecks(){
+    char temp[]="/tmp/pleazyng-profile-switch-test-XXXXXX";
+    char* dir=mkdtemp(temp);assert(dir);
+    plz::Hub h;
+    h.loaded=true;
+    h.profileStore=plz::ProfileStore(std::string(dir)+"/profiles.json");
+    h.profileStoreReady=h.profileStore.load();assert(h.profileStoreReady);
+    auto click=[&](const std::string& name){
+        auto it=std::find_if(h.page.rows.begin(),h.page.rows.end(),[&](const auto& row){return row.label==name;});
+        assert(it!=h.page.rows.end());h.page.pos=int(it-h.page.rows.begin());h.input(evo::PadButtons::Cross);
+    };
+    auto enter=[&](const std::string& value){
+        assert(kb);auto callback=kb;kb=nullptr;callback(value.c_str(),context);h.update();
+    };
+    h.picks={{"evo://plex/video:0:101","Default film"}};
+    h.watchlist={{"evo://plex/video:0:102","Default queue"}};
+    assert(h.save());
+    std::string child;
+    assert(h.profileStore.create("Child", "", &child));
+
+    h.home();h.profileMenu();click("Child");
+    assert(h.profileStore.activeId()==child && h.picks.empty() && h.watchlist.empty());
+    h.picks={{"evo://plex/video:0:201","Child film"}};
+    h.watchlist={{"evo://plex/video:0:202","Child queue"}};
+    assert(h.save());
+
+    const auto pin=plz::parental::hashPin("2468");assert(h.profileStore.setPinHash(child,pin));
+    h.profileMenu(false);click("Default");
+    assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
+    h.profileMenu(false);click("Child");assert(kb && secret);enter("1357");
+    assert(h.profileStore.activeId()=="default");
+    h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
+    assert(h.profileStore.activeId()==child && h.picks.front().title=="Child film" &&
+           h.watchlist.front().title=="Child queue");
+    h.profileMenu(false);click("Default");
+    assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film" &&
+           h.watchlist.front().title=="Default queue");
+    std::remove("pleazyng-library.json");
+    std::filesystem::remove_all(dir);
+}
+
 int main(int argc,char** argv){
+    profileStoreChecks();
+    profileSwitchChecks();
     assert(plztv::showWatchedCheck(true,true,-1.f));
     assert(plztv::showWatchedCheck(true,true,1.f));
     assert(!plztv::showWatchedCheck(true,true,.25f));
@@ -819,7 +901,7 @@ int main(int argc,char** argv){
         assert(drawer.page.downloadsDir.empty());
     }
     h.input(PadButtons::Up);assert(h.page.rows[h.page.pos].label=="Search");
-    h.input(PadButtons::Up);assert(h.page.pos==0 && h.page.rows[0].label=="Pleazyng account");
+    h.input(PadButtons::Up);assert(h.page.pos==0 && h.page.rows[0].label=="Profiles");
     click("Libraries");h.input(PadButtons::Down);
     auto at=h.page.pos;
     h.input(PadButtons::Square);assert(h.overlay);
@@ -1111,7 +1193,7 @@ int main(int argc,char** argv){
     h.save();assert(plz::readSmall("pleazyng-library.json",512*1024).find("recentQueries")==std::string::npos);
     server.caps=EVO_PROVIDER_CAP_SEARCH;
     h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
-    h.home();click("Pleazyng account");click("Google Play");enter("tester");assert(kb && secret);
+    h.home();click("Profiles");click("Pleazyng account");click("Google Play");enter("tester");assert(kb && secret);
     enter("sample-password-for-test");
     assert(h.busy && url=="https://billing.pleazyng.app/account/v1/login?store=play");
     assert(post.find("sample-password-for-test")!=std::string::npos);
@@ -1148,10 +1230,10 @@ int main(int argc,char** argv){
     assert(url.find("/delete?store=play")!=std::string::npos);
     reply("{}");assert(h.session.empty() && h.login.empty());
     h.back();
-    click("Pleazyng account");click("Google Play");enter("tester");enter("sample-password-for-test");
+    h.home();click("Profiles");click("Pleazyng account");click("Google Play");enter("tester");enter("sample-password-for-test");
     reply("{\"handle\":\"tester\",\"token\":\""+token+"\"}");reply("{}");
     click("Sign out");assert(h.session.empty());reply("{}");h.back();
-    click("Pleazyng account");click("Create account");click("Apple App Store");
+    h.home();click("Profiles");click("Pleazyng account");click("Create account");click("Apple App Store");
     enter("reader");enter("test-new-password");enter("test-new-password");
     assert(url.find("register?store=apple")!=std::string::npos);
     reply("{\"handle\":\"reader\",\"token\":\""+token+"\",\"recoveryCode\":\"plr1-"+token+"\"}");
@@ -1159,7 +1241,7 @@ int main(int argc,char** argv){
     click("Sign out other devices");click("Cancel");assert(!callback);
     click("Delete account");click("Confirm");enter("someone-else");assert(!callback);
     click("Check lifetime access");reply("{}",401);assert(h.session.empty());h.back();
-    click("Multiview");assert(h.pin("evo://plex/v:42","Example"));
+    h.home();click("Multiview");assert(h.pin("evo://plex/v:42","Example"));
     assert(!h.pin("evo://plex/v:42","Duplicate"));
     assert(!h.pin("evo://../file","Invalid"));
     h.addPane("https://example.org/second");click("Start Multiview");

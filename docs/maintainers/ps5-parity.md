@@ -3,8 +3,8 @@
 **Status: in progress.** The native homebrew app and the PS5 Linux package are
 separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
 parity work for the native homebrew app against the Flutter client at
-`b70d2fbb90c413a20a54fe61c30d574a6e1205dc`. Update that baseline when the
-Flutter client advances.
+`626ef8ee10a05ee43cefd24bce72e61d27d5dc8d`, the latest commit changing Flutter
+source in this checkout. Update that baseline when the Flutter client advances.
 
 ## Completion rule
 
@@ -31,7 +31,7 @@ set has not been audited end to end against Flutter behavior.
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
-| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). | Route coverage exists; interaction, profile and state parity audit remains open. |
+| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, and separate saved picks and Watchlists are implemented and covered by controller tests. | Plex Home and server-identity switching, profile-owned connections, broader profile-scoped settings and notifications, reconnect behavior, and device acceptance remain open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
@@ -48,6 +48,14 @@ tests. Keep device-only qualifications in the console acceptance section of
 [`QUALIFICATION.md`](../../ps5/QUALIFICATION.md).
 
 ### Confirmed gaps from the first source audit
+
+- **Profiles:** The native Hub now has a console-local profile registry with
+  optional four-digit PIN verification, atomic private storage, and per-profile
+  saved picks and Watchlists. It does not yet rebind Plex Home or other server
+  identities, assign connections to profiles, or scope the remaining settings,
+  episode notifications and personal media data. The Flutter profile picker
+  does those identity and connection-binding steps, so local profile selection
+  alone is not full profile parity.
 
 - **Settings:** Flutter TV has 16 settings categories in
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native

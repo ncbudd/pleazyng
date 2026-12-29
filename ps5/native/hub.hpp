@@ -22,6 +22,7 @@
 #include <random>
 #include <openssl/sha.h>
 #include "parental_controls.hpp"
+#include "profiles.hpp"
 #include "party_socket.hpp"
 #include "evo_boot_log.h"
 #include "evo_prev_run.h"
@@ -140,7 +141,10 @@ struct Hub {
     // the previous screen's callbacks, including a late sign-in response.
     unsigned generation=0;
     bool visible=false, busy=false,loaded=false;
+    ProfileStore profileStore{evo_data_path("pleazyng-profiles.json")};
+    bool profileStoreReady=false;
     string privatePairCode;
+    string promptTitle;
     string appLanguage="en";
     vector<uint32_t> privateQr;
     int privateQrSize=0;
@@ -167,6 +171,7 @@ struct Hub {
     bool autoFel=true;
 #include "picks.hpp"
 #include "parental.hpp"
+#include "profile_menu.hpp"
 #include "tv_navigation.hpp"
 #include "home_feed.hpp"
 #include "find_next.hpp"
@@ -779,7 +784,8 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        writeRules(j.get());writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
+        writeRules(j.get());writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());
+        if(!writePicks(j.get())){page.hint="Could not save this profile's saved titles.";return false;}
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
@@ -816,6 +822,7 @@ struct Hub {
     void load() {
         if(loaded)return;
         loaded=true;
+        profileStoreReady=profileStore.load();
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
         if(data.empty())return;
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
@@ -929,12 +936,13 @@ struct Hub {
     }
     void prompt(const char* title,std::function<void(string)> fn,bool secret=false){
         submit=std::move(fn);
+        promptTitle=title?title:"";
         auto capture=[](const char* val,void* user){
             auto h=static_cast<Hub*>(user);
             if(h->visible && h->submit && val)h->submitted=val;
         };
-        if(secret)pleazyng_secret_input(title,capture,this);
-        else evo_keyboard_open(title,"",510,capture,this);
+        if(secret)pleazyng_secret_input(promptTitle.c_str(),capture,this);
+        else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
         pollPairing();
@@ -1355,7 +1363,8 @@ struct Hub {
                 string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
             });
             if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
-            if(id=="profile")add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
+            if(id=="profile")add("Profiles",profileStore.active()?"Active: "+profileStore.active()->name:"Manage local profiles",
+                                  "icon_favorites",[this]{profileMenu();});
             if(id=="music")add("Music","Albums, playlists, servers and the play queue","icon_speaker",[this]{musicHome();});
             if(id=="find-next")add("Find your next","Choose something to watch","icon_sparkles",[this]{findNext();});
             if(id=="watchlist")add("Watchlist","Movies and shows saved on this console","icon_favorites",[this]{showWatchlist();});

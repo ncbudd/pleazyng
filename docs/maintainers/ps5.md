@@ -26,6 +26,13 @@ Install **one** of the two formats. The game-category tile is called Pleazyng. F
 
 Settings and server sessions live under `/data/pleazyng` when persistent storage is available. They are separate from EVO Player. Protect this directory as account data. Sign out before sharing the console. A temporary storage fallback can lose settings after exit.
 
+**Profiles** in the native Hub create console-local names with optional
+four-digit PINs. Saved picks and Watchlists are stored per local profile. The
+profile switch does not switch Plex Home users or other server identities;
+connect and manage provider accounts in **Connectors**. Broader profile-scoped
+settings, notifications and connection ownership remain part of the native
+parity work.
+
 The persisted app language uses the existing 37 locale catalogs for matching static Hub, embedded-player UI-kit, player settings and RML page text. Dynamic media titles and provider text stay unchanged; missing or ambiguous phrases fall back to English.
 
 The phone diagnostics page keeps playback details local. Opening a GitHub draft includes the selected category, app version and the text you entered. Issues are public. Review downloaded reports for server addresses, file names and other private information before attaching them.
