@@ -272,6 +272,28 @@ int main() {
     assert(owner.presenter() == nullptr);
     assert(owner.Diagnostics().find("lease-state=revoked") != std::string::npos);
   }
+  for (int change : {0, 1, 2}) {
+    Server server;
+    server.AddDevice();
+    uint32_t edid = 100;
+    mpv::WaylandDrmLease owner(
+        [&](int fd, uint32_t id, bool leased) {
+          auto result = server.Probe(fd, id, leased);
+          result.ps5_edid_blob = leased && change == 2 ? 101 : edid;
+          return result;
+        },
+        IdleEvents);
+    server.Connect(owner);
+    const auto target = owner.Offers().at(0).target;
+    if (change == 1) ++edid;
+    assert(owner.Request(target) == (change != 1));
+    server.Drain(owner);
+    assert((owner.leased_fd() >= 0) == (change == 0));
+    if (!change) assert(owner.Diagnostics().find("ps5-hdmi=pending") != std::string::npos);
+    owner.Release();
+    server.Drain(owner);
+    assert(owner.Diagnostics().find("ps5-hdmi=") == std::string::npos);
+  }
   for (bool changed : {false, true}) {
     Server server;
     server.AddDevice();

@@ -198,7 +198,15 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
   }
   // Avoid taking an ordinary HDR monitor away from the compositor just
   // because the driver exposes the same vendor property on every connector.
-  if (!ps5_link && !duplicate && vendor && edid && hdr) {
+  const bool invalid_bridge =
+      ps5_link && bridge &&
+      (dedicated || !deep_color || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
+  if (ps5_link && (!result.standard_dv_property || ll_switch || invalid_bridge || duplicate || !edid)) {
+    result.standard_dv_property = 0;
+    result.error = "connector-is-not-connected-hdmi";
+    return result;
+  }
+  if (ps5_link || (!duplicate && vendor && edid && hdr)) {
     drm_mode_get_blob blob{};
     blob.blob_id = edid;
     if (!call(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) && blob.length >= 256 && blob.length <= 4096) {
@@ -206,18 +214,17 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       blob.data = Address(bytes.data());
       if (!call(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) && blob.length == bytes.size()) {
         const auto sink = ParseDvSink(bytes.data(), bytes.size());
-        if (sink && sink->hdr10plus_version >= 0) result.hdr10plus_property = vendor;
+        if (ps5_link) {
+          if (sink && sink->standard) result.ps5_edid_blob = edid;
+        } else if (sink && sink->hdr10plus_version >= 0) {
+          result.hdr10plus_property = vendor;
+        }
       }
     }
   }
-  // The PS5-specific property identifies the port itself. For the older
-  // bridge ABI require the known GPU, port, EDID and complementary switch.
-  const bool invalid_bridge =
-      ps5_link && bridge &&
-      (dedicated || duplicate || !deep_color || !edid || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
-  if (ps5_link && (!result.standard_dv_property || ll_switch || invalid_bridge)) {
+  if (ps5_link && !result.ps5_edid_blob) {
     result.standard_dv_property = 0;
-    result.error = "connector-is-not-connected-hdmi";
+    result.error = "ps5-standard-dv-sink-unavailable";
     return result;
   }
   result.connected_hdmi = true;

@@ -39,7 +39,8 @@ struct DrmScanoutFrame {
 class DrmAtomicPresenter {
  public:
   using ReadEvents = ssize_t (*)(int, void*, size_t);
-  explicit DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr);
+  explicit DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr,
+                              uint32_t expected_ps5_edid = 0);
   ~DrmAtomicPresenter();
   DrmAtomicPresenter(const DrmAtomicPresenter&) = delete;
   DrmAtomicPresenter& operator=(const DrmAtomicPresenter&) = delete;
@@ -71,6 +72,7 @@ class DrmAtomicPresenter {
   // True only after the driver commits the connector state and a matching
   // pageflip completes. This is kernel evidence, not an HDMI measurement.
   bool standard_dv_signaled() const;
+  bool ps5_pro_bridge() const;
   int hdr10plus_version() const;
   bool hdr10plus_signaled() const;
   bool hdr10_signaled() const;

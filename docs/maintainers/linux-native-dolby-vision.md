@@ -62,6 +62,23 @@ one of these mutually exclusive atomic interfaces.
   This driver reports requested state only. TV reception requires independent
   observation.
 
+Pleazyng reads the live EDID on the offered connector before requesting a
+lease. Both PS5 paths require a Standard DV sink. A replacement EDID at
+selection, grant or modeset cancels that transaction. A replacement during
+scanout invalidates the next flip. The playback diagnostic
+`plezyng-dv-output-owner` distinguishes a pending PS5 request from a
+kernel-confirmed flip. A kernel confirmation does not verify the TV.
+
+The [PS5 Pro hardware report](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md)
+describes a loss of the Dolby Vision signal with AC-3 and E-AC-3
+passthrough. While the Pro bridge is configured, Pleazyng removes those
+codecs from the embedded player's passthrough list so mpv decodes them to
+PCM. TrueHD, DTS and DTS-HD follow the user's existing selection. The
+`ps5-audio-policy=decode-ac3-eac3` field indicates a filtered request.
+Releasing the output restores the latest requested list. A movie's local
+audio mix keeps passthrough off until the mix ends. This is a software
+mitigation. It has not been tested against the reported display dropout.
+
 Generic DP connectors and the front USB-C port remain ineligible. Sony OS
 uses a separate VideoOut path. See the [vendor packet investigation](../../ps5/hdmi/vendor-path.md)
 for evidence, calibration and capture analysis.

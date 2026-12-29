@@ -1024,7 +1024,23 @@ void MpvPlayer::SetProperty(const std::string& name, const std::string& value) {
   SetPropertyAsync(name, value, nullptr);
 }
 
+void MpvPlayer::SetPs5DvBridge(bool enabled) {
+  if (auto value = ps5_dv_audio_.SetBridge(enabled)) WriteStringProperty("audio-spdif", *value, nullptr);
+}
+
 void MpvPlayer::SetPropertyAsync(const std::string& name, const std::string& value, StatusCallback callback) {
+  if (name == "audio-spdif") {
+    WriteStringProperty(name, ps5_dv_audio_.Request(value), std::move(callback));
+    return;
+  }
+  if (name == "file-local-options/audio-spdif") {
+    WriteStringProperty(name, ps5_dv_audio_.FileRequest(value), std::move(callback));
+    return;
+  }
+  WriteStringProperty(name, value, std::move(callback));
+}
+
+void MpvPlayer::WriteStringProperty(const std::string& name, const std::string& value, StatusCallback callback) {
 #ifdef PLEZY_MPV_PLAYER_LIFECYCLE_TEST
   // Ahead of the handle check: a substituted writer stands in for the core, so
   // the absence of a real one is not a reason to refuse the write.
@@ -1483,6 +1499,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
     }
     case MPV_EVENT_END_FILE: {
       NotifyStandardDvSource(StandardDvSourceEvent::kEnded);
+      if (auto value = ps5_dv_audio_.EndFile()) WriteStringProperty("audio-spdif", *value, nullptr);
       visualization_pts_.store(std::numeric_limits<double>::quiet_NaN());
       audio_recovery_.SetFileLoaded(false);
       // The stop that audio recovery issued on giving up ends the file with

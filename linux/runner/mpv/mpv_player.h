@@ -24,6 +24,7 @@
 #include "../../../shared/mpv/mpv_player_common.h"
 #include "../../../shared/visualization/plezy_audio_tap.h"
 #include "hdr_metadata.h"
+#include "ps5_dv_audio.h"
 #include "standard_dv_frame.h"
 #include "video_params.h"
 
@@ -145,6 +146,8 @@ class MpvPlayer {
   /// context becomes current on the calling thread and stays there.
   /// @return true if the frame was rendered.
   bool RenderToSurface(EGLSurface surface, int width, int height);
+  void SetPs5DvBridge(bool enabled);
+  bool Ps5DvAudioFiltered() const { return ps5_dv_audio_.filtering(); }
   bool ReadStandardDvVideo(int* width, int* height, double* fps);
   std::optional<PreparedStandardDvFrame> RenderStandardDv(
       EGLSurface surface, int width, int height, const StandardDvFrameAdapter& adapter, uint32_t* pixels, size_t stride,
@@ -334,6 +337,9 @@ class MpvPlayer {
   bool dv_compatibility_fallback_ = true;
   std::string dv_renderer_status_ = "not-initialized";
   uint32_t standard_dv_engine_version_ = 0;
+  // GTK thread only, alongside option writes and lease transitions.
+  Ps5DvAudio ps5_dv_audio_;
+  void WriteStringProperty(const std::string& name, const std::string& value, StatusCallback callback);
 
   class CallbackContext {
    public:

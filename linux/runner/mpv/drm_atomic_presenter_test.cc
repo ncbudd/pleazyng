@@ -1,4 +1,5 @@
 #include "drm_atomic_presenter.h"
+#include "ps5_dv_audio.h"
 
 #include <amdgpu_drm.h>
 #include <drm.h>
@@ -355,10 +356,10 @@ struct Fixture {
   int fd = open("/dev/null", O_RDWR | O_CLOEXEC);
   std::unique_ptr<mpv::DrmAtomicPresenter> presenter;
   std::vector<std::tuple<uint32_t, bool, bool>> retired;
-  Fixture() {
+  explicit Fixture(uint32_t expected_edid = 0) {
     assert(fd >= 0);
     kernel = &state;
-    presenter = std::make_unique<mpv::DrmAtomicPresenter>(fd, Ioctl);
+    presenter = std::make_unique<mpv::DrmAtomicPresenter>(fd, Ioctl, nullptr, expected_edid);
   }
   ~Fixture() {
     presenter.reset();
@@ -552,7 +553,14 @@ int main() {
     assert(f.presenter->Stop());
   });
   Run([] {
-    Fixture f;
+    Fixture f(778);
+    f.state.dp = true;
+    f.state.AddDvSink(true);
+    assert(!f.ConfigureDv() && f.presenter->error() == "ps5-display-changed-before-modeset");
+    assert(!f.presenter->ps5_pro_bridge() && f.state.commits.empty());
+  });
+  Run([] {
+    Fixture f(777);
     f.state.dp = true;
     f.state.AddDvSink(true);
     auto& props = f.state.properties.at(44);
@@ -570,6 +578,30 @@ int main() {
     assert(!f.ConfigureDv());
     props.pop_back();
     assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)));
+    assert(f.presenter->ps5_pro_bridge());
+    mpv::Ps5DvAudio audio;
+    const std::string requested = "ac3,eac3,dts,dts-hd,truehd";
+    assert(audio.Request(requested) == requested);
+    assert(audio.SetBridge(f.presenter->ps5_pro_bridge()) == "dts,dts-hd,truehd");
+    assert(audio.filtering() && !audio.SetBridge(true));
+    assert(audio.Request("eac3,truehd") == "truehd");
+    assert(audio.SetBridge(false) == "eac3,truehd");
+    assert(!audio.filtering() && !audio.SetBridge(false));
+    assert(audio.Request("ac3,eac3") == "ac3,eac3");
+    assert(audio.SetBridge(true) == "");
+    assert(audio.Request("").empty() && !audio.SetBridge(false));
+    assert(audio.Request("truehd") == "truehd" && !audio.SetBridge(true) && !audio.SetBridge(false));
+    assert(audio.Request(requested) == requested);
+    assert(audio.SetBridge(true) == "dts,dts-hd,truehd");
+    assert(audio.FileRequest("").empty() && !audio.filtering());
+    assert(!audio.SetBridge(false) && !audio.SetBridge(true));
+    assert(audio.Request("ac3,dts").empty());
+    assert(audio.FileRequest("ac3,dts") == "dts");
+    assert(audio.SetBridge(false) == "ac3,dts");
+    assert(audio.EndFile() == "ac3,dts" && !audio.EndFile());
+    assert(audio.FileRequest("").empty());
+    assert(!audio.SetBridge(true) && !audio.SetBridge(false) && !audio.EndFile());
+    assert(audio.SetBridge(true) == "dts" && audio.SetBridge(false) == "ac3,dts");
     assert(f.state.commits.back().values.at({44, 109}) == 0);
     assert(!(f.state.commits.back().flags & DRM_MODE_ATOMIC_NONBLOCK));
     assert(f.Flip() && f.presenter->standard_dv_signaled());
@@ -592,6 +624,7 @@ int main() {
     for (auto index : {1, 3, 4, 5}) props[index].flags &= ~DRM_MODE_PROP_ATOMIC;
     assert(!f.presenter->ConfigureStandardDvOutput(44, 1920, 1080, 25));
     assert(f.presenter->ConfigureStandardDvOutput(44, 1920, 1080, 24));
+    assert(!f.presenter->ps5_pro_bridge());
     assert(f.presenter->Submit(f.Frame(1000)));
     assert(!(f.state.commits.back().flags & DRM_MODE_ATOMIC_NONBLOCK));
     assert(!f.state.commits.back().values.at({55, 202}) && !f.state.commits.back().values.at({55, 203}));

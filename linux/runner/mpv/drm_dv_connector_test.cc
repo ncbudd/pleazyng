@@ -15,7 +15,7 @@ namespace {
 
 struct Kernel {
   bool atomic = true;
-  bool plus = false, bad_edid = false;
+  bool plus = false, bad_edid = false, hdr10_only = false;
   bool connected = true;
   bool hdmi = true;
   bool amd = false;
@@ -63,7 +63,7 @@ int Ioctl(int, unsigned long request, void* argument) {
     auto& properties = *static_cast<drm_mode_obj_get_properties*>(argument);
     assert(properties.obj_id == 44 && properties.obj_type == DRM_MODE_OBJECT_CONNECTOR);
     ++kernel.property_reads;
-    if (kernel.plus || kernel.bridge) {
+    if (kernel.plus || kernel.bridge || kernel.ps5) {
       if (properties.props_ptr) {
         auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
         auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
@@ -85,7 +85,7 @@ int Ioctl(int, unsigned long request, void* argument) {
     }
   } else if (request == DRM_IOCTL_MODE_GETPROPERTY) {
     auto& property = *static_cast<drm_mode_get_property*>(argument);
-    if (kernel.bridge && property.prop_id == 75) {
+    if ((kernel.bridge || kernel.ps5) && property.prop_id == 75) {
       std::strcpy(property.name, "EDID");
       property.flags = DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE;
       return 0;
@@ -97,6 +97,11 @@ int Ioctl(int, unsigned long request, void* argument) {
                                                   : "EDID");
       property.flags = DRM_MODE_PROP_BLOB;
       if (property.prop_id == 75 || !kernel.property_mutable) property.flags |= DRM_MODE_PROP_IMMUTABLE;
+      return 0;
+    }
+    if (kernel.ps5 && property.prop_id == 74) {
+      std::strcpy(property.name, "max bpc");
+      property.flags = DRM_MODE_PROP_RANGE;
       return 0;
     }
     assert(property.prop_id == 73 || (kernel.bridge && property.prop_id == 74));
@@ -124,7 +129,11 @@ int Ioctl(int, unsigned long request, void* argument) {
       p[126] = 1;
       p[127] = kernel.bad_edid ? 6 : 5;
       const uint8_t cta[] = {2, 3, 18, 0, 0xe5, 1, 0x8b, 0x84, 0x90, 1, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
-      std::memcpy(p + 128, cta, sizeof(cta));
+      const uint8_t standard[] = {2, 3, 16, 16, 0xeb, 1, 0x46, 0xd0, 0, 0x41, 0, 130, 136, 98, 0x76, 0x8d};
+      if (kernel.plus || kernel.hdr10_only)
+        std::memcpy(p + 128, cta, sizeof(cta));
+      else
+        std::memcpy(p + 128, standard, sizeof(standard));
       for (int i = 128; i < 255; ++i) p[255] -= p[i];
     }
     blob.length = 256;
@@ -186,13 +195,22 @@ int main() {
   kernel.port = 2;
   assert(!probe().can_request_standard_dv_lease());
   kernel.port = 1;
-  assert(probe(true).can_request_standard_dv_lease());
+  assert(probe(true).can_request_standard_dv_lease() && probe().ps5_edid_blob == 900);
+  kernel.bad_edid = true;
+  assert(!probe().can_request_video_lease());
+  kernel.bad_edid = false;
+  kernel.hdr10_only = true;
+  assert(!probe().can_request_video_lease());
+  kernel.hdr10_only = false;
   kernel.property_boolean = false;
   assert(!probe().can_request_standard_dv_lease());
   kernel.property_boolean = true;
   kernel.bridge = false;
   kernel.ps5 = true;
-  assert(probe(true).can_request_standard_dv_lease());
+  assert(probe(true).can_request_standard_dv_lease() && probe(true).ps5_edid_blob == 900);
+  kernel.hdr10_only = true;
+  assert(!probe().can_request_video_lease());
+  kernel.hdr10_only = false;
   kernel.property_mutable = false;
   assert(!probe().can_request_standard_dv_lease());
   kernel.property_mutable = true;

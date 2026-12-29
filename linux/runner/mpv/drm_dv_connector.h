@@ -25,6 +25,9 @@ struct DrmDvConnector {
   std::string error;
 
   uint32_t hdr10plus_property = 0;
+  // Track the PS5 TV through offer, grant and initial modeset. A different
+  // EDID needs a fresh admission even when the DP connector ID is unchanged.
+  uint32_t ps5_edid_blob = 0;
 
   bool can_request_video_lease() const {
     return can_request_standard_dv_lease() || (queried && atomic_client && connected_hdmi && hdr10plus_property);

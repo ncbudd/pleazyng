@@ -446,6 +446,7 @@ static void release_standard_dv(MpvPlugin* self, bool block) {
   if (!self->standard_dv) return;
   ++self->standard_dv_generation;
   if (self->video_surface) self->video_surface->ReleaseStandardDvLease();
+  if (self->player) self->player->SetPs5DvBridge(false);
   if (self->standard_dv->timing_set && self->player)
     self->player->SetPropertyAsync("display-fps-override", self->applied_display_fps_mhz / 1000.0, nullptr);
   self->standard_dv.reset();
@@ -544,6 +545,7 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
       release_standard_dv(self, true);
       return false;
     }
+    self->player->SetPs5DvBridge(presenter->ps5_pro_bridge());
     first = true;
   } else if (session.output->Acknowledge(*presenter)) {
     if (!session.timing_set) {
@@ -2122,6 +2124,7 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
                                                  : "native-dv=unavailable;lease-state=no-video-surface";
         status += ";lease-generation=" + std::to_string(self->standard_dv_generation);
         if (self->standard_dv && self->standard_dv->output) {
+          if (self->player->Ps5DvAudioFiltered()) status += ";ps5-audio-policy=decode-ac3-eac3";
           const auto& adapter = self->standard_dv->output->adapter();
           status += ";acknowledged-pictures=" + std::to_string(adapter.pictures()) +
                     ";fel-composed-pictures=" + std::to_string(adapter.fel_pictures());
