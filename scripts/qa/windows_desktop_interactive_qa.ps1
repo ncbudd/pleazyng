@@ -54,10 +54,53 @@ public static class PleazyngWindowNative {
   public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
 
   [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool BringWindowToTop(IntPtr hwnd);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern IntPtr SetActiveWindow(IntPtr hwnd);
+
+  [DllImport("user32.dll", SetLastError = true)]
   public static extern bool SetForegroundWindow(IntPtr hwnd);
 
   [DllImport("user32.dll", SetLastError = true)]
   public static extern IntPtr GetForegroundWindow();
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int processId);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool AttachThreadInput(uint currentThread, uint targetThread, bool attach);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extraInfo);
+
+  public static void DismissShellOverlay() {
+    const byte escape = 0x1B;
+    const uint keyUp = 0x0002;
+    keybd_event(escape, 0, 0, UIntPtr.Zero);
+    keybd_event(escape, 0, keyUp, UIntPtr.Zero);
+  }
+
+  public static bool ActivateWindow(IntPtr hwnd) {
+    ShowWindowAsync(hwnd, 9);
+    IntPtr foreground = GetForegroundWindow();
+    if (foreground == hwnd) return true;
+
+    int foregroundProcessId;
+    int targetProcessId;
+    uint foregroundThread = GetWindowThreadProcessId(foreground, out foregroundProcessId);
+    uint targetThread = GetWindowThreadProcessId(hwnd, out targetProcessId);
+    bool attached = foregroundThread != 0 && targetThread != 0 && foregroundThread != targetThread &&
+        AttachThreadInput(foregroundThread, targetThread, true);
+    try {
+      BringWindowToTop(hwnd);
+      SetActiveWindow(hwnd);
+      SetForegroundWindow(hwnd);
+    } finally {
+      if (attached) AttachThreadInput(foregroundThread, targetThread, false);
+    }
+    return GetForegroundWindow() == hwnd;
+  }
 }
 '@
 }
@@ -260,14 +303,21 @@ function Wait-ForWindow([int]$seconds = 30) {
       if ($handle -eq [IntPtr]::Zero) {
         throw 'Pleazyng UI Automation window has no native HWND to activate.'
       }
-      [void][PleazyngWindowNative]::ShowWindowAsync($handle, 9)
-      $foreground = [PleazyngWindowNative]::GetForegroundWindow()
-      if ($foreground -ne $handle) {
-        [void][PleazyngWindowNative]::SetForegroundWindow($handle)
-        $foreground = [PleazyngWindowNative]::GetForegroundWindow()
+      # Hosted Windows runners can leave Start open over the app. Clear that
+      # shell overlay, then retry activation while Windows hands foreground
+      # input to the process that owns the app window.
+      [PleazyngWindowNative]::DismissShellOverlay()
+      $activated = $false
+      for ($attempt = 0; $attempt -lt 8; $attempt++) {
+        if ([PleazyngWindowNative]::ActivateWindow($handle)) {
+          $activated = $true
+          break
+        }
+        Start-Sleep -Milliseconds 150
       }
-      if ($foreground -ne $handle) {
-        throw "Windows could not activate Pleazyng HWND 0x$($handle.ToInt64().ToString('X'))."
+      if (-not $activated) {
+        $foreground = [PleazyngWindowNative]::GetForegroundWindow()
+        throw "Windows could not activate Pleazyng HWND 0x$($handle.ToInt64().ToString('X')); foreground HWND is 0x$($foreground.ToInt64().ToString('X'))."
       }
       Add-Event 'focus' 'Pleazyng native window'
       Start-Sleep -Milliseconds 350

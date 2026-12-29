@@ -3393,7 +3393,12 @@ navigation check and to handle either direct pointer navigation or a rail-only
 expansion. Its 22 Linux workflow contract tests pass. Exact-source Linux
 x64/ARM64 run
 [`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
-is in progress; no Linux UI pass is claimed yet.
+completed with a new failure after successfully searching and opening the
+seeded movie: the visible detail-screen Back arrow was an unnamed push button
+in the Linux accessibility tree. Both architecture screenshots, trees and logs
+are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52631132069/`. No Linux UI
+pass is claimed yet.
 
 Windows x64/ARM64 run
 [`52625879900`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879900)
@@ -3406,10 +3411,14 @@ Commit `38d9f5aa0` activates and verifies the native window HWND instead. The
 PowerShell source parses locally and all 7 Windows workflow contract tests
 pass. Exact-source x64/ARM64 rerun
 [`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
-and aggregate [`52631450516`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450516)
-are queued. The Android phone minified/R8 run remains active; prior Apple and
-aggregate lanes remain queued. Platform and device-class qualification remains
-open until each required exact-source run and interactive flow passes.
+failed on both architectures. Its ARM64 runner could not activate the
+application HWND; x64 saw the Windows Start menu covering the app and no
+onboarding controls in UI Automation. Logs, screenshots and trees are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52631450563/`.
+Aggregate [`52631450516`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450516)
+still has Android and iOS jobs active or queued. Platform and device-class
+qualification remains open until each required exact-source run and interactive
+flow passes.
 
 ### Minified Android dependency correction — 2026-12-29 23:04 UTC
 
@@ -3430,4 +3439,19 @@ requalification is queued in aggregate
 [`52633198749`](https://github.com/snapetech-org/pleazyng/actions/runs/52633198749).
 The earlier Windows run [`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
 and Linux run [`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
-remain in progress; neither result is inferred from the dependency correction.
+have both completed with separate UI failures; neither result is inferred from
+the dependency correction.
+
+### Windows runner overlay and focus correction — 2026-12-29 23:30 UTC
+
+Run [`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
+from `38d9f5aa0` exposed two hosted-runner startup failures. On ARM64,
+`SetForegroundWindow` did not make the Pleazyng HWND foreground. On x64, the
+Start menu covered the app while UI Automation waited for the first-run
+controls. The run's screenshots and full logs are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52631450563/`.
+
+The follow-up change dismisses the shell overlay and retries native activation
+while attaching the foreground and app input threads. PowerShell parsing and
+all 7 Windows workflow contract tests pass locally. Exact-source x64/ARM64
+requalification is pending; no Windows interactive pass is claimed.
