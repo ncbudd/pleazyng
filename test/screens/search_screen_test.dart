@@ -1473,6 +1473,13 @@ const _searchBook = SourceEntry(sourceId: 'books', id: 'dune', title: 'Dune', ki
 class _SearchSources extends ChangeNotifier implements SourceController {
   @override
   int generation = 1;
+
+  @override
+  String? profileId = 'alice';
+
+  @override
+  bool blocked = true;
+
   Completer<List<SourceEntry>>? gate;
 
   @override
@@ -1485,6 +1492,7 @@ class _SearchSources extends ChangeNotifier implements SourceController {
       gate == null ? [_searchBook] : await gate!.future;
 
   void changeProfile() {
+    profileId = profileId == 'alice' ? 'bob' : 'alice';
     generation++;
     notifyListeners();
   }
