@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Offline PS5 HDMI insertion experiments. No device access or packet submission."""
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from check_hdmi_capture import check_reference, number, packet, require
+
+# Fixed observations for these experiments, not generic Dolby/Forum decoders.
+DOLBY = bytes.fromhex("81011b4b46d00002") + bytes(23)
+ALLM = bytes.fromhex("8101057dd85dc40102")
+TIMINGS = (16, 31, 32, 33, 34, 93, 94, 95, 96, 97)
+
+
+def checked_frame(header, payload):
+    return header + bytes([(-sum(header + payload)) & 255]) + payload
+
+
+def sdp(wire):
+    # BC-250 patch 0048. The DP header and two leading data bytes replace
+    # the HDMI header and PB0. Both SDP types use the same HB2.
+    return (bytes([0, wire[0], 0x1d, 0x4c, wire[1], wire[2]]) + wire[4:]).ljust(36, b"\0")
+
+
+def from_sdp(raw):
+    require(len(raw) == 36 and raw[0] == 0 and raw[2:4] == b"\x1d\x4c", "invalid SDP")
+    require((raw[1], raw[4], raw[5]) in ((0x81, 1, 27), (0x82, 2, 13)), "unexpected SDP type")
+    end = 6 + raw[5]
+    require(not any(raw[end:]), "non-zero SDP padding")
+    return checked_frame(bytes([raw[1], raw[4], raw[5]]), raw[6:end])
+
+
+def reference(probe):
+    require(isinstance(probe, dict), "expected a Pleazyng measurement export")
+    vic = number(probe, "dvReferenceVic", 1, 127)
+    require(vic in TIMINGS, "unsupported reference timing")
+    width, height = (3840, 2160) if vic >= 93 else (1920, 1080)
+    avi = checked_frame(bytes.fromhex("82020d"), bytes([0, 0x20, 8, vic]) + bytes(9))
+    # Validate consistency of the app's reference, not a physical observation.
+    check_reference(dict(width=width, height=height, pts=int(probe["dvReferencePts"]),
+                         rgbCrc32=probe["dvReferenceRgbCrc32"]), avi, DOLBY, probe)
+    link = probe.get("videoOutLink")
+    require(isinstance(link, dict) and link.get("referenceTimingMatches") == 1 and
+            all(link[key]["vic"] == vic for key in ("active", "beforeFlip", "afterFlip")),
+            "unstable or missing VideoOut timing")
+    require(link.get("dolbyVsifSubmitted") == 0, "expected a compatibility flip")
+    require(from_sdp(sdp(DOLBY)) == DOLBY and from_sdp(sdp(avi)) == avi, "SDP round trip failed")
+    return {"vic": vic, "avi": avi.hex(), "vsif": DOLBY.hex(), "allmControl": ALLM.hex(),
+            "flava3Bank": DOLBY.hex(), "verdeCandidate": DOLBY[1:].hex(),
+            "dpExperiment": {"gsp3": sdp(DOLBY).hex(), "gsp6": sdp(avi).hex()},
+            "referenceOnly": True, "hardwareVerified": False}
+
+
+def vendor(raw):
+    require(isinstance(raw, str) and len(raw) <= 128, "invalid vendor bytes")
+    data = bytes.fromhex(raw)
+    require(7 <= len(data) <= 31 and data[1] == 1, "invalid VSIF size/version")
+    return packet(raw, 0x81, len(data) - 4)
+
+
+def observation(row):
+    require(isinstance(row, dict) and isinstance(row.get("vsifs"), list), "missing VSIF observation")
+    avi = packet(row["avi"], 0x82, 13)
+    require(avi[1] in (2, 3, 4) and avi[7] in TIMINGS, "unsupported AVI timing")
+    vsifs = [vendor(raw) for raw in row["vsifs"]]
+    forum = [v for v in vsifs if v[4:7] == ALLM[4:7]]
+    dolby = [v for v in vsifs if v[4:7] == DOLBY[4:7]]
+    require(len(forum) <= 1 and len(dolby) <= 1, "ambiguous vendor packet")
+    if forum:
+        require(len(forum[0]) >= 9 and forum[0][7] == 1, "unsupported Forum VSIF")
+    result = {"vic": avi[7], "content": (avi[8] >> 4) & 3 if avi[6] & 128 else None,
+              "allm": bool(forum and forum[0][8] & 2), "dolbyOui": bool(dolby),
+              "standardPacket": DOLBY in vsifs, "otherVsifs": len(vsifs) - len(forum) - len(dolby)}
+    # Absent key = unknown. Explicit null = observer saw no packet at this point.
+    for key in ("bridge", "gsp3", "gsp6"):
+        if key not in row:
+            continue
+        data = row[key]
+        if data is None:
+            result[key] = "absent"
+            continue
+        require(isinstance(data, str) and len(data) <= 128, "invalid upstream bytes")
+        if key == "bridge":
+            wire = vendor(data)
+        else:
+            wire = from_sdp(bytes.fromhex(data))
+            require(wire[0] == (0x81 if key == "gsp3" else 0x82), "SDP in wrong slot")
+        result[key] = "matches" if (wire == avi if key == "gsp6" else wire in vsifs) else "different"
+    return result
+
+
+def compare(rows):
+    require(isinstance(rows, list) and len(rows) == 3, "expected before, during and after")
+    observations = [observation(r) for r in rows]
+    require(len({r["vic"] for r in observations}) == 1, "timing changed during control")
+    def toggled(key):
+        return [r[key] for r in observations] == [False, True, False]
+    mid = observations[1]
+    dolby = toggled("standardPacket") and toggled("dolbyOui")
+    path = "inconclusive"
+    if dolby and not mid["allm"] and not mid["otherVsifs"]:
+        bridge, dp = mid.get("bridge"), mid.get("gsp3")
+        if (bridge, dp) == ("matches", "absent"):
+            path = "consistent with converter insertion"
+        elif (bridge, dp) == ("absent", "matches") and mid.get("gsp6") == "matches":
+            path = "consistent with DP translation"
+        elif bridge == dp == "matches":
+            path = "both paths carry the packet"
+    return {"observations": observations, "allmControl": toggled("allm"),
+            "dolbyControl": dolby, "path": path, "hardwareVerified": False}
+
+
+def catalogue(root):
+    """Reproduce the name search on a local public JSONL catalogue, without loading code."""
+    def lines(path):
+        with path.open(encoding="utf-8") as file:
+            for line in file:
+                yield json.loads(line)
+    names = [row["name"] for row in lines(root / "data/verified-name-map.jsonl")]
+    files = sorted(path for path in (root / "data/firmware-13.60").glob("*.jsonl")
+                   if re.fullmatch(r"(libscevideoout.*|libsceavsetting)-[a-f0-9]+\.jsonl", path.name))
+    records = [row for path in files for row in lines(path) if row["firmware_13_60_export_confirmed"]]
+    require(names and records, "missing name map or firmware records")
+    ids = {row["nid"] for row in records}
+    known = {row["nid"] for row in records if row["name_status"] == "verified_nid_binding" and row["name"]}
+    direct = re.compile(r"infoframe|vsif|dolbyvision|vendorspecific|hdmi.*packet|packet.*hdmi|"
+                        r"(?:set|get|enable|disable)allm(?![a-z])", re.I)
+    icc = [name for name in names if name.startswith("sceKernelIcc")]
+    return {"nameMapRows": len(names), "directNameMatches": sorted(n for n in names if direct.search(n)),
+            "iccNames": len(icc), "iccDisplayMatches": sorted(n for n in icc if re.search(
+                r"hdmi|display|monitor|video|i2c", n, re.I)), "libraries": len(files), "records": len(records),
+            "distinctIds": len(ids), "named": len(known), "unresolved": len(ids - known),
+            "signatureStates": sorted({row["signature_status"] for row in records}),
+            "metadataNames": sorted({r["name"] for r in records if "metadata" in (r["name"] or "").lower()})}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("operation", choices=("reference", "compare", "catalogue"))
+    parser.add_argument("input", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.operation == "catalogue":
+            report = catalogue(args.input)
+        else:
+            raw = json.loads(args.input.read_text(encoding="utf-8"))
+            report = reference(raw) if args.operation == "reference" else compare(raw)
+    except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+        parser.error(str(error))
+    print(json.dumps(report, sort_keys=True))

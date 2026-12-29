@@ -191,6 +191,12 @@ They exclude tile padding and alpha. A changed EDID invalidates the match.
 No capture is produced by the console. See
 [checking HDMI analyzer traces](../docs/maintainers/hdmi-capture.md).
 
+Use the [offline vendor packet comparison](hdmi/vendor-path.md) to check
+a stable live reference against independent measurements and distinguish
+AVI content type from HDMI Forum ALLM. The Linux FLAVA3 implementation
+uses a separate driver path. Its slot enable cannot be inferred from a
+successful Sony OS flip.
+
 The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit picture. A physical output backend must verify live sink and timing, submit both InfoFrames and the byte-exact raster together with no static HDR packet, overlays, colour transforms or dithering, and acknowledge the corresponding flip. Invalidate pending state on unplug, seek or mode change. Keep the owned scanout snapshot until the backend has finished reading its raster. Concurrent acknowledgements can consume a ticket only once. Reset and completion serialize changes to the metadata state. A revoked ticket cannot advance metadata, even when a retry or seek reuses its PTS. A saved EDID, packets, or accepted software submission cannot confirm the HDMI signal.
 
 ### ANVIL GPU graph and shader artifacts

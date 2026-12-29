@@ -18,3 +18,4 @@ g++ -std=c++17 "${flags[@]}" -pthread ps5/tests/videoout_wire.cpp "$tmp/port.o" 
 python3 -B scripts/check_hdmi_capture.py "$tmp/virtual.jsonl" --mode standard-dv \
     --refresh 60000/1001 --fps 24000/1001 --seconds 1 --require-islands \
     --carrier-prefixes "$tmp/virtual.rgb" --probe "$tmp/virtual-probe.json"
+python3 -B ps5/hdmi/vendor_path.py reference "$tmp/virtual-probe.json"

@@ -2,6 +2,9 @@
 // Test-only scanout. No console address or production buffer is used here.
 #include "videoout_port.h"
 
+static plz_probe_link last;
+plz_probe_link wire_sample(void){ return last; }
+
 void wire_open(void){
     g_agc_dev.video_handle=42;
     g_agc_dev.initialized=1;
@@ -36,6 +39,8 @@ int wire_flip(const uint32_t *bgra,uint32_t *captured,int64_t pts,unsigned vic,i
     plz_output_sample after=plz_read_output();
     if(!plz_same_timing(&before,&after))return 0;
     evo_agc_runtime_read_scanout(captured,3840,2160);
+    // In this model the retired marker also identifies the queued sample.
+    last=(plz_probe_link){before,after,completed,completed};
     return 1;
 }
 void wire_close(void){

@@ -1,5 +1,6 @@
 #include "drm_atomic_presenter.h"
 
+#include <amdgpu_drm.h>
 #include <drm.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -79,6 +80,8 @@ struct Kernel {
   bool unbounded_lease = false;
   bool standard = false;
   bool dp = false;
+  uint32_t device = 0;
+  uint32_t port = 1;
   bool low_latency = false;
   bool plus = false;
   bool reject_vendor = false;
@@ -165,6 +168,11 @@ struct Kernel {
       } else {
         lease.count_objects = 3;
       }
+    } else if (operation == DRM_IOCTL_AMDGPU_INFO) {
+      const auto& query = *static_cast<drm_amdgpu_info*>(data);
+      assert(dp && query.query == AMDGPU_INFO_DEV_INFO && query.return_size == sizeof(drm_amdgpu_info_device));
+      if (!device) return -1;
+      reinterpret_cast<drm_amdgpu_info_device*>(query.return_pointer)->device_id = device;
     } else if (operation == DRM_IOCTL_VERSION) {
       auto& version = *static_cast<drm_version*>(data);
       std::strcpy(version.name, "amdgpu");
@@ -176,6 +184,7 @@ struct Kernel {
       // property/encoder arrays whose userspace pointers were never allocated.
       assert(output.count_props == 0 && output.count_encoders == 0);
       output.connection = disconnected ? 2 : 1;
+      output.connector_type_id = port;
       output.connector_type = dp ? DRM_MODE_CONNECTOR_DisplayPort : DRM_MODE_CONNECTOR_HDMIA;
       output.count_modes = 1;
       output.count_props = 3;
@@ -222,7 +231,7 @@ struct Kernel {
           if (property.id != request.prop_id) continue;
           std::strcpy(request.name, property.name);
           request.flags = property.flags;
-          if (property.id == 102 || property.id == 103 || property.id == 106) {
+          if (property.id == 102 || property.id == 103 || property.id == 106 || property.id == 109) {
             request.count_values = 2;
             if (request.values_ptr) {
               auto* range = reinterpret_cast<uint64_t*>(request.values_ptr);
@@ -437,6 +446,33 @@ int main() {
     assert(f.presenter->Submit(f.PlusFrame(1001)) && !f.Flip());
     assert(!f.presenter->hdr10plus_signaled() && f.presenter->presented_frames() == 1);
     f.state.ignore_signal = false;
+    assert(f.presenter->Stop());
+  });
+  Run([] {
+    Fixture f;
+    f.state.dp = true;
+    f.state.AddDvSink(true);
+    auto& props = f.state.properties.at(44);
+    props.erase(props.begin() + 6);  // PS5 Pro kernel has no LL switch.
+    f.state.device = 0x13da;
+    assert(!f.ConfigureDv());  // Incomplete property pair.
+    props.push_back({109, "DVBRIDGE_HDR10_DEEP_COLOR", DRM_MODE_PROP_ATOMIC | DRM_MODE_PROP_RANGE, 1});
+    f.state.port = 2;
+    assert(!f.ConfigureDv());
+    f.state.port = 1;
+    f.state.device = 0x13db;
+    assert(!f.ConfigureDv());
+    f.state.device = 0x13da;
+    props.push_back({110, mpv::kPs5StandardDv, DRM_MODE_PROP_ATOMIC | DRM_MODE_PROP_RANGE});
+    assert(!f.ConfigureDv());
+    props.pop_back();
+    assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)));
+    assert(f.state.commits.back().values.at({44, 109}) == 0);
+    assert(!(f.state.commits.back().flags & DRM_MODE_ATOMIC_NONBLOCK));
+    assert(f.Flip() && f.presenter->standard_dv_signaled());
+    assert(f.presenter->Submit(f.Frame(1001)));
+    props.back().value = 1;  // A conflicting deep-color change invalidates the signal.
+    assert(!f.Flip() && !f.presenter->standard_dv_signaled());
     assert(f.presenter->Stop());
   });
   Run([] {

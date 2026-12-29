@@ -508,3 +508,14 @@ HDMI work to PS5 Linux. Pleazyng independently adapted the checksum, slot
 selection and resend order to its muted transaction and host tests.
 Physical qualification of this fork and a Sony OS transport remain open.
 These credits imply no involvement in or endorsement of Pleazyng.
+
+The [vendor packet investigation](ps5/hdmi/vendor-path.md) also uses
+[@dangerouslaser’s connector changes](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5)
+for the PS5 Pro Linux property pair. Pleazyng independently integrated
+that path and modeled the separate [BC-250 DP transport](https://github.com/MastaG/linux-cachyos-bc250/commit/5fe2e00ba90ada4f924f464606a598d1cec520ff)
+from [@humdrum725](https://github.com/humdrum725) and the earlier
+[slot work](https://github.com/MastaG/linux-cachyos-bc250/blob/248164d4695a8fb058e81851ab35df3fb5b8aa41/patches/linux-cachyos/0041-bc250-hdr10plus-vsif.patch)
+from [@van-i0](https://github.com/van-i0). The
+[@xdCloudy name catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/0b164967603b541b1c7f7d9679bc35f58659a407)
+and [AnyPS5 model](https://github.com/boykopovar/AnyPS5/blob/d4f5734a1c79b588a0b0a5b7f9fe2edc2ba21376/core/libs/prx/libSceVideoOut/InventoryExports.cpp)
+informed the investigation of Sony OS. The DP packet model is offline only.

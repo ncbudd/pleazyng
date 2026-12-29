@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "dv_sink.h"
+#include "ps5_drm_link.h"
 
 namespace mpv {
 namespace {
@@ -51,13 +52,7 @@ bool HasLeasedConnector(int fd, uint32_t connector, DrmIoctl call) {
   return false;
 }
 
-bool IsDvProperty(int fd, drm_mode_get_property property, DrmIoctl call, bool ps5_link, bool* low_latency) {
-  *low_latency = std::strncmp(property.name, "DVBRIDGE_DV_LOW_LATENCY_LAB", sizeof(property.name)) == 0;
-  if (ps5_link) {
-    if (std::strncmp(property.name, kPs5StandardDv, sizeof(property.name))) return false;
-  } else if (!*low_latency && std::strncmp(property.name, "DVBRIDGE_DV_STANDARD_LAB", sizeof(property.name))) {
-    return false;
-  }
+bool IsAtomicBoolean(int fd, drm_mode_get_property property, DrmIoctl call) {
   // This is the reviewed driver ABI: an atomic, mutable Boolean range. A
   // matching name on a blob/enum/immutable property is not that interface.
   if (!(property.flags & DRM_MODE_PROP_ATOMIC) || (property.flags & DRM_MODE_PROP_IMMUTABLE) ||
@@ -156,11 +151,26 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
   }
   uint32_t vendor = 0, edid = 0;
   bool hdr = false, duplicate = false;
+  bool bridge = false, deep_color = false, dedicated = false, ll_switch = false;
   for (size_t i = 0; i < properties.size(); ++i) {
     const uint32_t id = properties[i];
     drm_mode_get_property prop{};
     prop.prop_id = id;
     if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) < 0 || !std::memchr(prop.name, 0, sizeof(prop.name))) return result;
+    const bool lab = !std::strcmp(prop.name, kBridgeStandardDv);
+    const bool ps5 = !std::strcmp(prop.name, kPs5StandardDv);
+    const bool low_latency = !std::strcmp(prop.name, "DVBRIDGE_DV_LOW_LATENCY_LAB");
+    if (ps5_link) {
+      ll_switch |= low_latency;
+      dedicated |= ps5;
+      bridge |= lab;
+      if (!std::strcmp(prop.name, kBridgeDeepColor)) {
+        duplicate |= deep_color;
+        deep_color = IsAtomicBoolean(fd, prop, call);
+        if (!deep_color) duplicate = true;
+        continue;
+      }
+    }
     if ((prop.flags & (DRM_MODE_PROP_LEGACY_TYPE | DRM_MODE_PROP_EXTENDED_TYPE)) == DRM_MODE_PROP_BLOB) {
       if (!std::strcmp(prop.name, "EDID") && values[i] <= UINT32_MAX) {
         duplicate |= edid != 0;
@@ -176,8 +186,7 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       }
       continue;
     }
-    bool low_latency = false;
-    if (IsDvProperty(fd, prop, call, ps5_link, &low_latency)) {
+    if ((lab || (ps5_link ? ps5 : low_latency)) && IsAtomicBoolean(fd, prop, call)) {
       auto& selected = low_latency ? result.low_latency_property : result.standard_dv_property;
       if (selected != 0) {
         result.standard_dv_property = result.low_latency_property = 0;
@@ -201,7 +210,13 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       }
     }
   }
-  if (ps5_link && !result.standard_dv_property) {
+  // The PS5-specific property identifies the port itself. For the older
+  // bridge ABI require the known GPU, port, EDID and complementary switch.
+  const bool invalid_bridge = ps5_link && bridge &&
+                              (dedicated || duplicate || !deep_color || !edid ||
+                               !IsPs5ProBridgePort(fd, output.connector_type_id, call));
+  if (ps5_link && (!result.standard_dv_property || ll_switch || invalid_bridge)) {
+    result.standard_dv_property = 0;
     result.error = "connector-is-not-connected-hdmi";
     return result;
   }

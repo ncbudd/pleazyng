@@ -1,5 +1,7 @@
 #include "drm_atomic_presenter.h"
 
+#include "ps5_drm_link.h"
+
 #include <drm.h>
 #include <poll.h>
 #include <sys/ioctl.h>
@@ -105,6 +107,7 @@ struct DrmAtomicPresenter::Impl {
   static constexpr auto kStatic = "HDR_OUTPUT_METADATA";
   bool standard_dv = false;
   bool ps5_link = false;
+  uint32_t port_number = 0;
   bool standard_dv_signaled = false;
   DrmScanoutFrame current;
   DrmScanoutFrame queued;
@@ -155,12 +158,13 @@ struct DrmAtomicPresenter::Impl {
           output.count_modes == 0 || output.count_modes > kMaxProperties)
         return {};
       const uint32_t port = output.connector_type;
+      port_number = output.connector_type_id;
       std::vector<drm_mode_modeinfo> modes(output.count_modes);
       output.modes_ptr = Address(modes.data());
       output.count_props = 0;
       output.count_encoders = 0;
       if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 || output.connector_type != port ||
-          output.connector_id != id)
+          output.connector_id != id || output.connector_type_id != port_number)
         return {};
       if (output.count_modes > modes.size()) continue;
       ps5_link = port == DRM_MODE_CONNECTOR_DisplayPort;
@@ -251,11 +255,12 @@ struct DrmAtomicPresenter::Impl {
     return value;
   }
 
-  static constexpr auto kStandard = "DVBRIDGE_DV_STANDARD_LAB";
+  static constexpr auto kStandard = kBridgeStandardDv;
   static constexpr auto kLowLatency = "DVBRIDGE_DV_LOW_LATENCY_LAB";
 
   static bool IsDvSwitch(const char* name) {
-    return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency) || !std::strcmp(name, kPs5StandardDv);
+    return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency) || !std::strcmp(name, kPs5StandardDv) ||
+           !std::strcmp(name, kBridgeDeepColor);
   }
 
   std::optional<DvSink> ReadSink() {
@@ -280,11 +285,22 @@ struct DrmAtomicPresenter::Impl {
     for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"})
       if (connector_properties.count(name) && !Has(connector_properties, name, DRM_MODE_PROP_BLOB)) return false;
     const auto& depth = connector_properties.at(kDepth);
-    const char* standard_name = ps5_link ? kPs5StandardDv : kStandard;
+    const bool dedicated = connector_properties.count(kPs5StandardDv);
+    const bool bridge = connector_properties.count(kStandard);
+    const char* standard_name = ps5_link && dedicated ? kPs5StandardDv : kStandard;
     const bool standard = connector_properties.count(standard_name);
-    if (ps5_link && (!standard || !connector_properties.count("EDID") || connector_properties.count(kStandard) ||
-                     connector_properties.count(kLowLatency)))
-      return false;
+    if (ps5_link) {
+      if (bridge == dedicated || !connector_properties.count("EDID") || connector_properties.count(kLowLatency))
+        return false;
+      if (bridge) {
+        if (!Has(connector_properties, kBridgeDeepColor, DRM_MODE_PROP_RANGE) ||
+            !Range(connector_properties.at(kBridgeDeepColor), 0, 1, true) ||
+            !IsPs5ProBridgePort(fd, port_number, call))
+          return false;
+        // HDR10 deep color conflicts with the byte-preserving RGB8 tunnel.
+        signal_properties.push_back({kBridgeDeepColor, connector_properties.at(kBridgeDeepColor), 0});
+      }
+    }
     if (connector_properties.count("EDID") || !standard) {
       auto sink = ReadSink();
       if (!sink) return false;
@@ -439,8 +455,9 @@ struct DrmAtomicPresenter::Impl {
         const uint64_t previous = IsDvSwitch(signal.name) ? 0 : signal.property.value;
         transaction.Add(connector, signal.property.id, disable ? previous : signal.enabled);
       }
-      if (Has(connector_properties, "DVBRIDGE_HDR10_DEEP_COLOR", DRM_MODE_PROP_RANGE))
-        add(connector, connector_properties, "DVBRIDGE_HDR10_DEEP_COLOR", 0);
+      if (!(ps5_link && connector_properties.count(kStandard)) &&
+          Has(connector_properties, kBridgeDeepColor, DRM_MODE_PROP_RANGE))
+        add(connector, connector_properties, kBridgeDeepColor, 0);
     } else {
       for (const char* name : {kStandard, kLowLatency})
         if (Has(connector_properties, name, DRM_MODE_PROP_RANGE)) add(connector, connector_properties, name, 0);

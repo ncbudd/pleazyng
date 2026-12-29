@@ -1,5 +1,6 @@
 #include "drm_dv_connector.h"
 
+#include <amdgpu_drm.h>
 #include <drm.h>
 #include <drm_mode.h>
 #include <fcntl.h>
@@ -19,6 +20,9 @@ struct Kernel {
   bool hdmi = true;
   bool amd = false;
   bool ps5 = false;
+  bool bridge = false;
+  uint32_t device = 0;
+  uint32_t port = 1;
   bool contains_connector = true;
   bool property_exists = true;
   bool low_latency = false;
@@ -33,7 +37,13 @@ struct Kernel {
 } kernel;
 
 int Ioctl(int, unsigned long request, void* argument) {
-  if (request == DRM_IOCTL_VERSION) {
+  if (request == DRM_IOCTL_AMDGPU_INFO) {
+    const auto& query = *static_cast<drm_amdgpu_info*>(argument);
+    assert(kernel.amd && kernel.bridge && query.query == AMDGPU_INFO_DEV_INFO);
+    assert(query.return_size == sizeof(drm_amdgpu_info_device));
+    if (!kernel.device) return -1;
+    reinterpret_cast<drm_amdgpu_info_device*>(query.return_pointer)->device_id = kernel.device;
+  } else if (request == DRM_IOCTL_VERSION) {
     auto& version = *static_cast<drm_version*>(argument);
     std::strcpy(version.name, kernel.amd ? "amdgpu" : "fixture");
     version.name_len = std::strlen(version.name);
@@ -46,13 +56,14 @@ int Ioctl(int, unsigned long request, void* argument) {
     auto& connector = *static_cast<drm_mode_get_connector*>(argument);
     assert(connector.connector_id == 44);
     assert(connector.count_modes == 1 && connector.modes_ptr != 0);
+    connector.connector_type_id = kernel.port;
     connector.connection = kernel.connected ? 1 : 2;
     connector.connector_type = kernel.hdmi ? DRM_MODE_CONNECTOR_HDMIA : DRM_MODE_CONNECTOR_DisplayPort;
   } else if (request == DRM_IOCTL_MODE_OBJ_GETPROPERTIES) {
     auto& properties = *static_cast<drm_mode_obj_get_properties*>(argument);
     assert(properties.obj_id == 44 && properties.obj_type == DRM_MODE_OBJECT_CONNECTOR);
     ++kernel.property_reads;
-    if (kernel.plus) {
+    if (kernel.plus || kernel.bridge) {
       if (properties.props_ptr) {
         auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
         auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
@@ -74,6 +85,11 @@ int Ioctl(int, unsigned long request, void* argument) {
     }
   } else if (request == DRM_IOCTL_MODE_GETPROPERTY) {
     auto& property = *static_cast<drm_mode_get_property*>(argument);
+    if (kernel.bridge && property.prop_id == 75) {
+      std::strcpy(property.name, "EDID");
+      property.flags = DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE;
+      return 0;
+    }
     if (kernel.plus) {
       std::strcpy(
           property.name, property.prop_id == 73   ? "HDR10PLUS_VSIF"
@@ -83,12 +99,13 @@ int Ioctl(int, unsigned long request, void* argument) {
       if (property.prop_id == 75 || !kernel.property_mutable) property.flags |= DRM_MODE_PROP_IMMUTABLE;
       return 0;
     }
-    assert(property.prop_id == 73);
+    assert(property.prop_id == 73 || (kernel.bridge && property.prop_id == 74));
     std::strcpy(
         property.name, kernel.ps5               ? mpv::kPs5StandardDv
                        : kernel.low_latency     ? "DVBRIDGE_DV_LOW_LATENCY_LAB"
                        : kernel.property_exists ? "DVBRIDGE_DV_STANDARD_LAB"
                                                 : "HDR_OUTPUT_METADATA");
+    if (kernel.bridge && property.prop_id == 74) std::strcpy(property.name, "DVBRIDGE_HDR10_DEEP_COLOR");
     property.flags = DRM_MODE_PROP_RANGE | (kernel.property_atomic ? DRM_MODE_PROP_ATOMIC : 0) |
                      (kernel.property_mutable ? 0 : DRM_MODE_PROP_IMMUTABLE);
     property.count_values = 2;
@@ -130,7 +147,11 @@ int Ioctl(int, unsigned long request, void* argument) {
 int main() {
   const int fd = open("/dev/null", O_RDWR | O_CLOEXEC);
   assert(fd >= 0);
-  auto probe = [fd](bool leased = false) { return mpv::InspectDrmDvConnectorWithIoctl(fd, 44, leased, Ioctl); };
+  unsigned probes = 0;
+  auto probe = [fd, &probes](bool leased = false) {
+    ++probes;
+    return mpv::InspectDrmDvConnectorWithIoctl(fd, 44, leased, Ioctl);
+  };
   assert(!mpv::InspectDrmDvConnector(fd, 44, false).queried);
   assert(!mpv::InspectDrmDvConnector(-1, 44, false).queried);
   assert(!mpv::InspectDrmDvConnectorWithIoctl(fd, 0, false, Ioctl).queried);
@@ -157,6 +178,19 @@ int main() {
   assert(!probe().can_request_standard_dv_lease());
   kernel.amd = true;
   assert(!probe().can_request_standard_dv_lease());
+  kernel.bridge = true;
+  assert(!probe().can_request_standard_dv_lease());  // GPU query failed
+  kernel.device = 0x13db;
+  assert(!probe().can_request_standard_dv_lease());
+  kernel.device = 0x13da;
+  kernel.port = 2;
+  assert(!probe().can_request_standard_dv_lease());
+  kernel.port = 1;
+  assert(probe(true).can_request_standard_dv_lease());
+  kernel.property_boolean = false;
+  assert(!probe().can_request_standard_dv_lease());
+  kernel.property_boolean = true;
+  kernel.bridge = false;
   kernel.ps5 = true;
   assert(probe(true).can_request_standard_dv_lease());
   kernel.property_mutable = false;
@@ -196,5 +230,5 @@ int main() {
   kernel.property_mutable = false;
   assert(!probe().can_request_video_lease());
   close(fd);
-  std::puts("DRM connector query: 24 scenarios passed (no output writes)");
+  std::printf("DRM connector query: %u simulated probes passed (no output writes)\n", probes);
 }

@@ -9,6 +9,7 @@
 #include <iostream>
 
 extern "C" void wire_open();
+extern "C" plz_probe_link wire_sample();
 extern "C" int wire_flip(const uint32_t*,uint32_t*,int64_t,unsigned,int);
 extern "C" void wire_close();
 
@@ -120,6 +121,9 @@ int main(){
             cJSON_AddNumberToObject(probe,"dvReferenceVic",vic);
             cJSON_AddNumberToObject(probe,"dvReferenceRgbCrc32",rgbCrc(frame->raster.get(),pixels));
             cJSON_AddStringToObject(probe,"dvReferencePts","0");
+            auto link=pleazyng_videoout_link();
+            link.probe=wire_sample();
+            writeLink(probe,link,link.probe.token,vic);
             auto *json=cJSON_PrintUnformatted(probe);
             assert(json);
             std::ofstream("virtual-probe.json")<<json;

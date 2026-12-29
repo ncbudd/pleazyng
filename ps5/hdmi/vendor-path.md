@@ -1,0 +1,146 @@
+# Tracing the PS5 Dolby vendor packet
+
+## What worked on another PS5
+
+On October 24, 2026, Bryan Hoban published the
+[FLAVA3 transport](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5)
+and a [PS5 Pro test report](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md).
+The report describes CB1 Kodi, PS5 Linux 7.3, an LG B4, Profile 7 FEL,
+3840 × 2160 at 23.976 Hz, TV-led Dolby Vision and TrueHD Atmos. The author
+checked pixel integrity at the DP sink and TV. That is independent hardware
+evidence for this converter. Pleazyng has only been tested in software here.
+
+The PS5 GPU feeds a DisplayPort stream to a separate HDMI transmitter. The
+working Linux implementation inserts the vendor packet at the transmitter
+after video setup. Its function named `sceHdmiSetDolbyVsif` was added in
+that Linux commit. Finding the name there establishes no Sony OS export.
+
+| Path | Observed or proposed packet layout | Confidence |
+| --- | --- | --- |
+| FLAVA3 under the tested PS5 Linux port | One contiguous 31-byte transfer at 0x72c0, including header and checksum. Slot enable and resend use bit 2. AVI uses bit 6 for resend. | High for the source and slot selection. Independent hardware report for PS5 Pro. |
+| FLAVA3 HDMI Forum ALLM | Header and payload split around the checksum byte. Slot enable and resend use bit 7. | High for the [pinned Linux driver](https://github.com/ps5-linux/ps5-linux-patches/blob/309a293991c1c619513d827a2cb5ac4dd685c2c0/linux.patch). |
+| VERDE | The reported Sony OS ALLM sequence contains eight bytes starting at the version field. The experimental implementation needs 30 bytes there. | Unknown whether the additional 22 bytes are usable or the Dolby packet survives. |
+| GPU packet translation | BC-250 patch 0048 places Dolby in GSP3 and AVI in GSP6. | High for the layout in that source. Unknown whether either PS5 converter forwards it. |
+| Sony OS VideoOut | No documented app call for this packet found. | Unknown for undocumented entries. |
+
+The wire prefix for the tested Standard format is `81 01 1b 4b 46 d0 00 02`
+followed by 23 zeros. The 27-byte count excludes the three header bytes and
+checksum. The low byte of the sum of all 31 bytes must be zero. A correct
+OUI alone is insufficient. The picture must also be the corresponding
+byte-preserved RGB8 tunnel with embedded metadata. Never apply this packet to
+the playable fallback picture.
+
+The previous Pleazyng Linux code followed the ALLM branch and synthesized the
+missing checksum in the test sink. The updated emulator captures the vendor
+bytes on the actual slot pulse. It also tests conflicting ALLM and static HDR
+state, exact transfer length and rollback. The AVI checksum remains modeled.
+See [driver tests and build](README.md).
+
+## Which Linux interface the player selects
+
+On a connected amdgpu DisplayPort link the runner recognizes either the
+dedicated `PS5_HDMI_DV_STANDARD` property or the PS5 Pro kernel's pair of
+`DVBRIDGE_DV_STANDARD_LAB` and `DVBRIDGE_HDR10_DEEP_COLOR`. The latter
+requires GPU ID 0x13da and DP-1. The
+[driver's connector check](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_dv.c)
+also requires HDMI HDR support, which its
+[controller implementation](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/drivers/ps5/hdmi.c)
+limits to FLAVA3. No general-purpose DP adapter is enabled. A connector
+offered by the compositor, a granted lease, validated EDID, full RGB and
+a successful atomic test are still required. The bridge property reports
+requested KMS state. It cannot attest to downstream TV reception.
+
+## Sony OS evidence and next measurement
+
+Reproduce the public symbol inventory without opening a device. From the
+repository root, with the catalogue checked out beside it, run
+
+```sh
+git clone https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library.git ../ps5-names
+git -C ../ps5-names checkout --detach 0b164967603b541b1c7f7d9679bc35f58659a407
+python3 -B ps5/hdmi/vendor_path.py catalogue ../ps5-names
+```
+
+The global name map has 36,917 rows. The search finds no explicit VSIF,
+InfoFrame, Dolby Vision, vendor-specific or HDMI packet name. None of 55
+named sceKernelIcc entries mentions HDMI, display, video, monitor or I²C.
+The narrower 13.60 inventory covers 24 VideoOut and AvSetting libraries,
+486 records and 460 distinct identifiers. Of these, 334 have names and
+126 are unresolved. All signatures in that subset are marked unknown.
+This measures public coverage. Names cannot exclude an overloaded operation.
+
+* The named HDR and gamut metadata setters have no demonstrated contract
+  for a type 0x81 vendor packet. The [AnyPS5 model](https://github.com/boykopovar/AnyPS5/blob/d4f5734a1c79b588a0b0a5b7f9fe2edc2ba21376/core/libs/prx/libSceVideoOut/InventoryExports.cpp)
+  leaves those VideoOut setters unimplemented. It models content type and
+  dynamic range as single fields at offsets 2 and 4 of a 64-byte options
+  record. The model accepts types 0–4 and ranges 0–1. That is emulator
+  evidence only.
+* [EVO's firmware 13.60 test](https://github.com/sainsaji/EVO-PLAYER-PS5/blob/3d7804bf9cd7b08857f9b75057950193ef70df48/docs/hardware/hdr-sdr-switching.md)
+  reports 0x80290016 for ConfigureOutputEx in a game. Acceptance of a media
+  mode request did not establish a Dolby packet. Pleazyng's
+  [identity step](../prepare.py) retains the [game category and intent](https://github.com/sainsaji/EVO-PLAYER-PS5/blob/3d7804bf9cd7b08857f9b75057950193ef70df48/projects/evoplayer/sce_sys/param.json).
+* [Sony's ALLM instructions](https://www.playstation.com/en-us/support/hardware/ps5-4k-resolution-guide/)
+  distinguish games from media apps. Use an ALLM-capable sink with fixed
+  60 Hz and VRR off. Record the active mode, firmware, app, sink and time.
+  Capture Off, Automatic and Off in Pleazyng, a game and a media app
+  separately. Repeat each run with the same HDMI chain. Record the Forum
+  packet separately from AVI content type. Either can change the TV's
+  picture preset. Only the first demonstrates vendor packet handling.
+
+## Offline capture comparison
+
+Export Pleazyng's PS5 measurements immediately after a completed probe.
+The reference command checks the live EDID result, tiled carrier, active and
+bracketing timings and the app's packet bytes, including supplied BCH and
+TERC4 representations. It prints the FLAVA3 wire bytes, candidate VERDE bytes
+and alternative DP envelopes. A saved EDID alone cannot supply the reference.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py reference measurements.json
+python3 -B ps5/hdmi/vendor_path.py compare windows.json
+python3 -B -m unittest ps5.tests.test_vendor_path
+```
+
+For each run select one settled refresh in each of the three windows in
+time order. Supply every observed vendor packet for that refresh, including
+coexisting OUIs. This synthetic control uses a constant AVI and toggles ALLM.
+
+```json
+[
+  {"avi":"82020de600200861000000000000000000","vsifs":[]},
+  {"avi":"82020de600200861000000000000000000","vsifs":["8101057dd85dc40102"]},
+  {"avi":"82020de600200861000000000000000000","vsifs":[]}
+]
+```
+
+Use hexadecimal wire bytes with checksum. Optional simultaneous observations
+are `bridge` (the unpadded vendor packet at the converter latch, in HDMI
+wire order), `gsp3` and `gsp6` (36-byte DP packets including padding).
+Omit unavailable observations. Use null only for measured absence. Never
+copy the generated reference into an observation. If only HDMI was measured,
+origin remains inconclusive. The path labels refer to this specific pair of
+DP slots and the observed converter bank. The three samples cannot rule
+out other producers or detect intermittent drops.
+
+For sustained tests, use the [continuous trace verifier](../../docs/maintainers/hdmi-capture.md)
+with an independent matched raster, carrier prefixes and data islands.
+Compare PCM, TrueHD, AC3 and E-AC3 over at least 30 seconds per track.
+Hoban reports a metadata CRC error near nine seconds with AC3 passthrough.
+Also check a repeated EDID notification, actual unplug, seek, SDR and HDR10
+transitions. Keep hardware qualification separate from these offline tools.
+
+## Upstream sources
+
+* [@dangerouslaser](https://github.com/dangerouslaser) implemented
+  [FLAVA3 signalling](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5).
+* [@Slip-Up](https://github.com/Slip-Up) contributed the PS5 Linux
+  [FLAVA3](https://github.com/ps5-linux/ps5-linux-patches/pull/63) and
+  [VERDE](https://github.com/ps5-linux/ps5-linux-patches/pull/81) controller work.
+* [@humdrum725](https://github.com/humdrum725) published the
+  [BC-250 DP transport](https://github.com/MastaG/linux-cachyos-bc250/commit/5fe2e00ba90ada4f924f464606a598d1cec520ff).
+  [@van-i0](https://github.com/van-i0) supplied the earlier
+  [HDR10+ slot work](https://github.com/MastaG/linux-cachyos-bc250/blob/248164d4695a8fb058e81851ab35df3fb5b8aa41/patches/linux-cachyos/0041-bc250-hdr10plus-vsif.patch).
+* [@xdCloudy](https://github.com/xdCloudy) published the
+  [catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/0b164967603b541b1c7f7d9679bc35f58659a407).
+  The AnyPS5 and EVO links above document the limits of the named interfaces.
+  See [Pleazyng attribution](../../UPSTREAM_ATTRIBUTION.md).

@@ -49,10 +49,22 @@ checks the renderer and packed pixels without a DRM device.
 
 [PS5 Linux HDMI driver and emulator](../../ps5/hdmi/README.md) describes the
 experimental PS5 Linux target. AMD reports its internal HDMI bridge as a
-DisplayPort link. The runner accepts that case only on amdgpu, with the
-dedicated mutable atomic Boolean `PS5_HDMI_DV_STANDARD` and a validated EDID.
-It checks bridge acknowledgement on every flip. A generic DP connector or
-USB-C adapter remains ineligible. Sony OS uses a separate VideoOut path.
+DisplayPort link. The runner requires amdgpu, a validated EDID, a lease and
+one of these mutually exclusive atomic interfaces.
+
+* The dedicated Boolean `PS5_HDMI_DV_STANDARD` is restricted by the
+  Pleazyng Linux driver to the internal output. The driver reports its
+  converter acknowledgement through the property.
+* [@dangerouslaser’s PS5 Linux port](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5)
+  exposes `DVBRIDGE_DV_STANDARD_LAB` and `DVBRIDGE_HDR10_DEEP_COLOR`.
+  The runner limits this alternative to the reported PS5 Pro GPU 0x13da
+  on DP-1. It clears deep color and rechecks the atomic state on flips.
+  This driver reports requested state only. TV reception requires independent
+  observation.
+
+Generic DP connectors and the front USB-C port remain ineligible. Sony OS
+uses a separate VideoOut path. See the [vendor packet investigation](../../ps5/hdmi/vendor-path.md)
+for evidence, calibration and capture analysis.
 
 ## HDR10+ from a reconstructed Dolby picture
 

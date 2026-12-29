@@ -6,6 +6,10 @@ The driver programs the internal HDMI converter. For the Sony OS package
 (PPSA98637), we have yet to identify a VideoOut call for this operation. Its EDID and
 tiled-carrier tests remain separate from a physical output claim.
 
+See [vendor packet investigation](vendor-path.md) for the compatible
+PS5 Pro kernel, Sony OS interface search and offline analysis of analyzer
+captures. The player supports either Linux driver independently.
+
 ## What the driver changes
 
 The [PS5 Linux project](https://github.com/ps5-linux/ps5-linux-patches/tree/309a293991c1c619513d827a2cb5ac4dd685c2c0)
@@ -95,8 +99,8 @@ period in its own processing interval.
 
 ### Host results on December 28, 2026
 
-These measurements predate the FLAVA3 slot correction. The two-minute runs below used two CPU workers in a shared x86-64
-environment. No processing deadline was excluded. The worker threads
+These measurements predate the FLAVA3 slot correction. The two-minute
+runs below used two CPU workers in a shared x86-64 environment. No processing deadline was excluded. The worker threads
 and host scheduling varied between trials. The result fails the zero
 late-frame criterion at both rates.
 
