@@ -40,6 +40,38 @@ int? dolbyVisionProfileFromCodecTag(Object? tag) {
   return profile == null ? null : int.parse(profile);
 }
 
+/// A Dolby codec string carries a level. The optional slash-separated
+/// registered brand identifies the compatible base, independently of level.
+/// Never combine a brand from one profile with another profile's level.
+final _dolbyCodecDetails = RegExp(
+  r'^(dvhe|dvh1|dav1)\.([0-9]{2})\.([0-9]{2})(?:/([a-z0-9]{4}))?$',
+  caseSensitive: false,
+);
+
+({int? level, int? compatibility}) dolbyVisionCodecDetails(int? profile, Iterable<Object?> tags) {
+  const unknown = (level: null, compatibility: null);
+  if (profile == null) return unknown;
+  int? level;
+  int? compatibility;
+  for (final tag in tags.whereType<String>()) {
+    final match = _dolbyCodecDetails.firstMatch(tag.trim().toLowerCase());
+    if (match == null) continue;
+    final signalled = int.parse(match[2]!);
+    final currentLevel = int.parse(match[3]!);
+    if (signalled != profile || currentLevel == 0 || (level != null && level != currentLevel)) return unknown;
+    level = currentLevel;
+    final id = switch ((match[1], profile, match[4])) {
+      ('dvh1' || 'dvhe', 8, 'db1p') || ('dav1', 10, 'db1p') => 1,
+      ('dvh1' || 'dvhe', 8, 'db2g') => 2,
+      ('dvh1' || 'dvhe', 8, 'db4g' || 'db4h') || ('dav1', 10, 'db4h') => 4,
+      _ => null,
+    };
+    if (id != null && compatibility != null && id != compatibility) return unknown;
+    compatibility ??= id;
+  }
+  return (level: level, compatibility: compatibility);
+}
+
 /// Classifies already-extracted display metadata without relying on a backend
 /// JSON shape. Compatibility IDs describe the Dolby Vision base layer.
 MediaDisplayColorType classifyMediaDisplayColor({

@@ -11,8 +11,10 @@ MediaDisplayCriteria? jellyfinDisplayCriteriaFromStream(
   final dolbyVisionPresent = jellyfinVideoStreamIsDolbyVision(videoStream);
   final videoRangeType = videoStream['VideoRangeType']?.toString().trim().toLowerCase();
   final title = _jellyfinDolbyTitle(videoStream);
+  final tag = dolbyVisionCodecDetails(doviProfile, _jellyfinDolbyCodecTags(videoStream));
   final doviCompatibilityId =
       flexibleInt(videoStream['DvBlSignalCompatibilityId']) ??
+      tag.compatibility ??
       (doviProfile == 8
           ? switch (videoRangeType) {
               'doviwithhdr10' || 'doviwithhdr10plus' => 1,
@@ -46,7 +48,7 @@ MediaDisplayCriteria? jellyfinDisplayCriteriaFromStream(
     bitDepth: videoStream['BitDepth'],
     dolbyVisionPresent: dolbyVisionPresent,
     hdr10PlusPresent: const {'hdr10plus', 'doviwithhdr10plus', 'doviwithelhdr10plus'}.contains(videoRangeType),
-    doviLevel: videoStream['DvLevel'],
+    doviLevel: flexibleInt(videoStream['DvLevel']) ?? tag.level,
     doviCompatibilityId: doviCompatibilityId,
     doviBaseLayerPresent: videoStream['BlPresentFlag'],
     doviEnhancementLayerPresent: videoStream['ElPresentFlag'],

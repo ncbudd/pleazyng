@@ -1378,7 +1378,8 @@ class PlexMappers {
         : dolbyVisionProfileFromCodecTag(videoStream['codecID']) ??
               dolbyVisionProfileFromCodecTag(videoStream['codec']) ??
               reportedProfile;
-    final doviCompatibilityId = flexibleInt(videoStream['DOVIBLCompatID']);
+    final tag = dolbyVisionCodecDetails(doviProfile, [videoStream['codecID'], videoStream['codec']]);
+    final doviCompatibilityId = flexibleInt(videoStream['DOVIBLCompatID']) ?? tag.compatibility;
     final hasDolbyVision = _isDolbyVisionStream(videoStream, media: media, part: part);
     final transfer = _stringOrNull(videoStream['colorTrc']);
     final primaries = _stringOrNull(videoStream['colorPrimaries']);
@@ -1405,7 +1406,7 @@ class PlexMappers {
           MediaHdrType.fromTags(videoStream['videoRangeType'] ?? videoStream['videoRange'], videoStream['colorTrc']) ==
               MediaHdrType.hdr10Plus ||
           _mediaDisplayHintTokens(videoStream, null).contains('hdr10plus'),
-      doviLevel: videoStream['DOVILevel'],
+      doviLevel: flexibleInt(videoStream['DOVILevel']) ?? tag.level,
       doviCompatibilityId: doviCompatibilityId,
       doviBaseLayerPresent: videoStream['DOVIBLPresent'],
       doviEnhancementLayerPresent: videoStream['DOVIELPresent'],

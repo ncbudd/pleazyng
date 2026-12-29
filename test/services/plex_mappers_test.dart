@@ -214,6 +214,19 @@ void main() {
     }
   });
 
+  test('Plex uses the supplemental brand only for missing Dolby fields', () {
+    final source = {'codecID': 'dvh1.08.04/db1p'};
+    final inferred = PlexMappers.displayCriteriaFromJson(null, source)!;
+    expect(inferred.doviProfile, 8);
+    expect(inferred.doviLevel, 4);
+    expect(inferred.doviCompatibilityId, 1);
+    expect(inferred.transfer, 'smpte2084');
+    final record = PlexMappers.displayCriteriaFromJson(null, {...source, 'DOVIBLCompatID': 2, 'DOVILevel': 6})!;
+    expect(record.doviLevel, 6);
+    expect(record.doviCompatibilityId, 2);
+    expect(record.transfer, 'bt709');
+  });
+
   test('a positive Dolby Vision marker remains usable without display metrics', () {
     final criteria = PlexMappers.displayCriteriaFromJson(null, {'DOVIPresent': 1});
 

@@ -117,6 +117,12 @@ void main() {
     test('explicit Dolby codec tags and P8 range provide missing fields', () {
       final p10 = jellyfinDisplayCriteriaFromStream(const {}, {'CodecTag': 'dav1.10.09/db4h'})!;
       expect(p10.doviProfile, 10);
+      expect(p10.doviLevel, 9);
+      expect(p10.doviCompatibilityId, 4);
+      final dvb = jellyfinDisplayCriteriaFromStream(const {}, {'CodecTag': 'dvhe.08.06/db4g'})!;
+      expect(dvb.doviLevel, 6);
+      expect(dvb.doviCompatibilityId, 4);
+      expect(dvb.transfer, 'arib-std-b67');
       expect(p10.hasDolbyVision, isTrue);
       final hlg = jellyfinDisplayCriteriaFromStream(const {}, {
         'CodecTagString': 'dvh1.08.07',

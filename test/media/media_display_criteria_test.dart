@@ -2,6 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_display_criteria.dart';
 
 void main() {
+  test('Dolby supplemental brands distinguish base compatibility from codec level', () {
+    for (final entry in const {'db1p': 1, 'db2g': 2, 'db4g': 4, 'db4h': 4}.entries) {
+      final tag = dolbyVisionCodecDetails(8, ['hevc', ' DVH1.08.04/${entry.key} ']);
+      expect(tag, (level: 4, compatibility: entry.value));
+    }
+    expect(dolbyVisionCodecDetails(8, ['dvhe.08.01']), (level: 1, compatibility: null));
+    expect(dolbyVisionCodecDetails(7, ['dvhe.07.06']), (level: 6, compatibility: null));
+    expect(dolbyVisionCodecDetails(8, ['dvh1.08.06/db4h', 'dvhe.08.06/db1p']).compatibility, isNull);
+    expect(dolbyVisionCodecDetails(8, ['dvhe.08.06/db1p', 'dvhe.08.04']).compatibility, isNull);
+    for (final tag in ['dvh1.07.06/db1p', 'dvh1.08.01/db4h.extra', 'dav1.08.04/db2g', 'dvhe.08.00/db4g']) {
+      expect(dolbyVisionCodecDetails(8, [tag]).compatibility, isNull);
+    }
+  });
+
   group('classifyMediaDisplayColor', () {
     final cases = [
       const _ColorCase('Dolby Vision', MediaDisplayColorType.dolbyVision, isDolbyVision: true),
