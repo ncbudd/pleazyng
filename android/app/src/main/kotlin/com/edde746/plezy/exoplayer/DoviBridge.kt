@@ -108,7 +108,18 @@ object DoviBridge {
   }
 
   // Compare profile, ordered Android level and size/rate on the same decoder.
-  internal fun supportsFormat(profile: Int, level: Int, format: Format): Boolean {
+  internal fun supportsFormat(profile: Int, level: Int, format: Format): Boolean =
+    decoderSupports(profile, level, format, null)
+
+  // Media3 may transparently use a plain HEVC decoder for a Dolby format.
+  // Distinguish the selected component from a different advertised decoder.
+  internal fun selectedDecoderSupports(format: Format, name: String): Boolean {
+    val profile = DvFormatRoute.profile(format.codecs) ?: return false
+    val level = format.codecs.orEmpty().takeLast(2).toInt()
+    return decoderSupports(profile, level, format, name)
+  }
+
+  private fun decoderSupports(profile: Int, level: Int, format: Format, name: String?): Boolean {
     val code = when {
       profile == DvFormatRoute.PROFILE_7 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb
       profile == DvFormatRoute.PROFILE_8 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 ->
@@ -123,7 +134,8 @@ object DoviBridge {
     val maxLevel = Integer.numberOfTrailingZeros(highest) + 1
     val required = if (level in 1..maxLevel) 1 shl (level - 1) else Int.MAX_VALUE
     return dolbyVisionDecoders.any { decoder ->
-      decoder.profileLevels.any { it.profile == code && it.level >= required } &&
+      val selected = name == null || decoder.name == name
+      selected && decoder.profileLevels.any { it.profile == code && it.level >= required } &&
         supportsPicture(decoder.video, format)
     }
   }

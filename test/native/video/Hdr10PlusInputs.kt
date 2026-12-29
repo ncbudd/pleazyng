@@ -51,6 +51,32 @@ private fun checkPlanes() {
   check(decoder.measureP010(77, region.copy(left = 4, top = 2), cropped, pitch) == null)
   paddedY.limit(33)
   check(decoder.measureP010(77, region.copy(left = 2, top = 2), cropped, pitch) == null)
+  // A codec with no Image may expose exactly one P010 ByteBuffer. Check
+  // real JNI output against the independent planar view, including padding.
+  val raw = ByteBuffer.allocateDirect(72)
+  raw.position(20)
+  raw.put(y.duplicate().apply { limit(12) })
+  raw.position(60)
+  raw.put(uv.duplicate())
+  raw.rewind()
+  val visible = region.copy(left = 2, top = 2)
+  val layout = HdrAnalysisDecoder.LinearP010(4, 4, 8, 6)
+  check(sei.contentEquals(layout.measure(decoder, 77, visible, raw.asReadOnlyBuffer())))
+  check(decoder.provider == "MediaCodec P010 buffer")
+  check(raw.position() == 0 && raw.limit() == 72)
+  for (bad in listOf(layout.copy(rows = 0), layout.copy(pitch = 4), layout.copy(pitch = Int.MAX_VALUE),
+    layout.copy(codedHeight = 3), layout.copy(rows = Int.MAX_VALUE), layout.copy(codedWidth = 6))) {
+    check(bad.planes(raw, visible) == null)
+  }
+  check(layout.planes(raw, visible.copy(left = 1)) == null)
+  check(layout.planes(raw, visible.copy(top = 4)) == null)
+  check(layout.planes(ByteBuffer.allocate(72), visible) == null)
+  check(layout.planes(ByteBuffer.allocateDirect(74), visible) == null)
+  raw.position(1)
+  check(layout.planes(raw, visible) == null)
+  raw.rewind()
+  raw.limit(71)
+  check(layout.planes(raw, visible) == null)
   buffers[0] = ByteBuffer.allocateDirect(11)
   check(decoder.measureP010(77L, region, buffers, strides) == null)
   buffers[0] = ByteBuffer.allocate(16)

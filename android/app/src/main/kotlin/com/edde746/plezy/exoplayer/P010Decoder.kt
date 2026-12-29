@@ -197,7 +197,22 @@ internal class P010Decoder private constructor(
     ) {
       return null
     }
-    return codec.getOutputImage(slot)?.use { image ->
+    val picture = try {
+      codec.getOutputImage(slot)
+    } catch (_: UnsupportedOperationException) {
+      null
+    }
+    // Do not reinterpret an invalid or vendor-specific Image as raw P010.
+    return if (picture == null) {
+      measureBuffer(owner, output, slot)
+    } else {
+      measureImage(owner, picture)
+    }
+  }
+
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun measureImage(owner: HdrAnalysisDecoder, picture: android.media.Image): ByteArray? =
+    picture.use { image ->
       val crop = image.cropRect
       val planes = image.planes
       val bounds = crop.width() == width &&
@@ -210,6 +225,16 @@ internal class P010Decoder private constructor(
       val region = HdrAnalysisDecoder.Region(width, height, crop.left, crop.top)
       owner.measureP010(info.presentationTimeUs, region, buffers, strides)
     }
+
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun measureBuffer(owner: HdrAnalysisDecoder, output: MediaFormat, slot: Int): ByteArray? {
+    val layout = LinearP010Output.describe(output, info, width, height) ?: return null
+    val buffer = codec.getOutputBuffer(slot)
+    return if (buffer != null && buffer.remaining() == info.size) {
+      layout.storage.measure(owner, info.presentationTimeUs, layout.region, buffer)
+    } else {
+      null
+    }
   }
 
   private fun validLayout(planes: Array<android.media.Image.Plane>) = planes.size in INTERLEAVED_PLANES..PLANE_COUNT &&
@@ -219,5 +244,39 @@ internal class P010Decoder private constructor(
 
   override fun release() {
     runCatching { codec.release() }
+  }
+}
+
+/** MediaCodec raw output has inclusive crop endpoints. Require an unambiguous
+ * buffer origin and explicit row geometry. A zero slice height can mean
+ * either coded height or a vendor-specific alignment. */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal class LinearP010Output(
+  val region: HdrAnalysisDecoder.Region,
+  val storage: HdrAnalysisDecoder.LinearP010
+) {
+  companion object {
+    fun describe(format: MediaFormat, info: MediaCodec.BufferInfo, width: Int, height: Int): LinearP010Output? {
+      val color = format.getInteger(MediaFormat.KEY_COLOR_FORMAT, 0)
+      val raw = color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010
+      val origin = info.offset == 0 && info.size > 0
+      val codedWidth = format.getInteger(MediaFormat.KEY_WIDTH, 0)
+      val codedHeight = format.getInteger(MediaFormat.KEY_HEIGHT, 0)
+      val pitch = format.getInteger(MediaFormat.KEY_STRIDE, 0)
+      val rows = format.getInteger(MediaFormat.KEY_SLICE_HEIGHT, 0)
+      val left = format.getInteger(MediaFormat.KEY_CROP_LEFT, 0)
+      val top = format.getInteger(MediaFormat.KEY_CROP_TOP, 0)
+      val right = format.getInteger(MediaFormat.KEY_CROP_RIGHT, codedWidth - 1)
+      val bottom = format.getInteger(MediaFormat.KEY_CROP_BOTTOM, codedHeight - 1)
+      val crop = right.toLong() + 1 - left == width.toLong() && bottom.toLong() + 1 - top == height.toLong()
+      return if (raw && origin && crop) {
+        LinearP010Output(
+          HdrAnalysisDecoder.Region(width, height, left, top),
+          HdrAnalysisDecoder.LinearP010(codedWidth, codedHeight, pitch, rows)
+        )
+      } else {
+        null
+      }
+    }
   }
 }

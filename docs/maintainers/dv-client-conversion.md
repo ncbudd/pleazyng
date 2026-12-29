@@ -89,7 +89,15 @@ hardware decoder that can expose P010 images. The decoder output must confirm
 all three colour fields even when the source container omits them. An even
 crop origin and padded strides are supported within the visible plane limits.
 P010 accepts a single interleaved CbCr view or separate Cb and Cr views.
-The player tries eligible hardware codecs until one starts. It forwards only
+The player tries eligible hardware codecs until one starts. If the decoder
+cannot expose an Image, the byte-buffer route requires explicit P010 output,
+a zero offset, even aligned dimensions and a complete direct buffer. The
+declared byte stride and slice height must account for the exact Y and CbCr
+allocation. An ambiguous slice height, private format or inconsistent crop
+rejects this route. An invalid Image never falls through to a guessed layout.
+The provider label `MediaCodec P010 buffer` identifies a successful raw read.
+`dvSelectedDecoderAdvertisesFormat` checks the selected component against
+the advertised Dolby profile, level, resolution and rate where available. It forwards only
 confirmed container colour tags. If an input slot is busy, the same eight
 millisecond wait is split across two attempts, draining available output
 before each one. The diagnostics field `hdr10PlusAnalysisProvider` identifies
@@ -367,6 +375,56 @@ from their plain HEVC retries. Roku also checks the base, enhancement and
 RPU flags from Plex and Jellyfin before ranking a Dolby source.
 
 ## Validation
+
+### Android decoder and display trials
+
+Use a debug build and its matching instrumentation APK. With the normal
+Android build inputs installed and a connected device selected, run
+`flutter pub get` and then `(cd android && ./gradlew :app:installDebug :app:installDebugAndroidTest)`.
+If a signed release occupies the same package, use a separate test device
+or a matching side-by-side FEL debug build and pass `--dvfel` to the
+runner. Preserve the installed release and its data.
+
+Generate silent 24 fps clips with FFmpeg, ffprobe and
+[quietvoid's dovi_tool](https://github.com/quietvoid/dovi_tool/blob/main/docs/generator.md)
+(tested with 2.3.5). Each clip repeats one independently decodable RPU
+from the generator. The test pattern exercises routing and timing. It is
+unsuitable for assessing artistic grades or proprietary display management.
+The tool checks each picture for an RPU and parsed Dolby metadata, B-frame
+reordering, frame count and the exact presentation timeline. To reproduce
+the small Android test assets, use `--resolution test --seconds 1` and
+profiles 8.1 and 8.4 respectively.
+
+```sh
+python3 tools/dv-engine/generate_synthetic_p8.py --profile 8.1 --seconds 120 pq.mp4
+python3 tools/dv-engine/generate_synthetic_p8.py --profile 8.4 --seconds 10 hlg.mp4
+python3 scripts/test_android_hdr_device.py pq.mp4 --route native
+python3 scripts/test_android_hdr_device.py pq.mp4 --route plus
+python3 scripts/test_android_hdr_device.py pq.mp4 --route base
+python3 scripts/test_android_hdr_device.py hlg.mp4 --route base
+python3 scripts/test_android_hdr_device.py p7-single-track.mkv --route dv81
+```
+
+Use a local, clear, single-video-track MP4 or MKV with a Dolby record.
+For P7, use an interleaved BL, EL and RPU sample. The same native, plus and
+base trials apply. For P8 with compatibility ID 2, use the base trial on SDR.
+Use a PQ source without authored HDR10+ for the generation trial. The test
+forces each requested extractor path to isolate failures. It disables audio
+and text. It does not test mpv FEL reconstruction or automatic backend changes.
+Use `--inspect` for the local stream check, `--serial` to select the device
+and `--timeout` in seconds to allow longer clips. ADB copies only the clip
+to a random filename in the debug app cache and removes it after the run.
+
+The runner prints JSON. A nonzero exit indicates missing evidence, an
+incompatible route, incomplete conversion or missed presentation. Compare
+the named decoder and its advertised profile with the input. For a full
+HDR10+ trial require every picture, no budget trips, no drops or stalls,
+and both decoder and display capability. A successful base retry during an
+overload is still a failed generation trial. Record the display mode at the
+receiver alongside this report. A codec advertisement alone leaves
+`physicalSignal` unverified.
+
+### Host regression tests
 
 Run the Vega and HarmonyOS selection tests using Node 24. The HarmonyOS
 tests load the production library logic with simulated device and network

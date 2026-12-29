@@ -373,14 +373,34 @@ class DoviConvertingTrackOutputTest {
     }
   }
 
+  @Test fun profile8FallbackRemovesOneRpuPerPictureAndPreservesReorderedTimestamps() {
+    for ((id, transfer) in listOf(1 to C.COLOR_TRANSFER_ST2084, 4 to C.COLOR_TRANSFER_HLG)) {
+      val source = extract("rpu-$id.mp4", DvConversionMode.DISABLED)
+      val base = extract("rpu-$id.mp4", DvConversionMode.HEVC_STRIP)
+      assertEquals(MimeTypes.VIDEO_DOLBY_VISION, source.formats.last().sampleMimeType)
+      assertEquals(MimeTypes.VIDEO_H265, base.formats.last().sampleMimeType)
+      assertEquals(transfer, base.formats.last().colorInfo?.colorTransfer)
+      assertEquals(24, source.samples.size)
+      assertTrue(source.timestamps.zipWithNext().any { (a, b) -> a > b })
+      assertEquals(source.timestamps, base.timestamps)
+      source.samples.forEachIndexed { index, original ->
+        val stripped = base.samples[index]
+        assertArrayEquals(original.copyOf(stripped.size), stripped)
+        val start = stripped.size
+        assertArrayEquals(byteArrayOf(0, 0, 0, 1, 124, 1, 25), original.copyOfRange(start, start + 7))
+      }
+    }
+  }
+
   private fun extract(file: String, mode: DvConversionMode, second: Int? = null): RecordingTrackOutput {
     val subtitles = DefaultSubtitleParserFactory()
     val extractor = when (file) {
-      "standard.mp4" -> Mp4Extractor(subtitles)
+      "standard.mp4", "rpu-1.mp4", "rpu-4.mp4" -> Mp4Extractor(subtitles)
       "frag.mp4" -> FragmentedMp4Extractor(subtitles)
       else -> ZlibMatroskaExtractor(subtitles, AssHandler())
     }
-    val source = checkNotNull(javaClass.getResourceAsStream("/dv84-$file")).use { it.readBytes() }
+    val resource = if (file.startsWith("rpu-")) "/dv8-$file" else "/dv84-$file"
+    val source = checkNotNull(javaClass.getResourceAsStream(resource)).use { it.readBytes() }
     val bytes = if (second == null) source else secondDescription(source, second)
     fun from(position: Long): DefaultExtractorInput {
       val stream = bytes.inputStream(position.toInt(), bytes.size - position.toInt())
@@ -436,6 +456,7 @@ class DoviConvertingTrackOutputTest {
 
   private class RecordingTrackOutput : TrackOutput {
     val samples = mutableListOf<ByteArray>()
+    val timestamps = mutableListOf<Long>()
     private val pending = ByteArrayOutputStream()
 
     val formats = mutableListOf<Format>()
@@ -468,6 +489,7 @@ class DoviConvertingTrackOutputTest {
       offset: Int,
       cryptoData: TrackOutput.CryptoData?
     ) {
+      timestamps.add(timeUs)
       samples.add(pending.toByteArray())
       pending.reset()
     }

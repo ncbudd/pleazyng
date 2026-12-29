@@ -402,6 +402,47 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     }
   }
 
+  // The only byte-buffer layout we accept is a complete little-endian
+  // semiplanar frame, with an explicit Y pitch and allocation height.
+  // Keep the UV plane separate from the luma view even when cropping.
+  data class LinearP010(val codedWidth: Int, val codedHeight: Int, val pitch: Int, val rows: Int) {
+    private fun fits(region: Region): Boolean {
+      val coded = codedWidth in 2..MAX_WIDTH && codedHeight in 2..MAX_HEIGHT
+      val origin = region.left >= 0 && region.top >= 0
+      val visible = region.width in 2..codedWidth && region.height in 2..codedHeight
+      val inside = region.left <= codedWidth - region.width && region.top <= codedHeight - region.height
+      val odd = codedWidth or codedHeight or rows or pitch or region.width or region.height or region.left or region.top
+      val valid = coded && origin && visible
+      return valid && inside && (odd and 1) == 0
+    }
+
+    fun planes(buffer: ByteBuffer, region: Region): Array<ByteBuffer>? {
+      val dimensions = fits(region) && pitch in (2 * codedWidth)..MAX_PITCH && rows in codedHeight..MAX_ROWS
+      val luma = pitch.toLong() * rows
+      val complete = buffer.isDirect && buffer.position() == 0 && buffer.remaining().toLong() == luma + luma / 2
+      if (!dimensions || !complete) return null
+      val y = buffer.duplicate()
+      y.limit(luma.toInt())
+      val uv = buffer.duplicate()
+      uv.position(luma.toInt())
+      return arrayOf(y.slice(), uv.slice())
+    }
+
+    fun measure(owner: HdrAnalysisDecoder, id: Long, region: Region, buffer: ByteBuffer): ByteArray? {
+      val views = planes(buffer, region) ?: return null
+      val result = owner.measureP010(id, region, views, intArrayOf(pitch, pitch))
+      if (result != null) owner.provider = "MediaCodec P010 buffer"
+      return result
+    }
+
+    private companion object {
+      const val MAX_WIDTH = 4096
+      const val MAX_HEIGHT = 2304
+      const val MAX_ROWS = 4096
+      const val MAX_PITCH = 65536
+    }
+  }
+
   fun measureP010(
     id: Long,
     region: Region,

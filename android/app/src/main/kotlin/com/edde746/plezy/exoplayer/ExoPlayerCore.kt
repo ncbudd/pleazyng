@@ -4597,6 +4597,9 @@ class ExoPlayerCore(private val activity: Activity) :
       "sourceIsHdr" to sourceIsHdr,
       "videoBitrate" to videoFormat?.bitrate,
       "videoDecoderName" to videoDecoderName,
+      "dvSelectedDecoderAdvertisesFormat" to videoFormat?.takeIf {
+        it.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION && DvFormatRoute.profile(it.codecs) != null
+      }?.let { format -> videoDecoderName?.let { DoviBridge.selectedDecoderSupports(format, it) } },
       "videoDecoderHardware" to videoDecoderName?.let { decoderInitHardware },
       "videoDroppedFrames" to player.videoDecoderCounters?.droppedBufferCount,
       "videoRenderedFrames" to player.videoDecoderCounters?.renderedOutputBufferCount,
