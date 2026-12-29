@@ -76,7 +76,10 @@ respects explicit software decoding.
 
 The auxiliary HEVC decoder measures limited-range 10-bit BT.2020 PQ base
 pictures. On Android 13 and later it first checks for a second, low-priority
-hardware decoder that can expose P010 images. A failed startup or unusable
+hardware decoder that can expose P010 images. The decoder output must confirm
+all three colour fields even when the source container omits them. An even
+crop origin and padded strides are supported within the visible plane limits.
+A failed startup or unusable
 image before the first emission allows a replay of the buffered prefix through
 FFmpeg. A failure after emission resumes ordinary HEVC without replaying
 reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
@@ -89,7 +92,8 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
-The FFmpeg route uses three decoder threads. Both decoders can split 1080p
+The FFmpeg route uses three decoder threads, or five on 64-bit systems
+reporting at least eight cores and 6 GiB of RAM. Both decoders can split 1080p
 and larger images between the caller and up to two persistent helpers.
 They merge exact channel maxima and all 4096 bins before calculating global
 percentiles. All workers finish before returning the borrowed frame.
@@ -101,14 +105,19 @@ more input consumes the reserve. A blocked hardware input gets one retry
 after draining available output, including at end of stream.
 When a decoder initially returns no picture, the first seven inputs have a
 declining startup allowance capped at 250 ms. All startup time remains
-charged. By input eight the standard threshold applies.
+charged. Unused submission time can offset the wait for that first batch
+of parallel work. It expires during idle time and cannot be banked as
+buffered video. By input eight the standard threshold applies.
 Four periods of excess time after exhausting the reserve flush pending
 samples unchanged. Only timing failures retry. After two seconds of input,
-the next IDR may start a fresh analysis session. The delay doubles on
+the next IDR, BLA or CRA may start a fresh analysis session. The delay doubles on
 repeated overload up to 32 seconds. A healthy run resets the delay. The
 Android diagnostics field `hdr10PlusBudgetTrips` counts these transitions.
-Open GOPs without another IDR stay on
-the base. An authored message during cooldown cancels generation. A decoder may
+After a seek or fresh start at a CRA, leading RASL pictures can depend on
+unavailable references. They retain their original compressed bytes and order.
+The auxiliary decoder skips only those leading RASLs. It measures RADLs and
+the next uninterrupted GOP normally. An authored message during cooldown
+cancels generation. A decoder may
 retain previous frame side data. Count inserted messages in the stream
 separately from inspecting decoder output.
 
@@ -258,7 +267,12 @@ statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
 Run `bash test/native/video/check_hdr10plus.sh 320x180 3840x2160`
 with a JDK, Kotlin, Python 3, FFmpeg with libx265, the FFmpeg development
 libraries and a C++17 compiler. The generated clips and decoded hashes are
-temporary and stay on the test machine. Set `HDR10PLUS_CYCLES=120` to check
+temporary and stay on the test machine. The small fixture checks open-GOP
+recovery after a forced deadline miss and a seek. Set `HDR10PLUS_STRICT=1`
+and `HDR10PLUS_TRIALS=10` for ten separate cold starts. Each must generate
+metadata on every picture, stay under the 85% budget including startup and
+draining, pass the FFprobe metadata check and preserve all decoded hashes.
+Set `HDR10PLUS_CYCLES=120` to check
 2880 pictures at 24 fps with a strict aggregate 85% budget, zero deadline
 trips, byte-identical generated packets across repeats and bounded test memory.
 Set `HDR10PLUS_B_FRAMES=1` to use a higher-memory 4K fixture with reordered

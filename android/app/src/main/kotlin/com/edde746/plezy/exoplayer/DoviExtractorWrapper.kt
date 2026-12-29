@@ -1,9 +1,11 @@
 package com.edde746.plezy.exoplayer
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -16,6 +18,7 @@ import androidx.media3.extractor.TrackOutput
  * to insert DoviConvertingTrackOutput for DV processing.
  * Shared by DoviExtractorWrapper for both MP4 and MKV containers.
  */
+@OptIn(UnstableApi::class)
 class DoviExtractorOutputWrapper(
   private val delegate: ExtractorOutput,
   private val dvMode: DvConversionMode,
@@ -51,6 +54,7 @@ class DoviExtractorOutputWrapper(
  * Wraps the video TrackOutput with DoviConvertingTrackOutput to perform
  * DV Profile 7 → 8.1 conversion via inline NAL processing.
  */
+@OptIn(UnstableApi::class)
 class DoviExtractorWrapper(
   private val delegate: Extractor,
   private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
@@ -106,6 +110,7 @@ class DoviExtractorWrapper(
   }
 }
 
+@OptIn(UnstableApi::class)
 internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
   companion object {
     fun acceptsError(code: Int, format: Format?): Boolean {
@@ -118,6 +123,7 @@ internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
 
 /** Re-evaluate each sample description. A decoder advertising P7 can
  * have a different P8 limit. Native P8 does not require the RPU converter. */
+@OptIn(UnstableApi::class)
 internal class DvFormatRoute(
   private val nativeOutput: Boolean,
   private val converter: Boolean,

@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <memory>
 #include <new>
+#include <unistd.h>
 #include "../../../../../native/video/hdr10plus_parallel.h"
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -25,7 +26,13 @@ struct Analyzer {
         env->GetByteArrayRegion(csd,0,n,reinterpret_cast<jbyte*>(ctx->extradata));
         if (env->ExceptionCheck()) return false;
         ctx->extradata_size=n;
-        ctx->thread_count=3;
+        // Reserve cores for measurement, presentation and audio. Two extra
+        // UHD reference buffers alone cost ~48 MiB, so keep the smaller
+        // pool on 32-bit and low-memory devices or if sizing is unavailable.
+        const long pages=sysconf(_SC_PHYS_PAGES), pageSize=sysconf(_SC_PAGESIZE);
+        const bool large=sizeof(void*)>=8 && pages>0 && pageSize>0 &&
+                         uint64_t(pages)*uint64_t(pageSize)>=(uint64_t(6)<<30);
+        ctx->thread_count=large && std::thread::hardware_concurrency()>=8 ? 5 : 3;
         // Single-slice HEVC cannot reliably keep a slice pool busy. Overlap
         // decode with measurement. The serial follows the picture through
         // frame threading and the extractor drains delayed frames at EOF.

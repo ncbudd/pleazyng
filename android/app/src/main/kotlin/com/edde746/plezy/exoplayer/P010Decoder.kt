@@ -7,13 +7,16 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 
 /** Optional low-priority hardware measurement decoder. The player's
  * presentation codec keeps the original compressed frames and their PTS.
  * Never assume that a Surface-only decoder can expose 10-bit images. */
+@OptIn(UnstableApi::class)
 internal class P010Decoder private constructor(
   private val codec: MediaCodec,
   private val width: Int,
@@ -30,9 +33,13 @@ internal class P010Decoder private constructor(
     private const val MIME = MediaFormat.MIMETYPE_VIDEO_HEVC
 
     fun open(source: Format, init: ByteArray): P010Decoder? {
-      val pq = source.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 &&
-        source.colorInfo?.colorSpace == C.COLOR_SPACE_BT2020 &&
-        source.colorInfo?.colorRange == C.COLOR_RANGE_LIMITED
+      // This factory is reached only for an identified PQ base. The
+      // container can omit VUI fields, especially for Profile 7. Reject
+      // contradictions here and require all three fields on decoder output.
+      val color = source.colorInfo
+      val pq = compatible(color?.colorTransfer, C.COLOR_TRANSFER_ST2084) &&
+        compatible(color?.colorSpace, C.COLOR_SPACE_BT2020) &&
+        compatible(color?.colorRange, C.COLOR_RANGE_LIMITED)
       val size = source.width in 2..MAX_WIDTH && source.height in 2..MAX_HEIGHT
       val compatible = size && pq && source.drmInitData == null
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !compatible) return null
@@ -57,7 +64,9 @@ internal class P010Decoder private constructor(
       }
     }
 
-    @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun compatible(value: Int?, expected: Int) = value == null || value == Format.NO_VALUE || value == expected
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun select(request: MediaFormat): String? =
       MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
         !info.isEncoder && info.isHardwareAccelerated && !info.isAlias &&
@@ -115,12 +124,16 @@ internal class P010Decoder private constructor(
 
   private fun read(owner: HdrAnalysisDecoder, slot: Int): ByteArray? = try {
     ended = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-    if (ended && info.size == 0) ByteArray(0) else measure(owner, slot)
+    when {
+      ended && info.size == 0 -> ByteArray(0)
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> measure(owner, slot)
+      else -> null
+    }
   } finally {
     codec.releaseOutputBuffer(slot, false)
   }
 
-  @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun measure(owner: HdrAnalysisDecoder, slot: Int): ByteArray? {
     val output = codec.getOutputFormat(slot)
     if (output.getInteger(MediaFormat.KEY_COLOR_STANDARD) != MediaFormat.COLOR_STANDARD_BT2020 ||
@@ -129,12 +142,15 @@ internal class P010Decoder private constructor(
     return codec.getOutputImage(slot)?.use { image ->
       val crop = image.cropRect
       val planes = image.planes
-      val bounds = crop.width() == width && crop.height() == height && crop.left == 0 && crop.top == 0
+      val bounds = crop.width() == width && crop.height() == height &&
+        crop.right <= image.width && crop.bottom <= image.height
       val layout = planes.size == PLANE_COUNT && planes[0].pixelStride == 2 &&
         planes[1].pixelStride == UV_STEP && planes[2].pixelStride == UV_STEP
       if (image.format != ImageFormat.YCBCR_P010 || !bounds || !layout) return@use null
-      val buffers = Array(PLANE_COUNT) { planes[it].buffer.slice() }
-      owner.measureP010(info.presentationTimeUs, width, height, buffers, IntArray(PLANE_COUNT) { planes[it].rowStride })
+      val buffers = Array(PLANE_COUNT) { planes[it].buffer }
+      val strides = IntArray(PLANE_COUNT) { planes[it].rowStride }
+      val region = HdrAnalysisDecoder.Region(width, height, crop.left, crop.top)
+      owner.measureP010(info.presentationTimeUs, region, buffers, strides)
     }
   }
 

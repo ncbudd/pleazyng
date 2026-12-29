@@ -18,14 +18,31 @@ private fun checkPlanes() {
   uv.rewind()
   val buffers = arrayOf(y, uv, v)
   val strides = intArrayOf(8, 4, 4)
-  val sei = checkNotNull(decoder.measureP010(77L, 2, 2, buffers, strides))
+  val region = HdrAnalysisDecoder.Region(2, 2)
+  val sei = checkNotNull(decoder.measureP010(77L, region, buffers, strides))
   check(ByteBuffer.wrap(sei).long == 77L)
   check(sei[8].toInt() == 78 && sei[9].toInt() == 1 && sei[10].toInt() == 4)
-  check(decoder.measureP010(77L, 2, 2, buffers, intArrayOf(2, 4, 4)) == null)
+  check(decoder.measureP010(77L, region, buffers, intArrayOf(2, 4, 4)) == null)
+  val paddedY = ByteBuffer.allocateDirect(34)
+  val paddedUv = ByteBuffer.allocateDirect(18)
+  paddedY.position(22)
+  paddedY.put(y.duplicate().apply { limit(12) })
+  paddedUv.position(14)
+  paddedUv.put(uv.duplicate())
+  paddedY.position(2)
+  paddedUv.position(2)
+  val cropped = arrayOf(paddedY, paddedUv, paddedUv.duplicate().apply { position(4) })
+  val pitch = intArrayOf(8, 8, 8)
+  check(sei.contentEquals(decoder.measureP010(77, region.copy(left = 2, top = 2), cropped, pitch)))
+  check(paddedY.position() == 2 && paddedUv.position() == 2)
+  check(decoder.measureP010(77, region.copy(left = 1, top = 2), cropped, pitch) == null)
+  check(decoder.measureP010(77, region.copy(left = 4, top = 2), cropped, pitch) == null)
+  paddedY.limit(33)
+  check(decoder.measureP010(77, region.copy(left = 2, top = 2), cropped, pitch) == null)
   buffers[0] = ByteBuffer.allocateDirect(11)
-  check(decoder.measureP010(77L, 2, 2, buffers, strides) == null)
+  check(decoder.measureP010(77L, region, buffers, strides) == null)
   buffers[0] = ByteBuffer.allocate(16)
-  check(decoder.measureP010(77L, 2, 2, buffers, strides) == null)
+  check(decoder.measureP010(77L, region, buffers, strides) == null)
 }
 
 // Four-byte HEVC length fields on input and output, including non-VCL NAL units.
@@ -84,6 +101,7 @@ private fun checkWrapped(csd: ByteArray, frames: List<ByteArray>, expected: List
 internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
   checkPlanes()
   checkRecovery(csd, frames, expected)
+  if (System.getenv("HDR10PLUS_OPEN_GOP") == "1") checkOpenGop(csd, frames, expected)
   checkBlockedInput(csd, frames.first())
   checkTiming()
   checkWrapped(csd, frames, expected)
@@ -102,9 +120,9 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
 
 private fun checkRecovery(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
   // A five-second stall exhausts even the 1 fps test budget on the first AU.
-  // The two cooldown pictures, a non-IDR and a CRA must pass untouched.
+  // The two cooldown pictures and a non-IRAP must pass untouched.
   val leading = listOf(frames[0], frames[1], frames[2],
-    byteArrayOf(0, 0, 1, 2, 1, -128), byteArrayOf(0, 0, 1, 42, 1, -128))
+    byteArrayOf(0, 0, 1, 2, 1, -128))
   for (hybrid in listOf(false, true)) {
     val start = if (hybrid) listOf(frames[0], expected[1]) else leading
     val wanted = start + if (hybrid) frames else expected
@@ -120,6 +138,41 @@ private fun checkRecovery(csd: ByteArray, frames: List<ByteArray>, expected: Lis
     check(analyzer.overruns == 1 && n == wanted.size)
     check(analyzer.generated == if (hybrid) 0L else frames.size.toLong())
   }
+}
+
+// Test a real open GOP, including the second CRA. Only the RASLs after
+// the restart have missing references. Subsequent RASLs generate normally.
+private fun checkOpenGop(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
+  val types = frames.map { packet ->
+    val data = ByteBuffer.wrap(packet.asLengths())
+    var type = 63
+    while (data.hasRemaining() && type >= 32) {
+      val size = data.int
+      type = (data.get(data.position()).toInt() and 126) shr 1
+      data.position(data.position() + size)
+    }
+    type
+  }
+  val cra = types.indexOf(21)
+  check(cra >= 3 && types.lastIndexOf(21) > cra)
+  val rasl = (cra + 1 until types.size).takeWhile { types[it] in 8..9 }
+  check(rasl.isNotEmpty())
+  for (seek in listOf(false, true)) {
+    val first = if (seek) cra else 0
+    var n = first
+    val analyzer = Hdr10PlusAnalyzer(csd, 1f) { bytes, time, _ ->
+      val want = if (n < cra || n in rasl) frames[n] else expected[n]
+      check(time == n.toLong() && bytes.contentEquals(want)) { "CRA recovery mismatch at $n" }
+      n++
+    }
+    var tick = 0
+    if (!seek) analyzer.clock = { if (tick++ == 0) 0L else 5_000_000_000L }
+    for (i in first until frames.size) analyzer.offer(frames[i], i.toLong(), 0)
+    analyzer.end()
+    check(n == frames.size && analyzer.generated == (n - cra - rasl.size).toLong())
+    check(analyzer.overruns == if (seek) 0 else 1)
+  }
+  println("Recovered after overrun and seek at CRA $cra, preserved ${rasl.size} leading pictures")
 }
 
 private fun checkTiming() {
@@ -141,6 +194,23 @@ private fun checkTiming() {
   var tripped = false
   repeat(7) { tripped = timing.late(200_000_000, 234_000_000, true) || tripped }
   check(tripped)
+  timing.reset()
+  // Four cheap frame-thread submissions followed by a 190 ms batch wait
+  // cost 230 ms total against 170 ms. The next three periods cost 34 ms
+  // each. Dropping unused submission time used to trip on picture eight.
+  for (stall in listOf(false, true)) {
+    timing.reset()
+    timing.update(0, 1f)
+    repeat(4) { check(!timing.late(it * 10_000_000L, (it + 1) * 10_000_000L, false)) }
+    val start = if (stall) 1_040_000_000L else 40_000_000L
+    check(!timing.late(start, start + 190_000_000, true))
+    var over = false
+    repeat(3) {
+      val time = start + 190_000_000 + it * 34_000_000L
+      over = timing.late(time, time + 34_000_000, true) || over
+    }
+    check(over == stall)
+  }
   timing.reset()
   // A large buffer cannot give unearned credit.
   check(timing.late(0, 200_000_000, true))
@@ -219,7 +289,7 @@ private class P010Source(private val w: Int, private val h: Int) : HdrAnalysisDe
     uv.position(shift)
     val c = uv.slice()
     uv.position(shift + 2)
-    return owner.measureP010(id, w, h, arrayOf(y.slice(), c, uv.slice()), strides)
+    return owner.measureP010(id, HdrAnalysisDecoder.Region(w, h), arrayOf(y.slice(), c, uv.slice()), strides)
   }
 
   override fun release() = Unit

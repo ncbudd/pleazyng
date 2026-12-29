@@ -29,8 +29,10 @@ for size in "${@:-320x180}"; do
   # Keep the large-picture fixture within small CI hosts' encoder RAM.
   # The smaller fixture separately checks presentation reordering.
   count=24
-  gop=bframes=3:b-adapt=0:rc-lookahead=4
+  export HDR10PLUS_OPEN_GOP=1
+  gop=keyint=8:min-keyint=8:scenecut=0:open-gop=1:bframes=3:b-adapt=0:rc-lookahead=4
   if (( ${size%x*} * ${size#*x} > 1920 * 1080 )); then
+    export HDR10PLUS_OPEN_GOP=0
     count=4
     gop=keyint=1:bframes=0:rc-lookahead=0
     if [[ ${HDR10PLUS_B_FRAMES:-0} == 1 ]]; then
@@ -47,13 +49,15 @@ for size in "${@:-320x180}"; do
   for ((i = 0; i < 24; i += count)); do cat chunk.hevc; done > clip.hevc
   ffprobe -v error -threads 1 -select_streams v -show_entries packet=pos,size -of csv=p=0 clip.hevc > clip.csv
   ffmpeg -threads 1 -loglevel error -i clip.hevc -f framemd5 -y clip.md5
-  for mode in correctness timed; do
+  trials=${HDR10PLUS_TRIALS:-1}
+  [[ $trials =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
+  for ((trial = 0; trial <= trials; trial++)); do
     args=()
-    if [[ $mode == timed ]]; then args=(24 "${HDR10PLUS_CYCLES:-1}"); fi
+    if (( trial > 0 )); then args=(24 "${HDR10PLUS_CYCLES:-1}"); fi
     kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt "${args[@]}"
     ffmpeg -threads 1 -loglevel error -i result.hevc -f framemd5 -y result.md5
     cmp clip.md5 result.md5
-    if [[ $mode == correctness ]]; then
+    if (( trial == 0 )) || [[ ${HDR10PLUS_STRICT:-0} == 1 ]]; then
       ffprobe -v error -threads 1 -show_frames -of json result.hevc > frames.json
       python3 - "$gop" <<'PY'
 import json

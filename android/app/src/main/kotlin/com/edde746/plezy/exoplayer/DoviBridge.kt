@@ -109,12 +109,16 @@ object DoviBridge {
 
   // Compare profile, ordered Android level and size/rate on the same decoder.
   internal fun supportsFormat(profile: Int, level: Int, format: Format): Boolean {
-    val code = when (profile) {
-      DvFormatRoute.PROFILE_7 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb
-      DvFormatRoute.PROFILE_8 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt
+    val code = when {
+      profile == DvFormatRoute.PROFILE_7 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb
+      profile == DvFormatRoute.PROFILE_8 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 ->
+        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt
       else -> return false
     }
-    val maxLevel = Integer.numberOfTrailingZeros(MediaCodecInfo.CodecProfileLevel.DolbyVisionLevel8k60) + 1
+    val highest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      MediaCodecInfo.CodecProfileLevel.DolbyVisionLevel8k60
+    } else MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd60
+    val maxLevel = Integer.numberOfTrailingZeros(highest) + 1
     val required = if (level in 1..maxLevel) 1 shl (level - 1) else Int.MAX_VALUE
     return dolbyVisionDecoders.any { decoder ->
       decoder.profileLevels.any { it.profile == code && it.level >= required } &&
@@ -152,7 +156,8 @@ object DoviBridge {
   }
 
   val deviceSupportsDvProfile8: Boolean by lazy {
-    deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt, minApi = 27)
+    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+      deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt))
       .also { Log.i(TAG, "Device advertises DV Profile 8 (DvheSt): $it") }
   }
 
@@ -161,7 +166,7 @@ object DoviBridge {
     if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtr)) add(PROFILE_HEVC_DTR)
     if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn)) add(5)
     if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb)) add(7)
-    if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt, minApi = 27)) add(8)
+    if (deviceSupportsDvProfile8) add(8)
     if (
       deviceAdvertisesDvProfile(
         MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavSe,

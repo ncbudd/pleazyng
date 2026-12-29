@@ -1,10 +1,12 @@
 package com.edde746.plezy.exoplayer
 
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.TrackOutput
 
 /**
@@ -26,6 +28,7 @@ import androidx.media3.extractor.TrackOutput
  *
  * All buffers are reused across samples to minimize GC pressure on the hot path.
  */
+@OptIn(UnstableApi::class)
 class DoviConvertingTrackOutput(
   delegate: TrackOutput,
   dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
