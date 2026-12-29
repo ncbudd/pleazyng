@@ -92,6 +92,46 @@ int main(){
     auto edid=fixture::standard();
     auto read=[&]{return parseEdid(edid.data(),edid.size());};
     {
+        // A cold producer may reuse its source immediately after enqueue.
+        // Skip a scene change and reject the next flip. Only a successful
+        // flip may consume that refresh or advance the metadata ID.
+        Stream stream;
+        auto epoch=stream.epoch();
+        auto src=std::shared_ptr<uint16_t>(new uint16_t[pixels*3/2](),std::default_delete<uint16_t[]>());
+        auto send=[&](int pts,bool refresh=false){
+            auto meta=m;
+            meta.scene_refresh=refresh;
+            src.get()[pixels-1]=pts;
+            return stream.enqueue(epoch,meta,src,pixels*3/2,w,h,pts);
+        };
+        StandardDvPacketState state;
+        auto show=[&](int pts,bool refresh,bool displayed=true){
+            auto frame=stream.acquire(epoch,pts,read(),93);
+            assert(frame && frame->pts==pts);
+            auto expected=PrepareStandardDvPackets(m,state,refresh,w,h);
+            assert(expected && expected->count==frame->packets);
+            for(size_t i=0;i<expected->count*StandardDvPacketBatch::kPixelsPerPacket;++i)
+                assert(frame->raster.get()[i]==CarrierPixel(*expected,i,0,0));
+            assert(frame->raster.get()[pixels-1]==CarrierPixel(*expected,pixels-1,pts,0));
+            assert(stream.complete(frame->ticket,displayed));
+            if(displayed)state=std::move(expected->next_state);
+        };
+        assert(send(1) && send(2) && send(3,true));
+        show(1,true);
+        show(2,false);
+        assert(send(4) && send(5));
+        show(4,true,false);
+        show(5,true);
+        assert(send(6));
+        show(6,false);
+        assert(!stream.acquire(epoch,9,read(),93));
+        src.get()[pixels]=4096;
+        assert(!send(9));
+        src.get()[pixels]=0;
+        assert(send(9));
+        show(9,false);
+    }
+    {
         constexpr int cropped=1606;
         constexpr int pad=(h-cropped)/2;
         std::vector<uint16_t> picture(w*cropped*3/2, 2048);

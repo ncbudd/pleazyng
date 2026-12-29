@@ -2,6 +2,9 @@ name: Native patch stacks
 on:
   pull_request:
     paths:
+      - 'ps5/native/dv_*'
+      - 'ps5/tests/dv_*.cpp'
+      - 'ps5/tests/edid.hpp'
       - 'linux/runner/mpv/**'
       - 'linux/runner/wayland/drm-lease-*'
       - 'shared/mpv/pleazyng_standard_dv_frame.h'
@@ -18,6 +21,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'ps5/native/dv_*'
+      - 'ps5/tests/dv_*.cpp'
+      - 'ps5/tests/edid.hpp'
       - 'linux/runner/mpv/**'
       - 'linux/runner/wayland/drm-lease-*'
       - 'shared/mpv/pleazyng_standard_dv_frame.h'
@@ -34,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       hdr_soak:
-        description: Run the 4K HDR10+ cold-start and paced playback benchmarks
+        description: Run 4K HDR10+ and PS5 carrier benchmarks
         type: boolean
         default: false
 permissions:
@@ -60,10 +66,15 @@ jobs:
           persist-credentials: false
       - name: Install display and HEVC test dependencies
         run: |
-          sudo apt-get update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
           sudo apt-get install -y --no-install-recommends libdrm-dev libwayland-dev ffmpeg libavcodec-dev libavutil-dev
       - name: Verify Dolby Vision and HDR10+ carriers, leases and readback
         run: bash test/native/video/check_hdr_output.sh
+      - name: Compare the PS5 and desktop Dolby carriers at 4K
+        run: |
+          g++ -pthread -std=c++17 -O3 -DPLZ_COMPARE_LINUX ps5/tests/dv_output.cpp \
+            linux/runner/mpv/standard_dv_carrier.cc -lavutil -o "$RUNNER_TEMP/compare-dv"
+          "$RUNNER_TEMP/compare-dv"
       - name: Check HEVC picture order, HDR10+ payloads, recovery and decoded hashes
         run: HDR10PLUS_STRICT=1 bash test/native/video/check_hdr10plus.sh 320x180
   hdr-4k:
@@ -84,7 +95,7 @@ jobs:
           persist-credentials: false
       - name: Install HEVC test dependencies
         run: |
-          sudo apt-get update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
           sudo apt-get install -y --no-install-recommends ffmpeg libavcodec-dev libavutil-dev
       - name: Measure 4K24 software decoding and check picture integrity
         env:
@@ -111,6 +122,37 @@ jobs:
           # missing frames, wrong metadata and changed pixels fail the job.
           if [[ $status == 75 ]] && grep -q '^3840x2160 passed ' "$log"; then
             echo '::warning::4K24 missed the strict HDR10+ budget. See the measured results in the summary.'
+          else
+            exit "$status"
+          fi
+
+  ps5-carrier-load:
+    if: inputs.hdr_soak || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ps5-soak]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [24, 60]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the PS5 carrier emulator
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+          sudo apt-get install -y --no-install-recommends libavutil-dev
+          g++ -pthread -std=c++17 -O3 ps5/tests/dv_load.cpp -lavutil -o "$RUNNER_TEMP/dv-load"
+      - name: Measure the PS5 queue with two competing workers
+        env:
+          FPS: ${{ matrix.fps }}
+        shell: bash
+        run: |
+          status=0
+          "$RUNNER_TEMP/dv-load" 120 "$FPS" 2 --pipeline > "$RUNNER_TEMP/measurement" || status=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/measurement"
+          if [[ $status == 3 ]]; then
+            echo '::warning::The PS5 carrier missed one or more presentation deadlines on the host.'
           else
             exit "$status"
           fi

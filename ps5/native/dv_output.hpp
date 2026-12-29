@@ -221,29 +221,29 @@ public:
         discardLocked();
         return true;
     }
-    // Input planes are 12-bit reconstruction *before* compatibility quantization.
-    // The first plane is full size. Each chroma row maps to two luma rows,
-    // with a co-sited horizontal pair and vertically centred chroma.
-    int prepare(const StandardDvMetadata& m,const uint16_t *yuv,size_t words,int w,int h,int64_t time){
-        std::lock_guard<std::mutex> guard(state);
-        discardLocked();
+private:
+    friend class Stream;
+    struct Picture {
+        StandardDvMetadata metadata;
+        std::shared_ptr<uint32_t> pixels;
+        int width=0,height=0;
+        int64_t pts=INT64_MIN;
+    };
+    // This part is independent of presentation history. The decoder can
+    // release both the 12-bit source and its metadata before the flip.
+    static int convert(Picture& picture,std::shared_ptr<Recycle>& recycle,StandardDvMetadata m,
+                       const uint16_t *yuv,size_t words,int w,int h,int64_t time){
         if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
            words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
         const int rasterHeight=w==3840?2160:w==1920 && h<1080?1080:h;
         const int top=(rasterHeight-h)/2;
-        StandardDvMetadata placed;
-        const auto *metadata=&m;
         if(rasterHeight!=h){
             auto area=m.active_area.value_or(std::array<uint16_t,4>{});
             if(area[0]+area[1]>=w || area[2]+area[3]>=h)return PLZ_DV_UNSUPPORTED_METADATA;
             area[2]+=top;
             area[3]+=rasterHeight-h-top;
-            placed=m;
-            placed.active_area=area;
-            metadata=&placed;
+            m.active_area=area;
         }
-        auto batch=PrepareStandardDvPackets(*metadata,presented,false,w,rasterHeight);
-        if(!batch)return PLZ_DV_UNSUPPORTED_METADATA;
         const size_t pixels=size_t(w)*h;
         const size_t bytes=size_t(w)*rasterHeight*sizeof(uint32_t);
         if(!recycle)try {
@@ -251,14 +251,14 @@ public:
         }catch(const std::bad_alloc&){return PLZ_DV_NO_MEMORY;}
         Buffer dest=recycle->take(bytes);
         if(!dest)return PLZ_DV_NO_MEMORY;
-        // Place full-width cropped pictures without scaling, keeping metadata
-        // parity across the black bars and the original 12-bit samples.
+        // Place full-width cropped pictures without scaling, keeping
+        // the original chroma phase across the black bars.
         const unsigned black=m.space==StandardDvColorSpace::kIpt?0:256;
         for(int row=0;row<rasterHeight;row++){
             const int y=row-top;
             const size_t first=size_t(row)*w;
             if(y<0 || y>=h){
-                for(int x=0;x<w;x++)dest.get()[first+x]=CarrierPixel(*batch,first+x,black,2048);
+                std::fill_n(dest.get()+first,w,UINT32_C(0x800000)|(black<<4));
                 continue;
             }
             // Chroma phase stays relative to the decoded picture, even
@@ -269,9 +269,7 @@ public:
             const auto offset=(y/2)*(w/2),other=neighbor*(w/2);
             int x=0;
 #ifdef __SSE2__
-            // Keep parity embedding scalar. After the packet prefix each
-            // eight-sample chroma pair produces sixteen RGB8 carrier pixels.
-            if(first>=batch->count*StandardDvPacketBatch::kPixelsPerPacket){
+            {
                 __m128i seen=_mm_setzero_si128();
                 auto load=[&](const uint16_t *src){
                     auto v=_mm_loadu_si128(reinterpret_cast<const __m128i*>(src));
@@ -307,7 +305,8 @@ public:
                 unsigned hi=plane[offset+x/2],lo=plane[other+x/2],value=luma[x];
                 if((hi|lo|value)>4095)return PLZ_DV_INVALID_FRAME;
                 const size_t i=first+x;
-                dest.get()[i]=CarrierPixel(*batch,i,value,(3*hi+lo+2)/4);
+                const unsigned c=(3*hi+lo+2)/4;
+                dest.get()[i]=((c>>4)<<16)|((value>>4)<<8)|((c&15)<<4)|(value&15);
             }
         }
         std::shared_ptr<uint32_t> owned;
@@ -320,10 +319,38 @@ public:
         } catch(const std::bad_alloc&) {
             return PLZ_DV_NO_MEMORY;
         }
+        picture={std::move(m),std::move(owned),w,rasterHeight,time};
+        return PLZ_DV_PACKED;
+    }
+
+    // Only the presentation owner knows the last acknowledged metadata ID.
+    // Patch bit 4 of the blue byte in the prefix. The 24 packed bits are
+    // a permutation of Y and C, so their parity is exactly parity(Y ^ C).
+    int stage(Picture&& picture,bool refresh){
+        auto batch=PrepareStandardDvPackets(picture.metadata,presented,refresh,picture.width,picture.height);
+        if(!batch)return PLZ_DV_UNSUPPORTED_METADATA;
+        for(size_t n=0;n<batch->count;n++){
+            const auto& packet=batch->packets[n];
+            auto *out=picture.pixels.get()+n*StandardDvPacketBatch::kPixelsPerPacket;
+            for(unsigned j=0;j<StandardDvPacketBatch::kPixelsPerPacket;j++){
+                unsigned bit=j%(8*packet.size());
+                unsigned data=(packet[bit/8]>>(7-bit%8))&1u;
+                out[j]^=(data^__builtin_parity(out[j]))<<4;
+            }
+        }
         // A repeated PTS after seek or retry must not alias an old flip.
         do {ticket=serial.fetch_add(1,std::memory_order_relaxed)+1;} while(!ticket);
-        width=w;height=rasterHeight;pts=time;raster=std::move(owned);pending=std::move(batch);
+        width=picture.width;height=picture.height;pts=picture.pts;
+        raster=std::move(picture.pixels);pending=std::move(batch);
         return PLZ_DV_PACKED;
+    }
+public:
+    int prepare(const StandardDvMetadata& m,const uint16_t *yuv,size_t words,int w,int h,int64_t time){
+        std::lock_guard<std::mutex> guard(state);
+        discardLocked();
+        Picture picture;
+        int result=convert(picture,recycle,m,yuv,words,w,h,time);
+        return result==PLZ_DV_PACKED?stage(std::move(picture),false):result;
     }
 };
 } // namespace plzdv
@@ -347,18 +374,13 @@ inline bool verify(const Transport& tx){
     }
     return true;
 }
-// One embedded output session. Decode can run ahead of presentation. Keep
-// raw 12-bit pictures until the presenter picks an exact timestamp, so
-// skipped frames never enter the metadata history. The renderer must use
-// the compatibility picture if acquire() returns empty. All callbacks
-// retain the session and a Scanout by value through the hardware fence.
+// One decoder producer and a separate presenter. Never hold the queue
+// mutex during conversion or wait for conversion when resetting a link.
 class Stream {
-    struct Picture {
-        StandardDvMetadata metadata;
-        std::shared_ptr<const uint16_t> pixels;
-        int width,height;
-        int64_t pts;
-    };
+    using Picture=Transport::Picture;
+    std::mutex producer;
+    std::shared_ptr<Transport::Recycle> cache;
+    bool refresh=false;
     std::mutex lock;
     Transport tx;
     std::array<Picture,3> queue{};
@@ -370,7 +392,7 @@ class Stream {
     int64_t presentedPts=INT64_MIN;
     int64_t pendingPts=INT64_MIN;
     void clear(){
-        queue={};count=0;pending=false;timing=0;tx.reset();
+        queue={};count=0;pending=false;timing=0;refresh=false;tx.reset();cache.reset();
         display.clear();presentedPts=pendingPts=INT64_MIN;
         if(!++generation)++generation;
     }
@@ -385,12 +407,25 @@ public:
     }
     bool enqueue(uint64_t id,StandardDvMetadata m,std::shared_ptr<const uint16_t> pixels,
                  size_t words,int w,int h,int64_t pts){
+        if(!pixels || pts==INT64_MIN || (w!=1920 && w!=3840) ||
+           h<2 || h%2 || h>(w==1920?1080:2160) || words!=size_t(w)*h*3/2)return false;
+        std::lock_guard<std::mutex> decode(producer);
+        auto ready=[&]{
+            return id==generation && count<queue.size() && pts>presentedPts &&
+                   pts>pendingPts && (!count || pts>queue[count-1].pts);
+        };
+        std::shared_ptr<Transport::Recycle> pool;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            if(!ready())return false;
+            pool=cache;
+        }
+        Picture pic;
+        if(Transport::convert(pic,pool,std::move(m),pixels.get(),words,w,h,pts)!=PLZ_DV_PACKED)return false;
         std::lock_guard<std::mutex> guard(lock);
-        if(id!=generation || !pixels || pts==INT64_MIN || (w!=1920 && w!=3840) ||
-           words!=size_t(w)*h*3/2 || h<2 || h%2 || h>(w==1920?1080:2160))return false;
-        if(pts<=presentedPts || pts<=pendingPts || (count && pts<=queue[count-1].pts))return false;
-        if(count==queue.size())return false;
-        queue[count++]={std::move(m),std::move(pixels),w,h,pts};
+        if(!ready())return false;
+        cache=std::move(pool);
+        queue[count++]=std::move(pic);
         return true;
     }
     std::optional<Scanout> acquire(uint64_t id,int64_t pts,const Sink& live,unsigned vic){
@@ -406,10 +441,12 @@ public:
             auto pic=std::move(queue[0]);
             --count;
             for(unsigned i=0;i<count;i++)queue[i]=std::move(queue[i+1]);
+            // An omitted scene cut must still reset display management on
+            // the next picture that actually reaches the same display.
+            refresh|=pic.metadata.scene_refresh;
             if(pic.pts!=pts)continue;
-            if(!signal(live,vic,pic.width,pic.width==3840?2160:1080))return {};
-            if(tx.prepare(pic.metadata,pic.pixels.get(),size_t(pic.width)*pic.height*3/2,
-                          pic.width,pic.height,pts)!=PLZ_DV_PACKED)return {};
+            if(!signal(live,vic,pic.width,pic.height))return {};
+            if(tx.stage(std::move(pic),refresh)!=PLZ_DV_PACKED)return {};
             if(!verify(tx)){tx.discard();return {};}
             auto frame=tx.scanout(live,vic);
             if(!frame){tx.discard();return {};}
@@ -422,7 +459,7 @@ public:
     bool complete(uint64_t ticket,bool displayed){
         std::lock_guard<std::mutex> guard(lock);
         if(!pending || !tx.complete(ticket,displayed))return false;
-        if(displayed)presentedPts=pendingPts;
+        if(displayed){presentedPts=pendingPts;refresh=false;}
         pendingPts=INT64_MIN;pending=false;
         return true;
     }

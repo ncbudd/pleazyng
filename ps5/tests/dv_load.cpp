@@ -3,6 +3,7 @@
 // changing 12-bit reconstructed samples. No decoder, GPU or HDMI device.
 #include <chrono>
 #include <cstdio>
+#include <condition_variable>
 #include <string>
 #include <thread>
 
@@ -18,6 +19,8 @@ int main(int argc, char** argv) {
   const int workers = argc > 3 ? std::atoi(argv[3]) : 2;
   if (seconds < 1 || seconds > 3600 || (fps != 24 && fps != 60) || workers < 0 || workers > 8) return 2;
   const bool trace = argc == 5 && std::string(argv[4]) == "--prefixes";
+  const bool pipeline = argc == 5 && std::string(argv[4]) == "--pipeline";
+  if (argc > 4 && !pipeline && !trace) return 2;
   if (trace && (seconds != 1 || fps != 24 || workers)) return 2;
   auto edid = fixture::standard();
   const auto sink = parseEdid(edid.data(), edid.size());
@@ -47,28 +50,67 @@ int main(int argc, char** argv) {
   std::vector<double> times;
   times.reserve(frames);
   int late = 0, over = 0, errors = 0;
+  const auto epoch = stream.epoch();
+  std::vector<uint16_t> expected(frames);
+  auto offset = [](int i) { return 16384 + (i * 7919LL) % (area - 16384); };
+  auto produce = [&](int i) {
+    auto sample = offset(i);
+    source.get()[sample] ^= 193;
+    expected[i] = source.get()[sample];
+    m.level1[2] = 1000 + i % 800;
+    return stream.enqueue(epoch, m, source, words, w, h, i * 1000000LL / fps);
+  };
+  // Match the decoder's three-picture queue. Keep serial mode for measuring
+  // the whole conversion and include any queue wait in the flip deadline.
+  std::thread producer;
+  std::mutex lock;
+  std::condition_variable ready;
+  int written = 0, retired = 0;
+  bool failed = false;
+  const auto cold = Clock::now();
+  if (pipeline) {
+    producer = std::thread([&] {
+      std::unique_lock<std::mutex> guard(lock);
+      while (written < frames) {
+        ready.wait(guard, [&] { return done || written - retired < 3; });
+        if (done) break;
+        guard.unlock();
+        const bool ok = produce(written);
+        guard.lock();
+        failed = !ok;
+        if (ok) ++written;
+        ready.notify_one();
+        if (!ok) break;
+      }
+    });
+    std::unique_lock<std::mutex> guard(lock);
+    ready.wait(guard, [&] { return written == 3 || failed; });
+  }
   const auto start = Clock::now();
   for (int i = 0; i < frames; ++i) {
     const auto due = [&](int n) { return start + std::chrono::nanoseconds(n * 1000000000LL / fps); };
     std::this_thread::sleep_until(due(i));
     const auto begin = Clock::now();
-    int sample = 16384 + (i * 7919LL) % (area - 16384);
-    source.get()[sample] ^= 193;
-    m.level1[2] = 1000 + i % 800;
-    const auto epoch = stream.epoch();
-    const auto pts = i * 1000000LL / fps;
-    if (!stream.enqueue(epoch, m, source, words, w, h, pts)) {
+    if (pipeline) {
+      std::unique_lock<std::mutex> guard(lock);
+      ready.wait(guard, [&] { return written > i || failed; });
+      if (failed) {
+        ++errors;
+        break;
+      }
+    } else if (!produce(i)) {
       ++errors;
       break;
     }
+    const auto pts = i * 1000000LL / fps;
     auto frame = stream.acquire(epoch, pts, sink, 97);
     if (!frame || frame->pts != pts || !frame->infoframes.intact() || frame->infoframes.avi[7] != 97 ||
         frame->infoframes.vendor[7] != 2 || !frame->packets) {
       ++errors;
       break;
     }
-    const auto pixel = frame->raster.get()[sample];
-    if ((((pixel >> 4) & 0xff0) | (pixel & 15)) != source.get()[sample] || !stream.complete(frame->ticket, true)) {
+    const auto pixel = frame->raster.get()[offset(i)];
+    if ((((pixel >> 4) & 0xff0) | (pixel & 15)) != expected[i] || !stream.complete(frame->ticket, true)) {
       ++errors;
       break;
     }
@@ -79,16 +121,28 @@ int main(int argc, char** argv) {
           if (std::putchar((rgb >> shift) & 255) == EOF) return 1;
       }
     }
+    if (pipeline) {
+      std::lock_guard<std::mutex> guard(lock);
+      ++retired;
+      ready.notify_one();
+    }
     const auto end = Clock::now();
     times.push_back(std::chrono::duration<double, std::milli>(end - begin).count());
     over += times.back() > 1000. / fps;
     late += end > due(i + 1);
   }
   const auto elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-  done = true;
+  {
+    std::lock_guard<std::mutex> guard(lock);
+    done = true;
+    ready.notify_one();
+  }
+  if (producer.joinable()) producer.join();
   for (auto& worker : stress) worker.join();
   if (errors || times.size() != size_t(frames)) return 1;
   if (trace) return 0;
+  if (pipeline) std::printf("Three-picture prebuffer %.3f ms. Flip timings include producer waits.\n",
+                            std::chrono::duration<double, std::milli>(start - cold).count());
   std::sort(times.begin(), times.end());
   std::printf(
       "EMULATION PS5 3840x2160 %d fps %d stress workers. %d frames in %.2f s. "

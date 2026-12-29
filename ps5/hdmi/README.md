@@ -87,7 +87,20 @@ c++ -std=c++17 -pthread -O3 -I"$FFMPEG" -ffunction-sections -fdata-sections \
   ps5/tests/dv_load.cpp "$FFMPEG/libavutil/libavutil.a" -Wl,--gc-sections -o /tmp/ps5-dv-load
 /tmp/ps5-dv-load 120 24 2
 /tmp/ps5-dv-load 120 60 2
+/tmp/ps5-dv-load 120 24 2 --pipeline
+/tmp/ps5-dv-load 120 60 2 --pipeline
 ```
+
+In pipeline mode the decoder prepares up to three full-resolution rasters
+ahead of the presentation thread. This costs up to 31.6 MiB per UHD slot,
+replacing the 23.7 MiB raw source in that slot. A released raster can be
+reused. The timing report separates initial buffering and the subsequent
+presentation deadline. Queue waits count against that deadline. The serial
+control includes the entire conversion in each presentation interval.
+Both modes validate changing source samples and exact flip tickets.
+Select `hdr_soak` in Native patch stacks or include `[ps5-soak]` on a
+matching push to measure the two-minute pipeline at 24 and 60 fps.
+The jobs warn on missed deadlines and fail on incorrect output.
 
 The three arguments give seconds, source fps and competing CPU workers.
 The load test measures queueing, 12-bit packing, metadata verification and
