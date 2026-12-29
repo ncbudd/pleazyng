@@ -1,12 +1,13 @@
 name: Android foldable qualification
-run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.target || 'all' }}:${{ inputs.build_source && github.sha || 'release-apk' }}
+run-name: android-ui-qa:${{ inputs.release_run || 'source-only' }}:${{ inputs.target || 'all' }}:${{ (inputs.build_source || inputs.source_only) && github.sha || 'release-apk' }}
 on:
   workflow_call:
     inputs:
       release_run:
         description: Build workflow run ID containing the Android x86_64 release APK
         type: string
-        required: true
+        required: false
+        default: ''
       target:
         description: Select a Fold, phone, TV, Fire Tablet, universal Pixel Tablet, Automotive build form, iOS, iOS CocoaPods lock qualification, or legacy Android API 28 lane, or all device lanes.
         type: string
@@ -14,6 +15,11 @@ on:
         default: all
       build_source:
         description: Build the full interaction-test APK from this workflow's exact commit; the release APK still runs posture smoke.
+        type: boolean
+        required: false
+        default: false
+      source_only:
+        description: Build and interact with the exact workflow source on a disposable Fold emulator without requiring a release APK; target must be fold.
         type: boolean
         required: false
         default: false
@@ -37,9 +43,15 @@ on:
       release_run:
         description: Build workflow run ID containing the Android x86_64 release APK
         type: string
-        required: true
+        required: false
+        default: ''
       build_source:
         description: Build interaction-test apps from this workflow's exact commit.
+        type: boolean
+        required: false
+        default: false
+      source_only:
+        description: Build and interact with the exact workflow source on a disposable Fold emulator without a release APK; target must be fold.
         type: boolean
         required: false
         default: false
@@ -87,9 +99,10 @@ jobs:
       actions: read
       contents: read
     outputs:
-      source_sha: ${{ steps.verify.outputs.source_sha }}
+      source_sha: ${{ steps.verify.outputs.source_sha || steps.source_only.outputs.source_sha }}
     steps:
       - name: Verify the selected canonical release run
+        if: ${{ !inputs.source_only }}
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -115,6 +128,21 @@ jobs:
               raise SystemExit("The selected canonical build run has an invalid source SHA.")
           print(f"source_sha={source_sha}")
           PY
+      - name: Resolve exact workflow commit for source-only Android Fold QA
+        if: ${{ inputs.source_only }}
+        id: source_only
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" == fold ]] || {
+            echo 'Source-only Android QA currently supports only the Fold emulator target.' >&2
+            exit 2
+          }
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SOURCE_SHA" == "$GITHUB_SHA" ]]
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
   fold:
     needs: source
@@ -124,14 +152,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.build_source && needs.source.outputs.source_sha || github.sha }}
+          ref: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || github.sha }}
           persist-credentials: false
       - name: Verify the selected Android source artifact
+        if: ${{ !inputs.source_only }}
         id: verify-artifact
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN_ID: ${{ inputs.release_run }}
-          SOURCE_SHA: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}
+          SOURCE_SHA: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_RUN_ID" =~ ^[1-9][0-9]*$ ]]
@@ -189,11 +218,11 @@ jobs:
           verify-signature: true
           force-download: true
       - name: Load the pinned Flutter version
-        if: ${{ inputs.build_source }}
+        if: ${{ inputs.build_source || inputs.source_only }}
         shell: bash
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
       - name: Set up pinned Flutter for the interaction-test APK
-        if: ${{ inputs.build_source }}
+        if: ${{ inputs.build_source || inputs.source_only }}
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
@@ -215,17 +244,20 @@ jobs:
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/maestro/bin/maestro" --version
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !inputs.source_only }}
         with:
           name: ${{ steps.verify-artifact.outputs.artifact_name }}
           path: ${{ runner.temp }}/release-apk
           github-token: ${{ github.token }}
           run-id: ${{ inputs.release_run }}
       - name: Extract the release APK
+        if: ${{ !inputs.source_only }}
         run: tar -xOzf "$RUNNER_TEMP/release-apk/pleazyng-android-x86_64.tar.gz" pleazyng.apk > "$RUNNER_TEMP/pleazyng.apk"
       - name: Build same-source interaction-test APK
-        if: ${{ inputs.build_source }}
+        if: ${{ inputs.build_source || inputs.source_only }}
         env:
           SOURCE_SHA: ${{ needs.source.outputs.source_sha }}
+          SOURCE_ONLY: ${{ inputs.source_only }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]] || {
@@ -238,6 +270,9 @@ jobs:
             --dart-define=PLEZY_MAESTRO_E2E=true \
             --dart-define=PLEZY_TEXT_INPUT_DIAGNOSTICS=true
           cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/pleazyng-maestro.apk"
+          if [[ "$SOURCE_ONLY" == true ]]; then
+            cp "$RUNNER_TEMP/pleazyng-maestro.apk" "$RUNNER_TEMP/pleazyng.apk"
+          fi
       - name: Create a Pixel Fold emulator
         run: |
           set -euo pipefail
@@ -270,11 +305,11 @@ jobs:
       - name: Build the fixture-backed Jellyfin service
         run: python3 scripts/maestro/run_maestro.py build-image
       - name: Uninstall release APK before changing signing identity
-        if: ${{ inputs.build_source }}
+        if: ${{ inputs.build_source && !inputs.source_only }}
         run: adb -s emulator-5554 uninstall org.snapetech.pleazyng
       - name: Run Android interaction coverage on the same-source QA APK
         env:
-          MAESTRO_APK_PATH: ${{ inputs.build_source && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
+          MAESTRO_APK_PATH: ${{ (inputs.build_source || inputs.source_only) && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
           MAESTRO_SKIP_BUILD: "true"
           MAESTRO_SKIP_JELLYFIN_BUILD: "true"
           MAESTRO_JELLYFIN_PORT: "18096"
@@ -294,7 +329,7 @@ jobs:
       - name: Run destructive profile regressions on the disposable emulator
         if: ${{ inputs.flow_path == '' }}
         env:
-          MAESTRO_APK_PATH: ${{ inputs.build_source && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
+          MAESTRO_APK_PATH: ${{ (inputs.build_source || inputs.source_only) && format('{0}/pleazyng-maestro.apk', runner.temp) || format('{0}/pleazyng.apk', runner.temp) }}
           MAESTRO_SKIP_BUILD: "true"
           MAESTRO_SKIP_JELLYFIN_BUILD: "true"
           MAESTRO_JELLYFIN_PORT: "18096"
@@ -331,8 +366,14 @@ jobs:
           tail -100 "$RUNNER_TEMP/fold-crash-log.txt" || true
       - name: Record release and Maestro APK identities
         if: always()
+        env:
+          SOURCE_ONLY: ${{ inputs.source_only }}
         run: |
-          sha256sum "$RUNNER_TEMP/pleazyng.apk" > "$RUNNER_TEMP/release-apk.sha256"
+          if [[ "$SOURCE_ONLY" == true ]]; then
+            sha256sum "$RUNNER_TEMP/pleazyng.apk" > "$RUNNER_TEMP/source-apk.sha256"
+          else
+            sha256sum "$RUNNER_TEMP/pleazyng.apk" > "$RUNNER_TEMP/release-apk.sha256"
+          fi
           if [[ -f "$RUNNER_TEMP/pleazyng-maestro.apk" ]]; then
             sha256sum "$RUNNER_TEMP/pleazyng-maestro.apk" > "$RUNNER_TEMP/maestro-apk.sha256"
           fi
@@ -359,6 +400,7 @@ jobs:
             ${{ runner.temp }}/fold-failure.xml
             ${{ runner.temp }}/fold-diagnostic-collection.log
             ${{ runner.temp }}/release-apk.sha256
+            ${{ runner.temp }}/source-apk.sha256
             ${{ runner.temp }}/maestro-apk.sha256
           if-no-files-found: ignore
           retention-days: 7

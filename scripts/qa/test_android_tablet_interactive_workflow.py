@@ -6,6 +6,27 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AndroidTabletInteractiveWorkflowTests(unittest.TestCase):
+    def test_fold_source_only_uses_exact_branch_source_without_release_artifact(self) -> None:
+        workflow = (ROOT / ".github/workflows/foldable-android.yml").read_text()
+
+        self.assertIn("source_only:", workflow)
+        self.assertIn("Resolve exact workflow commit for source-only Android Fold QA", workflow)
+        self.assertIn("TARGET: ${{ inputs.target }}", workflow)
+        self.assertIn("[[ \"$TARGET\" == fold ]]", workflow)
+        self.assertIn(
+            "source_sha: ${{ steps.verify.outputs.source_sha || steps.source_only.outputs.source_sha }}",
+            workflow,
+        )
+        self.assertIn(
+            "if: ${{ !inputs.source_only }}\n        id: verify-artifact",
+            workflow,
+        )
+        self.assertIn("ref: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || github.sha }}", workflow)
+        self.assertIn("if: ${{ inputs.build_source || inputs.source_only }}", workflow)
+        self.assertIn("cp \"$RUNNER_TEMP/pleazyng-maestro.apk\" \"$RUNNER_TEMP/pleazyng.apk\"", workflow)
+        self.assertIn("--dart-define=PLEZY_MAESTRO_E2E=true", workflow)
+        self.assertIn("run_maestro_ci.py android-15 --fail-fast", workflow)
+
     def test_interactive_lanes_fall_back_to_the_successful_developer_apk(self) -> None:
         workflow_paths = (
             ".github/workflows/foldable-android.yml",
