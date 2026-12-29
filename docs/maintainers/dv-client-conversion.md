@@ -98,6 +98,11 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
+If the P010 codec fails before the first emission, replay the intact
+prefix through FFmpeg. After emission or when a stalled codec fills the
+queue, pass waiting pictures through in decode order. Resume analysis
+with FFmpeg at the next random access point. An authored HDR10+ message
+during this interval cancels the restart. A seek can try hardware again.
 The FFmpeg route uses three decoder threads, or five on 64-bit systems
 reporting at least eight cores and 6 GiB of RAM. Both decoders can split 1080p
 and larger images between the caller and persistent helpers. Software

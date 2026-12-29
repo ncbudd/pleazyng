@@ -115,6 +115,7 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   checkRecovery(csd, frames, expected)
   if (System.getenv("HDR10PLUS_OPEN_GOP") == "1") checkOpenGop(csd, frames, expected)
   checkBlockedInput(csd, frames.first())
+  checkMidstreamLoss(csd, frames, expected)
   checkTiming()
   checkRates()
   checkRestart()
@@ -316,6 +317,59 @@ private fun checkPrebuffer() {
   timing.prebuffer(1000)
   timing.reset()
   check(timing.late(0, 400_000_000L, false))
+}
+
+// After a valid P010 measurement simulate a runtime image failure, a
+// stalled decoder filling the entire queue, and an authored hybrid stream.
+// No previously emitted frame can be replayed to get software references.
+private fun checkMidstreamLoss(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
+  for (scenario in listOf("image", "stall", "authored")) {
+    val hardware = object : HdrAnalysisDecoder.Auxiliary {
+      val first = P010Source(16, 16)
+      var failed = false
+      var released = false
+      override fun submit(data: ByteArray?, id: Long): Boolean {
+        check(!released && data != null)
+        failed = id > 1
+        return failed || first.submit(data, id)
+      }
+      override fun poll(owner: HdrAnalysisDecoder): ByteArray? = when {
+        !failed -> first.poll(owner)
+        scenario == "stall" -> ByteArray(0)
+        else -> null
+      }
+      override fun release() {
+        check(!released)
+        released = true
+      }
+    }
+    val ordinary = byteArrayOf(0, 0, 1, 2, 1, -128)
+    val middle = List(if (scenario == "stall") 17 else 2) { ordinary } +
+      if (scenario == "authored") listOf(expected[1]) else emptyList()
+    var received = 0
+    var opened = 0
+    val tail = if (scenario == "authored") frames else expected
+    val analyzer = Hdr10PlusAnalyzer(csd, 1f, {
+      opened++
+      hardware
+    }) { bytes, pts, flags ->
+      check(pts == received.toLong() && flags == 23)
+      when {
+        received == 0 -> check(bytes.size > frames.first().size)
+        received <= middle.size -> check(bytes.contentEquals(middle[received - 1]))
+        else -> check(bytes.contentEquals(tail[received - middle.size - 1]))
+      }
+      received++
+    }
+    (listOf(frames.first()) + middle + frames).forEachIndexed { i, data ->
+      analyzer.offer(data, i.toLong(), 23)
+    }
+    analyzer.end()
+    check(received == middle.size + frames.size + 1 && opened == 1 && hardware.released)
+    check(analyzer.generated == if (scenario == "authored") 1L else 1L + frames.size)
+    if (scenario != "authored") check(analyzer.provider == "FFmpeg")
+  }
+  println("Checked midstream P010 failure, stalled queue, IRAP recovery and authored passthrough")
 }
 
 private fun checkBlockedInput(csd: ByteArray, frame: ByteArray) {

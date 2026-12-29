@@ -126,6 +126,7 @@ internal class Hdr10PlusAnalyzer(
   private val decoder = HdrAnalysisDecoder(init, accelerate)
   val provider: String get() = decoder.provider
   private var stopped = false
+  private var softwareOnly = false
   val timing = HdrAnalysisTiming(fps)
   private var cooldown = INITIAL_COOLDOWN_SECONDS
   private var skip = 0
@@ -149,6 +150,7 @@ internal class Hdr10PlusAnalyzer(
     timing.reset()
     bytes = 0
     serial = 0
+    softwareOnly = false
     waitForAccess = false
     leading = false
     skip = 0
@@ -195,8 +197,11 @@ internal class Hdr10PlusAnalyzer(
     wrapped: Boolean = false
   ) {
     val start = clock()
-    val full = stopped || queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
-    val input = if (full) null else video(data, lengthPrefixed, wrapped)
+    // Drain a stalled auxiliary codec before the waiting queue grows past
+    // its bounds. Still inspect this AU for authored metadata and an IRAP.
+    val full = queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
+    if (!stopped && full && !recoverHardware()) stop()
+    val input = if (stopped || data.size > MAX_BYTES) null else video(data, lengthPrefixed, wrapped)
     val vcl = input?.let { firstSlice(it) } ?: -1
     if (input == null || vcl < 0) {
       stop()
@@ -206,7 +211,7 @@ internal class Hdr10PlusAnalyzer(
       // The presentation decoder keeps running during cooldown. Charge
       // passthrough too, so recovery can use real, earned buffer headroom.
       timing.late(start, clock(), emitted = true)
-    } else if (!decoder.ensureOpen()) {
+    } else if (!decoder.ensureOpen(softwareOnly)) {
       stop()
       emit(data, time, flags)
     } else {
@@ -234,7 +239,7 @@ internal class Hdr10PlusAnalyzer(
     bytes += frame.bytes.size
     val submitted = if (frame.passThrough) emitReady() else decoder.submitAndDrain(input, serial, ::drain)
     if (!submitted && !retryBuffered()) {
-      stop()
+      if (!recoverHardware()) stop()
       return
     }
     // A frame-threaded decoder finishes in bursts. Charge actual elapsed
@@ -254,7 +259,21 @@ internal class Hdr10PlusAnalyzer(
     }
   }
 
-  // Only a timing failure is transient. Continue checking every access unit
+  // Hardware loss after the first emission leaves an incomplete GOP. Flush
+  // in decode order exactly once, then wait for the next random access point.
+  // Do not try the failing codec again until a seek or a new format.
+  private fun recoverHardware(): Boolean {
+    if (!decoder.usingHardware) return false
+    stop()
+    softwareOnly = true
+    stopped = false
+    waitForAccess = true
+    forwarded = 0
+    skip = 0
+    return true
+  }
+
+  // Continue checking every access unit
   // during cooldown, so even one authored SEI permanently suppresses generation.
   // For a fresh decoder, RASL pictures following the first IRAP can require
   // missing pre-seek references. Keep them in presentation decoder input order
@@ -283,6 +302,7 @@ internal class Hdr10PlusAnalyzer(
   private fun retryBuffered(): Boolean {
     if (!decoder.usingHardware || queue.peekFirst()?.id != 1L) return false
     decoder.closeDecoder()
+    softwareOnly = true
     queue.forEach { it.sei = null }
     return decoder.ensureOpen(softwareOnly = true) &&
       queue.toList().all { frame ->
