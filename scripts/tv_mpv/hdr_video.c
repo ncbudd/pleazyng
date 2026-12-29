@@ -42,6 +42,7 @@ struct output {
     struct pz_hdr_video_callbacks callbacks;
     struct mp_image *pending;
     struct pz_pq_buffer pq;
+    struct pz_pool *workers;
     struct mp_draw_sub_cache *subtitles;
     int64_t subtitle_change;
     int64_t retry_at;
@@ -72,7 +73,8 @@ static void draw_subtitles(struct vo *vo, struct mp_image *frame) {
     talloc_free(list);
 }
 static int query(struct vo *vo, int format) {
-    return imgfmt2pixfmt(format) == AV_PIX_FMT_YUV420P10;
+    enum AVPixelFormat fmt=imgfmt2pixfmt(format);
+    return fmt==AV_PIX_FMT_YUV420P10LE || fmt==AV_PIX_FMT_P010LE;
 }
 static int config(struct vo *vo, struct mp_image_params *params) {
     if (!query(vo, params->imgfmt) || params->w < 2 || params->h < 2 || params->w > 3840 || params->h > 2160 ||
@@ -136,22 +138,26 @@ static void flip(struct vo *vo) {
                       hdr->prim.blue.x, hdr->prim.blue.y, hdr->prim.white.x, hdr->prim.white.y,
                       hdr->min_luma, hdr->max_luma, hdr->max_cll, hdr->max_fall},
     };
-    if (frame->params.color.transfer == PL_COLOR_TRC_HLG) {
+    bool hlg=frame->params.color.transfer == PL_COLOR_TRC_HLG;
+    bool packed=imgfmt2pixfmt(frame->imgfmt)==AV_PIX_FMT_P010LE;
+    if (hlg || packed) {
         struct pz_planes source = {{picture.data[0], picture.data[1], picture.data[2]},
-            {picture.stride[0], picture.stride[1], picture.stride[2]}, frame->w, frame->h};
-        if (!pz_hlg_to_pq(&source, &out->pq, picture.chroma_left)) {
+            {picture.stride[0], picture.stride[1], picture.stride[2]}, frame->w, frame->h, packed};
+        if (!pz_planar_pq(&source, &out->pq, picture.chroma_left, hlg, &out->workers)) {
             atomic_store(&status, -1);
             mp_image_unrefp(&out->pending);
             return;
         }
         size_t size = (size_t)frame->w * frame->h;
-        picture = (struct pz_hdr_video_frame){
+        struct pz_hdr_video_frame planar = {
             .width = frame->w, .height = frame->h, .chroma_left = picture.chroma_left,
             .data = {(uint8_t *)out->pq.data, (uint8_t *)(out->pq.data + size),
                      (uint8_t *)(out->pq.data + size + size/4)},
             .stride = {2*frame->w, frame->w, frame->w},
             .mastering = {.708f,.292f,.170f,.797f,.131f,.046f,.3127f,.329f,0,1000,0,0},
         };
+        if (!hlg) memcpy(planar.mastering, picture.mastering, sizeof(planar.mastering));
+        picture=planar;
     }
     int result = out->callbacks.present(out->callbacks.context, &picture);
     if (result < 0) atomic_store(&status, -1);
@@ -191,6 +197,7 @@ static void close_output(struct vo *vo) {
     struct output *out = vo->priv;
     out->retry_at = 0;
     mp_image_unrefp(&out->pending);
+    pz_pool_close(&out->workers);
     free(out->pq.data);
     out->pq = (struct pz_pq_buffer){0};
     if (out->started) out->callbacks.stop(out->callbacks.context);

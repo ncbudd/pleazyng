@@ -65,14 +65,16 @@ static bool pz_gpu_run(struct pz_gpu *g,const struct pz_transform *t,const struc
     }
     const size_t origin[3]={0}, params[3]={sizeof(g->data),1,1};
     pz_pack(g->data,t);
+    g->data[29]=bl->p010;
+    g->data[30]=el && el->p010;
     if (b->set_arg(b->kernel,4,sizeof(scale),&scale) ||
         b->write_rect(b->queue,g->parameters,0,origin,origin,params,0,0,0,0,g->data,0,NULL,NULL))
         return false;
     for (int i=0;i<(el?2:1);i++) {
         const struct pz_planes *p=i?el:bl;
-        for (int c=0;c<3;c++) {
-            size_t offset[]={0,c==0?0:c==1?2*p->h:5*p->h/2,0};
-            size_t size[]={c?p->w:2*p->w,p->h>>!!c,1};
+        for (int c=0;c<(p->p010?2:3);c++) {
+            size_t offset[]={0,c==0?0:p->p010?p->h:c==1?2*p->h:5*p->h/2,0};
+            size_t size[]={c && !p->p010?p->w:2*p->w,p->h>>!!c,1};
             if (p->stride[c]<=0 || b->write_rect(b->queue,b->buffers[i],0,offset,origin,size,
                 size[0],0,p->stride[c],0,p->data[c],0,NULL,NULL)) return false;
         }

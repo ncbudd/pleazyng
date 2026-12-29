@@ -187,7 +187,13 @@ HDR/SDR images. The compositor
 does not drive native HDMI signalling or reproduce display-specific trims.
 Missing metadata, unsupported formats and missing FEL pairs preserve the base.
 The GPU path loads OpenCL dynamically, checks the transfer of each plane
-and reruns the complete picture on CPU on failure. Repeated deadline misses
+and reruns the complete picture on CPU on failure. Both implementations read
+planar 10-bit and P010 base and enhancement images, including mixed layouts.
+The native PQ plane repacks P010 without changing its sample values or
+mastering metadata. HLG gets a separate conversion to PQ. The SDR texture
+can read either layout. Reconstruction and measurement reuse the playback
+chain's worker pool. Output converters own separate pools and release them
+with their renderers. Repeated deadline misses
 switch the video chain to its compatible base. Inspect the player stats
 `dvFelFrames`, `dvReshapedFrames`, `dvBaseFrames`, `dvGpuFrames`
 and `dvCompositionDegraded`. Counts refer to prepared pictures.
@@ -222,7 +228,10 @@ after adding the residual. Under an identity transform, 512 stays 512 in
 `scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
 Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
 kernel execution. It compares the kernel against CPU output, including
-nonuniform half-resolution residuals and cubic MMR.
+nonuniform half-resolution residuals, mixed P010 layers and cubic MMR.
+The meter also compares parallel and serial statistics for padded images.
+The UHD invocation times 120 alternating planar and P010 measurements.
+This timer excludes the cost of decoding and composition.
 
 ## Windows experimental TV-led output
 
