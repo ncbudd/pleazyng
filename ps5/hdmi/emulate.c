@@ -25,6 +25,9 @@ static int icc_query(u8 *in, u8 *out);
 static bool frl_edid_valid, hdr_enabled, bt2020_enabled, muted;
 static unsigned int generation = 1, calls, clears;
 static u8 hdmi_ic_type, ram[65536];
+// Packet copied when the converter sees the VSIF resend pulse.
+static u8 latched[31];
+static bool sending;
 static bool unplug_on_write, unplug_on_show, fail_show, fail_mute;
 static unsigned int faults;
 static unsigned int frl_get_sink_generation(void) { return generation; }
@@ -52,6 +55,7 @@ static int icc_query(u8 *in, u8 *out)
 	const bool verde = hdmi_ic_type == HDMI_IC_TYPE_VERDE;
 	assert(in == out && muted && frl_setup_lock && !i2c_lock);
 	assert(in[1] == 0x10 && !in[2] && !in[3]);
+	unsigned pulses = 0;
 	unsigned end = in[8] | in[9] << 8, n = 16;
 	assert(end >= n && end <= ICC_MSG_MAX_SIZE);
 	assert(in[12] == (verde ? 2 : 1) && end == 12u + (in[13] | in[14] << 8));
@@ -68,19 +72,33 @@ static int icc_query(u8 *in, u8 *out)
 			if (op == 0x202) {
 				assert(len && n + len <= stop);
 				assert(verde ? ((reg == 0x3058 && len == 18) || (reg == 0x30e0 && len == 30)) :
-					((reg == 0x7225 && len == 4) || (reg == 0x72c0 && len == 3) ||
-					 (reg == 0x72c4 && len == 28) || (reg == 0x7204 && len == 1)));
+					((reg == 0x7225 && len == 4) || (reg == 0x72c0 && len == 31) ||
+					 (reg == 0x7204 && len == 1)));
+				if (reg == 0x72c0)
+					assert(!(ram[0x7203] & 0x85) && !(ram[0x7214] & 0x10));
+				if (reg == 0x7204)
+					assert(!ram[reg]);
 				memcpy(ram + reg, in + n, len);
 				n += len;
 			} else if (op == 0x203) {
 				assert(len == 1 && n + 2 <= stop);
 				assert(verde ? reg == 0x3001 || reg == 0x3006 :
-					reg == 0x7203 || reg == 0x7204 || reg == 0x7206 || reg == 0x7214);
+					reg == 0x7203 || reg == 0x7226 || reg == 0x7214);
 				u8 value = in[n++], mask = in[n++];
 				ram[reg] = (ram[reg] & ~mask) | (value & mask);
 			} else if (op == 0x303) {
-				assert(!verde && reg == 0x7204 && !len && n < stop && (ram[reg] & in[n]));
-				ram[reg] &= ~in[n++];
+				assert(!verde && reg == 0x7204 && !len && n < stop);
+				u8 pulse = in[n++];
+				assert(ram[reg] == pulse && pulse == (pulses ? 0x40 : 0x04));
+				if (pulse == 0x04) {
+					sending = (ram[0x7203] & 0x04) != 0;
+					if (sending) {
+						assert(!(ram[0x7203] & 0x81));
+						memcpy(latched, ram + 0x72c0, sizeof(latched));
+					}
+				}
+				pulses++;
+				ram[reg] = 0;
 			} else {
 				assert(verde && op == 0x201 && reg == 0x300a && len == 1 && n < stop);
 				assert(in[n++] == 1);
@@ -88,7 +106,7 @@ static int icc_query(u8 *in, u8 *out)
 		}
 		assert(n == stop);
 	}
-	assert(n == end);
+	assert(n == end && pulses == (verde ? 0u : 2u));
 	calls++;
 	if (unplug_on_write) { unplug_on_write = false; unplug(); }
 	memset(out, 0, 14);
@@ -104,6 +122,10 @@ static void connect_tv(void)
 	memset(ram, 0, sizeof(ram));
 	// Start from a conflicting HDR and ALLM policy.
 	ram[0x7203] = 0xe1;
+	ram[0x7214] = 0x11;
+	memset(ram + 0x72c0, 0xa5, 32);
+	sending = false;
+	memset(latched, 0, sizeof(latched));
 	ram[0x3001] = 0x5a;
 	ram[0x3006] = 0xa0;
 }
@@ -128,13 +150,12 @@ static void run(u8 vic)
 	dv_revoke(NULL);
 	assert(!muted && ps5_hdmi_dv_active(generation));
 	if (hdmi_ic_type == HDMI_IC_TYPE_FLAVA3) {
-		assert(ram[0x7203] == 0xe0 && ram[0x7204] == 0 && ram[0x7214] == 0x10);
+		assert(sending && ram[0x7203] == 0x64 && !ram[0x7204] && ram[0x7214] == 1);
+		assert(ram[0x72df] == 0xa5); // exact 31-byte write
 		memcpy(avi + 5, ram + 0x7225, 4);
-		memcpy(vendor, ram + 0x72c0, 3);
-		memcpy(vendor + 4, ram + 0x72c4, 27);
-		// FLAVA3 auto-checksum is a model assumption.
-		checksum(avi, sizeof(avi));
-		checksum(vendor, sizeof(vendor));
+		checksum(avi, sizeof(avi)); // AVI only
+		memcpy(vendor, latched, sizeof(vendor));
+		assert(vendor[3] == 0x4b); // never synthesize or repair the vendor checksum
 	} else {
 		assert(ram[0x3001] == 0x9a && ram[0x3006] == 0x20);
 		memcpy(avi + 1, ram + 0x3058, sizeof(avi) - 1);
@@ -149,7 +170,10 @@ static void run(u8 vic)
 	assert(!ps5_hdmi_dv_active(generation-1));
 	dv_revoke(NULL);
 	assert(muted && !ps5_hdmi_dv_claimed());
-	assert(hdmi_ic_type == HDMI_IC_TYPE_VERDE ? (ram[0x3001] & 0x30) == 0x20 : !(ram[0x7203] & 128));
+	if (hdmi_ic_type == HDMI_IC_TYPE_VERDE)
+		assert((ram[0x3001] & 0x30) == 0x20);
+	else
+		assert(!sending && ram[0x7203] == 0x60 && !(ram[0x7226] & 0x0c));
 	assert(!ps5_hdmi_dv_stop() && calls == old_calls + 2);
 }
 

@@ -493,3 +493,18 @@ and [per-frame subtitle repetition](https://github.com/edde746/mpv-build/commit/
 Pleazyng independently integrated and verified them with its existing normal
 FEL/HDR/neural packages. This does not imply participation in or endorsement
 of this fork. See the [playback compositor guide](docs/plezyng/playback-compositor.md).
+
+### PS5 HDMI research and experimental Linux driver
+
+[@dangerouslaser](https://github.com/dangerouslaser) contributed the
+[PS5 FLAVA3 vendor slot](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5)
+and [reported PS5 Pro results](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md)
+in a Linux 7.3 port of [@CroqueMr](https://github.com/CroqueMr)'s
+[Standard DV work](https://github.com/dangerouslaser/linux-ps5/commit/6c9fbcce4f6ce7628e1574f200c0027f7c17c51a).
+[@Slip-Up](https://github.com/Slip-Up) contributed the
+[FLAVA3](https://github.com/ps5-linux/ps5-linux-patches/pull/63)
+and [VERDE](https://github.com/ps5-linux/ps5-linux-patches/pull/81)
+HDMI work to PS5 Linux. Pleazyng independently adapted the checksum, slot
+selection and resend order to its muted transaction and host tests.
+Physical qualification of this fork and a Sony OS transport remain open.
+These credits imply no involvement in or endorsement of Pleazyng.

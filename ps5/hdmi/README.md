@@ -2,17 +2,18 @@
 
 This is an experimental driver for **PS5 hardware running Linux**. The
 Linux runner presents the packed picture from Pleazyng's embedded player.
-The driver programs the internal HDMI converter. The Sony OS package
-(PPSA98637) still has no VideoOut API for this operation. Its EDID and
+The driver programs the internal HDMI converter. For the Sony OS package
+(PPSA98637), we have yet to identify a VideoOut call for this operation. Its EDID and
 tiled-carrier tests remain separate from a physical output claim.
 
 ## What the driver changes
 
 The [PS5 Linux project](https://github.com/ps5-linux/ps5-linux-patches/tree/309a293991c1c619513d827a2cb5ac4dd685c2c0)
 provides the AMD display integration, HDMI controller and the two converter
-implementations. This patch extends its existing vendor InfoFrame slot.
-The slot normally sends an HDMI Forum packet for automatic low latency mode
-(ALLM). The driver reserves it for Dolby while the tunnel is active.
+implementations. On FLAVA3 the driver disables the HDMI Forum automatic low
+latency mode (ALLM) packet and uses the legacy vendor slot for Dolby.
+It follows [Bryan Hoban's PS5 Pro implementation](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5).
+VERDE uses a separate experimental layout derived from its ALLM path.
 
 * Only the internal AMD display link receives the atomic Boolean
   `PS5_HDMI_DV_STANDARD`. The front USB-C port remains ineligible.
@@ -36,12 +37,15 @@ The slot normally sends an HDMI Forum packet for automatic low latency mode
   The driver does not take over that desktop. TV-led 24 fps can use a
   matching 60 Hz timing when a native cadence is unavailable.
 
-Two hardware assumptions still need a link analyzer. The FLAVA3 controller
-is expected to populate the checksum and preserve the RGB modeset's blank
-AVI fields. VERDE is expected to accept all 30 bytes from version through
-payload in its HF-VSIF buffer, including a software checksum, and acknowledge
-the strict mute transaction. Both use register sequences derived from the
-pinned upstream HDMI driver. Test each chip separately. Do not infer
+The FLAVA3 vendor checksum is now written by software. The AVI checksum
+and blank AVI fields still depend on the RGB modeset and the converter.
+The [PS5 Pro report](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md)
+describes a working LG B4 setup with another player and Linux tree. It also
+reports a loss of Dolby Vision after nine seconds with AC3 passthrough.
+Include PCM and AC3 runs over 30 seconds in qualification, with a TrueHD
+control when available. Record the HDMI packets and the TV metadata CRC
+status throughout. VERDE still needs evidence that its eight-byte ALLM
+sequence extends to 30 bytes and that the strict mute command works. Test each chip separately. Do not infer
 licensing, proprietary display management or TV activation from these tests.
 
 ## Run the emulator without a console
@@ -91,7 +95,7 @@ period in its own processing interval.
 
 ### Host results on December 28, 2026
 
-The two-minute runs below used two CPU workers in a shared x86-64
+These measurements predate the FLAVA3 slot correction. The two-minute runs below used two CPU workers in a shared x86-64
 environment. No processing deadline was excluded. The worker threads
 and host scheduling varied between trials. The result fails the zero
 late-frame criterion at both rates.
@@ -110,7 +114,8 @@ remain untested.
 
 ## Build the kernel components
 
-Start from Linux 7.3.8 with the pinned PS5 project's `linux.patch` and
+Use a fresh tree if you installed the previous headers. The helper refuses
+to overwrite a different revision. Start from Linux 7.3.8 with the pinned PS5 project's `linux.patch` and
 `.config` applied as in its build instructions. Point `KERNEL` at that
 source directory. The helper checks preimages and postimages and will
 refuse an unfamiliar source tree. It never installs or boots a kernel.
@@ -129,3 +134,12 @@ For physical qualification, compare the active RGB raster and both
 InfoFrames using the [HDMI capture checks](../../docs/maintainers/hdmi-capture.md).
 Test switching to HDR10 and SDR, seek, unplug, reconnect and teardown.
 Record firmware, chip, EDID capabilities, refresh, lease and engine versions.
+
+## Upstream sources
+
+[@dangerouslaser](https://github.com/dangerouslaser) demonstrated the
+[FLAVA3 packet slot](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5).
+[@Slip-Up](https://github.com/Slip-Up) contributed the
+[FLAVA3](https://github.com/ps5-linux/ps5-linux-patches/pull/63) and
+[VERDE](https://github.com/ps5-linux/ps5-linux-patches/pull/81)
+driver work in PS5 Linux. See [attribution](../../UPSTREAM_ATTRIBUTION.md).

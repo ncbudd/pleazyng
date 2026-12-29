@@ -3,6 +3,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+# Test the real converter command serializer on push. Local runs can supply
+# the same pinned patch (or a prepared kernel tree) without network access.
+hdmi_source=${PS5_LINUX_PATCH:-}
+if [[ -z "$hdmi_source" && ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == push ]]; then
+    revision=309a293991c1c619513d827a2cb5ac4dd685c2c0
+    curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+        "https://raw.githubusercontent.com/ps5-linux/ps5-linux-patches/$revision/linux.patch" \
+        -o "$tmp/linux.patch"
+    hdmi_source="$tmp/linux.patch"
+fi
+if [[ -n "$hdmi_source" ]]; then
+    # emulate.py verifies the SHA-256 of the patch before extracting code.
+    python3 -B ps5/hdmi/emulate.py "$hdmi_source"
+fi
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/home.cpp -o "$tmp/home"
 "$tmp/home"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/video_textures.cpp -o "$tmp/video-textures"
