@@ -17,7 +17,46 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-29 01:43 UTC
+## Latest execution checkpoint — 2026-12-29 03:18 UTC
+
+The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
+includes the current-main snapshot merged at `97ab73bd7`, accessibility fix
+`2d8e072a7`, Apple codec registry refresh `7f4af25b4`, and source-only Fold
+assertion fix `2ed76fcad`. The branch was clean before this checkpoint entry.
+
+Headless local checks on that source passed: Maestro harness (108 tests), QA
+scripts (30), Tizen packaging scripts (46), Apple codec registry (16), Tizen
+Flutter playback/profile tests (35), Tizen platform/Plex tests (9), and Back
+button widget tests (4). These are harness and component evidence, not native
+application interaction.
+
+Automotive universal source-only run `52436377928` passed its service-first
+media and parked-setup interactions on source `2d8e072a7`. Phone `52436378049`,
+Fold `52436377886`, Fire TV `52436377828`, universal tablet `52436378080`, and
+API 28 `52436377872` are still building their exact-source interaction APKs.
+Fire Tablet `52436377866` and Automotive Amazon `52436377993` are queued. iOS
+source run `52436377984` is queued. These runs predate the merge at `6d9c2b348`.
+
+Older source runs recorded two lane failures: Automotive universal
+`52433176990` timed out launching parked setup, and Fire TV `52433176805`
+could not find the Recommended section. The current-source requalification
+runs have not yet finished for those targets; the Automotive pass above is a
+source-only pass from the intermediate `2d8e072a7` source.
+
+Tizen run `52434817384` passed validation and produced its tester package from
+`1b6530e26`; this is package evidence, not TV interaction evidence. Desktop
+workspace run `52433770393` passed Linux x64/ARM64, Windows x64/ARM64 and macOS
+x64 checks, with macOS ARM64 queued. Those checks cover workspace/window
+lifetime, not Pleazyng's full desktop UI. PS5 dispatch was blocked by GitHub
+API rate limiting and did not start.
+
+The full release build remains blocked at native dependency preflight because
+the pinned mpv-build revision is stale and current Apple native assets do not
+match the newer producer keys. No platform release package or release
+publication is claimed. No headed app or emulator was opened on `kspld0`.
+The cross-platform goal remains open.
+
+## Previous execution checkpoint — 2026-12-29 01:43 UTC
 
 The QA branch is pushed through `b32eb933d`. The task scratch NFS mount had a
 brief I/O error during an earlier status check; it is currently mounted from
