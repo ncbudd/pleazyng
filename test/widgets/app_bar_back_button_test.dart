@@ -56,11 +56,10 @@ void main() {
     final data = tester.getSemantics(finder).getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
-    final wrapper = find.byWidgetPredicate(
-      (widget) => widget is FocusableWrapper && widget.semanticLabel == t.common.back,
-    );
+    expect(tester.widget<IconButton>(find.byType(IconButton)).tooltip, t.common.back);
+    final wrapper = find.byWidgetPredicate((widget) => widget is FocusableWrapper);
     expect(wrapper, findsOneWidget);
-    expect(tester.widget<FocusableWrapper>(wrapper).excludeChildSemantics, isTrue);
+    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, isNull);
     expect(tester.widget<FocusableWrapper>(wrapper).includeFocusSemantics, isFalse);
     semantics.dispose();
   });
