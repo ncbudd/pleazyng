@@ -1,6 +1,5 @@
-# Google Tensor G5/G6 AOT model export for LiteRT 2.3.0.
+# Google Tensor G5/G6 AOT model export for the supported LiteRT 2.4.1 toolchain.
 # Obtain Google's authorized Tensor SDK Beta compiler archive and set
 # GOOGLE_TENSOR_SDK_BETA to its path before installing this file.
--r requirements-android-litert-models.txt
-ai-edge-litert==2.4.1
-ai-edge-litert-sdk-google-tensor-nightly==2.6.0.dev20261223
+-r requirements-android-litert-aot-common.txt
+ai-edge-litert-sdk-google-tensor-nightly==2.5.0.dev20261130

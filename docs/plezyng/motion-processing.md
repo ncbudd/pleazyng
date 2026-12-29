@@ -258,31 +258,30 @@ python3 scripts/motion/export_android_litert_models.py \
   --output-dir /path/to/task-scratch/android-litert-models
 ```
 
-The exporter needs Python 3.11 and `scripts/motion/requirements-android-litert-models.txt` (`litert-torch==0.10.0`, AI Edge Quantizer 0.10.1, PyTorch 2.14.1 CPU, and NumPy). LiteRT Torch 0.10.0 does not accept patched PyTorch 2.15 yet; because 2.14.1 is affected by [GHSA-v32g-mr63-3j83](https://github.com/pytorch/pytorch/security/advisories/GHSA-v32g-mr63-3j83), the exporter hashes the exact checkpoint bytes again immediately before loading them and refuses any file that differs from the pinned upstream artifact. Update this profile to patched PyTorch once LiteRT supports it. For local export without an NVIDIA runtime, install the official CPU wheel first, then the pinned requirements:
+The default exporter needs Python 3.11 and `scripts/motion/requirements-android-litert-models.txt` (`litert-torch==0.12.0`, LiteRT Quantizer 0.13.0, LiteRT 2.5.0, PyTorch 2.13.0 CPU, and NumPy). It uses the maintained `litert_quantizer` API. The exporter hashes the exact checkpoint bytes again immediately before loading them and refuses any file that differs from the pinned upstream artifact. For local export without an NVIDIA runtime, create an environment with the pinned requirements:
 
 ```sh
 python3.11 -m venv /path/to/model-env
-/path/to/model-env/bin/python -m pip install \
-  --index-url https://download.pytorch.org/whl/cpu \
-  --extra-index-url https://pypi.org/simple \
-  'torch==2.14.1+cpu'
 /path/to/model-env/bin/python -m pip install -r scripts/motion/requirements-android-litert-models.txt
 ```
 
 
-Google Tensor G5/G6 AOT export is integrated into the same model exporter. Obtain Google's Tensor SDK Beta compiler archive through its authorized developer flow ([request experimental beta access](https://services.google.com/fb/forms/tensor_ml_sdk_experimental_access/)), then set `GOOGLE_TENSOR_SDK_BETA` to the archive path before installing the pinned AOT dependencies and exporting:
+Google Tensor G5/G6 AOT export is integrated into the same model exporter but uses a separate Python environment. The Google Tensor compatibility matrix pairs its current SDK with LiteRT 2.4.1 and `litert-torch==0.11.1`; do not install this profile over the default LiteRT 2.5 environment. Obtain Google's Tensor SDK Beta compiler archive through its authorized developer flow ([request experimental beta access](https://services.google.com/fb/forms/tensor_ml_sdk_experimental_access/)), then set `GOOGLE_TENSOR_SDK_BETA` to the archive path before installing the pinned AOT dependencies and exporting:
 
 ```sh
 export GOOGLE_TENSOR_SDK_BETA=/path/to/litert_plugin_compiler.tar.gz
-python3 -m pip install -r scripts/motion/requirements-android-litert-google-tensor-aot.txt
+python3.11 -m venv /path/to/google-aot-env
+/path/to/google-aot-env/bin/python -m pip install -r scripts/motion/requirements-android-litert-google-tensor-aot.txt
 export GOOGLE_TENSOR_BACKEND_ENABLED=1
-python3 scripts/motion/export_android_litert_models.py \
+/path/to/google-aot-env/bin/python scripts/motion/export_android_litert_models.py \
   --anvil-source /path/to/anvil-at-f701fd9 \
   --work-dir /path/to/task-scratch/anvil-checkpoints \
   --output-dir /path/to/task-scratch/android-litert-models \
   --calibration-root /path/to/anvil-calibration \
   --google-tensor-aot --google-tensor-socs Tensor_G5 Tensor_G6
 ```
+
+The Google profile pins LiteRT 2.4.1 with Tensor SDK nightly `2.5.0.dev20261130`, the version listed by Google's compatibility matrix. Samsung E9965 AOT uses the same common LiteRT 2.4.1 export environment from `requirements-android-litert-samsung-aot.txt`, plus the operator-supplied LiteCore SDK. The default LiteRT 2.5 exporter and vendor AOT profiles are separate so their compiler/runtime constraints cannot silently conflict.
 
 The exporter verifies that the installed beta SDK package exposes at least one non-empty compiler `.so` before reporting the backend ready, then compiles the fixed-shape float model for each requested target, checks the compiled file's input/output shapes, and writes `execution: aot`, `backend: google-tensor`, and `soc_model: Tensor_G5` or `Tensor_G6` records with file hashes. Tensor_G6 also receives the documented maximum sharding flag; both targets use half truncation. Android matches the model's SoC record to `Build.SOC_MODEL` and never falls back to generic JIT on a Tensor device. LiteRT's current Tensor provider documentation lists AOT for G5/G6 and does not support on-device JIT compilation.
 

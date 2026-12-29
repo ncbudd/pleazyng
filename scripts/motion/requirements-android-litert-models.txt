@@ -1,15 +1,12 @@
-# Linux x86_64, CPU-only model export environment. The exporter must not use a
-# workstation GPU; CPU PyTorch also keeps generated packs independent of the
-# local accelerator. litert-torch 0.11.1 uses LiteRT 2.4.x, LiteRT Converter
-# 0.6.x and LiteRT Quantizer 0.12.x. The exporter separately pins
-# ai-edge-quantizer 0.10.1 for its direct API calls. Pin the CPU-only Python
-# 3.11 x86_64 wheel directly so model export cannot select a workstation
-# accelerator. Pin PyTorch 2.13.0, inside LiteRT Torch 0.11.1's supported range
-# and fixed for
-# CVE-2025-3000, GHSA-63cw-57p8-fm3p, and GHSA-v32g-mr63-3j83. Keep the pinned
-# checkpoint size and SHA-256 verification immediately before loading.
+# Linux x86_64, CPU-only model export environment. The default exporter uses
+# LiteRT Torch 0.12 with LiteRT 2.5, Converter 0.7, and Quantizer 0.13. Vendor
+# AOT builds use the separate 2.4.1 profile because Google Tensor and Samsung
+# compiler compatibility is tied to that runtime. Pin Python 3.11 x86_64 CPU
+# PyTorch so model export cannot select a workstation accelerator. Keep the
+# pinned checkpoint size and SHA-256 verification immediately before loading.
 litert-torch==0.12.0
-ai-edge-quantizer==0.10.1
+litert-quantizer==0.13.0
+ai-edge-litert==2.5.0
 torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=6746dbcbeb526eb61330b76b41ff1b4eb848951103a892eeb080dfa2b264667b
 # NumPy 2.5 requires Python 3.12; this exporter uses the pinned cp311 Torch wheel.
 numpy>=2.4.6,<2.5

@@ -1,0 +1,8 @@
+# Shared Python 3.11 x86_64 CPU-only export stack for vendor AOT compilers.
+# This pairing keeps LiteRT 2.4.1 for the Google Tensor and Samsung backends.
+litert-torch==0.11.1
+litert-quantizer==0.12.0
+ai-edge-litert==2.4.1
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=6746dbcbeb526eb61330b76b41ff1b4eb848951103a892eeb080dfa2b264667b
+# NumPy 2.5 requires Python 3.12; this exporter uses the pinned cp311 Torch wheel.
+numpy>=2.4.6,<2.5

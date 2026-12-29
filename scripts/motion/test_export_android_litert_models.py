@@ -12,6 +12,31 @@ from scripts.motion import export_android_litert_models as exporter
 from scripts.motion.export_android_litert_models import preserve_google_tensor_aot_records
 
 
+class AndroidLiteRtDependencyProfileTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.motion_dir = Path(__file__).resolve().parent
+
+    def test_default_export_uses_the_litert_25_stack(self) -> None:
+        requirements = (self.motion_dir / "requirements-android-litert-models.txt").read_text(encoding="utf-8")
+
+        self.assertIn("litert-torch==0.12.0", requirements)
+        self.assertIn("litert-quantizer==0.13.0", requirements)
+        self.assertIn("ai-edge-litert==2.5.0", requirements)
+        self.assertNotIn("ai-edge-quantizer", requirements)
+
+    def test_vendor_aot_profiles_keep_the_litert_241_stack(self) -> None:
+        common = (self.motion_dir / "requirements-android-litert-aot-common.txt").read_text(encoding="utf-8")
+        google = (self.motion_dir / "requirements-android-litert-google-tensor-aot.txt").read_text(encoding="utf-8")
+        samsung = (self.motion_dir / "requirements-android-litert-samsung-aot.txt").read_text(encoding="utf-8")
+
+        self.assertIn("litert-torch==0.11.1", common)
+        self.assertIn("litert-quantizer==0.12.0", common)
+        self.assertIn("ai-edge-litert==2.4.1", common)
+        self.assertIn("-r requirements-android-litert-aot-common.txt", google)
+        self.assertIn("ai-edge-litert-sdk-google-tensor-nightly==2.5.0.dev20261130", google)
+        self.assertIn("-r requirements-android-litert-aot-common.txt", samsung)
+
+
 class PreserveGoogleTensorAotRecordsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()

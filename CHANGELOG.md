@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Keep the LiteRT motion exporter and vendor AOT profiles on compatible runtime and quantizer versions.
 - Regenerate the webOS DRM video-player bindings for Pigeon 31.1.0.
 - Regenerate the wakelock_plus platform bindings and record their Pigeon 31.1.0 provenance.
 - Let a TV profile choose what its sidebar shows besides the libraries: Settings, Home and sidebar, Other sidebar items has a switch for Search, Watchlist, Music, Live TV, Explore, Find your next, Requests, Downloads and the entries under More. A hidden entry only leaves the sidebar; its page stays, and Home and Settings are always shown.

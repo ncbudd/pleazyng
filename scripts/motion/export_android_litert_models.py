@@ -729,7 +729,7 @@ def main() -> int:
 
     if args.calibration_root:
         try:
-            from ai_edge_quantizer import quantizer, recipe
+            from litert_quantizer import quantizer, recipe
         except ImportError as error:
             raise SystemExit(
                 "Install scripts/motion/requirements-android-litert-models.txt to create calibrated W8A8 packs."
@@ -782,7 +782,7 @@ def main() -> int:
             "version": getattr(litert_torch, "__version__", "unknown"),
             "torch_version": torch.__version__,
             "quantizer_version": (
-                importlib.metadata.version("ai-edge-quantizer") if args.calibration_root else None
+                importlib.metadata.version("litert-quantizer") if args.calibration_root else None
             ),
         },
         "calibration": calibration_provenance,
