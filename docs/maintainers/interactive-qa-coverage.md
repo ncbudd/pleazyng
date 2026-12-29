@@ -3376,3 +3376,37 @@ The Android phone minified/R8 lane
 has created its x86_64 emulator and is still running. Package-only success for
 Tizen, PS5 and Amazon Vega at source `54a8d9daa` remains separate from current
 branch UI qualification.
+
+### Search and Windows focus corrections — 2026-12-29 22:53 UTC
+
+The Linux runs at sources `983f1391e` and `62895f86f`,
+[`52625879905`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879905)
+and [`52626604464`](https://github.com/snapetech-org/pleazyng/actions/runs/52626604464),
+both failed after the pointer click had already opened Search. Their accessible
+trees showed the `Search everything` field and seeded movie results; the harness
+incorrectly waited for the `Search` rail label after navigation. Both runs'
+logs, trees and screenshots are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52625879905/` and
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52626604464/`.
+Commit `734444f25` updates the harness to accept the Search page field as the
+navigation check and to handle either direct pointer navigation or a rail-only
+expansion. Its 22 Linux workflow contract tests pass. Exact-source Linux
+x64/ARM64 run
+[`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
+is in progress; no Linux UI pass is claimed yet.
+
+Windows x64/ARM64 run
+[`52625879900`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879900)
+failed before its first interaction because UI Automation's top-level Flutter
+pane rejects `SetFocus`. The failure screenshots show the app window and its
+first-run choice on both architectures. Run metadata, full job logs and
+artifacts are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52625879900/`.
+Commit `38d9f5aa0` activates and verifies the native window HWND instead. The
+PowerShell source parses locally and all 7 Windows workflow contract tests
+pass. Exact-source x64/ARM64 rerun
+[`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
+and aggregate [`52631450516`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450516)
+are queued. The Android phone minified/R8 run remains active; prior Apple and
+aggregate lanes remain queued. Platform and device-class qualification remains
+open until each required exact-source run and interactive flow passes.
