@@ -329,6 +329,9 @@ recovery after a forced deadline miss and a seek. Set `HDR10PLUS_STRICT=1`
 and `HDR10PLUS_TRIALS=10` for ten separate cold starts. Each must generate
 metadata on every picture, stay under the 85% budget including startup and
 draining, pass the FFprobe metadata check and preserve all decoded hashes.
+The script compares the decoded hashes even after a failed timing assertion,
+finishes the remaining trials and exits unsuccessfully if any trial failed.
+Missing output, a corrupt stream or a pixel mismatch stops the run immediately.
 Set `HDR10PLUS_CYCLES=120` to check
 2880 pictures at 24 fps with a strict aggregate 85% budget, zero deadline
 trips, byte-identical generated packets across repeats and bounded test memory.

@@ -24,6 +24,7 @@ kotlinc "$android/kotlin/com/edde746/plezy/exoplayer/Hdr10PlusAnalyzer.kt" \
 if [[ -n ${HDR10PLUS_P010_FRAMES:-} ]]; then
   kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt p010 "$HDR10PLUS_P010_FRAMES"
 fi
+failures=0
 for size in "${@:-320x180}"; do
   [[ $size =~ ^[0-9]+x[0-9]+$ ]] || exit 2
   # Keep the large-picture fixture within small CI hosts' encoder RAM.
@@ -48,16 +49,29 @@ for size in "${@:-320x180}"; do
   # Repeat complete self-contained groups starting at an IDR.
   for ((i = 0; i < 24; i += count)); do cat chunk.hevc; done > clip.hevc
   ffprobe -v error -threads 1 -select_streams v -show_entries packet=pos,size -of csv=p=0 clip.hevc > clip.csv
-  ffmpeg -threads 1 -loglevel error -i clip.hevc -f framemd5 -y clip.md5
+  ffmpeg -threads 1 -filter_threads 1 -loglevel error -i clip.hevc -threads:v 1 -f framemd5 -y clip.md5
   trials=${HDR10PLUS_TRIALS:-1}
   [[ $trials =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
+  passed=0
   for ((trial = 0; trial <= trials; trial++)); do
     args=()
     if (( trial > 0 )); then args=(24 "${HDR10PLUS_CYCLES:-1}"); fi
-    kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt "${args[@]}"
-    ffmpeg -threads 1 -loglevel error -i result.hevc -f framemd5 -y result.md5
+    # A strict timing miss still produces an HEVC stream. Verify the
+    # fallback pixels, retain the failure and measure the rest of the batch.
+    # Never accept stale output from the previous invocation.
+    rm -f result.hevc
+    status=0
+    kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt "${args[@]}" || status=$?
+    [[ -s result.hevc ]] || { echo "$size trial $trial produced no output" >&2; exit 1; }
+    ffmpeg -threads 1 -filter_threads 1 -loglevel error -i result.hevc -threads:v 1 -f framemd5 -y result.md5
     cmp clip.md5 result.md5
-    if (( trial == 0 )) || [[ ${HDR10PLUS_STRICT:-0} == 1 ]]; then
+    if (( status != 0 )); then
+      (( trial > 0 )) || exit "$status"
+      echo "$size trial $trial failed with status $status, decoded hashes match" >&2
+      failures=$((failures+1))
+      continue
+    fi
+    if (( trial == 0 )) || [[ ${HDR10PLUS_STRICT:-0} == 1 || ${HDR10PLUS_CYCLES:-1} != 1 ]]; then
       ffprobe -v error -threads 1 -show_frames -of json result.hevc > frames.json
       python3 - "$gop" <<'PY'
 import json
@@ -73,5 +87,8 @@ for frame in frames:
     assert messages[0]['num_distribution_maxrgb_percentiles'] == 9
 PY
     fi
+    if (( trial > 0 )); then passed=$((passed+1)); fi
   done
+  echo "$size passed $passed/$trials timed trials (strict=${HDR10PLUS_STRICT:-0}, cycles=${HDR10PLUS_CYCLES:-1})"
 done
+(( failures == 0 ))
