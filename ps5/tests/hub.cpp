@@ -1445,4 +1445,59 @@ int main(int argc,char** argv){
     assert(client=="/app0/moonlight.bin");
     click("Games");click("Steam Remote Play");click("Start streaming client");
     assert(client=="/app0/steam.bin");
+    h.home();click("Settings");click("Parental controls");click("Lock with PIN");
+    assert(secret);enter("0246");assert(secret);enter("0246");
+    assert(h.parentalEnabled && h.parentalMaxAge==13 && h.parentalBlockUnrated && !h.parentalUnlocked());
+    auto title=std::make_shared<plz::TitleItem>();
+    title->provider="plex";title->id="video:0:882";title->title="Restricted feature";title->video=true;title->rating="R";
+    const auto previous=ProviderHostScreen::promoted;
+    h.titleScreen(title);click("Play");assert(secret && ProviderHostScreen::promoted==previous);
+    enter("1111");assert(!secret && ProviderHostScreen::promoted==previous);
+    assert(h.page.hint.find("Incorrect PIN")!=std::string::npos);
+    h.titleScreen(title);click("Play");assert(secret);enter("0246");
+    assert(ProviderHostScreen::promoted=="evo://plex/video:0:882" && h.parentalUnlocked());
+    h.parentalLockNow();h.titleScreen(title);click("Play");assert(secret);
+    const auto beforeLockedPrompt=ProviderHostScreen::promoted;
+    h.parentalLockNow();enter("0246");
+    assert(!secret && ProviderHostScreen::promoted==beforeLockedPrompt && !h.parentalUnlocked());
+    auto allAges=std::make_shared<plz::TitleItem>(*title);allAges->id="video:0:883";allAges->rating="PG";
+    h.parentalLockNow();h.titleScreen(allAges);click("Play");
+    assert(!secret && ProviderHostScreen::promoted=="evo://plex/video:0:883");
+    h.parentalLockNow();
+    auto lastPlayback=Application::getInstance().played;
+    h.play("clip.mp4","Local clip");assert(secret && Application::getInstance().played==lastPlayback);
+    enter("0246");assert(Application::getInstance().played=="clip.mp4");
+    const auto settingsText=plz::readSmall(evo_data_path("pleazyng-library.json"),512*1024);
+    assert(settingsText.find("0246")==std::string::npos);
+    assert(settingsText.find("pbkdf2-sha256:210000:")!=std::string::npos);
+    {plz::Hub restored;restored.load();assert(restored.parentalEnabled && restored.parentalMaxAge==13 &&
+        restored.parentalBlockUnrated && plz::parental::verifyPin("0246",restored.parentalPinHash));}
+    h.play("track.mp3","Audio track");assert(!secret && Application::getInstance().played=="track.mp3");
+    h.parentalSettings();click("Maximum rating");assert(secret);enter("0246");
+    click("16+");assert(h.parentalMaxAge==16 && !h.parentalUnlocked());
+    {plz::Hub restored;restored.load();assert(restored.parentalMaxAge==16);}
+    h.parentalSettings();click("Block unrated videos");assert(secret);enter("0246");
+    assert(!h.parentalBlockUnrated && !h.parentalUnlocked());
+    h.play("unrated.mp4","Unrated clip");assert(!secret && Application::getInstance().played=="unrated.mp4");
+    h.parentalSettings();click("Block unrated videos");assert(secret);enter("0246");
+    assert(h.parentalBlockUnrated && !h.parentalUnlocked());
+    auto mature=std::make_shared<plz::TitleItem>(*title);mature->id="video:0:884";mature->rating="TV-MA";
+    h.titleScreen(mature);click("Play");assert(secret);enter("0246");assert(h.parentalUnlocked());
+    h.parentalSettings();click("Lock now");assert(!h.parentalUnlocked());
+    h.parentalSettings();click("Change PIN");assert(secret);enter("0246");
+    assert(secret);enter("1357");assert(secret);enter("1357");
+    assert(plz::parental::verifyPin("1357",h.parentalPinHash));
+    auto beforeMissingPin=Application::getInstance().played;
+    const auto savedHash=h.parentalPinHash;h.parentalPinHash.clear();h.play("blocked.mp4","Blocked without PIN");
+    assert(!secret && Application::getInstance().played==beforeMissingPin);
+    assert(h.page.hint.find("no saved PIN")!=std::string::npos);h.parentalPinHash=savedHash;
+    h.parentalLockNow();h.play("clip.mp4","Local clip");assert(secret);enter("0246");
+    assert(Application::getInstance().played=="clip.mp4");
+    h.parentalLockNow();h.play("clip.mp4","Local clip");assert(secret);enter("1357");
+    assert(Application::getInstance().played=="clip.mp4");
+    h.parentalSettings();click("Lock with PIN");assert(secret && h.parentalEnabled);
+    enter("1111");assert(h.parentalEnabled && !h.parentalUnlocked());
+    h.parentalSettings();click("Lock with PIN");assert(secret);enter("1357");
+    assert(!h.parentalEnabled && h.parentalPinHash.empty());
+    {plz::Hub restored;restored.load();assert(!restored.parentalEnabled && restored.parentalPinHash.empty());}
 }

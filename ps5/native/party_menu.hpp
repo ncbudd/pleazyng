@@ -101,10 +101,15 @@
     void openPartyCopy(TitlePtr item){
         auto &s=party;
         if(s.state!=Party::Online || !s.room.duration || !item)return;
-        s.selected=item;s.bound=false;s.startDeadline=Party::now()+45000;s.lastPosition=-1;s.lastSeek=0;
-        if(!ProviderHostScreen::launchRecent(pickRef(item).c_str(),item->title.c_str(),s.target(Party::now())/1000.0)){
-            s.selected.reset();page.hint="Could not open this copy. Check the media server.";
-        }
+        parentalAuthorize(item->video,item->rating,[this,item]{
+            auto &state=party;
+            state.selected=item;state.bound=false;state.startDeadline=Party::now()+45000;
+            state.lastPosition=-1;state.lastSeek=0;
+            if(!ProviderHostScreen::launchRecent(pickRef(item).c_str(),item->title.c_str(),
+                                                  state.target(Party::now())/1000.0)){
+                state.selected.reset();page.hint="Could not open this copy. Check the media server.";
+            }
+        });
     }
     void partyAction(TitlePtr item){
         if(party.state!=Party::Online || item->live || item->folder || item->duration<=0 ||

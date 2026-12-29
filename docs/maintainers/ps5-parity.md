@@ -38,7 +38,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. | Compare feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. Phone reports use the local player endpoint; report files stay on USB or app storage until the user shares them. | The native guide does not cover the full Flutter settings catalog. Language, parental controls, notifications, backup/update, editable remote settings and settings reset remain open. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, parental controls, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. Phone reports use the local player endpoint; report files stay on USB or app storage until the user shares them. | Language, notifications, backup/update, editable remote settings, settings reset and per-channel IPTV parental locks remain open. Parental playback behavior still needs console acceptance. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -56,7 +56,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   contrast and stronger focus outline controls. Text size is applied through the
   embedded player's shared UI text primitives. Appearance exposes persisted
   system, 12-hour and 24-hour clock formats. Native equivalents remain open for Flutter's Language,
-  Parental, Notifications,
+  Notifications,
   System backup/update and editable remote-control settings. The native Help
   pages cover controller basics, playback diagnostics, recent local activity
   and problem reports. The activity viewer reapplies the embedded player's

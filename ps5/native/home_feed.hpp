@@ -272,7 +272,10 @@
             addHomeCard(resume?"resume":"recent",path,{title,resume?"Resume":"Play",pleazyng::origin(path.c_str()),
                 [this,path,title,position]{
                     if(path.rfind("evo://",0)!=0)play(path,title);
-                    else if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),position))page.hint="Reconnect the library.";
+                    else parentalAuthorize(true,"",[this,path,title,position]{
+                        if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),position))
+                            page.hint="Reconnect the library.";
+                    });
                 },{},nullptr,{},-1,0,r.duration>0 && position>=r.duration},progress);
         }
         for(auto *p:connected(false)){

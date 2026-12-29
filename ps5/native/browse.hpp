@@ -147,7 +147,10 @@
             if(matchAt(title,q)==string::npos)continue;
             add(title,start>0?"Continue watching":"Recent",pleazyng::origin(path.c_str()),[this,title,path,start]{
                 if(path.compare(0,6,"evo://"))play(path,title);
-                else ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),start);
+                else parentalAuthorize(true,"",[this,title,path,start]{
+                    if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),start))
+                        page.hint="Reconnect the source.";
+                });
             },{},nullptr,"Recent");
         }
         collectLocal();

@@ -18,6 +18,7 @@
 #include <deque>
 #include <random>
 #include <openssl/sha.h>
+#include "parental_controls.hpp"
 #include "party_socket.hpp"
 #include "evo_boot_log.h"
 #include "evo_prev_run.h"
@@ -102,6 +103,8 @@ struct TitleItem {
     bool movie=false;
     string series{};
     int year=0,season=-1,episode=-1;
+    string rating;
+    bool video=false;
 };
 using TitlePtr=std::shared_ptr<TitleItem>;
 #include "party.hpp"
@@ -158,6 +161,7 @@ struct Hub {
 
     bool autoFel=true;
 #include "picks.hpp"
+#include "parental.hpp"
 #include "tv_navigation.hpp"
 #include "home_feed.hpp"
 #include "find_next.hpp"
@@ -548,7 +552,7 @@ struct Hub {
         });
         add("Dolby Vision HDMI","Native signalling is not available through the current VideoOut interface.","Unfinished",[]{});
     }
-    void save(){
+    bool save(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
@@ -569,6 +573,10 @@ struct Hub {
         cJSON_AddItemToObject(j.get(),"progress",marks);
         cJSON_AddItemToObject(j.get(),"keepPictures",cJSON_CreateBool(mosaic.keepPictures));
         cJSON_AddItemToObject(j.get(),"autoFel",cJSON_CreateBool(autoFel));
+        cJSON_AddItemToObject(j.get(),"parentalEnabled",cJSON_CreateBool(parentalEnabled));
+        cJSON_AddNumberToObject(j.get(),"parentalMaxAge",parentalMaxAge);
+        cJSON_AddItemToObject(j.get(),"parentalBlockUnrated",cJSON_CreateBool(parentalBlockUnrated));
+        if(!parentalPinHash.empty())cJSON_AddStringToObject(j.get(),"parentalPinHash",parentalPinHash.c_str());
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
         cJSON_AddStringToObject(j.get(),"startup",startup.c_str());
         for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
@@ -580,12 +588,15 @@ struct Hub {
             cJSON_AddItemToArray(marks,mark);
         }
         string path=evo_data_path("pleazyng-library.json"), tmp=path+".tmp", data=asJson(j.get());
-        if(data.empty())return;
+        if(data.empty())return false;
         auto* f=std::fopen(tmp.c_str(),"wb");
-        if(!f){page.hint="Unable to save this library";return;}
+        if(!f){page.hint="Unable to save this library";return false;}
         bool ok=std::fwrite(data.data(),1,data.size(),f)==data.size();
         ok=std::fclose(f)==0 && ok;
-        if(!ok || std::rename(tmp.c_str(),path.c_str()))page.hint="Changes available for this session only";
+        if(!ok || std::rename(tmp.c_str(),path.c_str())){
+            std::remove(tmp.c_str());page.hint="Changes available for this session only";return false;
+        }
+        return true;
     }
     void load() {
         if(loaded)return;
@@ -596,6 +607,14 @@ struct Hub {
         mosaic.keepPictures=!cJSON_IsFalse(prop(j.get(),"keepPictures"));
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
+        parentalEnabled=cJSON_IsTrue(prop(j.get(),"parentalEnabled"));
+        parentalBlockUnrated=!cJSON_IsFalse(prop(j.get(),"parentalBlockUnrated"));
+        auto* maxAge=prop(j.get(),"parentalMaxAge");
+        if(cJSON_IsNumber(maxAge) && (maxAge->valueint==0 || maxAge->valueint==7 || maxAge->valueint==13 ||
+                                      maxAge->valueint==16 || maxAge->valueint==18))
+            parentalMaxAge=maxAge->valueint;
+        parentalPinHash=str(j.get(),"parentalPinHash");
+        if(parentalPinHash.size()>256)parentalPinHash.clear();
         readHomePrefs(j.get());readDecisions(j.get());
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         auto* density=prop(j.get(),"libraryDensity");
@@ -713,7 +732,11 @@ struct Hub {
     }
     void play(const string& url,const string& name,double start=-1){
         if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
-        Application::getInstance().startPlaybackAsync(url.c_str(),start>=0?start:recent_lookup(url.c_str()),name.c_str());
+        auto launch=[url,name,start]{
+            Application::getInstance().startPlaybackAsync(url.c_str(),
+                start>=0?start:recent_lookup(url.c_str()),name.c_str());
+        };
+        parentalAuthorize(videoFile(extension(url)) || videoFile(extension(name)),"",std::move(launch));
     }
     void openSource(const char* id) {
         if(auto sm=Application::getInstance().getScreenManager()){
@@ -1116,6 +1139,7 @@ struct Hub {
                     add("Accessibility","Reduce motion and improve text contrast","",[this]{accessibilityMenu();});
                     add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});
                     add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
+                    add("Parental controls","Set a rating limit and PIN","",[this]{parentalSettings();});
                     add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
                     add("Player settings","Upscaling, display, audio and subtitles","",[]{
                         if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);

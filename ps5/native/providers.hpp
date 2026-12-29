@@ -3,6 +3,8 @@
 // promote through the provider host so history and progress stay attached.
     std::map<string,string> paneTitles;
     std::map<string,double> paneStarts;
+    std::map<string,string> paneRatings;
+    std::map<string,bool> paneVideos;
     double paneStart(const string& source)const{
         auto entry=paneStarts.find(source);
         if(entry!=paneStarts.end())return entry->second;
@@ -26,6 +28,8 @@
            std::find(panes.begin(),panes.end(),source)!=panes.end())return false;
         paneStarts.erase(source);
         if(media && (media->live || media->resume>0))paneStarts[source]=media->live?-1:media->resume;
+        paneRatings[source]=media?media->rating:"";
+        paneVideos[source]=media?media->video:true;
         paneTitles[source]=title.empty()?pleazyng::origin(source.c_str()):title;
         restorePending=false;panes.push_back(source);return true;
     }
@@ -100,7 +104,19 @@
     }
     void watch(){
         if(busy || panes.size()<2 || panes.size()>4)return;
-        ++generation;abandonResolution();busy=true;resolvePane(0);
+        bool restricted=false;
+        if(parentalEnabled)for(const auto& ref:panes){
+            auto video=paneVideos.find(ref);
+            auto rating=paneRatings.find(ref);
+            const bool isVideo=video==paneVideos.end() || video->second;
+            const string value=rating==paneRatings.end()?"":rating->second;
+            if(isVideo && !parental::allowed(value,parentalMaxAge,parentalBlockUnrated)){
+                restricted=true;break;
+            }
+        }
+        auto start=[this]{++generation;abandonResolution();busy=true;resolvePane(0);};
+        if(restricted)parentalRequest(std::move(start));
+        else start();
     }
     void promote(int index){
         if(index<0 || index>=int(panes.size()))return;
@@ -108,9 +124,15 @@
         double start=mosaic.position(index);
         if(start<0)start=mosaic.ready(index)?0:std::max(0.,paneStart(ref));
         if(paneStart(ref)>=0)paneStarts.erase(ref);
-        mosaic.close();
-        if(!ref.compare(0,6,"evo://")){
-            if(!ProviderHostScreen::launchRecent(ref.c_str(),title.c_str(),start))
-                page.hint="This provider is unavailable.";
-        }else play(ref,"Multiview "+std::to_string(index+1),start);
+        auto launch=[this,ref,title,start,index]{
+            mosaic.close();
+            if(!ref.compare(0,6,"evo://")){
+                if(!ProviderHostScreen::launchRecent(ref.c_str(),title.c_str(),start))
+                    page.hint="This provider is unavailable.";
+            }else play(ref,"Multiview "+std::to_string(index+1),start);
+        };
+        auto video=paneVideos.find(ref);
+        auto rating=paneRatings.find(ref);
+        parentalAuthorize(video==paneVideos.end() || video->second,
+                          rating==paneRatings.end()?"":rating->second,std::move(launch));
     }

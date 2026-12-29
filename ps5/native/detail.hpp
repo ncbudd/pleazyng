@@ -133,8 +133,10 @@
         }else{
             string ref="evo://"+item->provider+"/"+item->id;
             auto launch=[this,ref,item](double start){
-                if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),start))
-                    page.hint="Unable to play this item. Reconnect the source.";
+                parentalAuthorize(item->video,item->rating,[this,ref,item,start]{
+                    if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),start))
+                        page.hint="Unable to play this item. Reconnect the source.";
+                });
             };
             if(resumable){
                 string caption="Continue from "+playbackClock(item->resume);
@@ -144,8 +146,10 @@
             add("Play",item->live?"Tune in live":"Start at the beginning","",[launch]{launch(0);});
             watchlistAction(item);
             add("Add to Multiview","Watch alongside another source","",[this,ref,item]{
-                if(pin(ref,item->title,item))paneMenu();
-                else page.hint="Already selected or all four panes are in use.";
+                parentalAuthorize(item->video,item->rating,[this,ref,item]{
+                    if(pin(ref,item->title,item))paneMenu();
+                    else page.hint="Already selected or all four panes are in use.";
+                });
             });
         }
         if(!item->folder && !item->live && canDownload(*item))
