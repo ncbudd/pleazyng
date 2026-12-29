@@ -162,6 +162,11 @@ def check_reference(row, avi, vendor, probe):
     for key, expected in (("aviIsland", avi), ("vendorIsland", vendor)):
         if key in matches[0]:
             require(decode_island(matches[0][key]) == expected, "PS5 island mismatch")
+    for key, expected in (("aviTerc4", avi), ("vendorTerc4", vendor)):
+        if key in matches[0]:
+            clocks = matches[0][key]
+            require(isinstance(clocks, list) and len(clocks) == 32, "bad PS5 TERC4 length")
+            require(decode_island([payload_word(t) for t in clocks]) == expected, "PS5 TERC4 mismatch")
 
 
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,

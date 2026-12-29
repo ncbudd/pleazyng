@@ -10,6 +10,12 @@ application identity and packaging. See the versioned source and build scripts
 beside the binary at https://github.com/snapetech-org/pleazyng/releases.
 No affiliation with Sony or endorsement by the upstream authors.
 
+PS5 React — created by half144 and PS5 React contributors.
+https://github.com/half144/ps5-react
+The main output query follows PS5 React's published firmware observations.
+The display capability probe follows punktfunk/client-ps5 observations.
+https://github.com/punktfunk/client-ps5
+
 The ANVIL motion settings use ANVIL-S and ANVIL-M by NihilDigit. See ANVIL_MIT_LICENSE.txt.
 The source archive contains both ONNX graphs and PS5 weight packing tools.
 

@@ -299,12 +299,14 @@ int main(){
     requestProbe(sink,50);assert(pleazyng_dv_claim());
     assert(!pleazyng_dv_finish(&md,yuv.data(),w,h,100));
     assert(!probeReference(sink) && !pleazyng_dv_status().probeVic);
-    requestProbe(sink,60);assert(pleazyng_dv_claim());
+    requestProbe(sink,0,16);assert(pleazyng_dv_claim());
+    assert(!pleazyng_dv_finish(&md,yuv.data(),w,h,100)); // UHD cannot use a 1080p link
+    requestProbe(sink,0,97);assert(pleazyng_dv_claim());
     requestProbe({}); // Re-arming cannot change the claimed sink.
     auto stale=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(stale && !pleazyng_dv_observed());
     assert(probeReference(sink)->vic==97);
-    requestProbe(sink);assert(pleazyng_dv_claim());
+    requestProbe(sink,24,97);assert(pleazyng_dv_claim());
     auto current=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(current && stale!=current);
     auto probeResult=probeReference(sink);
@@ -315,6 +317,7 @@ int main(){
     pleazyng_dv_observe_flip(stale,100);pleazyng_dv_observe_flip(current,99);
     assert(!pleazyng_dv_observed());
     pleazyng_dv_observe_flip(current,100);assert(pleazyng_dv_observed());
+    assert(pleazyng_dv_observed_token()==current);
     auto result=pleazyng_dv_status();
     assert(result.probeVic==93);
     assert(result.state==PLZ_DV_PACKED && result.width==w && result.height==h && result.packets==1);

@@ -32,6 +32,7 @@ gcc -std=gnu11 "${flags[@]}" "$player/media/src/evo_dovi.c" ps5/tests/dv_single_
 "$tmp/single"
 g++ -std=c++17 "${flags[@]}" ps5/tests/dv_output.cpp "${libs[@]}" -o "$tmp/output"
 "$tmp/output"
+bash ps5/tests/videoout_wire.sh "$player" "$ff"
 if [[ -n ${PS5_LINUX_PATCH:-} ]]; then
   python3 -B ps5/hdmi/emulate.py "$PS5_LINUX_PATCH" --ffmpeg "$ff"
 fi

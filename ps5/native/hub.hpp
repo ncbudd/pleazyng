@@ -4,6 +4,7 @@
 #include "playback_stats.h"
 #include "dv_output.h"
 #include "dv_hdmi.hpp"
+#include "videoout_report.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "tv.hpp"
@@ -189,8 +190,15 @@ struct Hub {
         if(dv.probeVic && pleazyng_dv_tiled())result+="  /  Tiled RGB verified";
         if(dv.probeVic && pleazyng_dv_observed())result+="  /  Compatibility flip confirmed";
         add("Test Dolby Vision carrier",result,dv.state==PLZ_DV_PACKED?"Packed":"Test",
-            [this,refresh]{int read=0;plzdv::requestProbe(liveSink(read),dvProbeRate);refresh();});
-        add("Dolby Vision HDMI","VideoOut has no Standard DV signalling control. Playback stays in "+mode,
+            [this,refresh]{
+                int read=0;
+                auto link=pleazyng_videoout_link();
+                std::optional<unsigned> vic;
+                if(!link.active.modeRc)vic=plz_output_vic(&link.active);
+                plzdv::requestProbe(liveSink(read),dvProbeRate,vic);
+                refresh();
+            });
+        add("Dolby Vision HDMI","Dolby vendor packet unavailable. Player output is "+mode,
             "Unavailable",refresh);
         plz_anvil_stats sample{};
         if(pleazyng_anvil_sample(&sample)){
@@ -227,6 +235,16 @@ struct Hub {
         if(!found)add("Multiview","No video panes measured this session","",refresh);
         int read=0;
         auto live=liveSink(read);
+        auto link=pleazyng_videoout_link();
+        const auto& active=link.active;
+        add("Main HDMI output",plzdv::outputTiming(active),
+            active.capsRc?"PQ unknown":(active.capabilities&0x80)?"PQ supported":"PQ unavailable",refresh);
+        if(link.requested)add("Refresh request",link.configureRc?"VideoOut declined the request":
+            link.flips?plzdv::outputTiming(link.settled):"Waiting for the first frame",plzdv::rateStatus(link),refresh);
+        if(auto token=pleazyng_dv_observed_token();token && link.probe.token==token){
+            add("After compatibility flip",plzdv::outputTiming(link.probe.after),
+                plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
+        }
         auto liveModes=carrierModes(live,dv);
         const auto rates=plzdv::probeRates(live);
         auto selected=std::find(rates.begin(),rates.end(),dvProbeRate);
@@ -298,7 +316,9 @@ struct Hub {
         auto live=liveSink(read);
         number(root.get(),"dvEdidLiveRead",read);
         number(root.get(),"dvEdidLive",int(live.status));
-        if(auto ref=plzdv::probeReference(live)){
+        auto ref=plzdv::probeReference(live);
+        plzdv::writeLink(root.get(),pleazyng_videoout_link(),pleazyng_dv_observed_token(),ref?ref->vic:0);
+        if(ref){
             number(root.get(),"dvReferenceVic",ref->vic);
             number(root.get(),"dvReferenceRgbCrc32",ref->rgbCrc);
             // Keep the original int64 timestamp exact even for long sessions.
@@ -312,17 +332,7 @@ struct Hub {
             if(packets)for(unsigned vic:{16,31,32,33,34,93,94,95,96,97}){
                 auto bytes=plzdv::signal(target,vic,dv.width,dv.height);
                 if(!bytes || !bytes->intact())continue;
-                auto* entry=cJSON_CreateObject();
-                if(!entry)break;
-                cJSON_AddItemToArray(packets,entry);number(entry,"vic",vic);
-                auto append=[&](const char* name,const auto& frame){
-                    auto* out=cJSON_CreateArray();
-                    if(out)cJSON_AddItemToObject(entry,name,out);
-                    if(out)for(auto byte:frame)cJSON_AddItemToArray(out,cJSON_CreateNumber(byte));
-                };
-                append("vendor",bytes->vendor);append("avi",bytes->avi);
-                append("vendorIsland",plzdv::encodeIsland(bytes->vendor));
-                append("aviIsland",plzdv::encodeIsland(bytes->avi));
+                plzdv::appendSignal(packets,*bytes);
             }
         };
         exportSignals(sink,"dvInfoFrames");

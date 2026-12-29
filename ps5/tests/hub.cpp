@@ -168,7 +168,9 @@ static plz_dv_report dvReport{};
 extern "C" int pleazyng_dv_tiled(){return 1;}
 extern "C" plz_flip_stats pleazyng_flip_stats(){return {17,16,2,3,2,1};}
 extern "C" int pleazyng_dv_observed(){return 0;}
-void plzdv::requestProbe(const plzdv::Sink&,unsigned){dvReport.state=PLZ_DV_ARMED;}
+extern "C" uint64_t pleazyng_dv_observed_token(){return 0;}
+extern "C" plz_link_report pleazyng_videoout_link(){return {};}
+void plzdv::requestProbe(const plzdv::Sink&,unsigned,std::optional<unsigned>){dvReport.state=PLZ_DV_ARMED;}
 std::optional<plzdv::ProbeReference> plzdv::probeReference(const plzdv::Sink& live){
     if(!live.allows(93) || dvReport.state!=PLZ_DV_PACKED)return {};
     return plzdv::ProbeReference{0xded7a860u,9007199254740993LL,93};
@@ -561,6 +563,8 @@ int main(int argc,char** argv){
         assert(plz::prop(saved.get(),"dvCompatibilityFlip")->valueint==0);
         assert(plz::prop(saved.get(),"videoOutRetired")->valueint==16);
         assert(plz::prop(saved.get(),"videoOutLate")->valueint==2);
+        auto link=plz::prop(saved.get(),"videoOutLink");
+        assert(link && !plz::prop(link,"dolbyVsifSubmitted")->valueint);
         auto signals=plz::prop(saved.get(),"dvInfoFrames");
         assert(cJSON_GetArraySize(signals)==2);
         auto liveSignals=plz::prop(saved.get(),"dvLiveInfoFrames");

@@ -44,7 +44,7 @@ inline std::vector<unsigned> probeRates(const Sink& sink){
     }
     return rates;
 }
-void requestProbe(const Sink& connected,unsigned hz=0);
+void requestProbe(const Sink& connected,unsigned hz=0,std::optional<unsigned> activeVic={});
 // A candidate can be compared with a link analyzer only while the original
 // normalized live EDID still matches the packed probe.
 struct ProbeReference {
@@ -171,6 +171,21 @@ template<size_t N> inline Island encodeIsland(const std::array<uint8_t,N>& frame
         }
     }
     return result;
+}
+
+// Channel symbols during the data island only. The timing generator owns
+// sync, preamble and guard bands. The reference starts with AVI, then VSIF.
+using Terc4=std::array<std::array<uint16_t,3>,32>;
+inline Terc4 encodeTerc4(const Island& words,bool first,uint8_t sync=0){
+    constexpr uint16_t code[]={0x29c,0x263,0x2e4,0x2e2,0x171,0x11e,0x18e,0x13c,
+                               0x2cc,0x139,0x19c,0x2c6,0x28e,0x271,0x163,0x2c3};
+    Terc4 clocks{};
+    for(size_t i=0;i<words.size();++i){
+        unsigned word=words[i];
+        unsigned blue=((i||!first)?8:0)|((word&1)<<2)|(sync&3);
+        clocks[i]={code[blue],code[(word>>1)&15],code[(word>>5)&15]};
+    }
+    return clocks;
 }
 
 // A driver must apply both frames with the corresponding unmodified raster,

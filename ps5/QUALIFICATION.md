@@ -105,12 +105,65 @@ A separate firmware-scoped research report by [@Andrea-StartIt](https://github.c
 
 For a full checkout the optional `PLZ_COMPARE_LINUX` test in `ps5/tests/dv_output.cpp` also links `linux/runner/mpv/standard_dv_carrier.cc` and compares every packed word against the Linux implementation.
 
+### Sony OS VideoOut checks
+
+The normal PPSA98637 build reads the HDMI mode separately from the buffer
+format chosen by the renderer. Open **Playback diagnostics** after playing
+a Profile 5, 7 or 8 clip. **Main HDMI output** shows the reported timing.
+**Test Dolby Vision carrier** arms a single in-memory probe. Resume playback,
+then **Save measurements**. No display serial, raw EDID, pixels or stream
+addresses are included. Read the following fields in `videoOutLink`.
+
+| Field | Interpretation |
+| --- | --- |
+| `active` | Fresh main output, port and capabilities at export time |
+| `configureRc`, `requestedRefresh` | The last ConfigureOutput result and requested refresh token. Zero refresh selects the system default |
+| `postConfigure`, `flips`, `rateStatus` | Samples after completed flips 1, 2, 8 and 32. Only the latest sample is retained. A successful request can still end at a different rate |
+| `beforeFlip`, `afterFlip`, `compatibilityMarker` | Reads around the matching compatibility frame. A stale probe, rejected flip or wrong marker gets no credit |
+| `referenceTimingMatches` | The exported probe still matches the connected EDID, the two mode readings and the active timing. This field cannot attest to transmitted packets |
+| `dolbyVsifSubmitted` | Zero on the Sony OS implementation. SDR or HDR compatibility playback continues |
+
+The optional calls share one module lookup. No second VideoOut port is opened.
+The ABI sources are [PS5 React on 13.60](https://github.com/JVK3R/ps5-react/blob/c1572f622ad97a3eadc3af045e90827a83495b8f/native/ps5/video_output.cpp),
+[client-ps5 on 14.42](https://github.com/punktfunk/client-ps5/blob/e8eb58ae19e1fe00b50d76614b15a8fb9a9a78f0/docs/NOTES.md)
+and [EVO's rate observations](https://github.com/sainsaji/EVO-PLAYER-PS5/blob/3d7804bf9cd7b08857f9b75057950193ef70df48/docs/hardware/refresh-rate-modes.md).
+
+| Entry point | Arguments and evidence |
+| --- | --- |
+| `sceVideoOutGetCurrentOutputMode_` · `W0iQAbGaTBg` | Main output `0x7000`, zeroed destination. Require returned size 32. Preserve four colour bytes as raw tokens. Refresh and resolution are 64-bit values at offsets 8 and 16 |
+| `sceVideoOutGetDeviceCapabilityInfo_` · `kGVLc3htQE8` | Player port, capability word, length 8. Bit `0x80` follows BT.2020 PQ availability. It says nothing about Dolby signalling |
+| `sceVideoOutGetOutputStatus` | Player port, 48-byte record. Dynamic range 1 means SDR and 2 means HDR |
+| `sceVideoOutGetResolutionStatus` | Player port and resolution record. Cross-check the main bus before identifying a progressive CTA timing |
+
+Status 0 means a successful query. Local codes 1, 2 and 3 denote an absent
+export, unexpected record size and closed port. Driver errors are preserved.
+The 64-bit fields are decimal strings. Raw encoding, range, colorimetry and
+depth values are tokens. Interpreting a depth token as bits per component
+would need a validated mapping. The [SDK export list](https://github.com/ps5-payload-dev/sdk/blob/4eb701204fc3f8d31e84cf8ca272974e2be9c867/sce_stubs/libSceVideoOut.c)
+and [OpenNOW investigation](https://github.com/OpenCloudGaming/OpenNOW-PS5/blob/bd865ec559f7ef1870e5a9d8aacddb7363d71f3b/docs/CLASSIC_STREAMER.md)
+do not establish a vendor packet writer. Neither gamut metadata nor static
+HDR metadata is a substitute for a Dolby vendor packet.
+
+The host test `bash ps5/tests/videoout_wire.sh PLAYER FFMPEG` takes the
+prepared player and configured FFmpeg tree. It is part of the pinned decoder
+suite. It runs the prepared C renderer against simulated VideoOut functions,
+injects a timing mismatch and a declined flip, reads both tiled buffers back,
+then models an ideal full-range RGB8 transmitter. The independent analyzer
+checks 60 synthetic refreshes at 60000/1001 Hz for 24 UHD pictures at
+24000/1001 fps. It checks the compatibility of the data islands, the exported
+reference, the embedded packet copies, CRCs and metadata sequence. Time is
+simulated. This cannot measure console throughput, electrical output or display
+behaviour. A physical test must independently capture the actual AVI, Dolby
+VSIF, absence of static HDR and unmodified raster together.
+
 ### HDMI packet inspection
 
 On a compatible live display, use **Carrier test refresh rate** to cycle
-through the available nominal rates before arming the test. Auto takes
-the first supported timing for the decoded raster. A selected rate must
-match that raster at the chosen rate. Otherwise only the in-memory packing
+through the available nominal rates before arming the test. Auto uses
+the active progressive timing when the main bus reports it. A read that
+shows a conflicting or unsupported timing permits only a packing test.
+If the mode query is unavailable, Auto rehearses the first supported
+timing for the decoded raster. An explicit rate must match the raster. Otherwise only the in-memory packing
 result is available. This selection never switches the console output.
 Use the matching capture rate and VIC when checking a saved reference.
 The [analyzer reader](../docs/maintainers/hdmi-capture.md) can now compare
@@ -129,7 +182,7 @@ Check `dvTiledVerified` for a full pixel comparison in isolated memory using the
 
 Compare `videoOutSubmitted` with `videoOutRetired` after the last flip settles. A pending marker holds the old front buffer until VideoOut confirms completion. `videoOutTimeouts` counts overdue flips once each and `videoOutLate` counts their eventual completions. Check `videoOutRejected` for refused GPU or flip submissions and `videoOutFenceTimeouts` for GPU work that missed its deadline before submission.
 
-`dvLiveInfoFrames` contains candidates from a live EDID read, separate from the saved capture in `dvInfoFrames`. Both arrays include `vendorIsland` and `aviIsland`. Each contains 32 nine-bit words before sync insertion and TERC4 encoding. Bit zero is the header lane. Bits 1–4 and 5–8 carry the first and second bits of each of four subpackets. The encoder adds BCH parity to the header and each subpacket. The host test independently divides all five transmitted blocks by the generator polynomial. See [HDMI packet assembly](https://github.com/hdl-util/hdmi/blob/master/src/packet_assembler.sv).
+`dvLiveInfoFrames` contains candidates from a live EDID read, separate from the saved capture in `dvInfoFrames`. Both arrays include `vendorIsland` and `aviIsland`. The corresponding `aviTerc4` and `vendorTerc4` fields contain 32 reference channel triples each, with sync held low for the simulation. Each contains 32 nine-bit words before sync insertion and TERC4 encoding. Bit zero is the header lane. Bits 1–4 and 5–8 carry the first and second bits of each of four subpackets. The encoder adds BCH parity to the header and each subpacket. The host test independently divides all five transmitted blocks by the generator polynomial. See [HDMI packet assembly](https://github.com/hdl-util/hdmi/blob/master/src/packet_assembler.sv).
 
 Save measurements records a reference PTS as a decimal string, the candidate
 VIC and a CRC-32/ISO-HDLC of active RGB24 in raster order. These fields are

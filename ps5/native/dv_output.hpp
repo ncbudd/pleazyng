@@ -453,9 +453,10 @@ namespace plzdv {
 static std::mutex probeLock;
 static Sink probeSink;
 static unsigned probeHz;
+static std::optional<unsigned> probeActiveVic;
 static uint64_t probeSerial,awaitingFlip;
 static int64_t probeTime;
-static bool observed;
+static uint64_t observed;
 static std::optional<ProbeReference> reference;
 
 // CRC-32/ISO-HDLC over active RGB bytes in scan order. Ignore the unused
@@ -487,14 +488,14 @@ std::optional<ProbeReference> probeReference(const Sink& connected){
 static std::atomic<const plz_tile_row*> tileMap{nullptr};
 static std::atomic<int> tiled{0};
 
-void requestProbe(const Sink& connected,unsigned hz){
+void requestProbe(const Sink& connected,unsigned hz,std::optional<unsigned> activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
     if(report.load()==PLZ_DV_PROCESSING)return;
     awaitingFlip=0;
-    observed=false;
+    observed=0;
     reference.reset();
     tiled.store(0);
-    probeSink=connected;probeHz=hz;
+    probeSink=connected;probeHz=hz;probeActiveVic=hz?std::nullopt:activeVic;
     report.store(PLZ_DV_ARMED);
 }
 }
@@ -517,7 +518,7 @@ extern "C" void pleazyng_dv_observe_flip(uint64_t token,int64_t pts){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
     if(token && token==awaitingFlip && pts==probeTime){
-        observed=true;
+        observed=token;
         awaitingFlip=0;
     }
 }
@@ -526,7 +527,8 @@ extern "C" void pleazyng_dv_revoke(uint64_t token){
     std::lock_guard<std::mutex> guard(probeLock);
     if(token==awaitingFlip)awaitingFlip=0;
 }
-extern "C" int pleazyng_dv_observed(){
+extern "C" int pleazyng_dv_observed(){return pleazyng_dv_observed_token()!=0;}
+extern "C" uint64_t pleazyng_dv_observed_token(){
     std::lock_guard<std::mutex> guard(plzdv::probeLock);
     return plzdv::observed;
 }
@@ -543,14 +545,15 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
         if(!authored(static_cast<const AVDOVIMetadata*>(raw),m,profile)){report.store(PLZ_DV_UNSUPPORTED_METADATA);return 0;}
         Sink connected;
         unsigned hz;
+        std::optional<unsigned> activeVic;
         {
             std::lock_guard<std::mutex> guard(probeLock);
-            connected=probeSink;hz=probeHz;
+            connected=probeSink;hz=probeHz;activeVic=probeActiveVic;
         }
-        // Inspect a compatible candidate from the live EDID. The current
-        // timing is unknown. Never submit the probe or mark it displayed.
+        // Auto follows a known progressive output exactly. If the display
+        // cannot take that mode, retain only the packed frame test.
         for(unsigned vic:{93,94,95,96,97,32,33,34,31,16}){
-            if(hz && nominalHz(vic)!=hz)continue;
+            if((activeVic && *activeVic!=vic) || (hz && nominalHz(vic)!=hz))continue;
             if(!signal(connected,vic,w,w==3840?2160:1080))continue;
             Stream probe;
             // The caller keeps its allocation through this synchronous test.

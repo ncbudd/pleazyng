@@ -38,6 +38,7 @@ int pleazyng_dv_claim(void);
 void pleazyng_dv_observe_flip(uint64_t token,int64_t pts);
 void pleazyng_dv_revoke(uint64_t token);
 int pleazyng_dv_observed(void);
+uint64_t pleazyng_dv_observed_token(void);
 // Only single-layer mapping code may use the profile-bearing entry points.
 // A zero profile retains the stricter FEL-only transport contract.
 int pleazyng_dv_queue_profile(plz_dv_stream *,uint64_t,const void *,uint16_t *,size_t,int,int,int64_t,int);

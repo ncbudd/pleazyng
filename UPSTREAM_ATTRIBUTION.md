@@ -9,6 +9,18 @@ The investigation includes [quietvoid’s explanation](https://discourse.coreele
 of the two luminance fields. Pleazyng independently implements the measurement,
 scanout and readback paths. Hardware verification is pending.
 
+PS5 React — created by half144 and PS5 React contributors.
+https://github.com/half144/ps5-react
+The [main HDMI query](https://github.com/JVK3R/ps5-react/blob/c1572f622ad97a3eadc3af045e90827a83495b8f/native/ps5/video_output.cpp)
+documents the bus and mode record on firmware 13.60.
+[punktfunk/client-ps5](https://github.com/punktfunk/client-ps5/blob/e8eb58ae19e1fe00b50d76614b15a8fb9a9a78f0/docs/NOTES.md)
+documents the capability word, status and HDR tests on 14.42.
+Pleazyng independently implemented the optional queries, flip correlation
+and host tests. The [Payload SDK](https://github.com/ps5-payload-dev/sdk/tree/4eb701204fc3f8d31e84cf8ca272974e2be9c867)
+supplied the export inventory and symbol lookup tool. The
+[hdl-util HDMI project](https://github.com/hdl-util/hdmi/blob/master/src/hdmi.sv)
+documents channel mapping for the simulated data islands.
+
 The [PS5 Linux contributors](https://github.com/ps5-linux/ps5-linux-patches/tree/309a293991c1c619513d827a2cb5ac4dd685c2c0)
 implemented the PS5 HDMI controller, FLAVA3 and VERDE register sequences,
 and AMD display integration. The [Pleazyng PS5 Linux extension](ps5/hdmi/README.md)

@@ -216,6 +216,12 @@ class HdmiCaptureTests(unittest.TestCase):
                     "dvReferencePts", "dvReferenceRgbCrc32", "dvLiveInfoFrames"):
             with self.subTest(field=key), self.assertRaises(ValueError):
                 validate(rows, probe={**probe, key: 0})
+        signal.update(aviTerc4=symbols(AVI), vendorTerc4=symbols(VENDOR))
+        self.assertEqual(validate(rows, probe=probe)["matchedReferences"], 1)
+        signal["vendorTerc4"] = symbols(AVI)
+        with self.assertRaisesRegex(ValueError, "PS5 TERC4 mismatch"):
+            validate(rows, probe=probe)
+        signal["vendorTerc4"] = symbols(VENDOR)
         signal["vendorIsland"] = AVI
         with self.assertRaisesRegex(ValueError, "PS5 island mismatch"):
             validate(rows, probe=probe)
