@@ -16,6 +16,7 @@ import '../../../utils/codec_utils.dart';
 import '../../models.dart';
 import '../audio_rendering_mode.dart';
 import '../player_base.dart';
+import '../resume_audio_track.dart';
 import '../subtitle_pcm_capture_source.dart';
 import 'subtitle_cue_timeline.dart';
 import 'webos_media_proxy.dart';
@@ -55,6 +56,7 @@ class PlayerTizen extends PlayerBase
   @override
   bool get supportsSubtitleAdvance => _captions != null;
   int _generation = 0;
+  final _resumeTrack = ResumeAudioTrack();
   bool _isLivePlayback = false;
   int _subtitleGeneration = 0;
   int? _sourceId;
@@ -436,12 +438,31 @@ class PlayerTizen extends PlayerBase
   @override
   Future<void> play() async {
     if (disposed || _closing) return;
-    await _controller?.play();
+    final controller = _controller;
+    final generation = _generation;
+    if (controller == null) return;
+    final pending = _resumeTrack.prepare(
+      generation,
+      current: () => _current(generation) && identical(controller, _controller),
+      missing: (track) async =>
+          controller.value.tracks.whereType<samsung.AudioTrack>().isEmpty && _nativeAudioMetadata.containsKey(track),
+      restore: (track) async {
+        if (!await controller.setTrackSelection(
+          samsung.Track(trackId: int.parse(track), trackType: samsung.TrackType.audio),
+        )) {
+          throw PlatformException(code: 'tizen-audio-track', message: 'Could not resume the selected audio track.');
+        }
+      },
+    );
+    final ticket = _resumeTrack.revision;
+    final ready = await pending && ticket == _resumeTrack.revision;
+    if (ready && _current(generation) && identical(controller, _controller)) await controller.play();
   }
 
   @override
   Future<void> pause() async {
     if (disposed || _closing) return;
+    _resumeTrack.paused(_generation, audioOnly ? null : state.track.audio?.id);
     await _controller?.pause();
   }
 
@@ -493,6 +514,7 @@ class PlayerTizen extends PlayerBase
 
   @override
   Future<void> selectAudioTrack(AudioTrack track) async {
+    _resumeTrack.selected();
     final controller = _controller;
     final id = int.tryParse(track.id);
     if (disposed || _closing || controller == null || id == null) return;

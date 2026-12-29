@@ -659,7 +659,8 @@ void main() {
     sideNavKey.currentState!.focusActiveItem();
     await tester.pumpAndSettle();
 
-    // Home -> Libraries -> Search. The Movies row is skipped while collapsed.
+    // Home -> Watchlist -> Libraries -> Search. The Movies row is skipped while collapsed.
+    await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.enter);
@@ -722,8 +723,9 @@ void main() {
     sideNavKey.currentState!.focusActiveItem();
     await tester.pumpAndSettle();
 
-    // Home -> Libraries -> Search. The Movies row stays out of D-pad order
+    // Home -> Watchlist -> Libraries -> Search. The Movies row stays out of D-pad order
     // while the rail is collapsed, so DOWN lands on the next real row.
+    await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.enter);
@@ -944,7 +946,8 @@ void main() {
     sideNavKey.currentState!.focusActiveItem();
     await tester.pumpAndSettle();
 
-    // Home -> Libraries -> Files -> Search -> Settings. Downloads is hidden on Apple TV.
+    // Home -> Watchlist -> Libraries -> Files -> Search -> Settings. Downloads is hidden on Apple TV.
+    await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
@@ -1021,8 +1024,8 @@ void main() {
     sideNavKey.currentState!.focusActiveItem();
     await tester.pumpAndSettle();
 
-    // Home -> Libraries -> Server A header -> visible A -> Server B header -> visible B -> Files -> Hidden Libraries.
-    for (var i = 0; i < 7; i++) {
+    // Home -> Watchlist -> Libraries -> Server A header -> visible A -> Server B header -> visible B -> Files -> Hidden Libraries.
+    for (var i = 0; i < 8; i++) {
       await _press(tester, LogicalKeyboardKey.arrowDown);
     }
     await _press(tester, LogicalKeyboardKey.enter);
@@ -1100,6 +1103,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(railRowFocused('Home'), isTrue);
       await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(railRowFocused('Watchlist'), isTrue);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
       expect(railRowFocused('Libraries'), isTrue);
       await _press(tester, LogicalKeyboardKey.arrowDown);
       await _press(tester, LogicalKeyboardKey.arrowDown);
@@ -1138,7 +1143,7 @@ void main() {
 
       host.focusSidebar();
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       expect(railRowFocused('Shows'), isTrue);
@@ -1169,7 +1174,7 @@ void main() {
 
       host.focusSidebar();
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       await _press(tester, LogicalKeyboardKey.enter);
@@ -1203,7 +1208,7 @@ void main() {
 
       host.focusSidebar();
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       await _press(tester, LogicalKeyboardKey.enter);
@@ -1232,6 +1237,8 @@ void main() {
 
       host.focusSidebar();
       await tester.pumpAndSettle();
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(railRowFocused('Watchlist'), isTrue);
       await _press(tester, LogicalKeyboardKey.arrowDown);
       expect(railRowFocused('Libraries'), isTrue);
 

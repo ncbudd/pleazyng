@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../navigation/main_screen_scope.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/music/ng_history_model.dart';
 import '../debug/ng_legacy_detector.dart';
 import '../kit/ng_buttons.dart';
@@ -210,11 +211,14 @@ class NgHistoryPageState extends State<NgHistoryPage> {
             height: _rowHeight,
             autofocus: index == 0,
             focusNode: index == 0 ? _firstRow : null,
-            leading: NgMusicCover(
-              path: e.item.thumbPath ?? e.item.parentThumbPath,
-              serverId: e.item.serverId,
-              size: 40,
-              artwork: widget.actions.artworkFor(e.item),
+            leading: WatchedArtwork(
+              item: e.item,
+              child: NgMusicCover(
+                path: e.item.thumbPath ?? e.item.parentThumbPath,
+                serverId: e.item.serverId,
+                size: 40,
+                artwork: widget.actions.artworkFor(e.item),
+              ),
             ),
             end: e.plays == null ? null : NgRowEnd.value(m.playsCount(n: e.plays!), chevron: false),
             onPressed: () => unawaited(widget.actions.play(context, _tab, e)),

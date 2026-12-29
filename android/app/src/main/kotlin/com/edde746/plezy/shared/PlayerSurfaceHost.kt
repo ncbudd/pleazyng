@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.os.Build
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -37,6 +38,14 @@ internal object PlayerSurfaceHost {
     )
     setBackgroundColor(Color.BLACK)
     this.clipChildren = clipChildren
+  }
+
+  // Android 12+ can latch a surface's position one draw before its crop.
+  // Request the follow-up draw even while Flutter's controls are idle.
+  fun redrawAfterResize(view: SurfaceView?, holder: SurfaceHolder, width: Int, height: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || width <= 0 || height <= 0) return
+    if (view == null || view.holder !== holder) return
+    view.rootView.postInvalidateOnAnimation()
   }
 
   fun createVideoSurface(activity: Activity, callback: SurfaceHolder.Callback): SurfaceView = SurfaceView(activity).apply {

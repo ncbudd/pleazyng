@@ -65,6 +65,7 @@ bool DrmStandardDvOutput::Configure(
     buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height);
     if (!buffer) return false;
   }
+  adapter_.SetTarget(presenter.low_latency_target());
   width_ = width;
   height_ = height;
   accepted_ = presenter.presented_frames();

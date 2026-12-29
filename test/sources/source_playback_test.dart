@@ -175,6 +175,31 @@ void main() {
     return player;
   }
 
+  test('completion shown to players and multiview belongs to the selected entry, mode and edition', () async {
+    await start();
+    final cursor = playback.progress!;
+    expect(playback.currentEntryFinished, isFalse);
+    playback.progress = cursor.copyWith(finished: true);
+    expect(playback.currentEntryFinished, isTrue);
+    for (final mismatch in ['entry', 'mode', 'edition']) {
+      playback.progress = PublicationProgress(
+        entryKey: mismatch == 'entry' ? 'another' : cursor.entryKey,
+        edition: mismatch == 'edition' ? 'another' : cursor.edition,
+        mode: mismatch == 'mode' ? PublicationMode.reading : cursor.mode,
+        session: cursor.session,
+        finished: true,
+      );
+      expect(playback.currentEntryFinished, isFalse, reason: mismatch);
+    }
+    playback.progress = cursor;
+  });
+
+  test('a live channel cannot display a completion check', () async {
+    await startLiveVideo();
+    playback.progress = playback.progress!.copyWith(finished: true);
+    expect(playback.currentEntryFinished, isFalse);
+  });
+
   for (final missingPart in [0, 2]) {
     test('Audiobookshelf protects a remote resume point when part ${missingPart + 1} has no duration', () async {
       final book = item.copyWith(

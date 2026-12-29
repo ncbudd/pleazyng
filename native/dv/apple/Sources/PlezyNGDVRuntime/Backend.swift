@@ -149,6 +149,11 @@ private final class AppleDVBackend: DVRuntimeBackend {
         return
       }
       switch command {
+      // Handle only the named compatibility override. Keep user conversion settings intact.
+      case "vf" where arguments == ["vf", "add", "@pleazy-dv-base:format=dolbyvision=no"] ||
+          arguments == ["vf", "remove", "@pleazy-dv-base"]:
+        options["pleazy-base-only"] = arguments[1] == "add" ? "yes" : "no"
+        completion(nil, nil)
       case "loadfile":
         guard arguments.count > 1,
           let url = arguments[1].hasPrefix("/") ? URL(fileURLWithPath: arguments[1]) : URL(string: arguments[1])
@@ -186,8 +191,10 @@ private final class AppleDVBackend: DVRuntimeBackend {
         loadOptions.httpHeaders = headers
         loadOptions.autoplay = options["pause"] != "yes"
         let conversion = options["dv-conversion-mode"] ?? "auto"
-        loadOptions.preferDualLayerDolbyVision = conversion == "auto"
-        if conversion == "hevc_strip" || conversion == "disabled" {
+        let baseOnly = options["pleazy-base-only"] == "yes" || options["dolby-vision-output"] == "no"
+          || conversion == "hevc_strip" || conversion == "hevc" || conversion == "disabled"
+        loadOptions.preferDualLayerDolbyVision = !baseOnly && conversion == "auto"
+        if baseOnly {
           loadOptions.dolbyVisionHandling = .baseLayerOnly
         }
         let start = Double(fileOptions["start"] ?? options["start"] ?? "0") ?? 0
@@ -204,7 +211,8 @@ private final class AppleDVBackend: DVRuntimeBackend {
           } catch is CancellationError {
           } catch {
             guard let self, !self.closed, self.sourceID == owner else { return }
-            self.finish(reason: 4, error: -1, cause: dolbyVisionFelFailureCause(for: self.engine?.sourceDVProfile))
+            let transport = (error as NSError).domain == NSURLErrorDomain
+            self.finish(reason: 4, error: -1, cause: transport ? nil : dolbyVisionRouteFailure(for: self.engine?.sourceDVProfile))
           }
         }
       case "seek":
@@ -296,7 +304,7 @@ private final class AppleDVBackend: DVRuntimeBackend {
     if loaded {
       switch state {
       case .ended: finish(reason: 0)
-      case .error: finish(reason: 4, error: -1, cause: dolbyVisionFelFailureCause(for: engine?.sourceDVProfile))
+      case .error: finish(reason: 4, error: -1, cause: dolbyVisionRouteFailure(for: engine?.sourceDVProfile))
       default: break
       }
     }
@@ -359,6 +367,7 @@ private extension AppleDVBackend {
   }
 }
 
-private func dolbyVisionFelFailureCause(for profile: Int?) -> String? {
-  profile == 7 ? "dolby-vision-fel-route-failed" : nil
+private func dolbyVisionRouteFailure(for profile: Int?) -> String? {
+  // A profile number alone cannot identify an FEL pairing failure.
+  profile == 7 || profile == 8 ? "dolby-vision-video-route-failed" : nil
 }

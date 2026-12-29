@@ -876,6 +876,10 @@ void MpvPlayer::GetPropertyAsync(const std::string& name, GetPropertyCallback ca
     return;
   }
 
+  if (name == "plezyng-dv-fallback-reason") {
+    if (callback) callback(0, p7_fallback_reason_.load(std::memory_order_acquire));
+    return;
+  }
   if (name == "plezyng-dv-route") {
     if (callback) callback(0, DolbyVisionPlaybackRoute());
     return;
@@ -885,6 +889,10 @@ void MpvPlayer::GetPropertyAsync(const std::string& name, GetPropertyCallback ca
 }
 
 std::string MpvPlayer::DolbyVisionPlaybackRoute() const {
+  if (dolby_vision_base_layer_only_.load(std::memory_order_acquire) ||
+      p7_compatibility_filter_active_.load(std::memory_order_acquire)) {
+    return "base-layer";
+  }
   return p7_fel_route_active_.load(std::memory_order_acquire) ? "fel-graph-active" : "";
 }
 
@@ -1093,20 +1101,34 @@ void MpvPlayer::LogDolbyVisionRoute(const std::string& text) {
 
 void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
   try {
+    p7_fallback_reason_.store("", std::memory_order_release);
+    if (p7_compatibility_filter_active_.load(std::memory_order_acquire)) {
+      const char* remove[] = {"vf", "remove", "@pleazy-p7-compat", nullptr};
+      if (mpv_command(mpv_, remove) < 0) {
+        p7_fallback_reason_.store("compatibility-filter-removal-failed", std::memory_order_release);
+        LogDolbyVisionRoute("Unable to remove previous P7 compatibility filter");
+        mpv_hook_continue(mpv_, hook_id);
+        return;
+      }
+      p7_compatibility_filter_active_.store(false, std::memory_order_release);
+    }
     const auto profile = PendingDolbyVisionProfile();
     if (profile && *profile == 7 && !dolby_vision_base_layer_only_.load(std::memory_order_acquire)) {
       p7_fel_route_active_.store(false, std::memory_order_release);
       if (!fel_engine_available_) {
+        p7_fallback_reason_.store("engine-identity-unavailable", std::memory_order_release);
         LogDolbyVisionRoute("profile=7 experiment=on felEngine=compatibility fallback=engine-identity-unavailable");
       } else if (!p7_fel_hwdec_overridden_) {
         const auto hwdec = DvStringProperty(mpv_, "hwdec");
         if (!hwdec) {
+          p7_fallback_reason_.store("hwdec-unavailable", std::memory_order_release);
           LogDolbyVisionRoute("profile=7 experiment=on fallback=hwdec-unavailable");
         } else {
           p7_fel_restore_hwdec_ = *hwdec;
           const int hwdec_error = *hwdec == "no" ? 0 : mpv_set_property_string(mpv_, "hwdec", "no");
           if (hwdec_error < 0) {
             p7_fel_restore_hwdec_.clear();
+            p7_fallback_reason_.store("software-decode-refused", std::memory_order_release);
             LogDolbyVisionRoute("profile=7 experiment=on fallback=software-decode-refused");
           } else {
             p7_fel_hwdec_overridden_ = true;
@@ -1122,6 +1144,7 @@ void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
           }
           p7_fel_restore_hwdec_.clear();
           p7_fel_hwdec_overridden_ = false;
+          p7_fallback_reason_.store("engine-rejected-fel-filter", std::memory_order_release);
           LogDolbyVisionRoute("profile=7 experiment=on fallback=engine-rejected-fel-filter");
         } else {
           p7_fel_filter_active_ = true;
@@ -1131,6 +1154,14 @@ void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
         p7_fel_route_active_.store(true, std::memory_order_release);
         LogDolbyVisionRoute(
             "profile=7 experiment=on felEngine=paired vo=gpu-next hwdec=no filter=accepted pixels=unverified");
+      } else {
+        // Keep the user's filter list and the explicit retry filter independent.
+        const char* base[] = {"vf", "add", "@pleazy-p7-compat:format=dolbyvision=no:enhancement-layer=no", nullptr};
+        const char* legacy[] = {"vf", "add", "@pleazy-p7-compat:format=dolbyvision=no", nullptr};
+        const bool selected = mpv_command(mpv_, base) >= 0 || mpv_command(mpv_, legacy) >= 0;
+        p7_compatibility_filter_active_.store(selected, std::memory_order_release);
+        LogDolbyVisionRoute(selected ? "profile=7 fallback=hevc-base-layer"
+                                    : "profile=7 fallback=base-layer-filter-rejected");
       }
     } else {
       p7_fel_route_active_.store(false, std::memory_order_release);

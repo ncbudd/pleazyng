@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compare a per-vblank HDMI analyzer trace with the requested playback mode.
+
+Input is a normalized JSONL export of effective InfoFrames. The capture
+adapter supplies a source-picture index, including repeated refreshes. This
+checks trace consistency. It cannot establish the origin of a file.
+"""
+import argparse
+from fractions import Fraction
+import json
+from pathlib import Path
+import sys
+import zlib
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def packet(hex_bytes, kind, length):
+    require(isinstance(hex_bytes, str) and len(hex_bytes) <= 128, "bad packet encoding")
+    data = bytes.fromhex(hex_bytes)
+    require(len(data) == length + 4 and data[0] == kind and data[2] == length,
+            "wrong InfoFrame type or size")
+    require(sum(data) % 256 == 0, "bad InfoFrame checksum")
+    return data
+
+
+def number(row, field, low=0, high=(1 << 63)-1):
+    value = row.get(field)
+    require(type(value) is int and low <= value <= high, f"invalid {field}")
+    return value
+
+
+def check_mode(row, mode):
+    avi = packet(row.get("avi"), 0x82, 13)
+    require(avi[1] in (2, 3, 4), "unsupported AVI version")
+    require("vsif" in row and "drm" in row, "missing VSIF or DRM observation")
+    vendor = None if row["vsif"] is None else packet(row["vsif"], 0x81, 27)
+    drm = None if row["drm"] is None else packet(row["drm"], 0x87, 26)
+    if vendor:
+        require(vendor[1] == 1, "bad vendor packet version")
+    if drm:
+        require(drm[1] == 1 and drm[5] == 0, "bad static metadata descriptor")
+    depth = number(row, "bits", 8, 16)
+    if mode == "standard-dv":
+        require(depth == 8 and drm is None, "expected 8-bit tunnel without static HDR")
+        require(avi[4] & 0xe0 == 0 and avi[6] & 12 == 8, "expected full-range RGB")
+        require(vendor and vendor[4:8] == bytes.fromhex("46d00002"), "missing TV-led Dolby VSIF")
+    elif mode == "low-latency-dv":
+        require(depth == 12 and drm is None, "expected 12-bit player-led output without static HDR")
+        require(avi[4] & 0xe0 == 0x20 and avi[8] & 0xc0 == 0, "expected limited YCbCr 4:2:2")
+        require(avi[5] & 0xc0 == 0xc0 and avi[6] & 0x70 == 0x60, "expected BT.2020 NCL")
+        require(vendor and vendor[4:7] == bytes.fromhex("46d000") and vendor[7] & 3 == 3,
+                "missing player-led Dolby VSIF")
+    elif mode == "sdr":
+        require(vendor is None and (drm is None or drm[4] == 0), "HDR metadata on SDR")
+    else:
+        require(depth in (10, 12, 16), "unexpected HDR link bit depth")
+        require(avi[5] & 0xc0 == 0xc0 and (avi[6] >> 4) & 7 in (5, 6),
+                "expected BT.2020 colorimetry")
+        require(drm and drm[4] == (3 if mode == "hlg" else 2), "unexpected or missing EOTF")
+        if mode == "hdr10plus":
+            require(vendor and vendor[4:7] == bytes.fromhex("8b8490") and any(vendor[7:]),
+                    "missing HDR10+ VSIF payload")
+        else:
+            require(vendor is None, "unexpected dynamic metadata")
+    return avi, vendor
+
+
+def check_reference(row, avi, vendor, probe):
+    require(probe.get("dvEdidLiveRead") == 2 and probe.get("dvEdidLive") == 6 and
+            probe.get("dvCarrierState") == 7 and probe.get("dvTiledVerified") == 1,
+            "missing live PS5 probe or tile verification")
+    require(row["width"] == probe.get("dvCarrierWidth") and row["height"] == probe.get("dvCarrierHeight"),
+            "PS5 raster dimensions changed")
+    require(str(number(row, "pts", -(1 << 63))) == probe.get("dvReferencePts"), "wrong reference PTS")
+    require(number(row, "rgbCrc32", 0, 0xffffffff) ==
+            number(probe, "dvReferenceRgbCrc32", 0, 0xffffffff), "RGB raster mismatch")
+    vic = number(probe, "dvReferenceVic", 1, 127)
+    candidates = probe.get("dvLiveInfoFrames")
+    require(isinstance(candidates, list), "missing live signal candidates")
+    matches = [entry for entry in candidates if isinstance(entry, dict) and entry.get("vic") == vic]
+    require(len(matches) == 1 and avi[7] == vic and matches[0].get("avi") == list(avi) and
+            matches[0].get("vendor") == list(vendor), "unexpected PS5 timing or InfoFrames")
+
+
+def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
+    require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
+    require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
+    require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
+    start = previous = initial = picture = None
+    timing = last_vendor = None
+    changes = ticks = references = 0
+    while True:
+        line = stream.readline(8193)
+        if not line:
+            break
+        require(len(line) <= 8192, "oversized trace record")
+        row = json.loads(line)
+        require(isinstance(row, dict), "invalid trace record")
+        now = number(row, "ns")
+        index = number(row, "picture")
+        avi, vendor = check_mode(row, mode)
+        current = (number(row, "width", 1, 8192), number(row, "height", 1, 4320), avi[7], row["bits"])
+        if not ticks:
+            start = now
+            initial = index
+            timing = current
+        else:
+            require(current == timing, "link timing changed")
+            require(0 < now - previous and abs((now - previous) * refresh / 1_000_000_000 - 1) < .25,
+                    f"missing or mistimed refresh at {ticks}")
+            require(index in (picture, picture + 1), f"skipped or reversed picture at {ticks}")
+            changes += int(last_vendor != vendor)
+        require(abs(index - initial - (now - start) * fps / 1_000_000_000) < 1.1,
+                f"source cadence drift at refresh {ticks}")
+        if row.get("reference") is True:
+            require(probe is not None, "reference marker requires a probe")
+            check_reference(row, avi, vendor, probe)
+            references += 1
+        ticks += 1
+        previous, picture, last_vendor = now, index, vendor
+    require(ticks >= refresh * seconds, "capture too short")
+    require(probe is None or references == 1, "mark exactly one PS5 reference refresh")
+    if mode == "hdr10plus":
+        require(changes > 0, "use material with changing HDR10+ metadata")
+    return {"mode": mode, "refreshes": ticks, "pictures": picture - initial + 1,
+            "vendorChanges": changes, "matchedReferences": references,
+            "result": "trace consistent", "hardwareVerified": False}
+
+
+def rgb_crc(path, width, height):
+    expected = width * height * 3
+    require(path.stat().st_size == expected, "expected tightly packed RGB24")
+    crc = 0
+    with path.open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            crc = zlib.crc32(block, crc)
+    return crc
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("trace", type=Path)
+    cli.add_argument("--mode", choices=("standard-dv", "low-latency-dv", "hdr10plus", "hdr10", "hlg", "sdr"), required=True)
+    cli.add_argument("--refresh", type=Fraction, required=True)
+    cli.add_argument("--fps", type=Fraction, required=True)
+    cli.add_argument("--seconds", type=int, default=120)
+    cli.add_argument("--probe", type=Path)
+    cli.add_argument("--rgb", type=Path)
+    args = cli.parse_args()
+    try:
+        probe = None
+        if args.probe:
+            require(args.probe.stat().st_size <= 8*1024*1024, "oversized probe")
+            probe = json.loads(args.probe.read_bytes())
+            require(isinstance(probe, dict), "invalid PS5 measurements")
+        if args.rgb:
+            require(probe is not None, "RGB capture requires --probe")
+            crc = rgb_crc(args.rgb, number(probe, "dvCarrierWidth", 1, 3840),
+                          number(probe, "dvCarrierHeight", 1, 2160))
+            require(crc == probe.get("dvReferenceRgbCrc32"), "captured raster differs from probe")
+        with args.trace.open("rb") as trace:
+            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds, probe)
+        print(json.dumps(report, sort_keys=True))
+    except (OSError, ValueError, RecursionError) as error:
+        sys.exit(f"HDMI trace rejected: {error}")
+
+
+if __name__ == "__main__":
+    main()

@@ -27,6 +27,16 @@
         toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
         toggle("Reduce motion","Skip navigation, poster and spotlight transitions",appearance.still);
         toggle("Show clock","Show the local time on Home",appearance.clock);
+        add("Clock format","Follow the system, or choose 12-hour or 24-hour time",
+            plztv::clockFormatName(appearance.clockFormat),[this]{
+                show("Clock format","Choose how the local time appears on Home");
+                for(auto format:{plztv::ClockFormat::System,plztv::ClockFormat::TwelveHour,
+                                 plztv::ClockFormat::TwentyFourHour}){
+                    add(plztv::clockFormatName(format),"",format==appearance.clockFormat?"Selected":"",
+                        [this,format]{appearance.clockFormat=format;save();back();appearanceMenu(false,page.pos);});
+                }
+                page.pos=static_cast<int>(appearance.clockFormat);
+            });
         toggle("Poster badges","Show watched and favorite labels",appearance.badges);
         add("Restore appearance","Restore the default poster size and visual settings","",[this]{
             appearance={};catalogList=false;save();appearanceMenu(false);
@@ -118,15 +128,19 @@
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
                 card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
+                card->watched=row.watched();
                 card->year=row.item?row.item->year:row.year;
                 if(card->year<1 || card->year>9999)card->year=0;
                 if(gallery.album)card->icon=row.kind=="Albums"?"icon_folder_tree":"icon_list_video";
-                if(auto v=row.item){
-                    card->favorite=v->favorite;card->watched=v->played;
-                    if(v->duration>0 && v->resume>0)
-                        card->progress=std::min(1.f,float(v->resume)/v->duration);
-                }
                 gallery.cards.push_back(std::move(card));
+            }
+        }
+        // A watched toggle can change the existing item without replacing its art.
+        for(size_t i=0;i<gallery.cards.size();++i){
+            if(auto v=page.rows[start+i].item){
+                auto &card=*gallery.cards[i];
+                card.favorite=v->favorite;card.watched=page.rows[start+i].watched();
+                card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }
         }
         gallery.focus=page.pos;gallery.hint=page.hint;

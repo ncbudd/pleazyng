@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../utils/media_copy_label.dart';
 import '../../../i18n/strings.g.dart';
 import '../../core/detail/ng_versions.dart';
 import '../kit/ng_kit_theme.dart';
@@ -61,7 +62,7 @@ class NgVersionPickSheet extends StatelessWidget {
 
 /// The picker's rows for [options] (best first, as the Play tiles): each copy by resolution and edition with its
 /// range and sound as the caption; [start] (what Play starts) is the one focused.
-List<NgVersionPick> ngVersionPicks(List<NgVersionOption> options, NgVersionOption? start) {
+List<NgVersionPick> ngVersionPicks(BuildContext context, List<NgVersionOption> options, NgVersionOption? start) {
   if (options.length < 2) return const [];
   return [
     for (final o in options)
@@ -71,7 +72,7 @@ List<NgVersionPick> ngVersionPicks(List<NgVersionOption> options, NgVersionOptio
         return NgVersionPick(
           option: o,
           label: head.isEmpty ? l.title : [head, ?l.tag].join(' '),
-          caption: l.subtitle.isEmpty ? null : l.subtitle,
+          caption: [copyLocation(context, o.copy), if (l.subtitle.isNotEmpty) l.subtitle].join(' · '),
           selected: o.key == start?.key,
         );
       }(),

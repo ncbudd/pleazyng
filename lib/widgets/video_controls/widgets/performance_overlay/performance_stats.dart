@@ -1,4 +1,5 @@
 import 'package:plezy/i18n/presentation_formats.dart';
+
 import '../../../../i18n/strings.g.dart';
 import '../../../../media/dolby_vision_playback.dart';
 import '../../../../models/motion_processing_mode.dart';
@@ -120,6 +121,10 @@ class PerformanceStats {
   final bool dvConversionActive;
   final String dvConversionMode;
   final int? dvConvertedRpus;
+
+  /// Extractor output count. HDMI delivery cannot be inferred from it.
+  final int hdr10PlusGeneratedSamples;
+  final String? dvFallbackReason;
   final int? dvRpuConversionFailures;
   final int? dvAvgRpuConversionUs;
   final int? dvAvgSampleProcessingUs;
@@ -205,6 +210,8 @@ class PerformanceStats {
     this.dvConversionActive = false,
     this.dvConversionMode = '',
     this.dvConvertedRpus,
+    this.hdr10PlusGeneratedSamples = 0,
+    this.dvFallbackReason,
     this.dvRpuConversionFailures,
     this.dvAvgRpuConversionUs,
     this.dvAvgSampleProcessingUs,
@@ -629,7 +636,7 @@ class PerformanceStats {
   String get tunneledPlaybackFormatted =>
       tunnelingStatus ?? (tunneledPlayback ? t.performanceOverlay.tunnelingActive : t.common.off);
 
-  String get dvConversionFormatted => dvConversionMode == 'DV81' ? '7→8.1' : '7→HEVC';
+  String get dvConversionFormatted => dvConversionMode == 'DV81' ? '7→8.1' : '${dvSourceProfile ?? 7}→HEVC';
 
   String get dvSourceProfileFormatted {
     final profile = dvSourceProfile;
@@ -646,11 +653,17 @@ class PerformanceStats {
       DvRoute.dvDecoderP81 => t.performanceOverlay.dvRouteDecoderP81,
       DvRoute.reshaped => t.performanceOverlay.dvRouteReshaped,
       DvRoute.felGraphActive => t.performanceOverlay.dvRouteFelGraphActive,
-      DvRoute.baseLayer => switch (gamma) {
-        'pq' => t.performanceOverlay.dvRouteBaseLayerHdr10,
-        'hlg' => t.performanceOverlay.dvRouteBaseLayerHlg,
-        null || '' || 'auto' => t.performanceOverlay.dvRouteBaseLayer,
-        _ => t.performanceOverlay.dvRouteBaseLayerSdr,
+      DvRoute.baseLayer => switch (gamma?.toLowerCase()) {
+        'pq' || 'smpte2084' || 'smpte-st-2084' => t.performanceOverlay.dvRouteBaseLayerHdr10,
+        'hlg' || 'arib-std-b67' => t.performanceOverlay.dvRouteBaseLayerHlg,
+        'bt.1886' ||
+        'bt.709' ||
+        'bt709' ||
+        'srgb' ||
+        'sdr' ||
+        'gamma2.2' ||
+        'gamma2.4' => t.performanceOverlay.dvRouteBaseLayerSdr,
+        _ => t.performanceOverlay.dvRouteBaseLayer,
       },
       null => dvPlaybackPath ?? t.common.notAvailable,
     };
@@ -660,7 +673,12 @@ class PerformanceStats {
       'dvConversionActive': dvConversionActive,
       'dvConversionMode': dvConversionMode,
     }).layerNotation;
-    return layers.isEmpty ? path : '$path · $layers';
+    return [
+      path,
+      if (layers.isNotEmpty) layers,
+      if (hdr10PlusGeneratedSamples > 0) 'ST 2094-40 ×$hdr10PlusGeneratedSamples',
+      if (dvFallbackReason?.isNotEmpty == true) dvFallbackReason!,
+    ].join(' · ');
   }
 
   bool get hasDvPlaybackPath => dvRoute != null || dvPlaybackPath != null || dvSourceProfile == 7;

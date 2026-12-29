@@ -1,4 +1,5 @@
 import '../../../private_network/network.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -18,6 +19,7 @@ import '../../../models/motion_processing_mode.dart';
 import '../../../utils/serial_future_queue.dart';
 import '../../models.dart';
 import '../player_base.dart';
+import '../resume_audio_track.dart';
 import '../video_rect_support.dart';
 import '../subtitle_pcm_capture_source.dart';
 import 'webos_media_proxy.dart';
@@ -43,6 +45,29 @@ class PlayerSystem extends PlayerBase
 
   void requireWebOsDolbyVisionOutputForNextOpen() {
     _requireWebOsDolbyVisionOutput = true;
+  }
+
+  bool _nextBaseOnly = false;
+  bool _nextBaseAvailable = false;
+  bool _nextHdrRecovery = false;
+
+  /// Only an active native plane can still step down to a software texture.
+  bool get canRetryTvTexture => playerType == 'tvmpv' && (_texture == -2 || _texture == -3);
+  bool get usingWebOsDolbyVisionPlane => _activeWebOsDolbyVisionOutputRequired && _texture == -2;
+
+  // Per open. Only stage an identified compatible base layer. A converted
+  // rendition may use a PQ plane but must never inherit the source DV filter.
+  void prepareTvVideoFallback({
+    required bool baseAvailable,
+    required bool baseOnly,
+    required bool hdr,
+    required bool nativeHdrOutput,
+  }) {
+    _nextBaseAvailable = baseAvailable;
+    _nextBaseOnly = baseAvailable && baseOnly;
+    _nextHdrRecovery = hdr;
+    if (_nextBaseOnly || !baseAvailable) _requireWebOsDolbyVisionOutput = false;
+    prepareTvMotion(false, eligible: false, nativeHdrOutput: hdr && nativeHdrOutput);
   }
 
   bool _nextTvMotion = false;
@@ -140,6 +165,9 @@ class PlayerSystem extends PlayerBase
   String? _window;
   String? _output, _decoder, _displayMode;
   int? _detailFrames, _detailDrops;
+  bool _dvDegraded = false;
+  int _hdr10PlusFrames = 0;
+  int _gpuFrames = 0, _felFrames = 0, _reshapeFrames = 0, _baseFrames = 0;
   final _detailClock = Stopwatch();
   int _nextDetailReport = 0;
   WebOsHdPacing _pacing = WebOsHdPacing();
@@ -184,6 +212,7 @@ class PlayerSystem extends PlayerBase
   int? _trackRevision;
   int? _overlayTexture;
   int _generation = 0;
+  final _resumeTrack = ResumeAudioTrack();
   int _surfaceGeneration = 0;
   // A retry can replace the native surface without replacing the media source.
   int get videoSurfaceGeneration => _surfaceGeneration;
@@ -374,6 +403,10 @@ class PlayerSystem extends PlayerBase
     Duration? timelineDuration,
     Duration timelineOffset = Duration.zero,
   }) {
+    final baseAvailable = _nextBaseAvailable;
+    final baseOnly = _nextBaseOnly;
+    final hdrRecovery = _nextHdrRecovery;
+    _nextBaseAvailable = _nextBaseOnly = _nextHdrRecovery = false;
     final requireNativeDolbyVisionOutput = _requireWebOsDolbyVisionOutput;
     _requireWebOsDolbyVisionOutput = false;
     final generation = _newGeneration();
@@ -383,6 +416,8 @@ class PlayerSystem extends PlayerBase
         !isLive &&
         !motion &&
         !requireNativeDolbyVisionOutput &&
+        !baseAvailable &&
+        !hdrRecovery &&
         !_nextTvHdrOutput &&
         playerType == 'tvmpv' &&
         PlatformDetector.usesNativeTvMedia();
@@ -462,14 +497,24 @@ class PlayerSystem extends PlayerBase
             if (identical(_opening, interrupted)) _opening = null;
           }
         } else {
-          if (playerType == 'tvmpv' && !motion && !detail && hardwareDecoding && PlatformDetector.isWebOSBuild()) {
+          if (playerType == 'tvmpv' &&
+              !baseOnly &&
+              !motion &&
+              !detail &&
+              hardwareDecoding &&
+              PlatformDetector.isWebOSBuild()) {
             try {
               _window = await WebOSVideoPlane.windows.invokeMethod<String>('create', {});
             } on PlatformException {
               /* An unavailable plane can still use a texture. */
             }
           }
-          if (!motion) {
+        }
+        if (!_current(generation)) return;
+        final localBase = baseOnly || (baseAvailable && motion);
+        final compose = baseAvailable && !localBase;
+        try {
+          if (playerType != 'mediafoundation') {
             await _create(
               id,
               uri,
@@ -478,31 +523,45 @@ class PlayerSystem extends PlayerBase
               hdStartMs: detail ? sourcePositionFor(start).inMilliseconds : 0,
               requireNativeOutput: requireNativeDolbyVisionOutput,
               nativeHdrOutput: nativeHdrOutput,
+              baseLayerOnly: localBase,
+              composeDolbyVision: compose,
+              motion: motion,
+              preset: preset,
             );
           }
-        }
-        if (!_current(generation)) return;
-        try {
-          if (motion) await _create(id, uri, motion: true, preset: preset, nativeHdrOutput: nativeHdrOutput);
+          if (!_current(generation)) return;
           await _prepare(
             generation,
             id,
-            canRetry: detail || motion || _texture == -2,
+            canRetry: detail || motion || _texture == -2 || nativeHdrOutput || compose,
             requireNativeOutput: requireNativeDolbyVisionOutput,
           );
           if (motion) _activeTvMotionPreset = preset;
         } catch (_) {
+          final retryLocal = (baseAvailable && !localBase) || (nativeHdrOutput && hdrRecovery);
           if (!_current(generation) ||
-              requireNativeDolbyVisionOutput ||
-              (!motion && _texture != -2 && _texture != -3)) {
+              (!retryLocal && (requireNativeDolbyVisionOutput || (!motion && _texture != -2 && _texture != -3)))) {
             rethrow;
           }
-          // Retry once without the filter. HDR keeps its native 10-bit output;
-          // it must never silently retry through the SDR Flutter texture.
+          // One retry of the same URI inside the same open. Only the
+          // explicitly staged compatibility path can use the SDR mapper.
+          final retryComposition = compose && (requireNativeDolbyVisionOutput || _texture == -2);
           await methodChannel.invokeMethod<void>('dispose', {'id': id});
           await _closeWindow();
           if (!_current(generation)) return;
-          await _create(id, uri, nativeSurface: false, nativeHdrOutput: nativeHdrOutput);
+          if (retryLocal) {
+            _activeWebOsDolbyVisionOutputRequired = false;
+            appLogger.i('TV video plane unavailable, decoding the compatible picture locally');
+          }
+          await _create(
+            id,
+            uri,
+            nativeSurface: false,
+            baseLayerOnly: baseAvailable && !retryComposition,
+            composeDolbyVision: retryComposition,
+            nativeHdrOutput: nativeHdrOutput && !retryLocal,
+          );
+          if (!_current(generation)) return;
           await _prepare(generation, id);
         }
         if (!_current(generation)) return;
@@ -554,6 +613,8 @@ class PlayerSystem extends PlayerBase
     bool hdDetail10 = false,
     int hdStartMs = 0,
     bool nativeSurface = true,
+    bool baseLayerOnly = false,
+    bool composeDolbyVision = false,
     bool motion = false,
     bool requireNativeOutput = false,
     bool nativeHdrOutput = false,
@@ -568,6 +629,8 @@ class PlayerSystem extends PlayerBase
         if (hdDetail && hdStartMs > 0) 'hdStartMs': hdStartMs,
         if (motion) ...{'motion': true, 'motionPreset': preset.name},
         if (nativeHdrOutput) 'nativeHdrOutput': true,
+        if (baseLayerOnly) 'baseLayerOnly': true,
+        if (composeDolbyVision) 'composeDolbyVision': true,
         'nativeSurface': nativeSurface,
         'uri': uri.toString(),
         'hardwareDecoding': hardwareDecoding,
@@ -734,6 +797,12 @@ class PlayerSystem extends PlayerBase
     _motionWidth = (info['motionWidth'] as num?)?.toInt();
     _motionHeight = (info['motionHeight'] as num?)?.toInt();
     _output = info['output'] as String?;
+    _dvDegraded = info['dvCompositionDegraded'] == true;
+    _gpuFrames = (info['dvGpuFrames'] as num?)?.toInt() ?? 0;
+    _felFrames = (info['dvFelFrames'] as num?)?.toInt() ?? 0;
+    _hdr10PlusFrames = (info['hdr10PlusGeneratedFrames'] as num?)?.toInt() ?? 0;
+    _reshapeFrames = (info['dvReshapedFrames'] as num?)?.toInt() ?? 0;
+    _baseFrames = (info['dvBaseFrames'] as num?)?.toInt() ?? 0;
     _decoder = info['hardwareDecoder'] as String?;
     _displayMode = info['displayMode'] as String?;
     if (_output == 'tv-hd-detail') {
@@ -811,11 +880,12 @@ class PlayerSystem extends PlayerBase
     }
   }
 
+  Future<List<dynamic>> _nativeTracks(int id) async => _windows == null
+      ? await methodChannel.invokeListMethod<dynamic>('tracks', {'id': id}) ?? const []
+      : await _windowsChannel.invokeListMethod<dynamic>('tracks', {'textureId': _windows!.value.textureId}) ?? const [];
+
   Future<void> _readTracks(int id) async {
-    final tracks = _windows == null
-        ? await methodChannel.invokeListMethod<dynamic>('tracks', {'id': id}) ?? const []
-        : await _windowsChannel.invokeListMethod<dynamic>('tracks', {'textureId': _windows!.value.textureId}) ??
-              const [];
+    final tracks = await _nativeTracks(id);
     if (id != _id || _closing) return;
     final audio = <AudioTrack>[];
     final subs = <SubtitleTrack>[SubtitleTrack.off];
@@ -864,9 +934,34 @@ class PlayerSystem extends PlayerBase
   }
 
   @override
-  Future<void> play() => _control('play');
+  Future<void> play() async {
+    final id = _id;
+    final generation = _generation;
+    if (id == null || !_ready || _closing) return;
+    final pending = _resumeTrack.prepare(
+      generation,
+      current: () => _current(generation) && id == _id && _ready,
+      missing: (track) async {
+        final tracks = await _nativeTracks(id).timeout(const Duration(milliseconds: 500));
+        final rows = tracks.whereType<Map>().where((row) => row['type'] == 'audio');
+        return !rows.any((row) => row['selected'] == true) &&
+            rows.any((row) => row['id'].toString() == track && row['selected'] == false);
+      },
+      restore: (track) => _control('audio', track),
+      activate: Platform.isIOS ? activateAppleVideoAudio : null,
+      onInspectionFailure: (error) => appLogger.w('Audio tracks unavailable during resume', error: error),
+    );
+    final ticket = _resumeTrack.revision;
+    final ready = await pending && ticket == _resumeTrack.revision;
+    if (ready && _current(generation) && id == _id) await _control('play');
+  }
+
   @override
-  Future<void> pause() => _control('pause');
+  Future<void> pause() {
+    _resumeTrack.paused(_generation, state.track.audio?.id);
+    return _control('pause');
+  }
+
   @override
   Future<void> seek(Duration position) async {
     _pacing.interrupt();
@@ -893,6 +988,7 @@ class PlayerSystem extends PlayerBase
 
   @override
   Future<void> selectAudioTrack(AudioTrack track) async {
+    _resumeTrack.selected();
     if (!_ready || track.id == 'auto') return;
     final generation = _generation;
     await _control('audio', track.id);
@@ -963,6 +1059,12 @@ class PlayerSystem extends PlayerBase
   Future<Map<String, dynamic>> getStats() async => {
     'player': playerType,
     if (_output != null) 'videoOutput': _output,
+    if (_dvDegraded) 'dvCompositionDegraded': true,
+    if (_gpuFrames > 0) 'dvGpuFrames': _gpuFrames,
+    if (_felFrames > 0) 'dvFelFrames': _felFrames,
+    if (_hdr10PlusFrames > 0) 'hdr10PlusGeneratedFrames': _hdr10PlusFrames,
+    if (_reshapeFrames > 0) 'dvReshapedFrames': _reshapeFrames,
+    if (_baseFrames > 0) 'dvBaseFrames': _baseFrames,
     if (_displayMode?.isNotEmpty == true) 'displayMode': _displayMode,
     if (_decoder != null && _decoder!.isNotEmpty) 'hwdec': _decoder,
     if (_motionAlgorithm?.isNotEmpty == true) 'motionAlgorithm': _motionAlgorithm,
@@ -1029,6 +1131,9 @@ class PlayerSystem extends PlayerBase
     _nextDetailReport = 0;
     _pacing = WebOsHdPacing();
     _detailFrames = _detailDrops = null;
+    _dvDegraded = false;
+    _hdr10PlusFrames = 0;
+    _gpuFrames = _felFrames = _reshapeFrames = _baseFrames = 0;
     _poll?.cancel();
     final id = _id;
     _id = null;

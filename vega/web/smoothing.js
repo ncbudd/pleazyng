@@ -18,6 +18,8 @@ export function createSmoothingController({
   let mediaURL;
   let pageActive = true;
   let frozen = false;
+  let waiting = false;
+  let pausedTrack;
   let disposed = false;
   const listeners = [];
 
@@ -60,7 +62,7 @@ export function createSmoothingController({
     // smoothing canvas. Release that redundant decoder even in a visible tab.
     const nativePip = page.pictureInPictureElement === video ||
       video.webkitPresentationMode === "picture-in-picture";
-    return !disposed && pageActive && !frozen && !page.hidden && !nativePip &&
+    return !disposed && pageActive && !frozen && !waiting && !page.hidden && !nativePip &&
       mediaURL && strength.value !== "off" && !video.paused && !video.ended &&
       !video.seeking && !video.error;
   }
@@ -189,12 +191,25 @@ export function createSmoothingController({
     if (session && session.detail !== detail) stop();
     refresh();
   });
-  listen(video, "playing", refresh);
-  listen(video, "pause", () => stop());
+  // Native playback owns the clock. Some WebViews expose AudioTrackList
+  // and lose the enabled flag when the output is suspended. Never override
+  // a selection the viewer made during pause, or select across a source swap.
+  listen(video, "pause", () => {
+    pausedTrack = Array.from(video.audioTracks ?? []).find((track) => track.enabled);
+    stop();
+  });
+  listen(video, "play", () => {
+    const tracks = Array.from(video.audioTracks ?? []);
+    if (pausedTrack && tracks.includes(pausedTrack) && !tracks.some((track) => track.enabled))
+      pausedTrack.enabled = true;
+    pausedTrack = undefined;
+  });
+  listen(video, "waiting", () => { waiting = true; stop(); });
+  listen(video, "playing", () => { waiting = false; refresh(); });
+  listen(video, "emptied", () => { waiting = false; pausedTrack = undefined; stop(); });
   listen(video, "seeking", () => stop());
   listen(video, "seeked", refresh);
   listen(video, "ended", () => stop());
-  listen(video, "emptied", () => stop());
   listen(video, "error", () => stop("Playback failed."));
   listen(video, "encrypted", () => { strength.value = "off"; stop(); });
   listen(video, "enterpictureinpicture", refresh);
@@ -209,7 +224,7 @@ export function createSmoothingController({
   return {
     start,
     stop,
-    setSource(url) { stop(); mediaURL = url; },
+    setSource(url) { stop(); waiting = false; pausedTrack = undefined; mediaURL = url; },
     dispose() {
       disposed = true;
       stop();

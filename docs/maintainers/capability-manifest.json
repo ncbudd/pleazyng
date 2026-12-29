@@ -84,10 +84,10 @@
     "localeChoices": 37,
     "directory": "lib/i18n",
     "filePattern": "*.i18n.json",
-    "qualityStatus": "Structural locale coverage is present: 7,008 messages across 37 locales and 291 explicitly allowlisted English-fallback entries (13 keys). Text filled on 2026-12-28 is machine-drafted. The Trakt attribution, Apple trial disclosure and IPTV store source notice stay in English. Native-speaker fluency review is not established by key counts or generated-file checks, and native-speaker and device review remain unverified.",
+    "qualityStatus": "Structural locale coverage is present: 7,008 messages across 37 locales and 0 explicitly allowlisted English-fallback entries (0 keys). Text filled on 2026-12-28, including the Trakt attribution, Apple trial disclosure and IPTV store source notice, is machine-drafted. Native-speaker fluency review is not established by key counts or generated-file checks, and native-speaker and device review remain unverified.",
     "messagesPerLocale": 7008,
-    "englishFallbackKeys": 13,
-    "englishFallbackEntries": 291,
+    "englishFallbackKeys": 0,
+    "englishFallbackEntries": 0,
     "coverageReport": "docs/localization/coverage.json",
     "coverageReviewedOn": "2026-12-28"
   },

@@ -1,16 +1,17 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/canonical_video_identity.dart';
-import '../../../media/media_backend.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../screens/sources/canonical_library_navigation.dart';
 import '../../../screens/sources/source_widgets.dart' show SourceCover;
 import '../../../screens/sources/sources_screen.dart';
+import '../../../sources/publication_library.dart';
 import '../../../sources/publication_shelf.dart';
 import '../../../sources/source_controller.dart';
 import '../../../sources/source_models.dart';
@@ -33,7 +34,10 @@ class NgCloudFeed extends ChangeNotifier {
 
   /// A feed with [entries] already loaded and no source index (tests); [onOpen] stands in for opening a file.
   @visibleForTesting
-  NgCloudFeed.withEntries(List<SourceEntry> entries, {this.onOpen}) : _sources = null, _entries = entries;
+  NgCloudFeed.withEntries(List<SourceEntry> entries, {this.onOpen, List<PublicationProgress> progress = const []})
+    : _sources = null,
+      _entries = entries,
+      _watched = finishedPublicationKeys(progress, mode: PublicationMode.watching);
 
   /// The id of the row.
   static const rowId = 'cloud-files';
@@ -47,6 +51,7 @@ class NgCloudFeed extends ChangeNotifier {
   final void Function(BuildContext context, SourceEntry entry)? onOpen;
   Timer? _debounce;
   List<SourceEntry> _entries = const [];
+  Set<String> _watched = const {};
   String? _profile;
   int _request = 0;
   bool _disposed = false;
@@ -70,14 +75,17 @@ class NgCloudFeed extends ChangeNotifier {
     _debounce = Timer(delay, () => unawaited(_load()));
   }
 
-  void _set(List<SourceEntry> entries, String? profile) {
+  void _set(List<SourceEntry> entries, String? profile, [Set<String> watched = const {}]) {
     if (_disposed) return;
     final same =
+        profile == _profile &&
+        setEquals(watched, _watched) &&
         entries.length == _entries.length &&
         [for (final e in entries) e.key].join('|') == [for (final e in _entries) e.key].join('|');
     _profile = profile;
     if (same) return;
     _entries = entries;
+    _watched = watched;
     notifyListeners();
   }
 
@@ -92,9 +100,18 @@ class NgCloudFeed extends ChangeNotifier {
       await sources.ready;
       if (_disposed || request != _request || sources.blocked || sources.profileId == null) return;
       final profile = sources.profileId!;
+      if (_profile != null && profile != _profile) _set(const [], null);
       final recent = await sources.recentRemoteCloudVideos();
       if (_disposed || request != _request || sources.blocked || sources.profileId != profile) return;
-      _set(recent, profile);
+      Set<String> watched = const {};
+      try {
+        final cursors = await sources.repository.progressForEntries(profile, recent.map((entry) => entry.key));
+        watched = finishedPublicationKeys(cursors, mode: PublicationMode.watching);
+      } on Object catch (error) {
+        appLogger.d('NG cloud row: video progress unavailable', error: error);
+      }
+      if (_disposed || request != _request || sources.blocked || sources.profileId != profile) return;
+      _set(recent, profile, watched);
     } on Object catch (error) {
       // Home stays usable while a source index reconnects or is replaced with another profile's.
       appLogger.d('NG cloud row: source index not ready', error: error);
@@ -102,9 +119,9 @@ class NgCloudFeed extends ChangeNotifier {
   }
 
   /// The stand-in card item of [entry].
-  static MediaItem itemOf(SourceEntry entry) => MediaItem(
+  static MediaItem itemOf(SourceEntry entry, {bool watched = false}) => MediaItem.plex(
+    viewCount: watched ? 1 : null,
     id: '$itemPrefix${entry.sourceId}:${entry.id}',
-    backend: MediaBackend.plex,
     kind: MediaKind.movie,
     title: entry.displayTitle,
     year: entry.releaseYear,
@@ -139,7 +156,7 @@ class NgCloudFeed extends ChangeNotifier {
       kind: HomeRowKind.discovery,
       title: t.streaming.cloudFiles,
       shape: HomeCardShape.poster,
-      items: [for (final entry in visible) itemOf(entry)],
+      items: [for (final entry in visible) itemOf(entry, watched: _watched.contains(entry.key))],
       minItemsOverride: 1,
     );
   }

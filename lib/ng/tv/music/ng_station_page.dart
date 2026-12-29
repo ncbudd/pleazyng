@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../services/music/music_station.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/music/ng_station_model.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_dialogs.dart';
@@ -361,11 +362,15 @@ class _NgStationPageState extends State<NgStationPage> {
                           caption: track.artist,
                           small: true,
                           height: 52,
-                          leading: NgMusicCover(
-                            path: track.artPath,
-                            serverId: track.serverId,
-                            size: 36,
-                            artwork: widget.artworkFor?.call(track),
+                          leading: WatchedArtwork(
+                            item: track.item,
+                            showProgress: false,
+                            child: NgMusicCover(
+                              path: track.artPath,
+                              serverId: track.serverId,
+                              size: 36,
+                              artwork: widget.artworkFor?.call(track),
+                            ),
                           ),
                           onPressed: snap.busy ? null : () => unawaited(s.play(startKey: track.key)),
                         ),

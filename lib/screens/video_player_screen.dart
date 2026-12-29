@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../utils/media_copy_label.dart';
 import '../services/desktop_screenshot_directory.dart';
 import '../services/mpv_network_stream_policy.dart';
 import '../services/parental_controls_service.dart';
@@ -50,6 +51,8 @@ import '../media/media_backend.dart';
 import '../media/runtime_playback_capabilities.dart';
 import '../media/dolby_vision_compatibility.dart';
 import '../media/media_display_criteria.dart';
+import '../media/dolby_vision_probe.dart';
+import '../mpv/player/dolby_vision_base_layer.dart';
 import '../media/media_server_user_profile.dart';
 import '../media/media_item.dart';
 import '../media/media_item_types.dart';
@@ -935,6 +938,9 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   // through its own path). The getters below denormalize it for the many
   // existing read sites.
   PlaybackSession? _playbackSession;
+  final _externalVideoCriteria = Expando<MediaDisplayCriteria>();
+  MediaDisplayCriteria? _liveVideoCriteria;
+  int? _liveBaseRetryGeneration;
   ExternalPlaybackSource? _activeExternalPlaybackSource;
   ExternalPlaybackSource? _pendingExternalPlaybackSource;
   SourceController? _externalSourceController;
@@ -1359,6 +1365,8 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     final streamUri = source.isLocal
         ? source.uri
         : await gateway.registerUri(source.uri, headers: source.headers, renew: source.renew);
+    final criteria = _externalVideoCriteria[source] ?? await localDolbyVision(source.uri);
+    if (criteria != null) _externalVideoCriteria[source] = criteria;
     final sidecars = <PlaybackSubtitleSidecar>[];
     final subtitleUri = source.subtitleUri;
     if (subtitleUri != null) {
@@ -1398,6 +1406,15 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       result: PlaybackInitializationResult(
         availableVersions: const [],
         videoUrl: streamUri.toString(),
+        mediaInfo: criteria == null
+            ? null
+            : MediaSourceInfo(
+                videoUrl: streamUri.toString(),
+                displayCriteria: criteria,
+                audioTracks: const [],
+                subtitleTracks: const [],
+                chapters: const [],
+              ),
         subtitleSidecars: sidecars,
         isTranscoding: false,
         isOffline: source.isLocal,
@@ -2906,6 +2923,20 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
       final customMpvConfig = SettingsService.parseMpvConfigText(settingsService.read(SettingsService.mpvConfigText));
       _appliedCustomMpvConfig = customMpvConfig;
+      final maxVolume = settingsService.read(SettingsService.maxVolume);
+      final hasCustomMaximum = currentPlayer.playerType == 'mpv' && customMpvConfig.containsKey('volume-max');
+      Future<void> applyDefaultMaximum() async {
+        try {
+          await currentPlayer.setProperty('volume-max', maxVolume.toString());
+        } catch (e) {
+          appLogger.w('VideoPlayerScreen: volume-max not applied', error: e);
+        }
+      }
+
+      // Set a fallback before an explicit override, even if the override
+      // is malformed. Other players keep their existing startup order.
+      if (hasCustomMaximum) await applyDefaultMaximum();
+
       // Only the Linux video plane owns the four real mpv properties, so only
       // there are they withheld. Elsewhere nothing caches them and a config line
       // is the user's single way to reach them - dropping it would take away
@@ -2935,7 +2966,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         }
         try {
           await currentPlayer.setProperty(entry.key, entry.value);
-          appLogger.d('Applied custom MPV property: ${entry.key}=${entry.value}');
+          appLogger.d('Applied custom MPV property: ${entry.key}');
         } catch (e) {
           appLogger.w('Failed to set MPV property ${entry.key}', error: e);
         }
@@ -2984,14 +3015,18 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         }
       }
 
-      final maxVolume = settingsService.read(SettingsService.maxVolume);
-      try {
-        await currentPlayer.setProperty('volume-max', maxVolume.toString());
-      } catch (e) {
-        appLogger.w('VideoPlayerScreen: volume-max not applied', error: e);
+      if (!hasCustomMaximum) await applyDefaultMaximum();
+      double? nativeVolumeMax;
+      if (currentPlayer.playerType == 'mpv') {
+        try {
+          nativeVolumeMax = double.tryParse(await currentPlayer.getProperty('volume-max') ?? '');
+        } catch (e) {
+          appLogger.w('VideoPlayerScreen: volume-max unavailable', error: e);
+        }
       }
-
-      final savedVolume = settingsService.read(SettingsService.volume).clamp(0.0, maxVolume.toDouble());
+      final limit = VideoVolumeController.effectiveMaximum(maxVolume, nativeVolumeMax);
+      final stored = settingsService.read(SettingsService.volume);
+      final savedVolume = (stored.isFinite ? stored : SettingsService.volume.defaultValue).clamp(0.0, limit);
       await currentPlayer.setVolume(allowInitialWorkspaceAudio ? savedVolume : 0);
       if (!_isPlayerInitializationCurrent(generation)) {
         return;
@@ -3000,6 +3035,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         player: currentPlayer,
         settings: settingsService,
         initialVolume: savedVolume,
+        nativeVolumeMax: nativeVolumeMax,
         initialWorkspaceAudioEnabled: allowInitialWorkspaceAudio,
         onUserChange: _announceVolumeCommand,
       );

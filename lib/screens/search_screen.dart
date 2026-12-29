@@ -38,6 +38,7 @@ import '../services/data_aggregation_service.dart';
 import '../services/settings_service.dart';
 import '../services/music/music_experience.dart';
 import '../services/music/music_search_history.dart';
+import '../sources/publication_library.dart';
 import '../sources/source_controller.dart';
 import '../sources/source_models.dart';
 import '../theme/mono_tokens.dart';
@@ -65,6 +66,7 @@ import 'iptv/iptv_vod_screen.dart';
 import 'main_screen.dart';
 import 'sources/source_detail_screen.dart';
 import 'sources/source_widgets.dart';
+import '../widgets/watched_indicator.dart';
 
 part 'profile_search.dart';
 
@@ -104,6 +106,8 @@ class _SearchScreenState extends State<SearchScreen>
   SourceController? _sourceController;
   int? _sourceGeneration;
   List<SourceEntry> _sourceCandidates = const [];
+  Set<String> _finishedFiles = const {};
+  Set<IptvVodItem> _finishedVod = const {};
   final Map<SourceItemKind, FocusNode> _sourceChipFocusNodes = {};
 
   /// Filter over the current results: everything, one media kind, or only
@@ -360,6 +364,8 @@ class _SearchScreenState extends State<SearchScreen>
             if (hit case PersonSearchHit(:final person)) person,
         ];
     _sourceCandidates = matchedOutcome?.files ?? const [];
+    _finishedFiles = matchedOutcome?.finishedFiles ?? const {};
+    _finishedVod = matchedOutcome?.finishedVod ?? const {};
     _iptvVodResults = matchedOutcome?.iptvVod ?? const [];
     _iptvVodProfileId = matchedOutcome?.iptvVodProfileId;
     _candidateKinds = _kindsIn([..._searchCandidates, ..._seerrResults, ..._catalogResults]);
@@ -686,6 +692,8 @@ class _SearchScreenState extends State<SearchScreen>
     _searchCandidates = const [];
     _searchPeople = const [];
     _sourceCandidates = const [];
+    _finishedFiles = const {};
+    _finishedVod = const {};
     _candidateKinds = const [];
     _filteredResults = null;
     _seerrResults = const [];
@@ -1036,6 +1044,7 @@ class _SearchScreenState extends State<SearchScreen>
             libraryName: libraries.libraryLabelFor(item),
           ),
           SourceSearchHit(:final entry) => SourceTile(
+            trailing: _finishedFiles.contains(entry.key) ? WatchedBadge(label: t.fileSources.finished) : null,
             key: Key('source:${entry.key}'),
             title: entry.displayTitle,
             subtitle: [
@@ -1130,7 +1139,10 @@ class _SearchScreenState extends State<SearchScreen>
                       leading: SizedBox(
                         width: 44,
                         height: 58,
-                        child: OptimizedMediaImage.poster(imagePath: item.posterUrl, width: 44, height: 58),
+                        child: CompletedArtwork(
+                          finished: _finishedVod.contains(item),
+                          child: OptimizedMediaImage.poster(imagePath: item.posterUrl, width: 44, height: 58),
+                        ),
                       ),
                       title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text(metadata, maxLines: 1, overflow: TextOverflow.ellipsis),

@@ -1,4 +1,5 @@
 import '../../private_network/network.dart';
+
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
@@ -1767,6 +1768,19 @@ abstract class PlayerBase
 
   @override
   Future<String> runtimePlayerType() async => playerType;
+
+  // iOS and tvOS share one AVAudioSession. Use the media controls plugin's
+  // serial queue so an earlier deactivation cannot race a video resume.
+  @protected
+  Future<void> activateAppleVideoAudio() async {
+    if (disposed || !Platform.isIOS || state.volume <= 0) return;
+    try {
+      await const MethodChannel('com.edde746.os_media_controls/methods').invokeMethod<void>('prepareVideoResume');
+    } on MissingPluginException {
+      // A secondary engine without media controls uses native activation.
+      appLogger.d('No media controls plugin for this video engine');
+    }
+  }
 
   @override
   Future<bool> requestAudioFocus() async {

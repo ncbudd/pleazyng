@@ -1558,6 +1558,7 @@
     "editMediaBrowserIntro": "为 ${serverName} 添加或移除 URL。Pleazyng 会使用延迟最低且可访问的 URL。"
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng 不提供频道或内容。请仅添加您依法有权访问的服务。您有责任取得所有必要的权利和许可。",
     "appleStoreSourceAuthorization": "我确认有权访问此服务提供商及其内容。",
     "appleStoreSourceAuthorizationRequired": "请确认你有权访问此服务提供商及其内容。",
     "backupFeeds": "按播放顺序排列的备用来源",
@@ -2138,7 +2139,8 @@
     "versionLabel": "版本 ${version}",
     "appDescription": "一款精美的 Flutter Plex、Jellyfin 和 Emby 客户端",
     "viewLicensesDescription": "查看第三方库的许可证",
-    "privacyPolicy": "隐私政策"
+    "privacyPolicy": "隐私政策",
+    "traktAttribution": "Pleazyng 使用 Trakt，但未获 Trakt 背书或认证"
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",
@@ -3821,6 +3823,7 @@
   "appAccess": {
     "title": "每個功能都免費嘗試31天",
     "description": "开始一个31天的试用,完全访问每个Pleazyng功能,在试用期间没有费用,没有订阅,试用后,在您的商店价格上一生购买,终身开锁Pleazyng。",
+    "appleTrialDisclosure": "开始 31 天免费试用，畅享完整访问权限。试用权限将在 31 天后到期。无需订阅，也不会自动扣费。试用结束后，访问权限将终止，除非您选择以 ${price} 一次性购买终身访问权限。",
     "trialEndedDescription": "按商店显示的价格一次性购买，即可终身解锁 Pleazyng 的全部功能，无需订阅。",
     "startTrial": "开始我的31天免费试验",
     "trialActive": "您的31天全功能测试已活跃。",
@@ -5061,12 +5064,12 @@
     "filterEmptyHelp": "试试选择其他电脑、显示未安装的游戏，或清除搜索条件。",
     "installedOn": "已安装在 ${computer} 上",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "已在 ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台电脑上安装",
+      "other": "已在 ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台电脑上安装"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台已保存的电脑",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 台已保存的电脑"
     },
     "connectToPlayShort": "连接电脑即可游玩",
     "preferredComputer": "首选电脑",
@@ -7490,8 +7493,8 @@
     "somethingDifferent": "换个口味",
     "loadFailed": "无法加载。按 OK 重试",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 部作品",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 部作品"
     },
     "switchTo": "切换到",
     "onThisTv": "在此电视上",
@@ -7519,12 +7522,12 @@
     "findNextHintTurnDeck": "上一条或下一条推荐",
     "findNextHintUndo": "先撤销上一次跳过，再退出",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 个合集",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 个合集"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 个播放列表",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} 个播放列表"
     },
     "noPlaylistsTitle": "暂无播放列表",
     "noPlaylistsBody": "你在服务器上创建的播放列表会显示在这里。",

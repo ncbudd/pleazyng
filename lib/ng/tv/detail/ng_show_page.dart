@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../utils/media_copy_label.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_detail_controller.dart';
 import '../../core/detail/ng_extras.dart';
 import '../../core/media/ng_format.dart';
@@ -14,11 +16,14 @@ import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
+import '../kit/ng_overlays.dart';
+import '../kit/ng_rows.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_backdrop.dart';
 import 'ng_detail_parts.dart';
+import 'ng_detail_scroll.dart';
 import 'ng_detail_title.dart';
 import 'ng_first_focus.dart';
 import 'ng_synopsis.dart';
@@ -79,7 +84,9 @@ abstract final class NgShowLayout {
 /// tabs with their episode counts; the season's episodes as 176 x 99 cards (the next one first at the content
 /// edge, the one before it peeking at .55); the focused (or next) episode's description under the row.
 class NgShowPage extends StatefulWidget {
-  const NgShowPage({super.key, required this.controller, required this.actions, this.extras});
+  const NgShowPage({super.key, required this.controller, required this.actions, this.extras, this.catalogAction});
+
+  final Widget? catalogAction;
 
   final NgDetailController controller;
   final NgDetailActions actions;
@@ -215,14 +222,12 @@ class _NgShowPageState extends State<NgShowPage> {
                     child: NgDetailBackdrop(item: _c.item, size: size, tone: NgDetailTone.show),
                   ),
                   Positioned.fill(child: NgDetailScrimLayer(controller: _scrim)),
-                  AnimatedPositioned(
-                    duration: NgKit.debugFreezeMotion ? Duration.zero : const Duration(milliseconds: 260),
-                    curve: NgKit.ease,
-                    left: 0,
-                    top: _lowerFocused ? -_lowerShift(size, tokens) : 0,
-                    width: size.width,
-                    height: size.height + _maxLowerShift(size, tokens) + 40,
-                    child: Stack(clipBehavior: Clip.none, children: _content(context, size, tokens)),
+                  Positioned.fill(
+                    child: NgDetailScroll(
+                      height: size.height + _maxLowerShift(size, tokens),
+                      focusOffset: _lowerFocused ? _lowerShift(size, tokens) : 0,
+                      children: _content(context, size, tokens),
+                    ),
                   ),
                   NgDetailTopFade(controller: _scrim),
                   const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
@@ -336,10 +341,16 @@ class _NgShowPageState extends State<NgShowPage> {
         right: NgMovieLayout.right,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: NgFactsLine(
-            _facts(),
-            badges: {if ((item.contentRating ?? '').isNotEmpty) _yearRange(item) != null ? 1 : 0},
-            trailing: [for (final b in _badges(eps)) NgFormatTag(label: b, accent: b == '4K')],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              WatchedCheck(item: item),
+              NgFactsLine(
+                _facts(),
+                badges: {if ((item.contentRating ?? '').isNotEmpty) _yearRange(item) != null ? 1 : 0},
+                trailing: [for (final b in _badges(eps)) NgFormatTag(label: b, accent: b == '4K')],
+              ),
+            ],
           ),
         ),
       ),
@@ -584,7 +595,7 @@ class _NgShowPageState extends State<NgShowPage> {
         if (seasons > 0) seasons == 1 ? s.oneSeason : s.seasons(n: seasons),
       ].join(NgCaptions.separator),
       userRating: item.userRating,
-      onPage: {if (_c.trailer != null) 'play_trailer', ...NgTitleShortcuts.onPage},
+      onPage: {if (_c.trailer != null) 'play_trailer', 'local_watchlist', ...NgTitleShortcuts.onPage},
     );
   }
 
@@ -667,6 +678,80 @@ class _NgShowPageState extends State<NgShowPage> {
     ];
   }
 
+  Future<void> _chooseShowCopy() async {
+    final copies = _c.group.copies;
+    final picked = await showNgOverlay<MediaItem>(
+      context,
+      name: 'ng-show-copies',
+      dim: NgKit.sheetDim,
+      motion: NgOverlayMotion.fromRight,
+      builder: (sheet) => NgSheetFrame(
+        title: t.ng.s3c.detail.copies(n: copies.length),
+        width: 340,
+        child: NgSheetList(
+          children: [
+            for (final copy in copies)
+              NgChoiceRow(
+                key: ValueKey('ng-show-choice-${copy.item.globalKey}'),
+                label: copyServerName(context, copy.item) ?? t.downloads.syncRuleUnknownServer,
+                caption: copy.item.libraryTitle,
+                chosen: copy.item.globalKey == _c.item.globalKey,
+                autofocus: copy.item.globalKey == _c.item.globalKey,
+                onPressed: () => Navigator.of(sheet).pop(copy.item),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || picked == null || picked.globalKey == _c.item.globalKey) return;
+    if (_c.group.copies.any((copy) => copy.item.globalKey == picked.globalKey)) {
+      widget.actions.openItem(context, picked);
+    }
+  }
+
+  Widget _otherPlayTile(BuildContext context, MediaItem show) {
+    final episode = _c.episodeForCopy(show);
+    final s = t.ng.s3c.detail;
+    final location = copyLocation(context, show);
+    if (episode == null) {
+      return NgPill(
+        key: ValueKey('ng-show-open-${show.globalKey}'),
+        label: t.ng.inLibrary(title: copyServerName(context, show) ?? t.downloads.syncRuleUnknownServer),
+        detail: show.libraryTitle,
+        detailMaxWidth: 200,
+        icon: 'tv',
+        height: NgShowLayout.mainRow,
+        underlay: ngDetailUnderlay,
+        onPressed: () => widget.actions.openItem(context, show),
+      );
+    }
+    final resume = (episode.viewOffsetMs ?? 0) > 0 && !episode.isWatched;
+    final season = episode.parentIndex;
+    final number = episode.index;
+    final title = season == null || number == null
+        ? (resume ? s.resume : s.play)
+        : resume
+        ? s.resumeEpisode(s: season, e: number)
+        : s.playEpisode(s: season, e: number);
+    final format = NgTitleFormat.of(episode).resolution;
+    final subtitle = [location, if (format != null) ngResolutionWord(format)].join(NgCaptions.separator);
+    return Tooltip(
+      message: [location, episode.displayTitle].join(NgCaptions.separator),
+      child: NgPlayTile(
+        key: ValueKey('ng-show-play-${show.globalKey}'),
+        title: title,
+        subtitle: subtitle,
+        width: ngPlayTileSizes([(title: title, subtitle: subtitle, tag: null)], maxWidth: 300).widths.first,
+        height: NgShowLayout.mainRow,
+        roomy: true,
+        resume: NgCaptions.progress(episode),
+        underlay: ngDetailUnderlay,
+        onPressed: () => widget.actions.playEpisode(context, episode),
+        onLongPress: () => widget.actions.openItem(context, show),
+      ),
+    );
+  }
+
   Widget _actions(BuildContext context) {
     final s = t.ng.s3c.detail;
     final next = _c.nextEpisode;
@@ -710,8 +795,14 @@ class _NgShowPageState extends State<NgShowPage> {
       ].where((x) => x.isNotEmpty).join(NgCaptions.separator);
     }
     final progress = next == null ? null : NgCaptions.progress(next);
+    final otherShows = _c.group.copies.where((c) => c.item.globalKey != _c.item.globalKey);
+    final server = copyServerName(context, _c.item);
+    final primarySubtitle = [
+      if (otherShows.isNotEmpty) copyLocation(context, _c.item) else ?server,
+      if (subtitle.isNotEmpty) subtitle,
+    ].join(NgCaptions.separator);
     // As wide as "Play S2 E4" and the episode name need, up to 320 (no sound format to protect here).
-    final width = ngPlayTileSizes([(title: title, subtitle: subtitle, tag: null)], maxWidth: 320).widths.first;
+    final width = ngPlayTileSizes([(title: title, subtitle: primarySubtitle, tag: null)], maxWidth: 320).widths.first;
     // Two rows always (owner 12-12, as with several versions on a movie): the Play tile (and Start over) above
     // the quiet pills.
     return Column(
@@ -719,33 +810,39 @@ class _NgShowPageState extends State<NgShowPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         NgRowHold(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NgPlayTile(
-                title: title,
-                subtitle: subtitle,
-                width: width,
-                height: NgShowLayout.mainRow,
-                primary: true,
-                roomy: true,
-                resume: progress,
-                focusNode: _playNode,
-                autofocus: true,
-                underlay: ngDetailUnderlay,
-                onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
-              ),
-              if (next != null && (next.viewOffsetMs ?? 0) > 0 && !next.isWatched) ...[
-                const SizedBox(width: 12),
-                NgPill(
-                  label: s.startOver,
-                  icon: 'restart',
-                  underlay: ngDetailUnderlay,
+          child: NgTitleActionStrip(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NgPlayTile(
+                  title: title,
+                  subtitle: primarySubtitle,
+                  width: width,
                   height: NgShowLayout.mainRow,
-                  onPressed: () => widget.actions.playFromStart(context, next),
+                  primary: true,
+                  roomy: true,
+                  resume: progress,
+                  focusNode: _playNode,
+                  autofocus: true,
+                  underlay: ngDetailUnderlay,
+                  onPressed: next == null ? null : () => widget.actions.playEpisode(context, next),
                 ),
+                for (final copy in otherShows) ...[
+                  const SizedBox(width: NgMovieLayout.tileGap),
+                  _otherPlayTile(context, copy.item),
+                ],
+                if (next != null && (next.viewOffsetMs ?? 0) > 0 && !next.isWatched) ...[
+                  const SizedBox(width: 12),
+                  NgPill(
+                    label: s.startOver,
+                    icon: 'restart',
+                    underlay: ngDetailUnderlay,
+                    height: NgShowLayout.mainRow,
+                    onPressed: () => widget.actions.playFromStart(context, next),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         const SizedBox(height: NgShowLayout.rowGap),
@@ -754,6 +851,21 @@ class _NgShowPageState extends State<NgShowPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (otherShows.isNotEmpty) ...[
+                  NgPill(
+                    key: const ValueKey('ng-show-copies'),
+                    label: s.copies(n: _c.group.copies.length),
+                    icon: 'layers',
+                    underlay: ngDetailUnderlay,
+                    height: NgShowLayout.mainRow,
+                    onPressed: () => unawaited(_chooseShowCopy()),
+                  ),
+                  const SizedBox(width: ngDetailPillGap),
+                ],
+                if (NgWatchlistButton.available(context, _c.item)) ...[
+                  NgWatchlistButton(item: _c.item, height: NgShowLayout.mainRow),
+                  const SizedBox(width: ngDetailPillGap),
+                ],
                 if (_c.trailer != null) ...[
                   NgPill(
                     label: s.trailer,
@@ -773,6 +885,7 @@ class _NgShowPageState extends State<NgShowPage> {
                   ),
                   const SizedBox(width: ngDetailPillGap),
                 ],
+                if (widget.catalogAction case final action?) ...[action, const SizedBox(width: ngDetailPillGap)],
                 NgTitleShortcuts(item: _c.item, height: NgShowLayout.mainRow),
                 Builder(
                   builder: (pillContext) => NgPill(

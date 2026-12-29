@@ -68,6 +68,22 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             },
         )
 
+    def test_rosetta_candidate_serializes_with_hosted_apple_jobs(self):
+        job = yaml.safe_load(self._workflow())['jobs']['candidate-intel']
+
+        self.assertIn("|| 'macos-26' }}", job['runs-on'])
+        self.assertEqual(
+            job['concurrency'],
+            {
+                'group': (
+                    "xcode-hosted-${{ github.run_id }}-"
+                    "${{ needs.select-runners.outputs.intel_rosetta == 'private' "
+                    "&& 'intel-rosetta' || 'hosted' }}"
+                ),
+                'queue': 'max',
+            },
+        )
+
     def test_private_apple_flutter_sdk_uses_verified_nfs_task_storage(self):
         action = yaml.safe_load(
             (ROOT / '.github/actions/setup-flutter-apple/action.yml').read_text()

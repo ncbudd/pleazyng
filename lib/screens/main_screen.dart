@@ -84,6 +84,7 @@ import 'search_screen.dart';
 import 'downloads/downloads_screen.dart';
 import 'settings/settings_screen.dart';
 import 'settings/services_settings_screen.dart';
+import 'watchlist_screen.dart';
 
 /// Provides access to the main screen's focus control.
 // MainScreenFocusScope and SideNavigationBleedBuilder live in
@@ -166,6 +167,7 @@ List<NavigationTab> mainScreenPrimaryMobileBottomNavigationTabs({
   final primaryCount = (maxDestinations - 1).clamp(1, visibleTabs.length).toInt();
   const preferredIds = [
     NavigationTabId.discover,
+    NavigationTabId.watchlist,
     NavigationTabId.libraries,
     NavigationTabId.search,
     NavigationTabId.downloads,
@@ -270,7 +272,7 @@ class _MainScreenState extends State<MainScreen>
     final restored = NavigationTabId.values.where((tab) => tab.name == _savedTab.value).firstOrNull;
     if (restored == null) return;
     // Settings and Explore still go through their normal profile access gates.
-    if (restored == NavigationTabId.explore) return;
+    if (restored.requiresCatalogPin) return;
     _currentTab = _normalizeTabForMode(restored, _isOffline);
     _pendingStartupTab = null;
     _mountedTabs.add(_currentTab);
@@ -538,8 +540,10 @@ class _MainScreenState extends State<MainScreen>
 
     if (id != _explorePinApprovedProfileId) {
       _explorePinApprovedProfileId = null;
-      if ((_currentTab == NavigationTabId.explore || _currentTab == NavigationTabId.requests) && mounted) {
-        _selectTab(NavigationTabId.discover);
+      if (_currentTab.requiresCatalogPin && mounted) {
+        // Home is absent offline. Leave the gated screen on either network
+        // state before exposing a different profile's saved titles.
+        _selectTab(_getVisibleTabs(_isOffline).homeId);
       }
     }
 
@@ -738,6 +742,14 @@ class _MainScreenState extends State<MainScreen>
 
     return switch (tab) {
       NavigationTabId.discover => DiscoverScreen(key: _screenKeys[tab]),
+      NavigationTabId.watchlist => WatchlistScreen(
+        key: _screenKeys[tab],
+        offline: _isOffline,
+        wide: false,
+        browse: _isOffline
+            ? (PlatformDetector.isAppleTV() ? null : () => _selectTab(NavigationTabId.downloads))
+            : () => _selectTab(NavigationTabId.search),
+      ),
       NavigationTabId.explore => ExploreScreen(key: _screenKeys[tab]),
       NavigationTabId.libraries => LibrariesScreen(
         key: _screenKeys[tab],
@@ -1129,7 +1141,7 @@ class _MainScreenState extends State<MainScreen>
       isRouteCurrent: isCurrentRouteChain(context),
       isSidebarFocused: _isSidebarFocused && _sidebarFocusScope.hasFocus,
       hasVisibleTabs: tabs.isNotEmpty,
-      isCurrentTabRoot: tabs.isNotEmpty && _currentTab == tabs.first.id,
+      isCurrentTabRoot: tabs.isNotEmpty && _currentTab == tabs.homeId,
     );
   }
 
@@ -1146,7 +1158,7 @@ class _MainScreenState extends State<MainScreen>
     final tabs = _getVisibleTabs(_isOffline);
     if (tabs.isEmpty) return;
 
-    final homeTab = tabs.first.id;
+    final homeTab = tabs.homeId;
     if (_currentTab != homeTab) {
       _selectTab(homeTab);
       // Keep the focus ring in step with the new selection; the sidebar scope
@@ -1201,7 +1213,7 @@ class _MainScreenState extends State<MainScreen>
       isPhysicalKeyboardEvent: event.isPhysicalKeyboardEvent,
       logicalKey: event.logicalKey,
       isCurrentRoute: ModalRoute.of(context)?.isCurrent == true,
-      isHomeTab: tabs.isNotEmpty && _currentTab == tabs.first.id,
+      isHomeTab: tabs.isNotEmpty && _currentTab == tabs.homeId,
     );
     if (!shouldHandle) return KeyEventResult.ignored;
 
@@ -1310,7 +1322,7 @@ class _MainScreenState extends State<MainScreen>
     if (!_getVisibleTabs(_isOffline).any((t) => t.id == tab)) return;
 
     final activeProfile = context.read<ActiveProfileProvider>().active;
-    if ((tab == NavigationTabId.explore || tab == NavigationTabId.requests) &&
+    if (tab.requiresCatalogPin &&
         _currentTab != tab &&
         activeProfile is LocalProfile &&
         activeProfile.isPinProtected &&
@@ -1336,7 +1348,7 @@ class _MainScreenState extends State<MainScreen>
         // User made an explicit offline selection, so don't auto-restore later.
         _autoSwitchedToDownloads = false;
       }
-      if (tab != NavigationTabId.explore && tab != NavigationTabId.requests) _explorePinApprovedProfileId = null;
+      if (!tab.requiresCatalogPin) _explorePinApprovedProfileId = null;
     });
     updateTvBackPassthrough();
 

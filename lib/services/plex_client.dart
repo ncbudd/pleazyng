@@ -2645,6 +2645,14 @@ class PlexClient
     }
   }
 
+  Future<void> stopVideoTranscode(String transcodeSessionId) async {
+    await _getWithFailover(
+      '/video/:/transcode/universal/stop',
+      queryParameters: {'session': transcodeSessionId},
+      timeout: MediaServerTimeouts.plexProbe,
+    );
+  }
+
   /// Remove item from Continue Watching (On Deck) without affecting watch status or progress
   /// This uses the same endpoint Plex Web uses to hide items from Continue Watching
   Future<void> removeFromOnDeck(String ratingKey) async {
@@ -2822,7 +2830,7 @@ class PlexClient
   /// Append sort options that Plex honors via the `sort=` parameter but does not
   /// advertise in `/library/sections/{id}/sorts`.
   ///
-  /// Date Added (`addedAt`), plays (`viewCount`), and the signed-in user's
+  /// Date Added, Date Played, plays, and the signed-in user's
   /// rating (`userRating`) sort correctly on video libraries, so we surface
   /// them client-side (mirroring how the Jellyfin sort list is built). De-duped
   /// by key so we never double up if a future Plex version starts advertising
@@ -2842,6 +2850,12 @@ class PlexClient
     final keys = base.map((s) => s.key).toSet();
     final extras = [
       _dateAddedSort(),
+      MediaSort(
+        key: 'lastViewedAt',
+        descKey: 'lastViewedAt:desc',
+        title: t.libraries.sortLabels.datePlayed,
+        defaultDirection: 'desc',
+      ),
       MediaSort(
         key: 'viewCount',
         descKey: 'viewCount:desc',
@@ -3326,6 +3340,7 @@ class PlexClient
     bool receiverAc3 = false,
     bool forceVideoEncode = false,
     bool withholdDirectPlay = false,
+    void Function(VideoOperation)? onVideoDecision,
   }) async {
     try {
       await selectSubtitleStreamForBurn(partId: partId, track: selectedSubtitleTrack);
@@ -3351,6 +3366,7 @@ class PlexClient
         allParams: paramsFor(useTsFallbackTarget: false),
         isOriginal: preset.isOriginal,
         requiredContainer: _plexHlsVodContainer,
+        onVideoDecision: onVideoDecision,
       );
       if (primary.containerHonored) {
         return (startPath: primary.startPath, outcome: primary.outcome);
@@ -3366,6 +3382,7 @@ class PlexClient
         allParams: paramsFor(useTsFallbackTarget: true),
         isOriginal: preset.isOriginal,
         requiredContainer: _plexHlsVodTsContainer,
+        onVideoDecision: onVideoDecision,
       );
       if (fallback.containerHonored) {
         return (startPath: fallback.startPath, outcome: fallback.outcome);
@@ -3460,6 +3477,7 @@ class PlexClient
     required Map<String, String> allParams,
     required bool isOriginal,
     String? requiredContainer,
+    void Function(VideoOperation)? onVideoDecision,
   }) async {
     final decisionEndpoint = '${startEndpoint.substring(0, startEndpoint.lastIndexOf('/'))}/decision';
 
@@ -3494,6 +3512,7 @@ class PlexClient
       }
     }
 
+    if (containerHonored) onVideoDecision?.call(plexVideoOperation(decisionResponse.data));
     return (
       startPath: _buildTranscodeStartPathFromParams(allParams, endpoint: startEndpoint),
       outcome: outcome,
@@ -4617,7 +4636,9 @@ class PlexClient
         }
 
         final requestedSubtitleTrack = _resolveTranscodeSubtitleTrack(data.mediaInfo, options.preferredSubtitleTrack);
+        var videoOperation = VideoOperation.unknown;
         final result = await buildTranscodeStartPath(
+          onVideoDecision: (operation) => videoOperation = operation,
           ratingKey: options.metadata.id,
           mediaIndex: data.selectedMediaIndex,
           partIndex: data.selectedPartIndex,
@@ -4644,10 +4665,13 @@ class PlexClient
             _selectedInternalSubtitleForHls(requestedSubtitleTrack) == null;
         if (!burnUndeliverable && result.outcome == TranscodeDecisionOutcome.transcodeOk && result.startPath != null) {
           final transcodeUrl = '${config.baseUrl}${result.startPath}'.withPlexToken(config.token);
-          if (forceCompatibleDolbyVisionTranscode) {
-            await _verifyDolbyVisionCompatibilityManifest(
+          HlsVideoOutputRange? outputRange;
+          if (forceCompatibleDolbyVisionTranscode ||
+              (data.mediaInfo?.displayCriteria?.hasDolbyVision == true && videoOperation != VideoOperation.copy)) {
+            outputRange = await _verifyDolbyVisionCompatibilityManifest(
               transcodeUrl,
               options.transcodeSessionId!,
+              operation: videoOperation,
               source: data.mediaInfo,
               container: selectedVersion?.container,
               outputTarget: options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr,
@@ -4661,9 +4685,9 @@ class PlexClient
             subtitleSidecars: subtitleSidecars,
             isOffline: false,
             isTranscoding: true,
-            dolbyVisionOutputTarget: forceCompatibleDolbyVisionTranscode
-                ? options.dolbyVisionOutputTarget ?? DolbyVisionOutputTarget.sdr
-                : null,
+            videoOperation: outputRange == null ? videoOperation : VideoOperation.encode,
+            videoOutputRange: outputRange,
+            dolbyVisionOutputTarget: outputRange?.target,
             activeAudioStreamId: resolvedAudioId,
             playMethod: 'Transcode',
             playSessionId: options.sessionIdentifier,

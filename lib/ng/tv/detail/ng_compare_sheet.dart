@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../utils/media_copy_label.dart';
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_stream.dart';
@@ -54,8 +55,8 @@ Future<void> showNgCompareSheet(
 
 /// The Compare versions sheet: a Play tile per version across the top (best first, 3D last), then one row per
 /// fact that tells them apart (S2 movie-compare): label column 96, value columns on the tile pitch (196), rows
-/// 28 apart with a hairline above each. Sized to its columns, right edge 36 from the canvas edge; columns narrow
-/// when the canvas is too small for every tile at full width.
+/// 28 apart with a hairline above each. Sized to its columns, right edge 36 from the canvas edge; wide comparisons scroll
+/// together under the Play tiles, keeping the fact labels fixed.
 class NgCompareSheet extends StatelessWidget {
   const NgCompareSheet({
     super.key,
@@ -104,8 +105,10 @@ class NgCompareSheet extends StatelessWidget {
     final n = math.max(1, options.length);
     final wanted = columnsLeft + n * fullPitch + 14;
     final width = math.min(maxWidth, math.max(n <= 2 ? minWidthTwo : minWidth, wanted));
-    final pitch = math.min(fullPitch, (width - columnsLeft - 14) / n);
-    final rows = _rows(s);
+    final pitch = ((width - columnsLeft - 14) / n).clamp(168.0, fullPitch).toDouble();
+    final rows = _rows(context, s);
+    final footer = (whenPlay == null ? 0 : 53) + (options.any((o) => o.stereo3d) ? 68 : 36);
+    final spacing = math.min(rowPitch, (canvas.height - rulesTop - footer) / math.max(1, rows.length));
     final start = options.indexWhere((o) => o.key == focusKey);
     final single = options.length == 1;
     final valueStyle = NgKit.text(13, 18, tokens.textPrimary, weight: FontWeight.w500, tabular: true);
@@ -147,47 +150,17 @@ class NgCompareSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                for (final (i, o) in options.indexed)
-                  Positioned(
-                    left: columnsLeft + i * pitch,
-                    top: tilesTop,
-                    child: Builder(
-                      builder: (context) {
-                        final labels = ngTileLabels(
-                          o,
-                          single: single,
-                          resume: o.progress != null,
-                          sharedResolution:
-                              options
-                                  .where((x) => !x.stereo3d && !o.stereo3d && x.resolutionWord == o.resolutionWord)
-                                  .length >
-                              1,
-                        );
-                        return NgPlayTile(
-                          key: ValueKey('ng-compare-${o.key}'),
-                          title: labels.title,
-                          subtitle: labels.subtitle,
-                          tag: labels.tag,
-                          stereo3d: o.stereo3d,
-                          resume: o.progress,
-                          width: pitch - 12,
-                          autofocus: i == (start < 0 ? 0 : start),
-                          onPressed: () => onPlay(o),
-                        );
-                      },
-                    ),
-                  ),
                 for (final (r, row) in rows.indexed) ...[
                   Positioned(
                     left: 14,
                     right: 14,
-                    top: rulesTop + r * rowPitch,
+                    top: rulesTop + r * spacing,
                     height: 1,
                     child: ColoredBox(color: hairline),
                   ),
                   Positioned(
                     left: labelLeft,
-                    top: rulesTop + r * rowPitch + 5,
+                    top: rulesTop + r * spacing + 5,
                     width: columnsLeft - labelLeft - 6,
                     child: Text(
                       row.label,
@@ -197,24 +170,70 @@ class NgCompareSheet extends StatelessWidget {
                       style: labelStyle,
                     ),
                   ),
-                  for (final (i, v) in row.values.indexed)
-                    Positioned(
-                      left: columnsLeft + 2 + i * pitch,
-                      top: rulesTop + r * rowPitch + 5,
-                      width: pitch - 8,
-                      child: Text(
-                        v,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: row.values.toSet().length == 1 && row.values.length > 1 ? sameStyle : valueStyle,
+                ],
+                Positioned(
+                  left: columnsLeft - 6,
+                  right: 14,
+                  top: tilesTop - 8,
+                  height: rulesTop - tilesTop + 8 + rows.length * spacing,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: pitch * n + 6,
+                      child: Stack(
+                        children: [
+                          for (final (i, o) in options.indexed)
+                            Positioned(
+                              left: 6 + i * pitch,
+                              top: 8,
+                              child: Builder(
+                                builder: (context) {
+                                  final labels = ngTileLabels(
+                                    o,
+                                    single: single,
+                                    resume: o.progress != null,
+                                    // Picture and source already have their own rows below these narrower tiles.
+                                    sharedResolution: false,
+                                  );
+                                  return NgPlayTile(
+                                    key: ValueKey('ng-compare-${o.key}'),
+                                    title: labels.title,
+                                    subtitle: labels.subtitle,
+                                    tag: labels.tag,
+                                    stereo3d: o.stereo3d,
+                                    resume: o.progress,
+                                    width: pitch - 12,
+                                    autofocus: i == (start < 0 ? 0 : start),
+                                    onPressed: () => onPlay(o),
+                                  );
+                                },
+                              ),
+                            ),
+                          for (final (r, row) in rows.indexed)
+                            for (final (i, v) in row.values.indexed)
+                              Positioned(
+                                left: 8 + i * pitch,
+                                top: rulesTop - tilesTop + 8 + r * spacing + 5,
+                                width: pitch - 8,
+                                child: Text(
+                                  v,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: row.values.toSet().length == 1 && row.values.length > 1
+                                      ? sameStyle
+                                      : valueStyle,
+                                ),
+                              ),
+                        ],
                       ),
                     ),
-                ],
+                  ),
+                ),
                 Positioned(
                   left: 14,
                   right: 14,
-                  top: rulesTop + rows.length * rowPitch,
+                  top: rulesTop + rows.length * spacing,
                   height: 1,
                   child: ColoredBox(color: hairline),
                 ),
@@ -222,7 +241,7 @@ class NgCompareSheet extends StatelessWidget {
                   Positioned(
                     left: 14,
                     right: 14,
-                    top: rulesTop + rows.length * rowPitch + 9,
+                    top: rulesTop + rows.length * spacing + 9,
                     child: _WhenPlayRow(whenPlay: whenPlay!),
                   ),
                 if (options.any((o) => o.stereo3d))
@@ -242,9 +261,13 @@ class NgCompareSheet extends StatelessWidget {
   }
 
   /// The fact rows; a row whose values are all unknown is left out.
-  List<({String label, List<String> values})> _rows(Translations$ng$s3c$detail$en s) {
+  List<({String label, List<String> values})> _rows(BuildContext context, Translations$ng$s3c$detail$en s) {
     String v(String? x) => x == null || x.isEmpty ? '–' : x;
     final rows = <({String label, List<String> values})>[
+      (
+        label: t.rateSheet.server,
+        values: [for (final o in options) copyServerName(context, o.copy) ?? t.downloads.syncRuleUnknownServer],
+      ),
       (label: s.rowVideo, values: [for (final o in options) v(_video(o))]),
       (label: s.rowPicture, values: [for (final o in options) v(ngRangeWord(o.format, o.version))]),
       (label: s.rowAudio, values: [for (final o in options) v(_audio(o.version))]),
@@ -254,7 +277,7 @@ class NgCompareSheet extends StatelessWidget {
       (label: s.rowLength, values: [for (final o in options) v(ngDuration(o.copy.durationMs))]),
       (label: s.rowSource, values: [for (final o in options) v(_source(o.source))]),
       (label: s.rowSize, values: [for (final o in options) v(_size(o.version))]),
-      (label: s.rowLibrary, values: [for (final o in options) v(_library(o.copy))]),
+      (label: s.rowLibrary, values: [for (final o in options) v(o.copy.libraryTitle?.trim())]),
       (label: s.rowOnThisTv, values: [for (final o in options) v(onThisTv(o, s))]),
     ];
     return [
@@ -354,8 +377,6 @@ class NgCompareSheet extends StatelessWidget {
         : '${(version.bitrate! / 1000).round()} Mbps';
     return [?size, ?bitrate].join(NgCaptions.separator);
   }
-
-  static String? _library(MediaItem copy) => [?copy.libraryTitle, ?copy.serverName].join(NgCaptions.separator);
 }
 
 class _WhenPlayRow extends StatefulWidget {

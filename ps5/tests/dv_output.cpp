@@ -10,6 +10,12 @@
 
 int main(){
     using namespace plzdv;
+    uint32_t rgb[]={0x00123456,0xffabcdef};
+    assert(rgbCrc(rgb,2)==0xded7a860u);
+    rgb[0]|=0xff000000;
+    assert(rgbCrc(rgb,2)==0xded7a860u);
+    rgb[1]^=1;
+    assert(rgbCrc(rgb,2)!=0xded7a860u);
     StandardDvMetadata m;
     m.opponent_to_rgb_q13={9574,0,13802,9574,-1540,-5348,9574,17610,0};
     m.rgb_to_lms_q14={7222,8771,390,2654,12430,1300,0,422,15962};
@@ -258,6 +264,11 @@ int main(){
     requestProbe(sink);assert(pleazyng_dv_claim());
     auto current=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(current && stale!=current);
+    auto probeResult=probeReference(sink);
+    assert(probeResult && probeResult->pts==100 && probeResult->vic==93);
+    auto replaced=sink;
+    replaced.edid.back()^=1;
+    assert(!probeReference(replaced) && !probeReference({}));
     pleazyng_dv_observe_flip(stale,100);pleazyng_dv_observe_flip(current,99);
     assert(!pleazyng_dv_observed());
     pleazyng_dv_observe_flip(current,100);assert(pleazyng_dv_observed());

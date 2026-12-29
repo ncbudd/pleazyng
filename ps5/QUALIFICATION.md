@@ -79,7 +79,7 @@ For seekable UHD AVC and HEVC titles, each pane tries to claim a resident decode
 
 ### Profile 7 carrier verification
 
-In Playback diagnostics choose **Test Dolby Vision carrier**, then open a Profile 7 FEL title with automatic reconstruction enabled. The next timestamp-matched pair builds a full-size 12-bit opponent image before the separate 10-bit compatibility conversion. Full-width cropped titles are placed at their original pixel size in a 2160p or 1080p raster. Black bars use opponent-domain black, and authored active-area offsets include the added rows. The test packs the picture and its display metadata in memory, reads all three copies of the metadata bits back and releases the temporary buffers. This one-frame test can pause playback briefly. It never saves a picture.
+In Playback diagnostics choose **Test Dolby Vision carrier**, then open a Profile 7 FEL, Profile 7 MEL or Profile 8 title with automatic reconstruction enabled. The next matched FEL pair or timestamped single-layer picture with valid reshaping metadata builds a full-size 12-bit opponent image before the separate 10-bit compatibility conversion. Full-width cropped titles are placed at their original pixel size in a 2160p or 1080p raster. Black bars use opponent-domain black, and authored active-area offsets include the added rows. The test packs the picture and its display metadata in memory, reads all three copies of the metadata bits back and releases the temporary buffers. This one-frame test can pause playback briefly. It never saves a picture.
 
 The measurements export includes `dvCarrierState` (0 idle, 1 armed, 2 working, 3 allocation failure, 4 reconstruction failure, 5 unsupported metadata, 6 invalid frame, 7 packed), `dvCarrierWidth`, `dvCarrierHeight`, and `dvCarrierPackets`. The transport rejects missing L1 data, an unsupported signal description and extensions that cannot be reproduced exactly, including variable-length L8 trims on unmodified FFmpeg 7.1.1. A rejected test does not turn off normal FEL processing.
 
@@ -104,6 +104,13 @@ Check `dvTiledVerified` for a full pixel comparison in isolated memory using the
 Compare `videoOutSubmitted` with `videoOutRetired` after the last flip settles. A pending marker holds the old front buffer until VideoOut confirms completion. `videoOutTimeouts` counts overdue flips once each and `videoOutLate` counts their eventual completions. Check `videoOutRejected` for refused GPU or flip submissions and `videoOutFenceTimeouts` for GPU work that missed its deadline before submission.
 
 `dvLiveInfoFrames` contains candidates from a live EDID read, separate from the saved capture in `dvInfoFrames`. Both arrays include `vendorIsland` and `aviIsland`. Each contains 32 nine-bit words before sync insertion and TERC4 encoding. Bit zero is the header lane. Bits 1–4 and 5–8 carry the first and second bits of each of four subpackets. The encoder adds BCH parity to the header and each subpacket. The host test independently divides all five transmitted blocks by the generator polynomial. See [HDMI packet assembly](https://github.com/hdl-util/hdmi/blob/master/src/packet_assembler.sv).
+
+Save measurements records a reference PTS as a decimal string, the candidate
+VIC and a CRC-32/ISO-HDLC of active RGB24 in raster order. These fields are
+present only when the packed probe still matches the normalized live EDID.
+They exclude tile padding and alpha. A changed EDID invalidates the match.
+No capture is produced by the console. See
+[checking HDMI analyzer traces](../docs/maintainers/hdmi-capture.md).
 
 The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit picture. A physical output backend must verify live sink and timing, submit both InfoFrames and the byte-exact raster together with no static HDR packet, overlays, colour transforms or dithering, and acknowledge the corresponding flip. Invalidate pending state on unplug, seek or mode change. Keep the owned scanout snapshot until the backend has finished reading its raster. Concurrent acknowledgements can consume a ticket only once. Reset and completion serialize changes to the metadata state. A revoked ticket cannot advance metadata, even when a retry or seek reuses its PTS. A saved EDID, packets, or accepted software submission cannot confirm the HDMI signal.
 

@@ -163,6 +163,10 @@ class MpvPlayer {
   bool fel_engine_available_ = false;
   std::atomic<bool> dolby_vision_base_layer_only_{false};
   std::atomic<bool> p7_fel_route_active_{false};
+  // The hook owns filter changes. Async diagnostics only read the route
+  // and a pointer to a string literal with static storage duration.
+  std::atomic<const char*> p7_fallback_reason_{""};
+  std::atomic<bool> p7_compatibility_filter_active_{false};
   bool p7_fel_filter_active_ = false;
   bool p7_fel_hwdec_overridden_ = false;
   std::string p7_fel_restore_hwdec_;

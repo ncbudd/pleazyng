@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "${serverName} এর জন্য URLগুলি যোগ করুন বা মুছে ফেলুন. Pleazyng সবচেয়ে কম ল্যাটিংসের সাথে পৌঁছাতে পারে URLগুলি ব্যবহার করবে।"
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng কোনো চ্যানেল বা কনটেন্ট সরবরাহ করে না। কেবল সেই পরিষেবাই যোগ করুন, যা ব্যবহারের আইনি অনুমতি আপনার আছে। প্রয়োজনীয় সব অধিকার ও অনুমতি নেওয়ার দায়িত্ব আপনার।",
     "appleStoreSourceAuthorization": "আমি নিশ্চিত করছি যে এই পরিষেবা ও এর কনটেন্ট ব্যবহারের অনুমতি আমার আছে।",
     "appleStoreSourceAuthorizationRequired": "এই প্রদানকারীর পরিষেবা ও কনটেন্ট ব্যবহারের অনুমতি আপনার আছে বলে নিশ্চিত করুন।",
     "backupFeeds": "চালানোর ক্রম অনুযায়ী বিকল্প উৎস",
@@ -2140,7 +2141,8 @@
     "versionLabel": "সংস্করণ ${version}",
     "appDescription": "Flutter জন্য একটি সুন্দর Plex, Jellyfin, এবং Emby গ্রাহক",
     "viewLicensesDescription": "তৃতীয় পক্ষের লাইসেন্সগুলি দেখুন",
-    "privacyPolicy": "গোপনীয়তা নীতি"
+    "privacyPolicy": "গোপনীয়তা নীতি",
+    "traktAttribution": "Pleazyng Trakt ব্যবহার করে, তবে Trakt এটিকে সমর্থন বা প্রত্যয়ন করে না"
   },
   "serverSelection": {
     "noServersFoundForAccount": "কোন সার্ভার পাওয়া যায় না ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "৩১ দিনের জন্য প্রতিটি ফ্রি ফাইনাল চেষ্টা করুন।",
     "description": "৩১ দিনের একটি পরীক্ষা শুরু করুন, প্রতিটি Pleazyng বৈশিষ্ট্যগুলির পূর্ণ অ্যাক্সেসের সাথে. পরীক্ষার সময় কোন ফরজ নেই এবং কোন অ্যাকাউন্ট নেই. পরীক্ষার পরে, আপনার দোকানের মূল্যতে একটি জীবন-যাত্রা কিনা Pleazyng জীবন-যাত্রা জন্য লুকিয়ে দেয়।",
+    "appleTrialDisclosure": "পূর্ণ অ্যাক্সেসসহ ৩১ দিনের বিনামূল্যের ট্রায়াল শুরু করুন। ৩১ দিন পর ট্রায়ালের অ্যাক্সেস শেষ হবে। কোনো সাবস্ক্রিপশন নেই এবং স্বয়ংক্রিয়ভাবে কোনো টাকা কাটা হবে না। ট্রায়াল শেষে, ${price} দিয়ে একবারে আজীবন অ্যাক্সেস কেনার সিদ্ধান্ত না নিলে আপনার অ্যাক্সেস শেষ হবে।",
     "trialEndedDescription": "আপনার দোকানের মূল্যতে একটি কেনার সাথে জীবনযাপনের জন্য Pleazyng এর প্রতিটি বৈশিষ্ট্য বন্ধ করুন।",
     "startTrial": "৩১ দিনের বিনামূল্যে পরীক্ষা শুরু করুন",
     "trialActive": "আপনার ৩১ দিনের full-feature পরীক্ষা কার্যকর।",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "অন্য কম্পিউটার বেছে নিন, ইনস্টল করা নেই এমন গেমও দেখান, অথবা অনুসন্ধান মুছে দিন।",
     "installedOn": "${computer}-এ ইনস্টল করা আছে",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি কম্পিউটারে ইনস্টল করা আছে",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি কম্পিউটারে ইনস্টল করা আছে"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি সংরক্ষিত কম্পিউটার",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি সংরক্ষিত কম্পিউটার"
     },
     "connectToPlayShort": "খেলতে কম্পিউটার সংযুক্ত করুন",
     "preferredComputer": "পছন্দের কম্পিউটার",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "একটু অন্যরকম কিছু",
     "loadFailed": "এটি লোড করা যায়নি। আবার চেষ্টা করতে OK চাপুন",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি শিরোনাম",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি শিরোনাম"
     },
     "switchTo": "বদলে নিন",
     "onThisTv": "এই টিভিতে",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "আগের বা পরের সুপারিশ",
     "findNextHintUndo": "শেষবার যেটি এড়িয়ে গেছেন সেটি ফিরিয়ে আনে, তারপর বেরিয়ে যায়",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি সংগ্রহ",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি সংগ্রহ"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি প্লেলিস্ট",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}টি প্লেলিস্ট"
     },
     "noPlaylistsTitle": "এখনো কোনো প্লেলিস্ট নেই",
     "noPlaylistsBody": "সার্ভারে যে প্লেলিস্টগুলো তৈরি করবেন, সেগুলো এখানে দেখা যাবে।",

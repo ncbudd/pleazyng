@@ -1553,6 +1553,7 @@
     "editMediaBrowserIntro": "Menambah atau menghapuskan URL untuk ${serverName}. Pleazyng akan menggunakan URL yang boleh dicapai dengan latensi terendah."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng tidak menyediakan saluran atau kandungan. Tambahkan hanya perkhidmatan yang anda dibenarkan akses di sisi undang-undang. Anda bertanggungjawab untuk mendapatkan semua hak dan kebenaran yang diperlukan.",
     "appleStoreSourceAuthorization": "Saya mengesahkan bahawa saya dibenarkan mengakses perkhidmatan penyedia ini dan kandungannya.",
     "appleStoreSourceAuthorizationRequired": "Sahkan bahawa anda dibenarkan mengakses perkhidmatan penyedia ini dan kandungannya.",
     "backupFeeds": "Sumber sandaran mengikut turutan main balik",
@@ -2132,7 +2133,8 @@
     "versionLabel": "Perbincangan:Bahasa Inggeris ${version}",
     "appDescription": "Pelanggan yang indah Plex, Jellyfin, dan Emby untuk Flutter",
     "viewLicensesDescription": "Lihat lesen perpustakaan pihak ketiga",
-    "privacyPolicy": "Kebijakan Privasi"
+    "privacyPolicy": "Kebijakan Privasi",
+    "traktAttribution": "Pleazyng menggunakan Trakt, tetapi tidak diperakui mahupun disahkan oleh Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Tiada pelayan yang ditemui untuk ${username} (${email})",
@@ -3804,6 +3806,7 @@
   "appAccess": {
     "title": "Cuba setiap ciri percuma selama 31 hari",
     "description": "Memulakan percubaan 31 hari dengan akses penuh kepada setiap ciri Pleazyng. tiada bayaran semasa percubaan dan tiada langganan.Selepas percubaan, satu pembelian seumur hidup pada harga kedai anda membuka Pleazyng seumur hidup.",
+    "appleTrialDisclosure": "Mulakan percubaan percuma selama 31 hari dengan akses penuh. Akses percubaan tamat selepas 31 hari. Tiada langganan atau caj automatik. Selepas percubaan tamat, akses akan berakhir melainkan anda memilih untuk membeli akses seumur hidup dengan bayaran sekali sahaja sebanyak ${price}.",
     "trialEndedDescription": "Membuka kunci setiap ciri dalam Pleazyng untuk hidup dengan satu pembelian pada harga kedai anda.",
     "startTrial": "Mulakan percubaan percuma 31 hari",
     "trialActive": "Ujian penuh 31 hari anda aktif.",
@@ -5041,10 +5044,10 @@
     "filterEmptyHelp": "Cuba komputer lain, sertakan permainan yang belum dipasang atau kosongkan carian anda.",
     "installedOn": "Dipasang pada ${computer}",
     "installedComputers": {
-      "other": ""
+      "other": "Dipasang pada ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputer"
     },
     "savedComputers": {
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputer tersimpan"
     },
     "connectToPlayShort": "Sambungkan komputer untuk bermain",
     "preferredComputer": "Komputer pilihan",
@@ -7468,8 +7471,7 @@
     "somethingDifferent": "Sesuatu yang berbeza",
     "loadFailed": "Tidak dapat dimuatkan. Tekan OK untuk cuba lagi",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tajuk"
     },
     "switchTo": "Tukar kepada",
     "onThisTv": "Pada TV ini",
@@ -7497,12 +7499,10 @@
     "findNextHintTurnDeck": "cadangan sebelumnya atau seterusnya",
     "findNextHintUndo": "batalkan tindakan langkau terakhir, kemudian keluar",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} koleksi"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} senarai main"
     },
     "noPlaylistsTitle": "Belum ada senarai main",
     "noPlaylistsBody": "Senarai main yang anda buat pada pelayan akan dipaparkan di sini.",

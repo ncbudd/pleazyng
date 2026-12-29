@@ -15,6 +15,7 @@ import '../../theme/mono_tokens.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/optimized_media_image.dart';
+import '../../widgets/watched_indicator.dart';
 
 String sourceFailureText(Object error) => switch (error is SourceException ? error.reason : SourceFailure.unavailable) {
   SourceFailure.authentication => t.fileSources.errorAuthentication,
@@ -193,7 +194,8 @@ class SourceTile extends StatelessWidget {
 }
 
 class SourceCover extends StatefulWidget {
-  const SourceCover({super.key, required this.entry});
+  const SourceCover({super.key, required this.entry, this.watched = false});
+  final bool watched;
   final SourceEntry entry;
   @override
   State<SourceCover> createState() => _SourceCoverState();
@@ -233,7 +235,7 @@ class _SourceCoverState extends State<SourceCover> {
             child: AppIcon(sourceItemIcon(widget.entry.kind), size: 52, fill: 1, color: tokens(context).textMuted),
           ),
         );
-        return snapshot.data == null
+        final image = snapshot.data == null
             ? fallback
             : OptimizedMediaImage(
                 imagePath: null,
@@ -241,6 +243,7 @@ class _SourceCoverState extends State<SourceCover> {
                 fit: BoxFit.cover,
                 errorWidget: (_, _, _) => fallback,
               );
+        return CompletedArtwork(finished: widget.watched, label: t.fileSources.finished, child: image);
       },
     ),
   );
@@ -251,12 +254,14 @@ class SourcePosterCard extends StatefulWidget {
     super.key,
     required this.entry,
     required this.onTap,
+    this.watched = false,
     this.progress,
     this.focusNode,
     this.onNavigateUp,
     this.onNavigateDown,
   });
   final SourceEntry entry;
+  final bool watched;
   final VoidCallback onTap;
   final double? progress;
   final FocusNode? focusNode;
@@ -360,7 +365,7 @@ class _SourcePosterCardState extends State<SourcePosterCard> {
       TvSourcePoster(
         title: isolateDisplayText(_entry.displayTitle),
         subtitle: _entry.author.isEmpty ? null : isolateDisplayText(_entry.author),
-        cover: SourceCover(entry: _entry),
+        cover: SourceCover(entry: _entry, watched: widget.watched),
         progress: widget.progress,
         onTap: widget.onTap,
         semanticLabel: '${isolateDisplayText(_entry.displayTitle)}, ${t.streaming.cloudFiles}',
@@ -388,7 +393,7 @@ class _SourcePosterCardState extends State<SourcePosterCard> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                SourceCover(entry: _entry),
+                SourceCover(entry: _entry, watched: widget.watched),
                 if (widget.progress != null)
                   Align(
                     alignment: Alignment.bottomCenter,

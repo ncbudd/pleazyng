@@ -6,6 +6,7 @@ import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../utils/app_logger.dart';
 import '../library/ng_copy_watch_sync.dart';
+import '../titles/title_group.dart';
 import '../titles/title_grouper.dart';
 
 /// One title a person worked on: the [item], the character they play in it (when the title's cast says), and
@@ -49,6 +50,7 @@ class NgPersonController extends ChangeNotifier {
     this.thumbServerId,
     this.serverName,
     this.mergeCopies = true,
+    this.shareWatched = true,
     this.excludedLibraries = const {},
     required this.source,
   });
@@ -66,6 +68,10 @@ class NgPersonController extends ChangeNotifier {
   final String? serverName;
   final NgPersonSource source;
   final bool mergeCopies;
+  final bool shareWatched;
+  final _sharedTitles = <String, TitleGroup>{};
+
+  TitleGroup? sharedTitle(MediaItem item) => _sharedTitles[item.globalKey];
   final Set<String> excludedLibraries;
 
   String? _bio;
@@ -194,6 +200,7 @@ class NgPersonController extends ChangeNotifier {
       if (group == null) {
         result.add(title);
       } else if (seen.add(group.key)) {
+        if (shareWatched && group.copies.length > 1) _sharedTitles[group.key] = group;
         result.add((item: group.display, role: title.role, onServer: true));
       }
     }
@@ -225,6 +232,7 @@ class NgPersonController extends ChangeNotifier {
         }
         out.add((item: item, role: played, onServer: (item.serverId ?? '').isNotEmpty));
       }
+      _sharedTitles.clear();
       _titles = List.unmodifiable(mergeCopies ? _groupMovies(out) : out);
       _acts = acts;
       _directs = directs;

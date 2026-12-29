@@ -22,6 +22,7 @@ import '../../utils/formatters.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/music/server_analysis_panel.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/watched_indicator.dart';
 
 class MusicMetadataScreen extends StatefulWidget {
   const MusicMetadataScreen({super.key, required this.item});
@@ -227,7 +228,10 @@ class _MusicMetadataScreenState extends State<MusicMetadataScreen> {
           final versions = item.mediaVersions ?? [];
           return ListView(
             children: [
-              ListTile(title: Text(item.displayTitle), subtitle: item.summary == null ? null : Text(item.summary!)),
+              ListTile(
+                title: WatchedLabel(item: item, child: Text(item.displayTitle)),
+                subtitle: item.summary == null ? null : Text(item.summary!),
+              ),
               if (item.kind == MediaKind.track && client is PlexClient) _analysisControls(client, item),
               if (item.editionTitle case final edition?)
                 ListTile(title: Text(t.fileSources.editions), subtitle: Text(edition)),

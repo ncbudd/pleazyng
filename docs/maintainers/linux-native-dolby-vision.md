@@ -1,6 +1,6 @@
 # Linux embedded Dolby Vision and HDMI status
 
-**Current status as of December 11, 2026.** Dolby Vision playback, FEL reconstruction and
+**Current status as of December 28, 2026.** Dolby Vision playback, FEL reconstruction and
 automatic compatibility recovery stay inside Pleazyng's embedded player. The
 external CB1/Kodi handoff and its packaged addon, Unix-socket bridge and systemd
 integration have been removed. Existing third-party installations are not
@@ -8,12 +8,29 @@ modified by this source change.
 
 The internal **Standard Dolby Vision (TV-led) HDMI path** is implemented in
 source for a paired Linux engine and a compatible Wayland DRM lease. Linux
-x86-64 and ARM64 builds pin [published engines containing the frame ABI](https://github.com/snapetech-org/mpv-build/commit/1a1ea518a5f9348c2950449af5afad62f5431e79).
-Both archives match the locked SHA-256 checksums. Testing those binaries on a
-decoded CM 2.9 clip showed that the adapter read the libplacebo reshaping
-buffer instead of the original decoder metadata. The [engine source fix](https://github.com/snapetech-org/mpv-build/commit/9bac1b8972d1989f238f76b427a7b33d0357e704)
-uses the authored side data retained with the decoded picture. Refreshed
-engine archives and physical HDMI qualification remain pending.
+x86-64 and ARM64 builds currently select key `6f53952b5bea` in
+[mpv-build.lock.json](../../mpv-build.lock.json). The lock supplies these
+expected SHA-256 values.
+
+| Archive | Expected SHA-256 |
+| --- | --- |
+| `libmpv-linux-6f53952b5bea-aarch64.tar.zst` | `b3190a75b7781d4ed237560c672d64907c0100f20977cdf159a4b1b4279a1e1e` |
+| `libmpv-linux-6f53952b5bea-x86_64.tar.zst` | `9e97c68862b3f22133d16707bcc1039dbee9593d9cef9a1a3f0b81c14c5b7955` |
+
+The [earlier binaries](https://github.com/snapetech-org/mpv-build/commit/1a1ea518a5f9348c2950449af5afad62f5431e79)
+read a libplacebo reshaping buffer in the CM 2.9 test. The
+[engine source fix](https://github.com/snapetech-org/mpv-build/commit/9bac1b8972d1989f238f76b427a7b33d0357e704)
+uses the authored decoder side data. Repeat the CM 2.9 and 4.0, missing EL,
+subtitle and mode-change tests against each exact locked binary. Hardware
+HDMI qualification remains open.
+
+The runner observes `dv-base-layer-only`. It releases the Standard DV lease
+and rejects outstanding frames when the user or recovery selects that layer.
+`plezyng-dv-output-owner` reports the lease generation, acknowledged unique
+pictures and how many of those pictures carried the producer's FEL composition
+flag. Redraws do not increment either picture counter. Only compare counts
+within the same lease generation. The kernel flip, producer flag, measured
+residual and HDMI capture are separate evidence.
 
 The [paired engine source revision](https://github.com/snapetech-org/mpv-build/commit/87cd82a922e6a00de8850f1d6de3d47396a04105)
 adds the Linux libmpv frame ABI and libplacebo reconstruction entry point.
@@ -41,7 +58,7 @@ length trims. Unsupported blocks use the embedded compatibility route.
 
 Fullscreen playback may use the sole compatible compositor-offered HDMI
 connector, or an exact offer named by `PLEAZYNG_STANDARD_DV_CONNECTOR` when
-multiple outputs are available. The driver must expose Standard-DV signaling
+multiple outputs are available. The driver must expose matching Dolby Vision signaling
 and admit the selected progressive cadence and unscaled RGB8 scanout. The
 leased display carries video while Flutter controls stay on the compositor
 display. Full-width cinemascope source frames are centered in the scanout
@@ -58,6 +75,29 @@ embedded player resumes ordinary HDR/SDR rendering from its own clock.
 Diagnostics report `standard-kernel-confirmed` only after the pageflip and
 connector property readback. Physical VSIF, bytes at the sink and real-time
 performance require a device test.
+
+## Player-led low latency on Linux
+
+The same embedded reconstruction feeds a second carrier when the driver
+exposes the mutable atomic Boolean `DVBRIDGE_DV_LOW_LATENCY_LAB`. A valid
+CTA Dolby Vision v2 block must advertise 12-bit 4:2:2 and supply usable
+primaries and a target peak. TV-led output takes priority when both the
+display and driver support it. Invalid or ambiguous targets fail closed.
+The connector is checked again on grant and EDID identity is checked at
+the first page flip. The opposite DV switch is explicitly cleared.
+
+The CPU mapper uses the frame's two authored matrices and scene peak,
+compresses highlights to the EDID peak, and reduces saturation toward
+neutral at the sink gamut boundary. It packs limited-range Rec.2020 PQ
+4:2:2 with all twelve bits devoted to picture data. It does not reproduce
+Dolby's proprietary display management or CM 4.0 creative trims. The
+scalar and AVX2 paths share tables and run in bounded row groups.
+Six consecutive late render jobs return playback to the compositor.
+`low-latency-kernel-confirmed` means that the applied connector state was
+read back after a matching flip. It makes no assertion about HDMI captures.
+
+Driver interface reference: [Hades low-latency signaling](https://github.com/hadesdevls/LibreELEC-Hades/blob/main/docs/how-it-works.md).
+The conversion and Linux integration here are internal to Pleazyng.
 
 ## Embedded playback
 
@@ -96,9 +136,8 @@ user-setting checks.
 
 ## Remaining internal HDMI work
 
-The leased Standard path still needs physical testing for playback cadence,
-audio synchronization and driver/sink interoperability. Player-led LLDV,
-additional authored metadata variants and compositing subtitles and UI into
+Both leased paths still need physical testing for playback cadence,
+audio synchronization and driver/sink interoperability. Additional authored metadata variants and compositing subtitles and UI into
 the leased carrier remain separate implementation work.
 
 Qualify TV-led and player-led output separately against the actual GPU, driver,
@@ -169,18 +208,17 @@ grant. Pending requests can be canceled with `Release()` by the consuming
 playback transition's existing deadline.
 
 `drm_dv_connector.{h,cc}` reads the real kernel UAPI and requires a connected HDMI
-connector, atomic client support and the reviewed mutable Boolean
-`DVBRIDGE_DV_STANDARD_LAB` property. Query retries and allocation bounds account
+connector, atomic client support and a reviewed mutable Boolean
+`DVBRIDGE_DV_STANDARD_LAB` or `DVBRIDGE_DV_LOW_LATENCY_LAB` property. Query retries and allocation bounds account
 for hotplug changes. The probe supplies a mode buffer to avoid an implicit forced
 connector/EDID probe, and performs no modeset or output-property write. Standard
 HDR metadata, a similarly named immutable/blob property, and an unrelated leased
-connector do not pass this admission check. Player-led LLDV admission is not yet
-implemented by this component.
+connector do not pass this admission check.
 
 The native `getProperty("plezyng-dv-output-owner")` diagnostic reports discovery,
 offer and driver-candidate counts, lease state and completed flips. A verified
 lease proceeds through CRTC/plane selection, carrier preparation and atomic
-submission. Until an accepted Standard flip, diagnostics report
+submission. Until an accepted DV flip, diagnostics report
 `native-dv=unavailable` and `carrier=inactive`.
 
 ### Atomic presentation ownership
@@ -195,7 +233,7 @@ storage can safely be reused. A GTK watch for the DRM descriptor processes
 presentation events independently of compositor traffic and releases a failed
 lease even before the first committed frame.
 
-The atomic tests exercise 30 ownership, mode selection, commit, event,
+The atomic tests exercise 36 ownership, mode selection, commit, event,
 signaling and teardown scenarios.
 The Wayland socket-pair test also exercises a presentation descriptor failure
 while the lease is idle. The atomic and connector readback tests use modeled

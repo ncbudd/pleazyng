@@ -4,11 +4,25 @@
 
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
 - Prevent player teardown from stalling when no temporary subtitle files are retained.
+- Sort Plex video libraries by the last time you played an item, even when the server omits that choice. Active filters and the selected sort stand out, and direction controls have translated labels. [@edde746](https://github.com/edde746) contributed the upstream Plezy implementations for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671). Pleazyng independently adapted these changes for Flutter.
+- Keep a late server response from marking a newer login offline. Pleazyng independently adapted the [probe ordering](https://github.com/edde746/plezy/commit/5718fc8bc911abfd379e36749f65d2dc0a9e011a) and [client replacement](https://github.com/edde746/plezy/commit/88bc7250200882cb3b36db3b2cd1c700da3c91fd) fixes that [@edde746](https://github.com/edde746) contributed to upstream Plezy.
+- Respect the volume ceiling mpv accepts, including a lower custom limit. On Android, redraw resized video and release mpv's display rate when clearing playback. Pleazyng independently adapted the upstream implementations for [mpv volume limits](https://github.com/edde746/plezy/commit/1defa421c89e16bb82ca8ac709fff6b78d949b91), [surface redraw](https://github.com/edde746/plezy/commit/9410fa48e4ae8eaa1ca1b72d5429db5f8403f2f4) and [frame-rate reset](https://github.com/edde746/plezy/commit/6937f31d39666ee7b7a688cda4d9f7e358d67c79) contributed by [@edde746](https://github.com/edde746) to Plezy.
+- Hold the picture while desktop audio output recovers. Restore a lost audio track on supported native players and keep compatible TV receivers active during passthrough pauses.
+- Guard local watchlist updates when their detail page is disposed or the active profile changes.
+- Add Watchlist above Libraries on PS5. Console bookmarks have their own search, title sorting, playback and undo, separate from Saved Picks.
+- Restore a permanent Watchlist above Libraries and a one-press movie and show bookmark. Browse profile-specific device saves offline, search and filter connected lists, and remove titles from a chosen source.
+- Add mouse paging arrows to horizontal lists throughout the app and let viewers scroll down to see the year and other details under posters.
+- Show the server that owns each streaming copy on Play buttons, in version comparisons and in playback and download pickers.
+- Fill available space on TV actor pages with more rows of credits, add paging arrows and mouse wheel support, and let viewers open and scroll the full biography.
+- Run Intel Rosetta release qualification on the compatible macOS 26 Apple Silicon runner and serialize it with hosted Apple jobs.
 - Require zero dropped frames in the PS5 four-pane host qualification cases.
 - Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
+- Add persisted system, 12-hour and 24-hour clock formats to native PS5 appearance settings.
+- Add a local activity log viewer that redacts older entries again, plus packaged privacy, license and project-notice pages in native PS5 Help and About.
+- Copy PS5 streaming dependency sources without requiring NFS permission or extended-attribute preservation.
 - Scope Android Gradle cache keys to Android build inputs so unrelated repository files cannot time out the cache post-step.
 - Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.
-- Fill the remaining untranslated interface text in every language. The new translations are machine-drafted; the Trakt attribution, Apple trial disclosure and IPTV store source notice stay in English.
+- Fill the remaining untranslated interface text in every language. The new translations are machine-drafted and include the Trakt attribution, Apple trial disclosure and IPTV store source notice.
 - Recognize Pleazyng's exact unpublished PS5 title reservation while continuing to reject conflicting catalog entries.
 - Mark the Android Automotive microphone feature as optional so Amazon device filtering can include compatible vehicles.
 - Build the Windows Steam codec retry test before CTest runs it, and guard the native reliability target list against this omission.

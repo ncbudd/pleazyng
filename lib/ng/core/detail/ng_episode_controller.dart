@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../../media/media_item.dart';
 import '../../../media/media_role.dart';
+import '../../../media/media_kind.dart';
+import '../../../media/title_copies.dart';
+import '../../../utils/external_ids.dart';
 import '../../../utils/app_logger.dart';
 import '../titles/library_roles.dart';
 import '../titles/title_group.dart';
@@ -32,7 +35,7 @@ class NgEpisodeController extends ChangeNotifier {
 
   /// Every way to play the episode, best first, 3D last.
   List<NgVersionOption> get options => _options;
-  bool get watched => _group.watched;
+  bool get watched => _item.isWatched;
   bool get loadedFull => _loadedFull;
 
   /// The season, its episodes and the show have been asked for (they may not all have answered).
@@ -108,8 +111,9 @@ class NgEpisodeController extends ChangeNotifier {
     final full = await _guard('refresh', () => source.full(_item));
     if (_disposed || full == null) return;
     _item = full;
-    _setGroup(TitleGroup.single(full, role: _roleOf(full)));
+    _replacePrimary();
     _notify();
+    await _loadCopies();
   }
 
   Future<void> load() async {
@@ -130,10 +134,46 @@ class NgEpisodeController extends ChangeNotifier {
     _loadedFull = true;
     if (full != null) {
       _item = full;
-      _setGroup(TitleGroup.single(full, role: _roleOf(full)));
+      _replacePrimary();
     } else if (answered) {
       _gone = true;
     }
+    _notify();
+    if (!_gone) await _loadCopies();
+  }
+
+  void _replacePrimary() {
+    _setGroup(
+      TitleGroup([
+        TitleCopy(item: _item, role: _roleOf(_item)),
+        for (final copy in _group.copies)
+          if (copy.item.globalKey != _item.globalKey) copy,
+      ]),
+    );
+  }
+
+  int _generation = 0;
+
+  Future<void> _loadCopies() async {
+    if (_item.index == null || _item.parentIndex == null) return;
+    final generation = ++_generation;
+    final others = await _guard('episode copies', () => source.copies(_item));
+    if (_disposed || generation != _generation || others == null) return;
+    final ids = ExternalIds.fromMediaMetadata(_item.raw, _item.guid);
+    final keys = {_item.globalKey};
+    final copies = [TitleCopy(item: _item, role: _roleOf(_item))];
+    for (final copy in others) {
+      if (copy.kind != MediaKind.episode ||
+          copy.serverId == null ||
+          copy.index != _item.index ||
+          copy.parentIndex != _item.parentIndex ||
+          contradicts(ids, ExternalIds.fromMediaMetadata(copy.raw, copy.guid)) ||
+          !keys.add(copy.globalKey)) {
+        continue;
+      }
+      copies.add(TitleCopy(item: copy, role: _roleOf(copy)));
+    }
+    _setGroup(TitleGroup(copies));
     _notify();
   }
 
@@ -167,9 +207,7 @@ class NgEpisodeController extends ChangeNotifier {
   /// Marks the episode watched or not, here at once; the server call is the caller's.
   void applyWatched(bool watched) {
     _item = _item.withWatchedFlag(watched);
-    _setGroup(
-      TitleGroup([for (final c in _group.copies) TitleCopy(item: c.item.withWatchedFlag(watched), role: c.role)]),
-    );
+    _replacePrimary();
     _episodes = [
       for (final e in _episodes)
         if (e.globalKey == _item.globalKey) e.withWatchedFlag(watched) else e,

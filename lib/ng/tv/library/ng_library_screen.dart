@@ -2056,7 +2056,7 @@ class NgLibraryScreenState extends State<NgLibraryScreen> {
                   shape: row.shape,
                   size: card.size,
                   format: title.format,
-                  progress: widget.shareWatched ? title.progress : null,
+                  sharedTitle: widget.shareWatched ? title : null,
                   focusKey: card.focusKey,
                   artwork: widget.actions.artworkFor(item),
                   fullCard: SettingsService.instanceOrNull?.read(SettingsService.tvFullCardLayout) ?? false,

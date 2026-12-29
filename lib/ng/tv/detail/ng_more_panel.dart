@@ -69,6 +69,7 @@ const _order = [
   'play_trailer',
   'watch',
   'unwatch',
+  'local_watchlist',
   'toggle_watchlist',
   'rate',
   'add_to',
@@ -103,7 +104,7 @@ const _order = [
     'play_trailer' => (section: NgMoreSection.play, label: null, glyph: 'trailer'),
     'shuffle_play' || 'show_rotation' => (section: NgMoreSection.play, label: null, glyph: 'shuffle'),
     'watch' || 'unwatch' => (section: NgMoreSection.library, label: null, glyph: 'eye'),
-    'toggle_watchlist' => (section: NgMoreSection.library, label: null, glyph: 'plus'),
+    'local_watchlist' || 'toggle_watchlist' => (section: NgMoreSection.library, label: null, glyph: 'plus'),
     'rate' => (section: NgMoreSection.library, label: null, glyph: 'star'),
     'add_to' => (section: NgMoreSection.library, label: s.addToList, glyph: 'list'),
     'download' => (section: NgMoreSection.library, label: s.downloadHere, glyph: 'download'),
@@ -191,8 +192,9 @@ Future<bool> ngAskCopyThenPlay(BuildContext context, MediaItem item) async {
         orElse: () => TitleGroup.single(item, role: NgLibraryRole.standard),
       );
   final options = ngVersionOptions(group);
-  final picks = ngVersionPicks(options, ngStartOption(options));
-  if (picks.length < 2 || !context.mounted) return false;
+  if (!context.mounted) return true;
+  final picks = ngVersionPicks(context, options, ngStartOption(options));
+  if (picks.length < 2) return false;
   final option = await showNgVersionPicker(context, picks: picks);
   if (option != null && context.mounted) {
     await promptAndPlayVersion(context, option.copy, presetVersionIndex: option.mediaIndex);

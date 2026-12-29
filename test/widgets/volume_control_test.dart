@@ -124,6 +124,22 @@ void main() {
     expect(controller.value, 50);
   });
 
+  testWidgets('the slider stops at the accepted mpv maximum', (tester) async {
+    final controller = VideoVolumeController(
+      player: _VolumePlayer(50),
+      settings: SettingsService.instance,
+      initialVolume: 50,
+      nativeVolumeMax: 76.5,
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: VolumeControl(volumeController: controller)),
+      ),
+    );
+    expect(tester.widget<Slider>(find.byType(Slider)).max, 76.5);
+  });
+
   testWidgets('slider previews are serialized and only the final drag value persists', (tester) async {
     final settings = SettingsService.instance;
     await settings.write(SettingsService.volume, 50.0);

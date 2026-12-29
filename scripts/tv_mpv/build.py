@@ -160,10 +160,22 @@ def motion_source_key():
     source = HERE.parent.parent / "shared/cpp/motion"
     digest = hashlib.sha256()
     files = [source / name for name in ("opencl_motion.h", "motion_kernels.cl", "motion_kernels.h")]
-    files += [HERE / name for name in ("framerate-opencl.patch", "opencl_blend.h", "video.patch", "hdr_video.c", "hdr_video.h", "install_hdr_video.py", "install_detail.py", "install_ndl.py")]
+    files += [HERE / name for name in ("framerate-opencl.patch", "opencl_blend.h", "video.patch", "hdr_video.c", "hdr_video.h", "hdr_transfer.h", "install_dv.py", "dv_frame.h", "dv_compose.h", "dv_compose.cl", "dv_opencl.h", "install_hdr_video.py", "install_detail.py", "install_ndl.py")]
+    files.append(HERE.parent.parent / "shared/tv_mpv/opencl_devices.h")
+    files.append(HERE.parent.parent / "native/video/hdr10plus_meter.h")
+    files.append(HERE / "hdr10plus_frame.h")
     for path in sorted(files):
         digest.update(path.name.encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()
+
+
+def audio_resume_key(target):
+    return hashlib.sha256((HERE / f"{target}-audio-resume.patch").read_bytes()).hexdigest()
+
+
+def has_audio_resume(record, target):
+    applied = record.get("patches")
+    return isinstance(applied, list) and f"pleazyng_{target}_audio_resume" in applied
 
 
 def build(target, arch, out, webos_ndk=None):
@@ -182,7 +194,10 @@ def build(target, arch, out, webos_ndk=None):
         verified = cached == checksums(cache)
         if verified:
             record = json.loads((cache / "tv-mpv-build.json").read_text())
-            verified = record.get("motionCompensationAbi") == 1 and record.get("motionSourceKey") == motion_source_key()
+            verified = (record.get("motionCompensationAbi") == 1 and record.get("dvCompositionAbi") == 1
+                        and record.get("motionSourceKey") == motion_source_key()
+                        and has_audio_resume(record, target)
+                        and record.get("audioResumeSourceKey") == audio_resume_key(target))
             if target == "tizen":
                 verified = verified and record.get("steamHevcHdrAbi") == 1 and record.get("hdrVideoAbi") == 1
     except (OSError, ValueError):
@@ -258,7 +273,7 @@ def compile_bundle(target, arch, out, webos_ndk=None):
         label = f"{target}-{arch}"
         library = release / f"libmpv_{label}.so"
         symbols = subprocess.check_output(["readelf", "--dyn-syms", "--wide", library], text=True)
-        required = ["mpv_pleazyng_detail_abi", "mpv_initialize", "mpv_render_context_create", "mpv_render_context_render"]
+        required = ["mpv_pleazyng_dv_abi", "mpv_pleazyng_detail_abi", "mpv_initialize", "mpv_render_context_create", "mpv_render_context_render"]
         if target == "webos":
             required.extend(["mpv_pleazyng_ndl_acquire", "mpv_pleazyng_ndl_status", "mpv_pleazyng_ndl_overlay", "mpv_pleazyng_ndl_release"])
         else:
@@ -266,13 +281,16 @@ def compile_bundle(target, arch, out, webos_ndk=None):
         for symbol in required:
             if not any(line.endswith(" " + symbol) and " UND " not in line for line in symbols.splitlines()):
                 raise ValueError(f"{label} library is missing {symbol}")
+        record = json.loads((release / f"build_{label}.json").read_text())
+        if not has_audio_resume(record, target):
+            raise ValueError(f"{label} is missing its audio resume patch")
+        record["audioResumeSourceKey"] = audio_resume_key(target)
         out.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(library, out / LIBRARY)
         shutil.copyfile(release / f"licenses_{label}/THIRD_PARTY_LICENSES.txt", out / "TV-MPV-LICENSES.txt")
         with (out / "TV-MPV-LICENSES.txt").open("ab") as notices:
             notices.write(b"\n\ndav1d 1.5.1\n" + (HERE / "dav1d-COPYING").read_bytes())
-        record = json.loads((release / f"build_{label}.json").read_text())
-        record.update(motionCompensationAbi=1, motionSourceKey=motion_source_key(), recipeRevision=RECIPE, steamHevcHdrAbi=int(target == "tizen"), hdrVideoAbi=int(target == "tizen"), videoOutputs=["webos-ndl", "libmpv"] if target == "webos" else ["libmpv", "pleazyng-hdr"], hardwareDecoders=["v4l2m2m-copy"] + (["webos-ndl"] if target == "webos" else []), sha256=hashlib.sha256(library.read_bytes()).hexdigest())
+        record.update(dvCompositionAbi=1, motionCompensationAbi=1, motionSourceKey=motion_source_key(), recipeRevision=RECIPE, steamHevcHdrAbi=int(target == "tizen"), hdrVideoAbi=int(target == "tizen"), videoOutputs=["webos-ndl", "libmpv"] if target == "webos" else ["libmpv", "pleazyng-hdr"], hardwareDecoders=["v4l2m2m-copy"] + (["webos-ndl"] if target == "webos" else []), sha256=hashlib.sha256(library.read_bytes()).hexdigest())
         (out / "tv-mpv-build.json").write_text(json.dumps(record, indent=2) + "\n")
 
 

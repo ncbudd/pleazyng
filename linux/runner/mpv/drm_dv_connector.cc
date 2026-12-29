@@ -49,11 +49,12 @@ bool HasLeasedConnector(int fd, uint32_t connector, DrmIoctl call) {
   return false;
 }
 
-bool IsStandardDvProperty(int fd, uint32_t id, DrmIoctl call) {
+bool IsDvProperty(int fd, uint32_t id, DrmIoctl call, bool* low_latency) {
   drm_mode_get_property property{};
   property.prop_id = id;
-  if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &property) < 0 ||
-      std::strncmp(property.name, "DVBRIDGE_DV_STANDARD_LAB", sizeof(property.name)) != 0) {
+  if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &property) < 0) return false;
+  *low_latency = std::strncmp(property.name, "DVBRIDGE_DV_LOW_LATENCY_LAB", sizeof(property.name)) == 0;
+  if (!*low_latency && std::strncmp(property.name, "DVBRIDGE_DV_STANDARD_LAB", sizeof(property.name)) != 0) {
     return false;
   }
   // This is the reviewed driver ABI: an atomic, mutable Boolean range. A
@@ -149,17 +150,19 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     return result;
   }
   for (const uint32_t id : properties) {
-    if (IsStandardDvProperty(fd, id, call)) {
-      if (result.standard_dv_property != 0) {
-        result.standard_dv_property = 0;
+    bool low_latency = false;
+    if (IsDvProperty(fd, id, call, &low_latency)) {
+      auto& selected = low_latency ? result.low_latency_property : result.standard_dv_property;
+      if (selected != 0) {
+        result.standard_dv_property = result.low_latency_property = 0;
         result.error = "ambiguous-dv-driver-property";
         return result;
       }
-      result.standard_dv_property = id;
+      selected = id;
     }
   }
   result.queried = true;
-  if (!result.standard_dv_property) result.error = "standard-dv-driver-property-missing";
+  if (!result.standard_dv_property && !result.low_latency_property) result.error = "standard-dv-driver-property-missing";
   return result;
 }
 

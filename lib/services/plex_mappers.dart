@@ -123,13 +123,17 @@ List<MediaStream> _mediaStreamsFromPlexPart(Object? raw, {Map<String, dynamic>? 
         : null;
     final isDolbyVision = kind == MediaStreamKind.video && _isDolbyVisionStream(stream, media: media, part: part);
     final range = stream['videoRangeType'] ?? stream['videoRange'];
-    final hdrType = kind == MediaStreamKind.video ? MediaHdrType.fromTags(range, stream['colorTrc']) : null;
+    final hdrType = criteria?.hdr10PlusPresent == true
+        ? MediaHdrType.hdr10Plus
+        : kind == MediaStreamKind.video
+        ? MediaHdrType.fromTags(range, stream['colorTrc'])
+        : null;
     final isHdr =
         criteria?.isHdr == true ||
         isDolbyVision ||
         hdrType != null ||
         (kind == MediaStreamKind.video && range?.toString().toLowerCase() == 'hdr');
-    final doviProfile = isDolbyVision ? flexibleInt(stream['DOVIProfile']) : null;
+    final doviProfile = isDolbyVision ? criteria?.doviProfile : null;
 
     result.add(
       MediaStream(
@@ -1397,6 +1401,10 @@ class PlexMappers {
       codecProfile: videoStream['profile'] ?? media?['videoProfile'],
       bitDepth: videoStream['bitDepth'],
       dolbyVisionPresent: hasDolbyVision,
+      hdr10PlusPresent:
+          MediaHdrType.fromTags(videoStream['videoRangeType'] ?? videoStream['videoRange'], videoStream['colorTrc']) ==
+              MediaHdrType.hdr10Plus ||
+          _mediaDisplayHintTokens(videoStream, null).contains('hdr10plus'),
       doviLevel: videoStream['DOVILevel'],
       doviCompatibilityId: doviCompatibilityId,
       doviBaseLayerPresent: videoStream['DOVIBLPresent'],

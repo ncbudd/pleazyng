@@ -1562,6 +1562,7 @@
     "editMediaBrowserIntro": "הוספת או הסרת כתובת URL עבור ${serverName}. Pleazyng ישתמש כתובת URL הנגיעה עם הריבית הנמוכה ביותר."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng אינה מספקת ערוצים או תוכן. יש להוסיף רק שירות שיש לכם הרשאה חוקית לגשת אליו. האחריות לקבלת כל הזכויות וההרשאות הנדרשות מוטלת עליכם.",
     "appleStoreSourceAuthorization": "יש לי הרשאה לגשת לספק הזה ולתוכן שלו.",
     "appleStoreSourceAuthorizationRequired": "יש לאשר שיש לך הרשאה לגשת לספק הזה ולתוכן שלו.",
     "backupFeeds": "מקורות גיבוי לפי סדר הפעלה",
@@ -2142,7 +2143,8 @@
     "versionLabel": "גרסה ${version}",
     "appDescription": "לקוח יפה Plex, Jellyfin, ו Emby עבור Flutter",
     "viewLicensesDescription": "ראה רישיונות של ספריות של צד שלישי",
-    "privacyPolicy": "מדיניות פרטיות"
+    "privacyPolicy": "מדיניות פרטיות",
+    "traktAttribution": "Pleazyng משתמשת ב-Trakt, אך Trakt אינה מעניקה לה תמיכה רשמית או הסמכה"
   },
   "serverSelection": {
     "noServersFoundForAccount": "לא נמצאו שרתים עבור ${username} (${email})",
@@ -3829,6 +3831,7 @@
   "appAccess": {
     "title": "נסה כל תכונה בחינם במשך 31 ימים",
     "description": "התחל ניסיון של 31 ימים עם גישה מלאה לכל תכונה Pleazyng.אין תשלום במהלך ניסיון ואין מנוי.אחרי ניסיון, רכישה אחת לכל החיים במחיר החנות שלך פותחת Pleazyng לכל החיים.",
+    "appleTrialDisclosure": "אפשר להתחיל תקופת ניסיון בחינם למשך 31 ימים עם גישה מלאה. הגישה במסגרת הניסיון מסתיימת לאחר 31 ימים. אין מינוי או חיוב אוטומטי. בתום תקופת הניסיון הגישה תסתיים, אלא אם תבחרו ברכישה חד-פעמית של גישה לכל החיים במחיר ${price}.",
     "trialEndedDescription": "לחסום כל תכונה ב- Pleazyng לחיים עם רכישה אחת במחיר החנות שלך.",
     "startTrial": "התחל את הניסוי החופשי שלי 31 ימים",
     "trialActive": "המבחן המלא של 31 הימים שלך הוא פעיל.",
@@ -5074,14 +5077,14 @@
     "filterEmptyHelp": "אפשר לנסות מחשב אחר, לכלול משחקים שלא מותקנים או לנקות את החיפוש.",
     "installedOn": "מותקן במחשב ${computer}",
     "installedComputers": {
-      "one": "",
-      "two": "",
-      "other": ""
+      "one": "מותקן במחשב אחד (${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)})",
+      "two": "מותקן ב־${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} מחשבים",
+      "other": "מותקן ב־${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} מחשבים"
     },
     "savedComputers": {
-      "one": "",
-      "two": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} מחשב שמור",
+      "two": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} מחשבים שמורים",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} מחשבים שמורים"
     },
     "connectToPlayShort": "חיבור מחשב כדי לשחק",
     "preferredComputer": "מחשב מועדף",
@@ -7505,8 +7508,9 @@
     "somethingDifferent": "משהו שונה",
     "loadFailed": "לא הצלחנו לטעון את התוכן. לחצו על OK כדי לנסות שוב",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} כותר",
+      "two": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} כותרים",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} כותרים"
     },
     "switchTo": "מעבר אל",
     "onThisTv": "בטלוויזיה הזו",
@@ -7534,12 +7538,14 @@
     "findNextHintTurnDeck": "מעבר להצעה הקודמת או הבאה",
     "findNextHintUndo": "מבטל את הדילוג האחרון, ואז יוצא",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} אוסף",
+      "two": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} אוספים",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} אוספים"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} רשימת השמעה",
+      "two": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} רשימות השמעה",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} רשימות השמעה"
     },
     "noPlaylistsTitle": "אין עדיין רשימות השמעה",
     "noPlaylistsBody": "רשימות השמעה שיצרת בשרת יופיעו כאן.",

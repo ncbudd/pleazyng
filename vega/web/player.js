@@ -1,3 +1,4 @@
+import { playWithRecovery } from "./recovery.js";
 import { setupLibrary } from "./library.js";
 import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
 import { createSmoothingController } from "./smoothing.js";
@@ -80,22 +81,21 @@ const privateStorage = request => bridgeRequest("privateStore", request);
 setupLibrary(playVideo, () => {
   ++openSequence;
   smoothing.setSource("");
+  video.onended = video.onerror = video.onloadedmetadata = null;
   video.pause();
   video.removeAttribute("src");
   video.load();
 }, privateRequest, privateStorage);
 
-async function playVideo(mediaURL) {
+function playVideo(mediaURL, onComplete, fallbackURL) {
   const sequence = ++openSequence;
-  smoothing.setSource(mediaURL);
-  video.src = mediaURL;
-  try {
-    await video.play();
-    if (sequence === openSequence && strength.value !== "off")
-      await smoothing.start();
-  } catch {
-    if (sequence === openSequence) status.textContent = "Playback failed.";
-  }
+  return playWithRecovery({
+    mediaURL, fallbackURL, video, onComplete,
+    current: () => sequence === openSequence,
+    source: url => smoothing.setSource(url),
+    start: () => { if (strength.value !== "off") smoothing.start().catch(() => {}); },
+    message: text => { status.textContent = text; },
+  });
 }
 
 document.querySelector("#game").onsubmit = (event) => {

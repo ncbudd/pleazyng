@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -305,7 +306,7 @@ class MpvPlayerCore private constructor(
      * including unknown - stays on the default sRGB surface, which renders
      * every content correctly (HDR arrives tone-mapped, as before).
      */
-    internal fun wantsHdrSurface(transfer: String?): Boolean = transfer == "smpte2084" || transfer == "arib-std-b67"
+    internal fun wantsHdrSurface(transfer: String?): Boolean = GpuVoPolicy.signal(transfer) != GpuVoPolicy.Signal.OTHER
   }
 
   /** Video-only paths. The plugin always constructs video cores with the
@@ -361,6 +362,8 @@ class MpvPlayerCore private constructor(
   /** A `framedrop` line in the user's config; the per-file policy stands
    * down. Set and read under [writeOperations]. */
   private var userFramedrop = false
+  private var userStreamSilence = false
+  private var receiverKeepAlive = false
 
   /** Whether the missing `pending-vid` property was logged; hook-serial. */
   private var pendingVidUnavailableLogged = false
@@ -388,14 +391,25 @@ class MpvPlayerCore private constructor(
   /** Set only after mpv accepted the named P7 FEL format filter. This proves
    * graph configuration, not that the EL was paired or the output is accurate. */
   @Volatile private var p7FelFilterActive: Boolean = false
+  @Volatile private var dvBaseFilterActive = false
 
   /** Present only in the paired-frame experimental engine, queried from the
    * loaded libmpv after initialization rather than inferred from an AAR name. */
   @Volatile private var felEngineAvailable: Boolean = false
 
-  /** Whether this core already decided its GL surface colorspace; set by the
-   * first `content-color-transfer` announcement ([applyContentColorTransfer]). */
-  @Volatile private var hdrSurfaceDecided: Boolean = false
+  // Saved only after all four surface options have been applied.
+  @Volatile private var previousSurfaceOptions: Map<String, String>? = null
+  @Volatile private var panelPq = false
+  @Volatile private var panelHlg = false
+  @Volatile private var lastContentTransfer = "unknown"
+
+  private fun updatePanelRanges() {
+    val types = DoviBridge.displayHdrTypes(activity)
+    panelPq = Display.HdrCapabilities.HDR_TYPE_HDR10 in types ||
+      (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in types)
+    panelHlg = Display.HdrCapabilities.HDR_TYPE_HLG in types
+    displayHdrSupported = types.isNotEmpty()
+  }
 
   /** Whether this session outputs HDR to an HDR-capable display — via the PQ
    * GL surface or the MediaCodec plane's decoder dataspace. Gates the
@@ -983,9 +997,10 @@ class MpvPlayerCore private constructor(
     val panel = panelIdentity() ?: return
     if (disposing || panel == outputPanel) return
     outputPanel = panel
-    displayHdrSupported = DoviBridge.displaySupportsHdr(activity)
+    updatePanelRanges()
     displayDvSupported = DoviBridge.displaySupportsDolbyVision(activity)
     refreshHdrToneMapRequirement()
+    applyContentColorTransfer(lastContentTransfer, null)
     updateDisplayFpsOverride("output panel changed")
   }
 
@@ -1086,7 +1101,11 @@ class MpvPlayerCore private constructor(
       dvOutputAllowed = true
       pendingDvProfile = null
       p7FelFilterActive = false
-      hdrSurfaceDecided = false
+      dvBaseFilterActive = false
+      previousSurfaceOptions = null
+      lastContentTransfer = "unknown"
+      panelPq = false
+      panelHlg = false
       hdrDisplayActive = false
       displayHdrSupported = false
       displayDvSupported = false
@@ -1113,7 +1132,7 @@ class MpvPlayerCore private constructor(
       )
       if (!audioOnly) {
         outputPanel = panelIdentity()
-        displayHdrSupported = DoviBridge.displaySupportsHdr(activity)
+        updatePanelRanges()
         displayDvSupported = DoviBridge.displaySupportsDolbyVision(activity)
 
         frameRateManager = FrameRateManager(
@@ -1587,6 +1606,7 @@ class MpvPlayerCore private constructor(
     PlayerDebugLog.d(TAG) { "Surface changed: ${width}x$height" }
     rememberSurfaceSize(width, height)
     refreshVideoOutput("surfaceChanged")
+    if (!disposing) PlayerSurfaceHost.redrawAfterResize(surfaceView, holder, width, height)
   }
 
   override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -1851,13 +1871,14 @@ class MpvPlayerCore private constructor(
     val wantsP7Fel = GpuVoPolicy.wantsP7FelReconstruction(
       dvProfile = profile,
       conversionMode = mode,
-      experimentalEnabled = experimentalDolbyVision
+      experimentalEnabled = experimentalDolbyVision,
+      outputAllowed = dvOutputAllowed
     )
     // `vf add` may accept the generic format filter even when this process
     // loaded the compatibility engine. Only the paired engine advertises the
     // decoder/composer path needed to make that request useful.
     val felActive = configureP7FelFilter(p, wantsP7Fel && felEngineAvailable)
-    val needsP7Fel = GpuVoPolicy.p7FelRouteActive(profile, mode, experimentalDolbyVision, felActive)
+    val needsP7Fel = wantsP7Fel && felActive && felEngineAvailable
     val needsP5Reshape = profile == 5L &&
       GpuVoPolicy.needsDvReshaping(
         dvProfile = profile,
@@ -1873,6 +1894,7 @@ class MpvPlayerCore private constructor(
       canPlayP5Natively = p5Decoder != null && routing.allowNativeP5,
       felEngine = needsP7Fel
     )
+    configureDvBaseFilter(p, profile, options)
     writeDvDecoderOptions(options)
     if (profile != null) {
       // Unconditional for every DV file: this line is what a wrong-colour
@@ -1903,6 +1925,25 @@ class MpvPlayerCore private constructor(
     setGpuVoRequirement(GpuVoPolicy.REASON_DV_RESHAPE, needs)
   }
 
+  // The named filter is pass-through for opaque MediaCodec surfaces.
+  // A software fallback can measure the decoded PQ base without a readback.
+  private fun configureDvBaseFilter(p: MpvPlayer, profile: Long?, options: GpuVoPolicy.DvDecoderOptions) {
+    val enabled = felEngineAvailable && GpuVoPolicy.needsCompatibilityFilter(profile, options)
+    if (enabled == dvBaseFilterActive) return
+    try {
+      if (enabled) {
+        p.command("vf", "add", "@pleazy-dv-base:format=dolbyvision=no:enhancement-layer=no")
+      } else {
+        p.command("vf", "remove", "@pleazy-dv-base")
+      }
+      dvBaseFilterActive = enabled
+    } catch (error: Exception) {
+      // A stale strip filter would corrupt P5 or silently discard a new EL.
+      if (!enabled) throw error
+      emitLog("info", "dv-base-filter", "unsupported, retaining decoder fallback")
+    }
+  }
+
   /** Add/remove only Plezy's named filter; existing user filters remain intact.
    * A command failure means this engine cannot take the experimental route. */
   private fun configureP7FelFilter(p: MpvPlayer, enabled: Boolean): Boolean {
@@ -1919,6 +1960,8 @@ class MpvPlayerCore private constructor(
     } catch (error: Exception) {
       Log.i(TAG, "P7 FEL filter ${if (enabled) "unavailable" else "could not be removed"}: ${error.message}")
       emitLog("info", "dv-fel-filter", "active=$p7FelFilterActive requested=$enabled result=failed")
+      // Do not pretend the requested base-only graph replaced an active filter.
+      if (!enabled && !dvOutputAllowed) throw error
       p7FelFilterActive
     }
   }
@@ -1956,30 +1999,26 @@ class MpvPlayerCore private constructor(
     val wantsP7Fel = GpuVoPolicy.wantsP7FelReconstruction(
       dvProfile = profile,
       conversionMode = mode,
-      experimentalEnabled = experimentalDolbyVision
+      experimentalEnabled = experimentalDolbyVision,
+      outputAllowed = dvOutputAllowed
     )
     // Match the hardware-decoded path above: filter acceptance by itself does
     // not prove that the loaded engine can pair and compose Profile 7 layers.
     val felActive = configureP7FelFilter(p, wantsP7Fel && felEngineAvailable)
-    val needsP7Fel = GpuVoPolicy.p7FelRouteActive(profile, mode, experimentalDolbyVision, felActive)
+    val needsP7Fel = wantsP7Fel && felActive && felEngineAvailable
     val needsP5Reshape = profile == 5L && GpuVoPolicy.softwareDecodeNeedsDvReshaping(profile, mode, hwdecCurrent = "no")
     val needs = needsP5Reshape || needsP7Fel
-    if (needsP7Fel) {
-      writeDvDecoderOptions(
-        GpuVoPolicy.dvDecoderOptions(
-          mode,
-          routing.displaySupportsDv,
-          profile,
-          canPlayP5Natively = false,
-          felEngine = true
-        )
-      )
-    }
-    val output = when {
-      needs -> "gpu-next"
-      motionProcessingRenderer != null -> motionProcessingRenderer!!
-      else -> initialVideoOutput(hardwareDecoding = false)
-    }
+    // Reset stale native/paired options even if the new file uses the same vo.
+    val options = GpuVoPolicy.dvDecoderOptions(
+      mode,
+      routing.displaySupportsDv,
+      profile,
+      canPlayP5Natively = false,
+      felEngine = needsP7Fel
+    )
+    configureDvBaseFilter(p, profile, options)
+    writeDvDecoderOptions(options)
+    val output = if (needs) "gpu-next" else motionProcessingRenderer ?: initialVideoOutput(hardwareDecoding = false)
     if (output == softwareVideoOutput) return
     val decision = "profile=$profile mode=$mode felEngine=${if (felEngineAvailable) "paired" else "compatibility"} " +
       "felFilter=${if (felActive) "active" else "unavailable"} " +
@@ -2295,13 +2334,23 @@ class MpvPlayerCore private constructor(
   private fun onHdrToneMapState(gamma: String) {
     videoGamma = gamma
     refreshHdrToneMapRequirement()
+    // Local, live and auxiliary players can open without a server hint.
+    // Ignore the transient empty gamma while a new video track loads.
+    if (wantsHdrSurface(gamma) || gamma.lowercase() in listOf("bt.1886", "srgb", "bt.709")) {
+      runOnMain {
+        if (!disposing && videoGamma == gamma && GpuVoPolicy.signal(gamma) != GpuVoPolicy.signal(lastContentTransfer)) {
+          applyContentColorTransfer(gamma, null)
+        }
+      }
+    }
   }
 
   private fun refreshHdrToneMapRequirement() {
     synchronized(hdrToneMapLock) {
       val needsToneMap = GpuVoPolicy.needsHdrToneMapping(
         gamma = videoGamma,
-        displaySupportsHdr = displayHdrSupported,
+        displaySupportsHdr = if (wantsHdrSurface(videoGamma))
+          GpuVoPolicy.canPresent(videoGamma, panelPq, panelHlg) else displayHdrSupported,
         conversionMode = hdrSdrConversionMode,
         sdkInt = Build.VERSION.SDK_INT
       )
@@ -3023,46 +3072,55 @@ class MpvPlayerCore private constructor(
    * plane session leaves vo=mediacodec (the plane itself carries HDR via the
    * decoder's dataspace and ignores all of this).
    *
-   * The first announcement decides for the whole core: the surface colorspace
-   * is fixed at EGL-surface creation, and both latched states stay correct
-   * for later files (a PQ target renders SDR content correctly, an sRGB
-   * surface tone-maps HDR as before) - re-deciding mid-session could pair a
-   * live sRGB surface with a PQ render target, which is wrong everywhere.
+   * The EGL colorspace is immutable on a live surface. Recreate a live GL
+   * output under the existing renderer lock on a transfer or panel change.
    */
   private fun applyContentColorTransfer(value: String, onComplete: ((Result<Unit>) -> Unit)?) {
     val transfer = value.trim().lowercase()
-    if (hdrSurfaceDecided) {
-      onComplete?.invoke(Result.success(Unit))
-      return
-    }
-    hdrSurfaceDecided = true
+    lastContentTransfer = transfer
     val wants = wantsHdrSurface(transfer)
-    val displayHdr = wants && displayHdrSupported
-    // Independent of the GL surface outcome: on the MediaCodec plane the
-    // decoder's dataspace carries HDR to the display without a PQ GL surface.
-    hdrDisplayActive = displayHdr
-    val outputFormat = if (wants) EglHdrCaps.pqOutputFormat() else null
-    if (!wants || !displayHdr || outputFormat == null) {
-      if (wants) {
-        Log.i(TAG, "HDR GL surface unavailable (transfer=$transfer displayHdr=$displayHdr eglFormat=$outputFormat)")
-      }
-      onComplete?.invoke(Result.success(Unit))
-      return
-    }
-    Log.i(TAG, "HDR GL surface engaged: BT.2020 PQ / $outputFormat for transfer=$transfer")
+    val outputFormat = if (wants && panelPq) EglHdrCaps.pqOutputFormat() else null
+    hdrDisplayActive = GpuVoPolicy.canPresent(transfer, panelPq, panelHlg) || outputFormat != null
     submitMpvOperation<Unit>(writeOperations, "HDR surface", { onComplete?.invoke(it) }) {
-      try {
-        writeProperty("android-surface-colorspace", "bt2020-pq")
-        writeProperty("egl-output-format", outputFormat)
-        writeProperty("target-trc", "pq")
-        writeProperty("target-prim", "bt.2020")
-      } catch (e: MpvException) {
-        // Best-effort upgrade, same as the branch above: a libmpv that does
-        // not expose one of these keeps the sRGB surface and tone-maps HDR as
-        // it always did. Rejection must not fail the caller — this runs inside
-        // the open flow, and a property write that mpv refuses now throws.
-        Log.w(TAG, "HDR GL surface not applied: ${e.message}")
+      videoOutputMutex.withLock {
+        if (disposing || lastContentTransfer != transfer) return@withLock
+        val saved = previousSurfaceOptions
+        if ((outputFormat != null) == (saved != null)) return@withLock
+        val desired = if (outputFormat == null) (saved ?: return@withLock) else linkedMapOf(
+          "android-surface-colorspace" to "bt2020-pq", "egl-output-format" to outputFormat,
+          "target-trc" to "pq", "target-prim" to "bt.2020"
+        )
+        applySurfaceOptions(desired, outputFormat != null)
       }
+    }
+  }
+
+  private suspend fun applySurfaceOptions(desired: Map<String, String>, hdr: Boolean) {
+    val before = linkedMapOf<String, String>()
+    for (name in desired.keys) {
+      // Do not upgrade a stock engine if its state cannot be restored.
+      before[name] = readProperty(name) ?: return
+    }
+    val p = player
+    val renderer = if (usesMediaCodecVo) appliedGpuVoTarget else softwareVideoOutput
+    val surface = attachedSurface?.takeIf { it.isValid }
+    suspend fun reattach() {
+      if (renderer != null && p != null && surface != null) {
+        rebuildVideoOutput(p) { attachSurfaces(p, surface, null, renderer) }
+      }
+    }
+    val changed = mutableListOf<String>()
+    try {
+      for ((name, setting) in desired) {
+        writeProperty(name, setting)
+        changed.add(name)
+      }
+      reattach()
+      previousSurfaceOptions = if (hdr) before else null
+    } catch (e: MpvException) {
+      for (name in changed.asReversed()) writeProperty(name, before.getValue(name))
+      if (changed.size == desired.size) reattach()
+      Log.w(TAG, "Restored previous surface after HDR negotiation failed: ${e.message}")
     }
   }
 
@@ -3260,7 +3318,18 @@ class MpvPlayerCore private constructor(
       onComplete?.invoke(completion)
     }) {
       if (pauseIntent == null) {
+        // Both direct and fallback mpv use this path. Let AudioTrack queue
+        // codec-safe silence for TV receivers during passthrough pauses.
+        // Keep the driver's bounded feed and honor explicit mpv settings.
+        if (name == "audio-spdif" && !audioOnly && !userStreamSilence) {
+          val wanted = value.isNotBlank()
+          if (wanted != receiverKeepAlive && TvDetection.isTv(context)) {
+            writeProperty("audio-stream-silence", if (wanted) "yes" else "no")
+            receiverKeepAlive = wanted
+          }
+        }
         writeProperty(name, value)
+        if (name == "audio-stream-silence") userStreamSilence = true
         val packetOption = name.removePrefix("file-local-options/")
         if (packetOption == "demuxer-max-bytes" || packetOption == "demuxer-max-back-bytes") {
           // mpv accepts suffixed values in custom configs. Remember the
@@ -3597,7 +3666,12 @@ class MpvPlayerCore private constructor(
   }
 
   override fun clearVideoFrameRate() {
-    frameRateManager?.clearVideoFrameRate(hdrActive = hdrDisplayActive)
+    runOnMain {
+      // A held surface can keep the display on the content rate after the
+      // preferred mode is cleared. The next playback re-arms the vote.
+      frameRateVote.onStopped()
+      frameRateManager?.clearVideoFrameRate(hdrActive = hdrDisplayActive)
+    }
   }
 
   /**

@@ -719,7 +719,7 @@ Future<bool> promptAndPlayVersion(BuildContext context, MediaItem item, {int? pr
     // The caller (the NG page, which lists every copy) already asked which version.
     selectedVersionIndex = presetVersionIndex;
   } else if (versions.length > 1) {
-    final picked = await showVersionPickerDialog(context, versions, t.mediaMenu.playVersion);
+    final picked = await showVersionPickerDialog(context, versions, t.mediaMenu.playVersion, item: item);
     if (picked == null || !context.mounted) return false;
     selectedVersionIndex = picked;
   }

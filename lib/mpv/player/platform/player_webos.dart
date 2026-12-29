@@ -18,6 +18,7 @@ import '../../../utils/log_redaction_manager.dart';
 import '../../models.dart';
 import '../audio_rendering_mode.dart';
 import '../player_base.dart';
+import '../resume_audio_track.dart';
 import '../subtitle_pcm_capture_source.dart';
 import 'subtitle_cue_timeline.dart';
 import 'webos_media_proxy.dart';
@@ -82,6 +83,8 @@ class PlayerWebOS extends PlayerBase
   WebOSMediaProxy? _proxy;
   int? _sourceId;
   int _generation = 0;
+  final _resumeTrack = ResumeAudioTrack();
+  List<Map<String, dynamic>>? _pausedAudioRows;
   int _subtitleGeneration = 0;
   bool _loaded = false;
   bool _firstFrameSent = false;
@@ -744,6 +747,7 @@ class PlayerWebOS extends PlayerBase
   }
 
   Future<void> _releaseSource() async {
+    _pausedAudioRows = null;
     _loggedAudioFormat = null;
     _sourceAudioMetadata = const [];
     _audioMetadataOrigin = 'unreported';
@@ -792,7 +796,38 @@ class PlayerWebOS extends PlayerBase
         await _setVisualizerAudioActive(sourceId, true);
       }
     } else {
-      await _controller?.play();
+      final controller = _controller;
+      final generation = _generation;
+      if (controller == null) return;
+      bool current() => !disposed && generation == _generation && identical(controller, _controller);
+      final pending = _resumeTrack.prepare(
+        generation,
+        current: current,
+        missing: (track) async {
+          final value = controller.value;
+          final rows = value.audioTracks;
+          final index = int.tryParse(track);
+          final selected = value.currentAudioTrack;
+          // LG can rebuild the list and reorder tracks. Only a single
+          // unchanged track is unambiguous across different catalogs.
+          final previous = _pausedAudioRows;
+          return rows != null &&
+              previous != null &&
+              (identical(rows, previous) ||
+                  (rows.length == 1 && previous.length == 1 && mapEquals(rows.single, previous.single))) &&
+              index != null &&
+              index >= 0 &&
+              index < rows.length &&
+              (selected == null || selected < 0 || selected >= rows.length);
+        },
+        restore: (track) => controller.selectAudioTrack(int.parse(track)),
+      );
+      final ticket = _resumeTrack.revision;
+      final ready = await pending && ticket == _resumeTrack.revision;
+      if (!ready || !current()) return;
+      _pausedAudioRows = null;
+      await controller.play();
+      if (!current()) return;
     }
     handlePropertyChange('pause', false);
   }
@@ -811,6 +846,8 @@ class PlayerWebOS extends PlayerBase
         await _setVisualizerAudioActive(sourceId, false);
       }
     } else {
+      _pausedAudioRows = _controller?.value.audioTracks;
+      _resumeTrack.paused(_generation, state.track.audio?.id);
       await _controller?.pause();
     }
     handlePropertyChange('pause', true);
@@ -859,6 +896,7 @@ class PlayerWebOS extends PlayerBase
 
   @override
   Future<void> selectAudioTrack(AudioTrack track) async {
+    _resumeTrack.selected();
     final controller = _controller;
     final index = int.tryParse(track.id);
     if (disposed || controller == null || index == null || index < 0) {

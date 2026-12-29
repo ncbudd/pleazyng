@@ -18,6 +18,7 @@ struct Kernel {
   bool hdmi = true;
   bool contains_connector = true;
   bool property_exists = true;
+  bool low_latency = false;
   bool property_mutable = true;
   bool property_boolean = true;
   bool property_atomic = true;
@@ -63,7 +64,8 @@ int Ioctl(int, unsigned long request, void* argument) {
   } else if (request == DRM_IOCTL_MODE_GETPROPERTY) {
     auto& property = *static_cast<drm_mode_get_property*>(argument);
     assert(property.prop_id == 73);
-    std::strcpy(property.name, kernel.property_exists ? "DVBRIDGE_DV_STANDARD_LAB" : "HDR_OUTPUT_METADATA");
+    std::strcpy(property.name, kernel.low_latency ? "DVBRIDGE_DV_LOW_LATENCY_LAB" :
+                               kernel.property_exists ? "DVBRIDGE_DV_STANDARD_LAB" : "HDR_OUTPUT_METADATA");
     property.flags = DRM_MODE_PROP_RANGE | (kernel.property_atomic ? DRM_MODE_PROP_ATOMIC : 0) |
                      (kernel.property_mutable ? 0 : DRM_MODE_PROP_IMMUTABLE);
     property.count_values = 2;
@@ -100,6 +102,10 @@ int main() {
   assert(result.driver == "fixture" && result.standard_dv_property == 73);
   result = probe(true);
   assert(result.connector_leased && result.can_request_standard_dv_lease());
+  kernel.low_latency = true;
+  result = probe(true);
+  assert(result.can_request_standard_dv_lease() && result.low_latency_property == 73 && !result.standard_dv_property);
+  kernel.low_latency = false;
   kernel.contains_connector = false;
   result = probe(true);
   assert(!result.connector_leased && result.error == "requested-connector-not-in-lease");
@@ -134,5 +140,5 @@ int main() {
   kernel.endless_race = true;
   assert(!probe().queried && kernel.property_reads == 8);
   close(fd);
-  std::puts("DRM connector query: 16 scenarios passed (no output writes)");
+  std::puts("DRM connector query: 17 scenarios passed (no output writes)");
 }

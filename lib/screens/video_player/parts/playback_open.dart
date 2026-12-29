@@ -468,20 +468,19 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
   /// On Android mpv, announce the stream's transfer (`content-color-transfer`)
   /// from server metadata so an HDR session can get a BT.2020 PQ GL surface
   /// if it ever renders through GL (software fallback, hardware decoding
-  /// off). Transcoded streams stay unannounced: the server may tone-map, so
-  /// the default SDR surface is the safe target. This is a surface-format
+  /// off). Use the actual output for verified transcodes and keep original
+  /// tags only when the server copied the video. This is a surface-format
   /// hint set before the decoder exists, not display matching — the display
   /// mode itself is negotiated from what mpv demuxes and decodes on every
   /// platform.
   Future<void> _announceContentColorTransfer({
     required Player player,
-    required MediaDisplayCriteria? displayCriteria,
-    required bool isTranscoding,
+    required PlaybackInitializationResult result,
   }) async {
     // needsDecoderRefreshAfterDisplaySwitch is how this file distinguishes
     // the two Android backends (true = the mpv core).
     if (!Platform.isAndroid || !player.needsDecoderRefreshAfterDisplaySwitch) return;
-    final transfer = isTranscoding ? null : displayCriteria?.transfer;
+    final transfer = result.videoTransfer;
     await player.setProperty('content-color-transfer', transfer ?? 'unknown');
   }
 
@@ -1280,6 +1279,10 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     required String videoUrl,
     required String? nativeTvSourceAudioMetadata,
     required String? originalContainer,
+    DolbyVisionBaseLayer? tvLayer,
+    bool tvBaseOnly = false,
+    bool tvForceTexture = false,
+    bool tvConvertedHdr = false,
     required bool isTranscoding,
     required bool isLocalMedia,
     required bool mediaBrowserAuthentication,
@@ -1353,6 +1356,18 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       if (!shouldContinue()) return const _MediaOpenResult(didOpen: false);
     }
 
+    final tvFallback = player is PlayerSystem && player.playerType == 'tvmpv' && (tvLayer != null || tvConvertedHdr)
+        ? player
+        : null;
+    final tvHdr = tvConvertedHdr || tvLayer == DolbyVisionBaseLayer.hdr10 || tvLayer == DolbyVisionBaseLayer.hlg;
+    final nativeTvHdr =
+        tvFallback != null &&
+        tvHdr &&
+        !tvForceTexture &&
+        PlatformDetector.isTizenBuild() &&
+        await tvFallback.supportsNativeTvHdrMotion();
+    if (!shouldContinue()) return const _MediaOpenResult(didOpen: false);
+
     final media = Media(
       videoUrl,
       start: timing.mediaStart,
@@ -1378,6 +1393,14 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
           timelineDuration: timing.timelineDuration,
           timelineOffset: timing.timelineOffset,
           sourceEnd: episodeEnd,
+        );
+      }
+      if (tvFallback != null) {
+        tvFallback.prepareTvVideoFallback(
+          baseAvailable: tvLayer != null,
+          baseOnly: tvBaseOnly,
+          hdr: tvHdr,
+          nativeHdrOutput: nativeTvHdr,
         );
       }
       if (nativeTvSourceAudioMetadata != null && player is NativeTvSourceAudioMetadataStager) {
@@ -1448,33 +1471,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     if (player is! PlayerNative) return;
     final wasActive = identical(_dolbyVisionBaseLayerOverrideOwner, player);
     if (wasActive == baseLayerOnly) return;
-    if (Platform.isWindows) {
-      await player.setProperty('pleazyng-dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
-    }
-    // Packaged Linux mpv also disables EL pairing. A compatible stock core
-    // may still expose mpv's format filter without the Pleazyng option.
-    final hasLinuxBaseLayerFlag = Platform.isLinux && await player.getProperty('dv-base-layer-only') != null;
-    try {
-      if (hasLinuxBaseLayerFlag) {
-        await player.setProperty('dv-base-layer-only', baseLayerOnly ? 'yes' : 'no');
-      }
-      await player.command(
-        baseLayerOnly ? ['vf', 'add', '@pleazy-dv-base:format=dolbyvision=no'] : ['vf', 'remove', '@pleazy-dv-base'],
-      );
-    } catch (_) {
-      if (Platform.isWindows) {
-        await player.setProperty('pleazyng-dv-base-layer-only', wasActive ? 'yes' : 'no');
-      }
-      if (hasLinuxBaseLayerFlag) {
-        try {
-          await player.setProperty('dv-base-layer-only', wasActive ? 'yes' : 'no');
-          await player.command(
-            wasActive ? ['vf', 'add', '@pleazy-dv-base:format=dolbyvision=no'] : ['vf', 'remove', '@pleazy-dv-base'],
-          );
-        } catch (_) {}
-      }
-      rethrow;
-    }
+    await setNativeDolbyVisionBaseLayer(player, baseLayerOnly, wasActive: wasActive);
     _dolbyVisionBaseLayerOverrideOwner = baseLayerOnly ? player : null;
   }
 
@@ -1657,11 +1654,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
 
       if (beforeColorHint != null && !await beforeColorHint()) return false;
 
-      await _announceContentColorTransfer(
-        player: currentPlayer,
-        displayCriteria: displayCriteria,
-        isTranscoding: result.isTranscoding,
-      );
+      await _announceContentColorTransfer(player: currentPlayer, result: result);
 
       if (beforeArm != null && !await beforeArm()) return false;
 
@@ -1717,13 +1710,26 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
         );
         if (!isCurrent()) return false;
       }
-      final baseLayer = !result.isTranscoding && compatibleDolbyVisionBaseLayer(displayCriteria) != null;
+      final baseLayer = result.carriesOriginalVideo && compatibleDolbyVisionBaseLayer(displayCriteria) != null;
       final disableDolbyVision = settingsService.read(SettingsService.disableDolbyVision);
+      var linuxRendererReady = session.context.linuxDolbyVisionRendererReady;
+      if (linuxRendererReady == null &&
+          PlayerNative.usesLinuxVideoPlane &&
+          currentPlayer is PlayerNative &&
+          displayCriteria?.hasDolbyVision == true &&
+          result.carriesOriginalVideo) {
+        linuxRendererReady = await VideoDecodeCapabilities.withLinuxDolbyVisionRenderer(
+          () => currentPlayer.getProperty('plezyng-dv-renderer'),
+          () async => VideoDecodeCapabilities.linuxDolbyVisionRendererReady,
+          readEngine: () => currentPlayer.getProperty('plezyng-dv-engine'),
+        );
+        if (!isCurrent()) return false;
+      }
       final linuxDolbyVisionRouteUnavailable =
           PlayerNative.usesLinuxVideoPlane &&
           currentPlayer is PlayerNative &&
           displayCriteria?.hasDolbyVision == true &&
-          (session.context.linuxDolbyVisionRendererReady != true ||
+          (linuxRendererReady != true ||
               (displayCriteria?.doviProfile == 7 && !settingsService.read(SettingsService.experimentalDolbyVision)));
       if (forceDolbyVisionBaseLayer && !baseLayer) {
         throw PlaybackException('The selected Dolby Vision stream has no identified compatible base layer.');
@@ -1739,10 +1745,10 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
       if (PlayerNative.usesLinuxVideoPlane &&
           currentPlayer is PlayerNative &&
           displayCriteria?.hasDolbyVision == true &&
-          !result.isTranscoding &&
+          result.carriesOriginalVideo &&
           !disableDolbyVision &&
           !baseLayerOnly &&
-          session.context.linuxDolbyVisionRendererReady == true) {
+          linuxRendererReady == true) {
         appLogger.i(
           'Linux Dolby Vision: opening source through the active paired engine and opengl-next renderer; HDMI Dolby Vision signaling is separate',
         );
@@ -1774,6 +1780,14 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
         originalContainer: !result.isTranscoding && result.playMethod == 'DirectPlay'
             ? result.selectedVersion?.container
             : null,
+        tvLayer: baseLayer ? compatibleDolbyVisionBaseLayer(displayCriteria) : null,
+        tvBaseOnly:
+            baseLayerOnly ||
+            (displayCriteria?.doviProfile == 7 && !settingsService.read(SettingsService.experimentalDolbyVision)),
+        // A late plane failure has already tried native output. Reopening
+        // that surface would replay the same failure after a successful seek.
+        tvForceTexture: forceDolbyVisionBaseLayer,
+        tvConvertedHdr: result.videoOutputRange?.target == DolbyVisionOutputTarget.hdr,
         isTranscoding: result.isTranscoding,
         isLocalMedia: isLocalMedia,
         selectedVersion: result.selectedVersion,

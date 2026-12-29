@@ -1553,6 +1553,7 @@
     "editMediaBrowserIntro": "เพิ่มหรือลบ URL สําหรับ ${serverName}. Pleazyng จะใช้ URL ที่สามารถเข้าถึงได้ด้วย latency ที่ต่ําสุด"
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng ไม่ได้ให้บริการช่องหรือเนื้อหา โปรดเพิ่มเฉพาะบริการที่คุณมีสิทธิ์เข้าถึงตามกฎหมาย คุณมีหน้าที่ขอสิทธิ์และการอนุญาตที่จำเป็นทั้งหมด",
     "appleStoreSourceAuthorization": "ฉันยืนยันว่ามีสิทธิ์ใช้บริการของผู้ให้บริการรายนี้และเข้าถึงเนื้อหาของผู้ให้บริการ",
     "appleStoreSourceAuthorizationRequired": "โปรดยืนยันว่าคุณมีสิทธิ์ใช้บริการของผู้ให้บริการรายนี้และเข้าถึงเนื้อหาของผู้ให้บริการ",
     "backupFeeds": "แหล่งสำรองตามลำดับการเล่น",
@@ -2132,7 +2133,8 @@
     "versionLabel": "รุ่น ${version}",
     "appDescription": "ลูกค้าที่สวยงาม Plex, Jellyfin และ Emby สําหรับ Flutter",
     "viewLicensesDescription": "ดูใบอนุญาตของห้องสมุดบุคคลที่สาม",
-    "privacyPolicy": "นโยบายความเป็นส่วนตัว"
+    "privacyPolicy": "นโยบายความเป็นส่วนตัว",
+    "traktAttribution": "Pleazyng ใช้ Trakt แต่ไม่ได้รับการรับรองหรือการรับรองมาตรฐานจาก Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "ไม่มีเซิร์ฟเวอร์ที่พบสําหรับ ${username} (${email})",
@@ -3804,6 +3806,7 @@
   "appAccess": {
     "title": "ลองทุกฟังก์ชั่นฟรีสําหรับ 31 วัน",
     "description": "เริ่มต้นการทดลองใช้ 31 วันพร้อมการเข้าถึงเต็มรูปแบบทุกฟังก์ชั่น Pleazyng ไม่มีค่าธรรมเนียมในระหว่างการทดลองใช้และไม่มีการสมัครสมาชิก หลังจากทดลองใช้การซื้อตลอดชีวิตในราคาของร้านค้าของคุณเปิดใช้งาน Pleazyngตลอดชีวิต",
+    "appleTrialDisclosure": "เริ่มทดลองใช้งานฟรี 31 วันโดยเข้าถึงได้เต็มรูปแบบ สิทธิ์การเข้าถึงช่วงทดลองใช้จะสิ้นสุดลงเมื่อครบ 31 วัน ไม่มีการสมัครสมาชิกหรือเรียกเก็บเงินอัตโนมัติ หลังสิ้นสุดช่วงทดลองใช้ คุณจะไม่สามารถเข้าถึงได้อีก เว้นแต่จะเลือกซื้อสิทธิ์ใช้งานตลอดชีพแบบจ่ายครั้งเดียวในราคา ${price}",
     "trialEndedDescription": "ปล็อคฟังก์ชั่นทุกฟังก์ชั่นที่ Pleazyng สําหรับชีวิตด้วยการซื้อเดียวในราคาของร้านค้าของคุณ ไม่มีสมาชิก",
     "startTrial": "เริ่มต้นการทดลองฟรี 31 วัน",
     "trialActive": "การทดสอบเต็มรูปแบบ 31 วันของคุณจะใช้งานได้",
@@ -5041,10 +5044,10 @@
     "filterEmptyHelp": "ลองเลือกคอมพิวเตอร์เครื่องอื่น แสดงเกมที่ยังไม่ได้ติดตั้งด้วย หรือล้างการค้นหา",
     "installedOn": "ติดตั้งแล้วบน ${computer}",
     "installedComputers": {
-      "other": ""
+      "other": "ติดตั้งบนคอมพิวเตอร์ ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} เครื่อง"
     },
     "savedComputers": {
-      "other": ""
+      "other": "คอมพิวเตอร์ที่บันทึกไว้ ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} เครื่อง"
     },
     "connectToPlayShort": "เชื่อมต่อคอมพิวเตอร์เพื่อเล่น",
     "preferredComputer": "คอมพิวเตอร์ที่ต้องการใช้",
@@ -7468,8 +7471,7 @@
     "somethingDifferent": "ลองดูอะไรที่ต่างออกไป",
     "loadFailed": "โหลดไม่สำเร็จ กด OK เพื่อลองอีกครั้ง",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} เรื่อง"
     },
     "switchTo": "สลับไปที่",
     "onThisTv": "บนทีวีเครื่องนี้",
@@ -7497,12 +7499,10 @@
     "findNextHintTurnDeck": "ไปยังคำแนะนำก่อนหน้าหรือถัดไป",
     "findNextHintUndo": "ย้อนการข้ามครั้งล่าสุด แล้วออก",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} คอลเลกชัน"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} เพลย์ลิสต์"
     },
     "noPlaylistsTitle": "ยังไม่มีเพลย์ลิสต์",
     "noPlaylistsBody": "เพลย์ลิสต์ที่คุณสร้างบนเซิร์ฟเวอร์จะแสดงที่นี่",

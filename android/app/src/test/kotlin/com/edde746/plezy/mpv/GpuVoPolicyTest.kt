@@ -16,6 +16,42 @@ import org.junit.Test
  * the reshaping path the only vo that composites RPU metadata (#1902).
  */
 class GpuVoPolicyTest {
+  @Test
+  fun `compatibility filter is confined to stripped P7 or a non DV P8 decoder`() {
+    for (profile in listOf(null, 5L, 7L, 8L, 10L)) {
+      for (mode in GpuVoPolicy.DV_CONVERSION_MODES) {
+        for (display in listOf(false, true)) {
+          val options = GpuVoPolicy.dvDecoderOptions(mode, display, profile, false)
+          val stripped = profile == 7L && mode in setOf("hevc", "hevc_strip")
+          val fallback = profile in listOf(7L, 8L) && mode == "auto" && !display
+          assertEquals(stripped || fallback, GpuVoPolicy.needsCompatibilityFilter(profile, options))
+        }
+      }
+    }
+    val paired = GpuVoPolicy.dvDecoderOptions("auto", false, 7L, false, felEngine = true)
+    assertFalse(GpuVoPolicy.needsCompatibilityFilter(7L, paired))
+  }
+
+  @Test fun transferAndSinkMustMatch() {
+    for (transfer in listOf("pq", "SMPTE2084", "st-2084", "st2084", "smpte-st-2084")) {
+      assertTrue(GpuVoPolicy.canPresent(transfer, pq = true, hlg = false))
+      assertFalse(GpuVoPolicy.canPresent(transfer, pq = false, hlg = true))
+    }
+    assertTrue(GpuVoPolicy.canPresent(" HLG ", pq = false, hlg = true))
+    assertFalse(GpuVoPolicy.canPresent("arib-std-b67", pq = true, hlg = false))
+    assertFalse(GpuVoPolicy.canPresent("unknown", pq = true, hlg = true))
+  }
+
+  @Test fun forcedBaseIsAuthoritativeAndDoesNotDisableP5Reshaping() {
+    val forced = GpuVoPolicy.dvRouting("native", true, false)
+    assertFalse(GpuVoPolicy.wantsP7FelReconstruction(7L, forced.conversionMode, true, outputAllowed = false))
+    val options = GpuVoPolicy.dvDecoderOptions(forced.conversionMode, forced.displaySupportsDv, 7L, false)
+    assertFalse(options.dolbyVision)
+    assertEquals("strip", options.p7Mode)
+    assertTrue(GpuVoPolicy.needsDvReshaping(5L, forced.conversionMode, forced.allowNativeP5))
+    assertTrue(GpuVoPolicy.wantsP7FelReconstruction(7L, "auto", true, outputAllowed = true))
+  }
+
   @Test fun felEngineRoutesP7ThroughSoftwareAndPreservesEnhancement() {
     assertFalse(GpuVoPolicy.hasFelEngine(null))
     assertFalse(GpuVoPolicy.hasFelEngine("mpv 0.41"))

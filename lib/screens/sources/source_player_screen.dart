@@ -1719,7 +1719,7 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                       color: tokens(context).surface,
                       borderRadius: BorderRadius.circular(tokens(context).radiusLg),
                     ),
-                    child: SourceCover(entry: s.entry!),
+                    child: SourceCover(entry: s.entry!, watched: s.currentEntryFinished),
                   ),
           ),
           const SizedBox(height: 24),
@@ -1748,7 +1748,9 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
           OutlinedButton.icon(
             onPressed: () => Navigator.push<void>(
               context,
-              MaterialPageRoute(builder: (_) => PodcastTranscriptScreen(entry: s.entry!)),
+              MaterialPageRoute(
+                builder: (_) => PodcastTranscriptScreen(entry: s.entry!, finished: s.currentEntryFinished),
+              ),
             ),
             icon: const AppIcon(Symbols.subject_rounded),
             label: Text(t.subtitleAiUi.searchTranscript),
@@ -1814,7 +1816,9 @@ class _SourcePlayerScreenState extends State<SourcePlayerScreen> {
                     icon: const AppIcon(Symbols.subject_rounded),
                     onPressed: () => Navigator.push<void>(
                       context,
-                      MaterialPageRoute(builder: (_) => PodcastTranscriptScreen(entry: s.entry!)),
+                      MaterialPageRoute(
+                        builder: (_) => PodcastTranscriptScreen(entry: s.entry!, finished: s.currentEntryFinished),
+                      ),
                     ),
                   ),
                 if (!s.isSamplePreview) ...[

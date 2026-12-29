@@ -578,7 +578,6 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
           (targetQualityPreset.isOriginal &&
               !forceServerPlayback &&
               !targetForceTranscode &&
-              !targetForceAudioConversion &&
               !targetForceVideoConversion &&
               !isItemChange &&
               !crossesPart &&
@@ -698,8 +697,9 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
               supportedNativeDolbyVisionProfiles: VideoDecodeCapabilities.supportedNativeDolbyVisionProfiles,
               allowExperimentalDolbyVisionProfile7:
                   !forceServerPlayback &&
-                  videoEngine == 'mpv' &&
-                  !PlatformDetector.usesNativeTvMedia() &&
+                  !targetForceDolbyVisionBaseLayer &&
+                  ((videoEngine == 'mpv' && !PlatformDetector.usesNativeTvMedia()) ||
+                      (PlatformDetector.isWebOSBuild() && currentPlayer.playerType == 'tvmpv')) &&
                   !SettingsService.instance.read(SettingsService.disableDolbyVision) &&
                   (SettingsService.instanceOrNull?.read(SettingsService.experimentalDolbyVision) ??
                       SettingsService.experimentalDolbyVision.defaultValue),
@@ -774,6 +774,21 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
         final settingsService = await SettingsService.getInstance();
         if (!isCurrentReload()) return MediaReloadOutcome.superseded;
 
+        // The LG plane request is consumed on open, including replacements.
+        if (currentPlayer is PlayerSystem &&
+            currentPlayer.playerType == 'tvmpv' &&
+            shouldAttemptWebOsProfile7NativeRoute(
+              source: result.mediaInfo?.displayCriteria,
+              webOsBuild: PlatformDetector.isWebOSBuild(),
+              enabled:
+                  !forceServerPlayback &&
+                  !targetForceDolbyVisionBaseLayer &&
+                  settingsService.read(SettingsService.experimentalDolbyVision),
+              dolbyVisionDisabled: settingsService.read(SettingsService.disableDolbyVision),
+              isTranscoding: !result.carriesOriginalVideo,
+            )) {
+          currentPlayer.requireWebOsDolbyVisionOutputForNextOpen();
+        }
         // Shared open orchestration with the initial start flow
         // ([_openResolvedMedia]) — including the Android MPV startup decoder
         // refresh, whose gate is armed before open and released after track

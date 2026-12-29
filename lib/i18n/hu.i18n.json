@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "Adjon hozzá vagy távolítson el URL-eket a(z) ${serverName} esetén. A Pleazyng a legkisebb késleltetésű, elérhető URL-t fogja használni."
   },
   "iptv": {
+    "appleStoreSourceNotice": "A Pleazyng nem biztosít csatornákat vagy tartalmakat. Csak olyan szolgáltatást adjon hozzá, amelyhez jogszerűen hozzáférhet. Az összes szükséges jog és engedély megszerzése az Ön felelőssége.",
     "appleStoreSourceAuthorization": "Megerősítem, hogy jogosult vagyok hozzáférni ehhez a szolgáltatóhoz és a tartalmaihoz.",
     "appleStoreSourceAuthorizationRequired": "Erősítsd meg, hogy jogosult vagy hozzáférni ehhez a szolgáltatóhoz és a tartalmaihoz.",
     "backupFeeds": "Tartalék források lejátszási sorrendben",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Verzió: ${version}",
     "appDescription": "Gyönyörű Flutter-kliens a Plexhez, a Jellyfinhez és az Embyhez",
     "viewLicensesDescription": "Külső fejlesztésű programkönyvtárak licenceinek megtekintése",
-    "privacyPolicy": "Adatvédelmi tájékoztató"
+    "privacyPolicy": "Adatvédelmi tájékoztató",
+    "traktAttribution": "A Pleazyng a Trakt szolgáltatását használja, de a Trakt nem ajánlja és nem tanúsítja az alkalmazást"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nem találhatók szerverek ehhez a fiókhoz: ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "Próbáld ki minden funkciót ingyen 31 napig",
     "description": "Kezdje a 31 napos próbát minden Pleazyng funkcióhoz való teljes hozzáféréssel. A próbában nincs díj és nincs előfizetés. A próbát követően egy élethosszig tartó vásárlás az üzlet árán Pleazyng az élethosszú zárat nyit.",
+    "appleTrialDisclosure": "Indítson ingyenes, 31 napos próbaidőszakot teljes hozzáféréssel. A próbahozzáférés 31 nap után megszűnik. Nincs előfizetés vagy automatikus terhelés. A próbaidőszak lejárta után a hozzáférés megszűnik, kivéve, ha ${price} összegért egyszeri vásárlással élethosszig tartó hozzáférést szerez.",
     "trialEndedDescription": "A Pleazyng minden funkciót letiltja az életre egy vásárlással az üzlet árán.",
     "startTrial": "Kezdje a 31 napos ingyenes próbát",
     "trialActive": "A 31 napos teljes funkciót tesztelője aktív.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Próbálj másik számítógépet, jelenítsd meg a nem telepített játékokat is, vagy töröld a keresést.",
     "installedOn": "Telepítve itt: ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} számítógépre telepítve",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} számítógépre telepítve"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} mentett számítógép",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} mentett számítógép"
     },
     "connectToPlayShort": "A játékhoz csatlakoztass egy számítógépet",
     "preferredComputer": "Előnyben részesített számítógép",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Valami más",
     "loadFailed": "Nem sikerült betölteni. Az újrapróbálkozáshoz nyomd meg az OK gombot",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} cím",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} cím"
     },
     "switchTo": "Váltás erre",
     "onThisTv": "Ezen a tévén",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "előző vagy következő ajánlás",
     "findNextHintUndo": "visszavonja az utolsó kihagyást, majd kilép",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} gyűjtemény",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} gyűjtemény"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} lejátszási lista",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} lejátszási lista"
     },
     "noPlaylistsTitle": "Még nincsenek lejátszási listák",
     "noPlaylistsBody": "A szerveren létrehozott lejátszási listáid itt jelennek meg.",

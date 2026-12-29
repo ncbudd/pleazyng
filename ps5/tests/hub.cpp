@@ -147,6 +147,10 @@ extern "C" int pleazyng_dv_tiled(){return 1;}
 extern "C" plz_flip_stats pleazyng_flip_stats(){return {17,16,2,3,2,1};}
 extern "C" int pleazyng_dv_observed(){return 0;}
 void plzdv::requestProbe(const plzdv::Sink&){dvReport.state=PLZ_DV_ARMED;}
+std::optional<plzdv::ProbeReference> plzdv::probeReference(const plzdv::Sink& live){
+    if(!live.allows(93) || dvReport.state!=PLZ_DV_PACKED)return {};
+    return plzdv::ProbeReference{0xded7a860u,9007199254740993LL,93};
+}
 extern "C" plz_dv_report pleazyng_dv_status(){return dvReport;}
 // Resolve four independent provider references, including a server fallback.
 // Separate colors and tones. One protected Direct Play file and three HTTP feeds.
@@ -385,6 +389,7 @@ static void dashboardChecks(){
     h.sunshine=oldSunshine;h.picks=oldPicks;
     h.openDrawer();h.railCursor=prior;
     assert(h.drawerRow(h.drawerCount()-1).label=="Settings");
+    h.input(Down);assert(h.drawerRow(h.railCursor).label=="Watchlist");
     h.input(Down);h.input(Down);h.input(Cross);
     assert(h.page.title=="Cinema 0" && jobs.back().parent=="lib:movies:0");
     answer(5,episodes,2);h.back();assert(h.page.homeFeed && h.section==h.tabIndex("discover"));
@@ -476,6 +481,11 @@ static void musicChecks(){
 }
 #include "party.cpp"
 int main(int argc,char** argv){
+    assert(plztv::showWatchedCheck(true,true,-1.f));
+    assert(plztv::showWatchedCheck(true,true,1.f));
+    assert(!plztv::showWatchedCheck(true,true,.25f));
+    assert(!plztv::showWatchedCheck(false,true,0.f));
+    assert(!plztv::showWatchedCheck(true,false,0.f));
     if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
     if(argc==2){networkGrid(argv[1]);return 0;}
     {
@@ -517,6 +527,9 @@ int main(int argc,char** argv){
         assert(plz::prop(saved.get(),"dvEdidLiveRead")->valueint==PLZ_EDID_READ);
         assert(plz::prop(saved.get(),"dvEdidLive")->valueint==int(plzdv::SinkStatus::Standard));
         assert(plz::prop(saved.get(),"dvTiledVerified")->valueint==1);
+        assert(plz::prop(saved.get(),"dvReferenceVic")->valueint==93);
+        assert(plz::prop(saved.get(),"dvReferenceRgbCrc32")->valuedouble==0xded7a860u);
+        assert(!std::strcmp(plz::prop(saved.get(),"dvReferencePts")->valuestring,"9007199254740993"));
         assert(plz::prop(saved.get(),"dvCompatibilityFlip")->valueint==0);
         assert(plz::prop(saved.get(),"videoOutRetired")->valueint==16);
         assert(plz::prop(saved.get(),"videoOutLate")->valueint==2);
@@ -668,10 +681,23 @@ int main(int argc,char** argv){
     assert(!h.overlay && h.page.title=="Settings");
     click("Appearance");click("Poster size");click("Comfortable");
     assert(h.page.title=="Appearance" && h.appearance.density==5);
+    assert(h.appearance.clockFormat==plztv::ClockFormat::System);
+    click("Clock format");click("System");
+    assert(h.appearance.clockFormat==plztv::ClockFormat::System);
+    click("Clock format");click("12-hour");
+    assert(h.appearance.clockFormat==plztv::ClockFormat::TwelveHour);
+    std::tm clockSample{};clockSample.tm_hour=13;clockSample.tm_min=5;
+    assert(plztv::formatClock(clockSample,plztv::ClockFormat::TwelveHour)=="01:05 PM");
+    assert(plztv::formatClock(clockSample,plztv::ClockFormat::TwentyFourHour)=="13:05");
+    auto systemClock=plztv::formatClock(clockSample,plztv::ClockFormat::System);
+    assert(systemClock=="01:05 PM" || systemClock=="13:05");
     click("Reduce motion");click("Reduce transparency");click("Show clock");click("Poster badges");
     {plz::Hub restored;restored.load();auto a=restored.appearance;
-        assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges);}
-    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still);
+        assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges &&
+               a.clockFormat==plztv::ClockFormat::TwelveHour);}
+    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still &&
+                                         h.appearance.clockFormat==plztv::ClockFormat::System);
+    {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
     h.back();click("Startup section");click("Libraries");
     plz::Hub boot;boot.start();boot.update();
     assert(boot.visible && boot.page.title=="Libraries");
@@ -687,12 +713,43 @@ int main(int argc,char** argv){
                                               restored.appearance.strongFocus);}
     h.back();assert(h.page.title=="Settings");
     click("Help");
-    assert(h.page.title=="Help" && h.page.rows.size()==6);
+    assert(h.page.title=="Help" && h.page.rows.size()==7);
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Activity log";}));
+    {
+        std::ofstream log("evo.log",std::ios::binary);
+        for(int i=0;i<100;i++){
+            if(i==99)log<<"entry 99 https://media.example/item?token=stale-secret&view=1\n";
+            else log<<"entry "<<i<<'\n';
+        }
+    }
+    click("Activity log");
+    assert(h.page.title=="Activity log" && h.page.rows.size()==96);
+    assert(h.page.rows.front().label=="entry 4" && h.page.rows.back().label==
+           "entry 99 https://media.example/item?token=***&view=1");
+    std::remove("evo.log");
+    h.back();assert(h.page.title=="Help");
     h.back();assert(h.page.title=="Settings");
     click("About");
     assert(h.page.title=="About Pleazyng" && h.page.rows[0].badge=="PS5" && h.page.rows[0].detail=="PPSA98637");
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Playback diagnostics";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Privacy policy";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Open-source licenses";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Project notices";}));
+    click("Privacy policy");assert(h.page.title=="Privacy policy" && !h.page.rows.empty());
+    h.back();assert(h.page.title=="About Pleazyng");
+    {
+        const std::string longLine(120,'x');
+        std::ofstream notice("notice-fixture.txt",std::ios::binary);
+        notice<<"# Privacy\n  First line\n"<<longLine<<"\n\n";
+        notice.close();
+        h.legalDocument("Fixture","notice-fixture.txt");
+        assert(h.page.title=="Fixture" && h.page.rows.size()==4);
+        assert(h.page.rows[0].label=="# Privacy" && h.page.rows[1].label=="First line");
+        assert(h.page.rows[2].label==std::string(96,'x') && h.page.rows[3].label==std::string(24,'x'));
+        std::remove("notice-fixture.txt");
+        h.back();assert(h.page.title=="About Pleazyng");
+    }
     h.back();assert(h.page.title=="Settings");h.home();
     click("Find your next");click("Saved picks");assert(h.picks.empty());h.back();h.back();
     {
@@ -742,10 +799,18 @@ int main(int argc,char** argv){
     auto candidate=std::make_shared<plz::TitleItem>();
     candidate->title="Remember me";candidate->id="video:0:512";candidate->provider="plex";candidate->name="Plex";
     candidate->art="https://library.example.org/poster?key=neverPersist";
-    h.titleScreen(candidate);reply("bad image");click("Save for later");
+    h.titleScreen(candidate);reply("bad image");click("Add to Watchlist");
+    assert(h.watchlist.size()==1 && h.picks.empty());
+    assert(!h.setBookmark({"evo://plex/video:0:512?key=private","Title"},true));
+    click("Save for later");
     assert(h.picks.size()==1 && !h.validPick("evo://plex/video:0:512?key=private","Title"));
     assert(plz::readSmall("pleazyng-library.json",512*1024).find("neverPersist")==std::string::npos);
     {plz::Hub again;again.home();assert(again.picked("evo://plex/video:0:512"));}
+    {plz::Hub again;again.home();assert(again.bookmarked("evo://plex/video:0:512"));}
+    h.back();click("Watchlist");click("Remember me");click("Remove from Watchlist");
+    assert(h.watchlist.empty() && h.picks.size()==1 && h.page.title=="Watchlist");
+    click("Undo removal");assert(h.watchlist.size()==1);
+    click("Remember me");click("Remove from Watchlist");
     h.back();click("Saved picks");click("Remember me");click("Remove from picks");
     assert(h.picks.empty() && h.page.title=="Saved picks");h.back();
     click("Search");enter("series");assert(h.busy && !h.rail());
@@ -819,6 +884,15 @@ int main(int argc,char** argv){
         catalog[i].duration_sec=300+10*i;
     }
     std::strcpy(catalog[0].title,"A series");catalog[0].played=1;
+    {
+        plz::Row row{};
+        row.item=plz::Hub::toTitle(catalog[0],"plex","test");
+        assert(row.watched());
+        row.item->resume=1;
+        assert(!row.watched());
+        row.item->resume=0;row.item->live=true;
+        assert(!row.watched());
+    }
     std::strcpy(catalog[1].title,"Series 10");catalog[1].favorite=1;catalog[1].kind=EVO_MEDIA_AUDIO;
     std::strcpy(catalog[2].title,"Series");catalog[2].detail=2;catalog[2].is_folder=1;
     std::strcpy(catalog[3].title,"Series 2");catalog[3].detail=1;catalog[3].resume_pos_sec=5;

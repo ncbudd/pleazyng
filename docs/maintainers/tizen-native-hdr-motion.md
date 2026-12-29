@@ -1,6 +1,6 @@
 # Tizen internal HDR motion output
 
-**Source status as of December 11, 2026.** Implementation and host-level
+**Source status as of December 28, 2026.** Implementation and host-level
 regression coverage are available. Device qualification is pending.
 Confidence is high for the tested pixel, source-admission and lifecycle
 contracts. Sustained TV frame rate, visible output and HDMI/panel fidelity are
@@ -46,15 +46,32 @@ same native HDR output requirement. It never retries that request through an
 8-bit texture. Failure of the remaining HDR output surfaces as
 `native-hdr-output-unavailable`.
 
+## Dolby Vision recovery
+
+An identified compatible layer or verified HDR video rendition can request
+the plane independently of motion. The TV engine disables RPU mapping and
+enhancement pairing for the base layer. It preserves authored PQ samples.
+For HLG, the converter uses BT.2100 inverse OETF, luminance-dependent display
+gain for a 1000 nit reference output and ST 2084 encoding. This plane carries
+static HDR10. It has no dynamic HDMI metadata interface.
+
+For these recovery opens, a failed plane gets one local retry. The software
+renderer maps PQ or HLG in linear light to an sRGB texture, converts BT.2020
+to BT.709 primaries and compresses out-of-gamut colours before subtitle
+composition. LG can use this same fallback when an identified base layer
+exists and the NDL plane fails. A source without a known compatible layer
+cannot enter this retry. Verify both builds with the current engine, including
+paused opens, seek, SDR successors, thermal limits and sustained frame times.
+
 ## Admission and limits
 
 | Layer | Contract |
 | --- | --- |
 | App source selection | Direct, progressive on-demand sources around 24/30 fps; HDR requires a positive native output probe. Live/transcoded sessions do not inherit the HDR motion request. |
-| Decoded image | Even dimensions, 2×2 through 3840×2160; square pixels; no rotation; planar 10-bit 4:2:0; PQ transfer, BT.2020 primaries/matrix and limited range. |
+| Decoded image | Even dimensions, 2×2 through 3840×2160; square pixels; no rotation; planar 10-bit 4:2:0; PQ or HLG transfer, BT.2020 primaries/matrix and limited range. |
 | Chroma and crop | Left/center chroma locations, with unknown using the established left convention; valid even crop bounds preserve chroma alignment. |
 | Runtime output | Real Wayland surface and non-CPU Vulkan device, Vulkan 1.1/SPIR-V 1.3, usable plane sampling and HDR10 10-bit swapchain format. Pyrowave game decoding retains its separate Vulkan 1.3 requirement. |
-| Metadata | DV images/RPU, Dolby Vision representation, HLG, full-range or rotated/anamorphic images are refused by this output. The app's server metadata has only an HDR boolean; final decoded-frame admission remains authoritative. |
+| Metadata | Active Dolby Vision mapping, full-range and rotated or anamorphic images are refused. Decoded-frame admission remains authoritative. |
 | Neural | This is GPU motion-vector synthesis. It does not add UHD/HDR Neural models. |
 | webOS | Unchanged native encoded-video NDL output. The NDL adapter accepts compressed access units, not these filtered raw frames. No webOS raw HDR output is claimed. |
 

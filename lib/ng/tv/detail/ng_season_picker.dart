@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../providers/watch_state_store.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../home/ng_captions.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_kit_theme.dart';
@@ -69,17 +71,21 @@ class NgSeasonSwitcher extends StatelessWidget {
             Padding(
               // Rests on the text edge: a tab keeps 6 dp inside its own box.
               padding: const EdgeInsets.only(left: 6),
-              child: NgPill(
-                key: const ValueKey('season-picker'),
-                label: ngSeasonLabel(
-                  seasons[(labelIndex ?? selected).clamp(0, seasons.length - 1)],
-                  labelIndex ?? selected,
+              child: WatchedStatus(
+                item: context.withFreshWatchState(seasons[(labelIndex ?? selected).clamp(0, seasons.length - 1)]),
+                builder: (watched) => NgPill(
+                  icon: watched ? 'check' : null,
+                  key: const ValueKey('season-picker'),
+                  label: ngSeasonLabel(
+                    seasons[(labelIndex ?? selected).clamp(0, seasons.length - 1)],
+                    labelIndex ?? selected,
+                  ),
+                  trailingIcon: 'down',
+                  small: true,
+                  focusNode: pillNode,
+                  onPressed: () =>
+                      unawaited(showNgSeasonPicker(context, seasons: seasons, selected: selected, onPick: onSelected)),
                 ),
-                trailingIcon: 'down',
-                small: true,
-                focusNode: pillNode,
-                onPressed: () =>
-                    unawaited(showNgSeasonPicker(context, seasons: seasons, selected: selected, onPick: onSelected)),
               ),
             )
           else
@@ -90,6 +96,7 @@ class NgSeasonSwitcher extends StatelessWidget {
                 children: [
                   for (final (i, season) in seasons.indexed) ...[
                     if (i > 0) const SizedBox(width: 6),
+                    WatchedCheck(item: season),
                     NgTab(
                       glass: true,
                       label: ngSeasonLabel(season, i),
@@ -131,18 +138,24 @@ Future<void> showNgSeasonPicker(
         initialOffset: ((selected - 3) * 34.0).clamp(0.0, double.infinity),
         children: [
           for (final (i, season) in seasons.indexed)
-            NgChoiceRow(
-              key: ValueKey('season-choice-$i'),
-              label: [
-                ngSeasonLabel(season, i),
-                if (season.leafCount != null)
-                  season.leafCount == 1
-                      ? t.ng.s3c.detail.oneEpisode
-                      : t.ng.s3c.detail.episodeCount(n: season.leafCount!),
-              ].join(NgCaptions.separator),
-              chosen: i == selected,
-              autofocus: i == selected,
-              onPressed: () => Navigator.of(sheet).pop(i),
+            Builder(
+              builder: (context) => WatchedStatus(
+                item: context.withFreshWatchState(season),
+                builder: (watched) => NgChoiceRow(
+                  icon: watched ? 'check' : null,
+                  key: ValueKey('season-choice-$i'),
+                  label: [
+                    ngSeasonLabel(season, i),
+                    if (season.leafCount != null)
+                      season.leafCount == 1
+                          ? t.ng.s3c.detail.oneEpisode
+                          : t.ng.s3c.detail.episodeCount(n: season.leafCount!),
+                  ].join(NgCaptions.separator),
+                  chosen: i == selected,
+                  autofocus: i == selected,
+                  onPressed: () => Navigator.of(sheet).pop(i),
+                ),
+              ),
             ),
         ],
       ),

@@ -1574,6 +1574,7 @@
     "editMediaBrowserIntro": "Добавьте или удалите URL-адреса для ${serverName}. Pleazyng будет использовать доступный URL с наименьшей задержкой."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng не предоставляет каналы или контент. Добавляйте только сервис, к которому у вас есть законный доступ. Вы несёте ответственность за получение всех необходимых прав и разрешений.",
     "appleStoreSourceAuthorization": "Я подтверждаю, что имею право на доступ к этому сервису и его контенту.",
     "appleStoreSourceAuthorizationRequired": "Подтвердите, что имеете право на доступ к этому сервису и его контенту.",
     "backupFeeds": "Резервные источники в порядке воспроизведения",
@@ -2156,7 +2157,8 @@
     "versionLabel": "Версия ${version}",
     "appDescription": "Красивый клиент Plex, Jellyfin и Emby на Flutter",
     "viewLicensesDescription": "Просмотр лицензий сторонних библиотек",
-    "privacyPolicy": "Политика конфиденциальности"
+    "privacyPolicy": "Политика конфиденциальности",
+    "traktAttribution": "Pleazyng использует Trakt, но не одобрен и не сертифицирован Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Серверы не найдены для ${username} (${email})",
@@ -3867,6 +3869,7 @@
   "appAccess": {
     "title": "Попробуйте бесплатно каждую функцию в течение 31 дня.",
     "description": "Запускайте 31-дневный проб с полным доступом к каждому функционалу Pleazyng. во время проб нет сборов и подписки. После проб один жизнедеятельный покупка по цене вашего магазина отключает Pleazyng на всю жизнь.",
+    "appleTrialDisclosure": "Начните бесплатный 31-дневный пробный период с полным доступом. Пробный доступ закончится через 31 день. Подписки и автоматического списания нет. После пробного периода доступ прекратится, если вы не решите купить бессрочный доступ за ${price} единоразовым платежом.",
     "trialEndedDescription": "Отключить каждую функцию в Pleazyng на всю жизнь с одним покупкой по цене вашего магазина.",
     "startTrial": "Начните свой 31-дневный бесплатный проб",
     "trialActive": "Ваш 31-дневный полный тест активен.",
@@ -5116,16 +5119,16 @@
     "filterEmptyHelp": "Выберите другой компьютер, включите показ неустановленных игр или очистите поисковый запрос.",
     "installedOn": "Установлено на ${computer}",
     "installedComputers": {
-      "one": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "one": "Установлено на ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компьютере",
+      "few": "Установлено на ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компьютерах",
+      "many": "Установлено на ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компьютерах",
+      "other": "Установлено на ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компьютера"
     },
     "savedComputers": {
-      "one": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} сохранённый компьютер",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} сохранённых компьютера",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} сохранённых компьютеров",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} сохранённого компьютера"
     },
     "connectToPlayShort": "Подключите компьютер, чтобы играть",
     "preferredComputer": "Предпочтительный компьютер",
@@ -7549,8 +7552,10 @@
     "somethingDifferent": "Что-то необычное",
     "loadFailed": "Не удалось загрузить. Нажмите OK, чтобы повторить попытку",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} название",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} названия",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} названий",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} названия"
     },
     "switchTo": "Переключиться на",
     "onThisTv": "На этом телевизоре",
@@ -7578,12 +7583,16 @@
     "findNextHintTurnDeck": "предыдущий или следующий вариант",
     "findNextHintUndo": "отменяет последний пропуск, затем закрывает экран",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} коллекция",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} коллекции",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} коллекций",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} коллекции"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} плейлист",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} плейлиста",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} плейлистов",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} плейлиста"
     },
     "noPlaylistsTitle": "Пока нет плейлистов",
     "noPlaylistsBody": "Здесь появятся плейлисты, которые вы создадите на сервере.",

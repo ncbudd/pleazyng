@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Internal native HDR output after decoding/filtering. MPV owns clock/audio/seek.
 #include "hdr_video.h"
+#include "hdr_transfer.h"
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -40,6 +41,7 @@ PUBLIC void mpv_pleazyng_hdr_release(void *context) {
 struct output {
     struct pz_hdr_video_callbacks callbacks;
     struct mp_image *pending;
+    struct pz_pq_buffer pq;
     struct mp_draw_sub_cache *subtitles;
     int64_t subtitle_change;
     int64_t retry_at;
@@ -74,7 +76,8 @@ static int query(struct vo *vo, int format) {
 }
 static int config(struct vo *vo, struct mp_image_params *params) {
     if (!query(vo, params->imgfmt) || params->w < 2 || params->h < 2 || params->w > 3840 || params->h > 2160 ||
-        (params->w & 1) || (params->h & 1) || params->color.transfer != PL_COLOR_TRC_PQ ||
+        (params->w & 1) || (params->h & 1) || (params->color.transfer != PL_COLOR_TRC_PQ &&
+        params->color.transfer != PL_COLOR_TRC_HLG) ||
         params->color.primaries != PL_COLOR_PRIM_BT_2020 || params->repr.sys != PL_COLOR_SYSTEM_BT_2020_NC ||
         params->repr.levels != PL_COLOR_LEVELS_LIMITED || params->rotate || params->p_w != params->p_h ||
         (params->chroma_location != PL_CHROMA_UNKNOWN && params->chroma_location != PL_CHROMA_LEFT &&
@@ -104,7 +107,8 @@ static bool draw(struct vo *vo, struct vo_frame *frame) {
     mp_image_unrefp(&out->pending);
     out->retry_at = 0;
     if (frame->current) {
-        if (frame->current->dovi || config(vo, &frame->current->params) < 0) {
+        if ((frame->current->dovi && !frame->current->params.no_dovi) ||
+            config(vo, &frame->current->params) < 0) {
             atomic_store(&status, -1);
             return false;
         }
@@ -132,6 +136,23 @@ static void flip(struct vo *vo) {
                       hdr->prim.blue.x, hdr->prim.blue.y, hdr->prim.white.x, hdr->prim.white.y,
                       hdr->min_luma, hdr->max_luma, hdr->max_cll, hdr->max_fall},
     };
+    if (frame->params.color.transfer == PL_COLOR_TRC_HLG) {
+        struct pz_planes source = {{picture.data[0], picture.data[1], picture.data[2]},
+            {picture.stride[0], picture.stride[1], picture.stride[2]}, frame->w, frame->h};
+        if (!pz_hlg_to_pq(&source, &out->pq, picture.chroma_left)) {
+            atomic_store(&status, -1);
+            mp_image_unrefp(&out->pending);
+            return;
+        }
+        size_t size = (size_t)frame->w * frame->h;
+        picture = (struct pz_hdr_video_frame){
+            .width = frame->w, .height = frame->h, .chroma_left = picture.chroma_left,
+            .data = {(uint8_t *)out->pq.data, (uint8_t *)(out->pq.data + size),
+                     (uint8_t *)(out->pq.data + size + size/4)},
+            .stride = {2*frame->w, frame->w, frame->w},
+            .mastering = {.708f,.292f,.170f,.797f,.131f,.046f,.3127f,.329f,0,1000,0,0},
+        };
+    }
     int result = out->callbacks.present(out->callbacks.context, &picture);
     if (result < 0) atomic_store(&status, -1);
     else if (result > 0) { atomic_store(&status, 1); draw_subtitles(vo, frame); }
@@ -170,6 +191,8 @@ static void close_output(struct vo *vo) {
     struct output *out = vo->priv;
     out->retry_at = 0;
     mp_image_unrefp(&out->pending);
+    free(out->pq.data);
+    out->pq = (struct pz_pq_buffer){0};
     if (out->started) out->callbacks.stop(out->callbacks.context);
     out->started = false;
 }

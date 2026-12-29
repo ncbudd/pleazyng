@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "Legg til eller fjern URL-er for ${serverName}. Pleazyng vil bruke den nåbare URL-en med lavest ventetid."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng tilbyr ikke kanaler eller innhold. Legg bare til en tjeneste du har lovlig tilgang til. Du er ansvarlig for å skaffe alle nødvendige rettigheter og tillatelser.",
     "appleStoreSourceAuthorization": "Jeg bekrefter at jeg har tillatelse til å bruke denne leverandørens tjeneste og få tilgang til innholdet.",
     "appleStoreSourceAuthorizationRequired": "Bekreft at du har tillatelse til å bruke denne leverandøren og få tilgang til innholdet.",
     "backupFeeds": "Reservekilder i avspillingsrekkefølge",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Versjon ${version}",
     "appDescription": "En vakker Plex-, Jellyfin- og Emby-klient for Flutter",
     "viewLicensesDescription": "Vis lisenser for tredjepartsbiblioteker",
-    "privacyPolicy": "Personvernerklæring"
+    "privacyPolicy": "Personvernerklæring",
+    "traktAttribution": "Pleazyng bruker Trakt, men er verken anbefalt eller sertifisert av Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Ingen servere funnet for ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "Prøv hver funksjon gratis i 31 dager",
     "description": "Start en 31 dagers prøve med full tilgang til hver Pleazyng funksjon. Det er ingen gebyr under prøve og ingen abonnement. Etter prøve, en livslang kjøp på din butikks pris låser opp Pleazyng for livet.",
+    "appleTrialDisclosure": "Start en gratis prøveperiode på 31 dager med full tilgang. Prøvetilgangen opphører etter 31 dager. Det er ikke noe abonnement, og du blir ikke belastet automatisk. Etter prøveperioden opphører tilgangen med mindre du velger å kjøpe livstidstilgang for ${price} med en engangsbetaling.",
     "trialEndedDescription": "Unlock alle funksjoner i Pleazyng for livet med én kjøp til din butikk pris.",
     "startTrial": "Start min 31 dagers gratis prøve",
     "trialActive": "Din 31-dagers full-feature-tester er aktiv.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Prøv en annen datamaskin, ta med spill som ikke er installert, eller tøm søket.",
     "installedOn": "Installert på ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "Installert på ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} datamaskin",
+      "other": "Installert på ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} datamaskiner"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} lagret datamaskin",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} lagrede datamaskiner"
     },
     "connectToPlayShort": "Koble til en datamaskin for å spille",
     "preferredComputer": "Foretrukket datamaskin",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Noe annerledes",
     "loadFailed": "Kunne ikke laste inn dette. Trykk på OK for å prøve igjen",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tittel",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titler"
     },
     "switchTo": "Bytt til",
     "onThisTv": "På denne TV-en",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "forrige eller neste forslag",
     "findNextHintUndo": "angrer siste hopp, og går deretter ut",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} samling",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} samlinger"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} spilleliste",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} spillelister"
     },
     "noPlaylistsTitle": "Ingen spillelister ennå",
     "noPlaylistsBody": "Spillelister du lager på serveren, vises her.",

@@ -1572,6 +1572,7 @@
     "editMediaBrowserIntro": "Přidat nebo odstranit URL pro ${serverName}. Pleazyng bude používat přístupné URL s nejnižší latencí."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng neposkytuje žádné kanály ani obsah. Přidejte pouze službu, ke které máte zákonné oprávnění k přístupu. Za získání všech potřebných práv a povolení odpovídáte vy.",
     "appleStoreSourceAuthorization": "Potvrzuji, že mám oprávnění využívat služby tohoto poskytovatele a přistupovat k jeho obsahu.",
     "appleStoreSourceAuthorizationRequired": "Potvrďte, že máte oprávnění k přístupu k tomuto poskytovateli a jeho obsahu.",
     "backupFeeds": "Záložní zdroje v pořadí přehrávání",
@@ -2154,7 +2155,8 @@
     "versionLabel": "Zpětná verze ${version}",
     "appDescription": "Krásný klient Plex, Jellyfin a Emby pro Flutter",
     "viewLicensesDescription": "Zobrazit licence knihoven třetích stran",
-    "privacyPolicy": "Politika soukromí"
+    "privacyPolicy": "Politika soukromí",
+    "traktAttribution": "Pleazyng využívá službu Trakt, ale Trakt aplikaci neschvaluje ani necertifikuje."
   },
   "serverSelection": {
     "noServersFoundForAccount": "Žádné servery nalezeny pro ${username} (${email})",
@@ -3861,6 +3863,7 @@
   "appAccess": {
     "title": "Zkuste každou funkci zdarma po dobu 31 dní",
     "description": "Začněte 31denní zkoušku s plným přístupem k každému Pleazyng funkci. v průběhu zkoušky neexistuje žádná poplatek a žádná předplatná. Po zkoušce jeden životní nákup v ceně vašeho obchodu odblokuje Pleazyng po celý život.",
+    "appleTrialDisclosure": "Zahajte bezplatné 31denní zkušební období s plným přístupem. Zkušební přístup skončí po 31 dnech. Nejde o předplatné a žádná platba se nestrhne automaticky. Po skončení zkušebního období přístup skončí, pokud si jednorázově nezakoupíte doživotní přístup za ${price}.",
     "trialEndedDescription": "Jediným nákupem za cenu uvedenou ve vašem obchodě odemknete všechny funkce Pleazyng natrvalo. Bez předplatného.",
     "startTrial": "Začínám 31denní bezplatný test",
     "trialActive": "Váš 31denní plnohodnotný test je aktivní.",
@@ -5110,16 +5113,16 @@
     "filterEmptyHelp": "Zkuste vybrat jiný počítač, zahrnout i nenainstalované hry nebo vymazat hledaný výraz.",
     "installedOn": "Nainstalováno na počítači ${computer}",
     "installedComputers": {
-      "one": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "one": "Nainstalováno na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} počítači",
+      "few": "Nainstalováno na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} počítačích",
+      "many": "Nainstalováno na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} počítače",
+      "other": "Nainstalováno na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} počítačích"
     },
     "savedComputers": {
-      "one": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} uložený počítač",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} uložené počítače",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} uloženého počítače",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} uložených počítačů"
     },
     "connectToPlayShort": "Připojit počítač pro hraní",
     "preferredComputer": "Preferovaný počítač",
@@ -7543,8 +7546,10 @@
     "somethingDifferent": "Něco jiného",
     "loadFailed": "Obsah se nepodařilo načíst. Stisknutím OK to zkusíte znovu",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titul",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tituly",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titulu",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} titulů"
     },
     "switchTo": "Přepnout na",
     "onThisTv": "Na této televizi",
@@ -7572,12 +7577,16 @@
     "findNextHintTurnDeck": "předchozí nebo další tip",
     "findNextHintUndo": "vrátí poslední přeskočený tip, pak nabídku zavře",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekce",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekce",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekce",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekcí"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlist",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlisty",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlistu",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlistů"
     },
     "noPlaylistsTitle": "Zatím žádné seznamy skladeb",
     "noPlaylistsBody": "Tady se zobrazí seznamy skladeb, které vytvoříte na serveru.",

@@ -2,6 +2,7 @@
 #define PLEAZY_LINUX_MPV_STANDARD_DV_FRAME_H_
 
 #include "standard_dv_carrier.h"
+#include "dv_sink.h"
 
 namespace mpv {
 
@@ -23,6 +24,12 @@ class StandardDvFrameAdapter {
       size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const;
   void Presented(PreparedStandardDvFrame frame);
   void Reset();
+  void SetTarget(DvTarget sink) { target_ = sink; }
+
+  // Unique pictures acknowledged by the presenter within this lease.
+  // Redraws and uncommitted candidates never advance these counters.
+  uint64_t pictures() const { return pictures_; }
+  uint64_t fel_pictures() const { return fel_pictures_; }
 
  private:
   std::optional<PreparedStandardDvFrame> Prepare(
@@ -30,7 +37,11 @@ class StandardDvFrameAdapter {
       size_t block_count) const;
   uint64_t sequence_ = 0;
   int64_t pts_ns_ = 0;
+  uint64_t pictures_ = 0;
+  uint64_t fel_pictures_ = 0;
+  bool last_fel_ = false;
   StandardDvPacketState metadata_;
+  DvTarget target_;
 };
 
 }  // namespace mpv

@@ -17,6 +17,13 @@ import tv
 
 
 class Package(unittest.TestCase):
+    def test_privacy_policy_is_required_by_package_and_source_build(self):
+        asset = "assets/licenses/pleazyng/PRIVACY.md"
+        self.assertIn(asset, release.REQUIRED)
+        build = (release.HERE / "build.sh").read_text()
+        self.assertIn(f'cp PRIVACY.md "$assets/licenses/pleazyng/PRIVACY.md"', build)
+        self.assertIn('"PRIVACY.md"', (release.ROOT / "ps5/release.py").read_text())
+
     def test_player_headers_include_all_native_and_generated_headers(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
@@ -51,7 +58,7 @@ class Package(unittest.TestCase):
             integrate.tabs(out)
             routes = json.loads("[" + out.read_text().split("[]={", 1)[1].split("}", 1)[0] + "]")
             self.assertEqual(routes, [
-                "profile", "search", "discover", "libraries", "music", "liveTv", "explore",
+                "profile", "search", "discover", "watchlist", "libraries", "music", "liveTv", "explore",
                 "find-next", "saved-picks", "requests", "connectors", "games", "downloads",
                 "multiview", "settings",
             ])

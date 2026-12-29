@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../../../media/media_item.dart';
 
 /// A quick start for the station (shuffled tracks, shuffled albums, least played, oldest releases).
 @immutable
@@ -12,7 +13,8 @@ class NgStationPreset {
 
 @immutable
 class NgStationTrack {
-  const NgStationTrack({required this.key, required this.title, this.artist, this.artPath, this.serverId});
+  final MediaItem? item;
+  const NgStationTrack({this.item, required this.key, required this.title, this.artist, this.artPath, this.serverId});
 
   final String key;
   final String title;

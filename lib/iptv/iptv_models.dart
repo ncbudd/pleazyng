@@ -378,6 +378,34 @@ class IptvVodEpisode {
 }
 
 class IptvVodProgress {
+  /// A finished episode cannot stand in for its show. Only mark series whose
+  /// full known episode list has been completed. Keep resumable episodes visible.
+  static Map<String, IptvVodProgress> forPosters(
+    Iterable<IptvVodProgress> rows, {
+    required Set<String>? Function(String itemId) episodesFor,
+  }) {
+    final result = <String, IptvVodProgress>{};
+    final finished = <String, Set<String>>{};
+    final completedRows = <String, IptvVodProgress>{};
+    for (final row in rows) {
+      if (row.kind == IptvVodKind.series && row.finished) {
+        (finished[row.itemId] ??= {}).add(row.episodeId);
+        completedRows[row.itemId] = row;
+        continue;
+      }
+      if (!row.finished && row.positionMs <= 0) continue;
+      final previous = result[row.itemId];
+      if (previous == null || row.updatedAt > previous.updatedAt) result[row.itemId] = row;
+    }
+    for (final entry in finished.entries) {
+      final expected = episodesFor(entry.key);
+      if (expected != null && expected.isNotEmpty && entry.value.containsAll(expected)) {
+        result.putIfAbsent(entry.key, () => completedRows[entry.key]!);
+      }
+    }
+    return result;
+  }
+
   const IptvVodProgress({
     required this.sourceId,
     required this.kind,

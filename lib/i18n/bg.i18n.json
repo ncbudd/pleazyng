@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "Добавете или премахнете URL адреси за ${serverName}. Pleazyng ще използва достъпния URL адрес с най-ниска латентност."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng не предоставя канали или съдържание. Добавяйте само услуги, до които имате законно право на достъп. Вие носите отговорност за получаването на всички необходими права и разрешения.",
     "appleStoreSourceAuthorization": "Потвърждавам, че имам право на достъп до услугата на този доставчик и до съдържанието му.",
     "appleStoreSourceAuthorizationRequired": "Потвърдете, че имате право на достъп до този доставчик и неговото съдържание.",
     "backupFeeds": "Резервни източници по ред на възпроизвеждане",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Версия ${version}",
     "appDescription": "Красив клиент за Plex, Jellyfin и Emby, създаден с Flutter",
     "viewLicensesDescription": "Виж лицензите на библиотеки на трети страни",
-    "privacyPolicy": "Политика за поверителност"
+    "privacyPolicy": "Политика за поверителност",
+    "traktAttribution": "Pleazyng използва Trakt, но не е нито одобрено, нито сертифицирано от Trakt"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Не са намерени сървъри за ${username} (${email})",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "Опитайте безплатно за 31 дни",
     "description": "Започнете 31-дневна проба с пълен достъп до всяка функция Pleazyng. няма такса по време на пробата и няма абонамент. След пробата, една покупка за цял живот на цената на магазина ви отключва Pleazyng за цял ден.",
+    "appleTrialDisclosure": "Започнете безплатен 31-дневен пробен период с пълен достъп. Пробният достъп приключва след 31 дни. Няма абонамент или автоматично таксуване. След пробния период достъпът се прекратява, освен ако не изберете да закупите доживотен достъп с еднократно плащане от ${price}.",
     "trialEndedDescription": "Отключете всяка функция в Pleazyng за живот с една покупка по цена на вашия магазин.",
     "startTrial": "Започнете моето 31-дневно безплатно изпитване",
     "trialActive": "31-дневният си пълен тест е активен.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Опитайте с друг компютър, включете неинсталираните игри или изчистете търсенето.",
     "installedOn": "Инсталирана на ${computer}",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "Инсталирано на ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компютър",
+      "other": "Инсталирано на ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} компютъра"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} запазен компютър",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} запазени компютъра"
     },
     "connectToPlayShort": "Свържете компютър, за да играете",
     "preferredComputer": "Предпочитан компютър",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Нещо различно",
     "loadFailed": "Зареждането е неуспешно. Натиснете OK, за да опитате отново",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} заглавие",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} заглавия"
     },
     "switchTo": "Превключи към",
     "onThisTv": "На този телевизор",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "предишно или следващо предложение",
     "findNextHintUndo": "отменя последното пропускане, след което излиза",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} колекция",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} колекции"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} плейлист",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} плейлиста"
     },
     "noPlaylistsTitle": "Все още няма плейлисти",
     "noPlaylistsBody": "Тук ще се показват плейлистите, които създавате на сървъра.",

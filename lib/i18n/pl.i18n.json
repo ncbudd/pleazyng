@@ -1574,6 +1574,7 @@
     "editMediaBrowserIntro": "Dodaj lub usuń adresy URL dla ${serverName}. Pleazyng będzie używać osiągalnego adresu URL o najniższym opóźnieniu."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng nie udostępnia kanałów ani treści. Dodawaj tylko usługi, z których masz prawo korzystać. Odpowiadasz za uzyskanie wszystkich wymaganych praw i zezwoleń.",
     "appleStoreSourceAuthorization": "Potwierdzam, że mam prawo korzystać z usług tego dostawcy i udostępnianych przez niego treści.",
     "appleStoreSourceAuthorizationRequired": "Potwierdź, że masz dostęp do usług tego dostawcy i jego treści.",
     "backupFeeds": "Zapasowe źródła w kolejności odtwarzania",
@@ -2156,7 +2157,8 @@
     "versionLabel": "Wersja ${version}",
     "appDescription": "Piękny klient Plex, Jellyfin i Emby stworzony we Flutterze",
     "viewLicensesDescription": "Wyświetl licencje bibliotek innych firm",
-    "privacyPolicy": "Polityka prywatności"
+    "privacyPolicy": "Polityka prywatności",
+    "traktAttribution": "Pleazyng korzysta z Trakt, ale Trakt nie rekomenduje ani nie certyfikuje aplikacji."
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nie znaleziono serwerów dla ${username} (${email})",
@@ -3867,6 +3869,7 @@
   "appAccess": {
     "title": "Spróbuj każdej funkcji za darmo przez 31 dni",
     "description": "Rozpocznij 31-dniową próbę z pełnym dostępem do każdej funkcji Pleazyng. nie ma opłaty w trakcie prób i nie ma subskrypcji. po próbie, jeden zakup na całe życie w cenie sklepu otwiera Pleazyng na całe życia.",
+    "appleTrialDisclosure": "Rozpocznij bezpłatny 31-dniowy okres próbny z pełnym dostępem. Dostęp próbny kończy się po 31 dniach. Nie ma subskrypcji ani automatycznej opłaty. Po okresie próbnym dostęp wygaśnie, chyba że zdecydujesz się na jednorazowy zakup dożywotniego dostępu za ${price}.",
     "trialEndedDescription": "Odblokuj na zawsze wszystkie funkcje Pleazyng jednorazowym zakupem w cenie podanej w sklepie. Bez subskrypcji.",
     "startTrial": "Rozpocznij moje 31 dni wolnego wyprawy",
     "trialActive": "Twoja 31-dniowa próba pełnej funkcji jest aktywna.",
@@ -5116,16 +5119,16 @@
     "filterEmptyHelp": "Wybierz inny komputer, uwzględnij niezainstalowane gry lub wyczyść wyszukiwanie.",
     "installedOn": "Zainstalowano na komputerze ${computer}",
     "installedComputers": {
-      "one": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "one": "Zainstalowano na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputerze",
+      "few": "Zainstalowano na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputerach",
+      "many": "Zainstalowano na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputerach",
+      "other": "Zainstalowano na ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} komputera"
     },
     "savedComputers": {
-      "one": "",
-      "few": "",
-      "many": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} zapisany komputer",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} zapisane komputery",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} zapisanych komputerów",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} zapisanego komputera"
     },
     "connectToPlayShort": "Połącz z komputerem, aby grać",
     "preferredComputer": "Preferowany komputer",
@@ -7549,8 +7552,10 @@
     "somethingDifferent": "Coś innego",
     "loadFailed": "Nie udało się wczytać zawartości. Naciśnij OK, aby spróbować ponownie",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tytuł",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tytuły",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tytułów",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} tytułu"
     },
     "switchTo": "Przełącz na",
     "onThisTv": "Na tym telewizorze",
@@ -7578,12 +7583,16 @@
     "findNextHintTurnDeck": "poprzednia lub następna propozycja",
     "findNextHintUndo": "cofa ostatnie pominięcie, a potem zamyka widok",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekcja",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekcje",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekcji",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolekcji"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlista",
+      "few": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlisty",
+      "many": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlist",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} playlisty"
     },
     "noPlaylistsTitle": "Nie ma jeszcze playlist",
     "noPlaylistsBody": "Tutaj pojawią się playlisty utworzone przez Ciebie na serwerze.",

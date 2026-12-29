@@ -1,3 +1,5 @@
+import '../../../providers/watch_state_store.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../detail/ng_detail_parts.dart';
 import 'dart:async';
 
@@ -392,6 +394,7 @@ class _SpotlightText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NgTokens.of(context);
+    final item = context.withFreshWatchState(this.item);
     final format = NgTitleFormat.of(item);
     final best = format.best;
     final rating = item.contentRating != null && item.contentRating!.trim().isNotEmpty
@@ -528,6 +531,7 @@ class _SpotlightText extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+                  WatchedCheck(item: item),
                   if (meta.isNotEmpty)
                     Flexible(
                       child: NgEpisodeDetailLine(

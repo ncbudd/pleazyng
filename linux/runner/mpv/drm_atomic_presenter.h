@@ -12,6 +12,8 @@
 
 #include "drm_dv_connector.h"
 
+#include "dv_sink.h"
+
 namespace mpv {
 
 enum class DrmOutputEncoding { kOrdinary, kStandardDolbyVision };
@@ -65,6 +67,7 @@ class DrmAtomicPresenter {
   // True only after the driver commits the connector state and a matching
   // pageflip completes. This is kernel evidence, not an HDMI measurement.
   bool standard_dv_signaled() const;
+  DvTarget low_latency_target() const;
   const std::string& error() const;
 
  private:

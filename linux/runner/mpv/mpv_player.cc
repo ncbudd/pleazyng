@@ -65,6 +65,7 @@ constexpr uint64_t kVisualizationTimeUserdata = UINT64_MAX - 2;
 constexpr uint64_t kStandardDvFpsUserdata = UINT64_MAX - 3;
 constexpr uint64_t kStandardDvSidUserdata = UINT64_MAX - 4;
 constexpr uint64_t kStandardDvSecondarySidUserdata = UINT64_MAX - 5;
+constexpr uint64_t kStandardDvBaseOnlyUserdata = UINT64_MAX - 6;
 
 struct VisualizationTapApi {
   int (*version)() = nullptr;
@@ -733,6 +734,7 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
   }
   mpv_free(dv_engine);
   if (standard_dv_engine_version_) {
+    mpv_observe_property(mpv_, kStandardDvBaseOnlyUserdata, "dv-base-layer-only", MPV_FORMAT_STRING);
     mpv_observe_property(mpv_, kStandardDvFpsUserdata, "container-fps", MPV_FORMAT_DOUBLE);
     mpv_observe_property(mpv_, kStandardDvSidUserdata, "sid", MPV_FORMAT_STRING);
     mpv_observe_property(mpv_, kStandardDvSecondarySidUserdata, "secondary-sid", MPV_FORMAT_STRING);
@@ -811,7 +813,7 @@ bool MpvPlayer::RenderToSurface(EGLSurface surface, int width, int height) {
 bool MpvPlayer::ReadStandardDvVideo(int* width, int* height, double* fps) {
   std::lock_guard<std::mutex> lock(native_mutex_);
   const auto& source = source_hdr_metadata_;
-  if (disposed_ || !mpv_ || !standard_dv_engine_version_ || !standard_dv_picture_ready_ || !source.dolby_vision ||
+  if (disposed_ || !mpv_ || standard_dv_base_only_ || !standard_dv_engine_version_ || !standard_dv_picture_ready_ || !source.dolby_vision ||
       !standard_dv_subtitles_off_ || !standard_dv_secondary_subtitles_off_ || source.width < 2 || source.width % 2 ||
       source.height < 2 || source.height > 2160 || !std::isfinite(standard_dv_source_fps_) ||
       standard_dv_source_fps_ < 1.0 || standard_dv_source_fps_ > 120.0)
@@ -831,7 +833,7 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
   uint32_t version;
   {
     std::lock_guard<std::mutex> lock(native_mutex_);
-    if (disposed_ || !mpv_gl_ || !standard_dv_engine_version_) return std::nullopt;
+    if (disposed_ || !mpv_gl_ || standard_dv_base_only_ || !standard_dv_engine_version_) return std::nullopt;
     version = standard_dv_engine_version_;
     render_context = mpv_gl_;
     display = egl_display_;
@@ -1424,6 +1426,17 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
       // its own under its own userdata.
       if (event->reply_userdata == kVideoParamsUserdata) {
         UpdateSourceHdrMetadata(&node);
+        break;
+      }
+      if (event->reply_userdata == kStandardDvBaseOnlyUserdata) {
+        // The original track still carries Dolby tags during base-layer recovery.
+        // Retire any lease and invalidate its queued frame on an explicit override.
+        {
+          std::lock_guard<std::mutex> lock(native_mutex_);
+          standard_dv_base_only_ = node.format == MPV_FORMAT_STRING && node.u.string &&
+                                   plezy::mpv_common::ParseEnabledFlag(node.u.string);
+        }
+        NotifyStandardDvSource(StandardDvSourceEvent::kEligibilityChanged);
         break;
       }
       const bool primary_subtitle = event->reply_userdata == kStandardDvSidUserdata;

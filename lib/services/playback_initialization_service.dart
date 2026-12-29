@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../media/ids.dart';
+import '../media/dolby_vision_probe.dart';
 
 import 'package:path/path.dart' as p;
 
@@ -191,6 +192,26 @@ class PlaybackInitializationService {
           );
         }
         return client!.getPlaybackInitialization(options);
+      }
+      if (!offlineSource.converted &&
+          offlineSource.partCount == 1 &&
+          original?.displayCriteria?.hasDolbyVision != true) {
+        final path = offlineSource.path;
+        final uri = path.startsWith('file:') ? Uri.tryParse(path) : File(path).uri;
+        final video = uri == null ? null : await localDolbyVision(uri);
+        if (video != null) {
+          original =
+              original?.copyWith(displayCriteria: video) ??
+              MediaSourceInfo(
+                videoUrl: path,
+                mediaIndex: offlineSource.mediaIndex,
+                mediaSourceId: offlineSource.mediaSourceId,
+                displayCriteria: video,
+                audioTracks: const [],
+                subtitleTracks: const [],
+                chapters: const [],
+              );
+        }
       }
       // The converted file has its own tracks, range and one item-relative clock.
       // Preserve descriptive chapter and sidecar metadata without handing original

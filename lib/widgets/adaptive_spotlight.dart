@@ -16,6 +16,7 @@ import '../utils/tone_mapped_logo_image.dart';
 import 'app_icon.dart';
 import 'fitting_title_text.dart';
 import 'optimized_media_image.dart';
+import 'watched_indicator.dart';
 
 /// Ng's spotlight composition in native logical pixels. Both the stock home
 /// carousel and user-configured hero rows retain their own paging and gestures.
@@ -147,12 +148,20 @@ class AdaptiveSpotlight extends StatelessWidget {
                         ),
                         if (facts.isNotEmpty || episode != null) ...[
                           const SizedBox(height: 10),
-                          Text(
-                            [?episode, if (facts.isNotEmpty) facts].join('   '),
-                            textAlign: align,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(color: ink, fontWeight: FontWeight.w600),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              WatchedCheck(item: media),
+                              Flexible(
+                                child: Text(
+                                  [?episode, if (facts.isNotEmpty) facts].join('   '),
+                                  textAlign: align,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelLarge?.copyWith(color: ink, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                         if (showSummary) ...[

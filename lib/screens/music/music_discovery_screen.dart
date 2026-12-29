@@ -24,6 +24,7 @@ import '../../services/music/music_playback_service.dart';
 import '../../utils/provider_extensions.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/music/track_row.dart';
+import '../../widgets/watched_indicator.dart';
 
 Future<void> openMusicDiscovery(BuildContext context, MediaItem seed) =>
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => MusicDiscoveryScreen(seed: seed)));
@@ -412,7 +413,7 @@ class _MusicDiscoveryScreenState extends State<MusicDiscoveryScreen> {
           for (var i = 0; i < _seeds.length; i++)
             ListTile(
               leading: Text('${i + 1}'),
-              title: Text(_seeds[i].displayTitle),
+              title: WatchedLabel(item: _seeds[i], child: Text(_seeds[i].displayTitle)),
               subtitle: Text(_seeds[i].trackArtistTitle ?? _seeds[i].serverName ?? ''),
               trailing: PopupMenuButton<String>(
                 enabled: !_busy,
@@ -451,7 +452,7 @@ class _MusicDiscoveryScreenState extends State<MusicDiscoveryScreen> {
                     )
                   : const <MediaItem>[])
             ListTile(
-              title: Text(item.displayTitle),
+              title: WatchedLabel(item: item, child: Text(item.displayTitle)),
               subtitle: Text(item.trackArtistTitle ?? item.serverName ?? ''),
               trailing: const AppIcon(Symbols.add_rounded),
               onTap: _busy || _seeds.length >= 20

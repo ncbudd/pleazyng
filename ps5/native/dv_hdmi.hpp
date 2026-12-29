@@ -25,6 +25,14 @@ struct Sink {
     }
 };
 void requestProbe(const Sink& connected);
+// A candidate can be compared with a link analyzer only while the original
+// normalized live EDID still matches the packed probe.
+struct ProbeReference {
+    uint32_t rgbCrc;
+    int64_t pts;
+    unsigned vic;
+};
+std::optional<ProbeReference> probeReference(const Sink& connected);
 inline uint8_t checksum(const uint8_t* data,size_t size){
     unsigned sum=0;
     for(size_t i=0;i<size;i++)sum+=data[i];
@@ -105,7 +113,7 @@ inline Sink parseVideoOutEdid(const uint8_t* reply,size_t bytes){
     // The documented VideoOut raw probe returned 09 FF FF FF FF FF FF 00.
     // Accept only that exact transport quirk, after validating the original
     // extension count and every original block checksum. Saved EDIDs stay strict.
-    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || edid[126]+1!=blocks)
+    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || size_t(edid[126])+1!=blocks)
         return {SinkStatus::Invalid};
     std::array<uint8_t,512> normalized{};
     std::copy_n(edid,length,normalized.begin());

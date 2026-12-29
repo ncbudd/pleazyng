@@ -7,6 +7,18 @@ import org.junit.Test
 
 class DvOutputPolicyTest {
   @Test
+  fun `only an automatic lossy P7 rewrite on a clear on-demand title can request paired playback`() {
+    for (profile in listOf(null, 5, 7, 8)) {
+      for (mask in 0..15) {
+        val request = DvOutputPolicy.preferPairedPlayback(
+          profile, mask and 1 != 0, mask and 2 != 0, mask and 4 != 0, mask and 8 != 0
+        )
+        org.junit.Assert.assertEquals(profile == 7 && mask == 3, request)
+      }
+    }
+  }
+
+  @Test
   fun `display HDR formats apply to the actual transfer and native decoder input`() {
     val hdr10 = DvOutputPolicy.DisplayFormats(dolbyVision = false, pq = true, hlg = false)
     val hlg = DvOutputPolicy.DisplayFormats(dolbyVision = false, pq = false, hlg = true)

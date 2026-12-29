@@ -35,6 +35,8 @@ class NgSearchBatch {
     this.catalogs = const [],
     this.files = const [],
     this.vod = const [],
+    this.finishedFiles = const {},
+    this.finishedVod = const {},
     this.vodProfile,
     this.partial = false,
   });
@@ -42,6 +44,8 @@ class NgSearchBatch {
   final List<MediaPerson> people;
   final List<SourceEntry> files;
   final List<IptvVodItem> vod;
+  final Set<String> finishedFiles;
+  final Set<IptvVodItem> finishedVod;
   final String? vodProfile;
   final bool partial;
 }

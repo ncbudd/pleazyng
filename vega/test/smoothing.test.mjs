@@ -337,3 +337,38 @@ test("switching into and out of HD detail rebuilds its decoder and mixer", async
   assert.equal(h.options[2].height, 540);
   assert.ok(h.mixers[2].draws[0][2] > 0);
 });
+
+test("waiting blocks canvas restart until the video element is playing", async (t) => {
+  const h = harness(t);
+  await h.controller.start();
+  emit(h.video, "waiting");
+  emit(h.video, "seeked");
+  emit(h.page, "visibilitychange");
+  await flush();
+  assert.equal(h.frames.size, 0);
+  assert.equal(h.output.firstChild, null);
+  assert.equal(h.inputs.length, 1);
+  emit(h.video, "playing");
+  await flush();
+  assert.equal(h.inputs.length, 2);
+  assert.equal(h.video.pauseCalls + h.video.playCalls, 0);
+});
+
+test("resume restores only a lost selection on the same source", (t) => {
+  const { video, controller } = harness(t);
+  const tracks = video.audioTracks = [{ enabled: false }, { enabled: true }];
+  emit(video, "pause");
+  tracks[1].enabled = false;
+  emit(video, "play");
+  assert.equal(tracks[1].enabled, true);
+  emit(video, "pause");
+  tracks[1].enabled = false;
+  tracks[0].enabled = true;
+  emit(video, "play");
+  assert.equal(tracks[1].enabled, false);
+  emit(video, "pause");
+  tracks[0].enabled = false;
+  controller.setSource("https://media.example/episode-two.mp4");
+  emit(video, "play");
+  assert.equal(tracks[0].enabled, false);
+});

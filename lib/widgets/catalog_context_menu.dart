@@ -14,9 +14,11 @@ import '../utils/catalog_navigation_helper.dart';
 import '../utils/app_logger.dart';
 import '../utils/snackbar_helper.dart';
 import 'app_menu.dart';
+import 'local_watchlist_action.dart';
 import 'seerr_title_action.dart';
+import '../services/local_watchlist.dart';
 
-enum _CatalogMenuActionType { viewDetails, toggleWatchlist, request, openTrailer, openLink }
+enum _CatalogMenuActionType { viewDetails, localWatchlist, toggleWatchlist, request, openTrailer, openLink }
 
 class _CatalogMenuAction {
   final _CatalogMenuActionType type;
@@ -33,6 +35,9 @@ class _CatalogMenuAction {
 /// [MediaContextMenu], whose entries are all server-backed and would break on
 /// items with no server id.
 Future<void> showCatalogItemMenu(BuildContext context, CatalogItem item, {Offset? position}) async {
+  final media = item.toMediaItem();
+  final local = LocalWatchlist.keyOf(media) == null ? null : localWatchlistOf(context);
+  final saved = local?.contains(media) ?? false;
   final sources = Provider.of<CatalogSourcesProvider?>(context, listen: false);
   final source = sources?.watchlistSourceFor(item);
   // Same gate as the detail screen's Request action.
@@ -89,6 +94,12 @@ Future<void> showCatalogItemMenu(BuildContext context, CatalogItem item, {Offset
               label: t.explore.detail.openOn(site: link.label),
               icon: Symbols.open_in_new_rounded,
             ),
+      if (local != null)
+        AppMenuItem(
+          value: const _CatalogMenuAction(_CatalogMenuActionType.localWatchlist),
+          label: localWatchlistLabel(saved),
+          icon: saved ? Symbols.bookmark_remove_rounded : Symbols.bookmark_add_rounded,
+        ),
       if (onWatchlist != null)
         AppMenuItem(
           value: _CatalogMenuAction.toggleWatchlist,
@@ -108,7 +119,10 @@ Future<void> showCatalogItemMenu(BuildContext context, CatalogItem item, {Offset
   switch (action.type) {
     case _CatalogMenuActionType.viewDetails:
       await navigateToCatalogItem(context, item);
+    case _CatalogMenuActionType.localWatchlist:
+      await changeLocalWatchlist(context, local!, media, saved: !saved);
     case _CatalogMenuActionType.toggleWatchlist:
+      if (!identical(sources?.watchlistSourceFor(item), source)) return;
       // Re-read membership: it can have changed while the menu was open
       // (snapshot load, another surface's toggle).
       final current = source!.isOnWatchlist(item.kind, item.ids) ?? onWatchlist ?? false;

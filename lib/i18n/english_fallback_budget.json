@@ -1,6 +1,6 @@
 {
-  "maximumKeys": 13,
-  "maximumEntries": 291,
+  "maximumKeys": 0,
+  "maximumEntries": 0,
   "reviewedAt": "2026-12-28",
-  "status": "Machine drafts filled the remaining interface keys on 2026-12-28. What is left is the Trakt attribution, the Apple trial disclosure, the IPTV store source notice and a few technical literals, all kept in English. This count measures untranslated entries only."
+  "status": "Every interface message has a translation in every language as of 2026-12-28. Most are machine drafts that no native speaker has reviewed."
 }

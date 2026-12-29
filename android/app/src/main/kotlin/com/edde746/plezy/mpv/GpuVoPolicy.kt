@@ -6,6 +6,21 @@ package com.edde746.plezy.mpv
  * and platform state so the routing matrix is unit-testable.
  */
 internal object GpuVoPolicy {
+  enum class Signal { PQ, HLG, OTHER }
+  fun signal(transfer: String?) = when (transfer?.trim()?.lowercase()) {
+    "pq", "smpte2084", "smpte-st-2084", "st2084", "st-2084" -> Signal.PQ
+    "hlg", "arib-std-b67" -> Signal.HLG
+    else -> Signal.OTHER
+  }
+
+  // The direct video plane can carry HLG. The EGL renderer has a PQ surface
+  // or tone maps to SDR, even on displays which advertise HLG alone.
+  fun canPresent(transfer: String?, pq: Boolean, hlg: Boolean) = when (signal(transfer)) {
+    Signal.PQ -> pq
+    Signal.HLG -> hlg
+    Signal.OTHER -> false
+  }
+
   /**
    * Single-layer Dolby Vision Profile 5 (IPT-PQ-c2) has no compatible base
    * layer: on a device without native DV support it decodes as plain HEVC
@@ -37,8 +52,9 @@ internal object GpuVoPolicy {
   fun wantsP7FelReconstruction(
     dvProfile: Long?,
     conversionMode: String,
-    experimentalEnabled: Boolean = true
-  ): Boolean = experimentalEnabled && dvProfile == 7L && conversionMode == "auto"
+    experimentalEnabled: Boolean = true,
+    outputAllowed: Boolean = true
+  ): Boolean = outputAllowed && experimentalEnabled && dvProfile == 7L && conversionMode == "auto"
 
   /** Reconstruction still requires an accepted filter; bundling proves no output quality. */
   fun p7FelRouteActive(
@@ -213,6 +229,11 @@ internal object GpuVoPolicy {
 
   /** `dolby_vision` and `dv_p7_mode` for the bundled FFmpeg's `vd-lavc-o`. */
   data class DvDecoderOptions(val dolbyVision: Boolean, val p7Mode: String)
+
+  // Only bind the base filter when the selected route has already given up
+  // native DV. The engine still checks actual picture transfer and format.
+  fun needsCompatibilityFilter(profile: Long?, options: DvDecoderOptions): Boolean =
+    (profile == 7L && options.p7Mode == "strip") || (profile == 8L && !options.dolbyVision)
 
   /** The `dv-conversion-mode` values [dvDecoderOptions] accepts. */
   val DV_CONVERSION_MODES: Set<String> = setOf("auto", "disabled", "native", "dv81", "hevc", "hevc_strip")

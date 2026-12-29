@@ -61,6 +61,7 @@ void main() {
         'profile',
         'tab:search',
         'tab:discover',
+        'tab:watchlist',
         'library:s1:m1',
         'library:s1:s1',
         'library:s1:a1',
@@ -74,6 +75,7 @@ void main() {
       ]);
       expect(entries.map((e) => e.action).toList(), [
         NgRailAction.profile,
+        NgRailAction.tab,
         NgRailAction.tab,
         NgRailAction.tab,
         NgRailAction.library,
@@ -91,6 +93,7 @@ void main() {
         null,
         NavigationTabId.search,
         NavigationTabId.discover,
+        NavigationTabId.watchlist,
         NavigationTabId.libraries,
         NavigationTabId.libraries,
         NavigationTabId.libraries,
@@ -106,6 +109,7 @@ void main() {
         'Profile',
         _tabLabel(visibleTabs, NavigationTabId.search),
         _tabLabel(visibleTabs, NavigationTabId.discover),
+        _tabLabel(visibleTabs, NavigationTabId.watchlist),
         'Movies',
         'TV Shows',
         'Albums',
@@ -136,6 +140,7 @@ void main() {
         'profile',
         'tab:search',
         'tab:discover',
+        'tab:watchlist',
         'library:s1:m1',
         'music',
         'find-next',
@@ -176,6 +181,12 @@ void main() {
         expanded: expanded,
         librariesLabel: 'Libraries',
       );
+      for (final expanded in [true, false]) {
+        final rail = entries(expanded);
+        final library = rail.indexWhere((e) => e.id == 'libraries');
+        expect(rail[library - 1].tab, NavigationTabId.watchlist);
+        expect(currentNgRailEntryId(rail, tab: NavigationTabId.watchlist), 'tab:watchlist');
+      }
       expect(entries(true).map((e) => e.id), contains('music'));
       expect(entries(false).map((e) => e.id), isNot(contains('music')));
     });
@@ -245,7 +256,13 @@ void main() {
       expect(entries[1].label, 'Reconnect');
       expect(entries.any((e) => e.action == NgRailAction.music), isFalse);
       expect(entries.any((e) => e.action == NgRailAction.findNext), isFalse);
-      expect(entries.map((e) => e.id).toList(), ['profile', 'reconnect', 'tab:downloads', 'tab:settings']);
+      expect(entries.map((e) => e.id).toList(), [
+        'profile',
+        'reconnect',
+        'tab:watchlist',
+        'tab:downloads',
+        'tab:settings',
+      ]);
     });
 
     test('inserts focusable server headers only when grouping multiple servers', () {
@@ -276,6 +293,7 @@ void main() {
         'profile',
         'tab:search',
         'tab:discover',
+        'tab:watchlist',
         'server:srv-1',
         'library:srv-1:m1',
         'library:srv-1:a1',
@@ -410,13 +428,19 @@ void main() {
       );
 
       final closed = build(open: false).map((e) => e.id).toList();
-      expect(closed.sublist(3, 5), ['library:s1:m1', 'hidden-libraries']);
+      expect(closed.sublist(3, 6), ['tab:watchlist', 'library:s1:m1', 'hidden-libraries']);
       expect(closed.contains('library:s1:h1'), isFalse);
-      expect(build(open: false)[4].label, 'Hidden libraries (2)');
-      expect(build(open: false)[4].action, NgRailAction.hiddenLibraries);
+      expect(build(open: false)[5].label, 'Hidden libraries (2)');
+      expect(build(open: false)[5].action, NgRailAction.hiddenLibraries);
 
       final open = build(open: true).map((e) => e.id).toList();
-      expect(open.sublist(3, 7), ['library:s1:m1', 'hidden-libraries', 'library:s1:h1', 'library:s1:h2']);
+      expect(open.sublist(3, 8), [
+        'tab:watchlist',
+        'library:s1:m1',
+        'hidden-libraries',
+        'library:s1:h1',
+        'library:s1:h2',
+      ]);
     });
   });
 

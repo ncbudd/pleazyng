@@ -1,4 +1,5 @@
 #include "standard_dv_frame.h"
+#include "low_latency_dv.h"
 
 #include <algorithm>
 #include <iterator>
@@ -29,7 +30,7 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
   if (frame.sequence == 0 || frame.sequence < sequence_ || frame.width > 4096 || frame.height > 2160 ||
       frame.trim_count > PLEAZYNG_STANDARD_DV_MAX_TRIMS || (frame.flags & ~kKnownFlags) || (require_fel && !fel))
     return std::nullopt;
-  if (frame.sequence == sequence_ && frame.pts_ns != pts_ns_) return std::nullopt;
+  if (frame.sequence == sequence_ && (frame.pts_ns != pts_ns_ || fel != last_fel_)) return std::nullopt;
   StandardDvMetadata meta;
   if (frame.flags & PLEAZYNG_STANDARD_DV_IPT) meta.space = StandardDvColorSpace::kIpt;
   meta.scene_refresh = frame.flags & PLEAZYNG_STANDARD_DV_SCENE_REFRESH;
@@ -62,6 +63,8 @@ bool StandardDvFrameAdapter::Pack(
     const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared, const uint16_t* rgba,
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
   if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
+  if (target_.peak_pq)
+    return low_latency::Pack(target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length);
   const std::array<StandardDvPlane, 3> planes = {
       {{rgba, rgba_stride, rgba_length, 4},
        {rgba + 1, rgba_stride, rgba_length - 1, 4},
@@ -71,7 +74,10 @@ bool StandardDvFrameAdapter::Pack(
 }
 
 void StandardDvFrameAdapter::Presented(PreparedStandardDvFrame frame) {
-  if (frame.sequence < sequence_) return;
+  if (frame.sequence <= sequence_) return;
+  ++pictures_;
+  last_fel_ = frame.fel_composed;
+  if (last_fel_) ++fel_pictures_;
   sequence_ = frame.sequence;
   pts_ns_ = frame.pts_ns;
   metadata_ = std::move(frame.packets.next_state);
@@ -80,6 +86,9 @@ void StandardDvFrameAdapter::Presented(PreparedStandardDvFrame frame) {
 void StandardDvFrameAdapter::Reset() {
   sequence_ = 0;
   pts_ns_ = 0;
+  pictures_ = 0;
+  fel_pictures_ = 0;
+  last_fel_ = false;
   metadata_ = {};
 }
 

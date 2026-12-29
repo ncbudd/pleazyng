@@ -56,12 +56,13 @@ function episodesFromRss(text: string): Episode[] {
 
 @Component
 export struct PodcastBrowser {
-  onPlay: (address: string, title: string) => void = () => {};
+  onPlay: (address: string, title: string, finished: () => void) => void = () => {};
   private active?: http.HttpRequest;
   @State address: string = '';
   @State status: string = '';
   @State loading: boolean = false;
   @State episodes: Episode[] = [];
+  @State private finished: string[] = [];
 
   aboutToDisappear(): void {
     const request = this.active;
@@ -122,8 +123,11 @@ export struct PodcastBrowser {
         Text(this.status).fontColor(Color.White).width('100%')
       }
       ForEach(this.episodes, (episode: Episode) => {
-        Button(episode.title).width('100%').onClick(() => this.onPlay(episode.address, episode.title))
-      }, (episode: Episode) => episode.address)
+        Button(this.finished.includes(episode.address) ? '✓ ' + episode.title : episode.title).width('100%')
+          .onClick(() => this.onPlay(episode.address, episode.title, () => {
+            if (!this.finished.includes(episode.address)) this.finished = this.finished.slice(-199).concat([episode.address]);
+          }))
+      }, (episode: Episode) => episode.address + (this.finished.includes(episode.address) ? ':played' : ':new'))
     }.width('100%')
   }
 }

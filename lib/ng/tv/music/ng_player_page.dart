@@ -7,6 +7,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/lyrics.dart';
 import '../../../media/media_item.dart';
 import '../../../widgets/overlay_sheet.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../onboarding/ng_onb_page.dart';
 import '../../core/music/ng_player_model.dart';
 import '../debug/ng_legacy_detector.dart';
@@ -610,11 +611,14 @@ class _NgPlayerPageState extends State<NgPlayerPage> with NgRaisesToasts {
                   dimension: slim ? 30 : 40,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
-                    child: NgMusicCover(
-                      path: e.track.thumbPath ?? e.track.parentThumbPath,
-                      serverId: e.track.serverId,
-                      size: slim ? 30 : 40,
-                      artwork: widget.actions.artworkFor(e.track),
+                    child: WatchedArtwork(
+                      item: e.track,
+                      child: NgMusicCover(
+                        path: e.track.thumbPath ?? e.track.parentThumbPath,
+                        serverId: e.track.serverId,
+                        size: slim ? 30 : 40,
+                        artwork: widget.actions.artworkFor(e.track),
+                      ),
                     ),
                   ),
                 ),
@@ -748,11 +752,15 @@ class _NgPlayerPageState extends State<NgPlayerPage> with NgRaisesToasts {
             borderRadius: BorderRadius.circular(8),
             child:
                 viz ??
-                NgMusicCover(
-                  path: cover,
-                  serverId: track.serverId,
-                  size: _art,
-                  artwork: widget.actions.artworkFor(track),
+                WatchedArtwork(
+                  item: track,
+                  showProgress: false,
+                  child: NgMusicCover(
+                    path: cover,
+                    serverId: track.serverId,
+                    size: _art,
+                    artwork: widget.actions.artworkFor(track),
+                  ),
                 ),
           ),
         ),
@@ -849,11 +857,15 @@ class _NgPlayerPageState extends State<NgPlayerPage> with NgRaisesToasts {
                         borderRadius: BorderRadius.circular(14),
                         child:
                             viz ??
-                            NgMusicCover(
-                              path: cover,
-                              serverId: track.serverId,
-                              size: _cover,
-                              artwork: widget.actions.artworkFor(track),
+                            WatchedArtwork(
+                              item: track,
+                              showProgress: false,
+                              child: NgMusicCover(
+                                path: cover,
+                                serverId: track.serverId,
+                                size: _cover,
+                                artwork: widget.actions.artworkFor(track),
+                              ),
                             ),
                       ),
                     ),

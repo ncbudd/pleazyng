@@ -1,11 +1,14 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_rating.dart';
 import 'package:plezy/navigation/ui_hooks.dart';
+import 'package:plezy/widgets/media_scroll_behavior.dart';
 import 'package:plezy/ng/core/detail/ng_detail_controller.dart';
 import 'package:plezy/ng/core/detail/ng_play_rule.dart';
 import 'package:plezy/ng/tv/detail/ng_compare_sheet.dart';
@@ -48,7 +51,10 @@ Future<void> _pumpMovie(
   );
   await pumpCanvas(
     tester,
-    NgDetailPage(item: fixture.item, source: fixture.source, actions: actions ?? FakeDetailActions()),
+    ScrollConfiguration(
+      behavior: const MediaScrollBehavior(),
+      child: NgDetailPage(item: fixture.item, source: fixture.source, actions: actions ?? FakeDetailActions()),
+    ),
     canvas: canvas,
     golden: golden,
   );
@@ -404,6 +410,56 @@ void main() {
       expect(find.text(t.ng.s3c.detail.whenPlay), findsOneWidget);
     });
 
+    testWidgets('wheel over related movies reveals dates, then mouse arrows reach the last movie and back', (
+      tester,
+    ) async {
+      await _pumpMovie(tester, movieVersions());
+      final related = find.byKey(const ValueKey('related'));
+      final focus = FocusManager.instance.primaryFocus;
+      final onPoster = tester.getTopLeft(related) + const Offset(260, 50);
+      expect(onPoster.dy, lessThan(boardCanvas.height * 2));
+      await tester.sendEventToBinding(PointerScrollEvent(position: onPoster, scrollDelta: const Offset(0, 600)));
+      await tester.pumpAndSettle();
+      Finder year(int y) => find.descendant(of: related, matching: find.textContaining('$y'));
+      expect(tester.getRect(year(2000)).bottom, lessThan(boardCanvas.height * 2));
+      expect(FocusManager.instance.primaryFocus, focus);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(related));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: related, matching: find.byIcon(Symbols.chevron_right_rounded)));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(year(2009)).right, lessThan(boardCanvas.width * 2));
+      await tester.tap(find.descendant(of: related, matching: find.byIcon(Symbols.chevron_left_rounded)));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(year(2000)).left, greaterThan(0));
+    });
+
+    testWidgets('equal-quality copies in identically named libraries identify their own servers', (tester) async {
+      final main = movieVersions().item.copyWith(libraryTitle: 'Movies', serverName: 'Living Room');
+      final other = main.copyWith(serverId: 's2', serverName: 'Attic', viewOffsetMs: 0);
+      final actions = FakeDetailActions();
+      await _pumpMovie(tester, (item: main, source: FakeDetailSource(copyList: [other])), actions: actions);
+      final picks = actions.lastMore!.versionPicks;
+      expect(picks, hasLength(2));
+      for (final pick in picks) {
+        final name = pick.option.copy.serverName!;
+        expect(pick.caption, startsWith('$name · Movies'));
+        final tile = find.byKey(ValueKey('ng-tile-${pick.option.key}'));
+        expect(find.descendant(of: tile, matching: find.textContaining(name)), findsOneWidget);
+      }
+      await tester.tap(find.text('Compare versions'));
+      await tester.pumpAndSettle();
+      final compare = find.byType(NgCompareSheet);
+      for (final name in ['Server', 'Living Room', 'Attic']) {
+        expect(find.descendant(of: compare, matching: find.text(name)), findsOneWidget);
+      }
+      final attic = picks.singleWhere((pick) => pick.option.copy.serverName == 'Attic');
+      await tester.tap(find.byKey(ValueKey('ng-compare-${attic.option.key}')));
+      await tester.pumpAndSettle();
+      expect(actions.calls.last, 'play ${attic.option.key}');
+    });
+
     testWidgets('one tile per copy, best first, 3D last; focus starts on the copy in progress', (tester) async {
       await _pumpMovie(tester, movieVersions());
       final tiles = ['Resume 4K', 'Play 1080p', 'Play 3D'];
@@ -471,7 +527,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(NgCompareSheet), findsOneWidget);
-      expect(find.text('Needs 3D TV'), findsNWidgets(2));
+      expect(find.textContaining('Needs 3D TV'), findsNWidgets(2));
       expect(find.text('76.5 GB · 63 Mbps'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();

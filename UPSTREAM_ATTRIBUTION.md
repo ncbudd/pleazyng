@@ -1,5 +1,16 @@
 # Upstream source attribution
 
+## December 28, 2026
+
+[@edde746](https://github.com/edde746) contributed these implementations to upstream Plezy's Kotlin development branch. Pleazyng independently adapted the behavior for the existing Flutter app and its embedded players.
+
+- The library changes for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671) informed Plex video sort fallback, emphasis on included and excluded values, and localized direction controls.
+- The server changes for [probe ordering](https://github.com/edde746/plezy/commit/5718fc8bc911abfd379e36749f65d2dc0a9e011a) and [client replacement](https://github.com/edde746/plezy/commit/88bc7250200882cb3b36db3b2cd1c700da3c91fd) informed per-client probe ordering and protections for machine and account status during Jellyfin sign-in changes.
+- The Android changes for [surface redraw](https://github.com/edde746/plezy/commit/9410fa48e4ae8eaa1ca1b72d5429db5f8403f2f4) and [frame-rate reset](https://github.com/edde746/plezy/commit/6937f31d39666ee7b7a688cda4d9f7e358d67c79) informed the shared mpv and ExoPlayer resize callback and the mpv surface vote withdrawal.
+- The Apple implementation of [mpv volume limits](https://github.com/edde746/plezy/commit/1defa421c89e16bb82ca8ac709fff6b78d949b91) informed startup configuration, native readback and a shared bound on user commands, mute restoration and slider range. The configured app maximum remains an upper bound.
+
+## Earlier sources
+
 - **Source implementation, 2026-12-22:** [@enigmaticrex](https://github.com/enigmaticrex) authored the upstream [EVO Player v0.14.5 release commit](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/3d7804bf9cd7b08857f9b75057950193ef70df48) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5). That release contributed the PS5 media-client baseline and source-patched request API to the upstream project; Pleazyng independently adapted it into its native PS5 client, application identity, storage boundary, private-gateway request hook and release packaging. EVO Player identifies [ProsperoPlayer by @KINGDKAK](https://github.com/KINGDKAK/ProsperoPlayer) as upstream lineage; Pleazyng does not claim a separate direct import from that project.
 
 - **Planned / not yet shipped research, 2026-11-20:** [@Andrea-StartIt](https://github.com/Andrea-StartIt) authored the [PS5 Dolby Vision output research for firmware 13.60](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/e2d7e7f97d41188d4a4232a61b854751c7470215) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5). The report assesses PS5 Pro output to an LG G5 and describes the missing app-callable Dolby vendor signaling and licensed display-management path known to its author at that firmware. It informs Pleazyng's unresolved HDMI investigation only; no transport was adapted, the report does not prove impossibility on future firmware, and no native Dolby Vision output is claimed.

@@ -325,9 +325,9 @@ abstract class BaseSharedPreferencesService {
 
   /// Push current stored values into every active listenable. Used after bulk
   /// operations that bypass [write] (reset/import/direct SharedPreferences writes).
-  void refreshActiveListenables() {
+  void refreshActiveListenables({String? keyPrefix}) {
     for (final pref in _listenablePrefs.values.toList(growable: false)) {
-      pref.refreshListenable(this);
+      if (keyPrefix == null || pref.key.startsWith(keyPrefix)) pref.refreshListenable(this);
     }
   }
 

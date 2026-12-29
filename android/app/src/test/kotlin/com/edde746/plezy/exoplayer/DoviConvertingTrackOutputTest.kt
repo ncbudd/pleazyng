@@ -1,9 +1,11 @@
 package com.edde746.plezy.exoplayer
 
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
@@ -87,6 +89,140 @@ class DoviConvertingTrackOutputTest {
     assertTrue(messages.none { it.startsWith("Bad supplemental sample") })
   }
 
+  @Test fun diagnosticsBelongToTheSniffedExtractorAndSelectedVideoId() {
+    val extractor = RecordingExtractor()
+    val wrapper = DoviExtractorWrapper(extractor)
+    var active: DoviExtractorWrapper? = null
+    wrapper.onSelected = { active = it }
+    assertEquals(null, active)
+    wrapper.init(RecordingExtractorOutput(RecordingTrackOutput()))
+    assertEquals(wrapper, active)
+    val track = Format.Builder().setCodecs("dvhe.07.06").setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+    extractor.output.track(1, C.TRACK_TYPE_VIDEO).format(track.setId("a").build())
+    assertEquals(true, wrapper.hasPqFallback())
+    extractor.output.track(2, C.TRACK_TYPE_VIDEO).format(track.setId("b").setCodecs("dvhe.05.06").build())
+    assertEquals(false, wrapper.hasPqFallback())
+    assertEquals(null, wrapper.selectedTrack(null))
+    assertEquals(7, wrapper.selectedTrack("a")?.sourceProfile)
+    assertEquals(false, wrapper.selectedTrack("b")?.conversionActive)
+    wrapper.release()
+    assertEquals(null, wrapper.selectedTrack("a"))
+  }
+
+  @Test fun choosesProfilesAndLevelsIndependentlyForEveryFormat() {
+    val low = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+      .setCodecs("dvhe.07.06").setWidth(3840).setHeight(2160).setFrameRate(24f).build()
+    val high = low.buildUpon().setCodecs("dvhe.07.09").setFrameRate(60f).build()
+    val single = high.buildUpon().setCodecs("dvh1.08.09").build()
+    val route = DvFormatRoute(true, true, emptyMap()) { profile, level, format ->
+      profile == 8 || (level <= 6 && format.frameRate <= 24f)
+    }
+    assertEquals(DvConversionMode.DISABLED, route.mode(low))
+    assertEquals(DvConversionMode.DV81, route.mode(high))
+    assertEquals(DvConversionMode.DISABLED, route.mode(single))
+    val retry = DvFormatRoute(true, true, mapOf(7 to DvConversionMode.DV81)) { _, _, _ -> true }
+    assertEquals(DvConversionMode.DV81, retry.mode(low))
+    assertEquals(DvConversionMode.DISABLED, retry.mode(single))
+    val missingBridge = DvFormatRoute(true, false, emptyMap()) { profile, _, _ -> profile == 8 }
+    assertEquals(DvConversionMode.HEVC_STRIP, missingBridge.mode(low))
+    assertEquals(DvConversionMode.DISABLED, missingBridge.mode(single))
+    val noDisplay = DvFormatRoute(false, true, emptyMap()) { _, _, _ -> true }
+    assertEquals(DvConversionMode.HEVC_STRIP, noDisplay.mode(single))
+    assertEquals(DvConversionMode.DISABLED, noDisplay.mode(low.buildUpon().setCodecs("dvhe.05.06").build()))
+  }
+
+  @Test fun onlyVideoDecoderFailuresSpendDolbyRetries() {
+    val audio = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build()
+    val video = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).build()
+    val error = PlaybackException.ERROR_CODE_DECODING_FAILED
+    assertEquals(false, DvRetry.acceptsError(error, audio))
+    assertEquals(false, DvRetry.acceptsError(error, null))
+    assertEquals(false, DvRetry.acceptsError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, video))
+    assertEquals(true, DvRetry.acceptsError(error, video))
+  }
+
+  @Test fun nativeAndConvertedRejectionsReachTheRightBaseOnce() {
+    val record = RecordingTrackOutput()
+    val track = DoviConvertingTrackOutput(record)
+    val retries = mutableMapOf<Int, DvConversionMode>()
+    track.autoRoute = DvFormatRoute(true, true, retries) { _, _, _ -> true }
+    activateProfile7(track)
+    assertEquals(DvRetry(7, DvConversionMode.DV81), track.retry)
+    retries[7] = DvConversionMode.DV81
+    activateProfile7(track)
+    assertEquals("dvhe.08.06", record.formats.last().codecs)
+    assertEquals(DvRetry(7, DvConversionMode.HEVC_STRIP), track.retry)
+    retries[7] = DvConversionMode.HEVC_STRIP
+    activateProfile7(track)
+    assertEquals(MimeTypes.VIDEO_H265, record.formats.last().sampleMimeType)
+    assertEquals(null, track.retry)
+    val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvhe.08.06")
+    track.format(single.build())
+    assertEquals(null, track.retry)
+    val hlg = single.setColorInfo(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).build()).build()
+    track.format(hlg)
+    assertEquals(DvConversionMode.DISABLED, track.dvMode)
+    assertEquals(DvRetry(8, DvConversionMode.HEVC_STRIP), track.retry)
+    retries[8] = DvConversionMode.HEVC_STRIP
+    track.format(hlg)
+    assertEquals(MimeTypes.VIDEO_H265, record.formats.last().sampleMimeType)
+    assertEquals(C.COLOR_TRANSFER_HLG, record.formats.last().colorInfo?.colorTransfer)
+    assertEquals(null, track.retry)
+  }
+
+  @Test fun compatibleProfile8RetainsItsTransferAndSourceIdentity() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    activateProfile7(output)
+    assertEquals(7, output.sourceProfile)
+    val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvh1.08.06")
+    for (transfer in listOf(C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR)) {
+      output.format(single.setColorInfo(ColorInfo.Builder().setColorTransfer(transfer).build()).build())
+      assertEquals(transfer == C.COLOR_TRANSFER_ST2084, output.hasPqFallback)
+      assertEquals(8, output.sourceProfile)
+      assertEquals(MimeTypes.VIDEO_H265, track.formats.last().sampleMimeType)
+      assertEquals(transfer, track.formats.last().colorInfo?.colorTransfer)
+      val slice = byteArrayOf(0, 0, 0, 1, 2, 1, 4)
+      feed(output, slice + byteArrayOf(0, 0, 0, 1, 124, 1, 4), 0)
+      assertArrayEquals(slice, track.samples.last())
+    }
+    output.format(single.setColorInfo(null).build())
+    assertEquals(false, output.hasPqFallback)
+    assertEquals(null, output.sourceProfile)
+    assertEquals(MimeTypes.VIDEO_DOLBY_VISION, track.formats.last().sampleMimeType)
+  }
+
+  @Test fun formatSwitchRewritesEachDescriptionAndStopsAtSingleLayer() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    repeat(2) { activateProfile7(output) }
+    assertEquals(listOf(MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H265), track.formats.map { it.sampleMimeType })
+    val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvh1.08.06").build()
+    output.format(single)
+    assertEquals(single, track.formats.last())
+    val rpu = byteArrayOf(0, 0, 0, 1, 124, 1, 4)
+    feed(output, rpu, 0)
+    assertArrayEquals(rpu, track.samples.single())
+  }
+
+  @Test fun lengthPrefixCollisionAndEncryptedSamples() {
+    val track = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(track)
+    activateProfile7(output)
+    for (size in listOf(255, 256, 300, 511, 512)) {
+      val sample = ByteArray(size + 4) { 0x45 }
+      writeInt32Be(sample, 0, size)
+      sample[4] = 126
+      sample[5] = 1
+      feed(output, sample, 0)
+    }
+    assertTrue(track.samples.isEmpty())
+    org.junit.Assert.assertThrows(androidx.media3.common.ParserException::class.java) {
+      feed(output, byteArrayOf(0, 0, 0, 1, 126, 1), C.BUFFER_FLAG_ENCRYPTED)
+    }
+    assertTrue(track.samples.isEmpty())
+  }
+
   private fun activateProfile7(output: TrackOutput) {
     output.format(
       Format.Builder()
@@ -120,7 +256,8 @@ class DoviConvertingTrackOutputTest {
     val samples = mutableListOf<ByteArray>()
     private val pending = ByteArrayOutputStream()
 
-    override fun format(format: Format) = Unit
+    val formats = mutableListOf<Format>()
+    override fun format(format: Format) { formats.add(format) }
 
     override fun sampleData(
       input: DataReader,

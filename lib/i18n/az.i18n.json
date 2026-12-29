@@ -1560,6 +1560,7 @@
     "editMediaBrowserIntro": "${serverName} üçün URL-lər əlavə edin və ya silin. Pleazyng əlçatan olan ən aşağı gecikməli URL-i istifadə edəcək."
   },
   "iptv": {
+    "appleStoreSourceNotice": "Pleazyng kanal və ya məzmun təqdim etmir. Yalnız qanuni giriş hüququnuz olan xidməti əlavə edin. Tələb olunan bütün hüquq və icazələri əldə etmək sizin məsuliyyətinizdir.",
     "appleStoreSourceAuthorization": "Bu xidmət təminatçısına və onun məzmununa giriş icazəm olduğunu təsdiqləyirəm.",
     "appleStoreSourceAuthorizationRequired": "Bu provayderə və onun məzmununa giriş icazəniz olduğunu təsdiqləyin.",
     "backupFeeds": "Oxutma sırasına görə ehtiyat mənbələr",
@@ -2140,7 +2141,8 @@
     "versionLabel": "Versiya ${version}",
     "appDescription": "Flutter üçün gözəl bir Plex, Jellyfin və Emby klienti",
     "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın",
-    "privacyPolicy": "Məxfilik Siyasəti"
+    "privacyPolicy": "Məxfilik Siyasəti",
+    "traktAttribution": "Pleazyng Trakt-dan istifadə edir, lakin Trakt Pleazyng-i nə dəstəkləyir, nə də sertifikatlaşdırır"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) üçün server tapılmadı",
@@ -3825,6 +3827,7 @@
   "appAccess": {
     "title": "31 gün ərzində hər bir funksiyaya özgürlük göstərin.",
     "description": "31 gün sürən bir testə başlamaq, hər bir Pleazyng funksiyasına tam qapı ilə. testdə heç bir ücret və abonə yoxdur. testdən sonra, mağazanın fiyatında bir ömürlük satın alın, ömürlük Pleazyng kilitlənir.",
+    "appleTrialDisclosure": "Tam giriş imkanı verən 31 günlük pulsuz sınağa başlayın. Sınaq çərçivəsində giriş 31 gündən sonra başa çatır. Abunəlik yoxdur və avtomatik ödəniş tutulmur. Sınaqdan sonra ${price} qiymətinə ömürlük giriş üçün birdəfəlik alış etməyi seçməsəniz, giriş imkanınız başa çatacaq.",
     "trialEndedDescription": "Mağazanızın qiymətinə bir dəfə alış edərək Pleazyng-nin bütün funksiyalarını həmişəlik açın. Abunəlik yoxdur.",
     "startTrial": "31 gün özgür sınavı başlatır",
     "trialActive": "31 gün sürən bütün testiniz aktivdir.",
@@ -5066,12 +5069,12 @@
     "filterEmptyHelp": "Başqa kompüter seçin, quraşdırılmamış oyunları da göstərin və ya axtarışı təmizləyin.",
     "installedOn": "${computer} kompüterində quraşdırılıb",
     "installedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kompüterdə quraşdırılıb",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kompüterdə quraşdırılıb"
     },
     "savedComputers": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} yadda saxlanmış kompüter",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} yadda saxlanmış kompüter"
     },
     "connectToPlayShort": "Oynamaq üçün kompüter qoşun",
     "preferredComputer": "Üstünlük verilən kompüter",
@@ -7495,8 +7498,8 @@
     "somethingDifferent": "Fərqli bir şey",
     "loadFailed": "Yükləmək mümkün olmadı. Yenidən cəhd etmək üçün OK düyməsini basın",
     "titleCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} başlıq",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} başlıq"
     },
     "switchTo": "Keç",
     "onThisTv": "Bu televizorda",
@@ -7524,12 +7527,12 @@
     "findNextHintTurnDeck": "əvvəlki və ya növbəti təklif",
     "findNextHintUndo": "son ötürməni geri alır, sonra çıxır",
     "collectionCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolleksiya",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} kolleksiya"
     },
     "playlistCount(param=n)": {
-      "one": "",
-      "other": ""
+      "one": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} pleylist",
+      "other": "${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} pleylist"
     },
     "noPlaylistsTitle": "Hələ oynatma siyahısı yoxdur",
     "noPlaylistsBody": "Serverdə yaratdığınız oynatma siyahıları burada görünəcək.",

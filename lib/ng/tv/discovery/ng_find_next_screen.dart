@@ -14,6 +14,7 @@ import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../profiles/active_profile_provider.dart';
 import '../../../screens/discovery/find_next_screen.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_versions.dart';
 import '../../core/media/ng_format.dart';
 import '../../../utils/media_image_helper.dart';
@@ -698,7 +699,10 @@ class _NgFindNextScreenState extends State<NgFindNextScreen> with FindNextLegacy
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 14))],
               ),
-              child: NgArt.poster(_backdropItem(choice), width: posterW, height: posterH, radius: 12),
+              child: WatchedArtwork(
+                item: choice.mediaItem,
+                child: NgArt.poster(_backdropItem(choice), width: posterW, height: posterH, radius: 12),
+              ),
             ),
           ),
         ),

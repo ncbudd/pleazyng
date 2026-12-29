@@ -15,33 +15,107 @@ required. HDR-to-SDR still requires tone and gamut mapping.
 | P8 with compatibility ID 2 | SDR | Preserve the inspected SDR base semantics. |
 | P8.4 | HLG | Native HLG or color conversion to PQ/SDR; do not relabel HLG as PQ. |
 
-### Android app
+### Selection and recovery
 
-The existing **Disable Dolby Vision** and **HDR-to-SDR conversion** preferences
-are used; there is no additional settings panel.
+The player keeps three facts separate for each open. The source carries the
+Dolby profile and the base compatibility ID. The server decision describes
+whether it copied or encoded the video. For encodes, the HLS master describes
+the delivered transfer. The playback overlay reports a selected route. Physical display output
+requires independent capture.
 
-- mpv now excludes native P5 DV decoding when DV output is disabled. Such a
-  decoder could otherwise re-engage DV on a DV-capable TV despite the setting.
-  P5 takes software decoding plus `gpu-next` reshaping, retaining RPU metadata.
-- Software P5 fallback uses the reshaping renderer under every supported
-  conversion mode, including explicit P7/native modes. Those modes cannot make
-  software-decoded P5 a compatible base layer.
-- Live DV preference changes re-run the same decoder/renderer policy as the
-  preloaded hook. The existing hardware-decoding hold and video-plane arbiter
-  manage the transition and restoration on later files.
-- ExoPlayer now acts on the output preferences previously only queued for a
-  hypothetical future fallback. A DV format with DV disabled, or HDR on an SDR
-  display with player conversion selected, requests the existing in-app mpv
-  handoff. The property is queued before handoff and replayed into the new core.
-  Existing media-generation, seek-position, headers, pause state, and track
-  restoration machinery owns the transition.
-- Compatible P7/P8 HEVC base layers stay on ExoPlayer where native output meets
-  the preference. Automatic/device HDR mapping is preserved; no blanket move
-  of all HDR content to expensive software rendering is introduced.
+- A copied video track can still use local recovery after audio transcoding.
+  A forced compatible encode rejects a copied track. Plex can immediately
+  satisfy the HDR-first request with a declared SDR rendition. Jellyfin and
+  Emby HLG recovery request SDR. The master check rejects conflicting ranges,
+  explicit audio-only codecs and remaining Dolby Vision variants. Missing
+  VIDEO-RANGE on an otherwise acceptable master is interpreted as SDR. Master
+  tags cannot detect a mislabeled elementary stream.
+- An eligible failure retries the local HDR base, compatible server HDR,
+  local SDR base and server SDR as applicable. The retry belongs to the
+  original source and keeps the requested audio track, subtitle preference
+  and playback position. HTTP and audio failures have separate handling.
+  Unrelated watch-history servers cannot supply the conversion.
+- The local probe reads up to 1 MiB of MP4 or Matroska metadata. It can skip
+  an MP4 media payload to reach its index. A demuxed P8 track without a
+  compatibility ID needs original transfer and primaries. A mapped Dolby
+  picture cannot establish the base colour space. Live retry stays within
+  the current tune generation.
+- The embedded players retain the explicit Disable Dolby Vision and HDR-to-SDR
+  preferences. P5 still needs a renderer that understands its RPU and colour
+  representation.
 
-P5 software decoding can be slower than native DV on low-power devices. There is
-no safe wrong-color fallback for P5. A different available rendition is needed
-when the client cannot decode and reshape it at playback speed.
+### Android, Fire OS and HDR10+
+
+Android mpv resets the decoder and FEL filter on a forced compatible-layer
+open. It renegotiates EGL output when the decoded transfer changes, including
+on the next item. Surface changes save the previous options for rollback.
+
+Media3 makes its automatic decision from the current sample description.
+The decoder must advertise the requested profile and level together. The check
+includes size and cadence when available. Native P8 is independent of the P7 converter.
+The P7 to 8.1 path rewrites RPU and removes EL. HEVC fallback removes RPU
+and EL. Protected formats bypass this extractor conversion.
+
+A decoder rejection or startup watchdog on a clear on-demand source can
+advance from native P7 to P8.1 when supported, then to the HDR10 base.
+Native P8 can retry its own PQ, HLG or SDR base. An unknown P8 base bypasses
+the strip retry. Each rejection applies to its source profile for this open.
+Manual routes skip automatic rewrites. Reloads retain playback position,
+play/pause intent and track selections.
+
+On Android, the Media3 wrappers for MKV, MP4, fragmented MP4 and TS can
+generate ST 2094-40 for a recognized Dolby track taking the HEVC fallback.
+This includes dual-format displays where Dolby decoding fails for that
+profile or level. A display must advertise HDR10+. Untagged HEVC and other
+extractors bypass this generator. The analyzer handles Annex B and four-byte
+length prefixes. It updates the Media3 main sample size when present and
+preserves any trailing supplemental bytes. For clear PQ fallback on an
+HDR10+ display the player ranks hardware HEVC decoders advertising the
+Main 10 HDR10+ profile first. It retains the other decoder candidates and
+respects explicit software decoding.
+
+The auxiliary HEVC decoder measures limited-range 10-bit BT.2020 PQ base
+pictures. On Android 13 and later it first checks for a second, low-priority
+hardware decoder that can expose P010 images. A failed startup or unusable
+image before the first emission allows a replay of the buffered prefix through
+FFmpeg. A failure after emission resumes ordinary HEVC without replaying
+reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
+which decoder actually opened.
+The analyzer computes MaxSCL, average MaxRGB, nine percentiles and bright
+pixel fraction for one window. It does not translate artistic Dolby trims.
+A frame serial matches reordered pictures to the original access units.
+The inserted prefix SEI leaves the compressed image and its timestamps
+intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
+backpressure or sustained missed deadlines fall back to ordinary HEVC.
+The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
+pictures use additional memory. Seeking discards pending measurements.
+The FFmpeg route uses three decoder threads. Both decoders can split 1080p
+and larger images between the caller and up to two persistent helpers.
+They merge exact channel maxima and all 4096 bins before calculating global
+percentiles. All workers finish before returning the borrowed frame.
+Both routes budget 85% of the frame period adjusted for playback speed.
+Processing ahead earns a reserve bounded by half of buffered playback
+time and three seconds. Before the first buffer reading the ceiling is
+850 ms. Buffer observations never grant credit. Time spent waiting for
+more input consumes the reserve. A blocked hardware input gets one retry
+after draining available output, including at end of stream.
+When a decoder initially returns no picture, the first seven inputs have a
+declining startup allowance capped at 250 ms. All startup time remains
+charged. By input eight the standard threshold applies.
+Four periods of excess time after exhausting the reserve flush pending
+samples unchanged. Only timing failures retry. After two seconds of input,
+the next IDR may start a fresh analysis session. The delay doubles on
+repeated overload up to 32 seconds. A healthy run resets the delay. The
+Android diagnostics field `hdr10PlusBudgetTrips` counts these transitions.
+Open GOPs without another IDR stay on
+the base. An authored message during cooldown cancels generation. A decoder may
+retain previous frame side data. Count inserted messages in the stream
+separately from inspecting decoder output.
+
+The ST 2094-40 counter counts inserted samples. Only receiver-side verification
+can establish dynamic metadata delivery. Android Media3 inserts HEVC SEI. The embedded TV
+path below uses decoded-frame side data. Neither counter proves a display
+mode change.
 
 ### Experimental engine: real-time output targets
 
@@ -88,29 +162,126 @@ discarded enhancement; only the existing independent FEL evidence contract can
 claim reconstruction. A qualified FEL adapter may output SDR without claiming
 physical DV signaling. Failed/stale adapters remain ineligible.
 
+### LG webOS and Samsung Tizen layer processing
+
+The webOS NDL path still has first choice for eligible native playback.
+A failed NDL startup can retry internal software decoding with composition.
+The Tizen PQ plane and both TV textures receive the same composed frame.
+Base-only playback and explicit Off bypass enhancement decoding. The TV builds
+check for the new composition ABI and invalidate older cached engines.
+
+The decoder pairs timestamped images and reads FFmpeg metadata from the
+base or matched enhancement image. The compositor implements polynomial and
+MMR reshaping, inverse linear dead-zone quantization, full or half-size EL,
+authored colour transforms and PQ packing. These are client-rendered
+HDR/SDR images. The compositor
+does not drive native HDMI signalling or reproduce display-specific trims.
+Missing metadata, unsupported formats and missing FEL pairs preserve the base.
+The GPU path loads OpenCL dynamically, checks the transfer of each plane
+and reruns the complete picture on CPU on failure. Repeated deadline misses
+switch the video chain to its compatible base. Inspect the player stats
+`dvFelFrames`, `dvReshapedFrames`, `dvBaseFrames`, `dvGpuFrames`
+and `dvCompositionDegraded`. Counts refer to prepared pictures.
+
+The embedded Tizen and webOS mpv builds measure the final limited-range
+BT.2020 NCL PQ image after base selection, reshaping or FEL reconstruction.
+They retain authored HDR10+ when the base pixels are unchanged. When pixels
+change, they discard stale dynamic metadata and compute new ST 2094-40
+side data with the same meter as Android. `hdr10PlusGeneratedFrames` counts
+these attachments. HLG, SDR and opaque video planes bypass the meter.
+Reconstruction takes priority. Three consecutive measurement overruns pause
+analysis for five seconds. The software SDR renderer uses measured MaxSCL to
+roll off highlights above 1000 nits. The Vulkan plane still signals static PQ.
+The software renderer and the NDL route cannot confirm a TV HDR10+ mode.
+
+The TV and PS5 compositors use the layer placement in the
+[pinned libplacebo renderer](https://github.com/haasn/libplacebo/blob/275f7dea27924cdd34ab2e6c20e448b6bc4fab65/src/renderer.c)
+for half-size EL. Luma aligns horizontally at the left sample and vertically
+between rows. Chroma also accounts for the position declared by each layer,
+using left when absent. The bilinear filter extends edges and rounds once.
+This assumption about the relative layer grid needs verification against
+reference pictures. The PS5 test covers all 49 chroma location pairs against
+a floating-point reference, including the vectorized loop and scalar tail.
+
+The PS5 software composer and carrier use the
+[pinned reshape domain](https://github.com/haasn/libplacebo/blob/275f7dea27924cdd34ab2e6c20e448b6bc4fab65/src/shaders/colorspace.c).
+Mapping divides each 10-bit code by 1024 and bounds each input to its own
+pivot interval. The compatibility picture and carrier quantize independently
+after adding the residual. Under an identity transform, 512 stays 512 in
+10 bits and becomes 2048 in 12 bits. The test checks all 1024 input codes.
+
+`scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
+Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require
+kernel execution. It compares the kernel against CPU output, including
+nonuniform half-resolution residuals and cubic MMR.
+
+## Media3 and mpv recovery
+
+An automatic, lossy Media3 P7 conversion on the selected clear on-demand
+track can reopen the original source in the embedded paired player. The
+handoff carries position and play state. Manual conversions, live sessions,
+protected formats, retry routes, companion slots and disabled experiments
+bypass this preference. Native playback and P8 do not trigger this P7 rule.
+
+On Windows and Linux, explicit base recovery stops dependent-stream pairing
+when the engine exposes `dv-base-layer-only`. The format filter then disables
+EL inheritance and Dolby processing. An older engine keeps the original
+format-only fallback. Android binds the equivalent named filter when its
+decoder policy chooses a compatible base, then removes it on route change.
+
+The [mpv-build decoded-picture meter](https://github.com/snapetech-org/mpv-build/blob/9d65acc8f0a8554b844b2b9b5049669aff664dc3/docs/dv-hdr10plus.md)
+requires a rebuilt and verified engine. It measures compatible software PQ
+pictures and may approximate a CM 2.9 Level 2 luminance curve. Existing
+HDR10+ wins. Hardware frames stay on their existing path and Adreno
+suppression is preserved. Generated metadata is renderer input. Receiver
+signaling must be checked independently.
+
 ## Platform boundaries
 
-| Path | State after this change |
+| Path | Implemented recovery and remaining evidence |
 | --- | --- |
-| Android mpv/ExoPlayer | The normal mpv AAR includes the paired FEL engine. MPV enables P7 only after engine-identity and filter checks; ExoPlayer keeps the platform decoder route. Device output and reference pixels remain unqualified. |
-| Windows | Ordinary builds use the locked producer's FEL-capable engine; the default-on per-file route preserves the existing path when hook/filter setup fails. D3D11 output and reference pixels remain unqualified. |
-| Linux production app | Ordinary packages include the FEL-capable engine and offline HDR10/SDR tools. Default-on `opengl-next` has a single renderer-creation fallback to `opengl`; Wayland output and reference pixels remain unqualified. |
-| Apple | Ordinary packages include the bundled runtime. It is tried by default on macOS 15 and iOS/tvOS 18, with ordinary playback retained when initialization fails. Physical output and reference pixels remain unqualified. |
-| webOS | Existing native/compatible-base support retained. No portable GPU composer exposed by this change. |
-
-The portable selector remains an adapter contract, not a replacement for native
-app policies. FEL implementations are included in ordinary Android MPV,
-Windows, Linux and supported Apple builds. Universal qualification is still
-incomplete: webOS/Tizen do not expose a local BL/EL composer, and device output,
-reference-pixel accuracy and throughput remain platform-specific evidence gates.
+| Windows | The bundled paired engine tries FEL. A rejected engine or filter selects a named compatible-layer filter and records the reason. Check D3D11 output on hardware. |
+| Linux | The base-layer override excludes both TV-led and player-led DV leases. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
+| Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
+| LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
+| PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P7 FEL, MEL and P8 picture metadata in both decoders. A console HDMI signaling interface is still required. See [console qualification](../../ps5/QUALIFICATION.md). |
+| Roku, Vega and HarmonyOS | Use device playback and compatible library versions or provider transcodes where available. These clients have no shared software FEL or HDR10+ generator. |
+| Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |
 
 ## Validation
 
-Local validation for this change: 44 compiled Kotlin policy tests and 24 Python
-route/output tests passed. Kotlin tests exercise real policy classes with JUnit,
-not translated replicas. Full Android core/plugin compilation and device video
-playback were not run locally. No HDR/FEL pixel accuracy or throughput result is
-inferred from policy tests. Run integration checks on public GitHub-hosted runners under root `AGENTS.md`; qualify target hardware manually. Private JIT supports requested Apple signing, explicitly selected Apple native CI in a trusted main release, and the documented webOS storage overflow.
+The regression cases in `test/media` cover structured metadata, malformed
+headers, track changes, copied video and HLS signaling. The Android tests
+exercise multiple sample descriptions, codec limits, DRM guards and hybrid
+SEI handling. The host fixtures under `test/native/video` check PQ
+statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
+Run `bash test/native/video/check_hdr10plus.sh 320x180 3840x2160`
+with a JDK, Kotlin, Python 3, FFmpeg with libx265, the FFmpeg development
+libraries and a C++17 compiler. The generated clips and decoded hashes are
+temporary and stay on the test machine. Set `HDR10PLUS_CYCLES=120` to check
+2880 pictures at 24 fps with a strict aggregate 85% budget, zero deadline
+trips, byte-identical generated packets across repeats and bounded test memory.
+Set `HDR10PLUS_B_FRAMES=1` to use a higher-memory 4K fixture with reordered
+pictures. In repeated runs the buffer estimate comes from already emitted
+frames and elapsed wall time. Use `HDR10PLUS_P010_FRAMES=2880` to measure
+the P010 JNI path separately with changing synthetic UHD inputs. That test
+includes insertion but omits allocating and operating a real MediaCodec.
+These are repeated synthetic groups. The host test excludes
+compositing, real-time audio, hardware display and thermal throttling on a TV.
+
+For manual JNI testing, generate a short Annex B Main 10 clip with B pictures,
+BT.2020 non-constant-luminance matrix and PQ transfer. Use FFprobe packet
+sizes and positions for `clip.csv`. Compile `Hdr10PlusRoundtrip.kt` and
+`Hdr10PlusInputs.kt` with the analyzer. Run `Hdr10PlusRoundtripKt` with
+the host JNI library, then compare the two FFmpeg framemd5 outputs
+and inspect ST 2094-40 frame side data. Replaying the result must insert
+zero additional messages. With no arguments the harness uses a relaxed
+deadline and asserts full coverage, seek handling, hybrid preservation,
+P010 bounds, supplemental framing and a failed hardware decoder replay.
+Pass the frame rate as the sole argument to exercise the production timing
+budget from a cold start. Compare decoded hashes even when the analyzer
+reports partial coverage. The timing test measures extraction and analysis
+on the host, excluding real presentation, network and display costs.
 
 Device qualification should cover P5/P7 MEL/P7 FEL/P8.1/P8.4 on DV, HDR10-only,
 HLG, and SDR outputs; repeated seek and pause; preference changes while playing;

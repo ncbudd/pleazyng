@@ -149,6 +149,28 @@ Future<void> _pumpVod(WidgetTester tester, _Vod source, {bool golden = false}) =
 );
 
 void main() {
+  test('a completed movie or full known series gets a check, one episode never completes an unknown series', () {
+    IptvVodProgress row(String episode, {bool finished = true}) => IptvVodProgress(
+      sourceId: 'provider',
+      kind: episode.isEmpty ? IptvVodKind.movie : IptvVodKind.series,
+      itemId: episode.isEmpty ? 'film' : 'series',
+      episodeId: episode,
+      positionMs: finished ? 0 : 24,
+      durationMs: 100,
+      updatedAt: 99,
+      finished: finished,
+    );
+    final rows = [row(''), row('1')];
+    Set<String> episodes(String _) => {'1', '2'};
+    expect(IptvVodProgress.forPosters(rows, episodesFor: (_) => null).keys, ['film']);
+    expect(IptvVodProgress.forPosters(rows, episodesFor: episodes).keys, ['film']);
+    expect(
+      IptvVodProgress.forPosters([...rows, row('2', finished: false)], episodesFor: episodes)['series']?.fraction,
+      0.24,
+    );
+    expect(IptvVodProgress.forPosters([...rows, row('2')], episodesFor: episodes)['series']?.finished, isTrue);
+  });
+
   setUpAll(loadNgFonts);
 
   group('sports (liv-05)', () {

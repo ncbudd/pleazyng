@@ -6,7 +6,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import '../i18n/strings.g.dart';
 import '../media/ids.dart';
-import '../media/media_backend.dart';
 import '../media/media_item.dart';
 import '../media/media_kind.dart';
 import '../profiles/active_profile_provider.dart';
@@ -19,6 +18,7 @@ import 'extras_playback.dart';
 import 'extras_screen.dart';
 import 'extras_session.dart';
 import 'extras_store.dart';
+import '../widgets/watched_indicator.dart';
 
 /// Capture identity once. Neither late discovery nor an open playback route
 /// may acquire the permissions of a newly selected profile.
@@ -58,13 +58,23 @@ bool extrasRestricted(BuildContext context) {
 }
 
 /// Display-only identities never carry a server token, stream, or library ID.
-MediaItem extraDisplayItem(ExtraEntry entry) => MediaItem(
+MediaItem extraDisplayItem(ExtraEntry entry, {ExtrasSession? session}) => MediaItem.plex(
   id: 'extra:${entry.id}',
-  backend: MediaBackend.plex,
   kind: MediaKind.clip,
   title: entry.title,
   parentTitle: extraSourceLabel(entry),
+  viewCount:
+      session != null && (session.completed(entry) || session.nativeItem(entry)?.isUnwatchedOrInProgress == false)
+      ? 1
+      : null,
 );
+
+/// Preserve native identity for live playback patches without using the parent title's watch state.
+MediaItem extraWatchItem(ExtrasSession session, ExtraEntry entry) {
+  final native = session.nativeItem(entry);
+  if (native == null) return extraDisplayItem(entry, session: session);
+  return session.completed(entry) ? native.copyWith(viewCount: 1, viewOffsetMs: 0) : native;
+}
 
 /// The picture of an extra: the library item's own art, else its online thumbnail (not offline or on a restricted
 /// profile), else a placeholder.
@@ -73,7 +83,7 @@ Widget extraImage(BuildContext context, ExtrasSession session, ExtraEntry entry,
   final native = session.nativeItem(entry);
   final serverId = serverIdOrNull(native?.serverId);
   final client = serverId == null ? null : context.read<MultiServerProvider?>()?.getClientForServer(serverId);
-  return native != null && !session.subject.offline
+  final image = native != null && !session.subject.offline
       ? OptimizedMediaImage.thumb(
           client: client,
           imagePath: native.thumbPath,
@@ -93,6 +103,7 @@ Widget extraImage(BuildContext context, ExtrasSession session, ExtraEntry entry,
           ),
         )
       : placeholder;
+  return WatchedArtwork(item: extraWatchItem(session, entry), child: image);
 }
 
 class ExtraCard extends StatelessWidget {

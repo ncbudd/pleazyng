@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../widgets/media_scroll_behavior.dart';
 import '../theme/ng_tokens.dart';
 import 'ng_kit_theme.dart';
 
@@ -96,5 +97,8 @@ class _NgLookAheadState extends State<NgLookAhead> {
   }
 
   @override
-  Widget build(BuildContext context) => Focus(focusNode: _node, child: widget.child);
+  Widget build(BuildContext context) => Focus(
+    focusNode: _node,
+    child: MediaRowInsets(left: widget.leftInset, child: widget.child),
+  );
 }

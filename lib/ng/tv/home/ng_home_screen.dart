@@ -1126,6 +1126,9 @@ class NgHomeScreenState extends State<NgHomeScreen>
     final tokens = NgTokens.of(context);
     final showHero = _showHero;
     final settings = SettingsService.instanceOrNull;
+    // A mouse can browse the whole band without moving the focus that updates the hero.
+    final desktop = PlatformDetector.isDesktopOS();
+    bool showCaptions(HomeCardShape shape) => !showHero || (desktop && shape == HomeCardShape.poster);
     final backdrop = settings?.read(SettingsService.showHomeBackdrop) ?? true;
     final corner = settings?.read(SettingsService.tvCornerSpotlightBackdrop) ?? false;
     final attribution = settings?.read(SettingsService.showServerNameOnHubs) ?? false;
@@ -1197,7 +1200,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                           NgBandRow(
                             id: r.id,
                             title: rowTitle(r),
-                            showCaptions: !showHero,
+                            showCaptions: showCaptions(r.shape),
                             autoSlide: r.hero && r.heroAutoSlide && showHero,
                             shape: r.shape,
                             items: r.items,
@@ -1209,6 +1212,7 @@ class NgHomeScreenState extends State<NgHomeScreen>
                       rowKey: (i) => NgHomeKeys.row(rows[i]),
                       itemKey: (r, i) => NgHomeKeys.item(rows[r], rows[r].items[i]),
                       onNavigate: _follow.markNavigated,
+                      onNearEnd: () => _ensureRowsVisible(rows.length - 1),
                       onKey: _onBandKey,
                       onItemFocused: (r, i) {
                         _ensureRowsVisible(r);
@@ -1234,8 +1238,8 @@ class NgHomeScreenState extends State<NgHomeScreen>
                             focusKey: card.focusKey,
                             onKey: card.onKey,
                             fullCard: settings?.read(SettingsService.tvFullCardLayout) ?? false,
-                            captionOnFocus: !showHero,
-                            captionAlways: !showHero,
+                            captionOnFocus: row.showCaptions,
+                            captionAlways: row.showCaptions,
                             onFocused: card.onFocused,
                             artwork: _actions.artworkFor(item),
                           ),

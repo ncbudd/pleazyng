@@ -100,6 +100,7 @@ import 'ng_rail_entries.dart';
 import 'ng_shell_rules.dart';
 import 'ng_shell_frame.dart';
 import 'ng_shell_pages.dart';
+import '../../../screens/watchlist_screen.dart';
 
 /// The [UiHooks.tvShell] builder: the new TV shell in place of MainScreen.
 Widget? buildNgTvShell(BuildContext context, TvShellRequest request) => NgTvShell(
@@ -508,8 +509,10 @@ class NgTvShellState extends State<NgTvShell>
 
     if (id != _explorePinApprovedProfileId) {
       _explorePinApprovedProfileId = null;
-      if ((_currentTab == NavigationTabId.explore || _currentTab == NavigationTabId.requests) && mounted) {
-        _selectTab(NavigationTabId.discover);
+      if (_currentTab.requiresCatalogPin && mounted) {
+        // Home is absent offline. Leave the gated screen on either network
+        // state before exposing a different profile's saved titles.
+        _selectTab(_visibleTabs(_isOffline).homeId);
       }
     }
 
@@ -806,7 +809,7 @@ class NgTvShellState extends State<NgTvShell>
     if (!_visibleTabs(_isOffline).any((t) => t.id == tab)) return;
 
     final activeProfile = context.read<ActiveProfileProvider>().active;
-    if ((tab == NavigationTabId.explore || tab == NavigationTabId.requests) &&
+    if (tab.requiresCatalogPin &&
         _currentTab != tab &&
         activeProfile is LocalProfile &&
         activeProfile.isPinProtected &&
@@ -837,7 +840,7 @@ class NgTvShellState extends State<NgTvShell>
       } else if (previousTab != tab) {
         _autoSwitchedToDownloads = false;
       }
-      if (tab != NavigationTabId.explore && tab != NavigationTabId.requests) _explorePinApprovedProfileId = null;
+      if (!tab.requiresCatalogPin) _explorePinApprovedProfileId = null;
     });
     updateTvBackPassthrough();
 
@@ -1367,7 +1370,7 @@ class NgTvShellState extends State<NgTvShell>
       isRouteCurrent: isCurrentRouteChain(context),
       isRailOpen: _railOpen,
       hasVisibleTabs: tabs.isNotEmpty,
-      isCurrentTabRoot: tabs.isNotEmpty && _currentTab == tabs.first.id,
+      isCurrentTabRoot: tabs.isNotEmpty && _currentTab == tabs.homeId,
     );
   }
 
@@ -1427,7 +1430,7 @@ class NgTvShellState extends State<NgTvShell>
   void _goHome() {
     final tabs = _visibleTabs(_isOffline);
     if (tabs.isEmpty) return;
-    _selectTab(tabs.first.id);
+    _selectTab(tabs.homeId);
     resetBackToExit();
   }
 
@@ -1438,6 +1441,14 @@ class NgTvShellState extends State<NgTvShell>
     final key = _screenKeys[tab];
     return switch (tab) {
       NavigationTabId.discover => NgHomeScreen(key: key),
+      NavigationTabId.watchlist => WatchlistScreen(
+        key: key,
+        offline: _isOffline,
+        wide: true,
+        browse: _isOffline
+            ? (PlatformDetector.isAppleTV() ? null : () => _selectTab(NavigationTabId.downloads))
+            : () => _selectTab(NavigationTabId.search),
+      ),
       NavigationTabId.explore => NgExploreScreen(key: key, onSearch: () => _selectTab(NavigationTabId.search)),
       NavigationTabId.libraries => NgLibraryHost(
         key: key,
@@ -1517,7 +1528,7 @@ class NgTvShellState extends State<NgTvShell>
   Widget build(BuildContext context) {
     final entries = _railEntries(context);
     final tabs = _visibleTabs(_isOffline);
-    final homeTab = tabs.isEmpty ? null : tabs.first.id;
+    final homeTab = tabs.isEmpty ? null : tabs.homeId;
     final homeEntryId = homeTab == null ? null : currentNgRailEntryId(entries, tab: homeTab);
     final activeProvider = context.watch<ActiveProfileProvider>();
     final active = activeProvider.active;

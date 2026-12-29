@@ -1,5 +1,7 @@
+import '../../../providers/watch_state_store.dart';
 import '../../../services/settings_service.dart';
 import '../../../widgets/watched_indicator.dart';
+import '../../core/titles/title_group.dart';
 import '../detail/ng_detail_parts.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -29,6 +31,16 @@ import '../parts/ng_fit_lines.dart';
 import '../widgets/ng_text_fit.dart';
 import 'ng_captions.dart';
 import 'ng_detail_links.dart';
+
+/// Resolve each copy before combining its watch state. The display copy still
+/// supplies the art, labels and navigation target, even during a rewatch.
+MediaItem ngCardWatchItem(BuildContext context, MediaItem display, {TitleGroup? sharedTitle}) {
+  if (sharedTitle == null || sharedTitle.copies.length == 1) return context.withFreshWatchState(display);
+  final copies = [
+    for (final copy in sharedTitle.copies) TitleCopy(item: context.withFreshWatchState(copy.item), role: copy.role),
+  ];
+  return TitleGroup(copies).watchItem(shared: true);
+}
 
 /// Directional and action keys a card hands back to its row.
 enum NgCardKey { left, right, up, down, select, play, menu }
@@ -66,6 +78,7 @@ class NgHomeCard extends StatefulWidget {
     this.size,
     this.format,
     this.progress,
+    this.sharedTitle,
     this.alignCaptionEnd = false,
     this.captionOnFocus = true,
     this.captionAlways = false,
@@ -91,6 +104,9 @@ class NgHomeCard extends StatefulWidget {
 
   /// The watched fraction to draw, when it comes from another copy; else the item's own.
   final double? progress;
+
+  /// When sharing is enabled, a change on any edition can update this card.
+  final TitleGroup? sharedTitle;
 
   /// Whether a focused poster shows its title line. Home and Recommended turn it off: the hero is the caption.
   final bool captionOnFocus;
@@ -305,16 +321,6 @@ class _NgHomeCardState extends State<NgHomeCard> {
     );
   }
 
-  Widget _indicator() => Positioned(
-    top: 0,
-    left: 0,
-    width: 31,
-    height: 31,
-    child: IgnorePointer(
-      child: WatchedIndicator(item: widget.item, showProgress: false, size: WatchedIndicatorSize.compact),
-    ),
-  );
-
   Widget _poster(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
     final mode = NgPosterQualityScope.of(context);
     final format = _format;
@@ -328,7 +334,8 @@ class _NgHomeCardState extends State<NgHomeCard> {
     final focusedQualityLine = mode != NgPosterQualityMode.badgeEach;
     // A poster whose box crosses the right safe line or the bottom edge shows no chip and no caption.
     final edge = NgEdgeCrossing.of(context) && !_focused;
-    final progress = widget.progress ?? NgCaptions.progress(widget.item);
+    final state = ngCardWatchItem(context, widget.item, sharedTitle: widget.sharedTitle);
+    final progress = widget.progress ?? NgCaptions.progress(state);
     final growth = size.height * (tokens.focus.cardScale - 1);
     final year = NgCaptions.year(widget.item);
     // In a grid the second line carries both details. Drawing the quality
@@ -350,7 +357,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             fit: StackFit.expand,
             children: [
               _art(size),
-              if (SettingsService.instanceOrNull != null) _indicator(),
+              if (progress == null) WatchedIndicator.compact(item: state),
               if (progress != null)
                 Align(
                   alignment: Alignment.bottomCenter,
@@ -447,7 +454,8 @@ class _NgHomeCardState extends State<NgHomeCard> {
   }
 
   Widget _landscape(BuildContext context, NgTokens tokens, Size size, bool dimmed) {
-    final progress = widget.progress ?? NgCaptions.progress(widget.item);
+    final state = ngCardWatchItem(context, widget.item, sharedTitle: widget.sharedTitle);
+    final progress = widget.progress ?? NgCaptions.progress(state);
     // Caption baselines are locked (R7 G4): the focus ring never pushes the text, focused or not.
     const shift = 6.0;
     final edge = NgEdgeCrossing.of(context) && !_focused;
@@ -464,7 +472,7 @@ class _NgHomeCardState extends State<NgHomeCard> {
             fit: StackFit.expand,
             children: [
               _art(size),
-              if (SettingsService.instanceOrNull != null) _indicator(),
+              if (progress == null) WatchedIndicator.compact(item: state),
               // An internal bottom scrim, so the progress bar and the play badge read on a bright frame (S4).
               const IgnorePointer(
                 child: DecoratedBox(
@@ -654,7 +662,10 @@ class NgCollectionTileBody extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   child: SizedBox.fromSize(
                     size: posterSize,
-                    child: artwork ?? NgCardArt(item: item, shape: HomeCardShape.poster, size: posterSize),
+                    child: WatchedArtwork(
+                      item: item,
+                      child: artwork ?? NgCardArt(item: item, shape: HomeCardShape.poster, size: posterSize),
+                    ),
                   ),
                 ),
               const SizedBox(width: 14),

@@ -201,12 +201,21 @@ class FilterBooleanRow extends StatelessWidget {
       child: FocusableListTile(
         focusNode: focusNode,
         autofocus: autofocus,
-        title: Text(filter.title),
+        title: Text(filter.title, style: value == null ? null : const TextStyle(fontWeight: FontWeight.bold)),
         trailing: ExcludeFocus(
           child: SegmentedButton<bool?>(
             style: _segmentStyle(context),
             showSelectedIcon: false,
-            segments: [for (final state in _available) ButtonSegment<bool?>(value: state, label: Text(_label(state)))],
+            segments: [
+              for (final state in _available)
+                ButtonSegment<bool?>(
+                  value: state,
+                  label: Text(
+                    _label(state),
+                    style: state != null && state == value ? const TextStyle(fontWeight: FontWeight.bold) : null,
+                  ),
+                ),
+            ],
             selected: {value},
             onSelectionChanged: (selection) => onChanged(selection.first),
           ),

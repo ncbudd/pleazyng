@@ -36,6 +36,26 @@ PublicationFile? preferredReadingEdition(
   return byEdition[mostRecent?.edition] ?? files.where((file) => file.primary).firstOrNull ?? files.first;
 }
 
+/// Shared by shelf filters, cards and rows. An actively resumed edition
+/// takes priority over a completed one, and modes can be filtered independently.
+Map<String, PublicationStatus> publicationStatuses(Iterable<PublicationProgress> progress, {PublicationMode? mode}) {
+  final states = <String, PublicationStatus>{};
+  for (final p in progress) {
+    if (mode != null && p.mode != mode) continue;
+    if (!p.finished && startedPublication(p)) {
+      states[p.entryKey] = PublicationStatus.inProgress;
+    } else if (p.finished && states[p.entryKey] != PublicationStatus.inProgress) {
+      states[p.entryKey] = PublicationStatus.finished;
+    }
+  }
+  return states;
+}
+
+Set<String> finishedPublicationKeys(Iterable<PublicationProgress> progress, {PublicationMode? mode}) => {
+  for (final entry in publicationStatuses(progress, mode: mode).entries)
+    if (entry.value == PublicationStatus.finished) entry.key,
+};
+
 List<SourceEntry> organizePublications(
   List<SourceEntry> entries,
   List<PublicationProgress> progress, {
@@ -44,16 +64,10 @@ List<SourceEntry> organizePublications(
   PublicationMode? mode,
 }) {
   final latest = <String, PublicationProgress>{};
-  final states = <String, PublicationStatus>{};
+  final states = publicationStatuses(progress, mode: mode);
   for (final p in progress) {
     if (mode != null && p.mode != mode) continue;
     if ((latest[p.entryKey]?.updatedAt ?? -1) < p.updatedAt) latest[p.entryKey] = p;
-    final state = states[p.entryKey] ?? PublicationStatus.unstarted;
-    if (!p.finished && startedPublication(p)) {
-      states[p.entryKey] = PublicationStatus.inProgress;
-    } else if (p.finished && state != PublicationStatus.inProgress) {
-      states[p.entryKey] = PublicationStatus.finished;
-    }
   }
   final result = entries.where((e) {
     if (e.isFolder) return true;

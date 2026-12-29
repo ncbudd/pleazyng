@@ -30,6 +30,14 @@ class DvBitstreamSanitizer {
     const val NAL_TYPE_UNSPEC63 = 63 // DV Enhancement Layer
 
     const val SEI_PAYLOAD_TYPE_ITU_T_T35 = 4
+    const val MIN_T35_BYTES = 7
+    const val MIN_MESSAGE_BYTES = MIN_T35_BYTES + 2
+    const val BYTE_MASK = 0xff
+    const val INITIAL_RBSP_SIZE = 1024
+    const val COUNTRY_US = 0xb5
+    const val HDR_PROVIDER = 0x3c
+    const val HDR_APP_OFFSET = 5
+    const val HDR_APP = 4
 
     const val INITIAL_SCRATCH_SIZE = 256 * 1024
   }
@@ -40,7 +48,7 @@ class DvBitstreamSanitizer {
   /**
    * Scans `[position, limit)` of [data] for Annex B NAL units and removes the selected
    * metadata NALs by compacting the buffer in place and reducing its limit. The position
-   * is left unchanged. Returns the number of NAL units stripped.
+   * is left unchanged. Returns the number of NAL units changed or stripped.
    *
    * A sample with no start codes at all is left untouched: it cannot contain the
    * targeted NALs, and emptying it would only confuse the decoder.
@@ -80,7 +88,7 @@ class DvBitstreamSanitizer {
         if (nalStartIndex >= 0) {
           // Complete NAL unit (including its start code) from nalStartIndex to i.
           val nalDataStart = nalStartIndex + startCodeLen
-          val nalEnd = i
+          var nalEnd = i
           var strip = false
 
           if (nalEnd - nalDataStart >= 2) {
@@ -88,8 +96,15 @@ class DvBitstreamSanitizer {
             val nalUnitType = (buf[nalDataStart].toInt() and 0x7E) shr 1
             strip = when (nalUnitType) {
               NAL_TYPE_UNSPEC62, NAL_TYPE_UNSPEC63 -> stripDvRpu
-              NAL_TYPE_PREFIX_SEI, NAL_TYPE_SUFFIX_SEI ->
-                stripHdr10PlusSei && isHdr10PlusSeiNalUnit(buf, nalDataStart + 2, nalEnd)
+              NAL_TYPE_PREFIX_SEI, NAL_TYPE_SUFFIX_SEI -> {
+                if (stripHdr10PlusSei) {
+                  val end = withoutHdr10Plus(buf, nalDataStart + 2, nalEnd)
+                  if (end != nalEnd && firstModified < 0) firstModified = writeLen
+                  if (end in 1 until nalEnd) strippedCount++
+                  nalEnd = end
+                }
+                nalEnd == 0
+              }
               else -> false
             }
           }
@@ -124,44 +139,89 @@ class DvBitstreamSanitizer {
     return strippedCount
   }
 
-  /**
-   * Returns whether the SEI RBSP (starting after the 2-byte HEVC NAL header) begins with an
-   * HDR10+ message: user_data_registered_itu_t_t35 with country code 0xB5 (United States),
-   * provider code 0x003C (Samsung), and application identifier 4 (ST 2094-40). The oriented
-   * code and application version may vary across Samsung releases, including hybrid HDR10+
-   * messages with oriented code 0x0010 (#3062). A complete seven-byte identifier is still
-   * required; malformed/truncated data returns false so the NAL is kept.
-   */
-  private fun isHdr10PlusSeiNalUnit(buf: ByteArray, rbspStart: Int, nalEnd: Int): Boolean {
-    var pos = rbspStart
-    if (pos >= nalEnd) return false
+  private var rbsp = ByteArray(INITIAL_RBSP_SIZE)
+  private var cursor = 0
 
-    // SEI payload type: accumulated 0xFF bytes plus the final byte.
-    var payloadType = 0
-    while (pos < nalEnd) {
-      val b = buf[pos++].toInt() and 0xFF
-      payloadType += b
-      if (b != 0xFF) break
+  // Examine the complete RBSP before touching the input. A malformed message
+  // preserves the original NAL, including earlier valid messages.
+  private fun withoutHdr10Plus(buf: ByteArray, start: Int, end: Int): Int {
+    if (end - start < MIN_MESSAGE_BYTES) return end
+    val kept = compactMessages(unescape(buf, start, end))
+    return when {
+      kept < 0 -> end
+      kept == 0 -> 0
+      else -> escape(buf, start, kept)
     }
+  }
 
-    // SEI payload size, same encoding.
-    var payloadSize = 0
-    while (pos < nalEnd) {
-      val b = buf[pos++].toInt() and 0xFF
-      payloadSize += b
-      if (b != 0xFF) break
+  private fun unescape(buf: ByteArray, start: Int, end: Int): Int {
+    if (rbsp.size < end - start) rbsp = ByteArray(end - start)
+    var size = 0
+    var zeros = 0
+    for (i in start until end) {
+      val b = buf[i].toInt() and BYTE_MASK
+      if (zeros >= 2 && b == 3) {
+        if (i + 1 == end || (buf[i + 1].toInt() and BYTE_MASK) > 3) return 0
+        zeros = 0
+      } else {
+        rbsp[size++] = buf[i]
+        zeros = if (b == 0) zeros + 1 else 0
+      }
     }
+    return size
+  }
 
-    if (payloadType != SEI_PAYLOAD_TYPE_ITU_T_T35 || payloadSize < 7 || pos + 7 > nalEnd) {
-      return false
+  private fun readExtended(size: Int): Long {
+    var field = 0L
+    do {
+      if (cursor == size) return -1
+      val value = rbsp[cursor++].toInt() and BYTE_MASK
+      field += value
+    } while (value == BYTE_MASK)
+    return field
+  }
+
+  private fun isHdrMessage(type: Long, length: Long): Boolean {
+    val t35 = type == SEI_PAYLOAD_TYPE_ITU_T_T35.toLong() && length >= MIN_T35_BYTES
+    val provider = t35 && rbsp[cursor + 1].toInt() == 0 && rbsp[cursor + 2].toInt() == HDR_PROVIDER
+    return provider && rbsp[cursor] == COUNTRY_US.toByte() && rbsp[cursor + HDR_APP_OFFSET].toInt() == HDR_APP
+  }
+
+  private fun compactMessages(size: Int): Int {
+    cursor = 0
+    var kept = 0
+    var removed = false
+    while (cursor < size) {
+      val first = cursor
+      if (rbsp[cursor] == 0x80.toByte() && (cursor + 1 until size).all { rbsp[it] == 0.toByte() }) break
+      val type = readExtended(size)
+      val length = readExtended(size)
+      if (type < 0 || length < 0 || length > size - cursor) return -1
+      val hdr = isHdrMessage(type, length)
+      cursor += length.toInt()
+      if (hdr) {
+        removed = true
+      } else {
+        System.arraycopy(rbsp, first, rbsp, kept, cursor - first)
+        kept += cursor - first
+      }
     }
+    return if (removed) kept else -1
+  }
 
-    // The identifier bytes (B5 00 3C xx xx 04 <version>) cannot contain the 0x000003 emulation
-    // prevention pattern, so they can be read without RBSP unescaping.
-    val countryCode = buf[pos].toInt() and 0xFF
-    val providerCode = ((buf[pos + 1].toInt() and 0xFF) shl 8) or (buf[pos + 2].toInt() and 0xFF)
-    val appIdentifier = buf[pos + 5].toInt() and 0xFF
-
-    return countryCode == 0xB5 && providerCode == 0x003C && appIdentifier == 4
+  private fun escape(buf: ByteArray, start: Int, kept: Int): Int {
+    rbsp[kept] = 0x80.toByte()
+    var zeros = 0
+    var out = start
+    for (i in 0..kept) {
+      val b = rbsp[i].toInt() and BYTE_MASK
+      if (zeros == 2 && b <= 3) {
+        buf[out++] = 3
+        zeros = 0
+      }
+      buf[out++] = rbsp[i]
+      zeros = if (b == 0) zeros + 1 else 0
+    }
+    return out
   }
 }

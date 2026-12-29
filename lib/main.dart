@@ -60,6 +60,7 @@ import 'services/settings_service.dart';
 import 'services/agent_control_service.dart';
 import 'widgets/agent_control_scope.dart';
 import 'widgets/settings_builder.dart';
+import 'widgets/media_scroll_behavior.dart';
 import 'utils/iphone_duo.dart';
 import 'widgets/windows_fold_scope.dart';
 import 'utils/platform_detector.dart';
@@ -2418,6 +2419,7 @@ class _AppShell extends StatelessWidget {
                 behavior: HitTestBehavior.translucent,
                 child: InputModeTracker(
                   child: MaterialApp(
+                    scrollBehavior: const MediaScrollBehavior(),
                     title: t.app.title,
                     debugShowCheckedModeBanner: false,
                     // The app language, not Flutter's en-US default: every

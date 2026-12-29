@@ -535,6 +535,7 @@ class ContentStripState extends State<ContentStrip> {
               return (
                 _buildStripItem(
                   key: itemKey,
+                  item: item,
                   isCurrent: playbackState.playQueueItemIdFor(item) == currentItemID,
                   isTablet: isTablet,
                   thumbnail: item.thumbPath != null
@@ -578,6 +579,7 @@ class ContentStripState extends State<ContentStrip> {
     required String title,
     required String subtitle,
     required VoidCallback? onTap,
+    MediaItem? item,
     bool blurThumbnail = false,
     bool isTablet = false,
   }) {
@@ -602,6 +604,7 @@ class ContentStripState extends State<ContentStrip> {
                 width: itemWidth,
                 height: thumbHeight,
                 thumbnail: thumbnail,
+                item: item,
                 isCurrent: isCurrent,
                 borderColor: Colors.white,
                 radius: 6,

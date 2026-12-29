@@ -26,6 +26,8 @@ class NgAppSearchSource implements NgProfileSearchSource {
           requestable: outcome.seerr,
           catalogs: outcome.catalogs,
           files: outcome.files,
+          finishedFiles: outcome.finishedFiles,
+          finishedVod: outcome.finishedVod,
           vod: outcome.iptvVod,
           vodProfile: outcome.iptvVodProfileId,
           partial: outcome.partial || outcome.fileSearchFailed,

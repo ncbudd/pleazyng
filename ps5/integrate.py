@@ -11,6 +11,24 @@ def replace(path, needle, replacement):
     path.write_text(data.replace(needle, replacement))
 
 
+def install_pause_audio(app):
+    # Use the same output format as the existing soft-underrun branch.
+    # Do not consume a grain, change the media clock, or bypass scrub/seek.
+    output = app / "media/src/evo_audio_out.c"
+    running = "        if (screen == 2 && !player_paused && audio_handle >= 1) {"
+    replace(output, running, """        if (screen == 2 && player_paused && audio_handle >= 1) {
+            static uint8_t paused_carrier[16384];
+            video_rel_at_wait = -1.0;
+            video_stuck_iters = 0;
+            const int pt = evo_pt_is_active();
+            if ((pt && (size_t)evo_pt_grain_bytes() > sizeof(paused_carrier)) ||
+                sceAudioOutOutput(audio_handle, pt ? (void *)paused_carrier : (void *)silence) < 0)
+                usleep(2000);
+            continue;
+        }
+""" + running)
+
+
 def tabs(target):
     root=Path(__file__).resolve().parents[1]
     file=root / "lib/navigation/navigation_tabs.dart"
@@ -172,11 +190,16 @@ def plex_home(app):
     replace(source,'        plex_set_media_artwork(it, server_index, thumb, art);',"""        char views[32]={0};
         plex_xml_attribute(tag + prefix_len, tag_end, "summary", it->overview, sizeof it->overview);
         plex_xml_attribute(tag + prefix_len, tag_end, "viewCount", views, sizeof views);
-        it->played = strtoll(views,NULL,10)>0;
+        char plz_leaf_total_text[32]={0}, plz_viewed_leaf_text[32]={0};
+        plex_xml_attribute(tag + prefix_len, tag_end, "leafCount", plz_leaf_total_text, sizeof plz_leaf_total_text);
+        plex_xml_attribute(tag + prefix_len, tag_end, "viewedLeafCount", plz_viewed_leaf_text, sizeof plz_viewed_leaf_text);
+        long long plz_leaf_total=strtoll(plz_leaf_total_text,NULL,10);
+        it->played = plz_leaf_total>0 && plz_viewed_leaf_text[0] ? strtoll(plz_viewed_leaf_text,NULL,10)>=plz_leaf_total : strtoll(views,NULL,10)>0;
         plex_set_media_artwork(it, server_index, thumb, art);""")
 
 
 def integrate(app):
+    install_pause_audio(app)
     # Patch only the extracted build tree, keeping the pinned archive intact.
     script = app.parents[1] / "scripts/build-ffmpeg.sh"
     anchor = 'need_file "${SRC_DIR}/configure" "FFmpeg source tree looks wrong."'
@@ -467,7 +490,8 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     if(v->fel.enabled){
         AVFrame *el=plz_fel_take(&v->fel,pts_us);
         const AVFrameSideData *sd=av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA);
-        if(el && sd && evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
+        if(el && sd && !plz_single_layer(sd->data,7,&v->dovi[next_idx]) &&
+           evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
             AVBufferRef *metadata=av_buffer_ref(sd->buf);
             if(metadata){
                 composed=plz_compose_timed(&v->fel,frame,el,(const AVDOVIMetadata *)sd->data,pts_us);
@@ -500,6 +524,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
         avcodec_free_context""")
     motion(app, decoder)
     main10(app,decoder)
+    single_layer(app)
 
 
 def motion(app, decoder):
@@ -1143,7 +1168,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
             struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
             if(!e->valid || e->pts!=best->pts || !e->metadata)continue;
             evo_dovi_params *p=&v->reconstructed;
-            if(evo_dovi_params_from_av(e->metadata,p)==0 &&
+            if(!plz_single_layer(e->metadata,7,p) && evo_dovi_params_from_av(e->metadata,p)==0 &&
                plz_copy_main10(&v->display,out) && plz_compose_timed(&v->fel,v->display,el,e->metadata,best->pts)){
                 for(int i=0;i<3;i++){
                     p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
@@ -1169,3 +1194,104 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
     av_frame_free(&v->display);
     if(v->dovi_ring)for(int i=0;i<DOVI_RING;i++)av_freep(&v->dovi_ring[i].metadata);
     free(v->dovi_ring);''')
+
+def single_layer(app):
+    """Apply compatible RPU curves in both decoder paths, on exact PTS matches."""
+    parser = app / 'media/src/evo_dovi.c'
+    decoder = app / 'media/src/evo_vdec_ffmpeg.c'
+    native = app / 'media/src/evo_vdec_native.c'
+    header = app / 'media/include/evo_dovi.h'
+    replace(header, 'int evo_dovi_stream_profile(', '''int plz_base_transfer(const void *);
+int plz_single_layer(const void *, int, evo_dovi_params *);
+int evo_dovi_stream_profile(''')
+    # A single-layer stream is never an FEL success. A real P7 residual
+    # still needs paired pictures. Check all three channels for MEL.
+    with parser.open('a') as output:
+        output.write(r"""
+int plz_base_transfer(const void *par) {
+    const AVDOVIDecoderConfigurationRecord *r=conf_record(par);
+    if (!r || !r->bl_present_flag || !r->rpu_present_flag) return 0;
+    if (r->dv_profile==7 && r->el_present_flag && r->dv_bl_signal_compatibility_id==6)
+        return AVCOL_TRC_SMPTE2084;
+    if (r->dv_profile!=8 || r->el_present_flag) return 0;
+    switch (r->dv_bl_signal_compatibility_id) {
+    case 1: return AVCOL_TRC_SMPTE2084;
+    case 2: return AVCOL_TRC_BT709;
+    case 4: return AVCOL_TRC_ARIB_STD_B67;
+    default: return 0;
+    }
+}
+int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
+    const AVDOVIMetadata *md=data;
+    if (!md || !out || (profile!=7 && profile!=8)) return 0;
+    const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
+    const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
+    const AVDOVIColorMetadata *color=av_dovi_get_color(md);
+    if (h->bl_bit_depth!=10 || h->coef_log2_denom>32 || color->signal_eotf!=65535 ||
+        (profile==8 && !h->disable_residual_flag) ||
+        (profile==7 && (h->disable_residual_flag || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))) return 0;
+    for(int c=0;c<3;c++){
+        const AVDOVINLQParams *n=&m->nlq[c];
+        if(profile==7 && (n->nlq_offset || n->vdr_in_max!=(1ULL<<h->coef_log2_denom) ||
+            n->linear_deadzone_slope || n->linear_deadzone_threshold)) return 0;
+        const AVDOVIReshapingCurve *cv=&m->curves[c];
+        if(cv->num_pivots<2 || cv->num_pivots>9 || color->ycc_to_rgb_offset[c].den<=0) return 0;
+        for(int j=0;j+1<cv->num_pivots;j++){
+            if(cv->mapping_idc[j]==AV_DOVI_MAPPING_POLYNOMIAL && cv->poly_order[j]<=2)continue;
+            if(cv->mapping_idc[j]==AV_DOVI_MAPPING_MMR && cv->mmr_order[j]>=1 && cv->mmr_order[j]<=3)continue;
+            return 0;
+        }
+        for(int j=1;j<cv->num_pivots;j++)
+            if(cv->pivots[j]<=cv->pivots[j-1] || cv->pivots[j]>1023) return 0;
+    }
+    for(int j=0;j<9;j++)
+        if(color->ycc_to_rgb_matrix[j].den<=0 || color->rgb_to_lms_matrix[j].den<=0)return 0;
+    return evo_dovi_params_from_av(md,out)==0;
+}
+""")
+    replace(decoder,'    int              dovi_map;', '''    int plz_base, plz_profile;
+    int              dovi_map;''')
+    replace(decoder,'    v->dovi_map = !v->dovi_p5', '''    v->plz_base = pc ? plz_base_transfer(pc) : 0;
+    v->plz_profile = pc ? evo_dovi_stream_profile(pc) : 0;
+    v->dovi_map = !v->dovi_p5''')
+    replace(decoder,'            if (sd) {\n                evo_dovi_params_map_only', '''            if (v->plz_base) out->color_trc=v->plz_base;
+            if (sd && pts_us!=AV_NOPTS_VALUE && v->plz_base && plz_single_layer(sd->data,v->plz_profile,&v->dovi[next_idx])) {
+                v->dovi[next_idx].plz_probe_token=plz_single_carrier(&v->fel,frame,
+                    (const AVDOVIMetadata *)sd->data,v->plz_profile,pts_us);
+                out->dovi=&v->dovi[next_idx];
+                out->dovi_size=sizeof(evo_dovi_params);
+                out->color_trc=AVCOL_TRC_SMPTE2084;
+            } else if (sd && v->plz_profile==7 && v->plz_base==AVCOL_TRC_SMPTE2084) {
+                evo_dovi_params_map_only''')
+    replace(native, '    int plz_live;', '    int plz_live,plz_base,plz_profile;')
+    replace(native, '            n->fel.enabled=pleazyng_fel_enabled()', '''            n->plz_base=plz_base_transfer(par);
+            n->plz_profile=evo_dovi_stream_profile(par);
+            if(n->plz_base)n->color_trc=n->plz_base;
+            n->fel.enabled=pleazyng_fel_enabled()''')
+    replace(native,'n->fel.enabled?&e->metadata:NULL','(n->fel.enabled || n->plz_base)?&e->metadata:NULL')
+    replace(native, '    e->pts   = pts;', '''    if(n->plz_base && e->metadata){
+        evo_dovi_params mapped;
+        if(plz_single_layer(e->metadata,n->plz_profile,&mapped))e->p=mapped;
+    }
+    e->pts   = pts;''')
+    replace(native, '    n->dovi_misses++;', '''    // No previous-shot transform or peak on a missing/dropped RPU.
+    if(n->plz_profile==7 || n->plz_profile==8)return NULL;
+    n->dovi_misses++;''')
+    replace(native, '''        out->dovi      = dovi_for_pts(v, best->pts);
+        out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=best->pts==AV_NOPTS_VALUE && v->plz_base ? NULL : dovi_for_pts(v,best->pts);
+        if(v->plz_base && p && p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && plz_single_wanted(&v->fel)){
+            for(unsigned k=1;k<=DOVI_RING;k++){
+                struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
+                if(!e->valid || e->pts!=best->pts || &e->p!=p || !e->metadata)continue;
+                if(plz_copy_main10(&v->display,out))
+                    e->p.plz_probe_token=plz_single_carrier(&v->fel,v->display,e->metadata,v->plz_profile,best->pts);
+                break;
+            }
+        }
+        if(v->plz_profile==8 && (!v->plz_base || !p || p->lohi[2][3]!=EVO_DOVI_KIND_RESHAPE))p=NULL;
+        out->dovi=p;
+        out->dovi_size=p?sizeof(evo_dovi_params):0;
+        if(p && p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE)out->color_trc=AVCOL_TRC_SMPTE2084;''')
+    replace(native,'        plz_fel_reset(&v->fel,0);','''        if(v->plz_profile==7 || v->plz_profile==8)v->dovi_shown=&v->dovi_default;
+        plz_fel_reset(&v->fel,0);''')
+    replace(native, 'HDR10 base layer, RPU read for per-shot peak','compatible base layer, frame-matched RPU processing')

@@ -114,6 +114,7 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
                 )
               : null,
         ),
+        const Divider(height: 1),
         Flexible(
           child: ListView.builder(
             controller: _scrollController,
@@ -150,7 +151,7 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
                     isSelected ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded,
                     fill: 1,
                   ),
-                  title: Text(sort.title),
+                  title: Text(sort.title, style: isSelected ? const TextStyle(fontWeight: FontWeight.bold) : null),
                   trailing: Visibility(
                     visible: isSelected,
                     maintainAnimation: true,
@@ -163,9 +164,17 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
                       // render bottom-aligned instead of centered.
                       style: SegmentedButton.styleFrom(visualDensity: const VisualDensity(vertical: -3)),
                       showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: false, label: _SortDirectionIcon(upward: true)),
-                        ButtonSegment(value: true, label: _SortDirectionIcon(upward: false)),
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          tooltip: t.ng.s3c.sort.ascending,
+                          label: const _SortDirectionIcon(upward: true),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          tooltip: t.ng.s3c.sort.descending,
+                          label: const _SortDirectionIcon(upward: false),
+                        ),
                       ],
                       selected: {_currentDescending},
                       onSelectionChanged: isSelected

@@ -29,6 +29,30 @@ void main() {
 
   final watchedMovie = testMediaItem(id: 'movie', kind: MediaKind.movie, viewCount: 1);
 
+  testWidgets('compact art and text rows react together, leaving portraits and photos alone', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: [
+            WatchedArtwork(item: watchedMovie, child: const SizedBox.square(dimension: 80)),
+            WatchedCheck(item: watchedMovie),
+            for (final kind in [MediaKind.artist, MediaKind.photo])
+              WatchedCheck(
+                item: testMediaItem(id: kind.name, kind: kind, viewCount: 1),
+              ),
+          ],
+        ),
+      ),
+    );
+    expect(find.byIcon(Symbols.check_rounded), findsNWidgets(2));
+    await SettingsService.instance.write(SettingsService.showWatchedIndicators, false);
+    await tester.pump();
+    expect(find.byIcon(Symbols.check_rounded), findsNothing);
+    await SettingsService.instance.write(SettingsService.showWatchedIndicators, true);
+    await tester.pump();
+    expect(find.byIcon(Symbols.check_rounded), findsNWidgets(2));
+  });
+
   testWidgets('shows the watched checkmark by default', (tester) async {
     await pump(tester, WatchedIndicator(item: watchedMovie));
 

@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plezy/media/dolby_vision_compatibility.dart';
+import 'package:plezy/media/media_display_criteria.dart';
+import 'package:plezy/media/media_source_info.dart';
 import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_part.dart';
@@ -9,6 +12,7 @@ import 'package:plezy/mpv/models.dart';
 import 'package:plezy/services/cast_video_queue.dart';
 import 'package:plezy/services/music/cast_music_queue.dart';
 import 'package:plezy/services/playback_initialization_types.dart';
+
 import '../test_helpers/music_experience_fakes.dart';
 import '../test_helpers/media_items.dart';
 
@@ -43,6 +47,34 @@ class _MovieClient extends ExperienceClient {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('receiver recovery requires a verified encode of the same video', () {
+    MediaSourceInfo info(int id) => MediaSourceInfo(
+      videoUrl: '',
+      partId: id,
+      audioTracks: const [],
+      subtitleTracks: const [],
+      chapters: const [],
+      displayCriteria: const MediaDisplayCriteria(doviProfile: 7, doviCompatibilityId: 6),
+    );
+    final original = ExternalPlaybackTarget(url: 'https://server/file.mkv', mediaInfo: info(7));
+    ExternalPlaybackTarget? retry(int id, VideoOperation op, HlsVideoOutputRange? range) => verifiedCastReplacement(
+      original,
+      PlaybackInitializationResult(
+        availableVersions: const [],
+        mediaInfo: info(id),
+        videoUrl: 'https://server/master.m3u8',
+        isTranscoding: true,
+        videoOperation: op,
+        videoOutputRange: range,
+      ),
+    );
+    expect(retry(7, VideoOperation.encode, HlsVideoOutputRange.sdr), isNotNull);
+    expect(retry(7, VideoOperation.copy, HlsVideoOutputRange.sdr), isNull);
+    expect(retry(7, VideoOperation.encode, null), isNull);
+    expect(retry(7, VideoOperation.encode, HlsVideoOutputRange.hlg), isNull);
+    expect(retry(8, VideoOperation.encode, HlsVideoOutputRange.sdr), isNull);
+  });
+
   test('a 50+40 minute Plex movie queues both files and keeps item-time boundaries', () async {
     final client = _MovieClient();
     final parts = await prepareCastVideoParts(

@@ -11,6 +11,8 @@ sub Init()
     m.audio.ObserveField("state", "OnAudioState")
     m.audioCurrent = invalid
     m.audioPositions = {}
+    m.finishedMedia = {}
+    m.videoRow = -1
     m.episodes = []
     m.store = m.top.FindNode("store")
     m.spotlight = m.top.FindNode("spotlight")
@@ -29,6 +31,8 @@ sub Init()
     m.menu.ObserveField("itemFocused", "OnMenuFocus")
     m.menu.ObserveField("itemSelected", "OnMenuSelection")
     m.player.ObserveField("state", "OnPlayerState")
+    m.player.ObserveField("currentAudioTrack", "OnResumeAudioTrack")
+    ResetResumeAudio()
     m.store.ObserveField("requestStatus", "OnRokuPay")
     m.store.ObserveField("purchases", "OnRokuHistory")
     m.registry = invalid
@@ -44,6 +48,32 @@ sub Init()
     AccountRequest("capabilities", invalid)
 end sub
 
+function MenuTitle(entry as object) as string
+    if entry.completed = true then return "✓ " + entry.title
+    return entry.title
+end function
+
+function MediaNumber(value as dynamic) as double
+    if value = invalid then return 0
+    if GetInterface(value, "ifString") <> invalid then return Val(value)
+    if GetInterface(value, "ifToStr") <> invalid then return Val(value.ToStr())
+    return 0
+end function
+
+function MediaCompleted(data as dynamic, duration as dynamic, plex as boolean) as boolean
+    if data = invalid then return false
+    if plex
+        played = MediaNumber(data.viewCount) > 0
+        position = MediaNumber(data.viewOffset)
+    else
+        played = data.Played = true
+        if data.Played = invalid then played = MediaNumber(data.PlayCount) > 0
+        position = MediaNumber(data.PlaybackPositionTicks)
+    end if
+    total = MediaNumber(duration)
+    return played and (position <= 0 or (total > 0 and position >= total))
+end function
+
 sub ShowMenu(heading as string, message as string, entries as object, screen as string)
     m.screen = screen
     m.entries = entries
@@ -52,7 +82,7 @@ sub ShowMenu(heading as string, message as string, entries as object, screen as 
     content = CreateObject("roSGNode", "ContentNode")
     for each entry in entries
         row = content.CreateChild("ContentNode")
-        row.title = entry.title
+        row.title = MenuTitle(entry)
     end for
     m.menu.content = content
     m.menu.jumpToItem = 0
@@ -71,7 +101,7 @@ sub UpdateSpotlight(index as integer)
         return
     end if
     m.position.text = (index + 1).ToStr() + " / " + m.entries.Count().ToStr()
-    m.selection.text = m.entries[index].title
+    m.selection.text = MenuTitle(m.entries[index])
 end sub
 
 sub ShowHome(message as string)
@@ -136,13 +166,14 @@ sub OnMenuSelection(event as object)
     else if action = "disconnect"
         m.highBitrate = false
         m.mediaToken = ""
+        m.finishedMedia = {}
         m.server = ""
         ShowHome("Media server disconnected.")
     else if action = "plexSection"
         m.plexSection = entry.id
         LoadLibrary(0)
     else if action = "plexPlay"
-        PlayVideo(m.server + entry.part, "mp4", m.mediaToken)
+        PlayVideo(m.server + entry.part, entry.format, m.mediaToken, index, entry.backup)
     else if action = "stream"
         Prompt("stream", "HTTPS MP4 or HLS URL")
     else if action = "steam"
@@ -204,7 +235,15 @@ sub OnMenuSelection(event as object)
     else if action = "play"
         bitrate = "8000000"
         if m.highBitrate then bitrate = "24000000"
-        PlayVideo(m.server + "/Videos/" + entry.id + "/master.m3u8?MediaSourceId=" + entry.id + "&VideoCodec=h264&AudioCodec=aac&VideoBitrate=" + bitrate, "hls", m.mediaToken)
+        resource = "/Videos/" + entry.id
+        encode = resource + "/master.m3u8?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoBitrate=" + bitrate
+        if entry.sourceId <> invalid then encode = encode + "&MediaSourceId=" + entry.sourceId
+        if entry.bitrate > 0 and entry.bitrate <= Val(bitrate)
+            direct = resource + "/stream." + entry.format + "?Static=true&MediaSourceId=" + entry.sourceId
+            PlayVideo(m.server + direct, entry.format, m.mediaToken, index, {path:encode, format:"hls"})
+        else
+            PlayVideo(m.server + encode, "hls", m.mediaToken, index)
+        end if
     else if action = "signin" or action = "register"
         m.accountAction = action
         Prompt("handle", "Pleazyng account name")
@@ -386,7 +425,7 @@ sub LoadLibrary(page as integer)
         SendRequest("plexLibrary", m.server + "/library/sections/" + m.plexSection + "/all", invalid, headers)
         return
     end if
-    endpoint = "/Items?userId=" + m.mediaUserId + "&Recursive=true&IncludeItemTypes=Movie,Episode,Video&SortBy=DateCreated&SortOrder=Descending&Limit=6&StartIndex=" + offset
+    endpoint = "/Items?userId=" + m.mediaUserId + "&Recursive=true&IncludeItemTypes=Movie,Episode,Video&Fields=MediaSources,MediaStreams&SortBy=DateCreated&SortOrder=Descending&Limit=6&StartIndex=" + offset
     SendRequest("library", m.server + endpoint, invalid, MediaHeaders(m.mediaToken))
 end sub
 
@@ -442,6 +481,7 @@ sub OnResponse(event as object)
         m.server = m.pendingServer
         m.mediaSource = m.pendingSource
         m.mediaUserId = data.User.Id
+        m.finishedMedia = {}
         m.mediaToken = data.AccessToken
         LoadLibrary(0)
     else if operation = "plexLogin" or operation = "plexSections"
@@ -452,6 +492,7 @@ sub OnResponse(event as object)
         end if
         if operation = "plexLogin"
             m.server = m.pendingServer
+            m.finishedMedia = {}
             m.mediaToken = m.pendingToken
             m.pendingToken = ""
             m.mediaSource = "plex"
@@ -475,20 +516,42 @@ sub OnResponse(event as object)
         videos = data.MediaContainer.Metadata
         if videos <> invalid
             for each video in videos
-                part = PlexMP4Part(video)
-                if part <> "" and video.title <> invalid then entries.Push({title:video.title, action:"plexPlay", part:part})
+                choice = PlexVideoChoice(video)
+                if choice <> invalid and video.title <> invalid
+                    completed = m.finishedMedia.DoesExist(choice.path) or MediaCompleted(video, video.duration, true)
+                    entries.Push({title:video.title, action:"plexPlay", part:choice.path, format:choice.format, backup:choice.backup, mediaKey:choice.path, completed:completed})
+                end if
             end for
         end if
         if m.mediaPage > 0 then entries.Push({title:"Previous page", action:"previous"})
         if videos <> invalid and videos.Count() = 6 then entries.Push({title:"Next page", action:"next"})
         entries.Push({title:"Back to Plex libraries", action:"library"})
-        ShowMenu("Plex movies", "Showing direct-play MP4 movies.", entries, "library")
+        ShowMenu("Plex movies", "Showing compatible MP4 and MKV movies.", entries, "library")
     else if operation = "library"
         if data = invalid or data.Items = invalid then return
         entries = []
         for each item in data.Items
             if RokuID(item.Id, 64) and item.Name <> invalid
-                entries.Push({title:item.Name, id:item.Id, action:"play"})
+                completed = m.finishedMedia.DoesExist(item.Id) or MediaCompleted(item.UserData, item.RunTimeTicks, false)
+                row = {title:item.Name, id:item.Id, action:"play", mediaKey:item.Id, completed:completed, bitrate:0}
+                if item.MediaSources <> invalid and item.MediaSources.Count() > 0
+                    source = item.MediaSources[0]
+                    if RokuID(source.Id, 128)
+                        row.sourceId = source.Id
+                        if (source.Container = "mp4" or source.Container = "mkv") and source.MediaStreams <> invalid
+                            for each track in source.MediaStreams
+                                if track.Type = "Video" and track.Codec = "hevc" and VideoRank(track, track.Codec) >= 2
+                                    if source.Bitrate <> invalid
+                                        row.format = source.Container
+                                        row.bitrate = Val(source.Bitrate.ToStr())
+                                    end if
+                                    exit for
+                                end if
+                            end for
+                        end if
+                    end if
+                end if
+                entries.Push(row)
             end if
         end for
         if m.mediaPage > 0 then entries.Push({title:"Previous page", action:"previous"})
@@ -527,18 +590,75 @@ sub OnResponse(event as object)
     end if
 end sub
 
-function PlexMP4Part(video as object) as string
-    if video.Media = invalid then return ""
+function VideoRank(track as dynamic, codec as dynamic) as integer
+    if codec = "h264" or codec = invalid then return 1
+    if codec <> "hevc" then return 0
+    device = CreateObject("roDeviceInfo")
+    if not device.CanDecodeVideo({codec:"hevc"}).result then return 0
+    if track = invalid then return 1
+    display = device.GetDisplayProperties()
+    profile = track.DOVIProfile
+    if profile = invalid then profile = track.DvProfile
+    compat = track.DOVIBlCompatID
+    if compat = invalid then compat = track.DvBlSignalCompatibilityId
+    if profile <> invalid then profile = Val(profile.ToStr())
+    if compat <> invalid then compat = Val(compat.ToStr())
+    kind = track.VideoRangeType
+    if profile <> invalid or track.DOVIPresent = true or (kind <> invalid and Left(kind.ToStr(), 4) = "DOVI")
+        if display.DolbyVision = true and (profile = 5 or profile = 8) then return 4
+        if profile = 5 then return 0
+        if profile = 7 and display.HDR10 = true and (compat = 6 or compat = invalid) then return 2
+        if profile <> invalid and profile <> 8 then return 0
+        if compat = 2 or kind = "DOVIWithSDR" then return 2
+        if (compat = 4 or kind = "DOVIWithHLG") and display.HLG = true then return 2
+        if (compat = 1 or kind = "DOVIWithHDR10" or kind = "DOVIWithHDR10Plus") and display.HDR10 = true then return 2
+        return 0
+    end if
+    if kind = "HLG" or track.colorTrc = "arib-std-b67"
+        if display.HLG = true then return 3
+        return 0
+    end if
+    if kind = "HDR10" or kind = "HDR10Plus" or track.colorTrc = "smpte2084"
+        if display.HDR10 = true then return 3
+        return 0
+    end if
+    return 1
+end function
+
+function PlexVideoChoice(video as object) as dynamic
+    if video.Media = invalid then return invalid
+    best = invalid
+    safe = invalid
+    score = 0
     for each media in video.Media
-        if media.container = "mp4" and media.Part <> invalid
-            for each part in media.Part
-                if part.key <> invalid and CreateObject("roRegex", "^/library/parts/[A-Za-z0-9_./-]+[.]mp4$", "i").IsMatch(part.key)
-                    if Instr(1, part.key, "..") = 0 then return part.key
+        if (media.container = "mp4" or media.container = "mkv") and media.Part <> invalid and media.Part.Count() = 1
+            part = media.Part[0]
+            if part.key <> invalid and CreateObject("roRegex", "^/library/parts/[A-Za-z0-9_./-]+[.]" + media.container + "$", "i").IsMatch(part.key) and Instr(1, part.key, "..") = 0
+                stream = invalid
+                if part.Stream <> invalid
+                    for each candidate in part.Stream
+                        if candidate.streamType = 1
+                            stream = candidate
+                            exit for
+                        end if
+                    end for
                 end if
-            end for
+                rank = VideoRank(stream, media.videoCodec)
+                choice = {path:part.key, format:media.container, duration:media.duration}
+                if rank > score
+                    best = choice
+                    score = rank
+                end if
+                if media.videoCodec = "h264" then safe = choice
+            end if
         end if
     end for
-    return ""
+    if best <> invalid and safe <> invalid and best.path <> safe.path
+        if safe.duration <> invalid and best.duration <> invalid
+            if Abs(best.duration - safe.duration) <= 1000 then best.backup = safe
+        end if
+    end if
+    return best
 end function
 
 function RokuID(value as dynamic, maxLength as integer) as boolean
@@ -547,7 +667,8 @@ function RokuID(value as dynamic, maxLength as integer) as boolean
     return CreateObject("roRegex", "^[A-Za-z0-9_-]+$", "").IsMatch(value)
 end function
 
-sub PlayVideo(url as string, format as string, token as string)
+sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as integer, backup = invalid as dynamic, resume = 0 as float)
+    m.videoBackup = invalid
     originalUrl = url
     certificatePath = ""
     mapped = RokuPrivateMapURL(m.privateProfile, originalUrl)
@@ -566,6 +687,8 @@ sub PlayVideo(url as string, format as string, token as string)
     item = CreateObject("roSGNode", "ContentNode")
     item.url = url
     item.streamFormat = format
+    if resume > 0 then item.playStart = Int(resume)
+    m.videoBackup = backup
     headers = MediaHeaders(token)
     if mapped.matched
         headers = RokuPrivateHeaders(headers, m.privateProfile, originalUrl)
@@ -575,6 +698,8 @@ sub PlayVideo(url as string, format as string, token as string)
         item.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
         item.HttpHeaders = RokuPrivateHeaderArray(headers)
     end if
+    m.videoRow = rowIndex
+    ResetResumeAudio()
     m.player.content = item
     m.player.visible = true
     m.player.SetFocus(true)
@@ -582,6 +707,9 @@ sub PlayVideo(url as string, format as string, token as string)
 end sub
 
 sub StopVideo()
+    ResetResumeAudio()
+    m.videoBackup = invalid
+    m.videoRow = -1
     m.player.control = "stop"
     m.player.visible = false
     m.menu.SetFocus(true)
@@ -646,7 +774,53 @@ function RokuPrivateHeaderArray(headers as object) as object
     return result
 end function
 
+sub ResetResumeAudio()
+    m.pausedAudioPosition = invalid
+    m.waitingForResumeAudio = false
+end sub
+
+sub OnResumeAudioTrack(event as object)
+    if not m.waitingForResumeAudio or event.GetData() = "" then return
+    anchor = m.pausedAudioPosition
+    ResetResumeAudio()
+    if anchor = invalid or m.player.state <> "playing" or m.player.mute then return
+    ' Roku OS owns track selection. Recover only the short VOD interval
+    ' actually lost to an empty track, leaving trick play and live TV alone.
+    delta = m.player.position - anchor
+    if delta >= 0.25 and delta <= 5 and m.player.duration > anchor then m.player.seek = anchor
+end sub
+
 sub OnPlayerState(event as object)
+    if event.GetData() = "paused"
+        ResetResumeAudio()
+        if m.videoRow >= 0 and m.player.currentAudioTrack <> "" and not m.player.mute and m.player.duration > 0
+            m.pausedAudioPosition = m.player.position
+        end if
+    else if event.GetData() = "playing" and m.pausedAudioPosition <> invalid
+        if m.player.currentAudioTrack = "" and abs(m.player.position - m.pausedAudioPosition) < 0.25
+            m.waitingForResumeAudio = true
+        else
+            ResetResumeAudio()
+        end if
+    end if
+    if event.GetData() = "error" and m.videoBackup <> invalid and m.screen = "library" and m.videoRow >= 0
+        nextVideo = m.videoBackup
+        resumeAt = m.player.position
+        row = m.videoRow
+        StopVideo()
+        PlayVideo(m.server + nextVideo.path, nextVideo.format, m.mediaToken, row, invalid, resumeAt)
+        return
+    end if
+    if event.GetData() = "finished" and m.screen = "library" and m.videoRow >= 0 and m.videoRow < m.entries.Count()
+        entry = m.entries[m.videoRow]
+        if entry.mediaKey <> invalid
+            entry.completed = true
+            m.finishedMedia[entry.mediaKey] = true
+            row = m.menu.content.GetChild(m.videoRow)
+            row.title = MenuTitle(entry)
+            UpdateSpotlight(m.videoRow)
+        end if
+    end if
     if event.GetData() = "error" or event.GetData() = "finished"
         StopVideo()
         if event.GetData() = "error" then m.status.text = "Playback failed. Check your server or stream format."
@@ -867,7 +1041,7 @@ sub PlayAudio(entry as object)
         {title:"Forward 30 seconds", action:"audioForward"},
         {title:"Stop listening", action:"audioStop"}
     ]
-    ShowMenu(entry.title, "Opening audio…", entries, "listening")
+    ShowMenu(MenuTitle(entry), "Opening audio…", entries, "listening")
     m.audio.control = "play"
 end sub
 
@@ -892,8 +1066,10 @@ end sub
 sub LeaveAudio(message as string)
     if m.audioCurrent = invalid then return
     if m.audio.state = "finished"
+        m.audioCurrent.completed = true
         m.audioPositions.Delete(m.audioCurrent.url)
     else if m.audio.position <> invalid and m.audio.position > 0
+        m.audioCurrent.completed = false
         m.audioPositions[m.audioCurrent.url] = m.audio.position
     end if
     m.audioCurrent = invalid
