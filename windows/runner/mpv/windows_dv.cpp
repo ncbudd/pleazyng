@@ -17,6 +17,7 @@
 #include "../../../linux/runner/mpv/standard_dv_frame.h"
 #include "windows_dv_mode.h"
 #include "windows_dv_queue.h"
+#include "windows_dv_pq.h"
 
 namespace mpv::windv {
 namespace {
@@ -74,7 +75,7 @@ bool IdleFullscreen(HWND host, HMONITOR monitor) {
 }
 
 // A cloned, rotated or scaled path can alter individual tunnel bytes.
-bool DirectHdmi(const wchar_t* device, DISPLAYCONFIG_PATH_TARGET_INFO& result) {
+bool DirectOutput(const wchar_t* device, DISPLAYCONFIG_PATH_TARGET_INFO& result) {
   UINT32 n = 0, m = 0;
   if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &n, &m) || !n || !m || n > 128 || m > 512) return false;
   std::vector<DISPLAYCONFIG_PATH_INFO> paths(n);
@@ -89,7 +90,11 @@ bool DirectHdmi(const wchar_t* device, DISPLAYCONFIG_PATH_TARGET_INFO& result) {
     if (DisplayConfigGetDeviceInfo(&source.header)) return false;
     if (lstrcmpiW(source.viewGdiDeviceName, device)) continue;
     const auto& t = path.targetInfo;
-    if (found || !t.targetAvailable || t.outputTechnology != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI ||
+    const auto connector = t.outputTechnology;
+    if (connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI &&
+        connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL &&
+        connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED) return false;
+    if (found || !t.targetAvailable ||
         t.rotation != DISPLAYCONFIG_ROTATION_IDENTITY || t.scaling != DISPLAYCONFIG_SCALING_IDENTITY ||
         t.scanLineOrdering != DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE)
       return false;
@@ -108,7 +113,11 @@ struct Screen {
   Driver driver;
   Mode<Driver> mode{driver};
   HWND window = nullptr;
+  ComPtr<IDXGIFactory2> factory;
   ComPtr<IDXGIOutput> output;
+  ComPtr<IDXGIOutput6> hdr_output;
+  std::optional<DvTarget> target;
+  PqRenderer pq;
   ComPtr<IDXGISwapChain1> chain;
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
@@ -133,49 +142,62 @@ struct Screen {
         context->ClearRenderTargetView(view.Get(), black);
         chain->Present(1, 0);
       }
-      mode.Restore();
-      chain->SetFullscreenState(FALSE, nullptr);
+      if (!target) {
+        mode.Restore();
+        chain->SetFullscreenState(FALSE, nullptr);
+      }
       chain.Reset();
     }
     if (window) DestroyWindow(window);
   }
 
+  std::optional<DvTarget> CurrentHdr() {
+    DXGI_OUTPUT_DESC1 desc{};
+    if (!hdr_output || FAILED(hdr_output->GetDesc1(&desc)) || desc.Monitor != monitor) return {};
+    return PqTarget(desc);
+  }
+
   bool Check() {
     if (epoch.load() != generation || !IdleFullscreen(host, monitor)) return false;
+    if (factory && !factory->IsCurrent()) return false;
     if (Clock::now() >= recheck) {
       DISPLAYCONFIG_PATH_TARGET_INFO next{};
       MONITORINFOEXW display{};
       display.cbSize = sizeof(display);
       if (!GetMonitorInfoW(monitor, &display) || !EqualRect(&info.rcMonitor, &display.rcMonitor) ||
-          lstrcmpiW(display.szDevice, info.szDevice) || !DirectHdmi(info.szDevice, next) || next.id != path.id ||
+          lstrcmpiW(display.szDevice, info.szDevice) || !DirectOutput(info.szDevice, next) || next.id != path.id ||
+          next.outputTechnology != path.outputTechnology ||
           next.adapterId.HighPart != path.adapterId.HighPart || next.adapterId.LowPart != path.adapterId.LowPart ||
           next.refreshRate.Numerator != path.refreshRate.Numerator ||
           next.refreshRate.Denominator != path.refreshRate.Denominator)
         return false;
+      if (target) {
+        auto current = CurrentHdr();
+        if (!current || current->peak_pq != target->peak_pq || current->gamut != target->gamut) return false;
+      }
       recheck = Clock::now() + 500ms;
     }
     return true;
   }
 
-  bool Probe() {
+  bool Probe(bool try_dolby) {
     info.cbSize = sizeof(info);
-    if (!IdleFullscreen(host, monitor) || !GetMonitorInfoW(monitor, &info) || !DirectHdmi(info.szDevice, path) ||
+    if (!IdleFullscreen(host, monitor) || !GetMonitorInfoW(monitor, &info) || !DirectOutput(info.szDevice, path) ||
         !path.refreshRate.Denominator)
       return false;
     width = static_cast<UINT>(info.rcMonitor.right - info.rcMonitor.left);
     height = static_cast<UINT>(info.rcMonitor.bottom - info.rcMonitor.top);
     if (!((width == 1920 && height == 1080) || (width == 3840 && height == 2160))) return false;
     const double hz = static_cast<double>(path.refreshRate.Numerator) / path.refreshRate.Denominator;
-    return hz >= 23 && hz <= 60.1 && driver.Open(info.szDevice, width == 3840 && hz > 30.1);
-  }
-
-  bool Acquire() {
-    ComPtr<IDXGIFactory2> factory;
+    if (hz < 23 || hz > 60.1) return false;
+    // Resolve the exact output and prepare the GPU before asking mpv to
+    // download a single picture. No desktop mode switch for the PQ route.
+    bool dolby = false;
     ComPtr<IDXGIAdapter1> gpu;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
     for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, gpu.ReleaseAndGetAddressOf())); ++i) {
       DXGI_ADAPTER_DESC1 desc{};
-      if (FAILED(gpu->GetDesc1(&desc)) || desc.VendorId != 0x10de ||
+      if (FAILED(gpu->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ||
           desc.AdapterLuid.HighPart != path.adapterId.HighPart || desc.AdapterLuid.LowPart != path.adapterId.LowPart)
         continue;
       for (UINT j = 0; SUCCEEDED(gpu->EnumOutputs(j, output.ReleaseAndGetAddressOf())); ++j) {
@@ -183,12 +205,29 @@ struct Screen {
         if (SUCCEEDED(output->GetDesc(&display)) && display.Monitor == monitor && display.AttachedToDesktop) break;
         output.Reset();
       }
-      if (output) break;
+      if (output) {
+        dolby = try_dolby && desc.VendorId == 0x10de &&
+                path.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI &&
+                driver.Open(info.szDevice, width == 3840 && hz > 30.1);
+        break;
+      }
     }
-    if (!output || FAILED(D3D11CreateDevice(
+    if (!output) return false;
+    if (!dolby) {
+      if (FAILED(output.As(&hdr_output))) return false;
+      target = CurrentHdr();
+      if (!target) return false;
+      adapter.SetTarget(*target);
+    }
+    if (FAILED(D3D11CreateDevice(
                        gpu.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
                        D3D11_SDK_VERSION, &device, nullptr, &context)))
       return false;
+    if (target && !pq.Init(device.Get(), width, height)) return false;
+    return Check();
+  }
+
+  bool Acquire() {
     // A private presentation surface. Never write the carrier to Flutter's
     // compositor or to the normal mpv swapchain. The player keeps its clock.
     window = CreateWindowExW(
@@ -199,7 +238,7 @@ struct Screen {
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width = width;
     desc.Height = height;
-    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.Format = target ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     desc.BufferCount = 2;
@@ -209,6 +248,16 @@ struct Screen {
     if (FAILED(factory->CreateSwapChainForHwnd(device.Get(), window, &desc, nullptr, output.Get(), &chain)) ||
         FAILED(factory->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES)))
       return false;
+    if (target) {
+      constexpr auto color = DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+      ComPtr<IDXGISwapChain3> hdr;
+      UINT flags = 0;
+      if (FAILED(chain.As(&hdr)) || FAILED(hdr->CheckColorSpaceSupport(color, &flags)) ||
+          !(flags & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) || FAILED(hdr->SetColorSpace1(color)))
+        return false;
+      recheck = {};
+      return Check();
+    }
     ShowWindow(window, SW_SHOWNOACTIVATE);
     if (!Check() || chain->SetFullscreenState(TRUE, output.Get()) != S_OK ||
         FAILED(chain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0)))
@@ -221,6 +270,16 @@ struct Screen {
     if (width != f.frame.width || height != f.frame.height || !Check()) return false;
     auto prepared = adapter.Prepare(f, false);
     if (!prepared) return false;
+    if (target) {
+      ComPtr<ID3D11Texture2D> hdr;
+      if ((!chain && !Acquire()) || FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&hdr))) ||
+          !pq.Draw(device.Get(), context.Get(), hdr.Get(), *target, f.frame, prepared->trim, rgba) ||
+          !Check()) return false;
+      if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
+      if (epoch.load() != generation || chain->Present(1, 0) != S_OK) return false;
+      adapter.Presented(std::move(*prepared));
+      return true;
+    }
     pixels.resize(static_cast<size_t>(width) * height);
     if (!adapter.Pack(f.frame, *prepared, rgba.data(), 4 * width, rgba.size(), pixels.data(), width, pixels.size()))
       return false;
@@ -251,7 +310,7 @@ struct Session {
   std::mutex mutex;
   std::condition_variable wake;
   bool enabled, requested = false, ready = false, stopped = false;
-  bool started = false;
+  bool started = false, native_refused = false;
   uint64_t cookie = 0, acknowledged = 0, composed = 0;
   std::atomic<uint64_t> epoch{0};
   PictureQueue queue;
@@ -278,24 +337,25 @@ struct Session {
       wake.wait(guard, [&] { return requested || stopped; });
       if (stopped) break;
       const auto current = epoch.load();
+      const bool try_dolby = !native_refused;
       guard.unlock();
       try {
         std::unique_lock<std::mutex> owner(display_owner, std::try_to_lock);
         Screen screen(host, epoch, current);
-        bool ok = owner.owns_lock() && screen.Probe();
+        bool ok = owner.owns_lock() && screen.Probe(try_dolby);
         guard.lock();
         if (current == epoch && requested) {
           if (ok) {
             wchar_t flag[2]{};
             trace.reset();
-            if (GetEnvironmentVariableW(L"PLEAZYNG_STANDARD_DV_TRACE", flag, 2) == 1 && flag[0] == L'1')
+            if (!screen.target && GetEnvironmentVariableW(L"PLEAZYNG_STANDARD_DV_TRACE", flag, 2) == 1 && flag[0] == L'1')
               trace.emplace();
             acknowledged = composed = 0;
             ready = true;
             last = Clock::now();
             state = "waiting-for-raster";
           } else {
-            Cancel("no-compatible-hdmi-driver", true);
+            Cancel("no-compatible-hdr-output", true);
           }
         }
         while (current == epoch && requested && !stopped) {
@@ -314,9 +374,13 @@ struct Session {
           guard.lock();
           if (current != epoch || !requested) break;
           if (!ok || Clock::now() - last > 350ms) {
-            Cancel("presentation-released", IdleFullscreen(host, screen.monitor));
+            const bool fullscreen = IdleFullscreen(host, screen.monitor);
+            // If mode 7 was advertised but refused, let the next attempt
+            // use an already active HDR desktop until the source changes.
+            if (!ok && submit && fullscreen && !screen.target) native_refused = true;
+            Cancel("presentation-released", fullscreen);
           } else if (submit) {
-            state = "nvapi-mode7-presented";
+            state = screen.target ? "dxgi-pq10-presented" : "nvapi-mode7-presented";
             acknowledged = screen.adapter.pictures();
             composed = screen.adapter.fel_pictures();
             if (trace) trace->Record(screen.adapter);
@@ -381,6 +445,7 @@ void Reset(HWND host) {
   s->Cancel("source-changed");
   s->trace.reset();
   s->queue.NewSource();
+  s->native_refused = false;
   s->acknowledged = s->composed = 0;
   s->retry = {};
 }
@@ -413,6 +478,7 @@ extern "C" __declspec(dllexport) uint64_t __cdecl PleazyngStandardDvV1(
       s->Cancel("connected");
       s->trace.reset();
       s->queue.NewSource();
+      s->native_refused = false;
       s->acknowledged = s->composed = 0;
       return s->cookie = ++sequence;
     }

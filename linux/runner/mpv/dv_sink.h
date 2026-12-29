@@ -25,9 +25,9 @@ struct DvSink {
 
 // Derive the display's gamut boundary from barycentric coordinates in
 // XYZ. White must be inside the triangle, and no primary can be imaginary.
-inline bool DvGamut(const uint8_t* v, DvTarget& target) {
-  const float x[] = {0.625f + (v[5] >> 3) / 256.f, (v[3] >> 1) / 256.f, 0.125f + (v[5] & 7) / 256.f};
-  const float y[] = {0.25f + (v[6] >> 3) / 256.f, 0.5f + (v[4] >> 1) / 256.f, 0.03125f + (v[6] & 7) / 256.f};
+inline bool DvGamutFromPrimaries(const float (&x)[3], const float (&y)[3], DvTarget& target) {
+  for (int i = 0; i < 3; ++i)
+    if (!std::isfinite(x[i]) || !std::isfinite(y[i]) || x[i] < 0 || y[i] <= 0) return false;
   for (int i = 0; i < 3; ++i)
     if (x[i] + y[i] > 1.006f) return false;
   const float xyz[3][3] = {{.636958f, .144617f, .168881f}, {.262700f, .677998f, .059302f}, {0.f, .028073f, 1.060985f}};
@@ -45,6 +45,12 @@ inline bool DvGamut(const uint8_t* v, DvTarget& target) {
     for (int c = 0; c < 3; ++c) target.gamut[3 * i + c] /= white;
   }
   return true;
+}
+
+inline bool DvGamut(const uint8_t* v, DvTarget& target) {
+  const float x[] = {0.625f + (v[5] >> 3) / 256.f, (v[3] >> 1) / 256.f, 0.125f + (v[5] & 7) / 256.f};
+  const float y[] = {0.25f + (v[6] >> 3) / 256.f, 0.5f + (v[4] >> 1) / 256.f, 0.03125f + (v[6] & 7) / 256.f};
+  return DvGamutFromPrimaries(x, y, target);
 }
 
 // Validate the EDID and parse independent Dolby and HDR10+ capabilities. Earlier

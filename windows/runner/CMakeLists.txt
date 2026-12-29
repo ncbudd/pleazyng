@@ -47,7 +47,7 @@ target_compile_features(simdutf PUBLIC cxx_std_17)
 target_compile_options(simdutf PRIVATE /W0)
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app flutter_wrapper_plugin)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "dxgi.lib" "d3d11.lib" "advapi32.lib" "mfuuid.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "dxgi.lib" "d3d11.lib" "d3dcompiler.lib" "advapi32.lib" "mfuuid.lib")
 set_source_files_properties("microsoft_collections.cpp" PROPERTIES COMPILE_OPTIONS "/std:c++20" SKIP_PRECOMPILE_HEADERS ON)
 target_link_libraries(${BINARY_NAME} PRIVATE windowsapp)
 target_link_libraries(${BINARY_NAME} PRIVATE "${MPV_LIB_DIR}/libmpv.dll.a")
@@ -121,6 +121,8 @@ if(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS)
   enable_testing()
   add_executable(windows_dv_mode_test "mpv/windows_dv_mode_test.cpp")
   target_compile_features(windows_dv_mode_test PRIVATE cxx_std_17)
+  target_compile_definitions(windows_dv_mode_test PRIVATE NOMINMAX)
+  target_link_libraries(windows_dv_mode_test PRIVATE d3d11 d3dcompiler)
   add_test(NAME windows_dv_mode_test COMMAND windows_dv_mode_test)
 
   add_executable(mpv_property_result_contract_test
@@ -139,7 +141,7 @@ if(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS)
   target_compile_definitions(mpv_player_property_contract_test PRIVATE "NOMINMAX")
   target_link_libraries(
     mpv_player_property_contract_test
-    PRIVATE flutter_wrapper_plugin "${MPV_LIB_DIR}/libmpv.dll.a" simdutf "comctl32.lib" "user32.lib" "dxgi.lib" "d3d11.lib"
+    PRIVATE flutter_wrapper_plugin "${MPV_LIB_DIR}/libmpv.dll.a" simdutf "comctl32.lib" "user32.lib" "dxgi.lib" "d3d11.lib" "d3dcompiler.lib"
   )
   target_include_directories(
     mpv_player_property_contract_test
