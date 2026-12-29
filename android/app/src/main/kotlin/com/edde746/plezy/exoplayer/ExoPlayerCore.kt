@@ -572,7 +572,7 @@ class ExoPlayerCore(private val activity: Activity) :
   // DV conversion state
   private var dvMode: DvConversionMode = DvConversionMode.DISABLED
   private var debugDvModeOverride: DvConversionMode? = null
-  private var dv7RetryAttempted = false
+  @Volatile private var dvRetries = emptyMap<Int, DvConversionMode>()
   private var currentVideoFormat: Format? = null
   private var dolbyVisionOutputAllowed = true
   private var hdrSdrConversionMode = "auto"
@@ -778,7 +778,7 @@ class ExoPlayerCore(private val activity: Activity) :
         val autoRoute = if (debugDvModeOverride == null) DvFormatRoute(
           nativeOutput = dolbyVisionOutputAllowed && Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in displayHdrTypes,
           converter = DoviBridge.isAvailable(),
-          retryP7 = dv7RetryAttempted,
+          retries = dvRetries,
           fits = DoviBridge::supportsFormat
         ) else null
         val doviEnabled = autoRoute != null || currentDvMode != DvConversionMode.DISABLED
@@ -1354,9 +1354,6 @@ class ExoPlayerCore(private val activity: Activity) :
     cancelBufferingStallWatchdog()
     emitSeekable(false, force = true)
 
-    // If native DV7 failed, retry with conversion before falling to MPV
-    if (error.errorCode in 4001..4005 && retryWithDvConversion("decoder error ${error.errorCode}")) return
-
     // A server-side HTTP status is not a codec problem: MPV would replay the
     // same request and fail identically, so skip the fallback (and its
     // "switching to compatible player" toast) and report the status instead.
@@ -1397,6 +1394,9 @@ class ExoPlayerCore(private val activity: Activity) :
 
     val rendererFormat = (error as? ExoPlaybackException)?.rendererFormat
     val isVideoRenderer = rendererFormat?.sampleMimeType?.startsWith("video/") == true
+    // Never spend a video retry on a failing audio decoder or a transport error.
+    if (DvRetry.acceptsError(error.errorCode, rendererFormat) &&
+      retryWithDvConversion("decoder error ${error.errorCode}")) return
     if (
       VideoDecoderRecoveryPolicy.isTransientVideoDecoderError(error.errorCode, isVideoRenderer) &&
       retryVideoDecoderInPlace(PlaybackException.getErrorCodeName(error.errorCode))
@@ -1774,21 +1774,13 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
-  private fun findDv7VideoFormat(): Format? {
-    val selected = exoPlayer?.videoFormat ?: currentVideoFormat
-    if (selected != null) return selected.takeIf(::isDvProfile7Format)
-    val group = exoPlayer?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
-    return group?.let { tracks -> selectedTrackIndex(tracks)?.let { tracks.mediaTrackGroup.getFormat(it) } }
-      ?.takeIf(::isDvProfile7Format)
-  }
-
   private fun describeVideoFormat(format: Format?): String {
     if (format == null) return "none"
     return "mime=${format.sampleMimeType}, codecs=${format.codecs}, size=${format.width}x${format.height}"
   }
 
   private fun logNativeDvSelectionIfNeeded(format: Format) {
-    val nativeTrack = dvMode == DvConversionMode.DISABLED &&
+    val nativeTrack = (activeDoviTrackOutput()?.dvMode ?: dvMode) == DvConversionMode.DISABLED &&
       isDvProfile7Format(format) &&
       format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
     if (!nativeTrack) return
@@ -1806,7 +1798,7 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   private fun logNativeDvFirstFrameIfNeeded() {
-    if (loggedNativeDvFirstFrame || dvMode != DvConversionMode.DISABLED) return
+    if (loggedNativeDvFirstFrame || (activeDoviTrackOutput()?.dvMode ?: dvMode) != DvConversionMode.DISABLED) return
     val format = currentVideoFormat ?: return
     if (!isDvProfile7Format(format) || format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) return
     loggedNativeDvFirstFrame = true
@@ -1818,39 +1810,16 @@ class ExoPlayerCore(private val activity: Activity) :
     )
   }
 
-  /**
-   * When native DV7 decoding fails, upgrade to DV7→8.1 conversion or HEVC strip
-   * and reload the media. Returns true if retry was initiated.
-   */
+  // Each step advances toward the compatible base. An extractor that did
+  // not inspect the selected video cannot prescribe a retry for it.
   private fun retryWithDvConversion(reason: String): Boolean {
-    if (dv7RetryAttempted) return false
-    if (debugDvModeOverride == DvConversionMode.DISABLED) {
-      emitLog("debug", "dv-fallback", "Skipping DV conversion retry for $reason: native/disabled mode is forced")
-      return false
-    }
-    if ((activeDoviTrackOutput()?.dvMode ?: dvMode) != DvConversionMode.DISABLED) {
-      emitLog("debug", "dv-fallback", "Skipping DV conversion retry for $reason: conversion already active ($dvMode)")
-      return false
-    }
-    if (currentMediaUri == null) return false
-    val dv7Format = findDv7VideoFormat()
-    if (dv7Format == null) {
-      emitLog(
-        "debug",
-        "dv-fallback",
-        "Skipping DV conversion retry for $reason: current video is not DV Profile 7 (${describeVideoFormat(currentVideoFormat)})"
-      )
-      return false
-    }
-
-    dv7RetryAttempted = true
-    val fallbackDecision = DoviBridge.getDv7FallbackDecision(activity)
-    val newMode = fallbackDecision.mode
-    dvMode = newMode
-    Log.i(TAG, "Native DV7 playback failed ($reason, ${describeVideoFormat(dv7Format)}), retrying with $newMode")
-    emitLog("info", "dv-fallback", "${fallbackDecision.logMessage()}; trigger=$reason")
-    emitLog("info", "dv-fallback", "DV7 native failed ($reason), retrying as $newMode")
-
+    if (debugDvModeOverride != null || currentMediaIsLive || currentMediaUri == null) return false
+    val retry = activeDoviTrackOutput()?.retry ?: return false
+    val previous = dvRetries[retry.profile]
+    if (previous == retry.next || previous == DvConversionMode.HEVC_STRIP) return false
+    dvRetries = dvRetries + (retry.profile to retry.next)
+    dvMode = retry.next
+    emitLog("info", "dv-fallback", "P${retry.profile} decoder failed ($reason), retrying with $dvMode")
     return reloadCurrentMediaForDvMode()
   }
 
@@ -3708,7 +3677,7 @@ class ExoPlayerCore(private val activity: Activity) :
     // viewer-initiated open gets a fresh decision even when its URI was reused.
     displayHdrTypes = DoviBridge.displayHdrTypes(activity)
     dvMode = getConfiguredDvMode()
-    dv7RetryAttempted = debugDvModeOverride != null
+    dvRetries = emptyMap()
 
     decoderInitName = null
     audioDecoderInitName = null
@@ -4083,7 +4052,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
     debugDvModeOverride = override
     dvMode = getConfiguredDvMode()
-    dv7RetryAttempted = override != null
+    dvRetries = emptyMap()
     extractorEpoch++
     activeDoviWrapper = null
     val debugMode = override?.name ?: "AUTO"

@@ -56,6 +56,13 @@ includes size and cadence when available. Native P8 is independent of the P7 con
 The P7 to 8.1 path rewrites RPU and removes EL. HEVC fallback removes RPU
 and EL. Protected formats bypass this extractor conversion.
 
+A decoder rejection or startup watchdog on a clear on-demand source can
+advance from native P7 to P8.1 when supported, then to the HDR10 base.
+Native P8 can retry its own PQ, HLG or SDR base. An unknown P8 base bypasses
+the strip retry. Each rejection applies to its source profile for this open.
+Manual routes skip automatic rewrites. Reloads retain playback position,
+play/pause intent and track selections.
+
 On Android, the Media3 wrappers for MKV, MP4, fragmented MP4 and TS can
 generate ST 2094-40 for a recognized Dolby track taking the HEVC fallback.
 This includes dual-format displays where Dolby decoding fails for that

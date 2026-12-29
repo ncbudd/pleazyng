@@ -5,6 +5,7 @@ import androidx.media3.common.ColorInfo
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
@@ -113,21 +114,60 @@ class DoviConvertingTrackOutputTest {
       .setCodecs("dvhe.07.06").setWidth(3840).setHeight(2160).setFrameRate(24f).build()
     val high = low.buildUpon().setCodecs("dvhe.07.09").setFrameRate(60f).build()
     val single = high.buildUpon().setCodecs("dvh1.08.09").build()
-    val route = DvFormatRoute(true, true, false) { profile, level, format ->
+    val route = DvFormatRoute(true, true, emptyMap()) { profile, level, format ->
       profile == 8 || (level <= 6 && format.frameRate <= 24f)
     }
     assertEquals(DvConversionMode.DISABLED, route.mode(low))
     assertEquals(DvConversionMode.DV81, route.mode(high))
     assertEquals(DvConversionMode.DISABLED, route.mode(single))
-    val retry = DvFormatRoute(true, true, true) { _, _, _ -> true }
+    val retry = DvFormatRoute(true, true, mapOf(7 to DvConversionMode.DV81)) { _, _, _ -> true }
     assertEquals(DvConversionMode.DV81, retry.mode(low))
     assertEquals(DvConversionMode.DISABLED, retry.mode(single))
-    val missingBridge = DvFormatRoute(true, false, false) { profile, _, _ -> profile == 8 }
+    val missingBridge = DvFormatRoute(true, false, emptyMap()) { profile, _, _ -> profile == 8 }
     assertEquals(DvConversionMode.HEVC_STRIP, missingBridge.mode(low))
     assertEquals(DvConversionMode.DISABLED, missingBridge.mode(single))
-    val noDisplay = DvFormatRoute(false, true, false) { _, _, _ -> true }
+    val noDisplay = DvFormatRoute(false, true, emptyMap()) { _, _, _ -> true }
     assertEquals(DvConversionMode.HEVC_STRIP, noDisplay.mode(single))
     assertEquals(DvConversionMode.DISABLED, noDisplay.mode(low.buildUpon().setCodecs("dvhe.05.06").build()))
+  }
+
+  @Test fun onlyVideoDecoderFailuresSpendDolbyRetries() {
+    val audio = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build()
+    val video = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).build()
+    val error = PlaybackException.ERROR_CODE_DECODING_FAILED
+    assertEquals(false, DvRetry.acceptsError(error, audio))
+    assertEquals(false, DvRetry.acceptsError(error, null))
+    assertEquals(false, DvRetry.acceptsError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, video))
+    assertEquals(true, DvRetry.acceptsError(error, video))
+  }
+
+  @Test fun nativeAndConvertedRejectionsReachTheRightBaseOnce() {
+    val record = RecordingTrackOutput()
+    val track = DoviConvertingTrackOutput(record)
+    val retries = mutableMapOf<Int, DvConversionMode>()
+    track.autoRoute = DvFormatRoute(true, true, retries) { _, _, _ -> true }
+    activateProfile7(track)
+    assertEquals(DvRetry(7, DvConversionMode.DV81), track.retry)
+    retries[7] = DvConversionMode.DV81
+    activateProfile7(track)
+    assertEquals("dvhe.08.06", record.formats.last().codecs)
+    assertEquals(DvRetry(7, DvConversionMode.HEVC_STRIP), track.retry)
+    retries[7] = DvConversionMode.HEVC_STRIP
+    activateProfile7(track)
+    assertEquals(MimeTypes.VIDEO_H265, record.formats.last().sampleMimeType)
+    assertEquals(null, track.retry)
+    val single = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvhe.08.06")
+    track.format(single.build())
+    assertEquals(null, track.retry)
+    val hlg = single.setColorInfo(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).build()).build()
+    track.format(hlg)
+    assertEquals(DvConversionMode.DISABLED, track.dvMode)
+    assertEquals(DvRetry(8, DvConversionMode.HEVC_STRIP), track.retry)
+    retries[8] = DvConversionMode.HEVC_STRIP
+    track.format(hlg)
+    assertEquals(MimeTypes.VIDEO_H265, record.formats.last().sampleMimeType)
+    assertEquals(C.COLOR_TRANSFER_HLG, record.formats.last().colorInfo?.colorTransfer)
+    assertEquals(null, track.retry)
   }
 
   @Test fun compatibleProfile8RetainsItsTransferAndSourceIdentity() {

@@ -50,6 +50,8 @@ class DoviConvertingTrackOutput(
   internal var autoRoute: DvFormatRoute? = null
   @Volatile internal var dvMode = requestedMode
     private set
+  @Volatile internal var retry: DvRetry? = null
+    private set
   @Volatile var conversionActive = false
     private set
   var strippedNalCount = 0L
@@ -144,6 +146,7 @@ class DoviConvertingTrackOutput(
     conversionActive = false
     outputIsProcessed = false
     dvMode = autoRoute?.mode(format) ?: requestedMode
+    retry = autoRoute?.retry(format, dvMode)
     if (format.drmInitData != null || dvMode == DvConversionMode.DISABLED) {
       delegate.format(format)
       return
@@ -655,18 +658,8 @@ class DoviConvertingTrackOutput(
   }
 
   private fun findStartCodeEnd(data: ByteArray, from: Int): Int? {
-    var i = from
-    while (i < data.size - 2) {
-      if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
-        if (i + 3 < data.size && data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte()) {
-          return i + 4
-        } else if (data[i + 2] == 1.toByte()) {
-          return i + 3
-        }
-      }
-      i++
-    }
-    return null
+    val start = findNextStartCodeOffset(data, from) ?: return null
+    return start + if (data[start + 2] == 0.toByte()) 4 else 3
   }
 
   private fun findNextStartCodeOffset(data: ByteArray, from: Int): Int? {

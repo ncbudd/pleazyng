@@ -2,6 +2,8 @@ package com.edde746.plezy.exoplayer
 
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -104,12 +106,22 @@ class DoviExtractorWrapper(
   }
 }
 
+internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
+  companion object {
+    fun acceptsError(code: Int, format: Format?): Boolean {
+      val decoderError = code in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+      return decoderError && MimeTypes.isVideo(format?.sampleMimeType)
+    }
+  }
+}
+
 /** Re-evaluate each sample description. A decoder advertising P7 can
  * have a different P8 limit. Native P8 does not require the RPU converter. */
 internal class DvFormatRoute(
   private val nativeOutput: Boolean,
   private val converter: Boolean,
-  private val retryP7: Boolean,
+  private val retries: Map<Int, DvConversionMode>,
   private val fits: (Int, Int, Format) -> Boolean
 ) {
   companion object {
@@ -136,12 +148,25 @@ internal class DvFormatRoute(
     if (match == null || format.drmInitData != null) return DvConversionMode.DISABLED
     val profile = match.groupValues[1].toInt()
     val level = match.groupValues[2].toInt()
-    val retry = profile == PROFILE_7 && retryP7
+    val retry = retries[profile]
     return when {
-      !nativeOutput -> DvConversionMode.HEVC_STRIP
-      !retry && fits(profile, level, format) -> DvConversionMode.DISABLED
-      profile == PROFILE_7 && converter && fits(PROFILE_8, level, format) -> DvConversionMode.DV81
-      else -> DvConversionMode.HEVC_STRIP
+      !nativeOutput || retry == DvConversionMode.HEVC_STRIP -> DvConversionMode.HEVC_STRIP
+      retry == null && fits(profile, level, format) -> DvConversionMode.DISABLED
+      else -> compatible(profile, level, format)
     }
+  }
+
+  private fun compatible(profile: Int, level: Int, format: Format): DvConversionMode =
+    if (profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)) DvConversionMode.DV81
+    else DvConversionMode.HEVC_STRIP
+
+  // Calculate against the source description before a P7 -> P8 rewrite.
+  // P8 with unknown base compatibility must go to the in-app renderer.
+  fun retry(format: Format, selected: DvConversionMode): DvRetry? {
+    val profile = convertedProfile(format.codecs, format.colorInfo?.colorTransfer, DvConversionMode.HEVC_STRIP)
+    if (profile == null || format.drmInitData != null || selected == DvConversionMode.HEVC_STRIP) return null
+    val next = if (selected == DvConversionMode.DV81) DvConversionMode.HEVC_STRIP
+    else compatible(profile, format.codecs.orEmpty().takeLast(2).toInt(), format)
+    return DvRetry(profile, next)
   }
 }
