@@ -146,18 +146,18 @@
                         parentalAuthorize(true,"",[this,p,at]{
                             if(!ProviderHostScreen::launchRecent(p.ref.c_str(),p.title.c_str(),at))
                                 page.hint="Reconnect the source.";
-                        });
+                        },p.ref);
                     });
                     add("Play","From the beginning","",[this,p]{
                         parentalAuthorize(true,"",[this,p]{
                             if(!ProviderHostScreen::launchRecent(p.ref.c_str(),p.title.c_str(),0))
                                 page.hint="Reconnect the source.";
-                        });
+                        },p.ref);
                     });
                     add("Add to Multiview","Keep this pick","",[this,p]{
                         parentalAuthorize(true,"",[this,p]{
                             if(pin(p.ref,p.title))paneMenu();else page.hint="Already selected or no room.";
-                        });
+                        },p.ref);
                     });
                 }
                 if(src->list_catalog && (id.find("i:")==0 || seriesPick(p.ref) || provider=="plex"))

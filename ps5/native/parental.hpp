@@ -5,9 +5,15 @@
     bool parentalBlockUnrated=true;
     string parentalPinHash;
     std::chrono::steady_clock::time_point parentalUnlockedUntil{};
+    std::chrono::steady_clock::time_point parentalChannelsUnlockedUntil{};
+    std::set<string> parentalLockedChannels;
     unsigned parentalGeneration=0;
 
-    void parentalLockNow(){++parentalGeneration;parentalUnlockedUntil={};}
+    void parentalLockNow(){
+        ++parentalGeneration;
+        parentalUnlockedUntil={};
+        parentalChannelsUnlockedUntil={};
+    }
     bool parentalUnlocked()const{
         return parentalEnabled && std::chrono::steady_clock::now()<parentalUnlockedUntil;
     }
@@ -24,9 +30,8 @@
         return false;
     }
     void parentalRequirePin(Action approved){
-        if(!parentalEnabled){page.hint="Enable parental controls first.";return;}
         if(parentalPinHash.empty()){
-            page.hint="Parental controls have no saved PIN. Restricted playback is blocked.";return;
+            page.hint="Parental controls have no saved PIN. Enable them and create one first.";return;
         }
         const auto version=generation,lockVersion=parentalGeneration;
         prompt("Enter parental PIN",[this,version,lockVersion,approved=std::move(approved)](string pin)mutable{
@@ -51,10 +56,85 @@
         });
     }
     void parentalAuthorize(bool video,const string& rating,Action approved){
-        if(!video || !parentalEnabled || parental::allowed(rating,parentalMaxAge,parentalBlockUnrated)){
+        parentalAuthorize(video,rating,std::move(approved),"");
+    }
+    bool parentalChannelLocked(const string& ref)const{
+        return !ref.empty() && parentalLockedChannels.count(ref)!=0;
+    }
+    static bool parentalValidChannelRef(const string& ref){
+        if(ref.size()<9 || ref.size()>512 || ref.compare(0,6,"evo://"))return false;
+        auto slash=ref.find('/',6);
+        if(slash==string::npos || slash==6 || slash+1==ref.size())return false;
+        for(size_t i=6;i<slash;i++){
+            unsigned char c=static_cast<unsigned char>(ref[i]);
+            if(!((c>='a' && c<='z') || (c>='0' && c<='9') || c=='_' || c=='-'))return false;
+        }
+        for(size_t i=slash+1;i<ref.size();i++){
+            unsigned char c=static_cast<unsigned char>(ref[i]);
+            if(c<0x20 || c==0x7f)return false;
+        }
+        return true;
+    }
+    bool parentalSetChannelLock(const string& ref,bool locked){
+        if(!parentalValidChannelRef(ref)){
+            page.hint="That channel reference is invalid.";return false;
+        }
+        const bool wasLocked=parentalChannelLocked(ref);
+        if(wasLocked==locked)return true;
+        if(locked && parentalLockedChannels.size()>=512){
+            page.hint="The console already has 512 locked channels.";return false;
+        }
+        if(locked)parentalLockedChannels.insert(ref);
+        else parentalLockedChannels.erase(ref);
+        if(save())return true;
+        if(locked)parentalLockedChannels.erase(ref);
+        else parentalLockedChannels.insert(ref);
+        page.hint="Could not save the channel lock. Existing settings remain active.";
+        return false;
+    }
+    void parentalChannelRequest(Action approved){
+        if(parentalEnabled){parentalRequest(std::move(approved));return;}
+        if(std::chrono::steady_clock::now()<parentalChannelsUnlockedUntil){
             if(approved)approved();return;
         }
-        parentalRequest(std::move(approved));
+        parentalRequirePin([this,approved=std::move(approved)]()mutable{
+            parentalChannelsUnlockedUntil=std::chrono::steady_clock::now()+std::chrono::minutes(10);
+            if(approved)approved();
+        });
+    }
+    bool parentalAuthorizeChannel(const string& ref,Action approved){
+        if(!parentalValidChannelRef(ref))return false;
+        if(parentalChannelLocked(ref) && parentalPinHash.empty()){
+            page.hint="Parental controls have no saved PIN. Enable them and create one first.";
+            return false;
+        }
+        parentalAuthorize(false,"",std::move(approved),ref);
+        return true;
+    }
+    bool parentalToggleChannel(const string& ref,Action approved){
+        if(!parentalValidChannelRef(ref))return false;
+        if(parentalPinHash.empty()){
+            page.hint="Enable parental controls and create a PIN before locking channels.";
+            return false;
+        }
+        const bool locked=parentalChannelLocked(ref);
+        parentalRequirePin([this,ref,locked,approved=std::move(approved)]()mutable{
+            if(!parentalSetChannelLock(ref,!locked))return;
+            parentalLockNow();
+            if(approved)approved();
+        });
+        return true;
+    }
+    void parentalAuthorize(bool video,const string& rating,Action approved,const string& channelRef){
+        const bool locked=parentalChannelLocked(channelRef);
+        const bool restricted=video && parentalEnabled &&
+                              !parental::allowed(rating,parentalMaxAge,parentalBlockUnrated);
+        if(!locked && !restricted){
+            if(approved)approved();
+            return;
+        }
+        if(parentalEnabled){parentalRequest(std::move(approved));return;}
+        parentalChannelRequest(std::move(approved));
     }
     static const char* parentalLimitName(int age){
         switch(age){case 0:return "All ages";case 7:return "7+";case 13:return "13+";
@@ -94,9 +174,17 @@
         show("Parental controls","Restricted videos require a four-digit PIN. A successful PIN lasts 15 minutes.",remember);
         add("Lock with PIN",parentalEnabled?"Require a PIN for restricted videos":"Off",
             parentalEnabled?"On":"Off",[this]{
-                if(!parentalEnabled){parentalSetupPin();return;}
+                if(!parentalEnabled){
+                    if(parentalPinHash.empty()){parentalSetupPin();return;}
+                    parentalRequirePin([this]{
+                        if(!parentalSave(true,parentalMaxAge,parentalBlockUnrated,parentalPinHash))return;
+                        parentalLockNow();parentalSettings(false);
+                    });
+                    return;
+                }
                 parentalRequirePin([this]{
-                    if(!parentalSave(false,parentalMaxAge,parentalBlockUnrated,""))return;
+                    const string retainedPin=parentalLockedChannels.empty()?"":parentalPinHash;
+                    if(!parentalSave(false,parentalMaxAge,parentalBlockUnrated,retainedPin))return;
                     parentalLockNow();parentalSettings(false);
                 });
             });

@@ -275,7 +275,7 @@
                     else parentalAuthorize(true,"",[this,path,title,position]{
                         if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),position))
                             page.hint="Reconnect the library.";
-                    });
+                    },path);
                 },{},nullptr,{},-1,0,r.duration>0 && position>=r.duration},progress);
         }
         for(auto *p:connected(false)){

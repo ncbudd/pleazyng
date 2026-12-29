@@ -150,7 +150,7 @@
                 else parentalAuthorize(true,"",[this,title,path,start]{
                     if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),start))
                         page.hint="Reconnect the source.";
-                });
+                },path);
             },{},nullptr,"Recent");
         }
         collectLocal();

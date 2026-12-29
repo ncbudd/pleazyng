@@ -136,7 +136,7 @@
                 parentalAuthorize(item->video,item->rating,[this,ref,item,start]{
                     if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),start))
                         page.hint="Unable to play this item. Reconnect the source.";
-                });
+                },ref);
             };
             if(resumable){
                 string caption="Continue from "+playbackClock(item->resume);
@@ -149,7 +149,7 @@
                 parentalAuthorize(item->video,item->rating,[this,ref,item]{
                     if(pin(ref,item->title,item))paneMenu();
                     else page.hint="Already selected or all four panes are in use.";
-                });
+                },ref);
             });
         }
         if(!item->folder && !item->live && canDownload(*item))

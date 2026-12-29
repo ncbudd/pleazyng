@@ -359,10 +359,29 @@ extern "C" int pleazyng_pin_video(const char* provider,const char* id,const char
     if (!hub.pin(std::string("evo://")+provider+"/"+id,title?title:"")) return 0;
     hub.home();hub.paneMenu();return 1;
 }
+extern "C" int pleazyng_channel_locked(const char* provider,const char* id) {
+    if (!provider || !id || !*id) return 0;
+    return plz::hub().parentalChannelLocked(std::string("evo://")+provider+"/"+id);
+}
+extern "C" int pleazyng_channel_toggle(const char* provider,const char* id,void(*done)(void*),void* context) {
+    if (!provider || !id || !*id) return 0;
+    return plz::hub().parentalToggleChannel(std::string("evo://")+provider+"/"+id,[done,context]{
+        if (done) done(context);
+    });
+}
+extern "C" int pleazyng_channel_authorize(const char* provider,const char* id,void(*done)(void*),void* context) {
+    if (!provider || !id || !*id) return 0;
+    return plz::hub().parentalAuthorizeChannel(std::string("evo://")+provider+"/"+id,[done,context]{
+        if (done) done(context);
+    });
+}
 """)
     host=app / "core/src/screens/ProviderHostScreen.cpp"
     replace(host, '#include "evo_provider.h"', '''#include "evo_provider.h"
-extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
+extern "C" int pleazyng_pin_video(const char*,const char*,const char*);
+extern "C" int pleazyng_channel_locked(const char*,const char*);
+extern "C" int pleazyng_channel_toggle(const char*,const char*,void(*)(void*),void*);
+extern "C" int pleazyng_channel_authorize(const char*,const char*,void(*)(void*),void*);''')
     marker='    if ((pressed & PadButtons::Square) && m_providerId != "plex") {'
     replace(host,marker,'''    if ((pressed & PadButtons::L3) && !m_resolving && !m_tunePending && !g_start_running) {
         if (evo_rmlui_provider_get_focused_is_folder())
@@ -374,6 +393,76 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         return true;
     }
 ''' + marker)
+    replace(host, '''    if (pressed & PadButtons::Cross) {
+        if (m_resolving || m_tunePending || g_start_running) return true;      /* one activation at a time */
+        evo_feedback(EVO_FB_OPEN);
+        return evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept) != 0;
+    }''', '''    if (pressed & PadButtons::Cross) {
+        if (m_resolving || m_tunePending || g_start_running) return true;      /* one activation at a time */
+        const char* channel=evo_rmlui_provider_get_focused_id();
+        if ((m_providerId=="iptv" || m_providerId=="xtream") && channel && channel[0] &&
+            !evo_rmlui_provider_get_focused_is_folder()) {
+            if (!pleazyng_channel_authorize(m_providerId.c_str(),channel,[](void* raw){
+                auto* self=static_cast<ProviderHostScreen*>(raw);
+                if (self->m_opened) {
+                    evo_feedback(EVO_FB_OPEN);
+                    evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept);
+                }
+            },this)) toast("PARENTAL","Create a PIN in Settings before tuning this locked channel");
+            return true;
+        }
+        evo_feedback(EVO_FB_OPEN);
+        return evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept) != 0;
+    }''')
+    replace(host, '''        if (pressed & PadButtons::Cross)  key = EvoRmlProviderHost::KeyAccept;
+        else if (pressed & PadButtons::Circle) key = EvoRmlProviderHost::KeyBack;''', '''        if (pressed & PadButtons::Cross) {
+            const char* channel=evo_rmlui_provider_get_focused_id();
+            if ((m_providerId=="iptv" || m_providerId=="xtream") && channel && channel[0] &&
+                !evo_rmlui_provider_get_focused_is_folder()) {
+                if (!pleazyng_channel_authorize(m_providerId.c_str(),channel,[](void* raw){
+                    auto* self=static_cast<ProviderHostScreen*>(raw);
+                    if (self->m_opened) {
+                        evo_feedback(EVO_FB_OPEN);
+                        evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept);
+                    }
+                },this)) toast("PARENTAL","Create a PIN in Settings before tuning this locked channel");
+                return true;
+            }
+            key = EvoRmlProviderHost::KeyAccept;
+        } else if (pressed & PadButtons::Circle) key = EvoRmlProviderHost::KeyBack;''')
+    replace(host, '''    if (id.rfind("item:", 0) == 0) {
+        evo_rmlui_provider_hide_panel();''', '''    if (id.rfind("item:", 0) == 0) {
+        if (id=="item:parental") {
+            if (!pleazyng_channel_toggle(m_providerId.c_str(),m_itemId.c_str(),[](void* raw){
+                auto* self=static_cast<ProviderHostScreen*>(raw);
+                const auto* provider=evo_provider_find(self->m_providerId.c_str());
+                if (self->m_opened && provider) self->openItemMenu(provider);
+            },this)) toast("PARENTAL","Create a PIN in Settings before locking channels");
+            return;
+        }
+        evo_rmlui_provider_hide_panel();''')
+    replace(host, '''        if (ip && ip->item_action && fid && fid[0] && std::strncmp(fid, "v:", 2) &&''', '''        if (ip && (m_providerId=="iptv" || m_providerId=="xtream") && fid && fid[0] &&
+            !evo_rmlui_provider_get_focused_is_folder()) {
+            openItemMenu(ip);
+            return true;
+        }
+        if (ip && ip->item_action && fid && fid[0] && std::strncmp(fid, "v:", 2) &&''')
+    replace(host, '''    if (!evo_rmlui_provider_get_focused_is_folder()) {
+        r = PanelBuild::Row();
+        r.id = "item:evofav";''', '''    if ((m_providerId=="iptv" || m_providerId=="xtream") &&
+        !evo_rmlui_provider_get_focused_is_folder() && !m_itemId.empty()) {
+        r = PanelBuild::Row();
+        r.id = "item:parental";
+        r.title = pleazyng_channel_locked(m_providerId.c_str(),m_itemId.c_str())
+                ? "Unlock channel" : "Lock channel";
+        r.detail = "Require a PIN before tuning this channel";
+        r.icon = "/assets/icons/icon_power.png";
+        pb.rows.push_back(r);
+    }
+
+    if (!evo_rmlui_provider_get_focused_is_folder()) {
+        r = PanelBuild::Row();
+        r.id = "item:evofav";''')
     # Limit authenticated range responses as we read, even if the server
     # ignores Range and returns the entire file with chunked transfer.
     replace(net, "            size_t to_read = cap - total - 1;", """            size_t to_read = cap - total - 1;

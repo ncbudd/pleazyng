@@ -104,18 +104,20 @@
     }
     void watch(){
         if(busy || panes.size()<2 || panes.size()>4)return;
-        bool restricted=false;
-        if(parentalEnabled)for(const auto& ref:panes){
+        bool restricted=false,lockedChannel=false;
+        for(const auto& ref:panes){
             auto video=paneVideos.find(ref);
             auto rating=paneRatings.find(ref);
             const bool isVideo=video==paneVideos.end() || video->second;
             const string value=rating==paneRatings.end()?"":rating->second;
-            if(isVideo && !parental::allowed(value,parentalMaxAge,parentalBlockUnrated)){
+            if(parentalChannelLocked(ref))lockedChannel=true;
+            if(parentalEnabled && isVideo && !parental::allowed(value,parentalMaxAge,parentalBlockUnrated)){
                 restricted=true;break;
             }
         }
         auto start=[this]{++generation;abandonResolution();busy=true;resolvePane(0);};
         if(restricted)parentalRequest(std::move(start));
+        else if(lockedChannel)parentalChannelRequest(std::move(start));
         else start();
     }
     void promote(int index){
@@ -134,5 +136,5 @@
         auto video=paneVideos.find(ref);
         auto rating=paneRatings.find(ref);
         parentalAuthorize(video==paneVideos.end() || video->second,
-                          rating==paneRatings.end()?"":rating->second,std::move(launch));
+                          rating==paneRatings.end()?"":rating->second,std::move(launch),ref);
     }

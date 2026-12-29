@@ -109,7 +109,7 @@
                                                   state.target(Party::now())/1000.0)){
                 state.selected.reset();page.hint="Could not open this copy. Check the media server.";
             }
-        });
+        },pickRef(item));
     }
     void partyAction(TitlePtr item){
         if(party.state!=Party::Online || item->live || item->folder || item->duration<=0 ||

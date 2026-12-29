@@ -577,6 +577,9 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"parentalMaxAge",parentalMaxAge);
         cJSON_AddItemToObject(j.get(),"parentalBlockUnrated",cJSON_CreateBool(parentalBlockUnrated));
         if(!parentalPinHash.empty())cJSON_AddStringToObject(j.get(),"parentalPinHash",parentalPinHash.c_str());
+        auto* channelLocks=cJSON_CreateArray();
+        cJSON_AddItemToObject(j.get(),"parentalLockedChannels",channelLocks);
+        for(const auto& ref:parentalLockedChannels)cJSON_AddItemToArray(channelLocks,cJSON_CreateString(ref.c_str()));
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
         cJSON_AddStringToObject(j.get(),"startup",startup.c_str());
         for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
@@ -615,6 +618,16 @@ struct Hub {
             parentalMaxAge=maxAge->valueint;
         parentalPinHash=str(j.get(),"parentalPinHash");
         if(parentalPinHash.size()>256)parentalPinHash.clear();
+        parentalLockedChannels.clear();
+        auto* channelLocks=prop(j.get(),"parentalLockedChannels");
+        if(cJSON_IsArray(channelLocks) && cJSON_GetArraySize(channelLocks)<=512){
+            for(auto* item=channelLocks->child;item;item=item->next){
+                if(cJSON_IsString(item) && item->valuestring){
+                    string ref=item->valuestring;
+                    if(parentalValidChannelRef(ref))parentalLockedChannels.insert(std::move(ref));
+                }
+            }
+        }
         readHomePrefs(j.get());readDecisions(j.get());
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         auto* density=prop(j.get(),"libraryDensity");
