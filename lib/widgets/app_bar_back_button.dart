@@ -102,43 +102,33 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
     };
 
     final semanticLabel = widget.semanticLabel ?? t.common.back;
-    final button = Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: semanticLabel,
-      button: true,
-      onTap: _handlePressed,
-      excludeSemantics: true,
-      child: FocusableWrapper(
-        focusNode: widget.focusNode,
-        onSelect: _handlePressed,
-        onKeyEvent: _handleKeyEvent,
-        includeFocusSemantics: false,
-        autoScroll: false,
-        disableScale: true,
-        descendantsAreFocusable: false,
-        borderRadius: 20,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          // Keep this as a Material button for native desktop accessibility;
-          // the surrounding semantics node supplies its stable localized name.
-          child: IconButton(
-            tooltip: semanticLabel,
-            onPressed: _handlePressed,
-            onHover: (hovered) {
-              if (_hovered != hovered) setState(() => _hovered = hovered);
-            },
-            style: IconButton.styleFrom(
-              fixedSize: const Size.square(40),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: const CircleBorder(),
-              backgroundColor: _hovered ? hover : base,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-            ),
-            icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
+    final button = FocusableWrapper(
+      focusNode: widget.focusNode,
+      onSelect: _handlePressed,
+      onKeyEvent: _handleKeyEvent,
+      includeFocusSemantics: false,
+      autoScroll: false,
+      disableScale: true,
+      descendantsAreFocusable: false,
+      borderRadius: 20,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: IconButton(
+          tooltip: semanticLabel,
+          onPressed: _handlePressed,
+          onHover: (hovered) {
+            if (_hovered != hovered) setState(() => _hovered = hovered);
+          },
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(40),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const CircleBorder(),
+            backgroundColor: _hovered ? hover : base,
+            overlayColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
           ),
+          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
         ),
       ),
     );

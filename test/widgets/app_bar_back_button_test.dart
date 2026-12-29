@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/focus/focusable_wrapper.dart';
 import 'package:plezy/focus/input_mode_tracker.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/widgets/app_icon.dart';
 import 'package:plezy/widgets/app_bar_back_button.dart';
 
 void main() {
@@ -57,6 +58,7 @@ void main() {
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
     expect(tester.widget<IconButton>(find.byType(IconButton)).tooltip, t.common.back);
+    expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, t.common.back);
     final wrapper = find.byWidgetPredicate((widget) => widget is FocusableWrapper);
     expect(wrapper, findsOneWidget);
     expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, isNull);
