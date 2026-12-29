@@ -312,7 +312,17 @@ static inline void plz_expand(uint16_t *dst,AVFrame *e,int plane,int y,enum AVCh
     int dy=(plane?plz_site_y(bl)-2*plz_site_y(e->chroma_location)-1:-2)+4*(y&1);
     int n=y/2,other=n+(dy<0?-1:1),wy=abs(dy);
     uint16_t *p=plz_row(e,plane,n),*q=plz_row(e,plane,other<0||other>=h?n:other);
-    for(int i=0;i<w;i++){
+    int i=0;
+    // At zero horizontal offset the two positions are exactly the
+    // vertical sample and its midpoint with the next. Round only once.
+    if(!dx)for(;i+8<w;i+=8){
+        __m128i a=plz_vertical(p+i,q+i,wy),next=plz_vertical(p+i+1,q+i+1,wy);
+        __m128i left=_mm_srli_epi16(_mm_add_epi16(a,_mm_set1_epi16(4)),3);
+        __m128i right=_mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(a,next),_mm_set1_epi16(8)),4);
+        _mm_storeu_si128((__m128i*)(dst+2*i),_mm_unpacklo_epi16(left,right));
+        _mm_storeu_si128((__m128i*)(dst+2*i+8),_mm_unpackhi_epi16(left,right));
+    }
+    for(;i<w;i++){
         int l=dx<0?(i?i-1:i):(i+1<w?i+1:i),r=i+1<w?i+1:i;
         if(i && i+8<w){
             __m128i a=plz_vertical(p+i,q+i,wy),rounding=_mm_set1_epi16(32);
@@ -462,20 +472,32 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
         __m256 l=_mm256_cvtepi32_ps(_mm256_srli_epi32(_mm256_add_epi32(sum,_mm256_set1_epi32(2)),2))*unit;
         l=_mm256_min_ps(hi,_mm256_max_ps(lo,l));
         __m256 p=_mm256_cvtepi32_ps(plz_indices8(u+i))*unit,q=_mm256_cvtepi32_ps(plz_indices8(v+i))*unit;
-        __m256 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
         __m256 u1=_mm256_setzero_ps(),v1=u1,u2=u1,v2=u1,u3=u1,v3=u1;
-        for(int k=0;k<7;k++){
-            __m256 base=basis[k];
-            u1+=_mm256_set1_ps(t[1].coeff[0][k])*base;
-            v1+=_mm256_set1_ps(t[2].coeff[0][k])*base;
-            if(order<2)continue;
-            __m256 square=base*base;
-            u2+=_mm256_set1_ps(t[1].coeff[1][k])*square;
-            v2+=_mm256_set1_ps(t[2].coeff[1][k])*square;
-            if(order<3)continue;
-            __m256 cube=square*base;
-            u3+=_mm256_set1_ps(t[1].coeff[2][k])*cube;
-            v3+=_mm256_set1_ps(t[2].coeff[2][k])*cube;
+        // Specialize cubic MMR, keeping each channel's original addition order.
+        if(order==3){
+#define PLZ_CUBIC_TERM(k,x) do { \
+            const __m256 base=(x),square=base*base,cube=square*base; \
+            u1+=_mm256_set1_ps(t[1].coeff[0][k])*base; \
+            v1+=_mm256_set1_ps(t[2].coeff[0][k])*base; \
+            u2+=_mm256_set1_ps(t[1].coeff[1][k])*square; \
+            v2+=_mm256_set1_ps(t[2].coeff[1][k])*square; \
+            u3+=_mm256_set1_ps(t[1].coeff[2][k])*cube; \
+            v3+=_mm256_set1_ps(t[2].coeff[2][k])*cube; \
+        }while(0)
+            PLZ_CUBIC_TERM(0,l);PLZ_CUBIC_TERM(1,p);PLZ_CUBIC_TERM(2,q);
+            PLZ_CUBIC_TERM(3,l*p);PLZ_CUBIC_TERM(4,l*q);PLZ_CUBIC_TERM(5,p*q);PLZ_CUBIC_TERM(6,l*p*q);
+#undef PLZ_CUBIC_TERM
+        }else{
+            __m256 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
+            for(int k=0;k<7;k++){
+                __m256 base=basis[k];
+                u1+=_mm256_set1_ps(t[1].coeff[0][k])*base;
+                v1+=_mm256_set1_ps(t[2].coeff[0][k])*base;
+                if(order<2)continue;
+                __m256 square=base*base;
+                u2+=_mm256_set1_ps(t[1].coeff[1][k])*square;
+                v2+=_mm256_set1_ps(t[2].coeff[1][k])*square;
+            }
         }
         __m256 blue=_mm256_set1_ps(t[1].mapped[0])+denom*u1;
         __m256 red=_mm256_set1_ps(t[2].mapped[0])+denom*v1;
