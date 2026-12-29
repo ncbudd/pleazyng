@@ -3,7 +3,11 @@
 // nested HEVC packets. No player, TV, kernel service or network is needed.
 #include "../../ps5/native/fel.hpp"
 #include <libavformat/avformat.h>
+#include <libavutil/time.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 extern void begin_test(void);
 extern int retire_picture(uint64_t token, int64_t pts, int index);
@@ -26,7 +30,18 @@ static int marker(AVFrame *frame, int enhancement) {
 
 int main(int argc, char **argv) {
     int index = 0, status = 1;
-    if (argc != 2) return 2;
+    int expected = 24;
+    const int timed = argc == 4 && !strcmp(argv[2], "--cycles");
+    if (timed) {
+        // A cycle is 24 marked pictures, not one second. Keep a continuous
+        // decoder timeline even when the virtual analyzer starts a new batch.
+        char *end;
+        long count = strtol(argv[3], &end, 10);
+        if (*end || count < 1 || count > INT_MAX / 24 || !av_gettime_relative_is_monotonic()) return 2;
+        expected = (int)count * 24;
+    } else if (argc != 2) return 2;
+    int over = 0;
+    int64_t peak = 0, start = 0, last = 0;
     av_log_set_level(AV_LOG_ERROR);
     AVFormatContext *input = NULL;
     AVCodecContext *base = NULL;
@@ -46,7 +61,7 @@ int main(int argc, char **argv) {
     base = avcodec_alloc_context3(hevc);
     REQUIRE(hevc && base && avcodec_parameters_to_context(base, params) == 0);
     base->pkt_timebase = (AVRational){1, 1000000};
-    base->thread_count = 2;
+    base->thread_count = timed ? 4 : 2;
     base->max_pixels = 4096 * 2304;
     REQUIRE(avcodec_open2(base, hevc, NULL) == 0);
     fel.enabled = 1;
@@ -54,6 +69,7 @@ int main(int argc, char **argv) {
     packet = av_packet_alloc();
     picture = av_frame_alloc();
     REQUIRE(packet && picture);
+    if (timed) start = last = av_gettime_relative();
     begin_test();
     for (;;) {
         int read = av_read_frame(input, packet);
@@ -64,25 +80,42 @@ int main(int argc, char **argv) {
         av_packet_unref(packet);
         int rc;
         while ((rc = avcodec_receive_frame(base, picture)) == 0) {
-            REQUIRE(index < 24);
+            REQUIRE(index < expected);
+            const int sample = index % 24;
+            if (index && !sample) begin_test();
             int64_t pts = picture->best_effort_timestamp;
             REQUIRE(pts == av_rescale_q(index, (AVRational){1001, 24000}, base->pkt_timebase));
             el = plz_fel_take(&fel, pts);
             REQUIRE(el && picture->width == 3840 && picture->height == 2160 && el->width == 1920 && el->height == 1080);
             REQUIRE(picture->format == AV_PIX_FMT_YUV420P10LE && el->format == AV_PIX_FMT_YUV420P10LE);
-            REQUIRE(marker(picture, 0) == index && marker(el, 1) == index);
+            REQUIRE(marker(picture, 0) == sample && marker(el, 1) == sample);
             REQUIRE(av_frame_make_writable(picture) >= 0);
             const AVFrameSideData *metadata = av_frame_get_side_data(picture, AV_FRAME_DATA_DOVI_METADATA);
             REQUIRE(metadata && plz_compose_timed(&fel, picture, el, (const AVDOVIMetadata *)metadata->data, pts));
-            REQUIRE(retire_picture(fel.frameToken, pts, index));
+            REQUIRE(retire_picture(fel.frameToken, pts, sample));
             av_frame_free(&el);
             av_frame_unref(picture);
+            if (timed) {
+                int64_t now = av_gettime_relative(), elapsed = now - last;
+                REQUIRE(elapsed >= 0);
+                if (index >= 8) {
+                    if (elapsed > 1001000 / 24) ++over;
+                    if (elapsed > peak) peak = elapsed;
+                }
+                last = now;
+            }
             ++index;
         }
         REQUIRE(rc == (read < 0 ? AVERROR_EOF : AVERROR(EAGAIN)));
         if (read < 0) break;
     }
-    REQUIRE(index == 24 && !fel.count);
+    REQUIRE(index == expected && !fel.count);
+    if (timed) {
+        REQUIRE(last > start);
+        printf("{\"pictures\":%d,\"elapsedUs\":%lld,\"fps\":%.3f,\"warmup\":8,"
+               "\"overBudget\":%d,\"peakUs\":%lld,\"hardwareVerified\":false}\n",
+               index, (long long)(last - start), 1e6 * index / (last - start), over, (long long)peak);
+    }
     status = 0;
 cleanup:
     av_frame_free(&el);
@@ -91,6 +124,6 @@ cleanup:
     plz_fel_reset(&fel, 1);
     avcodec_free_context(&base);
     avformat_close_input(&input);
-    if (!status) puts("24 4K base and 1080p enhancement IDs, timestamps, FEL compositions and simulated flips matched");
+    if (!status && !timed) puts("24 4K base and 1080p enhancement IDs, timestamps, FEL compositions and simulated flips matched");
     return status;
 }

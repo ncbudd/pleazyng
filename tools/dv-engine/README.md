@@ -212,6 +212,29 @@ presentation timestamps and a Profile 7 packet history for the 24 simulated
 flips. An unmarked clip must fail. This exercise cannot measure Sony OS
 packet insertion, TV reception or real-time throughput.
 
+For a sustained host test, repeat the same marked sequence with continuous
+timestamps. The following commands use the executable and clip from above.
+
+```bash
+ffmpeg -v error -nostdin -stream_loop 119 -i "$out/clip/synthetic-p7-fel.mp4" \
+  -map 0:v:0 -c:v copy -video_track_timescale 24000 "$out/long.mp4"
+"$out/check" "$out/long.mp4" --cycles 120
+```
+
+This checks 2,880 pictures over 120.12 seconds of source material. Each
+cycle starts a fresh 24-picture virtual analyzer batch. Both HEVC decoders
+run continuously, with four threads requested for the base layer. Each
+picture goes through FEL reconstruction, 12-bit output, Dolby carrier
+packing and simulated retirement. The harness rejects missing or extra
+pictures, wrong markers, timestamp drift and incomplete metadata sequences.
+
+The JSON result gives unpaced host throughput from the first batch start
+through the last retirement. `overBudget` counts intervals longer than
+1001/24000 seconds and `peakUs` gives the slowest interval. Both exclude
+the first eight pictures. `fps` includes them. A clean exit means the data
+checks passed. Record deadline misses separately. Neither hardware decode
+nor physical HDMI output runs in this test.
+
 ### Generate a synthetic Profile 7 MEL/FEL graph fixture
 
 The fixture generator creates original four-bar BL and center-patch EL video,
