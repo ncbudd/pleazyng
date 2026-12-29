@@ -3321,3 +3321,58 @@ is still building, while Tizen x64 package
 [`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
 has succeeded. Package completion alone does not qualify UI behavior or a
 physical device.
+
+### Golden baseline refresh and current platform lane status — 2026-12-29
+
+Public CI run
+[`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)
+failed Flutter test shard 3 at source `c51716de7` on four stale UI goldens:
+Appearance at 1920x1080 and 1200x675, and movie comparison at 1920x1080 and
+2400x1350. The affected pixel counts reproduced exactly on the pinned local
+Flutter SDK. The failure screenshots and full logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/ci-failure-52621963340/`.
+The four baselines are refreshed from the current rendered UI, and both focused
+golden test groups pass without update mode. The failed CI run was canceled
+after its failing shard logs were saved; a corrected-source CI run is pending.
+
+The collapsed navigation semantics fix is pushed as `983f1391e`. Exact-source
+Linux x64/ARM64 run
+[`52625879905`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879905)
+and Windows x64/ARM64 run
+[`52625879900`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879900)
+are still building; macOS
+[`52625879910`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879910)
+is queued. Its aggregate Android/iOS source run
+[`52625879979`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879979)
+has Android phone, Fold and Fire TV interaction jobs active; tablet and iOS
+jobs are queued.
+
+The follow-up settings sweep commit `62895f86f` now runs the deep settings and
+connector flow on non-TV iPhone and iPad simulators. Exact-source Linux x64 and
+ARM64 run
+[`52626604464`](https://github.com/snapetech-org/pleazyng/actions/runs/52626604464)
+is building; aggregate
+[`52626604653`](https://github.com/snapetech-org/pleazyng/actions/runs/52626604653)
+is queued behind active Android phone, Fold and Fire TV jobs.
+
+Earlier Linux run
+[`52623427083`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427083)
+from `8204fa1d6` reached the Search page but the harness then waited for the
+rail label `Search`, which was absent from the collapsed native tree. Its
+screenshots, trees and logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52623427083/`; the later
+semantics fix is under exact-source requalification.
+
+Windows run
+[`52621674430`](https://github.com/snapetech-org/pleazyng/actions/runs/52621674430)
+from `9af266005` passed the runner preflight and reached Pleazyng's own first-run
+screen, then failed while trying to focus the nested `FLUTTERVIEW` UIA pane.
+Its x64 and ARM64 screenshots and trees are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52621674430/`. A focused
+runner fix and exact-source rerun remain pending.
+
+The Android phone minified/R8 lane
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+has created its x86_64 emulator and is still running. Package-only success for
+Tizen, PS5 and Amazon Vega at source `54a8d9daa` remains separate from current
+branch UI qualification.
