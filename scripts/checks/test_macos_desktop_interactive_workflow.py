@@ -1,0 +1,42 @@
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW_PATH = ROOT / ".github/workflows/macos-desktop-interactive-qa.yml"
+
+
+class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        self.steps = self.workflow["jobs"]["macos-ui"]["steps"]
+
+    def test_push_is_scoped_to_the_qa_branch_and_read_only_token(self) -> None:
+        self.assertEqual(
+            self.workflow["on"]["push"]["branches"],
+            ["qa/headless-build-qualification-20261218"],
+        )
+        self.assertIn(".github/workflows/macos-desktop-interactive-qa.yml", self.workflow["on"]["push"]["paths"])
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+
+    def test_build_uses_the_pinned_hosted_apple_toolchain_and_proves_universal_slices(self) -> None:
+        self.assertEqual(self.workflow["jobs"]["macos-ui"]["runs-on"], "macos-26")
+        setup = next(step for step in self.steps if step.get("name") == "Set up pinned Flutter and Xcode on the hosted Mac")
+        self.assertEqual(setup["with"]["hosted-xcode-version"], "26.5")
+        build = next(step for step in self.steps if step.get("name") == "Build the same-source universal macOS desktop app")
+        self.assertIn("flutter build macos --debug --no-codesign", build["run"])
+        self.assertIn('for architecture in arm64 x86_64', build["run"])
+
+    def test_interaction_launches_the_real_app_and_retains_evidence(self) -> None:
+        interaction = next(step for step in self.steps if step.get("name") == "Launch and click through macOS first-run and local library UI")
+        self.assertIn("capture_apple_store_screenshots.py capture-macos", interaction["run"])
+        self.assertIn("build/macos/Build/Products/Debug/Pleazyng.app", interaction["run"])
+        artifact = self.steps[-1]
+        self.assertEqual(artifact["uses"], "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9")
+        self.assertEqual(artifact["if"], "always()")
+
+
+if __name__ == "__main__":
+    unittest.main()
