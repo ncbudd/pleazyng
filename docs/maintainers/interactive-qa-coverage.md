@@ -176,6 +176,50 @@ source requalification is running in
 
 The cross-platform interactive goal remains open.
 
+## Desktop lane setup and current exact-source runs — 2026-12-29 05:31 UTC
+
+Linux source `2efdf2b2b096a3b2390b4312549832ecec7a4531` built and launched on
+x64 and ARM64, and both lanes dismissed the first-run prompt and reached the
+Jellyfin server form. Both then failed at URL-entry verification: the optional
+`guest_ui.py form-text` command exits non-zero for `Server URLs`, while the
+Linux harness only caught `RuntimeError`. The retained artifacts are
+[`linux-desktop-ui-arm64-52454139308`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139308)
+(artifact `18115724517`) and
+[`linux-desktop-ui-x64-52454139308`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139308)
+(artifact `18115759199`). Commit `4cb64dca8` catches `CalledProcessError` and
+checks the field's accessible character count instead; all nine focused Linux
+workflow tests pass. Exact-source requalification
+[`52456066982`](https://github.com/snapetech-org/pleazyng/actions/runs/52456066982)
+is building x64 and ARM64; neither has reached interaction yet.
+
+The Windows x64/ARM64 lane was added in `88e4f9b05`. Its first exact-source run
+[`52455910208`](https://github.com/snapetech-org/pleazyng/actions/runs/52455910208)
+failed before app build because the patched-engine installer calls `gh api`
+without `GH_TOKEN`. Commit `ad80dcc8d` scopes the read-only workflow token to
+that step. Corrected run
+[`52456547833`](https://github.com/snapetech-org/pleazyng/actions/runs/52456547833)
+is setting up the Windows x64 dependencies and ARM64 Flutter toolchain; no app
+interaction result is available yet.
+
+Universal macOS app interaction was added in `4eb87fbf4`, building both slices
+on a hosted Apple Silicon runner and using the existing native first-run/local
+library click capture. Exact-source run
+[`52456416071`](https://github.com/snapetech-org/pleazyng/actions/runs/52456416071)
+is queued.
+
+The latest Android/iOS source-only run
+[`52456066980`](https://github.com/snapetech-org/pleazyng/actions/runs/52456066980)
+is pinned to `4cb64dca8`; Fire TV and Fold are building same-source APKs, Fire
+Tablet is queued, and iOS plus the Podfile lock job are queued. Those Android
+flows contain the Fire TV rail/search navigation correction from `5f1b077d5`.
+
+To free hosted capacity, stale/redundant branch QA runs
+`52445540896`, `52449759156`, `52450508999`, `52451087413`, `52453155328`,
+`52453669640`, `52453669363`, `52454139418`, and workflow run `52456547931`
+were cancelled after their source or failed-run state was checked. GitHub now
+reports each as completed/cancelled. The newest corrected Linux, Android/iOS,
+Windows and macOS lanes remain tracked separately; this goal is still open.
+
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
