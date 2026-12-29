@@ -17,7 +17,40 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-29 01:30 UTC
+## Latest execution checkpoint — 2026-12-29 01:43 UTC
+
+The QA branch is pushed through `b32eb933d`. The task scratch NFS mount had a
+brief I/O error during an earlier status check; it is currently mounted from
+`kspls0:/mnt/datapool_lvm_media` with 78T available. No new evidence was
+written to the share during the error.
+
+Android source-only emulator runs from `a0dc3bc` are still running or queued:
+Fold `52421345548` has moved past its same-source APK build and is exercising
+the selected APK across postures; phone `52425335631`, Fire TV `52425430922`,
+and Automotive universal `52425442048` remain active at same-source APK or
+fixture build steps. Universal Pixel Tablet `52425426986`, API 28 `52425434980`,
+Fire Tablet `52425438498`, and Automotive Amazon `52425445620` are queued. No
+Android interaction suite has completed in this group yet.
+
+Tizen's corrected run `52423172846` was cancelled during checkout before
+validation or package creation. A new tester-package run `52427273813` was
+dispatched from the current branch head `b32eb933d` and is queued. The earlier
+run `52418903938` remains a real package-size failure against the prior ceiling;
+the updated 10% allowance has focused regression coverage but no successful
+package result yet.
+
+iOS source run `52405377360` built its simulator app successfully, but its
+iPhone/iPad interaction job is still queued. Run `52417816542` also remains
+queued at its source-app build. Neither has exercised Maestro flows. Desktop
+workspace-view run `52418194174` passed Linux x64/ARM64, Windows x64/ARM64 and
+macOS x64 host/window-lifetime checks; macOS ARM64 is still queued. Those checks
+do not exercise Pleazyng screens or controls.
+
+The current full release build `52416536147` failed at the mpv native toolchain
+preflight before platform packages were produced. It is not a release or
+platform-interaction pass. The cross-platform goal remains open.
+
+## Previous execution checkpoint — 2026-12-29 01:30 UTC
 
 Commit `a0dc3bcda42e5c521dec5c4c71078cc36ca957b1` extends exact-source,
 source-only Android emulator QA to Fold, phone, Fire TV, Fire Tablet, universal
