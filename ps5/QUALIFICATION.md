@@ -103,7 +103,7 @@ The package build runs `ps5/tests/dv_pinned.sh` using the verified FFmpeg archiv
 
 The measurements export includes `dvCarrierState` (0 idle, 1 armed, 2 working, 3 allocation failure, 4 reconstruction failure, 5 unsupported metadata, 6 invalid frame, 7 packed), `dvCarrierWidth`, `dvCarrierHeight`, and `dvCarrierPackets`. The transport rejects missing L1 data, an unsupported signal description and extensions that cannot be reproduced exactly, including variable-length L8 trims on unmodified FFmpeg 7.1.1. A rejected test does not turn off normal FEL processing.
 
-**Packed** confirms only the in-memory carrier. The PS5 SDK in this build exposes no documented Standard DV vendor InfoFrame control. The player must not send packed opponent data through generic HDR10 or SDR scanout. Only an actual compatible output driver and a verified HDMI signal at the sink could establish native Dolby Vision output.
+**Packed** confirms only the in-memory carrier. The PS5 SDK in this build exposes no documented Standard DV vendor InfoFrame control. Normal playback keeps the compatibility picture. A separate [HDMI analyzer test](hdmi/vendor-path.md#test-a-single-carrier-on-sony-os) sends one explicitly requested picture through an SDR surface to measure RGB preservation. It cannot engage the TV's Dolby Vision mode.
 
 A separate firmware-scoped research report by [@Andrea-StartIt](https://github.com/Andrea-StartIt) records a PS5 Pro FW 13.60 investigation and found no known ordinary-app path for sending the required Dolby vendor signaling. The report also distinguishes the licensed Dolby display-management code from decoding the stream's RPU. This is useful context for the current blocker, not an implementation or a universal conclusion about later firmware. See the full source in [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
 
@@ -124,7 +124,8 @@ addresses are included. Read the following fields in `videoOutLink`.
 | `configureRc`, `requestedRefresh` | The last ConfigureOutput result and requested refresh token. Zero refresh selects the system default |
 | `postConfigure`, `flips`, `rateStatus` | Samples after completed flips 1, 2, 8 and 32. Only the latest sample is retained. A successful request can still end at a different rate |
 | `beforeFlip`, `afterFlip`, `compatibilityMarker` | Reads around the matching compatibility frame. A stale probe, rejected flip or wrong marker gets no credit |
-| `referenceTimingMatches` | The exported probe still matches the connected EDID, the two mode readings and the active timing. This field cannot attest to transmitted packets |
+| `analyzerStatus`, `carrierMarker` | Only a matching completed analyzer flip with a stable live sink and mode gets a carrier marker. The marker is a decimal string. It identifies one submission, which may span several refreshes |
+| `referenceTimingMatches` | Checks connected EDID and timing around the flip. A compatibility probe additionally requires the current active timing. An analyzer capture can be checked after returning to the UI |
 | `dolbyVsifSubmitted` | Zero on the Sony OS implementation. SDR or HDR compatibility playback continues |
 
 The optional calls share one module lookup. No second VideoOut port is opened.

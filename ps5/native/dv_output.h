@@ -34,8 +34,13 @@ int pleazyng_dv_tiled(void);
 void pleazyng_dv_request(void);
 plz_dv_report pleazyng_dv_status(void);
 int pleazyng_dv_claim(void);
-// A probe token tracks the compatibility picture only. It is never
-// authorization to put a Dolby carrier on the ordinary swap chain.
+// Only an explicitly armed analyzer test can supply a single pre-tiled
+// surface. The renderer owns the destination, fences and actual flip.
+int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,
+                          int width,int height,size_t bytes,int (*readEdid)(uint8_t*),
+                          void (*copy)(const uint32_t*,size_t));
+// A probe token alone cannot authorize a carrier. Only ordinary pictures
+// count towards compatibility confirmation.
 void pleazyng_dv_observe_flip(uint64_t token,int64_t pts);
 void pleazyng_dv_revoke(uint64_t token);
 // Only retired compatibility flips can confirm a simulated picture.

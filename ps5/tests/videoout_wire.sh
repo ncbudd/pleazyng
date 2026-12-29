@@ -20,3 +20,47 @@ python3 -B scripts/check_hdmi_capture.py "$tmp/virtual.jsonl" --mode standard-dv
     --carrier-prefixes "$tmp/virtual.rgb" --probe "$tmp/virtual-probe.json"
 python3 -B ps5/hdmi/vendor_path.py reference "$tmp/virtual-probe.json"
 python3 -B ps5/hdmi/vendor_path.py sequence "$tmp/sequence.json"
+python3 -B ps5/hdmi/vendor_path.py scanout "$tmp/analyzer.json" --rgb "$tmp/analyzer.rgb"
+python3 -B - "$tmp" <<'PY'
+import json
+from pathlib import Path
+import sys
+from ps5.hdmi.vendor_path import scanout
+root = Path(sys.argv[1])
+raw = root / "analyzer.rgb"
+probe = json.loads((root / "analyzer.json").read_text())
+def reject(data):
+    try:
+        scanout(data, raw)
+    except ValueError:
+        return
+    raise AssertionError("false-positive analyzer match")
+reject(json.loads((root / "virtual-probe.json").read_text()))
+reject(dict(probe, simulated=True))
+for change in (dict(carrierMarker="0"), dict(compatibilityMarker="1"), dict(analyzerStatus="Link changed"),
+               dict(afterFlip=dict(probe["videoOutLink"]["afterFlip"], depth=0))):
+    reject(dict(probe, videoOutLink=dict(probe["videoOutLink"], **change)))
+picture = raw.read_bytes()
+with raw.open("r+b") as stream:
+    stream.seek(-1, 2)
+    stream.write(bytes([picture[-1] ^ 1]))
+reject(probe)
+with raw.open("ab") as stream:
+    stream.write(picture)
+    stream.write(picture)
+out = scanout(probe, raw)
+assert (out["firstFrame"], out["lastFrame"]) == (1, 2) and not out["hardwareVerified"]
+with raw.open("ab") as stream:
+    stream.write(b"x")
+reject(probe)
+PY
+if [[ -n ${PS5_FEL_CLIP:-} ]]; then
+    # Use the host demuxer and matching decoder together. The minimal
+    # pinned archive above only includes the elementary-stream decoder.
+    pkg-config --atleast-version=59 libavutil
+    read -ra media <<< "$(pkg-config --cflags --libs libavformat libavcodec libavutil)"
+    gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_fel_smoke.c "${media[@]}" -o "$tmp/fel.o"
+    g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
+        "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
+    "$tmp/fel-wire" "$PS5_FEL_CLIP"
+fi

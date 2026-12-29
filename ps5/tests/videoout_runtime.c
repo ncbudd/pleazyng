@@ -82,6 +82,11 @@ static void modes(void){
 }
 
 
+int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,int w,int h,
+        size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){
+    (void)token;(void)pts;(void)before;(void)w;(void)h;(void)bytes;(void)readEdid;(void)copy;
+    return 0;
+}
 void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
         const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*)){
     if(token)assert(pts==191 && marker && before && after && readEdid);

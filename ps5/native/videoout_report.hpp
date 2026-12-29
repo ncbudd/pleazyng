@@ -95,7 +95,7 @@ inline const char *rateStatus(const plz_link_report& r){
     if(s.mode.refresh==r.requestedRefresh)return "Matched";
     return r.flips<32?"Settling":"Different rate";
 }
-inline void writeLink(cJSON *root,const plz_link_report& r,uint64_t observed,unsigned referenceVic){
+inline void writeLink(cJSON *root,const plz_link_report& r,uint64_t observed,unsigned referenceVic,WireReport wire={}){
     auto *link=cJSON_CreateObject();
     if(!link)return;
     cJSON_AddItemToObject(root,"videoOutLink",link);
@@ -135,13 +135,17 @@ inline void writeLink(cJSON *root,const plz_link_report& r,uint64_t observed,uns
         cJSON_AddStringToObject(link,"rateStatus",rateStatus(r));
         if(r.flips)sample("postConfigure",r.settled);
     }
-    if(observed && r.probe.token==observed && r.probe.marker){
-        cJSON_AddStringToObject(link,"compatibilityMarker",std::to_string(r.probe.marker).c_str());
+    if(wire.state!=WireState::Idle)
+        cJSON_AddStringToObject(link,"analyzerStatus",wireName(wire.state));
+    bool carrier=wire.state==WireState::Retired && wire.token && wire.token==r.probe.token &&
+                 wire.marker && wire.marker==r.probe.marker;
+    if(carrier || (observed && r.probe.token==observed && r.probe.marker)){
+        cJSON_AddStringToObject(link,carrier?"carrierMarker":"compatibilityMarker",std::to_string(r.probe.marker).c_str());
         sample("beforeFlip",r.probe.before);
         sample("afterFlip",r.probe.after);
-        bool match=referenceVic && referenceVic==plz_output_vic(&r.active) &&
+        bool match=referenceVic && referenceVic==plz_output_vic(&r.probe.before) &&
                    plz_same_timing(&r.probe.before,&r.probe.after) &&
-                   plz_same_timing(&r.probe.after,&r.active);
+                   (carrier || plz_same_timing(&r.probe.after,&r.active));
         cJSON_AddNumberToObject(link,"referenceTimingMatches",match);
     }
     cJSON_AddNumberToObject(link,"dolbyVsifSubmitted",false);

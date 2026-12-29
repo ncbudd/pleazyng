@@ -259,6 +259,25 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
+        auto wire=plzdv::wireReport();
+        add("HDMI analyzer frame",wire.waiting()?"Play a matching Dolby Vision clip within 60 seconds.":
+            wire.state==plzdv::WireState::Retired?"Save diagnostics to compare the frame with your HDMI capture.":
+            "Send one packed picture to an external analyzer. No Dolby vendor packet.",
+            wire.waiting()?"Cancel":plzdv::wireName(wire.state),[this,refresh]{
+                auto current=plzdv::wireReport();
+                if(current.waiting()){plzdv::cancelWire();refresh();return;}
+                if(current.state==plzdv::WireState::Submitted){refresh();return;}
+                show("HDMI analyzer frame","Start capture first. The TV may show a distorted picture until the next flip.");
+                add("Cancel","Keep normal playback.","",[this]{back();});
+                add("Send one test frame","Use SDR output and a Standard Dolby Vision display. Play a matching clip within 60 seconds.",
+                    "Arm",[this,refresh]{
+                        int status=0;
+                        auto sink=liveSink(status);
+                        bool armed=plzdv::armWire(sink,pleazyng_videoout_link().active);
+                        back();refresh();
+                        if(!armed)page.hint="Stop other tests and check the live display, SDR output and 1080p or 4K timing.";
+                    });
+            });
         auto run=plzdv::sequenceReport();
         string progress=std::to_string(run.count)+" / "+std::to_string(run.samples.size());
         if(run.vic)progress+="  ·  VIC "+std::to_string(run.vic);
@@ -350,7 +369,7 @@ struct Hub {
         number(root.get(),"dvEdidLiveRead",read);
         number(root.get(),"dvEdidLive",int(live.status));
         auto ref=plzdv::probeReference(live);
-        plzdv::writeLink(root.get(),pleazyng_videoout_link(),pleazyng_dv_observed_token(),ref?ref->vic:0);
+        plzdv::writeLink(root.get(),pleazyng_videoout_link(),pleazyng_dv_observed_token(),ref?ref->vic:0,plzdv::wireReport());
         if(ref){
             number(root.get(),"dvReferenceVic",ref->vic);
             number(root.get(),"dvReferenceRgbCrc32",ref->rgbCrc);

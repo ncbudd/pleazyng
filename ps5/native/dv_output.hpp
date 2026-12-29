@@ -5,6 +5,7 @@
 #include "dv_hdmi.hpp"
 #include "dv_sequence.hpp"
 #include <atomic>
+#include <chrono>
 #ifdef __SSE2__
 #include <emmintrin.h>
 #endif
@@ -359,7 +360,8 @@ public:
 
 // A decoder thread owns each request. Report a completed raster only after
 // extracting and comparing all three repetitions of every metadata bit.
-// A packed raster is never sent to a generic RGB or HDR10 framebuffer.
+// Presentation still requires a matching signal. The one-frame analyzer
+// diagnostic below is separate from all automatic playback paths.
 namespace plzdv {
 static std::atomic<uint64_t> report{PLZ_DV_IDLE};
 inline bool verify(const Transport& tx){
@@ -527,6 +529,46 @@ std::optional<ProbeReference> probeReference(const Sink& connected){
 static std::atomic<const plz_tile_row*> tileMap{nullptr};
 static std::atomic<int> tiled{0};
 
+// All access under probeLock. Retain a verified tiled copy only between
+// decoding the explicitly requested picture and submitting its own flip.
+static WireReport wire;
+static std::atomic<bool> wireWaiting{false};
+static Buffer wirePixels{nullptr,std::free};
+static plz_output_sample wireMode;
+using WireClock=std::chrono::steady_clock;
+static WireClock::time_point wireDeadline;
+static void clearWireLocked(WireState status){
+    wirePixels.reset();
+    wire={status};
+    wireWaiting.store(wire.waiting());
+}
+static void updateWireLocked(){
+    if(!wire.waiting())return;
+    if(WireClock::now()>=wireDeadline){
+        clearWireLocked(WireState::Expired);
+        if(report.load()==PLZ_DV_ARMED)report.store(PLZ_DV_IDLE);
+    }else if(wire.state==WireState::Armed && report.load()!=PLZ_DV_PROCESSING &&
+             report.load()!=PLZ_DV_ARMED)clearWireLocked(WireState::Refused);
+}
+WireReport wireReport(){
+    std::lock_guard<std::mutex> guard(probeLock);
+    updateWireLocked();
+    return wire;
+}
+void cancelWire(){
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(!wire.waiting())return;
+    clearWireLocked(WireState::Cancelled);
+    if(report.load()==PLZ_DV_ARMED)report.store(PLZ_DV_IDLE);
+}
+static bool wireSinkLocked(int (*readEdid)(uint8_t*)){
+    uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]={};
+    try {
+        return readEdid && readEdid(reply)==PLZ_EDID_READ &&
+               parseVideoOutEdid(reply,sizeof(reply)).edid==probeSink.edid;
+    }catch(const std::bad_alloc&){return false;}
+}
+
 // The test borrows one decoded picture synchronously and keeps at most one
 // carrier until the renderer retires the corresponding compatibility flip.
 // Shared ownership lets the UI stop a test while a decoder is packing it.
@@ -557,7 +599,8 @@ void stopSequence(){
 }
 void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
-    if(report.load()==PLZ_DV_PROCESSING || sequence)return;
+    if(report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return;
+    clearWireLocked(WireState::Idle);
     measurements={};
     try {
         auto test=std::make_shared<Sequence>();
@@ -579,6 +622,22 @@ void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
     tiled.store(0);
     measurements.state=SequenceState::Sampling;
     report.store(PLZ_DV_ARMED);
+}
+bool armWire(const Sink& connected,const plz_output_sample& mode){
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(!wireEligible(connected,mode) || !tileMap.load() || sequence || report.load()==PLZ_DV_PROCESSING ||
+       wire.state==WireState::Submitted || wire.waiting())return false;
+    try {probeSink=connected;} catch(const std::bad_alloc&){return false;}
+    probeActiveVic=plz_output_vic(&mode);
+    probeHz=0;
+    awaitingFlip=observed=0;
+    reference.reset();
+    tiled.store(0);
+    wireMode=mode;
+    wireDeadline=WireClock::now()+std::chrono::seconds(60);
+    clearWireLocked(WireState::Armed);
+    report.store(PLZ_DV_ARMED);
+    return true;
 }
 static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *raw,const uint16_t *yuv,
                               int w,int h,int64_t time,int profile){
@@ -624,9 +683,39 @@ static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *r
     } catch(const std::bad_alloc&){return fail(SequenceState::NoMemory);}
 }
 }
+extern "C" int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,
+        int width,int height,size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){
+    using namespace plzdv;
+    std::lock_guard<std::mutex> guard(probeLock);
+    updateWireLocked();
+    if(!token || wire.state!=WireState::Ready || token!=wire.token)return 0;
+    if(token!=awaitingFlip || pts!=probeTime || !before || !copy || !wirePixels ||
+       !wireEligible(probeSink,*before) || !plz_same_timing(&wireMode,before) ||
+       width!=int(before->width) || height!=int(before->height) ||
+       !bytes || bytes!=plz_tiled_words(width,height)*sizeof(uint32_t) || !wireSinkLocked(readEdid)){
+        clearWireLocked(WireState::Refused);
+        return 0;
+    }
+    copy(wirePixels.get(),bytes);
+    wirePixels.reset();
+    wire.state=WireState::Submitted;
+    wireWaiting.store(false);
+    return 1;
+}
 extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
         const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*)){
     using namespace plzdv;
+    if(token || wireWaiting.load()){
+        std::lock_guard<std::mutex> guard(probeLock);
+        updateWireLocked();
+        if(wire.state==WireState::Submitted && wire.token==token){
+            wire.marker=marker;
+            wire.state=marker && pts==probeTime && before && after &&
+                plz_same_timing(&wireMode,before) && plz_same_timing(before,after) &&
+                wireSinkLocked(readEdid)?WireState::Retired:WireState::Changed;
+            return;
+        }
+    }
     if(!pendingSample.load())return;
     std::lock_guard<std::mutex> guard(probeLock);
     if(!sequence || !pendingSample.load())return;
@@ -659,7 +748,8 @@ namespace plzdv {
 
 void requestProbe(const Sink& connected,unsigned hz,std::optional<unsigned> activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
-    if(report.load()==PLZ_DV_PROCESSING)return;
+    if(report.load()==PLZ_DV_PROCESSING || wire.state==WireState::Submitted)return;
+    clearWireLocked(WireState::Idle);
     endSequence(SequenceState::Cancelled);
     awaitingFlip=0;
     observed=0;
@@ -677,6 +767,7 @@ extern "C" void pleazyng_dv_request(){plzdv::requestProbe({});}
 extern "C" int pleazyng_dv_claim(){
     if(plzdv::report.load()!=PLZ_DV_ARMED)return 0;
     std::lock_guard<std::mutex> guard(plzdv::probeLock);
+    plzdv::updateWireLocked();
     uint64_t armed=PLZ_DV_ARMED;
     if(!plzdv::report.compare_exchange_strong(armed,PLZ_DV_PROCESSING))return 0;
     plzdv::claimedSequence=plzdv::sequence;
@@ -690,7 +781,7 @@ extern "C" void pleazyng_dv_observe_flip(uint64_t token,int64_t pts){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
     if(token && token==awaitingFlip && pts==probeTime){
-        observed=token;
+        if(wire.state!=WireState::Submitted || wire.token!=token)observed=token;
         awaitingFlip=0;
     }
 }
@@ -698,6 +789,8 @@ extern "C" void pleazyng_dv_revoke(uint64_t token){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
     if(token==awaitingFlip)awaitingFlip=0;
+    if(token && wire.token==token && (wire.waiting() || wire.state==WireState::Submitted))
+        clearWireLocked(WireState::Refused);
     if(token && sequence && sequence->token==token)endSequence(SequenceState::Discontinuity);
 }
 extern "C" int pleazyng_dv_observed(){return pleazyng_dv_observed_token()!=0;}
@@ -741,11 +834,11 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
             if(!probe.enqueue(probe.epoch(),m,borrowed,size_t(w)*h*3/2,w,h,time))break;
             auto frame=probe.acquire(probe.epoch(),time,connected,vic);
             if(!frame)break; // Use the carrier path for a specific error code.
-            // Exercise actual VideoOut byte layout in isolated memory.
-            // The ordinary SDR/HDR swap chain never receives this data.
+            // Verify before giving an analyzer test access to any bytes.
+            Buffer dest{nullptr,std::free};
             if(auto map=tileMap.load()){
                 size_t words=plz_tiled_words(frame->width,frame->height);
-                Buffer dest(static_cast<uint32_t*>(std::calloc(words,sizeof(uint32_t))),std::free);
+                dest.reset(static_cast<uint32_t*>(std::calloc(words,sizeof(uint32_t))));
                 if(!dest){report.store(PLZ_DV_NO_MEMORY);return 0;}
                 if(!plz_tile_carrier(map,frame->raster.get(),frame->width,frame->height,dest.get(),words) ||
                    !plz_verify_tiles(map,frame->raster.get(),frame->width,frame->height,dest.get(),words)){
@@ -759,6 +852,12 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
             if(!++probeSerial)++probeSerial;
             awaitingFlip=probeSerial;probeTime=time;
             reference=ProbeReference{crc,time,vic};
+            updateWireLocked();
+            if(wire.state==WireState::Armed && dest){
+                wirePixels=std::move(dest);
+                wire.state=WireState::Ready;
+                wire.token=awaitingFlip;
+            }
             report.store(PLZ_DV_PACKED|(uint64_t(frame->width)<<8)|(uint64_t(frame->height)<<24)|
                          (uint64_t(frame->packets)<<40)|(uint64_t(vic)<<48));
             return awaitingFlip;

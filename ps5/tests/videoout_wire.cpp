@@ -50,6 +50,7 @@ static void check_report(plz_link_report r){
 }
 
 extern "C" void wire_compatibility(uint64_t,int64_t,const uint8_t*,int);
+extern "C" void wire_analyzer(uint64_t,int64_t,const uint8_t*,int,uint32_t*);
 static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     auto edid=fixture::standard();
     auto live=parseEdid(edid.data(),edid.size());
@@ -81,6 +82,65 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(token && !pleazyng_dv_claim());
         return token;
     };
+    auto mode=pleazyng_videoout_link().active;
+    assert(!armWire({},mode) && !armWire(live,{}));
+    assert(armWire(live,mode));
+    wireDeadline=WireClock::now();
+    assert(!pleazyng_dv_claim() && wireReport().state==WireState::Expired);
+    assert(armWire(live,mode));
+    prepare(1);
+    wireDeadline=WireClock::now();
+    pleazyng_dv_sequence_flip(0,2,2,nullptr,nullptr,nullptr);
+    assert(!wirePixels && wireReport().state==WireState::Expired);
+    for(int fault:{1,2,3,4,5,6,7,8}){
+        assert(armWire(live,mode));
+        auto token=prepare(0);
+        assert(wireReport().state==WireState::Ready);
+        if(fault==8)cancelWire();
+        wire_analyzer(token,fault==6?1:0,fault==7?nullptr:edid.data(),fault,nullptr);
+        assert(wireReport().state==(fault==5?WireState::Changed:fault==8?WireState::Cancelled:WireState::Refused));
+        assert(!wirePixels);
+    }
+    {
+        assert(armWire(live,mode));
+        auto token=prepare(17);
+        std::vector<uint32_t> captured(3840*2160);
+        wire_analyzer(token,17,edid.data(),0,captured.data());
+        auto w=wireReport();
+        assert(w.state==WireState::Retired && w.token==token && w.marker>UINT32_MAX);
+        assert(!wirePixels && !pleazyng_dv_observed() && !pleazyng_dv_claim());
+        auto ref=probeReference(live);
+        assert(ref && ref->pts==17 && ref->rgbCrc==rgbCrc(captured.data(),captured.size()));
+        auto *probe=cJSON_CreateObject(),*packets=cJSON_CreateArray();
+        cJSON_AddItemToObject(probe,"dvLiveInfoFrames",packets);
+        appendSignal(packets,HdmiFrames{97});
+        auto dv=pleazyng_dv_status();
+        cJSON_AddNumberToObject(probe,"schema",1);
+        cJSON_AddNumberToObject(probe,"dvEdidLiveRead",PLZ_EDID_READ);
+        cJSON_AddNumberToObject(probe,"dvEdidLive",int(live.status));
+        cJSON_AddNumberToObject(probe,"dvCarrierState",dv.state);
+        cJSON_AddNumberToObject(probe,"dvTiledVerified",pleazyng_dv_tiled());
+        cJSON_AddNumberToObject(probe,"dvCompatibilityFlip",pleazyng_dv_observed());
+        cJSON_AddNumberToObject(probe,"dvCarrierWidth",dv.width);
+        cJSON_AddNumberToObject(probe,"dvCarrierHeight",dv.height);
+        cJSON_AddNumberToObject(probe,"dvCarrierPackets",dv.packets);
+        cJSON_AddNumberToObject(probe,"dvProbeVic",dv.probeVic);
+        cJSON_AddNumberToObject(probe,"dvReferenceVic",ref->vic);
+        cJSON_AddNumberToObject(probe,"dvReferenceRgbCrc32",ref->rgbCrc);
+        cJSON_AddStringToObject(probe,"dvReferencePts","17");
+        writeLink(probe,pleazyng_videoout_link(),0,ref->vic,w);
+        auto *json=cJSON_PrintUnformatted(probe);
+        assert(json);
+        std::ofstream("analyzer.json")<<json;
+        std::free(json);
+        cJSON_Delete(probe);
+        std::vector<char> rgb(captured.size()*3);
+        for(size_t i=0;i<rgb.size();i++)rgb[i]=char(captured[i/3]>>(16-8*(i%3)));
+        std::ofstream("analyzer.rgb",std::ios::binary).write(rgb.data(),rgb.size());
+        // A repeated presentation of the same source must draw normally.
+        wire_compatibility(token,17,edid.data(),0);
+        assert(!pleazyng_dv_observed() && pleazyng_videoout_link().probe.marker==w.marker);
+    }
     for(int fault:{1,2,3}){
         startSequence(live,0,97);
         auto token=prepare(0);

@@ -196,6 +196,14 @@ extern "C" int pleazyng_dv_observed(){return 0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){return 0;}
 extern "C" plz_link_report pleazyng_videoout_link(){return {};}
 static plzdv::SequenceReport sequenceFixture;
+static plzdv::WireReport wireFixture;
+plzdv::WireReport plzdv::wireReport(){return wireFixture;}
+bool plzdv::armWire(const Sink& sink,const plz_output_sample&){
+    if(!sink.allows(97))return false;
+    wireFixture.state=WireState::Armed;
+    return true;
+}
+void plzdv::cancelWire(){wireFixture.state=WireState::Cancelled;}
 plzdv::SequenceReport plzdv::sequenceReport(){return sequenceFixture;}
 void plzdv::startSequence(const plzdv::Sink& sink,unsigned,unsigned){
     sequenceFixture.state=SequenceState::Sampling;
@@ -888,6 +896,17 @@ int main(int argc,char** argv){
         }
         assert(!view.dvProbeRate);
         int simulation=int(view.page.rows.size())-5;
+        int analyzer=simulation-1;
+        assert(view.page.rows[analyzer].label=="HDMI analyzer frame");
+        view.page.pos=analyzer;view.input(evo::PadButtons::Cross);
+        assert(!view.page.pos && view.page.rows[0].label=="Cancel");
+        view.input(evo::PadButtons::Cross);
+        assert(wireFixture.state==plzdv::WireState::Idle);
+        view.page.pos=analyzer;view.input(evo::PadButtons::Cross);
+        view.page.pos=1;view.input(evo::PadButtons::Cross);
+        assert(wireFixture.waiting() && view.page.rows[analyzer].badge=="Cancel");
+        view.page.pos=analyzer;view.input(evo::PadButtons::Cross);
+        assert(wireFixture.state==plzdv::WireState::Cancelled);
         assert(view.page.rows[simulation].label=="Simulate Dolby Vision HDMI");
         view.page.pos=simulation;view.input(evo::PadButtons::Cross);
         assert(sequenceFixture.active() && !sequenceFixture.virtualSink && view.page.rows[simulation].badge=="Stop");

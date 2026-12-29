@@ -71,4 +71,32 @@ struct SequenceReport {
 SequenceReport sequenceReport();
 void startSequence(const Sink& connected,unsigned hz,unsigned activeVic);
 void stopSequence();
+
+// Deliberately separate from the normal probe and simulation. This is a
+// single test picture for an external HDMI analyzer, never a playback mode.
+enum class WireState { Idle, Armed, Ready, Submitted, Retired, Cancelled, Expired, Refused, Changed };
+struct WireReport {
+    WireState state=WireState::Idle;
+    uint64_t token=0,marker=0;
+    bool waiting()const{return state==WireState::Armed || state==WireState::Ready;}
+};
+inline const char *wireName(WireState s){
+    switch(s){
+        case WireState::Armed:return "Waiting for picture";
+        case WireState::Ready:return "Waiting for flip";
+        case WireState::Submitted:return "Awaiting retirement";
+        case WireState::Retired:return "Frame retired";
+        case WireState::Cancelled:return "Cancelled";
+        case WireState::Expired:return "Expired";
+        case WireState::Refused:return "No test frame sent";
+        case WireState::Changed:return "Link changed";
+        default:return "Review";
+    }
+}
+inline bool wireEligible(const Sink& sink,const plz_output_sample& s){
+    return !sink.edid.empty() && sink.allows(plz_output_vic(&s)) && s.dynamicRange==1 && !(s.flags&1);
+}
+bool armWire(const Sink&,const plz_output_sample&);
+void cancelWire();
+WireReport wireReport();
 }

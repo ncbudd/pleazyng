@@ -171,3 +171,44 @@ The prefix CRC covers the RGB bytes of the 3,072 pixels per metadata packet.
 The export contains no frames or raw EDID. Samples can skip source pictures.
 They do not measure sustained frame rate. The ordinary HDR or SDR picture
 stays on the TV. Sony OS vendor packet submission remains unverified.
+
+## Test a single carrier on Sony OS
+
+Use this test to find out whether the PS5 preserves packed RGB bytes between
+the application and the HDMI connector. It can show a distorted image until
+the next flip. It sends **no Dolby vendor packet**. Skip this test without
+a lossless analyzer. The simulator above works without one.
+
+1. Connect an analyzer that passes the TV's actual EDID. Use a Standard DV
+   display with full-range RGB support, select SDR and a fixed 1080p or 4K
+   mode, and disable refresh matching for this run. Choose a clip matching
+   the active resolution. Confirm the timing in **Playback diagnostics**.
+2. Start recording the active picture in full-range RGB8. Choose **HDMI
+   analyzer frame → Send one test frame**. Cancel is selected by default.
+   Within 60 seconds play a supported Profile 5, 7 or 8 clip. Let playback
+   continue for a few seconds. Do not pause on the test picture.
+3. Reopen diagnostics. Look for **Frame retired**, then **Save measurements**
+   before starting another test. A rejected flip, changed mode, different
+   EDID, or missed picture is inconclusive. Check SDR and the timing before
+   retrying. A saved or virtual display cannot arm this test.
+4. Export one or more contiguous frames as headerless RGB24, top row first,
+   without alpha, blanking, padding, scaling, compression or colour conversion.
+   Each 3840 × 2160 frame occupies 24,883,200 bytes. A 1920 × 1080 frame
+   occupies 6,220,800 bytes. Run from the checkout using Python 3.10 or later.
+
+```sh
+python3 ps5/hdmi/vendor_path.py scanout pleazyng-playback.json --rgb capture.rgb
+```
+
+The checker locates matching refreshes by full active-picture CRC-32 and
+decodes the repeated metadata and packet checksums. Frame numbers start at
+zero. A match gives evidence for the pixel path only. Check AVI, VSIF and
+the absence of conflicting HDR separately with the [trace reader](../../docs/maintainers/hdmi-capture.md).
+The app exports no picture or raw EDID. Keep the analyzer's recording local.
+
+To repeat the host test with real HEVC decoding, generate the
+[24-picture marked clip](../../tools/dv-engine/README.md) with three B-frames,
+set `PS5_FEL_CLIP` to its absolute path and run `ps5/tests/dv_pinned.sh`
+with the prepared player and locked FFmpeg source archive. The optional
+MP4 check needs host FFmpeg development libraries with libavutil 59 or later.
+It checks one analyzer flip and 23 ordinary flips on the modeled port.

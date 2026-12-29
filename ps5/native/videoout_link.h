@@ -100,7 +100,9 @@ static void plz_output_retired(uint64_t token,uint64_t marker,int64_t pts){
     if(!token)pleazyng_dv_sequence_flip(0,pts,marker,NULL,NULL,NULL);
     if(!token && !observe)return;
     plz_output_sample after=plz_read_output();
-    if(token){
+    // Pausing or redrawing the UI may resubmit a source picture. Keep
+    // the readings from its original flip, including a one-shot carrier.
+    if(token && token!=plz_link.probe.token){
         plz_link.probe=(plz_probe_link){plz_before,after,token,marker};
         pleazyng_dv_sequence_flip(token,pts,marker,&plz_before,&after,pleazyng_read_videoout_edid);
     }

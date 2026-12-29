@@ -38,13 +38,29 @@ static int plz_poll_flip(void){
     agc_mode_switch_presented();
     return 1;
 }
+static void plz_write_analyzer_frame(const uint32_t *tiled,size_t bytes){
+    int index=g_agc_dev.active_backbuffer;
+    stream_copy_rows(g_agc_dev.scanout_buffers[index],bytes,(const uint8_t*)tiled,bytes,bytes,1);
+    // A paused frame or a failed submission must never reuse the diagnostic
+    // contents as a cached movie frame. Force a redraw on reuse of this slot.
+    g_agc_dev.video_pts[index]=INT64_MIN;
+    g_agc_dev.ui_dirty[index]=1;
+}
 static int plz_submit_video_flip(void){
     if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;
     if(plz_frame_probe)plz_before=plz_read_output();
     int index=g_agc_dev.active_backbuffer;
+    const int64_t pts=g_agc_dev.video_pts[index];
+    // The GPU fence has completed. Only a separate, single-use analyzer
+    // request may replace this exact backbuffer, and only on an SDR port.
+    if(plz_frame_probe){
+        int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
+        pleazyng_dv_wire_copy(plz_frame_probe,pts,&plz_before,g_agc_dev.width,g_agc_dev.height,
+            scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+    }
     int rc=sceVideoOutSubmitFlip(g_agc_dev.video_handle,index,1,(int64_t)g_agc_dev.flip_arg);
     if(!rc){
-        plz_flip_sent(&plz_vo,(uint64_t)g_agc_dev.flip_arg,plz_frame_probe,g_agc_dev.video_pts[index]);
+        plz_flip_sent(&plz_vo,(uint64_t)g_agc_dev.flip_arg,plz_frame_probe,pts);
         plz_frame_probe=0;
     }
     return rc;

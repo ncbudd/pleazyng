@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 import re
 import sys
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_hdmi_capture import check_reference, number, packet, require
+from check_hdmi_capture import PREFIX_BYTES, check_reference, decode_carrier, number, packet, require
 
 # Fixed observations for these experiments, not generic Dolby/Forum decoders.
 DOLBY = bytes.fromhex("81011b4b46d00002") + bytes(23)
@@ -34,7 +35,7 @@ def from_sdp(raw):
     return checked_frame(bytes([raw[1], raw[4], raw[5]]), raw[6:end])
 
 
-def reference(probe):
+def expected_signal(probe):
     require(isinstance(probe, dict), "expected a Pleazyng measurement export")
     vic = number(probe, "dvReferenceVic", 1, 127)
     require(vic in TIMINGS, "unsupported reference timing")
@@ -43,6 +44,62 @@ def reference(probe):
     # Validate consistency of the app's reference, not a physical observation.
     check_reference(dict(width=width, height=height, pts=int(probe["dvReferencePts"]),
                          rgbCrc32=probe["dvReferenceRgbCrc32"]), avi, DOLBY, probe)
+    return vic, avi
+
+
+def scanout(probe, path):
+    """Find a single VideoOut submission in a raw RGB24 capture, including held refreshes."""
+    vic, _ = expected_signal(probe)
+    require(probe.get("schema") == 1 and not probe.get("simulated") and
+            probe.get("dvCompatibilityFlip") == 0 and probe.get("dvProbeVic") == vic,
+            "expected the HDMI analyzer frame export")
+    link = probe.get("videoOutLink")
+    require(isinstance(link, dict) and link.get("analyzerStatus") == "Frame retired" and
+            link.get("referenceTimingMatches") == 1 and link.get("dolbyVsifSubmitted") == 0 and
+            "compatibilityMarker" not in link, "missing retired analyzer submission")
+    marker = link.get("carrierMarker")
+    require(isinstance(marker, str) and re.fullmatch("[1-9][0-9]{0,19}", marker) and
+            int(marker) < 1 << 64, "invalid carrier marker")
+    width, height = probe["dvCarrierWidth"], probe["dvCarrierHeight"]
+    before, after = link.get("beforeFlip"), link.get("afterFlip")
+    require(isinstance(before, dict) and isinstance(after, dict), "missing VideoOut readings")
+    for field in ("modeRc", "portRc", "outputRc", "width", "height", "vic", "refresh", "portRefresh",
+                  "encoding", "depth", "range", "colorimetry", "flags", "dynamicRange"):
+        require(field in before and before[field] == after.get(field), "changed or missing " + field)
+    rates = {93: ("1", "4"), 32: ("1", "4"), 96: ("2",), 31: ("2",), 97: ("3",),
+             16: ("3",), 95: ("6",), 34: ("6",)}
+    require(before["modeRc"] == before["portRc"] == before["outputRc"] == 0 and
+            before["vic"] == vic and before["width"] == width and before["height"] == height and
+            before["refresh"] == before["portRefresh"] and before["refresh"] in rates.get(vic, ()) and
+            before["dynamicRange"] == 1 and not int(before["flags"]) & 1, "invalid SDR timing")
+    size = width * height * 3
+    count, extra = divmod(path.stat().st_size, size)
+    require(count and not extra, f"expected complete {width} x {height} RGB24 frames")
+    first = last = metadata = None
+    # Bound memory to one active picture, even for a multi-second recording.
+    frame = bytearray(size)
+    with path.open("rb") as stream:
+        for index in range(count):
+            require(stream.readinto(frame) == size, "truncated capture")
+            if zlib.crc32(frame) != probe["dvReferenceRgbCrc32"]:
+                continue
+            if first is None:
+                first = index
+                metadata, _ = decode_carrier(frame[:PREFIX_BYTES])
+                require(metadata["packets"] == number(probe, "dvCarrierPackets", 1, 5),
+                        "carrier packet count mismatch")
+            else:
+                require(index == last + 1, "nonconsecutive matches for a single flip")
+            last = index
+        require(not stream.read(1), "capture changed during analysis")
+    require(first is not None, "no RGB CRC match. Check capture interval, RGB order, scaling and range conversion")
+    return {"rgbMatched": True, "vic": vic, "carrierMarker": marker, "carrier": metadata,
+            "frames": count, "firstFrame": first, "lastFrame": last,
+            "dolbyVsifSubmitted": False, "hardwareVerified": False}
+
+
+def reference(probe):
+    vic, avi = expected_signal(probe)
     link = probe.get("videoOutLink")
     require(isinstance(link, dict) and link.get("referenceTimingMatches") == 1 and
             all(link[key]["vic"] == vic for key in ("active", "beforeFlip", "afterFlip")),
@@ -175,15 +232,21 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "catalogue"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "catalogue", "scanout"))
     parser.add_argument("input", type=Path)
+    parser.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
     args = parser.parse_args()
+    if bool(args.rgb) != (args.operation == "scanout"):
+        parser.error("--rgb is required only for scanout")
     try:
         if args.operation == "catalogue":
             report = catalogue(args.input)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
-            report = {"reference": reference, "sequence": sequence, "compare": compare}[args.operation](raw)
-    except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+            if args.operation == "scanout":
+                report = scanout(raw, args.rgb)
+            else:
+                report = {"reference": reference, "sequence": sequence, "compare": compare}[args.operation](raw)
+    except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
