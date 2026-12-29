@@ -45,6 +45,7 @@ class DesktopUiSession:
         self.service: subprocess.Popen[str] | None = None
         self.process: subprocess.Popen[str] | None = None
         self.last_nodes: list[dict[str, object]] = []
+        self.last_accessibility_error: str | None = None
 
     def start(self) -> None:
         self.service = subprocess.Popen(
@@ -97,22 +98,41 @@ class DesktopUiSession:
     def labels(nodes: list[dict[str, object]]) -> set[str]:
         return {(str(node.get("name") or "").split("\n", 1)[0]) for node in nodes}
 
+    def visible_labels(self) -> set[str] | None:
+        try:
+            self.last_accessibility_error = None
+            return self.labels(self.nodes())
+        except subprocess.CalledProcessError as error:
+            detail = (error.stderr or "").strip()
+            self.last_accessibility_error = f"accessibility dump exited {error.returncode}: {detail[-1000:]}"
+        except subprocess.TimeoutExpired as error:
+            self.last_accessibility_error = f"accessibility dump exceeded {error.timeout} seconds"
+        return None
+
     def wait(self, label: str, timeout: float = 45) -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self.process is not None and self.process.poll() is not None:
                 raise RuntimeError(f"Pleazyng exited with status {self.process.returncode} while waiting for {label}")
-            if label in self.labels(self.nodes()):
+            visible = self.visible_labels()
+            if visible is not None and label in visible:
                 return
             time.sleep(0.25)
-        raise TimeoutError(f"Pleazyng did not expose the expected control: {label}")
+        self._capture_startup_timeout((label,))
+        raise TimeoutError(
+            f"Pleazyng did not expose the expected control: {label}; "
+            f"last_accessibility_error={self.last_accessibility_error}"
+        )
 
     def wait_any(self, labels: tuple[str, ...], timeout: float = 45) -> str:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self.process is not None and self.process.poll() is not None:
                 raise RuntimeError(f"Pleazyng exited with status {self.process.returncode}")
-            visible = self.labels(self.nodes())
+            visible = self.visible_labels()
+            if visible is None:
+                time.sleep(0.25)
+                continue
             for label in labels:
                 if label in visible:
                     return label
@@ -155,6 +175,7 @@ class DesktopUiSession:
             "tree_file": tree_path.name,
             "screenshot_file": screenshot_path.name if screenshot_path.is_file() else None,
             "screenshot_error": screenshot_error,
+            "last_accessibility_error": self.last_accessibility_error,
             "app_log_tail": Path(self.app_log.name).read_text(encoding="utf-8", errors="replace")[-8000:],
             "accessibility_log_tail": Path(self.ui_log.name).read_text(encoding="utf-8", errors="replace")[-4000:],
         }
@@ -212,7 +233,7 @@ class DesktopUiSession:
 
     def pointer_click(self, x: int, y: int, *, purpose: str) -> None:
         subprocess.run(
-            ("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"),
+            ("xdotool", "click", "1"),
             env=self.environment,
             check=True,
             stdout=subprocess.DEVNULL,

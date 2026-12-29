@@ -1,6 +1,8 @@
 from pathlib import Path
+import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import yaml
@@ -100,7 +102,29 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("time.sleep(0.25)", harness[leave:hover])
         self.assertIn("beyond even its 220px expanded width", harness)
         self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y))', harness)
+        self.assertIn('("xdotool", "click", "1")', harness)
         self.assertIn('"purpose": purpose', harness)
+
+    def test_wait_retries_a_transient_accessibility_dump_error(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.process = SimpleNamespace(poll=lambda: None)
+        session.last_nodes = []
+        session.last_accessibility_error = None
+        calls = 0
+
+        def dump_nodes():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise subprocess.CalledProcessError(1, ("guest_ui.py", "dump"), stderr="temporary AT-SPI error")
+            return [{"name": "Search"}]
+
+        session.nodes = dump_nodes
+        with patch.object(linux_desktop_interactive_qa.time, "sleep", return_value=None):
+            session.wait("Search", timeout=1)
+
+        self.assertEqual(calls, 2)
+        self.assertIsNone(session.last_accessibility_error)
 
     def test_discovered_single_jellyfin_server_uses_its_visible_credentials_form(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")

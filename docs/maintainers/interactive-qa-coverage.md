@@ -57,7 +57,16 @@ Flutter integration tests reuse a binding already installed by their runner.
   `52486264133` was canceled after preserving its run snapshot because it
   contained the same known-bad Linux harness. The current harness change tries
   hover first, then uses the collapsed rail's real pointer-tap expansion
-  gesture if Search remains unavailable. It records that fallback separately;
+  gesture if Search remains unavailable. That attempt in
+  [52488954576](https://github.com/snapetech-org/pleazyng/actions/runs/52488954576)
+  found two harness issues: x64's fallback waited for pointer movement to the
+  exact position the pointer already occupied, and ARM64's accessibility dump
+  exited during the post-authentication spinner. Jellyfin logged successful
+  authentication on ARM64; the screenshot still showed the app waiting for
+  sign-in completion. The pointer fallback now sends a click without a
+  redundant move, and wait loops retry transient AT-SPI dump failures while
+  preserving the final error. Artifacts are retained under
+  /mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52488954576/;
   exact-source requalification is pending.
 - Commit `101adf343` builds the full Windows CMake graph before installing the
   debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
@@ -87,6 +96,9 @@ Flutter integration tests reuse a binding already installed by their runner.
   revision records a standalone staged-app launch's stdout, stderr, lifetime
   and exit code, then retains verbose Flutter test-runner output so the next
   failure can distinguish an app startup exit from a runner connection failure.
+  The revised diagnostic run
+  [52491131637](https://github.com/snapetech-org/pleazyng/actions/runs/52491131637)
+  is queued.
 - The Android phone job in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   passed fresh authentication and Jellyfin onboarding, then failed because the
