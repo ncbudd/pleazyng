@@ -118,28 +118,25 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Semantics(
-              // Keep this node distinct from surrounding detail-page
-              // semantics. Without a container, Linux's native accessibility
-              // bridge can retain the push-button role but drop its name.
+              // Keep this as the single labeled button node. A child
+              // IconButton can leave Linux's native accessibility bridge with
+              // an unnamed icon-only control.
               container: true,
               label: semanticLabel,
               button: true,
               onTap: _handlePressed,
-              child: ExcludeSemantics(
-                child: IconButton(
-                  tooltip: semanticLabel,
-                  onPressed: _handlePressed,
-                  iconSize: 20,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                  style: IconButton.styleFrom(
-                    backgroundColor: _hovered ? hover : base,
-                    foregroundColor: icon,
-                    shape: const CircleBorder(),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    overlayColor: Colors.transparent,
+              child: Tooltip(
+                message: semanticLabel,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _handlePressed,
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: _hovered ? hover : base, shape: BoxShape.circle),
+                      child: Center(child: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20)),
+                    ),
                   ),
-                  icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
                 ),
               ),
             ),

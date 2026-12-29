@@ -2989,3 +2989,38 @@ does not yet have.
 These are separate, still-running build and interaction lanes. No result in
 this checkpoint establishes every screen, menu or control, physical device,
 store package, tvOS, webOS, aerynOS, or the complete goal.
+
+### Back semantics recheck — 2026-12-29 after 12:09 UTC
+
+The `container: true` Back semantic experiment in `5b4adab14` did not change
+the native Linux result. Exact-source run
+[`52522171131`](https://github.com/snapetech-org/pleazyng/actions/runs/52522171131)
+failed on both x64 and ARM64 after reaching the same detail page. Each AT-SPI
+tree still reports one unnamed push button at the visible Back control. Full
+run metadata and both architecture artifacts are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52522171131/`.
+The current source removes the nested icon-button semantics and gives the hit
+surface one explicit localized button node; its five focused Back-button tests,
+19 Linux workflow-contract tests, and Dart formatting check pass locally. The
+real Linux AT-SPI result is pending a new exact-source run.
+
+The workflow-only Windows diagnostics correction in `8456a5740` fixes the
+startup report's misspelled architecture environment reference. Its seven
+workflow contract tests and full commit hook passed. Runs
+[`52522171084`](https://github.com/snapetech-org/pleazyng/actions/runs/52522171084)
+and
+[`52524615815`](https://github.com/snapetech-org/pleazyng/actions/runs/52524615815)
+are exercising Windows x64 and ARM64 from their respective immutable sources;
+the earlier-source run remains useful app interaction evidence while the newer
+run verifies diagnostic metadata.
+
+The stale Android/iOS aggregate
+[`52515962809`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962809)
+was canceled after preserving its run/job snapshot; it had no uploaded artifacts.
+Its exact-source replacement `52522171273` is still in progress on `5b4adab14`.
+Linux's same-source failure above does not turn its Android lanes into a pass or
+failure. The exact-source macOS interaction run `52522171067` remains queued.
+Package-only d9 results are separate: PS5 `52518072697`, Vega `52516295738`,
+and Tizen `52516299948` succeeded, but they do not establish interactive UI
+coverage or qualification of the current branch head. tvOS, webOS, aerynOS,
+physical-device and complete feature-surface qualification remain open.
