@@ -1,5 +1,4 @@
 #include "drm_atomic_presenter.h"
-#include "ps5_dv_audio.h"
 
 #include <amdgpu_drm.h>
 #include <drm.h>
@@ -16,6 +15,8 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include "ps5_dv_audio.h"
 
 namespace {
 
@@ -250,10 +251,7 @@ struct Kernel {
                 bt2020.value = 12;
                 std::strcpy(bt2020.name, "BT2020_RGB");
               }
-              std::strcpy(
-                  choice.name, property.id == 105   ? "Default"
-                               : missing_full_range ? "Limited"
-                                                    : "Full");
+              std::strcpy(choice.name, property.id == 105 ? "Default" : missing_full_range ? "Limited" : "Full");
             }
           }
           found = true;
@@ -403,27 +401,28 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
-  for (bool changed : {false, true}) Run([changed] {
-    Fixture f(0, changed ? 778 : 777);
-    f.state.AddPlusSink();
-    auto& props = f.state.properties[44];
-    props.pop_back();  // No VSIF property.
-    props.erase(props.begin() + 2);  // No Dolby switch.
-    f.state.plus = false;
-    f.state.static_pq = true;
-    if (changed) {
-      assert(!f.ConfigureDv() && f.state.commits.empty());
-      assert(f.presenter->error() == "hdmi-display-changed-before-modeset");
-      return;
-    }
-    assert(f.ConfigureDv() && f.presenter->static_hdr10());
-    auto pq = f.Frame(1001);
-    pq.hdr10plus.static_pq = true;
-    pq.hdr10plus.max_nits = 1000;
-    assert(f.presenter->Submit(pq) && !f.presenter->hdr10_signaled());
-    assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->standard_dv_signaled());
-    assert(f.presenter->Stop());
-  });
+  for (bool changed : {false, true})
+    Run([changed] {
+      Fixture f(0, changed ? 778 : 777);
+      f.state.AddPlusSink();
+      auto& props = f.state.properties[44];
+      props.pop_back();                // No VSIF property.
+      props.erase(props.begin() + 2);  // No Dolby switch.
+      f.state.plus = false;
+      f.state.static_pq = true;
+      if (changed) {
+        assert(!f.ConfigureDv() && f.state.commits.empty());
+        assert(f.presenter->error() == "hdmi-display-changed-before-modeset");
+        return;
+      }
+      assert(f.ConfigureDv() && f.presenter->static_hdr10());
+      auto pq = f.Frame(1001);
+      pq.hdr10plus.static_pq = true;
+      pq.hdr10plus.max_nits = 1000;
+      assert(f.presenter->Submit(pq) && !f.presenter->hdr10_signaled());
+      assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->standard_dv_signaled());
+      assert(f.presenter->Stop());
+    });
   Run([] {
     Fixture f;
     f.state.AddPlusSink();
@@ -446,7 +445,7 @@ int main() {
   Run([] {
     Fixture f;
     f.state.AddPlusSink(true);
-    f.state.properties[44].pop_back();  // PQ and BT.2020 remain, no vendor property.
+    f.state.properties[44].pop_back();                                 // PQ and BT.2020 remain, no vendor property.
     f.state.properties[44].erase(f.state.properties[44].begin() + 6);  // no player-led switch
     assert(f.ConfigureDv() && !f.presenter->UseStaticHdr10());
     f.state.reject_test = true;
@@ -605,38 +604,40 @@ int main() {
     assert(f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
     assert(!f.presenter->standard_dv_signaled() && f.presenter->hdr10plus_signaled());
   });
-  for (bool first : {true, false}) Run([first] {
-    Fixture f(777);
-    f.state.dp = true;
-    f.state.AddPlusSink();
-    f.state.properties[44][2].name = mpv::kPs5StandardDv;
-    assert(f.ConfigureDv());
-    if (!first) assert(f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
-    assert(f.presenter->Submit(f.PlusFrame(1001)));
-    for (auto& prop : f.state.properties.at(44))
-      if (prop.id == 108) prop.value = 0;  // ICC error, successful rollback to PQ
-    assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
-    f.state.plus = false;
-    f.state.static_pq = true;
-    auto pq = f.Frame(1002);
-    pq.hdr10plus.static_pq = true;
-    pq.hdr10plus.max_nits = 1000;
-    assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
-    assert(f.presenter->Stop());
-  });
-  for (bool failed_cleanup : {true, false}) Run([failed_cleanup] {
-    Fixture f(777);
-    f.state.dp = true;
-    f.state.AddPlusSink();
-    f.state.properties[44][2].name = mpv::kPs5StandardDv;
-    assert(f.ConfigureDv() && f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
-    assert(f.presenter->Submit(f.PlusFrame(1001)));
-    for (auto& prop : f.state.properties.at(44)) {
-      if (prop.id == 108) prop.value = failed_cleanup ? ~0u : 0;
-      if (!failed_cleanup && !std::strcmp(prop.name, "HDR_OUTPUT_METADATA")) prop.value = 0;
-    }
-    assert(!f.Flip() && !f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
-  });
+  for (bool first : {true, false})
+    Run([first] {
+      Fixture f(777);
+      f.state.dp = true;
+      f.state.AddPlusSink();
+      f.state.properties[44][2].name = mpv::kPs5StandardDv;
+      assert(f.ConfigureDv());
+      if (!first) assert(f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
+      assert(f.presenter->Submit(f.PlusFrame(1001)));
+      for (auto& prop : f.state.properties.at(44))
+        if (prop.id == 108) prop.value = 0;  // ICC error, successful rollback to PQ
+      assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
+      f.state.plus = false;
+      f.state.static_pq = true;
+      auto pq = f.Frame(1002);
+      pq.hdr10plus.static_pq = true;
+      pq.hdr10plus.max_nits = 1000;
+      assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
+      assert(f.presenter->Stop());
+    });
+  for (bool failed_cleanup : {true, false})
+    Run([failed_cleanup] {
+      Fixture f(777);
+      f.state.dp = true;
+      f.state.AddPlusSink();
+      f.state.properties[44][2].name = mpv::kPs5StandardDv;
+      assert(f.ConfigureDv() && f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
+      assert(f.presenter->Submit(f.PlusFrame(1001)));
+      for (auto& prop : f.state.properties.at(44)) {
+        if (prop.id == 108) prop.value = failed_cleanup ? ~0u : 0;
+        if (!failed_cleanup && !std::strcmp(prop.name, "HDR_OUTPUT_METADATA")) prop.value = 0;
+      }
+      assert(!f.Flip() && !f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
+    });
   Run([] {
     Fixture f(777);
     f.state.dp = true;

@@ -145,8 +145,7 @@ class DvBitstreamSanitizer {
   // Analyze the same registered T.35 messages we remove on native Dolby
   // decoders. Only the private RBSP staging area is changed. This also
   // handles the 0010 oriented code and ignores IDs inside unrelated SEI.
-  internal fun hasHdr10Plus(buf: ByteArray, start: Int, end: Int): Boolean =
-    end - start >= MIN_MESSAGE_BYTES && compactMessages(unescape(buf, start, end), detectOnly = true) >= 0
+  internal fun hasHdr10Plus(buf: ByteArray, start: Int, end: Int): Boolean = end - start >= MIN_MESSAGE_BYTES && compactMessages(unescape(buf, start, end), detectOnly = true) >= 0
 
   // Examine the complete RBSP before touching the input. A malformed message
   // preserves the original NAL, including earlier valid messages.

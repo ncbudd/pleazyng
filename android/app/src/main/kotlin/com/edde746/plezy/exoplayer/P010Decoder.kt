@@ -30,6 +30,7 @@ internal class P010Decoder private constructor(
     private const val PLANE_COUNT = 3
     private const val INTERLEAVED_PLANES = 2
     private const val UV_STEP = 4
+
     // Split the same 8 ms input wait across two attempts so an output
     // arriving during the first wait can be released before the second.
     private const val IO_WAIT_US = 4_000L
@@ -61,7 +62,9 @@ internal class P010Decoder private constructor(
         // each failed instance before trying the next compatible hardware codec.
         val names = candidates(request)
         names.withIndex().firstNotNullOfOrNull { (index, name) ->
-          val next = if (index == names.lastIndex) null else {
+          val next = if (index == names.lastIndex) {
+            null
+          } else {
             { names.drop(index + 1).firstNotNullOfOrNull { start(it, request, init, source, null) } }
           }
           start(name, request, init, source, next)
@@ -104,20 +107,18 @@ internal class P010Decoder private constructor(
     private fun compatible(value: Int?, expected: Int) = value == null || value == Format.NO_VALUE || value == expected
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun candidates(request: MediaFormat): List<String> {
-      return codecs().filter { info ->
-        !info.isEncoder &&
-          info.isHardwareAccelerated &&
-          !info.isAlias &&
-          info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
-          runCatching {
-            val caps = info.getCapabilitiesForType(MIME)
-            caps.maxSupportedInstances >= MIN_DECODERS &&
-              MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
-              caps.isFormatSupported(request)
-          }.getOrDefault(false)
-      }.map { it.name }
-    }
+    private fun candidates(request: MediaFormat): List<String> = codecs().filter { info ->
+      !info.isEncoder &&
+        info.isHardwareAccelerated &&
+        !info.isAlias &&
+        info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
+        runCatching {
+          val caps = info.getCapabilitiesForType(MIME)
+          caps.maxSupportedInstances >= MIN_DECODERS &&
+            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
+            caps.isFormatSupported(request)
+        }.getOrDefault(false)
+    }.map { it.name }
 
     private fun codecs() = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
   }

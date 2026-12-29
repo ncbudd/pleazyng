@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "hdr10plus_compute.h"
+
 #include <EGL/egl.h>
 #include <GLES3/gl31.h>
 
@@ -6,8 +8,6 @@
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
-
-#include "hdr10plus_compute.h"
 
 namespace {
 size_t CheckedProduct(size_t left, size_t right) {
@@ -41,8 +41,9 @@ void CheckCheckedArithmetic() {
   assert(sum_overflow_rejected);
 }
 
-void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_dv_frame frame,
-               const std::vector<uint16_t>& input) {
+void CompareDv(
+    mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_dv_frame frame,
+    const std::vector<uint16_t>& input) {
   const size_t w = frame.width, h = frame.height, stride = CheckedSum(w, 7);
   const size_t pixels = CheckedProduct(w, h);
   frame.sequence = 41;
@@ -74,8 +75,9 @@ void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_d
   batch.count = count;
   const mpv::DvTarget sink{2700, {1.09f, -.09f, 0, -.15f, 1.15f, 0, .01f, -.04f, 1.03f}};
   auto compare = [&] {
-    assert(mpv::low_latency::Pack(sink, frame, input.data(), CheckedProduct(w, 4), input.size(), expected.data(), stride,
-                                  expected.size(), next.trim));
+    assert(mpv::low_latency::Pack(
+        sink, frame, input.data(), CheckedProduct(w, 4), input.size(), expected.data(), stride, expected.size(),
+        next.trim));
     assert(pack(sink));
     for (size_t i = 0; i < actual.size(); ++i) {
       if (i % stride >= w) {
@@ -143,11 +145,13 @@ void Compare(mpv::hdr10plus::Compute& gpu, unsigned width, unsigned height, int 
   glTexImage2D(GL_TEXTURE_2D, 0, rgba16, width, height, 0, GL_RGBA, GL_UNSIGNED_SHORT, input.data());
   assert(glGetError() == GL_NO_ERROR);
   mpv::Hdr10PlusFrame cpu, result;
-  assert(mpv::hdr10plus::Pack(version, frame, input.data(), CheckedProduct(w, 4), input.size(), expected.data(), stride,
-                             expected.size(), cpu, false));
+  assert(mpv::hdr10plus::Pack(
+      version, frame, input.data(), CheckedProduct(w, 4), input.size(), expected.data(), stride, expected.size(), cpu,
+      false));
   assert(gpu.Pack(texture, version, frame, actual.data(), stride, actual.size(), result));
-  assert(result.Valid(version) && result.payload == cpu.payload && result.max_nits == cpu.max_nits &&
-         result.min_0001_nits == cpu.min_0001_nits);
+  assert(
+      result.Valid(version) && result.payload == cpu.payload && result.max_nits == cpu.max_nits &&
+      result.min_0001_nits == cpu.min_0001_nits);
   // Fused arithmetic is permitted in the shader. Compare each component at
   // the output precision, and require the exact same transmitted metadata.
   for (size_t i = 0; i < actual.size(); ++i) {

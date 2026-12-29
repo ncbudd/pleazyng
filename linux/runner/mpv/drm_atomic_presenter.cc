@@ -341,8 +341,7 @@ struct DrmAtomicPresenter::Impl {
       signal_properties.push_back({property, definition, *value});
       return true;
     };
-    return set_enum("Broadcast RGB", "Full", true) &&
-           set_enum("Colorspace", rgb10 ? "BT2020_RGB" : "Default", rgb10) &&
+    return set_enum("Broadcast RGB", "Full", true) && set_enum("Colorspace", rgb10 ? "BT2020_RGB" : "Default", rgb10) &&
            set_enum("scaling mode", "None", false) && set_enum("underscan", "off", false);
   }
 
@@ -510,8 +509,8 @@ struct DrmAtomicPresenter::Impl {
   }
 };
 
-DrmAtomicPresenter::DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl, ReadEvents read_events,
-                                       uint32_t expected_ps5_edid, uint32_t expected_hdmi_edid)
+DrmAtomicPresenter::DrmAtomicPresenter(
+    int owned_fd, DrmIoctl ioctl, ReadEvents read_events, uint32_t expected_ps5_edid, uint32_t expected_hdmi_edid)
     : impl_(std::make_unique<Impl>(owned_fd, ioctl, read_events)) {
   impl_->expected_ps5_edid = expected_ps5_edid;
   impl_->expected_hdmi_edid = expected_hdmi_edid;
@@ -532,7 +531,7 @@ bool DrmAtomicPresenter::Configure(
   self.standard_dv = encoding == DrmOutputEncoding::kStandardDolbyVision || pq_only;
   self.standard_dv_signaled = false;
   self.signal_properties.clear();
-  struct stat descriptor{};
+  struct stat descriptor {};
   if (self.fd < 0 || !connector || !crtc || !plane || connector == crtc || connector == plane || crtc == plane ||
       fstat(self.fd, &descriptor) < 0 || !S_ISCHR(descriptor.st_mode) || !mode.clock || !mode.hdisplay ||
       !mode.vdisplay || mode.hsync_start < mode.hdisplay || mode.hsync_end < mode.hsync_start ||
@@ -671,9 +670,9 @@ bool DrmAtomicPresenter::RetryRejectedDvMode() {
   const auto modes = self.ConnectorModes(self.connector);
   const auto old_edid = self.connector_properties.find("EDID");
   std::map<std::string, Property> current;
-  if (was_ps5 == self.ps5_link && std::any_of(modes.begin(), modes.end(), [&](const auto& mode) {
-        return SameTiming(self.mode, mode);
-      }) && old_edid != self.connector_properties.end() && self.LeaseContains(self.connector, self.crtc, self.plane) &&
+  if (was_ps5 == self.ps5_link &&
+      std::any_of(modes.begin(), modes.end(), [&](const auto& mode) { return SameTiming(self.mode, mode); }) &&
+      old_edid != self.connector_properties.end() && self.LeaseContains(self.connector, self.crtc, self.plane) &&
       self.Properties(self.connector, DRM_MODE_OBJECT_CONNECTOR, &current) && current.count("EDID") &&
       (!was_ps5 || (current.count(kPs5StandardDv) &&
                     current.at(kPs5StandardDv).id == self.connector_properties.at(kPs5StandardDv).id)) &&

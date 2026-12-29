@@ -35,7 +35,8 @@ inline bool Eligible(const DrmLeaseOffer& offer, bool pq = false) {
 
 // A preferred name can disambiguate connectors but is not a device identity.
 // A second selectable output, even a non-PS5 one, needs an explicit choice.
-inline std::optional<DrmLeaseTarget> Select(const std::vector<DrmLeaseOffer>& offers, const char* preferred, bool pq = false) {
+inline std::optional<DrmLeaseTarget> Select(
+    const std::vector<DrmLeaseOffer>& offers, const char* preferred, bool pq = false) {
   const DrmLeaseOffer* selected = nullptr;
   for (const auto& offer : offers) {
     if ((preferred && offer.name != preferred) || !offer.driver.can_request_video_lease()) continue;
@@ -53,8 +54,8 @@ bool Wait(WaylandDrmLease& lease, int timeout_ms, Ready ready) {
     if (ready()) return true;
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now()).count();
     if (left <= 0) return false;
-    pollfd fds[] = {{lease.event_fd(), short(POLLIN | (lease.wants_write() ? POLLOUT : 0)), 0},
-                    {lease.leased_fd(), POLLIN, 0}};
+    pollfd fds[] = {
+        {lease.event_fd(), short(POLLIN | (lease.wants_write() ? POLLOUT : 0)), 0}, {lease.leased_fd(), POLLIN, 0}};
     if (poll(fds, 2, static_cast<int>(left)) < 0 && errno != EINTR) return false;
   }
   return false;
@@ -83,8 +84,8 @@ inline pleazyng_standard_dv_frame BarMetadata(unsigned sequence) {
 
 // Eight stationary neutral bars. Limited-range 12-bit Y'CbCr inside the
 // full-range RGB8 tunnel. No clip, decoder, textures or audio are needed.
-inline std::optional<PreparedStandardDvFrame> PackBars(const StandardDvFrameAdapter& adapter,
-    uint32_t* pixels, size_t stride, size_t length, bool initial) {
+inline std::optional<PreparedStandardDvFrame> PackBars(
+    const StandardDvFrameAdapter& adapter, uint32_t* pixels, size_t stride, size_t length, bool initial) {
   if (adapter.pq_rgb() || adapter.target().peak_pq) return std::nullopt;
   auto frame = BarMetadata(initial ? 1 : 2);
   auto prepared = adapter.Prepare(frame, false);
@@ -114,10 +115,11 @@ inline bool ShowBars(WaylandDrmLease& lease, uint32_t connector) {
     if (!buffer) return false;
     auto frame = PackBars(output.adapter(), buffer->pixels(), buffer->stride(), buffer->length(), step == 0);
     if (!frame || interrupted || !lease.Pump() || !lease.presenter() ||
-        !output.Submit(*lease.presenter(), buffer, std::move(*frame))) return false;
-    if (!Wait(lease, 3000, [&] { return !lease.presenter() || !lease.presenter()->pending(); }) ||
-        !lease.presenter() || !lease.presenter()->standard_dv_signaled() ||
-        !output.Acknowledge(*lease.presenter())) return false;
+        !output.Submit(*lease.presenter(), buffer, std::move(*frame)))
+      return false;
+    if (!Wait(lease, 3000, [&] { return !lease.presenter() || !lease.presenter()->pending(); }) || !lease.presenter() ||
+        !lease.presenter()->standard_dv_signaled() || !output.Acknowledge(*lease.presenter()))
+      return false;
     std::printf("Kernel confirmed flip %d. TV reception unverified.\n", step + 1);
     std::fflush(stdout);
     if (step == 1) {
@@ -132,8 +134,9 @@ inline bool ShowBars(WaylandDrmLease& lease, uint32_t connector) {
 // Use the actual PQ converter and the same two scanout buffers as movie
 // playback. Ramp only the last neutral bar, then present the identical
 // final picture through static HDR10. The transfer is always PQ.
-inline std::optional<PreparedStandardDvFrame> PackPqBars(const StandardDvFrameAdapter& adapter,
-    uint32_t* pixels, size_t stride, size_t length, unsigned sequence, std::vector<uint16_t>& input) {
+inline std::optional<PreparedStandardDvFrame> PackPqBars(
+    const StandardDvFrameAdapter& adapter, uint32_t* pixels, size_t stride, size_t length, unsigned sequence,
+    std::vector<uint16_t>& input) {
   if (!adapter.pq_rgb() || !sequence || sequence > 26) return std::nullopt;
   auto frame = BarMetadata(sequence);
   frame.level1[1] = 1792 + 48 * (std::min(sequence, 24u) - 1);
@@ -143,13 +146,12 @@ inline std::optional<PreparedStandardDvFrame> PackPqBars(const StandardDvFrameAd
   for (int x = 0; x < kWidth; ++x) {
     const unsigned bar = x / (kWidth / 8);
     const unsigned pq = bar == 7 ? frame.level1[1] : bar * 256;
-    input[4*x] = 256 + (pq * 3504 + 2047) / 4095;
-    input[4*x+1] = input[4*x+2] = 2048;
-    input[4*x+3] = 4095;
+    input[4 * x] = 256 + (pq * 3504 + 2047) / 4095;
+    input[4 * x + 1] = input[4 * x + 2] = 2048;
+    input[4 * x + 3] = 4095;
   }
-  for (int row = 1; row < kHeight; ++row)
-    std::copy_n(input.data(), 4 * kWidth, input.data() + row * 4 * kWidth);
-  if (!adapter.Pack(frame, *prepared, input.data(), 4*kWidth, input.size(), pixels, stride, length))
+  for (int row = 1; row < kHeight; ++row) std::copy_n(input.data(), 4 * kWidth, input.data() + row * 4 * kWidth);
+  if (!adapter.Pack(frame, *prepared, input.data(), 4 * kWidth, input.size(), pixels, stride, length))
     return std::nullopt;
   return prepared;
 }
@@ -159,8 +161,9 @@ inline bool ShowPq(WaylandDrmLease& lease, uint32_t connector) {
   if (!lease.presenter() || !output.Configure(*lease.presenter(), connector, kWidth, kHeight, 24000.0 / 1001, true))
     return false;
   const int version = output.adapter().hdr10plus_version();
-  std::printf("3840x2160 at %.3f Hz. HDR10+ version %d (-1 means HDR10 only). TV reception unverified.\n",
-              lease.presenter()->refresh_rate(), version);
+  std::printf(
+      "3840x2160 at %.3f Hz. HDR10+ version %d (-1 means HDR10 only). TV reception unverified.\n",
+      lease.presenter()->refresh_rate(), version);
   std::vector<uint16_t> input;
   unsigned dynamic = 0;
   for (unsigned step = 1; step <= 26; ++step) {
@@ -172,8 +175,9 @@ inline bool ShowPq(WaylandDrmLease& lease, uint32_t connector) {
     const auto metadata = frame->hdr10plus;
     const bool clear = step == 25 && !metadata.static_pq;
     if (!output.Submit(*lease.presenter(), buffer, std::move(*frame), clear) ||
-        !Wait(lease, 3000, [&] { return !lease.presenter() || !lease.presenter()->pending(); }) ||
-        !lease.presenter() || !output.Acknowledge(*lease.presenter())) return false;
+        !Wait(lease, 3000, [&] { return !lease.presenter() || !lease.presenter()->pending(); }) || !lease.presenter() ||
+        !output.Acknowledge(*lease.presenter()))
+      return false;
     const auto us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
     std::printf("Frame %u, %lld us to flip, ", step, static_cast<long long>(us));
     if (lease.presenter()->hdr10plus_signaled()) {
@@ -229,20 +233,24 @@ inline int Run(bool transmit, bool pq = false) {
     return 2;
   }
   if (!target) {
-    std::fputs("Need one compatible PS5 lease offer. Check the kernel, the TV and compositor lease settings. "
-               "For multiple outputs set PLEAZYNG_STANDARD_DV_CONNECTOR.\n", stderr);
+    std::fputs(
+        "Need one compatible PS5 lease offer. Check the kernel, the TV and compositor lease settings. "
+        "For multiple outputs set PLEAZYNG_STANDARD_DV_CONNECTOR.\n",
+        stderr);
     return 2;
   }
   if (!transmit) {
-    std::puts(pq ? "PS5 PQ candidate available. No lease requested or display changed."
-                 : "PS5 Standard DV candidate available. No lease requested or display changed.");
+    std::puts(
+        pq ? "PS5 PQ candidate available. No lease requested or display changed."
+           : "PS5 Standard DV candidate available. No lease requested or display changed.");
     return 0;
   }
-  bool ok = !interrupted && lease.Request(*target) &&
-            Wait(lease, 3000, [&] { return lease.presenter() != nullptr; }) &&
+  bool ok = !interrupted && lease.Request(*target) && Wait(lease, 3000, [&] { return lease.presenter() != nullptr; }) &&
             (pq ? ShowPq(lease, target->connector) : ShowBars(lease, target->connector));
-  if (!ok) std::fprintf(stderr, "Signal test incomplete. %s %s\n", lease.Diagnostics().c_str(),
-                        lease.presenter() ? lease.presenter()->error().c_str() : "");
+  if (!ok)
+    std::fprintf(
+        stderr, "Signal test incomplete. %s %s\n", lease.Diagnostics().c_str(),
+        lease.presenter() ? lease.presenter()->error().c_str() : "");
   if (lease.presenter() && !lease.presenter()->Stop()) {
     std::fprintf(stderr, "Output cleanup failed. %s\n", lease.presenter()->error().c_str());
     ok = false;

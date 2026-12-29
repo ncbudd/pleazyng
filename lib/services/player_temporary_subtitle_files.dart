@@ -19,6 +19,7 @@ final class PlayerTemporarySubtitleFiles {
   final Future<Directory> Function() _temporaryDirectory;
   final Set<String> _paths = <String>{};
   Future<void> _serial = Future<void>.value();
+  int _pendingOperations = 0;
   bool _disposed = false;
 
   @visibleForTesting
@@ -47,6 +48,11 @@ final class PlayerTemporarySubtitleFiles {
   }
 
   Future<void> dispose() {
+    if (_disposed) return _serial;
+    if (_paths.isEmpty && _pendingOperations == 0) {
+      _disposed = true;
+      return Future<void>.value();
+    }
     return _enqueue(() async {
       _disposed = true;
       final previous = Set<String>.of(_paths);
@@ -56,14 +62,19 @@ final class PlayerTemporarySubtitleFiles {
   }
 
   Future<void> _enqueue(Future<void> Function() operation) {
+    _pendingOperations++;
     final result = _serial.then((_) => operation());
-    _serial = result.catchError((Object error, StackTrace stackTrace) {
-      appLogger.w('Could not update temporary subtitle files', error: error, stackTrace: stackTrace);
-    });
+    _serial = result
+        .catchError((Object error, StackTrace stackTrace) {
+          appLogger.w('Could not update temporary subtitle files', error: error, stackTrace: stackTrace);
+        })
+        .whenComplete(() => _pendingOperations--);
     return result;
   }
 
   Future<Set<String>> _managedPaths(Iterable<String> paths) async {
+    final requested = paths.toSet();
+    if (requested.isEmpty) return const <String>{};
     final temporary = await _temporaryDirectory();
     final roots = <String>[
       p.join(temporary.path, 'plezyng_incoming_subtitles', 'imported'),
@@ -71,7 +82,7 @@ final class PlayerTemporarySubtitleFiles {
       p.join(temporary.path, 'plezyng_subtitle_drop'),
     ].map(p.normalize).toList(growable: false);
     return {
-      for (final path in paths)
+      for (final path in requested)
         if (roots.any((root) => p.isWithin(root, p.normalize(p.absolute(path))))) p.normalize(p.absolute(path)),
     };
   }

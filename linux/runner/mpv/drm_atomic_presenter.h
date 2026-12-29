@@ -39,8 +39,9 @@ struct DrmScanoutFrame {
 class DrmAtomicPresenter {
  public:
   using ReadEvents = ssize_t (*)(int, void*, size_t);
-  explicit DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr,
-                              uint32_t expected_ps5_edid = 0, uint32_t expected_hdmi_edid = 0);
+  explicit DrmAtomicPresenter(
+      int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr, uint32_t expected_ps5_edid = 0,
+      uint32_t expected_hdmi_edid = 0);
   ~DrmAtomicPresenter();
   DrmAtomicPresenter(const DrmAtomicPresenter&) = delete;
   DrmAtomicPresenter& operator=(const DrmAtomicPresenter&) = delete;
@@ -52,7 +53,8 @@ class DrmAtomicPresenter {
   bool Configure(
       uint32_t connector, uint32_t crtc, uint32_t plane, const drm_mode_modeinfo& mode,
       DrmOutputEncoding encoding = DrmOutputEncoding::kOrdinary);
-  bool ConfigureStandardDvOutput(uint32_t connector, uint32_t width, uint32_t height, double source_fps, bool pq_only = false);
+  bool ConfigureStandardDvOutput(
+      uint32_t connector, uint32_t width, uint32_t height, double source_fps, bool pq_only = false);
   bool Submit(DrmScanoutFrame frame);
   // Only after the driver rejected the first modeset. No active output
   // may change encoding. The caller must render again into fresh buffers.

@@ -37,8 +37,8 @@ std::shared_ptr<DrmStandardDvBuffer> DrmStandardDvBuffer::Create(int fd, uint32_
     return nullptr;
   };
   // Only bounded linear, single-plane 32-bit XRGB mappings are admitted.
-  if (create.pitch % 4 || create.pitch < 4u * width ||
-      create.size < static_cast<uint64_t>(create.pitch) * height || create.size > (64u << 20) || create.size % 4)
+  if (create.pitch % 4 || create.pitch < 4u * width || create.size < static_cast<uint64_t>(create.pitch) * height ||
+      create.size > (64u << 20) || create.size % 4)
     return fail();
   drm_mode_fb_cmd2 frame{};
   frame.width = width;
@@ -105,8 +105,7 @@ bool DrmStandardDvOutput::Allocate(DrmAtomicPresenter& presenter, uint32_t width
     }
   }
   const char* standard = std::getenv("PLEAZYNG_STANDARD_DV_TRACE");
-  if (!rgb10 && !presenter.low_latency_target().peak_pq && standard && !std::strcmp(standard, "1"))
-    dv_trace_.emplace();
+  if (!rgb10 && !presenter.low_latency_target().peak_pq && standard && !std::strcmp(standard, "1")) dv_trace_.emplace();
   const char* trace = std::getenv("PLEAZYNG_HDR10PLUS_TRACE");
   if (presenter.hdr10plus_version() >= 0 && trace && !std::strcmp(trace, "1")) trace_.emplace();
   adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version(), presenter.static_hdr10());
@@ -130,7 +129,10 @@ bool DrmStandardDvOutput::Submit(
   if (!buffer || pending_ || buffer->in_scanout_ || (buffer != buffers_[0] && buffer != buffers_[1])) return false;
   auto submit = [&] {
     return presenter.Submit({
-        buffer->framebuffer_, width_, height_, [buffer](bool reusable) { buffer->in_scanout_ = !reusable; },
+        buffer->framebuffer_,
+        width_,
+        height_,
+        [buffer](bool reusable) { buffer->in_scanout_ = !reusable; },
         frame.hdr10plus,
     });
   };

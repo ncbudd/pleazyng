@@ -34,8 +34,9 @@ class DrmStandardDvBuffer {
 
 class DrmStandardDvOutput {
  public:
-  bool Configure(DrmAtomicPresenter& presenter, uint32_t connector, uint32_t width, uint32_t height, double fps,
-                 bool pq_only = false);
+  bool Configure(
+      DrmAtomicPresenter& presenter, uint32_t connector, uint32_t width, uint32_t height, double fps,
+      bool pq_only = false);
   std::shared_ptr<DrmStandardDvBuffer> Acquire() const;
   bool Submit(
       DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame,

@@ -85,4 +85,20 @@ void main() {
     expect(await outside.exists(), isTrue);
     await outside.delete();
   });
+
+  test('empty cleanup does not resolve the temporary directory', () async {
+    var resolved = false;
+    final owner = PlayerTemporarySubtitleFiles(
+      temporaryDirectory: () async {
+        resolved = true;
+        throw StateError('empty cleanup must not need a platform directory');
+      },
+    );
+
+    await owner.retain(const []);
+    await owner.deleteUnretained(const []);
+    await owner.dispose();
+
+    expect(resolved, isFalse);
+  });
 }

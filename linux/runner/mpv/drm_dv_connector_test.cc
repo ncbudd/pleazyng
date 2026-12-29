@@ -125,8 +125,10 @@ int Ioctl(int, unsigned long request, void* argument) {
           limits[1] = kernel.max_depth;
         }
       } else {
-        std::strcpy(property.name, property.prop_id == 77 ? "Colorspace" :
-                                   kernel.rgb_control ? "Broadcast RGB" : "unrelated");
+        std::strcpy(
+            property.name, property.prop_id == 77 ? "Colorspace"
+                           : kernel.rgb_control   ? "Broadcast RGB"
+                                                  : "unrelated");
         property.flags = DRM_MODE_PROP_ENUM;
       }
       return 0;

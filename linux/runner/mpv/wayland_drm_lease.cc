@@ -115,7 +115,7 @@ struct WaylandDrmLease::Impl {
       close(fd);
       return;
     }
-    struct stat node{};
+    struct stat node {};
     if (fstat(fd, &node) < 0 || !S_ISCHR(node.st_mode)) {
       close(fd);
       return;
@@ -201,9 +201,8 @@ struct WaylandDrmLease::Impl {
     if (!report.can_request_video_lease() || !report.connector_leased || report.device != self->requested.device ||
         report.standard_dv_property != self->requested_property ||
         report.low_latency_property != self->requested_low_latency ||
-        report.hdr10plus_property != self->requested_hdr10plus ||
-        report.hdr10_property != self->requested_hdr10 || report.hdmi_edid_blob != self->requested_hdmi_edid ||
-        report.ps5_edid_blob != self->requested_ps5_edid) {
+        report.hdr10plus_property != self->requested_hdr10plus || report.hdr10_property != self->requested_hdr10 ||
+        report.hdmi_edid_blob != self->requested_hdmi_edid || report.ps5_edid_blob != self->requested_ps5_edid) {
       close(received_fd);
       self->EndLease("lease-connector-validation-failed");
       return;
@@ -441,15 +440,14 @@ std::string WaylandDrmLease::Diagnostics() const {
          << ";lease-state=" << state << ";offers=" << offers.size() << ";standard-dv-driver-candidates=" << candidates
          << ";hdr10plus=" << (plus ? "kernel-confirmed" : "inactive")
          << ";hdr10=" << (hdr10 ? "kernel-confirmed" : "inactive") << ";carrier="
-         << (low_latency ? "low-latency-422-12"
-             : signaled  ? "standard-rgb8"
+         << (low_latency     ? "low-latency-422-12"
+             : signaled      ? "standard-rgb8"
              : plus || hdr10 ? "bt2020-pq-rgb10"
-                         : "inactive")
+                             : "inactive")
          << ";atomic-presenter=" << (impl_->presenter ? "leased" : "inactive")
          << ";atomic-presented-frames=" << (impl_->presenter ? impl_->presenter->presented_frames() : 0)
          << ";last-output-clear=" << (impl_->last_clear_uncertain ? "uncertain" : "no-failure-recorded");
-  if (impl_->requested_ps5_edid)
-    result << ";ps5-hdmi=" << (signaled || plus || hdr10 ? "kernel-confirmed" : "pending");
+  if (impl_->requested_ps5_edid) result << ";ps5-hdmi=" << (signaled || plus || hdr10 ? "kernel-confirmed" : "pending");
   return result.str();
 }
 

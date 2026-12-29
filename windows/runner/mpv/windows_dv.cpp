@@ -16,8 +16,8 @@
 
 #include "../../../linux/runner/mpv/standard_dv_frame.h"
 #include "windows_dv_mode.h"
-#include "windows_dv_queue.h"
 #include "windows_dv_pq.h"
+#include "windows_dv_queue.h"
 
 namespace mpv::windv {
 namespace {
@@ -93,9 +93,10 @@ bool DirectOutput(const wchar_t* device, DISPLAYCONFIG_PATH_TARGET_INFO& result)
     const auto connector = t.outputTechnology;
     if (connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI &&
         connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL &&
-        connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED) return false;
-    if (found || !t.targetAvailable ||
-        t.rotation != DISPLAYCONFIG_ROTATION_IDENTITY || t.scaling != DISPLAYCONFIG_SCALING_IDENTITY ||
+        connector != DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED)
+      return false;
+    if (found || !t.targetAvailable || t.rotation != DISPLAYCONFIG_ROTATION_IDENTITY ||
+        t.scaling != DISPLAYCONFIG_SCALING_IDENTITY ||
         t.scanLineOrdering != DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE)
       return false;
     result = t;
@@ -166,8 +167,8 @@ struct Screen {
       display.cbSize = sizeof(display);
       if (!GetMonitorInfoW(monitor, &display) || !EqualRect(&info.rcMonitor, &display.rcMonitor) ||
           lstrcmpiW(display.szDevice, info.szDevice) || !DirectOutput(info.szDevice, next) || next.id != path.id ||
-          next.outputTechnology != path.outputTechnology ||
-          next.adapterId.HighPart != path.adapterId.HighPart || next.adapterId.LowPart != path.adapterId.LowPart ||
+          next.outputTechnology != path.outputTechnology || next.adapterId.HighPart != path.adapterId.HighPart ||
+          next.adapterId.LowPart != path.adapterId.LowPart ||
           next.refreshRate.Numerator != path.refreshRate.Numerator ||
           next.refreshRate.Denominator != path.refreshRate.Denominator)
         return false;
@@ -206,8 +207,7 @@ struct Screen {
         output.Reset();
       }
       if (output) {
-        dolby = try_dolby && desc.VendorId == 0x10de &&
-                path.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI &&
+        dolby = try_dolby && desc.VendorId == 0x10de && path.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI &&
                 driver.Open(info.szDevice, width == 3840 && hz > 30.1);
         break;
       }
@@ -220,8 +220,8 @@ struct Screen {
       adapter.SetTarget(*target);
     }
     if (FAILED(D3D11CreateDevice(
-                       gpu.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
-                       D3D11_SDK_VERSION, &device, nullptr, &context)))
+            gpu.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
+            D3D11_SDK_VERSION, &device, nullptr, &context)))
       return false;
     if (target && !pq.Init(device.Get(), width, height)) return false;
     return Check();
@@ -273,8 +273,8 @@ struct Screen {
     if (target) {
       ComPtr<ID3D11Texture2D> hdr;
       if ((!chain && !Acquire()) || FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&hdr))) ||
-          !pq.Draw(device.Get(), context.Get(), hdr.Get(), *target, f.frame, prepared->trim, rgba) ||
-          !Check()) return false;
+          !pq.Draw(device.Get(), context.Get(), hdr.Get(), *target, f.frame, prepared->trim, rgba) || !Check())
+        return false;
       if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
       if (epoch.load() != generation || chain->Present(1, 0) != S_OK) return false;
       adapter.Presented(std::move(*prepared));
@@ -348,7 +348,8 @@ struct Session {
           if (ok) {
             wchar_t flag[2]{};
             trace.reset();
-            if (!screen.target && GetEnvironmentVariableW(L"PLEAZYNG_STANDARD_DV_TRACE", flag, 2) == 1 && flag[0] == L'1')
+            if (!screen.target && GetEnvironmentVariableW(L"PLEAZYNG_STANDARD_DV_TRACE", flag, 2) == 1 &&
+                flag[0] == L'1')
               trace.emplace();
             acknowledged = composed = 0;
             ready = true;

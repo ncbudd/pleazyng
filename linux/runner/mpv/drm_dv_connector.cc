@@ -93,7 +93,7 @@ bool GetProperties(
 DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool require_lease, DrmIoctl call) {
   DrmDvConnector result;
   result.connector = connector;
-  struct stat descriptor{};
+  struct stat descriptor {};
   if (fd < 0 || connector == 0 || !call || fstat(fd, &descriptor) < 0 || !S_ISCHR(descriptor.st_mode)) {
     result.error = "invalid-drm-descriptor";
     return result;
@@ -168,8 +168,8 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       if (!std::strcmp(prop.name, "max bpc") && type == DRM_MODE_PROP_RANGE && prop.count_values == 2) {
         uint64_t limits[2]{};
         prop.values_ptr = Address(limits);
-        depth = !call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) && prop.count_values == 2 &&
-                limits[0] <= 10 && limits[1] >= 10;
+        depth = !call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) && prop.count_values == 2 && limits[0] <= 10 &&
+                limits[1] >= 10;
       }
       if (type == DRM_MODE_PROP_ENUM) {
         range |= !std::strcmp(prop.name, "Broadcast RGB");
@@ -215,14 +215,13 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
   // A lease offer is only a candidate. Require the sink's PQ and RGB
   // support even when a driver advertises HDR properties on every port.
   const bool invalid_bridge =
-      ps5_link && bridge &&
-      (dedicated || !deep_color || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
+      ps5_link && bridge && (dedicated || !deep_color || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
   if (ps5_link && (!result.standard_dv_property || ll_switch || invalid_bridge || duplicate || !edid)) {
     result.standard_dv_property = 0;
-    result.error = invalid_bridge ? "ps5-pro-bridge-rejected"
+    result.error = invalid_bridge           ? "ps5-pro-bridge-rejected"
                    : ll_switch || duplicate ? "conflicting-ps5-properties"
-                   : !edid ? "ps5-edid-unavailable"
-                           : "ps5-standard-dv-switch-missing";
+                   : !edid                  ? "ps5-edid-unavailable"
+                                            : "ps5-standard-dv-switch-missing";
     return result;
   }
   if (ps5_link || (!duplicate && edid && hdr)) {

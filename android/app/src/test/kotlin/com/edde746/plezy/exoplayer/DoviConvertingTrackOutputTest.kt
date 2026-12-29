@@ -336,8 +336,7 @@ class DoviConvertingTrackOutputTest {
     assertEquals(conflict, target.formats.last())
   }
 
-  private fun box(type: String, payload: ByteArray): ByteArray =
-    ByteBuffer.allocate(8 + payload.size).putInt(8 + payload.size).put(type.toByteArray()).put(payload).array()
+  private fun box(type: String, payload: ByteArray): ByteArray = ByteBuffer.allocate(8 + payload.size).putInt(8 + payload.size).put(type.toByteArray()).put(payload).array()
 
   private fun mp4Track(id: Int, version: Int, config: ByteArray): ByteArray {
     val tkhd = ByteBuffer.allocate(32).put(version.toByte()).putInt(12 + 8 * version, id)

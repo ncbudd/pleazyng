@@ -11,8 +11,8 @@
 #include <immintrin.h>
 #define PLEAZYNG_DV_AVX2_ROWS __attribute__((target("avx2")))
 #elif defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
-#include <windows.h>
 #include <immintrin.h>
+#include <windows.h>
 #ifdef PF_AVX2_INSTRUCTIONS_AVAILABLE
 // Keep MSVC's default x64 target. The Windows feature check covers OS
 // support for saving YMM registers as well as CPU support.
@@ -113,8 +113,8 @@ PLEAZYNG_DV_AVX2_ROWS bool PackRow8(const uint16_t* in, uint32_t* out, int width
     const auto c = _mm256_shuffle_epi8(mean, _mm256_broadcastsi128_si256(pick));
     const auto high_y = _mm256_and_si256(_mm256_slli_epi32(y, 4), _mm256_set1_epi32(0xff00));
     const auto high_c = _mm256_slli_epi32(_mm256_srli_epi32(c, 4), 16);
-    const auto low = _mm256_or_si256(_mm256_and_si256(y, _mm256_set1_epi32(15)),
-                                     _mm256_slli_epi32(_mm256_and_si256(c, _mm256_set1_epi32(15)), 4));
+    const auto low = _mm256_or_si256(
+        _mm256_and_si256(y, _mm256_set1_epi32(15)), _mm256_slli_epi32(_mm256_and_si256(c, _mm256_set1_epi32(15)), 4));
     const auto packed = _mm256_or_si256(_mm256_or_si256(high_y, high_c), low);
     // Lane-local shuffles produced 01 45 23 67. Restore scanout order.
     _mm256_storeu_si256(reinterpret_cast<__m256i*>(out), _mm256_permute4x64_epi64(packed, 0xd8));

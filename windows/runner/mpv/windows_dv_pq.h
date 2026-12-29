@@ -5,6 +5,7 @@
 #include <d3dcompiler.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
+
 #include <cstdio>
 
 #include "../../../linux/runner/mpv/dv_mapping.h"
@@ -87,7 +88,8 @@ float4 ps(float4 pos : SV_POSITION) : SV_TARGET {
 )hlsl";
 
 class PqRenderer {
-  template <class T> using Ptr = Microsoft::WRL::ComPtr<T>;
+  template <class T>
+  using Ptr = Microsoft::WRL::ComPtr<T>;
   struct Params {
     float limits[4], strength[4];
     float opponent[3][4], gamut[3][4], sink[3][4], positive[3][4], negative[3][4];
@@ -103,18 +105,21 @@ class PqRenderer {
  public:
   bool Init(ID3D11Device* device, UINT width, UINT height) {
     if (input_ || !device || !width || !height || width > 3840 || height > 2160 ||
-        device->GetFeatureLevel() < D3D_FEATURE_LEVEL_11_0) return false;
+        device->GetFeatureLevel() < D3D_FEATURE_LEVEL_11_0)
+      return false;
     Ptr<ID3DBlob> vs, ps;
     auto compile = [](const char* entry, const char* model, ID3DBlob** shader) {
       Ptr<ID3DBlob> errors;
-      HRESULT hr = D3DCompile(kPqShader, sizeof(kPqShader) - 1, "Pleazyng-PQ", nullptr, nullptr, entry, model,
-                              D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_IEEE_STRICTNESS, 0, shader, &errors);
+      HRESULT hr = D3DCompile(
+          kPqShader, sizeof(kPqShader) - 1, "Pleazyng-PQ", nullptr, nullptr, entry, model,
+          D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_IEEE_STRICTNESS, 0, shader, &errors);
       if (FAILED(hr) && errors) std::fputs(static_cast<const char*>(errors->GetBufferPointer()), stderr);
       return SUCCEEDED(hr);
     };
     if (!compile("vs", "vs_5_0", vs.GetAddressOf()) || !compile("ps", "ps_5_0", ps.GetAddressOf()) ||
         FAILED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &vertex_)) ||
-        FAILED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &pixel_))) return false;
+        FAILED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &pixel_)))
+      return false;
 
     D3D11_BUFFER_DESC params{};
     params.ByteWidth = sizeof(Params);
@@ -134,7 +139,8 @@ class PqRenderer {
     };
     const auto& t = PqTable();
     if (!table(sizeof(t.nits), t.nits, nits_.GetAddressOf(), light_.GetAddressOf()) ||
-        !table(sizeof(t.pq), t.pq, codes_.GetAddressOf(), pq_.GetAddressOf())) return false;
+        !table(sizeof(t.pq), t.pq, codes_.GetAddressOf(), pq_.GetAddressOf()))
+      return false;
     D3D11_TEXTURE2D_DESC src{};
     src.Width = width_ = width;
     src.Height = height_ = height;
@@ -146,14 +152,17 @@ class PqRenderer {
   }
 
   // This context and swapchain are private to the presenter thread.
-  bool Draw(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11Texture2D* output, const DvTarget& target,
-            const pleazyng_standard_dv_frame& f, const low_latency::Trim& trim, const std::vector<uint16_t>& rgba) {
+  bool Draw(
+      ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11Texture2D* output, const DvTarget& target,
+      const pleazyng_standard_dv_frame& f, const low_latency::Trim& trim, const std::vector<uint16_t>& rgba) {
     if (!image_ || !output || f.width != width_ || f.height != height_ || rgba.size() != size_t(width_) * height_ * 4 ||
-        f.level1[1] > 4095 || f.source_max_pq > 4095 || target.peak_pq < 2055 || target.peak_pq > 4095) return false;
+        f.level1[1] > 4095 || f.source_max_pq > 4095 || target.peak_pq < 2055 || target.peak_pq > 4095)
+      return false;
     D3D11_TEXTURE2D_DESC desc{};
     output->GetDesc(&desc);
     if (desc.Format != DXGI_FORMAT_R10G10B10A2_UNORM || desc.Width != width_ || desc.Height != height_ ||
-        desc.SampleDesc.Count != 1) return false;
+        desc.SampleDesc.Count != 1)
+      return false;
     unsigned invalid = 0;
     for (size_t i = 0; i < rgba.size(); i += 4) invalid |= rgba[i] | rgba[i + 1] | rgba[i + 2];
     if (invalid > 4095) return false;

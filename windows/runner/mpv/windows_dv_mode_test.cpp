@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "windows_dv_mode.h"
-#include "windows_dv_queue.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+
+#include "windows_dv_queue.h"
 
 using namespace mpv::windv;
 
@@ -42,8 +43,8 @@ static void TestPq() {
   }
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> ctx;
-  Check(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
-                                    &device, nullptr, &ctx)));
+  Check(SUCCEEDED(D3D11CreateDevice(
+      nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &ctx)));
   constexpr UINT w = 3840, h = 2160;
   PqRenderer renderer;
   Check(renderer.Init(device.Get(), w, h));

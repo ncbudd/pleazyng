@@ -895,8 +895,8 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
     return std::move(prepared);
   };
   if (pq_compute_ && adapter.pq_rgb() &&
-      pq_compute_->Pack(standard_dv_texture_, adapter.hdr10plus_version(), frame, pixels, stride, length,
-                        prepared->hdr10plus))
+      pq_compute_->Pack(
+          standard_dv_texture_, adapter.hdr10plus_version(), frame, pixels, stride, length, prepared->hdr10plus))
     return finish();
   if (pq_compute_ && !adapter.pq_rgb() &&
       pq_compute_->PackDv(standard_dv_texture_, frame, *prepared, adapter.target(), pixels, stride, length))

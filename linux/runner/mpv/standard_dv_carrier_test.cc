@@ -166,18 +166,16 @@ void TestFrameAdapter() {
     assert(convert());
     auto reference = carrier;
     mpv::Hdr10PlusFrame scalar;
-    assert(
-        mpv::hdr10plus::Pack(
-            1, picture, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth, reference.size(), scalar,
-            false));
+    assert(mpv::hdr10plus::Pack(
+        1, picture, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth, reference.size(), scalar, false));
     assert(reference == carrier && scalar.payload == measured->hdr10plus.payload);
     mpv::StandardDvFrameAdapter hdr10;
     hdr10.SetTarget({}, -1, true);
     auto static_frame = hdr10.Prepare(picture, true);
     assert(static_frame);
     std::fill(reference.begin(), reference.end(), 0);
-    assert(hdr10.Pack(picture, *static_frame, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth,
-                      reference.size()));
+    assert(hdr10.Pack(
+        picture, *static_frame, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth, reference.size()));
     assert(reference == carrier && static_frame->hdr10plus.Valid(-1) && !static_frame->hdr10plus.Valid(1));
     assert(static_frame->hdr10plus.max_nits == measured->hdr10plus.max_nits);
     assert(static_frame->hdr10plus.min_0001_nits == measured->hdr10plus.min_0001_nits);
@@ -490,12 +488,13 @@ int Benchmark(int count, bool capture = false) {
       frame.level1[1] = 2999;
       frame.level1[2] = 1200 + i % 1450;
       auto candidate = adapter.Prepare(frame, true);
-      if (!candidate || !adapter.Pack(frame, *candidate, input.data(), w * 4, input.size(), output.data(), w,
-                                      output.size()))
+      if (!candidate ||
+          !adapter.Pack(frame, *candidate, input.data(), w * 4, input.size(), output.data(), w, output.size()))
         return 1;
       adapter.Presented(std::move(*candidate));
       trace.Record(adapter);
-    } else if (!mpv::hdr10plus::Pack(1, frame, input.data(), w * 4, input.size(), output.data(), w, output.size(), hdr)) {
+    } else if (!mpv::hdr10plus::Pack(
+                   1, frame, input.data(), w * 4, input.size(), output.data(), w, output.size(), hdr)) {
       return 1;
     }
     ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
@@ -520,8 +519,8 @@ int Benchmark(int count, bool capture = false) {
   std::sort(ms.begin(), ms.end());
   std::printf(
       "4K %s only, %d pictures, p50 %.2f p95 %.2f max %.2f ms, %d over 24 fps budget\n",
-      capture ? "Standard DV packing" : "HDR10+ conversion", count, ms[count / 2], ms[count * 95 / 100],
-      ms.back(), missed);
+      capture ? "Standard DV packing" : "HDR10+ conversion", count, ms[count / 2], ms[count * 95 / 100], ms.back(),
+      missed);
   return missed ? 3 : 0;
 }
 

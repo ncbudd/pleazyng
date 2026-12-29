@@ -16,8 +16,9 @@ namespace mpv::hdr10plus {
 // source FBO available for the CPU path. Never re-render a second movie frame.
 class Compute {
  public:
-  bool Pack(GLuint texture, int version, const pleazyng_standard_dv_frame& frame, uint32_t* dst, size_t stride,
-            size_t capacity, Hdr10PlusFrame& result) {
+  bool Pack(
+      GLuint texture, int version, const pleazyng_standard_dv_frame& frame, uint32_t* dst, size_t stride,
+      size_t capacity, Hdr10PlusFrame& result) {
     result = {};
     const size_t w = frame.width, h = frame.height;
     if (disabled_ || !texture || !dst || version < -1 || version > 1 || !w || w > 4096 || !h || h > 2160 ||
@@ -57,24 +58,26 @@ class Compute {
     candidate.min_0001_nits = std::min(65535L, std::lround(10000 * transfer.nits[frame.source_min_pq]));
     candidate.static_pq = version < 0;
     const unsigned count = (right - left) * (bottom - top);
-    const bool ok = !data[1281] && (version < 0 || Summarize(data, count, version, candidate)) && candidate.Valid(version);
+    const bool ok =
+        !data[1281] && (version < 0 || Summarize(data, count, version, candidate)) && candidate.Valid(version);
     if (!Read(data, ok, dst, w, h, stride)) return false;
     result = candidate;
     return true;
   }
 
-  bool PackDv(GLuint texture, const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared,
-              const DvTarget& target, uint32_t* dst, size_t stride, size_t capacity) {
+  bool PackDv(
+      GLuint texture, const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared,
+      const DvTarget& target, uint32_t* dst, size_t stride, size_t capacity) {
     const size_t w = frame.width, h = frame.height;
     const bool player = target.peak_pq != 0;
     const auto& batch = prepared.packets;
     if (disabled_ || !texture || !dst || !w || w > 4096 || (w & 1) || !h || h > 2160 || stride < w ||
-        stride > SIZE_MAX / h || capacity < (h - 1) * stride + w || !frame.sequence ||
-        !prepared.Matches(frame) ||
+        stride > SIZE_MAX / h || capacity < (h - 1) * stride + w || !frame.sequence || !prepared.Matches(frame) ||
         !batch.count || batch.count > batch.packets.size() ||
         batch.count * StandardDvPacketBatch::kPixelsPerPacket > w * h ||
-        (player && (target.peak_pq < 2055 || target.peak_pq > 4095 || frame.source_max_pq > 4095 ||
-                    frame.level1[1] > 4095)) || !Supported())
+        (player &&
+         (target.peak_pq < 2055 || target.peak_pq > 4095 || frame.source_max_pq > 4095 || frame.level1[1] > 4095)) ||
+        !Supported())
       return false;
 
     State state;
@@ -169,7 +172,8 @@ class Compute {
   bool Disable() {
     disabled_ = true;
     // Discard errors from this optional path before the synchronous fallback.
-    for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; ++i) {}
+    for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; ++i) {
+    }
     return false;
   }
 
