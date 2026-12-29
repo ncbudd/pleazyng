@@ -86,6 +86,34 @@ static void checkGroups() {
     }
 }
 
+// Decoders may give us separate views, each ending at its last
+// accessible word. Poison the unused component between each pair.
+static void checkSplitP010() {
+    constexpr int w=32;
+    std::mt19937 rng(211);
+    uint16_t y[2*w], u[w/2], v[w/2];
+    std::vector<uint16_t> cb(w-1,0xffff), cr(w-1,0);
+    const uint8_t* planar[]={reinterpret_cast<uint8_t*>(y),reinterpret_cast<uint8_t*>(u),
+                             reinterpret_cast<uint8_t*>(v)};
+    const uint8_t* split[]={planar[0],reinterpret_cast<uint8_t*>(cb.data()),
+                            reinterpret_cast<uint8_t*>(cr.data())};
+    int stride[]={2*w,w,w}, pitch[]={2*w,2*w,2*w};
+    for (int n=0;n<64;++n) {
+        for (auto& sample:y) sample=rng()%1024;
+        for (int i=0;i<w/2;++i) {
+            u[i]=rng()%1024;
+            v[i]=rng()%1024;
+            cb[2*i]=uint16_t(u[i]<<6);
+            cr[2*i]=uint16_t(v[i]<<6);
+        }
+        Statistics a,b;
+        assert(measure(planar,stride,w,2,a));
+        for (auto& sample:y) sample=uint16_t(sample<<6);
+        assert(measure<true>(split,pitch,w,2,b));
+        assert(prefixSei(a)==prefixSei(b));
+    }
+}
+
 // Exercise the MaxRGB-only path with a prefilled heap. An initially
 // empty heap must still retain dim highlights. A single bright sample
 // anywhere in the group must count toward the 100 nit distribution.
@@ -189,6 +217,7 @@ int main() {
     assert(tail.percentile[8]==0);
     checkWorkers();
     checkGroups();
+    checkSplitP010();
     checkLightBounds();
     checkBlocks();
     for (int i=1;i<=1023;++i) {
