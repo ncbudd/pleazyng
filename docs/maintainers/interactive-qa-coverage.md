@@ -22,8 +22,8 @@ covered.
 ## Active cross-platform checkpoint — 2026-12-29
 
 The product baseline is `f673a72924981003088a2f289bbbb68e86c468be`. The QA
-branch adds workflow and harness changes; its only app-side test support lets
-Flutter integration tests reuse a binding already installed by their runner.
+branch adds workflow, harness, and focused app/test changes; each app-side
+finding and its exact-source requalification is recorded below.
 
 - Commit `0977ebccd` adds all six codec playback and track-selection flows to
   both iPhone and iPad simulator passes, with separate retained output folders.
@@ -3111,3 +3111,50 @@ Neither had produced UI evidence. The workflow push for the corrected source
 will start the next exact-source lane where its path filters apply. Current
 source iPhone, iPad, Android form-factor, macOS, Windows, PS5, Vega, Tizen,
 tvOS, webOS and aerynOS interaction or compile qualification remains open.
+
+### Linux Back semantics and current platform builds — 2026-12-29
+
+Exact-source Linux run
+[`52533631409`](https://github.com/snapetech-org/pleazyng/actions/runs/52533631409)
+used `df2b238177e175880616599dce3e07bbf09c5efb`. ARM64 completed fresh
+onboarding, Jellyfin sign-in, Search, and the `Maestro Movie` detail route. The
+Back arrow was visible, but AT-SPI exposed only an unnamed push button and the
+real interaction harness timed out waiting for `Back`. This proves the
+explicit label inside the focus subtree did not repair the native accessibility
+tree. The ARM64 screenshot, AT-SPI tree, startup diagnostics, and full job log
+are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52533631409/arm64-artifact/`.
+The x64 sibling was canceled after that required architecture failed; its
+partial onboarding and home evidence are retained in `x64-artifact/`.
+
+The working-tree correction moves the explicit labeled semantics container
+outside the focus subtree and excludes child semantics. Five focused Back
+widget tests and 19 Linux workflow-contract tests pass, and
+`scripts/format_dart.sh --check` reports 3,421 files unchanged. Native Linux
+AT-SPI requalification is still pending a new exact-source run.
+
+Windows run
+[`52533631459`](https://github.com/snapetech-org/pleazyng/actions/runs/52533631459)
+also used `df2b238`. Its x64 app build and runtime staging succeeded. A
+standalone launch remained alive and reported the Dart VM service and first
+frame, but `flutter test -d windows` failed before test code connected with
+`The log reader stopped unexpectedly, or never started.` ARM64 was canceled
+after preserving the x64 diagnostics and job logs. This is an unresolved
+Flutter Windows debug-attach failure, not evidence that the app UI passed or
+that the app crashed. Evidence is under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52533631459/`.
+
+Current-source Amazon Vega run
+[`52534655060`](https://github.com/snapetech-org/pleazyng/actions/runs/52534655060)
+completed successfully and produced ARM64, ARMv7, and x86_64 VPKGs. Their
+SHA-256 manifest verifies. This qualifies package production for this source,
+not installation or playback on Vega hardware. Packages, manifest, size
+report, run metadata, and artifact inventory are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/vega-52534655060/`.
+
+At this checkpoint, Android/iOS aggregate `52533631420`, macOS interaction
+`52533631548`, PS5 package `52534620676`, Tizen ARM and x64 packages
+`52534698948` and `52534748843`, and public CI/package suite `52535321327`
+remain active or queued. These lanes are independent of the Linux failure.
+tvOS, webOS, aerynOS, physical-device, and full feature-surface coverage remain
+open.

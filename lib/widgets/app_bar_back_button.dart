@@ -102,30 +102,30 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
     };
 
     final semanticLabel = widget.semanticLabel ?? t.common.back;
-    final button = FocusableWrapper(
-      focusNode: widget.focusNode,
-      onSelect: _handlePressed,
-      onKeyEvent: _handleKeyEvent,
-      includeFocusSemantics: false,
-      autoScroll: false,
-      disableScale: true,
-      descendantsAreFocusable: false,
-      borderRadius: 20,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: ExcludeFocus(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Semantics(
-              // Keep this as the single labeled button node. A child
-              // gesture or Tooltip node can otherwise leave Linux's native
-              // accessibility bridge with an unnamed control.
-              container: true,
-              excludeSemantics: true,
-              label: semanticLabel,
-              button: true,
-              onTap: _handlePressed,
+    final button = Semantics(
+      // Keep the accessible control outside the focus subtree. Native Linux
+      // AT-SPI exposed the nested version as an unnamed push button even when
+      // the Flutter semantics tree reported this label.
+      container: true,
+      excludeSemantics: true,
+      label: semanticLabel,
+      button: true,
+      onTap: _handlePressed,
+      child: FocusableWrapper(
+        focusNode: widget.focusNode,
+        onSelect: _handlePressed,
+        onKeyEvent: _handleKeyEvent,
+        includeFocusSemantics: false,
+        autoScroll: false,
+        disableScale: true,
+        descendantsAreFocusable: false,
+        borderRadius: 20,
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: ExcludeFocus(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
               child: Tooltip(
                 message: semanticLabel,
                 child: GestureDetector(

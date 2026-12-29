@@ -58,6 +58,7 @@ void main() {
     final semanticWidget = find.byWidgetPredicate(
       (widget) => widget is Semantics && widget.properties.label == t.common.back,
     );
+    expect(tester.widget<Semantics>(semanticWidget).container, isTrue);
     expect(tester.widget<Semantics>(semanticWidget).excludeSemantics, isTrue);
     semantics.dispose();
   });
