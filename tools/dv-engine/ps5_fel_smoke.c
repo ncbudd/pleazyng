@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern void begin_test(unsigned pictures);
+extern int begin_test(unsigned pictures);
 extern int retire_picture(uint64_t token, int64_t pts, int index);
 
 #define REQUIRE(expr) do { \
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     picture = av_frame_alloc();
     REQUIRE(packet && picture);
     if (timed) start = last = av_gettime_relative();
-    begin_test(expected);
+    const int paced = begin_test(expected);
     for (;;) {
         int read = av_read_frame(input, packet);
         REQUIRE(read >= 0 || read == AVERROR_EOF);
@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
         if (read < 0) break;
     }
     REQUIRE(index == expected && !fel.count && !fel.pending);
-    if (timed) {
+    if (timed && !paced) {
         REQUIRE(last > start);
         printf("{\"pictures\":%d,\"elapsedUs\":%lld,\"fps\":%.3f,\"warmup\":8,"
                "\"baseThreads\":%d,\"elDeferred\":%d,\"overBudget\":%d,\"peakUs\":%lld,\"hardwareVerified\":false}\n",

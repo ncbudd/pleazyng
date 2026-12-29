@@ -2,8 +2,9 @@
 #include "../../ps5/native/dv_output.hpp"
 #include <cstdio>
 
-extern "C" void begin_test(unsigned) {
+extern "C" int begin_test(unsigned) {
     plzdv::startSequence({}, 24, 0);
+    return 0;
 }
 
 extern "C" int retire_profile(uint64_t token, int64_t pts, int index, unsigned profile) {

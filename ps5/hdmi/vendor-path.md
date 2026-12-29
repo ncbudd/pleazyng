@@ -401,6 +401,27 @@ measure each complete single-layer clip separately, including
 FEL measurement. All these host checks use simulated ports and provide
 no evidence of physical HDMI signalling.
 
+### Check frame deadlines with real decoding
+
+Set `PS5_DV_PACED=1` with `PS5_DV_KIT` for all six ten-second inputs or
+with `PS5_FEL_LONG_CLIP` for the continuous 2,880-picture test. This
+adds a separate run. The producer decodes and packs each picture into
+the bridge. A display thread starts after three pictures and consumes
+the matching tokens on a monotonic clock at the stream's exact PTS.
+The producer waits for a slot when all three are occupied. The first
+three rasters use staging while VideoOut registers the direct buffers.
+
+- `notReadyAtPts` counts pictures the producer supplied after their PTS.
+- `maxStarvationUs` measures the worst such delay.
+- `missedNextPts` counts flips that finished after the next picture was due,
+  including time spent waiting for the host scheduler.
+
+The clock never restarts to hide a stall. Late frames still go through the
+same marker and metadata checks in order. The test does not emulate a TV's
+refresh cadence or drop late frames. A zero process exit certifies the
+picture sequence only. Count deadline misses separately from raw decoder
+throughput and gaps between adjacent flips.
+
 ## Capture 24 decoded pictures on Sony OS
 
 Use the same lossless RGB setup as the single-picture check. Choose fixed

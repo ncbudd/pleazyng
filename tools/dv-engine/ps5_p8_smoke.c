@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern void begin_test(unsigned pictures);
+extern int begin_test(unsigned pictures);
 extern int retire_profile(uint64_t, int64_t, int, unsigned);
 
 #define REQUIRE(expr) do { \
@@ -85,6 +85,7 @@ int main(int argc, char **argv) {
     int over = 0;
     int64_t peak = 0, start = 0, last = 0;
     const int64_t budget = 1000000LL * period.num / period.den;
+    int paced = 0;
     if (timed) start = last = av_gettime_relative();
     for (;;) {
         int read = av_read_frame(input, packet);
@@ -96,7 +97,7 @@ int main(int argc, char **argv) {
         int rc;
         while ((rc = avcodec_receive_frame(decoder, picture)) == 0) {
             const int sample = index % 24;
-            if (!sample) begin_test((unsigned)expected);
+            if (!sample) paced = begin_test((unsigned)expected);
             const int64_t pts = picture->best_effort_timestamp;
             REQUIRE(pts == av_rescale_q(index, period, decoder->pkt_timebase));
             REQUIRE(picture->format == AV_PIX_FMT_YUV420P10LE && picture->color_trc == transfer);
@@ -130,8 +131,9 @@ finished:
     REQUIRE(index == expected);
     printf("Profile %u CCID %u, %d virtual flips, hardware unverified\n",
            cfg->dv_profile, cfg->dv_bl_signal_compatibility_id, index);
-    if (timed) {
-        REQUIRE(last > start && !state.pending && !state.count);
+    REQUIRE(!state.pending && !state.count);
+    if (timed && !paced) {
+        REQUIRE(last > start);
         printf("{\"pictures\":%d,\"elapsedUs\":%lld,\"fps\":%.3f,\"warmup\":8,"
                "\"baseThreads\":%d,\"overBudget\":%d,\"peakUs\":%lld,\"hardwareVerified\":false}\n",
                index, (long long)(last - start), 1e6 * index / (last - start),

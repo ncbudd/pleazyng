@@ -6,6 +6,11 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <condition_variable>
+#include <thread>
+extern "C" {
+#include <libavutil/mathematics.h>
+}
 
 extern "C" void wire_open();
 extern "C" void wire_close();
@@ -14,17 +19,19 @@ extern "C" void wire_compatibility(uint64_t,int64_t,const uint8_t*,int);
 
 static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
-static bool burst,continuous,timed,direct,rehearsal;
+static bool burst,continuous,timed,direct,rehearsal,paced;
 static unsigned pictures,total;
 static std::FILE *checks,*rows;
 
-extern "C" void begin_test(unsigned expected){
+extern "C" int begin_test(unsigned expected){
+    if(continuous)return paced; // Timed cycles must keep one uninterrupted session.
     total=expected;
-    if(continuous)return; // Timed cycles must keep one uninterrupted session.
     wire_open();
     continuous=std::getenv("PS5_BRIDGE_VIDEO")!=nullptr;
     timed=std::getenv("PS5_BRIDGE_TIMED")!=nullptr;
     burst=std::getenv("PS5_ANALYZER_SEQUENCE")!=nullptr;
+    paced=std::getenv("PS5_BRIDGE_PACED")!=nullptr;
+    assert(!paced || (continuous && timed && expected>=3));
     auto mode=pleazyng_videoout_link().active;
     if(auto path=std::getenv("PS5_COMPARE_RASTERS")){
         assert(burst!=continuous && !timed);
@@ -41,12 +48,13 @@ extern "C" void begin_test(unsigned expected){
         }
         assert(rehearsal?plzdv::armRehearsal(display,mode,direct):
                direct?plzdv::armDirect(display,mode):plzdv::armBridge(display,mode));
-        return;
+        return paced;
     }
     assert(burst?plzdv::armAnalyzerSequence(display,mode):plzdv::armWire(display,mode));
+    return 0;
 }
 
-extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned profile){
+static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile){
     using namespace plzdv;
     if(continuous){
         if(!token || index!=int(pictures%24))return 0;
@@ -55,9 +63,11 @@ extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned prof
         wire_analyzer(token,pts,edid.data(),rehearsal?9:0,capture.empty()?nullptr:capture.data());
         auto report=bridgeReport();
         ++pictures;
+        // The decoder fills the queue before the first flip offers surfaces.
+        const unsigned staged=paced?3u:1u;
         if(report.onboard || report.signalAccepted || report.rehearsal!=rehearsal ||
            report.directRequested!=direct || report.directOffered!=direct || report.directRc ||
-           report.directFrames!=(direct?pictures-1:0))return 0;
+           report.directFrames!=(direct && pictures>staged?pictures-staged:0))return 0;
         if(rehearsal && (!report.modelEnabled || !report.modelRevealed))return 0;
         if(rehearsal && pictures==2880){
             if(report.state!=BridgeState::Complete || !report.modelRestored)return 0;
@@ -122,6 +132,83 @@ extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned prof
     }
     if(index==23)wire_close();
     return wireReport().state==WireState::Retired && !pleazyng_dv_observed();
+}
+
+// Only tokens cross this queue. The real bridge retains the three
+// decoded pictures. Keep one producer slot reserved until the display
+// retires a picture, so the next decode can never silently overflow it.
+class PacedDisplay {
+    using Clock=std::chrono::steady_clock;
+    using Us=std::chrono::microseconds;
+    struct Frame {
+        uint64_t token;
+        int64_t pts;
+        int index;
+        unsigned profile;
+        Clock::time_point ready;
+    };
+    std::array<Frame,3> slots{};
+    std::thread consumer;
+    std::mutex lock;
+    std::condition_variable changed;
+    unsigned sent=0,shown=0;
+    bool stopped=false;
+
+    void present(){
+        auto origin=Clock::now();
+        unsigned starved=0,missed=0;
+        int64_t maxWait=0;
+        std::unique_lock<std::mutex> guard(lock);
+        while(shown<total){
+            changed.wait(guard,[&]{return stopped || sent>shown;});
+            if(stopped)return;
+            const Frame frame=slots[shown%slots.size()];
+            guard.unlock();
+            const auto due=origin+Us(frame.pts);
+            const auto deadline=origin+Us(av_rescale_q(shown+1,
+                 frame.profile==7?AVRational{1001,24000}:AVRational{1,24},AVRational{1,1000000}));
+            if(frame.ready>due){
+                ++starved;
+                maxWait=std::max<int64_t>(maxWait,std::chrono::duration_cast<Us>(frame.ready-due).count());
+            }
+            std::this_thread::sleep_until(due);
+            const bool ok=displayPicture(frame.token,frame.pts,frame.index,frame.profile)!=0;
+            if(Clock::now()>deadline)++missed;
+            guard.lock();
+            if(!ok)stopped=true;
+            else ++shown;
+            changed.notify_one();
+            if(stopped)return;
+        }
+        std::printf("{\"pacedPictures\":%u,\"prerollPictures\":3,\"notReadyAtPts\":%u,"
+                    "\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"hardwareVerified\":false}\n",
+                    shown,starved,(long long)maxWait,missed);
+    }
+public:
+    int submit(uint64_t token,int64_t pts,int index,unsigned profile){
+        std::unique_lock<std::mutex> guard(lock);
+        if(stopped || !token || sent>=total || sent-shown>=slots.size())return 0;
+        slots[sent%slots.size()]={token,pts,index,profile,Clock::now()};
+        if(++sent==slots.size())consumer=std::thread(&PacedDisplay::present,this);
+        changed.notify_one();
+        changed.wait(guard,[&]{return stopped || (sent==total?shown==total:sent-shown<slots.size());});
+        return !stopped;
+    }
+    ~PacedDisplay(){
+        if(!consumer.joinable())return;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            stopped=true;
+            changed.notify_one();
+        }
+        consumer.join();
+    }
+};
+
+extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned profile){
+    if(!paced)return displayPicture(token,pts,index,profile);
+    static PacedDisplay player;
+    return player.submit(token,pts,index,profile);
 }
 
 extern "C" int retire_picture(uint64_t token,int64_t pts,int index){

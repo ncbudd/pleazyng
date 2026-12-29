@@ -141,6 +141,10 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
         gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"
         g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
             "$tmp/port.o" "$tmp/single.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/single-wire"
+        if [[ -n ${PS5_DV_PACED:-} ]]; then
+            PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_BRIDGE_PACED=1 \
+                "$tmp/fel-wire" "$PS5_DV_KIT/Profile-7-FEL-10s.mp4" --cycles 10
+        fi
         for spec in synthetic-p7-mel:7:6 Profile-8.1:8:1 Profile-8.2:8:2 Profile-8.4:8:4 Profile-8.4-DVB:8:4; do
             IFS=: read -r name profile ccid <<< "$spec"
             clip="$PS5_DV_KIT/$name.mp4"
@@ -154,9 +158,13 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
                 "$tmp/single-wire" "$clip" --first-cycle
             PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
                 "$tmp/single-wire" "$clip" --first-cycle
+            if [[ $profile == 7 ]]; then clip="$PS5_DV_KIT/Profile-7-MEL-10s.mp4"; fi
             if [[ -n ${PS5_DV_TIMED:-} ]]; then
-                if [[ $profile == 7 ]]; then clip="$PS5_DV_KIT/Profile-7-MEL-10s.mp4"; fi
                 PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 \
+                    "$tmp/single-wire" "$clip" --timed
+            fi
+            if [[ -n ${PS5_DV_PACED:-} ]]; then
+                PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_BRIDGE_PACED=1 \
                     "$tmp/single-wire" "$clip" --timed
             fi
         done
@@ -168,5 +176,9 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
         PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_REHEARSE_VIDEO=1 \
             "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
         PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
+        if [[ -n ${PS5_DV_PACED:-} ]]; then
+            PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_BRIDGE_PACED=1 \
+                "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
+        fi
     fi
 fi
