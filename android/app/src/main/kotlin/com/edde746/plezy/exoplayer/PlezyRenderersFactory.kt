@@ -321,7 +321,7 @@ private class PositionFixAudioSink(
   sink: AudioSink,
   private val rawPositionUs: AtomicLong,
   private val audioDelayUs: AtomicLong,
-  private val shouldBlockDirectAudioOutput: ((Format) -> Boolean)?,
+  shouldBlockDirectAudioOutput: ((Format) -> Boolean)?,
   private val onAudioCapabilitiesChanged: (() -> Unit)?,
   private val log: ((String, String, String) -> Unit)?
 ) : ForwardingAudioSink(sink) {
@@ -334,30 +334,17 @@ private class PositionFixAudioSink(
   // Transient counter-offset: after seek/flush, ramp offset from 0 to full
   // over recoveryDurationUs to prevent video frame drops.
   private var recoveryDurationUs = 0L
-  private val loggedDirectBlockMimeTypes = mutableSetOf<String>()
+  private val directOutput = DirectAudioFormatGate(shouldBlockDirectAudioOutput, log)
   private var loggedFirstBuffer = false
 
   override fun supportsFormat(format: Format): Boolean {
-    if (blocksDirectAudioOutput(format)) return false
+    if (directOutput.blocks(format)) return false
     return super.supportsFormat(format)
   }
 
   override fun getFormatSupport(format: Format): Int {
-    if (blocksDirectAudioOutput(format)) return AudioSink.SINK_FORMAT_UNSUPPORTED
+    if (directOutput.blocks(format)) return AudioSink.SINK_FORMAT_UNSUPPORTED
     return super.getFormatSupport(format)
-  }
-
-  private fun blocksDirectAudioOutput(format: Format): Boolean {
-    if (shouldBlockDirectAudioOutput?.invoke(format) != true) return false
-    val mimeType = format.sampleMimeType ?: "unknown"
-    if (loggedDirectBlockMimeTypes.add(mimeType)) {
-      log?.invoke(
-        "info",
-        "audio",
-        "Blocking direct $mimeType output; decoded PCM output will be preferred"
-      )
-    }
-    return true
   }
 
   override fun handleBuffer(
@@ -462,6 +449,27 @@ private class PositionFixAudioSink(
     rawPositionUs.set(Long.MIN_VALUE)
     suppressedErrorCount = 0
     super.reset()
+  }
+}
+
+@OptIn(UnstableApi::class)
+private class DirectAudioFormatGate(
+  private val shouldBlockDirectAudioOutput: ((Format) -> Boolean)?,
+  private val log: ((String, String, String) -> Unit)?
+) {
+  private val loggedDirectBlockMimeTypes = mutableSetOf<String>()
+
+  fun blocks(format: Format): Boolean {
+    if (shouldBlockDirectAudioOutput?.invoke(format) != true) return false
+    val mimeType = format.sampleMimeType ?: "unknown"
+    if (loggedDirectBlockMimeTypes.add(mimeType)) {
+      log?.invoke(
+        "info",
+        "audio",
+        "Blocking direct $mimeType output; decoded PCM output will be preferred"
+      )
+    }
+    return true
   }
 }
 

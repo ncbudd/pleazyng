@@ -5,10 +5,8 @@ import AVFoundation
 
 /// Serializes AVAudioSession activation off the main thread.
 ///
-/// `setActive` is synchronous and can block on the audio server and route
-/// negotiation; Xcode's runtime checker reports it as a UI-hang risk when it
-/// runs on the main thread. A private serial queue keeps activate/deactivate
-/// transitions in submission order without stalling Flutter's UI thread.
+/// Route negotiation can block. Keep transitions in submission order
+/// without stalling Flutter while the audio server responds.
 final class AudioSessionActivationQueue {
     typealias Activation = (Bool, AVAudioSession.SetActiveOptions) throws -> Void
 
@@ -48,9 +46,7 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
     private var currentMetadata: [String: Any] = [:]
     var handlersCleared = false
 
-    // The artwork URL of the most recent setMetadata call. Downloads are
-    // async; a slow response for track A must not overwrite track B's
-    // now-playing info (last-writer-wins race on fast track changes).
+    // A slow artwork download must not replace a newer track's now-playing info.
     private var latestArtworkUrl: String?
     private let artworkLoader = MediaArtworkLoader()
     private var artworkPending = false
@@ -102,22 +98,6 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
             recognizer.view?.removeGestureRecognizer(recognizer)
         }
         #endif
-    }
-
-    private func setupAudioSessionObservers() {
-        let session = AVAudioSession.sharedInstance()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleAudioSessionInterruption(_:)),
-            name: AVAudioSession.interruptionNotification,
-            object: session
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleAudioRouteChange(_:)),
-            name: AVAudioSession.routeChangeNotification,
-            object: session
-        )
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -279,6 +259,62 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
         clearRemoteCommands()
     }
 
+    private func setNativePlaybackState(_ stateString: String) {
+        #if os(iOS) || os(tvOS)
+        if #available(iOS 13.0, tvOS 13.0, *) {
+            switch stateString {
+            case "playing":
+                nowPlayingCenter.playbackState = .playing
+            case "paused":
+                nowPlayingCenter.playbackState = .paused
+            case "stopped":
+                nowPlayingCenter.playbackState = .stopped
+            default:
+                nowPlayingCenter.playbackState = .unknown
+            }
+        }
+        #endif
+    }
+
+    func sendEvent(_ event: [String: Any]) {
+        DispatchQueue.main.async { [weak self] in
+            self?.eventSink?(event)
+        }
+    }
+
+    // MARK: - FlutterStreamHandler
+
+    public func onListen(
+        withArguments arguments: Any?,
+        eventSink events: @escaping FlutterEventSink
+    ) -> FlutterError? {
+        self.eventSink = events
+        return nil
+    }
+
+    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        self.eventSink = nil
+        return nil
+    }
+}
+
+extension OsMediaControlsPlugin {
+    private func setupAudioSessionObservers() {
+        let session = AVAudioSession.sharedInstance()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioSessionInterruption(_:)),
+            name: AVAudioSession.interruptionNotification,
+            object: session
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioRouteChange(_:)),
+            name: AVAudioSession.routeChangeNotification,
+            object: session
+        )
+    }
+
     @objc private func handleAudioSessionInterruption(_ notification: Notification) {
         guard let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber,
               let type = AVAudioSession.InterruptionType(rawValue: typeValue.uintValue) else {
@@ -356,43 +392,5 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
             }
             completion?(error == nil)
         }
-    }
-
-    private func setNativePlaybackState(_ stateString: String) {
-        #if os(iOS) || os(tvOS)
-        if #available(iOS 13.0, tvOS 13.0, *) {
-            switch stateString {
-            case "playing":
-                nowPlayingCenter.playbackState = .playing
-            case "paused":
-                nowPlayingCenter.playbackState = .paused
-            case "stopped":
-                nowPlayingCenter.playbackState = .stopped
-            default:
-                nowPlayingCenter.playbackState = .unknown
-            }
-        }
-        #endif
-    }
-
-    func sendEvent(_ event: [String: Any]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.eventSink?(event)
-        }
-    }
-
-    // MARK: - FlutterStreamHandler
-
-    public func onListen(
-        withArguments arguments: Any?,
-        eventSink events: @escaping FlutterEventSink
-    ) -> FlutterError? {
-        self.eventSink = events
-        return nil
-    }
-
-    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
-        self.eventSink = nil
-        return nil
     }
 }
