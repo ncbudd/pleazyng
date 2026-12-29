@@ -23,6 +23,7 @@ class NgForeignFocusRing extends StatefulWidget {
 class _NgForeignFocusRingState extends State<NgForeignFocusRing> {
   final FocusNode _scope = FocusNode(debugLabel: 'foreign focus ring', canRequestFocus: false, skipTraversal: true);
   final ValueNotifier<Rect?> _rect = ValueNotifier(null);
+  bool _measureScheduled = false;
 
   @override
   void initState() {
@@ -34,7 +35,16 @@ class _NgForeignFocusRingState extends State<NgForeignFocusRing> {
   void didUpdateWidget(NgForeignFocusRing old) {
     super.didUpdateWidget(old);
     // What is above the focused control can load late and push it down.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    _scheduleMeasure();
+  }
+
+  void _scheduleMeasure() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      _measure();
+    });
   }
 
   /// The focused control's place in this widget's own box, so the ring scrolls with the page.
@@ -68,7 +78,17 @@ class _NgForeignFocusRingState extends State<NgForeignFocusRing> {
         width: focus.cardRingWidth > 0 ? focus.cardRingWidth : 2,
         color: focus.ring,
       ),
-      child: Focus(focusNode: _scope, child: widget.child),
+      child: Focus(
+        focusNode: _scope,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (_) {
+            // A shelf can move the focused control without changing focus.
+            _scheduleMeasure();
+            return false;
+          },
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

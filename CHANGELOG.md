@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Let a TV profile choose what its sidebar shows besides the libraries: Settings, Home and sidebar, Other sidebar items has a switch for Search, Watchlist, Music, Live TV, Explore, Find your next, Requests, Downloads and the entries under More. A hidden entry only leaves the sidebar; its page stays, and Home and Settings are always shown.
+- Keep the TV focus ring around a focused provider control while its shelf scrolls.
 - Draw the TV Watchlist in the TV design: one stop per poster, with the list, kind, order and search choices as buttons above. Hold OK on a poster to remove it from its list.
 - Say which watchlist a TV button changes when both the device list and a connected account's list are available.
 - Let the remote walk the cast row of an Explore title that is not in a library, and bring the title back into view when focus returns to its buttons.
