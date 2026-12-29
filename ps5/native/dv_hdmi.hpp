@@ -20,6 +20,12 @@ struct Sink {
     // can advertise identical timings but need separate metadata history.
     std::vector<uint8_t> edid{};
     bool allm=false;
+    // The legacy carrier needs its own packet pair. Do not admit it to
+    // a route that only knows the 27-byte Dolby OUI or an external injector.
+    bool legacy()const{return status==SinkStatus::Legacy;}
+    bool allowsController(unsigned vic)const{
+        return allows(vic) || (legacy() && !edid.empty() && (vic==93 || (vic==97 && uhd60)) && modes[vic]);
+    }
     bool allows(unsigned vic)const{
         return status==SinkStatus::Standard && vic<modes.size() && modes[vic] &&
                (uhd60 || (vic!=96 && vic!=97));
@@ -116,13 +122,16 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
             case 0:
                 if(len!=25)return bad;
                 sink.status=SinkStatus::Legacy;
+                sink.uhd60=(p[4]&2)!=0;
                 break;
             default:return bad;
             }
         }
     }
-    if(sink.status==SinkStatus::Standard && !qs)sink.status=SinkStatus::NoFullRange;
-    if(sink.status==SinkStatus::Standard)sink.edid.assign(data,data+bytes);
+    if(sink.status==SinkStatus::Standard || sink.legacy()){
+        if(!qs)sink.status=SinkStatus::NoFullRange;
+        else sink.edid.assign(data,data+bytes);
+    }
     return sink;
 }
 
@@ -205,6 +214,21 @@ struct HdmiFrames {
         avi[3]=checksum(avi.data(),avi.size());
         vendor[3]=checksum(vendor.data(),vendor.size());
     }
+    // HDMI 1.4b uses a 24-byte HDMI VSIF payload. Clear the three
+    // unused bytes in the FLAVA3 bank when replacing a longer packet.
+    static HdmiFrames hdmi14(uint8_t vic){
+        HdmiFrames f(vic);
+        f.vendor={0x81,1,24,0,3,0x0c,0};
+        if(vic>=93 && vic<=95){
+            f.vendor[7]=0x20;
+            f.vendor[8]=uint8_t(96-vic);
+            f.avi[7]=0;
+            f.avi[3]=0;
+            f.avi[3]=checksum(f.avi.data(),f.avi.size());
+        }
+        f.vendor[3]=checksum(f.vendor.data(),28);
+        return f;
+    }
     bool intact()const{
         return !checksum(avi.data(),avi.size()) && !checksum(vendor.data(),vendor.size());
     }
@@ -222,7 +246,7 @@ inline const char *sinkDescription(SinkStatus s){
     switch(s){
     case SinkStatus::Invalid:return "Invalid or ambiguous EDID";
     case SinkStatus::NoDolby:return "No Dolby Vision block";
-    case SinkStatus::Legacy:return "Requires legacy HDMI signalling";
+    case SinkStatus::Legacy:return "Dolby Vision with HDMI 1.4b signalling";
     case SinkStatus::LowLatencyOnly:return "Low-latency mode only";
     case SinkStatus::NoFullRange:return "RGB range selection unavailable";
     case SinkStatus::Standard:return "Standard DV with selectable RGB range";

@@ -203,13 +203,19 @@ static void run(u8 vic)
 		memcpy(avi + 5, ram + 0x7225, 4);
 		checksum(avi, sizeof(avi)); // AVI only
 		memcpy(vendor, latched, sizeof(vendor));
-		assert(vendor[3] == 0x4b); // never synthesize or repair the vendor checksum
+		/* Verify the latch as-is, without repairing the checksum. */
+		u8 sum = 0;
+		for (unsigned i = 0; i < sizeof(vendor); ++i) sum += vendor[i];
+		assert(!sum);
 	} else {
 		assert(ram[0x3001] == 0x9a && ram[0x3006] == 0x20);
 		memcpy(avi + 1, ram + 0x3058, sizeof(avi) - 1);
 		memcpy(vendor + 1, ram + 0x30e0, sizeof(vendor) - 1);
 	}
-	printf("%u %u ", hdmi_ic_type, vic);
+	if (dv_sink_modes & PS5_DV_HDMI14B)
+		printf("legacy %u ", vic);
+	else
+		printf("%u %u ", hdmi_ic_type, vic);
 	for (unsigned i = 0; i < sizeof(avi); ++i) printf("%02x", avi[i]);
 	printf(" ");
 	for (unsigned i = 0; i < sizeof(vendor); ++i) printf("%02x", vendor[i]);
@@ -353,7 +359,38 @@ int main(void)
 		assert(ps5_hdmi_dv_show(generation) < 0 && muted && !ps5_hdmi_dv_claimed());
 		unplug_on_show = false;
 	}
-	assert(ps5_dv_packets(4,97,true) == -ENODEV);
+	assert(ps5_dv_packets(4,97,true,false) == -ENODEV);
+	/* Retain the real SVD list. Replace the Dolby block and recompute
+	 * the CTA checksum for all supported early receiver revisions.
+	 */
+	edid[145] = 64;
+	const u8 sizes[] = {11, 14, 25};
+	for (unsigned i = 0; i < sizeof(sizes); ++i) {
+		u8 len = sizes[i];
+		edid[130] = 19 + len;
+		edid[146] = 0xe0 + len;
+		edid[151] = (len == 25 ? 0 : 32);
+		edid[154] = 0;
+		edid[255] = 0;
+		for (int i = 128; i < 255; ++i) edid[255] -= edid[i];
+		unsigned low = ps5_dv_modes(edid, sizeof(edid));
+		assert(low == (PS5_DV_HDMI14B | 0xe0));
+		edid[151] |= 2;
+		edid[255] -= 2;
+		dv_sink_modes = ps5_dv_modes(edid, sizeof(edid));
+		assert(dv_sink_modes == (PS5_DV_HDMI14B | 0x3e0));
+	}
+	connect_tv();
+	hdmi_ic_type = HDMI_IC_TYPE_VERDE;
+	unsigned before = calls;
+	assert(ps5_hdmi_dv_prepare(97, generation) == -ENODEV && calls == before);
+	hdmi_ic_type = HDMI_IC_TYPE_FLAVA3;
+	assert(!ps5_hdmi_dv_allowed(16, generation));
+	for (int v = 93; v <= 97; ++v) run(v);
+	unplug_on_write = true;
+	connect_tv();
+	assert(ps5_hdmi_dv_prepare(93, generation) < 0 && !ps5_hdmi_dv_claimed());
+	dv_sink_modes = 1023;
 	test_plus();
 	assert(!frl_state_lock && !frl_setup_lock && !i2c_lock);
 }

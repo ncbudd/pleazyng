@@ -37,6 +37,13 @@ int main(int argc, char** argv) {
         }
       }
     }
+    for (unsigned vic = 93; vic <= 97; ++vic) {
+      for (bool enable : {true, false}) {
+        auto cmd = plzdv::HdmiCommand::make(plzdv::Converter::Flava3, vic, enable, true);
+        assert(cmd);
+        dump(*cmd);
+      }
+    }
     return 0;
   }
   if (argc == 2 && !std::strcmp(argv[1], "--hdr10plus")) {
@@ -60,6 +67,14 @@ int main(int argc, char** argv) {
     if (!plzdv::nominalHz(vic)) continue;
     plzdv::HdmiFrames frames(vic);
     std::printf("%u ", vic);
+    packet(frames.avi);
+    std::printf(" ");
+    packet(frames.vendor);
+    std::puts("");
+  }
+  for (unsigned vic = 93; vic <= 97; ++vic) {
+    auto frames = plzdv::HdmiFrames::hdmi14(vic);
+    std::printf("legacy-%u ", vic);
     packet(frames.avi);
     std::printf(" ");
     packet(frames.vendor);

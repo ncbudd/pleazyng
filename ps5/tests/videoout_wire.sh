@@ -129,6 +129,17 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
             PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_ICC=1 "$@"
         fi
     }
+    query_flags=()
+    if [[ -n ${PS5_LINUX_PATCH:-} ]]; then
+        python3 -B ps5/hdmi/emulate.py "$PS5_LINUX_PATCH" --query-object "$tmp/query.o"
+        query_flags=(-DPLZ_QUERY_REFERENCE "$tmp/query.o")
+    fi
+    query_movie(){
+        if (( ${#query_flags[@]} )); then
+            PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_QUERY=1 "$@"
+            PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_QUERY=1 PS5_TEST_HDMI14=1 PS5_NATIVE_MAIN10=1 "$@"
+        fi
+    }
     # Use the host demuxer and matching decoder together. The minimal
     # pinned archive above only includes the elementary-stream decoder.
     pkg-config --atleast-version=59 libavutil
@@ -136,7 +147,7 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     native_flags=(-DPLZ_TEST_MAIN10 -I"$player/pp/include")
     gcc -std=gnu11 -O2 -pthread "${native_flags[@]}" -c tools/dv-engine/ps5_fel_smoke.c "${media[@]}" -o "$tmp/fel.o"
     g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
-        "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
+        "${query_flags[@]}" "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
     "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_ANALYZER_SEQUENCE=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_ROWS="$tmp/movie.rows" \
@@ -147,6 +158,7 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     # Compare the native surface consumer with the same planar reference.
     PS5_NATIVE_MAIN10=1 PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
         "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" query_movie "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP" --cycles 1
     PS5_LATE_OFFER=1 PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP" --cycles 1
@@ -154,7 +166,7 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     if [[ -n ${PS5_DV_KIT:-} ]]; then
         gcc -std=gnu11 -O2 -pthread "${native_flags[@]}" -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"
         g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
-            "$tmp/port.o" "$tmp/single.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/single-wire"
+            "${query_flags[@]}" "$tmp/port.o" "$tmp/single.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/single-wire"
         if [[ -n ${PS5_DV_PACED:-} ]]; then
             PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_BRIDGE_PACED=1 \
                 "$tmp/fel-wire" "$PS5_DV_KIT/Profile-7-FEL-10s.mp4" --cycles 10
@@ -174,6 +186,7 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
                 "$tmp/single-wire" "$clip" --first-cycle
             PS5_NATIVE_MAIN10=1 PS5_COMPARE_RASTERS="$tmp/$name.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
                 "$tmp/single-wire" "$clip" --first-cycle
+            PS5_COMPARE_RASTERS="$tmp/$name.crc" query_movie "$tmp/single-wire" "$clip" --first-cycle
             PS5_COMPARE_RASTERS="$tmp/$name.crc" icc_movie "$tmp/single-wire" "$clip" --first-cycle
             if [[ $profile == 7 ]]; then clip="$PS5_DV_KIT/Profile-7-MEL-10s.mp4"; fi
             if [[ -n ${PS5_DV_TIMED:-} ]]; then

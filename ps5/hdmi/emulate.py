@@ -12,10 +12,10 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
-from check_hdmi_capture import check_mode, inspect_trace, PREFIX_BYTES
+from check_hdmi_capture import check_mode, inspect_trace, PREFIX_BYTES, HDMI14_DV
 
 
-def extract(kernel):
+def extract(kernel, query=False):
     # Compile the actual upstream serializer, including ICC reply checks.
     api = (kernel / "include/linux/ps5.h").read_text()
     driver = (kernel / "drivers/ps5/hdmi.c").read_text()
@@ -24,6 +24,15 @@ def extract(kernel):
     def part(source, start, end):
         i = source.index(start)
         return source[i:source.index(end, i)]
+
+    if query:
+        return "\n".join([
+            part(spcie, "#define ICC_QUERY_OFFSET", "#define ICC_TIMEOUT_MSECS"),
+            "#define ICC_TIMEOUT_MSECS 100",
+            part(api, "#define ICC_MSG_MIN_SIZE", "\n};") + "\n};",
+            part(spcie, "static u16 icc_checksum(", "static irqreturn_t icc_interrupt("),
+            part(spcie, "static int icc_xfer(", "EXPORT_SYMBOL(icc_query)"),
+        ])
 
     service = next(line for line in api.splitlines() if "ICC_SERVICE_ID_HDMI" in line).strip().rstrip(",")
     return "\n".join([
@@ -39,7 +48,7 @@ def extract(kernel):
     ])
 
 
-def emulate(kernel, tmp, ffmpeg):
+def emulate(kernel, tmp, ffmpeg, query_object=None):
     if kernel.is_file():
         # A full kernel checkout is unnecessary for the host test.
         digest = hashlib.sha256(kernel.read_bytes()).hexdigest()
@@ -53,11 +62,36 @@ def emulate(kernel, tmp, ffmpeg):
     flags = ["-Wall", "-Wextra", "-Werror", "-O2"]
     subprocess.run(["cc", "-std=gnu11", *flags, "-Wno-sign-compare", "-I", tmp, HERE / "emulate.c", "-o", tmp / "chip"], check=True)
     subprocess.run(["c++", "-std=c++17", *flags, HERE / "reference.cpp", "-o", tmp / "ref"], check=True)
+    (tmp / "query_driver.h").write_text(extract(kernel, query=True))
+    subprocess.run(["cc", "-std=gnu11", *flags, "-I", tmp, "-c", HERE / "query_host.c",
+                    "-o", tmp / "query.o"], check=True)
+    subprocess.run(["c++", "-std=c++17", *flags, "-pthread", HERE / "query_test.cpp",
+                    tmp / "query.o", "-o", tmp / "query"], check=True)
+    # Independent golden vectors for HDMI 1.4b with 24 payload bytes.
+    # HDMI VIC replaces the CTA code for 24/25/30 Hz. At 50/60 it stays in AVI.
+    vectors = {93: ("4700200800", "34030c002003"), 94: ("4700200800", "35030c002002"),
+               95: ("4700200800", "36030c002001"), 96: ("e700200860", "57030c000000"),
+               97: ("e600200861", "57030c000000")}
+    for row in subprocess.check_output([tmp / "query"], text=True).splitlines():
+        if not row.startswith("hdmi14 "):
+            print(row)
+            continue
+        _, timing, avi, bank = row.split()
+        a, v = vectors.pop(int(timing))
+        if avi != "82020d" + a + "00"*9 or bank != "810118" + v + "00"*22:
+            raise ValueError("wrong legacy AVI / vendor bank for VIC " + timing)
+    if vectors:
+        raise ValueError("missing HDMI 1.4b vectors")
+    if query_object is not None:
+        # Host-only object, never added to the console package.
+        with query_object.open("xb") as dest:
+            dest.write((tmp / "query.o").read_bytes())
     reference = {}
     for line in subprocess.check_output([tmp / "ref"], text=True).splitlines():
         fields = line.split()
-        reference[int(fields[0])] = (fields[1], list(map(int, fields[2:34])),
-                                     fields[34], list(map(int, fields[35:])))
+        key = (fields[0].startswith("legacy-"), int(fields[0].removeprefix("legacy-")))
+        reference[key] = (fields[1], list(map(int, fields[2:34])),
+                          fields[34], list(map(int, fields[35:])))
     results = {}
     transactions = []
     mailbox = []
@@ -83,29 +117,35 @@ def emulate(kernel, tmp, ffmpeg):
             continue
         chip, code, avi, vendor = line.split()
         vic = int(code)
-        a, ai, v, vi = reference[vic]
+        legacy = chip == "legacy"
+        a, ai, v, vi = reference[legacy, vic]
         if avi != a or vendor != v or (chip, vic) in results:
             raise ValueError(f"unexpected packet from IC {chip} at VIC {vic}")
-        row = dict(avi=avi, aviIsland=ai, vsif=vendor, vsifIsland=vi, bits=8, drm=None)
-        check_mode(row, "standard-dv")
+        # Compare the whole register bank above, then pass the declared
+        # payload to the analyzer. Its raw island check still covers padding.
+        row = dict(avi=avi, aviIsland=ai, vsif=vendor[:56] if legacy else vendor,
+                   vsifIsland=vi, bits=8, drm=None)
+        check_mode(row, HDMI14_DV if legacy else "standard-dv")
         results[chip, vic] = row
     native = subprocess.check_output([tmp / "ref", "--onboard"], text=True).splitlines()
-    if len(transactions) != 40 or len(native) != 40:
+    if len(transactions) != 50 or len(native) != 50:
         raise ValueError("incomplete HDMI controller transactions")
     for index, (app, driver) in enumerate(zip(native, transactions)):
         if app != driver:
             raise ValueError(f"controller request {index} differs: {app} != {driver}")
-    print("EMULATION onboard: all 40 native enable/disable messages match the driver byte for byte")
+    print("EMULATION onboard: all 50 native enable/disable messages match the driver byte for byte")
     frames = subprocess.check_output([tmp / "ref", "--mailbox"], text=True).splitlines()
-    if len(frames) != 42 or len(mailbox) != 42:
+    if len(frames) != 52 or len(mailbox) != 52:
         raise ValueError("incomplete controller envelopes")
     for index, (app, driver) in enumerate(zip(frames, mailbox)):
         if app != driver:
             raise ValueError(f"ICC envelope {index} differs: {app} != {driver}")
-    print("EMULATION ICC: 42 complete messages match the pinned mailbox writer, including mute, padding and ID wrap")
-    if len(reference) != 10 or set(results) != {(chip, vic) for chip in ("2", "3") for vic in reference}:
+    print("EMULATION ICC: 52 complete messages match the pinned mailbox writer, including mute, padding and ID wrap")
+    expected = {(chip, vic) for chip in ("2", "3") for legacy, vic in reference if not legacy}
+    expected.update(("legacy", vic) for vic in range(93, 98))
+    if len(reference) != 15 or len(expected) != 25 or set(results) != expected:
         raise ValueError("missing chip or timing")
-    print("EMULATION FLAVA3 + VERDE: 20 AVI/VSIF pairs and BCH islands, EDID and fault checks passed")
+    print("EMULATION FLAVA3 + VERDE: 25 AVI/VSIF pairs and BCH islands, EDID and fault checks passed")
     if len(received) != 48 or len(set(received)) < 30:
         raise ValueError("incomplete or static HDR10+ transfer")
     print("EMULATION FLAVA3: 48 measured HDR10+ frames, v0/v1, checksum, rollback and hotplug passed")
@@ -117,7 +157,7 @@ def emulate(kernel, tmp, ffmpeg):
     frames = subprocess.check_output([tmp / "picture", "1", "24", "0", "--prefixes"])
     if len(frames) != 24 * PREFIX_BYTES:
         raise ValueError("short emulated scanout")
-    for chip in ("2", "3"):
+    for chip in ("2", "3", "legacy"):
         trace, prefixes = io.StringIO(), io.BytesIO()
         for tick in range(60):
             picture = tick * 24 // 60
@@ -126,7 +166,7 @@ def emulate(kernel, tmp, ffmpeg):
             prefixes.write(frames[picture*PREFIX_BYTES:(picture+1)*PREFIX_BYTES])
         trace.seek(0)
         prefixes.seek(0)
-        report = inspect_trace(trace, "standard-dv", 60, 24, 1, require_islands=True, prefixes=prefixes)
+        report = inspect_trace(trace, HDMI14_DV if chip == "legacy" else "standard-dv", 60, 24, 1, require_islands=True, prefixes=prefixes)
         if report["metadataChanges"] != 23 or report["hardwareVerified"]:
             raise ValueError("unexpected metadata progression")
         print(f"EMULATION chip {chip}", json.dumps(report))
@@ -136,6 +176,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kernel", type=Path, help="pinned linux.patch or patched Linux 7.3.8 directory")
     parser.add_argument("--ffmpeg", type=Path, help="built, pinned PS5 FFmpeg source for 4K raster checks")
+    parser.add_argument("--query-object", type=Path, help="save the tested host-only driver for decoder tests")
     args = parser.parse_args()
     with TemporaryDirectory() as directory:
-        emulate(args.kernel, Path(directory), args.ffmpeg)
+        emulate(args.kernel, Path(directory), args.ffmpeg, args.query_object)

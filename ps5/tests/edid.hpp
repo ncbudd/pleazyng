@@ -23,4 +23,14 @@ inline Edid standard(){
     std::copy(ext,ext+sizeof(ext),data.begin()+128);fix(data);
     return data;
 }
+inline Edid legacy(unsigned length=11,bool uhd60=true){
+    auto data=standard();
+    data[130]=uint8_t(12+length);
+    std::fill(data.begin()+139,data.end(),0);
+    data[139]=uint8_t(0xe0+length);
+    data[140]=1;data[141]=0x46;data[142]=0xd0;
+    data[144]=uint8_t((length==25?0:32)|(uhd60?2:0));
+    fix(data);
+    return data;
+}
 }

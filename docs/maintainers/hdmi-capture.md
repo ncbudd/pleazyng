@@ -123,6 +123,15 @@ python3 scripts/check_hdmi_capture.py tunnel.jsonl --mode standard-dv --fps 24 -
   --probe pleazyng-playback.json --rgb matched.rgb --carrier-prefixes prefixes.rgb --require-islands
 ```
 
+For TV-led receivers using the extended HDMI 1.4b packet, use
+`--mode standard-dv-hdmi14b` with the actual refresh rate and capture
+prefixes. At 2160p24/25/30 the AVI VIC must be zero and HDMI VIC must
+be 3/2/1 respectively. At 2160p50/60 expect AVI VIC 96/97 and no HDMI
+VIC. The controller and player currently select 2160p24 or 2160p60.
+A normal 5-byte HDMI vendor payload is insufficient. Supply the full
+24-byte payload without slot padding. The old PS5 `--probe` measurements
+describe the modern Dolby OUI and cannot authenticate this format.
+
 Other modes are `hdr10`, `hlg` and `sdr`. Use the actual transport refresh
 rate. The HDR10+ check covers changing VSIF metadata with PQ static metadata.
 It does not decode HDMI EMP transport. The TV-led DV check covers RGB

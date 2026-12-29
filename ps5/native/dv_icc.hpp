@@ -6,6 +6,7 @@
 #include "dv_onboard.hpp"
 #include <atomic>
 #include <chrono>
+#include <cerrno>
 #include <thread>
 
 namespace plzdv {
@@ -42,6 +43,7 @@ struct Report {
     unsigned sent=0,replies=0,notifications=0,stale=0,polled=0;
     uint16_t lastId=0,remoteStatus=0;
     Failure error=Failure::None;
+    bool managed=false;
 };
 inline const char *reason(Failure error){
     switch(error){
@@ -70,10 +72,18 @@ struct Signals { uint32_t reserved,ring,pad[3],status; };
 static_assert(sizeof(Page)==4096 && offsetof(Page,rx)==0x800 &&
               offsetof(Slot,written)==0x7f0 && offsetof(Slot,read)==0x7f4);
 static_assert(offsetof(Signals,ring)==4 && offsetof(Signals,status)==0x14);
+// Alternative to mapping a mailbox. The display owner must arbitrate the
+// bus, recheck generation while locked and bound the entire operation by
+// the supplied milliseconds. Use separate maxBytes buffers. As in the
+// published icc_query ABI, success leaves the framed request in tx and
+// the checksum-verified reply in rx with its checksum field consumed.
+using Query=int(*)(void*,uint64_t,uint8_t*,uint8_t*,unsigned);
 struct Channel {
     volatile Page *page=nullptr;
     volatile Signals *signals=nullptr;
     uint16_t id=0;
+    Query query=nullptr;
+    void *context=nullptr;
     bool usable()const{
         return page && signals && !(uintptr_t(page)&3) && !(uintptr_t(signals)&3);
     }
@@ -122,11 +132,52 @@ class Controller final : public DisplayOwner {
     Platform& host;
     const uint64_t expectedGeneration;
     Lease lease{};
-    bool synchronized=true,quiet=false;
+    bool synchronized=true,quiet=false,legacy=false;
     unsigned timing=0;
     bool fail(Failure f){
         if(stats.error==Failure::None)stats.error=f;
         return false;
+    }
+    size_t complete(const uint8_t *p,size_t n,uint8_t *out,size_t capacity){
+        if(n<14 || n>capacity || n>maxBytes || p[1]!=0x10 || read16(p+2)!=0x4000){
+            fail(Failure::Invalid);return 0;
+        }
+        if(!host.current(lease.generation)){fail(Failure::Lost);return 0;}
+        synchronized=true;
+        ++stats.replies;
+        if(auto code=read16(p+12)){
+            stats.remoteStatus=code;
+            fail(Failure::Remote);return 0;
+        }
+        std::copy_n(p,n,out);
+        return n;
+    }
+    static constexpr unsigned budgetMs=100;
+    size_t managed(Channel& c,const HdmiCommand& cmd,uint8_t *out,size_t capacity){
+        // Never redirect an uncertain exchange to another transport.
+        stats.managed=true;
+        alignas(8) uint8_t tx[maxBytes]{},rx[maxBytes]{};
+        std::copy_n(cmd.bytes(),cmd.size(),tx);
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(budgetMs);
+        synchronized=false;
+        ++stats.sent;
+        int rc=c.query(c.context,lease.generation,tx,rx,budgetMs);
+        if(rc==-ETIMEDOUT || std::chrono::steady_clock::now()>=deadline){fail(Failure::Timeout);return 0;}
+        if(rc){
+            if(rc==-EINVAL || rc==-EPROTO)fail(Failure::Invalid);
+            else fail(rc==-EBUSY?Failure::Busy:Failure::Access);
+            return 0;
+        }
+        // The service assigns IDs from its own sequence. Confirm every byte
+        // of what it submitted, even the padding, before trusting that ID.
+        const Request expected(cmd,read16(tx+6));
+        if(!std::equal(tx,tx+expected.size,expected.bytes.begin()) ||
+           rx[0]!=0x42 || read16(rx+4)!=3 || read16(rx+10)!=0){
+            fail(Failure::Invalid);return 0;
+        }
+        stats.lastId=read16(tx+6);
+        if(read16(rx+6)!=stats.lastId){++stats.stale;fail(Failure::Invalid);return 0;}
+        return complete(rx,read16(rx+8),out,capacity);
     }
     size_t transact(const HdmiCommand& cmd,uint8_t *out,size_t capacity){
         if(!out || capacity<14 || !current()){fail(Failure::Lost);return 0;}
@@ -136,8 +187,9 @@ class Controller final : public DisplayOwner {
             Controller& owner;
             ~Guard(){owner.host.finish(owner.synchronized);}
         } guard{*this};
-        if(!c.usable()){synchronized=false;fail(Failure::Access);return 0;}
         if(!current()){fail(Failure::Lost);return 0;}
+        if(c.query && !c.page && !c.signals)return managed(c,cmd,out,capacity);
+        if(c.query || !c.usable()){synchronized=false;fail(Failure::Access);return 0;}
         auto& tx=c.page->tx;
         auto& rx=c.page->rx;
         // Never consume a preexisting message or ring over an active query.
@@ -148,7 +200,7 @@ class Controller final : public DisplayOwner {
         }
         const Request request(cmd,c.id);
         stats.lastId=c.id;
-        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(100);
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(budgetMs);
         synchronized=false;
         tx.read=0;
         for(size_t i=0;i<request.size;i++)tx.data[i]=request.bytes[i];
@@ -186,18 +238,7 @@ class Controller final : public DisplayOwner {
             }else if(read16(p+6)!=c.id){
                 ++stats.stale;
             }else{
-                if(p[1]!=0x10 || type!=0x4000 || n<14 || n>capacity){
-                    fail(Failure::Invalid);return 0;
-                }
-                if(!host.current(lease.generation)){fail(Failure::Lost);return 0;}
-                synchronized=true;
-                ++stats.replies;
-                if(auto code=read16(p+12)){
-                    stats.remoteStatus=code;
-                    fail(Failure::Remote);return 0;
-                }
-                std::copy_n(p,n,out);
-                return n;
+                return complete(p,n,out,capacity);
             }
             if(++intervening>8){fail(Failure::Flood);return 0;}
         }
@@ -210,9 +251,10 @@ public:
     Controller& operator=(const Controller&)=delete;
     ~Controller(){if(lease.generation)release(false);}
     Converter claimMuted(const Sink& tv,unsigned vic)override{
-        if(lease.generation || !synchronized || !tv.allows(vic) || tv.edid.empty() ||
+        if(lease.generation || !synchronized || !tv.allowsController(vic) || tv.edid.empty() ||
            (vic!=93 && vic!=97))return Converter::Unknown;
         timing=vic;
+        legacy=tv.legacy();
         lease=host.reserve(tv,vic,expectedGeneration);
         if(!lease.eligible() || (expectedGeneration && lease.generation!=expectedGeneration) || !current()){
             fail(Failure::Lease);
@@ -232,7 +274,7 @@ public:
     size_t exchange(const HdmiCommand& cmd,uint8_t *out,size_t capacity)override{
         if(!quiet || capacity<14 || !out || !timing)return 0;
         for(bool enable:{true,false}){
-            auto expected=HdmiCommand::make(Converter::Flava3,timing,enable);
+            auto expected=HdmiCommand::make(Converter::Flava3,timing,enable,legacy);
             if(expected && expected->size()==cmd.size() &&
                std::equal(cmd.bytes(),cmd.bytes()+cmd.size(),expected->bytes()))
                 return transact(cmd,out,capacity);

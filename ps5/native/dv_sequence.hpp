@@ -100,6 +100,11 @@ inline const char *wireName(WireState s){
 inline bool wireEligible(const Sink& sink,const plz_output_sample& s){
     return !sink.edid.empty() && sink.allows(plz_output_vic(&s)) && s.dynamicRange==1 && !(s.flags&1);
 }
+inline bool bridgeEligible(const Sink& sink,const plz_output_sample& mode,bool controller){
+    if(!sink.legacy())return wireEligible(sink,mode);
+    return controller && sink.allowsController(plz_output_vic(&mode)) &&
+           mode.dynamicRange==1 && !(mode.flags&1);
+}
 enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory, SignalFailed, Recovery, Complete };
 struct BridgeReport {
     BridgeState state=BridgeState::Idle;
@@ -107,7 +112,7 @@ struct BridgeReport {
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
     icc::Report controller{};
-    bool onboard=false,signalAccepted=false,rehearsal=false,automatic=false;
+    bool onboard=false,signalAccepted=false,rehearsal=false,automatic=false,legacy=false;
     bool modelEnabled=false,modelRevealed=false,modelRestored=false;
     uint64_t spanUs=0,sourceUs=0,longestGapUs=0;
     unsigned overBudget=0,directFrames=0,missedNextPts=0;

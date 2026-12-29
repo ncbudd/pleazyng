@@ -308,7 +308,7 @@ struct DrmAtomicPresenter::Impl {
     if (connector_properties.count("EDID") || !standard) {
       auto sink = ReadSink();
       if (!sink) return false;
-      if (!standard || !sink->standard) {
+      if (!standard || !sink->standard || (ps5_link && bridge && sink->hdmi14b)) {
         if (!skip_low_latency && rgb8 && connector_properties.count(kLowLatency) && sink->low_latency.peak_pq)
           target = sink->low_latency;
         else if ((!ps5_link || dedicated) && sink->pq_rgb && connector_properties.count(kStatic)) {

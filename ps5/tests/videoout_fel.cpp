@@ -22,7 +22,20 @@ static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
 static bool burst,continuous,timed,direct,rehearsal,paced;
 static unsigned pictures,total;
-static bool onboard,lateOffer;
+static bool onboard,lateOffer,managed;
+#ifdef PLZ_QUERY_REFERENCE
+extern "C" void test_query_reset();
+extern "C" int test_query(uint8_t*,uint8_t*,unsigned);
+static bool handback;
+static int driverQuery(void*,uint64_t generation,uint8_t *tx,uint8_t *rx,unsigned budget){
+    assert(!handback && generation==2 && budget==100);
+    return test_query(tx,rx,0);
+}
+static void restoreDriver(void*,uint64_t generation,bool clean){
+    assert(!handback && generation==2 && clean);
+    handback=true;
+}
+#endif
 static std::chrono::steady_clock::time_point startup,completion;
 #ifdef __linux__
 static std::optional<fixture::Loopback> peripheral;
@@ -55,6 +68,24 @@ extern "C" int begin_test(unsigned expected){
             rows=std::fopen(output,"wb");
             assert(rows);
         }
+#ifdef PLZ_QUERY_REFERENCE
+        if(std::getenv("PS5_TEST_QUERY")){
+            using namespace plzdv;
+            assert(direct && !rehearsal && !std::getenv("PS5_TEST_ICC"));
+            test_query_reset();
+            static icc::DisplayArbiter driver(driverQuery,nullptr,restoreDriver);
+            if(std::getenv("PS5_TEST_HDMI14")){
+                edid=fixture::legacy();
+                display=parseEdid(edid.data(),edid.size());
+                assert(display.legacy());
+            }
+            assert(icc::install(driver));
+            assert(driver.publish({2,Converter::Flava3,97,8,true,true,true,true},display,&mode));
+            assert(!pleazyng_dv_bridge_active());
+            onboard=managed=true;
+            return paced;
+        }
+#endif
         if(std::getenv("PS5_TEST_ICC")){
 #ifdef __linux__
             using namespace plzdv;
@@ -93,6 +124,7 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         // A render tick after the first decode can register the pool
         // while the remaining pictures are still being prepared.
         const unsigned staged=paced && lateOffer?3u:1u;
+        if(report.controller.managed!=managed || report.legacy!=display.legacy())return 0;
         if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||
                        report.controller.error!=icc::Failure::None))return 0;
         if(report.automatic!=onboard || report.onboard!=onboard || report.signalAccepted!=onboard || report.rehearsal!=rehearsal ||
@@ -125,13 +157,18 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
             stopBridge();
             auto end=bridgeReport();
 #ifdef __linux__
-            if(onboard)peripheral->expectHandback(receiver,end.controller);
+            if(onboard && !managed)peripheral->expectHandback(receiver,end.controller);
+#endif
+#ifdef PLZ_QUERY_REFERENCE
+            if(managed && (!handback || end.controller.sent!=5 || end.controller.replies!=5 ||
+                           end.controller.lastId!=2 || end.controller.error!=icc::Failure::None))return 0;
 #endif
             if(rehearsal && (!end.modelRestored || end.controller.sent!=5 || end.controller.replies!=5 ||
                              end.controller.error!=icc::Failure::None || end.controller.polled!=1))return 0;
             wire_close();
             std::printf("%u continuous Profile %u frames, %u direct, %u long intervals, max %llu us, %s\n",
                         pictures,profile,report.directFrames,report.overBudget,(unsigned long long)report.longestGapUs,
+                        managed?(report.legacy?"driver query with HDMI 1.4b":"driver query with Dolby OUI"):
                         onboard?"two-process ICC simulation, 5 exchanges, packed RGB":
                         rehearsal?"controller simulated, normal video":"packed RGB");
         }

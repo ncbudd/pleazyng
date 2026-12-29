@@ -16,6 +16,11 @@ fi
 if [[ -n "$hdmi_source" ]]; then
     # emulate.py verifies the SHA-256 of the patch before extracting code.
     python3 -B ps5/hdmi/emulate.py "$hdmi_source"
+    # Reuse the pinned source for the host decoder tests later in this job.
+    # The next step rechecks its digest and compiles its own test object.
+    if [[ "$hdmi_source" == "$tmp/linux.patch" && -n ${RUNNER_TEMP:-} ]]; then
+        cp "$hdmi_source" "$RUNNER_TEMP/ps5-display-reference.patch"
+    fi
 fi
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/sony_hdmi.cpp -o "$tmp/sony-hdmi"
 "$tmp/sony-hdmi"
@@ -33,7 +38,9 @@ python3 -B -c 'from pathlib import Path; import sys, ps5.tv; ps5.tv.generate(Pat
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$tmp" ps5/tests/card_focus.cpp -o "$tmp/card-focus"
 "$tmp/card-focus"
 python3 -B scripts/test_ps5_hdmi_capture.py
+python3 -B scripts/test_hdmi_capture.py
 python3 -B -m unittest discover -s ps5/tests -v
 bash -n ps5/build.sh
 bash -n ps5/tests/dv_pinned.sh
+bash -n ps5/tests/dv_movies.sh
 bash ps5/tests/reader.sh

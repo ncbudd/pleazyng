@@ -91,11 +91,25 @@ int ps5_hdmi_plus_update(const u8 *data, size_t size, u32 id, u32 generation)
 }
 EXPORT_SYMBOL_GPL(ps5_hdmi_plus_update);
 
-bool ps5_hdmi_dv_allowed(u8 vic, u32 generation)
+/* Snapshot the format and timing from the same validated connection.
+ * Release the EDID lock before contacting the transmitter.
+ */
+static bool dv_sink_accepts(u8 vic, u32 generation, bool *legacy)
 {
 	guard(mutex)(&frl_state_lock);
-	return frl_edid_valid && frl_sink_generation == generation &&
-		(dv_sink_modes & ps5_dv_bit(vic));
+	if (!frl_edid_valid || frl_sink_generation != generation ||
+	    !(dv_sink_modes & ps5_dv_bit(vic)))
+		return false;
+	if ((dv_sink_modes & PS5_DV_HDMI14B) && hdmi_ic_type != HDMI_IC_TYPE_FLAVA3)
+		return false;
+	if (legacy)
+		*legacy = dv_sink_modes & PS5_DV_HDMI14B;
+	return true;
+}
+
+bool ps5_hdmi_dv_allowed(u8 vic, u32 generation)
+{
+	return dv_sink_accepts(vic, generation, NULL);
 }
 EXPORT_SYMBOL_GPL(ps5_hdmi_dv_allowed);
 
@@ -127,7 +141,7 @@ static int dv_release(void)
 	dv_live = false;
 	if (!dv_claimed)
 		return 0;
-	ret = ps5_dv_packets(hdmi_ic_type, 0, false);
+	ret = ps5_dv_packets(hdmi_ic_type, 0, false, false);
 	if (!ret)
 		dv_claimed = false;
 	return ret;
@@ -143,18 +157,19 @@ EXPORT_SYMBOL_GPL(ps5_hdmi_dv_stop);
 
 int ps5_hdmi_dv_prepare(u8 vic, u32 generation)
 {
+	bool legacy;
 	int ret;
 
 	guard(mutex)(&frl_setup_lock);
 	if (dv_claimed || plus_claimed || !ps5_hdmi_dv_allowed(vic, generation))
 		return -ENODEV;
 	ret = ps5_set_video_mute(1, true);
-	if (ret || !ps5_hdmi_dv_allowed(vic, generation))
+	if (ret || !dv_sink_accepts(vic, generation, &legacy))
 		return ret ?: -ENODEV;
 	dv_claimed = true;
 	dv_generation = generation;
 	allm_reset();
-	ret = ps5_dv_packets(hdmi_ic_type, vic, true);
+	ret = ps5_dv_packets(hdmi_ic_type, vic, true, legacy);
 	if (ret || !ps5_hdmi_dv_allowed(vic, generation)) {
 		dv_release();
 		return ret ?: -ENODEV;

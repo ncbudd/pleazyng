@@ -15,7 +15,7 @@ static bool ps5_dv_vic(u8 vic)
 }
 
 /* No arbitrary register or packet data is accepted from user space. */
-static int ps5_dv_packets(unsigned int chip, u8 vic, bool on)
+static int ps5_dv_packets(unsigned int chip, u8 vic, bool on, bool legacy)
 {
 	u8 vendor[31] = { 0x81, 1, 27, 0, 0x46, 0xd0, 0, 2 };
 	u8 avi[18] = { 2, 13, 0, 0, 0x20, 8, vic };
@@ -24,6 +24,23 @@ static int ps5_dv_packets(unsigned int chip, u8 vic, bool on)
 
 	if (on && !ps5_dv_vic(vic))
 		return -EINVAL;
+
+	if (legacy) {
+		if (!on || chip != HDMI_IC_TYPE_FLAVA3 || vic < 93 || vic > 97)
+			return -EINVAL;
+		/* HDMI 1.4b extended VSIF. Replace the entire bank, including
+		 * the previous Dolby OUI and the unused three trailing bytes.
+		 */
+		vendor[2] = 24;
+		vendor[4] = 0x03;
+		vendor[5] = 0x0c;
+		vendor[7] = 0;
+		if (vic <= 95) {
+			vendor[7] = 0x20;
+			vendor[8] = 96 - vic;
+			avi[6] = 0;
+		}
+	}
 
 	if (on) {
 		sum = 0;

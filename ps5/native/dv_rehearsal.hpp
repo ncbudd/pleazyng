@@ -11,13 +11,14 @@ class FlavaRehearsal final : public icc::Platform {
     alignas(8) icc::Page page{};
     icc::Signals signals{};
     unsigned mode=0;
-    bool active=false;
+    bool active=false,legacy=false;
     uint16_t serial=0xfffe; // exercise transaction ID wrap on every run
 public:
     bool enabled=false,revealed=false,restored=false;
     icc::Lease reserve(const Sink& tv,unsigned vic,uint64_t expectedGeneration=0)override{
         if(expectedGeneration)return {};
-        if(leased || !tv.allows(vic))return {};
+        if(leased || !tv.allowsController(vic))return {};
+        legacy=tv.legacy();
         leased=true;quiet=false;
         live=enabled=revealed=restored=false;
         mode=vic;
@@ -50,7 +51,7 @@ public:
         if(!leased || !quiet || !p || n<16 || n>128 || p[0] || p[1]!=16 || p[2] || p[3] ||
            p[4] || p[5] || p[6] || p[7] || p[10] || p[11] ||
            p[8]!=n || p[9] || p[12]!=1 || p[13]!=n-12 || p[14])return false;
-        auto expected=HdmiFrames(uint8_t(mode));
+        auto expected=legacy?HdmiFrames::hdmi14(uint8_t(mode)):HdmiFrames(uint8_t(mode));
         // All packet operations are fixed. Refuse extra transfers, wrong
         // masks and a missing pulse even when the final bank looks right.
         if(p[15]!=(enabled?6:9))return false;

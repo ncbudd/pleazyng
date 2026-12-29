@@ -678,6 +678,11 @@ int main() {
     props.push_back({110, mpv::kPs5StandardDv, DRM_MODE_PROP_ATOMIC | DRM_MODE_PROP_RANGE});
     assert(!f.ConfigureDv());
     props.pop_back();
+    f.state.edid[137] = 0x22;  // Short V1 with HDMI 1.4b signaling.
+    f.state.edid[255] += 0x41 - 0x22;
+    assert(!f.ConfigureDv() && f.state.commits.empty());
+    f.state.edid[137] = 0x41;
+    f.state.edid[255] -= 0x41 - 0x22;
     assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)));
     assert(f.presenter->ps5_pro_bridge());
     mpv::Ps5DvAudio audio;

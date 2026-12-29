@@ -3,6 +3,9 @@
 #ifndef PS5_DV_EDID_H
 #define PS5_DV_EDID_H
 
+/* Timing bits occupy 0..9. The format flag is valid only with a timing. */
+#define PS5_DV_HDMI14B (1U << 10)
+
 static unsigned int ps5_dv_bit(u8 vic)
 {
 	if (vic == 16)
@@ -18,7 +21,7 @@ static unsigned int ps5_dv_modes(const u8 *edid, size_t size)
 {
 	static const u8 magic[] = { 0, 255, 255, 255, 255, 255, 255, 0 };
 	unsigned int modes = 0, i, j, pos;
-	bool standard = false, vcdb = false, uhd60 = false;
+	bool standard = false, vcdb = false, uhd60 = false, legacy = false;
 
 	if (!edid || size < 256 || size != (edid[126] + 1U) * 128 ||
 	    memcmp(edid, magic, sizeof(magic)))
@@ -68,9 +71,11 @@ static unsigned int ps5_dv_modes(const u8 *edid, size_t size)
 				return 0;
 			if (p[4] >> 5 == 2 && (p[6] & 3) >= 2)
 				uhd60 = true;
-			else if (p[4] >> 5 == 1 && len == 11 && (p[7] & 3) == 1)
+			else if ((p[4] >> 5 == 1 && (len == 14 || (len == 11 && (p[7] & 3) <= 1))) ||
+				 (p[4] >> 5 == 0 && len == 25)) {
+				legacy = len != 11 || !(p[7] & 3);
 				uhd60 = p[4] & 2;
-			else
+			} else
 				return 0;
 			standard = true;
 		}
@@ -79,6 +84,12 @@ static unsigned int ps5_dv_modes(const u8 *edid, size_t size)
 		return 0;
 	if (!uhd60)
 		modes &= ~(ps5_dv_bit(96) | ps5_dv_bit(97));
+	if (legacy) {
+		modes &= ps5_dv_bit(93) | ps5_dv_bit(94) | ps5_dv_bit(95) |
+			 ps5_dv_bit(96) | ps5_dv_bit(97);
+		if (modes)
+			modes |= PS5_DV_HDMI14B;
+	}
 	return modes;
 }
 

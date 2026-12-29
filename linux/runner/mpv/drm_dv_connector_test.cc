@@ -23,6 +23,7 @@ struct Kernel {
   bool amd = false;
   bool ps5 = false;
   bool bridge = false;
+  bool hdmi14b = false;
   uint32_t device = 0;
   uint32_t port = 1;
   bool contains_connector = true;
@@ -182,6 +183,7 @@ int Ioctl(int, unsigned long request, void* argument) {
         std::memcpy(p + 128, cta, sizeof(cta));
       else
         std::memcpy(p + 128, standard, sizeof(standard));
+      if (kernel.hdmi14b) p[137] = 0x22;
       for (int i = 128; i < 255; ++i) p[255] -= p[i];
     }
     blob.length = 256;
@@ -246,6 +248,9 @@ int main() {
   kernel.port = 1;
   assert(probe(true).can_request_standard_dv_lease() && probe().ps5_edid_blob == 900);
   assert(probe().ps5_pro_bridge);
+  kernel.hdmi14b = true;
+  assert(!probe().can_request_video_lease());
+  kernel.hdmi14b = false;
   kernel.bad_edid = true;
   assert(!probe().can_request_video_lease());
   kernel.bad_edid = false;
@@ -259,6 +264,9 @@ int main() {
   kernel.ps5 = true;
   assert(probe(true).can_request_standard_dv_lease() && probe(true).ps5_edid_blob == 900);
   assert(!probe().ps5_pro_bridge);
+  kernel.hdmi14b = true;
+  assert(probe().can_request_standard_dv_lease());
+  kernel.hdmi14b = false;
   kernel.hdr10_only = true;
   assert(!probe().can_request_video_lease());
   kernel.plain = true;

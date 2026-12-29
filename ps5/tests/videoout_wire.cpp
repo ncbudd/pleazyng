@@ -402,6 +402,18 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         puts("Two-process ICC loopback passed registered display, five correlated replies and both 4K paths");
 #endif
     }
+    {
+        const auto raw=fixture::legacy();
+        const auto older=parseEdid(raw.data(),raw.size());
+        assert(!armDirect(older,mode) && !armBridge(older,mode) && !armWire(older,mode));
+        assert(armRehearsal(older,mode,true));
+        wire_analyzer(queue(0),0,raw.data(),9,nullptr);
+        auto r=bridgeReport();
+        assert(r.rehearsal && r.legacy && !r.signalAccepted && r.shown==1 && r.modelRevealed);
+        stopBridge();
+        assert(bridgeReport().modelRestored && bridgeReport().controller.replies==5);
+        wire_compatibility(0,0,edid.data(),0);
+    }
     assert(armRehearsal(live,mode));
     for(int i=0;i<4;i++){
         // Rehearsal must preserve the ordinary backbuffer at every flip.

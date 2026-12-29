@@ -28,7 +28,10 @@ VERDE uses a separate experimental layout derived from its ALLM path.
   TMDS is supported. The console driver, EDID and available KMS modes
   must all admit the timing.
 * During the muted modeset the controller programs the AVI and a 27-byte
-  Dolby VSIF payload. It enables video after the plane update and a
+  Dolby VSIF payload for modern receivers. For earlier receivers, the
+  dedicated FLAVA3 driver selects an extended 24-byte HDMI 1.4b VSIF at
+  2160p. It takes the timing and format from the same EDID generation.
+  VERDE rejects the earlier format. Video starts after the plane update and a
   vblank. Readback depends on acknowledged commands and the current
   display connection. A page flip alone cannot establish sink reception.
 * A failed transfer revokes the pending enable. If cleanup also fails the
@@ -92,7 +95,7 @@ The host test verifies the input digest, extracts the controller's real
 I²C command serializer and compiles it with the same display headers used
 by the kernel. An emulated endpoint parses the resulting ICC bytes and
 models packet RAM, masks and latch commands. The test checks both chips,
-all ten candidate VICs, invalid displays, mixed ALLM/HDR state, unplug,
+ten modern and five legacy timings, invalid displays, mixed ALLM/HDR state, unplug,
 replug, command failure, failed rollback and failed unmute. It compares
 the resulting bytes with the PS5 app's HDMI encoder and verifies the BCH
 islands through the independent capture decoder. Timing candidates include

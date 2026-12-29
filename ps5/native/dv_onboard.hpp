@@ -71,10 +71,10 @@ public:
         command.data[13]=uint8_t(command.used-12);
         return command;
     }
-    static std::optional<HdmiCommand> make(Converter chip,unsigned vic,bool enable){
-        if(!nominalHz(vic))return {};
+    static std::optional<HdmiCommand> make(Converter chip,unsigned vic,bool enable,bool legacy=false){
+        if(!nominalHz(vic) || (legacy && (chip!=Converter::Flava3 || vic<93 || vic>97)))return {};
         HdmiCommand c;
-        HdmiFrames frames{uint8_t(vic)};
+        auto frames=legacy?HdmiFrames::hdmi14(uint8_t(vic)):HdmiFrames(uint8_t(vic));
         if(chip==Converter::Flava3)c.flava(frames,enable);
         else if(chip==Converter::Verde)c.verde(frames,enable);
         else return {};
@@ -109,9 +109,9 @@ class OnboardOutput {
     Converter chip=Converter::Unknown;
     unsigned vic=0;
     std::vector<uint8_t> edid;
-    bool hidden=false,accepted=false;
+    bool hidden=false,accepted=false,legacy=false;
     bool send(bool enable){
-        auto cmd=HdmiCommand::make(chip,vic,enable);
+        auto cmd=HdmiCommand::make(chip,vic,enable,legacy);
         if(!cmd || !owner.current())return false;
         uint8_t reply[0x7f0]{};
         size_t n=owner.exchange(*cmd,reply,sizeof(reply));
@@ -126,12 +126,13 @@ public:
         // An acquired lease alone does not authorize a flip. A failed
         // exchange, reveal or link check requires stop and a fresh claim.
         if(chip!=Converter::Unknown){
-            accepted=accepted && vic==timing && sink.allows(timing) &&
+            accepted=accepted && vic==timing && legacy==sink.legacy() && sink.allowsController(timing) &&
                      sink.edid==edid && owner.current();
             return accepted;
         }
-        if(!sink.allows(timing) || sink.edid.empty() || (timing!=93 && timing!=97))return false;
+        if(!sink.allowsController(timing) || sink.edid.empty() || (timing!=93 && timing!=97))return false;
         edid=sink.edid;
+        legacy=sink.legacy();
         chip=owner.claimMuted(sink,timing);
         if(chip==Converter::Unknown)return false;
         hidden=true;

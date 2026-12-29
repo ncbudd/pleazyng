@@ -227,6 +227,8 @@ struct Hub {
         auto *driver=plzdv::icc::platform.load();
         auto liveMode=pleazyng_videoout_link().active;
         bool active=previous.onboard && previous.active();
+        if(tv.legacy())add("HDMI 1.4b","This TV requests the older Dolby Vision packet. Use fixed 4K SDR and full RGB.",
+            tv.allowsController(plz_output_vic(&liveMode))?"Timing matched":"Check timing",[]{});
         if(driver && (active || driver->available(tv,plz_output_vic(&liveMode)))){
             add("Onboard Dolby Vision",active?"Stop output and restore the display.":
                 "Requires exclusive FLAVA3 output. Play a 4K Dolby Vision title within 60 seconds.",
@@ -244,7 +246,8 @@ struct Hub {
                   "Unavailable",[]{});
         if(previous.rehearsal || previous.onboard){
             auto& stats=previous.controller;
-            add("Controller replies",previous.rehearsal?"Simulated HDMI controller":"Onboard HDMI controller",
+            add("Controller replies",previous.rehearsal?"Simulated HDMI controller":
+                stats.managed?"Display driver query":"Onboard HDMI controller",
                 std::to_string(stats.replies)+" / "+std::to_string(stats.sent),[]{});
             if(stats.error!=plzdv::icc::Failure::None)
                 add("Controller error",plzdv::icc::reason(stats.error),"",[]{});
@@ -543,6 +546,8 @@ struct Hub {
             flag("dvBridgeAutomatic",external.automatic);
             if(external.rehearsal || external.onboard){
                 const auto& events=external.controller;
+                flag("dvIccManaged",events.managed);
+                flag("dvHdmi14b",external.legacy);
                 number(root.get(),"dvIccRequests",events.sent);
                 number(root.get(),"dvIccReplies",events.replies);
                 number(root.get(),"dvIccNotifications",events.notifications);

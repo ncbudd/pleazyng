@@ -10,6 +10,7 @@ import sys
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from check_hdmi_capture import HDMI14_DV, hdmi14
 from check_hdmi_capture import PREFIX_BYTES, check_mode, check_reference, decode_carrier, number, packet, require
 
 # Fixed observations for these experiments, not generic Dolby/Forum decoders.
@@ -248,16 +249,24 @@ def vendor(raw):
 def observation(row):
     require(isinstance(row, dict) and isinstance(row.get("vsifs"), list), "missing VSIF observation")
     avi = packet(row["avi"], 0x82, 13)
-    require(avi[1] in (2, 3, 4) and avi[7] in TIMINGS, "unsupported AVI timing")
     vsifs = [vendor(raw) for raw in row["vsifs"]]
+    hdmi = [v for v in vsifs if v[4:7] == bytes.fromhex("030c00")]
+    require(len(hdmi) <= 1, "ambiguous HDMI vendor signaling")
+    vic = avi[7]
+    if not vic and hdmi and len(hdmi[0]) in (9, 28) and hdmi[0][7] == 32:
+        vic = {1: 95, 2: 94, 3: 93}.get(hdmi[0][8])
+    require(avi[1] in (2, 3, 4) and vic in TIMINGS, "unsupported AVI timing")
+    # A normal five-byte HDMI 1.4 vendor packet can signal a 4K mode.
+    # Only the exact extended packet with matching AVI signals the tunnel.
+    legacy = bool(hdmi and vic >= 93 and avi[7] == (0 if vic <= 95 else vic) and hdmi[0] == hdmi14(vic))
     forum = [v for v in vsifs if v[4:7] == ALLM[4:7]]
     dolby = [v for v in vsifs if v[4:7] == DOLBY[4:7]]
     require(len(forum) <= 1 and len(dolby) <= 1, "ambiguous vendor packet")
     if forum:
         require(len(forum[0]) >= 9 and forum[0][7] == 1, "unsupported Forum VSIF")
-    result = {"vic": avi[7], "content": (avi[8] >> 4) & 3 if avi[6] & 128 else None,
+    result = {"vic": vic, "hdmi14b": legacy, "content": (avi[8] >> 4) & 3 if avi[6] & 128 else None,
               "allm": bool(forum and forum[0][8] & 2), "dolbyOui": bool(dolby),
-              "standardPacket": DOLBY in vsifs, "otherVsifs": len(vsifs) - len(forum) - len(dolby)}
+              "standardPacket": DOLBY in vsifs, "otherVsifs": len(vsifs) - len(forum) - len(dolby) - int(legacy)}
     # Absent key = unknown. Explicit null = observer saw no packet at this point.
     for key in ("bridge", "gsp3", "gsp6"):
         if key not in row:
@@ -283,7 +292,9 @@ def compare(rows):
     def toggled(key):
         return [r[key] for r in observations] == [False, True, False]
     mid = observations[1]
-    dolby = toggled("standardPacket") and toggled("dolbyOui")
+    modern = toggled("standardPacket") and toggled("dolbyOui") and not any(r["hdmi14b"] for r in observations)
+    legacy = toggled("hdmi14b") and not any(r["dolbyOui"] for r in observations)
+    dolby = modern or legacy
     path = "inconclusive"
     if dolby and not mid["allm"] and not mid["otherVsifs"]:
         bridge, dp = mid.get("bridge"), mid.get("gsp3")
@@ -317,7 +328,11 @@ def rehearsal(probe, realtime=None):
         for suffix, value in (("Requests", 5), ("Replies", 5), ("Notifications", 0), ("Stale", 0),
                               ("LastId", 2), ("RemoteStatus", 0), ("Polled", 1)):
             number(probe, "dvIcc"+suffix, value, value)
-    return _presentation(probe, realtime, framed, simulated=True)
+    legacy = probe.get("dvHdmi14b", False)
+    require(type(legacy) is bool and probe.get("dvIccManaged", False) is False,
+            "invalid simulated controller flags")
+    return {**_presentation(probe, realtime, framed, simulated=True),
+            "hdmi14b": legacy, "driverManaged": False}
 
 
 def onboard(probe, rows, realtime=None, automatic=False):
@@ -341,10 +356,15 @@ def onboard(probe, rows, realtime=None, automatic=False):
     notices = number(probe, "dvIccNotifications", 0, 40)
     number(probe, "dvIccPolled", 0, 5+notices)
     result = _presentation(probe, realtime, True, simulated=False)
+    legacy = probe.get("dvHdmi14b", False)
+    managed = probe.get("dvIccManaged", False)
+    require(type(legacy) is bool and type(managed) is bool, "invalid controller transport flags")
+    require(not managed or not (notices or probe["dvIccPolled"]), "inconsistent managed driver counters")
     samples = compare(rows)
     mid = samples["observations"][1]
     require(mid["vic"] == probe["dvBridgeVic"] and samples["dolbyControl"] and
-            len(rows[1]["vsifs"]) == 1, "expected a matching off / Standard DV / off transition")
+            len(rows[1]["vsifs"]) == 1 and mid["hdmi14b"] == legacy,
+            "expected a matching off / Standard DV / off transition")
     for i, row in enumerate(rows):
         require(row.get("simulated", False) is False and "vsif" not in row,
                 "expected analyzer observations with a single list of vendor packets")
@@ -352,8 +372,10 @@ def onboard(probe, rows, realtime=None, automatic=False):
             require("vsifIsland" not in row and "vsifTerc4" not in row,
                     "use vsifs alone for before and after observations")
     # Check every provided representation of the actual transmitted signal.
-    check_mode(dict(rows[1], vsif=rows[1]["vsifs"][0]), "standard-dv")
+    capture = dict(rows[1], vsif=rows[1]["vsifs"][0])
+    check_mode(capture, HDMI14_DV if legacy else "standard-dv")
     return {**result, "automatic": selected, "vic": mid["vic"], "packetTransition": True,
+            "hdmi14b": legacy, "driverManaged": managed,
             "rasterVerified": False, "path": samples["path"]}
 
 

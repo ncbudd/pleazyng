@@ -11,17 +11,35 @@ trap 'rm -rf -- "$tmp"' EXIT
 flags=(-I"$player" -I"$player/include" -I"$player/media/include" -I"$player/pp/include"
        -I"$player/shaders/agc" -I"$player/addons/include" -I"$ff"
        -O2 -pthread -ffunction-sections -fdata-sections)
+query=()
+source_patch=${PS5_LINUX_PATCH:-}
+if [[ -z "$source_patch" && ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == push &&
+      -n ${RUNNER_TEMP:-} && -f "$RUNNER_TEMP/ps5-display-reference.patch" ]]; then
+    source_patch="$RUNNER_TEMP/ps5-display-reference.patch"
+fi
+if [[ -n "$source_patch" ]]; then
+    python3 -B ps5/hdmi/emulate.py "$source_patch" --query-object "$tmp/query.o"
+    flags+=(-DPLZ_QUERY_REFERENCE)
+    query=("$tmp/query.o")
+fi
 gcc -std=gnu11 "${flags[@]}" -c ps5/tests/videoout_wire.c -o "$tmp/port.o"
 g++ -std=c++17 "${flags[@]}" -c ps5/tests/videoout_fel.cpp -o "$tmp/wire.o"
 for src in fel p8; do
     gcc -std=gnu11 "${flags[@]}" -DPLZ_TEST_MAIN10 -c "tools/dv-engine/ps5_${src}_smoke.c" -o "$tmp/$src.o"
-    g++ -pthread "$tmp"/{wire,port}.o "$tmp/$src.o" \
+    g++ -pthread "$tmp"/{wire,port}.o "$tmp/$src.o" "${query[@]}" \
         "$ff"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a \
         -Wl,--gc-sections -lz -lm -o "$tmp/$src"
 done
 clips=ps5/tests/fixtures
 export PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_ICC=1
 fel=$clips/synthetic-p7-fel.mp4
+if (( ${#query[@]} )); then
+    # Compare the managed transaction path with both real surface formats.
+    env -u PS5_TEST_ICC PS5_TEST_QUERY=1 PS5_BRIDGE_ROWS="$tmp/standard.rows" "$tmp/fel" "$fel"
+    env -u PS5_TEST_ICC PS5_TEST_QUERY=1 PS5_TEST_HDMI14=1 PS5_NATIVE_MAIN10=1 \
+        PS5_BRIDGE_ROWS="$tmp/legacy.rows" "$tmp/fel" "$fel"
+    cmp "$tmp/standard.rows" "$tmp/legacy.rows"
+fi
 PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 "$tmp/fel" "$fel" --cycles 1
 PS5_LATE_OFFER=1 PS5_NATIVE_MAIN10=1 PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 "$tmp/fel" "$fel" --cycles 1
 for spec in synthetic-p7-mel:7:6 Profile-8.1:8:1 Profile-8.2:8:2 Profile-8.4:8:4 Profile-8.4-DVB:8:4; do
@@ -31,6 +49,11 @@ for spec in synthetic-p7-mel:7:6 Profile-8.1:8:1 Profile-8.2:8:2 Profile-8.4:8:4
     grep -Fxq "Profile $profile CCID $id, 24 virtual flips, hardware unverified" "$tmp/summary"
     PS5_NATIVE_MAIN10=1 PS5_BRIDGE_ROWS="$tmp/native.rows" "$tmp/p8" "$clips/$name.mp4" --first-cycle
     cmp "$tmp/$name.rows" "$tmp/native.rows"
+    if (( ${#query[@]} )); then
+        env -u PS5_TEST_ICC PS5_TEST_QUERY=1 PS5_TEST_HDMI14=1 PS5_NATIVE_MAIN10=1 \
+            PS5_BRIDGE_ROWS="$tmp/legacy.rows" "$tmp/p8" "$clips/$name.mp4" --first-cycle
+        cmp "$tmp/$name.rows" "$tmp/legacy.rows"
+    fi
 done
 cmp "$tmp/Profile-8.4.rows" "$tmp/Profile-8.4-DVB.rows"
 

@@ -127,24 +127,78 @@ ambiguous mailbox state blocks further use until the controller owner has
 drained or reset the channel. A well-formed negative status can still allow
 a clean rollback.
 
+### Display driver query
+
+The display owner can retain all mailbox resources and handle each
+controller request itself. Construct `icc::DisplayArbiter(submit, context,
+restore)` for this route. It has no mailbox, doorbell mapping, interrupt
+handler or sequence counter in the player. The sender and the return
+callback must remain alive until shutdown. The owner must check the
+generation under its display lock, serialize with all other senders and
+handle system events. A transport fault retires that display generation.
+The player never automatically resends via a different transport.
+
+The `icc::Query` adapter takes the context, generation, separate aligned
+2,032-byte request and reply buffers and the time budget in milliseconds.
+The request contains one of Pleazyng's fixed commands. A successful return
+of zero means the host has applied framing, validated the reply checksum
+and consumed that checksum as in the public Linux `icc_query` interface.
+The adapter must leave the submitted bytes, including their checksum and
+ID, in the request buffer. Pleazyng verifies the request, length, ID,
+service, type and remote status before proceeding. The host must enforce
+the budget including lock acquisition. The caller can reject a late
+return but cannot interrupt a blocking driver. The reference Linux
+timeout is 12 seconds, so a port must provide a bounded implementation.
+
+`dvIccManaged` identifies this path. Only the mailbox path reports
+interrupt polling and notifications. The Linux reference test compiles
+the original query, transfer, send and checksum routines with a 100 ms
+test budget, simulated locks and a memory-backed peer. Passing
+`PS5_LINUX_PATCH` and a real clip to `videoout_wire.sh` also connects that
+test object to the decoder. No part of the Linux test object ships in
+the PS5 application.
+
+### Earlier HDMI receivers
+
+The FLAVA3 controller and its in-app rehearsal select the HDMI 1.4b
+packet for version 0, long version 1 or short version 1 with a zero
+low-latency field. This follows the
+[LibreELEC-Hades signaling description](https://github.com/hadesdevls/LibreELEC-Hades/blob/main/docs/how-it-works.md#dolby-vision-with-the-hdmi-14b-signaling).
+Full RGB selection, an advertised timing and the 2160p60 bit at 60 Hz
+are required. The unmodified 4K picture and embedded metadata are the
+same. Keep external injectors configured for the Dolby OUI off this path.
+
+At 4K24 the 24-byte HDMI VSIF payload carries HDMI VIC 3 and the AVI VIC
+is zero. At 4K60 the AVI VIC is 97 and the HDMI VIC fields are zero.
+The slot is zero-filled past the declared length. The analyzer must
+observe the exact extended packet for `dvHdmi14b=true`. An ordinary
+five-byte HDMI 4K announcement is insufficient. Verify the signal and
+the recovered picture on a physical receiver. For a continuous recording,
+use the [HDMI trace checker](../../docs/maintainers/hdmi-capture.md) with
+`--mode standard-dv-hdmi14b`. It resolves HDMI VICs from the VSIF,
+checks every refresh against the timing, and accepts the same RGB24
+metadata prefixes and picture references as the Dolby OUI mode.
+
 ### Platform integration boundary
 
-**The Sony OS build lacks a grant for the controller resources.** The
+**Sony OS has no identified provider for either transport.** The
 following names belong to Pleazyng. They are neither Sony exports nor device
 commands. The normal package will report `dvControllerBound=false` until
 the platform provides this handoff. Opening either HDMI device or receiving
 an ALLM acknowledgement conveys no such grant.
 
-1. The display-owning host supplies two lifetime-pinned, uncached resources,
+1. Use the driver query above when the owner can provide it. For the
+   direct mailbox route the owner supplies two lifetime-pinned resources,
    a 4 KiB ICC page and the corresponding doorbell register window. The
    player does not locate or map them. Every sender and the interrupt
    consumer must share one `icc::Arbiter`, including the transaction ID
    sequence. The normal handler must defer service while a transaction owns
    the channel. A separate lock in an application cannot serialize against
    an unrelated system driver.
-2. Construct a process-lifetime `icc::DisplayArbiter` with the shared bus
+2. For direct access construct an `icc::DisplayArbiter` with the shared bus
    and nonblocking callbacks to copy notifications to the host queue and
-   schedule normal display restoration. Register it once with `icc::install`.
+   schedule normal display restoration. For either route register one
+   process-lifetime owner with `icc::install`.
    No callback can reenter the player. From the display thread, use
    `publish(link, sink, &active)` with the measured Link, Sink and active
    VideoOut sample for one generation. Publishing without a mode only
@@ -175,7 +229,7 @@ This is an independent implementation informed by the published
 The protocol research and implementation were performed together. There
 was no formal separation of research and implementation teams. The host
 test compiles the pinned Linux HDMI serializer and ICC sender as a separate
-reference executable. It compares 40 pre-framing command lists and 42
+reference executable. It compares 50 pre-framing command lists and 52
 complete mailbox messages, including both padded FLAVA3 mute states.
 The app does not link the Linux driver.
 

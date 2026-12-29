@@ -108,20 +108,46 @@ def check_timing(vic, width, height, refresh):
             abs(refresh-Fraction(hz*1000, 1001)) < .002), "VIC refresh mismatch")
 
 
+HDMI14_DV = "standard-dv-hdmi14b"
+TV_LED = ("standard-dv", HDMI14_DV)
+
+
+def hdmi14(vic):
+    """The extended HDMI VSIF. Ordinary HDMI VIC signaling uses only five bytes."""
+    require(vic in (93, 94, 95, 96, 97), "unsupported HDMI 1.4b raster")
+    extra = {93: 3, 94: 2, 95: 1}.get(vic)
+    data = bytearray.fromhex("81011800030c00") + bytes(21)
+    if extra:
+        data[7:9] = bytes((32, extra))
+    data[3] = -sum(data) & 255
+    return bytes(data)
+
+
+def legacy_vic(avi, vendor):
+    require(vendor is not None, "missing extended HDMI VSIF")
+    vic = avi[7] or {1: 95, 2: 94, 3: 93}.get(vendor[8])
+    require(vic and avi[7] == (0 if vic <= 95 else vic) and vendor == hdmi14(vic),
+            "wrong HDMI 1.4b Dolby packet or AVI timing")
+    return vic
+
+
 def check_mode(row, mode):
     avi = observation(row, "avi", 0x82, 13)
     require(avi and avi[1] in (2, 3, 4), "unsupported AVI version")
-    vendor = observation(row, "vsif", 0x81, 27)
+    vendor = observation(row, "vsif", 0x81, 24 if mode == HDMI14_DV else 27)
     drm = observation(row, "drm", 0x87, 26)
     if vendor:
         require(vendor[1] == 1, "bad vendor packet version")
     if drm:
         require(drm[1] == 1 and drm[5] == 0, "bad static metadata descriptor")
     depth = number(row, "bits", 8, 16)
-    if mode == "standard-dv":
+    if mode in TV_LED:
         require(depth == 8 and drm is None, "expected 8-bit tunnel without static HDR")
         require(avi[4] & 0xe0 == 0 and avi[6] & 12 == 8, "expected full-range RGB")
-        require(vendor and vendor[4:8] == bytes.fromhex("46d00002"), "missing TV-led Dolby VSIF")
+        if mode == HDMI14_DV:
+            legacy_vic(avi, vendor)
+        else:
+            require(vendor and vendor[4:8] == bytes.fromhex("46d00002"), "missing TV-led Dolby VSIF")
     elif mode == "low-latency-dv":
         require(depth == 12 and drm is None, "expected 12-bit player-led output without static HDR")
         require(avi[4] & 0xe0 == 0x20 and avi[8] & 0xc0 == 0, "expected limited YCbCr 4:2:2")
@@ -188,12 +214,12 @@ def check_generated_payload(payload):
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,
                   reference_rgb=None, hdr10plus_reference=None, dv_reference=None, require_fel=False, hdr10plus_link="rgb10"):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
-    require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
+    require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", *TV_LED, "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
-    require(prefixes is None or mode == "standard-dv", "carrier prefixes require Standard DV")
+    require(prefixes is None or mode in TV_LED, "carrier prefixes require Standard DV")
     require(hdr10plus_reference is None or mode == "hdr10plus", "HDR10+ reference needs HDR10+ mode")
     require(hdr10plus_link == "rgb10" or hdr10plus_reference is not None, "link option needs HDR10+ reference")
-    require(dv_reference is None or (mode == "standard-dv" and prefixes is not None),
+    require(dv_reference is None or (mode in TV_LED and prefixes is not None),
             "Dolby reference requires Standard DV and carrier prefixes")
     require(not require_fel or dv_reference is not None, "FEL check requires a Dolby reference")
     matched_dv = composed = 0
@@ -216,12 +242,13 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
                       for name in ("avi", "vsif", "drm"))
         require(covered or not require_islands, f"missing raw packet at refresh {ticks}")
         raw += int(covered)
-        current = (number(row, "width", 1, 8192), number(row, "height", 1, 4320), avi[7], row["bits"])
+        vic = legacy_vic(avi, vendor) if mode == HDMI14_DV else avi[7]
+        current = (number(row, "width", 1, 8192), number(row, "height", 1, 4320), vic, row["bits"])
         if not ticks:
             start = now
             initial = index
             timing = current
-            check_timing(avi[7], current[0], current[1], refresh)
+            check_timing(vic, current[0], current[1], refresh)
         else:
             require(current == timing, "link timing changed")
             require(0 < now - previous and abs((now - previous) * refresh / 1_000_000_000 - 1) < .25,
@@ -378,7 +405,7 @@ def rgb_crc(path, width, height):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("trace", type=Path)
-    cli.add_argument("--mode", choices=("standard-dv", "low-latency-dv", "hdr10plus", "hdr10", "hlg", "sdr"), required=True)
+    cli.add_argument("--mode", choices=(*TV_LED, "low-latency-dv", "hdr10plus", "hdr10", "hlg", "sdr"), required=True)
     cli.add_argument("--refresh", type=Fraction, required=True)
     cli.add_argument("--fps", type=Fraction, required=True)
     cli.add_argument("--seconds", type=int, default=120)
@@ -411,7 +438,7 @@ def main():
                                    probe, args.require_islands, prefixes, args.rgb, vendor, metadata, args.require_fel,
                                    args.hdr10plus_link)
         if args.rgb:
-            require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
+            require(args.mode in TV_LED, "RGB carrier requires Standard DV")
             crc = rgb_crc(args.rgb, report["width"], report["height"])
             decoded = carrier_metadata(args.rgb)
             if probe is not None:

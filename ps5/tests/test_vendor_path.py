@@ -31,6 +31,28 @@ class VendorPath(unittest.TestCase):
         result = vp.onboard(run, windows, "p8-10s", automatic=True)
         self.assertTrue(result["automatic"] and result["packetTransition"] and result["consoleVsifSubmitted"])
         self.assertFalse(result["hardwareVerified"] or result["rasterVerified"] or result["simulatedController"])
+        for vic in (93, 97):
+            legacy = dict(run, dvBridgeVic=vic, dvHdmi14b=True, dvIccManaged=True, dvIccNotifications=0)
+            signal = vp.hdmi14(vic)
+            # Ordinary 4K24 HDMI VIC signaling must not be mistaken for
+            # the extended HDMI 1.4b Dolby packet with the same prefix.
+            short = vp.checked_frame(bytes.fromhex("810105"), signal[4:9])
+            avi = bytes.fromhex("82020d4700200800")+bytes(9) if vic==93 else self.avi
+            before = dict(avi=avi.hex(), vsifs=[short.hex()] if vic==93 else [])
+            during = dict(active, avi=avi.hex(), vsifs=[signal.hex()])
+            capture = [before, during, before]
+            checked = vp.onboard(legacy, capture, automatic=True)
+            self.assertTrue(checked["driverManaged"] and checked["hdmi14b"])
+            self.assertFalse(vp.compare([before]*3)["dolbyControl"])
+            for bad in (dict(legacy, dvHdmi14b=False), dict(legacy, dvIccPolled=1),
+                        dict(legacy, dvIccManaged=1), dict(legacy, dvIccNotifications=1)):
+                with self.assertRaises(ValueError):
+                    vp.onboard(bad, capture)
+            for bad in (dict(during, vsifs=[self.vsif.hex()]), dict(during, vsifs=[short.hex()]),
+                        dict(during, vsifs=[vp.hdmi14(97 if vic==93 else 93).hex()]),
+                        dict(during, bits=10), dict(during, vsifIsland=None)):
+                with self.assertRaises(ValueError):
+                    vp.onboard(legacy, [before, bad, before])
         manual = dict(run, dvBridgeAutomatic=False)
         self.assertFalse(vp.onboard(manual, windows)["automatic"])
         for changes in (dict(simulated=True), dict(dvBridgeOnboard=False), dict(dvBridgeAutomatic=False),
@@ -65,6 +87,10 @@ class VendorPath(unittest.TestCase):
                       dvIccRequests=5, dvIccReplies=5, dvIccNotifications=0, dvIccStale=0,
                       dvIccRemoteStatus=0, dvIccPolled=1)
         self.assertTrue(vp.rehearsal(framed)["mailboxExercised"])
+        self.assertTrue(vp.rehearsal(dict(framed, dvHdmi14b=True))["hdmi14b"])
+        for change in (dict(dvHdmi14b=1), dict(dvIccManaged=True)):
+            with self.assertRaises(ValueError):
+                vp.rehearsal(dict(framed, **change))
         paced = dict(framed, dvBridgeSkipped=0, dvBridgeMissedNextPts=0, dvBridgeMinIntervalUs=41708,
                      dvBridgeMaxIntervalUs=41709, dvBridgeMaxLateUs=8342, dvBridgeMaxEarlyUs=0)
         self.assertNotIn("missedNextPts", result)

@@ -21,6 +21,7 @@ struct DvSink {
   DvTarget low_latency;
   int hdr10plus_version = -1;
   bool pq_rgb = false;
+  bool hdmi14b = false;
 };
 
 // Derive the display's gamut boundary from barycentric coordinates in
@@ -88,8 +89,9 @@ inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
       const uint8_t* v = p + 4;
       int version = v[0] >> 5;
       if (version < 2) {
-        if (n < (version ? 11 : 25)) return {};
+        if (version == 0 ? n != 25 : (n != 14 && (n != 11 || (v[3] & 3) > 1))) return {};
         cap.standard = true;
+        cap.hdmi14b = n != 11 || !(v[3] & 3);
       } else if (version == 2 && n >= 11) {
         cap.standard = v[2] & 2;
         if ((v[0] & 1) && (block[3] & 0x10) && DvGamut(v, cap.low_latency))

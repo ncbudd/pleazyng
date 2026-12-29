@@ -63,7 +63,9 @@ public:
     using Notify=void(*)(void*,const uint8_t*,size_t);
     using Return=void(*)(void*,uint64_t,bool);
 private:
-    Arbiter& bus;
+    Arbiter *bus=nullptr;
+    Query query=nullptr;
+    bool legacy=false;
     void *context;
     Notify forward;
     Return handback;
@@ -76,10 +78,15 @@ private:
     std::atomic<uint64_t> online{0},retiredThrough{0};
 public:
     DisplayArbiter(Arbiter& controller,void *cookie,Notify enqueue,Return restore):
-        bus(controller),context(cookie),forward(enqueue),handback(restore){}
+        bus(&controller),context(cookie),forward(enqueue),handback(restore){}
+    // The owner retains interrupt, notification and transaction ID handling.
+    DisplayArbiter(Query submit,void *cookie,Return restore):
+        query(submit),context(cookie),forward(nullptr),handback(restore){}
+    bool managed()const{return query!=nullptr;}
 private:
     bool matches(const Sink& tv,unsigned vic){
-        return !held && current(link.generation) && link.eligible() && tv.allows(vic) && vic==link.vic &&
+        return !held && current(link.generation) && link.eligible() && tv.allowsController(vic) &&
+               legacy==tv.legacy() && vic==link.vic &&
                tv.edid.size()==length && std::equal(tv.edid.begin(),tv.edid.end(),edid.begin());
     }
     // Call from the modeset owner after validating the *actual* output.
@@ -91,9 +98,12 @@ public:
         online.store(0);
         if(held)return false;
         link=fresh;
-        if(!fresh.eligible() || !sink.allows(fresh.vic) || !forward || !handback ||
-           bus.faulted() || sink.edid.empty() || sink.edid.size()>edid.size())return false;
-        if(!parseEdid(sink.edid.data(),sink.edid.size()).allows(fresh.vic))return false;
+        if(!fresh.eligible() || !sink.allowsController(fresh.vic) || !handback ||
+           (!query && (!bus || !forward || bus->faulted())) ||
+           sink.edid.empty() || sink.edid.size()>edid.size())return false;
+        const auto actual=parseEdid(sink.edid.data(),sink.edid.size());
+        if(!actual.allowsController(fresh.vic) || actual.status!=sink.status)return false;
+        legacy=actual.legacy();
         length=sink.edid.size();
         std::copy_n(sink.edid.data(),length,edid.data());
         // Only the display owner queries VideoOut. A decoder must never
@@ -143,18 +153,24 @@ public:
         return {held,link.chip,true,true,true,true};
     }
     bool current(uint64_t generation)override{
-        return generation && generation==online.load() && generation>retiredThrough.load() && !bus.faulted();
+        return generation && generation==online.load() && generation>retiredThrough.load() && (query || (bus && !bus->faulted()));
     }
     bool begin(uint64_t generation,Channel& channel)override{
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
-        return lock && held==generation && current(generation) && bus.tryAcquire(channel);
+        if(!lock || held!=generation || !current(generation))return false;
+        if(!query)return bus && bus->tryAcquire(channel);
+        channel={nullptr,nullptr,0,query,context};
+        return true;
     }
-    void finish(bool synchronized)override{bus.relinquish(synchronized);}
+    void finish(bool synchronized)override{
+        if(bus)bus->relinquish(synchronized);
+        else if(!synchronized)online.store(0); // require driver recovery and a new generation
+    }
     void notification(const uint8_t *bytes,size_t n)override{
         // Never swallow system events. Force immediate invalidation on an
         // HDMI unplug, a new EDID or a firmware mute before forwarding.
         if(n>=14 && bytes[1]==16 && (bytes[13]==1 || bytes[13]==2 || bytes[13]==4))online.store(0);
-        forward(context,bytes,n);
+        if(forward)forward(context,bytes,n);
     }
     void restore(uint64_t generation,bool clean)override{
         {

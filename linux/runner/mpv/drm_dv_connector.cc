@@ -237,7 +237,9 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
           // An HDR-only sink still needs the full PQ signal contract. The
           // separate Pro bridge requires a different deep-colour handshake.
           const bool pq = dedicated && sink && sink->pq_rgb && hdr && depth && range && colorspace;
-          if (pq || (sink && sink->standard)) result.ps5_edid_blob = edid;
+          // The separate PS5 Pro bridge sends only the Dolby OUI. The
+          // dedicated driver also selects HDMI 1.4b from the live EDID.
+          if (pq || (sink && sink->standard && (!sink->hdmi14b || dedicated))) result.ps5_edid_blob = edid;
           if (pq) {
             result.hdr10_property = hdr;
             if (sink->hdr10plus_version >= 0) result.hdr10plus_property = vendor;

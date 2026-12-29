@@ -76,6 +76,31 @@ def capture(identifier, refresh):
 
 
 class HdmiCaptureTests(unittest.TestCase):
+    def test_extended_hdmi14_dolby_signal(self):
+        mode = "standard-dv-hdmi14b"
+        for hz, vic, extra in ((24, 93, 3), (25, 94, 2), (30, 95, 1), (50, 96, 0), (60, 97, 0)):
+            rows = list(samples("standard-dv", 24, hz, hz))
+            for row in rows:
+                row.update(avi=frame(0x82, 2, 13, 0, 32, 8, 0 if extra else vic),
+                           vsif=frame(0x81, 1, 24, 3, 12, 0, 32 if extra else 0, extra))
+            self.assertEqual(validate(rows, mode, refresh=hz)["vic"], vic)
+            with self.assertRaises(ValueError):
+                validate(rows, refresh=hz)
+            trace = "".join(json.dumps(row) + "\n" for row in rows)
+            rgb = io.BytesIO(capture(15, 1) + capture(0, 0) * (hz-1))
+            if hz == 24:
+                self.assertEqual(inspect_trace(io.StringIO(trace), mode, hz, 24, 1,
+                                              prefixes=rgb)["carrierRefreshes"], hz)
+            for bad in (dict(vsif=frame(0x81, 1, 5, 3, 12, 0, 32, extra)),
+                        dict(vsif=frame(0x81, 1, 24, 3, 12, 0, 32, 4)),
+                        dict(vsif=frame(0x81, 1, 24, 3, 12, 0, 32, extra, 1)),
+                        dict(avi=frame(0x82, 2, 13, 0, 32, 8, vic if extra else 0)),
+                        dict(vsifIsland=VENDOR), dict(bits=12), dict(width=1920)):
+                damaged = rows.copy()
+                damaged[hz//2] = dict(rows[hz//2], **bad)
+                with self.subTest(hz=hz, bad=bad), self.assertRaises(ValueError):
+                    validate(damaged, mode, refresh=hz)
+
     def test_continuous_carrier(self):
         rows = list(samples("standard-dv"))
         trace = "".join(json.dumps(r) + "\n" for r in rows)

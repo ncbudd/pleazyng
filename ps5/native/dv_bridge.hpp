@@ -50,7 +50,7 @@ struct BridgeSession {
     std::optional<StandardDvPacketBatch> next;
 
     bool link(const plz_output_sample *sample,int (*readEdid)(uint8_t*))const{
-        return sample && plz_same_timing(&mode,sample) && wireEligible(sink,*sample) &&
+        return sample && plz_same_timing(&mode,sample) && bridgeEligible(sink,*sample,output.has_value()) &&
                tileMap.load()==map && wireSinkLocked(readEdid,sink);
     }
     static int convert(BridgeSession& session,Slot& slot,StandardDvMetadata metadata,
@@ -136,7 +136,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     auto vic=plz_output_vic(&mode);
     if(bridge || !map || sequence || barsRunning.load() || wire.waiting() ||
        wire.state==WireState::Submitted || report.load()==PLZ_DV_ARMED || report.load()==PLZ_DV_PROCESSING ||
-       sink.status!=SinkStatus::Standard || (vic!=93 && vic!=97) || !wireEligible(sink,mode))return false;
+       (vic!=93 && vic!=97) || !bridgeEligible(sink,mode,rehearsal || owner || driver))return false;
     for(unsigned y=0;y<128;++y)for(unsigned x=0;x<512;x+=4)
         for(int i=1;i<4;++i)if(map[y][x+i]!=map[y][x]+i)return false;
 #ifndef __SSE2__
@@ -157,6 +157,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     }catch(const std::bad_alloc&){return false;}
     bridgeStats={};
     bridgeStats.automatic=automatic;
+    bridgeStats.legacy=sink.legacy();
     bridgeStats.directRequested=direct;
     bridgeStats.rehearsal=rehearsal;
     bridgeStats.onboard=owner || driver;
