@@ -155,7 +155,12 @@ pass and the harness compiles. Existing Linux runs
 [`52453155221`](https://github.com/snapetech-org/pleazyng/actions/runs/52453155221)
 and [`52453669363`](https://github.com/snapetech-org/pleazyng/actions/runs/52453669363)
 started from earlier harness revisions and do not include this fresh-profile
-choice. The next exact-source run will qualify the corrected first-run path.
+choice. The fix is pushed in
+`2efdf2b2b096a3b2390b4312549832ecec7a4531`. Exact-source Linux run
+[`52454139308`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139308)
+has begun on x64 and ARM64; the corrected Android/iOS run
+[`52454139418`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139418)
+has phone and Fire TV jobs starting, with iOS and Fire Tablet still queued.
 
 Fire TV job from older-source run
 [`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
