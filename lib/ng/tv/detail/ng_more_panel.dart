@@ -11,8 +11,10 @@ import '../../core/titles/title_group.dart';
 import '../../core/titles/title_grouper.dart';
 import '../home/ng_captions.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../providers/catalog_sources_provider.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../kit/ng_headers.dart';
 import '../kit/ng_kit_theme.dart';
@@ -213,17 +215,28 @@ Future<String?> showNgMorePanel(
   name: 'ng-more-panel',
   dim: NgKit.sheetDim,
   motion: NgOverlayMotion.fromRight,
-  builder: (_) => NgMorePanel(title: title, info: info, choices: choices),
+  // Read here: the panel opens above the page, out of reach of what the page is given.
+  builder: (_) => NgMorePanel(title: title, info: info, choices: choices, watchlists: ngWatchlistNames(context)),
 );
+
+/// The connected watchlists by name ("Trakt", "Plex, Trakt"); empty with none connected.
+String ngWatchlistNames(BuildContext context) => [
+  for (final source
+      in Provider.of<CatalogSourcesProvider?>(context, listen: false)?.watchlistCapableSources ?? const [])
+    source.displayName,
+].join(', ');
 
 /// The More panel: the item menu in two columns of sections (Play and Your library on the left; Details, Share
 /// and Manage on the right), on a side panel 524 wide.
 class NgMorePanel extends StatelessWidget {
-  const NgMorePanel({super.key, required this.title, required this.info, required this.choices});
+  const NgMorePanel({super.key, required this.title, required this.info, required this.choices, this.watchlists});
 
   final String title;
   final NgMoreInfo info;
   final List<MediaMenuChoice> choices;
+
+  /// The connected watchlists by name, as [ngWatchlistNames] reads them; null reads them here.
+  final String? watchlists;
 
   static const double width = 524;
   static const double columnWidth = 241;
@@ -251,6 +264,9 @@ class NgMorePanel extends StatelessWidget {
       focusValue = shown.where((c) => ngMoreEntry(c.value).section == section).firstOrNull?.value;
       if (focusValue != null) break;
     }
+    // The page's own Watchlist button saves on this device. This entry is the connected account's list: name it,
+    // or the panel offers "Add to Watchlist" beside a button that already says the title is on the watchlist.
+    final lists = watchlists ?? ngWatchlistNames(context);
     final bySection = <NgMoreSection, List<Widget>>{};
     for (final c in shown) {
       final entry = ngMoreEntry(c.value);
@@ -260,6 +276,7 @@ class NgMorePanel extends StatelessWidget {
           chevron: false,
         ),
         'fileinfo' when info.copies > 1 => NgRowEnd.value(s.copies(n: info.copies), chevron: false),
+        'toggle_watchlist' when lists.isNotEmpty => NgRowEnd.value(lists, chevron: false),
         _ => null,
       };
       final isEpisodeDetails = info.onEpisodeDetails != null && c.value == NgMoreInfo.episodeDetailsValue;

@@ -4,10 +4,29 @@ import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/ng/tv/detail/ng_more_panel.dart';
 import 'package:plezy/ng/tv/kit/ng_glyph.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
+import 'package:plezy/providers/catalog_sources_provider.dart';
+import 'package:plezy/services/catalog/catalog_source.dart';
+import 'package:provider/provider.dart';
 import 'package:plezy/widgets/media_context_menu.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import '../s3c/s3c_board.dart';
+
+class _List implements CatalogSource {
+  @override
+  String get displayName => 'Trakt';
+
+  @override
+  bool get supportsWatchlist => true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Lists extends CatalogSourcesProvider {
+  @override
+  List<CatalogSource> get connectedSources => [_List()];
+}
 
 void main() {
   setUpAll(() async {
@@ -79,5 +98,22 @@ void main() {
 
     expect(await glyphFor(t.explore.addToWatchlist), 'plus');
     expect(await glyphFor(t.explore.removeFromWatchlist), 'x');
+  });
+
+  testWidgets('the watchlist row names the connected list it changes', (tester) async {
+    await pumpCanvas(
+      tester,
+      ChangeNotifierProvider<CatalogSourcesProvider>(
+        create: (_) => _Lists(),
+        child: NgMorePanel(
+          title: 'The show',
+          info: const NgMoreInfo(subtitle: 'The show'),
+          choices: [MediaMenuChoice(value: 'toggle_watchlist', label: t.explore.addToWatchlist)],
+        ),
+      ),
+      canvas: tvCanvas,
+    );
+    final row = find.byKey(const ValueKey('ng-more-toggle_watchlist'));
+    expect(find.descendant(of: row, matching: find.text('Trakt')), findsOneWidget);
   });
 }
