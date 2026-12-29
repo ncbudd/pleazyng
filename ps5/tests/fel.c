@@ -51,21 +51,39 @@ static void check_dual(AVDOVIMetadata *md,int scale,int order){
     av_free(actual);av_free(expected);
     av_frame_free(&b);av_frame_free(&ref);av_frame_free(&e);
 }
-int main(int argc,char **argv){
-    // Odd SIMD tails, both chroma planes and edge replication. Check against
-    // the old full-frame scaler on a non-uniform 10-bit enhancement layer.
-    AVFrame *small=picture(118,0),*large=picture(236,0);
+// Independent floating-point bilinear reference. Locate each output
+// position first in base luma pixels, then EL luma, then EL samples.
+static void check_grid(void){
+    const double sx[]={0,0,.5,0,.5,0,.5},sy[]={.5,.5,.5,0,0,1,1};
+    AVFrame *small=picture(118,0);
     for(int c=0;c<3;c++)for(int y=0;y<(118>>!!c);y++)for(int x=0;x<(118>>!!c);x++)
         plz_row(small,c,y)[x]=(x*7+y*197+x*y*9+13*c)&1023;
-    struct SwsContext *ref=sws_getContext(118,118,small->format,236,236,large->format,SWS_BILINEAR,NULL,NULL,NULL);
-    assert(ref && sws_scale(ref,(const uint8_t*const*)small->data,small->linesize,
-        0,118,large->data,large->linesize)==236);
-    for(int c=0;c<3;c++)for(int y=0;y<(236>>!!c);y++){
-        uint16_t line[236];
-        plz_expand(line,small,c,y);
-        assert(!memcmp(line,plz_row(large,c,y),sizeof(uint16_t)*(236>>!!c)));
+    for(int bl=0;bl<=AVCHROMA_LOC_BOTTOM;bl++)for(int el=0;el<=AVCHROMA_LOC_BOTTOM;el++){
+        small->chroma_location=(enum AVChromaLocation)el;
+        for(int c=0;c<3;c++){
+            int n=118>>!!c;
+            for(int y=0;y<2*n;y++){
+                uint16_t line[236];
+                plz_expand(line,small,c,y,(enum AVChromaLocation)bl);
+                double v=c?((2*y+sy[bl])*.5-.25-sy[el])*.5:y*.5-.25;
+                v=fmax(0,fmin(n-1,v));
+                int j=(int)v,j1=j+1<n?j+1:j;
+                uint16_t *a=plz_row(small,c,j),*b=plz_row(small,c,j1);
+                for(int x=0;x<2*n;x++){
+                    double u=c?((2*x+sx[bl])*.5-sx[el])*.5:x*.5;
+                    u=fmax(0,fmin(n-1,u));
+                    int i=(int)u,i1=i+1<n?i+1:i;
+                    double top=a[i]+(a[i1]-a[i])*(u-i),bottom=b[i]+(b[i1]-b[i])*(u-i);
+                    assert(line[x]==(int)(top+(bottom-top)*(v-j)+.5));
+                }
+            }
+        }
     }
-    sws_freeContext(ref);av_frame_free(&small);av_frame_free(&large);
+    av_frame_free(&small);
+}
+
+int main(int argc,char **argv){
+    check_grid();
     assert(argc==2);
     FILE *file=fopen(argv[1],"rb");assert(file);
     uint8_t data[65536],wrapped[131072];

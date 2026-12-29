@@ -38,6 +38,20 @@ static void pz_drop_mapping(struct mp_image *img,bool converted) {
     img->num_ff_side_data=keep;
 }
 
+// Chroma positions in half-luma units. Unknown HEVC siting defaults
+// to left. A 2:1 layer puts base coordinate (x,y) at (x/2,y/2-1/4).
+static int pz_siting_x(enum pl_chroma_location c) {
+    return c==PL_CHROMA_CENTER || c==PL_CHROMA_TOP_CENTER || c==PL_CHROMA_BOTTOM_CENTER;
+}
+static int pz_siting_y(enum pl_chroma_location c) {
+    if(c==PL_CHROMA_TOP_LEFT || c==PL_CHROMA_TOP_CENTER) return 0;
+    return (c==PL_CHROMA_BOTTOM_LEFT || c==PL_CHROMA_BOTTOM_CENTER)?2:1;
+}
+static void pz_chroma_phase(struct pz_transform *t,enum pl_chroma_location bl,enum pl_chroma_location el) {
+    t->el_x8=pz_siting_x(bl)-2*pz_siting_x(el);
+    t->el_y8=pz_siting_y(bl)-2*pz_siting_y(el)-1;
+}
+
 static enum pz_picture pz_convert_frame(struct mp_image **ref,int profile,bool allow,struct pz_gpu **gpu) {
     struct mp_image *bl=*ref, *el=bl->enhancement_layer;
     if (profile!=7 && profile!=8) return PZ_BASE;
@@ -52,6 +66,7 @@ static enum pz_picture pz_convert_frame(struct mp_image **ref,int profile,bool a
     if (!allow || bl->params.no_dovi || imgfmt2pixfmt(bl->imgfmt)!=AV_PIX_FMT_YUV420P10LE ||
         !pz_build_transform(&transform,meta,profile) || (transform.residual && !el)) goto base;
 
+    if (el) pz_chroma_phase(&transform,bl->params.chroma_location,el->params.chroma_location);
     struct mp_image *dst=mp_image_alloc(bl->imgfmt,bl->w,bl->h);
     if (!dst) goto base;
     struct pz_planes in=pz_source(bl),extra=el?pz_source(el):(struct pz_planes){0};

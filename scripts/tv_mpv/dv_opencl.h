@@ -26,6 +26,7 @@ static void pz_pack(float *out,const struct pz_transform *t) {
     memcpy(out,t->nonlinear,sizeof(t->nonlinear));
     memcpy(out+9,t->linear,sizeof(t->linear));
     memcpy(out+18,t->offset,sizeof(t->offset));
+    out[27]=t->el_x8; out[28]=t->el_y8;
     for(int i=0;i<3;i++) {
         const struct pz_curve *c=t->curves+i;
         out[21+i]=c->low; out[24+i]=c->high;

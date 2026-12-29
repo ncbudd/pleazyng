@@ -18,6 +18,7 @@ struct pz_transform {
     struct pz_curve curves[3];
     float nonlinear[9], linear[9], offset[3], unit;
     bool residual;
+    int el_x8, el_y8;
 };
 
 static inline bool pz_region(size_t n, size_t off, size_t len, size_t align) {
@@ -41,6 +42,7 @@ static inline bool pz_build_transform(struct pz_transform *t, const AVBufferRef 
                                      m->nlq_method_idc != AV_DOVI_NLQ_LINEAR_DZ))) return false;
     const float unit = t->unit = ldexpf(1.f, -h->coef_log2_denom);
     t->residual = false;
+    t->el_x8=0; t->el_y8=-2;
     // HPE LMS to BT.2020 RGB after applying the authored linear transform.
     const float hpe[9] = {3.06439677f,-2.16596123f,.10155741f, -.65613131f,1.78556941f,-.12943951f,
                           .01736063f,-.04724453f,1.02988947f};
@@ -113,16 +115,20 @@ static inline float pz_map_component(const struct pz_transform *t,int plane,cons
     return fminf(1,fmaxf(0,v+c->residual[el]))-t->offset[plane];
 }
 
-// Full-size or 2:1 layer. Use centered interpolation and extend the edge,
-// with one rounding operation after both separable filter passes.
-static inline int pz_el(const struct pz_planes *el,int c,int x,int y,bool half) {
+// Half-size luma is co-sited horizontally and centred vertically, as
+// in the pinned libplacebo sample_el. Chroma has its own grid in each
+// layer. Keep offsets in eighths of an EL sample, then round once.
+static inline int pz_el(const struct pz_planes *el,int c,int x,int y,bool half,const struct pz_transform *t) {
     if (!el) return 0;
     if (!half) return (int)pz_sample(el,c,x,y)&1023;
-    int i=x/2,j=y/2, a=i+((x&1)?1:-1), b=j+((y&1)?1:-1);
+    int i=x/2,j=y/2,dx=4*(x&1)+(c?t->el_x8:0),dy=4*(y&1)+(c?t->el_y8:-2);
+    int a=i+(dx<0?-1:1),b=j+(dy<0?-1:1);
     if (a<0 || a>=el->w>>!!c) a=i;
     if (b<0 || b>=el->h>>!!c) b=j;
-    int sum=9*pz_sample(el,c,i,j)+3*pz_sample(el,c,a,j)+3*pz_sample(el,c,i,b)+pz_sample(el,c,a,b);
-    return ((sum+8)>>4)&1023;
+    dx=abs(dx); dy=abs(dy);
+    int top=(8-dx)*pz_sample(el,c,i,j)+dx*pz_sample(el,c,a,j);
+    int bottom=(8-dx)*pz_sample(el,c,i,b)+dx*pz_sample(el,c,a,b);
+    return (((8-dy)*top+dy*bottom+32)>>6)&1023;
 }
 static inline float pz_dot(const float *m,float x,float y,float z) {
     return m[0]*x+m[1]*y+m[2]*z;
@@ -148,7 +154,7 @@ static void *pz_reconstruct_rows(void *opaque) {
         for (int c=0;c<3;c++) row[c]=(void *)(job->dst[c]+(y>>!!c)*job->pitch[c]);
         for (int x=0;x<bl->w;x+=2) {
             int cb=pz_sample(bl,1,x/2,y/2),cr=pz_sample(bl,2,x/2,y/2);
-            int u=pz_el(el,1,x/2,y/2,half),v=pz_el(el,2,x/2,y/2,half);
+            int u=pz_el(el,1,x/2,y/2,half,t),v=pz_el(el,2,x/2,y/2,half,t);
             float blue=0,red=0;
             for (int k=0;k<4;k++) {
                 int i=x+(k&1),j=y+k/2;
@@ -157,7 +163,7 @@ static void *pz_reconstruct_rows(void *opaque) {
                     if (in[c]<t->curves[c].low) in[c]=t->curves[c].low;
                     if (in[c]>t->curves[c].high) in[c]=t->curves[c].high;
                 }
-                float a=pz_map_component(t,0,in,pz_el(el,0,i,j,half));
+                float a=pz_map_component(t,0,in,pz_el(el,0,i,j,half,t));
                 float b=pz_map_component(t,1,in,u),d=pz_map_component(t,2,in,v);
                 float l=pz_tables.nits[pz_index(pz_dot(t->nonlinear,a,b,d))];
                 float m=pz_tables.nits[pz_index(pz_dot(t->nonlinear+3,a,b,d))];

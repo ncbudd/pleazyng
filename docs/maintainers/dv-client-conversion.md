@@ -156,8 +156,8 @@ check for the new composition ABI and invalidate older cached engines.
 The decoder pairs timestamped images and reads FFmpeg metadata from the
 base or matched enhancement image. The compositor implements polynomial and
 MMR reshaping, inverse linear dead-zone quantization, full or half-size EL,
-authored colour transforms and PQ packing. Half-size layers use bilinear
-interpolation. These are client-rendered HDR/SDR images. The compositor
+authored colour transforms and PQ packing. These are client-rendered
+HDR/SDR images. The compositor
 does not drive native HDMI signalling or reproduce display-specific trims.
 Missing metadata, unsupported formats and missing FEL pairs preserve the base.
 The GPU path loads OpenCL dynamically, checks the transfer of each plane
@@ -165,6 +165,15 @@ and reruns the complete picture on CPU on failure. Repeated deadline misses
 switch the video chain to its compatible base. Inspect the player stats
 `dvFelFrames`, `dvReshapedFrames`, `dvBaseFrames`, `dvGpuFrames`
 and `dvCompositionDegraded`. Counts refer to prepared pictures.
+
+The TV and PS5 compositors use the layer placement in the
+[pinned libplacebo renderer](https://github.com/haasn/libplacebo/blob/275f7dea27924cdd34ab2e6c20e448b6bc4fab65/src/renderer.c)
+for half-size EL. Luma aligns horizontally at the left sample and vertically
+between rows. Chroma also accounts for the position declared by each layer,
+using left when absent. The bilinear filter extends edges and rounds once.
+This assumption about the relative layer grid needs verification against
+reference pictures. The PS5 test covers all 49 chroma location pairs against
+a floating-point reference, including the vectorized loop and scalar tail.
 
 `scripts/tv_mpv/test_dv_frame.c` uses the installed mpv tree and libavutil.
 Run it with an extra argument for UHD and set `REQUIRE_OPENCL=1` to require

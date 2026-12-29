@@ -246,31 +246,46 @@ static inline void plz_luma(const plz_curve *t,uint16_t *a,const uint16_t *e){
     _mm_storeu_si128((__m128i*)a,_mm_min_epi16(_mm_set1_epi16(1023),_mm_max_epi16(_mm_setzero_si128(),v)));
 }
 
-// Bilinear 2x with edge extension. For each output pair the horizontal
-// weights are (1,3) then (3,1). Round once after both axes.
-static inline __m128i plz_vertical(const uint16_t *p,const uint16_t *q){
-    __m128i v=_mm_loadu_si128((const __m128i*)p);
-    return _mm_add_epi16(_mm_add_epi16(v,_mm_slli_epi16(v,1)),_mm_loadu_si128((const __m128i*)q));
+// The half-resolution enhancement grid is left-sited. Apply each
+// chroma plane's own position in addition to the layer displacement.
+// Track eighths of a sample and round only after both passes.
+static inline int plz_site_x(enum AVChromaLocation p){
+    return p==AVCHROMA_LOC_CENTER || p==AVCHROMA_LOC_TOP || p==AVCHROMA_LOC_BOTTOM;
 }
-static inline void plz_expand(uint16_t *dst,AVFrame *e,int plane,int y){
+static inline int plz_site_y(enum AVChromaLocation p){
+    if(p==AVCHROMA_LOC_TOPLEFT || p==AVCHROMA_LOC_TOP)return 0;
+    return p==AVCHROMA_LOC_BOTTOMLEFT || p==AVCHROMA_LOC_BOTTOM?2:1;
+}
+static inline __m128i plz_mix8(__m128i a,__m128i b,int weight){
+    return _mm_add_epi16(_mm_slli_epi16(a,3),_mm_mullo_epi16(_mm_sub_epi16(b,a),_mm_set1_epi16(weight)));
+}
+static inline __m128i plz_vertical(const uint16_t *p,const uint16_t *q,int weight){
+    return plz_mix8(_mm_loadu_si128((const __m128i*)p),_mm_loadu_si128((const __m128i*)q),weight);
+}
+static inline void plz_expand(uint16_t *dst,AVFrame *e,int plane,int y,enum AVChromaLocation bl){
     int w=e->width>>!!plane,h=e->height>>!!plane;
-    int n=y/2,other=n+((y&1)?1:-1);
+    int dx=plane?plz_site_x(bl)-2*plz_site_x(e->chroma_location):0;
+    int dy=(plane?plz_site_y(bl)-2*plz_site_y(e->chroma_location)-1:-2)+4*(y&1);
+    int n=y/2,other=n+(dy<0?-1:1),wy=abs(dy);
     uint16_t *p=plz_row(e,plane,n),*q=plz_row(e,plane,other<0||other>=h?n:other);
-    int i=0;
-    for(;i<w;i++){
+    for(int i=0;i<w;i++){
+        int l=dx<0?(i?i-1:i):(i+1<w?i+1:i),r=i+1<w?i+1:i;
         if(i && i+8<w){
-            __m128i a=plz_vertical(p+i,q+i);
-            __m128i center=_mm_add_epi16(_mm_add_epi16(a,_mm_slli_epi16(a,1)),_mm_set1_epi16(8));
-            __m128i left=_mm_srli_epi16(_mm_add_epi16(center,plz_vertical(p+i-1,q+i-1)),4);
-            __m128i right=_mm_srli_epi16(_mm_add_epi16(center,plz_vertical(p+i+1,q+i+1)),4);
+            __m128i a=plz_vertical(p+i,q+i,wy),rounding=_mm_set1_epi16(32);
+            __m128i next=plz_vertical(p+i+1,q+i+1,wy);
+            __m128i first=dx?plz_mix8(a,dx<0?plz_vertical(p+l,q+l,wy):next,abs(dx)):_mm_slli_epi16(a,3);
+            __m128i second=plz_mix8(a,next,dx+4);
+            // 1023 * 64 + 32 fits in an unsigned 16-bit lane.
+            __m128i left=_mm_srli_epi16(_mm_add_epi16(first,rounding),6);
+            __m128i right=_mm_srli_epi16(_mm_add_epi16(second,rounding),6);
             _mm_storeu_si128((__m128i*)(dst+2*i),_mm_unpacklo_epi16(left,right));
             _mm_storeu_si128((__m128i*)(dst+2*i+8),_mm_unpackhi_epi16(left,right));
             i+=7;
         }else{
-            int l=i?i-1:i,r=i+1<w?i+1:i;
-            int center=3*(3*p[i]+q[i])+8;
-            dst[2*i]=(center+3*p[l]+q[l])>>4;
-            dst[2*i+1]=(center+3*p[r]+q[r])>>4;
+            int center=(8-wy)*p[i]+wy*q[i];
+            int first=(8-wy)*p[l]+wy*q[l],second=(8-wy)*p[r]+wy*q[r];
+            dst[2*i]=(8*center+abs(dx)*(first-center)+32)>>6;
+            dst[2*i+1]=(8*center+(dx+4)*(second-center)+32)>>6;
         }
     }
 }
@@ -336,8 +351,8 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
         uint16_t *ea,*ed,*eu,*ev;
         if(e->width!=b->width){
             ea=temp;ed=ea+b->width;eu=ed+b->width;ev=eu+b->width/2;
-            plz_expand(ea,e,0,y);plz_expand(ed,e,0,y+1);
-            plz_expand(eu,e,1,y/2);plz_expand(ev,e,2,y/2);
+            plz_expand(ea,e,0,y,b->chroma_location);plz_expand(ed,e,0,y+1,b->chroma_location);
+            plz_expand(eu,e,1,y/2,b->chroma_location);plz_expand(ev,e,2,y/2,b->chroma_location);
         }else{
             eu=plz_row(e,1,y/2);ev=plz_row(e,2,y/2);
             ea=plz_row(e,0,y);ed=plz_row(e,0,y+1);

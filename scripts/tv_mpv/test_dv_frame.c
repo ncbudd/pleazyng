@@ -67,6 +67,9 @@ static void compare_paths(struct pz_gpu **gpu,AVBufferRef *buf,int scale) {
     if(scale) {
         ref->enhancement_layer=solid(w/scale,h/scale,0);
         actual->enhancement_layer=solid(w/scale,h/scale,0);
+        ref->params.chroma_location=actual->params.chroma_location=PL_CHROMA_TOP_LEFT;
+        ref->enhancement_layer->params.chroma_location=PL_CHROMA_BOTTOM_CENTER;
+        actual->enhancement_layer->params.chroma_location=PL_CHROMA_BOTTOM_CENTER;
     }
     for(int layer=0;layer<=(scale!=0);layer++) {
         struct mp_image *a=layer?ref->enhancement_layer:ref,*b=layer?actual->enhancement_layer:actual;
@@ -96,6 +99,20 @@ static void compare_paths(struct pz_gpu **gpu,AVBufferRef *buf,int scale) {
 
 int main(int argc,char **argv) {
     (void)argv;
+    // A ramp makes a quarter-sample displacement visible on both axes.
+    struct mp_image *ramp=solid(8,8,0);
+    for(int c=0;c<3;c++) for(int y=0;y<4;y++) for(int x=0;x<4;x++)
+        ((uint16_t *)(ramp->planes[c]+y*ramp->stride[c]))[x]=80*x+160*y;
+    struct pz_planes src=pz_source(ramp);
+    struct pz_transform phase={0};
+    pz_chroma_phase(&phase,PL_CHROMA_LEFT,PL_CHROMA_LEFT);
+    assert(pz_el(&src,0,2,2,true,&phase)==200);
+    assert(pz_el(&src,0,3,2,true,&phase)==240);
+    assert(pz_el(&src,1,0,0,true,&phase)==0);
+    assert(pz_el(&src,1,7,7,true,&phase)==720);
+    pz_chroma_phase(&phase,PL_CHROMA_TOP_LEFT,PL_CHROMA_BOTTOM_CENTER);
+    assert(pz_el(&src,2,2,2,true,&phase)==120);
+    mp_image_unrefp(&ramp);
     struct pz_gpu *gpu=NULL;
     size_t size=0;
     AVDOVIMetadata *meta=av_dovi_metadata_alloc(&size);
