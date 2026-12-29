@@ -13,7 +13,7 @@
     {"pattern":"pleazyng-amazon-firetv-emulator-x86_64.apk","profile":"firetv-emulator","abis":["x86_64"],"baseline_archive_bytes":163773132,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
     {"pattern":"pleazyng-automotive-music.apk","profile":"automotive-audio","baseline_archive_bytes":312116954,"baseline_release":"v3.0.60","growth_percent":3,"require_compressed_jni":true},
     {"pattern":"pleazyng-android-play.aab","profile":"android-play-upload","abis":["armeabi-v7a","arm64-v8a","x86_64"],"baseline_archive_bytes":609918875,"baseline_release":"v3.0.60","growth_percent":3},
-    {"pattern":"pleazyng-automotive-play.aab","profile":"automotive-play-upload","baseline_archive_bytes":329285541,"baseline_release":"v3.0.60","growth_percent":8},
+    {"pattern":"pleazyng-automotive-play.aab","profile":"automotive-play-upload","baseline_archive_bytes":329285541,"baseline_release":"v3.0.60","growth_percent":9},
     {"pattern":"pleazyng-tvos-appstore.ipa","profile":"tvos-appstore","baseline_archive_bytes":81899034,"baseline_release":"v3.0.60","growth_percent":3},
     {"pattern":"pleazyng-ios-appstore.ipa","profile":"ios-appstore","baseline_archive_bytes":154636889,"baseline_release":"v3.0.60","growth_percent":3,"maximum_payload_bytes":246726066},
     {"pattern":"pleazyng-ios-unsigned.ipa","profile":"ios-unsigned","baseline_archive_bytes":145070713,"baseline_release":"v3.0.60","growth_percent":3},

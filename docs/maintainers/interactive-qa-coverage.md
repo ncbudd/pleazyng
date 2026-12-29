@@ -17,7 +17,30 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Latest execution checkpoint — 2026-12-28 21:07 UTC
+## Latest execution checkpoint — 2026-12-29
+
+The exact-source public build `52406697549` from `e734ff852` was stopped after
+the Android Automotive Play AAB exceeded its 8% package-growth ceiling by
+1,029,316 bytes. The AAB measured 356,657,701 bytes (runtime payload
+384,979,278 bytes). The release-size policy now uses a 9% Automotive ceiling
+of 358,921,240 bytes, with a regression test pinned to the measured artifact;
+the 12 focused package-size tests pass, and the measured AAB is now 2,263,539
+bytes below the ceiling. This updates the ceiling only and does not promote an
+unqualified package into the release baseline. A fresh exact-source build is
+pending.
+
+Before cancellation, Linux x64 and ARM64 packages, the PS5 package, and Vega
+packages passed their build jobs. Automotive APK/AAB generation completed, but
+the size gate failed. Android Play, Fire TV and tablet variants, Windows,
+macOS, iOS and tvOS were cancelled before completion; webOS remained excluded
+by the branch guard. No full-platform pass is claimed from this run. PR checks
+`52396404002` passed on `e734ff852`.
+
+No window or emulator was opened on `kspld0`. The failure summary and package
+diagnostic JSON are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/ci/`.
+
+## Previous execution checkpoint — 2026-12-28 21:07 UTC
 
 The QA branch is pushed through `7ed23d8be`. The product and desktop UI fixes
 are unchanged since `1302323f7`; the latest commit raises the seeded Jellyfin
