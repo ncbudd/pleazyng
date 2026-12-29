@@ -2923,6 +2923,20 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
       final customMpvConfig = SettingsService.parseMpvConfigText(settingsService.read(SettingsService.mpvConfigText));
       _appliedCustomMpvConfig = customMpvConfig;
+      final maxVolume = settingsService.read(SettingsService.maxVolume);
+      final hasCustomMaximum = currentPlayer.playerType == 'mpv' && customMpvConfig.containsKey('volume-max');
+      Future<void> applyDefaultMaximum() async {
+        try {
+          await currentPlayer.setProperty('volume-max', maxVolume.toString());
+        } catch (e) {
+          appLogger.w('VideoPlayerScreen: volume-max not applied', error: e);
+        }
+      }
+
+      // Set a fallback before an explicit override, even if the override
+      // is malformed. Other players keep their existing startup order.
+      if (hasCustomMaximum) await applyDefaultMaximum();
+
       // Only the Linux video plane owns the four real mpv properties, so only
       // there are they withheld. Elsewhere nothing caches them and a config line
       // is the user's single way to reach them - dropping it would take away
@@ -2952,7 +2966,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         }
         try {
           await currentPlayer.setProperty(entry.key, entry.value);
-          appLogger.d('Applied custom MPV property: ${entry.key}=${entry.value}');
+          appLogger.d('Applied custom MPV property: ${entry.key}');
         } catch (e) {
           appLogger.w('Failed to set MPV property ${entry.key}', error: e);
         }
@@ -3001,14 +3015,18 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         }
       }
 
-      final maxVolume = settingsService.read(SettingsService.maxVolume);
-      try {
-        await currentPlayer.setProperty('volume-max', maxVolume.toString());
-      } catch (e) {
-        appLogger.w('VideoPlayerScreen: volume-max not applied', error: e);
+      if (!hasCustomMaximum) await applyDefaultMaximum();
+      double? nativeVolumeMax;
+      if (currentPlayer.playerType == 'mpv') {
+        try {
+          nativeVolumeMax = double.tryParse(await currentPlayer.getProperty('volume-max') ?? '');
+        } catch (e) {
+          appLogger.w('VideoPlayerScreen: volume-max unavailable', error: e);
+        }
       }
-
-      final savedVolume = settingsService.read(SettingsService.volume).clamp(0.0, maxVolume.toDouble());
+      final limit = VideoVolumeController.effectiveMaximum(maxVolume, nativeVolumeMax);
+      final stored = settingsService.read(SettingsService.volume);
+      final savedVolume = (stored.isFinite ? stored : SettingsService.volume.defaultValue).clamp(0.0, limit);
       await currentPlayer.setVolume(allowInitialWorkspaceAudio ? savedVolume : 0);
       if (!_isPlayerInitializationCurrent(generation)) {
         return;
@@ -3017,6 +3035,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         player: currentPlayer,
         settings: settingsService,
         initialVolume: savedVolume,
+        nativeVolumeMax: nativeVolumeMax,
         initialWorkspaceAudioEnabled: allowInitialWorkspaceAudio,
         onUserChange: _announceVolumeCommand,
       );

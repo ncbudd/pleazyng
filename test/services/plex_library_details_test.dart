@@ -219,7 +219,25 @@ void main() {
     });
   });
 
-  test('appends Date Added, Plays, and User Rating sorts only for video libraries', () async {
+  test('an empty sort catalog still offers most recently played first on video sections', () async {
+    final client = makeClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'MediaContainer': {'Directory': []},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    addTearDown(client.close);
+    final sorts = await client.fetchSortOptions('1', libraryType: 'show');
+    final played = sorts.singleWhere((sort) => sort.key == 'lastViewedAt');
+    expect(played.isDefaultDescending, isTrue);
+    expect(played.getSortKey(descending: true), 'lastViewedAt:desc');
+    expect(played.getSortKey(), 'lastViewedAt');
+  });
+
+  test('appends Date Added, Date Played, Plays and User Rating only for video libraries', () async {
     PlexClient clientReturning() => makeClient((request) async {
       if (request.url.path == '/library/sections/1/sorts') {
         return http.Response(
@@ -244,7 +262,13 @@ void main() {
       final client = clientReturning();
       addTearDown(client.close);
       final sorts = await client.fetchSortOptions('1', libraryType: type);
-      expect(sorts.map((s) => s.key), ['titleSort', 'addedAt', 'viewCount', 'userRating'], reason: type);
+      expect(sorts.map((s) => s.key), [
+        'titleSort',
+        'addedAt',
+        'lastViewedAt',
+        'viewCount',
+        'userRating',
+      ], reason: type);
 
       final dateAdded = sorts.singleWhere((s) => s.key == 'addedAt');
       expect(dateAdded.descKey, 'addedAt:desc', reason: type);
@@ -267,6 +291,7 @@ void main() {
               'Directory': [
                 {'key': 'titleSort', 'title': 'Title', 'defaultDirection': 'asc'},
                 {'key': 'addedAt', 'title': 'Date Added', 'defaultDirection': 'desc'},
+                {'key': 'lastViewedAt', 'title': 'Date Viewed', 'defaultDirection': 'desc'},
                 {'key': 'viewCount', 'title': 'Plays', 'defaultDirection': 'desc'},
               ],
             },
@@ -281,7 +306,7 @@ void main() {
 
     final sorts = await client.fetchSortOptions('1', libraryType: 'movie');
     // addedAt/viewCount already advertised -> not duplicated; userRating still appended.
-    expect(sorts.map((s) => s.key), ['titleSort', 'addedAt', 'viewCount', 'userRating']);
+    expect(sorts.map((s) => s.key), ['titleSort', 'addedAt', 'lastViewedAt', 'viewCount', 'userRating']);
   });
 
   test('library content stamps known section when Plex omits librarySectionID on rows', () async {

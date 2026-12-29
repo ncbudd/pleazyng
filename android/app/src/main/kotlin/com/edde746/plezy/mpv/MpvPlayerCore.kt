@@ -1604,6 +1604,7 @@ class MpvPlayerCore private constructor(
     PlayerDebugLog.d(TAG) { "Surface changed: ${width}x$height" }
     rememberSurfaceSize(width, height)
     refreshVideoOutput("surfaceChanged")
+    if (!disposing) PlayerSurfaceHost.redrawAfterResize(surfaceView, holder, width, height)
   }
 
   override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -3644,7 +3645,12 @@ class MpvPlayerCore private constructor(
   }
 
   override fun clearVideoFrameRate() {
-    frameRateManager?.clearVideoFrameRate(hdrActive = hdrDisplayActive)
+    runOnMain {
+      // A held surface can keep the display on the content rate after the
+      // preferred mode is cleared. The next playback re-arms the vote.
+      frameRateVote.onStopped()
+      frameRateManager?.clearVideoFrameRate(hdrActive = hdrDisplayActive)
+    }
   }
 
   /**

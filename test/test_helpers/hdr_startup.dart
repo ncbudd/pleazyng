@@ -241,6 +241,7 @@ Future<void> expectCustomConfigCannotOverrideHdrPreferences(WidgetTester tester)
     'target-prim=bt.2020\n'
     'target-peak=4000\n'
     'tone-mapping=bt.2390\n'
+    'volume-max=80\n'
     'sub-scale=1.5\n',
   );
   // Read before mounting for the same reason as [expectStartupSurvivesHdrRefusal].
@@ -254,6 +255,7 @@ Future<void> expectCustomConfigCannotOverrideHdrPreferences(WidgetTester tester)
     // A plane that accepts everything: the hazard here is ordering, not refusal.
     methodHandler: (call) async {
       calls.add(call);
+      if (call.method == 'getProperty' && (call.arguments as Map)['name'] == 'volume-max') return '75.5';
       return call.method == 'initialize' ? true : null;
     },
     eventHandler: (call) async {
@@ -262,14 +264,15 @@ Future<void> expectCustomConfigCannotOverrideHdrPreferences(WidgetTester tester)
     },
     testBody: () async {
       await _mountPlayerScreen(tester, 'Linux HDR custom config video');
-      // `volume-max` is the write immediately after the custom-config pass, so
-      // its arrival is what makes the lists below complete rather than merely
-      // not-appended-to-yet.
+      // A lower maximum read back from mpv wins over both startup and
+      // config. Wait for volume itself to check the entire sequence.
       await pumpUntil(
         tester,
-        () => _propertyWrites(calls).contains('volume-max'),
+        () => _propertyWrites(calls).contains('volume'),
         describe: () => 'writes=${_propertyWrites(calls)} calls=${calls.map((c) => c.method).toList()}',
       );
+      expect(_valueWrites(calls, 'volume-max'), ['100', '80']);
+      expect(_valueWrites(calls, 'volume'), ['75.5']);
 
       // One write of each, carrying the preference rather than the config line
       // that contradicts it.

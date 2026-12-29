@@ -2830,7 +2830,7 @@ class PlexClient
   /// Append sort options that Plex honors via the `sort=` parameter but does not
   /// advertise in `/library/sections/{id}/sorts`.
   ///
-  /// Date Added (`addedAt`), plays (`viewCount`), and the signed-in user's
+  /// Date Added, Date Played, plays, and the signed-in user's
   /// rating (`userRating`) sort correctly on video libraries, so we surface
   /// them client-side (mirroring how the Jellyfin sort list is built). De-duped
   /// by key so we never double up if a future Plex version starts advertising
@@ -2850,6 +2850,12 @@ class PlexClient
     final keys = base.map((s) => s.key).toSet();
     final extras = [
       _dateAddedSort(),
+      MediaSort(
+        key: 'lastViewedAt',
+        descKey: 'lastViewedAt:desc',
+        title: t.libraries.sortLabels.datePlayed,
+        defaultDirection: 'desc',
+      ),
       MediaSort(
         key: 'viewCount',
         descKey: 'viewCount:desc',

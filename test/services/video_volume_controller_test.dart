@@ -22,6 +22,41 @@ void main() {
     settings = await SettingsService.getInstance();
   });
 
+  test('an accepted native ceiling bounds startup, commands, observations and mute restoration', () async {
+    final player = _ControlledVolumePlayer(50);
+    final controller = VideoVolumeController(
+      player: player,
+      settings: settings,
+      initialVolume: 50,
+      nativeVolumeMax: 42.5,
+    );
+    addTearDown(controller.dispose);
+    expect(controller.value, 42.5);
+    controller.commit(20);
+    player.succeedNext();
+    await controller.idle;
+    controller.adjust(100);
+    player.succeedNext();
+    await controller.idle;
+    expect(settings.read(SettingsService.volume), 42.5);
+    controller.toggleMute();
+    player.succeedNext();
+    await controller.idle;
+    controller.toggleMute();
+    player.succeedNext();
+    await controller.idle;
+    expect(player.requestedVolumes, [20, 42.5, 0, 42.5]);
+    player.publish(99);
+    await _flush();
+    expect(controller.value, 42.5);
+  });
+
+  test('a missing, invalid or higher engine limit never raises the app limit', () {
+    for (final maximum in [null, double.nan, double.infinity, -1.0, 0.0, 300.0]) {
+      expect(VideoVolumeController.effectiveMaximum(100, maximum), 100);
+    }
+  });
+
   test('rapid repeats and wheel deltas accumulate and coalesce against intent', () async {
     final player = _ControlledVolumePlayer(50);
     final persisted = <double>[];

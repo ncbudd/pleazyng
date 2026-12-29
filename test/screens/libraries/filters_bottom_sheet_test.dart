@@ -39,6 +39,25 @@ final _filters = [
 MediaFilterValue _value(String key, String title) => MediaFilterValue(key: key, title: title);
 
 void main() {
+  testWidgets('active and excluded filters stay distinct from unset fields', (tester) async {
+    await _pumpSheet(
+      tester,
+      loader: (_) async => [],
+      selectedFilters: const [
+        LibraryFilter(field: 'unwatched', op: LibraryFilterOperator.isNot, values: ['1']),
+        LibraryFilter(field: 'genre', values: ['comedy']),
+      ],
+    );
+    FontWeight? weight(String text) => tester.widget<Text>(find.text(text)).style?.fontWeight;
+    expect(weight('Unwatched'), FontWeight.bold);
+    expect(weight('Genre'), FontWeight.bold);
+    expect(weight('Studio'), isNot(FontWeight.bold));
+    await tester.tap(find.text('Any').first);
+    await tester.pumpAndSettle();
+    expect(weight('Unwatched'), isNot(FontWeight.bold));
+    expect(weight('Genre'), FontWeight.bold);
+  });
+
   testWidgets('filter switch rejects an obsolete success and its presentation effects', (tester) async {
     final requests = _FilterRequests();
     await _pumpSheet(tester, loader: requests.load);

@@ -1055,6 +1055,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
     override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
       emitLog("debug", "surface", "Changed: ${width}x$height")
+      if (!disposing) PlayerSurfaceHost.redrawAfterResize(surfaceView, holder, width, height)
     }
 
     override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {

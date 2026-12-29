@@ -20,15 +20,16 @@ final class VideoVolumeController implements ValueListenable<double> {
     required this.player,
     required SettingsService settings,
     required double initialVolume,
+    this.nativeVolumeMax,
     bool initialWorkspaceAudioEnabled = true,
     VideoVolumePersistenceWriter? persistVolume,
     this.onUserChange,
   }) : _settings = settings,
        _persistVolume = persistVolume ?? ((volume) => settings.write(SettingsService.volume, volume)),
-       _desiredVolume = ValueNotifier<double>(_clampForSettings(settings, initialVolume)),
-       _confirmedLogicalVolume = _clampForSettings(settings, initialVolume),
-       _preferredVolume = _initialPreferredVolume(settings),
-       _lastPersistedVolume = _initialPreferredVolume(settings),
+       _desiredVolume = ValueNotifier<double>(_clampForSettings(settings, initialVolume, nativeVolumeMax)),
+       _confirmedLogicalVolume = _clampForSettings(settings, initialVolume, nativeVolumeMax),
+       _preferredVolume = _initialPreferredVolume(settings, nativeVolumeMax),
+       _lastPersistedVolume = _initialPreferredVolume(settings, nativeVolumeMax),
        _workspaceAudioEnabled = initialWorkspaceAudioEnabled,
        _workspaceAudioOwnsFocus = initialWorkspaceAudioEnabled {
     _volumeSubscription = player.streams.volume.listen(
@@ -41,6 +42,9 @@ final class VideoVolumeController implements ValueListenable<double> {
   }
 
   final Player player;
+
+  /// The limit mpv actually accepted, after applying the user's config.
+  final double? nativeVolumeMax;
   final SettingsService _settings;
   final VideoVolumePersistenceWriter _persistVolume;
   final ValueNotifier<double> _desiredVolume;
@@ -66,13 +70,20 @@ final class VideoVolumeController implements ValueListenable<double> {
   bool _draining = false;
   bool _disposed = false;
 
-  static double _clampForSettings(SettingsService settings, double volume) {
-    return volume.clamp(0.0, settings.read(SettingsService.maxVolume).toDouble()).toDouble();
+  static double effectiveMaximum(int configured, double? nativeMax) {
+    if (nativeMax != null && nativeMax.isFinite && nativeMax > 0 && nativeMax < configured) return nativeMax;
+    return configured.toDouble();
   }
 
-  static double _initialPreferredVolume(SettingsService settings) {
-    final stored = settings.read(SettingsService.volume);
-    return _clampForSettings(settings, stored.isFinite ? stored : SettingsService.volume.defaultValue);
+  double get maximum => effectiveMaximum(_settings.read(SettingsService.maxVolume), nativeVolumeMax);
+
+  static double _clampForSettings(SettingsService settings, double volume, double? nativeMax) {
+    final limit = effectiveMaximum(settings.read(SettingsService.maxVolume), nativeMax);
+    return (volume.isFinite ? volume : SettingsService.volume.defaultValue).clamp(0.0, limit);
+  }
+
+  static double _initialPreferredVolume(SettingsService settings, double? nativeMax) {
+    return _clampForSettings(settings, settings.read(SettingsService.volume), nativeMax);
   }
 
   @override
@@ -163,7 +174,7 @@ final class VideoVolumeController implements ValueListenable<double> {
     _applyUserVolume(restored, persistedVolume: restored);
   }
 
-  double _clamp(double volume) => _clampForSettings(_settings, volume);
+  double _clamp(double volume) => _clampForSettings(_settings, volume, nativeVolumeMax);
 
   void _applyUserVolume(double playerVolume, {required double persistedVolume}) {
     _schedule(playerVolume, persistedVolume: persistedVolume);

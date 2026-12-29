@@ -13,9 +13,30 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class PlayerSurfaceHostTest {
+
+  @Test
+  @Config(sdk = [31])
+  fun resizingOnlyRequestsAWindowDrawForTheCurrentDrawableSurface() {
+    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    var draws = 0
+    val window = object : FrameLayout(activity) {
+      override fun postInvalidateOnAnimation() {
+        draws++
+      }
+    }
+    val surface = android.view.SurfaceView(activity)
+    window.addView(surface)
+    val before = draws
+    PlayerSurfaceHost.redrawAfterResize(surface, surface.holder, 0, 1080)
+    PlayerSurfaceHost.redrawAfterResize(surface, android.view.SurfaceView(activity).holder, 1920, 1080)
+    assertEquals(before, draws)
+    PlayerSurfaceHost.redrawAfterResize(surface, surface.holder, 1920, 1080)
+    assertEquals(before + 1, draws)
+  }
 
   @Test
   fun scaffoldCreatesFullScreenBlackVideoLayerBehindFlutterContent() {
