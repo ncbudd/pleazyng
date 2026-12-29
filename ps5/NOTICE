@@ -46,7 +46,10 @@ in packages/openwatchparty. Each device plays its own authorized copy.
 
 The ANVIL compute shader is compiled with OpenAGC PSBC. Its accompanying
 reflection uses the OpenAGC shader ABI. See OpenAGC-LICENSE (Apache 2.0).
-The source archive includes the shader, compiler patch and pinned build scripts.
+The embedded player's optional compute queue uses the pinned OpenAGC Prospero
+runtime with its direct Prospero backend. The installed-driver credential
+preload backend is not built. The source archive includes the runtime, shader,
+compiler patch and pinned build scripts.
 
 Profile 5 IPT-PQ-c2 reference matrix coefficients
 https://github.com/quietvoid/dovi_tool/blob/9752fa9dc11c5536c24ae683f869c2e058a823d3/dolby_vision/src/rpu/profiles/profile5.rs

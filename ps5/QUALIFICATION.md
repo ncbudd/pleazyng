@@ -256,7 +256,10 @@ The GPU workgroup is 16 × 4 × 1 with four storage buffers and a 48-byte
 parameter block. The pinned compiler CLI uses address window 2. A native
 consumer must validate the reflection and its address window against the
 active device before dispatch. This artifact is a qualification input.
-The third command uses CMake and Clang to build the generic OpenAGC runtime.
+The third command uses CMake and Clang to build the generic OpenAGC runtime and
+compiles the same player runtime adapter into its host test. It checks lazy
+attach and detach without opening a device, then verifies command submission
+through the test's explicit generic pipeline.
 It loads the binary and reflection, uploads both models separately and records
 all 36 S and 46 M dispatches at 112 × 96 and 3840 × 2160. Five consecutive
 frames reuse the same weights, arena, command buffer and fence. It checks the
@@ -267,10 +270,16 @@ the next frame free to use the same resources. The final pair exercises
 the playback callback with an expired deadline after submission and a
 subsequent successful frame. The pipeline must reject truncated reflection
 data and a mismatched address window before creating a shader.
-Generic OpenAGC does not execute shaders. Use the
-desktop reference test for pixel accuracy. Console dispatch still requires
-a compatible device and queue in the embedded player. PS5 playback continues
-to use its deadline-aware CPU path.
+Generic OpenAGC does not execute shaders. Use the desktop reference test for
+pixel accuracy. The embedded player now lazily binds each decoder to a
+process-owned OpenAGC device and direct Prospero compute queue. It creates the
+matching S or M graph, model buffer, arena, command buffer and fence on demand,
+dispatches both Normal and Fast modes, and keeps CPU ANVIL as the fallback when
+the runtime, capability, allocation or dispatch is unavailable. The queue and
+all buffers remain owned until a submitted fence is retired. The installed
+driver credential preload path is not built. This integration has compiled and
+passed host regressions, but no PS5 shader output or hardware timing has been
+captured; real-device output and sustained deadline qualification remain open.
 
 The compiler and reflection API come from
 [OpenAGC PSBC](https://github.com/OpenAGC/openagc-psbc/tree/7a6974f8d143e6cec561cbc418527604336082d2).
@@ -278,5 +287,13 @@ The expected runtime ABI comes from
 [OpenAGC](https://github.com/OpenAGC/OpenAGC/tree/3c7e8072f0d7684e930454794fd5c02056946d73).
 
 ## Upstream sources
+
+[@bizkut](https://github.com/bizkut) authored the pinned [OpenAGC runtime
+revision](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73),
+which supplies the AGC runtime and direct Prospero backend used by the player.
+Pleazyng independently integrated that API for ANVIL model dispatch and keeps
+its own deadline, buffer and CPU-fallback policy. This source does not establish
+PS5 hardware qualification or imply direct contribution to or endorsement of
+Pleazyng. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
 
 [@Andrea-StartIt's research report](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/e2d7e7f97d41188d4a4232a61b854751c7470215) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5) discusses Standard Dolby Vision output on PS5 Pro firmware 13.60. It informs the unresolved HDMI investigation and does not establish a shipped implementation, output signal, or conclusion for future firmware. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).

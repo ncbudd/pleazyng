@@ -97,6 +97,11 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
 
 int main(int argc,char **argv){
     if(argc!=4 && argc!=5)return 2;
+    plz_compute attached{};
+    if(!plz_agc_compute_attach(&attached) || !attached.owner || !attached.prepare || !attached.release)
+        return 1;
+    plz_agc_compute_detach(&attached);
+    if(attached.owner || attached.prepare || attached.release)return 1;
     auto binary=load(argv[1]);
     AgcShaderReflection ref{};
     static_assert(sizeof(ref)==sizeof(pleazyng_anvil_reflection_bytes));

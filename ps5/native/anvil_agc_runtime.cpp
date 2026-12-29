@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <pleazyng/anvil_compute.h>
+
+#if __has_include(<openagc/runtime.h>)
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <new>
+#include <pleazyng/anvil_agc.hpp>
+#include <pleazyng/anvil_graph.hpp>
+
+#ifndef PLZ_ANVIL_ASSET_ROOT
+#define PLZ_ANVIL_ASSET_ROOT "/app0/assets/pleazyng"
+#endif
+
+namespace {
+bool readAsset(const char* name, size_t limit, void** bytes, size_t* size) {
+  char path[512];
+  int length = std::snprintf(path, sizeof(path), "%s/%s", PLZ_ANVIL_ASSET_ROOT, name);
+  if (length < 0 || size_t(length) >= sizeof(path)) return false;
+  FILE* file = std::fopen(path, "rb");
+  if (!file) return false;
+  bool ok = false;
+  if (std::fseek(file, 0, SEEK_END) == 0) {
+    long end = std::ftell(file);
+    if (end > 0 && size_t(end) <= limit && std::fseek(file, 0, SEEK_SET) == 0) {
+      void* data = std::malloc(size_t(end));
+      if (data && std::fread(data, 1, size_t(end), file) == size_t(end)) {
+        *bytes = data;
+        *size = size_t(end);
+        ok = true;
+      } else
+        std::free(data);
+    }
+  }
+  std::fclose(file);
+  return ok;
+}
+
+struct Session {
+  int quality = 0, width = 0, height = 0;
+  const plz_spec* spec = nullptr;
+  AgcBuffer model = nullptr, arena = nullptr;
+  AgcCommandBuffer command = nullptr;
+  AgcFence fence = nullptr;
+  plzanvil::GraphQueue* graph = nullptr;
+};
+
+class Runtime {
+  std::mutex mutex_;
+  AgcDevice device_ = nullptr;
+  AgcQueue queue_ = nullptr;
+  plzanvil::Pipeline pipeline_;
+  Session session_;
+  unsigned clients_ = 0;
+  bool disabled_ = false;
+
+  bool ensureDevice() {
+    if (device_ && queue_ && pipeline_.get()) return true;
+    if (disabled_) return false;
+    AgcDeviceDesc deviceDesc = AGC_DEVICE_DESC_INIT;
+    deviceDesc.required_capability_bits = AGC_RUNTIME_CAP_COMPUTE | AGC_RUNTIME_CAP_RESOURCE_OBJECTS |
+                                          AGC_RUNTIME_CAP_SHADER_OBJECTS | AGC_RUNTIME_CAP_PIPELINE_OBJECTS |
+                                          AGC_RUNTIME_CAP_COMMAND_BUFFERS | AGC_RUNTIME_CAP_BINARY_FENCES |
+                                          AGC_RUNTIME_CAP_ASYNC_COMPUTE_QUEUE;
+    int32_t result = agcCreateDevice(&deviceDesc, &device_);
+    if (result != AGC_OK) {
+      disabled_ = true;
+      return false;
+    }
+    AgcQueueDesc queueDesc = AGC_QUEUE_DESC_INIT;
+    queueDesc.type = kAgcQueueCompute;
+    result = agcCreateQueue(device_, &queueDesc, &queue_);
+    if (result != AGC_OK) {
+      disabled_ = true;
+      return false;
+    }
+    void *binary = nullptr, *reflectionBytes = nullptr;
+    size_t binarySize = 0, reflectionSize = 0;
+    bool loaded = readAsset("anvil.sb", 16u * 1024u * 1024u, &binary, &binarySize) &&
+                  readAsset("anvil.reflection", sizeof(AgcShaderReflection), &reflectionBytes, &reflectionSize) &&
+                  reflectionSize == sizeof(AgcShaderReflection);
+    if (loaded) result = pipeline_.open(device_, binary, binarySize, reflectionBytes, reflectionSize);
+    std::free(binary);
+    std::free(reflectionBytes);
+    if (!loaded || result != AGC_OK) {
+      disabled_ = true;
+      return false;
+    }
+    return true;
+  }
+
+  bool closeSession(uint64_t timeoutNs) {
+    if (session_.graph) {
+      if (session_.graph->inFlight() && session_.graph->drain(timeoutNs) != AGC_OK) return false;
+      delete session_.graph;
+      session_.graph = nullptr;
+    }
+    if (session_.fence) {
+      if (agcDestroyFence(session_.fence) != AGC_OK) return false;
+      session_.fence = nullptr;
+    }
+    if (session_.command) {
+      if (agcDestroyCommandBuffer(session_.command) != AGC_OK) return false;
+      session_.command = nullptr;
+    }
+    if (session_.arena) {
+      if (agcDestroyBuffer(session_.arena) != AGC_OK) return false;
+      session_.arena = nullptr;
+    }
+    if (session_.model) {
+      if (agcDestroyBuffer(session_.model) != AGC_OK) return false;
+      session_.model = nullptr;
+    }
+    session_ = Session{};
+    return true;
+  }
+
+  bool createSession(int quality, int width, int height) {
+    const plz_spec* spec = quality == 1 ? &plz_s : quality == 2 ? &plz_m : nullptr;
+    if (!spec) return false;
+    const auto layout = plzanvil::Layout::plan(*spec, width, height, 256);
+    if (!layout.bytes) return false;
+    const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
+    void* weights = nullptr;
+    size_t weightBytes = 0;
+    if (!readAsset(modelName, size_t(spec->floats) * sizeof(float), &weights, &weightBytes) ||
+        weightBytes != size_t(spec->floats) * sizeof(float)) {
+      std::free(weights);
+      return false;
+    }
+    AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;
+    desc.usage = AGC_BUFFER_USAGE_STORAGE_BIT;
+    desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT;
+    desc.size = weightBytes;
+    int32_t result = agcCreateBuffer(device_, &desc, &session_.model);
+    if (result == AGC_OK) result = agcWriteBuffer(session_.model, 0, weights, weightBytes);
+    std::free(weights);
+    if (result != AGC_OK) return false;
+    desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT | AGC_BUFFER_CREATE_READBACK_BIT;
+    desc.size = layout.bytes;
+    result = agcCreateBuffer(device_, &desc, &session_.arena);
+    if (result != AGC_OK) return false;
+    AgcCommandBufferDesc commandDesc = AGC_COMMAND_BUFFER_DESC_INIT;
+    commandDesc.queue_type = kAgcQueueCompute;
+    commandDesc.capacity_dwords = 65536;
+    result = agcCreateCommandBuffer(device_, &commandDesc, &session_.command);
+    if (result != AGC_OK) return false;
+    AgcFenceDesc fenceDesc = AGC_FENCE_DESC_INIT;
+    result = agcCreateFence(device_, &fenceDesc, &session_.fence);
+    if (result != AGC_OK) return false;
+    session_.quality = quality;
+    session_.width = width;
+    session_.height = height;
+    session_.spec = spec;
+    session_.graph = new (std::nothrow) plzanvil::GraphQueue(
+        queue_, session_.command, pipeline_.get(), session_.model, session_.arena, session_.fence, *spec, width,
+        height);
+    return session_.graph != nullptr;
+  }
+
+  static int prepare(plz_compute* frame, int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
+    if (!frame || !frame->owner || !now) return PLZ_REFINE_UNAVAILABLE;
+    return static_cast<Runtime*>(frame->owner)->configure(frame, quality, width, height, deadline, now);
+  }
+
+  static int run(plz_compute* frame, int64_t deadline, int64_t (*now)(void)) {
+    if (!frame || !frame->owner || !now) return PLZ_REFINE_UNAVAILABLE;
+    return static_cast<Runtime*>(frame->owner)->execute(frame, deadline, now);
+  }
+
+  int ensureSession(int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
+    if (session_.quality == quality && session_.width == width && session_.height == height && session_.graph)
+      return PLZ_REFINE_APPLIED;
+    if (!closeSession(0)) return PLZ_REFINE_DEADLINE;
+    if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
+    if (!createSession(quality, width, height)) {
+      closeSession(0);
+      return PLZ_REFINE_UNAVAILABLE;
+    }
+    return PLZ_REFINE_APPLIED;
+  }
+
+  int configure(plz_compute* frame, int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
+    if ((quality != 1 && quality != 2) || width < 16 || width > 4096 || height < 16 || height > 2160 ||
+        ((width | height) & 15))
+      return PLZ_REFINE_UNAVAILABLE;
+    if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
+    if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;
+    size_t inputBytes = size_t(width) * height * 8 * sizeof(float);
+    size_t outputBytes = size_t(width) * height * 4 * sizeof(float);
+    if (frame->width != width || frame->height != height || !frame->input || !frame->output) {
+      void *input = std::malloc(inputBytes), *output = std::malloc(outputBytes);
+      if (!input || !output) {
+        std::free(input);
+        std::free(output);
+        return PLZ_REFINE_UNAVAILABLE;
+      }
+      std::free(frame->input);
+      std::free(frame->output);
+      frame->input = static_cast<float*>(input);
+      frame->output = static_cast<float*>(output);
+    }
+    int ready = ensureSession(quality, width, height, deadline, now);
+    if (ready != PLZ_REFINE_APPLIED) return ready;
+    frame->quality = quality;
+    frame->width = width;
+    frame->height = height;
+    frame->input_bytes = inputBytes;
+    frame->output_bytes = outputBytes;
+    frame->context = this;
+    frame->run = run;
+    return PLZ_REFINE_APPLIED;
+  }
+
+  int execute(plz_compute* frame, int64_t deadline, int64_t (*now)(void)) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    int ready = ensureSession(frame->quality, frame->width, frame->height, deadline, now);
+    if (ready != PLZ_REFINE_APPLIED) return ready;
+    plz_compute dispatch = *frame;
+    dispatch.context = session_.graph;
+    return plzanvil::GraphQueue::execute(&dispatch, deadline, now);
+  }
+
+  static void release(plz_compute* frame) {
+    if (!frame) return;
+    Runtime* self = static_cast<Runtime*>(frame->owner);
+    if (self) {
+      std::lock_guard<std::mutex> guard(self->mutex_);
+      if (self->clients_) --self->clients_;
+      if (!self->clients_ && self->closeSession(100000000)) {
+        if (self->pipeline_.get()) self->pipeline_.close();
+        if (self->queue_ && agcDestroyQueue(self->queue_) == AGC_OK) self->queue_ = nullptr;
+        if (self->device_ && agcDestroyDevice(self->device_) == AGC_OK) self->device_ = nullptr;
+      }
+    }
+    std::free(frame->input);
+    std::free(frame->output);
+    *frame = plz_compute{};
+  }
+
+ public:
+  int attach(plz_compute* frame) {
+    if (!frame) return 0;
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (frame->owner == this) return 1;
+    if (frame->owner) return 0;
+    ++clients_;
+    frame->owner = this;
+    frame->prepare = prepare;
+    frame->release = release;
+    return 1;
+  }
+};
+
+Runtime* runtime() {
+  // Keep the process-owned driver alive until all decoder workers are gone.
+  static Runtime* instance = new (std::nothrow) Runtime();
+  return instance;
+}
+}  // namespace
+
+extern "C" int plz_agc_compute_attach(plz_compute* compute) {
+  Runtime* instance = runtime();
+  return instance && instance->attach(compute);
+}
+
+extern "C" void plz_agc_compute_detach(plz_compute* compute) {
+  if (compute && compute->release) compute->release(compute);
+}
+
+#else
+extern "C" int plz_agc_compute_attach(plz_compute*) { return 0; }
+extern "C" void plz_agc_compute_detach(plz_compute* compute) {
+  if (compute) *compute = plz_compute{};
+}
+#endif

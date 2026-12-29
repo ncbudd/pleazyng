@@ -1,5 +1,16 @@
 # Upstream source attribution
 
+## December 29, 2026
+
+[@bizkut](https://github.com/bizkut) authored the pinned [OpenAGC runtime
+revision](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73).
+Pleazyng independently integrated its runtime API and direct Prospero backend
+to dispatch ANVIL graphs from the embedded player with per-decoder buffers,
+fenced lifetime and CPU fallback. The generic host runtime does not execute the
+shader, and PS5 hardware output and timing remain unqualified. This credits the
+upstream runtime contribution and does not imply direct contribution to or
+endorsement of Pleazyng.
+
 ## December 28, 2026
 
 [@hadesdevls](https://github.com/hadesdevls) implemented the [kernel connector property](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653)

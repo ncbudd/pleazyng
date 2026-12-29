@@ -69,7 +69,7 @@ def source_bundle(tree, target):
     require(digest(tree / FFMPEG) == LOCK["ffmpeg_sha256"], "FFmpeg source mismatch")
     tracked = subprocess.check_output(["git", "-C", tree, "ls-files", "--recurse-submodules", "-z"])
     files = set(tracked.decode().strip("\0").split("\0"))
-    for library in ("unarr", "wasm3"):
+    for library in ("unarr", "wasm3", "openagc"):
         for path in (tree / "third_party" / library).rglob("*"):
             require(not path.is_symlink(), "Unexpected reader library symlink")
             if path.is_file():
@@ -82,6 +82,7 @@ def source_bundle(tree, target):
     files.update(f"projects/evoplayer/assets/pleazyng/anvil-{key}.bin" for key in ("s", "m"))
     files.update("projects/evoplayer/" + name for name in GPU_PATHS)
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
+    files.add("projects/evoplayer/media/src/evo_anvil_agc_runtime.cpp")
     files.update(player_headers(tree))
     for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
         files.add(path.relative_to(tree).as_posix())
@@ -91,7 +92,7 @@ def source_bundle(tree, target):
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
-        for pattern in ("*.cpp", "*.inc", "*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.h", "tests/*.hpp", "tests/*.cpp", "tests/*.c", "tests/*.sh", "shaders/*.comp", "licenses/*.txt", "native/*.hpp", "native/*.h"):
+        for pattern in ("*.cpp", "*.inc", "*.c", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE", "tests/*.py", "tests/*.h", "tests/*.hpp", "tests/*.cpp", "tests/*.c", "tests/*.sh", "shaders/*.comp", "licenses/*.txt", "native/*.cpp", "native/*.hpp", "native/*.h"):
             for file in sorted(HERE.glob(pattern)):
                 tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
@@ -122,9 +123,12 @@ def verify_source(path, version):
                 "player/projects/evoplayer/assets/pleazyng/anvil-m.bin",
                 "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
                 "player/projects/evoplayer/include/pleazyng/localization.hpp",
+                "player/projects/evoplayer/media/src/evo_anvil_agc_runtime.cpp",
                 "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
                 "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "pleazyng/lib/ng/tv/shell/ng_rail_entries.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
                 "player/third_party/wasm3/source/m3_core.c", "player/third_party/wasm3/LICENSE",
+                "player/third_party/openagc/src/runtime.c", "player/third_party/openagc/src/driver_prospero.c",
+                "player/third_party/openagc/include/openagc/runtime.h", "player/third_party/openagc/LICENSE",
                 "player/scripts/pleazyng-pdf.sh", "player/scripts/pleazyng-pdf-host.c",
                 "player/projects/evoplayer/assets/pleazyng/pdfium.wasm", "pleazyng/ps5/pdf_host.c",
                 "player/third_party/unarr/rar/rar.c", "player/third_party/unarr/_7z/_7z.c",
@@ -149,6 +153,7 @@ def verify_source(path, version):
         "shaders/anvil.comp", "openagc-psbc-linux.patch", "build_anvil_psbc.sh",
         "compile_anvil_agc.sh", "tests/anvil_agc.sh", "tests/anvil_agc.cpp",
         "native/anvil_agc.hpp", "native/anvil_compute.h", "native/anvil_gpu_layout.hpp",
+        "native/anvil_agc_runtime.cpp",
         "tests/anvil_playback.c", "tests/anvil_gpu.cpp", "tests/anvil_gpu.sh")})
     gpu = {}
     ui = False

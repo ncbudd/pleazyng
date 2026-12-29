@@ -5,16 +5,31 @@
 
 enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE};
 
-// Borrowed for one synchronous playback call. The owner keeps queue storage
-// separate from these host spans, including after a fence timeout. The clock
-// and deadline use the same monotonic microseconds as the decoder.
+// Bound to a decoder while motion smoothing is enabled. Input and output are
+// reusable host spans; queue storage stays separate after a fence timeout.
+// The clock and deadline use the same monotonic microseconds as the decoder.
 typedef struct plz_compute {
     int quality,width,height;
     float *input,*output;
     size_t input_bytes,output_bytes;
     void *context;
     int (*run)(struct plz_compute *,int64_t deadline,int64_t (*now)(void));
+    void *owner;
+    int (*prepare)(struct plz_compute *,int quality,int width,int height,
+                   int64_t deadline,int64_t (*now)(void));
+    void (*release)(struct plz_compute *);
 } plz_compute;
+
+// These bind a per-decoder span to the process-owned PS5 compute runtime.
+// Binding is lazy: a missing or unsupported runtime leaves CPU ANVIL active.
+#ifdef __cplusplus
+extern "C" {
+#endif
+int plz_agc_compute_attach(plz_compute *compute);
+void plz_agc_compute_detach(plz_compute *compute);
+#ifdef __cplusplus
+}
+#endif
 
 static inline int plz_compute_matches(const plz_compute *c,int quality,int w,int h){
     return c && c->run && c->quality==quality && c->width==w && c->height==h &&

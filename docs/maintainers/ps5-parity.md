@@ -111,7 +111,7 @@ equivalent.
 | Area | Current evidence | Exit condition |
 | --- | --- | --- |
 | ANVIL Fast | The 4K CPU path keeps full-resolution motion search. It starts with a 240 × 144 padded model input, halves both inference dimensions after an overrun (down to 64 × 48 after padding), and restores one step after 120 timely corrections. In a host run of 7,200 intervals per model, S applied 6,658 corrections at 20.65 ms mean (83 deadline stops, 459 recovery skips, 112 late midpoints); M applied 6,934 at 19.30 ms mean (22 stops, 244 skips, 35 late). The host test has no decode or pacing and does not qualify console cadence. | Measure adaptive model size, deadline misses, applied corrections and playback cadence on PS5 and PS5 Pro under sustained load. |
-| ANVIL full resolution | [`motion.hpp`](../../ps5/native/motion.hpp) accepts an optional `plz_compute`, but the production player integration in [`integrate.py`](../../ps5/integrate.py) never assigns it. `GraphQueue` is exercised by the generic host command validator; that validator does not execute the shader. Packaged shader artifacts therefore do not prove a PS5 runtime dispatch. | Add a real player-owned queue and lifetime-safe frame handoff, verify model output against the CPU reference, and qualify the frame deadline on both consoles. |
+| ANVIL full resolution | The embedded player now attaches per-decoder descriptors to a process-owned OpenAGC runtime and direct Prospero compute queue. Normal and Fast modes lazily allocate matching model and graph storage, dispatch through a fenced command buffer, and retain the CPU path when runtime support, allocation or dispatch is unavailable. A new motion regression checks padded Fast dimensions and deadline behavior. Generic OpenAGC still does not execute shaders, and no PS5 shader output has been captured. | Compare device output against the CPU reference and qualify memory use, decoder concurrency and sustained frame deadlines on PS5 and PS5 Pro. |
 | Four-pane multiview | The latest rebased controller run submitted 144/144 pictures in each pane for 4K AVC, HEVC Main10 and mixed-format cases, with zero drops. Several ordinary HEVC Main10 and one mixed-format pane missed the six-second span target under host load. The deliberate blocked-upload case retained all 144 pictures per pane and reported the injected long gaps as timing misses. A previous 28,800-frame run also had no drops and two slow panes. | Extend the real-time run to sustained playback and confirm decoder choice, cadence and audio sync on PS5 and PS5 Pro. |
 | Profile 7 FEL | All six reconstruction fixtures passed in the report. The downloaded package provenance still says `cross-build only` and `console_tested: false`. | Play and recover Profile 7 FEL on PS5 and PS5 Pro, with layer-use and output diagnostics recorded. |
 | Dolby Vision HDMI | Display replacement detection and stale-flip protection are implemented. The native UI still reports that VideoOut has no Standard Dolby Vision signalling control. | Verify an app-callable native signalling route and sink behavior on hardware before claiming Dolby Vision HDMI output. |
@@ -160,6 +160,11 @@ Pleazyng. The ANVIL implementation and pinned model source are recorded in
 [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md). The problem-report
 page surfaces the pinned player's redacted report writer, previous-run snapshot
 and local phone endpoint described in the same source-credit section. The
+embedded ANVIL compute adapter independently integrates the runtime API and
+direct Prospero backend contributed to upstream OpenAGC by
+[@bizkut](https://github.com/bizkut) in the pinned
+[runtime commit](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73),
+as recorded in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md). The
 confirmed settings reset independently adapts [@edde746's upstream Plezy
 settings page](https://github.com/edde746/plezy/commit/19ab6a21b9b92b4c0d866a0e88c35277bf46df7f);
 the source record is in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).

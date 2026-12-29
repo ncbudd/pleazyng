@@ -115,6 +115,21 @@ assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"]
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     release.verify_gpu({**assets, name: assets[name] + b"!"}.__getitem__)
 
+    def test_anvil_runtime_and_compiler_are_provenance_pinned(self):
+        anvil = prepare.LOCK["anvil"]
+        self.assertEqual(anvil["runtime"], {
+            "repository": "OpenAGC/OpenAGC",
+            "revision": "3c7e8072f0d7684e930454794fd5c02056946d73",
+        })
+        self.assertEqual(anvil["compiler"], {
+            "repository": "OpenAGC/openagc-psbc",
+            "revision": "7a6974f8d143e6cec561cbc418527604336082d2",
+        })
+        script = (release.HERE / "build_anvil_psbc.sh").read_text()
+        for component in ("runtime", "compiler", "vulkan_headers"):
+            self.assertIn(f'component {component} repository', script)
+            self.assertIn(f'component {component} revision', script)
+
     def test_invalid_archives(self):
         for file in ["../loose", "other-title/eboot.bin", "sce_sys/icon0.png", "evo-pkg-install"]:
             buf = io.BytesIO()

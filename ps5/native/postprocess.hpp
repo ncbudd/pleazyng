@@ -9,6 +9,7 @@
 
 typedef struct {
     plz_motion motion;
+    plz_compute compute;
     AVFrame *surface[2];
     int index,has_dovi,skip;
     int64_t last_input,elapsed,budget;
@@ -35,6 +36,7 @@ static void plz_measure(plz_post *s,int w,int h){
 }
 
 static void plz_post_reset(plz_post *s){
+    plz_agc_compute_detach(&s->compute);
     plz_motion_reset(&s->motion);
     for(int i=0;i<2;i++)av_frame_free(&s->surface[i]);
     *s=(plz_post){0};
@@ -121,6 +123,8 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
         surface->color_range=b?b->color_range:AVCOL_RANGE_UNSPECIFIED;
         b=surface;
     }
+    if(!s->compute.owner)plz_agc_compute_attach(&s->compute);
+    m->compute=s->compute.owner?&s->compute:NULL;
     if(!plz_interpolate(m,b,pts,start))return 0;
     s->midpoint_us=av_gettime_relative()-start;
     s->interval_us=(int64_t)gap;

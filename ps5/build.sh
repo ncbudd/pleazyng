@@ -51,6 +51,9 @@ assets="$tree/projects/evoplayer/assets"
     bash ps5/tests/anvil_agc.sh "$scratch/compiler/OpenAGC" "$scratch/gfx1013" "$scratch/gfx1013/anvil.reflection"
     cp "$scratch/gfx1013"/{anvil.sb,anvil.reflection} "$assets/pleazyng/"
     cp "$scratch/compiler/OpenAGC/LICENSE" "$assets/licenses/pleazyng/OpenAGC-LICENSE"
+    mkdir -p "$tree/third_party/openagc"
+    git -C "$scratch/compiler/OpenAGC" archive HEAD -- CMakeLists.txt LICENSE include src |
+        tar -x -C "$tree/third_party/openagc"
     (cd "$assets/pleazyng" && sha256sum anvil.sb anvil.reflection anvil-s.bin anvil-m.bin > anvil.sha256)
 )
 git init -q "$scratch/wasm3"
