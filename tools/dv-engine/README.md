@@ -184,6 +184,34 @@ The positional time is the capture target in seconds; the helper starts playback
 available, `vaapi-copy`). System runtime libraries required by the engine must
 also be resolvable; see the bundle's `provenance.json`.
 
+### Feed a marked MP4 through the native PS5 FEL code
+
+This host test uses the same nested HEVC extraction, enhancement decoder,
+timestamp pairing, reconstruction, packet builder and sequence recorder as
+the console app. The host demuxer supplies MP4 samples. A virtual sink
+acknowledges each completed picture with a synthetic flip marker.
+Use Linux x86-64 with FFmpeg 7.1 development libraries, the generator tools
+below and an `ffprobe` that reports the HEVC enhancement-layer configuration.
+The probe from FFmpeg 9.0.2 supports that check.
+
+```bash
+out=build/ps5-fel
+mkdir -p "$out"
+python3 tools/dv-engine/generate_synthetic_p7.py --out-dir "$out/clip" \
+  --frames 24 --bframes 3 --frame-markers
+cc -std=gnu11 -O2 -pthread $(pkg-config --cflags libavformat libavcodec libavutil) \
+  -c tools/dv-engine/ps5_fel_smoke.c -o "$out/decode.o"
+c++ -std=c++17 -O2 -pthread $(pkg-config --cflags libavutil) \
+  tools/dv-engine/ps5_fel_flips.cc "$out/decode.o" \
+  $(pkg-config --libs libavformat libavcodec libavutil) -o "$out/check"
+"$out/check" "$out/clip/synthetic-p7-fel.mp4"
+```
+
+The test requires all 24 decoded IDs on both layers, exact rational
+presentation timestamps and a Profile 7 packet history for the 24 simulated
+flips. An unmarked clip must fail. This exercise cannot measure Sony OS
+packet insertion, TV reception or real-time throughput.
+
 ### Generate a synthetic Profile 7 MEL/FEL graph fixture
 
 The fixture generator creates original four-bar BL and center-patch EL video,
