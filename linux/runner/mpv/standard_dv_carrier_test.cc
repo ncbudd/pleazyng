@@ -6,6 +6,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "hdr10plus_rgb.h"
@@ -409,13 +412,28 @@ void TestWorkers() {
 
 // Exercise the conversion at full raster size without assuming that the
 // host CPU, simulated input or memory mapping represent an HDMI device.
-int Benchmark(int count) {
+int Benchmark(int count, bool capture = false) {
   if (count < 1 || count > 100000) return 2;
+  std::ofstream raster, reference;
+  mpv::StandardDvFrameAdapter adapter;
+  mpv::StandardDvTrace trace;
+  if (capture) {
+    if (count > 2880 || count % 24) return 2;
+    raster.open("prefixes.rgb", std::ios::binary);
+    reference.open("acknowledged.hex", std::ios::binary);
+    if (!raster || !reference) return 1;
+  }
   constexpr int w = 3840, h = 2160;
   std::vector<uint16_t> input(w * h * 4);
   std::vector<uint32_t> output(w * h);
   const auto meta = Metadata();
   pleazyng_standard_dv_frame frame{};
+  if (capture) {
+    frame.version = PLEAZYNG_STANDARD_DV_FRAME_VERSION;
+    frame.size = sizeof(frame);
+    frame.source_diagonal = meta.source_diagonal;
+    frame.source_min_pq = meta.source_min_pq;
+  }
   frame.width = w;
   frame.height = h;
   frame.source_max_pq = meta.source_max_pq;
@@ -434,22 +452,54 @@ int Benchmark(int count) {
     input[offset * 4] ^= 255;
     mpv::Hdr10PlusFrame hdr;
     const auto start = Clock::now();
-    if (!mpv::hdr10plus::Pack(1, frame, input.data(), w * 4, input.size(), output.data(), w, output.size(), hdr))
+    if (capture) {
+      frame.sequence = i + 1;
+      frame.pts_ns = int64_t(i) * 1000000000 / 24;
+      frame.flags = PLEAZYNG_STANDARD_DV_FEL_COMPOSED;
+      frame.level1[0] = 50;
+      frame.level1[1] = 2999;
+      frame.level1[2] = 1200 + i % 1450;
+      auto candidate = adapter.Prepare(frame, true);
+      if (!candidate || !adapter.Pack(frame, *candidate, input.data(), w * 4, input.size(), output.data(), w,
+                                      output.size()))
+        return 1;
+      adapter.Presented(std::move(*candidate));
+      trace.Record(adapter);
+    } else if (!mpv::hdr10plus::Pack(1, frame, input.data(), w * 4, input.size(), output.data(), w, output.size(), hdr)) {
       return 1;
+    }
     ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     if (ms.back() > 1000. / 24) ++missed;
-    if (output[offset] >> 30 || !hdr.Valid(1)) return 1;
+    if (output[offset] >> 30 || (!capture && !hdr.Valid(1))) return 1;
+    if (capture) {
+      // The analyzer consumes active RGB bytes, not XRGB memory order.
+      // Exclude the simulated recorder and its 3:2 holds from pack time.
+      std::array<char, 15360 * 3> prefix;
+      for (size_t x = 0; x < prefix.size() / 3; ++x) {
+        for (int c = 0; c < 3; ++c) prefix[x * 3 + c] = static_cast<char>(output[x] >> (16 - c * 8));
+      }
+      for (int hold = 0; hold < (i % 2 ? 2 : 3); ++hold) raster.write(prefix.data(), prefix.size());
+    }
+  }
+  if (capture) {
+    reference << trace.data();
+    reference.close();
+    raster.close();
+    if (!reference || !raster) return 1;
   }
   std::sort(ms.begin(), ms.end());
   std::printf(
-      "4K HDR10+ conversion only, %d pictures, p50 %.2f p95 %.2f max %.2f ms, %d over 24 fps budget\n", count,
-      ms[count / 2], ms[count * 95 / 100], ms.back(), missed);
+      "4K %s only, %d pictures, p50 %.2f p95 %.2f max %.2f ms, %d over 24 fps budget\n",
+      capture ? "Standard DV packing" : "HDR10+ conversion", count, ms[count / 2], ms[count * 95 / 100],
+      ms.back(), missed);
   return missed ? 3 : 0;
 }
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 3 && std::string(argv[1]) == "--capture") return Benchmark(std::atoi(argv[2]), true);
+  if (argc != 1) return 2;
   if (auto* n = std::getenv("PLEAZYNG_BENCH_HDR10PLUS_FRAMES")) return Benchmark(std::atoi(n));
   TestFrameAdapter();
   TestWorkers();

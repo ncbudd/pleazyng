@@ -91,6 +91,24 @@ python3 scripts/check_hdmi_capture.py display.jsonl --mode standard-dv --fps 24 
   --carrier-prefixes prefixes.rgb --dv-reference acknowledged.hex --require-islands --require-fel
 ```
 
+## Replaying the desktop renderer on a host
+
+The native patch checks run the C++ player packer through the capture reader.
+For two simulated minutes, select the HDR soak in Native patch stacks or run
+the following from the repository root on Linux.
+
+```bash
+c++ -std=c++17 -O3 -pthread linux/runner/mpv/standard_dv_{carrier,frame,carrier_test}.cc -o /tmp/dv-capture
+python3 -B scripts/test_desktop_hdmi_capture.py /tmp/dv-capture --seconds 120
+```
+
+This generates 2,880 synthetic 4K pictures and 7,200 refreshes. The test
+verifies the metadata ID, changing payload, producer flags, AVI and vendor
+packets, and all 3:2 holds. It needs about 350 MB of temporary storage. Exit
+code 3 reports frame packing over 41.67 ms after all integrity checks pass.
+The timing excludes decoding, simulated recorder writes and display latency.
+The synthetic FEL flags and simulated data islands provide no device evidence.
+
 ## Running a trial
 
 Use a fixed-rate clip with changing highlights, continuous picture numbers,

@@ -93,6 +93,26 @@ jobs:
           sudo apt-get install -y --no-install-recommends libdrm-dev libwayland-dev libegl-dev libgles-dev libgl1-mesa-dri libegl-mesa0 libepoxy-dev ffmpeg libavcodec-dev libavutil-dev
       - name: Verify Dolby Vision and HDR10+ carriers, leases and readback
         run: bash test/native/video/check_hdr_output.sh
+      - name: Round-trip the desktop packer through simulated 4K60 HDMI capture
+        env:
+          LONG_CAPTURE: ${{ inputs.hdr_soak || (github.event_name == 'push' && contains(github.event.head_commit.message, '[dv-capture]')) }}
+        shell: bash
+        run: |
+          cd linux/runner/mpv
+          g++ -std=c++17 -O3 -pthread -Wall -Wextra -Werror standard_dv_carrier.cc standard_dv_frame.cc \
+            standard_dv_carrier_test.cc -o "$RUNNER_TEMP/carrier-capture"
+          cd "$GITHUB_WORKSPACE"
+          seconds=1
+          if [[ $LONG_CAPTURE == true ]]; then seconds=120; fi
+          status=0
+          python3 -B scripts/test_desktop_hdmi_capture.py "$RUNNER_TEMP/carrier-capture" --seconds "$seconds" \
+            > "$RUNNER_TEMP/carrier-measurement" || status=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/carrier-measurement"
+          if [[ $status == 3 ]]; then
+            echo '::warning::4K24 packing missed host deadlines. See the measured times in the summary.'
+          else
+            exit "$status"
+          fi
       - name: Exercise the OpenGL ES conversion shader and verify the player GL bindings
         env:
           EGL_PLATFORM: surfaceless
