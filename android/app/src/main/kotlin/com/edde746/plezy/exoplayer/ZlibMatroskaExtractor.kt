@@ -1,8 +1,10 @@
 package com.edde746.plezy.exoplayer
 
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -241,6 +243,7 @@ class ZlibMatroskaExtractor(
    * Tracks are created inactive; activateLast() enables inflation for the most recently
    * created track (called when we know a track uses zlib compression).
    */
+  @OptIn(UnstableApi::class)
   private class ZlibExtractorOutputWrapper(
     private val delegate: ExtractorOutput
   ) : ExtractorOutput {
