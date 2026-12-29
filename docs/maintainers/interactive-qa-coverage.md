@@ -21,33 +21,51 @@ covered.
 
 ## Active cross-platform checkpoint — 2026-12-29
 
-Task branch head is `f673a72924981003088a2f289bbbb68e86c468be`.
+Task branch head is `b132d5c9f6e72e5bee1194367b715b7e2e347f9d`. The product
+source remains `f673a72924981003088a2f289bbbb68e86c468be`; these commits change
+QA workflows and harnesses.
 
-- Commit `5a5b5ef76` fixes two Windows native-build narrowing warnings in shared
-  Dolby Vision code. The local `standard_dv_carrier_test` passed. Exact-head
-  Windows x64 and ARM64 app builds are running in
-  [`52463803395`](https://github.com/snapetech-org/pleazyng/actions/runs/52463803395).
-- Commit `f673a7292` fixes the invalid Ubuntu package name in Linux desktop QA.
-  Its 13 focused workflow tests pass. Exact-head Linux x64 and ARM64 UI runs
-  [`52463725457`](https://github.com/snapetech-org/pleazyng/actions/runs/52463725457)
-  are running. The earlier corrected-keyring run `52463082080` failed before
-  building because apt could not find `gir1.2-at-spi-2.0`.
-- The exact-head Android/iOS aggregate
-  [`52463725796`](https://github.com/snapetech-org/pleazyng/actions/runs/52463725796)
+- Commit `0977ebccd` adds all six codec playback and track-selection flows to
+  both iPhone and iPad simulator passes, with separate retained output folders.
+  Its six focused workflow tests pass. This adds UI and track-choice evidence,
+  not physical-device Dolby Vision or audio-decoder qualification.
+- Commit `2d7c1d3ad` moved the Linux hover to x=68 but did not resolve the
+  collapsed-rail interaction. The exact-source runs
+  [`52468991290`](https://github.com/snapetech-org/pleazyng/actions/runs/52468991290)
+  and [`52471728991`](https://github.com/snapetech-org/pleazyng/actions/runs/52471728991)
+  failed at Search. Screenshots and logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/`.
+  The new harness moves to x=120 outside the rail, waits, then re-enters at x=68
+  so Xvfb's initial pointer position cannot suppress a MouseRegion enter event.
+  Exact-source x64/ARM64 run
+  [`52473834221`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834221)
+  is in progress. Fourteen focused Linux workflow tests pass.
+- Commit `101adf343` builds the full Windows CMake graph before installing the
+  debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
+  x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)
+  failed in `cmake --install` because
+  `flutter_local_notifications_windows.dll` had not been built; its remaining
+  ARM64 job was stopped. Logs and failure metadata are retained with the other
+  evidence above. The new x64/ARM64 run
+  [`52471938951`](https://github.com/snapetech-org/pleazyng/actions/runs/52471938951)
+  is in progress. Seven focused Windows workflow tests pass.
+- The current Android/iOS aggregate
+  [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   includes phone, Fold, Fire TV, Fire Tablet, universal tablet, universal and
-  Amazon Automotive, API 28, and iPhone/iPad flows. Its first four Android
-  lanes have started; later lanes and the iOS simulator build are pending.
+  Amazon Automotive, API 28, plus the iPhone/iPad codec suites. Android phone,
+  Fire TV and Fold jobs have started; the iOS simulator job is pending. Older
+  duplicate aggregate runs `52468991556`, `52471551783` and `52471728926` were
+  canceled after this newer superset started.
 - Universal macOS UI run
   [`52464138155`](https://github.com/snapetech-org/pleazyng/actions/runs/52464138155)
   is queued. Unsigned iOS, macOS and tvOS compile/test lanes are queued in
   [`52464485261`](https://github.com/snapetech-org/pleazyng/actions/runs/52464485261).
-  This is not tvOS UI interaction evidence.
-- PS5 package run `52464138035` and PS5 Linux package run `52464485027` are
-  building. Tizen ARM and x64 tester-package runs are
+  Neither is tvOS UI interaction evidence.
+- PS5 package run `52464138035`, PS5 Linux package run `52464485027`, and Tizen
+  x64 tester package run `52464879043` completed successfully. Those results
+  establish package/build evidence only. Tizen ARM package run
   [`52464879166`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879166)
-  and [`52464879043`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879043);
-  both use the public runner pool so the package jobs are eligible. The Tizen
-  workflow still does not install, launch or interact with the TV emulator.
+  remains in progress; no Tizen emulator install or screen interaction has run.
 - webOS validation run
   [`52461422868`](https://github.com/snapetech-org/pleazyng/actions/runs/52461422868)
   failed before platform jobs because the checked-in native artifact pin is
