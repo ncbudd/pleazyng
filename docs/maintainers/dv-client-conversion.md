@@ -138,7 +138,9 @@ are supported. Other CPUs retain the NEON, SSE2 or scalar path. Workers
 merge exact channel maxima and all 4096 bins before calculating global
 percentiles. Runs of identical samples, including letterbox bars, share a
 single histogram update after checking both luma rows and every chroma pair.
-All workers finish before returning the borrowed frame.
+The analyzer waits for all workers reading a borrowed picture before
+returning it. Workers still asleep after the last strip was claimed skip
+the picture and contribute no statistics.
 Both routes budget 85% of the frame period adjusted for playback speed.
 The track's declared rate wins. If absent, use the per-open server rate,
 then the rate measured from presentation timestamps once available. Invalid
@@ -434,6 +436,27 @@ and both decoder and display capability. A successful base retry during an
 overload is still a failed generation trial. Record the display mode at the
 receiver alongside this report. A codec advertisement alone leaves
 `physicalSignal` unverified.
+
+### Receiver controls
+
+A forced conversion can fail even though the receiver accepts a correctly
+tagged fallback. Play these controls directly in Pleazyng on the same input
+and record the receiver mode for each. Run this command after generating the
+marked FEL and HLG fixtures above. Use Python 3.10+, gzip, C and C++17 compilers and
+FFmpeg with x264 and the dovi_rpu bitstream filter.
+
+```sh
+python3 tools/dv-engine/generate_display_controls.py fel hlg.mp4 controls --repeat 10
+```
+
+The HDR10 and HDR10Plus controls have the same compressed 4K base pictures.
+The latter uses the production meter on decoded limited-range PQ, reorders
+the results by presentation timestamp and checks the prefix SEI on each
+sample. SDR uses the embedded TV tone mapper followed by conversion from
+sRGB to limited BT.709 and AVC.
+HLG retains the P8.4 base and its original duration. Repeats apply only to
+the three P7 base controls. No control exercises FEL composition. The
+generator is test tooling and never runs as a playback backend.
 
 ### Host regression tests
 

@@ -55,8 +55,8 @@ def decoder_configuration(file, kind):
     return record
 
 
-def attach_samples(base, destination, suffixes, record):
-    count = len(suffixes)
+def attach_samples(base, destination, units, record, *, before_slice=False):
+    count = len(units)
     with base.open("rb") as source:
         prefix = source.read(4096)
         mdat = next(pos for name, pos in boxes(prefix, 0, base.stat().st_size) if name == b"mdat")
@@ -84,10 +84,10 @@ def attach_samples(base, destination, suffixes, record):
         source.seek(mdat + 8)
         with destination.open("xb") as out:
             out.write(prefix[:mdat])
-            out.write(struct.pack(">I4s", end - mdat + sum(map(len, suffixes)), b"mdat"))
+            out.write(struct.pack(">I4s", end - mdat + sum(map(len, units)) + (4 * count if before_slice else 0), b"mdat"))
             # Large tracks are split into several consecutive chunks.
             chunk = 0
-            for i, unit in enumerate(suffixes):
+            for i, unit in enumerate(units):
                 entry_offset = stco + 16 + 4 * chunk
                 if chunk < chunk_count and u32(movie, entry_offset) == source.tell():
                     struct.pack_into(">I", movie, entry_offset, out.tell())
@@ -95,8 +95,32 @@ def attach_samples(base, destination, suffixes, record):
                 offset = stsz + 20 + 4 * i
                 size = u32(movie, offset)
                 require(0 < size <= end - source.tell(), "sample outside media data")
-                out.write(source.read(size))
-                out.write(unit)
+                sample = source.read(size)
+                if before_slice:
+                    # Keep AUD and parameter sets in place. The SEI belongs
+                    # to this slice's temporal sublayer, including B frames.
+                    pos = first_slice(sample)
+                    require(unit[:2] == bytes([78, 1]), "expected a layer-zero HEVC prefix SEI")
+                    out.write(sample[:pos])
+                    out.write(struct.pack(">I", len(unit)))
+                    out.write(bytes([78, sample[pos + 5] & 7]) + unit[2:])
+                    out.write(sample[pos:])
+                    size += 4
+                else:
+                    out.write(sample)
+                    out.write(unit)
                 struct.pack_into(">I", movie, offset, size + len(unit))
             require(source.tell() == end and chunk == chunk_count, "unexpected chunk boundaries")
             out.write(movie[:at] + record + movie[at:])
+
+
+def first_slice(sample):
+    pos = 0
+    while pos + 6 <= len(sample):
+        size = u32(sample, pos)
+        require(2 <= size <= len(sample) - pos - 4, "invalid HEVC length")
+        if sample[pos + 4] >> 1 < 32:
+            require(size >= 3 and sample[pos + 6] & 128 and sample[pos + 5] & 7, "expected a first slice")
+            return pos
+        pos += 4 + size
+    raise ValueError("missing video slice")
