@@ -14,6 +14,14 @@ import sys
 import zlib
 
 
+# HDMI data-island TERC4 symbols, shown MSB first, serialized bit 0 first.
+# Channel assignment and BCH convention can also be checked against
+# https://github.com/hdl-util/hdmi/tree/master/src
+TERC4 = (0x29c, 0x263, 0x2e4, 0x2e2, 0x171, 0x11e, 0x18e, 0x13c,
+         0x2cc, 0x139, 0x19c, 0x2c6, 0x28e, 0x271, 0x163, 0x2c3)
+NIBBLE = {code: index for index, code in enumerate(TERC4)}
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -58,18 +66,33 @@ def decode_island(words):
     return bytes(header[:3]) + body[:size]
 
 
+def payload_word(triplet):
+    require(isinstance(triplet, list) and len(triplet) == 3 and
+            all(type(x) is int and x in NIBBLE for x in triplet), "invalid TERC4 symbol")
+    blue, green, red = (NIBBLE[x] for x in triplet)
+    return ((blue >> 2) & 1) | (green << 1) | (red << 5)
+
+
 def observation(row, key, kind, size):
-    # A field set to null means confirmed absence, never an unknown reading.
-    raw_key = key + "Island"
-    require(key in row or raw_key in row, f"missing {key} observation")
-    decoded = None
-    if raw_key in row and row[raw_key] is not None:
-        decoded = decode_island(row[raw_key]).hex()
-    value = row.get(key, decoded)
-    data = None if value is None else packet(value, kind, size)
-    if key in row and raw_key in row:
-        require(decoded == (data.hex() if data else None), "inconsistent HDMI observations")
-    return data
+    # All representations supplied by an analyzer must independently agree.
+    island, symbols = key + "Island", key + "Terc4"
+    values = []
+    if key in row:
+        values.append(None if row[key] is None else packet(row[key], kind, size))
+    for field in (island, symbols):
+        if field not in row:
+            continue
+        words = row[field]
+        if words is None:
+            values.append(None)
+            continue
+        if field == symbols:
+            require(isinstance(words, list) and len(words) == 32, "expected 32 TERC4 clocks")
+            words = [payload_word(triplet) for triplet in words]
+        values.append(packet(decode_island(words).hex(), kind, size))
+    require(values, f"missing {key} observation")
+    require(all(item == values[0] for item in values), "inconsistent HDMI observations")
+    return values[0]
 
 
 def check_timing(vic, width, height, refresh):
@@ -139,13 +162,13 @@ def check_reference(row, avi, vendor, probe):
             require(decode_island(matches[0][key]) == expected, "PS5 island mismatch")
 
 
-def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
+def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
     start = previous = initial = picture = None
     timing = last_vendor = None
-    changes = ticks = references = 0
+    changes = ticks = references = raw = 0
     while True:
         line = stream.readline(8193)
         if not line:
@@ -156,6 +179,10 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
         now = number(row, "ns")
         index = number(row, "picture")
         avi, vendor = check_mode(row, mode)
+        covered = all(row.get(name) is None or name + "Island" in row or name + "Terc4" in row
+                      for name in ("avi", "vsif", "drm"))
+        require(covered or not require_islands, f"missing raw packet at refresh {ticks}")
+        raw += int(covered)
         current = (number(row, "width", 1, 8192), number(row, "height", 1, 4320), avi[7], row["bits"])
         if not ticks:
             start = now
@@ -167,6 +194,8 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
             require(0 < now - previous and abs((now - previous) * refresh / 1_000_000_000 - 1) < .25,
                     f"missing or mistimed refresh at {ticks}")
             require(index in (picture, picture + 1), f"skipped or reversed picture at {ticks}")
+            if mode == "hdr10plus" and index == picture:
+                require(last_vendor == vendor, f"HDR10+ changed within held picture at refresh {ticks}")
             changes += int(last_vendor != vendor)
         require(abs(index - initial - (now - start) * fps / 1_000_000_000) < 1.1,
                 f"source cadence drift at refresh {ticks}")
@@ -182,7 +211,7 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None):
         require(changes > 0, "use material with changing HDR10+ metadata")
     return {"mode": mode, "refreshes": ticks, "pictures": picture - initial + 1,
             "width": timing[0], "height": timing[1], "vic": timing[2],
-            "vendorChanges": changes, "matchedReferences": references,
+            "vendorChanges": changes, "matchedReferences": references, "islandRefreshes": raw,
             "result": "trace consistent", "hardwareVerified": False}
 
 
@@ -258,6 +287,8 @@ def main():
     cli.add_argument("--seconds", type=int, default=120)
     cli.add_argument("--probe", type=Path)
     cli.add_argument("--rgb", type=Path)
+    cli.add_argument("--require-islands", action="store_true",
+                     help="require BCH-protected observations for every present InfoFrame")
     args = cli.parse_args()
     try:
         probe = None
@@ -266,7 +297,7 @@ def main():
             probe = json.loads(args.probe.read_bytes())
             require(isinstance(probe, dict), "invalid PS5 measurements")
         with args.trace.open("rb") as trace:
-            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds, probe)
+            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds, probe, args.require_islands)
         if args.rgb:
             require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
             crc = rgb_crc(args.rgb, report["width"], report["height"])

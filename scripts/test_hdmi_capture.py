@@ -7,12 +7,17 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from check_hdmi_capture import carrier_metadata, decode_island, inspect_trace, rgb_crc
+from check_hdmi_capture import TERC4, carrier_metadata, decode_island, inspect_trace, rgb_crc
 
 
 # Independent fixtures produced by ps5/native/dv_hdmi.hpp at VIC 97.
 AVI = [32, 3, 32, 34, 0, 0, 0, 1, 0, 1, 32, 0, 0, 32, 0, 0, 3, 0, 33, 3, 0, 0, 0, 0, 0, 0, 1, 0, 32, 3, 3, 3]
 VENDOR = [35, 32, 0, 2, 32, 2, 0, 3, 1, 0, 2, 34, 0, 0, 0, 0, 33, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 34, 0, 33, 34]
+
+
+def symbols(words):
+    return [[TERC4[8 | ((x & 1) << 2) | (i & 3)], TERC4[(x >> 1) & 15], TERC4[x >> 5]]
+            for i, x in enumerate(words)]
 
 
 def frame(tag, version, size, *body):
@@ -47,6 +52,37 @@ def validate(rows, mode="standard-dv", probe=None, fps=24, refresh=60):
 
 
 class HdmiCaptureTests(unittest.TestCase):
+    def test_terc4_capture(self):
+        rows = list(samples("standard-dv"))
+        for row in rows:
+            row.update(aviIsland=AVI, vsifTerc4=symbols(VENDOR))
+        self.assertEqual(validate(rows)["islandRefreshes"], 60)
+        del rows[13]["vsif"]
+        self.assertEqual(validate(rows)["islandRefreshes"], 60)
+        rows[13]["vsifIsland"] = None
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            validate(rows)
+        del rows[13]["vsifIsland"]
+        for bit in range(9):
+            words = AVI.copy()
+            words[31] ^= 1 << bit
+            rows[13]["aviIsland"] = words
+            with self.subTest(bit=bit), self.assertRaisesRegex(ValueError, "BCH"):
+                validate(rows)
+        rows[13]["aviIsland"] = AVI
+        rows[13]["vsifTerc4"][0][0] = 0
+        with self.assertRaisesRegex(ValueError, "TERC4"):
+            validate(rows)
+        with self.assertRaisesRegex(ValueError, "missing raw"):
+            stream = io.StringIO(json.dumps(next(samples("standard-dv"))))
+            inspect_trace(stream, "standard-dv", 60, 24, 1, require_islands=True)
+
+    def test_held_picture(self):
+        rows = list(samples("hdr10plus"))
+        rows[1]["vsif"] = rows[3]["vsif"]
+        with self.assertRaisesRegex(ValueError, "held picture"):
+            validate(rows, "hdr10plus")
+
     def test_modes(self):
         for mode in ("standard-dv", "low-latency-dv", "sdr", "hlg", "hdr10", "hdr10plus"):
             with self.subTest(mode=mode):
