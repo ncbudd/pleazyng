@@ -178,10 +178,10 @@ class ParseConfigTests(unittest.TestCase):
         workflow = (ROOT_DIR / '.github/workflows/foldable-android.yml').read_text()
         self.assertIn('source_sha:', workflow)
         self.assertIn(
-            'ref: ${{ inputs.build_source && needs.source.outputs.source_sha || github.sha }}',
+            'ref: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || github.sha }}',
             workflow,
         )
-        self.assertIn("source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}", workflow)
+        self.assertIn("source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}", workflow)
         self.assertIn('[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]', workflow)
         self.assertIn('--dart-define=PLEZY_MAESTRO_E2E=true', workflow)
         self.assertIn('pleazyng-maestro.apk', workflow)
