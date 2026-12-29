@@ -6,6 +6,7 @@
 // display run independently on the owning worker. Each extra slot has
 // its own queue, bitstream filter, DPB and output surfaces.
 #include <libavutil/time.h>
+#include "evo_dovi.h"
 enum { PLZ_PANES=4 };
 static struct {
     struct dec_slot extra;
@@ -45,6 +46,7 @@ void *pleazyng_pane_open(AVCodecParameters *par){
     struct dec_slot *extra=&plz_panes[index].extra;
     evo_vdec_native *v=plz_open_slot(&p,extra);
     if(v){
+        v->fel.preview=1;
         plz_panes[index].owner=v;
         ++plz_pane_count;
     }else if(!evo_vdec_native_hung())slot_teardown(extra);
@@ -60,7 +62,8 @@ int pleazyng_pane_send(void *handle,const uint8_t *data,int size,int64_t pts){
 }
 
 // Borrow only until the next call. Main10 is low-aligned NV12, not P010.
-int pleazyng_pane_receive(void *handle,AVFrame *frame,int direct10){
+int pleazyng_pane_receive(void *handle,AVFrame *frame,int direct10,const evo_dovi_params **opponent){
+    *opponent=NULL;
     evo_vdec_native *v=handle;
     pp_frame s={0};
     int result=evo_vdec_native_receive(v,&s);
@@ -68,6 +71,13 @@ int pleazyng_pane_receive(void *handle,AVFrame *frame,int direct10){
     if(!s.width || !s.height || s.width>4096 || s.height>2160 ||
        ((s.width|s.height)&1) || s.pts_us==INT64_MIN)return -1;
     av_frame_unref(frame);
+    if(s.dovi && s.dovi_size==sizeof(evo_dovi_params)){
+        const evo_dovi_params *p=s.dovi;
+        if(p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE){
+            if(s.format==PP_FRAME_YUV420P10 || !p->plz_base_trc)*opponent=p;
+            else s.color_trc=p->plz_base_trc;
+        }
+    }
     // The worker consumes both borrowed planes before the next decoder
     // call. Do not mark this as P010, which would shift samples by six bits.
     if(s.format==PP_FRAME_NV12_10 && direct10 && !(s.width%32)){

@@ -19,7 +19,7 @@ static void streamingStores(){
     frame.data[1]=reinterpret_cast<uint8_t*>(src.data()+n);
     frame.data[2]=reinterpret_cast<uint8_t*>(src.data()+n+n/4);
     frame.linesize[0]=2*w;frame.linesize[1]=frame.linesize[2]=w;
-    AVFrame native=frame;
+    AVFrame native=frame;native.format=AV_PIX_FMT_NONE;
     native.data[1]=reinterpret_cast<uint8_t*>(uv.data());native.linesize[1]=2*w;
     native.data[2]=nullptr;native.linesize[2]=0;
     std::vector<uint32_t> ref(n),storage(n+32);
@@ -32,6 +32,13 @@ static void streamingStores(){
                      plz::rgba10::render(frame,out,SWS_CS_BT2020,false);
         assert(ok && !out[-1] && !out[n]);
         assert(std::equal(ref.begin(),ref.end(),out));
+    }
+    plz::preview::Renderer worker;
+    for(auto trc:{AVCOL_TRC_SMPTE2084,AVCOL_TRC_ARIB_STD_B67}){
+        frame.color_trc=native.color_trc=trc;
+        assert(plz::rgba10::render(frame,ref.data(),SWS_CS_BT2020,false));
+        assert(plz::rgba10::renderNative(native,aligned,SWS_CS_BT2020,false,&worker));
+        assert(std::equal(ref.begin(),ref.end(),aligned));
     }
 }
 static void bytes420(int w,int h){
@@ -92,8 +99,70 @@ static void bytes420(int w,int h){
     assert(!plz::rgba10::render(f,out,SWS_CS_ITU709,false));
 }
 
+// Use a non-vector width, unequal pitches, and distinct components.
+// Compare the same samples in planar, low-aligned native and P010 storage.
+static void hdrPreview(){
+    constexpr int w=18,h=4,pitch=21;
+    uint16_t y[pitch*h]{},u[11*h/2]{},v[11*h/2]{},uv[pitch*h/2]{};
+    uint16_t highY[pitch*h]{},highUV[pitch*h/2]{};
+    AVFrame f{};
+    f.width=w;f.height=h;f.format=AV_PIX_FMT_YUV420P10LE;
+    f.color_primaries=AVCOL_PRI_BT2020;f.colorspace=AVCOL_SPC_BT2020_NCL;
+    f.data[0]=(uint8_t*)y;f.linesize[0]=pitch*2;
+    f.data[1]=(uint8_t*)u;f.data[2]=(uint8_t*)v;f.linesize[1]=f.linesize[2]=22;
+    AVFrame nv=f;
+    nv.format=AV_PIX_FMT_NONE;nv.data[2]=nullptr;nv.data[1]=(uint8_t*)uv;nv.linesize[1]=pitch*2;
+    AVFrame high=nv;
+    high.format=AV_PIX_FMT_P010LE;high.data[0]=(uint8_t*)highY;high.data[1]=(uint8_t*)highUV;
+    std::vector<uint32_t> ref(w*h+2),out(w*h+2);
+    for(auto trc:{AVCOL_TRC_SMPTE2084,AVCOL_TRC_ARIB_STD_B67}){
+        f.color_trc=nv.color_trc=high.color_trc=trc;
+        for(int i=0;i<h;i++)for(int j=0;j<w;j++){
+            // BT.2408 HDR white at about 58% PQ or 75% HLG.
+            int z=j==9?(trc==AVCOL_TRC_SMPTE2084?573:721):64+876*j/(w-1);
+            y[i*pitch+j]=z;highY[i*pitch+j]=z<<6;
+        }
+        for(int i=0;i<h/2;i++)for(int j=0;j<w/2;j++){
+            int cb=i?435+j:512,cr=i?590-j:512;
+            u[i*11+j]=uv[i*pitch+2*j]=cb;
+            v[i*11+j]=uv[i*pitch+2*j+1]=cr;
+            highUV[i*pitch+2*j]=cb<<6;highUV[i*pitch+2*j+1]=cr<<6;
+        }
+        assert(plz::rgba10::render(f,ref.data()+1,SWS_CS_BT2020,false));
+        assert(plz::rgba10::renderNative(nv,out.data()+1,SWS_CS_BT2020,false) && out==ref);
+        std::fill(out.begin(),out.end(),0);
+        assert(plz::rgba10::render(high,out.data()+1,SWS_CS_BT2020,false) && out==ref);
+        assert(!ref.front() && !ref.back() && ref[1]==0xff000000);
+        for(int j=1;j<=w;j++){
+            int z=ref[j]&255;
+            assert(ref[j]==(0xff000000u | unsigned(z)*0x010101u));
+            if(j>1 && j!=11)assert(z>=int(ref[j-1]&255));
+        }
+        assert(std::abs(int(ref[10]&255)-222)<=2);
+        assert((ref[w]&255)>245);
+        assert((ref[2*w+10]&255)>(ref[2*w+10]>>16&255));
+        high.linesize[1]=2*w-1;assert(!plz::rgba10::render(high,out.data()+1,SWS_CS_BT2020,false));
+        high.linesize[1]=2*pitch;
+    }
+    // Reconstructed samples must use their RPU offset and matrices, not
+    // the base-layer YCbCr matrix. This neutral transform uses Y only.
+    struct {float off[3]{},ycc[3][4]{},lms[3][4]{};} rpu;
+    for(int i=0;i<3;i++)rpu.ycc[i][0]=rpu.lms[i][i]=1;
+    f.color_trc=AVCOL_TRC_SMPTE2084;
+    plz::preview::Transform m(f,SWS_CS_BT2020,false,false);
+    m.opponent(rpu);
+    std::fill_n(y,pitch*h,594);
+    assert(plz::preview::render(f,out.data()+1,SWS_CS_BT2020,false,false,&m));
+    for(int i=1;i<=w*h;i++)assert(out[i]==0xffdededeu);
+    rpu.off[0]=594.f/1024.f;m.opponent(rpu);
+    assert(plz::preview::render(f,out.data()+1,SWS_CS_BT2020,false,false,&m));
+    for(int i=1;i<=w*h;i++)assert(out[i]==0xff000000);
+    puts("PQ, HLG and reconstructed opponent pictures mapped to SDR, including native and P010 layouts");
+}
+
 int main(){
     if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return 0;
+    hdrPreview();
     streamingStores();
     bytes420(32,2);bytes420(96,18);bytes420(3840,2160);
     puts("UHD NV12 and planar 8-bit conversion agree with scalar reference");

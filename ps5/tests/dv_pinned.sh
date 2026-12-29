@@ -27,6 +27,10 @@ flags=(-I"$player" -I"$ff" -I"$player/media/include" -I"$player/pp/include" -I"$
        -pthread -O2 -ffunction-sections -fdata-sections)
 libs=("$ff"/{libswscale/libswscale,libavcodec/libavcodec,libavutil/libavutil}.a -lm -lz -Wl,--gc-sections)
 gcc -std=gnu11 "${flags[@]}" -c "$player/media/src/evo_vdec_ffmpeg.c" -o "$tmp/decoder.o"
+# Check the installed pane adapters against the generated player and the
+# actual app-module decoder declarations before starting the cross-build.
+gcc -std=gnu11 "${flags[@]}" -DEVO_APP_MODULE -fsyntax-only "$player/media/src/evo_vdec_native.c"
+gcc -std=gnu11 "${flags[@]}" -fsyntax-only "$player/media/src/evo_demux.c"
 gcc -std=gnu11 "${flags[@]}" "$player/media/src/evo_dovi.c" ps5/tests/dv_single_layer.c \
   "${libs[@]}" -o "$tmp/single"
 "$tmp/single"

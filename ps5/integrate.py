@@ -574,6 +574,7 @@ def dual_track(app):
     replace(demux,'#include "evo_demux.h"', """#include "evo_demux.h"
 #include "pleazyng/dual.hpp"
 extern int pleazyng_fel_enabled(void);
+#include "pleazyng/pane_demux.h"
 void pleazyng_dual_prepare(void *format,int base){
     if(pleazyng_fel_enabled())plz_find_el((AVFormatContext*)format,base,1);
 }""")
@@ -1648,6 +1649,7 @@ def main10(app, decoder):
     parser=app / 'media/src/evo_dovi.c'
     replace(decoder,'static atomic_uint plz_composed, plz_compat;','''static atomic_uint plz_composed, plz_compat;
 int pleazyng_fel_enabled(void){return atomic_load(&plz_fel_auto);}
+#include "pleazyng/pane_software.h"
 void pleazyng_fel_note(int active){
     if(active)atomic_fetch_add(&plz_composed,1);
     else atomic_fetch_add(&plz_compat,1);
@@ -1821,18 +1823,10 @@ int plz_p7_layers(const void *par) {
     return r && r->dv_profile==7 && r->bl_present_flag && r->el_present_flag &&
            r->rpu_present_flag && (!r->dv_bl_signal_compatibility_id || r->dv_bl_signal_compatibility_id==6);
 }
+#include "pleazyng/dv_base.h"
 int plz_base_transfer(const void *par) {
-    const AVDOVIDecoderConfigurationRecord *r=conf_record(par);
-    if (!r || !r->bl_present_flag || !r->rpu_present_flag) return 0;
-    if (r->dv_profile==7 && r->el_present_flag && r->dv_bl_signal_compatibility_id==6)
-        return AVCOL_TRC_SMPTE2084;
-    if (r->dv_profile!=8 || r->el_present_flag) return 0;
-    switch (r->dv_bl_signal_compatibility_id) {
-    case 1: return AVCOL_TRC_SMPTE2084;
-    case 2: return AVCOL_TRC_BT709;
-    case 4: return AVCOL_TRC_ARIB_STD_B67;
-    default: return 0;
-    }
+    int trc=plz_compatible_transfer(conf_record(par));
+    return trc==AVCOL_TRC_UNSPECIFIED?0:trc;
 }
 int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     const AVDOVIMetadata *md=data;
@@ -1952,11 +1946,14 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
         out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=!v->dovi || best->pts==AV_NOPTS_VALUE ? NULL : dovi_for_pts(v,best->pts);
         if(!p && v->plz_profile==5)p=&v->dovi_default;
         if((v->plz_base || v->plz_profile==5) && p && p!=&v->dovi_default &&
-           p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && plz_single_wanted(&v->fel)){
+           p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && (v->fel.preview || plz_single_wanted(&v->fel))){
             for(unsigned k=1;k<=DOVI_RING;k++){
                 struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
                 if(!e->valid || e->pts!=best->pts || &e->p!=p || !e->metadata)continue;
-                e->p.plz_probe_token=plz_single_main10(&v->fel,&v->display,out,e->metadata,v->plz_profile,best->pts);
+                if(v->fel.preview){
+                    if(!plz_preview_main10(&v->fel,&v->display,out,e->metadata,v->plz_profile))
+                        p=v->plz_profile==5?&v->dovi_default:NULL;
+                }else e->p.plz_probe_token=plz_single_main10(&v->fel,&v->display,out,e->metadata,v->plz_profile,best->pts);
                 break;
             }
         }

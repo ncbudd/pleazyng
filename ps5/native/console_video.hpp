@@ -15,6 +15,7 @@ class ConsoleVideo {
     AVPacket *packet=nullptr;
     AVFrame *decoded=nullptr,*latest=nullptr;
     SwsContext *scale=nullptr;
+    preview::Renderer hdrRenderer;
     bool open(bool hevc,const uint8_t* config,size_t bytes){
         if(bytes>65536 || (bytes && !config))return false;
         auto codec=avcodec_find_decoder(hevc?AV_CODEC_ID_HEVC:AV_CODEC_ID_H264);
@@ -86,7 +87,7 @@ public:
                    frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
                    frame->colorspace==AVCOL_SPC_UNSPECIFIED && h>=720?SWS_CS_ITU709:SWS_CS_DEFAULT;
         pixels.resize(size_t(w)*h+16);
-        if(rgba10::render(*frame,pixels.data(),matrix,frame->color_range==AVCOL_RANGE_JPEG)){
+        if(rgba10::render(*frame,pixels.data(),matrix,frame->color_range==AVCOL_RANGE_JPEG,&hdrRenderer)){
             pixels.resize(size_t(w)*h);return true;
         }
         scale=sws_getCachedContext(scale,w,h,AVPixelFormat(frame->format),w,h,AV_PIX_FMT_RGBA,

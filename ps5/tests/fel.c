@@ -121,8 +121,14 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
     AVFrame *dst=rectangle(w,h,0);
     plz_map_rows(f,dst,NULL,t,mapped,&view);
     assert(!f->job.native && !memcmp(mapped,out,pixels*3));
-    av_frame_free(&dst);
-    av_free(slot);av_free(mapped);
+    pp_frame pane={.format=PP_FRAME_NV12_10,.width=w,.height=h,.pts_us=405,
+                   .planes={view.luma,view.chroma},.strides={2*stride,2*stride}};
+    uint16_t *copy=av_memdup(slot,stride*h*3);
+    assert(copy && !plz_preview_main10(f,&dst,&pane,md,0));
+    assert(plz_preview_main10(f,&dst,&pane,md,8));
+    assert(pane.format==PP_FRAME_YUV420P10 && pane.planes[0]==dst->data[0] && !f->job.native);
+    assert(!memcmp(copy,slot,stride*h*3));
+    av_free(copy);av_free(slot);av_free(mapped);
     for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++){
         int code=plz_row(b,c,y)[x];
         assert(code==((x*19+y*23+37*c+x*y)&1023));
@@ -130,11 +136,13 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
         uint16_t *a=plz_row(b,0,j*2)+2*i,*d=plz_row(b,0,j*2+1)+2*i;
         int l=c?(a[0]+a[1]+d[0]+d[1]+2)/4:code;
         uint16_t expected;
-        plz_both(t+c,code,0,l,plz_row(b,1,j)[i],plz_row(b,2,j)[i],&expected);
+        uint16_t display=plz_both(t+c,code,0,l,plz_row(b,1,j)[i],plz_row(b,2,j)[i],&expected);
+        assert(plz_row(dst,c,y)[x]==display);
         int offset=c?pixels+(c-1)*(pixels/4):0;
         assert(out[offset+y*(w>>!!c)+x]==expected);
     }
     av_free(out);
+    av_frame_free(&dst);
     av_frame_free(&b);
 }
 // Independent floating-point bilinear reference. Locate each output

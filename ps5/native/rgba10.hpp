@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "hdr_preview.hpp"
 #include <immintrin.h>
 #include <cmath>
 #include <algorithm>
@@ -130,7 +131,8 @@ template<bool semi,bool eight=false> PLZ_AVX2 inline void convert(const AVFrame&
     _mm_sfence();
 }
 #undef PLZ_AVX2
-inline bool render(const AVFrame& f,uint32_t *out,int space,bool full){
+inline bool render(const AVFrame& f,uint32_t *out,int space,bool full,preview::Renderer *renderer=nullptr){
+    if(preview::hdr(f.color_trc))return preview::render(f,out,space,full,false,nullptr,renderer);
     if(!out || f.width<32 || f.width>4096 || (f.width%32) ||
        f.height<2 || f.height>2160 || (f.height&1) || !(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return false;
     if(f.format==AV_PIX_FMT_YUV420P || f.format==AV_PIX_FMT_NV12){
@@ -145,7 +147,8 @@ inline bool render(const AVFrame& f,uint32_t *out,int space,bool full){
     for(int i=0;i<3;i++)if(!f.data[i] || f.linesize[i]<f.width*(i?1:2) || f.linesize[i]>1<<20)return false;
     convert<false>(f,out,Matrix(space,full));return true;
 }
-inline bool renderNative(const AVFrame& f,uint32_t *out,int space,bool full){
+inline bool renderNative(const AVFrame& f,uint32_t *out,int space,bool full,preview::Renderer *renderer=nullptr){
+    if(preview::hdr(f.color_trc))return preview::render(f,out,space,full,true,nullptr,renderer);
     if(!out || f.width<32 || f.width>4096 || f.width%32 || f.height<2 || f.height>2160 ||
        f.height%2 || !(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return false;
     for(int c=0;c<2;c++)

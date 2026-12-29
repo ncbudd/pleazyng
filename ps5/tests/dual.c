@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../native/dual.hpp"
 #include "../native/fel.hpp"
+static int enabled;
+static int pleazyng_fel_enabled(void){return enabled;}
+#include "../native/pane_demux.h"
 #include <assert.h>
 #include <stdio.h>
 static AVPacket *packet(int64_t pts,const uint8_t *data,int n){
@@ -40,13 +43,22 @@ int main(int argc,char **argv){
     plz_dual d;
     plz_dual_begin(&d,ctx,0,0);assert(d.enhance<0);
     plz_dual_begin(&d,ctx,0,1);assert(d.enhance==1 && d.prefix==4);
+    plz_dual_reset(&d,1);
+    bc->rpu_present_flag=bc->el_present_flag=0;
+    assert(!pleazyng_pane_tracks(ctx,0) && !bc->el_present_flag);
+    enabled=1;
+    plz_dual *tracks=pleazyng_pane_tracks(ctx,0);
+    assert(tracks && tracks->enhance==1 && bc->el_present_flag && bc->rpu_present_flag);
     AVPacket *p=av_packet_alloc();
-    assert(p && !plz_dual_read(&d,ctx,p) && !p->stream_index);
+    assert(p && !pleazyng_pane_read(tracks,ctx,p) && !p->stream_index);
     AVPacket *nested=plz_el_packet(p->data,p->size,4);
     assert(nested && nested->size>50);av_packet_free(&nested);
     av_packet_unref(p);
-    assert(plz_dual_read(&d,ctx,p)==AVERROR_EOF);
-    plz_dual_reset(&d,1);avformat_close_input(&ctx);
+    assert(pleazyng_pane_read(tracks,ctx,p)==AVERROR_EOF);
+    pleazyng_pane_flush(tracks,0);
+    assert(!tracks->eof && !tracks->nb && !tracks->ne && tracks->enhance==1);
+    pleazyng_pane_flush(tracks,1);
+    avformat_close_input(&ctx);
     // Earlier BL must go out first even if its partner never arrives.
     const uint8_t bl[]={0,0,1,2,1,128};
     const uint8_t el[]={0,0,0,1,2,1,128,0,0,1,124,1,128};

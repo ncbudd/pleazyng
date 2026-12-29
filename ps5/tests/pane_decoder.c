@@ -10,6 +10,7 @@ typedef struct {
     AVFrame *display;
     int64_t pts;
     int ready;
+    plz_fel fel;
 } evo_vdec_native;
 static pthread_mutex_t plz_slots=PTHREAD_MUTEX_INITIALIZER;
 enum { NAT_CODEC_COUNT=2 };
@@ -56,6 +57,17 @@ static int evo_vdec_native_receive(evo_vdec_native *v,pp_frame *out){
     return 1;
 }
 #include "../native/pane_decoder.h"
+static int pleazyng_fel_enabled(void){return 1;}
+#include "../native/pane_demux.h"
+// The GPU allocation fixture uses ordinary AVC/Main10 input. The real
+// software pane is exercised by dv_single_layer.c with the pinned parser.
+void *pleazyng_pane_sw_open(const AVCodecParameters *par){
+    assert(!av_packet_side_data_get(par->coded_side_data,par->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF));
+    return NULL;
+}
+void pleazyng_pane_sw_close(void *p){assert(!p);}
+void pleazyng_pane_sw_packet(void *p,const AVPacket *pkt){(void)p;(void)pkt;abort();}
+const evo_dovi_params *pleazyng_pane_sw_frame(void *p,AVFrame *b){(void)p;(void)b;abort();}
 void pane_test_start(int count){
     assert(!plz_pane_count && !extras && !g_dec[0].owned);
     drains=closes=0;fail_after=count;
@@ -84,12 +96,14 @@ void pane_test_adapter(void){
     closes=0;
     AVFrame *frame=av_frame_alloc();assert(frame);
     assert(!pleazyng_pane_send(handle,config,sizeof config,12345));
-    assert(pleazyng_pane_receive(handle,frame,1)==2 && !((evo_vdec_native*)handle)->display);
+    const evo_dovi_params *opponent;
+    assert(((evo_vdec_native*)handle)->fel.preview);
+    assert(pleazyng_pane_receive(handle,frame,1,&opponent)==2 && !opponent && !((evo_vdec_native*)handle)->display);
     assert(frame->format==AV_PIX_FMT_NONE && !frame->data[2] && frame->pts==12345);
     assert(*(uint16_t*)(frame->data[1]+frame->linesize[1]+2)==503);
     remaining=1;
     assert(!pleazyng_pane_send(handle,config,sizeof config,12345));
-    assert(pleazyng_pane_receive(handle,frame,0)==1);
+    assert(pleazyng_pane_receive(handle,frame,0,&opponent)==1 && !opponent);
     assert(frame->pts==12345 && frame->format==AV_PIX_FMT_YUV420P10LE);
     assert(*(uint16_t*)(frame->data[0]+frame->linesize[0])==519);
     assert(*(uint16_t*)(frame->data[1]+frame->linesize[1])==500);

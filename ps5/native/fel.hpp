@@ -31,7 +31,7 @@ typedef struct {
 
 
 typedef struct {
-    int enabled, length_bytes, count;
+    int enabled, length_bytes, count, preview;
     AVCodecContext *ctx;
     AVFrame *queue[16];
     AVSliceThread *workers;
@@ -388,6 +388,9 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     AVFrame *b=j->b,*e=j->e;
     plz_curve *t=j->tables;
     uint16_t temp[3*4096];
+    // An SDR pane needs a mapped opponent picture without a carrier.
+    // Single-layer tables have zero residual at every code.
+    if(!e && !j->opponent)memset(temp,0,b->width*sizeof(*temp));
     for(int y=(b->height/2*job/jobs)*2;y<(b->height/2*(job+1)/jobs)*2;y+=2){
         if(j->native)plz_read_main10_pair(j->native,b,y);
         uint16_t *u=plz_row(b,1,y/2),*v=plz_row(b,2,y/2);
@@ -400,7 +403,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
         }else if(e){
             eu=plz_row(e,1,y/2);ev=plz_row(e,2,y/2);
             ea=plz_row(e,0,y);ed=plz_row(e,0,y+1);
-        }
+        }else if(!j->opponent)ea=ed=eu=ev=temp;
         int x=0;
         if(j->opponent){
             const int pixels=b->width*b->height;
@@ -543,6 +546,8 @@ static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,cons
     // arrives. Invalid surfaces also skip the full-resolution allocation.
     f->frameToken=0;
     if(!e || !plz_pts_match(b,pts) || e->pts!=pts || !plz_fel_pair_valid(b,e))return 0;
+    // An independent pane must never consume a foreground analyzer request.
+    if(f->preview)return plz_compose_planes(f,b,e,md,NULL,native);
     int probe=pleazyng_dv_claim();
     if(!probe && !f->output)return plz_compose_planes(f,b,e,md,NULL,native);
     uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;

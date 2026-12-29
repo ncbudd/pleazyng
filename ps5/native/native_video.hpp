@@ -39,6 +39,22 @@ static inline uint64_t plz_single_main10(plz_fel *f,AVFrame **dst,const pp_frame
     return plz_single_source_carrier(f,*dst,md,profile,pts,&view);
 }
 
+// UI panes have no Dolby pixel shader. Reshape their private surface once
+// and retain the frame-matched colour matrices for linear-light conversion.
+static inline int plz_preview_main10(plz_fel *f,AVFrame **dst,pp_frame *src,
+                                      const AVDOVIMetadata *md,int profile){
+    plz_main10_view view;
+    if(!src || src->pts_us==AV_NOPTS_VALUE || !md || !plz_prepare_main10(dst,src,&view))return 0;
+    plz_curve *t=av_malloc(3*sizeof(*t));
+    if(!t || !profile || !plz_mapping_tables(md,t,profile)){av_free(t);return 0;}
+    plz_map_rows(f,*dst,NULL,t,NULL,&view);
+    av_free(t);
+    for(int i=0;i<3;i++){src->planes[i]=(*dst)->data[i];src->strides[i]=(*dst)->linesize[i];}
+    src->format=PP_FRAME_YUV420P10;
+    src->coded_height=0;
+    return 1;
+}
+
 static inline int plz_compose_main10(plz_fel *f,AVFrame **dst,const pp_frame *src,AVFrame *el,
                                      const AVDOVIMetadata *md,int64_t pts){
     plz_main10_view view;

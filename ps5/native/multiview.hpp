@@ -5,6 +5,7 @@
 #ifdef PLZ_NATIVE_PANE
 #include "pane_surface.hpp"
 #include "evo_agc_runtime.h"
+#include "evo_dovi.h"
 #endif
 #include "private_part.hpp"
 #include <atomic>
@@ -22,11 +23,19 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
 #include <libswresample/swresample.h>
+#include "dv_base.h"
 #ifdef PLZ_NATIVE_PANE
+void *pleazyng_pane_tracks(AVFormatContext*,int);
+int pleazyng_pane_read(void*,AVFormatContext*,AVPacket*);
+void pleazyng_pane_flush(void*,int);
 void *pleazyng_pane_open(AVCodecParameters*);
 int pleazyng_pane_send(void*,const uint8_t*,int,int64_t);
-int pleazyng_pane_receive(void*,AVFrame*,int);
+int pleazyng_pane_receive(void*,AVFrame*,int,const evo_dovi_params**);
 void pleazyng_pane_close(void*);
+void *pleazyng_pane_sw_open(const AVCodecParameters*);
+void pleazyng_pane_sw_close(void*);
+void pleazyng_pane_sw_packet(void*,const AVPacket*);
+const evo_dovi_params *pleazyng_pane_sw_frame(void*,AVFrame*);
 #endif
 }
 namespace plz {
@@ -299,6 +308,16 @@ class Mosaic {
                     return;
                 }
                 auto stream=fmt->streams[index];
+#ifdef PLZ_NATIVE_PANE
+                struct Tracks {
+                    void *handle;
+                    ~Tracks(){pleazyng_pane_flush(handle,1);}
+                } tracks{pleazyng_pane_tracks(fmt,index)};
+#endif
+                const auto *conf=av_packet_side_data_get(stream->codecpar->coded_side_data,
+                    stream->codecpar->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
+                const auto baseTrc=plz_compatible_transfer(conf && conf->size>=sizeof(AVDOVIDecoderConfigurationRecord)
+                    ?reinterpret_cast<const AVDOVIDecoderConfigurationRecord*>(conf->data):nullptr);
                 codec=avcodec_alloc_context3(decoder);
                 if(!codec || avcodec_parameters_to_context(codec,stream->codecpar)<0)return;
                 // Pipeline UHD pictures on three HEVC or two AVC workers per
@@ -320,7 +339,8 @@ class Mosaic {
                 struct Lease {
                     void *decoder=nullptr;
                     void release(){if(decoder)pleazyng_pane_close(decoder);decoder=nullptr;}
-                    ~Lease(){release();}
+                    void *software=nullptr;
+                    ~Lease(){release();pleazyng_pane_sw_close(software);}
                 } lease;
                 if(time.duration && !stop.load())lease.decoder=pleazyng_pane_open(stream->codecpar);
                 int64_t nextMedia=time.skipUntil==AV_NOPTS_VALUE?time.origin:time.skipUntil;
@@ -329,20 +349,30 @@ class Mosaic {
                 const int direct10=(av_get_cpu_flags()&AV_CPU_FLAG_AVX2)!=0;
                 if(!lease.decoder)
 #endif
-                if(avcodec_open2(codec,decoder,nullptr)<0)return;
+                {
+                    if(avcodec_open2(codec,decoder,nullptr)<0)return;
+#ifdef PLZ_NATIVE_PANE
+                    lease.software=pleazyng_pane_sw_open(stream->codecpar);
+#endif
+                }
                 long long clockStart=0;
                 auto rate=av_guess_frame_rate(fmt,stream,nullptr);
                 AVRational cadence=rate.num>0 && rate.den>0?av_inv_q(rate):AVRational{1,30};
                 int64_t fallback=0;
                 int lastMatrix=-1,lastRange=-1,lastFormat=-1,lastWidth=0,lastHeight=0;
                 Picture buf;
+                preview::Renderer hdrRenderer;
 #ifdef PLZ_NATIVE_PANE
                 plztv::PanePool mappings;
 #endif
                 long long lastPublication=0,lastOnTime=0;
                 while(!stop.load()){
                     expiry=now()+8000;
+#ifdef PLZ_NATIVE_PANE
+                    int status=pleazyng_pane_read(tracks.handle,fmt,packet);
+#else
                     int status=av_read_frame(fmt,packet);
+#endif
                     // Drain reordered frames at clean EOF. Stopping or losing
                     // a live connection must still interrupt immediately.
                     bool drain=status==AVERROR_EOF;
@@ -369,13 +399,19 @@ class Mosaic {
                         else ret=pleazyng_pane_send(lease.decoder,drain?nullptr:packet->data,drain?0:packet->size,pts);
                     }else
 #endif
+                    {
                         ret=avcodec_send_packet(codec,drain?nullptr:packet);
+#ifdef PLZ_NATIVE_PANE
+                        if(!ret && lease.software)pleazyng_pane_sw_packet(lease.software,drain?nullptr:packet);
+#endif
+                    }
                     av_packet_unref(packet);
                     while(!stop.load() && ret==0){
                         bool semi10=false;
 #ifdef PLZ_NATIVE_PANE
+                        const evo_dovi_params *opponent=nullptr;
                         if(lease.decoder){
-                            int r=pleazyng_pane_receive(lease.decoder,frame,direct10);
+                            int r=pleazyng_pane_receive(lease.decoder,frame,direct10,&opponent);
                             semi10=r==2;
                             if(r!=1 && !semi10){if(r<0 || (drain && !nativeFrames))ret=-1;break;}
                             stalled=0;
@@ -384,7 +420,13 @@ class Mosaic {
                             frame->color_range=stream->codecpar->color_range;
                         }else
 #endif
-                        if(avcodec_receive_frame(codec,frame)!=0)break;
+                        {
+                            if(avcodec_receive_frame(codec,frame)!=0)break;
+                            if(baseTrc!=AVCOL_TRC_UNSPECIFIED)frame->color_trc=baseTrc;
+#ifdef PLZ_NATIVE_PANE
+                            if(lease.software)opponent=pleazyng_pane_sw_frame(lease.software,frame);
+#endif
+                        }
                         if(frame->width<1 || frame->height<1 || frame->width>4096 || frame->height>2160)return;
                         auto stamp=frame->best_effort_timestamp;
                         int64_t ms=stamp==AV_NOPTS_VALUE?fallback:av_rescale_q(stamp,stream->time_base,AVRational{1,1000});
@@ -414,8 +456,7 @@ class Mosaic {
                         const bool preserve=time.duration && keepPictures;
                         bool late=!preserve && !discontinuity && delta < -tolerance;
                         if(stop.load() || (late && now()-lastPublication<2*interval)){av_frame_unref(frame);continue;}
-                        // Convert pixel format only. The renderer maps this texture
-                        // straight to its final rectangle, including floating panes.
+                        // The UI uses SDR textures at the original picture dimensions.
                         int w=frame->width,h=frame->height;
                         int matrix=frame->colorspace==AVCOL_SPC_BT709?SWS_CS_ITU709:
                             frame->colorspace==AVCOL_SPC_BT2020_NCL?SWS_CS_BT2020:
@@ -430,8 +471,17 @@ class Mosaic {
 #endif
                             buf.bytes.resize(size_t(w)*h+videoPadding);
                         auto *rgba=surface(buf,w,h);
-                        bool converted=semi10?rgba10::renderNative(*frame,rgba,matrix,range):
-                                               rgba10::render(*frame,rgba,matrix,range);
+                        bool converted;
+#ifdef PLZ_NATIVE_PANE
+                        if(opponent){
+                            preview::Transform transform(*frame,matrix,range,false);
+                            transform.opponent(*opponent);
+                            converted=preview::render(*frame,rgba,matrix,range,semi10,&transform,&hdrRenderer);
+                            if(!converted){av_frame_unref(frame);ret=-1;break;}
+                        }else
+#endif
+                        converted=semi10?rgba10::renderNative(*frame,rgba,matrix,range,&hdrRenderer):
+                                         rgba10::render(*frame,rgba,matrix,range,&hdrRenderer);
                         if(semi10 && !converted){av_frame_unref(frame);ret=-1;break;}
                         if(!converted && (w!=lastWidth || h!=lastHeight || lastFormat!=frame->format || matrix!=lastMatrix || range!=lastRange)){
                             scaler=sws_getCachedContext(scaler,w,h,(AVPixelFormat)frame->format,
@@ -521,8 +571,10 @@ class Mosaic {
                         auto target=av_rescale_q(nextMedia,AVRational{1,1000},stream->time_base);
                         expiry=now()+8000;
                         if(av_seek_frame(fmt,index,target,AVSEEK_FLAG_BACKWARD)<0)return;
+                        pleazyng_pane_flush(tracks.handle,0);
                         time.skipUntil=nextMedia;clockStart=0;
                         if(avcodec_open2(codec,decoder,nullptr)<0)return;
+                        lease.software=pleazyng_pane_sw_open(stream->codecpar);
                         if(sound.ctx)avcodec_flush_buffers(sound.ctx);
                         if(sound.converter){swr_free(&sound.converter);}
                         continue;

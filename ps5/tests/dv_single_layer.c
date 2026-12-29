@@ -6,6 +6,61 @@
 #include <libavutil/dovi_meta.h>
 #include <libavutil/mem.h>
 #include <stdio.h>
+static int allow_fel=1;
+static int pleazyng_fel_enabled(void){return allow_fel;}
+#include "../native/pane_software.h"
+
+static AVFrame *picture(int code){
+    AVFrame *f=av_frame_alloc();
+    assert(f);
+    f->format=AV_PIX_FMT_YUV420P10LE;
+    f->width=f->height=64;f->pts=91;
+    assert(!av_frame_get_buffer(f,32));
+    for(int c=0;c<3;c++)for(int y=0;y<(64>>!!c);y++)for(int x=0;x<(64>>!!c);x++)
+        plz_row(f,c,y)[x]=code;
+    return f;
+}
+static void software_preview(AVCodecParameters *par,AVDOVIMetadata *md,size_t size){
+    AVDOVIDecoderConfigurationRecord *cfg=(void*)par->coded_side_data->data;
+    par->codec_id=AV_CODEC_ID_HEVC;
+    cfg->dv_profile=8;cfg->dv_bl_signal_compatibility_id=4;cfg->el_present_flag=0;
+    plz_pane_sw *pane=pleazyng_pane_sw_open(par);
+    assert(pane && !pane->layer.enabled);
+    AVFrame *frame=picture(512);
+    frame->color_trc=AVCOL_TRC_ARIB_STD_B67;
+    assert(!pleazyng_pane_sw_frame(pane,frame) && frame->color_trc==AVCOL_TRC_ARIB_STD_B67);
+    AVFrameSideData *sd=av_frame_new_side_data(frame,AV_FRAME_DATA_DOVI_METADATA,size);
+    assert(sd);memcpy(sd->data,md,size);
+    AVFrame *held=av_frame_clone(frame);
+    assert(held && pleazyng_pane_sw_frame(pane,frame));
+    assert(frame->color_trc==AVCOL_TRC_SMPTE2084 && plz_row(frame,1,0)[0]==256);
+    assert(plz_row(held,1,0)[0]==512);
+    av_frame_free(&frame);
+    pleazyng_pane_sw_close(pane);
+    cfg->dv_profile=7;cfg->dv_bl_signal_compatibility_id=6;cfg->el_present_flag=1;
+    allow_fel=0;
+    pane=pleazyng_pane_sw_open(par);
+    assert(pane && !pane->layer.enabled);
+    pleazyng_pane_sw_close(pane);
+    allow_fel=1;
+    pane=pleazyng_pane_sw_open(par);
+    assert(pane && pane->layer.enabled);
+    sd=av_frame_get_side_data(held,AV_FRAME_DATA_DOVI_METADATA);
+    AVDOVIMetadata *fel=(void*)sd->data;
+    av_dovi_get_header(fel)->disable_residual_flag=0;
+    av_dovi_get_header(fel)->el_bit_depth=10;
+    AVDOVIDataMapping *map=av_dovi_get_mapping(fel);
+    map->nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
+    map->nlq[0].nlq_offset=512;
+    map->nlq[0].linear_deadzone_slope=2048;
+    assert(!pleazyng_pane_sw_frame(pane,held) && plz_row(held,0,0)[0]==512);
+    pane->layer.queue[pane->layer.count++]=picture(514);
+    assert(pleazyng_pane_sw_frame(pane,held) && !pane->layer.count);
+    assert(plz_row(held,0,0)[0]==515);
+    av_frame_free(&held);
+    pleazyng_pane_sw_packet(pane,NULL);
+    pleazyng_pane_sw_close(pane);
+}
 int main(void){
     AVDOVIDecoderConfigurationRecord cfg={.dv_profile=8,.rpu_present_flag=1,.bl_present_flag=1};
     AVPacketSideData side={.data=(uint8_t*)&cfg,.size=sizeof cfg,.type=AV_PKT_DATA_DOVI_CONF};
@@ -24,7 +79,8 @@ int main(void){
     assert(!plz_p7_layers(&par));
     cfg.el_present_flag=1;cfg.dv_bl_signal_compatibility_id=4;
     assert(!plz_p7_layers(&par));
-    AVDOVIMetadata *md=av_dovi_metadata_alloc(NULL);
+    size_t size;
+    AVDOVIMetadata *md=av_dovi_metadata_alloc(&size);
     AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
     AVDOVIDataMapping *m=av_dovi_get_mapping(md);
     AVDOVIColorMetadata *c=av_dovi_get_color(md);
@@ -64,6 +120,7 @@ int main(void){
     m->curves[1].poly_coef[0][1]=1<<19;
     assert(plz_single_layer(md,8,&b));
     assert(a.lohi[0][3]==b.lohi[0][3] && a.coef[8][1]==1 && b.coef[8][1]==.5f);
+    software_preview(&par,md,size);
     h->disable_residual_flag=0;m->nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
     assert(!plz_single_layer(md,8,&a) && plz_single_layer(md,7,&a));
     for(int j=0;j<3;j++){
