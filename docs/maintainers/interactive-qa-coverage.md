@@ -21,38 +21,40 @@ covered.
 
 ## Active cross-platform checkpoint — 2026-12-29
 
-Task branch head is `4edb596508269e2c7a7e9de94392222347e6326e`.
+Task branch head is `f673a72924981003088a2f289bbbb68e86c468be`.
 
-- Windows ARM64 run [`52458088093`](https://github.com/snapetech-org/pleazyng/actions/runs/52458088093)
-  failed before app configuration because `flutter_whisper_ggml` selected MSVC
-  for its ARM-only ggml target. The release and CI path already builds the
-  pinned Whisper dependency with Clang while leaving Flutter plugins on MSVC.
-  The interactive workflow now uses that same preparation step. Its focused
-  Windows workflow and helper tests pass (11 tests total). Exact-head run
-  [`52460256899`](https://github.com/snapetech-org/pleazyng/actions/runs/52460256899)
-  is building x64 and ARM64 apps.
-- Linux ARM64 run [`52457785334`](https://github.com/snapetech-org/pleazyng/actions/runs/52457785334)
-  exposed a harness false failure: the seeded Jellyfin server was already
-  selected and its sign-in fields were visible, while the harness tried to
-  click the informational server row. Commit `1491b6b1a` now follows the
-  selected server state. Focused Linux workflow tests pass (11 tests total);
-  the original ARM64 artifact is retained under
-  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/artifacts/linux-desktop-ui-arm64-52457785334`.
-  Exact-head Linux run
-  [`52459746729`](https://github.com/snapetech-org/pleazyng/actions/runs/52459746729)
-  is rebuilding x64 and ARM64.
-- The current-source Android/iOS aggregate
-  [`52459746778`](https://github.com/snapetech-org/pleazyng/actions/runs/52459746778)
-  has Android phone, Fold, Fire TV and Fire Tablet emulator lanes queued or
-  building; iPhone/iPad simulator and CocoaPods qualification are queued.
-  Additional Android API 28, Pixel Tablet and Automotive runs are recorded
-  separately at `52459257451`, `52459257506`, `52458834008` and
-  `52458833962`.
-- PS5 package runs `52458834000` and `52458833703`, and Tizen ARM/x64 package
-  runs `52458833788` and `52458834097`, are active. The current Tizen runs build
-  and inspect TPK packages; they have not launched the Tizen TV emulator.
-- Universal macOS interaction run `52456416071` is queued. No tvOS, webOS, or
-  aerynOS app interaction run has started in this task yet.
+- Commit `5a5b5ef76` fixes two Windows native-build narrowing warnings in shared
+  Dolby Vision code. The local `standard_dv_carrier_test` passed. Exact-head
+  Windows x64 and ARM64 app builds are running in
+  [`52463803395`](https://github.com/snapetech-org/pleazyng/actions/runs/52463803395).
+- Commit `f673a7292` fixes the invalid Ubuntu package name in Linux desktop QA.
+  Its 13 focused workflow tests pass. Exact-head Linux x64 and ARM64 UI runs
+  [`52463725457`](https://github.com/snapetech-org/pleazyng/actions/runs/52463725457)
+  are running. The earlier corrected-keyring run `52463082080` failed before
+  building because apt could not find `gir1.2-at-spi-2.0`.
+- The exact-head Android/iOS aggregate
+  [`52463725796`](https://github.com/snapetech-org/pleazyng/actions/runs/52463725796)
+  includes phone, Fold, Fire TV, Fire Tablet, universal tablet, universal and
+  Amazon Automotive, API 28, and iPhone/iPad flows. Its first four Android
+  lanes have started; later lanes and the iOS simulator build are pending.
+- Universal macOS UI run
+  [`52464138155`](https://github.com/snapetech-org/pleazyng/actions/runs/52464138155)
+  is queued. Unsigned iOS, macOS and tvOS compile/test lanes are queued in
+  [`52464485261`](https://github.com/snapetech-org/pleazyng/actions/runs/52464485261).
+  This is not tvOS UI interaction evidence.
+- PS5 package run `52464138035` and PS5 Linux package run `52464485027` are
+  building. Tizen ARM and x64 tester-package runs are
+  [`52464879166`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879166)
+  and [`52464879043`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879043);
+  both use the public runner pool so the package jobs are eligible. The Tizen
+  workflow still does not install, launch or interact with the TV emulator.
+- webOS validation run
+  [`52461422868`](https://github.com/snapetech-org/pleazyng/actions/runs/52461422868)
+  failed before platform jobs because the checked-in native artifact pin is
+  behind `mpv-build/main` and the newer native assets are not yet published.
+  No webOS package or UI result is claimed. aerynOS native install requires an
+  exact-source attested core Linux artifact, which this QA branch has not
+  produced; no aerynOS app interaction run has started.
 
 These are build or interaction runs at different immutable source SHAs and
 must keep their evidence separate. No current status in this checkpoint counts
