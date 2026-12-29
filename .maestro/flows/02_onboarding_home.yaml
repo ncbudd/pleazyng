@@ -56,8 +56,8 @@ env:
       # landscape mobile rails expose Downloads directly.
       - runFlow:
           when:
-            visible: "More"
+            visible: "(?s)^More.*"
           commands:
-            - tapOn: "More"
+            - tapOn: "(?s)^More.*"
       - tapOn: "(?s)^Downloads.*"
       - assertVisible: "(?s)^Downloads.*"

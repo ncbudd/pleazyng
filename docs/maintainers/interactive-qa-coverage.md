@@ -98,7 +98,8 @@ Flutter integration tests reuse a binding already installed by their runner.
   failure can distinguish an app startup exit from a runner connection failure.
   The revised diagnostic run
   [52491131637](https://github.com/snapetech-org/pleazyng/actions/runs/52491131637)
-  is queued.
+  is in progress on Windows x64 and ARM64, still in the app build step. The
+  preflight launch and Flutter interaction runner have not executed yet.
 - The Android phone job in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   passed fresh authentication and Jellyfin onboarding, then failed because the
@@ -118,10 +119,23 @@ Flutter integration tests reuse a binding already installed by their runner.
   and select Downloads, or select it directly from the landscape rail. The
   corrected exact-source matrix
   [`52486264221`](https://github.com/snapetech-org/pleazyng/actions/runs/52486264221)
-  is running: phone, fold and Fire TV interaction jobs are active; Fire Tablet,
-  iOS simulator app build, and iOS lock qualification are queued. The workflow
-  skips the universal tablet, Automotive and legacy Android lanes in this run;
-  they still need their own exact-source runs.
+  reached the phone flow, then failed when the More overflow condition skipped
+  a visible More label with its tab-position suffix. The phone
+  APK, flow logs, hierarchy, screenshots and emulator diagnostics are retained
+  under
+  /mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52486264221/.
+  Its remaining Fold, Fire TV and tablet jobs were canceled after preserving
+  the phone evidence. The flow now uses a regex for the More condition and tap.
+  The old-selector aggregate
+  [`52493155723`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155723)
+  was canceled while queued after preserving its job snapshot; its source was
+  superseded by this selector correction. A fresh exact-source run will be
+  triggered by the correction push. Universal tablet, Automotive and legacy
+  Android qualification still need their own exact-source lanes.
+- The corrected Linux desktop UI run
+  [`52493155831`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155831)
+  is in progress on x64 and ARM64, still compiling the app. Neither job has
+  reached launch or screen interaction yet.
 - Universal macOS UI run
   [`52481366361`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366361)
   is queued. The older unsigned iOS, macOS and tvOS compile/test lanes are queued in
@@ -147,6 +161,23 @@ These are build or interaction runs at different immutable source SHAs and
 must keep their evidence separate. No current status in this checkpoint counts
 as a pass until the relevant job completes and its retained evidence is
 inspected. The goal remains open.
+
+## Latest execution checkpoint — 2026-12-29 09:45 UTC
+
+The phone evidence from `52486264221` showed that Android exposes the compact
+More destination as a label plus a tab-position suffix. The shared onboarding
+flow now matches that full accessibility label with a regex before opening
+Downloads. Its contract test checks that the More visibility condition occurs
+before the More tap and Downloads selection. The updated selector has not yet
+been exercised by a fresh hosted Android run.
+
+The exact-source Linux x64/ARM64 interaction run
+[`52493155831`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155831)
+is still in the app build step. The Windows x64/ARM64 diagnostic run
+[`52491131637`](https://github.com/snapetech-org/pleazyng/actions/runs/52491131637)
+is also still in the app build step; its launch diagnostics and interactive
+runner have not executed. Preserve both runs and keep their source revisions
+separate. No cross-platform completion is claimed.
 
 ## Latest execution checkpoint — 2026-12-29 04:02 UTC
 

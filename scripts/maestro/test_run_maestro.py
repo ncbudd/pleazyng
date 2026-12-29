@@ -721,8 +721,8 @@ class CiGroupTests(unittest.TestCase):
         self.assertIn('times: 24', tv_branch[downloads_repeat:downloads_assertion])
         self.assertIn('notVisible: "(?s)^Downloads.*"', tv_branch[downloads_repeat:downloads_assertion])
         self.assertIn('pressKey: "Remote Dpad Down"', tv_branch[downloads_repeat:downloads_assertion])
-        self.assertIn('visible: "More"', mobile_branch)
-        self.assertIn('tapOn: "More"', mobile_branch)
+        self.assertIn('visible: "(?s)^More.*"', mobile_branch)
+        self.assertIn('tapOn: "(?s)^More.*"', mobile_branch)
         self.assertIn('tapOn: "(?s)^Downloads.*"', mobile_branch)
 
     def test_android_9_group_covers_core_catalog_media_and_recovery_flows(self) -> None:

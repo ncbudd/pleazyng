@@ -175,7 +175,11 @@ class MaestroFlowContractTests(unittest.TestCase):
             tv_branch.index('pressKey: "Remote Dpad Left"'),
             tv_branch.index('assertVisible: "(?s)^Libraries.*"'),
         )
-        self.assertLess(mobile_branch.index('tapOn: "More"'), mobile_branch.index('tapOn: "(?s)^Downloads.*"'))
+        self.assertLess(
+            mobile_branch.index('visible: "(?s)^More.*"'),
+            mobile_branch.index('tapOn: "(?s)^More.*"'),
+        )
+        self.assertLess(mobile_branch.index('tapOn: "(?s)^More.*"'), mobile_branch.index('tapOn: "(?s)^Downloads.*"'))
         self.assertNotIn('Remote Dpad', mobile_branch)
 
     def test_library_browse_waits_for_tv_focus_before_selecting_the_device_form(self) -> None:
