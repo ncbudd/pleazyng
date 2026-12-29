@@ -118,8 +118,10 @@ Six consecutive late render jobs return playback to the compositor.
 `low-latency-kernel-confirmed` means that the applied connector state was
 read back after a matching flip. It makes no assertion about HDMI captures.
 
-Driver interface reference: [Hades low-latency signaling](https://github.com/hadesdevls/LibreELEC-Hades/blob/main/docs/how-it-works.md).
-The conversion and Linux integration here are internal to Pleazyng.
+[@hadesdevls](https://github.com/hadesdevls) contributed the upstream Hades
+[player-led mapping and rendering report](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0).
+Pleazyng independently implemented the conversion and Linux integration inside
+its embedded player. See [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).
 
 ## Embedded playback
 
@@ -166,17 +168,19 @@ Qualify TV-led and player-led output separately against the actual GPU, driver,
 port, link mode, AVR and sink. On the RX 9070 XT, test the direct HDMI connection
 to the LG C6 at film cadence before repeating through the AVR. Capture evidence
 for source-frame/RPU alignment, reconstructed pixels, output signaling, seek
-recovery and A/V synchronization. Until that internal implementation and its
-device evidence exist, report native DV HDMI output as unavailable.
+recovery and A/V synchronization. The source-level implementation is available,
+but device output is not yet qualified. Report physical HDMI output as
+unqualified until captures and playback tests pass on the actual GPU, driver,
+port, AVR and sink.
 
-## Exact implementation boundary — 2026-12-10
+## Exact implementation boundary — 2026-12-10 (historical review)
 
-**Confidence: high for the missing application interfaces; unknown for physical
-output on the current GPU/driver/display chain.** This is remaining engineering,
-not just an unrecorded hardware qualification. The December 10 native-depth
-motion filter and Tizen HDR10 output do not supply these Linux interfaces.
+This design review predates the source-level carrier and presenter described
+above and is superseded for implementation status. It remains as a record of
+the original design contract; its missing-interface conclusions do not describe
+the current source. Physical HDMI output is still unqualified.
 
-### What the current output API can express
+### What the output API exposed at review time
 
 The Linux runner in `linux/runner/mpv/mpv_plugin.cc` renders into an EGL/Wayland
 surface owned by `wayland_video_surface.cc`. The checked-in
@@ -377,6 +381,11 @@ qualify HDMI output.
 
 ## Upstream sources
 
+- [@hadesdevls](https://github.com/hadesdevls) contributed the [Hades
+  player-led Dolby Vision and rendering report](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0).
+  Pleazyng independently implemented the embedded Linux conversion and output
+  integration; physical HDMI qualification remains open. See
+  [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).
 - [Wayland's drm-lease-v1 protocol](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.49/staging/drm-lease/drm-lease-v1.xml),
   copyrighted by NXP, Status Research & Development GmbH and Xaver Hugl, supplies
   the vendored protocol under its included MIT license. Pleazyng independently
@@ -395,13 +404,14 @@ qualify HDMI output.
 - [@CroqueMr](https://github.com/CroqueMr), [CB1](https://github.com/CroqueMr/CB1)
   and the [LibreELEC integration](https://github.com/CroqueMr/libreelec-CB1)
   informed the former external integration and remain research references for
-  renderer, TV-led carrier and connector behavior. They do not establish an
-  implemented internal Pleazyng transport.
+  renderer, TV-led carrier and connector behavior. Pleazyng implemented its
+  current in-process paths independently; these sources do not establish device
+  qualification.
 - The December 10 boundary review also examined @CroqueMr's static native
   engine, frame-owned API and driver coverage at the pinned revision linked
-  above. Pleazyng independently documented the missing internal adapter and
-  output-owner contracts. This is planned/not-yet-shipped port research;
-  no external player, CB1 service or kernel transport is added by this review.
+  above. Pleazyng used that review to define its independently implemented
+  embedded adapter and output-owner contracts; the CB1 engine itself was not
+  ported. No external player, CB1 service or kernel transport is added.
 - [@snrgarb](https://github.com/snrgarb),
   [kodi-standalone-dv-patch](https://github.com/snrgarb/kodi-standalone-dv-patch/tree/2f3f564)
   provided the CachyOS packaging, system service and RX 9070 XT playback report

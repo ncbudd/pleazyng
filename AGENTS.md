@@ -32,6 +32,16 @@ runner-group access to admit it.
 
 ## Build scratch and simulator preservation
 
+Keith explicitly authorizes and expects use of the existing NFS/SMB shares,
+especially the kspls0 LVM share, when task work needs space. Verify the mount,
+write access, and available capacity, then put large release and test scratch,
+Xcode DerivedData, caches, archives, and staging there through supported
+workflow paths. Do not ask for this authorization again. If a private Apple
+runner's local APFS admission floor blocks a job, move exact cold task data or
+disposable caches to the share, or remove only cache data whose consumers have
+exited. Keep the runner floor intact and preserve deliverables and data with
+unclear ownership.
+
 On `kspld0`, use the mounted NFS/LVM share at
 `/mnt/datapool_lvm_media/.codex-tasks/<task>/` for large release and test
 scratch. Verify the host, mount and available space before writing. Record

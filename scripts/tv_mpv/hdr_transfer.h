@@ -105,7 +105,7 @@ static void pz_pq_rows(void *context,int band,int count) {
         }
         for (int y=first/2;y<end/2;y++) {
             const uint16_t *row=(const void *)(p->data[1]+y*p->stride[1]);
-            size_t off=pixels+y*(p->w/2);
+            size_t off = pixels + (size_t)y * (size_t)(p->w / 2);
             for (int x=0;x<p->w/2;x++) {
                 out->data[off+x]=row[2*x]>>6;
                 out->data[off+pixels/4+x]=row[2*x+1]>>6;
@@ -126,7 +126,7 @@ static void pz_pq_rows(void *context,int band,int count) {
                 cb += weight*(pq.b-l)/1.8814f;
                 cr += weight*(pq.r-l)/1.4746f;
             }
-            size_t offset = pixels + (y/2)*(p->w/2) + x/2;
+            size_t offset = pixels + (size_t)(y / 2) * (size_t)(p->w / 2) + (size_t)(x / 2);
             out->data[offset] = (uint16_t)(512.5f + 896*cb);
             out->data[offset + pixels/4] = (uint16_t)(512.5f + 896*cr);
         }
