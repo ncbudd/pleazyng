@@ -17,6 +17,38 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
+## Latest execution checkpoint — 2026-12-29 01:30 UTC
+
+Commit `a0dc3bcda42e5c521dec5c4c71078cc36ca957b1` extends exact-source,
+source-only Android emulator QA to Fold, phone, Fire TV, Fire Tablet, universal
+Pixel Tablet, Automotive universal/Amazon and API 28. These jobs build from the
+workflow commit and skip release-package verification/download; their results
+are interactive source evidence, not signed or release-package qualification.
+The focused workflow contract suite passed 11/11 and all six edited workflow
+files parsed as YAML. No actionlint binary was available locally.
+
+Current-source source-only runs from `a0dc3bc` are active or queued:
+phone `52425335631`, universal Pixel Tablet `52425426986`, Fire TV
+`52425430922`, API 28 `52425434980`, Fire Tablet `52425438498`, Automotive
+universal `52425442048`, and Automotive Amazon `52425445620`. At this checkpoint,
+the phone and Automotive universal lanes were building their same-source APKs,
+Fire TV was building its fixture, Automotive Amazon was queued, and the other
+three had not started. No result is claimed yet.
+
+Fold source-only run `52421345548` from workflow source `7d21e1d95` remains in
+its same-source APK build. Corrected Tizen tester run `52423172846` from
+`e100b903` remains in validation; its preceding package failure measured
+80,737,022 archive bytes against the old 79,715,991-byte ceiling. The updated
+10% ceiling is pinned by the passing 12-test release-size suite, and the fresh
+Tizen run has not finished validation or package creation.
+
+The iOS source workflow `52417816542` is queued at its source-app build on
+earlier workflow source `af5a15649`; it has not reached iPhone or iPad Maestro
+flows. Desktop workspace-view run `52418194174` is still queued on its macOS
+lanes. That workflow only checks native workspace/window lifetime and is not
+full desktop application UI qualification. No window or emulator was opened on
+`kspld0`. The cross-platform goal remains open.
+
 ## Latest execution checkpoint — 2026-12-29
 
 The exact-source public build `52406697549` from `e734ff852` was stopped after
