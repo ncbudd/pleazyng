@@ -35,6 +35,8 @@ internal class P010Decoder private constructor(
     private const val IO_WAIT_US = 4_000L
     private const val DRAIN_WAIT_US = 25_000L
     private const val MAX_OUTPUT_EVENTS = 4
+    private const val NS_PER_US = 1000L
+    private const val NO_OUTPUT_SLOT = Int.MIN_VALUE
     private const val MIME = MediaFormat.MIMETYPE_VIDEO_HEVC
 
     fun open(source: Format, init: ByteArray): P010Decoder? {
@@ -149,22 +151,27 @@ internal class P010Decoder private constructor(
   }
 
   @Suppress("DEPRECATION") // Synchronous codecs may still report INFO_OUTPUT_BUFFERS_CHANGED.
+  private fun nextOutput(): Int {
+    // A format change can post several control events. Keep the entire
+    // wait for a picture bounded, including when draining at EOS.
+    val deadline = if (draining) System.nanoTime() / NS_PER_US + DRAIN_WAIT_US else 0L
+    repeat(MAX_OUTPUT_EVENTS) {
+      val waitUs = if (draining) (deadline - System.nanoTime() / NS_PER_US).coerceAtLeast(0) else 0L
+      val slot = codec.dequeueOutputBuffer(info, waitUs)
+      if (slot != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && slot != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) return slot
+    }
+    return NO_OUTPUT_SLOT
+  }
+
   override fun poll(owner: HdrAnalysisDecoder): ByteArray? {
     if (ended) return ByteArray(0)
     return try {
-      // A resolution or format transition can post several control
-      // events before the next picture. Bound the total EOS wait.
-      val deadline = if (draining) System.nanoTime() / 1000 + DRAIN_WAIT_US else 0L
-      repeat(MAX_OUTPUT_EVENTS) {
-        val waitUs = if (draining) (deadline - System.nanoTime() / 1000).coerceAtLeast(0) else 0L
-        val slot = codec.dequeueOutputBuffer(info, waitUs)
-        when {
-          slot >= 0 -> return read(owner, slot)
-          slot == MediaCodec.INFO_TRY_AGAIN_LATER && !draining -> return ByteArray(0)
-          slot != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && slot != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> return null
-        }
+      val slot = nextOutput()
+      when {
+        slot >= 0 -> read(owner, slot)
+        slot == MediaCodec.INFO_TRY_AGAIN_LATER && !draining -> ByteArray(0)
+        else -> null
       }
-      null
     } catch (_: RuntimeException) {
       null
     }
