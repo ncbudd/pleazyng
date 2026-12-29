@@ -176,7 +176,9 @@ jobs:
         run: |
           flutter build windows --debug --config-only --no-pub
           $buildDir = "build/windows/${{ matrix.arch }}"
-          cmake --build $buildDir --config Debug --parallel 2 --target pleazyng
+          # FFI plugins are bundled by install rules but are not linked into
+          # the pleazyng target, so build the full CMake graph before staging.
+          cmake --build $buildDir --config Debug --parallel 2
           $app = Join-Path $buildDir 'runner/Debug/pleazyng.exe'
           if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Windows app was not built: $app" }
 
