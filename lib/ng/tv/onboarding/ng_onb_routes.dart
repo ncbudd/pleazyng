@@ -45,6 +45,7 @@ import '../library/ng_add_source_page.dart';
 import '../library/ng_connectors_page.dart';
 import '../library/ng_podcasts_page.dart';
 import '../library/ng_sources_page.dart';
+import '../library/ng_watchlist_page.dart';
 import '../settings/pages/ng_checklist_sheet.dart';
 import '../settings/pages/ng_set_library_filter.dart';
 import '../settings/pages/ng_set_mpv.dart';
@@ -117,6 +118,7 @@ const TvScreenHooks ngTvScreens = TvScreenHooks(
   sourcesPage: ngSourcesPage,
   sourcePoster: ngSourcePoster,
   podcasts: ngPodcastsPage,
+  watchlist: ngWatchlistPage,
   addSource: ngAddSourcePage,
   sourceForm: ngSourceForm,
   checklist: ngChecklist,
