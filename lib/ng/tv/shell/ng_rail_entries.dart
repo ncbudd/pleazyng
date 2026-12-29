@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/widgets.dart';
 
@@ -51,6 +52,16 @@ class NgRailEntry {
 
   bool get focusable => action != NgRailAction.serverHeader || icon != null;
 
+  /// A place the profile may keep out of the sidebar (Settings, Home and sidebar): every page entry but Home and
+  /// Settings, and the file, book and podcast shelves. Libraries are hidden through Manage Libraries; the profile,
+  /// Reconnect, Now playing and the fold rows always stay.
+  bool get hideable => switch (action) {
+    NgRailAction.tab => tab != NavigationTabId.discover && tab != NavigationTabId.settings,
+    NgRailAction.music || NgRailAction.findNext || NgRailAction.savedPicks || NgRailAction.connectors => true,
+    NgRailAction.library => !id.startsWith('library:'),
+    _ => false,
+  };
+
   @override
   bool operator ==(Object other) =>
       other is NgRailEntry &&
@@ -63,6 +74,23 @@ class NgRailEntry {
 
   @override
   int get hashCode => Object.hash(id, action, label, tab, libraryKey, bottom);
+}
+
+/// The entries a profile may keep out of its sidebar ([NgRailEntry.hideable]), in sidebar order, with every fold
+/// open. The shell provides it; Settings, Home and sidebar lists it.
+@immutable
+class NgRailChoices {
+  const NgRailChoices({required this.profileId, required this.entries});
+
+  final String? profileId;
+  final List<NgRailEntry> entries;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NgRailChoices && other.profileId == profileId && listEquals(other.entries, entries);
+
+  @override
+  int get hashCode => Object.hash(profileId, Object.hashAll(entries));
 }
 
 /// Labels and icons the rail needs, resolved by the caller (translations, icon set).
@@ -108,6 +136,9 @@ class NgRailVocabulary {
 /// With [moreLabel], [configuredIds] stay in the main list and the remaining destinations
 /// sit under More after Downloads while [showMore] is set. A page behind the collapsed
 /// row lights the row itself ([currentNgRailEntryId]).
+///
+/// [hiddenIds] are the [NgRailEntry.hideable] entries the profile keeps out of the sidebar. Their pages stay; More
+/// goes with its last entry.
 List<NgRailEntry> buildNgRailEntries({
   required List<NavigationTab> visibleTabs,
   required List<MediaLibrary> libraries,
@@ -130,6 +161,7 @@ List<NgRailEntry> buildNgRailEntries({
   bool showMore = false,
   Set<String> configuredIds = const {},
   List<NgLibraryGroup> groups = const [],
+  Set<String> hiddenIds = const {},
 }) {
   // Copy libraries of one title set show as one entry (the group, at its primary's place); the others go.
   final groupOfPrimary = {for (final group in groups) group.primary.globalKey: group};
@@ -250,7 +282,7 @@ List<NgRailEntry> buildNgRailEntries({
           if (visible.contains(NavigationTabId.games)) tab(NavigationTabId.games),
           ?connectors,
         ];
-  final more = secondary.where((entry) => !configuredIds.contains(entry.id));
+  final more = secondary.where((entry) => !configuredIds.contains(entry.id) && !hiddenIds.contains(entry.id));
   entries.addAll([
     if (online && (expanded || librariesLabel == null || !visible.contains(NavigationTabId.libraries)))
       NgRailEntry(id: 'music', action: NgRailAction.music, label: words.music, icon: words.musicIcon),
@@ -278,6 +310,7 @@ List<NgRailEntry> buildNgRailEntries({
     ],
     if (visible.contains(NavigationTabId.settings)) tab(NavigationTabId.settings, bottom: true),
   ]);
+  if (hiddenIds.isNotEmpty) entries.removeWhere((entry) => entry.hideable && hiddenIds.contains(entry.id));
   return qualifyDuplicateRailLabels(
     entries,
     libraries: [...libraries, ...hiddenLibraries],

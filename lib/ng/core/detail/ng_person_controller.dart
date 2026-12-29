@@ -99,12 +99,12 @@ class NgPersonController extends ChangeNotifier {
   /// The person directed one of the titles.
   bool get directs => _directs;
 
-  /// The chips: All, Movies, Shows, then "Not on your servers" only when some titles are not on a server.
+  /// The chips: All, then Movies, Shows and "Not on your servers", each only when it holds a title. A kind with
+  /// nothing under it would be a dead chip ("TV shows 0") that the remote can only skip.
   List<NgPersonFilter> get filters => [
     NgPersonFilter.all,
-    NgPersonFilter.movies,
-    NgPersonFilter.shows,
-    if (_titles.any((x) => !x.onServer)) NgPersonFilter.outside,
+    for (final kind in const [NgPersonFilter.movies, NgPersonFilter.shows, NgPersonFilter.outside])
+      if (count(kind) > 0) kind,
   ];
 
   /// The index of the chosen chip in [filters].

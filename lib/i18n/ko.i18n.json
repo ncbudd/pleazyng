@@ -7269,6 +7269,8 @@
           "rowsOnHome": "홈에 표시할 줄 수",
           "rowsCount": "${count}줄",
           "librariesInSidebar": "사이드바에 라이브러리 표시",
+          "sidebarItems": "사이드바의 기타 항목",
+          "sidebarItemsHidden": "${count}개 숨김",
           "oneDiscoveryRow": "새 콘텐츠 둘러보기 한 줄 표시",
           "keepWatchingNextEpisodes": "이어보기에 다음 에피소드 표시",
           "sidebar": "사이드바",

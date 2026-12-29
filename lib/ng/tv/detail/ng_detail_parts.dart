@@ -152,11 +152,15 @@ class NgPersonTile extends StatefulWidget {
     required this.onPressed,
     this.peek = false,
     this.focusNode,
+    this.browsable = false,
   });
 
   final NgPerson person;
   final String? serverId;
   final VoidCallback? onPressed;
+
+  /// Takes focus with nothing to open, so the remote can walk a row whose people have no page of their own.
+  final bool browsable;
 
   /// The last, cut-off person: a dimmed photo and no text (still focusable; focus scrolls it in).
   final bool peek;
@@ -224,7 +228,7 @@ class _NgPersonTileState extends State<NgPersonTile> {
     final roleStyle = NgKit.text(NgPersonTile.minNameSize, 15, tokens.textTertiary, weight: FontWeight.w500);
     return Focus(
       focusNode: widget.focusNode,
-      canRequestFocus: widget.onPressed != null,
+      canRequestFocus: widget.onPressed != null || widget.browsable,
       onFocusChange: (f) => setState(() => _focused = f),
       onKeyEvent: (node, event) => ngHandleCardKey(event, (key) {
         if (key == NgCardKey.select) {

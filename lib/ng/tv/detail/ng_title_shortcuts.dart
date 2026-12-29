@@ -15,6 +15,7 @@ import '../../../services/local_watchlist.dart';
 import '../../../widgets/local_watchlist_action.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../kit/ng_buttons.dart';
+import 'ng_more_panel.dart' show ngMoreEntry;
 import 'ng_movie_page.dart' show ngDetailPillGap, ngDetailUnderlay;
 
 class NgWatchlistButton extends StatelessWidget {
@@ -123,7 +124,8 @@ class _ShortcutsState extends State<NgTitleShortcuts> {
             icon: progress.status == DownloadStatus.completed ? 'check' : 'download',
           ),
         for (final choice in _choices)
-          if (NgTitleShortcuts.onPage.contains(choice.value)) pill(choice.label, () => unawaited(_activate(choice))),
+          if (NgTitleShortcuts.onPage.contains(choice.value))
+            pill(choice.label, () => unawaited(_activate(choice)), icon: ngMoreEntry(choice.value).glyph),
       ],
     );
   }

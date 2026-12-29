@@ -10,7 +10,10 @@ import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/models/catalog/catalog_item.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/ng/tv/detail/ng_title_shortcuts.dart';
+import 'package:plezy/ng/tv/library/ng_sources_page.dart';
+import 'package:plezy/ng/tv/library/ng_watchlist_page.dart';
 import 'package:plezy/profiles/active_profile_provider.dart';
 import 'package:plezy/providers/catalog_sources_provider.dart';
 import 'package:plezy/providers/watchlist_feed.dart';
@@ -275,5 +278,28 @@ void main() {
     expect(source.removed, [1]);
     expect(list.entries.value, hasLength(1));
     expect(find.text('Movie 1'), findsOneWidget);
+  });
+
+  testWidgets('the TV page draws a poster per entry and its menu removes the entry from its own list', (tester) async {
+    UiHooks.tvScreens = const TvScreenHooks(watchlist: ngWatchlistPage);
+    addTearDown(() => UiHooks.tvScreens = null);
+    final list = LocalWatchlist('alice', settings);
+    await list.setSaved(_movie(1).toMediaItem(), saved: true, current: () => true);
+    await tester.pumpWidget(app(offline: false, wide: true));
+    await tester.pumpAndSettle();
+    final posters = tester.widgetList<NgSourceCard>(find.byType(NgSourceCard)).toList();
+    expect(posters, hasLength(2));
+    expect(find.byType(Card), findsNothing);
+    expect(find.byType(InputChip), findsNothing);
+    final label = '${t.explore.removeFromWatchlist} · Trakt';
+    posters.firstWhere((poster) => poster.subtitle!.contains('Trakt')).onMenu!();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.explore.removeFromWatchlist).last);
+    await tester.pumpAndSettle();
+    expect(source.removed, [1]);
+    expect(list.entries.value, hasLength(1));
+    expect(find.byType(NgSourceCard), findsOneWidget);
   });
 }

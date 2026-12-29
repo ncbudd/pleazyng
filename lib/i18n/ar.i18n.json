@@ -7382,6 +7382,8 @@
           "rowsOnHome": "الصفوف في الصفحة الرئيسية",
           "rowsCount": "عدد الصفوف: ${count}",
           "librariesInSidebar": "المكتبات في الشريط الجانبي",
+          "sidebarItems": "عناصر الشريط الجانبي الأخرى",
+          "sidebarItemsHidden": "المخفية: ${count}",
           "oneDiscoveryRow": "صف واحد للاكتشاف",
           "keepWatchingNextEpisodes": "متابعة المشاهدة تشمل الحلقات التالية",
           "sidebar": "الشريط الجانبي",

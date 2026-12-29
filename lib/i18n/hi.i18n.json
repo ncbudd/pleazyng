@@ -7274,6 +7274,8 @@
           "rowsOnHome": "होम पर पंक्तियाँ",
           "rowsCount": "${count} पंक्तियाँ",
           "librariesInSidebar": "साइडबार में लाइब्रेरी",
+          "sidebarItems": "साइडबार के अन्य आइटम",
+          "sidebarItemsHidden": "${count} छिपे हुए",
           "oneDiscoveryRow": "कुछ नया खोजने के लिए एक पंक्ति",
           "keepWatchingNextEpisodes": "‘देखना जारी रखें’ में अगले एपिसोड भी दिखाएँ",
           "sidebar": "साइडबार",

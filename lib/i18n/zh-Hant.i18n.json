@@ -7269,6 +7269,8 @@
           "rowsOnHome": "首頁列數",
           "rowsCount": "${count} 列",
           "librariesInSidebar": "在側邊欄顯示媒體庫",
+          "sidebarItems": "側邊欄的其他項目",
+          "sidebarItemsHidden": "已隱藏 ${count} 項",
           "oneDiscoveryRow": "顯示一列探索內容",
           "keepWatchingNextEpisodes": "「繼續觀看」包含下一集",
           "sidebar": "側邊欄",

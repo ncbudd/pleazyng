@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Sorok a kezdőlapon",
           "rowsCount": "${count} sor",
           "librariesInSidebar": "Könyvtárak az oldalsávban",
+          "sidebarItems": "Az oldalsáv további elemei",
+          "sidebarItemsHidden": "${count} elrejtve",
           "oneDiscoveryRow": "Egy felfedezési sor",
           "keepWatchingNextEpisodes": "Következő epizódok a Folytatás sorban",
           "sidebar": "Oldalsáv",

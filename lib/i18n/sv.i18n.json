@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Rader på startsidan",
           "rowsCount": "${count} rader",
           "librariesInSidebar": "Bibliotek i sidopanelen",
+          "sidebarItems": "Andra objekt i sidopanelen",
+          "sidebarItemsHidden": "Dolda: ${count}",
           "oneDiscoveryRow": "En rad med upptäckartips",
           "keepWatchingNextEpisodes": "Fortsätt titta visar även kommande avsnitt",
           "sidebar": "Sidopanel",

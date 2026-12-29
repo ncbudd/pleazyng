@@ -7269,6 +7269,8 @@
           "rowsOnHome": "首页内容行",
           "rowsCount": "${count} 行",
           "librariesInSidebar": "在侧边栏显示媒体库",
+          "sidebarItems": "侧边栏的其他项目",
+          "sidebarItemsHidden": "已隐藏 ${count} 项",
           "oneDiscoveryRow": "显示一行探索内容",
           "keepWatchingNextEpisodes": "在「继续观看」中显示下一集",
           "sidebar": "侧边栏",

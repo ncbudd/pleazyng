@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Rækker på startsiden",
           "rowsCount": "${count} rækker",
           "librariesInSidebar": "Biblioteker i sidepanelet",
+          "sidebarItems": "Andre elementer i sidepanelet",
+          "sidebarItemsHidden": "${count} skjult",
           "oneDiscoveryRow": "Én række med forslag",
           "keepWatchingNextEpisodes": "Vis også næste afsnit i Fortsæt med at se",
           "sidebar": "Sidepanel",

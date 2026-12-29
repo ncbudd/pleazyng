@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Rader på Hjem",
           "rowsCount": "${count} rader",
           "librariesInSidebar": "Biblioteker i sidefeltet",
+          "sidebarItems": "Andre elementer i sidefeltet",
+          "sidebarItemsHidden": "${count} skjult",
           "oneDiscoveryRow": "Én rad med forslag",
           "keepWatchingNextEpisodes": "Fortsett å se viser også neste episode",
           "sidebar": "Sidefelt",

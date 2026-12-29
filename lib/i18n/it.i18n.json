@@ -7283,6 +7283,8 @@
           "rowsOnHome": "Righe nella Home",
           "rowsCount": "${count} righe",
           "librariesInSidebar": "Librerie nella barra laterale",
+          "sidebarItems": "Altri elementi della barra laterale",
+          "sidebarItemsHidden": "Nascosti: ${count}",
           "oneDiscoveryRow": "Una riga di contenuti da scoprire",
           "keepWatchingNextEpisodes": "Includi gli episodi successivi in «Continua a guardare»",
           "sidebar": "Barra laterale",

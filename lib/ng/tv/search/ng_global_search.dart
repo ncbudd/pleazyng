@@ -1071,7 +1071,13 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
         : _search.failed
         ? t.ng.loadFailed
         : (total == 0 && !_search.isSearching
-              ? (_search.batch.partial ? t.messages.searchPartialResults : t.ng.noResults)
+              // One letter is searched, but most servers answer nothing to it: ask for a second letter instead of
+              // saying nothing was found.
+              ? (_search.batch.partial
+                    ? t.messages.searchPartialResults
+                    : _search.query.trim().length < 2
+                    ? t.ng.typeToSearch
+                    : t.ng.noResults)
               : null);
     final tab = _tab;
     final Widget child;

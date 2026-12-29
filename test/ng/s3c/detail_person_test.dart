@@ -132,6 +132,16 @@ void main() {
     expect(registry.siblingsOf(items.first.globalKey).single.globalKey, items[1].globalKey);
   });
 
+  test('a kind with no titles gets no chip', () async {
+    final c = NgPersonController(
+      name: 'Actor',
+      source: _Source([testMediaItem(id: 'one', title: 'A film', kind: MediaKind.movie, serverId: 's1')]),
+    );
+    addTearDown(c.dispose);
+    await c.load();
+    expect(c.filters, [NgPersonFilter.all, NgPersonFilter.movies]);
+  });
+
   setUpAll(() async {
     LocaleSettings.setLocaleSync(AppLocale.en);
     await loadNgFonts();

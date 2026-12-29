@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,10 +13,13 @@ import 'package:plezy/ng/core/detail/ng_episode_controller.dart';
 import 'package:plezy/ng/tv/detail/ng_episode_page.dart';
 import 'package:plezy/ng/tv/detail/ng_movie_page.dart';
 import 'package:plezy/ng/tv/detail/ng_show_page.dart';
+
 import '../../test_helpers/media_items.dart';
 import 'detail_fixtures.dart';
+
 import 'package:plezy/ng/tv/detail/ng_catalog_detail_page.dart';
 import 'package:plezy/ng/tv/kit/ng_buttons.dart';
+import 'package:plezy/ng/tv/kit/ng_foreign_focus.dart';
 
 import '../../test_helpers/theme.dart';
 import '../kit/kit_board.dart' show loadNgFonts;
@@ -79,6 +84,127 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowRight);
     await press(tester, LogicalKeyboardKey.select);
     expect(log, ['request', 'trailer']);
+  });
+
+  testWidgets('the cast row is walked with the remote, and coming back up brings the title back', (tester) async {
+    final below = FocusNode(debugLabel: 'below');
+    addTearDown(below.dispose);
+    final value = TvCatalogDetailRequest(
+      title: 'A Sample Film',
+      metaLine: '2024 · 1h 52m',
+      overview: 'Two people meet on a train.',
+      actions: [TvCatalogAction(id: 'request', glyph: 'plus', label: 'Request', onPressed: () {}, primary: true)],
+      cast: [for (var i = 0; i < 4; i++) TvCatalogPerson(name: 'Person $i', role: 'Role $i')],
+      providerSections: Column(
+        children: [
+          const SizedBox(height: 900),
+          Focus(focusNode: below, child: const SizedBox(width: 200, height: 40)),
+        ],
+      ),
+      onBack: () {},
+    );
+    await pumpCanvas(tester, host(value), canvas: tvCanvas);
+    await tester.pumpAndSettle();
+    bool on(String name) => Focus.of(tester.element(find.text(name))).hasPrimaryFocus;
+    double offset() =>
+        tester.widget<SingleChildScrollView>(find.byType(SingleChildScrollView).first).controller!.offset;
+
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(on('Person 0'), isTrue);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(on('Person 1'), isTrue);
+
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(below.hasPrimaryFocus, isTrue);
+    expect(offset(), greaterThan(0));
+
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(on('Person 0') || on('Person 1'), isTrue);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(on('Request'), isTrue);
+    expect(offset(), 0);
+  });
+
+  testWidgets('a shared control in the provider sections gets the TV focus ring while it holds the remote', (
+    tester,
+  ) async {
+    var pressed = 0;
+    final value = TvCatalogDetailRequest(
+      title: 'A Sample Film',
+      metaLine: '2024 · 1h 52m',
+      actions: [TvCatalogAction(id: 'request', glyph: 'plus', label: 'Request', onPressed: () {}, primary: true)],
+      providerSections: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(onPressed: () => pressed++, child: const Text('Extras')),
+      ),
+      onBack: () {},
+    );
+    await pumpCanvas(tester, host(value), canvas: tvCanvas);
+    await tester.pumpAndSettle();
+    final ring = find.descendant(of: find.byType(NgForeignFocusRing), matching: find.byType(CustomPaint)).first;
+    expect(tester.renderObject(ring), isNot(paints..rrect()));
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(Focus.of(tester.element(find.text('Extras'))).hasPrimaryFocus, isTrue);
+    expect(tester.renderObject(ring), paints..rrect());
+    await press(tester, LogicalKeyboardKey.select);
+    expect(pressed, 1);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(tester.renderObject(ring), isNot(paints..rrect()));
+  });
+
+  testWidgets('the TV focus ring follows a focused control while its provider shelf scrolls', (tester) async {
+    final focus = FocusNode(debugLabel: 'scrolling provider action');
+    final scroll = ScrollController();
+    addTearDown(focus.dispose);
+    addTearDown(scroll.dispose);
+    final value = TvCatalogDetailRequest(
+      title: 'A Sample Film',
+      metaLine: '2024 · 1h 52m',
+      actions: [TvCatalogAction(id: 'request', glyph: 'plus', label: 'Request', onPressed: () {}, primary: true)],
+      providerSections: SizedBox(
+        width: 300,
+        height: 80,
+        child: ListView(
+          controller: scroll,
+          scrollDirection: Axis.horizontal,
+          children: [
+            SizedBox(
+              width: 120,
+              child: TextButton(focusNode: focus, onPressed: () {}, child: const Text('Extras')),
+            ),
+            const SizedBox(width: 120),
+            const SizedBox(width: 120),
+          ],
+        ),
+      ),
+      onBack: () {},
+    );
+    await pumpCanvas(tester, host(value), canvas: tvCanvas);
+    await tester.pumpAndSettle();
+    focus.requestFocus();
+    await tester.pumpAndSettle();
+    final ring = find.descendant(of: find.byType(NgForeignFocusRing), matching: find.byType(CustomPaint)).first;
+
+    Future<List<int>> paintRing() async {
+      final customPaint = tester.widget<CustomPaint>(ring);
+      final size = tester.getSize(ring);
+      final recorder = ui.PictureRecorder();
+      customPaint.foregroundPainter!.paint(ui.Canvas(recorder), size);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(size.width.ceil(), size.height.ceil());
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      picture.dispose();
+      return bytes!.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes).toList();
+    }
+
+    final before = await paintRing();
+    expect(before.any((byte) => byte != 0), isTrue);
+    scroll.jumpTo(30);
+    await tester.pump();
+    await tester.pump();
+    final after = await paintRing();
+    expect(after, isNot(equals(before)));
   });
 
   testWidgets('a title already in a library leads with that copy, so OK opens the page that plays it', (tester) async {

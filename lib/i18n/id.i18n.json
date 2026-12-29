@@ -7247,6 +7247,8 @@
           "rowsOnHome": "Baris di Beranda",
           "rowsCount": "${count} baris",
           "librariesInSidebar": "Pustaka di bilah samping",
+          "sidebarItems": "Item bilah samping lainnya",
+          "sidebarItemsHidden": "${count} disembunyikan",
           "oneDiscoveryRow": "Satu baris rekomendasi",
           "keepWatchingNextEpisodes": "Lanjutkan menonton mencakup episode berikutnya",
           "sidebar": "Bilah samping",

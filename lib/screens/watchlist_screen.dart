@@ -14,6 +14,7 @@ import '../media/media_server_client.dart';
 import '../mixins/refreshable.dart';
 import '../mixins/tab_visibility_aware.dart';
 import '../navigation/main_screen_scope.dart';
+import '../navigation/ui_hooks.dart';
 import '../ng/tv/theme/ng_tokens.dart';
 import '../profiles/active_profile_provider.dart';
 import '../providers/catalog_sources_provider.dart';
@@ -242,7 +243,8 @@ class _WatchlistScreenState extends State<WatchlistScreen>
         feed.remove(entry.item);
         showAppSnackBar(context, '${t.explore.removedFromWatchlist} · ${_label(entry)}');
       }
-      if (mounted && widget.wide && _visible) focusActiveTabIfReady();
+      // The TV page keeps the remote on the poster that took the removed one's place.
+      if (mounted && widget.wide && _visible && UiHooks.tvScreens?.watchlist == null) focusActiveTabIfReady();
     } catch (_) {
       if (mounted && _current(local, entry)) showErrorSnackBar(context, t.explore.watchlistUpdateFailed);
     } finally {
@@ -326,7 +328,8 @@ class _WatchlistScreenState extends State<WatchlistScreen>
     return result;
   }
 
-  Widget _controls() {
+  /// The choices above the posters (which list, which kind, which order), for the chips here and the TV page.
+  List<({String label, String tip, IconData icon, String glyph, bool active, VoidCallback onPressed})> _choices() {
     final sources = {
       if (_feeds.isNotEmpty) _all: t.libraries.all,
       _device: t.discover.findNext.localOnly,
@@ -344,6 +347,47 @@ class _WatchlistScreenState extends State<WatchlistScreen>
     };
     final selected = _source ?? sources.keys.first;
     final kind = _kind?.id ?? _all;
+    return [
+      if (_feeds.isNotEmpty)
+        (
+          label: selected == _all ? t.explore.selectSource : sources[selected]!,
+          tip: t.explore.selectSource,
+          icon: Symbols.bookmark_rounded,
+          glyph: 'list',
+          active: _source != null,
+          // A list can disconnect while its picker is open: a choice that is gone shows every list.
+          onPressed: () => _pick(
+            t.explore.selectSource,
+            sources,
+            selected,
+            (s) => _source = s == _device || _feeds.keys.any((f) => f.id.name == s) ? s : null,
+          ),
+        ),
+      (
+        label: types[kind]!,
+        tip: t.libraries.filters,
+        icon: Symbols.filter_list_rounded,
+        glyph: 'filter',
+        active: _kind != null,
+        onPressed: () => _pick(
+          t.libraries.filters,
+          types,
+          kind,
+          (id) => _kind = [MediaKind.movie, MediaKind.show].where((k) => k.id == id).firstOrNull,
+        ),
+      ),
+      (
+        label: _order == _Order.list ? t.libraries.sort : orders[_order]!,
+        tip: t.libraries.sortBy,
+        icon: Symbols.sort_rounded,
+        glyph: 'sort',
+        active: _order != _Order.list,
+        onPressed: () => _pick(t.libraries.sortBy, orders, _order, (value) => _order = value),
+      ),
+    ];
+  }
+
+  Widget _controls() {
     Widget control(
       String label,
       String tip,
@@ -369,52 +413,98 @@ class _WatchlistScreenState extends State<WatchlistScreen>
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          if (_feeds.isNotEmpty) ...[
+          // The first chip is where the tab's focus lands, and where Left opens the sidebar.
+          for (final (i, choice) in _choices().indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
             Focus(
               canRequestFocus: false,
-              onKeyEvent: _toRail,
+              onKeyEvent: i == 0 ? _toRail : null,
               child: control(
-                selected == _all ? t.explore.selectSource : sources[selected]!,
-                t.explore.selectSource,
-                Symbols.bookmark_rounded,
-                () => _pick(t.explore.selectSource, sources, selected, (s) => _source = s == _all ? null : s),
-                focus: _sourceFocus,
-                active: _source != null,
+                choice.label,
+                choice.tip,
+                choice.icon,
+                choice.onPressed,
+                focus: i == 0 ? _sourceFocus : null,
+                active: choice.active,
               ),
             ),
-            const SizedBox(width: 8),
           ],
-          Focus(
-            canRequestFocus: false,
-            onKeyEvent: _feeds.isEmpty ? _toRail : null,
-            child: control(
-              types[kind]!,
-              t.libraries.filters,
-              Symbols.filter_list_rounded,
-              () => _pick(
-                t.libraries.filters,
-                types,
-                kind,
-                (id) => _kind = [MediaKind.movie, MediaKind.show].where((k) => k.id == id).firstOrNull,
-              ),
-              focus: _feeds.isEmpty ? _sourceFocus : null,
-              active: _kind != null,
-            ),
-          ),
-          const SizedBox(width: 8),
-          control(
-            _order == _Order.list ? t.libraries.sort : orders[_order]!,
-            t.libraries.sortBy,
-            Symbols.sort_rounded,
-            () => _pick(t.libraries.sortBy, orders, _order, (value) => _order = value),
-            active: _order != _Order.list,
-          ),
           if (_query.isNotEmpty) ...[
             const SizedBox(width: 8),
             InputChip(label: Text(_query), onPressed: _search, onDeleted: () => _update(() => _query = '')),
           ],
         ],
       ),
+    );
+  }
+
+  /// The same list for the TV layer to draw: OK opens a title, its menu removes it from its own list.
+  TvWatchlist _tvPage(List<WatchlistFeed> feeds, List<_Entry> items, {required bool loading, required bool filtered}) {
+    final pending = feeds.where((f) => f.failed || f.hasMore).toList();
+    final empty = items.isEmpty && !loading && pending.isEmpty;
+    return TvWatchlist(
+      title: t.explore.rows.watchlist,
+      count: items.isEmpty ? null : '${items.length}${feeds.any((feed) => feed.hasMore) ? "+" : ""}',
+      loading: loading,
+      focusNode: _sourceFocus,
+      controls: [
+        for (final choice in _choices())
+          TvWatchlistControl(
+            // At rest a button says what it chooses; once something is chosen it shows the choice.
+            label: choice.active ? choice.label : choice.tip,
+            glyph: choice.glyph,
+            selected: choice.active,
+            onTap: choice.onPressed,
+          ),
+      ],
+      query: _query,
+      searchLabel: t.common.search,
+      onSearch: (query) => _update(() => _query = query.trim()),
+      refresh: _feeds.isEmpty ? null : TvSourcesAction(label: t.common.refresh, glyph: 'refresh', onTap: manualRefresh),
+      cards: [
+        for (final entry in items)
+          TvWatchlistCard(
+            id: _id(entry),
+            title: entry.item.displayTitle,
+            // One short line under a poster. With several lists it says which list the title is on, since a
+            // title saved on two of them is here twice; otherwise the year.
+            caption: _feeds.isNotEmpty && _source == null
+                ? _label(entry)
+                : entry.item.year != null
+                ? '${entry.item.year}'
+                : '',
+            cover: _WatchlistCover(item: entry.item, offline: widget.offline, revision: _watchRevision),
+            onTap: () => unawaited(_open(entry)),
+            menu: [
+              TvSourcesMenuItem(
+                label: '${t.explore.removeFromWatchlist} · ${_label(entry)}',
+                destructive: true,
+                onTap: () => unawaited(_remove(entry)),
+              ),
+            ],
+          ),
+      ],
+      more: [
+        for (final feed in pending)
+          TvSourcesAction(
+            label: '${feed.source.displayName} · ${feed.failed ? t.common.retry : t.fileSources.loadMore}',
+            glyph: feed.failed ? 'refresh' : 'down',
+            enabled: !feed.loading,
+            onTap: feed.failed ? feed.retry : feed.loadMore,
+          ),
+      ],
+      emptyText: !empty
+          ? null
+          : filtered
+          ? t.libraries.noItemsMatchFilters
+          : t.explore.emptyTitle,
+      emptyAction: !empty
+          ? null
+          : filtered
+          ? TvSourcesAction(label: t.common.clear, glyph: 'x', onTap: () => _update(_resetFilters))
+          : widget.browse == null
+          ? null
+          : TvSourcesAction(label: t.explore.addToWatchlist, glyph: 'plus', onTap: widget.browse!),
     );
   }
 
@@ -434,6 +524,11 @@ class _WatchlistScreenState extends State<WatchlistScreen>
     final items = _entries(feeds);
     final loading = feeds.any((feed) => feed.loading);
     final filtered = _kind != null || _query.isNotEmpty;
+    final tv = widget.wide ? UiHooks.tvScreens?.watchlist : null;
+    if (tv != null) {
+      final page = tv(context, _tvPage(feeds, items, loading: loading, filtered: filtered));
+      if (page != null) return page;
+    }
     final tokens = widget.wide ? NgTokens.of(context) : null;
     final inset = tokens == null ? 16.0 : tokens.contentLeft - tokens.railRestWidth;
     final right = tokens?.contentRightInset ?? 16.0;
@@ -589,12 +684,6 @@ class _WatchlistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = entry.item;
-    final server = item.serverId;
-    final id = server == null ? null : ServerId(server);
-    final servers = context.watch<MultiServerProvider?>();
-    final client = id == null || offline ? null : servers?.getClientForServer(id);
-    final online = id != null && client != null && servers?.serverManager.isClientOnline(id) == true;
-    final local = id == null ? null : context.read<DownloadProvider?>()?.getArtworkLocalPath(id, item.thumbPath);
     final theme = Theme.of(context);
     final caption = [
       source,
@@ -612,25 +701,7 @@ class _WatchlistCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ExcludeSemantics(
-                  child: OptimizedMediaImage.poster(
-                    client: client,
-                    localFilePath: local,
-                    imagePath: offline ? null : item.thumbPath,
-                    fallbackIcon: Symbols.movie_rounded,
-                  ),
-                ),
-                if (id != null && !item.isCatalogItem)
-                  _WatchlistIndicator(
-                    key: ValueKey((
-                      localWatchlistOf(context)?.profileId,
-                      item.globalKey,
-                      online ? client : null,
-                      revision,
-                    )),
-                    item: item,
-                    client: online ? client : null,
-                  ),
+                _WatchlistCover(item: item, offline: offline, revision: revision),
                 Material(
                   color: Colors.transparent,
                   child: Semantics(
@@ -659,6 +730,44 @@ class _WatchlistCard extends StatelessWidget {
         const SizedBox(height: 6),
         Text(item.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
         Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+/// The poster with its watched mark: the same on the card here and on the TV page's card.
+class _WatchlistCover extends StatelessWidget {
+  const _WatchlistCover({required this.item, required this.offline, required this.revision});
+
+  final MediaItem item;
+  final bool offline;
+  final int revision;
+
+  @override
+  Widget build(BuildContext context) {
+    final server = item.serverId;
+    final id = server == null ? null : ServerId(server);
+    final servers = context.watch<MultiServerProvider?>();
+    final client = id == null || offline ? null : servers?.getClientForServer(id);
+    final online = id != null && client != null && servers?.serverManager.isClientOnline(id) == true;
+    final local = id == null ? null : context.read<DownloadProvider?>()?.getArtworkLocalPath(id, item.thumbPath);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: OptimizedMediaImage.poster(
+            client: client,
+            localFilePath: local,
+            imagePath: offline ? null : item.thumbPath,
+            fallbackIcon: Symbols.movie_rounded,
+          ),
+        ),
+        if (id != null && !item.isCatalogItem)
+          _WatchlistIndicator(
+            key: ValueKey((localWatchlistOf(context)?.profileId, item.globalKey, online ? client : null, revision)),
+            item: item,
+            client: online ? client : null,
+          ),
       ],
     );
   }

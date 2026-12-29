@@ -7328,6 +7328,8 @@
           "rowsOnHome": "Ряды на главной",
           "rowsCount": "Рядов: ${count}",
           "librariesInSidebar": "Библиотеки на боковой панели",
+          "sidebarItems": "Другие пункты боковой панели",
+          "sidebarItemsHidden": "Скрыто: ${count}",
           "oneDiscoveryRow": "Один ряд рекомендаций",
           "keepWatchingNextEpisodes": "Следующие серии в разделе «Продолжить просмотр»",
           "sidebar": "Боковая панель",

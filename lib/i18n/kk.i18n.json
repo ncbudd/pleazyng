@@ -7274,6 +7274,8 @@
           "rowsOnHome": "Басты беттегі қатарлар",
           "rowsCount": "${count} қатар",
           "librariesInSidebar": "Бүйірлік мәзірдегі кітапханалар",
+          "sidebarItems": "Бүйірлік мәзірдің басқа элементтері",
+          "sidebarItemsHidden": "Жасырылған: ${count}",
           "oneDiscoveryRow": "Жаңа дүниелерге арналған бір қатар",
           "keepWatchingNextEpisodes": "«Көруді жалғастыру» қатарында келесі бөлімдер де көрсетіледі",
           "sidebar": "Бүйірлік мәзір",

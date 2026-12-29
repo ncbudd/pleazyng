@@ -7283,6 +7283,8 @@
           "rowsOnHome": "Rangées sur l’accueil",
           "rowsCount": "${count} rangées",
           "librariesInSidebar": "Bibliothèques dans la barre latérale",
+          "sidebarItems": "Autres éléments de la barre latérale",
+          "sidebarItemsHidden": "Masqués : ${count}",
           "oneDiscoveryRow": "Une rangée de découvertes",
           "keepWatchingNextEpisodes": "Inclure les épisodes suivants dans « Reprendre la lecture »",
           "sidebar": "Barre latérale",

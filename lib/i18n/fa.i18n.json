@@ -7274,6 +7274,8 @@
           "rowsOnHome": "ردیف‌های صفحهٔ خانه",
           "rowsCount": "${count} ردیف",
           "librariesInSidebar": "کتابخانه‌ها در نوار کناری",
+          "sidebarItems": "سایر موارد نوار کناری",
+          "sidebarItemsHidden": "${count} مورد پنهان",
           "oneDiscoveryRow": "یک ردیف برای کشف محتوا",
           "keepWatchingNextEpisodes": "نمایش قسمت‌های بعدی در «ادامهٔ تماشا»",
           "sidebar": "نوار کناری",

@@ -7322,6 +7322,8 @@
           "rowsOnHome": "Ряди на головній",
           "rowsCount": "Кількість рядів: ${count}",
           "librariesInSidebar": "Бібліотеки на бічній панелі",
+          "sidebarItems": "Інші пункти бічної панелі",
+          "sidebarItemsHidden": "Приховано: ${count}",
           "oneDiscoveryRow": "Один ряд рекомендацій",
           "keepWatchingNextEpisodes": "Наступні епізоди в розділі «Продовжити перегляд»",
           "sidebar": "Бічна панель",
