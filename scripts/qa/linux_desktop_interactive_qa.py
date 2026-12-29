@@ -156,6 +156,17 @@ class DesktopUiSession:
     def _capture_startup_timeout(self, expected: tuple[str, ...]) -> None:
         tree_path = self.evidence / "startup-timeout-accessibility.json"
         tree_path.write_text(json.dumps(self.last_nodes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        detailed_tree_path = self.evidence / "startup-timeout-accessibility-details.json"
+        detailed_tree_error = None
+        try:
+            detailed_nodes = self.request("dump-diagnostics")
+            if not isinstance(detailed_nodes, list):
+                raise RuntimeError("AT-SPI diagnostic dump returned a malformed tree")
+            detailed_tree_path.write_text(
+                json.dumps(detailed_nodes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+        except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            detailed_tree_error = str(error)
         screenshot_path = self.evidence / "startup-timeout.png"
         screenshot_error = None
         try:
@@ -178,6 +189,8 @@ class DesktopUiSession:
             "accessibility_service_exit": None if self.service is None else self.service.poll(),
             "last_accessible_labels": sorted(self.labels(self.last_nodes)),
             "tree_file": tree_path.name,
+            "detailed_tree_file": detailed_tree_path.name if detailed_tree_path.is_file() else None,
+            "detailed_tree_error": detailed_tree_error,
             "screenshot_file": screenshot_path.name if screenshot_path.is_file() else None,
             "screenshot_error": screenshot_error,
             "last_accessibility_error": self.last_accessibility_error,

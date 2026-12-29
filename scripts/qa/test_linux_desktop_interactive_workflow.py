@@ -211,9 +211,15 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn("startup-timeout-accessibility.json", harness)
+        self.assertIn("startup-timeout-accessibility-details.json", harness)
+        self.assertIn('self.request("dump-diagnostics")', harness)
         self.assertIn("startup-timeout-diagnostics.json", harness)
         self.assertIn("startup-timeout.png", harness)
         self.assertIn("last_accessible_labels", harness)
+        helper = (ROOT / "scripts/aerynos/guest_ui.py").read_text(encoding="utf-8")
+        self.assertIn("def diagnostic_node(node):", helper)
+        for field in ("description", "actions", "states", "bounds", "parents"):
+            self.assertIn(f"'{field}':", helper)
 
     def test_protected_field_readback_waits_for_slow_accessibility(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)

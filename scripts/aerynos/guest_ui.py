@@ -55,6 +55,57 @@ def walk(node, depth=0):
         return
 
 
+def diagnostic_node(node):
+    def read(call, fallback=None):
+        try:
+            return call()
+        except Exception:
+            return fallback
+
+    actions = read(node.get_action_iface)
+    action_names = []
+    if actions is not None:
+        count = read(actions.get_n_actions, 0) or 0
+        for index in range(count):
+            name = read(lambda: actions.get_action_name(index))
+            if name is not None:
+                action_names.append(name)
+
+    states = read(node.get_state_set)
+    state_names = []
+    if states is not None:
+        for name in ('ENABLED', 'SENSITIVE', 'FOCUSABLE', 'FOCUSED', 'VISIBLE', 'SHOWING', 'CHECKED', 'SELECTABLE'):
+            state = getattr(Atspi.StateType, name, None)
+            if state is not None and read(lambda: states.contains(state), False):
+                state_names.append(name.lower())
+
+    parents = []
+    parent = read(node.get_parent)
+    for _ in range(8):
+        if parent is None:
+            break
+        parents.append({'name': read(parent.get_name, ''), 'role': read(parent.get_role_name, '')})
+        parent = read(parent.get_parent)
+
+    bounds = None
+    component = read(node.get_component_iface)
+    if component is not None:
+        extents = read(lambda: component.get_extents(Atspi.CoordType.SCREEN))
+        if extents is not None:
+            bounds = {'x': extents.x, 'y': extents.y, 'width': extents.width, 'height': extents.height}
+
+    return {
+        'name': read(node.get_name, ''),
+        'description': read(node.get_description, ''),
+        'role': read(node.get_role_name, ''),
+        'child_count': read(node.get_child_count, 0),
+        'actions': action_names,
+        'states': state_names,
+        'bounds': bounds,
+        'parents': parents,
+    }
+
+
 def main():
     desktop = Atspi.get_desktop(0)
     apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
@@ -63,6 +114,9 @@ def main():
     if command == 'window-state':
         frames = [n for n in nodes if n.get_role_name() == 'frame']
         print(json.dumps([{'active': n.get_state_set().contains(Atspi.StateType.ACTIVE), 'focused': n.get_state_set().contains(Atspi.StateType.FOCUSED)} for n in frames]))
+        return
+    if command == 'dump-diagnostics':
+        print(json.dumps([diagnostic_node(n) for n in nodes]))
         return
     if command in ('dump', 'dump-all'):
         print(json.dumps([{'name': n.get_name(), 'role': n.get_role_name()} for n in nodes]))
