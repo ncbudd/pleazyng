@@ -39,7 +39,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. Per-channel PIN locks are persisted for IPTV, Xtream, Jellyfin and Emby; the provider player gates direct channel activation and Hub routes gate Multiview, saved picks and Watch Together. | Compare remaining feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Versioned USB backup/restore covers portable native Hub preferences and validates the full file before applying it; personal data stays local. Phone reports use the local player endpoint; report files stay on USB or app storage until the user shares them. | App localization, profile-scoped episode notifications, embedded-player preference backup/cloud sync and editable remote settings remain open. Parental playback and channel locks still need console acceptance. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Versioned USB backup/restore now includes portable Hub and embedded-player presentation, playback, subtitle and audio preferences, validates the full file before applying it, and preserves compatibility with older Hub-only backups. | App localization, profile-scoped episode notifications and cloud sync for embedded-player preferences remain open. Player server/listener setup stays local to the console. Flutter keyboard shortcut editing is desktop-only, so it is outside the shared PS5 target. Parental playback and channel locks still need console acceptance. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -57,12 +57,14 @@ tests. Keep device-only qualifications in the console acceptance section of
   contrast and stronger focus outline controls. Text size is applied through the
   embedded player's shared UI text primitives. Appearance exposes persisted
   system, 12-hour and 24-hour clock formats. Settings backup exports and restores
-  a versioned set of portable native Hub preferences on USB, validating all
-  fields before changing settings and excluding credentials, parental controls,
-  history, subscriptions and saved media. Embedded-player preference export and
-  cloud sync remain open. Native equivalents remain open for Flutter's app
-  localization, profile-scoped episode notifications and editable remote-control
-  settings. The native Help
+  a versioned set of portable native Hub and embedded-player presentation,
+  playback, subtitle and audio preferences on USB, validating all fields before
+  changing settings and excluding credentials, parental controls, network
+  listeners, history, subscriptions and saved media. Older Hub-only backups
+  remain readable and leave embedded-player preferences unchanged. Cloud sync
+  remains open. Native equivalents remain open for Flutter's app localization
+  and profile-scoped episode notifications. Flutter keyboard shortcut editing
+  is desktop-only, so it is outside the shared PS5 target. The native Help
   pages cover controller basics, playback diagnostics, recent local activity
   and problem reports. The activity viewer reapplies the embedded player's
   credential redactor to older log lines. Problem reports can be reviewed from

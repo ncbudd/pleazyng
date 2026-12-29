@@ -14,7 +14,14 @@ namespace evo {
 struct TestSettingsService {
     int resets=0;
     bool save=true;
+    bool acceptImport=true;
+    bool validPortable=true;
+    int imports=0;
+    std::string portable="{\"schema\":1,\"motionSmoothing\":0}";
     bool resetSettings(){++resets;return save;}
+    bool validatePortableSettings(const std::string&)const{return validPortable;}
+    bool exportPortableSettings(std::string& data)const{data=portable;return true;}
+    bool importPortableSettings(const std::string& data){++imports;if(!acceptImport)return false;portable=data;return true;}
 };
 struct Application {
     static Application& getInstance(){static Application app;return app;}
@@ -528,6 +535,8 @@ int main(int argc,char** argv){
         original.rotateHome=false;original.startup="libraries";
         original.homeOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
         original.hiddenBands={"recent","saved"};
+        original.hasPlayerSettings=true;
+        original.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6,\"subtitleSize\":3}";
         std::string encoded=plz::portableSettingsJson(original);
         plz::PortableSettings restored;
         assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
@@ -538,7 +547,8 @@ int main(int argc,char** argv){
                restored.directHeight==1440 && restored.directFps==120 && !restored.directHevc &&
                !restored.keepPictures && !restored.autoFel && !restored.groupByServer &&
                !restored.rotateHome && restored.startup=="libraries" &&
-               restored.homeOrder==original.homeOrder && restored.hiddenBands==original.hiddenBands);
+               restored.homeOrder==original.homeOrder && restored.hiddenBands==original.hiddenBands &&
+               restored.hasPlayerSettings && restored.playerSettingsJson.find("motionSmoothing")!=std::string::npos);
         for(auto privateField:{"server","apiKey","parentalPinHash","parentalLockedChannels","progress","subscriptions","password"})
             assert(encoded.find(privateField)==std::string::npos);
         auto bad=encoded;auto at=bad.find("\"schema\":1");assert(at!=std::string::npos);bad.replace(at,10,"\"schema\":2");
@@ -550,9 +560,15 @@ int main(int argc,char** argv){
         bad=encoded;at=bad.find("\"startup\":\"libraries\"");assert(at!=std::string::npos);
         bad.replace(at,std::strlen("\"startup\":\"libraries\""),"\"startup\":\"settings\"");
         assert(!plz::parsePortableSettings(bad,restored));
+        bad=encoded;at=bad.find("\"player\":{");assert(at!=std::string::npos);
+        auto playerEnd=bad.find('}',at);assert(playerEnd!=std::string::npos);
+        bad.replace(at,playerEnd-at+1,"\"player\":[]");
+        assert(!plz::parsePortableSettings(bad,restored));
         auto legacy=encoded;at=legacy.find("\"appLanguage\":\"fr-CA\",");assert(at!=std::string::npos);
         legacy.erase(at,std::strlen("\"appLanguage\":\"fr-CA\","));
         assert(plz::parsePortableSettings(legacy,restored) && restored.appLanguage=="en");
+        plz::PortableSettings old=original;old.hasPlayerSettings=false;old.playerSettingsJson.clear();
+        assert(plz::parsePortableSettings(plz::portableSettingsJson(old),restored) && !restored.hasPlayerSettings);
     }
     assert(plz::i18n::supportsLanguage("fr-CA") && !plz::i18n::supportsLanguage("xx-XX"));
     assert(plz::i18n::text("Settings","fr")=="Paramètres");
@@ -566,6 +582,19 @@ int main(int argc,char** argv){
         assert(languageView.appLanguage=="fr" && languageView.page.title=="Langue");
         auto invalid=languageView.portableSettings();invalid.appLanguage="xx-XX";
         assert(!languageView.applyPortableSettings(invalid) && languageView.appLanguage=="fr");
+        auto portable=languageView.portableSettings();portable.hasPlayerSettings=true;
+        portable.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6}";
+        assert(languageView.applyPortableSettings(portable));
+        assert(evo::Application::getInstance().settings.portable==portable.playerSettingsJson);
+        auto rejected=portable;rejected.appLanguage="en";rejected.playerSettingsJson="{\"schema\":1}";
+        auto& player=evo::Application::getInstance().settings;
+        player.validPortable=false;int importsBefore=player.imports;
+        assert(!languageView.applyPortableSettings(rejected) && languageView.appLanguage=="fr" &&
+               player.imports==importsBefore);
+        player.validPortable=true;
+        evo::Application::getInstance().settings.acceptImport=false;
+        assert(!languageView.applyPortableSettings(rejected) && languageView.appLanguage=="fr");
+        evo::Application::getInstance().settings.acceptImport=true;
         auto saved=plz::readSmall("pleazyng-library.json",512*1024);
         assert(saved.find("\"appLanguage\":\"fr\"")!=std::string::npos);
         std::remove("pleazyng-library.json");

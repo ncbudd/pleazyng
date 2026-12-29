@@ -426,6 +426,11 @@ struct Hub {
         bool validStartup=false;
         for(const char* option:plztv::startup)if(value.startup==option){validStartup=true;break;}
         if(!validStartup)return false;
+        auto* player=value.hasPlayerSettings?Application::getInstance().getSettingsService():nullptr;
+        string previousPlayer;
+        if(value.hasPlayerSettings &&
+           (!player || !player->validatePortableSettings(value.playerSettingsJson) ||
+            !player->exportPortableSettings(previousPlayer)))return false;
         PortableSettings previous=portableSettings();
         auto apply=[this](const PortableSettings& next){
             appLanguage=next.appLanguage;
@@ -453,8 +458,12 @@ struct Hub {
             refreshHome=true;
         };
         apply(value);
-        if(save())return true;
+        if(save()){
+            if(!value.hasPlayerSettings || player->importPortableSettings(value.playerSettingsJson))return true;
+            player->importPortableSettings(previousPlayer);
+        }
         apply(previous);
+        save();
         return false;
     }
     static string settingsBackupPath(int drive){
@@ -507,7 +516,13 @@ struct Hub {
     }
     void exportSettingsBackup(int drive){
         string path=settingsBackupPath(drive);
-        string data=portableSettingsJson(portableSettings());
+        PortableSettings value=portableSettings();
+        auto* player=Application::getInstance().getSettingsService();
+        if(!player || !player->exportPortableSettings(value.playerSettingsJson)){
+            page.hint="Embedded player preferences are unavailable for backup.";return;
+        }
+        value.hasPlayerSettings=true;
+        string data=portableSettingsJson(value);
         if(!settingsBackupUsb(drive,true) || !writeSettingsBackupFile(path,data)){
             page.hint="Could not write the settings backup to USB "+std::to_string(drive)+".";return;
         }
@@ -522,11 +537,11 @@ struct Hub {
         if(!applyPortableSettings(value)){
             page.hint="Settings were not saved. Current preferences were restored.";return;
         }
-        show("Settings imported","Portable display, Home and playback preferences were restored. Sign-ins, parental controls, history and saved media stay on this console.");
+        show("Settings imported","Portable Hub and embedded-player preferences were restored. Sign-ins, parental controls, history and saved media stay on this console.");
         add("Return to Settings","", "",[this]{back();back();});
     }
     void settingsBackup(){
-        show("Settings backup","Export or restore portable PS5 preferences. Account data and personal media are not included.");
+        show("Settings backup","Export or restore portable Hub and embedded-player preferences. Account data and personal media are not included.");
         bool writable=false,available=false;
         for(int i=0;i<4;i++){
             string path=settingsBackupPath(i);
@@ -539,7 +554,7 @@ struct Hub {
             if(settingsBackupUsb(i,false) && !lstat(path.c_str(),&st) && S_ISREG(st.st_mode)){
                 available=true;
                 add("Restore from USB "+std::to_string(i),"Use the saved portable preferences","Import",[this,path]{
-                    show("Restore settings","This replaces portable Hub preferences. Sign-ins, parental controls, history and saved media stay on this console.");
+                    show("Restore settings","This replaces portable Hub and embedded-player preferences. Sign-ins, parental controls, history and saved media stay on this console.");
                     add("Restore this backup","Press Cross again to confirm","",[this,path]{importSettingsBackup(path);});
                     add("Cancel","Keep current settings","",[this]{back();});
                 });

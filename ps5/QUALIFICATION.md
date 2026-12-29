@@ -34,6 +34,8 @@ In Settings → Appearance try all five poster sizes. Verify that Up and Down fo
 
 In Settings → Accessibility choose Default, Large and Larger text. Verify each step changes text in Hub screens and embedded-player menus, remains readable without overlapping neighboring rows, and persists after closing and reopening the app. Return to Default and confirm the standard text size.
 
+In Settings → Settings backup export `pleazyng-settings.json` to USB. Change Hub display, Home and stream settings plus embedded-player theme, playback, audio and subtitle preferences. Restore the file and confirm both groups return. Restore a Hub-only backup from an earlier build and confirm embedded-player preferences stay unchanged. Malformed, oversized, unsupported-version and symbolic-link files must be rejected before either group changes. Account credentials, parental controls, player service/listener setup, history, subscriptions and saved media must remain on this console.
+
 Never attach a room code, pairing code, password, token, playlist URL or account file to an issue.
 
 For Help → Problem report, verify the phone link on the same network while Pleazyng remains open. Save the current report and, after one relaunch, the previous-run report. Confirm the files land on the USB stick when mounted or in Pleazyng storage otherwise, contain credential-redacted logs, and exclude network-share passwords. Disable the phone link by disconnecting the network or making the log server unavailable; the local save actions must remain visible. The phone page may draft a public issue, but it must not submit or attach a report without an explicit user action.

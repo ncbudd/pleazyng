@@ -617,6 +617,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
         avcodec_free_context""")
     motion(app, decoder)
     settings_reset(app)
+    player_settings_backup(app)
     main10(app,decoder)
     single_layer(app)
 
@@ -853,6 +854,201 @@ def settings_reset(app):
         evo_feedback(EVO_FB_OPEN);''')
     replace(screen, 'bool SettingsSectionScreen::handleInput(uint32_t pressed, uint32_t held, uint32_t released) {', '''bool SettingsSectionScreen::handleInput(uint32_t pressed, uint32_t held, uint32_t released) {
     if(s_resetSettingsArmed && pressed && !(pressed & PadButtons::Cross))s_resetSettingsArmed=false;''')
+
+
+def player_settings_backup(app):
+    # Only playback, presentation, subtitle, audio and accessibility choices
+    # travel with the Hub backup. Cast/browser listeners and diagnostic ports
+    # remain device-local.
+    interface=app / 'core/include/evo/interfaces/ISettingsService.hpp'
+    header=app / 'core/include/evo/services/SettingsService.hpp'
+    service=app / 'core/src/services/SettingsService.cpp'
+    replace(interface, '    virtual bool saveSettings() = 0;', '''    virtual bool saveSettings() = 0;
+    virtual bool validatePortableSettings(const std::string& data) const { (void)data; return false; }
+    virtual bool exportPortableSettings(std::string& data) const { (void)data; return false; }
+    virtual bool importPortableSettings(const std::string& data) { (void)data; return false; }''')
+    replace(header, '    bool saveSettings() override;', '''    bool saveSettings() override;
+    bool validatePortableSettings(const std::string& data) const override;
+    bool exportPortableSettings(std::string& data) const override;
+    bool importPortableSettings(const std::string& data) override;''')
+    replace(header, 'private:\n    bool m_resumePlaybackEnabled', 'private:\n    bool importPortableSettingsInternal(const std::string& data, bool apply);\n    bool m_resumePlaybackEnabled')
+    replace(service, '#include "evo_langpref.h"', '#include "evo_langpref.h"\n#include "cJSON.h"\n#include <cstdlib>')
+    replace(service, '/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */', '''bool SettingsService::exportPortableSettings(std::string& data) const {
+    cJSON* root=cJSON_CreateObject();
+    if(!root)return false;
+    cJSON_AddNumberToObject(root,"schema",1);
+    const char* theme=evo_theme_name(evo_theme_index());
+    if(!theme || !theme[0])theme=m_themeName.c_str();
+    cJSON_AddStringToObject(root,"theme",theme);
+#define PLZ_EXPORT_BOOL(key,field) cJSON_AddItemToObject(root,key,cJSON_CreateBool(field))
+#define PLZ_EXPORT_INT(key,field) cJSON_AddNumberToObject(root,key,static_cast<int>(field))
+    PLZ_EXPORT_BOOL("resumePlayback",m_resumePlaybackEnabled);
+    PLZ_EXPORT_BOOL("autoPlayNext",m_autoPlayNext);
+    PLZ_EXPORT_INT("viewMode",m_defaultViewMode);
+    PLZ_EXPORT_BOOL("autoSubtitles",m_autoSubtitlesEnabled);
+    PLZ_EXPORT_BOOL("sortFoldersFirst",m_sortFoldersFirst);
+    PLZ_EXPORT_BOOL("soundFeedback",m_soundFeedbackEnabled);
+    PLZ_EXPORT_BOOL("lightbarFeedback",m_lightbarFeedbackEnabled);
+    PLZ_EXPORT_INT("subtitleFontFace",m_subtitleFontFace);
+    PLZ_EXPORT_BOOL("askStream",m_askStream);
+    PLZ_EXPORT_BOOL("addonAutoPick",m_addonAutoPick);
+    PLZ_EXPORT_INT("secondarySubtitlePosition",m_secondarySubtitlePosition);
+    PLZ_EXPORT_INT("secondarySubtitleColor",m_secondarySubtitleColor);
+    PLZ_EXPORT_INT("secondarySubtitleSize",m_secondarySubtitleSize);
+    PLZ_EXPORT_INT("secondarySubtitleBackground",m_secondarySubtitleBackground);
+    PLZ_EXPORT_INT("subtitleSize",m_subtitleSize);
+    PLZ_EXPORT_INT("subtitleColor",m_subtitleColor);
+    PLZ_EXPORT_INT("subtitleLift",m_subtitleLift);
+    PLZ_EXPORT_INT("subtitleBackground",m_subtitleBackground);
+    PLZ_EXPORT_INT("decoderPreference",m_decoderPreference);
+    PLZ_EXPORT_INT("upscaler",m_upscaler);
+    PLZ_EXPORT_INT("aiNetwork",m_aiNetwork);
+    PLZ_EXPORT_BOOL("aiRestore",m_aiRestoreEnabled);
+    PLZ_EXPORT_INT("motionSmoothing",m_motionSmoothing);
+    PLZ_EXPORT_INT("deepBlacks",m_deepBlacks);
+    PLZ_EXPORT_BOOL("debugOverlay",m_debugOverlayEnabled);
+    PLZ_EXPORT_INT("refreshRateMode",m_refreshRateMode);
+    PLZ_EXPORT_INT("hdrOutputMode",m_hdrOutputMode);
+    PLZ_EXPORT_INT("audioOutputChannels",m_audioOutputChannels);
+    PLZ_EXPORT_INT("networkBuffer",m_networkBuffer);
+    PLZ_EXPORT_INT("skipSegments",m_skipSegments);
+    PLZ_EXPORT_INT("volumeBoost",m_volumeBoost);
+    PLZ_EXPORT_INT("audioDelayMs",m_audioDelayMs);
+    PLZ_EXPORT_BOOL("audioPassthrough",m_audioPassthroughEnabled);
+    PLZ_EXPORT_BOOL("stereoUpmix",m_stereoUpmixEnabled);
+    PLZ_EXPORT_BOOL("phoneSpeaker",m_phoneSpeakerEnabled);
+    PLZ_EXPORT_BOOL("matchVideoRate",m_matchVideoRate);
+    PLZ_EXPORT_INT("hdrPeak",m_hdrPeak);
+    PLZ_EXPORT_INT("audioLanguage",m_audioLanguage);
+    PLZ_EXPORT_INT("subtitleLanguage",m_subtitleLanguage);
+#undef PLZ_EXPORT_BOOL
+#undef PLZ_EXPORT_INT
+    char* raw=cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if(!raw)return false;
+    data=raw;
+    std::free(raw);
+    return !data.empty() && data.size()<=8192;
+}
+
+bool SettingsService::validatePortableSettings(const std::string& data) const {
+    SettingsService copy=*this;
+    return copy.importPortableSettingsInternal(data,false);
+}
+
+bool SettingsService::importPortableSettings(const std::string& data) {
+    return importPortableSettingsInternal(data,true);
+}
+
+bool SettingsService::importPortableSettingsInternal(const std::string& data,bool apply) {
+    if(data.empty() || data.size()>8192)return false;
+    cJSON* root=cJSON_ParseWithLength(data.data(),data.size());
+    if(!cJSON_IsObject(root)){cJSON_Delete(root);return false;}
+    cJSON* schema=cJSON_GetObjectItemCaseSensitive(root,"schema");
+    bool valid=cJSON_IsNumber(schema) && schema->valuedouble==1;
+    SettingsService next=*this;
+    cJSON* theme=cJSON_GetObjectItemCaseSensitive(root,"theme");
+    bool knownTheme=false;
+    if(!cJSON_IsString(theme) || !theme->valuestring || !theme->valuestring[0] ||
+       std::strlen(theme->valuestring)>127)valid=false;
+    else{
+        for(int i=0;i<evo_theme_count();++i){
+            const char* name=evo_theme_name(i);
+            if(name && !std::strcmp(name,theme->valuestring)){knownTheme=true;break;}
+        }
+        if(!knownTheme)valid=false;
+        else next.m_themeName=theme->valuestring;
+    }
+    auto boolean=[&](const char* key,bool& value){
+        cJSON* item=cJSON_GetObjectItemCaseSensitive(root,key);
+        if(!cJSON_IsBool(item))return false;
+        value=cJSON_IsTrue(item);return true;
+    };
+    auto integer=[&](const char* key,int& value,int low,int high){
+        cJSON* item=cJSON_GetObjectItemCaseSensitive(root,key);
+        if(!cJSON_IsNumber(item) || item->valuedouble<low || item->valuedouble>high ||
+           item->valuedouble!=(double)item->valueint)return false;
+        value=item->valueint;return true;
+    };
+#define PLZ_IMPORT_BOOL(key,field) valid=boolean(key,next.field)&&valid
+#define PLZ_IMPORT_INT(key,field,low,high) do{int value=static_cast<int>(next.field);valid=integer(key,value,low,high)&&valid;if(valid)next.field=static_cast<decltype(next.field)>(value);}while(false)
+    PLZ_IMPORT_BOOL("resumePlayback",m_resumePlaybackEnabled);
+    PLZ_IMPORT_BOOL("autoPlayNext",m_autoPlayNext);
+    PLZ_IMPORT_INT("viewMode",m_defaultViewMode,0,2);
+    PLZ_IMPORT_BOOL("autoSubtitles",m_autoSubtitlesEnabled);
+    PLZ_IMPORT_BOOL("sortFoldersFirst",m_sortFoldersFirst);
+    PLZ_IMPORT_BOOL("soundFeedback",m_soundFeedbackEnabled);
+    PLZ_IMPORT_BOOL("lightbarFeedback",m_lightbarFeedbackEnabled);
+    PLZ_IMPORT_INT("subtitleFontFace",m_subtitleFontFace,0,PROSPERO_SUBTITLE_STYLES-1);
+    PLZ_IMPORT_BOOL("askStream",m_askStream);
+    PLZ_IMPORT_BOOL("addonAutoPick",m_addonAutoPick);
+    PLZ_IMPORT_INT("secondarySubtitlePosition",m_secondarySubtitlePosition,PROSPERO_SECONDARY_POS_STACKED,PROSPERO_SECONDARY_POS_TOP);
+    PLZ_IMPORT_INT("secondarySubtitleColor",m_secondarySubtitleColor,0,PROSPERO_SECONDARY_COLORS-1);
+    PLZ_IMPORT_INT("secondarySubtitleSize",m_secondarySubtitleSize,0,PROSPERO_SUBTITLE_SIZES-1);
+    PLZ_IMPORT_INT("secondarySubtitleBackground",m_secondarySubtitleBackground,0,PROSPERO_SUBTITLE_BACKGROUNDS-1);
+    PLZ_IMPORT_INT("subtitleSize",m_subtitleSize,0,PROSPERO_SUBTITLE_SIZES-1);
+    PLZ_IMPORT_INT("subtitleColor",m_subtitleColor,0,PROSPERO_SUBTITLE_COLORS-1);
+    PLZ_IMPORT_INT("subtitleLift",m_subtitleLift,0,PROSPERO_SUBTITLE_LIFTS-1);
+    PLZ_IMPORT_INT("subtitleBackground",m_subtitleBackground,0,PROSPERO_SUBTITLE_BACKGROUNDS-1);
+    PLZ_IMPORT_INT("decoderPreference",m_decoderPreference,0,2);
+    PLZ_IMPORT_INT("upscaler",m_upscaler,0,2);
+    PLZ_IMPORT_INT("aiNetwork",m_aiNetwork,0,static_cast<int>(AiNetwork::Live));
+    PLZ_IMPORT_BOOL("aiRestore",m_aiRestoreEnabled);
+    PLZ_IMPORT_INT("motionSmoothing",m_motionSmoothing,0,static_cast<int>(MotionSmoothing::AnvilFastM));
+    PLZ_IMPORT_INT("deepBlacks",m_deepBlacks,0,2);
+    PLZ_IMPORT_BOOL("debugOverlay",m_debugOverlayEnabled);
+    PLZ_IMPORT_INT("refreshRateMode",m_refreshRateMode,0,2);
+    PLZ_IMPORT_INT("hdrOutputMode",m_hdrOutputMode,0,1);
+    PLZ_IMPORT_INT("audioOutputChannels",m_audioOutputChannels,0,1);
+    PLZ_IMPORT_INT("networkBuffer",m_networkBuffer,0,3);
+    PLZ_IMPORT_INT("skipSegments",m_skipSegments,0,2);
+    PLZ_IMPORT_INT("volumeBoost",m_volumeBoost,0,4);
+    PLZ_IMPORT_INT("audioDelayMs",m_audioDelayMs,-500,500);
+    PLZ_IMPORT_BOOL("audioPassthrough",m_audioPassthroughEnabled);
+    PLZ_IMPORT_BOOL("stereoUpmix",m_stereoUpmixEnabled);
+    PLZ_IMPORT_BOOL("phoneSpeaker",m_phoneSpeakerEnabled);
+    PLZ_IMPORT_BOOL("matchVideoRate",m_matchVideoRate);
+    PLZ_IMPORT_INT("hdrPeak",m_hdrPeak,0,5);
+    PLZ_IMPORT_INT("audioLanguage",m_audioLanguage,0,kPreferredLanguageCount-1);
+    PLZ_IMPORT_INT("subtitleLanguage",m_subtitleLanguage,0,kPreferredLanguageCount-1);
+#undef PLZ_IMPORT_BOOL
+#undef PLZ_IMPORT_INT
+    cJSON_Delete(root);
+    if(!valid || next.m_audioDelayMs%50)return false;
+    if(!apply)return true;
+    SettingsService previous=*this;
+    *this=next;
+    setThemeName(m_themeName);
+    setSoundFeedbackEnabled(m_soundFeedbackEnabled);
+    setLightbarFeedbackEnabled(m_lightbarFeedbackEnabled);
+    setSubtitleFontFace(m_subtitleFontFace);
+    setSubtitleSize(m_subtitleSize);setSubtitleColor(m_subtitleColor);
+    setSubtitleLift(m_subtitleLift);setSubtitleBackground(m_subtitleBackground);
+    setSecondarySubtitlePosition(m_secondarySubtitlePosition);
+    setSecondarySubtitleColor(m_secondarySubtitleColor);
+    setSecondarySubtitleSize(m_secondarySubtitleSize);
+    setSecondarySubtitleBackground(m_secondarySubtitleBackground);
+    setAudioLanguage(m_audioLanguage);setSubtitleLanguage(m_subtitleLanguage);
+    setAudioDelayMs(m_audioDelayMs);
+    if(saveSettings())return true;
+    *this=previous;
+    setThemeName(m_themeName);
+    setSoundFeedbackEnabled(m_soundFeedbackEnabled);
+    setLightbarFeedbackEnabled(m_lightbarFeedbackEnabled);
+    setSubtitleFontFace(m_subtitleFontFace);
+    setSubtitleSize(m_subtitleSize);setSubtitleColor(m_subtitleColor);
+    setSubtitleLift(m_subtitleLift);setSubtitleBackground(m_subtitleBackground);
+    setSecondarySubtitlePosition(m_secondarySubtitlePosition);
+    setSecondarySubtitleColor(m_secondarySubtitleColor);
+    setSecondarySubtitleSize(m_secondarySubtitleSize);
+    setSecondarySubtitleBackground(m_secondarySubtitleBackground);
+    setAudioLanguage(m_audioLanguage);setSubtitleLanguage(m_subtitleLanguage);
+    setAudioDelayMs(m_audioDelayMs);
+    saveSettings();
+    return false;
+}
+
+/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */''')
 
 
 def textures(app):

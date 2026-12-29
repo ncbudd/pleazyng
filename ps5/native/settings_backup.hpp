@@ -30,6 +30,8 @@ struct PortableSettings {
     std::string startup="discover";
     std::vector<std::string> homeOrder;
     std::vector<std::string> hiddenBands;
+    bool hasPlayerSettings=false;
+    std::string playerSettingsJson;
 };
 
 inline bool portableStringArray(cJSON *object,const char *key,
@@ -111,6 +113,15 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
     };
     valid=valid && portableStringArray(settings,"homeOrder",homeSections,next.homeOrder,true) &&
           portableStringArray(settings,"hiddenBands",homeSections,next.hiddenBands,true);
+    cJSON *player=cJSON_GetObjectItemCaseSensitive(settings,"player");
+    if(player){
+        if(!cJSON_IsObject(player))valid=false;
+        else{
+            char *raw=cJSON_PrintUnformatted(player);
+            if(!raw)valid=false;
+            else{next.playerSettingsJson=raw;next.hasPlayerSettings=true;std::free(raw);}
+        }
+    }
     if(valid)for(const auto& item:next.hiddenBands)
         if(std::find(next.homeOrder.begin(),next.homeOrder.end(),item)==next.homeOrder.end())valid=false;
     cleanup();
@@ -148,6 +159,14 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     for(const auto& item:value.hiddenBands)cJSON_AddItemToArray(hidden,cJSON_CreateString(item.c_str()));
     cJSON_AddItemToObject(settings,"homeOrder",order);
     cJSON_AddItemToObject(settings,"hiddenBands",hidden);
+    if(value.hasPlayerSettings){
+        if(value.playerSettingsJson.empty() || value.playerSettingsJson.size()>8192){
+            cJSON_Delete(root);return {};
+        }
+        cJSON *player=cJSON_ParseWithLength(value.playerSettingsJson.data(),value.playerSettingsJson.size());
+        if(!cJSON_IsObject(player)){cJSON_Delete(player);cJSON_Delete(root);return {};}
+        cJSON_AddItemToObject(settings,"player",player);
+    }
     char *raw=cJSON_PrintUnformatted(root);
     std::string result=raw?raw:"";
     std::free(raw);cJSON_Delete(root);
