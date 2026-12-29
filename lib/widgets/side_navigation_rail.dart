@@ -1141,6 +1141,9 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                     ),
                     IgnorePointer(
                       ignoring: isCollapsed,
+                      // Keep destination labels and tap actions available to assistive technologies.
+                      // ignore: deprecated_member_use
+                      ignoringSemantics: false,
                       child: Focus(
                         canRequestFocus: false,
                         skipTraversal: true,

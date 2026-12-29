@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 import 'package:plezy/media/ids.dart';
 
 import 'package:flutter/material.dart';
@@ -341,6 +341,26 @@ void main() {
       tester.getCenter(pillFinder).dx - tester.getTopLeft(rail).dx,
       closeTo(SideNavigationRailState.collapsedWidth / 2, 0.1),
     );
+  });
+
+  testWidgets('collapsed rail exposes destination actions to assistive technology', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      NavigationTabId? selectedTab;
+
+      await _pumpBasicRail(tester, onDestinationSelected: (tab) => selectedTab = tab);
+
+      final search = find.bySemanticsLabel(t.common.search);
+      expect(search, findsOneWidget);
+      final node = tester.getSemantics(search);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(selectedTab, NavigationTabId.search);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('expanded rail destination uses the shared rounded indicator', (tester) async {
