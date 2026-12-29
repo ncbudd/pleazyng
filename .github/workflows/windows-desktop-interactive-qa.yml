@@ -190,6 +190,44 @@ jobs:
         shell: pwsh
         run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
 
+      - name: Prepare the Windows runner desktop for UI automation
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          # Fresh Windows 11 hosted VMs can leave the first-sign-in privacy
+          # experience above the application desktop. This runner is disposable.
+          $engagement = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+          New-Item -Path $engagement -Force | Out-Null
+          New-ItemProperty -Path $engagement -Name ScoobeSystemSettingEnabled -PropertyType DWord -Value 0 -Force | Out-Null
+          foreach ($name in 'UserOOBEBroker', 'WWAHost') {
+            Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host "Closing first-sign-in process $($_.ProcessName) ($($_.Id))."
+              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Add-Type -Namespace PleazyngQa -Name RunnerWindow -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+          [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+          [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+          [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+          '@
+          foreach ($className in 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS') {
+            $handle = [IntPtr]::Zero
+            while (($handle = [PleazyngQa.RunnerWindow]::FindWindowEx([IntPtr]::Zero, $handle, $className, [NullString]::Value)) -ne [IntPtr]::Zero) {
+              if ([PleazyngQa.RunnerWindow]::IsWindowVisible($handle) -and -not [PleazyngQa.RunnerWindow]::IsIconic($handle)) {
+                [void][PleazyngQa.RunnerWindow]::ShowWindow($handle, 6)
+                Write-Host "Minimized runner terminal window ($className)."
+              }
+            }
+          }
+          Start-Sleep -Seconds 2
+          $blocked = @(Get-Process -Name 'UserOOBEBroker', 'WWAHost' -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowHandle -ne 0 })
+          if ($blocked.Count -gt 0) {
+            $blocked | ForEach-Object { Write-Host "Still open: $($_.ProcessName) ($($_.Id))" }
+            throw 'The Windows first-sign-in experience still covers the UI automation desktop.'
+          }
+
       - name: Launch and interact with Pleazyng through Windows accessibility
         shell: pwsh
         env:

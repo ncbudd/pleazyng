@@ -3212,3 +3212,49 @@ native main. The existing pin verifies internally, but current native main has
 unpublished Apple dependency keys, so it was not advanced. This run produced
 no platform artifacts. tvOS, webOS, aerynOS, physical-device, and full
 feature-surface interaction coverage remain open.
+
+### Windows first-sign-in blocker and current lanes — 2026-12-29 21:51 UTC
+
+The source-`54a8d9daa` Windows UI run
+[`52615509785`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509785)
+built and staged both architectures, then failed at interactive UI setup on
+x64 and ARM64. Both retained screenshots show Windows' first-sign-in privacy
+experience covering the app. The app's MSAA root had seven unnamed children,
+and `SetFocus()` failed because the app window was behind that system window.
+Artifacts and build identities remain under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/windows-failure-52615509785/`.
+The corrected workflow adds a disposable-runner preflight that disables the
+first-sign-in prompt for the runner profile, closes its OOBE host processes,
+and minimizes the runner terminal before launching Pleazyng. Seven focused
+workflow checks pass locally. The corrected Windows run is pending push and
+exact-source validation; neither Windows architecture is qualified yet.
+
+Full CI run
+[`52615991514`](https://github.com/snapetech-org/pleazyng/actions/runs/52615991514)
+used the same source and was canceled after its required Windows native
+reliability job failed. CTest ran 13 of 14 tests; `windows_dv_mode_test` was
+`Not Run` because the build step omitted that executable from its target list.
+Run metadata and the failure excerpt are saved under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/ci-failure-52615991514/`. This
+is a separate native-test build omission; it does not establish a Windows UI
+result.
+
+At 21:51 UTC, source-`93853cab2` Linux x64/ARM64 run
+[`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
+is building. Android/iOS aggregate
+[`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
+and universal macOS run
+[`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
+are queued. Focused Android phone minified/R8 run
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+is building. PS5 Linux package run
+[`52616688972`](https://github.com/snapetech-org/pleazyng/actions/runs/52616688972)
+and Amazon Vega package run
+[`52616693430`](https://github.com/snapetech-org/pleazyng/actions/runs/52616693430)
+completed successfully; these package results do not count as UI/device
+qualification. Tizen ARM and x64 tester package runs
+[`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
+and
+[`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
+are still packaging. tvOS, webOS, aerynOS, physical-device and complete
+feature-surface coverage remain open.

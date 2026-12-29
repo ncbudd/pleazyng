@@ -30,6 +30,10 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         steps = self.workflow["jobs"]["windows-ui"]["steps"]
         build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
         stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
+        prepare_desktop = next(
+            step for step in steps
+            if step.get("name") == "Prepare the Windows runner desktop for UI automation"
+        )
         launch = next(
             step for step in steps
             if step.get("name") == "Launch and interact with Pleazyng through Windows accessibility"
@@ -38,6 +42,12 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertNotIn("--target pleazyng", build["run"])
         self.assertIn("cmake --install", stage["run"])
         self.assertLess(steps.index(build), steps.index(stage))
+        self.assertLess(steps.index(stage), steps.index(prepare_desktop))
+        self.assertLess(steps.index(prepare_desktop), steps.index(launch))
+        self.assertIn("ScoobeSystemSettingEnabled", prepare_desktop["run"])
+        self.assertIn("UserOOBEBroker", prepare_desktop["run"])
+        self.assertIn("WWAHost", prepare_desktop["run"])
+        self.assertIn("CASCADIA_HOSTING_WINDOW_CLASS", prepare_desktop["run"])
         self.assertLess(steps.index(stage), steps.index(launch))
         self.assertIn("scripts/qa/windows_desktop_interactive_qa.ps1", self.workflow["on"]["push"]["paths"])
         self.assertIn("windows_desktop_interactive_qa.ps1", launch["run"])
