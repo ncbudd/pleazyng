@@ -1,6 +1,7 @@
 """Build and validate the PS5 homebrew distribution and corresponding source."""
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -11,6 +12,7 @@ import tarfile
 import zipfile
 
 from prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version
+from localization import compact_catalog
 
 IMAGE = f"pleazyng-ps5-{TITLE}.ffpfsc"
 FOLDER = f"pleazyng-ps5-{TITLE}.zip"
@@ -97,10 +99,12 @@ def source_bundle(tree, target):
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",
                      "lib/ng/tv/library/ng_library_view.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "PRIVACY.md", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
-        for file in sorted((ROOT / "lib/i18n").glob("*.i18n.json")):
-            tar.add(file, "pleazyng/" + file.relative_to(ROOT).as_posix(), recursive=False)
-        locale_names = ROOT / "lib/i18n/locale_names.g.dart"
-        tar.add(locale_names, "pleazyng/lib/i18n/locale_names.g.dart", recursive=False)
+        data = json.dumps(compact_catalog(ROOT), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        catalog = tarfile.TarInfo("pleazyng/ps5/localization_catalog.json")
+        catalog.size = len(data)
+        catalog.mode = 0o644
+        catalog.mtime = 0
+        tar.addfile(catalog, io.BytesIO(data))
 
 
 def verify_source(path, version):
@@ -128,9 +132,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
-    required.update("pleazyng/" + path.relative_to(ROOT).as_posix()
-                    for path in (ROOT / "lib/i18n").glob("*.i18n.json"))
-    required.add("pleazyng/lib/i18n/locale_names.g.dart")
+    required.add("pleazyng/ps5/localization_catalog.json")
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
     for name in ("music.hpp", "auto_download.hpp", "party.hpp", "party_socket.hpp", "party_menu.hpp", "direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "plex_pairing.h", "connectors.hpp", "home_feed.hpp", "find_next.hpp", "picks.hpp", "hub.hpp", "private_gateway.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "pane_decoder.h", "pane_surface.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "anvil_spec.h", "winograd.hpp", "dv_carrier.hpp", "dv_hdmi.hpp", "dv_output.hpp", "dv_output.h", "videoout.h", "videoout_tiles.h", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):

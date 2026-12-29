@@ -62,14 +62,13 @@ def native_literals(native):
     return literals
 
 
-def generate(root, output):
+def compact_catalog(root):
     i18n = root / "lib/i18n"
     base = flatten(json.loads((i18n / "en.i18n.json").read_text()))
     literals = native_literals(root / "ps5/native")
     phrases = sorted({value for value in base.values() if value in literals and value})
     if not phrases:
         raise ValueError("No English native strings matched the locale catalog")
-    phrase_index = {value: index for index, value in enumerate(phrases)}
     names = locale_names(i18n / "locale_names.g.dart")
     files = sorted(i18n.glob("*.i18n.json"), key=lambda path: (
         path.name[:-len(".i18n.json")] != "en", path.name[:-len(".i18n.json")]
@@ -83,7 +82,7 @@ def generate(root, output):
         translated = flatten(json.loads(file.read_text()))
         candidates = {}
         for key, english in base.items():
-            if english not in phrase_index or key not in translated:
+            if english not in phrases or key not in translated:
                 continue
             value = translated[key]
             if value and value != english:
@@ -94,6 +93,60 @@ def generate(root, output):
             row.append(next(iter(variants)) if len(variants) == 1 else None)
         locales.append((code, names[code]))
         rows.append(row)
+    catalog = {
+        "schema": 1,
+        "phrases": phrases,
+        "languages": [{"code": code, "name": name} for code, name in locales],
+        "translations": rows,
+    }
+    validate_catalog(catalog)
+    return catalog
+
+
+def validate_catalog(catalog):
+    if not isinstance(catalog, dict) or catalog.get("schema") != 1:
+        raise ValueError("Unsupported native localization catalog")
+    phrases = catalog.get("phrases")
+    languages = catalog.get("languages")
+    translations = catalog.get("translations")
+    if not isinstance(phrases, list) or not phrases or any(not isinstance(item, str) or not item for item in phrases):
+        raise ValueError("Invalid native localization phrases")
+    if phrases != sorted(set(phrases)):
+        raise ValueError("Native localization phrases must be unique and sorted")
+    if not isinstance(languages, list) or len(languages) != 37 or not isinstance(translations, list):
+        raise ValueError("Native localization catalog must contain 37 languages")
+    codes = [item.get("code") for item in languages if isinstance(item, dict)]
+    if (len(codes) != len(languages) or any(not isinstance(code, str) for code in codes) or
+        len(set(codes)) != len(codes) or not codes or codes[0] != "en"):
+        raise ValueError("Invalid native localization language list")
+    for item in languages:
+        if not isinstance(item.get("name"), str) or not item["name"]:
+            raise ValueError("Invalid native localization language name")
+    if len(translations) != len(languages):
+        raise ValueError("Native localization row count does not match languages")
+    for row in translations:
+        if not isinstance(row, list) or len(row) != len(phrases) or any(
+            value is not None and not isinstance(value, str) for value in row
+        ):
+            raise ValueError("Invalid native localization translation row")
+    return catalog
+
+
+def read_catalog(root):
+    i18n = root / "lib/i18n"
+    if (i18n / "en.i18n.json").is_file():
+        return compact_catalog(root)
+    bundled = root / "ps5/localization_catalog.json"
+    if not bundled.is_file() or bundled.stat().st_size > 2 * 1024 * 1024:
+        raise ValueError("Native localization catalogs are missing")
+    return validate_catalog(json.loads(bundled.read_text(encoding="utf-8")))
+
+
+def generate(root, output):
+    catalog = read_catalog(Path(root))
+    phrases = catalog["phrases"]
+    locales = catalog["languages"]
+    rows = catalog["translations"]
 
     lines = [
         "// Generated from lib/i18n/*.i18n.json and ps5/native string literals.",
@@ -103,7 +156,8 @@ def generate(root, output):
         "namespace plz::i18n {",
         "struct Language { const char *code; const char *name; };",
         "inline constexpr Language languages[]={" + ",".join(
-            "{" + cpp_string(code) + "," + cpp_string(name) + "}" for code, name in locales
+            "{" + cpp_string(language["code"]) + "," + cpp_string(language["name"]) + "}"
+            for language in locales
         ) + "};",
         "inline constexpr const char *phrases[]={" + ",".join(cpp_string(item) for item in phrases) + "};",
         "inline constexpr const char *translations[][" + str(len(phrases)) + "]={",
