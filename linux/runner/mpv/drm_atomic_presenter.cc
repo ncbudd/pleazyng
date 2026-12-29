@@ -114,6 +114,7 @@ struct DrmAtomicPresenter::Impl {
   uint64_t cookie = 0;
   uint64_t presented = 0;
   bool enabled = false;
+  bool rejected_first_mode = false;
   std::string error;
 
   int Ioctl(unsigned long request, void* data) {
@@ -277,7 +278,7 @@ struct DrmAtomicPresenter::Impl {
     return ParseDvSink(bytes.data(), bytes.size());
   }
 
-  bool ConfigureStandardDv() {
+  bool ConfigureStandardDv(bool skip_standard = false, bool skip_low_latency = false) {
     constexpr auto kDepth = "max bpc";
     // The ATOMIC flag hides properties from legacy clients. Mutable
     // connector properties shared with legacy clients can also be committed.
@@ -288,7 +289,8 @@ struct DrmAtomicPresenter::Impl {
     const bool dedicated = connector_properties.count(kPs5StandardDv);
     const bool bridge = connector_properties.count(kStandard);
     const char* standard_name = ps5_link && dedicated ? kPs5StandardDv : kStandard;
-    const bool standard = connector_properties.count(standard_name);
+    const bool rgb8 = Range(depth, 8, 8, false);
+    const bool standard = !skip_standard && rgb8 && connector_properties.count(standard_name);
     if (ps5_link) {
       if (bridge == dedicated || !connector_properties.count("EDID") || connector_properties.count(kLowLatency))
         return false;
@@ -304,7 +306,7 @@ struct DrmAtomicPresenter::Impl {
       auto sink = ReadSink();
       if (!sink) return false;
       if (!standard || !sink->standard) {
-        if (connector_properties.count(kLowLatency) && sink->low_latency.peak_pq)
+        if (!skip_low_latency && rgb8 && connector_properties.count(kLowLatency) && sink->low_latency.peak_pq)
           target = sink->low_latency;
         else if (
             !ps5_link && sink->hdr10plus_version >= 0 && connector_properties.count(kPlus) &&
@@ -323,7 +325,7 @@ struct DrmAtomicPresenter::Impl {
       signal_properties.push_back({name, signal, selected ? 1u : 0u});
     }
     const uint64_t bits = plus_version >= 0 ? 10 : 8;
-    if (!Range(depth, bits, bits, false)) return false;
+    if (bits == 10 && !Range(depth, bits, bits, false)) return false;
     signal_properties.push_back({kDepth, depth, bits});
     const auto set_enum = [&](const char* property, const char* name, bool required) {
       if (!connector_properties.count(property)) return !required;
@@ -343,7 +345,7 @@ struct DrmAtomicPresenter::Impl {
     // Once the link is active, use a single snapshot on each flip.
     // Property IDs and expected values were checked at the first modeset.
     // Re-querying every definition here adds dozens of ioctls per frame.
-    if ((ps5_link || plus_version >= 0) && enabled && standard_dv_signaled) {
+    if (enabled && standard_dv_signaled) {
       std::array<uint32_t, kMaxProperties> ids{};
       std::array<uint64_t, kMaxProperties> values{};
       drm_mode_obj_get_properties request{};
@@ -363,8 +365,9 @@ struct DrmAtomicPresenter::Impl {
         }
         return found;
       };
-      const auto& edid = connector_properties.at("EDID");
-      if (!matches(edid.id, edid.value)) return false;
+      if (!matches(connector_properties.at("CRTC_ID").id, crtc)) return false;
+      const auto edid = connector_properties.find("EDID");
+      if (edid != connector_properties.end() && !matches(edid->second.id, edid->second.value)) return false;
       for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"}) {
         const auto entry = connector_properties.find(name);
         if (entry != connector_properties.end() && !matches(
@@ -379,6 +382,7 @@ struct DrmAtomicPresenter::Impl {
     }
     std::map<std::string, Property> applied;
     if (!Properties(connector, DRM_MODE_OBJECT_CONNECTOR, &applied)) return false;
+    if (enabled && (!applied.count("CRTC_ID") || applied.at("CRTC_ID").value != crtc)) return false;
     const auto edid = connector_properties.find("EDID");
     if (enabled && edid != connector_properties.end() &&
         (!applied.count("EDID") || applied.at("EDID").value != edid->second.value))
@@ -502,6 +506,7 @@ bool DrmAtomicPresenter::Configure(
     uint32_t connector, uint32_t crtc, uint32_t plane, const drm_mode_modeinfo& mode, DrmOutputEncoding encoding) {
   auto& self = *impl_;
   if (self.enabled || self.queued.framebuffer) return self.Fail("presentation-already-active");
+  self.rejected_first_mode = false;
   self.DestroyMode();
   self.connector = self.crtc = self.plane = 0;
   self.target = {};
@@ -628,8 +633,37 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
                   : self.Fail("standard-dv-matching-connector-mode-unavailable");
 }
 
+bool DrmAtomicPresenter::RetryRejectedDvMode() {
+  auto& self = *impl_;
+  if (!std::exchange(self.rejected_first_mode, false) || self.fd < 0 || !self.mode_blob || self.enabled ||
+      self.queued.framebuffer || !self.standard_dv || self.ps5_link || self.plus_version >= 0)
+    return false;
+  // Never trust an old EDID after a hotplug. Check the same lease and
+  // connector snapshot before trying the next signal on this timing.
+  const bool tried_low_latency = self.target.peak_pq != 0;
+  const auto modes = self.ConnectorModes(self.connector);
+  const auto old_edid = self.connector_properties.find("EDID");
+  std::map<std::string, Property> current;
+  if (!self.ps5_link && std::any_of(modes.begin(), modes.end(), [&](const auto& mode) {
+        return SameTiming(self.mode, mode);
+      }) && old_edid != self.connector_properties.end() && self.LeaseContains(self.connector, self.crtc, self.plane) &&
+      self.Properties(self.connector, DRM_MODE_OBJECT_CONNECTOR, &current) && current.count("EDID") &&
+      current.at("EDID").value == old_edid->second.value) {
+    self.connector_properties = std::move(current);
+    self.target = {};
+    self.signal_properties.clear();
+    if (self.ConfigureStandardDv(true, tried_low_latency)) {
+      self.error.clear();
+      return true;
+    }
+  }
+  self.DestroyMode();
+  return self.Fail("no-compatible-alternate-hdr-mode");
+}
+
 bool DrmAtomicPresenter::Submit(DrmScanoutFrame frame) {
   auto& self = *impl_;
+  self.rejected_first_mode = false;
   if (self.fd < 0 || !self.mode_blob) return self.Fail("atomic-output-not-configured");
   if (self.queued.framebuffer) return self.Fail("atomic-flip-pending");
   if (!frame.framebuffer || !frame.retire || frame.framebuffer == self.current.framebuffer ||
@@ -640,14 +674,20 @@ bool DrmAtomicPresenter::Submit(DrmScanoutFrame frame) {
   auto transaction = self.FrameTransaction(frame.framebuffer, false, metadata.hdr, metadata.vendor);
   const uint32_t modeset = self.enabled ? 0 : DRM_MODE_ATOMIC_ALLOW_MODESET;
   auto request = transaction.Request(DRM_MODE_ATOMIC_TEST_ONLY | modeset);
-  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) return self.Fail("atomic-test-rejected");
+  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) {
+    self.rejected_first_mode = !self.enabled;
+    return self.Fail("atomic-test-rejected");
+  }
   uint64_t cookie = next_cookie.fetch_add(1);
   if (!cookie) cookie = next_cookie.fetch_add(1);
   // The PS5 bridge acknowledges VSIF and unmutes after the first vblank.
   // A nonblocking first modeset could deliver its event before that point.
   const uint32_t async = self.ps5_link && modeset ? 0 : DRM_MODE_ATOMIC_NONBLOCK;
   request = transaction.Request(async | DRM_MODE_PAGE_FLIP_EVENT | modeset, cookie);
-  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) return self.Fail("atomic-commit-rejected");
+  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) {
+    self.rejected_first_mode = !self.enabled;
+    return self.Fail("atomic-commit-rejected");
+  }
   // Keep the submitted IDs through readback. The kernel retains references
   // to any previous blobs still needed by an in-flight commit.
   std::swap(self.static_blob, metadata.hdr);
@@ -674,7 +714,7 @@ bool DrmAtomicPresenter::ConsumeEvents(const void* bytes, size_t size) {
       drm_event_vblank flip{};
       std::memcpy(&flip, data + offset, sizeof(flip));
       if (self.queued.framebuffer && flip.user_data == self.cookie && flip.crtc_id == self.crtc) {
-        if (self.standard_dv && (!self.standard_dv_signaled || self.ps5_link || self.plus_version >= 0)) {
+        if (self.standard_dv) {
           if (!self.VerifyStandardDv(true)) {
             self.standard_dv_signaled = false;
             return self.Fail("standard-dv-connector-state-not-applied");

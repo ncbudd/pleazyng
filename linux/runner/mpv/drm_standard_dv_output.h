@@ -23,6 +23,8 @@ class DrmStandardDvBuffer {
  private:
   friend class DrmStandardDvOutput;
   DrmStandardDvBuffer() = default;
+  void DiscardUnsubmitted(int fd);
+  uint32_t handle_ = 0;
   uint32_t framebuffer_ = 0;
   uint32_t* pixels_ = nullptr;
   size_t stride_ = 0;
@@ -36,11 +38,13 @@ class DrmStandardDvOutput {
   std::shared_ptr<DrmStandardDvBuffer> Acquire() const;
   bool Submit(
       DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame);
+  bool RetryRejectedMode(DrmAtomicPresenter& presenter);
   bool Acknowledge(DrmAtomicPresenter& presenter);
   const char* hdr10plus_reference() const { return trace_ ? trace_->data().c_str() : ""; }
   const StandardDvFrameAdapter& adapter() const { return adapter_; }
 
  private:
+  bool Allocate(DrmAtomicPresenter& presenter, uint32_t width, uint32_t height);
   std::array<std::shared_ptr<DrmStandardDvBuffer>, 2> buffers_;
   uint32_t width_ = 0;
   uint32_t height_ = 0;

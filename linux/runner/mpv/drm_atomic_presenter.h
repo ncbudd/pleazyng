@@ -53,6 +53,9 @@ class DrmAtomicPresenter {
       DrmOutputEncoding encoding = DrmOutputEncoding::kOrdinary);
   bool ConfigureStandardDvOutput(uint32_t connector, uint32_t width, uint32_t height, double source_fps);
   bool Submit(DrmScanoutFrame frame);
+  // Only after the driver rejected the first modeset. No active output
+  // may change encoding. The caller must render again into fresh buffers.
+  bool RetryRejectedDvMode();
   // Nonblocking event dispatch. False requires the caller to end this lease.
   bool Pump();
   // Exercises the same event parser with complete kernel event records.

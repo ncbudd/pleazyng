@@ -240,12 +240,17 @@ struct Kernel {
             }
           }
           if (property.id == 104 || property.id == 105) {
-            request.count_enum_blobs = 1;
+            request.count_enum_blobs = property.id == 105 ? 2 : 1;
             if (request.enum_blob_ptr) {
               auto& choice = *reinterpret_cast<drm_mode_property_enum*>(request.enum_blob_ptr);
-              choice.value = property.id == 104 ? 7 : plus ? 12 : 0;
+              choice.value = property.id == 104 ? 7 : 0;
+              if (property.id == 105) {
+                auto& bt2020 = reinterpret_cast<drm_mode_property_enum*>(request.enum_blob_ptr)[1];
+                bt2020.value = 12;
+                std::strcpy(bt2020.name, "BT2020_RGB");
+              }
               std::strcpy(
-                  choice.name, property.id == 105   ? (plus ? "BT2020_RGB" : "Default")
+                  choice.name, property.id == 105   ? "Default"
                                : missing_full_range ? "Limited"
                                                     : "Full");
             }
@@ -395,6 +400,68 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(true);
+    assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)) && f.Flip());
+    assert(f.presenter->Submit(f.Frame(1001)));
+    f.state.properties[44][2].value = 0;
+    assert(!f.Flip() && f.presenter->presented_frames() == 1 && !f.presenter->standard_dv_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink(true);
+    assert(f.ConfigureDv());
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1000)));
+    f.state.wrong_timing = true;
+    assert(!f.presenter->RetryRejectedDvMode());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink(true);
+    assert(f.ConfigureDv() && !f.presenter->RetryRejectedDvMode());
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1000)) && f.presenter->RetryRejectedDvMode());
+    assert(f.presenter->low_latency_target().peak_pq == 3095 && !f.presenter->RetryRejectedDvMode());
+    f.state.low_latency = true;
+    f.state.reject_test = false;
+    f.state.reject_commit = true;
+    assert(!f.presenter->Submit(f.Frame(1001)) && f.presenter->RetryRejectedDvMode());
+    assert(!f.presenter->low_latency_target().peak_pq && f.presenter->hdr10plus_version() == 1);
+    f.state.low_latency = false;
+    f.state.plus = true;
+    f.state.reject_commit = false;
+    assert(!f.presenter->Submit(f.Frame(1002)) && !f.presenter->RetryRejectedDvMode());
+    assert(f.presenter->Submit(f.PlusFrame(1003)) && f.Flip() && f.presenter->hdr10plus_signaled());
+    assert(f.presenter->presented_frames() == 1 && f.retired.empty());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink(true);
+    assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)) && f.Flip());
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1001)) && !f.presenter->RetryRejectedDvMode());
+    assert(f.presenter->standard_dv_signaled() && f.presenter->presented_frames() == 1);
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(true);
+    assert(f.ConfigureDv());
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1000)));
+    f.state.properties[44].back().value++;
+    assert(!f.presenter->RetryRejectedDvMode() && !f.presenter->Submit(f.Frame(1001)));
+    assert(f.state.commits.size() == 1);
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(false);
+    assert(f.ConfigureDv());
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1000)));
+    assert(!f.presenter->RetryRejectedDvMode() && !f.presenter->RetryRejectedDvMode());
+  });
   Run([] {
     Fixture f;
     f.state.AddPlusSink();

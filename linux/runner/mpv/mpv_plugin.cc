@@ -202,6 +202,7 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
 // The texture bootstrap's failure arms call this; it is defined below.
 static void release_video_resources(MpvPlugin* self);
 static void release_standard_dv(MpvPlugin* self, bool block);
+static void schedule_render_retry(MpvPlugin* self);
 static void save_detached_geometry(MpvPlugin* self);
 
 static mpv::HdrMetadata read_source_hdr_metadata(MpvPlugin* self);
@@ -591,6 +592,12 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
           if (rendered && presenter && eligible &&
               self->standard_dv->output->Submit(*presenter, buffer, std::move(candidate->value()))) {
             self->plane_needs_render = FALSE;
+          } else if (rendered && presenter && eligible && self->standard_dv->output->RetryRejectedMode(*presenter)) {
+            // A TV-led carrier cannot be reused as player-led or PQ RGB.
+            // Force a new render even if playback is paused.
+            self->standard_dv->late_frames = 0;
+            self->plane_needs_render = TRUE;
+            schedule_render_retry(self);
           } else {
             release_standard_dv(self, eligible);
           }

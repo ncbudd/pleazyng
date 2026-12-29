@@ -53,9 +53,11 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
   if (block_count) meta.extended_blocks.assign(blocks, blocks + block_count);
   const bool repeat = frame.sequence == sequence_;
   if (repeat) meta.scene_refresh = metadata_.payload[1];
+  // A missing picture can carry the only scene refresh. At 24 fps even
+  // skipping a whole picture may leave less than 100 ms between flips.
   const bool discontinuity =
-      !repeat &&
-      (frame.pts_ns < pts_ns_ || static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
+      !repeat && (frame.sequence - sequence_ > 1 || frame.pts_ns < pts_ns_ ||
+                  static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
   auto packets = PrepareStandardDvPackets(meta, metadata_, discontinuity, frame.width, frame.height);
   if (!packets || (repeat && packets->next_state.payload != metadata_.payload)) return std::nullopt;
   return PreparedStandardDvFrame{

@@ -24,34 +24,50 @@ int Ioctl(int fd, unsigned long request, void* argument) {
 }  // namespace
 
 std::shared_ptr<DrmStandardDvBuffer> DrmStandardDvBuffer::Create(int fd, uint32_t width, uint32_t height, bool rgb10) {
+  if (!width || width > 4096 || !height || height > 2160) return nullptr;
+  auto buffer = std::shared_ptr<DrmStandardDvBuffer>(new DrmStandardDvBuffer());
   drm_mode_create_dumb create{};
   create.width = width;
   create.height = height;
   create.bpp = 32;
   if (Ioctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &create) < 0) return nullptr;
-  // Only bounded linear, single-plane 32-bit XRGB mappings are admitted.
-  if (!width || !height || create.pitch % 4 || create.pitch < 4u * width ||
-      create.size < static_cast<uint64_t>(create.pitch) * height || create.size > (64u << 20) || create.size % 4)
+  buffer->handle_ = create.handle;
+  const auto fail = [&]() {
+    buffer->DiscardUnsubmitted(fd);
     return nullptr;
+  };
+  // Only bounded linear, single-plane 32-bit XRGB mappings are admitted.
+  if (create.pitch % 4 || create.pitch < 4u * width ||
+      create.size < static_cast<uint64_t>(create.pitch) * height || create.size > (64u << 20) || create.size % 4)
+    return fail();
   drm_mode_fb_cmd2 frame{};
   frame.width = width;
   frame.height = height;
   frame.pixel_format = rgb10 ? DRM_FORMAT_XRGB2101010 : DRM_FORMAT_XRGB8888;
   frame.handles[0] = create.handle;
   frame.pitches[0] = create.pitch;
-  if (Ioctl(fd, DRM_IOCTL_MODE_ADDFB2, &frame) < 0 || !frame.fb_id) return nullptr;
+  if (Ioctl(fd, DRM_IOCTL_MODE_ADDFB2, &frame) < 0 || !frame.fb_id) return fail();
+  buffer->framebuffer_ = frame.fb_id;
 
   drm_mode_map_dumb map{};
   map.handle = create.handle;
-  if (Ioctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &map) < 0) return nullptr;
-  auto buffer = std::shared_ptr<DrmStandardDvBuffer>(new DrmStandardDvBuffer());
+  if (Ioctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &map) < 0) return fail();
   auto* pixels = mmap(nullptr, create.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, map.offset);
-  if (pixels == MAP_FAILED) return nullptr;
-  buffer->framebuffer_ = frame.fb_id;
+  if (pixels == MAP_FAILED) return fail();
   buffer->pixels_ = static_cast<uint32_t*>(pixels);
   buffer->stride_ = create.pitch / sizeof(uint32_t);
   buffer->length_ = create.size / sizeof(uint32_t);
   return buffer;
+}
+
+// Only while the owning lease is known to be open, before any accepted
+// commit. Never issue ioctls from a worker destructor on a recycled fd.
+void DrmStandardDvBuffer::DiscardUnsubmitted(int fd) {
+  if (framebuffer_) Ioctl(fd, DRM_IOCTL_MODE_RMFB, &framebuffer_);
+  drm_mode_destroy_dumb destroy{};
+  destroy.handle = handle_;
+  if (handle_) Ioctl(fd, DRM_IOCTL_MODE_DESTROY_DUMB, &destroy);
+  handle_ = framebuffer_ = 0;
 }
 
 DrmStandardDvBuffer::~DrmStandardDvBuffer() {
@@ -63,9 +79,29 @@ bool DrmStandardDvOutput::Configure(
   if (width_ || !width || width > 4096 || !height || height > 2160 ||
       !presenter.ConfigureStandardDvOutput(connector, width, height, fps))
     return false;
+  return Allocate(presenter, width, height);
+}
+
+bool DrmStandardDvOutput::RetryRejectedMode(DrmAtomicPresenter& presenter) {
+  if (!width_ || pending_ || adapter_.pictures() || !presenter.RetryRejectedDvMode()) return false;
+  for (auto& buffer : buffers_) {
+    buffer->DiscardUnsubmitted(presenter.fd());
+    buffer.reset();
+  }
+  return Allocate(presenter, width_, height_);
+}
+
+bool DrmStandardDvOutput::Allocate(DrmAtomicPresenter& presenter, uint32_t width, uint32_t height) {
+  width_ = height_ = 0;
   for (auto& buffer : buffers_) {
     buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height, presenter.hdr10plus_version() >= 0);
-    if (!buffer) return false;
+    if (!buffer) {
+      for (auto& allocated : buffers_) {
+        if (allocated) allocated->DiscardUnsubmitted(presenter.fd());
+        allocated.reset();
+      }
+      return false;
+    }
   }
   const char* trace = std::getenv("PLEAZYNG_HDR10PLUS_TRACE");
   if (presenter.hdr10plus_version() >= 0 && trace && !std::strcmp(trace, "1")) trace_.emplace();
