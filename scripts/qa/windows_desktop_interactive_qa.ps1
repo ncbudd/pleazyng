@@ -142,6 +142,7 @@ function Get-MsaaRoot {
       root_type = $null
       root_name = $null
       child_count = $null
+      first_child = $null
       error = $null
     }
     try {
@@ -158,6 +159,18 @@ function Get-MsaaRoot {
         $probe.root_type = $accessible.GetType().FullName
         try { $probe.root_name = [string]$accessible.get_accName([object]0) } catch { }
         try { $probe.child_count = [int]$accessible.accChildCount } catch { }
+        if ($probe.child_count -gt 0) {
+          $child = [ordered]@{ name = $null; role = $null; state = $null; default_action = $null; type = $null }
+          try { $child.name = [string]$accessible.get_accName([object]1) } catch { }
+          try { $child.role = $accessible.get_accRole([object]1) } catch { }
+          try { $child.state = $accessible.get_accState([object]1) } catch { }
+          try { $child.default_action = [string]$accessible.get_accDefaultAction([object]1) } catch { }
+          try {
+            $nativeChild = $accessible.get_accChild([object]1)
+            if ($null -ne $nativeChild) { $child.type = $nativeChild.GetType().FullName }
+          } catch { }
+          $probe.first_child = $child
+        }
         if ($script:msaaProbe.Count -lt 20) { $script:msaaProbe.Add($probe) }
         $script:msaaRoot = $accessible
         $script:msaaWindowHandle = $handle
@@ -220,7 +233,16 @@ function Wait-ForWindow([int]$seconds = 30) {
   $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
   while ([DateTime]::UtcNow -lt $deadline) {
     $script:window = Find-AppWindow
-    if ($null -ne $script:window) { return }
+    if ($null -ne $script:window) {
+      try {
+        $script:window.SetFocus()
+      } catch {
+        throw "Windows UI Automation could not focus Pleazyng: $($_.Exception.Message)"
+      }
+      Add-Event 'focus' 'Pleazyng window'
+      Start-Sleep -Milliseconds 350
+      return
+    }
     $script:process.Refresh()
     if ($script:process.HasExited) { throw "Pleazyng exited during startup with code $($script:process.ExitCode)." }
     Start-Sleep -Milliseconds 250
