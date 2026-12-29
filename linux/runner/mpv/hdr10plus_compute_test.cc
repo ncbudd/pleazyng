@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "hdr10plus_compute.h"
-
 #include <EGL/egl.h>
 #include <GLES3/gl31.h>
 
@@ -8,6 +6,10 @@
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
+
+// The compute header uses the caller's GL declarations. Supply GLES here
+// in place of the player's epoxy bindings before including it.
+#include "hdr10plus_compute.h"
 
 namespace {
 size_t CheckedProduct(size_t left, size_t right) {
