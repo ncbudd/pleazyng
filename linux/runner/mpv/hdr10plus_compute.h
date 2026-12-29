@@ -4,7 +4,9 @@
 // Include after the GLES 3.1 declarations (epoxy in the player).
 #include <cstring>
 
+#include "dv_compute_shaders.h"
 #include "hdr10plus_rgb.h"
+#include "standard_dv_frame.h"
 
 namespace mpv::hdr10plus {
 
@@ -30,12 +32,7 @@ class Compute {
       bottom -= frame.active_area[3];
       if (left >= right || top >= bottom) return false;
     }
-    if (!program_) {
-      GLint major = 0, minor = 0;
-      glGetIntegerv(GL_MAJOR_VERSION, &major);
-      glGetIntegerv(GL_MINOR_VERSION, &minor);
-      if (major < 3 || (major == 3 && minor < 1)) return Disable();
-    }
+    if (!Supported()) return false;
     State state;
     static const low_latency::Transfer transfer;
     if (!program_ && !Init(transfer)) return Disable();
@@ -52,20 +49,8 @@ class Compute {
     glUniform3fv(opponent_, 3, mapper.nonlinear);
     glUniform3fv(gamut_, 3, mapper.linear);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, tables_);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, output_);
-    const size_t bytes = (kHeader + w * h) * sizeof(uint32_t);
-    if (bytes != allocated_) {
-      glBufferData(GL_SHADER_STORAGE_BUFFER, bytes, nullptr, GL_STREAM_READ);
-      allocated_ = bytes;
-    }
     static constexpr uint32_t empty[kHeader]{};
-    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(empty), empty);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, output_);
-    if (glGetError() != GL_NO_ERROR) return Disable();
-    glDispatchCompute((frame.width + 63) / 64, (frame.height + 15) / 16, 1);
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-    if (glGetError() != GL_NO_ERROR) return Disable();
-    auto* data = static_cast<const uint32_t*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, bytes, GL_MAP_READ_BIT));
+    auto* data = Run(w, h, 64, 16, empty);
     if (!data) return Disable();
     Hdr10PlusFrame candidate;
     candidate.max_nits = std::lround(transfer.nits[frame.source_max_pq]);
@@ -73,21 +58,113 @@ class Compute {
     candidate.static_pq = version < 0;
     const unsigned count = (right - left) * (bottom - top);
     const bool ok = !data[1281] && (version < 0 || Summarize(data, count, version, candidate)) && candidate.Valid(version);
-    if (ok) {
-      for (size_t row = 0; row < h; ++row)
-        std::memcpy(dst + row * stride, data + kHeader + row * w, w * sizeof(uint32_t));
+    if (!Read(data, ok, dst, w, h, stride)) return false;
+    result = candidate;
+    return true;
+  }
+
+  bool PackDv(GLuint texture, const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared,
+              const DvTarget& target, uint32_t* dst, size_t stride, size_t capacity) {
+    const size_t w = frame.width, h = frame.height;
+    const bool player = target.peak_pq != 0;
+    const auto& batch = prepared.packets;
+    if (disabled_ || !texture || !dst || !w || w > 4096 || (w & 1) || !h || h > 2160 || stride < w ||
+        stride > SIZE_MAX / h || capacity < (h - 1) * stride + w || !frame.sequence ||
+        frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns ||
+        !batch.count || batch.count > batch.packets.size() ||
+        batch.count * StandardDvPacketBatch::kPixelsPerPacket > w * h ||
+        (player && (target.peak_pq < 2055 || target.peak_pq > 4095 || frame.source_max_pq > 4095 ||
+                    frame.level1[1] > 4095)) || !Supported())
+      return false;
+
+    State state;
+    auto& shader = player ? player_ : standard_;
+    if (!shader) {
+      const char* parts[] = {dv_compute::kPairs, player ? dv_compute::kLowLatency : dv_compute::kStandard};
+      if (!Build(shader, parts, 2)) return Disable();
     }
-    if (!glUnmapBuffer(GL_SHADER_STORAGE_BUFFER) || glGetError() != GL_NO_ERROR) return Disable();
-    if (ok) result = candidate;
-    return ok;
+    auto location = [shader](const char* name) { return glGetUniformLocation(shader, name); };
+    glUseProgram(shader);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glBindSampler(0, sampler_);
+    glUniform1i(location("picture"), 0);
+    glUniform2i(location("extent"), w, h);
+    uint32_t header[kHeader]{};
+    if (player) {
+      static const low_latency::Transfer transfer;
+      const low_latency::Mapper m(transfer, target, frame, prepared.trim);
+      glUniform4f(location("limits"), m.black, m.peak, m.knee, m.roll);
+      glUniform2f(location("saturation"), m.saturation_gain, m.chroma_weight);
+      glUniform3fv(location("opponent[0]"), 3, m.nonlinear);
+      glUniform3fv(location("gamut[0]"), 3, m.linear);
+      glUniform3fv(location("sink[0]"), 3, target.gamut.data());
+      glUniform3fv(location("positive[0]"), 3, m.add[0]);
+      glUniform3fv(location("negative[0]"), 3, m.subtract[0]);
+      // Refresh the adjusted table on each trimmed frame and once on
+      // return to neutral. A previous scene must not grade the next one.
+      if (!player_tables_) {
+        glGenBuffers(1, &player_tables_);
+        if (!player_tables_) return Disable();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, player_tables_);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(transfer.nits) + sizeof(transfer.pq), nullptr, GL_DYNAMIC_DRAW);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(transfer.nits), transfer.nits);
+      }
+      glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, player_tables_);
+      if (m.tone || refresh_curve_)
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, sizeof(transfer.nits), sizeof(transfer.pq), m.Codes());
+      refresh_curve_ = m.tone;
+    } else {
+      static_assert(StandardDvPacketBatch::kMaxPackets * StandardDvPacketBatch::kPacketBytes < kHeader);
+      glUniform1ui(location("prefixPixels"), batch.count * StandardDvPacketBatch::kPixelsPerPacket);
+      for (size_t i = 0; i < batch.count; ++i)
+        std::copy(batch.packets[i].begin(), batch.packets[i].end(), header + i * StandardDvPacketBatch::kPacketBytes);
+    }
+    auto* data = Run(w, h, 32, 8, header);
+    if (!data) return Disable();
+    return Read(data, !data[kHeader - 1], dst, w, h, stride);
   }
 
  private:
+  GLuint player_ = 0, standard_ = 0, player_tables_ = 0;
+  bool refresh_curve_ = true;
   static constexpr size_t kHeader = 1282;
   GLuint program_ = 0, sampler_ = 0, output_ = 0, tables_ = 0;
   GLint source_ = -1, black_ = -1, meter_ = -1, area_ = -1, size_ = -1, opponent_ = -1, gamut_ = -1;
   size_t allocated_ = 0;
   bool disabled_ = false;
+
+  bool Supported() {
+    if (output_) return true;
+    GLint major = 0, minor = 0;
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    return major > 3 || (major == 3 && minor >= 1) || Disable();
+  }
+
+  const uint32_t* Run(size_t w, size_t h, size_t group_w, size_t group_h, const uint32_t (&header)[kHeader]) {
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, output_);
+    const size_t bytes = (kHeader + w * h) * sizeof(uint32_t);
+    if (bytes != allocated_) {
+      glBufferData(GL_SHADER_STORAGE_BUFFER, bytes, nullptr, GL_STREAM_READ);
+      allocated_ = bytes;
+    }
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(header), header);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, output_);
+    if (glGetError() != GL_NO_ERROR) return nullptr;
+    glDispatchCompute((w + group_w - 1) / group_w, (h + group_h - 1) / group_h, 1);
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    if (glGetError() != GL_NO_ERROR) return nullptr;
+    return static_cast<const uint32_t*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, bytes, GL_MAP_READ_BIT));
+  }
+
+  bool Read(const uint32_t* data, bool ok, uint32_t* dst, size_t w, size_t h, size_t stride) {
+    if (ok) {
+      for (size_t row = 0; row < h; ++row)
+        std::memcpy(dst + row * stride, data + kHeader + row * w, w * sizeof(uint32_t));
+    }
+    if (!glUnmapBuffer(GL_SHADER_STORAGE_BUFFER) || glGetError() != GL_NO_ERROR) return Disable();
+    return ok;
+  }
 
   bool Disable() {
     disabled_ = true;
@@ -141,6 +218,29 @@ class Compute {
       sum += data[1024 + code];
     }
     return sum == pixels && stats.Payload(version, pixels, result);
+  }
+
+  bool Build(GLuint& program, const char* const* parts, GLsizei count) {
+    GLuint shader = glCreateShader(GL_COMPUTE_SHADER);
+    if (!shader) return false;
+    glShaderSource(shader, count, parts, nullptr);
+    glCompileShader(shader);
+    GLint success = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
+    if (success) {
+      program = glCreateProgram();
+      glAttachShader(program, shader);
+      glLinkProgram(program);
+      glGetProgramiv(program, GL_LINK_STATUS, &success);
+    }
+    glDeleteShader(shader);
+    if (!success || !program) return false;
+    if (output_) return true;
+    glGenSamplers(1, &sampler_);
+    glSamplerParameteri(sampler_, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glSamplerParameteri(sampler_, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glGenBuffers(1, &output_);
+    return sampler_ && output_;
   }
 
   bool Init(const low_latency::Transfer& transfer) {
@@ -198,20 +298,7 @@ void main() {
   }
 }
 )glsl";
-    GLuint shader = glCreateShader(GL_COMPUTE_SHADER);
-    if (!shader) return false;
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
-    GLint success = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-    if (success) {
-      program_ = glCreateProgram();
-      glAttachShader(program_, shader);
-      glLinkProgram(program_);
-      glGetProgramiv(program_, GL_LINK_STATUS, &success);
-    }
-    glDeleteShader(shader);
-    if (!success || !program_) return false;
+    if (!Build(program_, &source, 1)) return false;
     source_ = glGetUniformLocation(program_, "picture");
     black_ = glGetUniformLocation(program_, "black");
     meter_ = glGetUniformLocation(program_, "meter");
@@ -219,10 +306,6 @@ void main() {
     size_ = glGetUniformLocation(program_, "extent");
     opponent_ = glGetUniformLocation(program_, "opponent[0]");
     gamut_ = glGetUniformLocation(program_, "gamut[0]");
-    glGenSamplers(1, &sampler_);
-    glSamplerParameteri(sampler_, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glSamplerParameteri(sampler_, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glGenBuffers(1, &output_);
     glGenBuffers(1, &tables_);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, tables_);
     constexpr size_t size = 16385 * sizeof(uint32_t);

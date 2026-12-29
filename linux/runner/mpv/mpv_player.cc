@@ -881,6 +881,9 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
       pq_compute_->Pack(standard_dv_texture_, adapter.hdr10plus_version(), frame, pixels, stride, length,
                         prepared->hdr10plus))
     return prepared;
+  if (pq_compute_ && !adapter.pq_rgb() &&
+      pq_compute_->PackDv(standard_dv_texture_, frame, *prepared, adapter.target(), pixels, stride, length))
+    return prepared;
   // The fallback reads the same frame. Allocate the full RGBA16 staging
   // buffer only for a path which actually needs it.
   standard_dv_pixels_.resize(static_cast<size_t>(width) * height * 4);

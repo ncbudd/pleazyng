@@ -120,7 +120,7 @@ jobs:
         working-directory: linux/runner/mpv
         run: |
           g++ -O2 -std=c++17 -pthread -Wall -Wextra -Werror hdr10plus_compute_test.cc \
-            -lGLESv2 -lEGL -o "$RUNNER_TEMP/pq-compute"
+            standard_dv_carrier.cc -lGLESv2 -lEGL -o "$RUNNER_TEMP/pq-compute"
           "$RUNNER_TEMP/pq-compute"
           g++ -std=c++17 -pthread -Wall -Wextra -Werror -fsyntax-only -x c++ - <<'CPP'
           #include <epoxy/gl.h>

@@ -8,6 +8,71 @@
 #include "hdr10plus_compute.h"
 
 namespace {
+void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_dv_frame frame,
+               const std::vector<uint16_t>& input) {
+  const size_t w = frame.width, h = frame.height, stride = w + 7;
+  frame.sequence = 41;
+  frame.level1[1] = 3079;
+  mpv::PreparedStandardDvFrame next{};
+  next.sequence = frame.sequence;
+  auto& batch = next.packets;
+  batch.count = std::min(batch.packets.size(), w * h / batch.kPixelsPerPacket);
+  for (size_t p = 0; p < batch.count; ++p)
+    for (size_t i = 0; i < batch.packets[p].size(); ++i) batch.packets[p][i] = (p * 77 + i * 93) & 255;
+  std::vector<uint32_t> expected(h * stride, UINT32_MAX), actual = expected;
+  std::array<mpv::StandardDvPlane, 3> planes{};
+  for (int i = 0; i < 3; ++i) planes[i] = {input.data() + i, w * 4, input.size() - i, 4};
+  assert(mpv::PackStandardDvCarrier(planes, w, h, batch, expected.data(), stride, expected.size()));
+  auto pack = [&](const mpv::DvTarget& target) {
+    return gpu.PackDv(texture, frame, next, target, actual.data(), stride, actual.size());
+  };
+  assert(pack({}) && actual == expected);
+  ++next.pts_ns;
+  assert(!pack({}));
+  --next.pts_ns;
+  const auto count = batch.count;
+  batch.count = batch.packets.size() + 1;
+  assert(!pack({}));
+  batch.count = count;
+  const mpv::DvTarget sink{2700, {1.09f, -.09f, 0, -.15f, 1.15f, 0, .01f, -.04f, 1.03f}};
+  auto compare = [&] {
+    assert(mpv::low_latency::Pack(sink, frame, input.data(), w * 4, input.size(), expected.data(), stride,
+                                  expected.size(), next.trim));
+    assert(pack(sink));
+    for (size_t i = 0; i < actual.size(); ++i) {
+      if (i % stride >= w) {
+        assert(actual[i] == UINT32_MAX);
+        continue;
+      }
+      // Unpack both 12-bit samples, including the shared low byte.
+      auto y = [](uint32_t a) { return int(((a >> 4) & 4080) | (a & 15)); };
+      auto c = [](uint32_t a) { return int(((a >> 12) & 4080) | ((a >> 4) & 15)); };
+      assert((actual[i] >> 24) == 0);
+      assert(std::abs(y(actual[i]) - y(expected[i])) <= 1);
+      assert(std::abs(c(actual[i]) - c(expected[i])) <= 1);
+    }
+  };
+  next.trim.slope = .2f;
+  next.trim.saturation = .1f;
+  next.trim.hue[2] = .2f;
+  next.trim.sat[5] = -.25f;
+  compare();
+  if (w < 1000) {
+    next.trim = {};
+    compare();
+    // Return to Standard with a different packet and ensure no stale curve.
+    batch.packets[0][0] ^= 255;
+    assert(mpv::PackStandardDvCarrier(planes, w, h, batch, expected.data(), stride, expected.size()));
+    assert(pack({}) && expected == actual);
+    frame.width -= 2;
+    assert(!pack({}));
+    frame.width += 2;
+  }
+  const uint16_t bad[4] = {1, 4096, 2, 0};
+  glTexSubImage2D(GL_TEXTURE_2D, 0, w - 1, h - 1, 1, 1, GL_RGBA, GL_UNSIGNED_SHORT, bad);
+  assert(!pack({}) && !pack(sink));
+}
+
 void Compare(mpv::hdr10plus::Compute& gpu, unsigned width, unsigned height, int version, bool ipt) {
   const size_t stride = width + 3;
   pleazyng_standard_dv_frame frame{};
@@ -60,6 +125,7 @@ void Compare(mpv::hdr10plus::Compute& gpu, unsigned width, unsigned height, int 
   GLint binding = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_2D, &binding);
   assert(GLuint(binding) == texture);
+  if (version == 1) CompareDv(gpu, texture, frame, input);
   input[0] = 4096;
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_SHORT, input.data());
   assert(!gpu.Pack(texture, version, frame, actual.data(), stride, actual.size(), result) && !result.Valid(version));
@@ -99,5 +165,5 @@ int main() {
   glDeleteBuffers(1, &buffer);
   assert(eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
   assert(eglDestroyContext(display, context) && eglTerminate(display));
-  std::puts("PQ compute, HDR10+ v0/v1, static HDR10, bounds and state restoration passed");
+  std::puts("Standard DV, player-led DV, HDR10+ v0/v1, static HDR10, bounds and state restoration passed");
 }

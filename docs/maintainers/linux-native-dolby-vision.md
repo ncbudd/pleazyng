@@ -171,8 +171,13 @@ raster with native opponent-domain black and adjusted active-area metadata.
 Selected subtitles, unsupported geometry and incompatible modes use the
 existing Wayland playback path.
 
-The render worker packs the matching picture and metadata into a linear XRGB8
-framebuffer. The GTK thread submits the atomic transaction and advances
+On hardware OpenGL ES 3.1 contexts, a compute shader packs pairs of reconstructed
+12-bit samples directly from the source texture. It embeds all three copies
+of each metadata packet, including packets crossing row boundaries. Only the
+32-bit packed raster is read back. A compute failure reuses the original
+texture for CPU packing of that same picture. The desktop tests compare
+every byte of the TV-led output, including the chroma parity bits, with the
+CPU implementation. The GTK thread submits the atomic transaction and advances
 metadata state only after the matching pageflip. The libmpv clock receives
 confirmed swap events and the leased mode's refresh rate. Timeout, seek, subtitle
 selection, fullscreen exit, revocation and teardown release the lease. The
@@ -191,7 +196,7 @@ display and driver support it. Invalid or ambiguous targets fail closed.
 The connector is checked again on grant and EDID identity is checked at
 the first page flip. The opposite DV switch is explicitly cleared.
 
-The CPU mapper uses the frame's two authored matrices and scene peak,
+The mapper uses the frame's two authored matrices and scene peak,
 compresses highlights to the EDID peak, and reduces saturation toward
 neutral at the sink gamut boundary. It packs limited-range Rec.2020 PQ
 4:2:2 with all twelve bits devoted to picture data.
@@ -210,6 +215,10 @@ management. The TV-led paths pass through authored metadata unchanged.
 Target values and neutral encodings were checked against the
 [dovi_tool L8 definitions](https://github.com/quietvoid/dovi_tool/blob/9752fa9dc11c5536c24ae683f869c2e058a823d3/dolby_vision/src/rpu/extension_metadata/blocks/level8.rs).
 The scalar and AVX2 paths share tables and run in bounded row groups.
+The GPU path uses the same target, colour matrices, six sector adjustments
+and transfer tables. It restores the neutral curve when a trim ends. The
+renderer tests unpack the 12-bit luma and chroma codes and check each one
+against the CPU result with a one-code tolerance for floating-point rounding.
 Six consecutive late render jobs return playback to the compositor.
 `low-latency-kernel-confirmed` means that the applied connector state was
 read back after a matching flip. It makes no assertion about HDMI captures.
