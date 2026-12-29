@@ -49,12 +49,14 @@ bool HasLeasedConnector(int fd, uint32_t connector, DrmIoctl call) {
   return false;
 }
 
-bool IsDvProperty(int fd, uint32_t id, DrmIoctl call, bool* low_latency) {
+bool IsDvProperty(int fd, uint32_t id, DrmIoctl call, bool ps5_link, bool* low_latency) {
   drm_mode_get_property property{};
   property.prop_id = id;
   if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &property) < 0) return false;
   *low_latency = std::strncmp(property.name, "DVBRIDGE_DV_LOW_LATENCY_LAB", sizeof(property.name)) == 0;
-  if (!*low_latency && std::strncmp(property.name, "DVBRIDGE_DV_STANDARD_LAB", sizeof(property.name)) != 0) {
+  if (ps5_link) {
+    if (std::strncmp(property.name, kPs5StandardDv, sizeof(property.name))) return false;
+  } else if (!*low_latency && std::strncmp(property.name, "DVBRIDGE_DV_STANDARD_LAB", sizeof(property.name))) {
     return false;
   }
   // This is the reviewed driver ABI: an atomic, mutable Boolean range. A
@@ -140,7 +142,9 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
   }
   // DRM_MODE_CONNECTED is a libdrm enum; the UAPI value is 1.
   result.connected_hdmi = output.connection == 1 && output.connector_type == DRM_MODE_CONNECTOR_HDMIA;
-  if (!result.connected_hdmi) {
+  const bool ps5_link =
+      output.connection == 1 && output.connector_type == DRM_MODE_CONNECTOR_DisplayPort && result.driver == "amdgpu";
+  if (!result.connected_hdmi && !ps5_link) {
     result.error = "connector-is-not-connected-hdmi";
     return result;
   }
@@ -151,7 +155,7 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
   }
   for (const uint32_t id : properties) {
     bool low_latency = false;
-    if (IsDvProperty(fd, id, call, &low_latency)) {
+    if (IsDvProperty(fd, id, call, ps5_link, &low_latency)) {
       auto& selected = low_latency ? result.low_latency_property : result.standard_dv_property;
       if (selected != 0) {
         result.standard_dv_property = result.low_latency_property = 0;
@@ -161,6 +165,11 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       selected = id;
     }
   }
+  if (ps5_link && !result.standard_dv_property) {
+    result.error = "connector-is-not-connected-hdmi";
+    return result;
+  }
+  result.connected_hdmi = true;
   result.queried = true;
   if (!result.standard_dv_property && !result.low_latency_property)
     result.error = "standard-dv-driver-property-missing";

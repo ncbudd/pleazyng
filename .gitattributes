@@ -5,6 +5,8 @@ Dockerfile text eol=lf
 scripts/games/patches/*.patch text eol=lf
 scripts/games/patches/steam-runtime-secret-erasure.patch whitespace=-blank-at-eol
 windows/tool/*.patch text eol=lf
+# Kernel diff context prefixes precede Linux tab indentation.
+ps5/hdmi/*.patch text eol=lf whitespace=-space-before-tab
 
 # Byte-exact generated Dart checked by scripts/check_codegen.py.
 lib/data/ducet_order.dart text eol=lf

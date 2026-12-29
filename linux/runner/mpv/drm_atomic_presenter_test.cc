@@ -78,6 +78,7 @@ struct Kernel {
   bool lease_race = false;
   bool unbounded_lease = false;
   bool standard = false;
+  bool dp = false;
   bool low_latency = false;
   std::array<uint8_t, 256> edid{};
   void AddDvSink(bool supports_standard) {
@@ -140,6 +141,10 @@ struct Kernel {
       } else {
         lease.count_objects = 3;
       }
+    } else if (operation == DRM_IOCTL_VERSION) {
+      auto& version = *static_cast<drm_version*>(data);
+      std::strcpy(version.name, "amdgpu");
+      version.name_len = 6;
     } else if (operation == DRM_IOCTL_MODE_GETCONNECTOR) {
       auto& output = *static_cast<drm_mode_get_connector*>(data);
       assert(output.connector_id == 44 && output.count_modes > 0 && output.modes_ptr);
@@ -147,7 +152,7 @@ struct Kernel {
       // property/encoder arrays whose userspace pointers were never allocated.
       assert(output.count_props == 0 && output.count_encoders == 0);
       output.connection = disconnected ? 2 : 1;
-      output.connector_type = DRM_MODE_CONNECTOR_HDMIA;
+      output.connector_type = dp ? DRM_MODE_CONNECTOR_DisplayPort : DRM_MODE_CONNECTOR_HDMIA;
       output.count_modes = 1;
       output.count_props = 3;
       output.count_encoders = 1;
@@ -331,6 +336,32 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
+  Run([] {
+    Fixture f;
+    f.state.dp = f.state.standard = true;
+    f.state.AddDvSink(true);
+    auto& props = f.state.properties.at(44);
+    assert(!f.ConfigureDv());  // Ordinary DP, even with a DV-capable EDID.
+    props[2].name = mpv::kPs5StandardDv;
+    assert(!f.ConfigureDv());  // Ambiguous LL switch.
+    props.erase(props.begin() + 6);
+    f.state.properties[55].push_back({202, "VRR_ENABLED", DRM_MODE_PROP_RANGE, 1});
+    f.state.properties[55].push_back({203, "GAMMA_LUT", DRM_MODE_PROP_BLOB, 876});
+    for (auto index : {1, 3, 4, 5}) props[index].flags &= ~DRM_MODE_PROP_ATOMIC;
+    assert(!f.presenter->ConfigureStandardDvOutput(44, 1920, 1080, 25));
+    assert(f.presenter->ConfigureStandardDvOutput(44, 1920, 1080, 24));
+    assert(f.presenter->Submit(f.Frame(1000)));
+    assert(!(f.state.commits.back().flags & DRM_MODE_ATOMIC_NONBLOCK));
+    assert(!f.state.commits.back().values.at({55, 202}) && !f.state.commits.back().values.at({55, 203}));
+    assert(f.Flip() && f.presenter->standard_dv_signaled());
+    assert(f.presenter->Submit(f.Frame(1001)));
+    assert(f.state.commits.back().flags & DRM_MODE_ATOMIC_NONBLOCK);
+    assert(f.Flip() && f.presenter->standard_dv_signaled());
+    assert(f.presenter->Submit(f.Frame(1002)));
+    props[2].value = 0;
+    assert(!f.Flip() && !f.presenter->standard_dv_signaled());
+    assert(f.presenter->Stop());
+  });
   Run([] {
     Fixture f;
     f.state.AddDvSink(false);

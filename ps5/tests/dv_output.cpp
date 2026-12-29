@@ -74,6 +74,21 @@ int main(){
             yuv[index]=old;
         }
     }
+    {
+        Transport cached;
+        auto next=[&]{return cached.prepare(m,yuv.data(),320*180*3/2,320,180,0);};
+        assert(next()==PLZ_DV_PACKED);
+        std::weak_ptr<uint32_t> prior=cached.raster;
+        auto address=cached.raster.get();
+        cached.discard();
+        assert(prior.expired() && next()==PLZ_DV_PACKED && cached.raster.get()==address);
+        auto hold=cached.raster;
+        cached.discard();
+        assert(next()==PLZ_DV_PACKED && cached.raster!=hold);
+        cached.reset();
+        std::thread release([p=std::move(hold)]()mutable{p.reset();});
+        release.join();
+    }
     auto edid=fixture::standard();
     auto read=[&]{return parseEdid(edid.data(),edid.size());};
     {

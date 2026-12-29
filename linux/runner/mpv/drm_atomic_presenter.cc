@@ -100,6 +100,7 @@ struct DrmAtomicPresenter::Impl {
   std::vector<SignalProperty> signal_properties;
   DvTarget target;
   bool standard_dv = false;
+  bool ps5_link = false;
   bool standard_dv_signaled = false;
   DrmScanoutFrame current;
   DrmScanoutFrame queued;
@@ -145,17 +146,28 @@ struct DrmAtomicPresenter::Impl {
       output.count_modes = 1;
       output.modes_ptr = Address(&first);
       if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 ||
-          output.connector_type != DRM_MODE_CONNECTOR_HDMIA || output.count_modes == 0 ||
-          output.count_modes > kMaxProperties)
+          (output.connector_type != DRM_MODE_CONNECTOR_HDMIA &&
+           output.connector_type != DRM_MODE_CONNECTOR_DisplayPort) ||
+          output.count_modes == 0 || output.count_modes > kMaxProperties)
         return {};
+      const uint32_t port = output.connector_type;
       std::vector<drm_mode_modeinfo> modes(output.count_modes);
       output.modes_ptr = Address(modes.data());
       output.count_props = 0;
       output.count_encoders = 0;
-      if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 ||
-          output.connector_type != DRM_MODE_CONNECTOR_HDMIA)
+      if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 || output.connector_type != port ||
+          output.connector_id != id)
         return {};
       if (output.count_modes > modes.size()) continue;
+      ps5_link = port == DRM_MODE_CONNECTOR_DisplayPort;
+      if (ps5_link) {
+        drm_version version{};
+        char driver[32]{};
+        version.name = driver;
+        version.name_len = sizeof(driver);
+        if (Ioctl(DRM_IOCTL_VERSION, &version) < 0 || version.name_len != 6 || std::memcmp(driver, "amdgpu", 6))
+          return {};
+      }
       modes.resize(output.count_modes);
       return modes;
     }
@@ -192,7 +204,14 @@ struct DrmAtomicPresenter::Impl {
     const auto found = properties.find(name);
     if (found == properties.end()) return false;
     const auto flags = found->second.flags;
-    return found->second.id && (flags & DRM_MODE_PROP_ATOMIC) && !(flags & DRM_MODE_PROP_IMMUTABLE) &&
+    // Linux also exposes these writable display properties to legacy KMS
+    // clients, so they need not have the ATOMIC-only visibility bit.
+    const bool shared = !std::strcmp(name, "max bpc") || !std::strcmp(name, "Broadcast RGB") ||
+                        !std::strcmp(name, "Colorspace") || !std::strcmp(name, "scaling mode") ||
+                        !std::strcmp(name, "underscan") || !std::strcmp(name, "HDR_OUTPUT_METADATA") ||
+                        !std::strcmp(name, "CTM") || !std::strcmp(name, "DEGAMMA_LUT") ||
+                        !std::strcmp(name, "GAMMA_LUT") || !std::strcmp(name, "VRR_ENABLED");
+    return found->second.id && (shared || (flags & DRM_MODE_PROP_ATOMIC)) && !(flags & DRM_MODE_PROP_IMMUTABLE) &&
            (flags & (DRM_MODE_PROP_LEGACY_TYPE | DRM_MODE_PROP_EXTENDED_TYPE)) == type;
   }
 
@@ -231,7 +250,9 @@ struct DrmAtomicPresenter::Impl {
   static constexpr auto kStandard = "DVBRIDGE_DV_STANDARD_LAB";
   static constexpr auto kLowLatency = "DVBRIDGE_DV_LOW_LATENCY_LAB";
 
-  static bool IsDvSwitch(const char* name) { return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency); }
+  static bool IsDvSwitch(const char* name) {
+    return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency) || !std::strcmp(name, kPs5StandardDv);
+  }
 
   std::optional<DvSink> ReadSink() {
     const auto prop = connector_properties.find("EDID");
@@ -252,7 +273,11 @@ struct DrmAtomicPresenter::Impl {
     if (!Has(connector_properties, kDepth, DRM_MODE_PROP_RANGE)) return false;
     const auto& depth = connector_properties.at(kDepth);
     if (!Range(depth, 8, 8, false)) return false;
-    bool standard = connector_properties.count(kStandard);
+    const char* standard_name = ps5_link ? kPs5StandardDv : kStandard;
+    const bool standard = connector_properties.count(standard_name);
+    if (ps5_link && (!standard || !connector_properties.count("EDID") || connector_properties.count(kStandard) ||
+                     connector_properties.count(kLowLatency)))
+      return false;
     if (connector_properties.count("EDID") || !standard) {
       auto sink = ReadSink();
       if (!sink) return false;
@@ -261,7 +286,7 @@ struct DrmAtomicPresenter::Impl {
         target = sink->low_latency;
       }
     }
-    for (const char* name : {kStandard, kLowLatency}) {
+    for (const char* name : {standard_name, kLowLatency}) {
       if (!connector_properties.count(name)) continue;
       if (!Has(connector_properties, name, DRM_MODE_PROP_RANGE)) return false;
       const auto& signal = connector_properties.at(name);
@@ -284,6 +309,35 @@ struct DrmAtomicPresenter::Impl {
   }
 
   bool VerifyStandardDv(bool enabled) {
+    // Once the PS5 link is active, use a single snapshot on each flip.
+    // Property IDs and expected values were checked at the first modeset.
+    // Re-querying every definition here adds dozens of ioctls per frame.
+    if (ps5_link && enabled && standard_dv_signaled) {
+      std::array<uint32_t, kMaxProperties> ids{};
+      std::array<uint64_t, kMaxProperties> values{};
+      drm_mode_obj_get_properties request{};
+      request.obj_id = connector;
+      request.obj_type = DRM_MODE_OBJECT_CONNECTOR;
+      request.count_props = kMaxProperties;
+      request.props_ptr = Address(ids.data());
+      request.prop_values_ptr = Address(values.data());
+      if (Ioctl(DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &request) < 0 || request.count_props != connector_properties.size())
+        return false;
+      auto matches = [&](uint32_t id, uint64_t expected) {
+        bool found = false;
+        for (size_t i = 0; i < request.count_props; ++i) {
+          if (ids[i] != id) continue;
+          if (found || values[i] != expected) return false;
+          found = true;
+        }
+        return found;
+      };
+      const auto& edid = connector_properties.at("EDID");
+      if (!matches(edid.id, edid.value)) return false;
+      for (const auto& signal : signal_properties)
+        if (!matches(signal.property.id, signal.enabled)) return false;
+      return true;
+    }
     std::map<std::string, Property> applied;
     if (!Properties(connector, DRM_MODE_OBJECT_CONNECTOR, &applied)) return false;
     const auto edid = connector_properties.find("EDID");
@@ -388,6 +442,7 @@ bool DrmAtomicPresenter::Configure(
       !self.Properties(crtc, DRM_MODE_OBJECT_CRTC, &self.crtc_properties) ||
       !self.Properties(plane, DRM_MODE_OBJECT_PLANE, &self.plane_properties))
     return self.Fail("atomic-properties-unavailable");
+  if (self.ps5_link && !self.standard_dv) return self.Fail("ps5-hdmi-dv-only");
   if (!Impl::Has(self.connector_properties, "CRTC_ID", DRM_MODE_PROP_OBJECT) ||
       !Impl::Has(self.crtc_properties, "MODE_ID", DRM_MODE_PROP_BLOB) ||
       !Impl::Has(self.crtc_properties, "ACTIVE", DRM_MODE_PROP_RANGE) ||
@@ -463,12 +518,18 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
   if (!crtc || !primary) return self.Fail("standard-dv-lease-crtc-or-plane-missing");
   const auto modes = self.ConnectorModes(connector);
   const drm_mode_modeinfo* selected = nullptr;
+  const drm_mode_modeinfo* pulldown = nullptr;
   double score = 0.05;
   for (const auto& mode : modes) {
     if (mode.hdisplay != width || mode.vdisplay != height || !mode.htotal || !mode.vtotal || mode.vscan > 1 ||
         (mode.flags & (DRM_MODE_FLAG_INTERLACE | DRM_MODE_FLAG_DBLSCAN | DRM_MODE_FLAG_3D_MASK)))
       continue;
     const double rate = 1000.0 * mode.clock / mode.htotal / mode.vtotal;
+    // Stock PS5 timings include 60 Hz. Prefer native 24 Hz whenever
+    // available, then use exact 3:2 presentation at the original resolution.
+    if (self.ps5_link && std::abs(rate - 60) < .1 && std::abs(source_fps - 24) < .05 &&
+        std::abs(rate - source_fps * 2.5) < .01)
+      pulldown = &mode;
     const double multiple = std::round(rate / source_fps);
     if (multiple < 1 || rate > 120) continue;
     const double error = std::abs(rate / multiple - source_fps) + (multiple - 1) / 10000;
@@ -476,6 +537,7 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
     selected = &mode;
     score = error;
   }
+  if (!selected) selected = pulldown;
   return selected ? Configure(connector, crtc, primary, *selected, DrmOutputEncoding::kStandardDolbyVision)
                   : self.Fail("standard-dv-matching-connector-mode-unavailable");
 }
@@ -493,7 +555,10 @@ bool DrmAtomicPresenter::Submit(DrmScanoutFrame frame) {
   if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) return self.Fail("atomic-test-rejected");
   uint64_t cookie = next_cookie.fetch_add(1);
   if (!cookie) cookie = next_cookie.fetch_add(1);
-  request = transaction.Request(DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT | modeset, cookie);
+  // The PS5 bridge acknowledges VSIF and unmutes after the first vblank.
+  // A nonblocking first modeset could deliver its event before that point.
+  const uint32_t async = self.ps5_link && modeset ? 0 : DRM_MODE_ATOMIC_NONBLOCK;
+  request = transaction.Request(async | DRM_MODE_PAGE_FLIP_EVENT | modeset, cookie);
   if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) return self.Fail("atomic-commit-rejected");
   self.queued = std::move(frame);
   self.cookie = cookie;
@@ -517,8 +582,11 @@ bool DrmAtomicPresenter::ConsumeEvents(const void* bytes, size_t size) {
       drm_event_vblank flip{};
       std::memcpy(&flip, data + offset, sizeof(flip));
       if (self.queued.framebuffer && flip.user_data == self.cookie && flip.crtc_id == self.crtc) {
-        if (self.standard_dv && !self.standard_dv_signaled) {
-          if (!self.VerifyStandardDv(true)) return self.Fail("standard-dv-connector-state-not-applied");
+        if (self.standard_dv && (!self.standard_dv_signaled || self.ps5_link)) {
+          if (!self.VerifyStandardDv(true)) {
+            self.standard_dv_signaled = false;
+            return self.Fail("standard-dv-connector-state-not-applied");
+          }
           self.standard_dv_signaled = true;
         }
         auto retired = std::move(self.current);

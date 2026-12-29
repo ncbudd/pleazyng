@@ -152,6 +152,26 @@ struct Scanout {
 
 struct Transport {
 private:
+    // Reuse at most one released raster. A 4K allocation is 31.6 MiB.
+    // The last scanout reference returns the storage from any thread.
+    // Never infer exclusive ownership from a shared_ptr reference count.
+    struct Recycle {
+        std::mutex lock;
+        Buffer spare{nullptr,std::free};
+        size_t capacity=0;
+        Buffer take(size_t bytes){
+            std::lock_guard<std::mutex> guard(lock);
+            if(spare && capacity==bytes)return std::move(spare);
+            spare.reset();
+            return Buffer(static_cast<uint32_t*>(std::malloc(bytes)),std::free);
+        }
+        void give(uint32_t* pixels,size_t bytes){
+            std::lock_guard<std::mutex> guard(lock);
+            spare.reset(pixels);
+            capacity=bytes;
+        }
+    };
+    std::shared_ptr<Recycle> recycle;
     // Completions can outlive the whole playback session.
     inline static std::atomic<uint64_t> serial{0};
     uint64_t ticket=0;
@@ -181,7 +201,7 @@ private:
     }
 public:
     void discard(){std::lock_guard<std::mutex> guard(state);discardLocked();}
-    void reset(){std::lock_guard<std::mutex> guard(state);discardLocked();presented={};}
+    void reset(){std::lock_guard<std::mutex> guard(state);discardLocked();presented={};recycle.reset();}
     std::optional<HdmiFrames> frames(const Sink& sink,unsigned vic)const{
         std::lock_guard<std::mutex> guard(state);
         return framesLocked(sink,vic);
@@ -225,7 +245,11 @@ public:
         auto batch=PrepareStandardDvPackets(*metadata,presented,false,w,rasterHeight);
         if(!batch)return PLZ_DV_UNSUPPORTED_METADATA;
         const size_t pixels=size_t(w)*h;
-        Buffer dest(static_cast<uint32_t*>(std::malloc(size_t(w)*rasterHeight*4)),std::free);
+        const size_t bytes=size_t(w)*rasterHeight*sizeof(uint32_t);
+        if(!recycle)try {
+            recycle=std::make_shared<Recycle>();
+        }catch(const std::bad_alloc&){return PLZ_DV_NO_MEMORY;}
+        Buffer dest=recycle->take(bytes);
         if(!dest)return PLZ_DV_NO_MEMORY;
         // Place full-width cropped pictures without scaling, keeping metadata
         // parity across the black bars and the original 12-bit samples.
@@ -288,7 +312,11 @@ public:
         }
         std::shared_ptr<uint32_t> owned;
         try {
-            owned=std::move(dest);
+            std::weak_ptr<Recycle> cache=recycle;
+            owned=std::shared_ptr<uint32_t>(dest.release(),[cache,bytes](uint32_t *p){
+                if(auto live=cache.lock())live->give(p,bytes);
+                else std::free(p);
+            });
         } catch(const std::bad_alloc&) {
             return PLZ_DV_NO_MEMORY;
         }

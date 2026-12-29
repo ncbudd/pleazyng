@@ -2,6 +2,13 @@
 
 ## December 28, 2026
 
+The [PS5 Linux contributors](https://github.com/ps5-linux/ps5-linux-patches/tree/309a293991c1c619513d827a2cb5ac4dd685c2c0)
+implemented the PS5 HDMI controller, FLAVA3 and VERDE register sequences,
+and AMD display integration. The [Pleazyng PS5 Linux extension](ps5/hdmi/README.md)
+adapts their ALLM, AVI and packet control code for TV-led Dolby Vision,
+uses the upstream serializer in host tests and targets Linux 7.3.8.
+The kernel extension is distributed separately under GPL-2.0-only.
+
 [@edde746](https://github.com/edde746) contributed these implementations to upstream Plezy's Kotlin development branch. Pleazyng independently adapted the behavior for the existing Flutter app and its embedded players.
 
 - The library changes for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671) informed Plex video sort fallback, emphasis on included and excluded values, and localized direction controls.

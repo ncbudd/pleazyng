@@ -1,5 +1,10 @@
 # Pleazyng on PS5 and PS5 Pro
 
+The [PS5 Linux HDMI driver and host emulator](hdmi/README.md) exercise
+the internal FLAVA3 and VERDE vendor packet slot. The Sony OS VideoOut
+path in PPSA98637 continues to use its compatible output. Keep the two
+platforms separate in device reports.
+
 Record the commit, app version, console model, firmware, controller, display and refresh setting for each hardware run. Keep the build identifier PPSA98637. A successful build proves archive integrity. It cannot establish playback speed, HDMI signalling or successful account approval on a console.
 
 ## Account and library checks

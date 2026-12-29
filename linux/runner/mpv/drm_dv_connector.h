@@ -6,6 +6,10 @@
 
 namespace mpv {
 
+// The PS5's internal DP-to-HDMI converter owns a dedicated atomic switch.
+// Never infer HDMI transport from a DisplayPort sink's EDID alone.
+inline constexpr char kPs5StandardDv[] = "PS5_HDMI_DV_STANDARD";
+
 // Observations about one connector on one *specific* descriptor. A property
 // being present is not an accepted atomic transaction or a DV output claim.
 struct DrmDvConnector {

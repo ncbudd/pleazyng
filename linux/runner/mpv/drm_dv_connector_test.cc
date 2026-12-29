@@ -16,6 +16,8 @@ struct Kernel {
   bool atomic = true;
   bool connected = true;
   bool hdmi = true;
+  bool amd = false;
+  bool ps5 = false;
   bool contains_connector = true;
   bool property_exists = true;
   bool low_latency = false;
@@ -32,8 +34,8 @@ struct Kernel {
 int Ioctl(int, unsigned long request, void* argument) {
   if (request == DRM_IOCTL_VERSION) {
     auto& version = *static_cast<drm_version*>(argument);
-    std::strcpy(version.name, "fixture");
-    version.name_len = 7;
+    std::strcpy(version.name, kernel.amd ? "amdgpu" : "fixture");
+    version.name_len = std::strlen(version.name);
   } else if (request == DRM_IOCTL_SET_CLIENT_CAP) {
     const auto& cap = *static_cast<drm_set_client_cap*>(argument);
     assert(cap.capability == DRM_CLIENT_CAP_ATOMIC && cap.value == 1);
@@ -65,7 +67,8 @@ int Ioctl(int, unsigned long request, void* argument) {
     auto& property = *static_cast<drm_mode_get_property*>(argument);
     assert(property.prop_id == 73);
     std::strcpy(
-        property.name, kernel.low_latency       ? "DVBRIDGE_DV_LOW_LATENCY_LAB"
+        property.name, kernel.ps5               ? mpv::kPs5StandardDv
+                       : kernel.low_latency     ? "DVBRIDGE_DV_LOW_LATENCY_LAB"
                        : kernel.property_exists ? "DVBRIDGE_DV_STANDARD_LAB"
                                                 : "HDR_OUTPUT_METADATA");
     property.flags = DRM_MODE_PROP_RANGE | (kernel.property_atomic ? DRM_MODE_PROP_ATOMIC : 0) |
@@ -120,6 +123,15 @@ int main() {
   kernel = {};
   kernel.hdmi = false;
   assert(!probe().can_request_standard_dv_lease());
+  kernel.amd = true;
+  assert(!probe().can_request_standard_dv_lease());
+  kernel.ps5 = true;
+  assert(probe(true).can_request_standard_dv_lease());
+  kernel.property_mutable = false;
+  assert(!probe().can_request_standard_dv_lease());
+  kernel.property_mutable = true;
+  kernel.amd = false;
+  assert(!probe().can_request_standard_dv_lease());
   kernel = {};
   kernel.property_exists = false;
   assert(probe().queried && !probe().can_request_standard_dv_lease());
@@ -142,5 +154,5 @@ int main() {
   kernel.endless_race = true;
   assert(!probe().queried && kernel.property_reads == 8);
   close(fd);
-  std::puts("DRM connector query: 17 scenarios passed (no output writes)");
+  std::puts("DRM connector query: 21 scenarios passed (no output writes)");
 }

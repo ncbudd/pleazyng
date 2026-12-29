@@ -45,6 +45,15 @@ rendering after the Standard DV record was rejected. The
 [decoded-frame smoke test](../../tools/dv-engine/README.md#test-the-linux-standard-dolby-vision-carrier)
 checks the renderer and packed pixels without a DRM device.
 
+## PS5 internal HDMI converter
+
+[PS5 Linux HDMI driver and emulator](../../ps5/hdmi/README.md) describes the
+experimental PS5 Linux target. AMD reports its internal HDMI bridge as a
+DisplayPort link. The runner accepts that case only on amdgpu, with the
+dedicated mutable atomic Boolean `PS5_HDMI_DV_STANDARD` and a validated EDID.
+It checks bridge acknowledgement on every flip. A generic DP connector or
+USB-C adapter remains ineligible. Sony OS uses a separate VideoOut path.
+
 ## Standard Dolby Vision on a leased HDMI output
 
 The embedded `opengl-next` backend sends a versioned frame record and its
