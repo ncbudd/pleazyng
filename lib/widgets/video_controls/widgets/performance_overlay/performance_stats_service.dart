@@ -740,7 +740,9 @@ class PerformanceStatsService {
       dvSourceLayers: _sourceDolbyVisionLayersFor(dolbyVisionProfile ?? _sourceDolbyVisionProfile),
       dvRoute: DvRoute.fromId(dvRoute),
       dvFallbackReason: videoResults?[46],
-      dvPlaybackPath: dolbyVisionProfile == null ? null : (videoResults?[14] ?? videoResults?[13]),
+      dvPlaybackPath: (dolbyVisionProfile ?? _sourceDolbyVisionProfile) == null
+          ? null
+          : (videoResults?[14] ?? videoResults?[13]),
       dvOutputOwner: videoResults?[44],
       appMemoryBytes: appMemory,
       uiFps: _currentUiFps,
@@ -777,7 +779,7 @@ class PerformanceStatsService {
     // Keep its current value in emitted diagnostics, but omit it from the
     // change key so the 500 ms stats poll does not turn into log spam.
     final diagnosticKey = diagnostic.replaceAllMapped(
-      RegExp(r'((?:atomic-presented-frames|acknowledged-pictures|fel-composed-pictures)=)\d+'),
+      RegExp(r'((?:atomic-presented-frames|acknowledged-pictures|fel-composed-pictures|replaced-pictures)=)\d+'),
       (match) => '${match[1]}<counter>',
     );
     if (diagnosticKey != _lastHdrDiagnosticKey) {

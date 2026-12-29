@@ -134,8 +134,22 @@ void main() {
         'plezyng-dv-output-owner': owner,
       }),
     );
-    expect(stats.dvOutputOwner, Platform.isLinux ? owner : isNull);
+    expect(stats.dvOutputOwner, Platform.isLinux || Platform.isWindows ? owner : isNull);
     expect(stats.dvPlaybackPath, Platform.isLinux ? 'opengl-next' : isNull);
+  });
+
+  test('the playback overlay shows presenter counters and generator-only samples', () {
+    const stats = PerformanceStats(
+      dvSourceProfile: 7,
+      dvPlaybackPath: 'gpu-next',
+      dvOutputOwner:
+          'native-dv=unverified;lease-state=nvapi-mode7-presented;'
+          'acknowledged-pictures=8;fel-composed-pictures=7',
+    );
+    expect(stats.dvPlaybackPathFormatted, 'gpu-next · BL / EL? · NVAPI M7 · FEL_COMPOSED ×7/8');
+    const generated = PerformanceStats(dvSourceProfile: 8, hdr10PlusGeneratedSamples: 55);
+    expect(generated.hasDvPlaybackPath, isTrue);
+    expect(generated.dvPlaybackPathFormatted, contains('ST 2094-40 ×55'));
   });
 
   test('older native clients without lease diagnostics still return video stats', () async {
@@ -172,7 +186,7 @@ void main() {
       'video-params/primaries': 'bt.2020',
       'plezyng-dv-output-owner':
           'native-dv=unavailable;lease-state=discovery-active;offers=1;standard-dv-driver-candidates=0;'
-          'carrier=inactive;atomic-presenter=inactive;atomic-presented-frames=1;last-output-clear=no-failure-recorded',
+          'carrier=inactive;atomic-presenter=inactive;atomic-presented-frames=1;replaced-pictures=4',
     };
     final service = PerformanceStatsService(_PropertyPlayer(properties));
     try {
@@ -181,8 +195,8 @@ void main() {
         samples++;
         if (samples == 1) {
           properties['plezyng-dv-output-owner'] = properties['plezyng-dv-output-owner']!.replaceAll(
-            'atomic-presented-frames=1',
-            'atomic-presented-frames=2',
+            'atomic-presented-frames=1;replaced-pictures=4',
+            'atomic-presented-frames=2;replaced-pictures=5',
           );
         } else if (samples == 2) {
           properties['video-params/gamma'] = 'bt.1886';

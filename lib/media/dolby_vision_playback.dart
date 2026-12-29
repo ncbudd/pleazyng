@@ -31,6 +31,41 @@ class DolbyVisionPlayback {
     );
   }
 
+  /// Transport and producer flags on acknowledged pictures, scoped to the
+  /// current presenter. These cannot establish TV reception or pixel accuracy.
+  String? presentationNotation(String? owner) {
+    if (owner == null || profile == null || enhancement == DolbyVisionLayerUse.discarded) return null;
+    final fields = <String, String>{};
+    for (final pair in owner.split(';')) {
+      final split = pair.indexOf('=');
+      if (split <= 0) continue;
+      final key = pair.substring(0, split);
+      if (fields.containsKey(key)) return null;
+      fields[key] = pair.substring(split + 1);
+    }
+    final pictures = int.tryParse(fields['acknowledged-pictures'] ?? '');
+    if (pictures == null || pictures <= 0) return null;
+    final mode = fields['native-dv'];
+    String? output;
+    if (fields['lease-state'] == 'leased' && fields['atomic-presenter'] == 'leased') {
+      final dynamicHdr = fields['hdr10plus'] == 'kernel-confirmed';
+      final staticHdr = fields['hdr10'] == 'kernel-confirmed';
+      output = switch ((mode, fields['carrier'], dynamicHdr, staticHdr)) {
+        ('standard-kernel-confirmed', 'standard-rgb8', false, false) => 'KMS DV RGB8',
+        ('low-latency-kernel-confirmed', 'low-latency-422-12', false, false) => 'KMS LLDV',
+        ('unavailable', 'bt2020-pq-rgb10', true, false) => 'KMS HDR10+',
+        ('unavailable', 'bt2020-pq-rgb10', false, true) => 'KMS HDR10',
+        _ => null,
+      };
+    } else if (fields['lease-state'] == 'nvapi-mode7-presented' && mode == 'unverified') {
+      output = 'NVAPI M7';
+    }
+    if (output == null) return null;
+    final flags = int.tryParse(fields['fel-composed-pictures'] ?? '');
+    if (profile != 7 || flags == null || flags < 0 || flags > pictures) return output;
+    return '$output · FEL_COMPOSED ×$flags/$pictures';
+  }
+
   /// Technical notation appended to the existing playback-path row. No
   /// positive reconstruction label is synthesized from a native decoder,
   /// software renderer, profile conversion, or source metadata.

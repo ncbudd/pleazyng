@@ -667,21 +667,24 @@ class PerformanceStats {
       },
       null => dvPlaybackPath ?? t.common.notAvailable,
     };
-    final layers = DolbyVisionPlayback.fromStats({
+    final playback = DolbyVisionPlayback.fromStats({
       'dvSourceProfile': dvSourceProfile,
       'dvRoute': dvRoute?.id,
       'dvConversionActive': dvConversionActive,
       'dvConversionMode': dvConversionMode,
-    }).layerNotation;
+    });
+    final presentation = playback.presentationNotation(dvOutputOwner);
     return [
       path,
-      if (layers.isNotEmpty) layers,
+      if (playback.layerNotation.isNotEmpty) playback.layerNotation,
+      ?presentation,
       if (hdr10PlusGeneratedSamples > 0) 'ST 2094-40 ×$hdr10PlusGeneratedSamples',
       if (dvFallbackReason?.isNotEmpty == true) dvFallbackReason!,
     ].join(' · ');
   }
 
-  bool get hasDvPlaybackPath => dvRoute != null || dvPlaybackPath != null || dvSourceProfile == 7;
+  bool get hasDvPlaybackPath =>
+      dvRoute != null || dvPlaybackPath != null || dvSourceProfile == 7 || hdr10PlusGeneratedSamples > 0;
 
   String get dvRpuCountFormatted {
     final converted = dvConvertedRpus ?? 0;
