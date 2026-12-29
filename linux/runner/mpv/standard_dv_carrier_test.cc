@@ -73,6 +73,25 @@ void TestInterleaved(const mpv::StandardDvPacketBatch& batch) {
   }
 }
 
+void TestPacing() {
+  using mpv::DvFramePacing;
+  for (auto target : std::array<int64_t, 5>{0, 1, 50000, 150001, INT64_MAX}) {
+    DvFramePacing plan(50000, target);
+    assert(!plan.active() && plan.Remaining(50000) == 0);
+  }
+  DvFramePacing plan(50000, 90000);
+  assert(plan.active() && plan.Remaining(49000) == 0);
+  assert(plan.Remaining(90000) == 0 && plan.Remaining(95000) == 0);
+  mpv::PreparedStandardDvFrame frame{};
+  frame.paced_us = plan.Remaining(60000);
+  assert(frame.paced_us == 30000);
+  // 10 ms packing + 30 ms intentional wait + 2 ms callback delay.
+  assert(!frame.OverBudget(42000, 24) && !frame.OverBudget(42000, 60));
+  assert(frame.OverBudget(47000, 60) && frame.OverBudget(72000, 24));
+  frame.paced_us = plan.Remaining(96000);
+  assert(frame.OverBudget(46000, 24) && !frame.OverBudget(41000, 24));
+}
+
 void TestFrameAdapter() {
   const auto metadata = Metadata();
   pleazyng_standard_dv_frame frame{};
@@ -501,6 +520,7 @@ int main(int argc, char** argv) {
   if (argc == 3 && std::string(argv[1]) == "--capture") return Benchmark(std::atoi(argv[2]), true);
   if (argc != 1) return 2;
   if (auto* n = std::getenv("PLEAZYNG_BENCH_HDR10PLUS_FRAMES")) return Benchmark(std::atoi(n));
+  TestPacing();
   TestFrameAdapter();
   TestWorkers();
   auto metadata = Metadata();

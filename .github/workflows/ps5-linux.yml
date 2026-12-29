@@ -10,6 +10,10 @@ on:
       - '.github/workflows/ps5-linux.yml'
       - 'linux/packaging/pleazyng-ps5.sh'
       - 'linux/packaging/package-ps5-linux.py'
+      # These bind the leased output and frame clock to the real player.
+      # The isolated carrier tests don't compile Flutter's render worker.
+      - 'linux/runner/mpv/mpv_player.cc'
+      - 'linux/runner/mpv/mpv_plugin.cc'
       - 'test/ps5_linux_test.dart'
 
 permissions:

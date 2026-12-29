@@ -834,12 +834,14 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
     EGLSurface surface, int width, int height, const StandardDvFrameAdapter& adapter, uint32_t* pixels, size_t stride,
     size_t length) {
   mpv_render_context* render_context = nullptr;
+  mpv_handle* time_source = nullptr;
   EGLDisplay display = EGL_NO_DISPLAY;
   EGLContext context = EGL_NO_CONTEXT;
   uint32_t version;
   {
     std::lock_guard<std::mutex> lock(native_mutex_);
-    if (disposed_ || !mpv_gl_ || standard_dv_base_only_ || !standard_dv_engine_version_) return std::nullopt;
+    if (disposed_ || !mpv_ || !mpv_gl_ || standard_dv_base_only_ || !standard_dv_engine_version_) return std::nullopt;
+    time_source = mpv_;
     version = standard_dv_engine_version_;
     render_context = mpv_gl_;
     display = egl_display_;
@@ -866,9 +868,15 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
   const bool extended = version == PLEAZYNG_STANDARD_DV_FRAME_VERSION_2;
   frame.size = extended ? sizeof(storage) : sizeof(frame);
   mpv_opengl_fbo fbo{static_cast<int>(standard_dv_fbo_), width, height, GL_RGBA16};
+  mpv_render_frame_info next{};
+  const bool timed = mpv_render_context_get_info(render_context, {MPV_RENDER_PARAM_NEXT_FRAME_INFO, &next}) >= 0 &&
+                     next.flags == MPV_RENDER_FRAME_INFO_PRESENT;
+  const DvFramePacing pacing(mpv_get_time_us(time_source), timed ? next.target_time : 0);
+  int block = pacing.active() ? 0 : 1;
   mpv_render_param params[] = {
       {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
       {static_cast<mpv_render_param_type>(PLEAZYNG_MPV_RENDER_PARAM_STANDARD_DV_FRAME), &frame},
+      {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block},
       {MPV_RENDER_PARAM_INVALID, nullptr},
   };
   needs_redraw_.store(false);
@@ -877,13 +885,22 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
     return std::nullopt;
   auto prepared = extended ? adapter.Prepare(storage, false) : adapter.Prepare(frame, false);
   if (!prepared) return std::nullopt;
+  // The render worker holds only the inactive buffer. Never sleep on the
+  // UI thread or advance the adapter before the corresponding DRM flip.
+  auto finish = [&]() {
+    if (pacing.active()) {
+      prepared->paced_us = pacing.Remaining(mpv_get_time_us(time_source));
+      if (prepared->paced_us) g_usleep(static_cast<gulong>(prepared->paced_us));
+    }
+    return std::move(prepared);
+  };
   if (pq_compute_ && adapter.pq_rgb() &&
       pq_compute_->Pack(standard_dv_texture_, adapter.hdr10plus_version(), frame, pixels, stride, length,
                         prepared->hdr10plus))
-    return prepared;
+    return finish();
   if (pq_compute_ && !adapter.pq_rgb() &&
       pq_compute_->PackDv(standard_dv_texture_, frame, *prepared, adapter.target(), pixels, stride, length))
-    return prepared;
+    return finish();
   // The fallback reads the same frame. Allocate the full RGBA16 staging
   // buffer only for a path which actually needs it.
   standard_dv_pixels_.resize(static_cast<size_t>(width) * height * 4);
@@ -899,7 +916,7 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
                                          frame, *prepared, standard_dv_pixels_.data(), static_cast<size_t>(width) * 4,
                                          standard_dv_pixels_.size(), pixels, stride, length))
     return std::nullopt;
-  return prepared;
+  return finish();
 }
 
 void MpvPlayer::ReportRenderFailure() {

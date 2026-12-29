@@ -15,6 +15,25 @@ struct PreparedStandardDvFrame {
   StandardDvPacketBatch packets;
   low_latency::Trim trim{};
   Hdr10PlusFrame hdr10plus{};
+  int64_t paced_us = 0;
+
+  bool OverBudget(int64_t elapsed_us, double fps) const {
+    return elapsed_us > paced_us && (elapsed_us - paced_us) * fps > 1000000.;
+  }
+};
+
+// On timed libmpv frames, do the conversion during the render headroom
+// and wait only for the remainder. Keep zero, stale and implausible
+// targets on libmpv's default timing path.
+class DvFramePacing {
+ public:
+  DvFramePacing(int64_t now, int64_t target)
+      : start_(now), target_(now > 0 && target > now && target - now <= 100000 ? target : 0) {}
+  bool active() const { return target_ != 0; }
+  int64_t Remaining(int64_t now) const { return now >= start_ && now < target_ ? target_ - now : 0; }
+
+ private:
+  int64_t start_, target_;
 };
 
 // Keep this state with the lease, not the renderer. Preparing (or rejecting)

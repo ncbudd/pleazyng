@@ -589,7 +589,7 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
               (presenter->low_latency_target().peak_pq || presenter->hdr10plus_version() >= 0 ||
                presenter->static_hdr10())) {
             auto& session = *self->standard_dv;
-            const bool late = (g_get_monotonic_time() - render_start) * session.fps > G_TIME_SPAN_SECOND;
+            const bool late = candidate->value().OverBudget(g_get_monotonic_time() - render_start, session.fps);
             session.late_frames = late ? session.late_frames + 1 : 0;
             if (session.late_frames >= 6 && presenter->hdr10plus_version() >= 0) {
               prefer_static = true;
