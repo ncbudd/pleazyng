@@ -329,6 +329,18 @@ jobs:
             --test-output-dir "$RUNNER_TEMP/maestro-ios" \
             .maestro/flows
 
+      - name: Run the iPhone codec and track-selection flow suite
+        timeout-minutes: 75
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
+        run: |
+          set -euo pipefail
+          maestro --device "$IOS_SIMULATOR_ID" test \
+            -e JELLYFIN_URL=http://127.0.0.1:8096 \
+            --config .maestro/media-config.yaml \
+            --test-output-dir "$RUNNER_TEMP/maestro-ios-media" \
+            .maestro/media_flows
+
       - name: Release iPhone simulator resources before iPad
         if: success()
         shell: bash
@@ -389,6 +401,18 @@ jobs:
             -e JELLYFIN_URL=http://127.0.0.1:8096 \
             --test-output-dir "$RUNNER_TEMP/maestro-ipados" \
             .maestro/flows
+
+      - name: Run the iPad codec and track-selection flow suite
+        timeout-minutes: 75
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
+        run: |
+          set -euo pipefail
+          maestro --device "$IPADOS_SIMULATOR_ID" test \
+            -e JELLYFIN_URL=http://127.0.0.1:8096 \
+            --config .maestro/media-config.yaml \
+            --test-output-dir "$RUNNER_TEMP/maestro-ipados-media" \
+            .maestro/media_flows
 
       - name: Capture iOS simulator diagnostics
         if: failure()
@@ -480,7 +504,9 @@ jobs:
           name: ios-interaction-evidence-${{ inputs.release_run }}
           path: |
             ${{ runner.temp }}/maestro-ios/
+            ${{ runner.temp }}/maestro-ios-media/
             ${{ runner.temp }}/maestro-ipados/
+            ${{ runner.temp }}/maestro-ipados-media/
             ${{ runner.temp }}/ios-simulator-app.json
             ${{ runner.temp }}/ios-simulator-app.sha256
             ${{ runner.temp }}/ios-failure.png
