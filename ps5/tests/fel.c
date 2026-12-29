@@ -51,6 +51,32 @@ static void check_dual(AVDOVIMetadata *md,int scale,int order){
     av_free(actual);av_free(expected);
     av_frame_free(&b);av_frame_free(&ref);av_frame_free(&e);
 }
+// Exercise the worker pool, non-vector tail, clipped domains and mixed
+// mappings. Read the source again after dispatch to detect any writes.
+static void check_single(plz_fel *f,AVDOVIMetadata *md){
+    enum { w=970,h=54,pixels=w*h };
+    plz_curve t[3];
+    assert(plz_mapping_tables(md,t,8));
+    AVFrame *b=rectangle(w,h,0);
+    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++)
+        plz_row(b,c,y)[x]=(x*19+y*23+37*c+x*y)&1023;
+    uint16_t *out=av_malloc(pixels*3);
+    assert(out);
+    plz_map_rows(f,b,NULL,t,out);
+    for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++){
+        int code=plz_row(b,c,y)[x];
+        assert(code==((x*19+y*23+37*c+x*y)&1023));
+        int i=c?x:x/2,j=c?y:y/2;
+        uint16_t *a=plz_row(b,0,j*2)+2*i,*d=plz_row(b,0,j*2+1)+2*i;
+        int l=c?(a[0]+a[1]+d[0]+d[1]+2)/4:code;
+        uint16_t expected;
+        plz_both(t+c,code,0,l,plz_row(b,1,j)[i],plz_row(b,2,j)[i],&expected);
+        int offset=c?pixels+(c-1)*(pixels/4):0;
+        assert(out[offset+y*(w>>!!c)+x]==expected);
+    }
+    av_free(out);
+    av_frame_free(&b);
+}
 // Independent floating-point bilinear reference. Locate each output
 // position first in base luma pixels, then EL luma, then EL samples.
 static void check_grid(void){
@@ -109,6 +135,14 @@ int main(int argc,char **argv){
     assert(!plz_fel_take(&f,41707));
     AVFrame *e=plz_fel_take(&f,41708);
     assert(e && e->width==64 && !plz_fel_take(&f,41708));
+    f.queue[f.count++]=av_frame_clone(e);
+    f.queue[f.count++]=av_frame_clone(e);
+    f.queue[f.count++]=av_frame_clone(e);
+    f.queue[1]->pts++;
+    assert(!plz_fel_take(&f,41708) && f.count==1);
+    AVFrame *next=plz_fel_take(&f,41709);
+    assert(next && !f.count);
+    av_frame_free(&next);
     av_frame_free(&e);
     plz_fel_reset(&f,0);
     plz_fel_feed(&f,&p);plz_fel_feed(&f,NULL);
@@ -133,6 +167,7 @@ int main(int argc,char **argv){
         plz_curve identity[3];
         h->disable_residual_flag=1;
         assert(plz_mapping_tables(md,identity,8));
+        check_single(&f,md);
         for(int code=0;code<1024;code++){
             uint16_t twelve=0;
             assert(plz_both(identity,code,0,code,512,512,&twelve)==code);
@@ -143,6 +178,7 @@ int main(int argc,char **argv){
         m->curves[1].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
         m->curves[1].mmr_order[0]=1;m->curves[1].mmr_coef[0][0][0]=1<<20;
         assert(plz_mapping_tables(md,identity,8));
+        check_single(&f,md);
         assert(plz_sample(identity+1,512,0,1,512,512)==64);
         assert(plz_sample(identity+1,512,0,1023,512,512)==940);
         m->curves[0].pivots[0]=0;m->curves[0].pivots[1]=1023;
@@ -167,7 +203,15 @@ int main(int argc,char **argv){
     }
     pp_frame src={.format=PP_FRAME_NV12_10,.width=128,.height=128,
         .planes={(uint8_t*)y,(uint8_t*)uv},.strides={272,272}};
-    assert(plz_copy_main10(&b,&src));
+    AVFrame *held=av_frame_clone(b);
+    assert(held);
+    src.strides[1]++;
+    assert(!plz_copy_main10(&b,&src));
+    src.strides[1]--;
+    src.pts_us=77;
+    assert(plz_copy_main10(&b,&src) && b->pts==77);
+    assert(plz_row(held,0,0)[0]==515);
+    av_frame_free(&held);
     assert(plz_row(b,1,62)[63]==513 && plz_row(b,2,62)[63]==514);
     m->curves[1].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
     m->curves[1].mmr_order[0]=1;m->curves[1].mmr_coef[0][0][1]=1<<20;
@@ -208,6 +252,11 @@ int main(int argc,char **argv){
     e->pts=12345;
     pleazyng_dv_request();
     assert(!plz_compose_timed(&f,b,e,md,12346) && pleazyng_dv_status().state==PLZ_DV_ARMED);
+    b->pts=12344;
+    f.frameToken=99;
+    assert(!plz_compose_timed(&f,b,e,md,12345) && !f.frameToken);
+    assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
+    b->best_effort_timestamp=12345;
     e->flags|=AV_FRAME_FLAG_CORRUPT;
     assert(!plz_compose(&f,b,e,md));
     assert(!plz_compose_timed(&f,b,e,md,12345) && pleazyng_dv_status().state==PLZ_DV_ARMED);
@@ -259,6 +308,10 @@ int main(int argc,char **argv){
         test_arm();
         assert(!plz_single_carrier(&f,base,md,profile,AV_NOPTS_VALUE));
         assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
+        base->pts=42;
+        assert(!plz_single_carrier(&f,base,md,profile,43));
+        assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
+        base->pts=AV_NOPTS_VALUE;
         uint64_t probe=plz_single_carrier(&f,base,md,profile,43);
         assert(probe && pleazyng_dv_tiled() && plz_row(base,0,0)[0]==512);
         test_expected(43,2048);
@@ -288,6 +341,13 @@ int main(int argc,char **argv){
     puts("FEL + authored FFmpeg metadata to 12-bit Standard DV carrier passed");
 #endif
     for(int scale=1;scale<=2;scale++)for(int order=1;order<=3;order++)check_dual(md,scale,order);
+    h->disable_residual_flag=1;
+    check_single(&f,md);
+    m->curves[0].mapping_idc[0]=AV_DOVI_MAPPING_MMR;
+    m->curves[0].mmr_order[0]=1;
+    m->curves[0].mmr_coef[0][0][4]=1<<20;
+    check_single(&f,md);
+    puts("Single-layer 12-bit worker output matches scalar codes with unchanged base planes");
     puts("FEL dual output matches scalar reconstruction for all six fixtures");
     av_frame_free(&b);av_frame_free(&e);av_free(md);plz_fel_reset(&f,1);
 }
