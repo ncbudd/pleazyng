@@ -183,6 +183,13 @@ typedef struct AgcKernelSwVersion {
         self.assertIn("compile_log=output/app/.build/compile.log", build)
         self.assertIn("grep -n -E -C 3", build)
         self.assertIn("tail -n 100", build)
+        script_start = "bash -lc '\n"
+        script_end = "\n'\npython3 ps5/release.py collect"
+        self.assertEqual(build.count(script_start), 1)
+        self.assertEqual(build.count(script_end), 1)
+        inner_script = build.split(script_start, 1)[1].split(script_end, 1)[0]
+        self.assertNotIn("'", inner_script)
+        subprocess.run(["bash", "-n", "-c", inner_script], check=True)
 
     def test_player_headers_include_all_native_and_generated_headers(self):
         with tempfile.TemporaryDirectory() as tmp:

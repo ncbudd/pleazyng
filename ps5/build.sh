@@ -95,8 +95,8 @@ docker run --rm -v "$tree:/workspace" -w /workspace -e TITLE_ID="$(field title)"
   if ! ./scripts/package-app.sh --ffpfsc --zip 2>&1 | tee output-ps5.log; then
     compile_log=output/app/.build/compile.log
     if [[ -s "$compile_log" ]]; then
-      echo '--- compiler errors from compile.log ---' >&2
-      if ! grep -n -E -C 3 'error:|fatal error:|undefined reference|FAILED:' "$compile_log"; then
+      echo "--- compiler errors from compile.log ---" >&2
+      if ! grep -n -E -C 3 "error:|fatal error:|undefined reference|FAILED:" "$compile_log"; then
         tail -n 100 "$compile_log" >&2
       fi
     fi
