@@ -280,7 +280,7 @@ class NgRail extends StatelessWidget {
         ),
       );
     }
-    return _NgRailItem(
+    final item = _NgRailItem(
       key: ValueKey(entry.id),
       entry: entry,
       current: entry.id == currentId,
@@ -289,6 +289,10 @@ class NgRail extends StatelessWidget {
       onKey: (event) => _onKey(context, entry, event),
       onTap: () => onChoose(entry),
     );
+    // A row that folds a group is not a place to go: the strip at rest shows destinations only, so a bare
+    // chevron does not sit between their icons.
+    final folds = entry.action == NgRailAction.librariesHeader || entry.action == NgRailAction.serverHeader;
+    return folds ? Offstage(key: ValueKey('fold:${entry.id}'), offstage: !open, child: item) : item;
   }
 }
 

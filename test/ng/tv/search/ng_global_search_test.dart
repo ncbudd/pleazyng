@@ -374,6 +374,19 @@ void main() {
       expect(find.byKey(ValueKey('ng-search-tab-$k')), findsOneWidget);
     }
   });
+  testWidgets('one letter with no match asks for a second letter; two letters say nothing was found', (tester) async {
+    final rig = await _pump(tester, _FakeSearchSource((_) async => []));
+    rig.state.searchFor('q');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(t.ng.typeToSearch), findsOneWidget);
+    expect(find.text(t.ng.noResults), findsNothing);
+    rig.state.searchFor('qz');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(t.ng.noResults), findsOneWidget);
+    expect(find.text(t.ng.typeToSearch), findsNothing);
+  });
   testWidgets('One-character title and punctuation', (tester) async {
     final rig = await _pump(tester, _FakeSearchSource((_) async => [_movie('m', 'M')]));
     rig.state.searchFor('M');
