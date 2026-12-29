@@ -71,6 +71,23 @@ scanout invalidates the next flip. The playback diagnostic
 `plezyng-dv-output-owner` distinguishes a pending PS5 request from a
 kernel-confirmed flip. A kernel confirmation does not verify the TV.
 
+For an independent test of the dedicated driver's PQ route, run
+`pleazyng-ps5.sh --console-hdr-fallback` from the same local text login used
+for the Dolby test. In a running Wayland session, use `--check-hdr-fallback`
+for read-only discovery and `--test-hdr-fallback` for the signal test.
+These commands bypass Dolby selection only within the test. They require
+the same display identity, lease, deep colour, EDID and PQ controls as the
+player. A forced SDR preference still disables the test.
+
+The test varies the brightness of one of eight bars in a synthetic UHD
+picture. On a dynamic candidate, expect 24 acknowledged HDR10+ payloads
+followed by two HDR10 flips of the final picture. An unexpected fallback
+fails the dynamic test even if all pixels were presented. A static-only
+sink should report 26 HDR10 flips. Capture the actual HDMI link and match
+the vendor bytes to the log. Its microsecond figures include conversion,
+submission and the wait for a flip. They exclude the two five-second holds
+for inspection. This test does not time decoding or verify TV reception.
+
 The [PS5 Pro hardware report](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md)
 describes a loss of the Dolby Vision signal with AC-3 and E-AC-3
 passthrough. While the Pro bridge is configured, Pleazyng removes those

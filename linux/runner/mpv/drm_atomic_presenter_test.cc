@@ -592,6 +592,19 @@ int main() {
     assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
     assert(!f.presenter->hdr10plus_signaled() && f.presenter->Stop());
   });
+  Run([] {
+    Fixture f(777);
+    f.state.standard = f.state.dp = true;
+    f.state.AddPlusSink(true);
+    f.state.properties[44][2].name = mpv::kPs5StandardDv;
+    f.state.plus = true;
+    auto& props = f.state.properties[44];
+    props.erase(props.begin() + 6);  // No low-latency DV switch on the PS5 link.
+    // Exercise PQ on a dual-capability TV without needing to change its EDID.
+    assert(f.presenter->Configure(44, 55, 66, Mode(), mpv::DrmOutputEncoding::kPqOnly));
+    assert(f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
+    assert(!f.presenter->standard_dv_signaled() && f.presenter->hdr10plus_signaled());
+  });
   for (bool first : {true, false}) Run([first] {
     Fixture f(777);
     f.state.dp = true;

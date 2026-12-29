@@ -75,9 +75,9 @@ DrmStandardDvBuffer::~DrmStandardDvBuffer() {
 }
 
 bool DrmStandardDvOutput::Configure(
-    DrmAtomicPresenter& presenter, uint32_t connector, uint32_t width, uint32_t height, double fps) {
+    DrmAtomicPresenter& presenter, uint32_t connector, uint32_t width, uint32_t height, double fps, bool pq_only) {
   if (width_ || !width || width > 4096 || !height || height > 2160 ||
-      !presenter.ConfigureStandardDvOutput(connector, width, height, fps))
+      !presenter.ConfigureStandardDvOutput(connector, width, height, fps, pq_only))
     return false;
   return Allocate(presenter, width, height);
 }

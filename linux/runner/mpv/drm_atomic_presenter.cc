@@ -528,7 +528,8 @@ bool DrmAtomicPresenter::Configure(
   self.target = {};
   self.plus_version = -1;
   self.rgb10 = false;
-  self.standard_dv = encoding == DrmOutputEncoding::kStandardDolbyVision;
+  const bool pq_only = encoding == DrmOutputEncoding::kPqOnly;
+  self.standard_dv = encoding == DrmOutputEncoding::kStandardDolbyVision || pq_only;
   self.standard_dv_signaled = false;
   self.signal_properties.clear();
   struct stat descriptor{};
@@ -576,7 +577,7 @@ bool DrmAtomicPresenter::Configure(
       (type->second.flags & DRM_MODE_PROP_LEGACY_TYPE) != DRM_MODE_PROP_ENUM || type->second.value != 1)
     return self.Fail("atomic-primary-plane-required");
   if (self.standard_dv && ((mode.flags & (DRM_MODE_FLAG_INTERLACE | DRM_MODE_FLAG_DBLSCAN | DRM_MODE_FLAG_3D_MASK)) ||
-                           !self.ConfigureStandardDv()))
+                           !self.ConfigureStandardDv(pq_only, pq_only)))
     return self.Fail("standard-dv-connector-contract-unavailable");
   drm_mode_create_blob blob{};
   blob.data = Address(&mode);
@@ -593,7 +594,7 @@ bool DrmAtomicPresenter::Configure(
 }
 
 bool DrmAtomicPresenter::ConfigureStandardDvOutput(
-    uint32_t connector, uint32_t width, uint32_t height, double source_fps) {
+    uint32_t connector, uint32_t width, uint32_t height, double source_fps, bool pq_only) {
   auto& self = *impl_;
   if (self.fd < 0 || !std::isfinite(source_fps) || source_fps < 1 || source_fps > 120)
     return self.Fail("invalid-standard-dv-source");
@@ -652,7 +653,8 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
     score = error;
   }
   if (!selected) selected = pulldown;
-  return selected ? Configure(connector, crtc, primary, *selected, DrmOutputEncoding::kStandardDolbyVision)
+  const auto encoding = pq_only ? DrmOutputEncoding::kPqOnly : DrmOutputEncoding::kStandardDolbyVision;
+  return selected ? Configure(connector, crtc, primary, *selected, encoding)
                   : self.Fail("standard-dv-matching-connector-mode-unavailable");
 }
 

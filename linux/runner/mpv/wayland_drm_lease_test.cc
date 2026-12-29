@@ -228,6 +228,19 @@ int main() {
     assert(adapter.pictures() == 2 && !adapter.fel_pictures());
     adapter.SetTarget({}, -1, true);
     assert(!PackBars(adapter, pixels.data(), stride, pixels.size(), true));
+    std::vector<uint16_t> input;
+    adapter.SetTarget({}, 1);
+    assert(!PackPqBars(adapter, pixels.data(), stride, 1, 3, input));
+    auto dim = PackPqBars(adapter, pixels.data(), stride, pixels.size(), 3, input);
+    assert(dim && dim->hdr10plus.Valid(1));
+    auto bright = PackPqBars(adapter, pixels.data(), stride, pixels.size(), 24, input);
+    assert(bright && bright->hdr10plus.Valid(1) && dim->hdr10plus.payload != bright->hdr10plus.payload);
+    const auto dynamic = pixels;
+    adapter.Presented(std::move(*bright));
+    adapter.SetTarget({}, -1, true);
+    std::fill(pixels.begin(), pixels.end(), ~0u);
+    auto hdr = PackPqBars(adapter, pixels.data(), stride, pixels.size(), 25, input);
+    assert(hdr && hdr->hdr10plus.Valid(-1) && pixels == dynamic);
   }
   const size_t baseline_descriptors = OpenDescriptors();
   {
@@ -257,6 +270,15 @@ int main() {
     candidates.back().name = "HDMI-A-1";
     assert(mpv::ps5_check::Select(candidates, "DP-1"));
     assert(!mpv::ps5_check::Select(candidates, "HDMI-A-1"));
+    assert(!mpv::ps5_check::Select(candidates, "DP-1", true));
+    auto& screen = candidates.front().driver;
+    screen.hdr10_property = 102;
+    assert(mpv::ps5_check::Select(candidates, "DP-1", true));
+    screen.standard_dv_property = 0;
+    assert(!mpv::ps5_check::Select(candidates, "DP-1"));
+    assert(mpv::ps5_check::Select(candidates, "DP-1", true));
+    screen.ps5_pro_bridge = true;
+    assert(!mpv::ps5_check::Select(candidates, "DP-1", true));
     assert(server.requests == 0);
     const auto initial_offer_revision = owner.offer_revision();
     assert(offers.size() == 2);

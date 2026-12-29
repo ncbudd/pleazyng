@@ -6,7 +6,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     echo "Pleazyng for PS5 Linux needs the x86-64 Linux bundle." >&2
     exit 1
 fi
-if [[ ${1:-} == --console-dolby-vision || ${1:-} == --console-player ]]; then
+if [[ ${1:-} == --console-dolby-vision || ${1:-} == --console-hdr-fallback || ${1:-} == --console-player ]]; then
     # Use a disposable compositor for a single-TV Linux console. labwc
     # offers desktop outputs through drm-lease-v1 and owns the seat itself.
     # Do not inherit a display socket or take DRM master in the player.
@@ -21,7 +21,7 @@ if [[ ${1:-} == --console-dolby-vision || ${1:-} == --console-player ]]; then
     fi
     if [[ -x "$dir/pleazyng.sh" && -x "$dir/pleazyng" ]]; then
         export PLEAZYNG_CHECK="$dir/pleazyng.sh"
-    elif [[ $1 == --console-dolby-vision && -x "$dir/pleazyng-ps5-check" ]]; then
+    elif [[ $1 != --console-player && -x "$dir/pleazyng-ps5-check" ]]; then
         export PLEAZYNG_CHECK="$dir/pleazyng-ps5-check"
     else
         echo "The console player needs the Linux app. The signal test can also use the PS5 check utility." >&2
@@ -39,6 +39,8 @@ if [[ -z ${WAYLAND_DISPLAY:-} ]]; then exit 3; fi
 export XDG_SESSION_TYPE=wayland GDK_BACKEND=wayland
 if [[ $PLEAZYNG_SESSION_MODE == --console-player ]]; then
     "$PLEAZYNG_CHECK"
+elif [[ $PLEAZYNG_SESSION_MODE == --console-hdr-fallback ]]; then
+    { "$PLEAZYNG_CHECK" --check-hdr-fallback && "$PLEAZYNG_CHECK" --test-hdr-fallback; } > "$PLEAZYNG_SESSION/log" 2>&1
 else
     { "$PLEAZYNG_CHECK" --check-dolby-vision && "$PLEAZYNG_CHECK" --test-dolby-vision; } > "$PLEAZYNG_SESSION/log" 2>&1
 fi
@@ -46,8 +48,8 @@ printf '%d\n' "$?" > "$PLEAZYNG_SESSION/result"
 END_SESSION
     export PLEAZYNG_SESSION="$session" PLEAZYNG_CHECK_DIR="$dir"
     launch=(labwc -C "$session" -S 'bash ./session')
-    if [[ $1 == --console-dolby-vision ]]; then
-        echo "Starting a temporary labwc session. A successful check displays 4K bars for 12 seconds." >&2
+    if [[ $1 != --console-player ]]; then
+        echo "Starting a temporary labwc session. A successful check displays 4K bars for about 12 seconds." >&2
         launch=(timeout -k 8s 60s "${launch[@]}")
     fi
     status=0
@@ -69,7 +71,7 @@ if [[ ! -x "$dir/pleazyng.sh" || ! -x "$dir/pleazyng" ]]; then
 fi
 export PLEAZYNG_PS5_LINUX=1
 case ${1:-} in
-    --check-dolby-vision|--test-dolby-vision)
+    --check-dolby-vision|--test-dolby-vision|--check-hdr-fallback|--test-hdr-fallback)
         if (( $# != 1 )); then
             echo "Run $1 on its own, without a movie or other options." >&2
             exit 2

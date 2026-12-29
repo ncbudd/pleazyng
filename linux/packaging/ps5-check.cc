@@ -8,6 +8,9 @@ int main(int argc, char** argv) {
     std::puts("Testing TV-led Dolby Vision on the offered PS5 display for 12 seconds. Press Ctrl+C to stop.");
     return mpv::ps5_check::Run(true);
   }
-  std::fputs("Run with --check-dolby-vision for discovery or --test-dolby-vision to display bars.\n",stderr);
+  if (argc == 2 && !std::strcmp(argv[1], "--check-hdr-fallback")) return mpv::ps5_check::Run(false, true);
+  if (argc == 2 && !std::strcmp(argv[1], "--test-hdr-fallback")) return mpv::ps5_check::Run(true, true);
+  std::fputs("Use --check-dolby-vision or --check-hdr-fallback for discovery. "
+             "Use --test-dolby-vision or --test-hdr-fallback to display bars.\n", stderr);
   return 2;
 }

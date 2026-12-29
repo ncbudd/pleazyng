@@ -39,7 +39,7 @@ exec bash ./session <&-
             checker = """
 [[ $WAYLAND_DISPLAY == wayland-test && $PLEAZYNG_PS5_LINUX == 1 && $GDK_BACKEND == wayland ]]
 echo "called $*"
-if [[ ${1:-} == --check-dolby-vision ]]; then exit "${PROBE_RESULT:-0}"; fi
+if [[ ${1:-} == --check-dolby-vision || ${1:-} == --check-hdr-fallback ]]; then exit "${PROBE_RESULT:-0}"; fi
 exit "${RESULT:-0}"
 """
             executable("pleazyng-ps5-check", checker)
@@ -62,6 +62,10 @@ exit "${RESULT:-0}"
             self.assertEqual(session(2, option, PROBE_RESULT="2"), check)
             self.assertEqual(session(3, option, RESULT="3"), both)
             self.assertEqual(session(0, option), both)
+            pq = ["called --check-hdr-fallback", "called --test-hdr-fallback"]
+            self.assertEqual(session(0, "--console-hdr-fallback"), pq)
+            self.assertEqual(session(2, "--console-hdr-fallback", PROBE_RESULT="2"), pq[:1])
+            self.assertEqual(session(3, "--console-hdr-fallback", RESULT="3"), pq)
             executable("pleazyng.sh", checker)
             executable("pleazyng", "exit 99")
             self.assertEqual(session(0, "--console-player"), ["called "])
@@ -76,7 +80,7 @@ exit "${RESULT:-0}"
                 stub = root / name
                 stub.write_text('#!/bin/sh\necho "$PLEAZYNG_PS5_LINUX $*"\n')
                 stub.chmod(0o755)
-            for option in ("--check-dolby-vision", "--test-dolby-vision"):
+            for option in ("--check-dolby-vision", "--test-dolby-vision", "--check-hdr-fallback", "--test-hdr-fallback"):
                 command = ["bash", str(launcher), option]
                 ok = subprocess.run(command, text=True, capture_output=True, check=True)
                 self.assertEqual(ok.stdout.strip(), "1 " + option)
