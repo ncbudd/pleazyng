@@ -414,8 +414,8 @@ extern "C" int pleazyng_channel_authorize(const char*,const char*,void(*)(void*)
         evo_feedback(EVO_FB_OPEN);
         return evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept) != 0;
     }''')
-    replace(host, '''        if (pressed & PadButtons::Cross)  key = EvoRmlProviderHost::KeyAccept;
-        else if (pressed & PadButtons::Circle) key = EvoRmlProviderHost::KeyBack;''', '''        if (pressed & PadButtons::Cross) {
+    replace(host, '''        else if (pressed & PadButtons::Cross)  key = EvoRmlProviderHost::KeyAccept;
+        else if (pressed & PadButtons::Circle) key = EvoRmlProviderHost::KeyBack;''', '''        else if (pressed & PadButtons::Cross) {
             const char* channel=evo_rmlui_provider_get_focused_id();
             if ((m_providerId=="iptv" || m_providerId=="xtream") && channel && channel[0] &&
                 !evo_rmlui_provider_get_focused_is_folder()) {
