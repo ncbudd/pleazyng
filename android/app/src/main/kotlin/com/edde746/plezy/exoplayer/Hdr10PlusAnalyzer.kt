@@ -31,6 +31,7 @@ internal class Hdr10PlusAnalyzer(
     private const val TEMPORAL_ID_MASK = 7
     private const val HEVC_VCL_LIMIT = 32
     private const val HEVC_TYPE_MASK = 0x7e
+    private const val FORBIDDEN_OR_LAYER_BIT = 0x81
     private const val SHORT_PREFIX = 3
     private const val LONG_PREFIX = 4
     private const val HEADER_SIZE = 2
@@ -73,30 +74,36 @@ internal class Hdr10PlusAnalyzer(
       return (input[vcl + prefix].toInt() and HEVC_TYPE_MASK) ushr 1
     }
 
+    private fun startCode(data: ByteArray, header: Int): Int {
+      val long = header >= LONG_PREFIX && data[header - LONG_PREFIX].toInt() == 0
+      return header - if (long) LONG_PREFIX else SHORT_PREFIX
+    }
+
+    // Exactly one base picture per sample. Do not read the next start
+    // code as the continuation flag of a truncated slice.
+    private fun validSlice(data: ByteArray, header: Int, end: Int, first: Boolean): Boolean {
+      val base = data[header].toInt() and FORBIDDEN_OR_LAYER_BIT == 0
+      val temporal = data[header + 1].toInt() in 1..TEMPORAL_ID_MASK
+      val payload = header + HEADER_SIZE
+      return base && temporal && payload < end && (data[payload] < 0) == first
+    }
+
     private fun firstSlice(data: ByteArray, sei: DvBitstreamSanitizer): Int {
       var header = nextHeader(data, 0)
       var slice = -1
       while (header < data.size) {
         val type = (data[header].toInt() and HEVC_TYPE_MASK) ushr 1
         val next = nextHeader(data, header + HEADER_SIZE)
-        if (type == PREFIX_SEI || type == SUFFIX_SEI) {
-          // Only SEI can carry authored ST 2094-40. A matching sequence
-          // inside compressed picture data must not disable the analyzer.
-          val end = if (next == data.size) next else next - SHORT_PREFIX
-          if (sei.hasHdr10Plus(data, header + HEADER_SIZE, end)) return -1
-        } else if (type < HEVC_VCL_LIMIT) {
-          // Exactly one base picture per extractor sample. A second first
-          // slice, orphan continuation or another layer cannot share its ID.
-          val first = data[header].toInt()
-          val second = data[header + 1].toInt() and 0xff
-          if (first and 0x81 != 0 || second !in 1..TEMPORAL_ID_MASK || header + HEADER_SIZE >= data.size) return -1
-          val firstSlice = data[header + HEADER_SIZE] < 0
-          if (firstSlice != (slice < 0)) return -1
-          if (firstSlice) {
-            val long = header >= LONG_PREFIX && data[header - LONG_PREFIX].toInt() == 0
-            slice = header - if (long) LONG_PREFIX else SHORT_PREFIX
-          }
+        val end = if (next == data.size) next else startCode(data, next)
+        // Only SEI can carry authored ST 2094-40. Do not search compressed
+        // picture data for accidental matches.
+        val invalid = when {
+          type == PREFIX_SEI || type == SUFFIX_SEI -> sei.hasHdr10Plus(data, header + HEADER_SIZE, end)
+          type < HEVC_VCL_LIMIT -> !validSlice(data, header, end, slice < 0)
+          else -> false
         }
+        if (invalid) return -1
+        if (type < HEVC_VCL_LIMIT && slice < 0) slice = startCode(data, header)
         header = next
       }
       return slice
@@ -304,7 +311,7 @@ internal class Hdr10PlusAnalyzer(
       val replacement = decoder.replacement
       decoder.closeDecoder()
       queue.forEach { it.sei = null }
-      if (!decoder.ensureOpen(softwareOnly = replacement == null, replacement = replacement)) return false
+      if (!decoder.ensureOpen(softwareOnly = replacement == null, replacement = replacement)) break
       softwareOnly = !decoder.usingHardware
       val replayed = queue.toList().all { frame ->
         if (frame.passThrough) return@all true

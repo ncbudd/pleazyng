@@ -91,7 +91,8 @@ private class BrokenImageDecoder(
       check(id == 0L)
       return false
     }
-    check(data != null && ByteBuffer.wrap(data).int == 1)
+    val start = ByteBuffer.wrap(checkNotNull(data)).int
+    check(start == 1 || start ushr Byte.SIZE_BITS == 1) { "Expected a three- or four-byte HEVC start code" }
     check(id == (++count).toLong())
     return true
   }
@@ -337,6 +338,8 @@ private fun checkAccessUnits() {
     continuation to false,
     first + first to false,
     first.copyOf(5) to false,
+    first + continuation.copyOf(5) + byteArrayOf(0, 0, 1, 70, 1, -128) to false,
+    first + continuation.copyOf(5) + byteArrayOf(0, 0, 0, 1, 70, 1, -128) to false,
     first.copyOf().apply { this[3] = 39 } to false,
     first.copyOf().apply { this[4] = 9 } to false
   )
@@ -437,7 +440,11 @@ private fun checkMidstreamLoss(csd: ByteArray, frames: List<ByteArray>, expected
 
 private fun checkHardwareReplay(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
   for ((usable, end) in listOf(true to false, false to false, true to true, false to true)) {
-    val samples = if (end) frames.take(3) else frames
+    val samples = (if (end) frames.take(3) else frames).map { frame ->
+      // Encoders differ on the optional zero before an Annex B start code.
+      // Exercise the short form even on hosts that only emit long prefixes.
+      if (usable && ByteBuffer.wrap(frame).int == 1) frame.copyOfRange(1, frame.size) else frame
+    }
     lateinit var first: BrokenImageDecoder
     val failed = BrokenImageDecoder(end) { error("decoder retries must be bounded") }
     var openings = 0
@@ -448,7 +455,7 @@ private fun checkHardwareReplay(csd: ByteArray, frames: List<ByteArray>, expecte
     var count = 0
     val analyzer = Hdr10PlusAnalyzer(csd, 1f, { first }) { bytes, time, flags ->
       check(time == count.toLong() && flags == 9)
-      if (usable) check(bytes.size > frames[count].size) else check(bytes.contentEquals(expected[count]))
+      if (usable) check(bytes.size > samples[count].size) else check(bytes.contentEquals(expected[count]))
       count++
     }
     samples.forEachIndexed { i, data -> analyzer.offer(data, i.toLong(), 9) }
