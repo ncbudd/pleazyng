@@ -55,6 +55,10 @@ void main() {
     final data = tester.getSemantics(finder).getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
+    final semanticWidget = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == t.common.back,
+    );
+    expect(tester.widget<Semantics>(semanticWidget).excludeSemantics, isTrue);
     semantics.dispose();
   });
 

@@ -119,9 +119,10 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
             padding: const EdgeInsets.all(8),
             child: Semantics(
               // Keep this as the single labeled button node. A child
-              // IconButton can leave Linux's native accessibility bridge with
-              // an unnamed icon-only control.
+              // gesture or Tooltip node can otherwise leave Linux's native
+              // accessibility bridge with an unnamed control.
               container: true,
+              excludeSemantics: true,
               label: semanticLabel,
               button: true,
               onTap: _handlePressed,

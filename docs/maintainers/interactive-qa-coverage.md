@@ -3067,3 +3067,47 @@ interactive evidence. The previous failed Linux and Windows runs and all
 canceled superseded runs remain preserved as historical evidence; none is
 counted as a pass for this head. The feature-surface backlog and full goal
 remain open.
+
+### Desktop Back and Windows runner recheck — 2026-12-29 13:33 UTC
+
+Exact-source Linux run
+[`52527700245`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700245)
+completed failure on x64 and ARM64 after fresh onboarding, Jellyfin sign-in,
+Search, and the `Maestro Movie` detail page. The visible Back arrow remained on
+screen, but each native AT-SPI tree still exposed its hit area as an unnamed
+push button. Both screenshots, complete architecture logs, interaction traces,
+and build identities are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52527700245/`.
+The earlier child semantics remained inside the explicit labeled container;
+the current correction sets `excludeSemantics: true` so the child gesture and
+Tooltip cannot publish a second empty button. The five focused Back widget
+tests and Dart format check pass locally. Native Linux AT-SPI requalification
+is pending the pushed source.
+
+Exact-source Windows run
+[`52527700334`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700334)
+failed x64 before integration-test code connected. Its standalone staged app
+remained alive and reported the Dart VM service and first frame, while Flutter's
+integration runner again reported that its debug log reader stopped or never
+started. The ARM64 job was canceled while building after the x64 failure. The
+x64 startup diagnostics and full verbose Flutter log are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52527700334/`.
+The earlier diagnostic-variable run
+[`52524615815`](https://github.com/snapetech-org/pleazyng/actions/runs/52524615815)
+from `8456a5740` completed with the same integration-runner failure on both
+architectures; its full job log and both artifacts are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52524615815/`.
+Windows interactive qualification remains open; this is an unresolved runner
+attach failure, not a passing Windows UI result.
+
+The queued source-`832b809ab` Android/iOS aggregate
+`52527700326` and macOS interaction run `52527700598` were superseded by this
+semantics correction. Their run, job, and artifact inventories were saved
+before cancellation at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52527700326/`
+and
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-macos-run-52527700598/`.
+Neither had produced UI evidence. The workflow push for the corrected source
+will start the next exact-source lane where its path filters apply. Current
+source iPhone, iPad, Android form-factor, macOS, Windows, PS5, Vega, Tizen,
+tvOS, webOS and aerynOS interaction or compile qualification remains open.
