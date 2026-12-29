@@ -380,9 +380,17 @@ signaling must be checked independently.
 | Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
 | LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
 | PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P5 IPT, P7 FEL, MEL and P8 picture metadata in both decoders. Missing P5 metadata uses a nominal IPT transform for compatibility playback. The Sony OS package still needs a transmitter interface. PS5 Linux has a separate [experimental driver](../../ps5/hdmi/README.md). See [console qualification](../../ps5/QUALIFICATION.md). |
-| Roku | Rank direct copies by decoder, display and bitrate. A P7 compatible base needs HDR10 and supporting metadata. P8 compatibility IDs distinguish PQ, SDR and HLG. A playback failure advances through lower ranked copies, then a Jellyfin or Emby encode when available. |
-| Vega and HarmonyOS | Try the original first. An eligible decoder rejection can retry a separate HDR10+, HDR10, HLG or SDR MP4 copy. Vega uses the video HDR media query. HarmonyOS checks PQ and HLG independently. Jellyfin and Emby can supply a final H.264/AAC HLS encode. |
+| Roku | Rank direct copies by decoder, display and bitrate. A P7 compatible base needs HDR10 and supporting metadata. P8 compatibility IDs distinguish PQ, SDR and HLG. A playback failure advances through lower ranked copies, then an H.264/AAC encode on Plex, Jellyfin or Emby when available. |
+| Vega and HarmonyOS | Try the original first. An eligible decoder rejection can retry a separate HDR10+, HDR10, HLG or SDR MP4 copy. Vega uses the video HDR media query. HarmonyOS checks PQ and HLG independently. Plex, Jellyfin and Emby can supply a final H.264/AAC HLS encode. |
 | Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |
+
+The Plex fallback requests an HLS video encode with stream copying disabled
+for the original single-part movie or episode. It uses the library rating
+key, media index zero and part index zero. A stacked original or an invalid
+key disables this conversion. The Jellyfin and Emby paths keep the selected
+source ID for the final retry when the server supplies one. The server
+must support conversion and [HDR tone mapping](https://support.plex.tv/articles/hdr-to-sdr-tone-mapping/).
+An accepted request alone does not establish correct SDR output.
 
 Roku, Vega and HarmonyOS use the device decoder for these paths. They do
 not reconstruct FEL or generate HDR10+ locally. Alternate library copies

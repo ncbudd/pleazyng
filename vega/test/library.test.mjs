@@ -196,7 +196,40 @@ test("Jellyfin alternatives require the same cut and a local source ID", async t
   ]}]});
   const client = await connect("Jellyfin","https://host","user","pass");
   const {items:[item]} = await client.videos();
+  assert.equal(new URL(client.stream(item)).searchParams.get("MediaSourceId"), "first");
+  assert.equal(new URL(client.fallbacks(item,false)[0]).searchParams.get("MediaSourceId"), "first");
   assert.equal(client.fallbacks(item,true).length,2);
   assert.match(client.fallbacks(item,true)[0], /MediaSourceId=usable&api_key=/);
   assert.match(client.fallbacks(item,false)[0], /AllowVideoStreamCopy=false/);
+});
+
+test("Plex keeps the original part for an HLS encode on a private route", async t => {
+  const proxy = "http://127.0.0.1:8765/abcdefghijklmnopqrstuv/";
+  const version = (id, codec) => ({container:"mp4", videoCodec:codec, duration:12345,
+    Part:[{key:"/library/parts/" + id + "/2/movie.mp4"}]});
+  const original = version(1, "hevc");
+  const film = {title:"Film", type:"movie", ratingKey:"301", Media:[original, version(2,"h264")]};
+  mockServer(t, {MediaContainer:{Metadata:[film, {...film, Media:[original]},
+    {...film, ratingKey:"302&mediaIndex=2", Media:[original]},
+    {...film, Media:[{...original, Part:[...original.Part, ...original.Part]}]}]}});
+  const client = await connect("Plex", "https://host/plex", "", "secret+token", proxy);
+  const {items} = await client.videos();
+  const choices = client.fallbacks(items[0]);
+  assert.equal(choices.length, 2);
+  assert.ok(choices[0].includes("/parts/2/"));
+  const url = new URL(choices[1]);
+  assert.ok(url.href.startsWith(proxy + "plex/video/:/transcode/universal/start.m3u8?"));
+  const q = url.searchParams;
+  assert.equal(q.get("path"), "/library/metadata/301");
+  for (const name of ["mediaIndex","partIndex","directPlay","directStream","directStreamAudio"])
+    assert.equal(q.get(name), "0");
+  assert.match(q.get("X-Plex-Client-Profile-Extra"), /container=mpegts&videoCodec=h264&audioCodec=aac\)/);
+  assert.equal(q.get("X-Plex-Token"), "secret+token");
+  assert.ok(q.get("session"));
+  assert.notEqual(new URL(client.fallbacks(items[0])[1]).searchParams.get("session"), q.get("session"));
+  assert.equal(client.fallbacks(items[1]).length, 1);
+  assert.deepEqual(client.fallbacks(items[2]), []);
+  assert.deepEqual(client.fallbacks(items[3]), []);
+  await client.logout();
+  assert.deepEqual(client.fallbacks(items[0]), []);
 });

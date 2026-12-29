@@ -74,7 +74,16 @@ interface PlexItem {
 }
 interface Container { Directory?: PlexItem[]; Metadata?: PlexItem[]; totalSize?: number; size?: number; }
 interface PlexReply { MediaContainer: Container; }
-export interface Entry { id: string; title: string; playable: boolean; watched?: boolean; }
+export interface Entry { id: string; title: string; playable: boolean; watched?: boolean; sourceId?: string; }
+
+// Bind the last retry to the original single-part library version. Keep
+// authentication in the player's existing headers, including on a proxy.
+function plexEncode(key: string): string {
+  return '/video/:/transcode/universal/start.m3u8?hasMDE=1&path=%2Flibrary%2Fmetadata%2F' + key +
+    '&mediaIndex=0&partIndex=0&protocol=hls&directPlay=0&directStream=0&directStreamAudio=0' +
+    '&fastSeek=1&autoAdjustQuality=0&maxVideoBitrate=12000&maxAudioChannels=2' +
+    '&X-Plex-Client-Profile-Name=Generic&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%26container%3Dmpegts%26videoCodec%3Dh264%26audioCodec%3Daac%29';
+}
 
 function complete(played: boolean, position: number = 0, duration: number = 0): boolean {
   return played && (position <= 0 || (duration > 0 && position >= duration));
@@ -127,8 +136,11 @@ export class Library {
 
   headers(): Record<string, string> {
     const header: Record<string, string> = { 'Accept': 'application/json' };
-    if (this.plex) header['X-Plex-Token'] = this.secret;
-    else {
+    if (this.plex) {
+      header['X-Plex-Token'] = this.secret;
+      header['X-Plex-Client-Identifier'] = this.device;
+      header['X-Plex-Product'] = 'Pleazyng';
+    } else {
       header['Authorization'] = 'MediaBrowser Client="Pleazyng", Device="HarmonyOS", DeviceId="' +
         this.device + '", Version="1.0"' + (this.secret ? ', Token="' + this.secret + '"' : '');
     }
@@ -177,6 +189,12 @@ export class Library {
           const part = node.Media[0].Part[0].key;
           const duration = node.Media[0].duration ?? node.duration ?? 0;
           this.alternate.delete(part);
+          if (!/^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(part) ||
+              /\/(?:\.|%2e){1,2}$/i.test(part)) continue;
+          if (node.Media[0].Part.length === 1 && ['movie', 'episode', 'clip'].includes(node.type) &&
+              node.ratingKey && /^[1-9]\d{0,18}$/.test(node.ratingKey)) {
+            this.remember(part, plexEncode(node.ratingKey), 'encode');
+          }
           if (duration > 0 && node.Media[0].Part.length === 1) {
             for (let version of node.Media) {
               const length = version.duration ?? 0;
@@ -216,7 +234,10 @@ export class Library {
             this.remember(path, path + '&MediaSourceId=' + copy.Id, alternateSignal(track, track?.Codec));
           }
         }
-        entries.push({ id: path, title: row.Name, playable: true, watched: this.finished.has(path) || userWatched(row) });
+        const entry: Entry = { id: path, title: row.Name, playable: true, watched: this.finished.has(path) || userWatched(row) };
+        const original = row.MediaSources?.[0]?.Id;
+        if (row.MediaType === 'Video' && original && /^[\w-]+$/.test(original)) entry.sourceId = original;
+        entries.push(entry);
       }
     }
     return { entries: entries, more: !!parent && start + size < (data.TotalRecordCount ?? 0) };
@@ -229,15 +250,23 @@ export class Library {
       const copy = choices.find((item: Alternate) => item.signal === signal);
       if (copy) result.push({ url: this.routeUrl(copy.url), signal: signal });
     }
+    if (this.plex) {
+      const encode = choices.find((item: Alternate) => item.signal === 'encode');
+      if (encode) result.push({ url: this.routeUrl(encode.url + '&session=' + util.generateRandomUUID()), signal: 'encode' });
+    }
     if (!this.plex && /^\/Videos\/[\w-]+\/stream\?static=true$/.test(entry.id)) {
       const path = entry.id.split('/stream?')[0] + '/master.m3u8?VideoCodec=h264&AudioCodec=aac' +
-        '&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=' + this.device;
+        '&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=' + this.device + this.selectedSource(entry);
       result.push({ url: this.routeUrl(path), signal: 'encode' });
     }
     return result;
   }
 
-  mediaUrl(entry: Entry): string { return this.routeUrl(entry.id); }
+  private selectedSource(entry: Entry): string {
+    return !this.plex && entry.sourceId ? '&MediaSourceId=' + encodeURIComponent(entry.sourceId) : '';
+  }
+
+  mediaUrl(entry: Entry): string { return this.routeUrl(entry.id + this.selectedSource(entry)); }
 
   private routeUrl(path: string): string {
     const address = new URL(this.base + path);

@@ -79,6 +79,22 @@ sub Main()
     choice = PlexVideoChoice(plex)
     if choice.path <> "/library/parts/3/2/movie.mkv" then FailVideo("Plex selection")
     if choice.backup.path <> "/library/parts/2/2/movie.mp4" or choice.backup.backup <> invalid then FailVideo("Plex fallback")
+    plex.ratingKey = "456"
+    choice = PlexVideoChoice(plex)
+    if choice.backup.backup.format <> "hls" or choice.backup.backup.backup <> invalid then FailVideo("Plex final conversion")
+    plex.Media[2].duration = 120000
+    plex.Media[3].duration = 120000
+    choice = PlexVideoChoice(plex)
+    if choice.format <> "hls" or choice.backup <> invalid then FailVideo("Plex incompatible original")
+    if Instr(1, choice.path, "/video/:/transcode/universal/start.m3u8?") <> 1 then FailVideo("Plex endpoint")
+    if Instr(1, choice.path, "path=%2Flibrary%2Fmetadata%2F456&mediaIndex=0&partIndex=0") = 0 then FailVideo("Plex version")
+    if Instr(1, choice.path, "directPlay=0&directStream=0&directStreamAudio=0") = 0 then FailVideo("Plex reencode")
+    if Instr(1, choice.path, "videoCodec%3Dh264%26audioCodec%3Daac") = 0 then FailVideo("Plex target")
+    plex.ratingKey = "123&partIndex=1"
+    if PlexVideoChoice(plex) <> invalid then FailVideo("Plex invalid rating key")
+    plex.ratingKey = "456"
+    plex.Media[0].Part.Push({key:"/library/parts/5/2/stack.mkv"})
+    if PlexVideoChoice(plex) <> invalid then FailVideo("Plex multipart conversion")
     print "Roku Dolby Vision, HDR and SDR selection and retry chains passed"
 end sub
 

@@ -39,6 +39,16 @@ function alternateSignal(track, codec) {
   return null;
 }
 
+// A single-part Plex movie can still play when no direct copy decodes.
+// The server owns the actual tone map. Never expose a remote URL as path.
+function plexEncode(key, device) {
+  return "/video/:/transcode/universal/start.m3u8?hasMDE=1&path=%2Flibrary%2Fmetadata%2F" + key +
+    "&mediaIndex=0&partIndex=0&protocol=hls&directPlay=0&directStream=0&directStreamAudio=0" +
+    "&fastSeek=1&autoAdjustQuality=0&maxVideoBitrate=12000&maxAudioChannels=2" +
+    "&X-Plex-Client-Profile-Name=Generic&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%26container%3Dmpegts%26videoCodec%3Dh264%26audioCodec%3Daac%29" +
+    "&X-Plex-Product=Pleazyng&X-Plex-Client-Identifier=" + device;
+}
+
 export async function connect(provider, address, username, password, privateProxy = "") {
   const url = new URL(address.trim());
   if (!new Set(["http:", "https:"]).has(url.protocol) || url.username || url.password || /[?#]/.test(url.href) ||
@@ -57,7 +67,8 @@ export async function connect(provider, address, username, password, privateProx
     base = route.href.replace(/\/$/, "") + serverPath;
   }
   const plex = provider === "Plex";
-  const device = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+  const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+  const device = randomId();
   const headers = { Accept: "application/json" };
   const options = { headers, redirect: "error", credentials: "omit", cache: "no-store" };
   async function request(path, method = "GET", body) {
@@ -102,8 +113,12 @@ export async function connect(provider, address, username, password, privateProx
   function fallbacks(row, hdr = false) {
     if (!token) return [];
     const order = hdr ? ["plus", "pq", "hlg", "sdr", "hevc", "encode"] : ["sdr", "hevc", "encode"];
-    return order.map(signal => recovery.get(row)?.get(signal)).filter(Boolean)
-      .map(path => base + path + encodeURIComponent(token));
+    return order.flatMap(signal => {
+      const path = recovery.get(row)?.get(signal);
+      if (!path) return [];
+      const auth = plex && signal === "encode" ? "&session=" + randomId() + "&X-Plex-Token=" : "";
+      return [base + path + auth + encodeURIComponent(token)];
+    });
   }
   function video(title, path, played, position, duration) {
     const resuming = position > 0 && !(duration > 0 && position >= duration);
@@ -124,7 +139,11 @@ export async function connect(provider, address, username, password, privateProx
         items.push(row);
         // A different encode of the same item, never the next file of a stack.
         const duration = item.Media[0].duration ?? item.duration;
-        if (item.Media[0].Part.length !== 1 || !(duration > 0)) continue;
+        if (item.Media[0].Part.length !== 1) continue;
+        if (["movie", "episode", "clip"].includes(item.type) && typeof item.ratingKey === "string" &&
+            /^[1-9]\d{0,18}$/.test(item.ratingKey))
+          remember(row, "encode", plexEncode(item.ratingKey, device));
+        if (!(duration > 0)) continue;
         for (const m of item.Media.slice(1)) {
           const key = m.Part?.[0]?.key;
           if (m.Part?.length !== 1 || !valid(key) || key === part || m.container !== "mp4" ||
@@ -141,10 +160,12 @@ export async function connect(provider, address, username, password, privateProx
     for (const item of Items) {
       if (!/^[\w-]+$/.test(item.Id || "")) continue;
       const data = item.UserData;
-      items.push(video([item.SeriesName, item.Name].filter(Boolean).join(" · "),
-        "/Videos/" + item.Id + "/stream?Static=true&api_key=",
-        data?.Played ?? (data?.PlayCount > 0), data?.PlaybackPositionTicks, item.RunTimeTicks));
       const sources = Array.isArray(item.MediaSources) ? item.MediaSources : [];
+      const original = sources[0]?.Id;
+      const selected = typeof original === "string" && /^[\w-]+$/.test(original) ? "&MediaSourceId=" + original : "";
+      items.push(video([item.SeriesName, item.Name].filter(Boolean).join(" · "),
+        "/Videos/" + item.Id + "/stream?Static=true" + selected + "&api_key=",
+        data?.Played ?? (data?.PlayCount > 0), data?.PlaybackPositionTicks, item.RunTimeTicks));
       const duration = sources[0]?.RunTimeTicks ?? item.RunTimeTicks;
       for (const m of sources.slice(1)) {
         if (m.SupportsDirectPlay === false || !/^[\w-]+$/.test(m.Id || "") || m.Id === sources[0].Id || m.Container !== "mp4" ||
@@ -154,7 +175,7 @@ export async function connect(provider, address, username, password, privateProx
           "/Videos/" + item.Id + "/stream?Static=true&MediaSourceId=" + m.Id + "&api_key=");
       }
       remember(items.at(-1), "encode", "/Videos/" + item.Id + "/master.m3u8?VideoCodec=h264&AudioCodec=aac" +
-        "&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=" + device + "&api_key=");
+        "&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=" + device + selected + "&api_key=");
     }
     return {items, more: start + pageSize < TotalRecordCount};
   }

@@ -57,9 +57,38 @@ test("Jellyfin and Emby keep alternate sources and the final encode on the priva
   ]});
   const {entries: [film, audio]} = await client.browse("shelf", 0);
   const choices = client.fallbackUrls(film);
+  assert.equal(new URL(client.mediaUrl(film)).searchParams.get("MediaSourceId"), "first");
+  assert.equal(new URL(choices[1].url).searchParams.get("MediaSourceId"), "first");
   assert.deepEqual(choices.map(c => c.signal), ["pq", "encode"]);
   assert.equal(choices[0].url, proxy + "media/Videos/movie/stream?static=true&MediaSourceId=good");
   assert.ok(choices[1].url.startsWith(proxy + "media/Videos/movie/master.m3u8?"));
   assert.match(choices[1].url, /AllowVideoStreamCopy=false&AllowAudioStreamCopy=false/);
   assert.deepEqual(client.fallbackUrls(audio), []);
+});
+
+test("Plex can convert one Dolby movie and keeps credentials out of HLS paths", async () => {
+  const proxy = "http://127.0.0.1:8765/lease/";
+  const client = new Library("https://host/plex", true, {proxy});
+  const original = {key:"/library/parts/12/3/film.mkv", Stream:[{streamType:1,DOVIProfile:7}]};
+  const movie = {title:"Film", type:"movie", ratingKey:"1234", Media:[{Part:[original]}]};
+  client.request = async () => JSON.stringify({MediaContainer:{Metadata:[movie]}});
+  const browse = async () => (await client.browse("/library/sections/1/all", 0)).entries[0];
+  const entry = await browse();
+  const choices = client.fallbackUrls(entry);
+  assert.deepEqual(choices.map(x => x.signal), ["encode"]);
+  assert.equal(nextAlternate(choices, "", false, false), 0);
+  assert.ok(choices[0].url.startsWith(proxy + "plex/video/:/transcode/universal/start.m3u8?"));
+  const q = new URL(choices[0].url).searchParams;
+  assert.equal(q.get("path"), "/library/metadata/1234");
+  assert.equal(q.get("X-Plex-Token"), null);
+  assert.ok(q.get("session"));
+  for (const name of ["mediaIndex","partIndex","directPlay","directStream","directStreamAudio"])
+    assert.equal(q.get(name), "0");
+  assert.match(q.get("X-Plex-Client-Profile-Extra"), /container=mpegts&videoCodec=h264&audioCodec=aac\)/);
+  movie.ratingKey = "9&mediaIndex=1";
+  await browse();
+  assert.deepEqual(client.fallbackUrls(entry), []);
+  movie.ratingKey = "1234";
+  movie.Media[0].Part.push(original);
+  assert.deepEqual(client.fallbackUrls(await browse()), []);
 });

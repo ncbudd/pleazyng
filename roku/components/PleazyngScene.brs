@@ -502,7 +502,7 @@ sub OnResponse(event as object)
                 end if
             end for
         end if
-        label = "MP4 movies compatible with this Roku can play directly."
+        label = "Compatible movies play directly. Other movies may need a server conversion."
         if entries.Count() = 0 then label = "No Plex movie libraries were returned."
         entries.Push({title:"Back to Pleazyng", action:"home"})
         ShowMenu("Plex libraries", label, entries, "library")
@@ -522,7 +522,7 @@ sub OnResponse(event as object)
         if m.mediaPage > 0 then entries.Push({title:"Previous page", action:"previous"})
         if videos <> invalid and videos.Count() = 6 then entries.Push({title:"Next page", action:"next"})
         entries.Push({title:"Back to Plex libraries", action:"library"})
-        ShowMenu("Plex movies", "Showing compatible MP4 and MKV movies.", entries, "library")
+        ShowMenu("Plex movies", "Plex can convert movies that this Roku cannot play directly.", entries, "library")
     else if operation = "library"
         if data = invalid or data.Items = invalid then return
         entries = []
@@ -734,8 +734,23 @@ function VideoAlternates(copies as object, ceiling as integer, tolerance as inte
 end function
 
 function PlexVideoChoice(video as object) as dynamic
-    if video.Media = invalid then return invalid
-    copies = []
+    if video.Media = invalid or video.Media.Count() = 0 then return invalid
+    original = video.Media[0]
+    if original.Part = invalid or original.Part.Count() <> 1 then return invalid
+    key = original.Part[0].key
+    if key = invalid or Instr(1, key, "..") > 0 or not CreateObject("roRegex", "^/library/parts/[0-9]+/[0-9]+/[A-Za-z0-9_.-]+$", "i").IsMatch(key) then return invalid
+    duration = original.duration
+    if duration = invalid then duration = video.duration
+    ' Anchor to the requested edition even if its signal cannot be decoded.
+    copies = [{path:key, duration:duration, rank:0, bitrate:0}]
+    encode = invalid
+    if RokuID(video.ratingKey, 19) and CreateObject("roRegex", "^[1-9][0-9]{0,18}$", "").IsMatch(video.ratingKey)
+        path = "/video/:/transcode/universal/start.m3u8?hasMDE=1&path=%2Flibrary%2Fmetadata%2F" + video.ratingKey.ToStr()
+        path = path + "&mediaIndex=0&partIndex=0&protocol=hls&directPlay=0&directStream=0&directStreamAudio=0"
+        path = path + "&fastSeek=1&autoAdjustQuality=0&maxVideoBitrate=12000&maxAudioChannels=2"
+        path = path + "&X-Plex-Client-Profile-Name=Generic&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%26container%3Dmpegts%26videoCodec%3Dh264%26audioCodec%3Daac%29"
+        encode = {path:path, format:"hls"}
+    end if
     for each media in video.Media
         if (media.container = "mp4" or media.container = "mkv") and media.Part <> invalid and media.Part.Count() = 1
             part = media.Part[0]
@@ -756,7 +771,7 @@ function PlexVideoChoice(video as object) as dynamic
             end if
         end if
     end for
-    return VideoAlternates(copies, 0, 1000, invalid)
+    return VideoAlternates(copies, 0, 1000, encode)
 end function
 
 function RokuID(value as dynamic, maxLength as integer) as boolean
@@ -767,6 +782,11 @@ end function
 
 sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as integer, backup = invalid as dynamic, resume = 0 as float)
     m.videoBackup = invalid
+    ' Keep library identity stable. Assign a new session only when the
+    ' server encode is actually opened, before applying the private route.
+    if rowIndex >= 0 and format = "hls" and m.mediaSource = "plex" and Instr(1, url, m.server + "/video/:/transcode/universal/start.m3u8?") = 1
+        url = url + "&session=" + CreateObject("roDeviceInfo").GetRandomUUID()
+    end if
     originalUrl = url
     certificatePath = ""
     mapped = RokuPrivateMapURL(m.privateProfile, originalUrl)
