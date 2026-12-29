@@ -210,6 +210,20 @@ class DesktopUiSession:
         )
         self.events.append({"action": "hover", "position": {"x": x, "y": y}})
 
+    def pointer_click(self, x: int, y: int, *, purpose: str) -> None:
+        subprocess.run(
+            ("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1"),
+            env=self.environment,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+        )
+        self.events.append(
+            {"action": "click", "purpose": purpose, "position": {"x": x, "y": y}, "method": "pointer"}
+        )
+
     def type_text(self, value: str) -> None:
         subprocess.run(
             ("xdotool", "type", "--clearmodifiers", "--delay", "35", value),
@@ -317,6 +331,14 @@ class DesktopUiSession:
         # _onHoverEnter treats it as a duplicate and leaves the rail open.
         time.sleep(0.25)
         self.hover(68, 118)
+        try:
+            self.wait("Search", timeout=2)
+        except TimeoutError:
+            # Some Xvfb window-manager combinations deliver pointer clicks
+            # reliably but do not turn the initial hover into the rail's
+            # expanded state. The collapsed rail's own tap target expands it;
+            # use that actual UI gesture before continuing with Search.
+            self.pointer_click(68, 118, purpose="expand collapsed navigation rail")
         self.wait("Search", timeout=10)
         self.click("Search")
         search_field = "Search movies, shows, music..."

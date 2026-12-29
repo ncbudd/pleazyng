@@ -48,10 +48,17 @@ Flutter integration tests reuse a binding already installed by their runner.
   retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52479503787/`.
   Commit `44289f1fc` exits at x=300, waits 250 ms, then re-enters at x=68, so
-  the exit is outside either rail width. All fourteen focused Linux workflow
-  tests, Python compilation, and diff checks pass. Exact-source x64/ARM64 CI
-  requalification is running in
-  [`52484261177`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261177).
+  the exit is outside either rail width. Both exact-source architectures in
+  [`52484261177`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261177)
+  still reached Jellyfin Home but failed because Search never appeared and the
+  rail remained collapsed. Evidence, screenshots and logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52484261177/`.
+  The next push changed only mobile flow and docs; its duplicate Linux run
+  `52486264133` was canceled after preserving its run snapshot because it
+  contained the same known-bad Linux harness. The current harness change tries
+  hover first, then uses the collapsed rail's real pointer-tap expansion
+  gesture if Search remains unavailable. It records that fallback separately;
+  exact-source requalification is pending.
 - Commit `101adf343` builds the full Windows CMake graph before installing the
   debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
   x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)
@@ -70,9 +77,13 @@ Flutter integration tests reuse a binding already installed by their runner.
   launch the real app and tap its widget tree, with a disposable profile and
   retained interaction events. Seven focused Windows workflow tests, seven
   pointer-binding tests, targeted analysis, and the complete commit hook pass.
-  Exact-source Windows x64/ARM64 run
+  Exact-source Windows x64 run
   [`52481366442`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366442)
-  is in progress.
+  failed before the Flutter test connected to the app: the runner reported
+  that the debug log reader stopped or never started. ARM64 was canceled under
+  fail-fast. The retained evidence contains only the staged build identity;
+  no interaction events were emitted. Root cause is still unknown, so Windows
+  x64/ARM64 interactive qualification remains open.
 - The Android phone job in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   passed fresh authentication and Jellyfin onboarding, then failed because the
@@ -87,10 +98,15 @@ Flutter integration tests reuse a binding already installed by their runner.
   and [`52484261008`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261008)
   unable to qualify the phone lane; their run/job snapshots are retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregates/`.
-  The flow now branches on `MAESTRO_TV_REMOTE_NAV`: TV keeps its focused D-pad
-  path, while touch layouts open More when present and select Downloads, or
-  select it directly from the landscape rail. Focused contract tests and YAML
-  parsing pass; the corrected exact-source matrix has not started yet.
+  Commit `b3ea36255` is pushed. The flow branches on `MAESTRO_TV_REMOTE_NAV`:
+  TV keeps its focused D-pad path, while touch layouts open More when present
+  and select Downloads, or select it directly from the landscape rail. The
+  corrected exact-source matrix
+  [`52486264221`](https://github.com/snapetech-org/pleazyng/actions/runs/52486264221)
+  is running: phone, fold and Fire TV interaction jobs are active; Fire Tablet,
+  iOS simulator app build, and iOS lock qualification are queued. The workflow
+  skips the universal tablet, Automotive and legacy Android lanes in this run;
+  they still need their own exact-source runs.
 - Universal macOS UI run
   [`52481366361`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366361)
   is queued. The older unsigned iOS, macOS and tvOS compile/test lanes are queued in
