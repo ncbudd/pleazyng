@@ -57,9 +57,10 @@ void main() {
     final data = tester.getSemantics(finder).getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
-    expect(find.byType(MergeSemantics), findsOneWidget);
-    expect(tester.widget<IconButton>(find.byType(IconButton)).tooltip, t.common.back);
-    expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, t.common.back);
+    expect(find.byType(MergeSemantics), findsNothing);
+    expect(find.byType(IconButton), findsNothing);
+    expect(tester.widget<Tooltip>(find.byType(Tooltip)).message, t.common.back);
+    expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, isNull);
     final wrapper = find.byWidgetPredicate((widget) => widget is FocusableWrapper);
     expect(wrapper, findsOneWidget);
     expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, isNull);
