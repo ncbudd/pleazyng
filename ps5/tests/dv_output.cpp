@@ -257,10 +257,17 @@ int main(){
     fixture.blocks[2].level=254;
     pleazyng_dv_request();assert(pleazyng_dv_claim());pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(!pleazyng_dv_status().probeVic);
-    requestProbe(sink);assert(pleazyng_dv_claim());
+    assert(probeRates(sink)==std::vector<unsigned>({0,24,60}));
+    assert(probeRates({})==std::vector<unsigned>({0}));
+    assert(nominalHz(16)==60 && nominalHz(31)==50 && nominalHz(33)==25 && nominalHz(34)==30);
+    requestProbe(sink,50);assert(pleazyng_dv_claim());
+    assert(!pleazyng_dv_finish(&md,yuv.data(),w,h,100));
+    assert(!probeReference(sink) && !pleazyng_dv_status().probeVic);
+    requestProbe(sink,60);assert(pleazyng_dv_claim());
     requestProbe({}); // Re-arming cannot change the claimed sink.
     auto stale=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(stale && !pleazyng_dv_observed());
+    assert(probeReference(sink)->vic==97);
     requestProbe(sink);assert(pleazyng_dv_claim());
     auto current=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(current && stale!=current);

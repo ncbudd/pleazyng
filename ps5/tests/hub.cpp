@@ -168,7 +168,7 @@ static plz_dv_report dvReport{};
 extern "C" int pleazyng_dv_tiled(){return 1;}
 extern "C" plz_flip_stats pleazyng_flip_stats(){return {17,16,2,3,2,1};}
 extern "C" int pleazyng_dv_observed(){return 0;}
-void plzdv::requestProbe(const plzdv::Sink&){dvReport.state=PLZ_DV_ARMED;}
+void plzdv::requestProbe(const plzdv::Sink&,unsigned){dvReport.state=PLZ_DV_ARMED;}
 std::optional<plzdv::ProbeReference> plzdv::probeReference(const plzdv::Sink& live){
     if(!live.allows(93) || dvReport.state!=PLZ_DV_PACKED)return {};
     return plzdv::ProbeReference{0xded7a860u,9007199254740993LL,93};
@@ -533,6 +533,12 @@ int main(int argc,char** argv){
         assert(view.page.rows[view.page.rows.size()-3].label=="Connected HDMI display");
         assert(view.page.rows[view.page.rows.size()-3].badge=="VIC 93 97");
         assert(view.page.rows[view.page.rows.size()-2].badge=="VIC 93 97");
+        for(auto label:{"Auto","24 Hz","60 Hz"}){
+            int pos=int(view.page.rows.size())-4;
+            assert(view.page.rows[pos].badge==label);
+            view.page.pos=pos;view.input(evo::PadButtons::Cross);
+        }
+        assert(!view.dvProbeRate);
         view.session="SECRET_TOKEN";view.server="https://private/";
         view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
         auto raw=plz::readSmall("pleazyng-playback.json",32768);

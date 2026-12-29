@@ -98,6 +98,16 @@ For a full checkout the optional `PLZ_COMPARE_LINUX` test in `ps5/tests/dv_outpu
 
 ### HDMI packet inspection
 
+On a compatible live display, use **Carrier test refresh rate** to cycle
+through the available nominal rates before arming the test. Auto takes
+the first supported timing for the decoded raster. A selected rate must
+match that raster at the chosen rate. Otherwise only the in-memory packing
+result is available. This selection never switches the console output.
+Use the matching capture rate and VIC when checking a saved reference.
+The [analyzer reader](../docs/maintainers/hdmi-capture.md) can now compare
+the packet islands and validate all three metadata repetitions in a
+captured RGB24 picture.
+
 **Connected HDMI display** reads the live sink through the optional VideoOut raw EDID export whenever Playback diagnostics opens or refreshes. Save measurements includes `dvEdidLiveRead` (0 unavailable, 1 read failed, 2 reply received) and `dvEdidLive` (same sink codes as the saved capture). The parser requires a complete base block, the advertised extensions and valid checksums. It accepts the exact `09 FF FF FF FF FF FF 00` base-header quirk documented by the raw VideoOut probe only after validating original checksums, then normalizes it for parsing; saved EDID captures retain strict standard-header validation. A connected sink can advertise Standard Dolby Vision even when VideoOut has no compatible output path.
 
 The call and reply layout are based on the [PS5 React read-only probe by half144 and contributors](https://github.com/0xSojalSec/overdrive-Ps5/blob/main/ps5-react/docs/HARDWARE.md#hdmi-audio-passthrough--2026-10-11). That probe was run from a payload on firmware 13.60. The call from the Pleazyng app still needs qualification on a console. The [PS5 Payload SDK VideoOut stubs](https://github.com/ps5-payload-dev/sdk/blob/master/sce_stubs/libSceVideoOut.c) document the export name but do not provide an application API for sending the Dolby vendor InfoFrame.

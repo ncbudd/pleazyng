@@ -18,6 +18,15 @@ with observed values. A missing observation makes the trace incomplete.
 | `width`, `height`, `bits` | Active raster and transport bits per component |
 | `avi`, `vsif`, `drm` | Effective AVI, HDR vendor and dynamic range and mastering InfoFrames in hex including type, version, length, checksum and payload. Use JSON null for confirmed absence. Exclude BCH bytes, padding and unrelated packets. |
 
+A capture adapter can supply `aviIsland`, `vsifIsland` and `drmIsland`
+instead of, or alongside, the decoded packets. Each is null for a verified
+absence or an array of 32 unsigned nine-bit words after sync removal and
+TERC4 decoding. Bit 0 carries the header. Bits 1–4 and 5–8 carry the two
+successive bits of each of the four subpackets. The reader checks BCH
+parity for all five blocks, padding, packet checksums and agreement with
+any decoded fields. For the supported 1080p and 2160p VICs it also checks
+the raster and the nominal or applicable fractional refresh rate.
+
 For the PS5 one-picture probe, mark exactly one independently matched
 refresh with `"reference": true`, integer `pts` in player ticks and
 `rgbCrc32` from its unmodified active RGB24 capture. Include the exported
@@ -26,6 +35,14 @@ checks the timing, both InfoFrames, live EDID eligibility and RGB checksum.
 A matching checksum alone cannot verify all pictures. The PS5 compatibility
 output is expected to fail the Standard DV check until VideoOut can drive the
 Dolby VSIF with the matching raster.
+
+For any Standard DV implementation, including Windows and Linux, supply
+`--rgb frame.rgb` to verify the active RGB24 carrier. The reader recovers
+all three copies of each metadata packet and checks their agreement, CRC,
+sequence, byte count, block lengths and padding. With a PS5 probe the
+packet count and full raster CRC must also match the exported reference.
+Without a probe the check covers the internal consistency of the captured
+picture. The captured image stays local.
 
 ## Running a trial
 

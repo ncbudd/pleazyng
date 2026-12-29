@@ -421,6 +421,7 @@ extern "C" int pleazyng_dv_queue_profile(plz_dv_stream *stream,uint64_t epoch,co
 namespace plzdv {
 static std::mutex probeLock;
 static Sink probeSink;
+static unsigned probeHz;
 static uint64_t probeSerial,awaitingFlip;
 static int64_t probeTime;
 static bool observed;
@@ -455,14 +456,14 @@ std::optional<ProbeReference> probeReference(const Sink& connected){
 static std::atomic<const plz_tile_row*> tileMap{nullptr};
 static std::atomic<int> tiled{0};
 
-void requestProbe(const Sink& connected){
+void requestProbe(const Sink& connected,unsigned hz){
     std::lock_guard<std::mutex> guard(probeLock);
     if(report.load()==PLZ_DV_PROCESSING)return;
     awaitingFlip=0;
     observed=false;
     reference.reset();
     tiled.store(0);
-    probeSink=connected;
+    probeSink=connected;probeHz=hz;
     report.store(PLZ_DV_ARMED);
 }
 }
@@ -510,13 +511,15 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
     try {
         if(!authored(static_cast<const AVDOVIMetadata*>(raw),m,profile)){report.store(PLZ_DV_UNSUPPORTED_METADATA);return 0;}
         Sink connected;
+        unsigned hz;
         {
             std::lock_guard<std::mutex> guard(probeLock);
-            connected=probeSink;
+            connected=probeSink;hz=probeHz;
         }
         // Inspect a compatible candidate from the live EDID. The current
         // timing is unknown. Never submit the probe or mark it displayed.
         for(unsigned vic:{93,94,95,96,97,32,33,34,31,16}){
+            if(hz && nominalHz(vic)!=hz)continue;
             if(!signal(connected,vic,w,w==3840?2160:1080))continue;
             Stream probe;
             // The caller keeps its allocation through this synchronous test.

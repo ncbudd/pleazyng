@@ -7,7 +7,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from check_hdmi_capture import inspect_trace, rgb_crc
+from check_hdmi_capture import carrier_metadata, decode_island, inspect_trace, rgb_crc
+
+
+# Independent fixtures produced by ps5/native/dv_hdmi.hpp at VIC 97.
+AVI = [32, 3, 32, 34, 0, 0, 0, 1, 0, 1, 32, 0, 0, 32, 0, 0, 3, 0, 33, 3, 0, 0, 0, 0, 0, 0, 1, 0, 32, 3, 3, 3]
+VENDOR = [35, 32, 0, 2, 32, 2, 0, 3, 1, 0, 2, 34, 0, 0, 0, 0, 33, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 34, 0, 33, 34]
 
 
 def frame(tag, version, size, *body):
@@ -98,7 +103,7 @@ class HdmiCaptureTests(unittest.TestCase):
         rows = list(samples("standard-dv"))
         rows[23].update(reference=True, pts=1500, rgbCrc32=153)
         signal = dict(vic=97, avi=list(bytes.fromhex(rows[23]["avi"])),
-                      vendor=list(bytes.fromhex(rows[23]["vsif"])))
+                      vendor=list(bytes.fromhex(rows[23]["vsif"])), aviIsland=AVI, vendorIsland=VENDOR)
         probe = dict(dvEdidLiveRead=2, dvEdidLive=6, dvCarrierState=7, dvTiledVerified=1,
                      dvReferenceVic=97, dvLiveInfoFrames=[signal], dvReferencePts="1500",
                      dvReferenceRgbCrc32=153, dvCarrierWidth=3840, dvCarrierHeight=2160)
@@ -107,9 +112,71 @@ class HdmiCaptureTests(unittest.TestCase):
                     "dvReferencePts", "dvReferenceRgbCrc32", "dvLiveInfoFrames"):
             with self.subTest(field=key), self.assertRaises(ValueError):
                 validate(rows, probe={**probe, key: 0})
+        signal["vendorIsland"] = AVI
+        with self.assertRaisesRegex(ValueError, "PS5 island mismatch"):
+            validate(rows, probe=probe)
+        signal["vendorIsland"] = VENDOR
         rows[23]["vsif"] = rows[23]["vsif"][:-2] + "01"
         with self.assertRaisesRegex(ValueError, "checksum"):
             validate(rows, probe=probe)
+
+    def test_islands(self):
+        rows = list(samples("standard-dv"))
+        for row in rows:
+            row.update(aviIsland=AVI, vsifIsland=VENDOR, drmIsland=None)
+        validate(rows)
+        for row in rows:
+            for key in ("avi", "vsif", "drm"):
+                del row[key]
+        validate(rows)
+        for bit in range(9):
+            for clock in range(32):
+                broken = AVI.copy()
+                broken[clock] ^= 1 << bit
+                with self.assertRaisesRegex(ValueError, "BCH"):
+                    decode_island(broken)
+        for words in (AVI[:-1], [True]+AVI[1:], [512]+AVI[1:], 1):
+            with self.assertRaises(ValueError):
+                decode_island(words)
+        rows[42]["vsif"] = None
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            validate(rows)
+
+    def test_vic(self):
+        with self.assertRaisesRegex(ValueError, "VIC refresh"):
+            validate(samples("standard-dv", refresh=24), refresh=24)
+        rows = list(samples("standard-dv"))
+        rows[0]["width"] = 1920
+        with self.assertRaisesRegex(ValueError, "VIC raster"):
+            validate(rows)
+
+    def test_embedded_metadata(self):
+        # Two real carrier packets produced by PrepareStandardDvPackets.
+        # The second carries the final byte of the second L2 block.
+        packets = (bytes.fromhex(
+            "400000007800012566000035ea2566f9fceb1c256644ca00000100000008000000080000001c3622430186"
+            "0a5e308e0514000001a63e5affff00000000000000000c00010100100c07002a03000000060100320bb70"
+            "4b00000000e020b5408000800080008000800ffff0000000e0208fc08000800080008000800001193c1db"),
+            b"\xc0" + bytes(123) + bytes.fromhex("327fc46e"))
+        raster = bytearray()
+        for part in packets:
+            for _ in range(3):
+                for byte in part:
+                    for shift in reversed(range(8)):
+                        raster.extend((128, 16, (byte >> shift) & 1))
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "capture.rgb"
+            image.write_bytes(raster)
+            self.assertEqual(carrier_metadata(image),
+                             dict(packets=2, metadataId=0, levels=[1, 2, 2], payloadBytes=120))
+            image.write_bytes(raster[:-3])
+            with self.assertRaisesRegex(ValueError, "truncated"):
+                carrier_metadata(image)
+            for i in range(3):
+                raster[3072*(3+i)+2] ^= 1
+                image.write_bytes(raster)
+                with self.assertRaisesRegex(ValueError, "repetitions" if i < 2 else "CRC"):
+                    carrier_metadata(image)
 
     def test_rgb_byte_order(self):
         with tempfile.TemporaryDirectory() as directory:

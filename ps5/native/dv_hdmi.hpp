@@ -24,7 +24,27 @@ struct Sink {
                (uhd60 || (vic!=96 && vic!=97));
     }
 };
-void requestProbe(const Sink& connected);
+// A selection affects only the in-memory rehearsal. Keep both resolutions
+// together so the next decoded picture determines the actual VIC.
+inline unsigned nominalHz(unsigned vic){
+    switch(vic){
+        case 32: case 93:return 24;
+        case 33: case 94:return 25;
+        case 34: case 95:return 30;
+        case 31: case 96:return 50;
+        case 16: case 97:return 60;
+        default:return 0;
+    }
+}
+inline std::vector<unsigned> probeRates(const Sink& sink){
+    std::vector<unsigned> rates{0};
+    for(unsigned vic=93;vic<=97;vic++){
+        constexpr unsigned hd[]={32,33,34,31,16};
+        if(sink.allows(vic) || sink.allows(hd[vic-93]))rates.push_back(nominalHz(vic));
+    }
+    return rates;
+}
+void requestProbe(const Sink& connected,unsigned hz=0);
 // A candidate can be compared with a link analyzer only while the original
 // normalized live EDID still matches the packed probe.
 struct ProbeReference {

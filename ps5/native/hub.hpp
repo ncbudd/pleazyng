@@ -161,6 +161,7 @@ struct Hub {
 #include "home_feed.hpp"
 #include "find_next.hpp"
 #include "connectors.hpp"
+    unsigned dvProbeRate=0;
     void playbackDiagnostics(){
         show("Playback diagnostics","Last measurements on this console. Counts reset on app exit.");
         auto refresh=[this]{back();playbackDiagnostics();};
@@ -175,8 +176,8 @@ struct Hub {
         add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer.","FEL",refresh);
         auto dv=pleazyng_dv_status();
-        string result="Use the next Profile 7 FEL frame. No pixels are saved.";
-        if(dv.state==PLZ_DV_ARMED)result="Waiting for a matching Profile 7 frame and enhancement layer";
+        string result="Use the next eligible Profile 7 or 8 frame. No pixels are saved.";
+        if(dv.state==PLZ_DV_ARMED)result="Waiting for a reconstructed Dolby Vision picture";
         if(dv.state==PLZ_DV_PROCESSING)result="Packing the current frame";
         if(dv.state==PLZ_DV_UNSUPPORTED_METADATA)result="Unsupported or incomplete display metadata";
         if(dv.state==PLZ_DV_INVALID_FRAME)result="Invalid picture or time stamp";
@@ -188,7 +189,7 @@ struct Hub {
         if(dv.probeVic && pleazyng_dv_tiled())result+="  /  Tiled RGB verified";
         if(dv.probeVic && pleazyng_dv_observed())result+="  /  Compatibility flip confirmed";
         add("Test Dolby Vision carrier",result,dv.state==PLZ_DV_PACKED?"Packed":"Test",
-            [refresh]{int read=0;plzdv::requestProbe(liveSink(read));refresh();});
+            [this,refresh]{int read=0;plzdv::requestProbe(liveSink(read),dvProbeRate);refresh();});
         add("Dolby Vision HDMI","VideoOut has no Standard DV signalling control. Playback stays in "+mode,
             "Unavailable",refresh);
         plz_anvil_stats sample{};
@@ -227,6 +228,15 @@ struct Hub {
         int read=0;
         auto live=liveSink(read);
         auto liveModes=carrierModes(live,dv);
+        const auto rates=plzdv::probeRates(live);
+        auto selected=std::find(rates.begin(),rates.end(),dvProbeRate);
+        if(selected==rates.end()){selected=rates.begin();dvProbeRate=0;}
+        if(rates.size()>1){
+            unsigned next=selected+1==rates.end()?0:*(selected+1);
+            add("Carrier test refresh rate","Choose the timing for the next test. The console display mode stays unchanged.",
+                dvProbeRate?std::to_string(dvProbeRate)+" Hz":"Auto",
+                [this,next,refresh]{dvProbeRate=next;refresh();});
+        }
         add("Connected HDMI display",read==PLZ_EDID_UNAVAILABLE?"Live EDID query unavailable":
             read==PLZ_EDID_READ_FAILED?"VideoOut could not read the connected display":
             plzdv::sinkDescription(live.status),
