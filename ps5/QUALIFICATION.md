@@ -225,7 +225,9 @@ Run `bash ps5/tests/anvil_gpu.sh` on a Linux host with a hardware OpenGL 4.3
 EGL render node and the EGL, GL and FFmpeg libavutil development headers. Set
 `PLZ_ANVIL_RENDER_NODE` to select an exact DRM render node. The test verifies
 both pinned graphs against the same ONNX reference as the CPU test at
-102 × 94, 1080p and 4K. It times the GPU graph after uploading the model and
+102 × 94, the 240 × 144 Fast inference size, 1080p and 4K. It compares every
+Fast-size feature value against the CPU graph and reports that graph's timing.
+It times the GPU graph after uploading the model and
 input. A separate 102 × 94 playback test runs the motion estimator, packs
 the two aligned RGB images into eight floats per padded pixel, executes the
 graph and converts the four-float residual back to YUV. Each 8-bit and 10-bit
