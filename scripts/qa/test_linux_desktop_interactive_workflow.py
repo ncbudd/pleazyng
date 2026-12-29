@@ -85,6 +85,15 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("elif command == 'bounds':", helper)
         self.assertIn("component.get_extents(Atspi.CoordType.SCREEN)", helper)
 
+    def test_collapsed_navigation_is_hovered_open_before_search_click(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        hover = harness.index("self.hover(40, 118)")
+        wait = harness.index('self.wait("Search", timeout=10)', hover)
+        click = harness.index('self.click("Search")', wait)
+        self.assertLess(hover, wait)
+        self.assertLess(wait, click)
+        self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y))', harness)
+
     def test_discovered_single_jellyfin_server_uses_its_visible_credentials_form(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn('if "Username" not in self.labels(self.nodes()):', harness)

@@ -198,6 +198,18 @@ class DesktopUiSession:
         )
         self.events.append({"action": "key", "key": value})
 
+    def hover(self, x: int, y: int) -> None:
+        subprocess.run(
+            ("xdotool", "mousemove", "--sync", str(x), str(y)),
+            env=self.environment,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+        )
+        self.events.append({"action": "hover", "position": {"x": x, "y": y}})
+
     def type_text(self, value: str) -> None:
         subprocess.run(
             ("xdotool", "type", "--clearmodifiers", "--delay", "35", value),
@@ -294,6 +306,10 @@ class DesktopUiSession:
         # Use the app's visible navigation and input field so this exercises
         # the same route users take on desktop, without relying on shortcuts
         # that belong to the TV shell.
+        # The collapsed desktop rail expands on pointer hover and intentionally
+        # keeps its icon rows from receiving clicks until that animation ends.
+        self.hover(40, 118)
+        self.wait("Search", timeout=10)
         self.click("Search")
         search_field = "Search movies, shows, music..."
         self.wait(search_field)
