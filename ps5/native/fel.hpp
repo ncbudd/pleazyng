@@ -7,7 +7,8 @@
 #include <math.h>
 #include "dv_output.h"
 #include <string.h>
-#include <emmintrin.h>
+#include <immintrin.h>
+#include <libavutil/cpu.h>
 // FFmpeg 7.1.1's internal slice pool. It is linked by the pinned static build
 // but slicethread.h is not installed by FFmpeg's make install.
 typedef struct AVSliceThread AVSliceThread;
@@ -150,6 +151,7 @@ typedef struct {
     uint16_t single[1024];
     int plain,low[3],high[3];
     int8_t mmr[1024];
+    float coeff[3][7];
     const AVDOVIReshapingCurve *curve;
 } plz_curve;
 
@@ -201,6 +203,10 @@ static int plz_mapping_tables(const AVDOVIMetadata *md,plz_curve *table,int prof
             int r=i-(int)n->nlq_offset;
             float mag=(fabsf((float)r)-.5f)*n->linear_deadzone_slope+n->linear_deadzone_threshold;
             t->residual[i]=(r==0?0:r<0?-unit:unit)*fminf(mag,(float)n->vdr_in_max);
+        }
+        if(!t->plain && cv->num_pivots==2){
+            for(int j=0;j<3;j++)for(int k=0;k<7;k++)
+                t->coeff[j][k]=j<cv->mmr_order[0]?(float)cv->mmr_coef[0][j][k]:0;
         }
     }
     return profile!=0 || active;
@@ -382,6 +388,93 @@ static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,
     for(;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
 }
 
+// An eight-sample chroma group consumes two 16-sample luma rows. The
+// nonlinear terms are identical for Cb and Cr, even when their MMR orders
+// differ. Share the products, preserving the scalar dot-product order and
+// rounding to ten and twelve bits independently. No FMA contraction.
+#ifdef __clang__
+#define PLZ_WIDE __attribute__((target("avx2")))
+#else
+#define PLZ_WIDE __attribute__((target("avx2"),optimize("fp-contract=off")))
+#endif
+PLZ_WIDE static inline __m256i plz_indices8(const uint16_t *src){
+    __m128i code=_mm_and_si128(_mm_loadu_si128((const __m128i*)src),_mm_set1_epi16(1023));
+    return _mm256_cvtepu16_epi32(code);
+}
+PLZ_WIDE static inline __m256 plz_lookup8(const float *table,const uint16_t *src){
+    return _mm256_i32gather_ps(table,plz_indices8(src),4);
+}
+PLZ_WIDE static inline void plz_store8(uint16_t *dst,__m256 x,int scale){
+    __m256 rounded=x*_mm256_set1_ps((float)scale)+_mm256_set1_ps(.5f);
+    __m256i code=_mm256_cvttps_epi32(_mm256_min_ps(rounded,_mm256_set1_ps((float)(scale-1))));
+    _mm_storeu_si128((__m128i*)dst,_mm_packs_epi32(_mm256_castsi256_si128(code),_mm256_extracti128_si256(code,1)));
+}
+PLZ_WIDE static inline void plz_finish8(const plz_curve *t,__m256 value,const uint16_t *el,
+                                         uint16_t *display,uint16_t *full){
+    value=_mm256_min_ps(_mm256_max_ps(value,_mm256_setzero_ps()),_mm256_set1_ps(1023.f/1024));
+    if(el)value=_mm256_min_ps(_mm256_set1_ps(1),_mm256_max_ps(_mm256_setzero_ps(),
+                       value+plz_lookup8(t->residual,el)));
+    if(display)plz_store8(display,value,1024);
+    if(full)plz_store8(full,value,4096);
+}
+PLZ_WIDE static inline void plz_wide_luma(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full){
+    for(int offset=0;offset<16;offset+=8){
+        __m256 value=plz_lookup8(t->mapped,a+offset)+plz_lookup8(t->residual,e+offset);
+        value=_mm256_min_ps(_mm256_set1_ps(1),_mm256_max_ps(_mm256_setzero_ps(),value));
+        if(full)plz_store8(full+offset,value,4096);
+        plz_store8(a+offset,value,1024);
+    }
+}
+PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16_t *d,
+    uint16_t *u,uint16_t *v,const uint16_t *ea,const uint16_t *ed,const uint16_t *eu,const uint16_t *ev,
+    uint16_t *first,uint16_t *second,uint16_t *cb,uint16_t *cr){
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+    const int nu=t[1].curve->mmr_order[0],nv=t[2].curve->mmr_order[0];
+    const int order=nu>nv?nu:nv;
+    const __m256 unit=_mm256_set1_ps(1.f/1024);
+    const __m256 denom=_mm256_set1_ps(t->denom);
+    int x=0;
+    for(;x+16<=width;x+=16){
+        const int i=x/2;
+        __m256i top=_mm256_loadu_si256((const __m256i*)(a+x));
+        __m256i bottom=_mm256_loadu_si256((const __m256i*)(d+x));
+        __m256i sum=_mm256_madd_epi16(_mm256_add_epi16(top,bottom),_mm256_set1_epi16(1));
+        __m256 l=_mm256_cvtepi32_ps(_mm256_srli_epi32(_mm256_add_epi32(sum,_mm256_set1_epi32(2)),2))*unit;
+        __m256 p=_mm256_cvtepi32_ps(plz_indices8(u+i))*unit,q=_mm256_cvtepi32_ps(plz_indices8(v+i))*unit;
+        __m256 basis[]={l,p,q,l*p,l*q,p*q,l*p*q};
+        __m256 u1=_mm256_setzero_ps(),v1=u1,u2=u1,v2=u1,u3=u1,v3=u1;
+        for(int k=0;k<7;k++){
+            __m256 base=basis[k];
+            u1+=_mm256_set1_ps(t[1].coeff[0][k])*base;
+            v1+=_mm256_set1_ps(t[2].coeff[0][k])*base;
+            if(order<2)continue;
+            __m256 square=base*base;
+            u2+=_mm256_set1_ps(t[1].coeff[1][k])*square;
+            v2+=_mm256_set1_ps(t[2].coeff[1][k])*square;
+            if(order<3)continue;
+            __m256 cube=square*base;
+            u3+=_mm256_set1_ps(t[1].coeff[2][k])*cube;
+            v3+=_mm256_set1_ps(t[2].coeff[2][k])*cube;
+        }
+        __m256 blue=_mm256_set1_ps(t[1].mapped[0])+denom*u1;
+        __m256 red=_mm256_set1_ps(t[2].mapped[0])+denom*v1;
+        if(nu>=2)blue+=denom*u2;
+        if(nv>=2)red+=denom*v2;
+        if(nu==3)blue+=denom*u3;
+        if(nv==3)red+=denom*v3;
+        plz_finish8(t+1,blue,eu?eu+i:NULL,eu?u+i:NULL,cb?cb+i:NULL);
+        plz_finish8(t+2,red,ev?ev+i:NULL,ev?v+i:NULL,cr?cr+i:NULL);
+        if(ea){
+            plz_wide_luma(t,a+x,ea+x,first?first+x:NULL);
+            plz_wide_luma(t,d+x,ed+x,second?second+x:NULL);
+        }
+    }
+    return x;
+}
+#undef PLZ_WIDE
+
 static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
     (void)thread;(void)threads;
     plz_job *j=opaque;
@@ -424,6 +517,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
                     continue;
                 }
             }
+            if(j->fast==2)x=plz_wide_row(t,b->width,a,d,u,v,ea,ed,eu,ev,first,second,cb,cr);
             if(j->fast)for(;x+8<=b->width;x+=8){
                 int i=x/2;
                 __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
@@ -462,6 +556,7 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             }
             continue;
         }
+        if(j->fast==2)x=plz_wide_row(t,b->width,a,d,u,v,ea,ed,eu,ev,NULL,NULL,NULL,NULL);
         if(j->fast)for(;x+8<=b->width;x+=8){
             const int i=x/2;
             __m128i y0=_mm_loadu_si128((const __m128i*)(a+x)),y1=_mm_loadu_si128((const __m128i*)(d+x));
@@ -511,6 +606,7 @@ static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t 
         if(cv->pivots[0] || cv->pivots[cv->num_pivots-1]!=1023 || (c && cv->num_pivots!=2))fast=0;
     }
     if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1023.f/1024,fmaxf(0.f,t->mapped[k]));
+    if(fast && b->width>=16 && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))fast=2;
     if(!f->workers && b->width>=960)
         avpriv_slicethread_create(&f->workers,&f->job,plz_rows,NULL,4);
     f->job=(plz_job){b,e,t,fast,opponent,native};

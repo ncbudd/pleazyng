@@ -211,7 +211,42 @@ To repeat the host test with real HEVC decoding, generate the
 set `PS5_FEL_CLIP` to its absolute path and run `ps5/tests/dv_pinned.sh`
 with the prepared player and locked FFmpeg source archive. The optional
 MP4 check needs host FFmpeg development libraries with libavutil 59 or later.
-It checks one analyzer flip and 23 ordinary flips on the modeled port.
+It checks one analyzer flip and 23 ordinary flips on the modeled port,
+then reopens the clip and checks all 24 analyzer flips.
+
+## Capture 24 decoded pictures on Sony OS
+
+Use the same lossless RGB setup as the single-picture check. Choose fixed
+3840 × 2160 SDR at 24 or 60 Hz, full RGB and a live Standard DV display.
+**Keep external packet overrides off.** The app samples one picture at a
+time. Ordinary playback may appear between samples. This is a pixel test
+and the console sends no Dolby vendor packet.
+
+1. Start recording before arming the test. To avoid storing the full video,
+   pipe the analyzer's raw RGB24 output into the first command below. Stop
+   the producer on a complete frame and let the reader reach end of file.
+   Use a new file name for each run. The index retains only checksums, packet
+   counts and metadata identifiers. Keep the analyzer's HDMI packet log
+   separately.
+2. In **Playback diagnostics → HDMI analyzer frame**, choose **Send 24
+   test frames**. Start the marked 120-second Profile 7 clip. The 60-second
+   timeout includes starting playback. Avoid seeking, pausing or switching
+   displays. Select the same menu item again to cancel.
+3. Check for **24 / 24 samples** and **Complete**. Use **Save measurements**
+   before starting another test. Compare the report with the index, or use
+   the raw capture directly with the last command.
+
+```sh
+python3 ps5/hdmi/vendor_path.py record samples.jsonl --rgb -
+python3 ps5/hdmi/vendor_path.py burst pleazyng-playback.json --index samples.jsonl
+python3 ps5/hdmi/vendor_path.py burst pleazyng-playback.json --rgb capture.rgb
+```
+
+The checker matches distinct full-picture and metadata-region CRCs, packet
+counts and metadata identifiers in order. It accepts adjacent refreshes of
+one held sample and reports their zero-based frame intervals. A repeated
+source picture with identical metadata is ambiguous. Use the marked clip.
+This check cannot certify HDMI signalling, display processing or frame rate.
 
 ## Run the fixed 4K signal on Sony OS
 

@@ -39,7 +39,7 @@ int pleazyng_dv_bars_active(void);
 int pleazyng_dv_bars_copy(uint64_t marker,const plz_output_sample *mode,int width,int height,
     size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t));
 void pleazyng_dv_bars_retire(uint64_t marker,const plz_output_sample *after,int (*readEdid)(uint8_t*));
-// Only an explicitly armed analyzer test can supply a single pre-tiled
+// Only an explicitly armed analyzer test can supply a matching pre-tiled
 // surface. The renderer owns the destination, fences and actual flip.
 int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,
                           int width,int height,size_t bytes,int (*readEdid)(uint8_t*),
@@ -48,7 +48,8 @@ int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *be
 // count towards compatibility confirmation.
 void pleazyng_dv_observe_flip(uint64_t token,int64_t pts);
 void pleazyng_dv_revoke(uint64_t token);
-// Only retired compatibility flips can confirm a simulated picture.
+// Simulated samples retire on compatibility flips. Analyzer samples also
+// require proof that the matching packed surface was copied for this flip.
 void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
                                const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*));
 int pleazyng_dv_observed(void);

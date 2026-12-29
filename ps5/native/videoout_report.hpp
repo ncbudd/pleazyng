@@ -14,7 +14,7 @@ inline void writeSequence(cJSON *root,const SequenceReport& report){
     if(!cJSON_AddItemToObject(root,"dvSequence",obj)){cJSON_Delete(obj);return;}
     cJSON_AddStringToObject(obj,"status",sequenceName(report.state));
     cJSON_AddStringToObject(obj,"sink",report.virtualSink?"virtual":"live-edid");
-    cJSON_AddItemToObject(obj,"simulation",cJSON_CreateTrue());
+    cJSON_AddItemToObject(obj,"simulation",cJSON_CreateBool(!report.analyzer));
     cJSON_AddItemToObject(obj,"dolbyVsifSubmitted",cJSON_CreateFalse());
     cJSON_AddNumberToObject(obj,"vic",report.vic);
     cJSON_AddNumberToObject(obj,"stableTiming",report.stableTiming);
@@ -38,7 +38,8 @@ inline void writeSequence(cJSON *root,const SequenceReport& report){
         cJSON_AddItemToArray(samples,entry);
         const auto& frame=report.samples[i];
         cJSON_AddStringToObject(entry,"pts",std::to_string(frame.pts).c_str());
-        cJSON_AddStringToObject(entry,"compatibilityMarker",std::to_string(frame.marker).c_str());
+        cJSON_AddStringToObject(entry,report.analyzer?"carrierMarker":"compatibilityMarker",std::to_string(frame.marker).c_str());
+        if(report.analyzer)cJSON_AddNumberToObject(entry,"rasterRgbCrc32",frame.rasterCrc);
         cJSON_AddNumberToObject(entry,"profile",frame.profile);
         cJSON_AddNumberToObject(entry,"metadataId",frame.metadataId);
         cJSON_AddNumberToObject(entry,"packets",frame.packets);

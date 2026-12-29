@@ -28,12 +28,47 @@ python3 -B scripts/check_hdmi_capture.py "$tmp/virtual.jsonl" --mode standard-dv
 python3 -B ps5/hdmi/vendor_path.py reference "$tmp/virtual-probe.json"
 python3 -B ps5/hdmi/vendor_path.py sequence "$tmp/sequence.json"
 python3 -B ps5/hdmi/vendor_path.py scanout "$tmp/analyzer.json" --rgb "$tmp/analyzer.rgb"
+python3 -B ps5/hdmi/vendor_path.py burst "$tmp/burst.json" --rgb - < "$tmp/burst.rgb"
+python3 -B ps5/hdmi/vendor_path.py record "$tmp/stream.jsonl" --rgb "$tmp/burst.rgb"
+python3 -B ps5/hdmi/vendor_path.py burst "$tmp/burst.json" --index "$tmp/stream.jsonl"
 python3 -B - "$tmp" <<'PY'
 import json
 from pathlib import Path
 import sys
-from ps5.hdmi.vendor_path import scanout
+from ps5.hdmi.vendor_path import burst, scanout
 root = Path(sys.argv[1])
+sequence = json.loads((root / "burst.json").read_text())["dvSequence"]
+capture = root / "burst.rgb"
+index = root / "stream.jsonl"
+data = index.read_bytes()
+assert len(data) < 4096
+for invalid in (data[:-1], data[:-90], data + b"x", data.replace(b"raster", b"Raster", 1)):
+    index.write_bytes(invalid)
+    try:
+        burst(dict(schema=1, dvSequence=sequence), index=index)
+    except ValueError:
+        continue
+    raise AssertionError("accepted a damaged capture index")
+def refuse_burst(**changes):
+    try:
+        burst(dict(schema=1, dvSequence=dict(sequence, **changes)), capture)
+    except ValueError:
+        return
+    raise AssertionError("false-positive analyzer sequence")
+refuse_burst(simulation=True)
+refuse_burst(status="Cancelled")
+refuse_burst(stableTiming=23)
+refuse_burst(dolbyVsifSubmitted=True)
+frames = sequence["samples"]
+for field in ("pts", "carrierMarker", "rasterRgbCrc32", "prefixRgbCrc32"):
+    changed = dict(frames[0], **{field: frames[1][field]})
+    refuse_burst(samples=[changed, *frames[1:]])
+with capture.open("r+b") as stream:
+    stream.seek(3840 * 2160 * 3 - 1)
+    last = stream.read(1)
+    stream.seek(-1, 1)
+    stream.write(bytes([last[0] ^ 1]))
+refuse_burst()
 raw = root / "analyzer.rgb"
 probe = json.loads((root / "analyzer.json").read_text())
 def reject(data):
@@ -70,4 +105,5 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
         "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
     "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_ANALYZER_SEQUENCE=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
 fi

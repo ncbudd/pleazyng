@@ -161,6 +161,24 @@ simulated. This cannot measure console throughput, electrical output or display
 behaviour. A physical test must independently capture the actual AVI, Dolby
 VSIF, absence of static HDR and unmodified raster together.
 
+### Decoded carrier sampling and reconstruction throughput
+
+Use the [24-picture analyzer procedure](hdmi/vendor-path.md#capture-24-decoded-pictures-on-sony-os)
+to compare decoded samples with HDMI RGB captures. A completed
+`dvSequence` with `simulation=false` records actual VideoOut submissions
+when run on the console. It still reports `dolbyVsifSubmitted=false`.
+The host fixture exercises the same code with a simulated port.
+
+On December 29, 2026 the x86 AVX2 host run used 2,880 marked Main10 base
+pictures from a cache, decoded 1080p enhancement data and modeled flips.
+The worker reconstructed 4K at 35.374 fps alone and 34.964 fps with a
+second software decoder running. All IDs and timestamps matched on each
+run. Excluding eight startup pictures, 403 and 436 of 2,872 pictures
+respectively exceeded the 41.71 ms budget for 24000/1001 fps. The second
+decoder finished at 0.942× speed. These unpaced runs measure available
+processing throughput. Console playback under sustained load remains
+unverified.
+
 ### HDMI packet inspection
 
 On a compatible live display, use **Carrier test refresh rate** to cycle

@@ -84,7 +84,7 @@ static int plz_submit_video_flip(void){
     int index=g_agc_dev.active_backbuffer;
     const int64_t pts=g_agc_dev.video_pts[index];
     // The GPU fence has completed. The menu's timed bench test and
-    // the analyzer's one decoded picture are mutually exclusive.
+    // the analyzer's decoded samples are mutually exclusive.
     if(pleazyng_dv_bars_active()){
         plz_output_sample mode=plz_read_output();
         int available=!plz_frame_probe && !g_agc_dev.is_player_mode && g_agc_dev.initialized &&

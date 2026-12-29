@@ -5,6 +5,7 @@
 #include "edid.hpp"
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 
 extern "C" void wire_open();
 extern "C" void wire_close();
@@ -13,13 +14,29 @@ extern "C" void wire_compatibility(uint64_t,int64_t,const uint8_t*,int);
 
 static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
+static bool burst;
 extern "C" void begin_test(){
     wire_open();
-    assert(plzdv::armWire(display,pleazyng_videoout_link().active));
+    burst=std::getenv("PS5_ANALYZER_SEQUENCE")!=nullptr;
+    auto mode=pleazyng_videoout_link().active;
+    assert(burst?plzdv::armAnalyzerSequence(display,mode):plzdv::armWire(display,mode));
 }
 
 extern "C" int retire_picture(uint64_t token,int64_t pts,int index){
     using namespace plzdv;
+    if(burst){
+        if(!token || index<0 || index>=24)return 0;
+        std::vector<uint32_t> capture(3840*2160);
+        wire_analyzer(token,pts,edid.data(),0,capture.data());
+        auto run=sequenceReport();
+        auto& sample=run.samples[index];
+        if(!run.analyzer || run.stableTiming!=unsigned(index+1) || run.count!=run.stableTiming ||
+           sample.pts!=pts || sample.profile!=7 || sample.rasterCrc!=rgbCrc(capture.data(),capture.size()) ||
+           pleazyng_dv_observed())return 0;
+        if(index!=23)return run.active();
+        wire_close();
+        return run.state==SequenceState::Complete;
+    }
     if(!index){
         if(!token || wireReport().state!=WireState::Ready)return 0;
         std::vector<uint32_t> capture(3840*2160);

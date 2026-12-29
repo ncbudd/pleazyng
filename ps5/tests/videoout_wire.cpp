@@ -190,6 +190,53 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     std::ofstream("sequence.json")<<json;
     std::free(json);
     cJSON_Delete(root);
+    // A live analyzer run requires both the original display and a
+    // successful packed copy for each retired marker. A compatibility
+    // flip alone must never be reported as a carrier.
+    assert(!armAnalyzerSequence({},mode) && !armAnalyzerSequence(live,{}));
+    assert(armAnalyzerSequence(live,mode));
+    sequence->deadline=WireClock::now();
+    assert(!pleazyng_dv_claim() && sequenceReport().state==SequenceState::Expired);
+    assert(armAnalyzerSequence(live,mode));
+    auto skipped=prepare(0);
+    pleazyng_dv_sequence_flip(skipped,0,1,&mode,&mode,nullptr);
+    assert(sequenceReport().state==SequenceState::MissedFlip);
+    for(int fault:{1,2,3,4,5,6,7,8,9}){
+        assert(armAnalyzerSequence(live,mode));
+        assert(!armWire(live,mode));
+        auto token=prepare(0);
+        if(fault==8)stopSequence();
+        if(fault==9)sequence->deadline=WireClock::now();
+        wire_analyzer(token,fault==6?1:0,fault==7?nullptr:edid.data(),fault,nullptr);
+        auto r=sequenceReport();
+        assert(!r.count && !sequence && !pendingSample && !analyzerArmed);
+        assert(r.state==(fault==1?SequenceState::Discontinuity:fault==8?SequenceState::Cancelled:
+                         fault==9?SequenceState::Expired:SequenceState::DisplayChanged));
+    }
+    assert(armAnalyzerSequence(live,mode));
+    std::vector<uint32_t> capture(3840*2160);
+    std::vector<char> bytes(capture.size()*3);
+    std::ofstream burst("burst.rgb",std::ios::binary);
+    for(int i=0;i<24;i++){
+        auto token=prepare(i);
+        wire_analyzer(token,i,edid.data(),0,capture.data());
+        auto r=sequenceReport();
+        assert(r.analyzer && !r.virtualSink && r.count==unsigned(i+1) && r.stableTiming==r.count);
+        assert(!pleazyng_dv_observed() && r.samples[i].rasterCrc==rgbCrc(capture.data(),capture.size()));
+        for(size_t j=0;j<bytes.size();j++)bytes[j]=char(capture[j/3]>>(16-8*(j%3)));
+        assert(burst.write(bytes.data(),bytes.size()));
+    }
+    burst.close();
+    assert(sequenceReport().state==SequenceState::Complete && !pleazyng_dv_claim());
+    assert(!sequence && !analyzerArmed);
+    root=cJSON_CreateObject();
+    cJSON_AddNumberToObject(root,"schema",1);
+    writeSequence(root,sequenceReport());
+    json=cJSON_PrintUnformatted(root);
+    assert(json);
+    std::ofstream("burst.json")<<json;
+    std::free(json);
+    cJSON_Delete(root);
     for(unsigned v:{16,31,32,33,34,93,94,95,96,97}){
         VendorImages image{HdmiFrames{uint8_t(v)}};
         assert(image.valid(v));

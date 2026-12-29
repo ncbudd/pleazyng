@@ -40,13 +40,14 @@ struct VendorImages {
     }
 };
 
-enum class SequenceState { Idle, Sampling, Complete, Cancelled, Discontinuity, DisplayChanged,
+enum class SequenceState { Idle, Sampling, Complete, Cancelled, Expired, Discontinuity, DisplayChanged,
                            MissedFlip, Unsupported, NoMemory };
 inline const char *sequenceName(SequenceState state){
     switch(state){
         case SequenceState::Sampling:return "Sampling";
         case SequenceState::Complete:return "Complete";
         case SequenceState::Cancelled:return "Stopped";
+        case SequenceState::Expired:return "Expired";
         case SequenceState::Discontinuity:return "Playback changed";
         case SequenceState::DisplayChanged:return "Display changed";
         case SequenceState::MissedFlip:return "Frame missed";
@@ -60,16 +61,19 @@ struct SequenceSample {
     uint64_t marker=0;
     uint32_t prefixCrc=0;
     unsigned packets=0,metadataId=0,profile=0;
+    uint32_t rasterCrc=0;
 };
 struct SequenceReport {
     SequenceState state=SequenceState::Idle;
     bool virtualSink=false;
+    bool analyzer=false;
     unsigned vic=0,count=0,stableTiming=0;
     std::array<SequenceSample,24> samples{};
     bool active()const{return state==SequenceState::Sampling;}
 };
 SequenceReport sequenceReport();
 void startSequence(const Sink& connected,unsigned hz,unsigned activeVic);
+bool armAnalyzerSequence(const Sink& connected,const plz_output_sample& mode);
 void stopSequence();
 
 // Deliberately separate from the normal probe and simulation. This is a

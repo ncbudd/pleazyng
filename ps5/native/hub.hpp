@@ -275,14 +275,20 @@ struct Hub {
                 });
             });
         auto wire=plzdv::wireReport();
-        add("HDMI analyzer frame",wire.waiting()?"Play a matching Dolby Vision clip within 60 seconds.":
+        auto run=plzdv::sequenceReport();
+        const bool sampling=run.analyzer && run.active();
+        add("HDMI analyzer frame",run.analyzer?
+            std::to_string(run.count)+" / 24 samples  ·  "+plzdv::sequenceName(run.state):
+            wire.waiting()?"Play a matching Dolby Vision clip within 60 seconds.":
             wire.state==plzdv::WireState::Retired?"Save diagnostics to compare the frame with your HDMI capture.":
             "Send one packed picture to an external analyzer. No Dolby vendor packet.",
-            wire.waiting()?"Cancel":plzdv::wireName(wire.state),[this,refresh]{
+            wire.waiting() || sampling?"Cancel":run.analyzer?"Review":plzdv::wireName(wire.state),[this,refresh]{
+                auto active=plzdv::sequenceReport();
+                if(active.active() && active.analyzer){plzdv::stopSequence();refresh();return;}
                 auto current=plzdv::wireReport();
                 if(current.waiting()){plzdv::cancelWire();refresh();return;}
                 if(current.state==plzdv::WireState::Submitted){refresh();return;}
-                show("HDMI analyzer frame","Start capture first. The TV may show a distorted picture until the next flip.");
+                show("HDMI analyzer frame","Start capture first. Packed pictures can look distorted. The console sends no Dolby vendor packet.");
                 add("Cancel","Keep normal playback.","",[this]{back();});
                 add("Send one test frame","Use SDR output and a Standard Dolby Vision display. Play a matching clip within 60 seconds.",
                     "Arm",[this,refresh]{
@@ -292,17 +298,27 @@ struct Hub {
                         back();refresh();
                         if(!armed)page.hint="Stop other tests and check the live display, SDR output and 1080p or 4K timing.";
                     });
+                add("Send 24 test frames","For a lossless analyzer. Play a Dolby Vision clip in fixed 4K SDR. Stops after 60 seconds.",
+                    "Arm",[this,refresh]{
+                        int status=0;
+                        auto sink=liveSink(status);
+                        bool armed=plzdv::armAnalyzerSequence(sink,pleazyng_videoout_link().active);
+                        back();refresh();
+                        if(!armed)page.hint="Stop other tests and check for Standard Dolby Vision and fixed 4K SDR at 24 or 60 Hz.";
+                    });
             });
-        auto run=plzdv::sequenceReport();
+        if(run.analyzer)run={};
         string progress=std::to_string(run.count)+" / "+std::to_string(run.samples.size());
         if(run.vic)progress+="  ·  VIC "+std::to_string(run.vic);
         if(run.virtualSink)progress+="  ·  Virtual TV";
         else if(run.count)progress+="  ·  "+std::to_string(run.stableTiming)+" timing matches";
-        add("Simulate Dolby Vision HDMI",run.state==plzdv::SequenceState::Idle?
+        add("Simulate Dolby Vision HDMI",sampling?"Stop the analyzer sequence before simulating.":run.state==plzdv::SequenceState::Idle?
             "Sample 24 pictures during playback. Uses a virtual TV if needed. May slow playback.":
-            progress+"  ·  "+plzdv::sequenceName(run.state),run.active()?"Stop":run.count?"Run again":"Start",
+            progress+"  ·  "+plzdv::sequenceName(run.state),sampling?"Busy":run.active()?"Stop":run.count?"Run again":"Start",
             [this,refresh]{
-                if(plzdv::sequenceReport().active())plzdv::stopSequence();
+                auto current=plzdv::sequenceReport();
+                if(current.active() && current.analyzer){refresh();return;}
+                if(current.active())plzdv::stopSequence();
                 else{
                     int status=0;
                     auto connected=liveSink(status);

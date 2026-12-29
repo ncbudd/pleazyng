@@ -577,16 +577,17 @@ void cancelWire(){
     clearWireLocked(WireState::Cancelled);
     if(report.load()==PLZ_DV_ARMED)report.store(PLZ_DV_IDLE);
 }
-static bool wireSinkLocked(int (*readEdid)(uint8_t*)){
+static bool wireSinkLocked(int (*readEdid)(uint8_t*),const Sink& expected){
     uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]={};
     try {
         return readEdid && readEdid(reply)==PLZ_EDID_READ &&
-               parseVideoOutEdid(reply,sizeof(reply)).edid==probeSink.edid;
+               parseVideoOutEdid(reply,sizeof(reply)).edid==expected.edid;
     }catch(const std::bad_alloc&){return false;}
 }
 
 // The test borrows one decoded picture synchronously and keeps at most one
-// carrier until the renderer retires the corresponding compatibility flip.
+// carrier until the renderer retires the corresponding flip. Only an
+// explicitly armed analyzer sequence can replace a compatibility picture.
 // Shared ownership lets the UI stop a test while a decoder is packing it.
 struct Sequence {
     Stream stream;
@@ -596,28 +597,40 @@ struct Sequence {
     std::optional<int> sourceProfile;
     uint64_t token=0,ticket=0;
     SequenceSample next{};
+    bool analyzer=false,submitted=false;
+    Buffer pixels{nullptr,std::free};
+    WireClock::time_point deadline{};
 };
 static SequenceReport measurements;
 static std::shared_ptr<Sequence> sequence,claimedSequence;
 static std::atomic<bool> pendingSample{false};
+static std::atomic<bool> analyzerArmed{false};
 static void endSequence(SequenceState state){
     if(!sequence)return;
     pendingSample.store(false);
+    analyzerArmed.store(false);
     measurements.state=state;
     sequence.reset();
     if(report.load()!=PLZ_DV_PROCESSING)report.store(PLZ_DV_IDLE);
 }
+static void expireAnalyzerLocked(){
+    if(sequence && sequence->analyzer && WireClock::now()>=sequence->deadline)
+        endSequence(SequenceState::Expired);
+}
 SequenceReport sequenceReport(){
     std::lock_guard<std::mutex> guard(probeLock);
+    expireAnalyzerLocked();
     return measurements;
 }
 void stopSequence(){
     std::lock_guard<std::mutex> guard(probeLock);
     endSequence(SequenceState::Cancelled);
 }
-void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
-    std::lock_guard<std::mutex> guard(probeLock);
-    if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return;
+static bool startSequenceLocked(const Sink& connected,unsigned hz,unsigned activeVic,const plz_output_sample *mode){
+    expireAnalyzerLocked();
+    if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return false;
+    if(mode && (wire.waiting() || !tileMap.load() || !wireEligible(connected,*mode) ||
+                connected.status!=SinkStatus::Standard || (activeVic!=93 && activeVic!=97)))return false;
     clearWireLocked(WireState::Idle);
     measurements={};
     try {
@@ -626,6 +639,12 @@ void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
         if(connected.status==SinkStatus::Standard && !connected.edid.empty()){
             test->sink=connected;
             test->activeVic=activeVic;
+            if(mode){
+                test->timing=*mode;
+                test->analyzer=measurements.analyzer=true;
+                test->deadline=WireClock::now()+std::chrono::seconds(60);
+                analyzerArmed.store(true);
+            }
         }else{
             // A virtual TV for an offline console, independent of saved EDIDs.
             measurements.virtualSink=true;
@@ -634,18 +653,28 @@ void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
             for(unsigned vic:{16,31,32,33,34,93,94,95,96,97})test->sink.modes[vic]=true;
         }
         sequence=std::move(test);
-    } catch(const std::bad_alloc&){measurements.state=SequenceState::NoMemory;return;}
+    } catch(const std::bad_alloc&){measurements.state=SequenceState::NoMemory;return false;}
     awaitingFlip=observed=0;
     reference.reset();
     tiled.store(0);
     measurements.state=SequenceState::Sampling;
     report.store(PLZ_DV_ARMED);
+    return true;
+}
+void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
+    std::lock_guard<std::mutex> guard(probeLock);
+    startSequenceLocked(connected,hz,activeVic,nullptr);
+}
+bool armAnalyzerSequence(const Sink& connected,const plz_output_sample& mode){
+    std::lock_guard<std::mutex> guard(probeLock);
+    return startSequenceLocked(connected,0,plz_output_vic(&mode),&mode);
 }
 bool armWire(const Sink& connected,const plz_output_sample& mode){
     std::lock_guard<std::mutex> guard(probeLock);
     if(barsRunning.load() || !wireEligible(connected,mode) || !tileMap.load() || sequence || report.load()==PLZ_DV_PROCESSING ||
        wire.state==WireState::Submitted || wire.waiting())return false;
     try {probeSink=connected;} catch(const std::bad_alloc&){return false;}
+    if(measurements.analyzer)measurements={};
     probeActiveVic=plz_output_vic(&mode);
     probeHz=0;
     awaitingFlip=observed=0;
@@ -692,12 +721,28 @@ static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *r
         // verify() in acquire checked the three copies of each embedded bit.
         // Hash only the packet-bearing pixels to keep sampling inexpensive.
         auto crc=rgbCrc(frame->raster.get(),frame->packets*StandardDvPacketBatch::kPixelsPerPacket);
+        Buffer pixels{nullptr,std::free};
+        uint32_t rasterCrc=0;
+        if(run->analyzer){
+            auto map=tileMap.load();
+            if(!map || frame->width!=3840 || frame->height!=2160)return fail(SequenceState::Unsupported);
+            size_t words=plz_tiled_words(frame->width,frame->height);
+            pixels.reset(static_cast<uint32_t*>(std::calloc(words,sizeof(uint32_t))));
+            if(!pixels)return fail(SequenceState::NoMemory);
+            if(!plz_tile_carrier(map,frame->raster.get(),frame->width,frame->height,pixels.get(),words) ||
+               !plz_verify_tiles(map,frame->raster.get(),frame->width,frame->height,pixels.get(),words))
+                return fail(SequenceState::Unsupported);
+            rasterCrc=rgbCrc(frame->raster.get(),size_t(frame->width)*frame->height);
+        }
         std::lock_guard<std::mutex> guard(probeLock);
+        expireAnalyzerLocked();
         if(sequence!=run){report.store(PLZ_DV_IDLE);return 0;}
         if(!++probeSerial)++probeSerial;
         run->token=probeSerial;
         run->ticket=frame->ticket;
-        run->next={time,0,crc,unsigned(frame->packets),frame->metadataId,profile?unsigned(profile):7u};
+        run->next={time,0,crc,unsigned(frame->packets),frame->metadataId,profile?unsigned(profile):7u,rasterCrc};
+        run->pixels=std::move(pixels);
+        run->submitted=false;
         run->waited=0;
         measurements.vic=vic;
         report.store(PLZ_DV_IDLE);
@@ -711,11 +756,26 @@ extern "C" int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
     updateWireLocked();
+    expireAnalyzerLocked();
+    if(token && sequence && sequence->analyzer && token==sequence->token && pendingSample.load()){
+        auto& run=*sequence;
+        if(run.submitted || !run.pixels || !before || !copy || pts!=run.next.pts ||
+           !run.timing || !plz_same_timing(&*run.timing,before) || !wireEligible(run.sink,*before) ||
+           width!=3840 || height!=2160 || bytes!=plz_tiled_words(width,height)*sizeof(uint32_t) ||
+           !wireSinkLocked(readEdid,run.sink)){
+            endSequence(SequenceState::DisplayChanged);
+            return 0;
+        }
+        copy(run.pixels.get(),bytes);
+        run.pixels.reset();
+        run.submitted=true;
+        return 1;
+    }
     if(!token || wire.state!=WireState::Ready || token!=wire.token)return 0;
     if(token!=awaitingFlip || pts!=probeTime || !before || !copy || !wirePixels ||
        !wireEligible(probeSink,*before) || !plz_same_timing(&wireMode,before) ||
        width!=int(before->width) || height!=int(before->height) ||
-       !bytes || bytes!=plz_tiled_words(width,height)*sizeof(uint32_t) || !wireSinkLocked(readEdid)){
+       !bytes || bytes!=plz_tiled_words(width,height)*sizeof(uint32_t) || !wireSinkLocked(readEdid,probeSink)){
         clearWireLocked(WireState::Refused);
         return 0;
     }
@@ -728,14 +788,15 @@ extern "C" int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output
 extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
         const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*)){
     using namespace plzdv;
-    if(token || wireWaiting.load()){
+    if(token || wireWaiting.load() || analyzerArmed.load()){
         std::lock_guard<std::mutex> guard(probeLock);
         updateWireLocked();
+        expireAnalyzerLocked();
         if(wire.state==WireState::Submitted && wire.token==token){
             wire.marker=marker;
             wire.state=marker && pts==probeTime && before && after &&
                 plz_same_timing(&wireMode,before) && plz_same_timing(before,after) &&
-                wireSinkLocked(readEdid)?WireState::Retired:WireState::Changed;
+                wireSinkLocked(readEdid,probeSink)?WireState::Retired:WireState::Changed;
             return;
         }
     }
@@ -747,7 +808,7 @@ extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t ma
         if(++run.waited>=120)endSequence(SequenceState::MissedFlip);
         return;
     }
-    if(!marker || pts!=run.next.pts ||
+    if(!marker || pts!=run.next.pts || (run.analyzer && !run.submitted) ||
        (measurements.count && marker<=measurements.samples[measurements.count-1].marker)){
         endSequence(SequenceState::MissedFlip);return;
     }
@@ -798,6 +859,7 @@ extern "C" int pleazyng_dv_claim(){
     if(plzdv::report.load()!=PLZ_DV_ARMED)return 0;
     std::lock_guard<std::mutex> guard(plzdv::probeLock);
     plzdv::updateWireLocked();
+    plzdv::expireAnalyzerLocked();
     uint64_t armed=PLZ_DV_ARMED;
     if(!plzdv::report.compare_exchange_strong(armed,PLZ_DV_PROCESSING))return 0;
     plzdv::claimedSequence=plzdv::sequence;

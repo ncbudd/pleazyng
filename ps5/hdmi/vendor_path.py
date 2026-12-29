@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline PS5 HDMI insertion experiments. No device access or packet submission."""
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import re
@@ -112,13 +113,14 @@ def reference(probe):
             "referenceOnly": True, "hardwareVerified": False}
 
 
-def sequence(probe):
-    """Check the in-app simulation independently of its packet encoder."""
+def sequence(probe, *, analyzer=False):
+    """Validate a sample log without equating a retired flip with reception."""
+    require(isinstance(probe, dict), "expected a measurement export")
     run = probe["dvSequence"]
-    require(run.get("simulation") is True and run.get("dolbyVsifSubmitted") is False,
-            "expected an in-memory HDMI sequence")
+    require(isinstance(run, dict) and run.get("simulation") is (not analyzer) and
+            run.get("dolbyVsifSubmitted") is False, "wrong HDMI sequence type")
     require(run["status"] == "Complete" and run["sink"] in ("virtual", "live-edid"),
-            "incomplete or unknown simulation")
+            "incomplete or unknown sequence")
     vic = number(run, "vic", 1, 127)
     require(vic in TIMINGS, "unsupported timing")
     avi = checked_frame(bytes.fromhex("82020d"), bytes([0, 0x20, 8, vic]) + bytes(9))
@@ -130,10 +132,18 @@ def sequence(probe):
     require(isinstance(frames, list) and len(frames) == 24, "missing pictures")
     stable = number(run, "stableTiming", 0, len(frames))
     require(not stable or run["sink"] == "live-edid", "virtual timing marked as measured")
+    if analyzer:
+        require(number(probe, "schema", 1, 1) and not probe.get("simulated") and
+                vic in (93, 97) and stable == len(frames), "expected 24 stable live UHD flips")
     last_pts, last_marker, last_id = -(1 << 63), 0, None
+    key = "carrierMarker" if analyzer else "compatibilityMarker"
     for frame in frames:
-        pts, marker = int(frame["pts"]), int(frame["compatibilityMarker"])
-        require(str(pts) == frame["pts"] and str(marker) == frame["compatibilityMarker"] and
+        require(isinstance(frame, dict), "invalid sample")
+        if analyzer:
+            require("compatibilityMarker" not in frame, "ambiguous flip")
+            number(frame, "rasterRgbCrc32", 0, 0xffffffff)
+        pts, marker = int(frame["pts"]), int(frame[key])
+        require(str(pts) == frame["pts"] and str(marker) == frame[key] and
                 last_pts < pts < 1 << 63 and last_marker < marker < 1 << 64, "stale picture or flip")
         last_pts, last_marker = pts, marker
         require(number(frame, "profile", 5, 8) in (5, 7, 8), "unexpected profile")
@@ -144,7 +154,88 @@ def sequence(probe):
                 "discontinuous metadata history")
         last_id = identifier
     return {"pictures": len(frames), "vic": vic, "sink": run["sink"], "stableTiming": stable,
-            "simulation": True, "hardwareVerified": False}
+            "simulation": not analyzer, "hardwareVerified": False}
+
+
+def fingerprints(path):
+    """Stream UHD RGB24. Retain no active picture data outside the reader."""
+    frame = bytearray(3840 * 2160 * 3)
+    stream = nullcontext(sys.stdin.buffer) if str(path) == "-" else path.open("rb")
+    with stream as source:
+        while size := source.readinto(frame):
+            require(size == len(frame), "truncated UHD picture")
+            row = dict(rasterRgbCrc32=zlib.crc32(frame))
+            try:
+                metadata, _ = decode_carrier(frame[:PREFIX_BYTES])
+            except ValueError:
+                pass  # UI and ordinary playback can separate samples.
+            else:
+                prefix = memoryview(frame)[:metadata["packets"] * 3072 * 3]
+                row.update(prefixRgbCrc32=zlib.crc32(prefix), packets=metadata["packets"],
+                           metadataId=metadata["metadataId"])
+            yield row
+
+
+def record(output, path):
+    """Write a bounded-memory index before the console report is available."""
+    count = crc = 0
+    with output.open("xb") as target:
+        for row in fingerprints(path):
+            line = (json.dumps(row, separators=(",", ":")) + "\n").encode()
+            target.write(line)
+            crc = zlib.crc32(line, crc)
+            count += 1
+        require(count, "empty capture")
+        footer = dict(format="rgb24-3840x2160-v1", frames=count, crc32=crc)
+        target.write((json.dumps(footer) + "\n").encode())
+    return footer
+
+
+def recorded(path):
+    count = crc = 0
+    with path.open("rb") as source:
+        while line := source.readline(512):
+            require(line.endswith(b"\n"), "invalid or incomplete capture record")
+            row = json.loads(line)
+            require(isinstance(row, dict), "invalid capture record")
+            if "format" in row:
+                require(count and row["format"] == "rgb24-3840x2160-v1" and
+                        number(row, "frames") == count and number(row, "crc32") == crc and
+                        not source.read(1), "damaged capture index")
+                return
+            crc = zlib.crc32(line, crc)
+            count += 1
+            yield row
+    raise ValueError("incomplete capture index")
+
+
+def burst(probe, path=None, *, index=None):
+    """Match the sampled flips in order, accepting consecutive held refreshes."""
+    require((index is None) != (path is None), "supply one capture or index")
+    result = sequence(probe, analyzer=True)
+    samples = probe["dvSequence"]["samples"]
+    expected = {sample["rasterRgbCrc32"]: i for i, sample in enumerate(samples)}
+    # Without distinct frames a held refresh could impersonate another flip.
+    require(len(expected) == len(samples), "indistinguishable samples, use the marked test clip")
+    intervals = []
+    count = 0
+    for row in recorded(index) if index is not None else fingerprints(path):
+        tick = count
+        count += 1
+        slot = expected.get(number(row, "rasterRgbCrc32", 0, 0xffffffff))
+        if slot is None:
+            continue
+        item = samples[slot]
+        for key in ("packets", "metadataId", "prefixRgbCrc32"):
+            require(number(row, key) == item[key], f"carrier {key} differs at refresh {tick}")
+        if slot == len(intervals) - 1 and tick == intervals[-1][1] + 1:
+            intervals[-1][1] = tick
+            continue
+        require(slot == len(intervals), "reordered, repeated or missing analyzer sample")
+        intervals.append([tick, tick])
+    require(len(intervals) == len(samples), f"matched {len(intervals)} of {len(samples)} analyzer samples")
+    return dict(result, frames=count, frameIntervals=intervals, indexed=index is not None,
+                rgbMatched=True, dolbyVsifSubmitted=False)
 
 
 def vendor(raw):
@@ -232,18 +323,26 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "catalogue", "scanout"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "catalogue", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
-    parser.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
+    capture = parser.add_mutually_exclusive_group()
+    capture.add_argument("--index", type=Path, help="compact capture written by record")
+    capture.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
     args = parser.parse_args()
-    if bool(args.rgb) != (args.operation == "scanout"):
-        parser.error("--rgb is required only for scanout")
+    if args.index and args.operation != "burst":
+        parser.error("--index is only valid for burst")
+    if bool(args.rgb or args.index) != (args.operation in ("scanout", "burst", "record")):
+        parser.error("scanout and record need --rgb, burst needs --rgb or --index")
     try:
-        if args.operation == "catalogue":
+        if args.operation == "record":
+            report = record(args.input, args.rgb)
+        elif args.operation == "catalogue":
             report = catalogue(args.input)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
-            if args.operation == "scanout":
+            if args.operation == "burst":
+                report = burst(raw, args.rgb, index=args.index)
+            elif args.operation == "scanout":
                 report = scanout(raw, args.rgb)
             else:
                 report = {"reference": reference, "sequence": sequence, "compare": compare}[args.operation](raw)
