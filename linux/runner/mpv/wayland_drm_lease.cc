@@ -388,6 +388,9 @@ bool WaylandDrmLease::Request(const DrmLeaseTarget& target) {
     // of when the queued Wayland offer update reaches this client.
     const auto current = self.probe(device.fd, connector.id, false);
     if (!current.can_request_video_lease() || current.device != target.device ||
+        current.standard_dv_property != connector.driver.standard_dv_property ||
+        current.low_latency_property != connector.driver.low_latency_property ||
+        current.hdr10plus_property != connector.driver.hdr10plus_property ||
         current.hdmi_edid_blob != connector.driver.hdmi_edid_blob ||
         current.hdr10_property != connector.driver.hdr10_property ||
         current.ps5_edid_blob != connector.driver.ps5_edid_blob)
@@ -446,7 +449,7 @@ std::string WaylandDrmLease::Diagnostics() const {
          << ";atomic-presented-frames=" << (impl_->presenter ? impl_->presenter->presented_frames() : 0)
          << ";last-output-clear=" << (impl_->last_clear_uncertain ? "uncertain" : "no-failure-recorded");
   if (impl_->requested_ps5_edid)
-    result << ";ps5-hdmi=" << (signaled ? "kernel-confirmed" : "pending");
+    result << ";ps5-hdmi=" << (signaled || plus || hdr10 ? "kernel-confirmed" : "pending");
   return result.str();
 }
 

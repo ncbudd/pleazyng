@@ -309,7 +309,7 @@ struct Kernel {
       if (commit.values.count({44, 106}) || low_latency)
         assert(commit.values.at({44, 106}) == (low_latency && !disable ? 1u : 0u));
       if (standard) {
-        assert(commit.values.at({44, 103}) == (disable ? 12u : pq ? 10u : 8u));
+        assert(commit.values.at({44, 103}) == (disable ? 12u : pq ? (dp ? 12u : 10u) : 8u));
         assert(commit.values.at({44, 104}) == (disable ? 9u : 7u));
         assert(commit.values.at({44, 105}) == (disable ? 5u : pq ? 12u : 0u));
       }
@@ -573,6 +573,39 @@ int main() {
     assert(!f.presenter->hdr10plus_signaled() && f.presenter->presented_frames() == 1);
     f.state.ignore_signal = false;
     assert(f.presenter->Stop());
+  });
+  Run([] {
+    Fixture f(777);
+    f.state.dp = true;
+    f.state.AddPlusSink();
+    assert(!f.ConfigureDv());  // A regular DP connector is still ineligible.
+    f.state.properties[44][2].name = mpv::kPs5StandardDv;
+    assert(f.ConfigureDv() && f.presenter->hdr10plus_version() == 1);
+    assert(f.presenter->Submit(f.PlusFrame(1000)) && f.Flip() && f.presenter->hdr10plus_signaled());
+    assert(!f.presenter->standard_dv_signaled());
+    assert(f.presenter->UseStaticHdr10());
+    f.state.plus = false;
+    f.state.static_pq = true;
+    auto pq = f.Frame(1001);
+    pq.hdr10plus.static_pq = true;
+    pq.hdr10plus.max_nits = 1000;
+    assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
+    assert(!f.presenter->hdr10plus_signaled() && f.presenter->Stop());
+  });
+  Run([] {
+    Fixture f(777);
+    f.state.dp = true;
+    f.state.AddPlusSink(true);
+    auto& props = f.state.properties[44];
+    props[2].name = mpv::kPs5StandardDv;
+    props.erase(props.begin() + 6);
+    assert(f.ConfigureDv() && f.presenter->hdr10plus_version() < 0);
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1000)) && f.presenter->RetryRejectedDvMode());
+    f.state.reject_test = false;
+    f.state.plus = true;
+    assert(f.presenter->hdr10plus_version() == 1);
+    assert(f.presenter->Submit(f.PlusFrame(1001)) && f.Flip() && f.presenter->hdr10plus_signaled());
   });
   Run([] {
     Fixture f(778);

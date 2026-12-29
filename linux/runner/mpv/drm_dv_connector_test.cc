@@ -65,7 +65,16 @@ int Ioctl(int, unsigned long request, void* argument) {
     auto& properties = *static_cast<drm_mode_obj_get_properties*>(argument);
     assert(properties.obj_id == 44 && properties.obj_type == DRM_MODE_OBJECT_CONNECTOR);
     ++kernel.property_reads;
-    if (kernel.plain) {
+    if (kernel.ps5 && kernel.plain) {
+      if (properties.props_ptr) {
+        auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
+        auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
+        for (unsigned i = 0; i < 6; ++i) ids[i] = 73 + i;
+        if (kernel.plus) ids[6] = 79;
+        values[2] = 900;
+      }
+      properties.count_props = kernel.plus ? 7 : 6;
+    } else if (kernel.plain) {
       if (properties.props_ptr) {
         auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
         auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
@@ -100,6 +109,11 @@ int Ioctl(int, unsigned long request, void* argument) {
       property.flags = DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE;
       return 0;
     }
+    if (property.prop_id == 79) {
+      std::strcpy(property.name, "HDR10PLUS_VSIF");
+      property.flags = DRM_MODE_PROP_ATOMIC | DRM_MODE_PROP_BLOB;
+      return 0;
+    }
     if (kernel.plain && property.prop_id >= 76) {
       if (property.prop_id == 76) {
         std::strcpy(property.name, "max bpc");
@@ -117,7 +131,7 @@ int Ioctl(int, unsigned long request, void* argument) {
       }
       return 0;
     }
-    if (kernel.plus || kernel.plain) {
+    if ((kernel.plus || kernel.plain) && !(kernel.ps5 && property.prop_id == 73)) {
       std::strcpy(
           property.name, property.prop_id == 73   ? "HDR10PLUS_VSIF"
                          : property.prop_id == 74 ? "HDR_OUTPUT_METADATA"
@@ -157,7 +171,7 @@ int Ioctl(int, unsigned long request, void* argument) {
       p[127] = kernel.bad_edid ? 6 : 5;
       const uint8_t cta[] = {2, 3, 18, 0, 0xe5, 1, 0x8b, 0x84, 0x90, 1, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
       const uint8_t standard[] = {2, 3, 16, 16, 0xeb, 1, 0x46, 0xd0, 0, 0x41, 0, 130, 136, 98, 0x76, 0x8d};
-      if (kernel.plain) {
+      if (kernel.plain && !kernel.plus) {
         const uint8_t plain[] = {2, 3, 12, 0, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
         std::memcpy(p + 128, plain, sizeof(plain));
         if (!kernel.pq) p[138] = 8;  // HLG alone cannot carry the PQ conversion.
@@ -245,7 +259,22 @@ int main() {
   assert(!probe().ps5_pro_bridge);
   kernel.hdr10_only = true;
   assert(!probe().can_request_video_lease());
-  kernel.hdr10_only = false;
+  kernel.plain = true;
+  result = probe(true);
+  assert(result.can_request_video_lease() && !result.can_request_standard_dv_lease());
+  assert(result.ps5_edid_blob == 900 && result.static_only() && result.hdr10_property == 74);
+  kernel.rgb_control = false;
+  assert(!probe().can_request_video_lease());
+  kernel.rgb_control = true;
+  kernel.max_depth = 8;
+  assert(!probe().can_request_video_lease());
+  kernel.max_depth = 10;
+  kernel.plus = true;
+  result = probe(true);
+  assert(result.hdr10plus_property == 79 && !result.static_only() && !result.can_request_standard_dv_lease());
+  kernel.bad_edid = true;
+  assert(!probe().can_request_video_lease());
+  kernel.bad_edid = kernel.plus = kernel.plain = kernel.hdr10_only = false;
   kernel.property_mutable = false;
   assert(!probe().can_request_standard_dv_lease());
   kernel.property_mutable = true;

@@ -311,7 +311,7 @@ struct DrmAtomicPresenter::Impl {
       if (!standard || !sink->standard) {
         if (!skip_low_latency && rgb8 && connector_properties.count(kLowLatency) && sink->low_latency.peak_pq)
           target = sink->low_latency;
-        else if (!ps5_link && sink->pq_rgb && connector_properties.count(kStatic)) {
+        else if ((!ps5_link || dedicated) && sink->pq_rgb && connector_properties.count(kStatic)) {
           rgb10 = true;
           if (connector_properties.count(kPlus)) plus_version = sink->hdr10plus_version;
         } else
@@ -326,7 +326,10 @@ struct DrmAtomicPresenter::Impl {
       const bool selected = !rgb10 && (name == kLowLatency) == (target.peak_pq != 0);
       signal_properties.push_back({name, signal, selected ? 1u : 0u});
     }
-    const uint64_t bits = rgb10 ? 10 : 8;
+    // Keep XR30 scanout. PS5 Linux can carry PQ as 12-bit 4:2:2 at
+    // the TMDS clock of RGB8, but only with a 12 bpc ceiling.
+    const bool allow_422 = rgb10 && ps5_link && Range(depth, 12, 12, false);
+    const uint64_t bits = allow_422 ? 12 : rgb10 ? 10 : 8;
     if (bits == 10 && !Range(depth, bits, bits, false)) return false;
     signal_properties.push_back({kDepth, depth, bits});
     const auto set_enum = [&](const char* property, const char* name, bool required) {
@@ -650,18 +653,22 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
 bool DrmAtomicPresenter::RetryRejectedDvMode() {
   auto& self = *impl_;
   if (!std::exchange(self.rejected_first_mode, false) || self.fd < 0 || !self.mode_blob || self.enabled ||
-      self.queued.framebuffer || !self.standard_dv || self.ps5_link || self.rgb10)
+      self.queued.framebuffer || !self.standard_dv || self.rgb10 ||
+      (self.ps5_link && !self.connector_properties.count(kPs5StandardDv)))
     return false;
   // Never trust an old EDID after a hotplug. Check the same lease and
   // connector snapshot before trying the next signal on this timing.
   const bool tried_low_latency = self.target.peak_pq != 0;
+  const bool was_ps5 = self.ps5_link;
   const auto modes = self.ConnectorModes(self.connector);
   const auto old_edid = self.connector_properties.find("EDID");
   std::map<std::string, Property> current;
-  if (!self.ps5_link && std::any_of(modes.begin(), modes.end(), [&](const auto& mode) {
+  if (was_ps5 == self.ps5_link && std::any_of(modes.begin(), modes.end(), [&](const auto& mode) {
         return SameTiming(self.mode, mode);
       }) && old_edid != self.connector_properties.end() && self.LeaseContains(self.connector, self.crtc, self.plane) &&
       self.Properties(self.connector, DRM_MODE_OBJECT_CONNECTOR, &current) && current.count("EDID") &&
+      (!was_ps5 || (current.count(kPs5StandardDv) &&
+                    current.at(kPs5StandardDv).id == self.connector_properties.at(kPs5StandardDv).id)) &&
       current.at("EDID").value == old_edid->second.value) {
     self.connector_properties = std::move(current);
     self.target = {};

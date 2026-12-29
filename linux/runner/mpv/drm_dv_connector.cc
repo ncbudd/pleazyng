@@ -164,7 +164,7 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     const bool ps5 = !std::strcmp(prop.name, kPs5StandardDv);
     const bool low_latency = !std::strcmp(prop.name, "DVBRIDGE_DV_LOW_LATENCY_LAB");
     const auto type = prop.flags & (DRM_MODE_PROP_LEGACY_TYPE | DRM_MODE_PROP_EXTENDED_TYPE);
-    if (!ps5_link && !(prop.flags & DRM_MODE_PROP_IMMUTABLE)) {
+    if (!(prop.flags & DRM_MODE_PROP_IMMUTABLE)) {
       if (!std::strcmp(prop.name, "max bpc") && type == DRM_MODE_PROP_RANGE && prop.count_values == 2) {
         uint64_t limits[2]{};
         prop.values_ptr = Address(limits);
@@ -234,7 +234,16 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       if (!call(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) && blob.length == bytes.size()) {
         const auto sink = ParseDvSink(bytes.data(), bytes.size());
         if (ps5_link) {
-          if (sink && sink->standard) result.ps5_edid_blob = edid;
+          // The dedicated property identifies the internal PS5 transmitter.
+          // An HDR-only sink still needs the full PQ signal contract. The
+          // separate Pro bridge requires a different deep-colour handshake.
+          const bool pq = dedicated && sink && sink->pq_rgb && hdr && depth && range && colorspace;
+          if (pq || (sink && sink->standard)) result.ps5_edid_blob = edid;
+          if (pq) {
+            result.hdr10_property = hdr;
+            if (sink->hdr10plus_version >= 0) result.hdr10plus_property = vendor;
+            if (!sink->standard) result.standard_dv_property = 0;
+          }
         } else if (sink && sink->pq_rgb) {
           result.hdmi_edid_blob = edid;
           if (sink->hdr10plus_version >= 0) result.hdr10plus_property = vendor;

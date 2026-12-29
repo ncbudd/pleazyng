@@ -34,7 +34,7 @@ struct DrmDvConnector {
 
   bool can_request_video_lease() const {
     return can_request_standard_dv_lease() ||
-           (queried && atomic_client && connected_hdmi && (hdr10plus_property || (hdr10_property && hdmi_edid_blob)));
+           (queried && atomic_client && connected_hdmi && (hdr10plus_property || (hdr10_property && (hdmi_edid_blob || ps5_edid_blob))));
   }
 
   bool static_only() const {
