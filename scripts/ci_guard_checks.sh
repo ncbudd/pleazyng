@@ -50,6 +50,11 @@ for guard_test in scripts/test_*.py scripts/*/test_*.py tools/dv-engine/test_app
   if [[ "$guard_test" == "scripts/test_desktop_hdmi_capture.py" ]]; then
     continue
   fi
+  # This HDR device checker needs an input clip and selected route; its QA
+  # workflow supplies the attached-device arguments instead of this unit glob.
+  if [[ "$guard_test" == "scripts/test_android_hdr_device.py" ]]; then
+    continue
+  fi
   # This compiles and executes the native descriptor worker against libretro
   # headers provisioned by its dedicated workflow; it is not a unit guard.
   if [[ "$guard_test" == "scripts/games/test_romm_descriptor_worker.py" ]]; then

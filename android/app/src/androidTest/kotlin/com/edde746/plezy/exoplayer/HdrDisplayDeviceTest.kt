@@ -52,6 +52,7 @@ class HdrDisplayDeviceTest {
   private val handler = Handler(Looper.getMainLooper())
   private val report = JSONObject()
   private var exo: ExoPlayer? = null
+
   @Volatile private var selected: DoviExtractorWrapper? = null
   private var decoder = ""
   private var stalls = 0
@@ -91,7 +92,9 @@ class HdrDisplayDeviceTest {
     override fun run() {
       val player = exo ?: return
       selected?.selectedTrack(player.videoFormat?.id)?.analysisTiming?.update(
-        player.totalBufferedDuration, player.playbackParameters.speed, player.isPlaying
+        player.totalBufferedDuration,
+        player.playbackParameters.speed,
+        player.isPlaying
       )
       if (done.count > 0) handler.postDelayed(this, 250L)
     }
@@ -164,11 +167,13 @@ class HdrDisplayDeviceTest {
       } else {
         Mp4Extractor(subtitles)
       }
-      arrayOf(DoviExtractorWrapper(extractor, mode).apply {
-        generateHdr10Plus = route == "plus"
-        initialBufferMs = 1000
-        onSelected = { selected = it }
-      })
+      arrayOf(
+        DoviExtractorWrapper(extractor, mode).apply {
+          generateHdr10Plus = route == "plus"
+          initialBufferMs = 1000
+          onSelected = { selected = it }
+        }
+      )
     }
     val source = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(activity), extractors)
       .createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
@@ -183,9 +188,10 @@ class HdrDisplayDeviceTest {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
     return runCatching {
       MediaCodecSelector.DEFAULT.getDecoderInfos(MimeTypes.VIDEO_H265, false, false).any { codec ->
-        codec.name == decoder && codec.profileLevels.any {
-          it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
-        }
+        codec.name == decoder &&
+          codec.profileLevels.any {
+            it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+          }
       }
     }.getOrDefault(false)
   }

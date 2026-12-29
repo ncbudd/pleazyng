@@ -214,8 +214,7 @@ internal class DvBaseRecords {
 }
 
 @OptIn(UnstableApi::class)
-internal fun dvBaseSpace(transfer: Int) =
-  if (transfer == C.COLOR_TRANSFER_SDR) C.COLOR_SPACE_BT709 else C.COLOR_SPACE_BT2020
+internal fun dvBaseSpace(transfer: Int) = if (transfer == C.COLOR_TRANSFER_SDR) C.COLOR_SPACE_BT709 else C.COLOR_SPACE_BT2020
 
 private const val MOOV = 0x6d6f6f76
 private const val TRAK = 0x7472616b

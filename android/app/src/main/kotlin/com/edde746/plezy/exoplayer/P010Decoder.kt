@@ -212,20 +212,19 @@ internal class P010Decoder private constructor(
   }
 
   @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-  private fun measureImage(owner: HdrAnalysisDecoder, picture: android.media.Image): ByteArray? =
-    picture.use { image ->
-      val crop = image.cropRect
-      val planes = image.planes
-      val bounds = crop.width() == width &&
-        crop.height() == height &&
-        crop.right <= image.width &&
-        crop.bottom <= image.height
-      if (image.format != ImageFormat.YCBCR_P010 || !bounds || !validLayout(planes)) return@use null
-      val buffers = Array(planes.size) { planes[it].buffer }
-      val strides = IntArray(planes.size) { planes[it].rowStride }
-      val region = HdrAnalysisDecoder.Region(width, height, crop.left, crop.top)
-      owner.measureP010(info.presentationTimeUs, region, buffers, strides)
-    }
+  private fun measureImage(owner: HdrAnalysisDecoder, picture: android.media.Image): ByteArray? = picture.use { image ->
+    val crop = image.cropRect
+    val planes = image.planes
+    val bounds = crop.width() == width &&
+      crop.height() == height &&
+      crop.right <= image.width &&
+      crop.bottom <= image.height
+    if (image.format != ImageFormat.YCBCR_P010 || !bounds || !validLayout(planes)) return@use null
+    val buffers = Array(planes.size) { planes[it].buffer }
+    val strides = IntArray(planes.size) { planes[it].rowStride }
+    val region = HdrAnalysisDecoder.Region(width, height, crop.left, crop.top)
+    owner.measureP010(info.presentationTimeUs, region, buffers, strides)
+  }
 
   @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun measureBuffer(owner: HdrAnalysisDecoder, output: MediaFormat, slot: Int): ByteArray? {

@@ -276,7 +276,10 @@ class DoviConvertingTrackOutputTest {
     }
     val seven = profile8(9).setCodecs("dvhe.07.06")
     val color = ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).build()
-    for (bad in listOf(record(1), config.copyOf(4), config.clone().apply { this[3] = 0x35 },
+    for (bad in listOf(
+      record(1),
+      config.copyOf(4),
+      config.clone().apply { this[3] = 0x35 },
       config.clone().apply { this[4] = 0x10 }
     )) {
       output.baseRecords.matroska(9, bad)
