@@ -142,15 +142,20 @@ class DesktopUiSession:
             self.last_accessibility_error = f"accessibility dump exceeded {error.timeout} seconds"
         return None
 
-    def wait(self, label: str, timeout: float = 45) -> None:
+    def wait_until_visible(self, label: str, timeout: float = 45) -> bool:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self.process is not None and self.process.poll() is not None:
                 raise RuntimeError(f"Pleazyng exited with status {self.process.returncode} while waiting for {label}")
             visible = self.visible_labels()
             if visible is not None and label in visible:
-                return
+                return True
             time.sleep(0.25)
+        return False
+
+    def wait(self, label: str, timeout: float = 45) -> None:
+        if self.wait_until_visible(label, timeout):
+            return
         self._capture_startup_timeout((label,))
         raise TimeoutError(
             f"Pleazyng did not expose the expected control: {label}; "
@@ -404,19 +409,7 @@ class DesktopUiSession:
         # Let the 250ms rail expansion animation and its accessibility-tree
         # update finish before AT-SPI starts walking the live Flutter tree.
         time.sleep(0.25)
-        try:
-            self.wait("Search", timeout=2)
-        except TimeoutError:
-            # Some Xvfb window-manager combinations deliver pointer clicks
-            # reliably but do not turn the initial hover into the rail's
-            # expanded state. Tap the Search row itself: when collapsed, that
-            # first tap expands the rail; once expanded, the same visible row
-            # selects Search.
-            self.pointer_click(68, 118, purpose="open or select Search in the collapsed navigation rail")
-        self.wait("Search", timeout=10)
-        self.click("Search")
-        search_field = "Search everything"
-        self.wait(search_field)
+        search_field = self.open_search()
         self.click(search_field)
         self.fill(search_field, "Maestro Movie")
         self.wait("Maestro Movie")
@@ -426,7 +419,7 @@ class DesktopUiSession:
         self.wait("Back")
         self.capture("movie-details")
         self.click("Back")
-        self.wait("Search")
+        self.wait(search_field)
         self.wait("Maestro Movie")
 
         self.click("Settings")
@@ -452,6 +445,23 @@ class DesktopUiSession:
         empty_label = self.wait_any(("No downloads yet", "No downloads", "Nothing is downloading"))
         self.capture("downloads-empty")
         self.events.append({"action": "assert-empty-downloads", "control": empty_label})
+
+    def open_search(self) -> str:
+        search_field = "Search everything"
+        if self.wait_until_visible("Search", timeout=2):
+            self.click("Search")
+        else:
+            # Some Xvfb window-manager combinations deliver pointer clicks
+            # reliably but do not turn the initial hover into the rail's
+            # expanded state. Tap the visible Search row. Depending on the
+            # current animation state, this either opens Search immediately or
+            # expands the rail so its accessible Search control can be clicked.
+            self.pointer_click(68, 118, purpose="open or select Search in the collapsed navigation rail")
+            if not self.wait_until_visible(search_field, timeout=10):
+                self.wait("Search", timeout=10)
+                self.click("Search")
+        self.wait(search_field)
+        return search_field
 
     def close(self) -> None:
         if self.process is not None and self.process.poll() is None:

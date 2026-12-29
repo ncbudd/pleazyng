@@ -87,23 +87,57 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("elif command == 'bounds':", helper)
         self.assertIn("component.get_extents(Atspi.CoordType.SCREEN)", helper)
 
-    def test_collapsed_navigation_settles_then_uses_search_row_pointer_fallback(self):
+    def test_search_fallback_accepts_a_pointer_click_that_opens_search_directly(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.wait_until_visible = Mock(side_effect=(False, True))
+        session.pointer_click = Mock()
+        session.click = Mock()
+        session.wait = Mock()
+
+        self.assertEqual(session.open_search(), "Search everything")
+
+        session.pointer_click.assert_called_once_with(
+            68, 118, purpose="open or select Search in the collapsed navigation rail"
+        )
+        session.click.assert_not_called()
+        session.wait.assert_called_once_with("Search everything")
+
+    def test_search_fallback_clicks_the_accessible_row_when_pointer_only_expands_rail(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.wait_until_visible = Mock(side_effect=(False, False))
+        session.pointer_click = Mock()
+        session.click = Mock()
+        session.wait = Mock()
+
+        self.assertEqual(session.open_search(), "Search everything")
+
+        session.wait_until_visible.assert_has_calls(
+            [
+                unittest.mock.call("Search", timeout=2),
+                unittest.mock.call("Search everything", timeout=10),
+            ]
+        )
+        session.wait.assert_has_calls(
+            [unittest.mock.call("Search", timeout=10), unittest.mock.call("Search everything")]
+        )
+        session.click.assert_called_once_with("Search")
+
+    def test_search_navigation_waits_for_the_page_field_not_the_rail_label(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         leave = harness.index("self.hover(300, 118)")
         hover = harness.index("self.hover(68, 118)", leave)
         settle = harness.index("time.sleep(0.25)", hover)
-        hover_wait = harness.index('self.wait("Search", timeout=2)', settle)
+        hover_wait = harness.index('self.wait_until_visible("Search", timeout=2)', settle)
         fallback = harness.index(
             'self.pointer_click(68, 118, purpose="open or select Search in the collapsed navigation rail")', hover_wait
         )
-        wait = harness.index('self.wait("Search", timeout=10)', fallback)
-        click = harness.index('self.click("Search")', wait)
+        wait = harness.index('self.wait(search_field)', fallback)
         self.assertLess(leave, hover)
         self.assertLess(hover, hover_wait)
         self.assertLess(hover, settle)
         self.assertLess(settle, hover_wait)
         self.assertLess(hover_wait, fallback)
-        self.assertLess(wait, click)
+        self.assertGreater(wait, fallback)
         self.assertIn("time.sleep(0.25)", harness[leave:hover])
         self.assertIn("beyond even its 220px expanded width", harness)
         self.assertIn('("xdotool", "mousemove", str(x), str(y), "click", "1")', harness)
@@ -177,7 +211,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         play_action = harness.index('self.wait_any(("Play", "Resume"))', click_result)
         back_assertion = harness.index('self.wait("Back")', play_action)
         click_back = harness.index('self.click("Back")', back_assertion)
-        search_return = harness.index('self.wait("Search")', click_back)
+        search_return = harness.index("self.wait(search_field)", click_back)
         result_return = harness.index('self.wait("Maestro Movie")', search_return)
 
         self.assertLess(click_result, play_action)
