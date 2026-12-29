@@ -96,7 +96,12 @@ class DesktopUiSession:
 
     @staticmethod
     def labels(nodes: list[dict[str, object]]) -> set[str]:
-        return {(str(node.get("name") or "").split("\n", 1)[0]) for node in nodes}
+        return {
+            line.strip()
+            for node in nodes
+            for line in str(node.get("name") or "").splitlines()
+            if line.strip()
+        }
 
     def visible_labels(self) -> set[str] | None:
         try:
@@ -369,11 +374,12 @@ class DesktopUiSession:
         self.wait("Maestro Movie")
         self.capture("search-results")
         self.click("Maestro Movie")
-        self.wait("Overview")
         self.wait_any(("Play", "Resume"))
+        self.wait("Back")
         self.capture("movie-details")
         self.click("Back")
-        self.wait("Recently Added in Maestro Movies")
+        self.wait("Search")
+        self.wait("Maestro Movie")
 
         self.click("Settings")
         self.wait("Video Playback")

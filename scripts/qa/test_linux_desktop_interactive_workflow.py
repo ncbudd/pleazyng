@@ -159,6 +159,29 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
             [{"action": "fill", "control": "Search everything", "characters": 13}],
         )
 
+    def test_accessibility_labels_keep_short_actions_from_multiline_names(self):
+        labels = linux_desktop_interactive_qa.DesktopUiSession.labels(
+            [{"name": "Play, Maestro Jellyfin · SD\nPlay\nMaestro Jellyfin · SD"}, {"name": ""}]
+        )
+
+        self.assertEqual(labels, {"Play, Maestro Jellyfin · SD", "Play", "Maestro Jellyfin · SD"})
+
+    def test_movie_details_and_back_follow_the_visible_search_journey(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        click_result = harness.index('self.click("Maestro Movie")')
+        play_action = harness.index('self.wait_any(("Play", "Resume"))', click_result)
+        back_assertion = harness.index('self.wait("Back")', play_action)
+        click_back = harness.index('self.click("Back")', back_assertion)
+        search_return = harness.index('self.wait("Search")', click_back)
+        result_return = harness.index('self.wait("Maestro Movie")', search_return)
+
+        self.assertLess(click_result, play_action)
+        self.assertLess(play_action, back_assertion)
+        self.assertLess(back_assertion, click_back)
+        self.assertLess(click_back, search_return)
+        self.assertLess(search_return, result_return)
+        self.assertNotIn('self.wait("Overview")', harness)
+
     def test_wait_retries_a_transient_accessibility_dump_error(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
         session.process = SimpleNamespace(poll=lambda: None)

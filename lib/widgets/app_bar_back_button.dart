@@ -117,20 +117,27 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
         child: ExcludeFocus(
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: IconButton(
-              tooltip: semanticLabel,
-              onPressed: _handlePressed,
-              iconSize: 20,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-              style: IconButton.styleFrom(
-                backgroundColor: _hovered ? hover : base,
-                foregroundColor: icon,
-                shape: const CircleBorder(),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                overlayColor: Colors.transparent,
+            child: Semantics(
+              label: semanticLabel,
+              button: true,
+              onTap: _handlePressed,
+              child: ExcludeSemantics(
+                child: IconButton(
+                  tooltip: semanticLabel,
+                  onPressed: _handlePressed,
+                  iconSize: 20,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  style: IconButton.styleFrom(
+                    backgroundColor: _hovered ? hover : base,
+                    foregroundColor: icon,
+                    shape: const CircleBorder(),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    overlayColor: Colors.transparent,
+                  ),
+                  icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
+                ),
               ),
-              icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
             ),
           ),
         ),

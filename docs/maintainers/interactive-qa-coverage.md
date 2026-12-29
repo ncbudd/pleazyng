@@ -2818,8 +2818,18 @@ snapshot is retained at
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-linux-run-52508023441/run-snapshot-before-cancel.json`.
 The exact-current-source run
 [`52509818427`](https://github.com/snapetech-org/pleazyng/actions/runs/52509818427)
-is now building the x64 and ARM64 app fixtures. Failure logs and screenshots
-from `52503309003` are retained under
+failed on x64 and ARM64 after reaching the seeded movie detail page. The page
+showed `Maestro Movie` and its Play control, but the script waited for a
+nonexistent `Overview` control; the app remained alive. The live AT-SPI tree
+also reported the visible Back button without a name. The harness now keeps
+secondary lines from multiline AT-SPI names, checks Play or Resume, checks
+Back, and verifies return to Search. `AppBarBackButton` now wraps its action in
+an explicit localized button semantic. Nineteen local Linux workflow tests
+and all four `AppBarBackButton` widget tests pass. Both architecture logs and
+screenshots are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52509818427/`.
+The new exact-source Linux run is pending the pushed fix. Failure logs and
+screenshots from `52503309003` remain under
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52503309003/`.
 
 The phone lane in aggregate run
@@ -2840,8 +2850,10 @@ building interaction APKs; its pre-cancel snapshot is retained at
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52508023353/run-snapshot-before-cancel.json`.
 The exact-current-source aggregate
 [`52509818541`](https://github.com/snapetech-org/pleazyng/actions/runs/52509818541)
-is building those three lanes, with tablet and iOS lanes queued behind hosted
-capacity. No Android or iOS qualification result is claimed yet. Local
+is still building its phone, Fold, and Fire TV APKs, with tablet and iOS lanes
+queued behind hosted capacity. The shared Back semantic update has not yet
+been tested on Android. No Android or iOS qualification result is claimed yet.
+Local
 validation passed 45 Maestro flow-contract tests, 47 runner tests, YAML
 parsing, and `git diff --check`.
 
@@ -2850,8 +2862,8 @@ The Windows x64 and ARM64 UI workflow was dispatched once against source
 [`52510472736`](https://github.com/snapetech-org/pleazyng/actions/runs/52510472736).
 Its app builds are in progress. The newer macOS run
 [`52500087848`](https://github.com/snapetech-org/pleazyng/actions/runs/52500087848),
-from `e8bd270c9`, remains queued; the product-source diff since that commit is
-limited to the interactive QA flow, tests, and coverage documentation. Two
+from `e8bd270c9`, remains queued. This new shared Back semantic change requires
+fresh macOS and Windows qualification after its commit. Two
 older queued macOS runs at `f673a729` and `4eb87fbf` had not started jobs and
 were canceled after preserving their snapshots under
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-macos-runs/`.
