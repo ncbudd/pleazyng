@@ -14,8 +14,11 @@ fi
 runtime=$(realpath "$1")
 artifacts=$(realpath "$2")
 cd "$(dirname "$0")/../.."
-revision=$(awk '$1=="checkout" && $2=="OpenAGC/OpenAGC" {print $3}' ps5/build_anvil_psbc.sh)
-[[ -n "$revision" && $(git -C "$runtime" rev-parse HEAD) == "$revision" ]]
+revision=$(python3 -c 'import json; print(json.load(open("ps5/lock.json"))["anvil"]["runtime"]["revision"])')
+if [[ -z "$revision" || $(git -C "$runtime" rev-parse HEAD) != "$revision" ]]; then
+    echo 'OpenAGC checkout does not match the Anvil runtime revision in ps5/lock.json' >&2
+    exit 1
+fi
 git -C "$runtime" diff --quiet HEAD --
 (cd "$artifacts" && sha256sum -c SHA256SUMS)
 [[ $(sha256sum ps5/shaders/anvil.comp | cut -d' ' -f1) == $(awk '$2=="anvil.comp"{print $1}' "$artifacts/build-inputs.sha256") ]]

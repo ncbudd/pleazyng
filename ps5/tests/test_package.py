@@ -129,6 +129,9 @@ assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"]
         for component in ("runtime", "compiler", "vulkan_headers"):
             self.assertIn(f'component {component} repository', script)
             self.assertIn(f'component {component} revision', script)
+        runtime_guard = (release.HERE / "tests/anvil_agc.sh").read_text()
+        self.assertIn('json.load(open("ps5/lock.json"))["anvil"]["runtime"]["revision"]', runtime_guard)
+        self.assertIn('git -C "$runtime" rev-parse HEAD', runtime_guard)
 
     def test_invalid_archives(self):
         for file in ["../loose", "other-title/eboot.bin", "sce_sys/icon0.png", "evo-pkg-install"]:
