@@ -30,10 +30,16 @@ Flutter playback/profile tests (35), Tizen platform/Plex tests (9), and Back
 button widget tests (4). These are harness and component evidence, not native
 application interaction.
 
-Automotive universal source-only run `52436377928` passed its service-first
-media and parked-setup interactions on source `2d8e072a7`. Phone `52436378049`,
-Fold `52436377886`, Fire TV `52436377828`, universal tablet `52436378080`, and
-API 28 `52436377872` are still building their exact-source interaction APKs.
+Automotive universal source-only run
+[`52436377928`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377928)
+passed on source `2d8e072a7`. Its 12 recorded checks covered emulator startup,
+APK install, media-browser discovery, absence of a general launcher, parked
+setup intent/activity, music launch, local-media permission dismissal, source
+selector launch and selection, headless service startup, and service-before-
+activity ordering. GitHub artifact `18110701074` retains its interaction
+evidence. Phone `52436378049`, Fold `52436377886`, Fire TV `52436377828`,
+universal tablet `52436378080`, and API 28 `52436377872` are still building
+their exact-source interaction APKs.
 Fire Tablet `52436377866` and Automotive Amazon `52436377993` are queued. iOS
 source run `52436377984` is queued. These runs predate the merge at `6d9c2b348`.
 
