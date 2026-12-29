@@ -62,7 +62,14 @@ class DesktopUiSession:
             stderr=subprocess.STDOUT,
             text=True,
         )
-        self.wait_any(("Connect to Jellyfin", "Sign in with Plex", "Plex"), timeout=60)
+        first_run_choice = self.wait_any(
+            ("Start fresh", "Connect to Jellyfin", "Sign in with Plex", "Plex"), timeout=60
+        )
+        if first_run_choice == "Start fresh":
+            # The isolated profile has no existing database to import. Make
+            # the app's explicit fresh-profile choice before server onboarding.
+            self.click("Start fresh")
+        self.wait_any(("Connect to Jellyfin", "Sign in with Plex", "Plex"), timeout=90)
         self.capture("fresh-onboarding")
 
     def request(self, action: str, *arguments: str) -> object:

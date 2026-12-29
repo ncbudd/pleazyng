@@ -134,18 +134,28 @@ x64 and ARM64 jobs remain queued. These checks compile a workspace host and
 exercise window lifetime; they do not launch Pleazyng or qualify its UI. The
 cross-platform interactive goal remains open.
 
-## Linux startup and Fire TV flow findings — 2026-12-29 05:04 UTC
+## Linux first-run prompt and Fire TV flow findings — 2026-12-29 05:08 UTC
 
 Linux desktop run
 [`52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360)
 failed on both x64 and ARM64 after launching Pleazyng under Xvfb. AT-SPI started,
 but the app remained running without exposing the onboarding controls before the
-60-second timeout. The old harness preserved logs but did not save the last
-accessibility tree or screen image, so this is a launch/accessibility failure,
-not a passed or failed user flow. Its ARM64 artifact is retained as
+60-second timeout. The app's desktop bootstrap explains the screen: on a fresh
+isolated profile it presents “Import an existing media library?” and waits for
+the user's `Start fresh` or `Choose` action before server onboarding. The old
+harness omitted that first-run choice. This is a harness setup defect; no app
+server flow was reached. The ARM64 artifact is retained as
 [`linux-desktop-ui-arm64-52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360).
-The GitHub connector has no run-cancel action; both jobs completed as failures
-and their failure evidence was captured before the diagnostic retry.
+The GitHub connector has no run-cancel action; both jobs completed as failures.
+
+The Linux harness now chooses `Start fresh` on the disposable empty profile,
+then waits for the normal sign-in options. Startup timeouts also preserve the
+last accessibility tree, labels and screenshot. Eight focused workflow tests
+pass and the harness compiles. Existing Linux runs
+[`52453155221`](https://github.com/snapetech-org/pleazyng/actions/runs/52453155221)
+and [`52453669363`](https://github.com/snapetech-org/pleazyng/actions/runs/52453669363)
+started from earlier harness revisions and do not include this fresh-profile
+choice. The next exact-source run will qualify the corrected first-run path.
 
 Fire TV job from older-source run
 [`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
@@ -159,11 +169,7 @@ both edited YAML files parsed as metadata plus command-list documents. Exact-
 source requalification is running in
 [`52453155328`](https://github.com/snapetech-org/pleazyng/actions/runs/52453155328).
 
-The Linux harness now records the last accessible tree, its visible labels,
-and a screen capture when startup controls time out. Its focused workflow tests
-pass; a new exact-source Linux run will confirm whether the missing controls are
-an app startup problem or an accessibility harness issue. The cross-platform
-interactive goal remains open.
+The cross-platform interactive goal remains open.
 
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 

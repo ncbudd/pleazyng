@@ -51,6 +51,14 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("--jellyfin-url http://127.0.0.1:8096", ui["run"])
         self.assertIn("scripts/qa/linux_desktop_interactive_qa.py", ui["run"])
 
+    def test_fresh_desktop_profile_selects_start_fresh_before_server_onboarding(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        choice = harness.index('("Start fresh", "Connect to Jellyfin", "Sign in with Plex", "Plex")')
+        dismiss = harness.index('self.click("Start fresh")', choice)
+        server_onboarding = harness.index('self.wait_any(("Connect to Jellyfin", "Sign in with Plex", "Plex"), timeout=90)')
+        self.assertLess(choice, dismiss)
+        self.assertLess(dismiss, server_onboarding)
+
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn("startup-timeout-accessibility.json", harness)
