@@ -32,7 +32,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
         launch = next(
             step for step in steps
-            if step.get("name") == "Launch and interact with Pleazyng through Windows UI Automation"
+            if step.get("name") == "Launch and interact with Pleazyng through Windows accessibility"
         )
         self.assertIn("cmake --build $buildDir --config Debug --parallel 2", build["run"])
         self.assertNotIn("--target pleazyng", build["run"])
@@ -48,6 +48,10 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             "UIAutomationClient",
             "AutomationElement]::RootElement",
             "InvokePattern",
+            "AccessibleObjectFromWindow",
+            "get_accName",
+            "accDoDefaultAction",
+            "OBJID_CLIENT",
             "Start-Process -FilePath $app",
             "Wait-ForWindow",
             "Start fresh",

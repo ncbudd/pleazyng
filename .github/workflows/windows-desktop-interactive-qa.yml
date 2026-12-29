@@ -190,7 +190,7 @@ jobs:
         shell: pwsh
         run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
 
-      - name: Launch and interact with Pleazyng through Windows UI Automation
+      - name: Launch and interact with Pleazyng through Windows accessibility
         shell: pwsh
         env:
           PLEAZYNG_ARCH: ${{ matrix.arch }}

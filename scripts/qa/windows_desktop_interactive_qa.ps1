@@ -23,6 +23,25 @@ $status = 'running'
 $process = $null
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 $window = $null
+$script:msaaRoot = $null
+$script:msaaWindowHandle = [IntPtr]::Zero
+$script:msaaVisited = 0
+
+if (-not ('PleazyngMsaaNative' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class PleazyngMsaaNative {
+  [DllImport("oleacc.dll", EntryPoint = "AccessibleObjectFromWindow", PreserveSig = true)]
+  public static extern int AccessibleObjectFromWindow(
+    IntPtr hwnd,
+    int objectId,
+    ref Guid interfaceId,
+    [MarshalAs(UnmanagedType.Interface)] out object accessibleObject);
+}
+'@
+}
 
 function Save-Events {
   $receipt = [ordered]@{
@@ -68,6 +87,103 @@ function Find-NamedElement([string]$name) {
   }
 }
 
+function Get-MsaaRoot {
+  if ($null -ne $script:msaaRoot) { return $script:msaaRoot }
+
+  $handles = [System.Collections.Generic.List[IntPtr]]::new()
+  try {
+    $handle = [IntPtr]$script:window.Current.NativeWindowHandle
+    if ($handle -ne [IntPtr]::Zero) { $handles.Add($handle) }
+  } catch [System.Windows.Automation.ElementNotAvailableException] {
+    # The Flutter view can be recreated while its top-level window stays open.
+  }
+
+  $viewCondition = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::NameProperty,
+    'FLUTTERVIEW'
+  )
+  try {
+    foreach ($candidate in $script:window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $viewCondition)) {
+      $handle = [IntPtr]$candidate.Current.NativeWindowHandle
+      if ($handle -ne [IntPtr]::Zero -and -not $handles.Contains($handle)) { $handles.Add($handle) }
+    }
+  } catch [System.Windows.Automation.ElementNotAvailableException] {
+    # Retry on the next lookup if Flutter is still replacing its view.
+  }
+
+  if ($script:process.MainWindowHandle -ne [IntPtr]::Zero -and -not $handles.Contains($script:process.MainWindowHandle)) {
+    $handles.Add($script:process.MainWindowHandle)
+  }
+
+  $interfaceId = [Guid]'618736E0-3C3D-11CF-810C-00AA00389B71'
+  foreach ($handle in $handles) {
+    $accessible = $null
+    try {
+      # OBJID_CLIENT asks Flutter's Windows embedder for its MSAA tree. That
+      # request also enables Flutter semantics before the first control lookup.
+      $result = [PleazyngMsaaNative]::AccessibleObjectFromWindow(
+        $handle,
+        -4,
+        [ref]$interfaceId,
+        [ref]$accessible
+      )
+      if ($result -eq 0 -and $null -ne $accessible) {
+        $script:msaaRoot = $accessible
+        $script:msaaWindowHandle = $handle
+        return $script:msaaRoot
+      }
+    } catch {
+      continue
+    }
+  }
+  return $null
+}
+
+function Find-MsaaChild([object]$accessible, [string]$name, [int]$depth = 0) {
+  if ($null -eq $accessible -or $depth -gt 48 -or $script:msaaVisited -ge 2500) { return $null }
+  $childCount = 0
+  try { $childCount = [int]$accessible.accChildCount } catch { return $null }
+
+  for ($childId = 1; $childId -le $childCount -and $script:msaaVisited -lt 2500; $childId++) {
+    $script:msaaVisited++
+    $childName = $null
+    try { $childName = [string]$accessible.get_accName([object]$childId) } catch { }
+    if ([string]::Equals($childName, $name, [StringComparison]::OrdinalIgnoreCase)) {
+      return [pscustomobject]@{
+        Accessible = $accessible
+        ChildId = $childId
+        Name = $childName
+      }
+    }
+
+    $child = $null
+    try { $child = $accessible.get_accChild([object]$childId) } catch { }
+    if ($null -ne $child -and [System.Runtime.InteropServices.Marshal]::IsComObject($child)) {
+      $match = Find-MsaaChild $child $name ($depth + 1)
+      if ($null -ne $match) { return $match }
+    }
+  }
+  return $null
+}
+
+function Find-NamedControl([string]$name) {
+  $uiaElement = Find-NamedElement $name
+  if ($null -ne $uiaElement) {
+    return [pscustomobject]@{ Backend = 'UIA'; Element = $uiaElement }
+  }
+
+  $accessible = Get-MsaaRoot
+  if ($null -eq $accessible) { return $null }
+  $script:msaaVisited = 0
+  $msaaElement = Find-MsaaChild $accessible $name
+  if ($null -eq $msaaElement) { return $null }
+  return [pscustomobject]@{
+    Backend = 'MSAA'
+    Accessible = $msaaElement.Accessible
+    ChildId = $msaaElement.ChildId
+  }
+}
+
 function Wait-ForWindow([int]$seconds = 30) {
   $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
   while ([DateTime]::UtcNow -lt $deadline) {
@@ -84,8 +200,8 @@ function Wait-ForName([string[]]$names, [int]$seconds = 30) {
   $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
   while ([DateTime]::UtcNow -lt $deadline) {
     foreach ($name in $names) {
-      $element = Find-NamedElement $name
-      if ($null -ne $element) { return $name }
+      $control = Find-NamedControl $name
+      if ($null -ne $control) { return $name }
     }
     Start-Sleep -Milliseconds 250
   }
@@ -95,14 +211,19 @@ function Wait-ForName([string[]]$names, [int]$seconds = 30) {
 
 function Invoke-NamedControl([string]$name, [int]$seconds = 30) {
   $null = Wait-ForName @($name) $seconds
-  $element = Find-NamedElement $name
+  $control = Find-NamedControl $name
+  if ($null -eq $control) { throw "Pleazyng no longer exposes '$name' after it was found." }
   try {
-    $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-    $invoke.Invoke()
+    if ($control.Backend -eq 'UIA') {
+      $invoke = $control.Element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+      $invoke.Invoke()
+    } else {
+      $control.Accessible.accDoDefaultAction([object]$control.ChildId)
+    }
   } catch {
-    throw "Windows UI Automation could not invoke '$name': $($_.Exception.Message)"
+    throw "Windows accessibility could not invoke '$name': $($_.Exception.Message)"
   }
-  Add-Event 'invoke' $name
+  Add-Event "invoke-$($control.Backend.ToLowerInvariant())" $name
   Start-Sleep -Milliseconds 450
 }
 
@@ -130,6 +251,49 @@ function Save-UiaSnapshot([string]$stage) {
   } catch {
     $_.Exception.Message | Set-Content -LiteralPath (Join-Path $script:evidenceRoot "$stage-uia-error.txt") -Encoding utf8
   }
+  Save-MsaaSnapshot $stage
+}
+
+function Add-MsaaSnapshot([object]$accessible, [int]$depth, [System.Collections.Generic.List[object]]$items) {
+  if ($null -eq $accessible -or $depth -gt 48 -or $items.Count -ge 2000) { return }
+  $childCount = 0
+  try { $childCount = [int]$accessible.accChildCount } catch { return }
+
+  for ($childId = 1; $childId -le $childCount -and $items.Count -lt 2000; $childId++) {
+    $name = $null
+    $role = $null
+    $state = $null
+    $defaultAction = $null
+    try { $name = [string]$accessible.get_accName([object]$childId) } catch { }
+    try { $role = $accessible.get_accRole([object]$childId) } catch { }
+    try { $state = $accessible.get_accState([object]$childId) } catch { }
+    try { $defaultAction = [string]$accessible.get_accDefaultAction([object]$childId) } catch { }
+    $items.Add([ordered]@{
+      name = $name
+      role = $role
+      state = $state
+      default_action = $defaultAction
+      child_id = $childId
+    }) | Out-Null
+
+    $child = $null
+    try { $child = $accessible.get_accChild([object]$childId) } catch { }
+    if ($null -ne $child -and [System.Runtime.InteropServices.Marshal]::IsComObject($child)) {
+      Add-MsaaSnapshot $child ($depth + 1) $items
+    }
+  }
+}
+
+function Save-MsaaSnapshot([string]$stage) {
+  $path = Join-Path $script:evidenceRoot "$stage-msaa.json"
+  try {
+    $accessible = Get-MsaaRoot
+    $items = [System.Collections.Generic.List[object]]::new()
+    Add-MsaaSnapshot $accessible 0 $items
+    @($items) | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path -Encoding utf8
+  } catch {
+    $_.Exception.Message | Set-Content -LiteralPath (Join-Path $script:evidenceRoot "$stage-msaa-error.txt") -Encoding utf8
+  }
 }
 
 function Save-Screenshot([string]$stage) {
@@ -153,7 +317,7 @@ function Save-Screenshot([string]$stage) {
 }
 
 function Go-Back {
-  if ($null -ne (Find-NamedElement 'Back')) {
+  if ($null -ne (Find-NamedControl 'Back')) {
     Invoke-NamedControl 'Back'
     return
   }
