@@ -1,6 +1,7 @@
 #ifndef PLEAZY_LINUX_MPV_STANDARD_DV_FRAME_H_
 #define PLEAZY_LINUX_MPV_STANDARD_DV_FRAME_H_
 
+#include "../../../shared/mpv/standard_dv_picture.h"
 #include "dv_sink.h"
 #include "dv_trim.h"
 #include "hdr10plus_frame.h"
@@ -16,6 +17,11 @@ struct PreparedStandardDvFrame {
   low_latency::Trim trim{};
   Hdr10PlusFrame hdr10plus{};
   int64_t paced_us = 0;
+  pleazyng_standard_dv_frame source{};
+
+  bool Matches(const pleazyng_standard_dv_frame& frame) const {
+    return sequence == frame.sequence && pts_ns == frame.pts_ns && SameDvPicture(source, frame);
+  }
 
   bool OverBudget(int64_t elapsed_us, double fps) const {
     return elapsed_us > paced_us && (elapsed_us - paced_us) * fps > 1000000.;
@@ -72,6 +78,7 @@ class StandardDvFrameAdapter {
   uint64_t pictures_ = 0;
   uint64_t fel_pictures_ = 0;
   bool last_fel_ = false;
+  pleazyng_standard_dv_frame last_source_{};
   StandardDvPacketState metadata_;
   DvTarget target_;
   int plus_version_ = -1;

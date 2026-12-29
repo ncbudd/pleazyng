@@ -145,6 +145,12 @@ void TestFrameAdapter() {
     };
     assert(convert() && measured->hdr10plus.Valid(1));
     const auto black = measured->hdr10plus.payload;
+    ++picture.active_area[0];
+    assert(!convert() && !measured->hdr10plus.Valid(1));
+    --picture.active_area[0];
+    ++picture.opponent_to_rgb_q13[1];
+    assert(!convert());
+    --picture.opponent_to_rgb_q13[1];
     assert(black[4] == 0 && black[6] == 0 && black[7] == 100 && black[13] == 0);
     assert(std::all_of(carrier.begin(), carrier.end(), [](uint32_t pixel) { return !pixel; }));
     // White in the excluded first row is still rendered, never metered.
@@ -310,6 +316,11 @@ void TestFrameAdapter() {
   assert(receipt.data().size() == length * 2 + 5);
   assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
   auto changed = frame;
+  changed.flags ^= PLEAZYNG_STANDARD_DV_SCENE_REFRESH;
+  assert(!adapter.Prepare(changed, true));
+  changed = frame;
+  changed.height -= 2;
+  assert(!adapter.Prepare(changed, true));
   changed.flags = 0;
   assert(!adapter.Prepare(changed, false));
   assert(adapter.Prepare(next, true)->packets.next_state.metadata_id == 1);

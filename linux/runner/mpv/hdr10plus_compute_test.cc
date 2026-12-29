@@ -15,6 +15,7 @@ void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_d
   frame.level1[1] = 3079;
   mpv::PreparedStandardDvFrame next{};
   next.sequence = frame.sequence;
+  next.source = frame;
   auto& batch = next.packets;
   batch.count = std::min(batch.packets.size(), w * h / batch.kPixelsPerPacket);
   for (size_t p = 0; p < batch.count; ++p)
@@ -27,6 +28,9 @@ void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_d
     return gpu.PackDv(texture, frame, next, target, actual.data(), stride, actual.size());
   };
   assert(pack({}) && actual == expected);
+  ++next.source.source_max_pq;
+  assert(!pack({}));
+  --next.source.source_max_pq;
   ++next.pts_ns;
   assert(!pack({}));
   --next.pts_ns;

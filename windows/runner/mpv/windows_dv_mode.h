@@ -68,7 +68,10 @@ class Mode {
   bool Restore() {
     if (!claimed_) return true;
     Color current;
-    if (driver_.Control(current) && current.mode != kDolby && (entered_ || current.mode != saved_.mode)) {
+    // A disconnected or unavailable display may have changed owners.
+    // Retain the claim for a retry without writing to an unknown mode.
+    if (!driver_.Control(current)) return false;
+    if (current.mode != kDolby && (entered_ || current.mode != saved_.mode)) {
       // A third party can select our previous mode with different mastering,
       // quantization or bit depth. That state belongs to the new owner.
       claimed_ = false;

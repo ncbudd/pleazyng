@@ -70,7 +70,7 @@ class Compute {
     const auto& batch = prepared.packets;
     if (disabled_ || !texture || !dst || !w || w > 4096 || (w & 1) || !h || h > 2160 || stride < w ||
         stride > SIZE_MAX / h || capacity < (h - 1) * stride + w || !frame.sequence ||
-        frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns ||
+        !prepared.Matches(frame) ||
         !batch.count || batch.count > batch.packets.size() ||
         batch.count * StandardDvPacketBatch::kPixelsPerPacket > w * h ||
         (player && (target.peak_pq < 2055 || target.peak_pq > 4095 || frame.source_max_pq > 4095 ||

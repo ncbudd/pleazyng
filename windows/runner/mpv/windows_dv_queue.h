@@ -5,7 +5,7 @@
 #include <cstring>
 #include <vector>
 
-#include "../../../shared/mpv/pleazyng_standard_dv_frame.h"
+#include "../../../shared/mpv/standard_dv_picture.h"
 
 namespace mpv::windv {
 
@@ -22,15 +22,21 @@ class PictureQueue {
         !f.width || !f.height || f.width > 3840 || f.height > 2160 || length != size_t{4} * f.width * f.height ||
         f.trim_count > PLEAZYNG_STANDARD_DV_MAX_TRIMS || meta.block_count > PLEAZYNG_STANDARD_DV_MAX_BLOCKS)
       return Result::kInvalid;
+    for (uint32_t i = 0; i < meta.block_count; ++i) {
+      if (!meta.blocks[i].length || meta.blocks[i].length > PLEAZYNG_STANDARD_DV_MAX_BLOCK_BYTES)
+        return Result::kInvalid;
+    }
     if (pending_) {
       if (f.sequence < frame_.frame.sequence) return Result::kInvalid;
       if (f.sequence == frame_.frame.sequence) {
-        // Only byte-identical metadata can be coalesced. Conflicting redraws
-        // must never apply a new grade to the previous picture's pixels.
-        const size_t header = offsetof(pleazyng_standard_dv_frame, trims) + f.trim_count * sizeof(f.trims[0]);
-        const bool same = !std::memcmp(&frame_.frame, &f, header) && frame_.block_count == meta.block_count &&
-                          !std::memcmp(frame_.blocks, meta.blocks, meta.block_count * sizeof(meta.blocks[0]));
-        return same ? Result::kRepeat : Result::kInvalid;
+        if (!SameDvPicture(frame_.frame, f) || frame_.block_count != meta.block_count) return Result::kInvalid;
+        for (uint32_t i = 0; i < meta.block_count; ++i) {
+          const auto& a = frame_.blocks[i];
+          const auto& b = meta.blocks[i];
+          if (a.level != b.level || a.length != b.length || std::memcmp(a.data, b.data, b.length))
+            return Result::kInvalid;
+        }
+        return Result::kRepeat;
       }
       if (++misses_ >= 3) return Result::kOverloaded;
       ++replaced_;

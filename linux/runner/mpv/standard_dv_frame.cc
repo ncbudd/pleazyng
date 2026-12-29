@@ -32,7 +32,7 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
   if (frame.sequence == 0 || frame.sequence < sequence_ || frame.width > 4096 || frame.height > 2160 ||
       frame.trim_count > PLEAZYNG_STANDARD_DV_MAX_TRIMS || (frame.flags & ~kKnownFlags) || (require_fel && !fel))
     return std::nullopt;
-  if (frame.sequence == sequence_ && (frame.pts_ns != pts_ns_ || fel != last_fel_)) return std::nullopt;
+  if (frame.sequence == sequence_ && !SameDvPicture(last_source_, frame)) return std::nullopt;
   StandardDvMetadata meta;
   if (frame.flags & PLEAZYNG_STANDARD_DV_IPT) meta.space = StandardDvColorSpace::kIpt;
   meta.scene_refresh = frame.flags & PLEAZYNG_STANDARD_DV_SCENE_REFRESH;
@@ -60,15 +60,18 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
                   static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
   auto packets = PrepareStandardDvPackets(meta, metadata_, discontinuity, frame.width, frame.height);
   if (!packets || (repeat && packets->next_state.payload != metadata_.payload)) return std::nullopt;
-  return PreparedStandardDvFrame{
+  PreparedStandardDvFrame prepared{
       frame.sequence, frame.pts_ns, fel, std::move(*packets),
       target_.peak_pq ? low_latency::SelectTrim(meta, target_.peak_pq) : low_latency::Trim{}};
+  prepared.source = frame;
+  return prepared;
 }
 
 bool StandardDvFrameAdapter::Pack(
     const pleazyng_standard_dv_frame& frame, PreparedStandardDvFrame& prepared, const uint16_t* rgba,
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
-  if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
+  prepared.hdr10plus = {};
+  if (!rgba || rgba_length < 4 || !prepared.Matches(frame)) return false;
 #ifdef _WIN32
   if (target_.peak_pq || static_hdr10_ || plus_version_ >= 0) return false;
 #else
@@ -91,6 +94,7 @@ bool StandardDvFrameAdapter::Pack(
 void StandardDvFrameAdapter::Presented(PreparedStandardDvFrame frame) {
   if (frame.sequence <= sequence_) return;
   ++pictures_;
+  last_source_ = frame.source;
   last_fel_ = frame.fel_composed;
   if (last_fel_) ++fel_pictures_;
   sequence_ = frame.sequence;
@@ -103,6 +107,7 @@ void StandardDvFrameAdapter::Reset() {
   pts_ns_ = 0;
   pictures_ = 0;
   fel_pictures_ = 0;
+  last_source_ = {};
   last_fel_ = false;
   metadata_ = {};
 }

@@ -232,6 +232,16 @@ int main() {
     hdr.partial = false;
     Check(mode.Restore() && hdr.live.mastering[8] == 0 && hdr.sets == 3);
   }
+  {
+    Fake hdr;
+    Mode<Fake> mode(hdr);
+    Check(mode.Enter());
+    hdr.fail_read = true;
+    Check(!mode.Restore() && hdr.sets == 1);
+    hdr.live.mode = 2;
+    hdr.fail_read = false;
+    Check(mode.Restore() && hdr.sets == 1 && hdr.live.mode == 2);
+  }
   using Result = PictureQueue::Result;
   PictureQueue queue;
   pleazyng_standard_dv_frame_v2 meta{}, taken{};
@@ -242,9 +252,20 @@ int main() {
   meta.frame.width = 2;
   meta.frame.height = 1;
   meta.frame.sequence = 1;
+  meta.block_count = 1;
+  meta.blocks[0] = {254, 33, {0, 2}};
+  Check(queue.Offer(meta, input, 8) == Result::kInvalid && !queue.pending());
+  meta.blocks[0].length = 2;
   Check(queue.Offer(meta, input, 7) == Result::kInvalid && !queue.pending());
   Check(queue.Offer(meta, input, 8) == Result::kAccepted);
   for (int i = 0; i < 8; ++i) Check(queue.Offer(meta, input, 8) == Result::kRepeat);
+  meta.blocks[0].data[2] = 12;
+  meta.frame.trims[0][0] = 88;
+  meta.frame.active_area[0] = 1;
+  Check(queue.Offer(meta, input, 8) == Result::kRepeat);
+  meta.blocks[0].data[1]++;
+  Check(queue.Offer(meta, input, 8) == Result::kInvalid);
+  meta.blocks[0].data[1]--;
   ++meta.frame.pts_ns;
   Check(queue.Offer(meta, input, 8) == Result::kInvalid);
   ++meta.frame.sequence;
