@@ -7,6 +7,89 @@
 static unsigned int dv_sink_modes;
 static bool dv_claimed, dv_prepared, dv_live;
 static u32 dv_generation;
+static int plus_version = -1;
+static bool plus_claimed;
+static u32 plus_generation, plus_id, plus_rollback;
+
+bool ps5_hdmi_plus_allowed(const u8 *data, size_t size, u32 generation)
+{
+	guard(mutex)(&frl_state_lock);
+	return hdmi_ic_type == HDMI_IC_TYPE_FLAVA3 && frl_edid_valid &&
+		frl_sink_generation == generation && ps5_plus_valid(data, size, plus_version);
+}
+EXPORT_SYMBOL_GPL(ps5_hdmi_plus_allowed);
+
+/* A failed disable must never read back as a successful switch to HDR10. */
+u32 ps5_hdmi_plus_active(u32 expected)
+{
+	guard(mutex)(&frl_setup_lock);
+	if (!plus_claimed) {
+		/* For a requested blob, zero specifically confirms successful
+		 * rollback on the same, live PQ link. Never imply that a
+		 * pending commit or a modeset failure was a safe rollback.
+		 */
+		if (expected && (expected != plus_rollback || !hdr_enabled ||
+		    !bt2020_enabled || plus_generation != frl_get_sink_generation() ||
+		    !ps5_hdmi_sink_present()))
+			return ~0U;
+		return 0;
+	}
+	if (!plus_id || plus_generation != frl_get_sink_generation() ||
+	    !ps5_hdmi_sink_present())
+		return ~0U;
+	return plus_id;
+}
+EXPORT_SYMBOL_GPL(ps5_hdmi_plus_active);
+
+static int plus_release(bool restore)
+{
+	int ret;
+
+	lockdep_assert_held(&frl_setup_lock);
+	if (!plus_claimed)
+		return 0;
+	plus_id = 0;
+	ret = ps5_plus_packet(NULL);
+	if (!ret) {
+		plus_claimed = false;
+		if (restore && allm_record(plus_generation, false, false))
+			ps5_hdmi_allm_queue_update();
+	}
+	return ret;
+}
+
+/* Called on the atomic commit thread, immediately before the plane update.
+ * Readback publishes the matching KMS blob ID only after ICC acceptance.
+ */
+int ps5_hdmi_plus_update(const u8 *data, size_t size, u32 id, u32 generation)
+{
+	int ret;
+
+	guard(mutex)(&frl_setup_lock);
+	plus_rollback = 0;
+	if (!data && !size && !id)
+		return plus_release(true);
+	if (!id || dv_claimed || !hdr_enabled || !bt2020_enabled ||
+	    (plus_claimed && plus_generation != generation) ||
+	    !ps5_hdmi_plus_allowed(data, size, generation)) {
+		plus_release(true);
+		return -EINVAL;
+	}
+	if (!plus_claimed)
+		allm_reset();
+	plus_claimed = true;
+	plus_id = 0;
+	plus_generation = generation;
+	ret = ps5_plus_packet(data);
+	if (ret || !ps5_hdmi_plus_allowed(data, size, generation)) {
+		if (!plus_release(true) && ps5_hdmi_plus_allowed(data, size, generation))
+			plus_rollback = id;
+		return ret ?: -ENODEV;
+	}
+	plus_id = id;
+	return 0;
+}
+EXPORT_SYMBOL_GPL(ps5_hdmi_plus_update);
 
 bool ps5_hdmi_dv_allowed(u8 vic, u32 generation)
 {
@@ -53,7 +136,8 @@ static int dv_release(void)
 int ps5_hdmi_dv_stop(void)
 {
 	guard(mutex)(&frl_setup_lock);
-	return dv_release();
+	plus_rollback = 0;
+	return plus_claimed ? plus_release(false) : dv_release();
 }
 EXPORT_SYMBOL_GPL(ps5_hdmi_dv_stop);
 
@@ -62,7 +146,7 @@ int ps5_hdmi_dv_prepare(u8 vic, u32 generation)
 	int ret;
 
 	guard(mutex)(&frl_setup_lock);
-	if (dv_claimed || !ps5_hdmi_dv_allowed(vic, generation))
+	if (dv_claimed || plus_claimed || !ps5_hdmi_dv_allowed(vic, generation))
 		return -ENODEV;
 	ret = ps5_set_video_mute(1, true);
 	if (ret || !ps5_hdmi_dv_allowed(vic, generation))
@@ -111,6 +195,8 @@ static void dv_revoke_stale_link(struct work_struct *work)
 {
 	guard(mutex)(&frl_setup_lock);
 	(void)work;
+	if (plus_claimed && plus_generation != frl_get_sink_generation())
+		plus_release(false);
 	if (dv_claimed && dv_generation != frl_get_sink_generation()) {
 		ps5_set_video_mute(1, true);
 		dv_release();

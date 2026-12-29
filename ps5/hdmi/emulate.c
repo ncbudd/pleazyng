@@ -44,6 +44,13 @@ static int ps5_set_video_mute(int on, bool strict)
 	muted = on;
 	return 0;
 }
+static unsigned int allm_updates;
+static bool allm_record(unsigned int gen, bool on, bool valid)
+{
+	assert(!on && !valid);
+	return gen == generation && frl_edid_valid;
+}
+static void ps5_hdmi_allm_queue_update(void) { ++allm_updates; }
 struct work_struct { int unused; };
 #define DECLARE_WORK(name, fn) void (*name)(struct work_struct *) = fn
 #include "ps5-dv-link.h"
@@ -53,7 +60,7 @@ struct work_struct { int unused; };
 static int icc_query(u8 *in, u8 *out)
 {
 	const bool verde = hdmi_ic_type == HDMI_IC_TYPE_VERDE;
-	assert(in == out && muted && frl_setup_lock && !i2c_lock);
+	assert(in == out && (muted || plus_claimed) && frl_setup_lock && !i2c_lock);
 	assert(in[1] == 0x10 && !in[2] && !in[3]);
 	unsigned pulses = 0;
 	unsigned end = in[8] | in[9] << 8, n = 16;
@@ -75,7 +82,7 @@ static int icc_query(u8 *in, u8 *out)
 					((reg == 0x7225 && len == 4) || (reg == 0x72c0 && len == 31) ||
 					 (reg == 0x7204 && len == 1)));
 				if (reg == 0x72c0)
-					assert(!(ram[0x7203] & 0x85) && !(ram[0x7214] & 0x10));
+					assert((ram[0x7203] & 0x85) == (plus_claimed ? 1 : 0) && !(ram[0x7214] & 0x10));
 				if (reg == 0x7204)
 					assert(!ram[reg]);
 				memcpy(ram + reg, in + n, len);
@@ -93,7 +100,7 @@ static int icc_query(u8 *in, u8 *out)
 				if (pulse == 0x04) {
 					sending = (ram[0x7203] & 0x04) != 0;
 					if (sending) {
-						assert(!(ram[0x7203] & 0x81));
+						assert((ram[0x7203] & 0x81) == (plus_claimed ? 1 : 0));
 						memcpy(latched, ram + 0x72c0, sizeof(latched));
 					}
 				}
@@ -106,7 +113,7 @@ static int icc_query(u8 *in, u8 *out)
 		}
 		assert(n == stop);
 	}
-	assert(n == end && pulses == (verde ? 0u : 2u));
+	assert(n == end && pulses == (verde ? 0u : plus_claimed ? 1u : 2u));
 	calls++;
 	if (unplug_on_write) { unplug_on_write = false; unplug(); }
 	memset(out, 0, 14);
@@ -177,6 +184,85 @@ static void run(u8 vic)
 	assert(!ps5_hdmi_dv_stop() && calls == old_calls + 2);
 }
 
+static void test_plus(void)
+{
+	u8 edid[256] = {0,255,255,255,255,255,255,0,[126]=1,[128]=2,3,18,0,
+		0xe5,1,0x8b,0x84,0x90,1,0xe3,5,0x80,0,0xe3,6,4,1};
+	u8 data[27] = {0x8b,0x84,0x90,0x40,[26]=0x40};
+
+	for (int i=0;i<127;i++) { edid[127]-=edid[i]; edid[255]-=edid[128+i]; }
+	assert(ps5_plus_edid(edid, sizeof(edid)) == 1);
+	assert(ps5_plus_edid(edid, sizeof(edid)-1) < 0);
+	edid[137]++; edid[255]--;
+	assert(ps5_plus_edid(edid, sizeof(edid)) < 0);
+	edid[137]--; edid[255]++;
+	edid[144] -= 4; edid[255] += 4;
+	assert(ps5_plus_edid(edid, sizeof(edid)) < 0);
+	edid[144] += 4; edid[255] -= 4;
+	hdmi_ic_type = HDMI_IC_TYPE_FLAVA3;
+	connect_tv();
+	assert(!ps5_hdmi_plus_allowed(data, sizeof(data), generation));
+	plus_version = ps5_plus_edid(edid, sizeof(edid));
+	assert(!ps5_hdmi_plus_allowed(data, 26, generation));
+	assert(!ps5_hdmi_plus_allowed(data, 27, generation-1));
+	data[7] = 101;
+	assert(!ps5_hdmi_plus_allowed(data, 27, generation));
+	data[7] = 0;
+	for (int i=0; i<27; i++) {
+		data[i] ^= 1;
+		assert(ps5_hdmi_plus_allowed(data, 27, generation) == (i >= 4 && i < 14));
+		data[i] ^= 1;
+	}
+	hdmi_ic_type = HDMI_IC_TYPE_VERDE;
+	assert(ps5_hdmi_plus_update(data, 27, 1, generation) < 0);
+	hdmi_ic_type = HDMI_IC_TYPE_FLAVA3;
+	hdr_enabled = false;
+	assert(ps5_hdmi_plus_update(data, 27, 1, generation) < 0);
+	for (int version=0; version<=1; ++version) {
+		connect_tv();
+		muted = false;
+		edid[255] += edid[137] - version;
+		edid[137] = version;
+		plus_version = ps5_plus_edid(edid, sizeof(edid));
+		assert(plus_version == version);
+		unsigned before = calls, restored = allm_updates;
+		for (unsigned i=0; i<24; ++i) {
+			unsigned id = 1 + version * 24 + i;
+			assert(fread(data, 1, 27, stdin) == 27);
+			assert(!ps5_hdmi_plus_update(data, 27, id, generation));
+			dv_revoke(NULL);
+			assert(ps5_hdmi_plus_active(id) == id && !ps5_hdmi_dv_claimed());
+			assert(ps5_hdmi_dv_prepare(97, generation) < 0);
+			assert(sending && !muted && ram[0x7203] == 0x65 && ram[0x7214] == 1);
+			assert(hdr_enabled && bt2020_enabled && !memcmp(latched+4,data,27));
+			printf("plus %u ", id);
+			for (unsigned j=0;j<sizeof(latched);++j) printf("%02x", latched[j]);
+			puts("");
+		}
+		assert(!ps5_hdmi_plus_update(NULL, 0, 0, 0));
+		assert(!sending && !ps5_hdmi_plus_active(0) && ram[0x7203] == 0x61);
+		assert(calls == before + 25 && allm_updates == restored + 1);
+		assert(!muted && hdr_enabled && bt2020_enabled);
+	}
+	faults = 1;
+	assert(ps5_hdmi_plus_update(data, 27, 1, generation) < 0);
+	assert(!sending && !ps5_hdmi_plus_active(0) && hdr_enabled);
+	assert(!ps5_hdmi_plus_active(1) && ps5_hdmi_plus_active(2) == ~0U);
+	faults = 2;
+	assert(ps5_hdmi_plus_update(data, 27, 2, generation) < 0);
+	assert(ps5_hdmi_plus_active(0) == ~0U && !ps5_hdmi_dv_stop());
+	assert(!ps5_hdmi_plus_active(0));
+	unplug_on_write = true;
+	assert(ps5_hdmi_plus_update(data, 27, 3, generation) < 0);
+	assert(!sending && !ps5_hdmi_plus_active(0) && ps5_hdmi_plus_active(3) == ~0U);
+	connect_tv();
+	assert(!ps5_hdmi_plus_update(data, 27, 4, generation));
+	unplug();
+	assert(ps5_hdmi_plus_active(0) == ~0U);
+	dv_revoke(NULL);
+	assert(!sending && !ps5_hdmi_plus_active(0));
+}
+
 int main(void)
 {
 	u8 edid[256] = {0,255,255,255,255,255,255,0,[126]=1,[128]=2,3,30,0,
@@ -219,5 +305,6 @@ int main(void)
 		unplug_on_show = false;
 	}
 	assert(ps5_dv_packets(4,97,true) == -ENODEV);
+	test_plus();
 	assert(!frl_state_lock && !frl_setup_lock && !i2c_lock);
 }

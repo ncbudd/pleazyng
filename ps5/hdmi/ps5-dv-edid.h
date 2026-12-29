@@ -82,4 +82,52 @@ static unsigned int ps5_dv_modes(const u8 *edid, size_t size)
 	return modes;
 }
 
+/* Read the sink's independent HDR10+ VSVDB. Do not require a Dolby
+ * block or let a duplicate/malformed block select the application version.
+ */
+static int ps5_plus_edid(const u8 *edid, size_t size)
+{
+	static const u8 magic[] = { 0, 255, 255, 255, 255, 255, 255, 0 };
+	bool pq = false, rgb = false;
+	unsigned int i, j, pos;
+	int version = -1;
+
+	if (!edid || size < 256 || size != (edid[126] + 1U) * 128 ||
+	    memcmp(edid, magic, sizeof(magic)))
+		return -1;
+	for (i = 0; i < size; i += 128) {
+		const u8 *ext = edid + i;
+		u8 sum = 0, end = ext[2];
+
+		for (j = 0; j < 128; j++)
+			sum += ext[j];
+		if (sum)
+			return -1;
+		if (!i || ext[0] != 2 || ext[1] < 3 || !end)
+			continue;
+		if (end < 4 || end > 127)
+			return -1;
+		for (pos = 4; pos < end;) {
+			u8 tag = ext[pos] >> 5, len = ext[pos++] & 31;
+			const u8 *p = ext + pos;
+
+			pos += len;
+			if (pos > end || (tag == 7 && !len))
+				return -1;
+			if (tag != 7 || len < 3)
+				continue;
+			if (p[0] == 5 && (p[1] & 0x80))
+				rgb = true;
+			if (p[0] == 6 && (p[1] & 4) && (p[2] & 1))
+				pq = true;
+			if (len >= 4 && p[0] == 1 && p[1] == 0x8b && p[2] == 0x84 && p[3] == 0x90) {
+				if (version >= 0 || len < 5 || (p[4] & 3) > 1)
+					return -1;
+				version = p[4] & 3;
+			}
+		}
+	}
+	return pq && rgb ? version : -1;
+}
+
 #endif

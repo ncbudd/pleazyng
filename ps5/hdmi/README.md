@@ -1,4 +1,4 @@
-# PS5 HDMI transmitter for Standard Dolby Vision
+# PS5 Linux HDMI output for Standard Dolby Vision, HDR10+ and HDR10
 
 This is an experimental driver for **PS5 hardware running Linux**. The
 Linux runner presents the packed picture from Pleazyng's embedded player.
@@ -52,6 +52,31 @@ status throughout. VERDE still needs evidence that its eight-byte ALLM
 sequence extends to 30 bytes and that the strict mute command works. Test each chip separately. Do not infer
 licensing, proprietary display management or TV activation from these tests.
 
+## Dynamic PQ fallback on FLAVA3
+
+The internal connector also exposes the 27-byte `HDR10PLUS_VSIF` blob
+interface used by [LibreELEC-Hades](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653).
+The application measures the reconstructed PQ picture before submitting
+the framebuffer. The kernel accepts only generated Profile A for the
+advertised application version (0 or 1), with static PQ metadata and an
+unscaled XR30 primary plane. A Dolby block is optional for this path.
+The link must support deep colour. The 12 bpc ceiling allows the TMDS
+4:2:2 transport while keeping 10-bit source pixels.
+
+The controller suppresses ALLM, keeps the static DRM InfoFrame running
+and writes one checksummed vendor packet before each plane update. A
+successful write reads back the submitted blob ID. Zero for a requested
+blob means that the controller acknowledged removal on the same live PQ
+connection. The player verifies the static metadata and link settings
+before continuing with plain HDR10. A failed cleanup, stale ID or changed
+display invalidates the transaction. VERDE rejects this dynamic path
+until simultaneous static and dynamic signalling is established.
+
+Measure the delay between each packet and the corresponding picture with
+an HDMI analyzer. The simulation does not establish that they latch at
+the same vblank. Check an HDR10+ to HDR10 transition and restoration of
+ALLM on exit, including disconnect during a write.
+
 ## Run the emulator without a console
 
 Use the pinned PS5 Linux patch as a local input. No kernel build, DRM
@@ -71,7 +96,9 @@ all ten candidate VICs, invalid displays, mixed ALLM/HDR state, unplug,
 replug, command failure, failed rollback and failed unmute. It compares
 the resulting bytes with the PS5 app's HDMI encoder and verifies the BCH
 islands through the independent capture decoder. Timing candidates include
-modes that a particular console may never advertise.
+modes that a particular console may never advertise. The FLAVA3 test also
+feeds 48 changing measurements from the Linux player through the driver
+and checks the emitted bytes, checksum, ordering and static HDR rollback.
 
 For the picture path, pass a built PS5 FFmpeg source directory containing
 `libavutil/libavutil.a`, or set `PS5_LINUX_PATCH` before running

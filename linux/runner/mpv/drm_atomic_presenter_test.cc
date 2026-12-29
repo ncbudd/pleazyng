@@ -592,6 +592,38 @@ int main() {
     assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
     assert(!f.presenter->hdr10plus_signaled() && f.presenter->Stop());
   });
+  for (bool first : {true, false}) Run([first] {
+    Fixture f(777);
+    f.state.dp = true;
+    f.state.AddPlusSink();
+    f.state.properties[44][2].name = mpv::kPs5StandardDv;
+    assert(f.ConfigureDv());
+    if (!first) assert(f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
+    assert(f.presenter->Submit(f.PlusFrame(1001)));
+    for (auto& prop : f.state.properties.at(44))
+      if (prop.id == 108) prop.value = 0;  // ICC error, successful rollback to PQ
+    assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
+    f.state.plus = false;
+    f.state.static_pq = true;
+    auto pq = f.Frame(1002);
+    pq.hdr10plus.static_pq = true;
+    pq.hdr10plus.max_nits = 1000;
+    assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
+    assert(f.presenter->Stop());
+  });
+  for (bool failed_cleanup : {true, false}) Run([failed_cleanup] {
+    Fixture f(777);
+    f.state.dp = true;
+    f.state.AddPlusSink();
+    f.state.properties[44][2].name = mpv::kPs5StandardDv;
+    assert(f.ConfigureDv() && f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
+    assert(f.presenter->Submit(f.PlusFrame(1001)));
+    for (auto& prop : f.state.properties.at(44)) {
+      if (prop.id == 108) prop.value = failed_cleanup ? ~0u : 0;
+      if (!failed_cleanup && !std::strcmp(prop.name, "HDR_OUTPUT_METADATA")) prop.value = 0;
+    }
+    assert(!f.Flip() && !f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
+  });
   Run([] {
     Fixture f(777);
     f.state.dp = true;

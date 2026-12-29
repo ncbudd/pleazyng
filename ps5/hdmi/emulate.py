@@ -55,7 +55,20 @@ def emulate(kernel, tmp, ffmpeg):
         reference[int(fields[0])] = (fields[1], list(map(int, fields[2:34])),
                                      fields[34], list(map(int, fields[35:])))
     results = {}
-    for line in subprocess.check_output([tmp / "chip"], text=True).splitlines():
+    measured = subprocess.check_output([tmp / "ref", "--hdr10plus"])
+    if len(measured) != 48 * 27:
+        raise ValueError("incomplete generated HDR10+ sequence")
+    received = []
+    for line in subprocess.check_output([tmp / "chip"], input=measured).decode().splitlines():
+        if line.startswith("plus "):
+            _, seq, packet = line.split()
+            wire = bytes.fromhex(packet)
+            offset = len(received) * 27
+            if (int(seq) != len(received) + 1 or wire[:3] != bytes([0x81, 1, 27])
+                    or sum(wire) % 256 or wire[4:] != measured[offset:offset+27]):
+                raise ValueError(f"incorrect HDR10+ packet {seq}")
+            received.append(wire)
+            continue
         chip, code, avi, vendor = line.split()
         vic = int(code)
         a, ai, v, vi = reference[vic]
@@ -67,6 +80,9 @@ def emulate(kernel, tmp, ffmpeg):
     if len(reference) != 10 or set(results) != {(chip, vic) for chip in ("2", "3") for vic in reference}:
         raise ValueError("missing chip or timing")
     print("EMULATION FLAVA3 + VERDE: 20 AVI/VSIF pairs and BCH islands, EDID and fault checks passed")
+    if len(received) != 48 or len(set(received)) < 30:
+        raise ValueError("incomplete or static HDR10+ transfer")
+    print("EMULATION FLAVA3: 48 measured HDR10+ frames, v0/v1, checksum, rollback and hotplug passed")
     if not ffmpeg:
         return
     subprocess.run(["c++", "-std=c++17", *flags, "-I", ffmpeg, "-pthread", "-ffunction-sections",

@@ -22,7 +22,7 @@ struct Hdr10PlusFrame {
     if (max_nits > 10000 || (max_nits && min_0001_nits > max_nits * 10000)) return false;
     if (static_pq) return version == -1 && payload == std::array<uint8_t, 27>{};
     if ((version != 0 && version != 1) || payload[0] != 0x8b || payload[1] != 0x84 || payload[2] != 0x90 ||
-        payload[3] != version * 64 || payload[26] != 0x40)
+        payload[3] != version * 64 || (version && payload[7] > 100) || payload[26] != 0x40)
       return false;
     // Generated Profile A has no authored curve, knee or anchors.
     for (int i = 14; i < 26; ++i)

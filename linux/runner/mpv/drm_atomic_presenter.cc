@@ -346,7 +346,18 @@ struct DrmAtomicPresenter::Impl {
            set_enum("scaling mode", "None", false) && set_enum("underscan", "off", false);
   }
 
-  bool VerifyStandardDv(bool enabled) {
+  bool VerifyStandardDv(bool enabled, bool* rollback = nullptr) {
+    // The dedicated PS5 driver returns zero for a requested vendor blob
+    // only after clearing the slot on the same live PQ link. A previous
+    // ID, a missing property, or a failed cleanup is never a fallback.
+    auto metadata_matches = [&](const char* name, uint64_t value) {
+      if (!enabled) return value == 0;
+      if (rollback && name == kPlus && ps5_link && rgb10 && plus_version >= 0 && dynamic_blob && value == 0) {
+        *rollback = true;
+        return true;
+      }
+      return value == (name == kPlus ? dynamic_blob : name == kStatic ? static_blob : 0u);
+    };
     // Once the link is active, use a single snapshot on each flip.
     // Property IDs and expected values were checked at the first modeset.
     // Re-querying every definition here adds dozens of ioctls per frame.
@@ -361,11 +372,11 @@ struct DrmAtomicPresenter::Impl {
       request.prop_values_ptr = Address(values.data());
       if (Ioctl(DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &request) < 0 || request.count_props != connector_properties.size())
         return false;
-      auto matches = [&](uint32_t id, uint64_t expected) {
+      auto matches = [&](uint32_t id, uint64_t expected, const char* metadata = nullptr) {
         bool found = false;
         for (size_t i = 0; i < request.count_props; ++i) {
           if (ids[i] != id) continue;
-          if (found || values[i] != expected) return false;
+          if (found || (metadata ? !metadata_matches(metadata, values[i]) : values[i] != expected)) return false;
           found = true;
         }
         return found;
@@ -375,11 +386,7 @@ struct DrmAtomicPresenter::Impl {
       if (edid != connector_properties.end() && !matches(edid->second.id, edid->second.value)) return false;
       for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"}) {
         const auto entry = connector_properties.find(name);
-        if (entry != connector_properties.end() && !matches(
-                                                       entry->second.id, name == kPlus     ? dynamic_blob
-                                                                         : name == kStatic ? static_blob
-                                                                                           : 0u))
-          return false;
+        if (entry != connector_properties.end() && !matches(entry->second.id, 0, name)) return false;
       }
       for (const auto& signal : signal_properties)
         if (!matches(signal.property.id, signal.enabled)) return false;
@@ -394,9 +401,8 @@ struct DrmAtomicPresenter::Impl {
       return false;
     for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"}) {
       if (!connector_properties.count(name)) continue;
-      const auto expected = name == kPlus ? dynamic_blob : name == kStatic ? static_blob : 0u;
       if (!applied.count(name) || applied.at(name).id != connector_properties.at(name).id ||
-          applied.at(name).value != (enabled ? expected : 0u))
+          !metadata_matches(name, applied.at(name).value))
         return false;
     }
     for (const auto& signal : signal_properties) {
@@ -736,10 +742,12 @@ bool DrmAtomicPresenter::ConsumeEvents(const void* bytes, size_t size) {
       std::memcpy(&flip, data + offset, sizeof(flip));
       if (self.queued.framebuffer && flip.user_data == self.cookie && flip.crtc_id == self.crtc) {
         if (self.standard_dv) {
-          if (!self.VerifyStandardDv(true)) {
+          bool rollback = false;
+          if (!self.VerifyStandardDv(true, &rollback)) {
             self.standard_dv_signaled = false;
             return self.Fail("standard-dv-connector-state-not-applied");
           }
+          if (rollback) self.plus_version = -1;
           self.standard_dv_signaled = true;
         }
         auto retired = std::move(self.current);

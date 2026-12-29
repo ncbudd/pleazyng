@@ -83,4 +83,48 @@ static int ps5_dv_packets(unsigned int chip, u8 vic, bool on)
 	return i2c_exec();
 }
 
+/* Generated Profile A only. No application-provided OUI, header,
+ * checksum, window coordinates or curve may reach the controller.
+ */
+static bool ps5_plus_valid(const u8 *data, size_t size, int version)
+{
+	unsigned int i;
+
+	if (!data || size != 27 || (version != 0 && version != 1) ||
+	    data[0] != 0x8b || data[1] != 0x84 || data[2] != 0x90 ||
+	    data[3] != version * 64 || (version && data[7] > 100) || data[26] != 0x40)
+		return false;
+	for (i = 14; i < 26; i++)
+		if (data[i])
+			return false;
+	return true;
+}
+
+/* Use FLAVA3's legacy slot. Keep the static PQ DRM packet and the AVI
+ * colorimetry running for the entire sequence, including rollback.
+ */
+static int ps5_plus_packet(const u8 *payload)
+{
+	u8 vendor[31] = { 0x81, 1, 27 };
+	unsigned int i;
+	u8 sum = 0;
+
+	i2c_init(1);
+	if (payload) {
+		memcpy(vendor + 4, payload, 27);
+		for (i = 0; i < sizeof(vendor); i++)
+			sum += vendor[i];
+		vendor[3] = -sum;
+		i2c_mask(0x7203, 0, 0x84);
+		i2c_mask(0x7214, 0, 0x10);
+		i2c_write_data(0x72c0, vendor, sizeof(vendor));
+		i2c_mask(0x7203, 0x04, 0x04);
+	} else {
+		i2c_mask(0x7203, 0, 0x04);
+	}
+	i2c_write(0x7204, 0x04);
+	i2c_waitclear(0x7204, 0x04);
+	return i2c_exec();
+}
+
 #endif

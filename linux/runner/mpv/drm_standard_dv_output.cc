@@ -157,6 +157,7 @@ bool DrmStandardDvOutput::Acknowledge(DrmAtomicPresenter& presenter) {
   ++accepted_;
   if (trace_) trace_->Record(pending_->sequence, pending_->hdr10plus, presenter.hdr10plus_version());
   adapter_.Presented(std::move(*pending_));
+  if (presenter.static_hdr10() && adapter_.hdr10plus_version() >= 0) adapter_.SetTarget({}, -1, true);
   if (dv_trace_) dv_trace_->Record(adapter_);
   pending_.reset();
   return true;

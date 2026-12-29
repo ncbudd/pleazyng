@@ -63,7 +63,9 @@ one of these mutually exclusive atomic interfaces.
   observation.
 
 Pleazyng reads the live EDID on the offered connector before requesting a
-lease. Both PS5 paths require a Standard DV sink. A replacement EDID at
+lease. The third-party bridge requires a Standard DV sink. The dedicated
+driver can also present PQ to a compatible HDR10 sink and can send
+generated HDR10+ on FLAVA3 with `HDR10PLUS_VSIF`. A replacement EDID at
 selection, grant or modeset cancels that transaction. A replacement during
 scanout invalidates the next flip. The playback diagnostic
 `plezyng-dv-output-owner` distinguishes a pending PS5 request from a
