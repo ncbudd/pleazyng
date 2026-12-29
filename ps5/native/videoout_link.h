@@ -91,15 +91,19 @@ static void plz_configured(int rc,unsigned refresh){
 
 // Only call after the exact 64-bit marker retires. A mode acknowledgement
 // can precede the HDMI change by several frames. Bound driver traffic.
-static void plz_output_retired(uint64_t token,uint64_t marker){
+static void plz_output_retired(uint64_t token,uint64_t marker,int64_t pts){
     int observe=0;
     if(plz_link.requested && !plz_link.configureRc && plz_link.flips<32){
         unsigned n=++plz_link.flips;
         observe=n==1 || n==2 || n==8 || n==32;
     }
+    if(!token)pleazyng_dv_sequence_flip(0,pts,marker,NULL,NULL,NULL);
     if(!token && !observe)return;
     plz_output_sample after=plz_read_output();
-    if(token)plz_link.probe=(plz_probe_link){plz_before,after,token,marker};
+    if(token){
+        plz_link.probe=(plz_probe_link){plz_before,after,token,marker};
+        pleazyng_dv_sequence_flip(token,pts,marker,&plz_before,&after,pleazyng_read_videoout_edid);
+    }
     if(observe){
         plz_link.settled=after;
         if(!after.portRc && (after.modeRc || after.mode.refresh==after.portRefresh) &&

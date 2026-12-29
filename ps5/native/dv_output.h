@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "videoout_tiles.h"
+#include "videoout_mode.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -37,6 +38,9 @@ int pleazyng_dv_claim(void);
 // authorization to put a Dolby carrier on the ordinary swap chain.
 void pleazyng_dv_observe_flip(uint64_t token,int64_t pts);
 void pleazyng_dv_revoke(uint64_t token);
+// Only retired compatibility flips can confirm a simulated picture.
+void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
+                               const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*));
 int pleazyng_dv_observed(void);
 uint64_t pleazyng_dv_observed_token(void);
 // Only single-layer mapping code may use the profile-bearing entry points.

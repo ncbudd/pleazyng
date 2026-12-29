@@ -259,6 +259,24 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
+        auto run=plzdv::sequenceReport();
+        string progress=std::to_string(run.count)+" / "+std::to_string(run.samples.size());
+        if(run.vic)progress+="  ·  VIC "+std::to_string(run.vic);
+        if(run.virtualSink)progress+="  ·  Virtual TV";
+        else if(run.count)progress+="  ·  "+std::to_string(run.stableTiming)+" timing matches";
+        add("Simulate Dolby Vision HDMI",run.state==plzdv::SequenceState::Idle?
+            "Sample 24 pictures during playback. Uses a virtual TV if needed. May slow playback.":
+            progress+"  ·  "+plzdv::sequenceName(run.state),run.active()?"Stop":run.count?"Run again":"Start",
+            [this,refresh]{
+                if(plzdv::sequenceReport().active())plzdv::stopSequence();
+                else{
+                    int status=0;
+                    auto connected=liveSink(status);
+                    auto output=pleazyng_videoout_link();
+                    plzdv::startSequence(connected,dvProbeRate,plz_output_vic(&output.active));
+                }
+                refresh();
+            });
         auto liveModes=carrierModes(live,dv);
         const auto rates=plzdv::probeRates(live);
         auto selected=std::find(rates.begin(),rates.end(),dvProbeRate);
@@ -311,6 +329,7 @@ struct Hub {
         int display=pleazyng_last_display(&range,&w,&h);
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
+        plzdv::writeSequence(root.get(),plzdv::sequenceReport());
         number(root.get(),"dvCarrierState",dv.state);
         number(root.get(),"dvProbeVic",dv.probeVic);
         number(root.get(),"dvCompatibilityFlip",pleazyng_dv_observed());

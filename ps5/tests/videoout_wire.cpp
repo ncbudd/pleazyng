@@ -49,6 +49,91 @@ static void check_report(plz_link_report r){
     }
 }
 
+extern "C" void wire_compatibility(uint64_t,int64_t,const uint8_t*,int);
+static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
+    auto edid=fixture::standard();
+    auto live=parseEdid(edid.data(),edid.size());
+    struct TestMetadata {
+        AVDOVIMetadata md;
+        AVDOVIRpuDataHeader head;
+        AVDOVIColorMetadata color;
+        AVDOVIDmData level;
+    } f{};
+    f.md.header_offset=offsetof(TestMetadata,head);
+    f.md.color_offset=offsetof(TestMetadata,color);
+    f.md.ext_block_offset=offsetof(TestMetadata,level);
+    f.md.ext_block_size=sizeof(f.level);
+    f.md.num_ext_blocks=1;
+    f.head.vdr_bit_depth=12;
+    f.head.bl_bit_depth=f.head.el_bit_depth=10;
+    f.color.signal_bit_depth=12;f.color.signal_full_range_flag=1;f.color.signal_eotf=UINT16_MAX;
+    f.color.source_min_pq=m.source_min_pq;f.color.source_max_pq=m.source_max_pq;
+    for(int i=0;i<9;++i){
+        f.color.ycc_to_rgb_matrix[i]={m.opponent_to_rgb_q13[i],8192};
+        f.color.rgb_to_lms_matrix[i]={m.rgb_to_lms_q14[i],16384};
+        if(i<3)f.color.ycc_to_rgb_offset[i]={1,i?2:16};
+    }
+    f.level.level=1;
+    auto prepare=[&](int i){
+        f.level.l1={50,2999,uint16_t(1200+i)};
+        assert(pleazyng_dv_claim() && !pleazyng_dv_claim());
+        auto token=pleazyng_dv_finish(&f.md,yuv,3840,2160,i);
+        assert(token && !pleazyng_dv_claim());
+        return token;
+    };
+    for(int fault:{1,2,3}){
+        startSequence(live,0,97);
+        auto token=prepare(0);
+        wire_compatibility(token,0,fault==3?nullptr:edid.data(),fault);
+        auto result=sequenceReport();
+        assert(!result.count && result.state==(fault==1?SequenceState::Discontinuity:SequenceState::DisplayChanged));
+    }
+    startSequence({},0,0);
+    assert(pleazyng_dv_claim());
+    stopSequence();
+    assert(!pleazyng_dv_finish(&f.md,yuv,3840,2160,0));
+    assert(sequenceReport().state==SequenceState::Cancelled && !pleazyng_dv_claim());
+    startSequence({},0,0);
+    auto stale=prepare(0);
+    for(int i=0;i<120;++i)pleazyng_dv_sequence_flip(0,i,1,nullptr,nullptr,nullptr);
+    assert(sequenceReport().state==SequenceState::MissedFlip);
+    startSequence({},0,0);
+    auto next=prepare(0);
+    wire_compatibility(stale,0,nullptr,0);
+    assert(!sequenceReport().count);
+    wire_compatibility(next,0,nullptr,0);
+    assert(sequenceReport().count==1 && sequenceReport().virtualSink && !sequenceReport().stableTiming);
+    pleazyng_dv_revoke(next);
+    assert(sequenceReport().state==SequenceState::Discontinuity);
+    startSequence(live,0,97);
+    for(int i=0;i<24;++i){
+        auto token=prepare(i);
+        wire_compatibility(token,i,edid.data(),0);
+        auto result=sequenceReport();
+        assert(result.count==unsigned(i+1) && result.stableTiming==result.count && !result.virtualSink);
+        assert(result.samples[i].metadataId==unsigned(i%16) && result.samples[i].pts==i);
+        assert(result.samples[i].marker>UINT32_MAX && !pleazyng_dv_observed());
+    }
+    assert(sequenceReport().state==SequenceState::Complete && !pleazyng_dv_claim());
+    auto *root=cJSON_CreateObject();
+    writeSequence(root,sequenceReport());
+    auto *json=cJSON_PrintUnformatted(root);
+    assert(json);
+    std::ofstream("sequence.json")<<json;
+    std::free(json);
+    cJSON_Delete(root);
+    for(unsigned v:{16,31,32,33,34,93,94,95,96,97}){
+        VendorImages image{HdmiFrames{uint8_t(v)}};
+        assert(image.valid(v));
+        for(auto *bytes:{&image.gsp3,&image.gsp6})for(auto &b:*bytes){
+            b^=1;assert(!image.valid(v));b^=1;
+        }
+        image.verde[0]^=1;assert(!image.valid(v));image.verde[0]^=1;
+        image.flava3[3]^=1;assert(!image.valid(v));
+    }
+    puts("24 sampled 4K frames, metadata ID rollover, EDID, simulated vendor paths and cancellation passed");
+}
+
 int main(){
     wire_open();
     auto report=pleazyng_videoout_link();
@@ -136,6 +221,7 @@ int main(){
     prefixes.close();trace.close();
     assert(prefixes && trace);
     assert(pleazyng_flip_stats().retired==24);
+    sequence_test(m,yuv.get());
     wire_close();
     std::cout<<"Virtual HDMI: all 24 UHD rasters matched through both tiled VideoOut buffers\n";
 }

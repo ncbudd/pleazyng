@@ -34,7 +34,7 @@ static int plz_poll_flip(void){
     int rc=sceVideoOutGetFlipStatus(g_agc_dev.video_handle,status);
     uint64_t token=plz_vo.probe;
     if(!plz_flip_retire(&plz_vo,rc,status[3]))return 0;
-    plz_output_retired(token,status[3]);
+    plz_output_retired(token,status[3],plz_vo.pts);
     agc_mode_switch_presented();
     return 1;
 }

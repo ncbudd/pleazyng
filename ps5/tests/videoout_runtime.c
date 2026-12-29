@@ -82,6 +82,10 @@ static void modes(void){
 }
 
 
+void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
+        const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*)){
+    if(token)assert(pts==191 && marker && before && after && readEdid);
+}
 void pleazyng_dv_observe_flip(uint64_t token,int64_t pts){
     assert(token==27 && pts==191);
     ++observations;

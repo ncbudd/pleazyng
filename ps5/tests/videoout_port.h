@@ -29,9 +29,11 @@ static int get_caps(int32_t port,uint64_t *info,size_t bytes){
     ++capsCalls;
     return failCaps;
 }
+static const uint8_t *live_edid;
 static int get_edid(void *out,size_t bytes){
     assert(bytes==513);
     ((uint8_t*)out)[0]=2;
+    if(live_edid)memcpy((uint8_t*)out+1,live_edid,256);
     return 0;
 }
 int sceKernelLoadStartModule(const char *path,size_t n,const void *argv,unsigned flags,void *opt,int *rc){

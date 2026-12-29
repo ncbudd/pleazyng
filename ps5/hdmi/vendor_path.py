@@ -55,6 +55,41 @@ def reference(probe):
             "referenceOnly": True, "hardwareVerified": False}
 
 
+def sequence(probe):
+    """Check the in-app simulation independently of its packet encoder."""
+    run = probe["dvSequence"]
+    require(run.get("simulation") is True and run.get("dolbyVsifSubmitted") is False,
+            "expected an in-memory HDMI sequence")
+    require(run["status"] == "Complete" and run["sink"] in ("virtual", "live-edid"),
+            "incomplete or unknown simulation")
+    vic = number(run, "vic", 1, 127)
+    require(vic in TIMINGS, "unsupported timing")
+    avi = checked_frame(bytes.fromhex("82020d"), bytes([0, 0x20, 8, vic]) + bytes(9))
+    require(run["avi"] == avi.hex() and run["flava3Bank"] == DOLBY.hex() and
+            run["verdeCandidate"] == DOLBY[1:].hex(), "unexpected converter bytes")
+    require(from_sdp(bytes.fromhex(run["gsp3"])) == DOLBY and
+            from_sdp(bytes.fromhex(run["gsp6"])) == avi, "wrong DP packet")
+    frames = run["samples"]
+    require(isinstance(frames, list) and len(frames) == 24, "missing pictures")
+    stable = number(run, "stableTiming", 0, len(frames))
+    require(not stable or run["sink"] == "live-edid", "virtual timing marked as measured")
+    last_pts, last_marker, last_id = -(1 << 63), 0, None
+    for frame in frames:
+        pts, marker = int(frame["pts"]), int(frame["compatibilityMarker"])
+        require(str(pts) == frame["pts"] and str(marker) == frame["compatibilityMarker"] and
+                last_pts < pts < 1 << 63 and last_marker < marker < 1 << 64, "stale picture or flip")
+        last_pts, last_marker = pts, marker
+        require(number(frame, "profile", 5, 8) in (5, 7, 8), "unexpected profile")
+        number(frame, "packets", 1, 5)
+        number(frame, "prefixRgbCrc32", 0, 0xffffffff)
+        identifier = number(frame, "metadataId", 0, 15)
+        require(identifier in ((0,) if last_id is None else (last_id, (last_id + 1) % 16)),
+                "discontinuous metadata history")
+        last_id = identifier
+    return {"pictures": len(frames), "vic": vic, "sink": run["sink"], "stableTiming": stable,
+            "simulation": True, "hardwareVerified": False}
+
+
 def vendor(raw):
     require(isinstance(raw, str) and len(raw) <= 128, "invalid vendor bytes")
     data = bytes.fromhex(raw)
@@ -140,7 +175,7 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "compare", "catalogue"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "catalogue"))
     parser.add_argument("input", type=Path)
     args = parser.parse_args()
     try:
@@ -148,7 +183,7 @@ if __name__ == "__main__":
             report = catalogue(args.input)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
-            report = reference(raw) if args.operation == "reference" else compare(raw)
+            report = {"reference": reference, "sequence": sequence, "compare": compare}[args.operation](raw)
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))

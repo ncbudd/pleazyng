@@ -46,3 +46,29 @@ int wire_flip(const uint32_t *bgra,uint32_t *captured,int64_t pts,unsigned vic,i
 void wire_close(void){
     for(int i=0;i<2;i++)free(g_agc_dev.scanout_buffers[i]);
 }
+
+// Exercise the actual compatibility flip callback. The sampled Dolby raster
+// must remain isolated even when the embedded renderer accepts a frame.
+void wire_compatibility(uint64_t token,int64_t pts,const uint8_t *edid,int fault){
+    live_edid=edid;
+    int i=g_agc_dev.active_backbuffer;
+    uint32_t *pixels=(uint32_t*)g_agc_dev.scanout_buffers[i];
+    *pixels=0x12345678u;
+    g_agc_dev.video_pts[i]=pts;
+    plz_frame_probe=token;
+    ++g_agc_dev.flip_arg;
+    flipRc=fault==1?-1:0;
+    if(plz_submit_video_flip()){
+        assert(fault==1);
+        plz_drop_frame();
+    }else{
+        assert(!plz_poll_flip());
+        if(fault==2)refresh=portRate=1;
+        completed=g_agc_dev.flip_arg;
+        assert(plz_poll_flip());
+        refresh=portRate=3;
+        g_agc_dev.active_backbuffer=1-i;
+    }
+    assert(*pixels==0x12345678u);
+    live_edid=NULL;
+}

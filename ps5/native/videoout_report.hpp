@@ -2,10 +2,49 @@
 #pragma once
 #include "videoout_mode.h"
 #include "dv_hdmi.hpp"
+#include "dv_sequence.hpp"
 #include "cJSON.h"
 #include <string>
 
 namespace plzdv {
+inline void writeSequence(cJSON *root,const SequenceReport& report){
+    if(report.state==SequenceState::Idle)return;
+    auto *obj=cJSON_CreateObject();
+    if(!obj)return;
+    if(!cJSON_AddItemToObject(root,"dvSequence",obj)){cJSON_Delete(obj);return;}
+    cJSON_AddStringToObject(obj,"status",sequenceName(report.state));
+    cJSON_AddStringToObject(obj,"sink",report.virtualSink?"virtual":"live-edid");
+    cJSON_AddItemToObject(obj,"simulation",cJSON_CreateTrue());
+    cJSON_AddItemToObject(obj,"dolbyVsifSubmitted",cJSON_CreateFalse());
+    cJSON_AddNumberToObject(obj,"vic",report.vic);
+    cJSON_AddNumberToObject(obj,"stableTiming",report.stableTiming);
+    if(!report.vic)return;
+    HdmiFrames info{uint8_t(report.vic)};
+    VendorImages images(info);
+    auto hex=[&](const char *key,const auto& bytes){
+        constexpr char digits[]="0123456789abcdef";
+        std::string text;
+        for(uint8_t b:bytes){text+=digits[b>>4];text+=digits[b&15];}
+        cJSON_AddStringToObject(obj,key,text.c_str());
+    };
+    hex("avi",info.avi);hex("flava3Bank",images.flava3);hex("verdeCandidate",images.verde);
+    hex("gsp3",images.gsp3);hex("gsp6",images.gsp6);
+    auto *samples=cJSON_CreateArray();
+    if(!samples)return;
+    if(!cJSON_AddItemToObject(obj,"samples",samples)){cJSON_Delete(samples);return;}
+    for(unsigned i=0;i<report.count;++i){
+        auto *entry=cJSON_CreateObject();
+        if(!entry)return;
+        cJSON_AddItemToArray(samples,entry);
+        const auto& frame=report.samples[i];
+        cJSON_AddStringToObject(entry,"pts",std::to_string(frame.pts).c_str());
+        cJSON_AddStringToObject(entry,"compatibilityMarker",std::to_string(frame.marker).c_str());
+        cJSON_AddNumberToObject(entry,"profile",frame.profile);
+        cJSON_AddNumberToObject(entry,"metadataId",frame.metadataId);
+        cJSON_AddNumberToObject(entry,"packets",frame.packets);
+        cJSON_AddNumberToObject(entry,"prefixRgbCrc32",frame.prefixCrc);
+    }
+}
 inline void appendSignal(cJSON *packets,const HdmiFrames& bytes){
     auto *entry=cJSON_CreateObject();
     if(!entry)return;

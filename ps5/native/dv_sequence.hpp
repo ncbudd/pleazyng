@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "dv_hdmi.hpp"
+#include "videoout_mode.h"
+
+namespace plzdv {
+// These are packet images, never addresses or a device command buffer.
+// FLAVA3 uses a complete HDMI InfoFrame. VERDE's candidate slot omits
+// HB0. The DP experiment replaces the header and checksum with an SDP.
+using Sdp=std::array<uint8_t,36>;
+struct VendorImages {
+    std::array<uint8_t,31> flava3{};
+    std::array<uint8_t,30> verde{};
+    Sdp gsp3{},gsp6{};
+
+    template<size_t N> static Sdp pack(const std::array<uint8_t,N>& wire){
+        static_assert(N==31 || N==17);
+        Sdp bytes{0,wire[0],0x1d,0x4c,wire[1],wire[2]};
+        std::copy(wire.begin()+4,wire.end(),bytes.begin()+6);
+        return bytes;
+    }
+    template<size_t N> static bool matches(const Sdp& bytes,const std::array<uint8_t,N>& wire){
+        if(bytes[0] || bytes[2]!=0x1d || bytes[3]!=0x4c || bytes[5]!=N-4 ||
+           std::any_of(bytes.begin()+N+2,bytes.end(),[](uint8_t b){return b!=0;}))return false;
+        std::array<uint8_t,N> unpacked{bytes[1],bytes[4],bytes[5]};
+        std::copy_n(bytes.begin()+6,N-4,unpacked.begin()+4);
+        unpacked[3]=checksum(unpacked.data(),N);
+        return unpacked==wire;
+    }
+    explicit VendorImages(const HdmiFrames& frames):flava3(frames.vendor),
+            gsp3(pack(frames.vendor)),gsp6(pack(frames.avi)){
+        std::copy_n(frames.vendor.begin()+1,verde.size(),verde.begin());
+    }
+    bool valid(unsigned vic)const{
+        if(!nominalHz(vic))return false;
+        HdmiFrames expected{uint8_t(vic)};
+        return expected.intact() && flava3==expected.vendor &&
+            std::equal(verde.begin(),verde.end(),expected.vendor.begin()+1) &&
+            matches(gsp3,expected.vendor) && matches(gsp6,expected.avi);
+    }
+};
+
+enum class SequenceState { Idle, Sampling, Complete, Cancelled, Discontinuity, DisplayChanged,
+                           MissedFlip, Unsupported, NoMemory };
+inline const char *sequenceName(SequenceState state){
+    switch(state){
+        case SequenceState::Sampling:return "Sampling";
+        case SequenceState::Complete:return "Complete";
+        case SequenceState::Cancelled:return "Stopped";
+        case SequenceState::Discontinuity:return "Playback changed";
+        case SequenceState::DisplayChanged:return "Display changed";
+        case SequenceState::MissedFlip:return "Frame missed";
+        case SequenceState::Unsupported:return "No matching carrier";
+        case SequenceState::NoMemory:return "Out of memory";
+        default:return "Start";
+    }
+}
+struct SequenceSample {
+    int64_t pts=0;
+    uint64_t marker=0;
+    uint32_t prefixCrc=0;
+    unsigned packets=0,metadataId=0,profile=0;
+};
+struct SequenceReport {
+    SequenceState state=SequenceState::Idle;
+    bool virtualSink=false;
+    unsigned vic=0,count=0,stableTiming=0;
+    std::array<SequenceSample,24> samples{};
+    bool active()const{return state==SequenceState::Sampling;}
+};
+SequenceReport sequenceReport();
+void startSequence(const Sink& connected,unsigned hz,unsigned activeVic);
+void stopSequence();
+}

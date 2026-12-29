@@ -195,6 +195,13 @@ extern "C" plz_flip_stats pleazyng_flip_stats(){return {17,16,2,3,2,1};}
 extern "C" int pleazyng_dv_observed(){return 0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){return 0;}
 extern "C" plz_link_report pleazyng_videoout_link(){return {};}
+static plzdv::SequenceReport sequenceFixture;
+plzdv::SequenceReport plzdv::sequenceReport(){return sequenceFixture;}
+void plzdv::startSequence(const plzdv::Sink& sink,unsigned,unsigned){
+    sequenceFixture.state=SequenceState::Sampling;
+    sequenceFixture.virtualSink=!sink.allows(93);
+}
+void plzdv::stopSequence(){sequenceFixture.state=SequenceState::Cancelled;}
 void plzdv::requestProbe(const plzdv::Sink&,unsigned,std::optional<unsigned>){dvReport.state=PLZ_DV_ARMED;}
 std::optional<plzdv::ProbeReference> plzdv::probeReference(const plzdv::Sink& live){
     if(!live.allows(93) || dvReport.state!=PLZ_DV_PACKED)return {};
@@ -847,11 +854,24 @@ int main(int argc,char** argv){
             view.page.pos=pos;view.input(evo::PadButtons::Cross);
         }
         assert(!view.dvProbeRate);
+        int simulation=int(view.page.rows.size())-5;
+        assert(view.page.rows[simulation].label=="Simulate Dolby Vision HDMI");
+        view.page.pos=simulation;view.input(evo::PadButtons::Cross);
+        assert(sequenceFixture.active() && !sequenceFixture.virtualSink && view.page.rows[simulation].badge=="Stop");
+        view.page.pos=simulation;view.input(evo::PadButtons::Cross);
+        assert(!sequenceFixture.active());
+        sequenceFixture.vic=93;
+        sequenceFixture.count=1;
+        sequenceFixture.samples[0]={9007199254740993LL,9007199254740995ULL,1234,2,0,7};
         view.session="SECRET_TOKEN";view.server="https://private/";
         view.page.pos=int(view.page.rows.size())-1;view.input(evo::PadButtons::Cross);
         auto raw=plz::readSmall("pleazyng-playback.json",32768);
         assert(raw.find("SECRET_TOKEN")==std::string::npos && raw.find("private")==std::string::npos);
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
+        auto sequence=plz::prop(saved.get(),"dvSequence");
+        assert(cJSON_IsTrue(plz::prop(sequence,"simulation")) && cJSON_IsFalse(plz::prop(sequence,"dolbyVsifSubmitted")));
+        auto example=cJSON_GetArrayItem(plz::prop(sequence,"samples"),0);
+        assert(std::string(plz::prop(example,"compatibilityMarker")->valuestring)=="9007199254740995");
         auto anvil=plz::prop(saved.get(),"anvil");
         assert(plz::prop(anvil,"quality")->valueint==4);
         assert(plz::prop(anvil,"graphWidth")->valueint==240 && plz::prop(anvil,"graphHeight")->valueint==144);

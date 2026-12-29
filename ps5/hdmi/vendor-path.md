@@ -144,3 +144,30 @@ transitions. Keep hardware qualification separate from these offline tools.
   [catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/0b164967603b541b1c7f7d9679bc35f58659a407).
   The AnyPS5 and EVO links above document the limits of the named interfaces.
   See [Pleazyng attribution](../../UPSTREAM_ATTRIBUTION.md).
+
+## Run the sequence inside the native PS5 app
+
+In **Settings → Playback → Playback diagnostics**, choose **Simulate Dolby
+Vision HDMI** and play a Profile 5, 7 or 8 video. This optional test samples
+24 pictures. It can slow playback. Reopen diagnostics to see the result or
+stop early. **Save measurements** writes the result to `pleazyng-playback.json`.
+
+The decoder builds a 12-bit carrier for each selected picture. The simulator
+checks the three metadata copies, models the FLAVA3 and VERDE vendor packet
+images and checks the GSP3/GSP6 round trip. Only a matching retired VideoOut
+flip advances the sample history. The test checks the connected display's
+EDID again after each sampled flip. A missing Standard DV sink selects a
+virtual TV. Saved EDIDs never authorize output. A forced test rate changes
+only the simulation. Timing matches count live VideoOut observations.
+
+After copying the JSON to a development machine, check the packet layouts,
+presentation timestamps, flip markers and metadata ID progression with
+
+```sh
+python3 ps5/hdmi/vendor_path.py sequence pleazyng-playback.json
+```
+
+The prefix CRC covers the RGB bytes of the 3,072 pixels per metadata packet.
+The export contains no frames or raw EDID. Samples can skip source pictures.
+They do not measure sustained frame rate. The ordinary HDR or SDR picture
+stays on the TV. Sony OS vendor packet submission remains unverified.

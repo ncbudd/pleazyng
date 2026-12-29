@@ -3,6 +3,7 @@
 #include "dv_output.h"
 #include "dv_carrier.hpp"
 #include "dv_hdmi.hpp"
+#include "dv_sequence.hpp"
 #include <atomic>
 #ifdef __SSE2__
 #include <emmintrin.h>
@@ -148,6 +149,7 @@ struct Scanout {
     int64_t pts;
     uint64_t ticket;
     size_t packets;
+    unsigned metadataId;
 };
 
 struct Transport {
@@ -212,7 +214,7 @@ public:
         std::lock_guard<std::mutex> guard(state);
         auto info=framesLocked(sink,vic);
         if(!info)return {};
-        return Scanout{*info,encodeIsland(info->avi),encodeIsland(info->vendor),raster,width,height,pts,ticket,pending->count};
+        return Scanout{*info,encodeIsland(info->avi),encodeIsland(info->vendor),raster,width,height,pts,ticket,pending->count,pending->next_state.metadata_id};
     }
     bool complete(uint64_t completed,bool displayed){
         std::lock_guard<std::mutex> guard(state);
@@ -525,9 +527,140 @@ std::optional<ProbeReference> probeReference(const Sink& connected){
 static std::atomic<const plz_tile_row*> tileMap{nullptr};
 static std::atomic<int> tiled{0};
 
+// The test borrows one decoded picture synchronously and keeps at most one
+// carrier until the renderer retires the corresponding compatibility flip.
+// Shared ownership lets the UI stop a test while a decoder is packing it.
+struct Sequence {
+    Stream stream;
+    Sink sink;
+    unsigned hz=0,activeVic=0,waited=0;
+    uint64_t token=0,ticket=0;
+    SequenceSample next{};
+};
+static SequenceReport measurements;
+static std::shared_ptr<Sequence> sequence,claimedSequence;
+static std::atomic<bool> pendingSample{false};
+static void endSequence(SequenceState state){
+    if(!sequence)return;
+    pendingSample.store(false);
+    measurements.state=state;
+    sequence.reset();
+    if(report.load()!=PLZ_DV_PROCESSING)report.store(PLZ_DV_IDLE);
+}
+SequenceReport sequenceReport(){
+    std::lock_guard<std::mutex> guard(probeLock);
+    return measurements;
+}
+void stopSequence(){
+    std::lock_guard<std::mutex> guard(probeLock);
+    endSequence(SequenceState::Cancelled);
+}
+void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(report.load()==PLZ_DV_PROCESSING || sequence)return;
+    measurements={};
+    try {
+        auto test=std::make_shared<Sequence>();
+        test->hz=hz;
+        if(connected.status==SinkStatus::Standard && !connected.edid.empty()){
+            test->sink=connected;
+            test->activeVic=activeVic;
+        }else{
+            // A virtual TV for an offline console, independent of saved EDIDs.
+            measurements.virtualSink=true;
+            test->sink.status=SinkStatus::Standard;
+            test->sink.uhd60=true;
+            for(unsigned vic:{16,31,32,33,34,93,94,95,96,97})test->sink.modes[vic]=true;
+        }
+        sequence=std::move(test);
+    } catch(const std::bad_alloc&){measurements.state=SequenceState::NoMemory;return;}
+    awaitingFlip=observed=0;
+    reference.reset();
+    tiled.store(0);
+    measurements.state=SequenceState::Sampling;
+    report.store(PLZ_DV_ARMED);
+}
+static uint64_t prepareSample(const std::shared_ptr<Sequence>& run,const void *raw,const uint16_t *yuv,
+                              int w,int h,int64_t time,int profile){
+    auto fail=[](SequenceState state){
+        std::lock_guard<std::mutex> guard(probeLock);
+        endSequence(state);
+        report.store(PLZ_DV_IDLE);
+        return uint64_t(0);
+    };
+    try {
+        if(!yuv)return fail(SequenceState::NoMemory);
+        StandardDvMetadata m;
+        if(!raw || !authored(static_cast<const AVDOVIMetadata*>(raw),m,profile))
+            return fail(SequenceState::Unsupported);
+        unsigned vic=0;
+        for(unsigned v:{93,94,95,96,97,32,33,34,31,16}){
+            if(run->hz && run->hz!=nominalHz(v))continue;
+            if(!run->hz && run->activeVic && v!=run->activeVic)continue;
+            if(signal(run->sink,v,w,w==3840?2160:1080)){vic=v;break;}
+        }
+        if(!vic)return fail(SequenceState::Unsupported);
+        auto& stream=run->stream;
+        const auto epoch=stream.epoch();
+        std::shared_ptr<const uint16_t> borrowed(std::shared_ptr<const uint16_t>{},yuv);
+        if(!stream.enqueue(epoch,std::move(m),borrowed,size_t(w)*h*3/2,w,h,time))
+            return fail(SequenceState::Discontinuity);
+        auto frame=stream.acquire(epoch,time,run->sink,vic);
+        if(!frame || !VendorImages(frame->infoframes).valid(vic))return fail(SequenceState::Unsupported);
+        // verify() in acquire checked the three copies of each embedded bit.
+        // Hash only the packet-bearing pixels to keep sampling inexpensive.
+        auto crc=rgbCrc(frame->raster.get(),frame->packets*StandardDvPacketBatch::kPixelsPerPacket);
+        std::lock_guard<std::mutex> guard(probeLock);
+        if(sequence!=run){report.store(PLZ_DV_IDLE);return 0;}
+        if(!++probeSerial)++probeSerial;
+        run->token=probeSerial;
+        run->ticket=frame->ticket;
+        run->next={time,0,crc,unsigned(frame->packets),frame->metadataId,profile?unsigned(profile):7u};
+        run->waited=0;
+        measurements.vic=vic;
+        report.store(PLZ_DV_IDLE);
+        pendingSample.store(true);
+        return run->token;
+    } catch(const std::bad_alloc&){return fail(SequenceState::NoMemory);}
+}
+}
+extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
+        const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*)){
+    using namespace plzdv;
+    if(!pendingSample.load())return;
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(!sequence || !pendingSample.load())return;
+    auto& run=*sequence;
+    if(!token || token!=run.token){
+        if(++run.waited>=120)endSequence(SequenceState::MissedFlip);
+        return;
+    }
+    if(!marker || pts!=run.next.pts){endSequence(SequenceState::MissedFlip);return;}
+    if(!measurements.virtualSink){
+        uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]={};
+        try {
+            if(!readEdid || readEdid(reply)!=PLZ_EDID_READ ||
+               parseVideoOutEdid(reply,sizeof(reply)).edid!=run.sink.edid){
+                endSequence(SequenceState::DisplayChanged);return;
+            }
+        } catch(const std::bad_alloc&){endSequence(SequenceState::NoMemory);return;}
+        if(before && after && plz_same_timing(before,after) && plz_output_vic(after)==measurements.vic)
+            ++measurements.stableTiming;
+        else if(run.activeVic && !run.hz){endSequence(SequenceState::DisplayChanged);return;}
+    }
+    if(!run.stream.complete(run.ticket,true)){endSequence(SequenceState::Discontinuity);return;}
+    pendingSample.store(false);
+    run.next.marker=marker;
+    measurements.samples[measurements.count++]=run.next;
+    if(measurements.count==measurements.samples.size())endSequence(SequenceState::Complete);
+    else report.store(PLZ_DV_ARMED);
+}
+namespace plzdv {
+
 void requestProbe(const Sink& connected,unsigned hz,std::optional<unsigned> activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
     if(report.load()==PLZ_DV_PROCESSING)return;
+    endSequence(SequenceState::Cancelled);
     awaitingFlip=0;
     observed=0;
     reference.reset();
@@ -545,7 +678,9 @@ extern "C" int pleazyng_dv_claim(){
     if(plzdv::report.load()!=PLZ_DV_ARMED)return 0;
     std::lock_guard<std::mutex> guard(plzdv::probeLock);
     uint64_t armed=PLZ_DV_ARMED;
-    return plzdv::report.compare_exchange_strong(armed,PLZ_DV_PROCESSING);
+    if(!plzdv::report.compare_exchange_strong(armed,PLZ_DV_PROCESSING))return 0;
+    plzdv::claimedSequence=plzdv::sequence;
+    return 1;
 }
 extern "C" plz_dv_report pleazyng_dv_status(){
     auto value=plzdv::report.load();
@@ -563,6 +698,7 @@ extern "C" void pleazyng_dv_revoke(uint64_t token){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
     if(token==awaitingFlip)awaitingFlip=0;
+    if(token && sequence && sequence->token==token)endSequence(SequenceState::Discontinuity);
 }
 extern "C" int pleazyng_dv_observed(){return pleazyng_dv_observed_token()!=0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){
@@ -575,6 +711,13 @@ extern "C" uint64_t pleazyng_dv_finish(const void *raw,const uint16_t *yuv,int w
 extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *yuv,int w,int h,
                                                 int64_t time,int profile){
     using namespace plzdv;
+    std::shared_ptr<Sequence> run;
+    {
+        std::lock_guard<std::mutex> guard(probeLock);
+        run=std::move(claimedSequence);
+        if(run && run!=sequence){report.store(PLZ_DV_IDLE);return 0;}
+    }
+    if(run)return prepareSample(run,raw,yuv,w,h,time,profile);
     StandardDvMetadata m;
     if(!raw){report.store(PLZ_DV_NO_PAIR);return 0;}
     if(!yuv){report.store(PLZ_DV_NO_MEMORY);return 0;}
