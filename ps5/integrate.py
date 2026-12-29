@@ -1885,6 +1885,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     v->dovi_map = !v->dovi_p5''')
     replace(decoder,'            if (sd) {\n                evo_dovi_params_map_only', '''            if (v->plz_base) out->color_trc=v->plz_base;
             if (sd && pts_us!=AV_NOPTS_VALUE && v->plz_base && plz_single_layer(sd->data,v->plz_profile,&v->dovi[next_idx])) {
+                v->dovi[next_idx].plz_base_trc=v->plz_base;
                 v->dovi[next_idx].plz_probe_token=plz_single_carrier(&v->fel,frame,
                     (const AVDOVIMetadata *)sd->data,v->plz_profile,pts_us);
                 out->dovi=&v->dovi[next_idx];
@@ -1938,7 +1939,10 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     }
     if(n->plz_base && e->metadata){
         evo_dovi_params mapped;
-        if(plz_single_layer(e->metadata,n->plz_profile,&mapped))e->p=mapped;
+        if(plz_single_layer(e->metadata,n->plz_profile,&mapped)){
+            mapped.plz_base_trc=n->plz_base;
+            e->p=mapped;
+        }
     }''')
     replace(native, '    n->dovi_misses++;', '''    // No previous-shot transform or peak on a missing/dropped RPU.
     if(n->plz_profile==5)return &n->dovi_default;
@@ -1952,8 +1956,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
             for(unsigned k=1;k<=DOVI_RING;k++){
                 struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
                 if(!e->valid || e->pts!=best->pts || &e->p!=p || !e->metadata)continue;
-                if(plz_copy_main10(&v->display,out))
-                    e->p.plz_probe_token=plz_single_carrier(&v->fel,v->display,e->metadata,v->plz_profile,best->pts);
+                e->p.plz_probe_token=plz_single_main10(&v->fel,&v->display,out,e->metadata,v->plz_profile,best->pts);
                 break;
             }
         }

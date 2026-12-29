@@ -16,7 +16,7 @@ typedef struct {
     int samples;
     int64_t midpoint_us,interval_us;
     plz_anvil_stats metrics;
-    evo_dovi_params metadata;
+    evo_dovi_params metadata,midpoint_metadata;
 } plz_post;
 
 static void plz_measure(plz_post *s,int w,int h){
@@ -111,7 +111,10 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
     int64_t start=av_gettime_relative();
     m->enabled=1;
     // Never interpolate between different Dolby transforms or peak mappings.
-    if(s->has_dovi!=!!out->dovi || (out->dovi && memcmp(&s->metadata,out->dovi,offsetof(evo_dovi_params,plz_probe_token))))
+    const evo_dovi_params *incoming=(const evo_dovi_params*)out->dovi;
+    if(s->has_dovi!=!!incoming || (incoming &&
+       (s->metadata.plz_base_trc!=incoming->plz_base_trc ||
+        memcmp(&s->metadata,incoming,offsetof(evo_dovi_params,plz_probe_token)))))
         av_frame_free(&m->previous);
     s->has_dovi=!!out->dovi;
     if(s->has_dovi)memcpy(&s->metadata,out->dovi,sizeof(s->metadata));
@@ -140,6 +143,12 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
         }
     }
     plz_export_frame(s,out,m->middle,m->middle->pts);
+    // A synthesized midpoint can reuse the transform, never a source scanout ticket.
+    if(s->has_dovi && s->metadata.plz_probe_token){
+        s->midpoint_metadata=s->metadata;
+        s->midpoint_metadata.plz_probe_token=0;
+        out->dovi=&s->midpoint_metadata;
+    }
     m->queued=1;
     return 1;
 }

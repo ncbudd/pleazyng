@@ -108,6 +108,21 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
     uint16_t *out=av_malloc(pixels*3);
     assert(out);
     plz_map_rows(f,b,NULL,t,out,NULL);
+    enum {stride=w+15};
+    uint16_t *slot=av_calloc(stride*h*3/2,2),*mapped=av_malloc(pixels*3);
+    assert(slot && mapped);
+    uint16_t *uv=slot+stride*h;
+    for(int y=0;y<h;y++)memcpy(slot+y*stride,plz_row(b,0,y),2*w);
+    for(int y=0;y<h/2;y++)for(int x=0;x<w/2;x++){
+        uv[y*stride+2*x]=plz_row(b,1,y)[x];
+        uv[y*stride+2*x+1]=plz_row(b,2,y)[x];
+    }
+    plz_main10_view view={(uint8_t*)slot,(uint8_t*)uv,2*stride,2*stride};
+    AVFrame *dst=rectangle(w,h,0);
+    plz_map_rows(f,dst,NULL,t,mapped,&view);
+    assert(!f->job.native && !memcmp(mapped,out,pixels*3));
+    av_frame_free(&dst);
+    av_free(slot);av_free(mapped);
     for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)for(int x=0;x<(w>>!!c);x++){
         int code=plz_row(b,c,y)[x];
         assert(code==((x*19+y*23+37*c+x*y)&1023));
@@ -379,6 +394,29 @@ int main(int argc,char **argv){
     color->signal_color_space=0;
     color->ycc_to_rgb_offset[0]=(AVRational){1,16};
     h->bl_video_full_range_flag=0;
+    AVFrame *display=NULL;
+    const int pitch=3840+32;
+    uint16_t *surface=av_malloc(pitch*2160*3);
+    assert(surface);
+    for(int i=0;i<pitch*2160*3/2;i++)surface[i]=512;
+    pp_frame native={.format=PP_FRAME_NV12_10,.width=3840,.height=2160,
+                     .planes={(uint8_t*)surface,(uint8_t*)(surface+pitch*2160)},.strides={pitch*2,pitch*2}};
+    for(int profile=7;profile<=8;profile++){
+        h->disable_residual_flag=profile==8;
+        native.pts_us=profile+38;
+        test_arm();
+        assert(!plz_single_main10(&f,&display,&native,md,profile,native.pts_us-1));
+        assert(pleazyng_dv_status().state==PLZ_DV_ARMED);
+        uint64_t probe=plz_single_main10(&f,&display,&native,md,profile,native.pts_us);
+        assert(probe && pleazyng_dv_tiled() && !f.job.native);
+        test_expected(native.pts_us,2048);
+        pleazyng_dv_observe_flip(probe,native.pts_us);
+        assert(pleazyng_dv_observed());
+        test_complete(1);
+    }
+    for(int i=0;i<pitch*2160*3/2;i++)assert(surface[i]==512);
+    av_frame_free(&display);
+    av_free(surface);
     memcpy(m->nlq,original,sizeof(original));
     h->disable_residual_flag=0;
     puts("4K Profile 5, MEL and Profile 8 opponent pictures, tiled carrier and seek recovery passed");

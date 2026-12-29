@@ -128,7 +128,34 @@ static void readback(int w,int h){
     free(surface);free(decoded);free(pixels);
 }
 
+static void base_transfer(void){
+    evo_dovi_params p={0};
+    p.lohi[2][3]=EVO_DOVI_KIND_RESHAPE;
+    p.plz_probe_token=53;
+    const int bases[]={1,16,18};
+    for(int i=0;i<3;++i){
+        p.plz_base_trc=bases[i];
+        for(int flags=0;flags<16;++flags){
+            const void *raw=&p;
+            int ten=flags&1, reshape=!!(flags&2), pq=!!(flags&4), hdr=!!(flags&8);
+            g_agc_dev.is_hdr=hdr;
+            g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_DOVI].valid=reshape;
+            g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_DOVI_PQ].valid=pq;
+            int use=ten && reshape && (!hdr || pq);
+            assert(plz_dv_base_fallback(16,ten,&raw)==(use?16:bases[i]));
+            assert(raw==(use?&p:NULL) && p.plz_probe_token==53);
+        }
+    }
+    g_agc_dev.is_hdr=0;
+    g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_DOVI].valid=0;
+    g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_DOVI_PQ].valid=0;
+    p.plz_base_trc=0;
+    const void *raw=&p;
+    assert(plz_dv_base_fallback(16,1,&raw)==16 && raw==&p);
+}
+
 int main(void){
+    base_transfer();
     readback(1920,1080);
     readback(3840,2160);
     check_output();

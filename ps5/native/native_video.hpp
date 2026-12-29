@@ -30,6 +30,15 @@ static int plz_copy_main10(AVFrame **dst,const pp_frame *src){
     return 1;
 }
 
+// Deinterleave in the same slice that maps the RPU, including for MEL.
+static inline uint64_t plz_single_main10(plz_fel *f,AVFrame **dst,const pp_frame *src,
+                                         const AVDOVIMetadata *md,int profile,int64_t pts){
+    plz_main10_view view;
+    if(!src || !md || pts==AV_NOPTS_VALUE || src->pts_us!=pts || !plz_single_wanted(f) ||
+       !plz_prepare_main10(dst,src,&view))return 0;
+    return plz_single_source_carrier(f,*dst,md,profile,pts,&view);
+}
+
 static inline int plz_compose_main10(plz_fel *f,AVFrame **dst,const pp_frame *src,AVFrame *el,
                                      const AVDOVIMetadata *md,int64_t pts){
     plz_main10_view view;

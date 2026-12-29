@@ -21,7 +21,8 @@ def wire_videoout(app, replace):
     # The player retains the whole metadata object with the source frame.
     # Its GPU uniform block ends before the CPU-only correlation token.
     replace(app / "media/include/evo_dovi.h", "} evo_dovi_params;",
-            "    uint64_t plz_probe_token; /* CPU only */\n} evo_dovi_params;")
+            "    uint64_t plz_probe_token; /* CPU only */\n"
+            "    int plz_base_trc; /* nonzero only for a compatible, unmodified base */\n} evo_dovi_params;")
     text = runtime.read_text()
     if text.count("sizeof(evo_dovi_params)") != 3:
         raise ValueError("Check VideoOut Dolby uniform uploads")
@@ -32,6 +33,17 @@ def wire_videoout(app, replace):
 static plz_videoout plz_vo;
 static uint64_t plz_frame_probe;
 static int plz_bar_pending;
+// Select the transfer before deriving HDR state or applying a static peak.
+// The reshaped result is PQ, but a compatible P8 base can also be SDR or HLG.
+static int plz_dv_base_fallback(int trc,int ten,const void **raw){
+    const evo_dovi_params *p=*raw;
+    if(!p || !p->plz_base_trc || p->lohi[2][3]!=EVO_DOVI_KIND_RESHAPE)return trc;
+    int hdr=g_agc_dev.is_hdr && !g_agc_dev.current_layer_target;
+    if(ten && g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_DOVI].valid &&
+       (!hdr || g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_DOVI_PQ].valid))return trc;
+    *raw=NULL;
+    return p->plz_base_trc;
+}
 plz_flip_stats pleazyng_flip_stats(void){
     return (plz_flip_stats){plz_vo.submitted,plz_vo.retired,plz_vo.rejected,
         plz_vo.timeouts,plz_vo.late,plz_vo.fenceTimeouts};
@@ -178,6 +190,7 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
     for(int i=0;i<EVO_AGC_FRAME_SLOTS;i++)if(g_agc_dev.fence_expect[i])return -1;"""))
     replace(runtime, "    evo_agc_runtime_frame_begin();\n\n    const uint32_t slot", """    evo_agc_runtime_frame_begin();
     if(!g_agc_dev.frame_active)return -1;
+    color_trc=plz_dv_base_fallback(color_trc,ten_bit,&dovi);
     const uint64_t probe=dovi?((const evo_dovi_params*)dovi)->plz_probe_token:0;
 
     const uint32_t slot""")

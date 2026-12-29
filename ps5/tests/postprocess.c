@@ -23,6 +23,7 @@ static void test_surface(int width,int height,int trc,int dovi){
     assert(y && uv);
     evo_dovi_params rpu={0};
     rpu.lohi[0][3]=1000;
+    rpu.plz_base_trc=AVCOL_TRC_ARIB_STD_B67;
     pp_frame src={.width=width,.height=height,.format=PP_FRAME_NV12_10,
         .color_trc=trc,.coded_height=height+8,.strides={pitch*2,pitch*2},
         .planes={(uint8_t*)y,(uint8_t*)uv},.dovi=dovi?&rpu:NULL,.dovi_size=dovi?sizeof(rpu):0};
@@ -37,6 +38,10 @@ static void test_surface(int width,int height,int trc,int dovi){
     assert(plz_post_frame(&p,&out,NULL));
     assert(out.pts_us==20833 && out.format==PP_FRAME_YUV420P10 && !out.coded_height);
     assert(out.color_trc==trc && !!out.dovi==dovi);
+    if(dovi){
+        assert(!((const evo_dovi_params*)out.dovi)->plz_probe_token);
+        assert(((const evo_dovi_params*)out.dovi)->plz_base_trc==AVCOL_TRC_ARIB_STD_B67);
+    }
     assert(!p.motion.anvil_used);
     for(int c=0;c<3;c++)for(int row=0;row<(height>>!!c);row++){
         const uint16_t *pixels=(const uint16_t*)(out.planes[c]+row*out.strides[c]);
@@ -52,6 +57,14 @@ static void test_surface(int width,int height,int trc,int dovi){
         assert(((const evo_dovi_params*)out.dovi)->plz_probe_token==45);
     }
     assert(!plz_post_pending(&p,&out));
+    if(dovi){
+        p.skip=0;
+        rpu.lohi[0][3]=1000;
+        rpu.plz_base_trc=AVCOL_TRC_BT709;
+        src.pts_us+=41666;
+        assert(!plz_post_frame(&p,&src,NULL)); // same transform, different base
+        rpu.lohi[0][3]=800;
+    }
     p.skip=0;
     src.pts_us+=41666;
     if(!dovi)src.color_trc=AVCOL_TRC_BT709;

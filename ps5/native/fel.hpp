@@ -565,8 +565,8 @@ static inline int plz_compose_timed(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOV
 static inline int plz_single_wanted(const plz_fel *f){
     return f->output || pleazyng_dv_status().state==PLZ_DV_ARMED;
 }
-static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
-                                           int profile,int64_t pts){
+static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
+                                                 int profile,int64_t pts,const plz_main10_view *native){
     if(!md || !plz_pts_match(src,pts) || !plz_single_wanted(f) ||
        (profile!=5 && profile!=7 && profile!=8) || !plz_fel_pair_valid(src,src))return 0;
     plz_curve *t=av_malloc(3*sizeof(*t));
@@ -577,7 +577,7 @@ static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMe
     const int w=src->width,h=src->height;
     const size_t pixels=(size_t)w*h;
     uint16_t *full=av_malloc(pixels*3);
-    if(full)plz_map_rows(f,src,NULL,t,full,NULL);
+    if(full)plz_map_rows(f,src,NULL,t,full,native);
     av_free(t);
     uint64_t token=0;
     if(probe){
@@ -588,4 +588,8 @@ static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMe
         pleazyng_dv_queue_profile(f->output,epoch,md,full,pixels*3/2,w,h,pts,profile);
     else av_free(full);
     return token;
+}
+static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
+                                           int profile,int64_t pts){
+    return plz_single_source_carrier(f,src,md,profile,pts,NULL);
 }
