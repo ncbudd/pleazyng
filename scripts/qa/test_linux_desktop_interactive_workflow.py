@@ -103,6 +103,8 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("beyond even its 220px expanded width", harness)
         self.assertIn('("xdotool", "mousemove", "--sync", str(x), str(y), "click", "1")', harness)
         self.assertIn('search_field = "Search everything"', harness)
+        self.assertIn('self.fill(search_field, "Maestro Movie")', harness)
+        self.assertNotIn('self.request("fill", search_field, "Maestro Movie")', harness)
         self.assertIn('"purpose": purpose', harness)
 
     def test_pointer_click_moves_to_the_requested_target_before_clicking(self):
@@ -126,6 +128,35 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
                     "method": "pointer",
                 }
             ],
+        )
+
+    def test_search_text_uses_keyboard_entry_and_verifies_field_value(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.events = []
+        calls = []
+        session.click = lambda label: calls.append(("click", label))
+        session.key = lambda key: calls.append(("key", key))
+        session.type_text = lambda value: calls.append(("type", value))
+        session.request = lambda action, label: (
+            calls.append((action, label)) or "Maestro Movie"
+            if action == "form-text"
+            else None
+        )
+        with patch.object(linux_desktop_interactive_qa.time, "sleep", return_value=None):
+            session.fill("Search everything", "Maestro Movie")
+
+        self.assertEqual(
+            calls,
+            [
+                ("click", "Search everything"),
+                ("key", "ctrl+a"),
+                ("type", "Maestro Movie"),
+                ("form-text", "Search everything"),
+            ],
+        )
+        self.assertEqual(
+            session.events,
+            [{"action": "fill", "control": "Search everything", "characters": 13}],
         )
 
     def test_wait_retries_a_transient_accessibility_dump_error(self):

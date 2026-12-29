@@ -236,16 +236,29 @@ arguments and recorded coordinates. All 16 Linux workflow tests, Python
 compilation and `git diff --check` pass locally. Commit `fe23380fc` is pushed.
 Exact-source Linux requalification
 [`52503309003`](https://github.com/snapetech-org/pleazyng/actions/runs/52503309003)
-is running both x64 and ARM64 lanes. The push also queued Android/iOS aggregate
+failed on both x64 and ARM64. The pointer fallback opened the rail and selected
+Search on each architecture, but the harness used AT-SPI `set_text_contents` for
+the custom Search field. The captured screen stayed empty and `Maestro Movie`
+never appeared; no application crash was recorded. Full job logs, interaction
+traces and both architecture artifacts are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52503309003/`.
+The local harness now types into the field and verifies its accessible value;
+its 17 workflow tests and Python compilation pass. Another exact-source Linux
+run is pending this change's push. The push also queued Android/iOS aggregate
 `52503309334`; its run snapshot is retained at
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52503309334.json`.
 That duplicate was canceled before platform interaction builds started. The
 prior Android/iOS matrix
 [`52498375067`](https://github.com/snapetech-org/pleazyng/actions/runs/52498375067)
-continues on product source `e8bd270c9`, with Fire TV, phone and Fold active,
-Fire Tablet queued, and iOS source/lock jobs queued. Universal macOS UI run
+was canceled after preserving the phone failure and other active job artifacts.
+The phone flow passed onboarding, library browse, Search, media details and
+playback, then failed when `06_downloads.yaml` used TV remote focus movement on
+the phone's compact bottom bar. Fire TV and Fold did not complete. Their
+source-matched evidence is retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52498375067/`.
+Universal macOS UI run
 [`52500087848`](https://github.com/snapetech-org/pleazyng/actions/runs/52500087848)
-also remains queued. These unaffected lanes are preserved independently.
+remains queued.
 
 ## Latest execution checkpoint — 2026-12-29 04:02 UTC
 

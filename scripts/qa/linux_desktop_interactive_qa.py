@@ -365,8 +365,7 @@ class DesktopUiSession:
         search_field = "Search everything"
         self.wait(search_field)
         self.click(search_field)
-        self.request("fill", search_field, "Maestro Movie")
-        self.events.append({"action": "fill", "control": search_field, "characters": len("Maestro Movie")})
+        self.fill(search_field, "Maestro Movie")
         self.wait("Maestro Movie")
         self.capture("search-results")
         self.click("Maestro Movie")
