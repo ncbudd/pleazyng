@@ -32,6 +32,7 @@ private final class AVVideoSession {
   init(url: URL) {
     item = AVPlayerItem(url: url)
     player = AVPlayer(playerItem: item)
+    player.automaticallyWaitsToMinimizeStalling = true
     layer = AVPlayerLayer(player: player)
     layer.videoGravity = .resizeAspect
     let center = NotificationCenter.default
@@ -306,7 +307,8 @@ final class SystemVideoPlugin: NSObject, FlutterPlatformViewFactory {
     switch method {
     case "state": result(session.state()); return
     case "tracks": result(session.tracks()); return
-    case "play": session.player.playImmediately(atRate: session.speed)
+    // Preserve AVPlayer's buffering decision when the audio route has gone idle.
+    case "play": session.player.rate = session.speed
     case "pause": session.player.pause()
     case "rate":
       session.speed = value?.floatValue ?? 1

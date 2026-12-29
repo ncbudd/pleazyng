@@ -11,6 +11,24 @@ def replace(path, needle, replacement):
     path.write_text(data.replace(needle, replacement))
 
 
+def install_pause_audio(app):
+    # Use the same output format as the existing soft-underrun branch.
+    # Do not consume a grain, change the media clock, or bypass scrub/seek.
+    output = app / "media/src/evo_audio_out.c"
+    running = "        if (screen == 2 && !player_paused && audio_handle >= 1) {"
+    replace(output, running, """        if (screen == 2 && player_paused && audio_handle >= 1) {
+            static uint8_t paused_carrier[16384];
+            video_rel_at_wait = -1.0;
+            video_stuck_iters = 0;
+            const int pt = evo_pt_is_active();
+            if ((pt && (size_t)evo_pt_grain_bytes() > sizeof(paused_carrier)) ||
+                sceAudioOutOutput(audio_handle, pt ? (void *)paused_carrier : (void *)silence) < 0)
+                usleep(2000);
+            continue;
+        }
+""" + running)
+
+
 def tabs(target):
     root=Path(__file__).resolve().parents[1]
     file=root / "lib/navigation/navigation_tabs.dart"
@@ -181,6 +199,7 @@ def plex_home(app):
 
 
 def integrate(app):
+    install_pause_audio(app)
     # Patch only the extracted build tree, keeping the pinned archive intact.
     script = app.parents[1] / "scripts/build-ffmpeg.sh"
     anchor = 'need_file "${SRC_DIR}/configure" "FFmpeg source tree looks wrong."'

@@ -14,6 +14,8 @@ struct Player {
   private surface: XComponentController = new XComponentController();
   private surfaceId: string = '';
   private player?: media.AVPlayer;
+  private lastAudioIndex: number = -1;
+  private resumeRequest: number = 0;
   private pip?: PiPWindow.PiPController;
   private host?: window.Window;
   private file?: fs.File;
@@ -169,6 +171,7 @@ struct Player {
       const player = await media.createAVPlayer();
       if (!this.alive || generation !== this.generation) { await player.release(); return; }
       this.player = player;
+      this.lastAudioIndex = -1;
       player.on('stateChange', async (state: string) => {
         if (this.player !== player) return;
         this.state = state;
@@ -202,6 +205,7 @@ struct Player {
           } else if (state === 'completed' && generation === this.generation) {
             if (finished) finished();
           } else if (state === 'playing' || state === 'paused') {
+            if (!audioOnly && state === 'playing') this.rememberAudio(player);
             this.pip?.updatePiPControlStatus(PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE,
               state === 'playing' ? PiPWindow.PiPControlStatus.PLAY : PiPWindow.PiPControlStatus.PAUSE);
           }
@@ -258,12 +262,54 @@ struct Player {
     } catch (_) { this.status = 'Unable to open the game player.'; }
   }
 
+  private async audioIndexes(player: media.AVPlayer): Promise<number[]> {
+    const descriptions = await player.getTrackDescription();
+    const indexes: number[] = [];
+    for (const entry of descriptions) {
+      if (entry[media.MediaDescriptionKey.MD_KEY_TRACK_TYPE] === media.MediaType.MEDIA_TYPE_AUD) {
+        indexes.push(entry[media.MediaDescriptionKey.MD_KEY_TRACK_INDEX] as number);
+      }
+    }
+    return indexes;
+  }
+
+  private async rememberAudio(player: media.AVPlayer): Promise<void> {
+    try {
+      const indexes = await this.audioIndexes(player);
+      const selected = await player.getSelectedTracks();
+      if (this.player !== player || player.state !== 'playing') return;
+      for (const index of indexes) {
+        if (selected.includes(index)) this.lastAudioIndex = index;
+      }
+    } catch (_) {
+      // Some streaming providers do not publish a track catalog.
+    }
+  }
+
   private async toggle(): Promise<void> {
     const player = this.player;
     if (!player) return;
     try {
+      const request = ++this.resumeRequest;
       if (player.state === 'playing') await player.pause();
-      else if (['paused', 'prepared', 'completed'].includes(player.state)) await player.play();
+      else if (['paused', 'prepared', 'completed'].includes(player.state)) {
+        if (player.state === 'paused' && this.lastAudioIndex >= 0) {
+          const previous = this.lastAudioIndex;
+          let missing = false;
+          try {
+            const indexes = await this.audioIndexes(player);
+            const selected = await player.getSelectedTracks();
+            missing = indexes.includes(previous) && !indexes.some((index: number) => selected.includes(index));
+          } catch (_) {
+            // Unsupported track inspection must not prevent ordinary play.
+          }
+          if (this.player !== player || request !== this.resumeRequest || player.state !== 'paused') return;
+          if (missing) await player.selectTrack(previous);
+        }
+        if (this.player === player && request === this.resumeRequest && (!this.inBackground || this.insidePip)) {
+          await player.play();
+        }
+      }
     } catch (_) { this.status = 'Transport is unavailable.'; }
   }
 

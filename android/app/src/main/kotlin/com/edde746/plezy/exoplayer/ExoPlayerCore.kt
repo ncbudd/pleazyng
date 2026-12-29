@@ -325,6 +325,7 @@ class ExoPlayerCore(private val activity: Activity) :
   private var decoderInitHardware: Boolean? = null
   private var audioDecoderInitName: String? = null
   private var lastAudioTrackConfig: AudioSink.AudioTrackConfig? = null
+  private val pausedAudio = PausedAudioOutput()
   private val directAudioOutputBlockedAfterFailure = mutableSetOf<String>()
   private val loggedDirectAudioRecoveryBlocks = mutableSetOf<String>()
   private var audioRecoveryAttempts: Int = 0
@@ -1625,6 +1626,7 @@ class ExoPlayerCore(private val activity: Activity) :
     pendingStartPositionMs = savedPosition
     pendingPlayWhenReady = savedPlayWhenReady
     audioDecoderInitName = null
+    pausedAudio.clearIntent()
     lastAudioTrackConfig = null
     lastAudioRecoveryAction = actions.joinToString(",")
     lastAudioRecoveryReason = reason
@@ -3235,6 +3237,7 @@ class ExoPlayerCore(private val activity: Activity) :
       eventTime: AnalyticsListener.EventTime,
       audioTrackConfig: AudioSink.AudioTrackConfig
     ) {
+      pausedAudio.initialized()
       lastAudioTrackConfig = audioTrackConfig
       delegate?.onEvent("audio-route-ready", null)
       val audioFormat = selectedAudioFormat()
@@ -3277,6 +3280,7 @@ class ExoPlayerCore(private val activity: Activity) :
       eventTime: AnalyticsListener.EventTime,
       audioTrackConfig: AudioSink.AudioTrackConfig
     ) {
+      pausedAudio.released(exoPlayer?.playWhenReady == false && lastAudioTrackConfig != null)
       emitLog(
         "debug",
         "audio",
@@ -3702,6 +3706,7 @@ class ExoPlayerCore(private val activity: Activity) :
 
     decoderInitName = null
     audioDecoderInitName = null
+    pausedAudio.clearIntent()
     lastAudioTrackConfig = null
     dualMonoChannel = null
     applyDualMonoMatrix()
@@ -4136,7 +4141,12 @@ class ExoPlayerCore(private val activity: Activity) :
 
   fun play() {
     pendingPlayWhenReady = null
-    exoPlayer?.play()
+    val player = exoPlayer ?: return
+    val eligible = !currentMediaIsLive && !player.playWhenReady &&
+      player.playbackState == Player.STATE_READY && player.isCurrentMediaItemSeekable &&
+      !pendingAudioRendererBounce && selectedAudioFormat() != null
+    pausedAudio.resumeTarget(player.currentPosition, eligible)?.let { player.seekTo(it) }
+    player.play()
   }
 
   fun pause() {
@@ -4738,6 +4748,7 @@ class ExoPlayerCore(private val activity: Activity) :
     videoDecoderRecoveryTotalAttempts = 0
     videoDecoderRecoveryPositionMs = null
     audioDecoderInitName = null
+    pausedAudio.reset()
     lastAudioTrackConfig = null
     lastAudioSinkError = null
     audioRecoveryAttempts = 0

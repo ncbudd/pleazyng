@@ -14,6 +14,7 @@ import '../../utils/platform_detector.dart';
 import '../../utils/app_logger.dart';
 import '../models.dart';
 import '../mpv_path_list.dart';
+import 'audio_output_hold.dart';
 import 'audio_rendering_mode.dart';
 import 'audio_spectrum.dart';
 import 'player_base.dart';
@@ -68,6 +69,53 @@ class PlayerNative extends PlayerBase
   bool _hasSeenSegmentLoopSource = false;
   int _mediaSessionGeneration = 0;
   bool _isLivePlayback = false;
+  bool _cachePaused = false;
+  bool? _requestedPlayback;
+  bool get _recoverDesktopAudio => !audioOnly && (Platform.isWindows || Platform.isLinux);
+
+  late final _outputHold = AudioOutputHold(
+    // Use the channel directly. Reentering play() while held would defer
+    // recovery itself. Do not put an initialization await before these writes.
+    pause: () => invoke<void>('setProperty', {'name': 'pause', 'value': 'yes'}),
+    prime: () async {
+      // Reopening audio drops samples already decoded ahead of the frozen
+      // frame. Let mpv re-prime both streams at its own exact position. Never
+      // seek a live stream, a pipe, or a stale Dart position.
+      if (!_isLivePlayback && state.seekable && !state.completed) {
+        await invoke<void>('command', {
+          'args': ['seek', '0', 'relative+exact'],
+        });
+      }
+    },
+    play: () => invoke<void>('setProperty', {'name': 'pause', 'value': 'no'}),
+    changed: (held) {
+      if (!_nativeCoreUnavailable) super.handlePropertyChange('paused-for-cache', held || _cachePaused);
+    },
+    onFailure: (error) {
+      if (_nativeCoreUnavailable) return;
+      appLogger.w('Audio output recovery failed', error: error);
+      super.handlePropertyChange('pause', true);
+      errorController.add(PlayerError('Audio output recovery failed', cause: PlayerError.audioOutputFailed));
+    },
+  );
+
+  void _resetAudioHold() {
+    if (!_recoverDesktopAudio) return;
+    _cachePaused = false;
+    _requestedPlayback = null;
+    _outputHold.reset();
+  }
+
+  bool _deferForAudioOutput(bool playing) {
+    if (!_recoverDesktopAudio) return false;
+    _requestedPlayback = playing;
+    if (!_outputHold.request(playing)) return false;
+    // Report intent so another toggle cancels a pending resume. The buffering
+    // observation remains asserted until the replacement device is ready.
+    if (state.playing != playing) super.handlePropertyChange('pause', !playing);
+    return true;
+  }
+
   String? _nativeWindowToken;
   int _nativeWindowRevision = 0;
   NativeVideoWindowIntent? _nativeWindowIntent;
@@ -423,6 +471,7 @@ class PlayerNative extends PlayerBase
 
   @override
   void onPlayerBufferSourceEnded() {
+    _resetAudioHold();
     ++_packetRequestRevision;
     final restore = _fileLocalPacketRestore;
     if (restore == null) return;
@@ -682,6 +731,7 @@ class PlayerNative extends PlayerBase
         }
       } else {
         await observeCoreProperties(trackListFormat: _nodeFormat);
+        if (_recoverDesktopAudio) await observeProperty('current-ao', 'string');
         for (final property in playbackPresentationProperties) {
           try {
             await observeProperty(property, 'string');
@@ -779,6 +829,7 @@ class PlayerNative extends PlayerBase
     if (_nativeCoreUnavailable) {
       return null;
     }
+    _resetAudioHold();
     final previousMediaSessionGeneration = _mediaSessionGeneration;
     final mediaSessionGeneration = ++_mediaSessionGeneration;
     await _ensureInitialized();
@@ -1006,6 +1057,7 @@ class PlayerNative extends PlayerBase
     if (_nativeCoreUnavailable) {
       return;
     }
+    _resetAudioHold();
     ++_mediaSessionGeneration;
     _isLivePlayback = false;
     // `stop` tears down the playlist without mpv opening the armed entry —
@@ -1212,6 +1264,22 @@ class PlayerNative extends PlayerBase
 
   @override
   void handlePropertyChange(String name, dynamic value, {int? sourceId}) {
+    if (_recoverDesktopAudio) {
+      if (name == 'current-ao') {
+        if (value is String && !_nativeCoreUnavailable) {
+          _outputHold.observe(value, playing: _requestedPlayback ?? state.playing);
+        }
+        return;
+      }
+      if (name == 'paused-for-cache') {
+        _cachePaused = value == true;
+        if (_outputHold.active) return;
+      }
+      if (name == 'pause') {
+        if (_outputHold.active) return;
+        if (value is bool) _requestedPlayback = null;
+      }
+    }
     if (playbackPresentationProperties.contains(name) || name == 'aid' || name == 'sid') onPresentationChanged?.call();
     if (name == 'decoder-list') {
       RuntimePlaybackCapabilities.recordMpvDecoders(value);
@@ -1338,6 +1406,7 @@ class PlayerNative extends PlayerBase
       return existing;
     }
     _disposing = true;
+    _resetAudioHold();
     final disposal = _disposeNative(preserveDisplayMode: preserveDisplayMode);
     _disposeFuture = disposal;
     return disposal;
@@ -1475,6 +1544,7 @@ class PlayerNative extends PlayerBase
     }
 
     await _ensureInitialized();
+    if (name == 'pause' && (value == 'yes' || value == 'no') && _deferForAudioOutput(value == 'no')) return;
     final isForwardBudget = name == 'demuxer-max-bytes' || name == 'file-local-options/demuxer-max-bytes';
     final isPacketBudget =
         isForwardBudget || name == 'demuxer-max-back-bytes' || name == 'file-local-options/demuxer-max-back-bytes';

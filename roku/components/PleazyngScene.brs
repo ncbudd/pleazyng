@@ -31,6 +31,8 @@ sub Init()
     m.menu.ObserveField("itemFocused", "OnMenuFocus")
     m.menu.ObserveField("itemSelected", "OnMenuSelection")
     m.player.ObserveField("state", "OnPlayerState")
+    m.player.ObserveField("currentAudioTrack", "OnResumeAudioTrack")
+    ResetResumeAudio()
     m.store.ObserveField("requestStatus", "OnRokuPay")
     m.store.ObserveField("purchases", "OnRokuHistory")
     m.registry = invalid
@@ -697,6 +699,7 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
         item.HttpHeaders = RokuPrivateHeaderArray(headers)
     end if
     m.videoRow = rowIndex
+    ResetResumeAudio()
     m.player.content = item
     m.player.visible = true
     m.player.SetFocus(true)
@@ -704,6 +707,7 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
 end sub
 
 sub StopVideo()
+    ResetResumeAudio()
     m.videoBackup = invalid
     m.videoRow = -1
     m.player.control = "stop"
@@ -770,7 +774,35 @@ function RokuPrivateHeaderArray(headers as object) as object
     return result
 end function
 
+sub ResetResumeAudio()
+    m.pausedAudioPosition = invalid
+    m.waitingForResumeAudio = false
+end sub
+
+sub OnResumeAudioTrack(event as object)
+    if not m.waitingForResumeAudio or event.GetData() = "" then return
+    anchor = m.pausedAudioPosition
+    ResetResumeAudio()
+    if anchor = invalid or m.player.state <> "playing" or m.player.mute then return
+    ' Roku OS owns track selection. Recover only the short VOD interval
+    ' actually lost to an empty track, leaving trick play and live TV alone.
+    delta = m.player.position - anchor
+    if delta >= 0.25 and delta <= 5 and m.player.duration > anchor then m.player.seek = anchor
+end sub
+
 sub OnPlayerState(event as object)
+    if event.GetData() = "paused"
+        ResetResumeAudio()
+        if m.videoRow >= 0 and m.player.currentAudioTrack <> "" and not m.player.mute and m.player.duration > 0
+            m.pausedAudioPosition = m.player.position
+        end if
+    else if event.GetData() = "playing" and m.pausedAudioPosition <> invalid
+        if m.player.currentAudioTrack = "" and abs(m.player.position - m.pausedAudioPosition) < 0.25
+            m.waitingForResumeAudio = true
+        else
+            ResetResumeAudio()
+        end if
+    end if
     if event.GetData() = "error" and m.videoBackup <> invalid and m.screen = "library" and m.videoRow >= 0
         nextVideo = m.videoBackup
         resumeAt = m.player.position

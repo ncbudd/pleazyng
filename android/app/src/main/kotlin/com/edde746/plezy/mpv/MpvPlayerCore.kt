@@ -362,6 +362,8 @@ class MpvPlayerCore private constructor(
   /** A `framedrop` line in the user's config; the per-file policy stands
    * down. Set and read under [writeOperations]. */
   private var userFramedrop = false
+  private var userStreamSilence = false
+  private var receiverKeepAlive = false
 
   /** Whether the missing `pending-vid` property was logged; hook-serial. */
   private var pendingVidUnavailableLogged = false
@@ -3293,7 +3295,19 @@ class MpvPlayerCore private constructor(
       onComplete?.invoke(completion)
     }) {
       if (pauseIntent == null) {
+        // Both direct and fallback mpv use this path. Let AudioTrack queue
+        // codec-safe silence for TV receivers during passthrough pauses.
+        // Keep the driver's bounded feed and honor explicit mpv settings.
+        if (name == "audio-spdif" && !audioOnly && !userStreamSilence &&
+          (value.isNotBlank() || receiverKeepAlive) && TvDetection.isTv(context)) {
+          val wanted = value.isNotBlank()
+          if (wanted != receiverKeepAlive) {
+            writeProperty("audio-stream-silence", if (wanted) "yes" else "no")
+            receiverKeepAlive = wanted
+          }
+        }
         writeProperty(name, value)
+        if (name == "audio-stream-silence") userStreamSilence = true
         val packetOption = name.removePrefix("file-local-options/")
         if (packetOption == "demuxer-max-bytes" || packetOption == "demuxer-max-back-bytes") {
           // mpv accepts suffixed values in custom configs. Remember the

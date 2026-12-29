@@ -19,6 +19,7 @@ import '../../../models/motion_processing_mode.dart';
 import '../../../utils/serial_future_queue.dart';
 import '../../models.dart';
 import '../player_base.dart';
+import '../resume_audio_track.dart';
 import '../video_rect_support.dart';
 import '../subtitle_pcm_capture_source.dart';
 import 'webos_media_proxy.dart';
@@ -87,9 +88,8 @@ class PlayerSystem extends PlayerBase
 
   static Future<bool> probeNativeTvHdrMotion() async {
     try {
-      return await const MethodChannel(
-            'org.snapetech.pleazyng/system_video',
-          ).invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
+      return await const MethodChannel('org.snapetech.pleazyng/system_video')
+              .invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
           false;
     } on PlatformException {
       return false;
@@ -210,6 +210,7 @@ class PlayerSystem extends PlayerBase
   int? _trackRevision;
   int? _overlayTexture;
   int _generation = 0;
+  final _resumeTrack = ResumeAudioTrack();
   int _surfaceGeneration = 0;
   // A retry can replace the native surface without replacing the media source.
   int get videoSurfaceGeneration => _surfaceGeneration;
@@ -476,10 +477,8 @@ class PlayerSystem extends PlayerBase
                   : win.WinVideoPlayerController.networkUrl(uri);
               controller.nativeSurface = nativeSurface;
               _windowsEvents = controller.videoEventStream.listen((_) {}, onError: (Object _) {});
-              await Future.any([
-                controller.initialize(),
-                interrupted.future,
-              ]).timeout(const Duration(seconds: 35) - deadline.elapsed);
+              await Future.any([controller.initialize(), interrupted.future])
+                  .timeout(const Duration(seconds: 35) - deadline.elapsed);
               if (!_current(generation)) return;
               if (controller.value.isInitialized) {
                 _texture = controller.value.textureId;
@@ -876,11 +875,12 @@ class PlayerSystem extends PlayerBase
     }
   }
 
+  Future<List<dynamic>> _nativeTracks(int id) async => _windows == null
+      ? await methodChannel.invokeListMethod<dynamic>('tracks', {'id': id}) ?? const []
+      : await _windowsChannel.invokeListMethod<dynamic>('tracks', {'textureId': _windows!.value.textureId}) ?? const [];
+
   Future<void> _readTracks(int id) async {
-    final tracks = _windows == null
-        ? await methodChannel.invokeListMethod<dynamic>('tracks', {'id': id}) ?? const []
-        : await _windowsChannel.invokeListMethod<dynamic>('tracks', {'textureId': _windows!.value.textureId}) ??
-              const [];
+    final tracks = await _nativeTracks(id);
     if (id != _id || _closing) return;
     final audio = <AudioTrack>[];
     final subs = <SubtitleTrack>[SubtitleTrack.off];
@@ -929,9 +929,31 @@ class PlayerSystem extends PlayerBase
   }
 
   @override
-  Future<void> play() => _control('play');
+  Future<void> play() async {
+    final id = _id;
+    final generation = _generation;
+    if (id == null || !_ready || _closing) return;
+    final pending = _resumeTrack.prepare(
+      generation,
+      current: () => _current(generation) && id == _id && _ready,
+      missing: (track) async {
+        final rows = (await _nativeTracks(id)).whereType<Map>().where((row) => row['type'] == 'audio');
+        return !rows.any((row) => row['selected'] == true) &&
+            rows.any((row) => row['id'].toString() == track && row['selected'] == false);
+      },
+      restore: (track) => _control('audio', track),
+    );
+    final ticket = _resumeTrack.revision;
+    final ready = await pending && ticket == _resumeTrack.revision;
+    if (ready && _current(generation) && id == _id) await _control('play');
+  }
+
   @override
-  Future<void> pause() => _control('pause');
+  Future<void> pause() {
+    _resumeTrack.paused(_generation, state.track.audio?.id);
+    return _control('pause');
+  }
+
   @override
   Future<void> seek(Duration position) async {
     _pacing.interrupt();
@@ -958,6 +980,7 @@ class PlayerSystem extends PlayerBase
 
   @override
   Future<void> selectAudioTrack(AudioTrack track) async {
+    _resumeTrack.selected();
     if (!_ready || track.id == 'auto') return;
     final generation = _generation;
     await _control('audio', track.id);
