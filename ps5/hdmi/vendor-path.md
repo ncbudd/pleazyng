@@ -360,8 +360,12 @@ Vision → Try direct video buffers** also submits those packed surfaces.
 The experimental set has four 32 MiB slots. The decoder packs groups of
 four rows into complete 64-byte cache lines. Each worker drains streaming
 stores before the renderer embeds metadata, flushes the modified prefix and
-requests a flip. The initial carrier and any frame without a free slot take
-the original copy path. The previous front and any submitted slot remain
+requests a flip. If registration follows the first decode during preroll,
+the render thread copies the queued raster into an unused registered slot
+before the first timed flip. A seek can cancel the transfer. The renderer
+checks the session and picture token again before accepting it. Metadata
+still follows final frame selection. A late registration or lack of a free
+slot keeps the original copy path. The previous front and submitted slots remain
 pinned through a timeout. Only a matching 64-bit flip marker or closing
 VideoOut releases the display's hold. This choice does not add a vendor
 packet to Sony OS.
@@ -553,6 +557,10 @@ the bridge. A display thread starts after three pictures and consumes
 the matching tokens on a monotonic clock at the stream's exact PTS.
 The producer waits for a slot when all three are occupied. A render
 tick after the first picture offers the direct buffers during queue fill.
+The direct count includes a first picture copied into a registered slot
+during that tick. Startup time includes that transfer. The default paced
+test checks direct presentation from picture one and the scanout test
+compares the first picture to a full-raster reference.
 Set `PS5_LATE_OFFER=1` to reproduce a delayed render thread, where the
 first flip registers the pool and three rasters use staging. The short
 test exercises both timings.

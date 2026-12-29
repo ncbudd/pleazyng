@@ -129,9 +129,13 @@ static void plz_write_analyzer_frame(const uint32_t *tiled,size_t bytes){
     g_agc_dev.ui_dirty[index]=1;
 }
 #include "pleazyng/dv_surfaces.h"
+static void plz_prime_video(uint32_t *dst,const uint32_t *src,size_t bytes){
+    stream_copy_rows((uint8_t*)dst,bytes,(const uint8_t*)src,bytes,bytes,1);
+}
 void pleazyng_dv_prepare_surfaces(void){
-    if(!plz_vo.marker && !plz_surface.pending &&
-       pleazyng_dv_direct_requested()==PLZ_DV_DIRECT_NEW)plz_update_surfaces();
+    if(plz_vo.marker || plz_surface.pending || pleazyng_dv_direct_requested()!=PLZ_DV_DIRECT_NEW)return;
+    plz_update_surfaces();
+    if(plz_surface.registered)pleazyng_dv_prime_surface(plz_prime_video);
 }
 static int plz_submit_video_flip(void){
     if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;

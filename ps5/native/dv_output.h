@@ -46,6 +46,8 @@ int pleazyng_dv_auto_start(int width,int height);
 enum { PLZ_DV_SURFACES=4, PLZ_DV_STRIDE=32*1024*1024 };
 enum { PLZ_DV_DIRECT_OFF, PLZ_DV_DIRECT_NEW, PLZ_DV_DIRECT_ATTEMPTED };
 void pleazyng_dv_prepare_surfaces(void);
+typedef void (*plz_prime_copy)(uint32_t*,const uint32_t*,size_t);
+void pleazyng_dv_prime_surface(plz_prime_copy transfer);
 int pleazyng_dv_direct_requested(void);
 void pleazyng_dv_direct_offer(void *base,int result);
 int pleazyng_dv_direct_idle(void);

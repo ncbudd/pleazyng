@@ -279,6 +279,37 @@ extern "C" void pleazyng_dv_direct_offer(void *base,int rc){
         bridgeStats.directRc=rc;
     }
 }
+// The decoder may have packed the first picture before the render thread
+// registered its buffers. Move it during preroll, before the timed flip.
+// Only the render thread selects/embeds a picture or unregisters surfaces.
+// A seek from the decoder may revoke the session during the transfer.
+extern "C" void pleazyng_dv_prime_surface(plz_prime_copy transfer){
+    using namespace plzdv;
+    std::shared_ptr<BridgeSession> run;
+    std::shared_ptr<uint32_t> src,dst;
+    uint64_t token;
+    size_t bytes;
+    try{
+        std::lock_guard<std::mutex> guard(probeLock);
+        if(!transfer || !bridge || !bridge->count || bridge->current.token ||
+           !bridgeStats.directRequested || !bridgeStats.directOffered || bridgeStats.directRc)return;
+        const auto& first=bridge->slots[0];
+        const auto& p=first.picture;
+        if(p.direct || !p.pixels || p.width!=3840 || p.height!=2160)return;
+        bytes=plz_tiled_words(p.width,p.height)*sizeof(uint32_t);
+        if(!bytes || bytes>PLZ_DV_STRIDE || !(dst=surfaces.take()))return;
+        src=p.pixels;
+        token=first.token;
+        run=bridge;
+    }catch(const std::bad_alloc&){return;}
+    transfer(dst.get(),src.get(),bytes);
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(run!=bridge || !run->count || run->current.token || run->slots[0].token!=token)return;
+    auto& p=run->slots[0].picture;
+    if(p.pixels!=src)return;
+    p.pixels=std::move(dst);
+    p.direct=true;
+}
 extern "C" int pleazyng_dv_direct_idle(){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);

@@ -127,7 +127,7 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         ++pictures;
         // A render tick after the first decode can register the pool
         // while the remaining pictures are still being prepared.
-        const unsigned staged=paced && lateOffer?3u:1u;
+        const unsigned staged=paced?(lateOffer?3u:0u):1u;
         if(report.controller.managed!=managed || report.legacy!=display.legacy() ||
            report.dmVersion!=display.dmVersion)return 0;
         if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||

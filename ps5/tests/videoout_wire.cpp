@@ -16,6 +16,7 @@ extern "C" int wire_flip(const uint32_t*,uint32_t*,int64_t,unsigned,int);
 extern "C" void wire_close();
 extern "C" void wire_late();
 extern "C" void wire_deny(int);
+extern "C" void wire_register_only();
 
 using namespace plzdv;
 
@@ -439,6 +440,31 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     stopBridge();
     assert(bridgeReport().modelRestored && bridgeReport().controller.sent==5 &&
            bridgeReport().controller.replies==5 && bridgeReport().controller.error==icc::Failure::None);
+    // Registration can race the initial decoder pack. Prime before
+    // presentation and compare the *embedded* picture to the golden CRC.
+    assert(armDirect(live,mode));
+    auto firstToken=queue(0);
+    pleazyng_dv_prepare_surfaces();
+    pleazyng_dv_prepare_surfaces();
+    assert(bridgeReport().directOffered && !bridgeReport().shown && !surfaces.pending);
+    wire_analyzer(firstToken,0,edid.data(),0,capture.data());
+    assert(bridgeReport().directFrames==1 && surfaces.front);
+    assert(expected.samples[0].rasterCrc==rgbCrc(capture.data(),capture.size()));
+    stopBridge();
+    wire_compatibility(0,0,edid.data(),0);
+    wire_compatibility(0,0,edid.data(),0);
+    // Revocation during the unlocked copy must release both references
+    // without submitting a scanout or reviving the previous session.
+    assert(armDirect(live,mode));
+    queue(0);
+    wire_register_only();
+    pleazyng_dv_prime_surface([](uint32_t*,const uint32_t*,size_t bytes){
+        assert(bytes==plz_tiled_words(3840,2160)*sizeof(uint32_t));
+        stopBridge();
+    });
+    assert(!bridgeReport().active() && !surfaces.front && !surfaces.pending);
+    wire_compatibility(0,0,edid.data(),0);
+    puts("Initial direct picture matched reference and survived revocation during preroll");
     for(int deny=0;deny<=3;deny++){
         wire_deny(deny);
         assert(armDirect(live,mode));

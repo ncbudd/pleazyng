@@ -86,6 +86,7 @@ static void modes(void){
 // bridge and checks its packed submissions separately.
 int pleazyng_dv_bridge_active(void){return 0;}
 int pleazyng_dv_direct_requested(void){return 0;}
+void pleazyng_dv_prime_surface(plz_prime_copy copy){(void)copy;abort();}
 int pleazyng_dv_direct_idle(void){return 1;}
 void pleazyng_dv_direct_offer(void *base,int rc){(void)base;(void)rc;abort();}
 void pleazyng_dv_direct_flip(int retired){(void)retired;abort();}
