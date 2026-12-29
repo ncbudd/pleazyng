@@ -44,9 +44,10 @@ def check_dv_engine(root):
                 if image.find(marker + b"\x00") < 0:
                     raise ValueError(f"PS5 libmpv lacks {marker.decode()}")
     dynamic = subprocess.check_output(["readelf", "-dW", library], text=True, env=dict(os.environ, LC_ALL="C"))
-    if not re.search(r"\(SONAME\).*?\[libmpv\.so\.2\]", dynamic) or not re.search(
-            r"\(NEEDED\).*?\[libwayland-client\.so\.\d+\]", dynamic):
-        raise ValueError("PS5 libmpv needs the versioned soname and a Wayland client backend")
+    if not re.search(r"\(SONAME\).*?\[libmpv\.so\.2\]", dynamic):
+        raise ValueError(f"{target.name} is missing the libmpv.so.2 soname")
+    if not re.search(r"\(NEEDED\).*?\[libwayland-client\.so\.\d+\]", dynamic):
+        raise ValueError(f"{target.name} is missing the Wayland client backend")
 
 
 def check_deps(root):

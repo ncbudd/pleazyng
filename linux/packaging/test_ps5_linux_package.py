@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
@@ -22,6 +23,19 @@ class LinuxConsoleArchive(unittest.TestCase):
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(name)
                 file.chmod(0o755)
+            # Exercise the real ELF and symlink checks before testing the
+            # archive. Nothing loads or executes this small fixture.
+            engine = root / "lib/libmpv.so.2.6.0"
+            soname = engine.with_name("libmpv.so.2")
+            with self.assertRaisesRegex(ValueError, "bundled"):
+                packager["package"](root, output)
+            self.assertFalse(output.exists())
+            subprocess.run([
+                "cc", "-x", "c", "-", "-shared", "-fPIC", "-o", str(engine),
+                "-Wl,-soname,libmpv.so.2", "-Wl,--no-as-needed", "-l:libwayland-client.so.0",
+            ], input='const char *identity[] = {"pleazyng-standard-dv-engine", "pleazyng-standard-dv-frame-v2"};',
+                text=True, check=True)
+            soname.symlink_to(engine.name)
             codec = root / "lib/libcodec.so"
             codec.write_text("shared runtime")
             copy = root / "tools/dv/libcodec.so"
@@ -30,6 +44,7 @@ class LinuxConsoleArchive(unittest.TestCase):
             packager["package"](root, output)
             with tarfile.open(output) as tar:
                 self.assertTrue(tar.getmember("./tools/dv/libcodec.so").islnk())
+                self.assertEqual(tar.getmember("./lib/libmpv.so.2").linkname, engine.name)
                 names = {m.name.removeprefix("./") for m in tar}
                 self.assertFalse(names & packager["OMIT"])
                 self.assertIn("lib/libopenvino_intel_cpu_plugin.so", names)
