@@ -114,7 +114,11 @@ reporting at least eight cores and 6 GiB of RAM. Both decoders can split 1080p
 and larger images between the caller and persistent helpers. Software
 decode uses up to two helpers. Hardware P010 uses up to four on machines
 reporting at least eight cores.
-They merge exact channel maxima and all 4096 bins before calculating global
+On x86-64 the meter checks for AVX2 at runtime. When available it
+processes eight pixels per row at once, including the PQ lookups and
+the linear luminance threshold. Both full-width and cropped P010 views
+are supported. Other CPUs retain the NEON, SSE2 or scalar path. Workers
+merge exact channel maxima and all 4096 bins before calculating global
 percentiles. Runs of identical samples, including letterbox bars, share a
 single histogram update after checking both luma rows and every chroma pair.
 All workers finish before returning the borrowed frame.

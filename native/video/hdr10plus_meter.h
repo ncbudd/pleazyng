@@ -182,6 +182,114 @@ static inline bool pz_hdr_group(bool packed,const uint8_t *top,const uint8_t *bo
 }
 #endif
 
+#if defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__)) && defined(PZ_HDR_VECTORS)
+#include <immintrin.h>
+#define PZ_HDR_AVX2 1
+#define PZ_HDR_FAST __attribute__((target("avx2")))
+
+static inline PZ_HDR_FAST __m256i pz_hdr_codes8(__m256i base,__m256i offset) {
+    __m256i value=_mm256_srai_epi32(_mm256_add_epi32(base,offset),12);
+    return _mm256_min_epi32(_mm256_max_epi32(value,_mm256_setzero_si256()),_mm256_set1_epi32(4095));
+}
+
+static inline PZ_HDR_FAST void pz_hdr_add8(unsigned bins[],__m256i base,__m256i red,__m256i green,
+                                         __m256i blue,struct pz_hdr_luminance *y,const unsigned linear[]) {
+    base=_mm256_add_epi32(base,_mm256_set1_epi32(2048));
+    __m256i r=pz_hdr_codes8(base,red), g=pz_hdr_codes8(base,green), b=pz_hdr_codes8(base,blue);
+    __m256i high=_mm256_max_epi32(r,_mm256_max_epi32(g,b));
+    unsigned index[8];
+    _mm256_storeu_si256((__m256i*)index,high);
+    // Integer scatter cannot combine repeated bins. Count every site.
+    for (int i=0;i<8;++i) ++bins[index[i]];
+    __m256i lr=_mm256_i32gather_epi32((const int*)linear,r,4);
+    __m256i lg=_mm256_i32gather_epi32((const int*)linear,g,4);
+    __m256i lb=_mm256_i32gather_epi32((const int*)linear,b,4);
+    __m256i light=_mm256_add_epi32(_mm256_mullo_epi32(lr,_mm256_set1_epi32(2627)),
+                   _mm256_add_epi32(_mm256_mullo_epi32(lg,_mm256_set1_epi32(6780)),
+                                    _mm256_mullo_epi32(lb,_mm256_set1_epi32(593))));
+    __m256i bright=_mm256_cmpgt_epi32(light,_mm256_set1_epi32(10000000));
+    y->above100+=__builtin_popcount((unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(bright)));
+    // Reject a whole vector below the current minimum before rounding.
+    // The minimum can only rise as other lanes enter the heap.
+    __m256i keep=_mm256_cmpgt_epi32(light,_mm256_set1_epi32((int)y->top[0]*10000+4999));
+    unsigned mask=(unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(keep));
+    if (mask) {
+        unsigned value[8];
+        _mm256_storeu_si256((__m256i*)value,light);
+        do {
+            unsigned lane=(unsigned)__builtin_ctz(mask);
+            pz_hdr_keep(y,(value[lane]+5000)/10000,1);
+            mask&=mask-1;
+        } while (mask);
+    }
+}
+
+// Each vector spans eight adjacent sites. Stay on the run-length path
+// for constant regions. Never assume that Cb and Cr share an allocation.
+static PZ_HDR_FAST int pz_hdr_span8(bool packed,const uint8_t *top,const uint8_t *bottom,
+                                   const uint8_t *u,const uint8_t *v,int x,int w,int peak[3],
+                                   unsigned bins[],struct pz_hdr_luminance *light,const unsigned linear[]) {
+    __m256i highs[3]={_mm256_setzero_si256(),_mm256_setzero_si256(),_mm256_setzero_si256()};
+    do {
+        int offset=packed?2*x:x;
+        __m256i t=_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)(top+2*x)));
+        __m256i b=_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)(bottom+2*x)));
+        __m256i cb,cr;
+        if (packed) {
+            t=_mm256_srli_epi32(t,6);
+            b=_mm256_srli_epi32(b,6);
+            // A cropped two-plane image may end at the last U or V word.
+            // The eight-word load is safe only before the last group.
+            if (v==u+2 && x+8<w) {
+                __m256i uv=_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)(u+offset)));
+                uv=_mm256_srli_epi32(uv,6);
+                cb=_mm256_shuffle_epi32(uv,_MM_SHUFFLE(2,2,0,0));
+                cr=_mm256_shuffle_epi32(uv,_MM_SHUFFLE(3,3,1,1));
+            } else {
+                __m128i a=(__m128i)pz_hdr_chroma4(u+offset,true);
+                __m128i d=(__m128i)pz_hdr_chroma4(v+offset,true);
+                cb=_mm256_cvtepu16_epi32(_mm_packs_epi32(a,a));
+                cr=_mm256_cvtepu16_epi32(_mm_packs_epi32(d,d));
+                const __m256i pairs=_mm256_setr_epi32(0,0,1,1,2,2,3,3);
+                cb=_mm256_permutevar8x32_epi32(cb,pairs);
+                cr=_mm256_permutevar8x32_epi32(cr,pairs);
+            }
+        } else {
+            __m128i a=_mm_loadl_epi64((const __m128i*)(u+offset));
+            __m128i d=_mm_loadl_epi64((const __m128i*)(v+offset));
+            cb=_mm256_cvtepu16_epi32(_mm_unpacklo_epi16(a,a));
+            cr=_mm256_cvtepu16_epi32(_mm_unpacklo_epi16(d,d));
+            __m256i check=_mm256_or_si256(_mm256_or_si256(t,b),_mm256_or_si256(cb,cr));
+            if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(check,_mm256_set1_epi32(1023)))) return -1;
+        }
+        cb=_mm256_sub_epi32(cb,_mm256_set1_epi32(512));
+        cr=_mm256_sub_epi32(cr,_mm256_set1_epi32(512));
+        __m256i red=_mm256_mullo_epi32(cr,_mm256_set1_epi32(27595));
+        __m256i green=_mm256_add_epi32(_mm256_mullo_epi32(cb,_mm256_set1_epi32(-3069)),
+                                      _mm256_mullo_epi32(cr,_mm256_set1_epi32(-10692)));
+        __m256i blue=_mm256_mullo_epi32(cb,_mm256_set1_epi32(35220));
+        t=_mm256_mullo_epi32(_mm256_sub_epi32(t,_mm256_set1_epi32(64)),_mm256_set1_epi32(19147));
+        b=_mm256_mullo_epi32(_mm256_sub_epi32(b,_mm256_set1_epi32(64)),_mm256_set1_epi32(19147));
+        __m256i max_y=_mm256_max_epi32(t,b);
+        highs[0]=_mm256_max_epi32(highs[0],_mm256_add_epi32(max_y,red));
+        highs[1]=_mm256_max_epi32(highs[1],_mm256_add_epi32(max_y,green));
+        highs[2]=_mm256_max_epi32(highs[2],_mm256_add_epi32(max_y,blue));
+        pz_hdr_add8(bins,t,red,green,blue,light,linear);
+        pz_hdr_add8(bins,b,red,green,blue,light,linear);
+        x+=8;
+        offset=packed?2*x:x;
+        if (x+8>w || pz_hdr_flat(top+2*x,bottom+2*x,u+offset,v+offset,packed)) break;
+    } while (true);
+    for(int c=0;c<3;++c) {
+        int lanes[8];
+        _mm256_storeu_si256((__m256i*)lanes,highs[c]);
+        for(int i=0;i<8;++i) peak[c]=pz_hdr_max(peak[c],lanes[i]);
+    }
+    return x;
+}
+#undef PZ_HDR_FAST
+#endif
+
 // Both ends are even, so no chroma pair crosses a band boundary.
 static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int pitch[],int w,
                                int start,int end,int peak[3],unsigned histogram[4096],
@@ -192,6 +300,9 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
 #ifdef PZ_HDR_VECTORS
     pz_int4 highs[3]={{0,0,0,0},{0,0,0,0},{0,0,0,0}};
 #endif
+#ifdef PZ_HDR_AVX2
+    const bool avx2=__builtin_cpu_supports("avx2");
+#endif
     for (int y=start; y<end; y+=2) {
         const uint8_t *u=planes[1]+(y/2)*pitch[1], *v=planes[2]+(y/2)*pitch[2];
         const uint8_t *top=planes[0]+y*pitch[0], *bottom=top+pitch[0];
@@ -200,6 +311,14 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
             bool flat=x+8<=w && pz_hdr_flat(top+2*x,bottom+2*x,u+chroma,v+chroma,p010);
 #ifdef PZ_HDR_VECTORS
             if(!flat && x+8<=w) {
+#ifdef PZ_HDR_AVX2
+                if (avx2) {
+                    int next=pz_hdr_span8(p010,top,bottom,u,v,x,w,peak,histogram,light,linear);
+                    if (next<0) return false;
+                    x=next-2;
+                    continue;
+                }
+#endif
                 if (!pz_hdr_group(p010,top+2*x,bottom+2*x,u+chroma,v+chroma,highs,histogram,light,linear))
                     return false;
                 x+=6;
