@@ -3282,7 +3282,9 @@ The current working change restarts the task-owned AT-SPI service and retries
 one timed-out, read-only tree dump. It does not replay clicks or text input.
 The Linux workflow test suite now has 20 passing tests, including checks that
 a timed-out dump can reconnect and that a timed-out click is never replayed.
-This correction still needs a pushed exact-source x64 and ARM64 run.
+The fix is pushed as `8204fa1d6`; exact-source Linux x64/ARM64 run
+[`52623427083`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427083)
+is queued.
 
 Commit `c51716de7` starts exact-source public CI run
 [`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)
@@ -3293,9 +3295,10 @@ is also active on x64 and ARM64. Focused Android phone minified/R8 run
 [`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
 is building. Source-`54a8d9daa` Android/iOS aggregate
 [`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
-and macOS run
+has Android Fold, Fire TV and phone jobs active, with Fire Tablet and iOS jobs
+queued. macOS run
 [`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
-remain queued. Tizen ARM package
+is queued. Tizen ARM package
 [`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
 is still building, while Tizen x64 package
 [`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
