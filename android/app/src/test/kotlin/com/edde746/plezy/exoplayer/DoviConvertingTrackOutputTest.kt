@@ -339,14 +339,49 @@ class DoviConvertingTrackOutputTest {
     }
   }
 
-  private fun extract(file: String, mode: DvConversionMode): RecordingTrackOutput {
+  // These FFmpeg fixtures have a single track, mdat before moov or
+  // moof-relative offsets. Duplicating the stsd entry leaves samples intact.
+  private fun secondDescription(bytes: ByteArray, compatibility: Int): ByteArray {
+    val source = ByteBuffer.wrap(bytes.copyOf())
+    val text = String(bytes, Charsets.ISO_8859_1)
+    val stsd = text.indexOf("stsd") - 4
+    val first = stsd + 16
+    val length = source.getInt(first)
+    val end = first + length
+    val copy = bytes.copyOfRange(first, end)
+    copy[text.indexOf("dvvC") + 8 - first] = (compatibility shl 4).toByte()
+    source.putInt(stsd + 12, 2)
+    for (type in listOf("moov", "trak", "mdia", "minf", "stbl", "stsd")) {
+      val offset = text.indexOf(type) - 4
+      source.putInt(offset, source.getInt(offset) + length)
+    }
+    return source.array().copyOfRange(0, end) + copy + bytes.copyOfRange(end, bytes.size)
+  }
+
+  @Test fun requiresConsistentBasesAcrossSampleDescriptions() {
+    for (file in listOf("standard.mp4", "frag.mp4")) {
+      val original = extract(file, DvConversionMode.DISABLED)
+      val common = extract(file, DvConversionMode.HEVC_STRIP, 4)
+      val conflict = extract(file, DvConversionMode.HEVC_STRIP, 1)
+      assertEquals(MimeTypes.VIDEO_H265, common.formats.last().sampleMimeType)
+      assertEquals(C.COLOR_TRANSFER_HLG, common.formats.last().colorInfo?.colorTransfer)
+      assertEquals(MimeTypes.VIDEO_DOLBY_VISION, conflict.formats.last().sampleMimeType)
+      for (output in listOf(common, conflict)) {
+        assertEquals(original.samples.size, output.samples.size)
+        original.samples.forEachIndexed { i, sample -> assertArrayEquals(sample, output.samples[i]) }
+      }
+    }
+  }
+
+  private fun extract(file: String, mode: DvConversionMode, second: Int? = null): RecordingTrackOutput {
     val subtitles = DefaultSubtitleParserFactory()
     val extractor = when (file) {
       "standard.mp4" -> Mp4Extractor(subtitles)
       "frag.mp4" -> FragmentedMp4Extractor(subtitles)
       else -> ZlibMatroskaExtractor(subtitles, AssHandler())
     }
-    val bytes = checkNotNull(javaClass.getResourceAsStream("/dv84-$file")).use { it.readBytes() }
+    val source = checkNotNull(javaClass.getResourceAsStream("/dv84-$file")).use { it.readBytes() }
+    val bytes = if (second == null) source else secondDescription(source, second)
     fun from(position: Long): DefaultExtractorInput {
       val stream = bytes.inputStream(position.toInt(), bytes.size - position.toInt())
       val data = DataReader { buffer, offset, len -> stream.read(buffer, offset, len) }

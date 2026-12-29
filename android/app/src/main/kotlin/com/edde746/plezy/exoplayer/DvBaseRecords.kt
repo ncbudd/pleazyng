@@ -140,15 +140,35 @@ internal class DvBaseRecords {
     }
   }
 
+  // Media3 publishes a track format without the current stsd index. Only
+  // infer a shared transfer when all possible descriptions agree. In
+  // particular, the initial sample's VUI cannot resolve later conflicts.
   private fun sampleRecord(box: ByteBuffer): Int? {
     val end = box.limit()
-    val single = end >= FIRST_CHILD && box.getInt(ENTRY_COUNT) == 1 && box.getInt(ENTRY) == end - ENTRY
-    if (!single || box.getInt(ENTRY + Int.SIZE_BYTES) !in HEVC_ENTRIES) return null
-    return children(box, end)
+    val count = if (end >= ENTRY) box.getInt(ENTRY_COUNT) else 0
+    if (count !in 1..(end - ENTRY) / VISUAL_HEADER) return INVALID
+    var start = ENTRY
+    var common: Int? = null
+    var parsed = 0
+    while (parsed < count && start <= end - HEADER) {
+      val size = box.getInt(start)
+      if (size !in VISUAL_HEADER..(end - start) || box.getInt(start + Int.SIZE_BYTES) !in HEVC_ENTRIES) break
+      val signal = children(box, start + VISUAL_HEADER, start + size)
+      common = sharedTransfer(common, signal, count)
+      start += size
+      parsed++
+    }
+    return if (parsed == count && start == end) common else INVALID
   }
 
-  private fun children(box: ByteBuffer, end: Int): Int? {
-    var start = FIRST_CHILD
+  private fun sharedTransfer(previous: Int?, current: Int?, count: Int): Int? = when {
+    count == 1 -> current
+    current == null || (previous != null && previous != current) -> INVALID
+    else -> current
+  }
+
+  private fun children(box: ByteBuffer, firstChild: Int, end: Int): Int? {
+    var start = firstChild
     var transfer: Int? = null
     while (start <= end - HEADER) {
       val size = box.getInt(start)
@@ -179,4 +199,4 @@ private val HEVC_ENTRIES = setOf(HVC1, HEV1, DVHE, DVH1)
 private const val TKHD_ID = 20
 private const val ENTRY_COUNT = 12
 private const val ENTRY = 16
-private const val FIRST_CHILD = ENTRY + 8 + 78
+private const val VISUAL_HEADER = 8 + 78

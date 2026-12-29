@@ -60,8 +60,10 @@ A decoder rejection or startup watchdog on a clear on-demand source can
 advance from native P7 to P8.1 when supported, then to the HDR10 base.
 Native P8 can retry its own PQ, HLG or SDR base. Media3 exposes a
 profile and level string, which does not identify the base. The Matroska
-track entry and the single HEVC description in an MP4 or fragmented MP4
-track can supply a separate Dolby record. The MP4 reader observes atoms
+track entry and HEVC descriptions in MP4 or fragmented MP4 can supply a
+separate Dolby record. Media3 does not expose the active description index.
+If a track has multiple descriptions, every entry must be HEVC with a valid
+record declaring the same compatible transfer. The MP4 reader observes atoms
 already read by Media3 and matches the track header ID to the format ID.
 A Profile 8 record must declare a base and RPU without an enhancement layer.
 IDs 1, 2 and 4 select PQ, SDR and HLG respectively. A missing transfer is
