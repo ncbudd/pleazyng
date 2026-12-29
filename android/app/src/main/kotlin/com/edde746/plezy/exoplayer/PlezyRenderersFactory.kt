@@ -437,7 +437,7 @@ private class PositionFixAudioSink(
         override fun onAudioSessionIdChanged(audioSessionId: Int) = listener.onAudioSessionIdChanged(audioSessionId)
 
         override fun onAudioSinkError(audioSinkError: Exception) {
-          if (isTimestampDiscontinuity(audioSinkError)) {
+          if (audioSinkError.isTimestampDiscontinuity()) {
             suppressedErrorCount++
             return
           }
@@ -463,14 +463,13 @@ private class PositionFixAudioSink(
     suppressedErrorCount = 0
     super.reset()
   }
+}
 
-  private fun isTimestampDiscontinuity(e: Exception): Boolean {
-    val name = e.javaClass.simpleName
-    val msg = e.message ?: ""
-    return name == "InvalidAudioTrackTimestampException" ||
-      name == "UnexpectedDiscontinuityException" ||
-      msg.contains("timestamp discontinuity", ignoreCase = true)
-  }
+private fun Exception.isTimestampDiscontinuity(): Boolean {
+  val name = javaClass.simpleName
+  return name == "InvalidAudioTrackTimestampException" ||
+    name == "UnexpectedDiscontinuityException" ||
+    message?.contains("timestamp discontinuity", ignoreCase = true) == true
 }
 
 /**
