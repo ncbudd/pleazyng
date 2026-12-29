@@ -17,6 +17,7 @@ void *pleazyng_pane_sw_open(const AVCodecParameters *par){
     plz_pane_sw *p=av_mallocz(sizeof(*p));
     if(!p)return NULL;
     p->profile=profile;
+    p->layer.preview=1;
     p->layer.enabled=pleazyng_fel_enabled() && plz_p7_layers(par);
     if(par->extradata && par->extradata_size>=23 && par->extradata[0]==1)
         p->layer.length_bytes=(par->extradata[21]&3)+1;

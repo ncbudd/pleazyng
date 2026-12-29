@@ -2,7 +2,7 @@
 #include "../../ps5/native/dv_output.hpp"
 #include <cstdio>
 
-extern "C" void begin_test() {
+extern "C" void begin_test(unsigned) {
     plzdv::startSequence({}, 24, 0);
 }
 

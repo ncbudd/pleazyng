@@ -154,6 +154,11 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
                 "$tmp/single-wire" "$clip" --first-cycle
             PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
                 "$tmp/single-wire" "$clip" --first-cycle
+            if [[ -n ${PS5_DV_TIMED:-} ]]; then
+                if [[ $profile == 7 ]]; then clip="$PS5_DV_KIT/Profile-7-MEL-10s.mp4"; fi
+                PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 \
+                    "$tmp/single-wire" "$clip" --timed
+            fi
         done
         # These two fixtures have identical coded pictures and RPU. The
         # alternative transfer SEI must produce the same packed raster.

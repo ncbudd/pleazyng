@@ -4,11 +4,13 @@
 #include "../../ps5/native/fel.hpp"
 #include "../../ps5/native/dual.hpp"
 #include "../../ps5/native/dv_base.h"
+#include <libavutil/time.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-extern void begin_test(void);
+extern void begin_test(unsigned pictures);
 extern int retire_profile(uint64_t, int64_t, int, unsigned);
 
 #define REQUIRE(expr) do { \
@@ -40,7 +42,9 @@ static int check_bars(AVFrame *frame, const AVDOVIMetadata *md) {
 int main(int argc, char **argv) {
     int index = 0, status = 1;
     const int first_cycle = argc == 3 && !strcmp(argv[2], "--first-cycle");
-    if (argc != 2 && !first_cycle) return 2;
+    const int timed = argc == 3 && !strcmp(argv[2], "--timed");
+    if (argc != 2 && !first_cycle && !timed) return 2;
+    if (timed && !av_gettime_relative_is_monotonic()) return 2;
     av_log_set_level(AV_LOG_ERROR);
     AVFormatContext *input = NULL;
     AVCodecContext *decoder = NULL;
@@ -63,32 +67,59 @@ int main(int argc, char **argv) {
     decoder = avcodec_alloc_context3(hevc);
     REQUIRE(hevc && decoder && avcodec_parameters_to_context(decoder, params) == 0);
     decoder->pkt_timebase = (AVRational){1, 1000000};
-    decoder->thread_count = 1;
+    decoder->thread_type = FF_THREAD_FRAME;
+    decoder->thread_count = timed ? plz_base_threads(params->width, params->height, 4, decoder->thread_type) : 1;
+    // Profile 7 has no MEL flag in dvcC. Until each RPU is classified the
+    // real player still feeds the nested decoder, even for MEL pictures.
+    if (timed && cfg->dv_profile == 7) {
+        REQUIRE(params->extradata && params->extradata_size >= 23 && params->extradata[0] == 1);
+        state.enabled = 1;
+        state.length_bytes = (params->extradata[21] & 3) + 1;
+    }
     decoder->err_recognition = AV_EF_CRCCHECK | AV_EF_EXPLODE;
     decoder->max_pixels = 4096 * 2304;
     REQUIRE(avcodec_open2(decoder, hevc, NULL) == 0);
     const AVRational period = cfg->dv_profile == 7 ? (AVRational){1001, 24000} : (AVRational){1, 24};
     const int64_t expected = first_cycle ? 24 : track->nb_frames;
+    REQUIRE(expected <= INT_MAX);
+    int over = 0;
+    int64_t peak = 0, start = 0, last = 0;
+    const int64_t budget = 1000000LL * period.num / period.den;
+    if (timed) start = last = av_gettime_relative();
     for (;;) {
         int read = av_read_frame(input, packet);
         REQUIRE(read >= 0 || read == AVERROR_EOF);
         if (read >= 0) av_packet_rescale_ts(packet, track->time_base, decoder->pkt_timebase);
         REQUIRE(avcodec_send_packet(decoder, read < 0 ? NULL : packet) == 0);
+        if (state.enabled) plz_fel_feed(&state, read < 0 ? NULL : packet);
         av_packet_unref(packet);
         int rc;
         while ((rc = avcodec_receive_frame(decoder, picture)) == 0) {
             const int sample = index % 24;
-            if (!sample) begin_test();
+            if (!sample) begin_test((unsigned)expected);
             const int64_t pts = picture->best_effort_timestamp;
             REQUIRE(pts == av_rescale_q(index, period, decoder->pkt_timebase));
             REQUIRE(picture->format == AV_PIX_FMT_YUV420P10LE && picture->color_trc == transfer);
             const AVFrameSideData *side = av_frame_get_side_data(picture, AV_FRAME_DATA_DOVI_METADATA);
             REQUIRE(side && side->size >= sizeof(AVDOVIMetadata));
             const AVDOVIMetadata *md = (const AVDOVIMetadata *)side->data;
+            if (state.enabled) {
+                AVFrame *el = plz_fel_take(&state, pts);
+                av_frame_free(&el);
+            }
             if (transfer == AVCOL_TRC_BT709) REQUIRE(check_bars(picture, md));
             uint64_t token = plz_single_carrier(&state, picture, md, cfg->dv_profile, pts);
             REQUIRE(retire_profile(token, pts, sample, cfg->dv_profile));
             av_frame_unref(picture);
+            if (timed) {
+                int64_t now = av_gettime_relative(), elapsed = now - last;
+                REQUIRE(elapsed >= 0);
+                if (index >= 8) {
+                    if (elapsed > budget) ++over;
+                    if (elapsed > peak) peak = elapsed;
+                }
+                last = now;
+            }
             ++index;
             if (first_cycle && index == expected) goto finished;
         }
@@ -99,6 +130,13 @@ finished:
     REQUIRE(index == expected);
     printf("Profile %u CCID %u, %d virtual flips, hardware unverified\n",
            cfg->dv_profile, cfg->dv_bl_signal_compatibility_id, index);
+    if (timed) {
+        REQUIRE(last > start && !state.pending && !state.count);
+        printf("{\"pictures\":%d,\"elapsedUs\":%lld,\"fps\":%.3f,\"warmup\":8,"
+               "\"baseThreads\":%d,\"overBudget\":%d,\"peakUs\":%lld,\"hardwareVerified\":false}\n",
+               index, (long long)(last - start), 1e6 * index / (last - start),
+               decoder->thread_count, over, (long long)peak);
+    }
     status = 0;
 cleanup:
     plz_fel_reset(&state, 1);

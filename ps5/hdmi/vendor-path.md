@@ -110,7 +110,9 @@ correlated replies, hotplug invalidation and normal modeset recovery. Calls
 are serialized under the player lock. The owner must outlive the session
 and must never call back into the player. Only FLAVA3 can proceed. The first
 packed frame is copied after an accepted enable. The owner unmutes after
-that exact flip retires. A partial write also requires cleanup.
+that exact flip retires. A partial write also requires cleanup. A rejected
+enable or unmute, a changed EDID or timing, or loss of the lease blocks
+every subsequent reveal until the lease has been released and reacquired.
 
 The host fixture and the in-app controller model exercise this contract.
 **Sony OS has no verified
@@ -336,9 +338,11 @@ the expected profile and compatibility ID, compares each complete 4K RGB
 checksum from the analyzer against both staged and direct VideoOut, and
 checks the two HLG encodings against each other. The controller rehearsal
 leaves normal video visible and requires restoration on stop. Full
-readback adds substantial work to every frame. Use the separate timed
-run below to measure throughput. All these host checks use simulated
-ports and provide no evidence of physical HDMI signalling.
+readback adds substantial work to every frame. Add `PS5_DV_TIMED=1` to
+measure each complete single-layer clip separately, including
+`Profile-7-MEL-10s.mp4`. Use `PS5_FEL_LONG_CLIP` below for the 120-cycle
+FEL measurement. All these host checks use simulated ports and provide
+no evidence of physical HDMI signalling.
 
 ## Capture 24 decoded pictures on Sony OS
 

@@ -244,10 +244,22 @@ ffmpeg -v error -nostdin -stream_loop 119 -i "$out/clip/synthetic-p7-fel.mp4" \
 
 This checks 2,880 pictures over 120.12 seconds of source material. Each
 cycle starts a fresh 24-picture virtual analyzer batch. Both HEVC decoders
-run continuously, with four threads requested for the base layer. Each
-picture goes through FEL reconstruction, 12-bit output, Dolby carrier
+run continuously. UHD software fallback and this timed test request seven
+HEVC base workers. The three extra in-flight pictures over the former
+four-worker setting cost about 71 MiB of unpadded Main10 video storage at
+3840 × 2160, plus decoder overhead. They can add three frames of startup
+delay. The hardware decoder and independent panes retain their own policies.
+Each picture goes through FEL reconstruction, 12-bit output, Dolby carrier
 packing and simulated retirement. The harness rejects missing or extra
 pictures, wrong markers, timestamp drift and incomplete metadata sequences.
+
+The enhancement decoder can send one owned packet concurrently with
+reconstruction of an earlier timestamp. A missing or potentially duplicate
+match forces a join. Seeks, close and drain also synchronize before touching
+the decoder. If worker creation fails or input timestamps cannot be tracked,
+the decoder continues synchronously. `elDeferred` counts base pictures that
+did not need to wait for the outstanding send. It does not measure work
+completed on a separate core.
 
 The JSON result gives unpaced host throughput from the first batch start
 through the last retirement. `overBudget` counts intervals longer than
@@ -255,6 +267,14 @@ through the last retirement. `overBudget` counts intervals longer than
 the first eight pictures. `fps` includes them. A clean exit means the data
 checks passed. Record deadline misses separately. Neither hardware decode
 nor physical HDMI output runs in this test.
+
+For a timed single-layer run use `"$out/single" "$clip" --timed` with a
+complete generated MEL or Profile 8 clip. The test uses the MP4 picture
+count and the fixture's period (1001/24000 for MEL, 1/24 for Profile 8).
+It also feeds the nested decoder on MEL to include the cost of distinguishing
+MEL from FEL. To test continuous simulated VideoOut set `PS5_DV_KIT` and
+`PS5_DV_TIMED=1` for the [prepared-player suite](../../ps5/hdmi/vendor-path.md).
+The timed path avoids readback. Separate tests compare complete rasters.
 
 ### Generate a synthetic Profile 7 MEL/FEL graph fixture
 

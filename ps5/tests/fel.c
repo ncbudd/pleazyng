@@ -64,7 +64,7 @@ static void check_references(AVDOVIMetadata *md,int scale){
 static void check_dual(AVDOVIMetadata *md,int scale,int order,int other,int path){
     enum { width=236, pixels=width*width };
     AVDOVIDataMapping *m=av_dovi_get_mapping(md);
-    for(int c=1;c<3;c++){
+    for(int c=1;path && c<3;c++){
         AVDOVIReshapingCurve *cv=m->curves+c;
         cv->mmr_order[0]=c==1?order:other;
         for(int j=0;j<3;j++)for(int k=0;k<7;k++)
@@ -78,6 +78,18 @@ static void check_dual(AVDOVIMetadata *md,int scale,int order,int other,int path
         if(x<(e->width>>!!c) && y<(e->height>>!!c))
             plz_row(e,c,y)[x]=(x*43+y*79+101*c)&1023;
     }
+    // Repeating textured groups, then a single discrepancy in each input
+    // near the far edge. Rows below these exercise general video.
+    for(int layer=0;layer<2;layer++){
+        AVFrame *frame=layer?e:b;
+        for(int c=0;c<3;c++)for(int y=0;y<(48>>!!c);y++){
+            int period=(16>>!!c)/(layer?scale:1);
+            for(int x=0;x<(frame->width>>!!c);x++)
+                plz_row(frame,c,y)[x]=350+(x%period)*9+y+c;
+            if(y==(8+layer*12+c*4)>>!!c)
+                plz_row(frame,c,y)[7*period+1]+=59;
+        }
+    }
     AVFrame *ref=av_frame_clone(b),*display=av_frame_clone(b);
     assert(ref && av_frame_make_writable(ref)==0);
     assert(display && av_frame_make_writable(display)==0);
@@ -86,8 +98,15 @@ static void check_dual(AVDOVIMetadata *md,int scale,int order,int other,int path
     plz_job scalar={ref,e,tables,0,expected,NULL},vector={b,e,tables,path,actual,NULL};
     plz_job compatibility={display,e,tables,path,NULL,NULL};
     plz_rows(&scalar,0,0,1,1);
-    for(int job=0;job<7;job++)plz_rows(&vector,job,0,7,1);
-    plz_rows(&compatibility,0,0,1,1);
+    if(!path){
+        plz_fel state={0};
+        plz_map_rows(&state,b,e,tables,actual,NULL);
+        plz_map_rows(&state,display,e,tables,NULL,NULL);
+        plz_fel_reset(&state,1);
+    }else{
+        for(int job=0;job<7;job++)plz_rows(&vector,job,0,7,1);
+        plz_rows(&compatibility,0,0,1,1);
+    }
     assert(!memcmp(actual,expected,pixels*3));
     for(int c=0;c<3;c++)for(int y=0;y<(width>>!!c);y++){
         assert(!memcmp(plz_row(b,c,y),plz_row(ref,c,y),2*(width>>!!c)));
@@ -224,6 +243,10 @@ static void check_grid(void){
 
 int main(int argc,char **argv){
     check_grid();
+    assert(plz_base_threads(3840,1600,4,FF_THREAD_FRAME)==7);
+    assert(plz_base_threads(1920,1080,4,FF_THREAD_FRAME)==4);
+    assert(plz_base_threads(3840,2160,3,FF_THREAD_FRAME)==3);
+    assert(plz_base_threads(3840,2160,4,FF_THREAD_SLICE)==4);
     assert(argc==2);
     FILE *file=fopen(argv[1],"rb");assert(file);
     uint8_t data[65536],wrapped[131072];
@@ -261,6 +284,39 @@ int main(int argc,char **argv){
     plz_fel_reset(&f,0);
     plz_fel_feed(&f,&p);plz_fel_feed(&f,NULL);
     assert(f.count==1);plz_fel_reset(&f,0);assert(!f.count);
+    // A buffered picture allows the next EL send to overlap composition.
+    // Exercise seek and close with the packet still owned by the worker.
+    for(int trial=0;trial<10;trial++){
+        plz_fel stream={.enabled=1,.length_bytes=4};
+        int64_t stamp=p.pts-(trial==1?0:1);
+        stream.queue[stream.count++]=picture(64,320);
+        stream.queue[0]->pts=stamp;
+        plz_fel_feed(&stream,&p);
+        assert(stream.pending && stream.sender);
+        if(trial==0){
+            AVFrame *ready=plz_fel_take(&stream,stamp);
+            assert(ready && stream.pending && plz_row(ready,0,0)[0]==320);
+            av_frame_free(&ready);
+            plz_fel_feed(&stream,NULL);
+            ready=plz_fel_take(&stream,p.pts);
+            assert(ready && !stream.pending && !stream.count);
+            av_frame_free(&ready);
+        }else if(trial==1){
+            // An incoming duplicate must force a join before matching.
+            AVFrame *ready=plz_fel_take(&stream,stamp);
+            assert(!stream.pending && !ready);
+        }else if(trial%2){
+            plz_fel_reset(&stream,0);
+            assert(!stream.sender && !stream.pending && !stream.unresolved && !stream.count);
+            plz_fel_feed(&stream,&p);
+            plz_fel_feed(&stream,NULL);
+            AVFrame *ready=plz_fel_take(&stream,p.pts);
+            assert(ready && !stream.count);
+            av_frame_free(&ready);
+        }
+        plz_fel_reset(&stream,1);
+        assert(!stream.sender && !stream.pending && !stream.ctx && !stream.count);
+    }
     AVFrame *b=picture(128,512);e=picture(64,514);
     AVDOVIMetadata *md=av_dovi_metadata_alloc(NULL);
     AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
@@ -282,6 +338,11 @@ int main(int argc,char **argv){
         h->disable_residual_flag=1;
         assert(plz_mapping_tables(md,identity,8));
         check_single(&f,md);
+        // An otherwise identity luma curve with a quarter-code offset
+        // stays unchanged in the pane but must retain the 12-bit delta.
+        m->curves[0].poly_coef[0][0]=256;
+        check_single(&f,md);
+        m->curves[0].poly_coef[0][0]=0;
         for(int code=0;code<1024;code++){
             uint16_t twelve=0;
             assert(plz_both(identity,code,0,code,512,512,&twelve)==code);
@@ -313,6 +374,17 @@ int main(int argc,char **argv){
     }
     assert(!plz_compose(&f,b,e,NULL) && !plz_compose(&f,b,e,md));
     for(int c=0;c<3;c++)m->nlq[c].linear_deadzone_slope=2048;
+    for(int c=0;c<3;c++){
+        m->curves[c].pivots[0]=60+c;
+        m->curves[c].pivots[1]=940+c;
+        m->curves[c].poly_order[0]=2;
+        m->curves[c].poly_coef[0][2]=(c-1)*350000;
+    }
+    for(int scale=1;scale<=2;scale++)check_dual(md,scale,1,1,0);
+    for(int c=0;c<3;c++){
+        m->curves[c].pivots[0]=0;m->curves[c].pivots[1]=1023;
+        m->curves[c].poly_order[0]=1;m->curves[c].poly_coef[0][2]=0;
+    }
     h->disable_residual_flag=1;
     assert(!plz_compose(&f,b,e,md) && plz_row(b,0,0)[0]==512);
     h->disable_residual_flag=0;

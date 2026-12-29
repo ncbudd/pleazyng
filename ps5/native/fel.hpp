@@ -5,6 +5,7 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/dovi_meta.h>
 #include <math.h>
+#include <pthread.h>
 #include "dv_output.h"
 #include <string.h>
 #include <immintrin.h>
@@ -33,10 +34,83 @@ typedef struct {
 } plz_job;
 
 
+// The main player's software fallback defaults to four HEVC frame
+// workers. At UHD allow three more base pictures in flight, still within
+// the EL queue. Leave live/slice, pane and nondefault settings alone.
+static inline int plz_base_threads(int width,int height,int requested,int type){
+    return requested==4 && type==FF_THREAD_FRAME && (int64_t)width*height>1920*1080?7:requested;
+}
+
+// The decoder owner alone drains frames and updates the PTS queue. One
+// owned nested packet can be in avcodec_send_packet while the owner maps
+// an earlier, uniquely matched EL. Never call receive, flush or close on
+// that context until the send has finished. No extra frame-thread delay.
+typedef struct {
+    pthread_t worker;
+    pthread_mutex_t lock;
+    pthread_cond_t changed;
+    AVCodecContext *ctx;
+    AVPacket *packet;
+    int stop,result;
+} plz_el_sender;
+
+static void *plz_send_loop(void *opaque){
+    plz_el_sender *s=opaque;
+    pthread_mutex_lock(&s->lock);
+    for(;;){
+        while(!s->packet && !s->stop)pthread_cond_wait(&s->changed,&s->lock);
+        if(s->stop)break;
+        AVPacket *packet=s->packet;
+        pthread_mutex_unlock(&s->lock);
+        int result=avcodec_send_packet(s->ctx,packet);
+        pthread_mutex_lock(&s->lock);
+        s->result=result;
+        av_packet_free(&s->packet);
+        pthread_cond_signal(&s->changed);
+    }
+    pthread_mutex_unlock(&s->lock);
+    return NULL;
+}
+static plz_el_sender *plz_sender_open(AVCodecContext *ctx){
+    plz_el_sender *s=av_mallocz(sizeof(*s));
+    if(!s)return NULL;
+    s->ctx=ctx;
+    if(pthread_mutex_init(&s->lock,NULL))goto fail;
+    if(pthread_cond_init(&s->changed,NULL))goto mutex;
+    if(!pthread_create(&s->worker,NULL,plz_send_loop,s))return s;
+    pthread_cond_destroy(&s->changed);
+mutex:
+    pthread_mutex_destroy(&s->lock);
+fail:
+    av_free(s);
+    return NULL;
+}
+static int plz_send_wait(plz_el_sender *s){
+    pthread_mutex_lock(&s->lock);
+    while(s->packet)pthread_cond_wait(&s->changed,&s->lock);
+    int result=s->result;
+    pthread_mutex_unlock(&s->lock);
+    return result;
+}
+static void plz_sender_close(plz_el_sender *s){
+    plz_send_wait(s);
+    pthread_mutex_lock(&s->lock);
+    s->stop=1;
+    pthread_cond_signal(&s->changed);
+    pthread_mutex_unlock(&s->lock);
+    pthread_join(s->worker,NULL);
+    pthread_cond_destroy(&s->changed);
+    pthread_mutex_destroy(&s->lock);
+    av_free(s);
+}
+
 typedef struct {
     int enabled, length_bytes, count, preview;
     AVCodecContext *ctx;
     AVFrame *queue[16];
+    plz_el_sender *sender;
+    int pending,unresolved;
+    int64_t stamps[16];
     AVSliceThread *workers;
     plz_job job;
     plz_dv_slice pack;
@@ -51,6 +125,11 @@ typedef struct {
 } plz_fel;
 
 static void plz_fel_reset(plz_fel *f,int close){
+    if(f->sender){
+        plz_sender_close(f->sender);
+        f->sender=NULL;
+    }
+    f->pending=f->unresolved=0;
     if(f->probeToken)pleazyng_dv_revoke(f->probeToken);
     f->probeToken=f->frameToken=0;
     av_freep(&f->scratch);
@@ -107,8 +186,39 @@ bad:
     av_packet_free(&out);return NULL;
 }
 
+static void plz_fel_drain(plz_fel *f,int sent){
+    if(sent<0){f->unresolved=-1;return;}
+    for(;;){
+        AVFrame *a=av_frame_alloc();
+        if(!a || avcodec_receive_frame(f->ctx,a)<0){av_frame_free(&a);break;}
+        // Retain undecoded input stamps across B-frame reordering. If
+        // correspondence is lost, use synchronous decoding until reset.
+        if(f->unresolved>=0){
+            int i=0;
+            while(i<f->unresolved && f->stamps[i]!=a->pts)++i;
+            if(i==f->unresolved)f->unresolved=-1;
+            else f->stamps[i]=f->stamps[--f->unresolved];
+        }
+        if(a->pts==AV_NOPTS_VALUE || a->decode_error_flags || (a->flags&AV_FRAME_FLAG_CORRUPT)){
+            av_frame_free(&a);continue;
+        }
+        if(f->count==16){
+            av_frame_free(&f->queue[0]);
+            memmove(f->queue,f->queue+1,15*sizeof(a));--f->count;
+        }
+        f->queue[f->count++]=a;
+    }
+}
+static void plz_fel_sync(plz_fel *f){
+    if(f->pending){
+        f->pending=0;
+        plz_fel_drain(f,plz_send_wait(f->sender));
+    }
+}
+
 static void plz_fel_feed(plz_fel *f,const AVPacket *packet){
     if(!f->enabled)return;
+    plz_fel_sync(f);
     AVPacket *el=NULL;
     if(packet){
         el=plz_el_packet(packet->data,packet->size,f->length_bytes);
@@ -126,25 +236,40 @@ static void plz_fel_feed(plz_fel *f,const AVPacket *packet){
             }
         }
     }
-    if(!f->ctx || avcodec_send_packet(f->ctx,el)<0)goto done;
-    for(;;){
-        AVFrame *a=av_frame_alloc();
-        if(!a || avcodec_receive_frame(f->ctx,a)<0){av_frame_free(&a);break;}
-        if(a->pts==AV_NOPTS_VALUE || a->decode_error_flags || (a->flags&AV_FRAME_FLAG_CORRUPT)){
-            av_frame_free(&a);continue;
-        }
-        if(f->count==16){
-            av_frame_free(&f->queue[0]);
-            memmove(f->queue,f->queue+1,15*sizeof(a));--f->count;
-        }
-        f->queue[f->count++]=a;
+    if(!f->ctx)goto done;
+    if(el && f->unresolved>=0){
+        if(el->pts==AV_NOPTS_VALUE || f->unresolved==16)f->unresolved=-1;
+        else f->stamps[f->unresolved++]=el->pts;
     }
+    // No lookahead on low-delay streams, previews or an EOS drain.
+    if(el && !f->preview && f->count && f->unresolved>0){
+        if(!f->sender)f->sender=plz_sender_open(f->ctx);
+        plz_el_sender *s=f->sender;
+        if(s){
+            pthread_mutex_lock(&s->lock);
+            s->packet=el;
+            f->pending=1;
+            pthread_cond_signal(&s->changed);
+            pthread_mutex_unlock(&s->lock);
+            return;
+        }
+        f->unresolved=-1;
+    }
+    plz_fel_drain(f,avcodec_send_packet(f->ctx,el));
 done:
     av_packet_free(&el);
 }
 
 static AVFrame *plz_fel_take(plz_fel *f,int64_t pts){
     AVFrame *a=NULL;
+    if(f->pending){
+        int ready=0;
+        for(int i=0;i<f->count;i++)if(f->queue[i]->pts==pts)ready=1;
+        // A second picture with this timestamp might still be in the
+        // decoder. Collect its output before applying ambiguity checks.
+        for(int i=0;i<f->unresolved;i++)if(f->stamps[i]==pts)ready=0;
+        if(!ready)plz_fel_sync(f);
+    }
     int keep=0,matches=0;
     for(int i=0;i<f->count;i++){
         AVFrame *item=f->queue[i];
@@ -154,6 +279,9 @@ static AVFrame *plz_fel_take(plz_fel *f,int64_t pts){
     }
     // Multiple pictures with one PTS cannot be disambiguated by decode order.
     if(matches>1)av_frame_free(&a);
+    // A duplicate already submitted but held in the reorder buffer also
+    // makes this match ambiguous.
+    for(int i=0;a && i<f->unresolved;i++)if(f->stamps[i]==pts)av_frame_free(&a);
     f->count=keep;
     return a;
 }
@@ -161,7 +289,7 @@ static AVFrame *plz_fel_take(plz_fel *f,int64_t pts){
 typedef struct {
     float mapped[1024],residual[1024],denom;
     uint16_t single[1024];
-    int plain,low[3],high[3];
+    int plain,identity,low[3],high[3];
     int8_t mmr[1024];
     float coeff[3][7];
     const AVDOVIReshapingCurve *curve;
@@ -356,8 +484,20 @@ static inline __m128 plz_fel_clamp_unit4(__m128 x){
 static inline void plz_dual_luma(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full){
     __m128 l=plz_fel_clamp_unit4(plz_four(t->mapped,a)+plz_four(t->residual,e));
     __m128 r=plz_fel_clamp_unit4(plz_four(t->mapped,a+4)+plz_four(t->residual,e+4));
-    _mm_storeu_si128((__m128i*)full,_mm_packs_epi32(plz_codes(l,4096),plz_codes(r,4096)));
+    if(full)_mm_storeu_si128((__m128i*)full,_mm_packs_epi32(plz_codes(l,4096),plz_codes(r,4096)));
     _mm_storeu_si128((__m128i*)a,_mm_packs_epi32(plz_codes(l,1024),plz_codes(r,1024)));
+}
+// A polynomial on each plane has no cross-channel inputs. Its clamped
+// lookup can be shared between display and independent carrier rounding.
+static inline void plz_plain_row(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full,int w){
+    int x=0;
+    for(;x+8<=w;x+=8)plz_dual_luma(t,a+x,e+x,full?full+x:NULL);
+    for(;x<w;x++){
+        float v=t->mapped[a[x]&1023]+t->residual[e[x]&1023];
+        v=v<=0?0:v>=1?1:v;
+        a[x]=plz_code(v,1024);
+        if(full)full[x]=plz_code(v,4096);
+    }
 }
 static inline void plz_chroma(const plz_curve *t,uint16_t *out,const uint16_t *el,
                               const __m128 *basis,uint16_t *full){
@@ -452,6 +592,22 @@ PLZ_WIDE static inline void plz_wide_luma(const plz_curve *t,uint16_t *a,const u
         plz_store8(a+offset,value,1024);
     }
 }
+// Letterbox bars and flat graphics often repeat whole groups. Only
+// reuse a result within this row pair, after comparing every input word,
+// including both expanded residual rows. No temporal or RPU cache.
+static inline int plz_periodic(const uint16_t *row,int pitch){
+    return row[0]==row[pitch] && row[pitch-1]==row[8*pitch-1] &&
+           !memcmp(row,row+pitch,7*pitch*sizeof(*row));
+}
+PLZ_WIDE static inline void plz_repeat_group(uint16_t *row,int pitch){
+    if(pitch==16){
+        __m256i v=_mm256_loadu_si256((const __m256i*)row);
+        for(int i=1;i<8;++i)_mm256_storeu_si256((__m256i*)(row+i*16),v);
+    }else{
+        __m128i v=_mm_loadu_si128((const __m128i*)row);
+        for(int i=1;i<8;++i)_mm_storeu_si128((__m128i*)(row+i*8),v);
+    }
+}
 PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16_t *d,
     uint16_t *u,uint16_t *v,const uint16_t *ea,const uint16_t *ed,const uint16_t *eu,const uint16_t *ev,
     uint16_t *first,uint16_t *second,uint16_t *cb,uint16_t *cr){
@@ -466,6 +622,10 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
     int x=0;
     for(;x+16<=width;x+=16){
         const int i=x/2;
+        int repeat=!(x&127) && x+128<=width && plz_periodic(a+x,16) &&
+            plz_periodic(d+x,16) && plz_periodic(u+i,8) && plz_periodic(v+i,8) &&
+            (!ea || (plz_periodic(ea+x,16) && plz_periodic(ed+x,16) &&
+                     plz_periodic(eu+i,8) && plz_periodic(ev+i,8)));
         __m256i top=_mm256_loadu_si256((const __m256i*)(a+x));
         __m256i bottom=_mm256_loadu_si256((const __m256i*)(d+x));
         __m256i sum=_mm256_madd_epi16(_mm256_add_epi16(top,bottom),_mm256_set1_epi16(1));
@@ -511,6 +671,16 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
             plz_wide_luma(t,a+x,ea+x,first?first+x:NULL);
             plz_wide_luma(t,d+x,ed+x,second?second+x:NULL);
         }
+        if(repeat){
+            if(ea){
+                plz_repeat_group(a+x,16);plz_repeat_group(d+x,16);
+                plz_repeat_group(u+i,8);plz_repeat_group(v+i,8);
+                if(first){plz_repeat_group(first+x,16);plz_repeat_group(second+x,16);}
+            }
+            // A single-layer carrier has already filled the luma plane.
+            if(cb){plz_repeat_group(cb+i,8);plz_repeat_group(cr+i,8);}
+            x+=112;
+        }
     }
     return x;
 }
@@ -521,6 +691,20 @@ PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16
 static inline __m128 plz_mmr_luma(const plz_curve *t,__m128i sum){
     __m128 l=_mm_cvtepi32_ps(_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2))*_mm_set1_ps(1.f/1024);
     return _mm_min_ps(_mm_set1_ps(t->high[0]/1024.f),_mm_max_ps(_mm_set1_ps(t->low[0]/1024.f),l));
+}
+
+// Many HDR10-compatible and MEL curves preserve the input codes. Only
+// select the shift when all 1024 entries agree at the requested precision.
+static inline void plz_single_row(const plz_curve *t,const uint16_t *src,uint16_t *dst,int width,int full){
+    int x=0;
+    if(t->identity){
+        for(;x+8<=width;x+=8){
+            __m128i v=_mm_and_si128(_mm_loadu_si128((const __m128i*)(src+x)),_mm_set1_epi16(1023));
+            if(full)v=_mm_slli_epi16(v,2);
+            _mm_storeu_si128((__m128i*)(dst+x),v);
+        }
+    }
+    for(;x<width;x++)dst[x]=t->single[src[x]&1023];
 }
 
 static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
@@ -545,6 +729,23 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             eu=plz_row(e,1,y/2);ev=plz_row(e,2,y/2);
             ea=plz_row(e,0,y);ed=plz_row(e,0,y+1);
         }else if(!j->opponent)ea=ed=eu=ev=temp;
+        if(!e && !j->opponent && t[0].plain && t[1].plain && t[2].plain){
+            plz_single_row(t,a,a,b->width,0);
+            plz_single_row(t,d,d,b->width,0);
+            plz_single_row(t+1,u,u,b->width/2,0);
+            plz_single_row(t+2,v,v,b->width/2,0);
+            continue;
+        }
+        if(e && t[0].plain && t[1].plain && t[2].plain && j->fast){
+            int w=b->width,n=w*b->height;
+            uint16_t *first=j->opponent?j->opponent+y*w:NULL;
+            uint16_t *cb=j->opponent?j->opponent+n+(y/2)*(w/2):NULL;
+            plz_plain_row(t,a,ea,first,w);
+            plz_plain_row(t,d,ed,first?first+w:NULL,w);
+            plz_plain_row(t+1,u,eu,cb,w/2);
+            plz_plain_row(t+2,v,ev,cb?cb+n/4:NULL,w/2);
+            continue;
+        }
         int x=0;
         if(j->opponent){
             const int pixels=b->width*b->height;
@@ -553,15 +754,11 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             // For MEL and single-layer streams, only write the 12-bit buffer.
             // Plain curves depend on one channel and can be quantized once.
             if(!e && t[0].plain){
-                for(int k=0;k<b->width;k++){
-                    first[k]=t->single[a[k]&1023];
-                    second[k]=t->single[d[k]&1023];
-                }
+                plz_single_row(t,a,first,b->width,1);
+                plz_single_row(t,d,second,b->width,1);
                 if(t[1].plain && t[2].plain){
-                    for(int k=0;k<b->width/2;k++){
-                        cb[k]=t[1].single[u[k]&1023];
-                        cr[k]=t[2].single[v[k]&1023];
-                    }
+                    plz_single_row(t+1,u,cb,b->width/2,1);
+                    plz_single_row(t+2,v,cr,b->width/2,1);
                     continue;
                 }
             }
@@ -671,16 +868,24 @@ static uint16_t *plz_opponent_buffer(plz_fel *f,size_t bytes){
 
 static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t *opponent,
                          const plz_main10_view *native){
-    if(!e)for(int c=0;c<3;c++)if(t[c].plain)
-        for(int k=0;k<1024;k++)plz_both(t+c,k,0,0,0,0,&t[c].single[k]);
+    if(!e)for(int c=0;c<3;c++)if(t[c].plain){
+        t[c].identity=1;
+        for(int k=0;k<1024;k++){
+            uint16_t hi,lo=plz_both(t+c,k,0,0,0,0,&hi);
+            t[c].single[k]=opponent?hi:lo;
+            if(t[c].single[k]!=k*(opponent?4:1))t[c].identity=0;
+        }
+    }
     int fast=t[0].plain && !t[1].plain && !t[2].plain;
     for(int c=1;c<3;c++){
         const AVDOVIReshapingCurve *cv=t[c].curve;
         if(cv->num_pivots!=2 || cv->pivots[0] || cv->pivots[1]!=1023)fast=0;
     }
-    if(fast){
-        const float low=t->low[0]/1024.f,high=t->high[0]/1024.f;
-        for(int k=0;k<1024;k++)t->mapped[k]=fminf(high,fmaxf(low,t->mapped[k]));
+    int independent=e && t[0].plain && t[1].plain && t[2].plain;
+    if(independent)fast=1;
+    if(fast)for(int c=0;c<(independent?3:1);c++){
+        const float low=t->low[c]/1024.f,high=t->high[c]/1024.f;
+        for(int k=0;k<1024;k++)t[c].mapped[k]=fminf(high,fmaxf(low,t[c].mapped[k]));
     }
     if(fast && b->width>=16 && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))fast=2;
     if(!f->workers && b->width>=960)

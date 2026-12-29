@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern void begin_test(void);
+extern void begin_test(unsigned pictures);
 extern int retire_picture(uint64_t token, int64_t pts, int index);
 
 #define REQUIRE(expr) do { \
@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
         if (*end || count < 1 || count > INT_MAX / 24 || !av_gettime_relative_is_monotonic()) return 2;
         expected = (int)count * 24;
     } else if (argc != 2) return 2;
-    int over = 0;
+    int over = 0, overlapped = 0;
     int64_t peak = 0, start = 0, last = 0;
     av_log_set_level(AV_LOG_ERROR);
     AVFormatContext *input = NULL;
@@ -61,7 +61,8 @@ int main(int argc, char **argv) {
     base = avcodec_alloc_context3(hevc);
     REQUIRE(hevc && base && avcodec_parameters_to_context(base, params) == 0);
     base->pkt_timebase = (AVRational){1, 1000000};
-    base->thread_count = timed ? 4 : 2;
+    base->thread_type = FF_THREAD_FRAME;
+    base->thread_count = timed ? plz_base_threads(params->width,params->height,4,base->thread_type) : 2;
     base->max_pixels = 4096 * 2304;
     REQUIRE(avcodec_open2(base, hevc, NULL) == 0);
     fel.enabled = 1;
@@ -70,7 +71,7 @@ int main(int argc, char **argv) {
     picture = av_frame_alloc();
     REQUIRE(packet && picture);
     if (timed) start = last = av_gettime_relative();
-    begin_test();
+    begin_test(expected);
     for (;;) {
         int read = av_read_frame(input, packet);
         REQUIRE(read >= 0 || read == AVERROR_EOF);
@@ -82,10 +83,11 @@ int main(int argc, char **argv) {
         while ((rc = avcodec_receive_frame(base, picture)) == 0) {
             REQUIRE(index < expected);
             const int sample = index % 24;
-            if (index && !sample) begin_test();
+            if (index && !sample) begin_test(expected);
             int64_t pts = picture->best_effort_timestamp;
             REQUIRE(pts == av_rescale_q(index, (AVRational){1001, 24000}, base->pkt_timebase));
             el = plz_fel_take(&fel, pts);
+            overlapped += fel.pending;
             REQUIRE(el && picture->width == 3840 && picture->height == 2160 && el->width == 1920 && el->height == 1080);
             REQUIRE(picture->format == AV_PIX_FMT_YUV420P10LE && el->format == AV_PIX_FMT_YUV420P10LE);
             REQUIRE(marker(picture, 0) == sample && marker(el, 1) == sample);
@@ -109,12 +111,13 @@ int main(int argc, char **argv) {
         REQUIRE(rc == (read < 0 ? AVERROR_EOF : AVERROR(EAGAIN)));
         if (read < 0) break;
     }
-    REQUIRE(index == expected && !fel.count);
+    REQUIRE(index == expected && !fel.count && !fel.pending);
     if (timed) {
         REQUIRE(last > start);
         printf("{\"pictures\":%d,\"elapsedUs\":%lld,\"fps\":%.3f,\"warmup\":8,"
-               "\"overBudget\":%d,\"peakUs\":%lld,\"hardwareVerified\":false}\n",
-               index, (long long)(last - start), 1e6 * index / (last - start), over, (long long)peak);
+               "\"baseThreads\":%d,\"elDeferred\":%d,\"overBudget\":%d,\"peakUs\":%lld,\"hardwareVerified\":false}\n",
+               index, (long long)(last - start), 1e6 * index / (last - start),
+               base->thread_count, overlapped, over, (long long)peak);
     }
     status = 0;
 cleanup:

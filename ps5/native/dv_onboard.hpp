@@ -97,7 +97,8 @@ class OnboardOutput {
     DisplayOwner& owner;
     Converter chip=Converter::Unknown;
     unsigned vic=0;
-    bool hidden=false;
+    std::vector<uint8_t> edid;
+    bool hidden=false,accepted=false;
     bool send(bool enable){
         auto cmd=HdmiCommand::make(chip,vic,enable);
         if(!cmd || !owner.current())return false;
@@ -111,8 +112,15 @@ public:
     OnboardOutput& operator=(const OnboardOutput&)=delete;
     ~OnboardOutput(){stop();}
     bool prepare(const Sink& sink,unsigned timing){
-        if(chip!=Converter::Unknown)return vic==timing && owner.current();
+        // An acquired lease alone does not authorize a flip. A failed
+        // exchange, reveal or link check requires stop and a fresh claim.
+        if(chip!=Converter::Unknown){
+            accepted=accepted && vic==timing && sink.allows(timing) &&
+                     sink.edid==edid && owner.current();
+            return accepted;
+        }
         if(!sink.allows(timing) || sink.edid.empty() || (timing!=93 && timing!=97))return false;
+        edid=sink.edid;
         chip=owner.claimMuted(sink,timing);
         if(chip==Converter::Unknown)return false;
         hidden=true;
@@ -123,15 +131,22 @@ public:
             chip=Converter::Unknown;
             return false;
         }
-        return send(true); // caller must stop even after a partial write
+        accepted=send(true);
+        return accepted; // caller must stop even after a partial write
     }
     bool retire(){
-        if(chip==Converter::Unknown || !owner.current())return false;
+        if(!accepted || !owner.current()){
+            accepted=false;
+            return false;
+        }
         if(!hidden)return true;
         hidden=false; // an unmute failure can be partial, mute again on stop
-        return owner.mute(false) && owner.current();
+        accepted=owner.mute(false) && owner.current();
+        return accepted;
     }
     bool stop(){
+        accepted=false;
+        edid.clear();
         if(chip==Converter::Unknown)return true;
         bool ok=owner.current() && (hidden || owner.mute(true)) && send(false);
         owner.release(ok);

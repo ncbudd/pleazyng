@@ -618,7 +618,9 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     replace(decoder, "    ffmpeg_apply_tuning(v->ctx, p);", """    v->fel.enabled=try_fel;
     if(try_fel && pc->extradata && pc->extradata_size>=23 && pc->extradata[0]==1)
         v->fel.length_bytes=(pc->extradata[21]&3)+1;
-    ffmpeg_apply_tuning(v->ctx, p);""")
+    ffmpeg_apply_tuning(v->ctx, p);
+    if(try_fel || (pc && p->codec_id==AV_CODEC_ID_HEVC && v->plz_profile==8 && v->plz_base))
+        v->ctx->thread_count=plz_base_threads(pc->width,pc->height,v->ctx->thread_count,v->ctx->thread_type);""")
     replace(decoder, '    /* Drop the borrowed pointer', '''    if(!ret && v->fel.enabled)plz_fel_feed(&v->fel,flush?NULL:v->pkt);
     /* Drop the borrowed pointer''')
     replace(decoder, """    if (pp_map_avframe(frame, out, pts_us) == 0) {
@@ -1840,7 +1842,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
         (profile==5 && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag ||
                         color->signal_color_space!=2)) ||
         ((profile==5 || profile==8) && !h->disable_residual_flag) ||
-        (profile==7 && (h->disable_residual_flag || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))) return 0;
+        (profile==7 && (h->disable_residual_flag || h->el_bit_depth!=10 || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))) return 0;
     for(int c=0;c<3;c++){
         const AVDOVINLQParams *n=&m->nlq[c];
         if(profile==7 && (n->nlq_offset || n->vdr_in_max!=(1ULL<<h->coef_log2_denom) ||

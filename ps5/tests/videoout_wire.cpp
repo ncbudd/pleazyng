@@ -280,6 +280,31 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
             leased=false;
         }
     } owner;
+    for(int fault=0;fault<5;++fault){
+        Owner retry;
+        OnboardOutput tx(retry);
+        retry.badStart=fault==0;
+        retry.badShow=fault==1;
+        assert(tx.prepare(live,97)==!retry.badStart);
+        if(fault==1)assert(!tx.retire());
+        if(fault==2){
+            Sink different=live;
+            different.edid.back()^=1;
+            assert(!tx.prepare(different,97));
+        }
+        if(fault==3)assert(!tx.prepare(live,93));
+        if(fault==4){
+            retry.connected=false;
+            assert(!tx.retire());
+            retry.connected=true;
+        }
+        retry.badStart=retry.badShow=false;
+        assert(!tx.prepare(live,97) && !tx.retire() && !tx.retire());
+        assert(retry.shows==unsigned(fault==1) && retry.starts==1 && retry.leased);
+        assert(tx.stop() && retry.restored && retry.stops==1);
+        assert(tx.prepare(live,97) && tx.retire() && tx.stop());
+        assert(retry.restored && retry.stops==2);
+    }
     assert(!armOnboard({},mode,owner) && armOnboard(live,mode,owner));
     assert(!owner.leased && !armBridge(live,mode));
     for(int i=0;i<3;i++){

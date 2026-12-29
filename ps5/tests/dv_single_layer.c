@@ -122,6 +122,8 @@ int main(void){
     assert(a.lohi[0][3]==b.lohi[0][3] && a.coef[8][1]==1 && b.coef[8][1]==.5f);
     software_preview(&par,md,size);
     h->disable_residual_flag=0;m->nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
+    assert(!plz_single_layer(md,7,&a));
+    h->el_bit_depth=10;
     assert(!plz_single_layer(md,8,&a) && plz_single_layer(md,7,&a));
     for(int j=0;j<3;j++){
         m->nlq[j].linear_deadzone_slope=1;

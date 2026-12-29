@@ -15,10 +15,11 @@ extern "C" void wire_compatibility(uint64_t,int64_t,const uint8_t*,int);
 static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
 static bool burst,continuous,timed,direct,rehearsal;
-static unsigned pictures;
+static unsigned pictures,total;
 static std::FILE *checks,*rows;
 
-extern "C" void begin_test(){
+extern "C" void begin_test(unsigned expected){
+    total=expected;
     if(continuous)return; // Timed cycles must keep one uninterrupted session.
     wire_open();
     continuous=std::getenv("PS5_BRIDGE_VIDEO")!=nullptr;
@@ -78,7 +79,7 @@ extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned prof
                 if(std::fwrite(rgb,1,sizeof(rgb),rows)!=sizeof(rgb))return 0;
             }
         }
-        if((!timed && index==23) || (timed && pictures==2880)){
+        if(pictures==total){
             if(rows && std::fclose(rows))return 0;
             if(checks && (std::fgetc(checks)!=EOF || std::ferror(checks) || std::fclose(checks)))return 0;
             stopBridge();
