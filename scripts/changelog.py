@@ -96,11 +96,24 @@ def is_release_worthy(path: str) -> bool:
     parsed = PurePosixPath(path)
     if parsed.name in NON_RELEASE_FILE_NAMES:
         return False
+    if parsed.parts and parsed.parts[0] == "packages" and parsed.name == "pubspec.lock":
+        return False
     if not parsed.parts or parsed.parts[0] not in RELEASE_WORTHY_ROOTS:
         return False
     if any(part.casefold() in NON_RELEASE_DIRECTORY_NAMES for part in parsed.parts):
         return False
-    if parsed.name.endswith(("_test.dart", ".test.dart", ".spec.dart")):
+    if parsed.name.endswith(
+        (
+            "_test.dart",
+            ".test.dart",
+            ".spec.dart",
+            "_test.c",
+            "_test.cc",
+            "_test.cpp",
+            "_test.m",
+            "_test.mm",
+        )
+    ):
         return False
     return True
 

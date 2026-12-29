@@ -45,6 +45,11 @@ for guard_test in scripts/test_*.py scripts/*/test_*.py tools/dv-engine/test_app
   if [[ "$guard_test" == scripts/qa/* ]]; then
     continue
   fi
+  # This desktop capture smoke test needs the compiled carrier artifact; its
+  # owning desktop workflow supplies it instead of the argumentless unit glob.
+  if [[ "$guard_test" == "scripts/test_desktop_hdmi_capture.py" ]]; then
+    continue
+  fi
   # This compiles and executes the native descriptor worker against libretro
   # headers provisioned by its dedicated workflow; it is not a unit guard.
   if [[ "$guard_test" == "scripts/games/test_romm_descriptor_worker.py" ]]; then

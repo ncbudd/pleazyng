@@ -4,25 +4,59 @@
 
 #include <cassert>
 #include <cstdio>
+#include <limits>
+#include <stdexcept>
 
 #include "hdr10plus_compute.h"
 
 namespace {
+size_t CheckedProduct(size_t left, size_t right) {
+  if (right != 0 && left > std::numeric_limits<size_t>::max() / right)
+    throw std::length_error("HDR10+ compute test buffer size overflow");
+  return left * right;
+}
+
+size_t CheckedSum(size_t left, size_t right) {
+  if (left > std::numeric_limits<size_t>::max() - right)
+    throw std::length_error("HDR10+ compute test row size overflow");
+  return left + right;
+}
+
+void CheckCheckedArithmetic() {
+  assert(CheckedProduct(7, 9) == 63);
+  assert(CheckedSum(8, 3) == 11);
+  bool product_overflow_rejected = false;
+  try {
+    (void)CheckedProduct(std::numeric_limits<size_t>::max(), 2);
+  } catch (const std::length_error&) {
+    product_overflow_rejected = true;
+  }
+  assert(product_overflow_rejected);
+  bool sum_overflow_rejected = false;
+  try {
+    (void)CheckedSum(std::numeric_limits<size_t>::max(), 1);
+  } catch (const std::length_error&) {
+    sum_overflow_rejected = true;
+  }
+  assert(sum_overflow_rejected);
+}
+
 void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_dv_frame frame,
                const std::vector<uint16_t>& input) {
-  const size_t w = frame.width, h = frame.height, stride = w + 7;
+  const size_t w = frame.width, h = frame.height, stride = CheckedSum(w, 7);
+  const size_t pixels = CheckedProduct(w, h);
   frame.sequence = 41;
   frame.level1[1] = 3079;
   mpv::PreparedStandardDvFrame next{};
   next.sequence = frame.sequence;
   next.source = frame;
   auto& batch = next.packets;
-  batch.count = std::min(batch.packets.size(), w * h / batch.kPixelsPerPacket);
+  batch.count = std::min(batch.packets.size(), pixels / batch.kPixelsPerPacket);
   for (size_t p = 0; p < batch.count; ++p)
     for (size_t i = 0; i < batch.packets[p].size(); ++i) batch.packets[p][i] = (p * 77 + i * 93) & 255;
-  std::vector<uint32_t> expected(h * stride, UINT32_MAX), actual = expected;
+  std::vector<uint32_t> expected(CheckedProduct(h, stride), UINT32_MAX), actual = expected;
   std::array<mpv::StandardDvPlane, 3> planes{};
-  for (int i = 0; i < 3; ++i) planes[i] = {input.data() + i, w * 4, input.size() - i, 4};
+  for (int i = 0; i < 3; ++i) planes[i] = {input.data() + i, CheckedProduct(w, 4), input.size() - i, 4};
   assert(mpv::PackStandardDvCarrier(planes, w, h, batch, expected.data(), stride, expected.size()));
   auto pack = [&](const mpv::DvTarget& target) {
     return gpu.PackDv(texture, frame, next, target, actual.data(), stride, actual.size());
@@ -40,7 +74,7 @@ void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_d
   batch.count = count;
   const mpv::DvTarget sink{2700, {1.09f, -.09f, 0, -.15f, 1.15f, 0, .01f, -.04f, 1.03f}};
   auto compare = [&] {
-    assert(mpv::low_latency::Pack(sink, frame, input.data(), w * 4, input.size(), expected.data(), stride,
+    assert(mpv::low_latency::Pack(sink, frame, input.data(), CheckedProduct(w, 4), input.size(), expected.data(), stride,
                                   expected.size(), next.trim));
     assert(pack(sink));
     for (size_t i = 0; i < actual.size(); ++i) {
@@ -78,7 +112,8 @@ void CompareDv(mpv::hdr10plus::Compute& gpu, GLuint texture, pleazyng_standard_d
 }
 
 void Compare(mpv::hdr10plus::Compute& gpu, unsigned width, unsigned height, int version, bool ipt) {
-  const size_t stride = width + 3;
+  const size_t w = width, h = height;
+  const size_t stride = CheckedSum(w, 3);
   pleazyng_standard_dv_frame frame{};
   frame.width = width;
   frame.height = height;
@@ -94,8 +129,8 @@ void Compare(mpv::hdr10plus::Compute& gpu, unsigned width, unsigned height, int 
   const int16_t gamut[] = {7222, 8771, 390, 2654, 12430, 1300, 0, 422, 15962};
   std::copy_n(matrix, 9, frame.opponent_to_rgb_q13);
   std::copy_n(gamut, 9, frame.rgb_to_lms_q14);
-  std::vector<uint16_t> input(width * height * 4);
-  std::vector<uint32_t> expected(height * stride, UINT32_MAX), actual = expected;
+  std::vector<uint16_t> input(CheckedProduct(CheckedProduct(w, h), 4));
+  std::vector<uint32_t> expected(CheckedProduct(h, stride), UINT32_MAX), actual = expected;
   for (size_t i = 0; i < input.size(); i += 4) {
     input[i] = (i / 4 * 293) % 3505 + 256;
     input[i + 1] = 1792 + (i / 4 * 41) % 513;
@@ -108,7 +143,7 @@ void Compare(mpv::hdr10plus::Compute& gpu, unsigned width, unsigned height, int 
   glTexImage2D(GL_TEXTURE_2D, 0, rgba16, width, height, 0, GL_RGBA, GL_UNSIGNED_SHORT, input.data());
   assert(glGetError() == GL_NO_ERROR);
   mpv::Hdr10PlusFrame cpu, result;
-  assert(mpv::hdr10plus::Pack(version, frame, input.data(), width * 4, input.size(), expected.data(), stride,
+  assert(mpv::hdr10plus::Pack(version, frame, input.data(), CheckedProduct(w, 4), input.size(), expected.data(), stride,
                              expected.size(), cpu, false));
   assert(gpu.Pack(texture, version, frame, actual.data(), stride, actual.size(), result));
   assert(result.Valid(version) && result.payload == cpu.payload && result.max_nits == cpu.max_nits &&
@@ -149,6 +184,7 @@ int main() {
   auto context = eglCreateContext(display, config, EGL_NO_CONTEXT, options);
   assert(context && eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context));
   std::printf("%s (%s)\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
+  CheckCheckedArithmetic();
   mpv::hdr10plus::Compute gpu;
   GLuint buffer = 0;
   glGenBuffers(1, &buffer);

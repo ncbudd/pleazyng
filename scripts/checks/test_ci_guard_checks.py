@@ -19,6 +19,9 @@ class GuardTestDiscoveryTests(unittest.TestCase):
         self.assertIn('if [[ "$guard_test" == scripts/qa/* ]]; then', loop)
         self.assertLess(loop.index('if [[ "$guard_test" == scripts/qa/* ]]'),
                         loop.index('python3 "$guard_test"'))
+        capture_guard = 'if [[ "$guard_test" == "scripts/test_desktop_hdmi_capture.py" ]]; then'
+        self.assertIn(capture_guard, loop)
+        self.assertLess(loop.index(capture_guard), loop.index('python3 "$guard_test"'))
 
     def test_public_only_ci_can_run_on_a_qa_branch(self):
         result, summary = self._run_runner_validation("public", "refs/heads/qa/headless-check")
