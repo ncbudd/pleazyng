@@ -210,7 +210,7 @@ jobs:
             Start-Sleep -Seconds 8
             $process.Refresh()
             $report = [ordered]@{
-              architecture = $env:PLEZYNG_ARCH
+              architecture = $env:PLEAZYNG_ARCH
               process_id = $process.Id
               remained_alive_for_seconds = -not $process.HasExited
               exit_code = if ($process.HasExited) { $process.ExitCode } else { $null }
