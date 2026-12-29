@@ -108,7 +108,8 @@ bool DrmStandardDvOutput::Allocate(DrmAtomicPresenter& presenter, uint32_t width
   if (!rgb10 && !presenter.low_latency_target().peak_pq && standard && !std::strcmp(standard, "1")) dv_trace_.emplace();
   const char* trace = std::getenv("PLEAZYNG_HDR10PLUS_TRACE");
   if (presenter.hdr10plus_version() >= 0 && trace && !std::strcmp(trace, "1")) trace_.emplace();
-  adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version(), presenter.static_hdr10());
+  adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version(), presenter.static_hdr10(),
+                     presenter.allows_cm4());
   width_ = width;
   height_ = height;
   accepted_ = presenter.presented_frames();

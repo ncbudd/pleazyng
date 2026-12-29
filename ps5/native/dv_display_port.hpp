@@ -66,6 +66,7 @@ private:
     Arbiter *bus=nullptr;
     Query query=nullptr;
     bool legacy=false;
+    unsigned dmVersion=0;
     void *context;
     Notify forward;
     Return handback;
@@ -86,7 +87,7 @@ public:
 private:
     bool matches(const Sink& tv,unsigned vic){
         return !held && current(link.generation) && link.eligible() && tv.allowsController(vic) &&
-               legacy==tv.legacy() && vic==link.vic &&
+               legacy==tv.legacy() && dmVersion==tv.dmVersion && vic==link.vic &&
                tv.edid.size()==length && std::equal(tv.edid.begin(),tv.edid.end(),edid.begin());
     }
     // Call from the modeset owner after validating the *actual* output.
@@ -102,8 +103,10 @@ public:
            (!query && (!bus || !forward || bus->faulted())) ||
            sink.edid.empty() || sink.edid.size()>edid.size())return false;
         const auto actual=parseEdid(sink.edid.data(),sink.edid.size());
-        if(!actual.allowsController(fresh.vic) || actual.status!=sink.status)return false;
+        if(!actual.allowsController(fresh.vic) || actual.status!=sink.status ||
+           actual.dmVersion!=sink.dmVersion)return false;
         legacy=actual.legacy();
+        dmVersion=actual.dmVersion;
         length=sink.edid.size();
         std::copy_n(sink.edid.data(),length,edid.data());
         // Only the display owner queries VideoOut. A decoder must never

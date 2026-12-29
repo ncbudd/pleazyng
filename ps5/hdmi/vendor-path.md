@@ -166,7 +166,19 @@ low-latency field. This follows the
 [LibreELEC-Hades signaling description](https://github.com/hadesdevls/LibreELEC-Hades/blob/main/docs/how-it-works.md#dolby-vision-with-the-hdmi-14b-signaling).
 Full RGB selection, an advertised timing and the 2160p60 bit at 60 Hz
 are required. The unmodified 4K picture and embedded metadata are the
-same. Keep external injectors configured for the Dolby OUI off this path.
+same when the display management versions agree. Keep external injectors
+configured for the Dolby OUI off this path.
+
+The EDID separately identifies the display management version. A version 0
+Dolby block carries the major version in the high nibble of byte 16 after
+the OUI. Versions 1 and 2 encode it as two plus bits 4..2 of the first byte
+after the OUI. The player records it as `dvBridgeDmVersion` and follows
+[Hades metadata selection](https://github.com/hadesdevls/LibreELEC-Hades/blob/main/docs/how-it-works.md#what-is-sent-as-metadata).
+On DM2/3 sinks it retains L1, L2, L4 and L5 and omits the CM4 extensions.
+DM4 and later retain the supported CM4 extensions. Validation still covers
+all source blocks. Compute the metadata identifier and CRC from the selected
+payload. Only compare complete RGB rasters between runs using the same
+metadata selection.
 
 At 4K24 the 24-byte HDMI VSIF payload carries HDMI VIC 3 and the AVI VIC
 is zero. At 4K60 the AVI VIC is 97 and the HDMI VIC fields are zero.

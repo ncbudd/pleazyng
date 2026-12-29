@@ -62,12 +62,12 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         AVDOVIMetadata md;
         AVDOVIRpuDataHeader head;
         AVDOVIColorMetadata color;
-        AVDOVIDmData level;
+        AVDOVIDmData levels[2];
     } f{};
     f.md.header_offset=offsetof(TestMetadata,head);
     f.md.color_offset=offsetof(TestMetadata,color);
-    f.md.ext_block_offset=offsetof(TestMetadata,level);
-    f.md.ext_block_size=sizeof(f.level);
+    f.md.ext_block_offset=offsetof(TestMetadata,levels);
+    f.md.ext_block_size=sizeof(f.levels[0]);
     f.md.num_ext_blocks=1;
     f.head.vdr_bit_depth=12;
     f.head.bl_bit_depth=f.head.el_bit_depth=10;
@@ -78,9 +78,9 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         f.color.rgb_to_lms_matrix[i]={m.rgb_to_lms_q14[i],16384};
         if(i<3)f.color.ycc_to_rgb_offset[i]={1,i?2:16};
     }
-    f.level.level=1;
+    f.levels[0].level=1;
     auto prepare=[&](int i){
-        f.level.l1={50,2999,uint16_t(1200+i)};
+        f.levels[0].l1={50,2999,uint16_t(1200+i)};
         assert(pleazyng_dv_claim() && !pleazyng_dv_claim());
         auto token=pleazyng_dv_finish(&f.md,yuv,3840,2160,i);
         assert(token && !pleazyng_dv_claim());
@@ -243,7 +243,7 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     cJSON_Delete(root);
     const auto expected=sequenceReport();
     auto queue=[&](int i){
-        f.level.l1={50,2999,uint16_t(1200+i)};
+        f.levels[0].l1={50,2999,uint16_t(1200+i)};
         assert(pleazyng_dv_claim() && !pleazyng_dv_claim());
         auto token=pleazyng_dv_finish(&f.md,yuv,3840,2160,i);
         assert(token);
@@ -406,13 +406,26 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         const auto raw=fixture::legacy();
         const auto older=parseEdid(raw.data(),raw.size());
         assert(!armDirect(older,mode) && !armBridge(older,mode) && !armWire(older,mode));
+        f.md.num_ext_blocks=2;
+        f.levels[1].level=254;
+        f.levels[1].l254.dm_version_index=2;
         assert(armRehearsal(older,mode,true));
         wire_analyzer(queue(0),0,raw.data(),9,nullptr);
+        const auto dm2=bridge->presented.payload;
+        assert(dm2.size()>=82);
         auto r=bridgeReport();
-        assert(r.rehearsal && r.legacy && !r.signalAccepted && r.shown==1 && r.modelRevealed);
+        assert(r.rehearsal && r.legacy && r.dmVersion==2 && !r.signalAccepted && r.shown==1 && r.modelRevealed);
         stopBridge();
         assert(bridgeReport().modelRestored && bridgeReport().controller.replies==5);
         wire_compatibility(0,0,edid.data(),0);
+        assert(armRehearsal(live,mode,true));
+        wire_analyzer(queue(0),0,edid.data(),9,nullptr);
+        const auto& dm4=bridge->presented.payload;
+        assert(dm4.size()==dm2.size()+7 && dm4[70]==dm2[70]+1);
+        assert(dm4[dm2.size()+4]==254 && dm4.back()==2);
+        stopBridge();
+        wire_compatibility(0,0,edid.data(),0);
+        f.md.num_ext_blocks=1;
     }
     assert(armRehearsal(live,mode));
     for(int i=0;i<4;i++){
@@ -519,7 +532,7 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         for(int n=count;n--;)slice(job,n,count);
     };
     constexpr int cropped=1606;
-    f.level.l1={50,2999,1200};
+    f.levels[0].l1={50,2999,1200};
     assert(armBridge(live,mode) && pleazyng_dv_claim());
     auto ticket=pleazyng_dv_finish_sliced(&f.md,yuv,3840,cropped,1,0,reverse,nullptr);
     assert(ticket);

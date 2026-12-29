@@ -548,6 +548,7 @@ struct Hub {
                 const auto& events=external.controller;
                 flag("dvIccManaged",events.managed);
                 flag("dvHdmi14b",external.legacy);
+                number(root.get(),"dvBridgeDmVersion",external.dmVersion);
                 number(root.get(),"dvIccRequests",events.sent);
                 number(root.get(),"dvIccReplies",events.replies);
                 number(root.get(),"dvIccNotifications",events.notifications);

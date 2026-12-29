@@ -34,6 +34,7 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
     return std::nullopt;
   if (frame.sequence == sequence_ && !SameDvPicture(last_source_, frame)) return std::nullopt;
   StandardDvMetadata meta;
+  meta.allow_cm4 = allow_cm4_;
   if (frame.flags & PLEAZYNG_STANDARD_DV_IPT) meta.space = StandardDvColorSpace::kIpt;
   meta.scene_refresh = frame.flags & PLEAZYNG_STANDARD_DV_SCENE_REFRESH;
   std::copy_n(frame.opponent_to_rgb_q13, meta.opponent_to_rgb_q13.size(), meta.opponent_to_rgb_q13.begin());

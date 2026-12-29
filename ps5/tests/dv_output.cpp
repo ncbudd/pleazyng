@@ -25,6 +25,34 @@ int main(){
     m.active_area=std::array<uint16_t,4>{0,0,12,12};
     m.level2={{3079,2010,2012,2120,2000,2022,UINT16_MAX},{2099,2030,2020,2080,2040,1980,5}};
     constexpr int w=3840,h=2160,pixels=w*h;
+    {
+        auto source=m;
+        source.extended_blocks={{254,2,{0,2}},{3,6,{0,1,0,2,0,3}},{4,4,{0,4,0,5}}};
+        auto limited=source;
+        limited.allow_cm4=false;
+        auto baseline=source;
+        baseline.extended_blocks.erase(baseline.extended_blocks.begin(),baseline.extended_blocks.begin()+2);
+        auto reduced=PrepareStandardDvPackets(limited,{},true,w,h);
+        auto prior=PrepareStandardDvPackets(baseline,{},true,w,h);
+        auto complete=PrepareStandardDvPackets(source,{},true,w,h);
+        assert(reduced && prior && complete && reduced->packets==prior->packets);
+        assert(reduced->next_state.payload[70]==5 && complete->next_state.payload[70]==7);
+        limited.extended_blocks[0].data[1]++;
+        auto repeat=PrepareStandardDvPackets(limited,reduced->next_state,true,w,h);
+        assert(repeat && repeat->packets==reduced->packets);
+        limited.extended_blocks[0].length=1;
+        assert(!PrepareStandardDvPackets(limited,{},true,w,h));
+        for(auto len:{11u,14u,25u}){
+            auto raw=fixture::legacy(len);
+            for(unsigned dm:{2u,3u,4u}){
+                if(len==25)raw[160]=uint8_t(dm<<4);
+                else raw[144]=uint8_t(0x22|((dm-2)<<2));
+                fixture::fix(raw);
+                auto sink=parseEdid(raw.data(),raw.size());
+                assert(sink.legacy() && sink.dmVersion==dm && sink.acceptsCm4()==(dm>=4));
+            }
+        }
+    }
     std::vector<uint16_t> yuv(pixels*3/2);
     for(size_t i=0;i<yuv.size();i++)yuv[i]=(i*47+i/659+23)%4096;
     Transport tx;

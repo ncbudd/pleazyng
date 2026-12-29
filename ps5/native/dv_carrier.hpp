@@ -38,6 +38,7 @@ struct StandardDvMetadata {
   // multi-scale weight. The last word may carry the authored -1 sentinel.
   std::vector<std::array<uint16_t, 7>> level2;
   std::vector<pleazyng_standard_dv_block> extended_blocks;
+  bool allow_cm4 = true;
 };
 
 struct StandardDvPacketState {
@@ -188,7 +189,7 @@ std::vector<uint8_t> BuildPayload(const StandardDvMetadata& meta, bool refresh, 
     if (!ValidExtendedBlock(block) || !keys.emplace(block.level, index).second) return {};
     if (block.level == 4) {
       if (!AppendExtendedBlock(payload, block)) return {};
-    } else {
+    } else if (meta.allow_cm4) {
       cm4.push_back(&block);
     }
   }

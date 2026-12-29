@@ -76,8 +76,12 @@ extern "C" int begin_test(unsigned expected){
             static icc::DisplayArbiter driver(driverQuery,nullptr,restoreDriver);
             if(std::getenv("PS5_TEST_HDMI14")){
                 edid=fixture::legacy();
+                // For byte-identical comparisons vary the VSIF alone. A
+                // DM2/3 sink would correctly omit CM4 levels from the RGB.
+                edid[144]|=8;
+                fixture::fix(edid);
                 display=parseEdid(edid.data(),edid.size());
-                assert(display.legacy());
+                assert(display.legacy() && display.dmVersion==4);
             }
             assert(icc::install(driver));
             assert(driver.publish({2,Converter::Flava3,97,8,true,true,true,true},display,&mode));
@@ -124,7 +128,8 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         // A render tick after the first decode can register the pool
         // while the remaining pictures are still being prepared.
         const unsigned staged=paced && lateOffer?3u:1u;
-        if(report.controller.managed!=managed || report.legacy!=display.legacy())return 0;
+        if(report.controller.managed!=managed || report.legacy!=display.legacy() ||
+           report.dmVersion!=display.dmVersion)return 0;
         if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||
                        report.controller.error!=icc::Failure::None))return 0;
         if(report.automatic!=onboard || report.onboard!=onboard || report.signalAccepted!=onboard || report.rehearsal!=rehearsal ||

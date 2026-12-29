@@ -20,6 +20,10 @@ struct Sink {
     // can advertise identical timings but need separate metadata history.
     std::vector<uint8_t> edid{};
     bool allm=false;
+    unsigned dmVersion=0;
+    // Only DM4+ reads the content-mapping v4 extension levels. A
+    // version-zero Dolby block carries the decimal version separately.
+    bool acceptsCm4()const{return dmVersion>=4;}
     // The legacy carrier needs its own packet pair. Do not admit it to
     // a route that only knows the 27-byte Dolby OUI or an external injector.
     bool legacy()const{return status==SinkStatus::Legacy;}
@@ -108,6 +112,7 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
             if(p[1]!=0x46 || p[2]!=0xd0 || p[3])continue;
             if(found || len<11)return bad;
             found=true;
+            sink.dmVersion=2+((p[4]>>2)&7);
             switch(p[4]>>5){
             case 2:
                 sink.status=(p[6]&3)>=2?SinkStatus::Standard:SinkStatus::LowLatencyOnly;
@@ -121,6 +126,7 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
                 break;
             case 0:
                 if(len!=25)return bad;
+                sink.dmVersion=p[20]>>4;
                 sink.status=SinkStatus::Legacy;
                 sink.uhd60=(p[4]&2)!=0;
                 break;

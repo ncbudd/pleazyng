@@ -112,6 +112,7 @@ struct BridgeReport {
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
     icc::Report controller{};
+    unsigned dmVersion=0;
     bool onboard=false,signalAccepted=false,rehearsal=false,automatic=false,legacy=false;
     bool modelEnabled=false,modelRevealed=false,modelRestored=false;
     uint64_t spanUs=0,sourceUs=0,longestGapUs=0;

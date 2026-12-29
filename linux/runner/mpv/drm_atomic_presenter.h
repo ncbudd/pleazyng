@@ -82,6 +82,7 @@ class DrmAtomicPresenter {
   // One-way downgrade of the same RGB10 scanout between flips.
   bool UseStaticHdr10();
   DvTarget low_latency_target() const;
+  bool allows_cm4() const;
   const std::string& error() const;
 
  private:

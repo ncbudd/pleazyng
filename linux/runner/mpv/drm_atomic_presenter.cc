@@ -101,6 +101,7 @@ struct DrmAtomicPresenter::Impl {
   std::map<std::string, Property> plane_properties;
   std::vector<SignalProperty> signal_properties;
   DvTarget target;
+  bool allow_cm4 = true;
   int plus_version = -1;
   bool rgb10 = false;
   uint32_t static_blob = 0, dynamic_blob = 0;
@@ -316,6 +317,8 @@ struct DrmAtomicPresenter::Impl {
           if (connector_properties.count(kPlus)) plus_version = sink->hdr10plus_version;
         } else
           return false;
+      } else {
+        allow_cm4 = sink->dm_version >= 4;
       }
     }
     for (const char* name : {standard_name, kLowLatency}) {
@@ -525,6 +528,7 @@ bool DrmAtomicPresenter::Configure(
   self.DestroyMode();
   self.connector = self.crtc = self.plane = 0;
   self.target = {};
+  self.allow_cm4 = true;
   self.plus_version = -1;
   self.rgb10 = false;
   const bool pq_only = encoding == DrmOutputEncoding::kPqOnly;
@@ -679,6 +683,7 @@ bool DrmAtomicPresenter::RetryRejectedDvMode() {
       current.at("EDID").value == old_edid->second.value) {
     self.connector_properties = std::move(current);
     self.target = {};
+    self.allow_cm4 = true;
     self.signal_properties.clear();
     if (self.ConfigureStandardDv(true, tried_low_latency)) {
       self.error.clear();
@@ -824,6 +829,7 @@ double DrmAtomicPresenter::refresh_rate() const {
   const auto& mode = impl_->mode;
   return mode.htotal && mode.vtotal ? 1000.0 * mode.clock / mode.htotal / mode.vtotal : 0.0;
 }
+bool DrmAtomicPresenter::allows_cm4() const { return impl_->allow_cm4; }
 DvTarget DrmAtomicPresenter::low_latency_target() const { return impl_->target; }
 bool DrmAtomicPresenter::standard_dv_signaled() const { return impl_->standard_dv_signaled && !impl_->rgb10; }
 bool DrmAtomicPresenter::static_hdr10() const { return impl_->rgb10 && impl_->plus_version < 0; }

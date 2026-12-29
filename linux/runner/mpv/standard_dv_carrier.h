@@ -29,6 +29,7 @@ struct StandardDvMetadata {
   // multi-scale weight. The last word may carry the authored -1 sentinel.
   std::vector<std::array<uint16_t, 7>> level2;
   std::vector<pleazyng_standard_dv_block> extended_blocks;
+  bool allow_cm4 = true;
 };
 
 struct StandardDvPacketState {

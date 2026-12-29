@@ -219,7 +219,7 @@ std::vector<uint8_t> BuildPayload(const StandardDvMetadata& meta, bool refresh, 
     if (!ValidExtendedBlock(block) || !keys.emplace(block.level, index).second) return {};
     if (block.level == 4) {
       if (!AppendExtendedBlock(payload, block)) return {};
-    } else {
+    } else if (meta.allow_cm4) {
       cm4.push_back(&block);
     }
   }

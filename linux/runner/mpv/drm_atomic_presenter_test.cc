@@ -653,6 +653,19 @@ int main() {
     assert(f.presenter->hdr10plus_version() == 1);
     assert(f.presenter->Submit(f.PlusFrame(1001)) && f.Flip() && f.presenter->hdr10plus_signaled());
   });
+  for (uint8_t v : {0x22, 0x45, 0x49})
+    Run([v] {
+      Fixture f(777);
+      f.state.dp = true;
+      f.state.AddDvSink(true);
+      auto& props = f.state.properties.at(44);
+      props.erase(props.begin() + 6);
+      props[2].name = mpv::kPs5StandardDv;
+      f.state.edid[255] += f.state.edid[137] - v;
+      f.state.edid[137] = v;
+      assert(f.ConfigureDv() && f.presenter->allows_cm4() == (v == 0x49));
+      assert(f.presenter->Stop());
+    });
   Run([] {
     Fixture f(778);
     f.state.dp = true;
@@ -684,7 +697,7 @@ int main() {
     f.state.edid[137] = 0x41;
     f.state.edid[255] -= 0x41 - 0x22;
     assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)));
-    assert(f.presenter->ps5_pro_bridge());
+    assert(f.presenter->ps5_pro_bridge() && !f.presenter->allows_cm4());
     mpv::Ps5DvAudio audio;
     const std::string requested = "ac3,eac3,dts,dts-hd,truehd";
     assert(audio.Request(requested) == requested);

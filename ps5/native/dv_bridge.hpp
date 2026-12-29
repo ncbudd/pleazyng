@@ -56,6 +56,9 @@ struct BridgeSession {
     static int convert(BridgeSession& session,Slot& slot,StandardDvMetadata metadata,
                        const uint16_t *src,int w,int h,int64_t pts,plz_dv_dispatch dispatch,void *owner,
                        std::shared_ptr<uint32_t> target){
+        // Filter at serialization, before computing the transmitted ID,
+        // packet count and CRC. Keep validation of the full authored input.
+        metadata.allow_cm4=session.sink.acceptsCm4();
         return Transport::convert<true>(slot.picture,session.cache,std::move(metadata),src,
                                        size_t(w)*h*3/2,w,h,pts,session.map,dispatch,owner,std::move(target));
     }
@@ -158,6 +161,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     bridgeStats={};
     bridgeStats.automatic=automatic;
     bridgeStats.legacy=sink.legacy();
+    bridgeStats.dmVersion=sink.dmVersion;
     bridgeStats.directRequested=direct;
     bridgeStats.rehearsal=rehearsal;
     bridgeStats.onboard=owner || driver;

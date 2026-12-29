@@ -53,7 +53,8 @@ class StandardDvFrameAdapter {
       size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const;
   void Presented(PreparedStandardDvFrame frame);
   void Reset();
-  void SetTarget(DvTarget sink, int hdr10plus_version = -1, bool static_hdr10 = false) {
+  void SetTarget(DvTarget sink, int hdr10plus_version = -1, bool static_hdr10 = false, bool allow_cm4 = true) {
+    allow_cm4_ = allow_cm4;
     target_ = sink;
     static_hdr10_ = static_hdr10;
     plus_version_ = hdr10plus_version;
@@ -81,6 +82,7 @@ class StandardDvFrameAdapter {
   pleazyng_standard_dv_frame last_source_{};
   StandardDvPacketState metadata_;
   DvTarget target_;
+  bool allow_cm4_ = true;
   int plus_version_ = -1;
   bool static_hdr10_ = false;
 };

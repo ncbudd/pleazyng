@@ -373,6 +373,16 @@ void TestFrameAdapter() {
       0, 0, 0, 2, 254, 0, 2,                    // L254 (CM version)
   };
   assert(payload[70] == 5 && std::vector<uint8_t>(payload.begin() + 82, payload.end()) == expected);
+  mpv::StandardDvFrameAdapter previous;
+  previous.SetTarget({}, -1, false, false);
+  auto old_tv = previous.Prepare(extended, true);
+  assert(old_tv);
+  const auto& reduced = old_tv->packets.next_state.payload;
+  assert(reduced[70] == 3 && reduced.size() == 104);
+  assert(std::equal(reduced.begin() + 82, reduced.end(), expected.begin()));
+  auto invalid = extended;
+  invalid.blocks[1].length = 1;
+  assert(!previous.Prepare(invalid, true));  // Still validate omitted blocks.
   adapter.Presented(std::move(*cm4));
   assert(adapter.Prepare(extended, true)->packets.next_state.metadata_id == 0);
   extended.blocks[1].data[3]++;
