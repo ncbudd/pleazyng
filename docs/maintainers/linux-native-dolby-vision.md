@@ -107,6 +107,14 @@ skip metering. An invalid picture, a readback mismatch, a rejected static
 submission or six more consecutive slow conversions returns playback to
 the embedded renderer. Ordinary static-only desktops keep their compositor.
 
+On hardware OpenGL ES 3.1 or later a compute shader reads the reconstructed
+RGBA16 texture directly. It packs RGB10, counts active picture samples and
+reduces luminance into the 256 transmitted bins. Readback transfers four
+bytes per pixel plus the counters. A shader or buffer failure falls back
+to CPU conversion of the same source picture. The Mesa test compares both
+dynamic versions and static output against the scalar reference and checks
+GL binding restoration. It does not measure physical GPU performance.
+
 Set `PLEAZYNG_BENCH_HDR10PLUS_FRAMES=2880` when running the carrier test
 to measure 4K conversion only. It exits with status 3 for any frame taking
 over 1/24 s. Physical acceptance still needs a changing source and the

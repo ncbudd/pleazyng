@@ -7,6 +7,7 @@
 
 #include "../../../shared/visualization/music_pcm_downmix.h"
 #include "../../../shared/visualization/music_pcm_fanout.h"
+#include "hdr10plus_compute.h"
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
@@ -718,6 +719,11 @@ bool MpvPlayer::InitRenderContextForSurface(EGLDisplay display, EGLConfig config
 
   egl_display_ = display;
   egl_context_ = candidate_context;
+  standard_dv_fbo_ = standard_dv_texture_ = 0;
+  standard_dv_width_ = standard_dv_height_ = 0;
+  pq_compute_.reset();
+  if (!software_renderer && epoxy_gl_version() >= 31 && eglGetProcAddress("glDispatchCompute"))
+    pq_compute_ = std::make_unique<hdr10plus::Compute>();
   surface_depth_bits_ = depth_bits > 0 ? depth_bits : 8;
   mpv_gl_ = candidate_gl;
   dv_renderer_status_ =
@@ -854,7 +860,6 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
     if (!complete || glGetError() != GL_NO_ERROR) return std::nullopt;
     standard_dv_width_ = width;
     standard_dv_height_ = height;
-    standard_dv_pixels_.resize(static_cast<size_t>(width) * height * 4);
   }
   pleazyng_standard_dv_frame_v2 storage{};
   auto& frame = storage.frame;
@@ -872,6 +877,13 @@ std::optional<PreparedStandardDvFrame> MpvPlayer::RenderStandardDv(
     return std::nullopt;
   auto prepared = extended ? adapter.Prepare(storage, false) : adapter.Prepare(frame, false);
   if (!prepared) return std::nullopt;
+  if (pq_compute_ && adapter.pq_rgb() &&
+      pq_compute_->Pack(standard_dv_texture_, adapter.hdr10plus_version(), frame, pixels, stride, length,
+                        prepared->hdr10plus))
+    return prepared;
+  // The fallback reads the same frame. Allocate the full RGBA16 staging
+  // buffer only for a path which actually needs it.
+  standard_dv_pixels_.resize(static_cast<size_t>(width) * height * 4);
   glBindFramebuffer(GL_FRAMEBUFFER, standard_dv_fbo_);
   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
   glPixelStorei(GL_PACK_ALIGNMENT, 4);

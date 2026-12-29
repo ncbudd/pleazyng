@@ -32,6 +32,10 @@ struct _FlValue;
 
 namespace mpv {
 
+namespace hdr10plus {
+class Compute;
+}
+
 /// Callback function type for mpv events.
 /// Note: FlValue* is passed from the global namespace, not mpv namespace.
 using EventCallback = std::function<void(::_FlValue*)>;
@@ -555,6 +559,7 @@ class MpvPlayer {
   int standard_dv_width_ = 0;
   int standard_dv_height_ = 0;
   std::vector<uint16_t> standard_dv_pixels_;
+  std::unique_ptr<hdr10plus::Compute> pq_compute_;
   // What `video-params` last reported, parsed once on the change event instead
   // of read back from the core on every HDR decision. Guarded by native_mutex_:
   // written from event handling, read by ReadSourceHdrMetadata.

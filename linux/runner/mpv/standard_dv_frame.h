@@ -34,6 +34,8 @@ class StandardDvFrameAdapter {
     plus_version_ = hdr10plus_version;
   }
 
+  bool pq_rgb() const { return !target_.peak_pq && (static_hdr10_ || plus_version_ >= 0); }
+  int hdr10plus_version() const { return plus_version_; }
   // Unique pictures acknowledged by the presenter within this lease.
   // Redraws and uncommitted candidates never advance these counters.
   uint64_t pictures() const { return pictures_; }

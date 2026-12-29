@@ -87,9 +87,22 @@ jobs:
       - name: Install display and HEVC test dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
-          sudo apt-get install -y --no-install-recommends libdrm-dev libwayland-dev ffmpeg libavcodec-dev libavutil-dev
+          sudo apt-get install -y --no-install-recommends libdrm-dev libwayland-dev libegl-dev libgles-dev libgl1-mesa-dri libegl-mesa0 libepoxy-dev ffmpeg libavcodec-dev libavutil-dev
       - name: Verify Dolby Vision and HDR10+ carriers, leases and readback
         run: bash test/native/video/check_hdr_output.sh
+      - name: Exercise the OpenGL ES conversion shader and verify the player GL bindings
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        working-directory: linux/runner/mpv
+        run: |
+          g++ -O2 -std=c++17 -pthread -Wall -Wextra -Werror hdr10plus_compute_test.cc \
+            -lGLESv2 -lEGL -o "$RUNNER_TEMP/pq-compute"
+          "$RUNNER_TEMP/pq-compute"
+          g++ -std=c++17 -pthread -Wall -Wextra -Werror -fsyntax-only -x c++ - <<'CPP'
+          #include <epoxy/gl.h>
+          #include "hdr10plus_compute.h"
+          CPP
       - name: Compare the PS5 and desktop Dolby carriers at 4K
         run: |
           g++ -pthread -std=c++17 -O3 -DPLZ_COMPARE_LINUX ps5/tests/dv_output.cpp \
