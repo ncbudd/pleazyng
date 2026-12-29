@@ -7,6 +7,7 @@ adapter supplies a source-picture index, including repeated refreshes. This
 checks trace consistency. It cannot establish the origin of a file.
 """
 import argparse
+from contextlib import nullcontext
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -20,6 +21,7 @@ import zlib
 TERC4 = (0x29c, 0x263, 0x2e4, 0x2e2, 0x171, 0x11e, 0x18e, 0x13c,
          0x2cc, 0x139, 0x19c, 0x2c6, 0x28e, 0x271, 0x163, 0x2c3)
 NIBBLE = {code: index for index, code in enumerate(TERC4)}
+PREFIX_BYTES = 5 * 3 * 1024 * 3  # Five packets, three copies, RGB24.
 
 
 def require(condition, message):
@@ -162,10 +164,13 @@ def check_reference(row, avi, vendor, probe):
             require(decode_island(matches[0][key]) == expected, "PS5 island mismatch")
 
 
-def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False):
+def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,
+                  reference_rgb=None):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
+    require(prefixes is None or mode == "standard-dv", "carrier prefixes require Standard DV")
+    carrier = CarrierSequence(prefixes) if prefixes is not None else None
     start = previous = initial = picture = None
     timing = last_vendor = None
     changes = ticks = references = raw = 0
@@ -199,9 +204,16 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
             changes += int(last_vendor != vendor)
         require(abs(index - initial - (now - start) * fps / 1_000_000_000) < 1.1,
                 f"source cadence drift at refresh {ticks}")
+        if carrier:
+            carrier.read(ticks, index == picture)
         if row.get("reference") is True:
             require(probe is not None, "reference marker requires a probe")
             check_reference(row, avi, vendor, probe)
+            if carrier:
+                require(carrier.packets == probe.get("dvCarrierPackets"), "packet count differs from probe")
+                if reference_rgb is not None:
+                    with reference_rgb.open("rb") as image:
+                        require(image.read(PREFIX_BYTES) == carrier.prefix, "reference carrier differs from RGB raster")
             references += 1
         ticks += 1
         previous, picture, last_vendor = now, index, vendor
@@ -209,17 +221,48 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
     require(probe is None or references == 1, "mark exactly one PS5 reference refresh")
     if mode == "hdr10plus":
         require(changes > 0, "use material with changing HDR10+ metadata")
+    if carrier:
+        require(not prefixes.read(1), "extra Dolby carrier data")
     return {"mode": mode, "refreshes": ticks, "pictures": picture - initial + 1,
             "width": timing[0], "height": timing[1], "vic": timing[2],
             "vendorChanges": changes, "matchedReferences": references, "islandRefreshes": raw,
+            "carrierRefreshes": ticks if carrier else 0, "metadataChanges": carrier.changes if carrier else None,
             "result": "trace consistent", "hardwareVerified": False}
+
+
+class CarrierSequence:
+    """Check the producer's metadata ID modulo 16 across an uninterrupted capture."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.prefix = self.payload = self.identifier = None
+        self.packets = self.changes = 0
+
+    def read(self, tick, held):
+        data = self.stream.read(PREFIX_BYTES)
+        require(len(data) == PREFIX_BYTES, f"short Dolby carrier at refresh {tick}")
+        if held:
+            require(data == self.prefix, f"carrier changed within held picture at refresh {tick}")
+            return
+        try:
+            info, payload = decode_carrier(data)
+        except ValueError as e:
+            raise ValueError(f"refresh {tick}: {e}") from e
+        if self.payload is not None:
+            changed = self.payload != payload
+            require(info["metadataId"] == (self.identifier + changed) % 16,
+                    f"Dolby metadata ID discontinuity at refresh {tick}")
+            self.changes += int(changed)
+        self.prefix, self.payload = data, payload
+        self.identifier, self.packets = info["metadataId"], info["packets"]
 
 
 def carrier_metadata(path):
     """Recover Pleazyng's Standard DV packets from a captured active RGB24 raster."""
     with path.open("rb") as stream:
-        # Up to five packets, each sent three times, one parity bit per RGB pixel.
-        prefix = stream.read(5*3*1024*3)
+        return decode_carrier(stream.read(PREFIX_BYTES))[0]
+
+
+def decode_carrier(prefix):
     payload = bytearray()
     size = sequence = None
     for index in range(5):
@@ -265,7 +308,7 @@ def carrier_metadata(path):
         offset += 5+length
     require(offset == size and levels[:1] == [1] and payload[71:75] == bytes.fromhex("00000006"),
             "invalid Dolby block table")
-    return {"packets": index+1, "metadataId": sequence & 15, "levels": levels, "payloadBytes": size}
+    return {"packets": index+1, "metadataId": sequence & 15, "levels": levels, "payloadBytes": size}, payload
 
 
 def rgb_crc(path, width, height):
@@ -287,6 +330,8 @@ def main():
     cli.add_argument("--seconds", type=int, default=120)
     cli.add_argument("--probe", type=Path)
     cli.add_argument("--rgb", type=Path)
+    cli.add_argument("--carrier-prefixes", type=Path,
+                     help="first 15360 active RGB24 pixels per refresh, concatenated in trace order")
     cli.add_argument("--require-islands", action="store_true",
                      help="require BCH-protected observations for every present InfoFrame")
     args = cli.parse_args()
@@ -296,8 +341,10 @@ def main():
             require(args.probe.stat().st_size <= 8*1024*1024, "oversized probe")
             probe = json.loads(args.probe.read_bytes())
             require(isinstance(probe, dict), "invalid PS5 measurements")
-        with args.trace.open("rb") as trace:
-            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds, probe, args.require_islands)
+        source = args.carrier_prefixes.open("rb") if args.carrier_prefixes else nullcontext()
+        with source as prefixes, args.trace.open("rb") as trace:
+            report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds,
+                                   probe, args.require_islands, prefixes, args.rgb)
         if args.rgb:
             require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
             crc = rgb_crc(args.rgb, report["width"], report["height"])

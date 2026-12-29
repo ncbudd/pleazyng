@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from check_hdmi_capture import TERC4, carrier_metadata, decode_island, inspect_trace, rgb_crc
+from check_hdmi_capture import PREFIX_BYTES, TERC4, carrier_metadata, decode_island, inspect_trace, rgb_crc
 
 
 # Independent fixtures produced by ps5/native/dv_hdmi.hpp at VIC 97.
@@ -51,7 +51,52 @@ def validate(rows, mode="standard-dv", probe=None, fps=24, refresh=60):
     return inspect_trace(stream, mode, refresh, fps, 1, probe)
 
 
+def capture(identifier, refresh):
+    # Minimal single-packet L1 fixture. Write the three repetitions into
+    # the parity bits of a synthetic RGB capture in scan order.
+    body = bytearray(82)
+    body[1] = refresh
+    body[60] = 12
+    body[70:76] = bytes.fromhex("010000000601")
+    packet = bytearray([0, identifier * 17, 0, 0, len(body)]) + body
+    packet.extend(bytes(124 - len(packet)))
+    crc = 0xffffffff
+    for x in packet:
+        for shift in reversed(range(8)):
+            carry = (crc >> 31) ^ ((x >> shift) & 1)
+            crc = (crc << 1) & 0xffffffff
+            if carry:
+                crc ^= 0x04c11db7
+    packet.extend(crc.to_bytes(4, "big"))
+    prefix = bytearray(PREFIX_BYTES)
+    for pixel, bit in enumerate(f"{int.from_bytes(packet, 'big'):01024b}" * 3):
+        prefix[3*pixel] = int(bit)
+    return bytes(prefix)
+
+
 class HdmiCaptureTests(unittest.TestCase):
+    def test_continuous_carrier(self):
+        rows = list(samples("standard-dv"))
+        trace = "".join(json.dumps(r) + "\n" for r in rows)
+
+        def check(data):
+            return inspect_trace(io.StringIO(trace), "standard-dv", 60, 24, 1, prefixes=io.BytesIO(data))
+
+        first, second = capture(15, 1), capture(0, 0)
+        valid = first * 3 + second * 57
+        report = check(valid)
+        self.assertEqual((report["carrierRefreshes"], report["metadataChanges"]), (60, 1))
+        for data, reason in ((valid[:-1], "short"), (valid + b"x", "extra"),
+                             (first + second * 59, "held picture"),
+                             (first * 3 + capture(15, 0) * 57, "ID discontinuity"),
+                             (first * 3 + capture(0, 1) * 57, "ID discontinuity")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                check(data)
+        damaged = bytearray(valid)
+        damaged[5 * PREFIX_BYTES] ^= 1
+        with self.assertRaisesRegex(ValueError, "refresh 5: Dolby metadata repetitions"):
+            check(damaged)
+
     def test_terc4_capture(self):
         rows = list(samples("standard-dv"))
         for row in rows:

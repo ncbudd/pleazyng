@@ -57,6 +57,17 @@ packet count and full raster CRC must also match the exported reference.
 Without a probe the check covers the internal consistency of the captured
 picture. The captured image stays local.
 
+For an uninterrupted Standard DV run, use `--carrier-prefixes prefixes.rgb`.
+Export the first 15,360 active RGB24 pixels of each refresh, including holds,
+in raster order without headers or padding. Each trace row consumes exactly
+46,080 bytes. The reader validates the three packet repetitions and CRCs,
+compares held prefixes byte for byte and checks that the four-bit metadata
+ID advances modulo 16 exactly when the payload changes. Start a separate
+trace after a seek or output reset. When the PS5 probe and matched full
+raster are both supplied, the marked prefix must match the raster. This
+check covers the metadata area. It cannot detect corruption elsewhere in
+the picture without a full raster comparison.
+
 ## Running a trial
 
 Use a fixed-rate clip with changing highlights, continuous picture numbers,
@@ -68,7 +79,7 @@ switching to an SDR title. Check the display's mode readout independently.
 python3 scripts/check_hdmi_capture.py player-led.jsonl --mode low-latency-dv --fps 24 --refresh 24
 python3 scripts/check_hdmi_capture.py pq.jsonl --mode hdr10plus --fps 24000/1001 --refresh 60000/1001
 python3 scripts/check_hdmi_capture.py tunnel.jsonl --mode standard-dv --fps 24 --refresh 24 \
-  --probe pleazyng-playback.json --rgb matched.rgb
+  --probe pleazyng-playback.json --rgb matched.rgb --carrier-prefixes prefixes.rgb --require-islands
 ```
 
 Other modes are `hdr10`, `hlg` and `sdr`. Use the actual transport refresh
