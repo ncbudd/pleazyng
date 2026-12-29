@@ -42,47 +42,119 @@
 
     bool persistActiveProfilePreferences(){
         if(!profileStoreReady)return true;
-        return profileStore.setPreferences(profileStore.activeId(),startup,homeOrder,
-            vector<string>(hiddenBands.begin(),hiddenBands.end()),rotateHome);
+        auto preferences=portableSettings();
+        auto* player=Application::getInstance().getSettingsService();
+        const bool exported=player && player->exportPortableSettings(preferences.playerSettingsJson);
+        if(exported)
+            preferences.hasPlayerSettings=true;
+        else if(const auto* current=profileStore.active();current && current->preferencesPresent){
+            PortableSettings previous;
+            if(parsePortableSettings(current->preferencesJson,previous) && previous.hasPlayerSettings){
+                preferences.hasPlayerSettings=true;
+                preferences.playerSettingsJson=previous.playerSettingsJson;
+            }
+        }else if(player){
+            // Do not mark the active profile migrated until the player layer
+            // can export its portable settings. Leaving it unmarked preserves
+            // the legacy global player configuration for a later retry.
+            return false;
+        }
+        return profileStore.setPreferences(profileStore.activeId(),preferences);
     }
 
-    void restoreActiveProfilePreferences(bool migrateLegacy){
-        const auto* profile=profileStoreReady?profileStore.active():nullptr;
-        if(!profile)return;
-        if(profile->preferencesPresent){
-            startup=profile->startup;
-            homeOrder=profile->homeOrder;
-            hiddenBands=std::set<string>(profile->hiddenHome.begin(),profile->hiddenHome.end());
-            rotateHome=profile->rotateHome;
-        }else if(migrateLegacy){
-            profileStore.setPreferences(profile->id,startup,homeOrder,
-                vector<string>(hiddenBands.begin(),hiddenBands.end()),rotateHome);
-        }else{
-            startup="discover";
-            homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
-            hiddenBands.clear();
-            rotateHome=true;
-            profileStore.setPreferences(profile->id,startup,homeOrder,{},rotateHome);
-        }
+    void applyNativeProfilePreferences(const PortableSettings& value){
+        appLanguage=value.appLanguage;
+        catalogList=value.catalogList;
+        appearance.density=value.libraryDensity;
+        appearance.textSize=value.textSize;
+        appearance.solid=value.reduceTransparency;
+        appearance.still=value.reduceMotion;
+        appearance.strongFocus=value.strongFocus;
+        appearance.clock=value.homeClock;
+        appearance.clockFormat=static_cast<plztv::ClockFormat>(value.clockFormat);
+        appearance.badges=value.posterBadges;
+        pcQuality.height=value.directHeight;
+        pcQuality.fps=value.directFps;
+        pcQuality.hevc=value.directHevc;
+        mosaic.keepPictures=value.keepPictures;
+        autoFel=value.autoFel;
+        pleazyng_fel_set(autoFel);
+        groupByServer=value.groupByServer;
+        rotateHome=value.rotateHome;
+        startup=value.startup;
+        homeOrder=value.homeOrder;
+        hiddenBands=std::set<string>(value.hiddenBands.begin(),value.hiddenBands.end());
         dashboard.reset();
         refreshHome=true;
+    }
+
+    bool restoreActiveProfilePreferences(bool migrateLegacy){
+        const auto* profile=profileStoreReady?profileStore.active():nullptr;
+        if(!profile)return true;
+        if(migrateLegacy && !profile->preferencesPresent)return persistActiveProfilePreferences();
+
+        PortableSettings next;
+        bool useDefaults=!profile->preferencesPresent ||
+            !parsePortableSettings(profile->preferencesJson,next);
+        if(useDefaults){
+            next.homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
+            next.startup="discover";
+        }
+        if(!i18n::supportsLanguage(next.appLanguage.c_str()))next.appLanguage="en";
+        auto* player=Application::getInstance().getSettingsService();
+        string previousPlayer;
+        bool previousPlayerAvailable=player && player->exportPortableSettings(previousPlayer);
+        const PortableSettings previousNative=portableSettings();
+        bool playerApplied=false;
+        auto rollback=[&]{
+            if(playerApplied && previousPlayerAvailable)player->importPortableSettings(previousPlayer);
+            applyNativeProfilePreferences(previousNative);
+        };
+        if(player){
+            if(next.hasPlayerSettings){
+                if(!player->validatePortableSettings(next.playerSettingsJson) ||
+                   !player->importPortableSettings(next.playerSettingsJson)){
+                    if(previousPlayerAvailable)player->importPortableSettings(previousPlayer);
+                    return false;
+                }
+                playerApplied=true;
+            }else{
+                if(!player->resetSettings()){
+                    if(previousPlayerAvailable)player->importPortableSettings(previousPlayer);
+                    return false;
+                }
+                playerApplied=true;
+            }
+        }else if(next.hasPlayerSettings){
+            return false;
+        }
+        applyNativeProfilePreferences(next);
+        if(useDefaults){
+            if(!persistActiveProfilePreferences()){
+                rollback();
+                return false;
+            }
+        }
+        return true;
     }
 
     void switchProfile(const string& id){
         const string previousId=profileStore.activeId();
         if(id==previousId){profileMenu(false);return;}
         const auto oldPicks=picks,oldWatchlist=watchlist;
-        const auto oldStartup=startup;
-        const auto oldHomeOrder=homeOrder;
-        const auto oldHiddenBands=hiddenBands;
-        const bool oldRotateHome=rotateHome;
         if(!save()){page.hint="Could not save the current profile before switching.";return;}
         if(!profileStore.setActive(id)){
             page.hint="Could not activate that profile.";return;
         }
-        restoreActiveProfilePreferences(false);
+        if(!restoreActiveProfilePreferences(false)){
+            profileStore.setActive(previousId);
+            restoreActiveProfilePreferences(false);
+            page.hint="Could not restore that profile's saved settings. The previous profile remains active.";
+            profileMenu(false);return;
+        }
         const auto* profile=profileStore.active();
-        if(!profile){profileStore.setActive(previousId);page.hint="That profile is no longer available.";return;}
+        if(!profile){profileStore.setActive(previousId);restoreActiveProfilePreferences(false);
+            page.hint="That profile is no longer available.";return;}
         picks.clear();watchlist.clear();
         for(const auto& item:profile->picks)
             if(validPick(item.ref,item.title))picks.push_back({item.ref,item.title});
@@ -92,8 +164,7 @@
         if(!save()){
             profileStore.setActive(previousId);
             picks=oldPicks;watchlist=oldWatchlist;
-            startup=oldStartup;homeOrder=oldHomeOrder;hiddenBands=oldHiddenBands;rotateHome=oldRotateHome;
-            dashboard.reset();refreshHome=true;
+            restoreActiveProfilePreferences(false);
             page.hint="Could not save the new active profile. The previous profile remains active.";
             profileMenu(false);return;
         }

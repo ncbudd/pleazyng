@@ -18,13 +18,21 @@ struct TestSettingsService {
     int resets=0;
     bool save=true;
     bool acceptImport=true;
+    bool failNextImport=false;
     bool validPortable=true;
+    bool exportOkay=true;
     int imports=0;
     std::string portable="{\"schema\":1,\"motionSmoothing\":0}";
-    bool resetSettings(){++resets;return save;}
+    bool resetSettings(){++resets;if(!save)return false;portable="{\"schema\":1,\"motionSmoothing\":0}";return true;}
     bool validatePortableSettings(const std::string&)const{return validPortable;}
-    bool exportPortableSettings(std::string& data)const{data=portable;return true;}
-    bool importPortableSettings(const std::string& data){++imports;if(!acceptImport)return false;portable=data;return true;}
+    bool exportPortableSettings(std::string& data)const{if(!exportOkay)return false;data=portable;return true;}
+    bool importPortableSettings(const std::string& data){
+        ++imports;
+        if(!acceptImport)return false;
+        portable=data;
+        if(failNextImport){failNextImport=false;return false;}
+        return true;
+    }
 };
 struct Application {
     static Application& getInstance(){static Application app;return app;}
@@ -529,7 +537,15 @@ static void profileStoreChecks(){
     assert(profiles.load() && profiles.profiles().size()==1);
     assert(profiles.active() && profiles.active()->id=="default");
     const std::vector<std::string> customOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
-    assert(profiles.setPreferences("default","games",customOrder,{"recent"},false));
+    plz::PortableSettings preferences;
+    preferences.appLanguage="fr-CA";preferences.catalogList=true;preferences.libraryDensity=5;
+    preferences.textSize=2;preferences.directHeight=1440;preferences.directFps=120;
+    preferences.directHevc=false;preferences.keepPictures=false;preferences.autoFel=false;
+    preferences.groupByServer=false;preferences.startup="games";preferences.homeOrder=customOrder;
+    preferences.hiddenBands={"recent"};preferences.rotateHome=false;
+    preferences.hasPlayerSettings=true;
+    preferences.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6,\"subtitleSize\":3}";
+    assert(profiles.setPreferences("default",preferences));
     assert(profiles.setCollections("default",{{"evo://plex/one","One"}},{}));
     const auto pin=plz::parental::hashPin("2468");assert(!pin.empty());
     std::string second;
@@ -546,12 +562,20 @@ static void profileStoreChecks(){
     assert(restored.active()->picks.size()==1 && restored.active()->picks.front().title=="Two");
     assert(restored.active()->watchlist.size()==1 && restored.active()->watchlist.front().title=="Show");
     assert(restored.find("default")->picks.front().title=="One");
-    assert(restored.find("default")->preferencesPresent && restored.find("default")->startup=="games" &&
-           restored.find("default")->homeOrder==customOrder && restored.find("default")->hiddenHome==std::vector<std::string>{"recent"} &&
-           !restored.find("default")->rotateHome);
-    assert(!restored.setPreferences("default","invalid",customOrder,{},true));
-    assert(!restored.setPreferences("default","games",{"browse","browse"},{},true));
-    assert(!restored.setPreferences("default","games",customOrder,{"browse"},true));
+    plz::PortableSettings stored;
+    assert(restored.find("default")->preferencesPresent &&
+           plz::parsePortableSettings(restored.find("default")->preferencesJson,stored));
+    assert(stored.appLanguage=="fr-CA" && stored.catalogList && stored.libraryDensity==5 &&
+           stored.textSize==2 && stored.directHeight==1440 && stored.directFps==120 && !stored.directHevc &&
+           !stored.keepPictures && !stored.autoFel && !stored.groupByServer && stored.startup=="games" &&
+           stored.homeOrder==customOrder && stored.hiddenBands==std::vector<std::string>{"recent"} &&
+           !stored.rotateHome && stored.hasPlayerSettings && stored.playerSettingsJson==preferences.playerSettingsJson);
+    auto invalid=preferences;invalid.startup="invalid";
+    assert(!restored.setPreferences("default",invalid));
+    invalid=preferences;invalid.homeOrder={"browse","browse"};
+    assert(!restored.setPreferences("default",invalid));
+    invalid=preferences;invalid.hiddenBands={"not-a-home-row"};
+    assert(!restored.setPreferences("default",invalid));
     assert(!restored.create("\n",""));
     assert(!restored.rename(second,std::string(97,'x')));
     assert(!restored.setCollections(second,{{"evo://plex/bad","unsafe://title"}},{}));
@@ -562,6 +586,19 @@ static void profileStoreChecks(){
     const auto corrupt=std::string(dir)+"/corrupt.json";
     {FILE* file=std::fopen(corrupt.c_str(),"wb");assert(file);std::fputs("{broken",file);std::fclose(file);}
     plz::ProfileStore bad(corrupt);assert(!bad.load());
+    const auto legacyPath=std::string(dir)+"/legacy.json";
+    {
+        std::ofstream legacy(legacyPath);
+        assert(legacy);
+        legacy<<R"({"version":1,"activeId":"default","profiles":[{"id":"default","name":"Default","pinHash":"","collectionsPresent":true,"preferencesPresent":true,"startup":"games","homeOrder":["browse","resume","nextup","recent","latest","saved","favorites","libraries"],"hiddenHome":["recent"],"rotateHome":false}]})";
+    }
+    plz::ProfileStore upgraded(legacyPath);
+    plz::PortableSettings migrated;
+    assert(upgraded.load() && upgraded.active()->preferencesPresent &&
+           plz::parsePortableSettings(upgraded.active()->preferencesJson,migrated) &&
+           migrated.startup=="games" && migrated.homeOrder.front()=="browse" &&
+           migrated.hiddenBands==std::vector<std::string>{"recent"} && !migrated.rotateHome &&
+           !migrated.hasPlayerSettings);
     std::filesystem::remove_all(dir);
 }
 
@@ -571,6 +608,9 @@ static void profilePreferenceMigrationChecks(){
     plz::Hub h;
     h.profileStore=plz::ProfileStore(std::string(dir)+"/profiles.json");
     assert(h.profileStore.load() && !h.profileStore.active()->preferencesPresent);
+    auto& player=evo::Application::getInstance().settings;
+    player.portable="{\"schema\":1,\"motionSmoothing\":4,\"subtitleSize\":2}";
+    player.exportOkay=false;
     {
         std::ofstream legacy("pleazyng-library.json");
         assert(legacy);
@@ -580,9 +620,18 @@ static void profilePreferenceMigrationChecks(){
     }
     h.load();
     const auto* active=h.profileStore.active();
-    assert(active && active->preferencesPresent && active->startup=="games" &&
-           active->homeOrder.front()=="browse" && active->hiddenHome==std::vector<std::string>{"favorites"} &&
-           !active->rotateHome);
+    assert(active && !active->preferencesPresent && h.startup=="games" &&
+           h.homeOrder.front()=="browse" &&
+           player.portable=="{\"schema\":1,\"motionSmoothing\":4,\"subtitleSize\":2}");
+    player.exportOkay=true;
+    assert(h.save());
+    active=h.profileStore.active();
+    plz::PortableSettings migrated;
+    assert(active && active->preferencesPresent &&
+           plz::parsePortableSettings(active->preferencesJson,migrated) && migrated.startup=="games" &&
+           migrated.homeOrder.front()=="browse" && migrated.hiddenBands==std::vector<std::string>{"favorites"} &&
+           !migrated.rotateHome && migrated.hasPlayerSettings &&
+           migrated.playerSettingsJson=="{\"schema\":1,\"motionSmoothing\":4,\"subtitleSize\":2}");
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("favorites") && !h.rotateHome);
     std::remove("pleazyng-library.json");
     std::filesystem::remove_all(dir);
@@ -604,17 +653,38 @@ static void profileSwitchChecks(){
     };
     h.picks={{"evo://plex/video:0:101","Default film"}};
     h.watchlist={{"evo://plex/video:0:102","Default queue"}};
+    auto& player=evo::Application::getInstance().settings;
+    const std::string defaultPlayer="{\"schema\":1,\"motionSmoothing\":5,\"subtitleSize\":2}";
+    const std::string childPlayer="{\"schema\":1,\"motionSmoothing\":8,\"subtitleSize\":4}";
+    player.portable=defaultPlayer;
+    h.appLanguage="fr-CA";h.catalogList=true;h.appearance.density=5;h.appearance.textSize=2;
+    h.appearance.solid=true;h.appearance.still=true;h.appearance.strongFocus=true;
+    h.appearance.clock=false;h.appearance.clockFormat=plztv::ClockFormat::TwelveHour;
+    h.appearance.badges=false;h.pcQuality.height=1440;h.pcQuality.fps=120;h.pcQuality.hevc=false;
+    h.mosaic.keepPictures=false;h.autoFel=false;h.groupByServer=false;
     h.startup="games";h.homeOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
     h.hiddenBands={"recent"};h.rotateHome=false;
     assert(h.save());
     std::string child;
     assert(h.profileStore.create("Child", "", &child));
+    assert(!h.profileStore.find(child)->preferencesPresent);
 
     h.home();h.profileMenu();click("Child");
     assert(h.profileStore.activeId()==child && h.picks.empty() && h.watchlist.empty());
-    assert(h.startup=="discover" && h.homeOrder.front()=="resume" && h.hiddenBands.empty() && h.rotateHome);
+    assert(h.appLanguage=="en" && !h.catalogList && h.appearance.density==3 && h.appearance.textSize==0 &&
+           !h.appearance.solid && !h.appearance.still && !h.appearance.strongFocus && h.appearance.clock &&
+           h.appearance.clockFormat==plztv::ClockFormat::System && h.appearance.badges &&
+           h.pcQuality.height==2160 && h.pcQuality.fps==60 && h.pcQuality.hevc && h.mosaic.keepPictures &&
+           h.autoFel && h.groupByServer && h.startup=="discover" && h.homeOrder.front()=="resume" &&
+           h.hiddenBands.empty() && h.rotateHome && player.portable=="{\"schema\":1,\"motionSmoothing\":0}");
     h.picks={{"evo://plex/video:0:201","Child film"}};
     h.watchlist={{"evo://plex/video:0:202","Child queue"}};
+    h.appLanguage="es";h.catalogList=true;h.appearance.density=2;h.appearance.textSize=1;
+    h.appearance.solid=true;h.appearance.still=false;h.appearance.strongFocus=true;
+    h.appearance.clock=false;h.appearance.clockFormat=plztv::ClockFormat::TwentyFourHour;
+    h.appearance.badges=false;h.pcQuality.height=1080;h.pcQuality.fps=30;h.pcQuality.hevc=false;
+    h.mosaic.keepPictures=false;h.autoFel=false;h.groupByServer=false;
+    player.portable=childPlayer;
     h.startup="search";h.homeOrder={"favorites","resume","nextup","recent","latest","saved","libraries","browse"};
     h.hiddenBands={"latest"};h.rotateHome=false;
     assert(h.save());
@@ -622,17 +692,36 @@ static void profileSwitchChecks(){
     const auto pin=plz::parental::hashPin("2468");assert(h.profileStore.setPinHash(child,pin));
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
+    assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
+           h.appearance.solid && h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
+           h.appearance.clockFormat==plztv::ClockFormat::TwelveHour && !h.appearance.badges &&
+           h.pcQuality.height==1440 && h.pcQuality.fps==120 && !h.pcQuality.hevc && !h.mosaic.keepPictures &&
+           !h.autoFel && !h.groupByServer && player.portable==defaultPlayer);
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("recent") && !h.rotateHome);
     h.profileMenu(false);click("Child");assert(kb && secret);enter("1357");
     assert(h.profileStore.activeId()=="default");
     h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
     assert(h.profileStore.activeId()==child && h.picks.front().title=="Child film" &&
            h.watchlist.front().title=="Child queue");
+    assert(h.appLanguage=="es" && h.catalogList && h.appearance.density==2 && h.appearance.textSize==1 &&
+           h.appearance.solid && !h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
+           h.appearance.clockFormat==plztv::ClockFormat::TwentyFourHour && !h.appearance.badges &&
+           h.pcQuality.height==1080 && h.pcQuality.fps==30 && !h.pcQuality.hevc && !h.mosaic.keepPictures &&
+           !h.autoFel && !h.groupByServer && player.portable==childPlayer);
     assert(h.startup=="search" && h.homeOrder.front()=="favorites" && h.hiddenBands.count("latest") && !h.rotateHome);
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film" &&
            h.watchlist.front().title=="Default queue");
+    assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
+           h.appearance.solid && h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
+           h.appearance.clockFormat==plztv::ClockFormat::TwelveHour && !h.appearance.badges &&
+           h.pcQuality.height==1440 && h.pcQuality.fps==120 && !h.pcQuality.hevc && !h.mosaic.keepPictures &&
+           !h.autoFel && !h.groupByServer && player.portable==defaultPlayer);
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("recent") && !h.rotateHome);
+    player.failNextImport=true;
+    h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
+    assert(h.profileStore.activeId()=="default" && h.appLanguage=="fr-CA" &&
+           h.appearance.density==5 && h.startup=="games" && player.portable==defaultPlayer);
     std::remove("pleazyng-library.json");
     std::filesystem::remove_all(dir);
 }
@@ -708,6 +797,11 @@ int main(int argc,char** argv){
         portable.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6}";
         assert(languageView.applyPortableSettings(portable));
         assert(evo::Application::getInstance().settings.portable==portable.playerSettingsJson);
+        plz::PortableSettings profileSettings;
+        assert(languageView.profileStore.active()->preferencesPresent &&
+               plz::parsePortableSettings(languageView.profileStore.active()->preferencesJson,profileSettings) &&
+               profileSettings.hasPlayerSettings &&
+               profileSettings.playerSettingsJson==portable.playerSettingsJson);
         auto rejected=portable;rejected.appLanguage="en";rejected.playerSettingsJson="{\"schema\":1}";
         auto& player=evo::Application::getInstance().settings;
         player.validPortable=false;int importsBefore=player.imports;
@@ -720,6 +814,7 @@ int main(int argc,char** argv){
         auto saved=plz::readSmall("pleazyng-library.json",512*1024);
         assert(saved.find("\"appLanguage\":\"fr\"")!=std::string::npos);
         std::remove("pleazyng-library.json");
+        std::remove("pleazyng-profiles.json");
     }
     if(argc==3 && !std::strcmp(argv[1],"room")){partyClient(argv[2]);return 0;}
     if(argc==2){networkGrid(argv[1]);return 0;}
@@ -1748,9 +1843,10 @@ int main(int argc,char** argv){
     h.hiddenLibraries.insert("evo://jellyfin/lib:movies:1");
     h.groupByServer=false;h.rotateHome=false;h.startup="games";
     h.pcQuality.height=720;h.mosaic.keepPictures=false;h.autoFel=false;
+    const int previousPlayerResets=Application::getInstance().settings.resets;
     h.home();click("Settings");click("Restore default settings");
     assert(h.page.title=="Restore default settings");click("Restore defaults");
-    assert(h.page.title=="Settings reset" && Application::getInstance().settings.resets==1);
+    assert(h.page.title=="Settings reset" && Application::getInstance().settings.resets==previousPlayerResets+1);
     assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.catalogList);
     assert(h.homeOrder.front()=="resume" && h.hiddenBands.empty() && h.libraryOrder.empty() &&
            h.hiddenLibraries.empty() && h.groupByServer && h.rotateHome);

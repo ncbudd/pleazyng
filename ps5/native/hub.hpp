@@ -437,37 +437,15 @@ struct Hub {
            (!player || !player->validatePortableSettings(value.playerSettingsJson) ||
             !player->exportPortableSettings(previousPlayer)))return false;
         PortableSettings previous=portableSettings();
-        auto apply=[this](const PortableSettings& next){
-            appLanguage=next.appLanguage;
-            catalogList=next.catalogList;
-            appearance.density=next.libraryDensity;
-            appearance.textSize=next.textSize;
-            appearance.solid=next.reduceTransparency;
-            appearance.still=next.reduceMotion;
-            appearance.strongFocus=next.strongFocus;
-            appearance.clock=next.homeClock;
-            appearance.clockFormat=static_cast<plztv::ClockFormat>(next.clockFormat);
-            appearance.badges=next.posterBadges;
-            pcQuality.height=next.directHeight;
-            pcQuality.fps=next.directFps;
-            pcQuality.hevc=next.directHevc;
-            mosaic.keepPictures=next.keepPictures;
-            autoFel=next.autoFel;
-            pleazyng_fel_set(autoFel);
-            groupByServer=next.groupByServer;
-            rotateHome=next.rotateHome;
-            startup=next.startup;
-            homeOrder=next.homeOrder;
-            hiddenBands=std::set<string>(next.hiddenBands.begin(),next.hiddenBands.end());
-            dashboard.reset();
-            refreshHome=true;
-        };
-        apply(value);
-        if(save()){
-            if(!value.hasPlayerSettings || player->importPortableSettings(value.playerSettingsJson))return true;
+        applyNativeProfilePreferences(value);
+        if(value.hasPlayerSettings && !player->importPortableSettings(value.playerSettingsJson)){
             player->importPortableSettings(previousPlayer);
+            applyNativeProfilePreferences(previous);
+            return false;
         }
-        apply(previous);
+        if(save())return true;
+        if(value.hasPlayerSettings)player->importPortableSettings(previousPlayer);
+        applyNativeProfilePreferences(previous);
         save();
         return false;
     }
