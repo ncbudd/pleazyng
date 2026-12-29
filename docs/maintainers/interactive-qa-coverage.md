@@ -35,11 +35,15 @@ commits change QA workflows and harnesses.
   and [`52471728991`](https://github.com/snapetech-org/pleazyng/actions/runs/52471728991)
   failed at Search. Screenshots and logs are retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/`.
-  The new harness moves to x=120 outside the rail, waits, then re-enters at x=68
-  so Xvfb's initial pointer position cannot suppress a MouseRegion enter event.
-  Exact-source x64/ARM64 run
+  The x120-to-x68 retry in
   [`52473834221`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834221)
-  is in progress. Fourteen focused Linux workflow tests pass.
+  failed on both architectures. The harness waited 100 ms, shorter than the
+  rail's 150 ms delayed-collapse; re-entry canceled the timer before the rail
+  cleared its hovered state. Artifacts and logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52473834221/`.
+  The corrected harness waits 250 ms outside the rail before re-entering at
+  x=68. Fourteen focused Linux workflow tests pass; exact-source
+  requalification has not started yet.
 - Commit `101adf343` builds the full Windows CMake graph before installing the
   debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
   x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)

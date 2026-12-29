@@ -311,7 +311,10 @@ class DesktopUiSession:
         # Xvfb starts its pointer at (0, 0), inside the rail's 80px MouseRegion;
         # leave the region first so moving to Search produces a real enter event.
         self.hover(120, 118)
-        time.sleep(0.1)
+        # Let the rail's 150ms delayed collapse finish before re-entering. A
+        # faster return cancels the timer while _isHovered is still true, so
+        # _onHoverEnter treats it as a duplicate and leaves the rail collapsed.
+        time.sleep(0.25)
         self.hover(68, 118)
         self.wait("Search", timeout=10)
         self.click("Search")
