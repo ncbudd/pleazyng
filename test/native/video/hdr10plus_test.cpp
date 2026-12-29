@@ -120,7 +120,16 @@ static void checkSplitP010() {
 static void checkLightBounds() {
     constexpr int w=8;
     const unsigned *lut=linearLight();
-    for (unsigned head : {0u, 50u, 1000u, 100000u}) {
+#ifdef PZ_HDR_AVX2
+    // The last unrounded value the fast path accepts must be safe even
+    // when several LUT entries round to the same tenth of a nit.
+    for (unsigned floor=0;floor<=1000;++floor) {
+        int last=pz_hdr_safe_cutoff(floor,lut);
+        assert(lut[pz_hdr_bin(last)]<=floor);
+        assert(lut[pz_hdr_bin(last+1)]>floor);
+    }
+#endif
+    for (unsigned head : {0u, 50u, 999u, 1000u, 100000u}) {
         for(int changed=-1; changed<16; ++changed) {
             uint16_t y[16], u[4], v[4], uv[8];
             for(int i=0;i<16;++i) y[i]=i==changed ? 700 : 180+i;

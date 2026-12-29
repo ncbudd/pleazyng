@@ -224,12 +224,34 @@ static inline PZ_HDR_FAST void pz_hdr_add8(unsigned bins[],__m256i base,__m256i 
     }
 }
 
+static inline PZ_HDR_FAST void pz_hdr_max_bins8(unsigned bins[],__m256i base,__m256i delta) {
+    unsigned index[8];
+    _mm256_storeu_si256((__m256i*)index,pz_hdr_codes8(base,delta));
+    for(int i=0;i<8;++i) ++bins[index[i]];
+}
+
+static inline int pz_hdr_safe_cutoff(unsigned floor_y,const unsigned linear[]) {
+    // The min-heap floor can only rise. A conservative threshold for
+    // the entire span avoids three PQ gathers per row in dim regions.
+    // Find the first LUT entry strictly above either limit, including
+    // ties from rounding and clipping. Compare before the 12-bit shift.
+
+    int lo=0,hi=4096;
+    while(lo<hi) {
+        int mid=(lo+hi)/2;
+        if(linear[mid]<=floor_y)lo=mid+1;else hi=mid;
+    }
+    return lo*4096-2049;
+}
+
 // Each vector spans eight adjacent sites. Stay on the run-length path
 // for constant regions. Never assume that Cb and Cr share an allocation.
 static PZ_HDR_FAST int pz_hdr_span8(bool packed,const uint8_t *top,const uint8_t *bottom,
                                    const uint8_t *u,const uint8_t *v,int x,int w,int peak[3],
-                                   unsigned bins[],struct pz_hdr_luminance *light,const unsigned linear[]) {
+                                   unsigned bins[],struct pz_hdr_luminance *light,const unsigned linear[],
+                                   int upper_limit) {
     __m256i highs[3]={_mm256_setzero_si256(),_mm256_setzero_si256(),_mm256_setzero_si256()};
+    const __m256i cutoff=_mm256_set1_epi32(upper_limit);
     do {
         int offset=packed?2*x:x;
         __m256i t=_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)(top+2*x)));
@@ -274,8 +296,16 @@ static PZ_HDR_FAST int pz_hdr_span8(bool packed,const uint8_t *top,const uint8_t
         highs[0]=_mm256_max_epi32(highs[0],_mm256_add_epi32(max_y,red));
         highs[1]=_mm256_max_epi32(highs[1],_mm256_add_epi32(max_y,green));
         highs[2]=_mm256_max_epi32(highs[2],_mm256_add_epi32(max_y,blue));
-        pz_hdr_add8(bins,t,red,green,blue,light,linear);
-        pz_hdr_add8(bins,b,red,green,blue,light,linear);
+        __m256i delta=_mm256_max_epi32(red,_mm256_max_epi32(green,blue));
+        __m256i upper=_mm256_add_epi32(max_y,delta);
+        if (!_mm256_movemask_epi8(_mm256_cmpgt_epi32(upper,cutoff))) {
+            delta=_mm256_add_epi32(delta,_mm256_set1_epi32(2048));
+            pz_hdr_max_bins8(bins,t,delta);
+            pz_hdr_max_bins8(bins,b,delta);
+        } else {
+            pz_hdr_add8(bins,t,red,green,blue,light,linear);
+            pz_hdr_add8(bins,b,red,green,blue,light,linear);
+        }
         x+=8;
         offset=packed?2*x:x;
         if (x+8>w || pz_hdr_flat(top+2*x,bottom+2*x,u+offset,v+offset,packed)) break;
@@ -302,6 +332,8 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
 #endif
 #ifdef PZ_HDR_AVX2
     const bool avx2=__builtin_cpu_supports("avx2");
+    unsigned previous=UINT32_MAX;
+    int cutoff=0;
 #endif
     for (int y=start; y<end; y+=2) {
         const uint8_t *u=planes[1]+(y/2)*pitch[1], *v=planes[2]+(y/2)*pitch[2];
@@ -313,7 +345,12 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
             if(!flat && x+8<=w) {
 #ifdef PZ_HDR_AVX2
                 if (avx2) {
-                    int next=pz_hdr_span8(p010,top,bottom,u,v,x,w,peak,histogram,light,linear);
+                    unsigned floor_y=light->top[0]<1000?light->top[0]:1000;
+                    if (floor_y!=previous) {
+                        cutoff=pz_hdr_safe_cutoff(floor_y,linear);
+                        previous=floor_y;
+                    }
+                    int next=pz_hdr_span8(p010,top,bottom,u,v,x,w,peak,histogram,light,linear,cutoff);
                     if (next<0) return false;
                     x=next-2;
                     continue;
