@@ -220,7 +220,7 @@ bool PackStandardDvCarrier(
         uint32_t c = chroma[component];
         if (pixel < metadata_pixels) {
           const auto& packet = packets.packets[pixel / StandardDvPacketBatch::kPixelsPerPacket];
-          const unsigned bit = pixel % (8u * packet.size());
+          const size_t bit = pixel % (8u * packet.size());
           const unsigned data = (packet[bit / 8] >> (7 - bit % 8)) & 1u;
           c = (c & ~1u) | (data ^ Parity((c >> 1) ^ y));
         }
