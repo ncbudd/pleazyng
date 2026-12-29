@@ -93,8 +93,9 @@ bool DrmStandardDvOutput::RetryRejectedMode(DrmAtomicPresenter& presenter) {
 
 bool DrmStandardDvOutput::Allocate(DrmAtomicPresenter& presenter, uint32_t width, uint32_t height) {
   width_ = height_ = 0;
+  const bool rgb10 = presenter.static_hdr10() || presenter.hdr10plus_version() >= 0;
   for (auto& buffer : buffers_) {
-    buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height, presenter.hdr10plus_version() >= 0);
+    buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height, rgb10);
     if (!buffer) {
       for (auto& allocated : buffers_) {
         if (allocated) allocated->DiscardUnsubmitted(presenter.fd());
@@ -105,7 +106,7 @@ bool DrmStandardDvOutput::Allocate(DrmAtomicPresenter& presenter, uint32_t width
   }
   const char* trace = std::getenv("PLEAZYNG_HDR10PLUS_TRACE");
   if (presenter.hdr10plus_version() >= 0 && trace && !std::strcmp(trace, "1")) trace_.emplace();
-  adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version());
+  adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version(), presenter.static_hdr10());
   width_ = width;
   height_ = height;
   accepted_ = presenter.presented_frames();
@@ -121,23 +122,33 @@ std::shared_ptr<DrmStandardDvBuffer> DrmStandardDvOutput::Acquire() const {
 }
 
 bool DrmStandardDvOutput::Submit(
-    DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame) {
+    DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame,
+    bool prefer_static) {
   if (!buffer || pending_ || buffer->in_scanout_ || (buffer != buffers_[0] && buffer != buffers_[1])) return false;
-  if (!presenter.Submit({
-          buffer->framebuffer_,
-          width_,
-          height_,
-          [buffer](bool reusable) { buffer->in_scanout_ = !reusable; },
-          frame.hdr10plus,
-      }))
-    return false;
+  auto submit = [&] {
+    return presenter.Submit({
+        buffer->framebuffer_, width_, height_, [buffer](bool reusable) { buffer->in_scanout_ = !reusable; },
+        frame.hdr10plus,
+    });
+  };
+  if (prefer_static || !submit()) {
+    // The static fallback shares the exact reconstructed PQ pixels. Do
+    // not turn a failed tunnel or invalid measurement into an HDR10 frame.
+    const int version = presenter.hdr10plus_version();
+    if (version < 0 || !frame.hdr10plus.Valid(version) || !presenter.UseStaticHdr10()) return false;
+    frame.hdr10plus.payload = {};
+    frame.hdr10plus.static_pq = true;
+    if (!submit()) return false;
+    adapter_.SetTarget({}, -1, true);
+  }
   buffer->in_scanout_ = true;
   pending_ = std::move(frame);
   return true;
 }
 
 bool DrmStandardDvOutput::Acknowledge(DrmAtomicPresenter& presenter) {
-  if (!pending_ || presenter.pending() || (!presenter.standard_dv_signaled() && !presenter.hdr10plus_signaled()) ||
+  if (!pending_ || presenter.pending() ||
+      (!presenter.standard_dv_signaled() && !presenter.hdr10plus_signaled() && !presenter.hdr10_signaled()) ||
       presenter.presented_frames() != accepted_ + 1)
     return false;
   ++accepted_;

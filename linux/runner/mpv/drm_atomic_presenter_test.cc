@@ -83,7 +83,7 @@ struct Kernel {
   uint32_t device = 0;
   uint32_t port = 1;
   bool low_latency = false;
-  bool plus = false;
+  bool plus = false, static_pq = false;
   bool reject_vendor = false;
   void AddPlusSink(bool native = false) {
     plus = !native;
@@ -265,7 +265,7 @@ struct Kernel {
         return -1;
       }
       auto& request = *static_cast<drm_mode_create_blob*>(data);
-      if (plus && request.length == sizeof(hdr_output_metadata)) {
+      if ((plus || static_pq) && request.length == sizeof(hdr_output_metadata)) {
         const auto& hdr = *reinterpret_cast<const hdr_output_metadata*>(request.data);
         assert(!hdr.metadata_type && hdr.hdmi_metadata_type1.eotf == 2);
         assert(hdr.hdmi_metadata_type1.max_display_mastering_luminance == 1000);
@@ -299,16 +299,17 @@ struct Kernel {
         }
       }
       const bool disable = commit.values.at({55, 201}) == 0;
-      assert(commit.values.at({44, 101}) == (plus && !disable ? 899 + blob_created : 0));
+      const bool pq = plus || static_pq;
+      assert(commit.values.at({44, 101}) == (pq && !disable ? (plus ? 899 : 900) + blob_created : 0));
       if (plus || commit.values.count({44, 108}))
         assert(commit.values.at({44, 108}) == (plus && !disable ? 900 + blob_created : 0));
-      assert(commit.values.at({44, 102}) == (standard && !plus && !low_latency && !disable ? 1u : 0u));
+      assert(commit.values.at({44, 102}) == (standard && !pq && !low_latency && !disable ? 1u : 0u));
       if (commit.values.count({44, 106}) || low_latency)
         assert(commit.values.at({44, 106}) == (low_latency && !disable ? 1u : 0u));
       if (standard) {
-        assert(commit.values.at({44, 103}) == (disable ? 12u : plus ? 10u : 8u));
+        assert(commit.values.at({44, 103}) == (disable ? 12u : pq ? 10u : 8u));
         assert(commit.values.at({44, 104}) == (disable ? 9u : 7u));
-        assert(commit.values.at({44, 105}) == (disable ? 5u : plus ? 12u : 0u));
+        assert(commit.values.at({44, 105}) == (disable ? 5u : pq ? 12u : 0u));
       }
       if (disable) {
         ++disable_count;
@@ -318,7 +319,7 @@ struct Kernel {
             commit.values.at({55, 200}) == 0);
       } else {
         assert(commit.values.at({44, 100}) == 55 && commit.values.at({66, 301}) == 55);
-        assert(commit.values.at({55, 200}) == (plus ? 901 : 900 + blob_created));
+        assert(commit.values.at({55, 200}) == (pq ? 901 : 900 + blob_created));
         assert(commit.values.at({66, 304}) == (1920u << 16) && commit.values.at({66, 305}) == (1080u << 16));
       }
       if ((disable && reject_disable) || ((request.flags & DRM_MODE_ATOMIC_TEST_ONLY) && reject_test) ||
@@ -400,6 +401,41 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink();
+    assert(f.ConfigureDv() && f.presenter->Submit(f.PlusFrame(1000)));
+    assert(!f.presenter->UseStaticHdr10() && f.Flip() && f.presenter->hdr10plus_signaled());
+    f.state.reject_vendor = true;
+    assert(!f.presenter->Submit(f.PlusFrame(1001)) && f.presenter->UseStaticHdr10());
+    assert(!f.presenter->hdr10_signaled() && !f.presenter->hdr10plus_signaled());
+    assert(!f.presenter->Submit(f.Frame(1001)) && !f.presenter->Submit(f.PlusFrame(1001)));
+    auto pq = f.Frame(1001);
+    pq.hdr10plus.static_pq = true;
+    pq.hdr10plus.max_nits = 1000;
+    f.state.plus = false;
+    f.state.static_pq = true;
+    assert(f.presenter->Submit(pq) && !f.presenter->hdr10_signaled());
+    assert(f.Flip() && f.presenter->hdr10_signaled() && !f.presenter->standard_dv_signaled());
+    assert(!f.presenter->UseStaticHdr10() && f.presenter->presented_frames() == 2);
+    assert(f.presenter->Stop() && !f.presenter->hdr10_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink(true);
+    f.state.properties[44].pop_back();  // PQ and BT.2020 remain, no vendor property.
+    f.state.properties[44].erase(f.state.properties[44].begin() + 6);  // no player-led switch
+    assert(f.ConfigureDv() && !f.presenter->UseStaticHdr10());
+    f.state.reject_test = true;
+    assert(!f.presenter->Submit(f.Frame(1000)) && f.presenter->RetryRejectedDvMode());
+    assert(f.presenter->static_hdr10() && f.presenter->hdr10plus_version() == -1);
+    f.state.reject_test = false;
+    f.state.static_pq = true;
+    auto pq = f.Frame(1001);
+    pq.hdr10plus.static_pq = true;
+    pq.hdr10plus.max_nits = 1000;
+    assert(f.presenter->Submit(pq) && f.Flip() && f.presenter->hdr10_signaled());
+  });
   Run([] {
     Fixture f;
     f.state.AddDvSink(true);

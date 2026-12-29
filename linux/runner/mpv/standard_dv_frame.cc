@@ -70,9 +70,9 @@ bool StandardDvFrameAdapter::Pack(
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
   if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
 #ifdef _WIN32
-  if (target_.peak_pq || plus_version_ >= 0) return false;
+  if (target_.peak_pq || static_hdr10_ || plus_version_ >= 0) return false;
 #else
-  if (plus_version_ >= 0)
+  if (static_hdr10_ || plus_version_ >= 0)
     return !target_.peak_pq && hdr10plus::Pack(
                                    plus_version_, frame, rgba, rgba_stride, rgba_length, target, target_stride,
                                    target_length, prepared.hdr10plus);

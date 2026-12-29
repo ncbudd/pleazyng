@@ -20,6 +20,7 @@ struct DvSink {
   bool standard = false;
   DvTarget low_latency;
   int hdr10plus_version = -1;
+  bool pq_rgb = false;
 };
 
 // Derive the display's gamut boundary from barycentric coordinates in
@@ -91,9 +92,10 @@ inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
         return {};
     }
   }
-  if (pq && rgb2020 && version_plus >= 0 && version_plus <= 1) {
+  if (pq && rgb2020) {
     if (!sink) sink.emplace();
-    sink->hdr10plus_version = version_plus;
+    sink->pq_rgb = true;
+    if (version_plus >= 0 && version_plus <= 1) sink->hdr10plus_version = version_plus;
   }
   return sink;
 }

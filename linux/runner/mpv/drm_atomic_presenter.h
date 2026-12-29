@@ -73,6 +73,10 @@ class DrmAtomicPresenter {
   bool standard_dv_signaled() const;
   int hdr10plus_version() const;
   bool hdr10plus_signaled() const;
+  bool hdr10_signaled() const;
+  bool static_hdr10() const;
+  // One-way downgrade of the same RGB10 scanout between flips.
+  bool UseStaticHdr10();
   DvTarget low_latency_target() const;
   const std::string& error() const;
 

@@ -37,7 +37,8 @@ class DrmStandardDvOutput {
   bool Configure(DrmAtomicPresenter& presenter, uint32_t connector, uint32_t width, uint32_t height, double fps);
   std::shared_ptr<DrmStandardDvBuffer> Acquire() const;
   bool Submit(
-      DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame);
+      DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame,
+      bool prefer_static = false);
   bool RetryRejectedMode(DrmAtomicPresenter& presenter);
   bool Acknowledge(DrmAtomicPresenter& presenter);
   const char* hdr10plus_reference() const { return trace_ ? trace_->data().c_str() : ""; }

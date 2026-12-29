@@ -143,6 +143,18 @@ void TestFrameAdapter() {
             1, picture, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth, reference.size(), scalar,
             false));
     assert(reference == carrier && scalar.payload == measured->hdr10plus.payload);
+    mpv::StandardDvFrameAdapter hdr10;
+    hdr10.SetTarget({}, -1, true);
+    auto static_frame = hdr10.Prepare(picture, true);
+    assert(static_frame);
+    std::fill(reference.begin(), reference.end(), 0);
+    assert(hdr10.Pack(picture, *static_frame, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth,
+                      reference.size()));
+    assert(reference == carrier && static_frame->hdr10plus.Valid(-1) && !static_frame->hdr10plus.Valid(1));
+    assert(static_frame->hdr10plus.max_nits == measured->hdr10plus.max_nits);
+    assert(static_frame->hdr10plus.min_0001_nits == measured->hdr10plus.min_0001_nits);
+    static_frame->hdr10plus.payload[0] = 1;
+    assert(!static_frame->hdr10plus.Valid(-1));
     assert(!mpv::hdr10plus::Pack(
         1, picture, rgba.data(), kWidth * 4, rgba.size() - 1, reference.data(), kWidth, reference.size(), scalar));
     mpv::Hdr10PlusTrace trace;

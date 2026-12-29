@@ -14,10 +14,15 @@ struct Hdr10PlusFrame {
   uint16_t max_nits = 0;
   uint16_t min_0001_nits = 0;
 
+  // An uninitialized frame (or a Dolby tunnel) must never be admitted
+  // as a static HDR10 picture just because its vendor bytes are zero.
+  bool static_pq = false;
+
   bool Valid(int version) const {
+    if (max_nits > 10000 || (max_nits && min_0001_nits > max_nits * 10000)) return false;
+    if (static_pq) return version == -1 && payload == std::array<uint8_t, 27>{};
     if ((version != 0 && version != 1) || payload[0] != 0x8b || payload[1] != 0x84 || payload[2] != 0x90 ||
-        payload[3] != version * 64 || payload[26] != 0x40 || max_nits > 10000 ||
-        (max_nits && min_0001_nits > max_nits * 10000))
+        payload[3] != version * 64 || payload[26] != 0x40)
       return false;
     // Generated Profile A has no authored curve, knee or anchors.
     for (int i = 14; i < 26; ++i)

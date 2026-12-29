@@ -94,8 +94,18 @@ One atomic request binds the framebuffer, static PQ metadata and the
 On each matching flip verify both blob IDs, EDID and link settings.
 Successful readback reports `hdr10plus=kernel-confirmed` and
 `carrier=bt2020-pq-rgb10`. Native DV remains unavailable on this route.
-Disable clears both blobs. A failed test, failed commit, changed readback
-or six consecutive slow conversions returns playback to the embedded renderer.
+Disable clears both blobs. When a driver rejects the first Dolby modeset,
+verify the lease, timing and EDID again before trying the next compatible
+mode. Try TV-led Dolby Vision, player-led Dolby Vision, HDR10+ and HDR10
+in that order. Render again into a new buffer when leaving a Dolby mode.
+
+A rejected HDR10+ submission or six consecutive late HDR10+ conversions
+can keep the same reconstructed PQ raster. Clear the dynamic payload in the
+same transaction as the static metadata. Confirm the vendor property is zero
+and report `hdr10=kernel-confirmed` only after the flip. Remaining frames
+skip metering. An invalid picture, a readback mismatch, a rejected static
+submission or six more consecutive slow conversions returns playback to
+the embedded renderer. Ordinary static-only desktops keep their compositor.
 
 Set `PLEAZYNG_BENCH_HDR10PLUS_FRAMES=2880` when running the carrier test
 to measure 4K conversion only. It exits with status 3 for any frame taking

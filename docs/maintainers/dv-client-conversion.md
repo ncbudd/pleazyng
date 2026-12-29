@@ -282,7 +282,13 @@ a matching full-width video and fullscreen playback with no input for five
 seconds. Vertical letterboxing is permitted. A blend, subtitle overlay,
 pause, HDR Off, DV Off, focus loss, disconnect or stale picture releases the
 route. The worker clears the private surface and attempts to restore the
-previous driver state on exit.
+previous driver state on exit. Restore checks include mastering metadata,
+format, range and bit depth. The presenter leaves an external mode change
+alone. While waiting for a flip, the newest picture replaces an older
+unsubmitted picture. Duplicate redraws do not count toward the three
+consecutive replacements that release the display. `replaced-pictures`
+reports replacements and the next unique picture refreshes the metadata
+after any gap in submitted frame IDs.
 
 Inspect `plezyng-dv-output-owner`. The value `nvapi-mode7-presented`
 requires both a successful DXGI present and mode readback. The counters

@@ -102,6 +102,7 @@ struct DrmAtomicPresenter::Impl {
   std::vector<SignalProperty> signal_properties;
   DvTarget target;
   int plus_version = -1;
+  bool rgb10 = false;
   uint32_t static_blob = 0, dynamic_blob = 0;
   static constexpr auto kPlus = "HDR10PLUS_VSIF";
   static constexpr auto kStatic = "HDR_OUTPUT_METADATA";
@@ -308,11 +309,10 @@ struct DrmAtomicPresenter::Impl {
       if (!standard || !sink->standard) {
         if (!skip_low_latency && rgb8 && connector_properties.count(kLowLatency) && sink->low_latency.peak_pq)
           target = sink->low_latency;
-        else if (
-            !ps5_link && sink->hdr10plus_version >= 0 && connector_properties.count(kPlus) &&
-            connector_properties.count(kStatic))
-          plus_version = sink->hdr10plus_version;
-        else
+        else if (!ps5_link && sink->pq_rgb && connector_properties.count(kStatic)) {
+          rgb10 = true;
+          if (connector_properties.count(kPlus)) plus_version = sink->hdr10plus_version;
+        } else
           return false;
       }
     }
@@ -321,10 +321,10 @@ struct DrmAtomicPresenter::Impl {
       if (!Has(connector_properties, name, DRM_MODE_PROP_RANGE)) return false;
       const auto& signal = connector_properties.at(name);
       if (!Range(signal, 0, 1, true)) return false;
-      const bool selected = plus_version < 0 && (name == kLowLatency) == (target.peak_pq != 0);
+      const bool selected = !rgb10 && (name == kLowLatency) == (target.peak_pq != 0);
       signal_properties.push_back({name, signal, selected ? 1u : 0u});
     }
-    const uint64_t bits = plus_version >= 0 ? 10 : 8;
+    const uint64_t bits = rgb10 ? 10 : 8;
     if (bits == 10 && !Range(depth, bits, bits, false)) return false;
     signal_properties.push_back({kDepth, depth, bits});
     const auto set_enum = [&](const char* property, const char* name, bool required) {
@@ -337,7 +337,7 @@ struct DrmAtomicPresenter::Impl {
       return true;
     };
     return set_enum("Broadcast RGB", "Full", true) &&
-           set_enum("Colorspace", plus_version >= 0 ? "BT2020_RGB" : "Default", plus_version >= 0) &&
+           set_enum("Colorspace", rgb10 ? "BT2020_RGB" : "Default", rgb10) &&
            set_enum("scaling mode", "None", false) && set_enum("underscan", "off", false);
   }
 
@@ -437,6 +437,7 @@ struct DrmAtomicPresenter::Impl {
       pq.max_display_mastering_luminance = frame.max_nits;
       pq.min_display_mastering_luminance = frame.min_0001_nits;
       hdr = owner.MakeBlob(&metadata, sizeof(metadata));
+      if (frame.static_pq) return hdr != 0;
       if (hdr) vendor = owner.MakeBlob(frame.payload.data(), frame.payload.size());
       return hdr && vendor;
     }
@@ -511,6 +512,7 @@ bool DrmAtomicPresenter::Configure(
   self.connector = self.crtc = self.plane = 0;
   self.target = {};
   self.plus_version = -1;
+  self.rgb10 = false;
   self.standard_dv = encoding == DrmOutputEncoding::kStandardDolbyVision;
   self.standard_dv_signaled = false;
   self.signal_properties.clear();
@@ -636,7 +638,7 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
 bool DrmAtomicPresenter::RetryRejectedDvMode() {
   auto& self = *impl_;
   if (!std::exchange(self.rejected_first_mode, false) || self.fd < 0 || !self.mode_blob || self.enabled ||
-      self.queued.framebuffer || !self.standard_dv || self.ps5_link || self.plus_version >= 0)
+      self.queued.framebuffer || !self.standard_dv || self.ps5_link || self.rgb10)
     return false;
   // Never trust an old EDID after a hotplug. Check the same lease and
   // connector snapshot before trying the next signal on this timing.
@@ -670,7 +672,7 @@ bool DrmAtomicPresenter::Submit(DrmScanoutFrame frame) {
       frame.width != self.mode.hdisplay || frame.height != self.mode.vdisplay)
     return self.Fail("invalid-atomic-frame");
   Impl::PendingMetadata metadata{self};
-  if (self.plus_version >= 0 && !metadata.Create(frame.hdr10plus)) return self.Fail("hdr10plus-metadata-invalid");
+  if (self.rgb10 && !metadata.Create(frame.hdr10plus)) return self.Fail("hdr-metadata-invalid");
   auto transaction = self.FrameTransaction(frame.framebuffer, false, metadata.hdr, metadata.vendor);
   const uint32_t modeset = self.enabled ? 0 : DRM_MODE_ATOMIC_ALLOW_MODESET;
   auto request = transaction.Request(DRM_MODE_ATOMIC_TEST_ONLY | modeset);
@@ -795,7 +797,18 @@ double DrmAtomicPresenter::refresh_rate() const {
   return mode.htotal && mode.vtotal ? 1000.0 * mode.clock / mode.htotal / mode.vtotal : 0.0;
 }
 DvTarget DrmAtomicPresenter::low_latency_target() const { return impl_->target; }
-bool DrmAtomicPresenter::standard_dv_signaled() const { return impl_->standard_dv_signaled && impl_->plus_version < 0; }
+bool DrmAtomicPresenter::standard_dv_signaled() const { return impl_->standard_dv_signaled && !impl_->rgb10; }
+bool DrmAtomicPresenter::static_hdr10() const { return impl_->rgb10 && impl_->plus_version < 0; }
+bool DrmAtomicPresenter::hdr10_signaled() const { return impl_->standard_dv_signaled && static_hdr10(); }
+bool DrmAtomicPresenter::UseStaticHdr10() {
+  auto& self = *impl_;
+  if (self.fd < 0 || !self.mode_blob || self.queued.framebuffer || !self.rgb10 || self.plus_version < 0) return false;
+  // Keep active blobs alive until the new commit retires them. Do not
+  // advertise the new signal until the matching flip confirms VSIF = 0.
+  self.standard_dv_signaled = false;
+  self.plus_version = -1;
+  return true;
+}
 int DrmAtomicPresenter::hdr10plus_version() const { return impl_->plus_version; }
 bool DrmAtomicPresenter::hdr10plus_signaled() const { return impl_->standard_dv_signaled && impl_->plus_version >= 0; }
 const std::string& DrmAtomicPresenter::error() const { return impl_->error; }

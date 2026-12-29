@@ -178,6 +178,7 @@ inline bool Pack(
     int version, const pleazyng_standard_dv_frame& frame, const uint16_t* src, size_t pitch, size_t length,
     uint32_t* dst, size_t stride, size_t capacity, Hdr10PlusFrame& result, bool simd = true) {
   result = {};
+  if (version < -1 || version > 1) return false;
   const size_t w = frame.width, h = frame.height;
   if (!src || !dst || !w || !h || w > 4096 || h > 2160 || pitch < w * 4 || stride < w || pitch > SIZE_MAX / h ||
       stride > SIZE_MAX / h || length < (h - 1) * pitch + w * 4 || capacity < (h - 1) * stride + w ||
@@ -193,6 +194,9 @@ inline bool Pack(
     bottom -= a[3];
   }
   const unsigned pixels = (right - left) * (bottom - top);
+  // Static HDR10 uses the identical PQ transform with no histogram, peak
+  // tracking or percentile reduction. Keep all pixels, including mattes.
+  if (version == -1) bottom = 0;
   static const low_latency::Transfer lut;
   const DvTarget full{4095, {}};
   low_latency::Mapper mapper(lut, full, frame);
@@ -205,13 +209,17 @@ inline bool Pack(
     jobs[i].stats.y.count = pixels / 10000 + 1;
   }
   if (!low_latency::RunRows(jobs, workers)) return false;
+  result.max_nits = std::lround(lut.nits[frame.source_max_pq]);
+  result.min_0001_nits = std::min(65535L, std::lround(10000 * lut.nits[frame.source_min_pq]));
+  if (version == -1) {
+    result.static_pq = true;
+    return result.Valid(version);
+  }
   auto& stats = jobs[0].stats;
   for (size_t i = 1; i < workers; ++i) {
     for (int j = 0; j < 1024; ++j) stats.bins[j] += jobs[i].stats.bins[j];
     pz_hdr_merge_y(&stats.y, &jobs[i].stats.y);
   }
-  result.max_nits = std::lround(lut.nits[frame.source_max_pq]);
-  result.min_0001_nits = std::min(65535L, std::lround(10000 * lut.nits[frame.source_min_pq]));
   return stats.Payload(version, pixels, result) && result.Valid(version);
 }
 

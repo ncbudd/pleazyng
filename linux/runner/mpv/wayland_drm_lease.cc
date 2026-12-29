@@ -409,16 +409,18 @@ std::string WaylandDrmLease::Diagnostics() const {
   std::ostringstream result;
   const bool signaled = impl_->presenter && impl_->presenter->standard_dv_signaled();
   const bool plus = impl_->presenter && impl_->presenter->hdr10plus_signaled();
+  const bool hdr10 = impl_->presenter && impl_->presenter->hdr10_signaled();
   const bool low_latency = signaled && impl_->presenter->low_latency_target().peak_pq;
   result << "native-dv="
          << (low_latency ? "low-latency-kernel-confirmed"
              : signaled  ? "standard-kernel-confirmed"
                          : "unavailable")
          << ";lease-state=" << state << ";offers=" << offers.size() << ";standard-dv-driver-candidates=" << candidates
-         << ";hdr10plus=" << (plus ? "kernel-confirmed" : "inactive") << ";carrier="
+         << ";hdr10plus=" << (plus ? "kernel-confirmed" : "inactive")
+         << ";hdr10=" << (hdr10 ? "kernel-confirmed" : "inactive") << ";carrier="
          << (low_latency ? "low-latency-422-12"
              : signaled  ? "standard-rgb8"
-             : plus      ? "bt2020-pq-rgb10"
+             : plus || hdr10 ? "bt2020-pq-rgb10"
                          : "inactive")
          << ";atomic-presenter=" << (impl_->presenter ? "leased" : "inactive")
          << ";atomic-presented-frames=" << (impl_->presenter ? impl_->presenter->presented_frames() : 0)

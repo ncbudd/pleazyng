@@ -579,18 +579,24 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
         if (self->standard_dv && dv_generation == self->standard_dv_generation) {
           auto* presenter = self->video_surface->drm_lease().presenter();
           const bool eligible = standard_dv_session_eligible(self, *self->standard_dv);
+          bool prefer_static = false;
           if (rendered && presenter && eligible &&
-              (presenter->low_latency_target().peak_pq || presenter->hdr10plus_version() >= 0)) {
+              (presenter->low_latency_target().peak_pq || presenter->hdr10plus_version() >= 0 ||
+               presenter->static_hdr10())) {
             auto& session = *self->standard_dv;
             const bool late = (g_get_monotonic_time() - render_start) * session.fps > G_TIME_SPAN_SECOND;
             session.late_frames = late ? session.late_frames + 1 : 0;
-            if (session.late_frames >= 6) {
+            if (session.late_frames >= 6 && presenter->hdr10plus_version() >= 0) {
+              prefer_static = true;
+              session.late_frames = 0;
+              g_message("MPV: HDR10+ missed six deadlines. Keeping the PQ raster in static HDR10.");
+            } else if (session.late_frames >= 6) {
               g_message("MPV: HDMI conversion exceeded six consecutive frame deadlines. Resuming embedded playback.");
               rendered = false;
             }
           }
           if (rendered && presenter && eligible &&
-              self->standard_dv->output->Submit(*presenter, buffer, std::move(candidate->value()))) {
+              self->standard_dv->output->Submit(*presenter, buffer, std::move(candidate->value()), prefer_static)) {
             self->plane_needs_render = FALSE;
           } else if (rendered && presenter && eligible && self->standard_dv->output->RetryRejectedMode(*presenter)) {
             // A TV-led carrier cannot be reused as player-led or PQ RGB.
