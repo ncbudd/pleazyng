@@ -169,13 +169,30 @@ def check_reference(row, avi, vendor, probe):
             require(decode_island([payload_word(t) for t in clocks]) == expected, "PS5 TERC4 mismatch")
 
 
+def check_pq_link(avi, bits, link):
+    if link == "yuv422-12":
+        require(bits == 12 and avi[4] & 0xe0 == 0x20 and avi[8] & 0xc0 == 0 and avi[6] & 0x70 == 0x60,
+                "expected limited 12-bit BT.2020 NCL YCbCr 4:2:2")
+    else:
+        depth = {"rgb10": 10, "rgb12": 12}.get(link)
+        require(depth and bits == depth and avi[4] & 0xe0 == 0 and avi[6] & 12 == 8 and avi[6] & 0x70 == 0x60,
+                f"expected full-range {depth}-bit BT.2020 RGB")
+
+
+def check_generated_payload(payload):
+    require(len(payload) == 27 and payload[:3] == bytes.fromhex("8b8490")
+            and payload[3] in (0, 64) and (not payload[3] or payload[7] <= 100)
+            and payload[14:26] == bytes(12) and payload[26] == 64, "invalid generated HDR10+ payload")
+
+
 def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islands=False, prefixes=None,
-                  reference_rgb=None, hdr10plus_reference=None, dv_reference=None, require_fel=False):
+                  reference_rgb=None, hdr10plus_reference=None, dv_reference=None, require_fel=False, hdr10plus_link="rgb10"):
     require(0 < fps <= refresh <= 240 and seconds >= 1, "invalid timing")
     require(mode in ("sdr", "hdr10", "hlg", "hdr10plus", "standard-dv", "low-latency-dv"), "unknown mode")
     require(probe is None or (mode == "standard-dv" and isinstance(probe, dict)), "invalid probe")
     require(prefixes is None or mode == "standard-dv", "carrier prefixes require Standard DV")
     require(hdr10plus_reference is None or mode == "hdr10plus", "HDR10+ reference needs HDR10+ mode")
+    require(hdr10plus_link == "rgb10" or hdr10plus_reference is not None, "link option needs HDR10+ reference")
     require(dv_reference is None or (mode == "standard-dv" and prefixes is not None),
             "Dolby reference requires Standard DV and carrier prefixes")
     require(not require_fel or dv_reference is not None, "FEL check requires a Dolby reference")
@@ -216,15 +233,12 @@ def inspect_trace(stream, mode, refresh, fps, seconds, probe=None, require_islan
         require(abs(index - initial - (now - start) * fps / 1_000_000_000) < 1.1,
                 f"source cadence drift at refresh {ticks}")
         if hdr10plus_reference is not None:
-            require(row["bits"] == 10 and avi[4] & 0xe0 == 0 and avi[6] & 12 == 8 and avi[6] & 0x70 == 0x60,
-                    "expected full-range 10-bit BT.2020 RGB")
+            check_pq_link(avi, row["bits"], hdr10plus_link)
             if index != picture:
                 line = hdr10plus_reference.readline(57).rstrip(b"\r\n")
                 require(len(line) == 54, f"missing or malformed HDR10+ reference for picture {index}")
                 expected_vendor = bytes.fromhex(line.decode("ascii"))
-                require(len(expected_vendor) == 27 and expected_vendor[:3] == bytes.fromhex("8b8490")
-                        and expected_vendor[3] in (0, 64) and expected_vendor[14:26] == bytes(12)
-                        and expected_vendor[26] == 64, "invalid generated HDR10+ payload")
+                check_generated_payload(expected_vendor)
                 references += 1
             require(vendor[4:] == expected_vendor, f"HDR10+ payload differs at refresh {ticks}")
         if carrier:
@@ -372,6 +386,8 @@ def main():
     cli.add_argument("--rgb", type=Path)
     cli.add_argument("--hdr10plus-reference", type=Path,
                      help="Linux acknowledged vendor payloads, one hex line per unique source picture")
+    cli.add_argument("--hdr10plus-link", choices=("rgb10", "rgb12", "yuv422-12"), default="rgb10",
+                     help="expected physical link for generated HDR10+ references")
     cli.add_argument("--dv-reference", type=Path,
                      help="Windows or Linux acknowledged Standard DV metadata, one hex line per picture")
     cli.add_argument("--require-fel", action="store_true",
@@ -392,7 +408,8 @@ def main():
         dv = args.dv_reference.open("rb") if args.dv_reference else nullcontext()
         with source as prefixes, hdr as vendor, dv as metadata, args.trace.open("rb") as trace:
             report = inspect_trace(trace, args.mode, args.refresh, args.fps, args.seconds,
-                                   probe, args.require_islands, prefixes, args.rgb, vendor, metadata, args.require_fel)
+                                   probe, args.require_islands, prefixes, args.rgb, vendor, metadata, args.require_fel,
+                                   args.hdr10plus_link)
         if args.rgb:
             require(args.mode == "standard-dv", "RGB carrier requires Standard DV")
             crc = rgb_crc(args.rgb, report["width"], report["height"])

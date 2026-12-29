@@ -88,6 +88,26 @@ the vendor bytes to the log. Its microsecond figures include conversion,
 submission and the wait for a flip. They exclude the two five-second holds
 for inspection. This test does not time decoding or verify TV reception.
 
+For a dynamic sink save the console output and a continuous analyzer export.
+Start the trace on the first steady picture and end it before the lease
+closes. Include at least four seconds of each hold. Supply the effective
+`avi`, `drm` and `vsif` observations, timestamps, dimensions and bit depth
+as in the regular HDMI trace. Include `rasterCrc32` on every refresh, using
+the capture device's CRC32 over the active picture without the blanking
+interval. Use the same sample packing for all refreshes. The checker finds
+the 24 distinct pictures by these CRCs independently of the packet log.
+
+```sh
+python3 -B scripts/check_ps5_pq_hdmi_capture.py capture.jsonl --log console.log --refresh 60 --link yuv422-12
+```
+
+Use the measured refresh (including fractional rates) and physical link.
+For full-range RGB, choose `rgb10` or `rgb12`. The regular movie capture
+checker also accepts these three values with `--hdr10plus-link` and
+`--hdr10plus-reference`. Its default remains 10-bit RGB. Both tools accept
+`--require-islands` for raw packet verification. A successful comparison
+establishes consistency with the supplied data only.
+
 The [PS5 Pro hardware report](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md)
 describes a loss of the Dolby Vision signal with AC-3 and E-AC-3
 passthrough. While the Pro bridge is configured, Pleazyng removes those

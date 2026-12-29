@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from check_ps5_pq_hdmi_capture import inspect_transition
 from check_hdmi_capture import PREFIX_BYTES, TERC4, carrier_metadata, decode_island, inspect_trace, rgb_crc
 
 
@@ -164,9 +165,10 @@ class HdmiCaptureTests(unittest.TestCase):
             if len(reference) == row["picture"] * 55:
                 reference.extend(payload.hex().encode() + b"\n")
 
-        def check(expected):
+        def check(expected, link="rgb10"):
             stream = io.StringIO("".join(json.dumps(row) + "\n" for row in rows))
-            return inspect_trace(stream, "hdr10plus", 60, 24, 1, hdr10plus_reference=io.BytesIO(expected))
+            return inspect_trace(stream, "hdr10plus", 60, 24, 1, hdr10plus_reference=io.BytesIO(expected),
+                                 hdr10plus_link=link)
 
         self.assertEqual(check(reference)["matchedReferences"], 24)
         for bad in (reference[55:], reference[:-55], reference + reference[:55], b"Z" + reference[1:]):
@@ -175,6 +177,50 @@ class HdmiCaptureTests(unittest.TestCase):
         rows[0]["bits"] = 12
         with self.assertRaisesRegex(ValueError, "10-bit"):
             check(reference)
+
+        for row in rows:
+            row["bits"] = 12
+        self.assertEqual(check(reference, "rgb12")["matchedReferences"], 24)
+        for row in rows:
+            row["avi"] = frame(0x82, 2, 13, 0x20, 0xe0, 0x60, 97)
+        self.assertEqual(check(reference, "yuv422-12")["matchedReferences"], 24)
+        rows[17]["avi"] = frame(0x82, 2, 13, 0x20, 0xe0, 0x60, 97, 0x40)
+        with self.assertRaisesRegex(ValueError, "limited"):
+            check(reference, "yuv422-12")
+
+    def test_ps5_dynamic_to_static(self):
+        payloads = [bytes([139, 132, 144, 64, i]) + bytes(21) + b"@" for i in range(24)]
+        log = "".join(f"Frame {i+1}, 14000 us to flip, HDR10+ {p.hex()}\n" for i, p in enumerate(payloads))
+        log += "Frame 25, 16000 us to flip, HDR10\nFrame 26, 15000 us to flip, HDR10\n"
+        log += "Confirmed 24 dynamic and 2 static PQ flips.\n"
+        rows = []
+        for i in [0]*300 + list(range(1, 24)) + [23]*300:
+            rows.append(dict(ns=len(rows)*10**9//60, rasterCrc32=100+i, width=3840, height=2160, bits=12,
+                             avi=frame(0x82, 2, 13, 0x20, 0xe0, 0x60, 97),
+                             drm=frame(0x87, 1, 26, 2, 0),
+                             vsif=frame(0x81, 1, 27, *payloads[i]) if len(rows) < 323 else None))
+
+        def check(data, reference=log, raw=False):
+            stream = io.StringIO("".join(json.dumps(row) + "\n" for row in data))
+            return inspect_transition(stream, io.StringIO(reference), 60, "yuv422-12", raw)
+
+        result = check(rows)
+        self.assertEqual((result["dynamicPictures"], result["staticRefreshes"]), (24, 300))
+        self.assertFalse(result["hardwareVerified"])
+        with self.assertRaisesRegex(ValueError, "missing raw"):
+            check(rows, raw=True)
+        for damaged in (rows[80:], rows[:-80], rows[:312] + rows[313:]):
+            with self.assertRaises(ValueError):
+                check(damaged)
+        for wrong in (log.replace("Frame 7,", "Frame 6,"), log.replace("Frame 25,", "Frame 26,"),
+                      log.replace("8b849040", "8b849000", 1), log.replace("Confirmed", "Incomplete")):
+            with self.assertRaises(ValueError):
+                check(rows, wrong)
+        for pos, change in [(302, dict(vsif=rows[301]["vsif"])), (322, dict(vsif=None)),
+                            (350, dict(vsif=rows[322]["vsif"])), (324, dict(rasterCrc32=200)),
+                            (15, dict(drm=frame(0x87, 1, 26, 2, 0, 80))), (44, dict(bits=10))]:
+            with self.assertRaises(ValueError):
+                check(rows[:pos] + [{**rows[pos], **change}] + rows[pos+1:])
 
     def test_held_picture(self):
         rows = list(samples("hdr10plus"))
