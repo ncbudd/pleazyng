@@ -21,6 +21,15 @@ int main(){
 
     std::array<unsigned char,16> salt{};
     for(size_t i=0;i<salt.size();++i)salt[i]=static_cast<unsigned char>(i*7+3);
+    std::array<unsigned char,18> buffer{};
+    buffer.fill(0xa5);
+    assert(decodeBase64("AwoRGB8mLTQ7QklQV15lbA==",buffer.data(),salt.size()));
+    assert(std::equal(salt.begin(),salt.end(),buffer.begin()));
+    assert(buffer[16]==0xa5 && buffer[17]==0xa5);
+    const auto unchanged=buffer;
+    assert(!decodeBase64("AwoRGB8mLTQ7QklQV15lbAAB",buffer.data(),salt.size()));
+    assert(!decodeBase64(std::string(128,'A'),buffer.data(),salt.size()));
+    assert(buffer==unchanged);
     const auto hash=hashWithSalt("0246",salt);
     assert(hash=="pbkdf2-sha256:210000:AwoRGB8mLTQ7QklQV15lbA==:gL0V3/WuChQ2KRJ1JJLlLSsmfsoy8yYrkFFpoufgT/4=");
     assert(verifyPin("0246",hash));

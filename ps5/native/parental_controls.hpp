@@ -79,18 +79,19 @@ inline bool allowed(const std::string& value,int limit,bool blockUnrated){
 }
 
 inline bool decodeBase64(const std::string& text,unsigned char *out,size_t expected){
-    if(text.empty() || text.size()>128 || text.size()%4)return false;
-    const int count=EVP_DecodeBlock(out,reinterpret_cast<const unsigned char*>(text.data()),
-                                   int(text.size()));
-    if(count<0)return false;
-    size_t padding=0;
-    if(!text.empty() && text.back()=='=')++padding;
-    if(text.size()>1 && text[text.size()-2]=='=')++padding;
-    const size_t decoded=size_t(count)-padding;
-    if(decoded!=expected)return false;
-    unsigned char encoded[128]{};
-    const int n=EVP_EncodeBlock(encoded,out,int(decoded));
-    return n==int(text.size()) && std::memcmp(encoded,text.data(),text.size())==0;
+    // EVP_DecodeBlock emits complete triples, including padding bytes.
+    // Only copy the validated, unpadded bytes to the caller's fixed buffer.
+    if(!expected || expected>96 || text.size()!=4*((expected+2)/3))return false;
+    unsigned char decoded[96]{};
+    const int count=EVP_DecodeBlock(decoded,reinterpret_cast<const unsigned char*>(text.data()),
+                                    int(text.size()));
+    if(count!=int(text.size()/4*3))return false;
+    unsigned char encoded[129]{};
+    const int n=EVP_EncodeBlock(encoded,decoded,int(expected));
+    const bool valid=n==int(text.size()) && std::memcmp(encoded,text.data(),text.size())==0;
+    if(valid)std::memcpy(out,decoded,expected);
+    OPENSSL_cleanse(decoded,sizeof(decoded));
+    return valid;
 }
 
 inline std::string encodeBase64(const unsigned char *data,size_t size){
