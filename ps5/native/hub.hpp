@@ -285,6 +285,13 @@ struct Hub {
         auto live=liveSink(read);
         number(root.get(),"dvEdidLiveRead",read);
         number(root.get(),"dvEdidLive",int(live.status));
+        if(auto ref=plzdv::probeReference(live)){
+            number(root.get(),"dvReferenceVic",ref->vic);
+            number(root.get(),"dvReferenceRgbCrc32",ref->rgbCrc);
+            // Keep the original int64 timestamp exact even for long sessions.
+            auto pts=std::to_string(ref->pts);
+            cJSON_AddStringToObject(root.get(),"dvReferencePts",pts.c_str());
+        }
         auto exportSignals=[&](const plzdv::Sink& target,const char *key){
             if(dv.state!=PLZ_DV_PACKED || target.status!=plzdv::SinkStatus::Standard)return;
             auto* packets=cJSON_CreateArray();

@@ -1,0 +1,50 @@
+# Checking HDMI analyzer traces
+
+Use an independent analyzer between the device and the display. Record the
+build, playback settings, title and selected track, receiver chain, display
+mode and firmware with the instrument export. Keep the original capture.
+The checker accepts normalized observations. It cannot authenticate a trace
+or certify the display. No test fixture counts as a physical observation.
+
+## Capture format
+
+Export one JSON object per refresh including repeats. Populate these fields
+with observed values. A missing observation makes the trace incomplete.
+
+| Field | Meaning |
+| --- | --- |
+| `ns` | Monotonic analyzer timestamp in nanoseconds |
+| `picture` | Source picture index from a visible counter on the test material or independently matched capture. Repeat the index on a held frame. |
+| `width`, `height`, `bits` | Active raster and transport bits per component |
+| `avi`, `vsif`, `drm` | Effective AVI, HDR vendor and dynamic range and mastering InfoFrames in hex including type, version, length, checksum and payload. Use JSON null for confirmed absence. Exclude BCH bytes, padding and unrelated packets. |
+
+For the PS5 one-picture probe, mark exactly one independently matched
+refresh with `"reference": true`, integer `pts` in player ticks and
+`rgbCrc32` from its unmodified active RGB24 capture. Include the exported
+`pleazyng-playback.json` and optionally the raw captured picture. The script
+checks the timing, both InfoFrames, live EDID eligibility and RGB checksum.
+A matching checksum alone cannot verify all pictures. The PS5 compatibility
+output is expected to fail the Standard DV check until VideoOut can drive the
+Dolby VSIF with the matching raster.
+
+## Running a trial
+
+Use a fixed-rate clip with changing highlights, continuous picture numbers,
+and display matching enabled. Start after the mode switch. Capture at least
+two uninterrupted minutes. Repeat after seeking, changing displays and
+switching to an SDR title. Check the display's mode readout independently.
+
+```sh
+python3 scripts/check_hdmi_capture.py pq.jsonl --mode hdr10plus --fps 24000/1001 --refresh 60000/1001
+python3 scripts/check_hdmi_capture.py tunnel.jsonl --mode standard-dv --fps 24 --refresh 24 \
+  --probe pleazyng-playback.json --rgb matched.rgb
+```
+
+Other modes are `hdr10`, `hlg` and `sdr`. Use the actual transport refresh
+rate. The HDR10+ check covers changing VSIF metadata with PQ static metadata.
+It does not decode HDMI EMP transport. The DV check covers Standard TV-led
+RGB tunnelling. It excludes low-latency DV. Variable refresh, interpolation
+and rate switching require separate analysis. The checker rejects picture
+skips, timing gaps, cadence drift and incompatible packets. A successful
+comparison always reports `hardwareVerified: false` because this software
+alone cannot verify the capture's provenance or the display's response.

@@ -105,6 +105,13 @@ Compare `videoOutSubmitted` with `videoOutRetired` after the last flip settles. 
 
 `dvLiveInfoFrames` contains candidates from a live EDID read, separate from the saved capture in `dvInfoFrames`. Both arrays include `vendorIsland` and `aviIsland`. Each contains 32 nine-bit words before sync insertion and TERC4 encoding. Bit zero is the header lane. Bits 1–4 and 5–8 carry the first and second bits of each of four subpackets. The encoder adds BCH parity to the header and each subpacket. The host test independently divides all five transmitted blocks by the generator polynomial. See [HDMI packet assembly](https://github.com/hdl-util/hdmi/blob/master/src/packet_assembler.sv).
 
+Save measurements records a reference PTS as a decimal string, the candidate
+VIC and a CRC-32/ISO-HDLC of active RGB24 in raster order. These fields are
+present only when the packed probe still matches the normalized live EDID.
+They exclude tile padding and alpha. A changed EDID invalidates the match.
+No capture is produced by the console. See
+[checking HDMI analyzer traces](../docs/maintainers/hdmi-capture.md).
+
 The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit picture. A physical output backend must verify live sink and timing, submit both InfoFrames and the byte-exact raster together with no static HDR packet, overlays, colour transforms or dithering, and acknowledge the corresponding flip. Invalidate pending state on unplug, seek or mode change. Keep the owned scanout snapshot until the backend has finished reading its raster. Concurrent acknowledgements can consume a ticket only once. Reset and completion serialize changes to the metadata state. A revoked ticket cannot advance metadata, even when a retry or seek reuses its PTS. A saved EDID, packets, or accepted software submission cannot confirm the HDMI signal.
 
 ### ANVIL GPU graph and shader artifacts

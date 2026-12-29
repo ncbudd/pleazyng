@@ -25,6 +25,14 @@ struct Sink {
     }
 };
 void requestProbe(const Sink& connected);
+// A candidate can be compared with a link analyzer only while the original
+// normalized live EDID still matches the packed probe.
+struct ProbeReference {
+    uint32_t rgbCrc;
+    int64_t pts;
+    unsigned vic;
+};
+std::optional<ProbeReference> probeReference(const Sink& connected);
 inline uint8_t checksum(const uint8_t* data,size_t size){
     unsigned sum=0;
     for(size_t i=0;i<size;i++)sum+=data[i];

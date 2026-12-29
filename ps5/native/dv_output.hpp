@@ -424,6 +424,34 @@ static Sink probeSink;
 static uint64_t probeSerial,awaitingFlip;
 static int64_t probeTime;
 static bool observed;
+static std::optional<ProbeReference> reference;
+
+// CRC-32/ISO-HDLC over active RGB bytes in scan order. Ignore the unused
+// alpha byte and tiling padding. Never retain or export the picture itself.
+inline uint32_t rgbCrc(const uint32_t *raster,size_t pixels){
+    static constexpr auto lut=[]{
+        std::array<uint32_t,256> table{};
+        for(unsigned i=0;i<256;++i){
+            uint32_t value=i;
+            for(int bit=0;bit<8;++bit)value=(value>>1)^((value&1)?0xedb88320u:0u);
+            table[i]=value;
+        }
+        return table;
+    }();
+    uint32_t value=UINT32_MAX;
+    for(size_t i=0;i<pixels;++i){
+        uint32_t pixel=raster[i];
+        for(int shift:{16,8,0})value=(value>>8)^lut[(value^(pixel>>shift))&255];
+    }
+    return ~value;
+}
+
+std::optional<ProbeReference> probeReference(const Sink& connected){
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(!reference || !connected.allows(reference->vic) || connected.edid.empty() ||
+       connected.edid!=probeSink.edid || (report.load()&255)!=PLZ_DV_PACKED)return {};
+    return reference;
+}
 static std::atomic<const plz_tile_row*> tileMap{nullptr};
 static std::atomic<int> tiled{0};
 
@@ -432,6 +460,7 @@ void requestProbe(const Sink& connected){
     if(report.load()==PLZ_DV_PROCESSING)return;
     awaitingFlip=0;
     observed=false;
+    reference.reset();
     tiled.store(0);
     probeSink=connected;
     report.store(PLZ_DV_ARMED);
@@ -507,10 +536,12 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
                 }
                 tiled.store(1);
             }
+            auto crc=rgbCrc(frame->raster.get(),size_t(frame->width)*frame->height);
             probe.complete(frame->ticket,false);
             std::lock_guard<std::mutex> guard(probeLock);
             if(!++probeSerial)++probeSerial;
             awaitingFlip=probeSerial;probeTime=time;
+            reference=ProbeReference{crc,time,vic};
             report.store(PLZ_DV_PACKED|(uint64_t(frame->width)<<8)|(uint64_t(frame->height)<<24)|
                          (uint64_t(frame->packets)<<40)|(uint64_t(vic)<<48));
             return awaitingFlip;
