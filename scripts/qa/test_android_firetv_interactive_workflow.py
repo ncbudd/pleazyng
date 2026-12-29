@@ -24,13 +24,16 @@ class AndroidFireTvInteractiveWorkflowTests(unittest.TestCase):
         dispatcher = (ROOT / ".github/workflows/foldable-android.yml").read_text()
         workflow = (ROOT / ".github/workflows/android-firetv-interactive-qa.yml").read_text()
 
-        self.assertIn("source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}", dispatcher)
+        self.assertIn("source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}", dispatcher)
+        self.assertIn("source_only: ${{ inputs.source_only }}", dispatcher)
+        self.assertIn("if: ${{ !inputs.source_only }}", workflow)
         self.assertIn("ref: ${{ inputs.source_sha || github.sha }}", workflow)
         self.assertIn("scripts/flutter/load_sdk_pin.py --github-env", workflow)
         self.assertIn("flutter pub get --enforce-lockfile --no-example", workflow)
         self.assertIn("flutter build apk --debug --target-platform=android-x64", workflow)
         self.assertIn('[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]] || {', workflow)
-        self.assertIn('adb -s emulator-5566 uninstall org.snapetech.pleazyng', workflow)
+        self.assertIn('if [[ -n "$SOURCE_SHA" && "$SOURCE_ONLY" != true ]]; then', workflow)
+        self.assertIn('python3 scripts/qa/test_firetv_emulator.py', workflow)
         self.assertIn(
             "MAESTRO_APK_PATH: ${{ inputs.source_sha != '' && format('{0}/pleazyng-tv-maestro.apk', runner.temp)",
             workflow,
