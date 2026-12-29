@@ -20,6 +20,25 @@ class VendorPath(unittest.TestCase):
         self.assertEqual(obs["content"], 3)
         self.assertFalse(obs["allm"])
 
+    def test_sony_request_and_reception_are_independent(self):
+        control = dict(complete=True, dolbyVsifSubmitted=False, hardwareVerified=False,
+                       firmware=0x14220000, vic=97, hdmiError=0, controlError=0, offError=0,
+                       acknowledged=3, offMs=247, onMs=2255, restoredMs=4262, endMs=6291)
+        probe = dict(schema=1, sonyHdmi=control)
+        rows = [dict(avi=self.avi.hex(), vsifs=[], elapsedMs=t) for t in (1000, 3000, 5000)]
+        self.assertFalse(vp.sony_control(probe, rows)["allmObserved"])
+        rows[1]["vsifs"] = [self.forum]
+        result = vp.sony_control(probe, rows)
+        self.assertTrue(result["driverAcknowledged"] and result["allmObserved"])
+        self.assertFalse(result["hardwareVerified"] or result["dolbyVsifSubmitted"])
+        for change in (dict(complete=False), dict(controlError=13), dict(offError=5), dict(vic=93),
+                       dict(firmware=0x13600000), dict(onMs=250), dict(acknowledged=2)):
+            with self.assertRaises(ValueError):
+                vp.sony_control(dict(probe, sonyHdmi=dict(control, **change)), rows)
+        for change in (dict(elapsedMs=2010), dict(vsifs=[self.vsif.hex()]), dict(elapsedMs=5000)):
+            with self.assertRaises(ValueError):
+                vp.sony_control(probe, [rows[0], dict(rows[1], **change), rows[2]])
+
     def test_unknown_is_not_absence(self):
         result = self.control([self.vsif.hex()], bridge=self.vsif.hex())
         self.assertTrue(result["dolbyControl"])

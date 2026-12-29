@@ -5,6 +5,7 @@
 #include "dv_output.h"
 #include "dv_hdmi.hpp"
 #include "videoout_report.hpp"
+#include "sony_hdmi.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "localization.hpp"
@@ -176,6 +177,53 @@ struct Hub {
 #include "home_feed.hpp"
 #include "find_next.hpp"
 #include "connectors.hpp"
+    plzdv::SonyControl<> hdmiControl;
+    static int64_t hdmiClock(){
+        using namespace std::chrono;
+        return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    }
+    bool controlIdle(){
+        auto wire=plzdv::wireReport();
+        int state=pleazyng_dv_status().state;
+        return !plzdv::bridgeReport().active() && !plzdv::sequenceReport().active() &&
+               !pleazyng_dv_bars_active() && !wire.waiting() && wire.state!=plzdv::WireState::Submitted &&
+               state!=PLZ_DV_ARMED && state!=PLZ_DV_PROCESSING;
+    }
+    void hdmiControlMenu(){
+        hdmiControl.inspect();
+        auto& r=hdmiControl.report();
+        show("Onboard HDMI","Read access and an optional game mode test. Dolby Vision stays off.");
+        add("Back","Save measurements from Playback diagnostics.","",[this]{back();});
+        auto access=[](int error){return error?"Error "+std::to_string(error):string("Opened");};
+        add("HDMI driver","/dev/hdmi",access(r.hdmiError),[]{});
+        add("HDMI controller","/dev/icc_hdmi",access(r.iccError),[]{});
+        char version[16];
+        std::snprintf(version,sizeof(version),"%x.%02x",unsigned(r.firmware>>24),unsigned((r.firmware>>16)&255));
+        add("System version","The test uses the HDMI command layout reported for 14.22.",
+            r.firmware?version:"Unknown",[]{});
+        int read=0;
+        auto tv=liveSink(read);
+        bool ready=controlIdle() && hdmiControl.eligible(tv,pleazyng_videoout_link().active);
+        if(!ready){
+            add("ALLM control unavailable","Requires driver access, firmware 14.22, a Standard DV TV with ALLM and fixed 4K60 SDR. Stop other tests.","",[]{});
+            return;
+        }
+        page.hint="Set ALLM and VRR off in system settings first. The test ends with ALLM off. Circle cancels.";
+        add("Test game mode for six seconds","Requests ALLM off, on and off again. The TV may switch picture mode.","Start",[this]{
+            int read=0;
+            auto live=liveSink(read);
+            if(!controlIdle() || !hdmiControl.start(live,pleazyng_videoout_link().active,hdmiClock())){
+                page.hint="HDMI test could not start. Check the display and save measurements.";
+                return;
+            }
+            page.hint="ALLM off. Watch the TV game mode indicator. Circle cancels.";
+        });
+    }
+    void closeControl(){
+        hdmiControl.cancel(hdmiClock());
+        back();
+        page.hint=string(hdmiControl.report().status())+". Save measurements. Only a capture can confirm the packets.";
+    }
     unsigned dvProbeRate=0;
     bool barsPending=false;
     void playbackDiagnostics(){
@@ -260,6 +308,8 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
+        add("Onboard HDMI","Check Sony driver access and test the HDMI Forum vendor packet.",
+            hdmiControl.report().status(),[this]{hdmiControlMenu();});
         auto external=plzdv::bridgeReport();
         add("External Dolby Vision",external.active()?
             "Stop the inline controller before leaving the movie. Menus and subtitles are hidden.":
@@ -397,6 +447,25 @@ struct Hub {
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
         plzdv::writeSequence(root.get(),plzdv::sequenceReport());
+        const auto& r=hdmiControl.report();
+        if(r.state!=plzdv::ControlState::Unchecked){
+            auto *test=cJSON_CreateObject();
+            if(!test || !cJSON_AddItemToObject(root.get(),"sonyHdmi",test)){
+                cJSON_Delete(test);page.hint="Unable to save the HDMI test";return;
+            }
+            number(test,"firmware",r.firmware);
+            number(test,"hdmiError",r.hdmiError);number(test,"iccError",r.iccError);
+            number(test,"iccByte",r.iccByte);number(test,"vic",r.vic);
+            number(test,"controlError",r.controlError);number(test,"offError",r.offError);
+            number(test,"acknowledged",r.acknowledged);
+            cJSON_AddStringToObject(test,"status",r.status());
+            cJSON_AddItemToObject(test,"complete",cJSON_CreateBool(r.state==plzdv::ControlState::Complete));
+            cJSON_AddItemToObject(test,"dolbyVsifSubmitted",cJSON_CreateFalse());
+            cJSON_AddItemToObject(test,"hardwareVerified",cJSON_CreateFalse());
+            const char *names[]={"offMs","onMs","restoredMs"};
+            for(unsigned i=0;i<r.acknowledged;i++)number(test,names[i],double(r.atMs[i]));
+            if(r.endedMs)number(test,"endMs",double(r.endedMs));
+        }
         auto external=plzdv::bridgeReport();
         if(external.state!=plzdv::BridgeState::Idle){
             cJSON_AddStringToObject(root.get(),"dvBridgeStatus",plzdv::bridgeName(external.state));
@@ -409,7 +478,8 @@ struct Hub {
             number(root.get(),"dvBridgeMetadataChanges",external.metadataChanges);
             cJSON_AddStringToObject(root.get(),"dvBridgeMarker",std::to_string(external.marker).c_str());
             if(external.shown)cJSON_AddStringToObject(root.get(),"dvBridgePtsUs",std::to_string(external.pts).c_str());
-            cJSON_AddItemToObject(root.get(),"dvBridgeConsoleVsif",cJSON_CreateFalse());
+            cJSON_AddItemToObject(root.get(),"dvBridgeConsoleVsif",cJSON_CreateBool(external.signalAccepted));
+            cJSON_AddItemToObject(root.get(),"dvBridgeOnboard",cJSON_CreateBool(external.onboard));
         }
         auto bars=plzdv::barReport();
         if(bars.state!=plzdv::BarState::Idle){
@@ -853,7 +923,7 @@ struct Hub {
         add("Project notices","See the native client, engine and component credits","Credits",[this]{
             legalDocument("Project notices","/app0/assets/licenses/pleazyng/NOTICE");
         });
-        add("Dolby Vision HDMI","Native signalling is not available through the current VideoOut interface.","Unfinished",[]{});
+        add("Dolby Vision HDMI","Check driver access in Playback diagnostics. Native Dolby output is unverified.","Diagnostics",[this]{playbackDiagnostics();});
     }
     bool save(){
         if(!persistActiveProfilePreferences()){
@@ -997,6 +1067,7 @@ struct Hub {
         if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed});
     }
     void back(){
+        hdmiControl.cancel(hdmiClock());
         cancelPairing();
         if(game.live()){endGame("Game closed");abandonResolution();return;}
         if(pcMenu){computer.stop();pcMenu=false;}
@@ -1040,6 +1111,18 @@ struct Hub {
         else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
+        if(hdmiControl.running()){
+            auto now=hdmiClock();
+            if(!visible){hdmiControl.cancel(now);return;}
+            if(hdmiControl.due(now)){
+                int read=0;
+                auto live=liveSink(read);
+                hdmiControl.tick(hdmiClock(),live,pleazyng_videoout_link().active);
+                if(!hdmiControl.running())closeControl();
+                else page.hint=string(hdmiControl.report().status())+". Circle cancels.";
+            }
+            return;
+        }
         pollPairing();
         if(party.dirty && page.partyMenu && !submit && !evo_keyboard_is_open())partyMenu(false);
         pollPrivatePairing();
@@ -1491,6 +1574,10 @@ struct Hub {
         page.pos=section;destinations=page;
     }
     bool input(uint32_t keys){
+        if(hdmiControl.running()){
+            if(keys&PadButtons::Circle)closeControl();
+            return true;
+        }
         if(pleazyng_dv_bars_active()){
             if(keys&PadButtons::Circle)plzdv::cancelBars();
             return true;

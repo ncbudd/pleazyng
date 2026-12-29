@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "dv_hdmi.hpp"
+#include "dv_onboard.hpp"
 #include "videoout_mode.h"
 
 namespace plzdv {
@@ -100,16 +100,19 @@ inline const char *wireName(WireState s){
 inline bool wireEligible(const Sink& sink,const plz_output_sample& s){
     return !sink.edid.empty() && sink.allows(plz_output_vic(&s)) && s.dynamicRange==1 && !(s.flags&1);
 }
-enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory };
+enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory, SignalFailed, Recovery };
 struct BridgeReport {
     BridgeState state=BridgeState::Idle;
     unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
+    bool onboard=false,signalAccepted=false;
     bool active()const{return state==BridgeState::Armed || state==BridgeState::Playing;}
 };
 inline const char *bridgeName(BridgeState s){
     switch(s){
+        case BridgeState::SignalFailed:return "HDMI signal declined";
+        case BridgeState::Recovery:return "HDMI reset required";
         case BridgeState::Armed:return "Waiting for video";
         case BridgeState::Playing:return "Sending packed RGB";
         case BridgeState::Stopped:return "Stopped";
@@ -123,6 +126,8 @@ inline const char *bridgeName(BridgeState s){
 }
 BridgeReport bridgeReport();
 bool armBridge(const Sink&,const plz_output_sample&);
+// The HDMI owner outlives the session and serializes its own commands.
+bool armOnboard(const Sink&,const plz_output_sample&,DisplayOwner&);
 void stopBridge();
 enum class BarState { Idle, Running, Ended, Interrupted, Cancelled };
 struct BarReport {

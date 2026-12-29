@@ -55,11 +55,15 @@ def emulate(kernel, tmp, ffmpeg):
         reference[int(fields[0])] = (fields[1], list(map(int, fields[2:34])),
                                      fields[34], list(map(int, fields[35:])))
     results = {}
+    transactions = []
     measured = subprocess.check_output([tmp / "ref", "--hdr10plus"])
     if len(measured) != 48 * 27:
         raise ValueError("incomplete generated HDR10+ sequence")
     received = []
     for line in subprocess.check_output([tmp / "chip"], input=measured).decode().splitlines():
+        if line.startswith("icc "):
+            transactions.append(line[4:])
+            continue
         if line.startswith("plus "):
             _, seq, packet = line.split()
             wire = bytes.fromhex(packet)
@@ -77,6 +81,13 @@ def emulate(kernel, tmp, ffmpeg):
         row = dict(avi=avi, aviIsland=ai, vsif=vendor, vsifIsland=vi, bits=8, drm=None)
         check_mode(row, "standard-dv")
         results[chip, vic] = row
+    native = subprocess.check_output([tmp / "ref", "--onboard"], text=True).splitlines()
+    if len(transactions) != 40 or len(native) != 40:
+        raise ValueError("incomplete HDMI controller transactions")
+    for index, (app, driver) in enumerate(zip(native, transactions)):
+        if app != driver:
+            raise ValueError(f"controller request {index} differs: {app} != {driver}")
+    print("EMULATION onboard: all 40 native enable/disable messages match the driver byte for byte")
     if len(reference) != 10 or set(results) != {(chip, vic) for chip in ("2", "3") for vic in reference}:
         raise ValueError("missing chip or timing")
     print("EMULATION FLAVA3 + VERDE: 20 AVI/VSIF pairs and BCH islands, EDID and fault checks passed")

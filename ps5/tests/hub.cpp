@@ -921,6 +921,11 @@ int main(int argc,char** argv){
         assert(!view.dvProbeRate);
         int simulation=int(view.page.rows.size())-5;
         int analyzer=simulation-1;
+        assert(view.page.rows[analyzer-3].label=="Onboard HDMI");
+        view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
+        assert(view.page.title=="Onboard HDMI" && view.page.rows[0].label=="Back");
+        assert(view.page.rows.back().label=="ALLM control unavailable");
+        view.input(evo::PadButtons::Cross);
         assert(view.page.rows[analyzer-2].label=="External Dolby Vision");
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         assert(!view.page.pos && view.page.rows[0].label=="Cancel");

@@ -297,6 +297,31 @@ def compare(rows):
             "dolbyControl": dolby, "path": path, "hardwareVerified": False}
 
 
+def sony_control(probe, rows):
+    """Compare an ALLM control run with a capture aligned to its first request."""
+    require(isinstance(probe, dict) and probe.get("schema") == 1 and
+            isinstance(probe.get("sonyHdmi"), dict), "expected Sony HDMI diagnostics")
+    control = probe["sonyHdmi"]
+    require(control.get("complete") is True and control.get("dolbyVsifSubmitted") is False and
+            control.get("hardwareVerified") is False, "expected a completed ALLM test")
+    number(control, "firmware", 0x14220000, 0x1422ffff)
+    number(control, "vic", 97, 97)
+    for field in ("hdmiError", "controlError", "offError"):
+        number(control, field, 0, 0)
+    number(control, "acknowledged", 3, 3)
+    times = [number(control, key) for key in ("offMs", "onMs", "restoredMs", "endMs")]
+    require(all(2000 <= b-a <= 3000 for a, b in zip(times, times[1:])), "invalid test intervals")
+    result = compare(rows)
+    for i, (row, observed) in enumerate(zip(rows, result["observations"])):
+        when = number(row, "elapsedMs")+times[0]
+        require(times[i]+250 <= when < times[i+1]-250, "sample outside settled window")
+        require(observed["vic"] == 97 and not observed["dolbyOui"] and not observed["otherVsifs"],
+                "unexpected timing or competing packet")
+    return {"driverAcknowledged": True, "allmObserved": result["allmControl"],
+            "dolbyVsifSubmitted": False, "hardwareVerified": False,
+            "observations": result["observations"]}
+
+
 def catalogue(root):
     """Reproduce the name search on a local public JSONL catalogue, without loading code."""
     def lines(path):
@@ -323,12 +348,15 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "catalogue", "scanout", "burst", "record"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "catalogue", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--index", type=Path, help="compact capture written by record")
     capture.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
+    parser.add_argument("--windows", type=Path, help="three synchronized off/on/off capture samples")
     args = parser.parse_args()
+    if bool(args.windows) != (args.operation == "sony-control"):
+        parser.error("use --windows only and always with sony-control")
     if args.index and args.operation != "burst":
         parser.error("--index is only valid for burst")
     if bool(args.rgb or args.index) != (args.operation in ("scanout", "burst", "record")):
@@ -340,7 +368,9 @@ if __name__ == "__main__":
             report = catalogue(args.input)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
-            if args.operation == "burst":
+            if args.operation == "sony-control":
+                report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
+            elif args.operation == "burst":
                 report = burst(raw, args.rgb, index=args.index)
             elif args.operation == "scanout":
                 report = scanout(raw, args.rgb)

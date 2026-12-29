@@ -17,6 +17,8 @@ if [[ -n "$hdmi_source" ]]; then
     # emulate.py verifies the SHA-256 of the patch before extracting code.
     python3 -B ps5/hdmi/emulate.py "$hdmi_source"
 fi
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/sony_hdmi.cpp -o "$tmp/sony-hdmi"
+"$tmp/sony-hdmi"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/home.cpp -o "$tmp/home"
 "$tmp/home"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/video_textures.cpp -o "$tmp/video-textures"

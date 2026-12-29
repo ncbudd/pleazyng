@@ -29,6 +29,17 @@ inline void writeSequence(cJSON *root,const SequenceReport& report){
     };
     hex("avi",info.avi);hex("flava3Bank",images.flava3);hex("verdeCandidate",images.verde);
     hex("gsp3",images.gsp3);hex("gsp6",images.gsp6);
+    // Complete unsubmitted service requests, including group lengths.
+    // Never treat these as samples read back from the transmitter.
+    for(auto chip:{Converter::Flava3,Converter::Verde}){
+        for(bool enable:{true,false}){
+            auto cmd=HdmiCommand::make(chip,report.vic,enable);
+            if(!cmd)continue;
+            std::string key=chip==Converter::Flava3?"modelFlava3":"modelVerde";
+            key+=enable?"Start":"Stop";
+            hex(key.c_str(),std::vector<uint8_t>(cmd->bytes(),cmd->bytes()+cmd->size()));
+        }
+    }
     auto *samples=cJSON_CreateArray();
     if(!samples)return;
     if(!cJSON_AddItemToObject(obj,"samples",samples)){cJSON_Delete(samples);return;}

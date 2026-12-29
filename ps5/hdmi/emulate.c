@@ -27,7 +27,7 @@ static unsigned int generation = 1, calls, clears;
 static u8 hdmi_ic_type, ram[65536];
 // Packet copied when the converter sees the VSIF resend pulse.
 static u8 latched[31];
-static bool sending;
+static bool sending, record_pair;
 static bool unplug_on_write, unplug_on_show, fail_show, fail_mute;
 static unsigned int faults;
 static unsigned int frl_get_sink_generation(void) { return generation; }
@@ -65,6 +65,11 @@ static int icc_query(u8 *in, u8 *out)
 	unsigned pulses = 0;
 	unsigned end = in[8] | in[9] << 8, n = 16;
 	assert(end >= n && end <= ICC_MSG_MAX_SIZE);
+	if (record_pair) {
+		printf("icc ");
+		for (unsigned k = 0; k < end; ++k) printf("%02x", in[k]);
+		puts("");
+	}
 	assert(in[12] == (verde ? 2 : 1) && end == 12u + (in[13] | in[14] << 8));
 	for (unsigned i = 0; i < in[15]; i++) {
 		assert(n + 4 <= end);
@@ -149,6 +154,7 @@ static void run(u8 vic)
 	u8 avi[17] = {0x82, 2, 13}, vendor[31] = {0x81};
 	connect_tv();
 	unsigned old_calls = calls, old_clears = clears;
+	record_pair = true;
 	assert(!ps5_hdmi_dv_prepare(vic, generation));
 	assert(muted && !hdr_enabled && !bt2020_enabled && clears == old_clears + 1);
 	assert(ps5_hdmi_dv_claimed() && !ps5_hdmi_dv_active(generation));
@@ -182,6 +188,7 @@ static void run(u8 vic)
 	else
 		assert(!sending && ram[0x7203] == 0x60 && !(ram[0x7226] & 0x0c));
 	assert(!ps5_hdmi_dv_stop() && calls == old_calls + 2);
+	record_pair = false;
 }
 
 static void test_plus(void)

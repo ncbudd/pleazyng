@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../native/sony_hdmi.hpp"
+#include "edid.hpp"
+#include <cassert>
+#include <cstdio>
+
+struct Io {
+    static inline uint32_t fw=0x14220001;
+    static inline int handles=0,fail=-1,deny=0;
+    static inline bool rejectOff=false;
+    static inline std::vector<bool> log;
+    static uint32_t version(){return fw;}
+    static int hdmi(bool write){
+        assert(!handles);
+        if(deny && (write || deny==1))return -EACCES;
+        ++handles;
+        return 0; // descriptor zero is valid
+    }
+    static void done(int fd){assert(fd==0 && handles==1);--handles;}
+    static int inspectIcc(bool known,int& value){
+        assert(!handles && value==-1);
+        if(known)value=3;
+        return 0;
+    }
+    static int allm(int fd,bool on){
+        assert(!fd && handles==1);
+        log.push_back(on);
+        return int(log.size())==fail || (rejectOff && log.size()>2 && !on)?EIO:0;
+    }
+};
+
+int main(){
+    using namespace plzdv;
+    auto e=fixture::standard();
+    auto parse=[&]{fixture::fix(e);return parseEdid(e.data(),e.size());};
+    auto plain=parse();
+    assert(!plain.allm);
+    e[130]=32;
+    uint8_t forum[]={0x68,0xd8,0x5d,0xc4,1,120,0,0,2};
+    std::copy_n(forum,sizeof(forum),e.begin()+151);
+    auto tv=parse();
+    assert(tv.allm && tv.allows(97));
+    e[159]=0;
+    assert(!parse().allm);
+    e[159]=2;e[151]=0xe8;e[152]=0x79;
+    assert(parse().allm);
+    e[130]=41;
+    std::copy_n(forum,sizeof(forum),e.begin()+160);
+    assert(!parse().allm);
+    e[130]=31;
+    assert(!parse().allm);
+    plz_output_sample active{};
+    active.width=3840;active.height=2160;active.dynamicRange=1;
+    active.portRefresh=3;active.mode={32,0,0,0,0,3,12,0};
+    using Test=SonyControl<Io>;
+    Test t;
+    assert(!t.start(tv,active,1));
+    for(auto fw:{0u,0x13600000u,0x14230000u}){
+        Io::fw=fw;
+        t.inspect();
+        assert(t.report().iccByte==-1 && !t.start(tv,active,1));
+    }
+    Io::fw=0x14220000;
+    for(int deny:{1,2}){
+        Io::deny=deny;t.inspect();
+        assert(!t.start(tv,active,1) && !Io::handles);
+    }
+    Io::deny=0;t.inspect();
+    assert(t.report().iccByte==3 && !t.start(plain,active,1) && !t.start(tv,{},1));
+    assert(Io::log.empty() && t.start(tv,active,1));
+    t.inspect();
+    t.tick(2000,tv,active);
+    assert(t.running() && Io::log.size()==1);
+    t.tick(2001,tv,active);
+    t.tick(4001,tv,active);
+    t.tick(6001,tv,active);
+    assert(t.report().state==ControlState::Complete && !t.running());
+    assert((Io::log==std::vector<bool>{false,true,false}));
+    for(int fault:{1,2,3}){
+        Io::log.clear();Io::fail=fault;t.inspect();
+        assert(t.start(tv,active,1)==(fault!=1));
+        t.tick(2001,tv,active);t.tick(4001,tv,active);
+        assert(t.report().state==ControlState::Refused && t.report().controlError==EIO);
+        assert(!Io::log.back() && !Io::handles && Io::log.size()==size_t(fault+(fault!=1)));
+    }
+    Io::fail=-1;
+    for(int fault=0;fault<6;fault++){
+        Io::log.clear();
+        {
+            Test run;
+            run.inspect();
+            assert(run.start(tv,active,1));
+            run.tick(2001,tv,active);
+            assert(Io::log.back());
+            if(fault==0)run.cancel(2003);
+            if(fault==1)run.tick(4001,plain,active);
+            if(fault==2)run.tick(4001,tv,{});
+            if(fault==3)run.tick(6001,tv,active);
+            if(fault==5){
+                Io::rejectOff=true;
+                run.cancel(2100);
+                assert(run.report().state==ControlState::RestoreFailed && run.report().offError==EIO);
+            }
+        }
+        assert(!Io::handles && (Io::log==std::vector<bool>{false,true,false}));
+    }
+    assert(!HdmiCommand::make(Converter::Unknown,97,true));
+    assert(!HdmiCommand::make(Converter::Flava3,98,true));
+    uint8_t response[14]={0,16,0,64,0,0,0,0,14};
+    assert(HdmiCommand::accepted(response,14));
+    for(auto i:{1,2,3,8,9,12,13}){
+        response[i]^=1;
+        assert(!HdmiCommand::accepted(response,14));
+        response[i]^=1;
+    }
+    assert(!HdmiCommand::accepted(response,13) && !HdmiCommand::accepted(nullptr,14));
+    puts("Sony HDMI control model passed firmware, permissions, windows, cancellation and rollback tests");
+}

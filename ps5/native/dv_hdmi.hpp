@@ -19,6 +19,7 @@ struct Sink {
     // Compare the validated, normalized EDID in memory only. Two TVs
     // can advertise identical timings but need separate metadata history.
     std::vector<uint8_t> edid{};
+    bool allm=false;
     bool allows(unsigned vic)const{
         return status==SinkStatus::Standard && vic<modes.size() && modes[vic] &&
                (uhd60 || (vic!=96 && vic!=97));
@@ -65,7 +66,7 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
     if(!data || bytes<128 || bytes%128 || !std::equal(magic,magic+8,data) ||
        size_t(data[126])+1!=bytes/128)return bad;
     Sink sink{SinkStatus::NoDolby};
-    bool qs=false,vcdb=false,found=false;
+    bool qs=false,vcdb=false,found=false,forum=false;
     for(size_t i=0;i<bytes;i+=128){
         auto block=data+i;
         if(checksum(block,128))return bad;
@@ -83,6 +84,12 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
                 unsigned vic=p[j];
                 if(vic>=129 && vic<=192)vic-=128;
                 if(vic && vic<128)sink.modes[vic]=true;
+            }
+            // HF-VSDB / HF-SCDB, bit 1 at +8 including the block header.
+            if((tag==3 && len>=3 && p[0]==0xd8 && p[1]==0x5d && p[2]==0xc4) ||
+               (tag==7 && len && p[0]==0x79)){
+                sink.allm=!forum && len>=8 && (p[7]&2);
+                forum=true; // ambiguous duplicates cannot authorize the test
             }
             if(tag!=7)continue;
             if(!len)return bad;

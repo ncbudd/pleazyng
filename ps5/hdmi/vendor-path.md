@@ -50,7 +50,75 @@ offered by the compositor, a granted lease, validated EDID, full RGB and
 a successful atomic test are still required. The bridge property reports
 requested KMS state. It cannot attest to downstream TV reception.
 
-## Sony OS evidence and next measurement
+## Direct Sony OS experiment
+
+The public PS5 [device list](https://www.psdevwiki.com/ps5/Devices)
+includes `hdmi`. The independent 14.22
+[HDMI command inventory](https://github.com/ZigZagBoi1/V14.00-v14.23-Research/blob/e19f11a96b68455773ddaad1f6eb6a9827a22cee/details/kernel-decomp/decomp_ioctl/ioctl__hdmi.c)
+shows a two-byte off/on selector (`0xc0028d29`) labelled ALLM. The
+[label is inferred](https://github.com/mja00/ps5-research-shit/blob/8ebe495a9ee98db9d8a68c8f7860747177eac467/14.22/quality3/names_q2.json).
+Its actual effect and application access are unknown. A separate
+[ICC HDMI handler](https://github.com/ZigZagBoi1/V14.00-v14.23-Research/blob/e19f11a96b68455773ddaad1f6eb6a9827a22cee/details/kernel-decomp/decomp_ioctl/ioctl__icc_hdmi.c)
+exposes requests for HDMI service 0x10 types 0x100 and 0x101. The first
+returns one byte of unknown meaning. The second takes a one-byte selector
+and returns a block. Neither accepts a type-zero command list. The
+[PS4 display experiments](https://github.com/unemu-org/openprospero/blob/d9379efe301580c8dd6f4ac3735847a2b6bcdfcc/docs/research/t2-av-devices.md)
+use a different video configuration size. No PS4 layouts, unnamed pointer
+commands, arbitrary request numbers or raw register writes are tried here.
+
+1. Use a direct connection, a Standard DV and ALLM capable sink, fixed
+   4K60 SDR and full RGB. Set ALLM and VRR off in system settings first.
+   Stop playback and other tests. Keep the system version unmodified.
+2. In **Playback diagnostics → Onboard HDMI**, check the reported version
+   and access. This opens the two character devices read-only and closes
+   them. Only a reported 14.22 allows the single-byte ICC query. Other
+   versions get the access report only. If denied, save the measurements.
+3. On 14.22 only, **Test game mode for six seconds** requests ALLM off,
+   on, then off in two-second windows. The app opens the HDMI node under its
+   normal permissions. Circle cancels. No previous setting can be read back.
+   If cleanup fails or the app exits abruptly, reselect ALLM off in system
+   settings. Use **Save measurements** before reopening the experiment.
+4. For a synchronized capture use the three-record format below. Add
+   `elapsedMs` to each row relative to the first off request. Sample near
+   1000, 3000 and 5000 ms. The checker requires samples at least 250 ms
+   inside each window. A TV preset change alone is inconclusive.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py sony-control measurements.json --windows windows.json
+```
+
+`driverAcknowledged` records the return codes. `allmObserved` requires the
+Forum bit to follow the off/on/off pattern in the supplied samples.
+Neither flag establishes Dolby Vision or validates the source of a capture.
+
+## Onboard Dolby controller
+
+[The app's controller](../native/dv_onboard.hpp) builds the complete request
+before ICC transport framing. It generates only fixed enable and clear
+transactions. The [pinned PS5 Linux driver](https://github.com/ps5-linux/ps5-linux-patches/blob/309a293991c1c619513d827a2cb5ac4dd685c2c0/linux.patch)
+supplies the ICC command format. The test compiles its serializer with
+Pleazyng's Linux packet writer and compares all 40 messages independently.
+The measurement export includes the unsent `modelFlava3Start`,
+`modelFlava3Stop`, `modelVerdeStart` and `modelVerdeStop` in `dvSequence`.
+These are for trace comparison only. The ICC transport assigns the request
+ID, header flags and checksum.
+
+`armOnboard` in [dv_bridge.hpp](../native/dv_bridge.hpp) requires a
+`DisplayOwner` with an exclusive muted output, live sink identity, verified
+full-range unmodified RGB8, no HDR, bounded synchronous requests with
+correlated replies, hotplug invalidation and normal modeset recovery. Calls
+are serialized under the player lock. The owner must outlive the session
+and must never call back into the player. Only FLAVA3 can proceed. The first
+packed frame is copied after an accepted enable. The owner unmutes after
+that exact flip retires. A partial write also requires cleanup.
+
+The test fixture implements this contract. **Sony OS has no verified
+application binding for the type-zero exchange or exclusive display
+ownership yet.** The PS5 package exposes the direct ALLM experiment.
+It does not present a simulated owner as a working Dolby output. Normal
+playback and the optional inline controller remain separate.
+
+## Sony OS public symbol inventory
 
 Reproduce the public symbol inventory without opening a device. From the
 repository root, with the catalogue checked out beside it, run

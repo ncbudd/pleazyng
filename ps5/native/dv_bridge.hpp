@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included inside plzdv in dv_output.hpp. This opt-in route drives only
-// the RGB half of the tunnel. The inline unit owns the HDMI vendor packet.
+// Included inside plzdv in dv_output.hpp. Both output paths share the
+// exact same flip-selected carriers. Only the onboard path owns signalling.
 struct BridgeSession {
     struct Slot {
         Transport::Picture picture;
         uint64_t token=0;
     };
+    std::optional<OnboardOutput> output;
     Sink sink;
     plz_output_sample mode{};
     const plz_tile_row *map=nullptr;
@@ -62,6 +63,7 @@ static std::atomic<bool> bridgeActive{false};
 static void endBridgeLocked(BridgeState state){
     if(!bridge)return;
     bridgeActive.store(false);
+    if(bridge->output && !bridge->output->stop())state=BridgeState::Recovery;
     bridgeStats.state=state;
     bridge.reset();
     if(report.load()!=PLZ_DV_PROCESSING)report.store(PLZ_DV_IDLE);
@@ -79,7 +81,7 @@ void stopBridge(){
     std::lock_guard<std::mutex> guard(probeLock);
     endBridgeLocked(BridgeState::Stopped);
 }
-bool armBridge(const Sink& sink,const plz_output_sample& mode){
+static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOwner *owner){
     std::lock_guard<std::mutex> guard(probeLock);
     expireBridgeLocked();
     updateWireLocked();
@@ -93,12 +95,14 @@ bool armBridge(const Sink& sink,const plz_output_sample& mode){
     try{
         auto test=std::make_shared<BridgeSession>();
         test->sink=sink;
+        if(owner)test->output.emplace(*owner);
         test->map=map;
         test->mode=mode;
         test->deadline=WireClock::now()+std::chrono::seconds(60);
         bridge=std::move(test);
     }catch(const std::bad_alloc&){return false;}
     bridgeStats={};
+    bridgeStats.onboard=owner!=nullptr;
     bridgeStats.state=BridgeState::Armed;
     bridgeStats.vic=vic;
     clearWireLocked(WireState::Idle);
@@ -109,6 +113,12 @@ bool armBridge(const Sink& sink,const plz_output_sample& mode){
     bridgeActive.store(true);
     report.store(PLZ_DV_ARMED);
     return true;
+}
+bool armBridge(const Sink& sink,const plz_output_sample& mode){
+    return startBridge(sink,mode,nullptr);
+}
+bool armOnboard(const Sink& sink,const plz_output_sample& mode,DisplayOwner& owner){
+    return startBridge(sink,mode,&owner);
 }
 static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const void *raw,
                               const uint16_t *src,int w,int h,int64_t pts,int profile,
@@ -213,6 +223,10 @@ extern "C" int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pt
         endBridgeLocked(BridgeState::Missed);
         return 0;
     }
+    if(s.output && !s.output->prepare(s.sink,bridgeStats.vic)){
+        endBridgeLocked(BridgeState::SignalFailed);
+        return 0;
+    }
     copy(s.current.picture.pixels.get(),bytes);
     s.pending=marker;
     return 1;
@@ -224,6 +238,10 @@ extern "C" void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sampl
     auto& s=*bridge;
     if(!marker || marker!=s.pending){endBridgeLocked(BridgeState::Missed);return;}
     if(!s.link(mode,readEdid)){endBridgeLocked(BridgeState::Changed);return;}
+    if(s.output){
+        if(!s.output->retire()){endBridgeLocked(BridgeState::SignalFailed);return;}
+        bridgeStats.signalAccepted=true;
+    }
     s.pending=0;
     bridgeStats.marker=marker;
     if(s.held){++bridgeStats.held;return;}

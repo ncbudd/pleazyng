@@ -245,6 +245,71 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(token);
         return token;
     };
+    // A scope-limited display owner drives the real deferred swap path.
+    // State changes are observable only after the exact VideoOut marker.
+    struct Owner final : DisplayOwner {
+        bool leased=false,hidden=false,connected=true,badStart=false,badEnd=false;
+        bool badShow=false,restored=false;
+        unsigned starts=0,stops=0,shows=0;
+        Converter chip=Converter::Flava3;
+        Converter claimMuted(const Sink& sink,unsigned vic)override{
+            assert(!leased && sink.allows(vic) && vic==97);
+            if(chip!=Converter::Unknown)leased=hidden=true;
+            return chip;
+        }
+        bool current()override{return leased && connected;}
+        bool mute(bool on)override{
+            assert(leased && hidden!=on);
+            hidden=on;
+            if(!on)++shows;
+            return on || !badShow;
+        }
+        size_t exchange(const HdmiCommand& msg,uint8_t *out,size_t size)override{
+            assert(current() && hidden && size>=14 && msg.bytes()[1]==0x10 && msg.bytes()[12]==1);
+            bool on=msg.bytes()[15]==9;
+            if(on)++starts;else ++stops;
+            out[1]=16;out[3]=64;out[8]=14;
+            out[13]=on?badStart:badEnd;
+            return 14;
+        }
+        void release(bool ok)override{
+            assert(leased && (hidden || !connected));
+            restored=ok;
+            leased=false;
+        }
+    } owner;
+    assert(!armOnboard({},mode,owner) && armOnboard(live,mode,owner));
+    assert(!owner.leased && !armBridge(live,mode));
+    for(int i=0;i<3;i++){
+        wire_analyzer(queue(i),i,edid.data(),0,capture.data());
+        auto r=bridgeReport();
+        assert(r.onboard && r.signalAccepted && r.shown==unsigned(i+1));
+        assert(owner.starts==1 && owner.shows==1 && owner.leased && !owner.hidden);
+        assert(expected.samples[i].rasterCrc==rgbCrc(capture.data(),capture.size()));
+    }
+    stopBridge();
+    assert(owner.restored && !owner.leased && owner.stops==1);
+    for(int fault=0;fault<8;fault++){
+        owner=Owner{};
+        owner.badStart=fault==0 || fault==5;
+        owner.badEnd=fault==5;
+        owner.badShow=fault==2;
+        if(fault==3)owner.chip=Converter::Verde;
+        if(fault==4)owner.chip=Converter::Unknown;
+        assert(armOnboard(live,mode,owner));
+        // 8 leaves the ordinary framebuffer intact on a rejected transaction.
+        wire_analyzer(queue(0),0,edid.data(),fault==1?1:fault==6?5:fault==2||fault==7?0:8,nullptr);
+        if(fault==7){
+            owner.connected=false;
+            wire_analyzer(queue(1),1,edid.data(),8,nullptr);
+        }
+        auto r=bridgeReport();
+        assert(!r.active() && !owner.leased && r.shown==unsigned(fault==7));
+        assert((r.state==BridgeState::Recovery)==(fault==5 || fault==7));
+        assert(owner.starts==(fault==3 || fault==4?0u:1u));
+        assert(owner.stops==(fault==3 || fault==4 || fault==7?0u:1u));
+    }
+    puts("Onboard HDMI owner: deferred reveal, one VSIF per session, partial writes, lost flips and hotplug passed");
     assert(!armBridge({},mode) && !armBridge(live,{}));
     assert(armBridge(live,mode));
     assert(!startBars(live,mode) && !armWire(live,mode) && !armAnalyzerSequence(live,mode));

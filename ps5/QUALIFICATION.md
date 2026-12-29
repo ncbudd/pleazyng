@@ -214,6 +214,11 @@ They exclude tile padding and alpha. A changed EDID invalidates the match.
 No capture is produced by the console. See
 [checking HDMI analyzer traces](../docs/maintainers/hdmi-capture.md).
 
+The [onboard HDMI experiment](hdmi/vendor-path.md#direct-sony-os-experiment)
+checks access on the console. Firmware 14.22 also has an opt-in off/on/off
+ALLM test. The results distinguish a driver acknowledgement from a captured
+Forum vendor packet. Neither enables Dolby output.
+
 Use the [offline vendor packet comparison](hdmi/vendor-path.md) to check
 a stable live reference against independent measurements and distinguish
 AVI content type from HDMI Forum ALLM. The Linux FLAVA3 implementation

@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// HDMI service packets at the icc_query boundary. The controller transport
+// owns sequence, checksum, reply correlation and timeouts. These are NOT
+// ioctl arguments. See ps5/hdmi/vendor-path.md for protocol sources.
+#pragma once
+#include "dv_hdmi.hpp"
+
+namespace plzdv {
+enum class Converter : uint8_t { Unknown=0, Flava3=2, Verde=3 };
+
+class HdmiCommand {
+    std::array<uint8_t,128> data{};
+    size_t used=16;
+    void put(uint8_t b){data.at(used++)=b;}
+    void op(uint8_t major,uint8_t minor,uint8_t bytes,uint8_t count=1){
+        ++data[15];
+        put(major);put(bytes);put(minor);put(count);
+    }
+    void reg(uint16_t address,uint8_t length){
+        put(length);put(address>>8);put(uint8_t(address));
+    }
+    void mask(uint16_t address,uint8_t value,uint8_t bits){
+        op(2,3,9);reg(address,1);put(value);put(bits);
+    }
+    void pulse(uint8_t bit){
+        op(2,2,8);reg(0x7204,1);put(bit);
+        op(3,3,8);reg(0x7204,0);put(bit);
+    }
+    void flava(const HdmiFrames& frames,bool enable){
+        data[12]=1;
+        if(enable){
+            // Clear competing VSIF/DRM and the ALLM override, preserve audio.
+            mask(0x7203,0,0x85);mask(0x7214,0,0x10);
+            op(2,2,38);reg(0x72c0,31);
+            for(auto b:frames.vendor)put(b);
+            mask(0x7203,4,4);
+        }else mask(0x7203,0,4);
+        pulse(4);
+        if(enable){
+            op(2,2,11);reg(0x7225,4);
+            for(int i=5;i<=8;i++)put(frames.avi[i]);
+        }else mask(0x7226,0,12);
+        pulse(64);
+    }
+    void verde(const HdmiFrames& frames,bool enable){
+        data[12]=2;
+        if(enable){
+            // VERDE takes two transfers in a single group. The slot omits
+            // HB0. Its checksum still covers HB0. Pad AVI out to 18 bytes.
+            op(2,2,58,2);reg(0x3058,18);
+            for(size_t i=1;i<frames.avi.size();i++)put(frames.avi[i]);
+            put(0);put(0);
+            reg(0x30e0,30);
+            for(size_t i=1;i<frames.vendor.size();i++)put(frames.vendor[i]);
+            mask(0x3001,0x90,0xf0);mask(0x3006,0x20,0xb0);
+        }else mask(0x3001,0x20,0x30);
+        op(2,1,8);reg(0x300a,1);put(1);
+    }
+    HdmiCommand()=default;
+public:
+    const uint8_t *bytes()const{return data.data();}
+    size_t size()const{return used;}
+    static std::optional<HdmiCommand> make(Converter chip,unsigned vic,bool enable){
+        if(!nominalHz(vic))return {};
+        HdmiCommand c;
+        HdmiFrames frames{uint8_t(vic)};
+        if(chip==Converter::Flava3)c.flava(frames,enable);
+        else if(chip==Converter::Verde)c.verde(frames,enable);
+        else return {};
+        c.data[1]=0x10;
+        c.data[8]=uint8_t(c.used);
+        c.data[13]=uint8_t(c.used-12);
+        return c;
+    }
+    // Only for an already correlated, checksum-verified reply.
+    static bool accepted(const uint8_t *reply,size_t n){
+        return reply && n>=14 && n<=0x7f0 && reply[1]==0x10 &&
+               reply[2]==0 && reply[3]==0x40 &&
+               size_t(reply[8]+256*reply[9])==n && !reply[12] && !reply[13];
+    }
+};
+
+// The platform's display owner must serialize against modesets, bind the
+// lease to one hotplug generation, and restore its own AVI/ALLM/HDR policy.
+// No app-controlled register list or arbitrary packet reaches this boundary.
+struct DisplayOwner {
+    virtual ~DisplayOwner()=default;
+    virtual Converter claimMuted(const Sink&,unsigned vic)=0; // Unknown leaves no lease
+    virtual bool current()=0;
+    virtual bool mute(bool)=0;
+    virtual size_t exchange(const HdmiCommand&,uint8_t *reply,size_t capacity)=0;
+    // Restore the policy on the next ordinary surface, never over a
+    // packed frame. With restored=false force a fresh modeset first.
+    virtual void release(bool restored)=0;
+};
+class OnboardOutput {
+    DisplayOwner& owner;
+    Converter chip=Converter::Unknown;
+    unsigned vic=0;
+    bool hidden=false;
+    bool send(bool enable){
+        auto cmd=HdmiCommand::make(chip,vic,enable);
+        if(!cmd || !owner.current())return false;
+        uint8_t reply[0x7f0]{};
+        size_t n=owner.exchange(*cmd,reply,sizeof(reply));
+        return HdmiCommand::accepted(reply,n) && owner.current();
+    }
+public:
+    explicit OnboardOutput(DisplayOwner& d):owner(d){}
+    OnboardOutput(const OnboardOutput&)=delete;
+    OnboardOutput& operator=(const OnboardOutput&)=delete;
+    ~OnboardOutput(){stop();}
+    bool prepare(const Sink& sink,unsigned timing){
+        if(chip!=Converter::Unknown)return vic==timing && owner.current();
+        if(!sink.allows(timing) || sink.edid.empty() || (timing!=93 && timing!=97))return false;
+        chip=owner.claimMuted(sink,timing);
+        if(chip==Converter::Unknown)return false;
+        hidden=true;
+        vic=timing;
+        // VERDE is for bench comparison only pending a measured packet.
+        if(chip!=Converter::Flava3){
+            owner.release(true);
+            chip=Converter::Unknown;
+            return false;
+        }
+        return send(true); // caller must stop even after a partial write
+    }
+    bool retire(){
+        if(chip==Converter::Unknown || !owner.current())return false;
+        if(!hidden)return true;
+        hidden=false; // an unmute failure can be partial, mute again on stop
+        return owner.mute(false) && owner.current();
+    }
+    bool stop(){
+        if(chip==Converter::Unknown)return true;
+        bool ok=owner.current() && (hidden || owner.mute(true)) && send(false);
+        owner.release(ok);
+        chip=Converter::Unknown;
+        return ok;
+    }
+};
+}
