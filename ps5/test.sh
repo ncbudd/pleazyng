@@ -14,4 +14,5 @@ g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$tmp" ps5/tests/card_focus.cpp
 "$tmp/card-focus"
 python3 -B -m unittest discover -s ps5/tests -v
 bash -n ps5/build.sh
+bash -n ps5/tests/dv_pinned.sh
 bash ps5/tests/reader.sh

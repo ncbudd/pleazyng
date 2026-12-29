@@ -32,6 +32,26 @@ int main(void){
         m->nlq[j].vdr_in_max=1<<20;
     }
     evo_dovi_params a,b;
+    assert(!plz_single_layer(md,5,&a));
+    h->bl_video_full_range_flag=1;
+    c->signal_color_space=2;
+    assert(plz_single_layer(md,5,&a));
+    h->vdr_rpu_profile=1;
+    assert(!plz_single_layer(md,5,&b));
+    h->vdr_rpu_profile=0;
+    h->disable_residual_flag=0;
+    assert(!plz_single_layer(md,5,&b));
+    evo_dovi_params_default(&b);
+    assert(!b.plz_probe_token && !b.off[0] && b.off[1]==.5f && b.off[2]==.5f);
+    for(int i=0;i<3;i++){
+        assert(b.ycc[i][0]==1.f && b.lohi[i][2]==0);
+        float white=b.lms[i][0]+b.lms[i][1]+b.lms[i][2];
+        assert(white>.999f && white<1.001f);
+    }
+    assert(b.ycc[0][1]==799.f/8192 && b.ycc[2][2]==-5545.f/8192);
+    h->bl_video_full_range_flag=0;
+    c->signal_color_space=0;
+    h->disable_residual_flag=1;
     assert(plz_single_layer(md,8,&a));
     m->curves[1].poly_coef[0][1]=1<<19;
     assert(plz_single_layer(md,8,&b));
@@ -51,5 +71,5 @@ int main(void){
     m->curves[0].pivots[1]=0;
     assert(!plz_single_layer(md,7,&b));
     av_free(md);
-    puts("Profile 8 base transfers, independent reshape, invalid pivots and P7 MEL channel checks passed");
+    puts("Profile 5 IPT, Profile 8 base transfers, independent reshape, invalid pivots and P7 MEL channel checks passed");
 }

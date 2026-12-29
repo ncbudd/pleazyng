@@ -1184,7 +1184,7 @@ evo_vdec_native *pleazyng_game_open(const evo_vdec_open_params *p)
     # ordinary movie playback's full reordering window unchanged.
     replace(source, 'int threshold = v->flushing ? 0 : EVO_VDEC_REORDER_DEPTH;',
             'int threshold = v->flushing || v->plz_live ? 0 : EVO_VDEC_REORDER_DEPTH;')
-    # Keep a separate per-frame metadata object only for the Profile 7 path.
+    # Keep the source metadata until its decoded picture can be matched by PTS.
     replace(parser,'int evo_dovi_parse_annexb(evo_dovi_parser *p, const uint8_t *au, int size,\n                          evo_dovi_params *out)',
             '''int pleazyng_parse_metadata(evo_dovi_parser *p,const uint8_t *au,int size,
                             evo_dovi_params *out,AVDOVIMetadata **metadata)''')
@@ -1262,6 +1262,26 @@ def single_layer(app):
     replace(header, 'int evo_dovi_stream_profile(', '''int plz_base_transfer(const void *);
 int plz_single_layer(const void *, int, evo_dovi_params *);
 int evo_dovi_stream_profile(''')
+    # The pinned FFmpeg default describes YCbCr. Changing its offsets
+    # alone leaves an incorrect colour matrix for full-range IPT-PQ-c2.
+    replace(parser, """    set_color(p, &ff_dovi_color_default);
+    /* FFmpeg's default offsets are not in the 0..1 signal domain the shader
+     * works in; Profile 5 RPUs in the wild carry {0, 0.5, 0.5}. */
+    p->off[0] = 0.0f;
+    p->off[1] = 0.5f;
+    p->off[2] = 0.5f;""", """    // Nominal Profile 5 coefficients. Reference and license in ps5/NOTICE.
+    // The identity curves are an approximation when a frame has no RPU.
+    static const AVDOVIColorMetadata ipt={
+        .ycc_to_rgb_matrix={
+            {8192,8192},{799,8192},{1681,8192},
+            {8192,8192},{-933,8192},{1091,8192},
+            {8192,8192},{267,8192},{-5545,8192}},
+        .rgb_to_lms_matrix={
+            {17081,16384},{-349,16384},{-349,16384},
+            {-349,16384},{17081,16384},{-349,16384},
+            {-349,16384},{-349,16384},{17081,16384}},
+        .ycc_to_rgb_offset={{0,1},{1,2},{1,2}}};
+    set_color(p,&ipt);""")
     # A single-layer stream is never an FEL success. A real P7 residual
     # still needs paired pictures. Check all three channels for MEL.
     with parser.open('a') as output:
@@ -1281,12 +1301,14 @@ int plz_base_transfer(const void *par) {
 }
 int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     const AVDOVIMetadata *md=data;
-    if (!md || !out || (profile!=7 && profile!=8)) return 0;
+    if (!md || !out || (profile!=5 && profile!=7 && profile!=8)) return 0;
     const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
     const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
     const AVDOVIColorMetadata *color=av_dovi_get_color(md);
     if (h->bl_bit_depth!=10 || h->coef_log2_denom>32 || color->signal_eotf!=65535 ||
-        (profile==8 && !h->disable_residual_flag) ||
+        (profile==5 && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag ||
+                        color->signal_color_space!=2)) ||
+        ((profile==5 || profile==8) && !h->disable_residual_flag) ||
         (profile==7 && (h->disable_residual_flag || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))) return 0;
     for(int c=0;c<3;c++){
         const AVDOVINLQParams *n=&m->nlq[c];
@@ -1307,6 +1329,19 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     return evo_dovi_params_from_av(md,out)==0;
 }
 """)
+    # Profile 5 has no compatible YCbCr base. Keep the neutral IPT transform
+    # if the current RPU is damaged. Never claim a carrier without a match.
+    replace(decoder, '''            if (sd && evo_dovi_params_from_av(sd->data, &v->dovi[next_idx]) == 0) {
+                out->dovi      = &v->dovi[next_idx];
+                out->dovi_size = sizeof(evo_dovi_params);
+                out->color_trc = AVCOL_TRC_SMPTE2084;   /* the reshaped output is PQ */
+            }''', '''            evo_dovi_params *p5=&v->dovi[next_idx];
+            if(sd && plz_single_layer(sd->data,5,p5)){
+                p5->plz_probe_token=plz_single_carrier(&v->fel,frame,(const AVDOVIMetadata*)sd->data,5,pts_us);
+            }else evo_dovi_params_default(p5);
+            out->dovi=p5;
+            out->dovi_size=sizeof(*p5);
+            out->color_trc=AVCOL_TRC_SMPTE2084;''')
     replace(decoder,'    int              dovi_map;', '''    int plz_base, plz_profile;
     int              dovi_map;''')
     replace(decoder,'    v->dovi_map = !v->dovi_p5', '''    v->plz_base = pc ? plz_base_transfer(pc) : 0;
@@ -1326,18 +1361,37 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
             n->plz_profile=evo_dovi_stream_profile(par);
             if(n->plz_base)n->color_trc=n->plz_base;
             n->fel.enabled=pleazyng_fel_enabled()''')
-    replace(native,'n->fel.enabled?&e->metadata:NULL','(n->fel.enabled || n->plz_base)?&e->metadata:NULL')
-    replace(native, '    e->pts   = pts;', '''    if(n->plz_base && e->metadata){
+    replace(native,'            evo_dovi_params_default(&n->dovi_default);\n','')
+    replace(native,'    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {',
+            '''    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {
+        n->plz_profile=5;
+        n->color_trc=AVCOL_TRC_SMPTE2084;
+        evo_dovi_params_default(&n->dovi_default);''')
+    replace(native,'Dolby Vision RPU setup failed - colours will be wrong',
+            'Dolby Vision RPU setup failed - using the default IPT transform')
+    replace(native,'''    if (v->dovi) {
+        out->dovi      = dovi_for_pts''','''    if (v->dovi || v->plz_profile==5) {
+        out->dovi      = dovi_for_pts''')
+    replace(native,'n->fel.enabled?&e->metadata:NULL',
+            '(n->fel.enabled || n->plz_base || n->plz_profile==5)?&e->metadata:NULL')
+    replace(native, '    e->pts   = pts;', '''    if(n->plz_profile==5 && !plz_single_layer(e->metadata,5,&e->p)){
+        av_freep(&e->metadata);
+        return;
+    }
+    if(n->plz_base && e->metadata){
         evo_dovi_params mapped;
         if(plz_single_layer(e->metadata,n->plz_profile,&mapped))e->p=mapped;
     }
     e->pts   = pts;''')
     replace(native, '    n->dovi_misses++;', '''    // No previous-shot transform or peak on a missing/dropped RPU.
+    if(n->plz_profile==5)return &n->dovi_default;
     if(n->plz_profile==7 || n->plz_profile==8)return NULL;
     n->dovi_misses++;''')
     replace(native, '''        out->dovi      = dovi_for_pts(v, best->pts);
-        out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=best->pts==AV_NOPTS_VALUE && v->plz_base ? NULL : dovi_for_pts(v,best->pts);
-        if(v->plz_base && p && p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && plz_single_wanted(&v->fel)){
+        out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=!v->dovi || best->pts==AV_NOPTS_VALUE ? NULL : dovi_for_pts(v,best->pts);
+        if(!p && v->plz_profile==5)p=&v->dovi_default;
+        if((v->plz_base || v->plz_profile==5) && p && p!=&v->dovi_default &&
+           p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && plz_single_wanted(&v->fel)){
             for(unsigned k=1;k<=DOVI_RING;k++){
                 struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
                 if(!e->valid || e->pts!=best->pts || &e->p!=p || !e->metadata)continue;
@@ -1350,6 +1404,6 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
         out->dovi=p;
         out->dovi_size=p?sizeof(evo_dovi_params):0;
         if(p && p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE)out->color_trc=AVCOL_TRC_SMPTE2084;''')
-    replace(native,'        plz_fel_reset(&v->fel,0);','''        if(v->plz_profile==7 || v->plz_profile==8)v->dovi_shown=&v->dovi_default;
+    replace(native,'        plz_fel_reset(&v->fel,0);','''        if(v->plz_profile==5 || v->plz_profile==7 || v->plz_profile==8)v->dovi_shown=&v->dovi_default;
         plz_fel_reset(&v->fel,0);''')
     replace(native, 'HDR10 base layer, RPU read for per-shot peak','compatible base layer, frame-matched RPU processing')

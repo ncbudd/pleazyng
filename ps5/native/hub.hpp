@@ -176,7 +176,7 @@ struct Hub {
         add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer.","FEL",refresh);
         auto dv=pleazyng_dv_status();
-        string result="Use the next eligible Profile 7 or 8 frame. No pixels are saved.";
+        string result="Use the next eligible Profile 5, 7 or 8 frame. No pixels are saved.";
         if(dv.state==PLZ_DV_ARMED)result="Waiting for a reconstructed Dolby Vision picture";
         if(dv.state==PLZ_DV_PROCESSING)result="Packing the current frame";
         if(dv.state==PLZ_DV_UNSUPPORTED_METADATA)result="Unsupported or incomplete display metadata";

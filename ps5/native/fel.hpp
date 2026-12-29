@@ -147,8 +147,10 @@ static int plz_mapping_tables(const AVDOVIMetadata *md,plz_curve *table,int prof
     if(!md)return 0;
     const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
     const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
-    if((profile!=0 && profile!=7 && profile!=8) || h->bl_bit_depth!=10 || h->coef_log2_denom>32)return 0;
-    if(profile==8 ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10 ||
+    if((profile!=0 && profile!=5 && profile!=7 && profile!=8) || h->bl_bit_depth!=10 || h->coef_log2_denom>32)return 0;
+    if(profile==5 && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag ||
+       av_dovi_get_color(md)->signal_color_space!=2))return 0;
+    if((profile==5 || profile==8) ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10 ||
        m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))return 0;
     const float unit=1.f/(1ULL<<h->coef_log2_denom);
     int active=0;
@@ -496,7 +498,7 @@ static inline int plz_single_wanted(const plz_fel *f){
 static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
                                            int profile,int64_t pts){
     if(!src || !md || pts==AV_NOPTS_VALUE || !plz_single_wanted(f) ||
-       (profile!=7 && profile!=8) || !plz_fel_pair_valid(src,src))return 0;
+       (profile!=5 && profile!=7 && profile!=8) || !plz_fel_pair_valid(src,src))return 0;
     plz_curve *t=av_malloc(3*sizeof(*t));
     if(!t || !plz_mapping_tables(md,t,profile)){av_free(t);return 0;}
     const int probe=pleazyng_dv_claim();
