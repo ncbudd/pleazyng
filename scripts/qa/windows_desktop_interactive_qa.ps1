@@ -44,6 +44,24 @@ public static class PleazyngMsaaNative {
 '@
 }
 
+if (-not ('PleazyngWindowNative' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class PleazyngWindowNative {
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool SetForegroundWindow(IntPtr hwnd);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern IntPtr GetForegroundWindow();
+}
+'@
+}
+
 function Save-Events {
   $receipt = [ordered]@{
     source = $env:GITHUB_SHA
@@ -234,12 +252,24 @@ function Wait-ForWindow([int]$seconds = 30) {
   while ([DateTime]::UtcNow -lt $deadline) {
     $script:window = Find-AppWindow
     if ($null -ne $script:window) {
-      try {
-        $script:window.SetFocus()
-      } catch {
-        throw "Windows UI Automation could not focus Pleazyng: $($_.Exception.Message)"
+      $handle = [IntPtr]$script:window.Current.NativeWindowHandle
+      if ($handle -eq [IntPtr]::Zero) {
+        $script:process.Refresh()
+        $handle = [IntPtr]$script:process.MainWindowHandle
       }
-      Add-Event 'focus' 'Pleazyng window'
+      if ($handle -eq [IntPtr]::Zero) {
+        throw 'Pleazyng UI Automation window has no native HWND to activate.'
+      }
+      [void][PleazyngWindowNative]::ShowWindowAsync($handle, 9)
+      $foreground = [PleazyngWindowNative]::GetForegroundWindow()
+      if ($foreground -ne $handle) {
+        [void][PleazyngWindowNative]::SetForegroundWindow($handle)
+        $foreground = [PleazyngWindowNative]::GetForegroundWindow()
+      }
+      if ($foreground -ne $handle) {
+        throw "Windows could not activate Pleazyng HWND 0x$($handle.ToInt64().ToString('X'))."
+      }
+      Add-Event 'focus' 'Pleazyng native window'
       Start-Sleep -Milliseconds 350
       return
     }

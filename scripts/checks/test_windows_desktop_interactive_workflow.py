@@ -65,8 +65,11 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             "msaa-probe.json",
             "child_count = $null",
             "first_child = $null",
-            "$script:window.SetFocus()",
-            "Add-Event 'focus' 'Pleazyng window'",
+            "PleazyngWindowNative",
+            "ShowWindowAsync",
+            "[PleazyngWindowNative]::SetForegroundWindow($handle)",
+            "[PleazyngWindowNative]::GetForegroundWindow()",
+            "Add-Event 'focus' 'Pleazyng native window'",
             "ConvertTo-Json -InputObject @($items)",
             "Start-Process -FilePath $app",
             "Wait-ForWindow",
@@ -82,6 +85,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         ):
             with self.subTest(required=required):
                 self.assertIn(required, self.interactive_qa)
+        self.assertNotIn("$script:window.SetFocus()", self.interactive_qa)
 
     def test_patched_engine_installer_has_read_only_github_api_auth(self) -> None:
         install = next(
