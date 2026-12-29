@@ -443,13 +443,47 @@ static inline __m128i plz_mix8(__m128i a,__m128i b,int weight){
 static inline __m128i plz_vertical(const uint16_t *p,const uint16_t *q,int weight){
     return plz_mix8(_mm_loadu_si128((const __m128i*)p),_mm_loadu_si128((const __m128i*)q),weight);
 }
-static inline void plz_expand(uint16_t *dst,AVFrame *e,int plane,int y,enum AVChromaLocation bl){
+#ifdef __clang__
+#define PLZ_WIDE __attribute__((target("avx2")))
+#else
+#define PLZ_WIDE __attribute__((target("avx2"),optimize("fp-contract=off")))
+#endif
+// Full-width integer path for aligned horizontal sample sites. Reuse
+// each vertical result as the next iteration's left neighbour. All
+// intermediates fit in 16 bits. Only the final output is rounded.
+PLZ_WIDE static inline __m256i plz_vertical16(const uint16_t *p,const uint16_t *q,int weight){
+    const __m256i a=_mm256_loadu_si256((const __m256i*)p);
+    const __m256i b=_mm256_loadu_si256((const __m256i*)q);
+    return _mm256_add_epi16(_mm256_slli_epi16(a,3),
+                           _mm256_mullo_epi16(_mm256_sub_epi16(b,a),_mm256_set1_epi16(weight)));
+}
+PLZ_WIDE static int plz_expand16(uint16_t *dst,const uint16_t *p,const uint16_t *q,int w,int weight){
+    if(w<32)return 0;
+    int i=0;
+    __m256i a=plz_vertical16(p,q,weight);
+    for(;i+32<=w;i+=16){
+        const __m256i b=plz_vertical16(p+i+16,q+i+16,weight);
+        // PALIGNR operates within each 128-bit lane. Supply sample 8 to
+        // the low lane and sample 16 to the high lane, including the seam.
+        const __m256i next=_mm256_alignr_epi8(_mm256_permute2x128_si256(a,b,0x21),a,2);
+        const __m256i left=_mm256_srli_epi16(_mm256_add_epi16(a,_mm256_set1_epi16(4)),3);
+        const __m256i right=_mm256_srli_epi16(_mm256_add_epi16(
+            _mm256_add_epi16(a,next),_mm256_set1_epi16(8)),4);
+        const __m256i first=_mm256_unpacklo_epi16(left,right);
+        const __m256i last=_mm256_unpackhi_epi16(left,right);
+        _mm256_storeu_si256((__m256i*)(dst+2*i),_mm256_permute2x128_si256(first,last,0x20));
+        _mm256_storeu_si256((__m256i*)(dst+2*i+16),_mm256_permute2x128_si256(first,last,0x31));
+        a=b;
+    }
+    return i;
+}
+static inline void plz_expand(uint16_t *dst,AVFrame *e,int plane,int y,enum AVChromaLocation bl,int wide){
     int w=e->width>>!!plane,h=e->height>>!!plane;
     int dx=plane?plz_site_x(bl)-2*plz_site_x(e->chroma_location):0;
     int dy=(plane?plz_site_y(bl)-2*plz_site_y(e->chroma_location)-1:-2)+4*(y&1);
     int n=y/2,other=n+(dy<0?-1:1),wy=abs(dy);
     uint16_t *p=plz_row(e,plane,n),*q=plz_row(e,plane,other<0||other>=h?n:other);
-    int i=0;
+    int i=wide && !dx?plz_expand16(dst,p,q,w,wy):0;
     // At zero horizontal offset the two positions are exactly the
     // vertical sample and its midpoint with the next. Round only once.
     if(!dx)for(;i+8<w;i+=8){
@@ -572,11 +606,6 @@ static inline void plz_read_main10_pair(const plz_main10_view *src,AVFrame *dst,
 // nonlinear terms are identical for Cb and Cr, even when their MMR orders
 // differ. Share the products, preserving the scalar dot-product order and
 // rounding to ten and twelve bits independently. No FMA contraction.
-#ifdef __clang__
-#define PLZ_WIDE __attribute__((target("avx2")))
-#else
-#define PLZ_WIDE __attribute__((target("avx2"),optimize("fp-contract=off")))
-#endif
 PLZ_WIDE static inline __m256i plz_indices8(const uint16_t *src){
     __m128i code=_mm_and_si128(_mm_loadu_si128((const __m128i*)src),_mm_set1_epi16(1023));
     return _mm256_cvtepu16_epi32(code);
@@ -604,6 +633,11 @@ PLZ_WIDE static inline void plz_wide_luma(const plz_curve *t,uint16_t *a,const u
         if(full)plz_store8(full+offset,value,4096);
         plz_store8(a+offset,value,1024);
     }
+}
+PLZ_WIDE static void plz_plain_wide(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full,int w){
+    int x=0;
+    for(;x+16<=w;x+=16)plz_wide_luma(t,a+x,e+x,full?full+x:NULL);
+    if(x<w)plz_plain_row(t,a+x,e+x,full?full+x:NULL,w-x);
 }
 // Letterbox bars and flat graphics often repeat whole groups. Only
 // reuse a result within this row pair, after comparing every input word,
@@ -744,8 +778,8 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
         uint16_t *ea=NULL,*ed=NULL,*eu=NULL,*ev=NULL;
         if(e && e->width!=b->width){
             ea=temp;ed=ea+b->width;eu=ed+b->width;ev=eu+b->width/2;
-            plz_expand(ea,e,0,y,b->chroma_location);plz_expand(ed,e,0,y+1,b->chroma_location);
-            plz_expand(eu,e,1,y/2,b->chroma_location);plz_expand(ev,e,2,y/2,b->chroma_location);
+            plz_expand(ea,e,0,y,b->chroma_location,j->fast==2);plz_expand(ed,e,0,y+1,b->chroma_location,j->fast==2);
+            plz_expand(eu,e,1,y/2,b->chroma_location,j->fast==2);plz_expand(ev,e,2,y/2,b->chroma_location,j->fast==2);
         }else if(e){
             eu=plz_row(e,1,y/2);ev=plz_row(e,2,y/2);
             ea=plz_row(e,0,y);ed=plz_row(e,0,y+1);
@@ -761,10 +795,12 @@ static void plz_rows(void *opaque,int job,int thread,int jobs,int threads){
             int w=b->width,n=w*b->height;
             uint16_t *first=j->opponent?j->opponent+y*w:NULL;
             uint16_t *cb=j->opponent?j->opponent+n+(y/2)*(w/2):NULL;
-            plz_plain_row(t,a,ea,first,w);
-            plz_plain_row(t,d,ed,first?first+w:NULL,w);
-            plz_plain_row(t+1,u,eu,cb,w/2);
-            plz_plain_row(t+2,v,ev,cb?cb+n/4:NULL,w/2);
+            void (*map)(const plz_curve*,uint16_t*,const uint16_t*,uint16_t*,int)=
+                j->fast==2?plz_plain_wide:plz_plain_row;
+            map(t,a,ea,first,w);
+            map(t,d,ed,first?first+w:NULL,w);
+            map(t+1,u,eu,cb,w/2);
+            map(t+2,v,ev,cb?cb+n/4:NULL,w/2);
             continue;
         }
         int x=0;

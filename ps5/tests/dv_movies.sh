@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Use the same patched FFmpeg headers and libraries for the entire pipeline.
+# The system ffmpeg only remuxes the optional repeated stress input.
+set -euo pipefail
+player=$(realpath "$1")
+ff=$(realpath "$2")
+cd "$(dirname "$0")/../.."
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+flags=(-I"$player" -I"$player/include" -I"$player/media/include" -I"$player/pp/include"
+       -I"$player/shaders/agc" -I"$player/addons/include" -I"$ff"
+       -O2 -pthread -ffunction-sections -fdata-sections)
+gcc -std=gnu11 "${flags[@]}" -c ps5/tests/videoout_wire.c -o "$tmp/port.o"
+g++ -std=c++17 "${flags[@]}" -c ps5/tests/videoout_fel.cpp -o "$tmp/wire.o"
+for src in fel p8; do
+    gcc -std=gnu11 "${flags[@]}" -DPLZ_TEST_MAIN10 -c "tools/dv-engine/ps5_${src}_smoke.c" -o "$tmp/$src.o"
+    g++ -pthread "$tmp"/{wire,port}.o "$tmp/$src.o" \
+        "$ff"/{libavformat/libavformat,libavcodec/libavcodec,libavutil/libavutil}.a \
+        -Wl,--gc-sections -lz -lm -o "$tmp/$src"
+done
+clips=ps5/tests/fixtures
+export PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_ICC=1
+fel=$clips/synthetic-p7-fel.mp4
+PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 "$tmp/fel" "$fel" --cycles 1
+PS5_LATE_OFFER=1 PS5_NATIVE_MAIN10=1 PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 "$tmp/fel" "$fel" --cycles 1
+for spec in synthetic-p7-mel:7:6 Profile-8.1:8:1 Profile-8.2:8:2 Profile-8.4:8:4 Profile-8.4-DVB:8:4; do
+    IFS=: read -r name profile id <<< "$spec"
+    echo "Checking $name through the pinned decoder and simulated ICC"
+    PS5_BRIDGE_ROWS="$tmp/$name.rows" "$tmp/p8" "$clips/$name.mp4" --first-cycle | tee "$tmp/summary"
+    grep -Fxq "Profile $profile CCID $id, 24 virtual flips, hardware unverified" "$tmp/summary"
+    PS5_NATIVE_MAIN10=1 PS5_BRIDGE_ROWS="$tmp/native.rows" "$tmp/p8" "$clips/$name.mp4" --first-cycle
+    cmp "$tmp/$name.rows" "$tmp/native.rows"
+done
+cmp "$tmp/Profile-8.4.rows" "$tmp/Profile-8.4-DVB.rows"
+
+if [[ ${PS5_FEL_SOAK:-0} == 1 ]]; then
+    ffmpeg -nostdin -v error -stream_loop 119 -i "$fel" -map 0:v:0 -c copy \
+        -strict unofficial -tag:v hvc1 -video_track_timescale 24000 "$tmp/long.mp4"
+    PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 "$tmp/fel" "$tmp/long.mp4" --cycles 120 | tee "$tmp/report"
+    python3 - "$tmp/report" <<'PY'
+import json, os, pathlib, sys
+data, = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line.startswith("{")]
+if data["pacedPictures"] != 2880 or data["hardwareVerified"] is not False:
+    raise SystemExit("Incomplete FEL presentation trace")
+if data["missedNextPts"] or data["notReadyAtPts"]:
+    print("::warning::4K FEL missed host deadlines. Inspect the presentation counters.")
+if "GITHUB_STEP_SUMMARY" in os.environ:
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+        print("### 4K FEL at 24000/1001 fps with simulated VideoOut", file=output)
+        print("    " + json.dumps(data, sort_keys=True), file=output)
+PY
+fi

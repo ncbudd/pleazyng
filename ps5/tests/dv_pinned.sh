@@ -18,10 +18,12 @@ jobs=$(nproc)
 if ((jobs>6)); then jobs=6; fi
 (
   cd "$ff"
-  ./configure --disable-x86asm --disable-everything --disable-debug --disable-doc \
+  asm=()
+  if ! command -v nasm >/dev/null; then asm=(--disable-x86asm); fi
+  ./configure "${asm[@]}" --disable-everything --disable-debug --disable-doc \
     --disable-network --disable-avdevice --disable-avfilter --disable-autodetect \
-    --disable-programs --disable-avformat --disable-swresample --enable-decoder=hevc --enable-parser=hevc
-  make -j"$jobs" libavcodec/libavcodec.a libavutil/libavutil.a libswscale/libswscale.a
+    --disable-programs --enable-demuxer=mov --enable-protocol=file --disable-swresample --enable-decoder=hevc --enable-parser=hevc
+  make -j"$jobs" libavformat/libavformat.a libavcodec/libavcodec.a libavutil/libavutil.a libswscale/libswscale.a
 )
 flags=(-I"$player" -I"$ff" -I"$player/media/include" -I"$player/pp/include" -I"$player/include"
        -pthread -O2 -ffunction-sections -fdata-sections)
@@ -42,6 +44,7 @@ gcc -std=gnu11 "${flags[@]}" "$player/media/src/evo_dovi.c" ps5/tests/dv_single_
 g++ -std=c++17 "${flags[@]}" ps5/tests/dv_output.cpp "${libs[@]}" -o "$tmp/output"
 "$tmp/output"
 bash ps5/tests/videoout_wire.sh "$player" "$ff"
+bash ps5/tests/dv_movies.sh "$player" "$ff"
 if [[ -n ${PS5_LINUX_PATCH:-} ]]; then
   python3 -B ps5/hdmi/emulate.py "$PS5_LINUX_PATCH" --ffmpeg "$ff"
 fi

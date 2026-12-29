@@ -52,7 +52,7 @@ def verify(path, count, compatibility, transfer, dvb=False):
                 f"missing or invalid RPU on frame {i}")
 
 
-def generate(destination, tool, profile, seconds, resolution, dvb=False):
+def generate(destination, tool, profile, seconds, resolution, dvb=False, compact=False):
     size, level = {"uhd": ("3840x2160", 6), "hd": ("1920x1080", 3), "test": ("128x72", 1)}[resolution]
     compatibility = int(profile[-1])
     transfer, trc = {1: ("smpte2084", 16), 2: ("bt709", 1), 4: ("arib-std-b67", 18)}[compatibility]
@@ -70,7 +70,8 @@ def generate(destination, tool, profile, seconds, resolution, dvb=False):
             params += ":colorprim=1:colormatrix=1:crf=8"
             rpu = synthetic_sdr_rpu.rpu()
         else:
-            source = ["-f", "lavfi", "-i", f"testsrc2=size={size}:rate=24"]
+            card = "smptehdbars" if compact else "testsrc2"
+            source = ["-f", "lavfi", "-i", f"{card}=size={size}:rate=24"]
             params += ":colorprim=9:colormatrix=9"
             if dvb:
                 require(compatibility == 4, "DVB alternative transfer signalling requires 8.4")
@@ -114,6 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("--dovi-tool", default="dovi_tool")
     parser.add_argument("--profile", default="8.1", choices=["8.1", "8.2", "8.4"])
     parser.add_argument("--dvb", action="store_true", help="8.4 only, BT.2020 VUI with alternative transfer SEI")
+    parser.add_argument("--compact", action="store_true", help="use compressible HD colour bars for the PQ and HLG test clips")
     parser.add_argument("--seconds", default=10, type=int)
     parser.add_argument("--resolution", choices=("uhd", "hd", "test"), default="uhd")
     args = parser.parse_args()
@@ -121,4 +123,4 @@ if __name__ == "__main__":
         parser.error("choose 1 to 120 seconds and a new output file")
     if args.dvb and args.profile != "8.4":
         parser.error("--dvb requires --profile 8.4")
-    generate(args.destination, args.dovi_tool, args.profile, args.seconds, args.resolution, args.dvb)
+    generate(args.destination, args.dovi_tool, args.profile, args.seconds, args.resolution, args.dvb, args.compact)

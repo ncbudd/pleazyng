@@ -663,3 +663,21 @@ python3 -B scripts/emulate_ps5_hdmi_video.py PS5-P7-FEL-4K-24frames.rows
 
 The emulator cannot open a user-supplied serial device. Its input file
 contains sampled rows from a host readback. No TV response is simulated.
+
+## Pinned movie regression tests
+
+The PS5 package job runs `ps5/tests/dv_movies.sh` as part of the pinned
+FFmpeg tests. It checks all six short inputs in `ps5/tests/fixtures`.
+The fixture MP4 files stay on the build host. The test links the patched
+HEVC decoder, MOV demuxer and metadata reader from one source tree.
+Both planar and padded Main10 consumers use simulated VideoOut and a
+separate controller process. The single-layer cases compare the embedded
+metadata rows and a middle scanline across the two consumers. The longer
+external kit tests also compare full-raster CRCs.
+
+Set `PS5_FEL_SOAK=1` locally or include `[fel-soak]` on a main push that
+runs the PS5 package job to add a continuous 2,880-picture paced FEL
+trial. The host remuxes the short clip without transcoding and checks
+both layers' picture markers at every timestamp. Sequence failures stop
+the build. The summary reports late pictures separately. A deadline
+warning means real-time playback did not pass for that host.

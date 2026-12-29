@@ -19,6 +19,8 @@ on:
     branches: [main]
     paths:
       - 'ps5/**'
+      - 'tools/dv-engine/ps5_fel_smoke.c'
+      - 'tools/dv-engine/ps5_p8_smoke.c'
       - 'assets/motion_models/desktop/*.onnx'
       - 'assets/motion_models/manifest.json'
       - 'assets/licenses/ANVIL_MIT_LICENSE.txt'
@@ -56,6 +58,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             ps5
+            tools/dv-engine
             linux/runner/mpv
             native/video
             shared/mpv
@@ -109,10 +112,12 @@ jobs:
           docker info > /dev/null
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends \
-            imagemagick glslang-tools spirv-tools python3-mako python3-yaml
+            imagemagick nasm glslang-tools spirv-tools python3-mako python3-yaml
           /usr/bin/python3 -c 'import mako, yaml'
       - name: Build native PS5 and PS5 Pro app, image and corresponding source
         if: steps.mode.outputs.append_only != 'true'
+        env:
+          PS5_FEL_SOAK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[fel-soak]') && '1' || '0' }}
         run: bash ps5/build.sh "$VERSION" "$RUNNER_TEMP/pleazyng-ps5"
       - name: Verify staged release
         if: steps.mode.outputs.append_only != 'true'

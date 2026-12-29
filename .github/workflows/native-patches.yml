@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'ps5/native/dv_*'
+      - 'ps5/native/fel.hpp'
       - 'ps5/tests/dv_*.cpp'
       - 'ps5/tests/edid.hpp'
       - 'linux/runner/mpv/**'
@@ -25,6 +26,7 @@ on:
     branches: [main]
     paths:
       - 'ps5/native/dv_*'
+      - 'ps5/native/fel.hpp'
       - 'ps5/tests/dv_*.cpp'
       - 'ps5/tests/edid.hpp'
       - 'linux/runner/mpv/**'

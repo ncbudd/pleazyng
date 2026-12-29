@@ -219,6 +219,7 @@ static void check_single(plz_fel *f,AVDOVIMetadata *md){
 // Independent floating-point bilinear reference. Locate each output
 // position first in base luma pixels, then EL luma, then EL samples.
 static void check_grid(void){
+    const int wide=!!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2);
     const double sx[]={0,0,.5,0,.5,0,.5},sy[]={.5,.5,.5,0,0,1,1};
     AVFrame *small=picture(118,0);
     for(int c=0;c<3;c++)for(int y=0;y<(118>>!!c);y++)for(int x=0;x<(118>>!!c);x++)
@@ -229,7 +230,13 @@ static void check_grid(void){
             int n=118>>!!c;
             for(int y=0;y<2*n;y++){
                 uint16_t line[236];
-                plz_expand(line,small,c,y,(enum AVChromaLocation)bl);
+                plz_expand(line,small,c,y,(enum AVChromaLocation)bl,0);
+                if(wide){
+                    uint16_t vector[237];
+                    vector[2*n]=0xbeef;
+                    plz_expand(vector,small,c,y,(enum AVChromaLocation)bl,1);
+                    assert(vector[2*n]==0xbeef && !memcmp(line,vector,2*n*sizeof(*line)));
+                }
                 double v=c?((2*y+sy[bl])*.5-.25-sy[el])*.5:y*.5-.25;
                 v=fmax(0,fmin(n-1,v));
                 int j=(int)v,j1=j+1<n?j+1:j;
