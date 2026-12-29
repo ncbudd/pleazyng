@@ -135,6 +135,13 @@ static inline void pz_hdr_add4(unsigned bins[],pz_int4 luma,pz_int4 r,pz_int4 g,
         pz_hdr_light(y,linear[r[i]],linear[g[i]],linear[b[i]],1);
     }
 }
+// The largest component of a block is an upper bound on every
+// weighted luminance in that block. If all sixteen sites are already
+// below both thresholds we need only MaxRGB, never three light lookups.
+static inline void pz_hdr_max_bins4(unsigned bins[],pz_int4 luma,pz_int4 delta) {
+    pz_int4 values=pz_hdr_bins4((luma-64)*19147+delta);
+    for (int i=0;i<4;i++) ++bins[values[i]];
+}
 static inline bool pz_hdr_group(bool packed,const uint8_t *top,const uint8_t *bottom,
                                 const uint8_t *u,const uint8_t *v,pz_int4 highs[3],
                                 unsigned bins[],struct pz_hdr_luminance *light,const unsigned linear[]) {
@@ -156,6 +163,17 @@ static inline bool pz_hdr_group(bool packed,const uint8_t *top,const uint8_t *bo
     highs[0]=pz_hdr_max4(highs[0],luma+red);
     highs[1]=pz_hdr_max4(highs[1],luma+green);
     highs[2]=pz_hdr_max4(highs[2],luma+blue);
+    pz_int4 delta=pz_hdr_max4(red,pz_hdr_max4(green,blue));
+    pz_int4 upper=luma+delta;
+    int high=pz_hdr_max(pz_hdr_max(upper[0],upper[1]),pz_hdr_max(upper[2],upper[3]));
+    unsigned bound=linear[pz_hdr_bin(high)];
+    if (bound<=1000 && bound<=light->top[0]) {
+        pz_hdr_max_bins4(bins,y0,delta);
+        pz_hdr_max_bins4(bins,y1,delta);
+        pz_hdr_max_bins4(bins,y2,delta);
+        pz_hdr_max_bins4(bins,y3,delta);
+        return true;
+    }
     pz_hdr_add4(bins,y0,red,green,blue,light,linear);
     pz_hdr_add4(bins,y1,red,green,blue,light,linear);
     pz_hdr_add4(bins,y2,red,green,blue,light,linear);

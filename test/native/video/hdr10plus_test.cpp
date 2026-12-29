@@ -86,6 +86,52 @@ static void checkGroups() {
     }
 }
 
+// Exercise the MaxRGB-only path with a prefilled heap. An initially
+// empty heap must still retain dim highlights. A single bright sample
+// anywhere in the group must count toward the 100 nit distribution.
+static void checkLightBounds() {
+    constexpr int w=8;
+    const unsigned *lut=linearLight();
+    for (unsigned head : {0u, 50u, 1000u, 100000u}) {
+        for(int changed=-1; changed<16; ++changed) {
+            uint16_t y[16], u[4], v[4], uv[8];
+            for(int i=0;i<16;++i) y[i]=i==changed ? 700 : 180+i;
+            for(int i=0;i<4;++i) {
+                u[i]=510+i;
+                v[i]=515-i;
+                uv[2*i]=uint16_t(u[i]<<6);
+                uv[2*i+1]=uint16_t(v[i]<<6);
+            }
+            const uint8_t *planes[]={reinterpret_cast<uint8_t*>(y),reinterpret_cast<uint8_t*>(u),
+                                     reinterpret_cast<uint8_t*>(v)};
+            int strides[]={2*w,w,w};
+            Histogram expected{};
+            expected.light.top[0]=head;
+            expected.light.count=1;
+            for(int x=0;x<w;x+=2) {
+                const uint8_t* pair[]={planes[0]+2*x,planes[1]+x,planes[2]+x};
+                assert(pz_hdr_rows(false,pair,strides,2,0,2,expected.peak,expected.bins,&expected.light,lut));
+            }
+            assert(expected.light.above100==(changed>=0 ? 1u : 0u));
+            for(bool packed : {false,true}) {
+                if(packed) {
+                    for(auto& value : y) value=uint16_t(value<<6);
+                    planes[1]=reinterpret_cast<uint8_t*>(uv);
+                    planes[2]=planes[1]+2;
+                    strides[1]=strides[2]=2*w;
+                }
+                Histogram actual{};
+                actual.light.top[0]=head;
+                actual.light.count=1;
+                assert(pz_hdr_rows(packed,planes,strides,w,0,2,actual.peak,actual.bins,&actual.light,lut));
+                assert(actual.light.top[0]==expected.light.top[0] && actual.light.above100==expected.light.above100);
+                assert(std::equal(expected.peak,expected.peak+3,actual.peak));
+                assert(std::equal(expected.bins,expected.bins+4096,actual.bins));
+            }
+        }
+    }
+}
+
 // Odd number of chroma rows exercises the band boundaries and merging.
 // Compare the final SEI bit for bit with the single-threaded implementation.
 static void checkWorkers() {
@@ -143,6 +189,7 @@ int main() {
     assert(tail.percentile[8]==0);
     checkWorkers();
     checkGroups();
+    checkLightBounds();
     checkBlocks();
     for (int i=1;i<=1023;++i) {
         double code=i/1023.;
