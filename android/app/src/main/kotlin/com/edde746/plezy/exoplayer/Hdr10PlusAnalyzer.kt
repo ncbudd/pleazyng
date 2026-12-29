@@ -18,8 +18,6 @@ internal class Hdr10PlusAnalyzer(
   companion object {
     const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_PICTURES = 16
-    private const val DEFAULT_FPS = 30f
-    private const val MAX_FPS = 120f
     private const val BLA = 16
     private const val CRA = 21
     private const val RADL = 6
@@ -127,8 +125,7 @@ internal class Hdr10PlusAnalyzer(
   private val decoder = HdrAnalysisDecoder(init, accelerate)
   val provider: String get() = decoder.provider
   private var stopped = false
-  private val rate = if (fps in 1f..MAX_FPS) fps else DEFAULT_FPS
-  val timing = HdrAnalysisTiming(rate)
+  val timing = HdrAnalysisTiming(fps)
   private var cooldown = INITIAL_COOLDOWN_SECONDS
   private var skip = 0
   private var waitForAccess = false
@@ -244,9 +241,9 @@ internal class Hdr10PlusAnalyzer(
       overruns++
       stopped = false
       waitForAccess = true
-      skip = (cooldown * rate).toInt()
+      skip = (cooldown * timing.fps).toInt()
       cooldown = minOf(cooldown * 2, MAX_COOLDOWN_SECONDS)
-    } else if (timing.caughtUp && serial >= cooldown * rate) {
+    } else if (timing.caughtUp && serial >= cooldown * timing.fps) {
       // Widely separated pauses are independent, not a progressively
       // slower decoder. Only back off when the new attempt also runs late.
       cooldown = INITIAL_COOLDOWN_SECONDS
@@ -459,17 +456,33 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
  * Player samples arrive on the application thread. All accounting and resets
  * run on the extractor thread, without calling Media3 from that thread.
  */
-internal class HdrAnalysisTiming(private val fps: Float) {
-  private companion object {
-    const val SECOND_BUDGET_NS = 850_000_000L
-    const val MAX_DEBT_FRAMES = 4L
-    const val PRIMING_FRAMES = 8
-    const val MAX_PRIMING_NS = 250_000_000L
-    const val MAX_BUFFER_MS = 6_000L
-    const val SECOND_MS = 1000
-    const val MS_TO_NS = 1_000_000L
-    const val MIN_SPEED = 0.1f
-    const val MAX_SPEED = 8f
+internal class HdrAnalysisTiming(private val declaredFps: Float) {
+  companion object {
+    private const val DEFAULT_FPS = 30f
+    private const val MAX_FPS = 120f
+    private const val SECOND_BUDGET_NS = 850_000_000L
+    private const val MAX_DEBT_FRAMES = 4L
+    private const val PRIMING_FRAMES = 8
+    private const val MAX_PRIMING_NS = 250_000_000L
+    private const val MAX_BUFFER_MS = 6_000L
+    private const val SECOND_MS = 1000
+    private const val MS_TO_NS = 1_000_000L
+    private const val MIN_SPEED = 0.1f
+    private const val MAX_SPEED = 8f
+
+    fun sourceRate(declared: Float, hint: Float): Float = when {
+      declared in 1f..MAX_FPS -> declared
+      hint in 1f..MAX_FPS -> hint
+      else -> -1f
+    }
+  }
+
+  @Volatile var fps = sourceRate(declaredFps, DEFAULT_FPS)
+    private set
+
+  fun updateRate(hint: Float) {
+    val valid = sourceRate(declaredFps, hint)
+    if (valid > 0) fps = valid
   }
 
   private class Playback(val speed: Float, val reserve: Long) {
@@ -517,7 +530,8 @@ internal class HdrAnalysisTiming(private val fps: Float) {
   private var debtNs = 0L
   val caughtUp: Boolean get() = debtNs <= 0L
 
-  fun update(bufferMs: Long, speed: Float, playing: Boolean = false) {
+  fun update(bufferMs: Long, speed: Float, playing: Boolean = false, detectedFps: Float = -1f) {
+    updateRate(detectedFps)
     if (playing) startup = null
     val rate = if (speed in MIN_SPEED..MAX_SPEED) speed else 1f
     // Reserve no more than half of known read-ahead, capped at three seconds.

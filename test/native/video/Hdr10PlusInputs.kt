@@ -116,6 +116,7 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   if (System.getenv("HDR10PLUS_OPEN_GOP") == "1") checkOpenGop(csd, frames, expected)
   checkBlockedInput(csd, frames.first())
   checkTiming()
+  checkRates()
   checkRestart()
   checkPrebuffer()
   checkWrapped(csd, frames, expected)
@@ -251,6 +252,23 @@ private fun checkTiming() {
   check(!timing.late(2_400_000_000L, 2_800_000_000L, true))
   timing.update(0, 1f, playing = true)
   check(timing.late(2_800_000_000L, 3_200_000_000L, true))
+}
+
+private fun checkRates() {
+  val film = HdrAnalysisTiming(-1f)
+  check(film.fps == 30f)
+  film.updateRate(23.976f)
+  film.update(0, 1f, true, Float.NaN)
+  check(film.fps == 23.976f && !film.late(0, 160_000_000L, true))
+  film.reset()
+  film.update(0, 1f, true, 59.94f)
+  check(film.fps == 59.94f && film.late(0, 160_000_000L, true))
+  film.update(0, 1f, true, 30000f)
+  check(film.fps == 59.94f)
+  val explicit = HdrAnalysisTiming(25f)
+  explicit.updateRate(24f)
+  explicit.update(0, 1f, true, 60f)
+  check(explicit.fps == 25f)
 }
 
 private fun checkRestart() {

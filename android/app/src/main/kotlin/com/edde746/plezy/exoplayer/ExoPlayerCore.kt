@@ -782,6 +782,7 @@ class ExoPlayerCore(private val activity: Activity) :
         val epoch = extractorEpoch
         val selected: (DoviExtractorWrapper) -> Unit = {
           if (epoch == extractorEpoch) {
+            it.contentFrameRate = contentFrameRate
             if (initialAnalysisEpoch.compareAndSet(epoch, -1L)) {
               it.initialBufferMs = LoadControlPolicy.BUFFER_FOR_PLAYBACK_MS
             }
@@ -1090,7 +1091,7 @@ class ExoPlayerCore(private val activity: Activity) :
           val duration = player.duration
           val bufferedPosition = player.bufferedPosition
           activeDoviTrackOutput()?.analysisTiming?.update(
-            player.totalBufferedDuration, player.playbackParameters.speed, player.isPlaying
+            player.totalBufferedDuration, player.playbackParameters.speed, player.isPlaying, detectedFrameRate
           )
           updateVideoDecoderRecoveryHealth(currentPosition, player.isPlaying)
           updateRenderedFrameProgress(player)

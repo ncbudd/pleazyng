@@ -92,6 +92,7 @@ class DoviConvertingTrackOutput(
 
   internal var generateHdr10Plus = false
   internal var initialBufferMs = 0
+  internal var contentFrameRate = -1f
 
   @Volatile internal var sourceProfile: Int? = null
     private set
@@ -174,7 +175,9 @@ class DoviConvertingTrackOutput(
       val strippedInitializationData = stripInitializationData(format.initializationData)
 
       hasPqFallback = pqFallback(transfer)
-      if (generateHdr10Plus && hasPqFallback) hdr.configure(format, strippedInitializationData, startupMs)
+      if (generateHdr10Plus && hasPqFallback) {
+        hdr.configure(format, strippedInitializationData, startupMs, contentFrameRate)
+      }
 
       val newFormat = rewrittenFormat(format, codecString, strippedInitializationData)
 
@@ -778,14 +781,22 @@ private class HdrTrackAnalysis(private val emit: (ByteArray, Long, Int) -> Unit)
   val overruns: Int get() = current?.overruns ?: finishedOverruns
   val generated: Long get() = current?.generated ?: finishedSamples
 
-  fun configure(format: Format, init: List<ByteArray>, startupMs: Int) {
+  fun configure(format: Format, init: List<ByteArray>, startupMs: Int, reportedFps: Float) {
     val length = init.sumOf { it.size.toLong() }
     if (length !in 1L..MAX_INIT_BYTES) return
     val bytes = java.io.ByteArrayOutputStream(length.toInt())
     init.forEach { bytes.write(it) }
     val csd = bytes.toByteArray()
-    val accelerate = { P010Decoder.open(format, csd) }
-    factory = { Hdr10PlusAnalyzer(csd, format.frameRate, accelerate, emit) }
+    val rate = HdrAnalysisTiming.sourceRate(format.frameRate, reportedFps)
+    // Pass the hint only to the auxiliary codec. Presentation keeps the
+    // extractor's original frame rate, including an unspecified rate.
+    val auxiliary = if (rate > 0) format.buildUpon().setFrameRate(rate).build() else format
+    val accelerate = { P010Decoder.open(auxiliary, csd) }
+    factory = {
+      Hdr10PlusAnalyzer(csd, format.frameRate, accelerate, emit).also {
+        it.timing.updateRate(reportedFps)
+      }
+    }
     current = factory?.invoke()?.also { it.timing.prebuffer(startupMs) }
   }
 

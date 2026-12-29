@@ -65,6 +65,7 @@ class DoviExtractorWrapper(
   // snapshots so the player thread never iterates the extractor's mutable list.
   internal var onSelected: ((DoviExtractorWrapper) -> Unit)? = null
   internal var initialBufferMs = 0
+  internal var contentFrameRate = -1f
 
   @Volatile private var tracks = emptyList<DoviConvertingTrackOutput>()
 
@@ -91,6 +92,7 @@ class DoviExtractorWrapper(
     onSelected?.invoke(this)
     val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) {
       it.initialBufferMs = initialBufferMs
+      it.contentFrameRate = contentFrameRate
       initialBufferMs = 0
       tracks = tracks + it
     }

@@ -101,6 +101,10 @@ percentiles. Runs of identical samples, including letterbox bars, share a
 single histogram update after checking both luma rows and every chroma pair.
 All workers finish before returning the borrowed frame.
 Both routes budget 85% of the frame period adjusted for playback speed.
+The track's declared rate wins. If absent, use the per-open server rate,
+then the rate measured from presentation timestamps once available. Invalid
+observations leave the last usable rate intact. Without any usable rate,
+start at 30 fps. A hint never rewrites the presentation track.
 Processing ahead earns a reserve bounded by half of buffered playback
 time and three seconds. Before the first buffer reading the ceiling is
 850 ms. Buffer observations never grant credit. The ceiling decays while
