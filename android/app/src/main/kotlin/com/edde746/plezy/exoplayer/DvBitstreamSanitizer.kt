@@ -197,7 +197,9 @@ class DvBitstreamSanitizer {
     cursor = 0
     var kept = 0
     var removed = false
-    while (cursor < size) {
+    // Detection can stop at the first matching message. Removal must
+    // validate the rest of the NAL before rewriting the original sample.
+    while (cursor < size && !(detectOnly && removed)) {
       val first = cursor
       if (rbsp[cursor] == 0x80.toByte() && (cursor + 1 until size).all { rbsp[it] == 0.toByte() }) break
       val type = readExtended(size)
@@ -206,8 +208,6 @@ class DvBitstreamSanitizer {
       val hdr = isHdrMessage(type, length)
       cursor += length.toInt()
       if (hdr) {
-        // A valid registered message still rules out insertion if a later message is damaged.
-        if (detectOnly) return 0
         removed = true
       } else {
         System.arraycopy(rbsp, first, rbsp, kept, cursor - first)
