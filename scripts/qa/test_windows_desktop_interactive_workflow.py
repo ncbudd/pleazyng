@@ -1,0 +1,49 @@
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW_PATH = ROOT / ".github/workflows/windows-desktop-interactive-qa.yml"
+SCRIPT_PATH = ROOT / "scripts/qa/windows_desktop_interactive_qa.ps1"
+
+
+class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        self.script = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
+        self.assertEqual(
+            self.workflow["on"]["push"]["branches"],
+            ["qa/headless-build-qualification-20261218"],
+        )
+        paths = self.workflow["on"]["push"]["paths"]
+        self.assertIn("scripts/qa/windows_desktop_interactive_qa.ps1", paths)
+        self.assertIn(".github/workflows/windows-desktop-interactive-qa.yml", paths)
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+
+    def test_both_windows_build_architectures_launch_the_actual_app(self) -> None:
+        targets = self.workflow["jobs"]["windows-ui"]["strategy"]["matrix"]["include"]
+        self.assertEqual({target["arch"] for target in targets}, {"x64", "arm64"})
+        self.assertIn("cmake --build $buildDir --config Debug", self.workflow["jobs"]["windows-ui"]["steps"][-3]["run"])
+        self.assertIn("windows_desktop_interactive_qa.ps1", self.workflow["jobs"]["windows-ui"]["steps"][-2]["run"])
+
+    def test_interaction_uses_accessibility_and_exercises_local_first_run_and_settings(self) -> None:
+        for required in (
+            "AutomationElement",
+            "Start fresh",
+            "Use files and books",
+            "Add source",
+            "Video Playback",
+            "Appearance",
+            "Downloads",
+            "interaction-events.json",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, self.script)
+
+
+if __name__ == "__main__":
+    unittest.main()

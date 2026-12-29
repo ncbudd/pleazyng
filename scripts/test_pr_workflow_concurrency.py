@@ -20,6 +20,10 @@ BRANCH_SCOPED_QA_WORKFLOWS = {
         "branches": ["qa/headless-build-qualification-20261218"],
         "permissions": {"contents": "read"},
     },
+    "windows-desktop-interactive-qa.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
 }
 
 

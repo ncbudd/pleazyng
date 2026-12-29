@@ -1,0 +1,190 @@
+name: Windows desktop interactive QA
+run-name: windows-ui-qa:${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - qa/headless-build-qualification-20261218
+    paths:
+      - "assets/**"
+      - "lib/**"
+      - "native/**"
+      - "packages/**"
+      - "pubspec.*"
+      - "scripts/qa/windows_desktop_interactive_qa.ps1"
+      - "scripts/visualizer/**"
+      - "windows/**"
+      - ".github/actions/setup-flutter-git/**"
+      - ".github/actions/setup-flutter-windows/**"
+      - ".github/workflows/windows-desktop-interactive-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-interactive-qa-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows-ui:
+    name: Windows desktop UI (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+            flutter_setup: action
+          - arch: arm64
+            runner: windows-11-vs2026-arm
+            flutter_setup: git
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Record source and app identity
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/pleazyng-windows-ui" | Out-Null
+          "source=$env:GITHUB_SHA`narch=${{ matrix.arch }}`nform=windows-desktop-debug`napp=build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe" |
+            Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/pleazyng-windows-ui/build-identity.txt"
+
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
+      - name: Set up Windows ARM64 C compiler
+        id: arm64_msys
+        if: matrix.arch == 'arm64'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
+        with:
+          msystem: CLANGARM64
+          install: ""
+
+      - name: Refresh MSYS2 signing keys
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: msys2 -c 'timeout 90 pacman-key --refresh-keys'
+
+      - name: Install Windows ARM64 C compiler
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: msys2 -c "pacman --noconfirm -S --needed --overwrite '*' mingw-w64-clang-aarch64-clang"
+
+      - name: Expose ARM64 MinGW Clang to the Go asset hook
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.arm64_msys.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS_ROOT 'clangarm64\bin'
+          $target = & (Join-Path $bin 'clang.exe') -dumpmachine
+          if ($LASTEXITCODE -ne 0 -or $target -notmatch '^aarch64-.*(mingw|windows-gnu)') {
+            throw "Expected ARM64 MinGW Clang, got $target"
+          }
+          $bin >> $env:GITHUB_PATH
+
+      - name: Provision and verify pinned Windows build tools
+        shell: pwsh
+        run: |
+          .\windows\tool\prepare-build-toolchain.ps1
+          .\windows\tool\prepare-build-toolchain.ps1 -VerifyOnly
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: microsoft
+          java-version: "21"
+          verify-signature: true
+          force-download: true
+          architecture: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
+
+      - name: Verify provisioned ARM64 7-Zip
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $sevenZip = Get-Command 7z -CommandType Application -ErrorAction Stop
+          & $sevenZip.Source i
+          if ($LASTEXITCODE -ne 0) { throw 'The public Windows runner 7-Zip is not usable' }
+
+      - name: Load pinned Flutter SDK
+        shell: pwsh
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+
+      - name: Set up pinned Flutter for Windows x64
+        id: setup_flutter_windows
+        if: matrix.flutter_setup == 'action'
+        uses: ./.github/actions/setup-flutter-windows
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      - name: Set up Flutter from its pinned commit
+        if: matrix.flutter_setup == 'git'
+        uses: ./.github/actions/setup-flutter-git
+
+      - name: Select Visual Studio 2026 generator for Windows ARM64
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: '"CMAKE_GENERATOR=Visual Studio 18 2026" >> $env:GITHUB_ENV'
+
+      - name: Install locked Dart dependencies
+        shell: pwsh
+        run: flutter pub get --enforce-lockfile --no-example
+
+      - name: Install patched Flutter engine
+        shell: pwsh
+        run: |
+          flutter precache --windows
+          .\windows\tool\install-patched-engine.ps1
+
+      - name: Download and verify pinned Windows native dependencies
+        shell: pwsh
+        env:
+          PLEZYNG_WINDOWS_CURL_PATH: ${{ steps.setup_flutter_windows.outputs.windows_curl_path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .\windows\tool\download-pinned-mpv.ps1 -Architecture '${{ matrix.arch }}'
+          .\windows\tool\download-pinned-simdutf.ps1
+          .\windows\tool\download-pinned-winsparkle.ps1
+          .\windows\tool\download-pinned-sdl3.ps1
+          .\windows\tool\download-pinned-torrent-dependencies.ps1
+
+      - name: Build bundled MilkRust for Windows
+        shell: pwsh
+        run: python scripts/visualizer/build_runtime.py --platform windows --architectures "${{ matrix.arch }}" --output build/visualizer-native
+
+      - name: Prepare and build the Windows desktop app
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flutter build windows --debug --config-only --no-pub
+          $buildDir = "build/windows/${{ matrix.arch }}"
+          cmake --build $buildDir --config Debug --parallel 2 --target pleazyng
+          $app = Join-Path $buildDir 'runner/Debug/pleazyng.exe'
+          if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Windows app was not built: $app" }
+
+      - name: Launch and interact with Pleazyng through Windows UI Automation
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          .\scripts\qa\windows_desktop_interactive_qa.ps1 `
+            -App "build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe" `
+            -EvidenceDirectory "$env:RUNNER_TEMP/pleazyng-windows-ui"
+
+      - name: Preserve Windows desktop UI evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-desktop-ui-${{ matrix.arch }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pleazyng-windows-ui
+          if-no-files-found: warn
+          retention-days: 14
