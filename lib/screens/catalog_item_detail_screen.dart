@@ -1392,7 +1392,10 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
 
   /// Headline score, leaderboard context, audience counts, availability and
   /// release-shape facts that fit the established compact chip treatment.
-  Widget? _buildStatsChips() {
+  Widget _providerFocusStop(Widget child, {required bool enabled, required String debugLabel}) =>
+      enabled ? Focus(debugLabel: debugLabel, child: child) : child;
+
+  Widget? _buildStatsChips({bool focusable = false}) {
     final item = _item;
     final locale = LocalePreferences.formattingLocaleName;
     final compact = NumberFormat.compact(locale: locale);
@@ -1482,7 +1485,11 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     }
 
     if (chips.isEmpty) return null;
-    return Wrap(spacing: 8, runSpacing: 8, children: chips);
+    return _providerFocusStop(
+      Wrap(spacing: 8, runSpacing: 8, children: chips),
+      enabled: focusable,
+      debugLabel: 'catalog-provider-stats',
+    );
   }
 
   /// Attributed scores, each behind its own brand badge where the source has
@@ -1568,23 +1575,27 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     );
   }
 
-  Widget _buildFactRow(ThemeData theme, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: .start,
-        children: [
-          SizedBox(
-            width: 140,
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.65)),
+  Widget _buildFactRow(ThemeData theme, String label, String value, {bool focusable = false}) {
+    return _providerFocusStop(
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: .start,
+          children: [
+            SizedBox(
+              width: 140,
+              child: Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.65)),
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
-        ],
+            const SizedBox(width: 12),
+            Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
+          ],
+        ),
       ),
+      enabled: focusable,
+      debugLabel: 'catalog-provider-fact:$label',
     );
   }
 
@@ -1595,21 +1606,27 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   /// Definition rows flow into columns once there is room for them: budget,
   /// box office and the rest are short values, and one pair per line leaves
   /// most of a desktop window empty.
-  Widget _buildFactGrid(ThemeData theme, List<({String label, String value})> facts) {
+  Widget _buildFactGrid(ThemeData theme, List<({String label, String value})> facts, {bool focusableRows = false}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = _gridColumns(constraints.maxWidth, facts.length);
         if (columns < 2) {
           return Column(
             crossAxisAlignment: .start,
-            children: [for (final fact in facts) _buildFactRow(theme, fact.label, fact.value)],
+            children: [
+              for (final fact in facts) _buildFactRow(theme, fact.label, fact.value, focusable: focusableRows),
+            ],
           );
         }
         final columnWidth = (constraints.maxWidth - _factColumnSpacing * (columns - 1)) / columns;
         return Wrap(
           spacing: _factColumnSpacing,
           children: [
-            for (final fact in facts) SizedBox(width: columnWidth, child: _buildFactRow(theme, fact.label, fact.value)),
+            for (final fact in facts)
+              SizedBox(
+                width: columnWidth,
+                child: _buildFactRow(theme, fact.label, fact.value, focusable: focusableRows),
+              ),
           ],
         );
       },
@@ -1627,7 +1644,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     return fits < count ? fits : count;
   }
 
-  Widget? _buildFactsSection(ThemeData theme) {
+  Widget? _buildFactsSection(ThemeData theme, {bool focusableRows = false}) {
     final item = _item;
     final locale = LocalePreferences.formattingLocaleName;
     final dateFormat = DateFormat.yMMMd(locale);
@@ -1654,7 +1671,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     if (item.revenue case final revenue?) add(t.explore.detail.revenue, currency.format(revenue));
     add(t.explore.detail.contentAdvisory, item.contentAdvisory);
     if (facts.isEmpty) return null;
-    return _buildFactGrid(theme, facts);
+    return _buildFactGrid(theme, facts, focusableRows: focusableRows);
   }
 
   Widget? _buildRecommendersSection(ThemeData theme) {
@@ -1680,7 +1697,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     );
   }
 
-  Widget? _buildCrewSection(ThemeData theme) {
+  Widget? _buildCrewSection(ThemeData theme, {bool focusableRows = false}) {
     final credits = _item.credits;
     if (credits == null || credits.isEmpty) return null;
     final rows = <({String label, String value})>[];
@@ -1694,7 +1711,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
       children: [
         Text(t.explore.detail.crew, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
-        _buildFactGrid(theme, rows),
+        _buildFactGrid(theme, rows, focusableRows: focusableRows),
       ],
     );
   }
@@ -2032,21 +2049,33 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     );
   }
 
-  List<Widget> _providerFacts(ThemeData theme, bool isMobile) {
+  List<Widget> _providerFacts(ThemeData theme, bool isMobile, {bool focusPassiveSections = false}) {
     final item = _item;
     return [
       if (item.background?.trim() case final background? when background.isNotEmpty) ...[
         const SizedBox(height: 24),
         _buildBackgroundSection(theme, background, isMobile: isMobile),
       ],
-      if (_buildFactsSection(theme) case final Widget facts) ...[const SizedBox(height: 24), facts],
+      if (_buildFactsSection(theme, focusableRows: focusPassiveSections) case final Widget facts) ...[
+        const SizedBox(height: 24),
+        facts,
+      ],
       if (_buildRecommendersSection(theme) case final Widget recommenders) ...[
         const SizedBox(height: 24),
-        recommenders,
+        _providerFocusStop(recommenders, enabled: focusPassiveSections, debugLabel: 'catalog-provider-recommenders'),
       ],
-      if (_buildRatingsSection(theme) case final Widget ratings) ...[const SizedBox(height: 24), ratings],
-      if (_buildScheduleSection(theme) case final Widget schedule) ...[const SizedBox(height: 24), schedule],
-      if (_buildCrewSection(theme) case final Widget crew) ...[const SizedBox(height: 24), crew],
+      if (_buildRatingsSection(theme) case final Widget ratings) ...[
+        const SizedBox(height: 24),
+        _providerFocusStop(ratings, enabled: focusPassiveSections, debugLabel: 'catalog-provider-ratings'),
+      ],
+      if (_buildScheduleSection(theme) case final Widget schedule) ...[
+        const SizedBox(height: 24),
+        _providerFocusStop(schedule, enabled: focusPassiveSections, debugLabel: 'catalog-provider-schedule'),
+      ],
+      if (_buildCrewSection(theme, focusableRows: focusPassiveSections) case final Widget crew) ...[
+        const SizedBox(height: 24),
+        crew,
+      ],
       if (_buildTagsSection(theme) case final Widget tags) ...[const SizedBox(height: 24), tags],
       if (_streamingLinks.isNotEmpty) ...[
         const SizedBox(height: 24),
@@ -2319,8 +2348,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ?_buildStatsChips(),
-                          ..._providerFacts(theme, isMobile),
+                          ?_buildStatsChips(focusable: PlatformDetector.isTV()),
+                          ..._providerFacts(theme, isMobile, focusPassiveSections: PlatformDetector.isTV()),
                           if (_hasEpisodes) _buildEpisodesSection(theme),
                           if (_extras != null) ExtrasShelf(session: _extras!),
                           if (_hasRelations) _buildRelationsSection(theme),

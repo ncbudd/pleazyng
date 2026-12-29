@@ -1666,6 +1666,64 @@ void main() {
     expect(find.textContaining('2,500,000'), findsOneWidget);
   });
 
+  testWidgets('TV Explore walks ratings, fact rows, and each crew role with the remote', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(600, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final oldCatalogDetail = UiHooks.catalogDetail;
+    addTearDown(() => UiHooks.catalogDetail = oldCatalogDetail);
+    UiHooks.catalogDetail = (_, request) => FocusTraversalGroup(child: request.providerSections!);
+
+    const item = CatalogItem(
+      source: CatalogSourceId.trakt,
+      kind: MediaKind.movie,
+      title: 'Focusable Facts',
+      ids: CatalogItemIds(tmdb: 22),
+      rating: 8.4,
+      originalTitle: 'Original Fact Title',
+      studios: ['Studio One'],
+      ratings: [MediaRatingSource(source: 'critic', value: 7.2)],
+      credits: [
+        CatalogCredit(name: 'A. Director', role: CatalogCreditRole.director),
+        CatalogCredit(name: 'W. Writer', role: CatalogCreditRole.writer),
+        CatalogCredit(name: 'P. Producer', role: CatalogCreditRole.producer),
+      ],
+    );
+    await _pumpDetail(
+      tester,
+      _FakeCatalogSource(detail: const CatalogDetail(item: item)),
+      item: item,
+      providerOnly: true,
+    );
+
+    FocusNode focusFor(String text) => Focus.of(tester.element(find.text(text)));
+    final stats = focusFor('8.4');
+    final original = focusFor(t.explore.detail.originalTitle);
+    final studio = focusFor('Studio One');
+    final ratings = focusFor(t.explore.detail.ratings);
+    final director = focusFor('A. Director');
+    final writer = focusFor('W. Writer');
+    final producer = focusFor('P. Producer');
+
+    expect(stats.debugLabel, 'catalog-provider-stats');
+    expect(original.debugLabel, startsWith('catalog-provider-fact:'));
+    expect(studio.debugLabel, startsWith('catalog-provider-fact:'));
+    expect(ratings.debugLabel, 'catalog-provider-ratings');
+    expect(director.debugLabel, startsWith('catalog-provider-fact:'));
+    expect(writer.debugLabel, startsWith('catalog-provider-fact:'));
+    expect(producer.debugLabel, startsWith('catalog-provider-fact:'));
+
+    stats.requestFocus();
+    await tester.pumpAndSettle();
+    for (final node in [original, studio, ratings, director, writer, producer]) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, same(node));
+    }
+  });
+
   testWidgets('D-pad includes spoiler reveal and outbound links after the main action bar', (tester) async {
     const item = CatalogItem(
       source: CatalogSourceId.trakt,

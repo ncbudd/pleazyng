@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Keep the TV Explore remote on rating, fact and crew rows before it reaches later actions.
+
 - Keep the desktop HDMI capture smoke test in its artifact-driven workflow, guard HDR10+ test buffer sizes against overflow, and avoid platform-directory lookups when there are no staged subtitles to clean up.
 - Replace the previous saved private connection when its address is edited, and stop its old route.
 - Keep the LiteRT motion exporter and vendor AOT profiles on compatible runtime and quantizer versions.
