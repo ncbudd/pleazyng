@@ -167,6 +167,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          PLEZYNG_ALLOW_DIRECT_DOWNLOADS: "1"
         run: |
           flutter build windows --debug --config-only --no-pub
           $buildDir = "build/windows/${{ matrix.arch }}"

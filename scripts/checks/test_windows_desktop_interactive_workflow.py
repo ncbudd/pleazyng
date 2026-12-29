@@ -53,6 +53,14 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             with self.subTest(script=script):
                 self.assertIn(script, download["run"])
 
+    def test_windows_app_build_allows_pinned_vulkan_runtime_download(self) -> None:
+        build = next(
+            step for step in self.workflow["jobs"]["windows-ui"]["steps"]
+            if step.get("name") == "Prepare and build the Windows desktop app"
+        )
+        self.assertEqual(build["env"]["PLEZYNG_ALLOW_DIRECT_DOWNLOADS"], "1")
+        self.assertIn("cmake --build $buildDir", build["run"])
+
     def test_interaction_uses_accessibility_and_exercises_local_first_run_and_settings(self) -> None:
         for required in (
             "AutomationElement",
