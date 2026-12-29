@@ -7,8 +7,8 @@
   },
   "generator": {
     "package": "pigeon",
-    "version": "30.0.4",
-    "archiveSha256": "5c2ac8dd19571590eaf4c178bf4a093b5646dc376d2d2619943ce2aa0aa860d0",
+    "version": "31.1.0",
+    "archiveSha256": "975486dc1ea5e4ccbf331c9394dbcad28c8ddad435ea8f001fae10f277606804",
     "command": "dart run pigeon --input pigeons/messages.dart"
   },
   "externalDartClient": {
@@ -28,9 +28,9 @@
   ],
   "artifacts": {
     "pigeons/messages.dart": "37c48310b98b434673409270dc1272ce01fc1c9655b1eb2f662063529ff54eaf",
-    "android/src/main/kotlin/dev/fluttercommunity/plus/wakelock/WakelockPlusMessages.g.kt": "544e8802e5858eeac62264444e566b2898460b786256a1f6e9bf40dd98a8f8fe",
-    "ios/wakelock_plus/Sources/wakelock_plus/include/wakelock_plus/messages.g.h": "533620371531860b9ec4afe2f286c815d088c941511d39f4ba786e49cb43424d",
-    "ios/wakelock_plus/Sources/wakelock_plus/messages.g.m": "35f0a4e61b953281149c03e538368744392ea90b48a413dfd77e903d53cb1fa9"
+    "android/src/main/kotlin/dev/fluttercommunity/plus/wakelock/WakelockPlusMessages.g.kt": "f0f890066a96b5a49cee2ca0e506b8fc6d5d2b3f21cd1d4d2781d580c633f35d",
+    "ios/wakelock_plus/Sources/wakelock_plus/include/wakelock_plus/messages.g.h": "c1a49df02929d92ec43dbb364eddef14be4190f3d7aa203027153979e8f00b40",
+    "ios/wakelock_plus/Sources/wakelock_plus/messages.g.m": "4710806ae0ae555fb2c38b46f9898da2cda4dae2d28d0865919b2ad34ca25018"
   },
   "refreshContract": [
     "Audit a new immutable upstream commit and update it together with the package version.",
