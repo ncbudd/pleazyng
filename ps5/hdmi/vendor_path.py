@@ -10,7 +10,7 @@ import sys
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_hdmi_capture import PREFIX_BYTES, check_reference, decode_carrier, number, packet, require
+from check_hdmi_capture import PREFIX_BYTES, check_mode, check_reference, decode_carrier, number, packet, require
 
 # Fixed observations for these experiments, not generic Dolby/Forum decoders.
 DOLBY = bytes.fromhex("81011b4b46d00002") + bytes(23)
@@ -304,7 +304,8 @@ def rehearsal(probe, realtime=None):
     """Validate a stopped normal-video run and summarize measured flip cadence."""
     require(isinstance(probe, dict) and probe.get("schema") == 1 and
             probe.get("dvBridgeRehearsal") is True and probe.get("dvBridgeOnboard") is False and
-            probe.get("dvBridgeConsoleVsif") is False, "expected simulated controller, normal video")
+            probe.get("dvBridgeConsoleVsif") is False and probe.get("dvBridgeAutomatic", False) is False,
+            "expected simulated controller, normal video")
     for key in ("ModelEnabled", "ModelRevealed", "ModelRestored"):
         require(probe.get("dvBridge"+key) is True, "missing controller phase "+key)
     # Old schema-1 exports predate the mailbox. Never upgrade those
@@ -316,9 +317,51 @@ def rehearsal(probe, realtime=None):
         for suffix, value in (("Requests", 5), ("Replies", 5), ("Notifications", 0), ("Stale", 0),
                               ("LastId", 2), ("RemoteStatus", 0), ("Polled", 1)):
             number(probe, "dvIcc"+suffix, value, value)
+    return _presentation(probe, realtime, framed, simulated=True)
+
+
+def onboard(probe, rows, realtime=None, automatic=False):
+    """Correlate a stopped controller session with independent HDMI observations."""
+    require(isinstance(probe, dict) and type(probe.get("schema")) is int and probe["schema"] == 1 and
+            probe.get("simulated", False) is False and probe.get("dvControllerBound") is True and
+            probe.get("dvBridgeRehearsal") is False and probe.get("dvBridgeOnboard") is True and
+            probe.get("dvBridgeConsoleVsif") is True, "expected onboard controller submission")
+    selected = probe.get("dvBridgeAutomatic")
+    require(type(selected) is bool and (selected or not automatic), "automatic selection not confirmed")
+    for key in ("ModelEnabled", "ModelRevealed", "ModelRestored"):
+        require(probe.get("dvBridge"+key) is False, "simulator flags in onboard run")
+    require(probe.get("dvIccError") == "None", "controller transaction failed")
+    for key in ("Requests", "Replies"):
+        number(probe, "dvIcc"+key, 5, 5)
+    for key in ("Stale", "RemoteStatus"):
+        number(probe, "dvIcc"+key, 0, 0)
+    # A real controller shares its ID sequence and may deliver notifications.
+    # Do not assume the deterministic rehearsal seed or missing IRQ.
+    number(probe, "dvIccLastId", 0, 65535)
+    notices = number(probe, "dvIccNotifications", 0, 40)
+    number(probe, "dvIccPolled", 0, 5+notices)
+    result = _presentation(probe, realtime, True, simulated=False)
+    samples = compare(rows)
+    mid = samples["observations"][1]
+    require(mid["vic"] == probe["dvBridgeVic"] and samples["dolbyControl"] and
+            len(rows[1]["vsifs"]) == 1, "expected a matching off / Standard DV / off transition")
+    for i, row in enumerate(rows):
+        require(row.get("simulated", False) is False and "vsif" not in row,
+                "expected analyzer observations with a single list of vendor packets")
+        if i != 1:
+            require("vsifIsland" not in row and "vsifTerc4" not in row,
+                    "use vsifs alone for before and after observations")
+    # Check every provided representation of the actual transmitted signal.
+    check_mode(dict(rows[1], vsif=rows[1]["vsifs"][0]), "standard-dv")
+    return {**result, "automatic": selected, "vic": mid["vic"], "packetTransition": True,
+            "rasterVerified": False, "path": samples["path"]}
+
+
+def _presentation(probe, realtime, framed, simulated):
     status = probe.get("dvBridgeStatus")
-    shown = number(probe, "dvBridgeShown", 2, 2880)
-    require(status == ("Complete" if shown == 2880 else "Stopped"), "run incomplete or failed")
+    shown = number(probe, "dvBridgeShown", 2, 2880 if simulated else (1 << 32)-1)
+    expected_status = "Complete" if simulated and shown == 2880 else "Stopped"
+    require(status == expected_status, "run incomplete or failed")
     require(number(probe, "dvBridgeVic") in (93, 97), "invalid 4K timing")
     profile = number(probe, "dvBridgeProfile")
     require(profile in (5, 7, 8), "unknown Dolby Vision profile")
@@ -362,9 +405,9 @@ def rehearsal(probe, realtime=None):
                 abs(source*24 - ticks*(count-1)) < 24, "source cadence differs from fixture")
         require(not misses and max(late, early)*24 < ticks, "presentation outside one frame of source PTS")
         timings["realtimeFixture"] = realtime
-    return {**timings, "simulatedController": True, "consoleVsifSubmitted": False, "hardwareVerified": False,
-            "mailboxExercised": framed,
-            "fullRun": shown == 2880, "profile": profile, "pictures": shown,
+    return {**timings, "simulatedController": simulated, "consoleVsifSubmitted": not simulated,
+            "hardwareVerified": False, "mailboxExercised": framed,
+            "fullRun": shown >= 2880, "profile": profile, "pictures": shown,
             "directPacked": direct, "registrationResult": code if requested else None,
             "held": number(probe, "dvBridgeHeld"), "skipped": skipped,
             "intervalsOverSource": over, "longestGapUs": peak, "elapsedMinusSourceUs": span-source,
@@ -422,19 +465,23 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "catalogue", "scanout", "burst", "record"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--index", type=Path, help="compact capture written by record")
     capture.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
     parser.add_argument("--windows", type=Path, help="three synchronized off/on/off capture samples")
     parser.add_argument("--require-realtime", choices=REHEARSAL_CLIPS,
-                        help="require uninterrupted rehearsal at the specified receiver kit cadence")
+                        help="require uninterrupted playback at the specified receiver kit cadence")
+    parser.add_argument("--require-automatic", action="store_true",
+                        help="reject manually armed onboard sessions")
     args = parser.parse_args()
-    if args.require_realtime and args.operation != "rehearsal":
-        parser.error("--require-realtime is only valid for rehearsal")
-    if bool(args.windows) != (args.operation == "sony-control"):
-        parser.error("use --windows only and always with sony-control")
+    if args.require_realtime and args.operation not in ("rehearsal", "onboard"):
+        parser.error("--require-realtime needs rehearsal or onboard")
+    if args.require_automatic and args.operation != "onboard":
+        parser.error("--require-automatic needs onboard")
+    if bool(args.windows) != (args.operation in ("sony-control", "onboard")):
+        parser.error("use --windows only and always with sony-control or onboard")
     if args.index and args.operation != "burst":
         parser.error("--index is only valid for burst")
     if bool(args.rgb or args.index) != (args.operation in ("scanout", "burst", "record")):
@@ -448,6 +495,9 @@ if __name__ == "__main__":
             raw = json.loads(args.input.read_text(encoding="utf-8"))
             if args.operation == "sony-control":
                 report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
+            elif args.operation == "onboard":
+                report = onboard(raw, json.loads(args.windows.read_text(encoding="utf-8")),
+                                 args.require_realtime, args.require_automatic)
             elif args.operation == "rehearsal":
                 report = rehearsal(raw, args.require_realtime)
             elif args.operation == "burst":

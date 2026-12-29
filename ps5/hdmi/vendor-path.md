@@ -199,6 +199,38 @@ The short P7 test also exercises the three-slot playback queue. Enable
 `PS5_DV_PACED=1` for the long paced run with a separate controller.
 See [the timing measurements](#check-frame-deadlines-with-real-decoding).
 
+## Check an automatic onboard session against an HDMI analyzer
+
+This check requires a display grant. It rejects rehearsals, external
+controllers and captures with an unconfirmed stop or restoration. Leave
+**Dolby Vision** on **Auto**, play one uninterrupted fixture, stop the
+movie and save the measurements before starting another test.
+
+Record three settled HDMI observations in order, before playback,
+during the movie and after normal output returns. Use a JSON array of
+three objects. Each needs the complete AVI packet in `avi` and a list
+of all vendor packets in `vsifs`, as hexadecimal strings including the
+headers and checksums. For the middle observation also include `bits`
+as the measured bit depth and `drm` as the static HDR packet or an
+explicit JSON null when the analyzer confirms its absence. Keep the
+same VIC for all observations. Use the same capture clock to align
+each observation with the session.
+
+```sh
+python3 ps5/hdmi/vendor_path.py onboard measurements.json --windows windows.json \
+  --require-automatic --require-realtime p7-120s
+```
+
+Use `p7-10s` or `p8-10s` for the shorter fixtures. Omit
+`--require-automatic` to allow the manual onboard test. The check
+requires five successful controller replies, consistent presentation
+counters, and a single Standard Dolby packet on a full-range RGB8
+carrier during playback. It rejects a lingering Dolby packet after
+shutdown. A successful packet transition still needs a separate RGB
+capture to check pixel integrity and a physical receiver check.
+Neither the packet transition nor a controller reply sets
+`hardwareVerified`.
+
 ## Rehearse the controller with normal video
 
 1. Connect a Standard Dolby Vision TV. Use fixed 3840 × 2160 SDR at 24 or

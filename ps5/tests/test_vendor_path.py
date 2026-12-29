@@ -13,6 +13,43 @@ class VendorPath(unittest.TestCase):
         off = dict(avi=self.avi.hex(), vsifs=[])
         return vp.compare([off, dict(avi=self.avi.hex(), vsifs=vsifs, **other), off])
 
+    def test_onboard_requires_a_real_controller_and_matching_transition(self):
+        run = dict(schema=1, dvControllerBound=True, dvBridgeOnboard=True, dvBridgeConsoleVsif=True,
+                   dvBridgeRehearsal=False, dvBridgeAutomatic=True, dvBridgeModelEnabled=False,
+                   dvBridgeModelRevealed=False, dvBridgeModelRestored=False, dvBridgeStatus="Stopped",
+                   dvIccRequests=5, dvIccReplies=5, dvIccError="None", dvIccRemoteStatus=0, dvIccStale=0,
+                   dvIccNotifications=1, dvIccPolled=0, dvIccLastId=65535, dvBridgeShown=240,
+                   dvBridgeQueued=240, dvBridgeProfile=8, dvBridgeVic=97, dvBridgeMarker="519",
+                   dvBridgeHeld=279, dvBridgeSkipped=0, dvBridgeDirectRequested=True,
+                   dvBridgeDirectOffered=True, dvBridgeDirectFrames=239, dvBridgeDirectRc=0,
+                   dvBridgeSpanUs=9958333, dvBridgeSourceUs=9958333, dvBridgeLongestGapUs=41667,
+                   dvBridgeMinIntervalUs=41666, dvBridgeMaxIntervalUs=41667, dvBridgeOverInterval=0,
+                   dvBridgeMissedNextPts=0, dvBridgeMaxEarlyUs=0, dvBridgeMaxLateUs=0)
+        off = dict(avi=self.avi.hex(), vsifs=[])
+        active = dict(off, vsifs=[self.vsif.hex()], bits=8, drm=None)
+        windows = [off, active, off]
+        result = vp.onboard(run, windows, "p8-10s", automatic=True)
+        self.assertTrue(result["automatic"] and result["packetTransition"] and result["consoleVsifSubmitted"])
+        self.assertFalse(result["hardwareVerified"] or result["rasterVerified"] or result["simulatedController"])
+        manual = dict(run, dvBridgeAutomatic=False)
+        self.assertFalse(vp.onboard(manual, windows)["automatic"])
+        for changes in (dict(simulated=True), dict(dvBridgeOnboard=False), dict(dvBridgeAutomatic=False),
+                        dict(dvBridgeModelEnabled=True), dict(dvBridgeRehearsal=True), dict(dvIccStale=1),
+                        dict(dvBridgeConsoleVsif=False), dict(dvBridgeStatus="Playing"), dict(dvIccReplies=4),
+                        dict(dvBridgeVic=93), dict(dvControllerBound=False), dict(dvIccRemoteStatus=1),
+                        dict(dvBridgeSkipped=1), dict(dvIccLastId=65536), dict(dvIccPolled=7)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                vp.onboard(dict(run, **changes), windows, "p8-10s", automatic=True)
+        for bad in (dict(active, simulated=True), dict(active, vsifs=[]), dict(active, bits=10),
+                    dict(active, vsifs=[self.forum, self.vsif.hex()]), dict(active, vsifIsland=None),
+                    dict(active, drm="00"), {k: v for k, v in active.items() if k != "drm"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                vp.onboard(run, [off, bad, off])
+        for bad in ([active, active, off], [off, active, active], [off, active],
+                    [dict(off, vsifIsland=None), active, off]):
+            with self.assertRaises(ValueError):
+                vp.onboard(run, bad)
+
     def test_rehearsal_cannot_prove_a_signal(self):
         run = dict(schema=1, dvBridgeRehearsal=True, dvBridgeOnboard=False, dvBridgeConsoleVsif=False,
                    dvBridgeModelEnabled=True, dvBridgeModelRevealed=True, dvBridgeModelRestored=True,
