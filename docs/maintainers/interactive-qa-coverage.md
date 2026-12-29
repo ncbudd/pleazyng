@@ -3284,7 +3284,18 @@ The Linux workflow test suite now has 20 passing tests, including checks that
 a timed-out dump can reconnect and that a timed-out click is never replayed.
 The fix is pushed as `8204fa1d6`; exact-source Linux x64/ARM64 run
 [`52623427083`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427083)
-is queued.
+has active jobs. The aggregate source run
+[`52623427115`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427115)
+also has Android jobs active. Both were snapshotted before this status update;
+they remain running as evidence for the earlier harness-only source.
+
+The native tree from `52617451761` also showed that its collapsed navigation
+labels were still absent even though the Flutter widget tree exposed them. The
+current working app fix moves each row's `IgnorePointer` inside the explicit
+`Semantics` node, so screen-reader actions sit outside the mouse-input block.
+The 33-test side-navigation widget suite passes on `kspld0` with the regression
+checking that structure. Exact-source platform requalification is pending this
+app change.
 
 Commit `c51716de7` starts exact-source public CI run
 [`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)

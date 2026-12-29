@@ -352,6 +352,11 @@ void main() {
     final search = find.bySemanticsLabel(t.common.search);
     expect(search, findsOneWidget);
     expect(tester.getSemantics(search).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    final item = find.ancestor(of: search, matching: find.byType(NavigationRailItem));
+    expect(item, findsOneWidget);
+    final pointerBlocker = find.descendant(of: item, matching: find.byType(IgnorePointer));
+    expect(pointerBlocker, findsOneWidget);
+    expect(tester.widget<IgnorePointer>(pointerBlocker).ignoring, isTrue);
 
     tester.semantics.tap(find.semantics.byLabel(t.common.search));
     await tester.pump();
