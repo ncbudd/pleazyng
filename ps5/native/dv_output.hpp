@@ -4,6 +4,7 @@
 #include "dv_carrier.hpp"
 #include "dv_hdmi.hpp"
 #include "dv_sequence.hpp"
+#include "dv_rehearsal.hpp"
 #include <atomic>
 #include <chrono>
 #ifdef __SSE2__
@@ -232,16 +233,83 @@ private:
         std::shared_ptr<uint32_t> pixels;
         int width=0,height=0;
         int64_t pts=INT64_MIN;
+        bool direct=false;
     };
+#ifdef __SSE2__
+    // The luma and chroma are relative to the decoded picture even when a
+    // crop starts on an odd output row. Filter only valid picture rows.
+    struct PackRow {
+        const uint16_t *luma=nullptr,*cb=nullptr,*adjacent=nullptr;
+        void set(const uint16_t *yuv,size_t pixels,int w,int h,int y){
+            if(y<0 || y>=h){luma=nullptr;return;}
+            luma=yuv+size_t(y)*w;
+            cb=yuv+pixels+(y/2)*(w/2);
+            adjacent=yuv+pixels+std::clamp(y/2+(y%2?1:-1),0,h/2-1)*(w/2);
+        }
+        template<bool Tiled>
+        void pack(int x,size_t plane,__m128i& seen,__m128i *out)const{
+            auto load=[&](const uint16_t *src){
+                auto v=_mm_loadu_si128(reinterpret_cast<const __m128i*>(src));
+                seen=_mm_or_si128(seen,v);
+                return v;
+            };
+            auto filter=[&](size_t offset){
+                auto a=load(cb+offset),b=load(adjacent+offset);
+                auto sum=_mm_add_epi16(_mm_mullo_epi16(a,_mm_set1_epi16(3)),b);
+                return _mm_srli_epi16(_mm_add_epi16(sum,_mm_set1_epi16(2)),2);
+            };
+            auto combine=[&](int i,__m128i c){
+                auto v=load(luma+x+i*4);
+                auto mask=_mm_set1_epi16(15);
+                auto low=_mm_or_si128(_mm_and_si128(v,mask),_mm_slli_epi16(_mm_and_si128(c,mask),4));
+                auto gy=_mm_or_si128(low,_mm_slli_epi16(_mm_srli_epi16(v,4),8));
+                auto red=_mm_srli_epi16(c,4);
+                if constexpr(Tiled)red=_mm_or_si128(red,_mm_set1_epi16(-256));
+                out[i]=_mm_unpacklo_epi16(gy,red);
+                out[i+1]=_mm_unpackhi_epi16(gy,red);
+            };
+            auto u=filter(x/2),v=filter(plane+x/2);
+            combine(0,_mm_unpacklo_epi16(u,v));
+            combine(2,_mm_unpackhi_epi16(u,v));
+        }
+    };
+    static bool valid12(__m128i seen){
+        return _mm_movemask_epi8(_mm_cmpeq_epi16(_mm_srli_epi16(seen,12),_mm_setzero_si128()))==65535;
+    }
+    // A four-by-four block is exactly one cache line in the pinned tile
+    // map. Finish the whole line before streaming to another address.
+    static int directRows(uint32_t *dest,const uint16_t *yuv,size_t pixels,int w,int h,int top,
+                          int start,int end,const plz_tile_row *map,unsigned black){
+        __m128i seen=_mm_setzero_si128();
+        for(int row=start;row<end;row+=4){
+            PackRow lines[4];
+            for(int i=0;i<4;i++)lines[i].set(yuv,pixels,w,h,row+i-top);
+            const auto *offsets=map[row%128];
+            for(int x=0;x<w;x+=16){
+                __m128i group[4][4];
+                for(int i=0;i<4;i++){
+                    if(lines[i].luma)lines[i].pack<true>(x,pixels/4,seen,group[i]);
+                    else for(auto& v:group[i])v=_mm_set1_epi32(int(0xff800000u|(black<<4)));
+                }
+                auto *tile=dest+size_t(row&~127)*w+(x/512)*65536;
+                for(int k=0;k<4;k++){
+                    auto *out=reinterpret_cast<__m128i*>(tile+offsets[x%512+4*k]);
+                    for(int i=0;i<4;i++)_mm_stream_si128(out+i,group[i][k]);
+                }
+            }
+        }
+        return valid12(seen)?PLZ_DV_PACKED:PLZ_DV_INVALID_FRAME;
+    }
+#endif
     template<bool Tiled>
     static int packRows(uint32_t *dest,const uint16_t *yuv,size_t pixels,int w,int h,int top,
-                        int start,int end,const plz_tile_row *map,StandardDvColorSpace space){
-        // Place full-width cropped pictures without scaling, keeping
-        // the original chroma phase across the black bars.
+                        int start,int end,const plz_tile_row *map,StandardDvColorSpace space,bool direct){
         const unsigned black=space==StandardDvColorSpace::kIpt?0:256;
-        // For live output write each group of four pixels directly to
-        // scanout order. The map's four-word runs are checked at arming.
-        // Initialize the padded bottom edge as well as the active rows.
+#ifdef __SSE2__
+        if constexpr(Tiled)if(direct)return directRows(dest,yuv,pixels,w,h,top,start,end,map,black);
+#else
+        (void)direct;
+#endif
         for(int row=start;row<end;row++){
             const int y=row-top;
             const size_t first=size_t(row)*w;
@@ -250,7 +318,7 @@ private:
             };
             if(y<0 || y>=h){
                 if constexpr(Tiled){
-                    for(int x=0;x<w;x+=4)std::fill_n(tiledAt(x),4,UINT32_C(0xff800000)|(black<<4));
+                    for(int x=0;x<w;x+=4)std::fill_n(tiledAt(x),4,0xff800000u|(black<<4));
                 }else std::fill_n(dest+first,w,UINT32_C(0x800000)|(black<<4));
                 continue;
             }
@@ -263,40 +331,18 @@ private:
             int x=0;
 #ifdef __SSE2__
             {
+                PackRow line;
+                line.set(yuv,pixels,w,h,y);
                 __m128i seen=_mm_setzero_si128();
-                auto load=[&](const uint16_t *src){
-                    auto v=_mm_loadu_si128(reinterpret_cast<const __m128i*>(src));
-                    seen=_mm_or_si128(seen,v);
-                    return v;
-                };
-                auto filter=[&](const uint16_t *plane){
-                    auto a=load(plane+offset),b=load(plane+other);
-                    auto sum=_mm_add_epi16(_mm_mullo_epi16(a,_mm_set1_epi16(3)),b);
-                    return _mm_srli_epi16(_mm_add_epi16(sum,_mm_set1_epi16(2)),2);
-                };
-                auto store=[&](int col,__m128i c){
-                    auto v=load(luma+col);
-                    auto mask=_mm_set1_epi16(15);
-                    auto low=_mm_or_si128(_mm_and_si128(v,mask),_mm_slli_epi16(_mm_and_si128(c,mask),4));
-                    auto gy=_mm_or_si128(low,_mm_slli_epi16(_mm_srli_epi16(v,4),8));
-                    auto red=_mm_srli_epi16(c,4);
-                    if constexpr(Tiled){
-                        red=_mm_or_si128(red,_mm_set1_epi16(-256));
-                        _mm_storeu_si128(reinterpret_cast<__m128i*>(tiledAt(col)),_mm_unpacklo_epi16(gy,red));
-                        _mm_storeu_si128(reinterpret_cast<__m128i*>(tiledAt(col+4)),_mm_unpackhi_epi16(gy,red));
-                    }else{
-                        auto out=reinterpret_cast<__m128i*>(dest+first+col);
-                        _mm_storeu_si128(out,_mm_unpacklo_epi16(gy,red));
-                        _mm_storeu_si128(out+1,_mm_unpackhi_epi16(gy,red));
-                    }
-                };
                 for(;x+16<=w;x+=16){
-                    auto u=filter(cb+x/2),v=filter(cb+pixels/4+x/2);
-                    store(x,_mm_unpacklo_epi16(u,v));
-                    store(x+8,_mm_unpackhi_epi16(u,v));
+                    __m128i group[4];
+                    line.pack<Tiled>(x,pixels/4,seen,group);
+                    for(int k=0;k<4;k++){
+                        auto *at=Tiled?tiledAt(x+4*k):dest+first+x+4*k;
+                        _mm_storeu_si128(reinterpret_cast<__m128i*>(at),group[k]);
+                    }
                 }
-                if(_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_srli_epi16(seen,12),_mm_setzero_si128()))!=65535)
-                    return PLZ_DV_INVALID_FRAME;
+                if(!valid12(seen))return PLZ_DV_INVALID_FRAME;
             }
 #endif
             for(;x<w;x++){
@@ -317,7 +363,8 @@ private:
     template<bool Tiled=false>
     static int convert(Picture& picture,std::shared_ptr<Recycle>& recycle,StandardDvMetadata m,
                        const uint16_t *yuv,size_t words,int w,int h,int64_t time,const plz_tile_row *map=nullptr,
-                       plz_dv_dispatch dispatch=nullptr,void *owner=nullptr){
+                       plz_dv_dispatch dispatch=nullptr,void *owner=nullptr,
+                       std::shared_ptr<uint32_t> target={}){
         if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
            words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
         const int rasterHeight=w==3840?2160:w==1920 && h<1080?1080:h;
@@ -332,18 +379,27 @@ private:
         const size_t pixels=size_t(w)*h;
         if constexpr(Tiled)if(!map || w!=3840 || rasterHeight!=2160)return PLZ_DV_INVALID_FRAME;
         const size_t bytes=(Tiled?plz_tiled_words(w,rasterHeight):size_t(w)*rasterHeight)*sizeof(uint32_t);
-        if(!recycle)try {
+        const bool direct=bool(target);
+        if(direct && (!Tiled || bytes>PLZ_DV_STRIDE || (uintptr_t(target.get())&63)))return PLZ_DV_INVALID_FRAME;
+        if(!direct && !recycle)try {
             recycle=std::make_shared<Recycle>();
         }catch(const std::bad_alloc&){return PLZ_DV_NO_MEMORY;}
-        Buffer dest=recycle->take(bytes);
-        if(!dest)return PLZ_DV_NO_MEMORY;
+        Buffer dest=direct?Buffer(nullptr,std::free):recycle->take(bytes);
+        auto *out=direct?target.get():dest.get();
+        if(!out)return PLZ_DV_NO_MEMORY;
         std::atomic<bool> invalid{false};
         auto task=[&](int part,int total){
             // Assign complete 128-line tile rows. Neighbour chroma rows are
             // read-only, even at a split or a cropped picture boundary.
             const int first=Tiled?128*(17*part/total):0;
             const int last=Tiled?128*(17*(part+1)/total):rasterHeight;
-            if(packRows<Tiled>(dest.get(),yuv,pixels,w,h,top,first,last,map,m.space)!=PLZ_DV_PACKED)
+            auto result=packRows<Tiled>(out,yuv,pixels,w,h,top,first,last,map,m.space,direct);
+            // Each worker must drain its own streaming stores before the
+            // prefix parity pass or reuse of a partially written surface.
+#ifdef __SSE2__
+            if(direct)_mm_sfence();
+#endif
+            if(result!=PLZ_DV_PACKED)
                 invalid.store(true,std::memory_order_relaxed);
         };
         if(Tiled && dispatch){
@@ -352,8 +408,8 @@ private:
             },&task,17);
         }else task(0,1);
         if(invalid.load(std::memory_order_relaxed))return PLZ_DV_INVALID_FRAME;
-        std::shared_ptr<uint32_t> owned;
-        try {
+        std::shared_ptr<uint32_t> owned=std::move(target);
+        if(!direct)try {
             std::weak_ptr<Recycle> cache=recycle;
             owned=std::shared_ptr<uint32_t>(dest.release(),[cache,bytes](uint32_t *p){
                 if(auto live=cache.lock())live->give(p,bytes);
@@ -362,7 +418,7 @@ private:
         } catch(const std::bad_alloc&) {
             return PLZ_DV_NO_MEMORY;
         }
-        picture={std::move(m),std::move(owned),w,rasterHeight,time};
+        picture={std::move(m),std::move(owned),w,rasterHeight,time,direct};
         return PLZ_DV_PACKED;
     }
 

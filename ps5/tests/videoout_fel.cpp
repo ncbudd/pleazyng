@@ -14,7 +14,7 @@ extern "C" void wire_compatibility(uint64_t,int64_t,const uint8_t*,int);
 
 static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
-static bool burst,continuous,timed;
+static bool burst,continuous,timed,direct,rehearsal;
 static unsigned pictures;
 static std::FILE *checks,*rows;
 
@@ -31,11 +31,15 @@ extern "C" void begin_test(){
         assert(checks);
     }
     if(continuous){
+        direct=std::getenv("PS5_DIRECT_VIDEO")!=nullptr;
+        rehearsal=std::getenv("PS5_REHEARSE_VIDEO")!=nullptr;
+        assert(!rehearsal || !checks);
         if(!timed)if(auto output=std::getenv("PS5_BRIDGE_ROWS")){
             rows=std::fopen(output,"wb");
             assert(rows);
         }
-        assert(plzdv::armBridge(display,mode));
+        assert(rehearsal?plzdv::armRehearsal(display,mode,direct):
+               direct?plzdv::armDirect(display,mode):plzdv::armBridge(display,mode));
         return;
     }
     assert(burst?plzdv::armAnalyzerSequence(display,mode):plzdv::armWire(display,mode));
@@ -46,10 +50,18 @@ extern "C" int retire_picture(uint64_t token,int64_t pts,int index){
     if(continuous){
         if(!token || index!=int(pictures%24))return 0;
         std::vector<uint32_t> capture;
-        if(!timed)capture.resize(3840*2160);
-        wire_analyzer(token,pts,edid.data(),0,timed?nullptr:capture.data());
+        if(!timed && !rehearsal)capture.resize(3840*2160);
+        wire_analyzer(token,pts,edid.data(),rehearsal?9:0,capture.empty()?nullptr:capture.data());
         auto report=bridgeReport();
-        if(!report.active() || report.shown!=++pictures || report.pts!=pts || report.profile!=7 ||
+        ++pictures;
+        if(report.onboard || report.signalAccepted || report.rehearsal!=rehearsal ||
+           report.directRequested!=direct || report.directOffered!=direct || report.directRc ||
+           report.directFrames!=(direct?pictures-1:0))return 0;
+        if(rehearsal && (!report.modelEnabled || !report.modelRevealed))return 0;
+        if(rehearsal && pictures==2880){
+            if(report.state!=BridgeState::Complete || !report.modelRestored)return 0;
+        }else if(!report.active())return 0;
+        if(report.shown!=pictures || report.pts!=pts || report.profile!=7 ||
            report.skipped || report.held || pleazyng_dv_observed())return 0;
         if(checks){
             uint32_t expected;
@@ -66,12 +78,15 @@ extern "C" int retire_picture(uint64_t token,int64_t pts,int index){
                 if(std::fwrite(rgb,1,sizeof(rgb),rows)!=sizeof(rgb))return 0;
             }
         }
-        if(!timed && index==23){
+        if((!timed && index==23) || (timed && pictures==2880)){
             if(rows && std::fclose(rows))return 0;
             if(checks)std::fclose(checks);
             stopBridge();
+            if(rehearsal && !bridgeReport().modelRestored)return 0;
             wire_close();
-            std::puts("All 24 continuous FEL flips retired in order");
+            std::printf("%u continuous FEL frames, %u direct, %u long intervals, max %llu us, %s\n",
+                        pictures,report.directFrames,report.overBudget,(unsigned long long)report.longestGapUs,
+                        rehearsal?"controller simulated, normal video":"packed RGB");
         }
         return 1;
     }

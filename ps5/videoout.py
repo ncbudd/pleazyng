@@ -71,6 +71,7 @@ def wire_videoout(app, replace):
 static plz_videoout plz_vo;
 static uint64_t plz_frame_probe;
 static int plz_bar_pending,plz_bridge_pending;
+static void plz_surface_retired(void);
 // Select the transfer before deriving HDR state or applying a static peak.
 // The reshaped result is PQ, but a compatible P8 base can also be SDR or HLG.
 static int plz_dv_base_fallback(int trc,int ten,const void **raw){
@@ -99,6 +100,7 @@ static int plz_poll_flip(void){
     int rc=sceVideoOutGetFlipStatus(g_agc_dev.video_handle,status);
     uint64_t token=plz_vo.probe;
     if(!plz_flip_retire(&plz_vo,rc,status[3]))return 0;
+    plz_surface_retired();
     if(plz_bar_pending){
         plz_output_sample after=plz_read_output();
         pleazyng_dv_bars_retire(status[3],&after,pleazyng_read_videoout_edid);
@@ -122,8 +124,10 @@ static void plz_write_analyzer_frame(const uint32_t *tiled,size_t bytes){
     g_agc_dev.video_pts[index]=INT64_MIN;
     g_agc_dev.ui_dirty[index]=1;
 }
+#include "pleazyng/dv_surfaces.h"
 static int plz_submit_video_flip(void){
     if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;
+    plz_update_surfaces();
     if(plz_frame_probe)plz_before=plz_read_output();
     int index=g_agc_dev.active_backbuffer;
     const int64_t pts=g_agc_dev.video_pts[index];
@@ -141,14 +145,17 @@ static int plz_submit_video_flip(void){
         int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         plz_bridge_pending=pleazyng_dv_bridge_copy(g_agc_dev.flip_arg,plz_frame_probe,pts,&plz_before,
             g_agc_dev.is_player_mode,g_agc_dev.width,g_agc_dev.height,scanout_tiled_bytes(),
-            pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+            pleazyng_read_videoout_edid,available?plz_select_surface:NULL);
     }else if(plz_frame_probe){
         int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         pleazyng_dv_wire_copy(plz_frame_probe,pts,&plz_before,g_agc_dev.width,g_agc_dev.height,
             scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
     }
+    if(plz_surface.candidate)index=plz_surface.candidate;
     int rc=sceVideoOutSubmitFlip(g_agc_dev.video_handle,index,1,(int64_t)g_agc_dev.flip_arg);
+    if(rc && plz_surface.candidate)pleazyng_dv_direct_flip(0);
     if(!rc){
+        plz_surface.pending=plz_surface.candidate;
         plz_flip_sent(&plz_vo,(uint64_t)g_agc_dev.flip_arg,plz_frame_probe,pts);
         plz_frame_probe=0;
     }
@@ -232,6 +239,12 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
             }
 
 """)
+    replace(runtime, "        sceVideoOutClose(g_agc_dev.video_handle);",
+            "        sceVideoOutClose(g_agc_dev.video_handle);\n        plz_surface_closed();")
+    front = "const uint32_t *src = (const uint32_t *)g_agc_dev.scanout_buffers[front];"
+    if runtime.read_text().count(front) != 2:
+        raise ValueError("Check VideoOut readback paths")
+    runtime.write_text(runtime.read_text().replace(front, "const uint32_t *src = plz_displayed_surface(front);"))
     # On playback entry the front buffer may still be scanned out. Clear
     # each buffer only on its own next frame_begin, as for HDR changes.
     text = runtime.read_text()

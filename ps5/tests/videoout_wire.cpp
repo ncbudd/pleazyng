@@ -12,6 +12,8 @@ extern "C" void wire_open();
 extern "C" plz_probe_link wire_sample();
 extern "C" int wire_flip(const uint32_t*,uint32_t*,int64_t,unsigned,int);
 extern "C" void wire_close();
+extern "C" void wire_late();
+extern "C" void wire_deny(int);
 
 using namespace plzdv;
 
@@ -310,6 +312,60 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(owner.stops==(fault==3 || fault==4 || fault==7?0u:1u));
     }
     puts("Onboard HDMI owner: deferred reveal, one VSIF per session, partial writes, lost flips and hotplug passed");
+    assert(armRehearsal(live,mode));
+    for(int i=0;i<4;i++){
+        // Rehearsal must preserve the ordinary backbuffer at every flip.
+        wire_analyzer(queue(i),i,edid.data(),9,nullptr);
+        auto r=bridgeReport();
+        assert(r.rehearsal && !r.onboard && !r.signalAccepted && r.modelEnabled && r.modelRevealed);
+        assert(!r.modelRestored && r.shown==unsigned(i+1) && r.sourceUs==unsigned(i));
+    }
+    stopBridge();
+    assert(bridgeReport().modelRestored);
+    for(int deny=0;deny<=3;deny++){
+        wire_deny(deny);
+        assert(armDirect(live,mode));
+        for(int i=0;i<5;i++){
+            wire_analyzer(queue(i),i,edid.data(),0,capture.data());
+            auto r=bridgeReport();
+            assert(r.active() && r.directOffered && r.shown==unsigned(i+1));
+            assert(r.directRc==(deny?-100-deny:0));
+            assert(r.directFrames==(deny?0u:unsigned(i)));
+            assert(expected.samples[i].rasterCrc==rgbCrc(capture.data(),capture.size()));
+        }
+        if(!deny){
+            auto front=surfaces.front.get();
+            assert(front);
+            wire_analyzer(0,INT64_MIN,edid.data(),0,capture.data());
+            assert(surfaces.front.get()==front && !surfaces.pending && bridgeReport().held==1);
+            // The display still owns the last good frame after rejection.
+            wire_analyzer(queue(5),5,edid.data(),1,nullptr);
+            assert(!bridgeReport().active() && surfaces.front.get()==front && !surfaces.pending);
+        }
+        stopBridge();
+        wire_compatibility(0,0,edid.data(),0);
+        assert(!surfaces.front && !surfaces.pending);
+        wire_compatibility(0,0,edid.data(),0);
+    }
+    wire_deny(0);
+    assert(armDirect(live,mode));
+    wire_analyzer(queue(0),0,edid.data(),0,nullptr);
+    wire_analyzer(queue(1),1,edid.data(),10,nullptr);
+    assert(surfaces.pending && !surfaces.front && !bridgeReport().active());
+    wire_late();
+    assert(!surfaces.pending && surfaces.front);
+    // Rearm without a single intervening UI frame. Reuse the registered
+    // set while keeping the late front out of the decoder's free slots.
+    assert(armDirect(live,mode));
+    wire_analyzer(queue(0),0,edid.data(),0,nullptr);
+    assert(!surfaces.front && bridgeReport().directOffered);
+    wire_analyzer(queue(1),1,edid.data(),0,nullptr);
+    assert(surfaces.front && bridgeReport().directFrames==1);
+    stopBridge();
+    wire_compatibility(0,0,edid.data(),0);
+    wire_compatibility(0,0,edid.data(),0);
+    assert(!surfaces.pending && !surfaces.front);
+    puts("Onboard rehearsal kept normal video. Direct scanout matched reference CRCs and survived late flips, rejection and allocation failures");
     assert(!armBridge({},mode) && !armBridge(live,{}));
     assert(armBridge(live,mode));
     assert(!startBars(live,mode) && !armWire(live,mode) && !armAnalyzerSequence(live,mode));
@@ -373,11 +429,22 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     for(size_t n=0;n<capture.size();n++)
         assert(capture[n]==(picture->raster.get()[n]|0xff000000u));
     stopBridge();
-    assert(armBridge(live,mode) && pleazyng_dv_claim());
+    assert(armDirect(live,mode));
+    wire_compatibility(0,0,edid.data(),0); // register during menu display
+    assert(bridgeReport().directOffered && pleazyng_dv_claim());
+    ticket=pleazyng_dv_finish_sliced(&f.md,yuv,3840,cropped,1,0,reverse,nullptr);
+    assert(ticket);
+    wire_analyzer(ticket,1,edid.data(),0,capture.data());
+    assert(bridgeReport().directFrames==1);
+    for(size_t n=0;n<capture.size();n++)
+        assert(capture[n]==(picture->raster.get()[n]|0xff000000u));
+    assert(pleazyng_dv_claim());
     std::vector<uint16_t> bad(3840*cropped*3/2);
     bad[3840*1080]=4096;
     assert(!pleazyng_dv_finish_sliced(&f.md,bad.data(),3840,cropped,2,0,reverse,nullptr));
     assert(bridgeReport().state==BridgeState::Unsupported);
+    wire_compatibility(0,0,edid.data(),0);
+    wire_compatibility(0,0,edid.data(),0);
     puts("Continuous RGB output matches the analyzer, including rollover, redraws, drops and shutdown");
     for(unsigned v:{16,31,32,33,34,93,94,95,96,97}){
         VendorImages image{HdmiFrames{uint8_t(v)}};

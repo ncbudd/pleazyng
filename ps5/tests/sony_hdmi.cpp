@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../native/sony_hdmi.hpp"
+#include "../native/dv_rehearsal.hpp"
 #include "edid.hpp"
 #include <cassert>
 #include <cstdio>
@@ -40,6 +41,31 @@ int main(){
     std::copy_n(forum,sizeof(forum),e.begin()+151);
     auto tv=parse();
     assert(tv.allm && tv.allows(97));
+    // Mutate each byte independently, including operation lengths, VSIF
+    // checksum, AVI and resend bits. No malformed list may be acknowledged.
+    for(unsigned vic:{93u,97u}){
+        assert(tv.allows(vic));
+        auto start=HdmiCommand::make(Converter::Flava3,vic,true);
+        auto stop=HdmiCommand::make(Converter::Flava3,vic,false);
+        for(bool clear:{false,true}){
+            auto& cmd=clear?*stop:*start;
+            for(size_t i=0;i<cmd.size();++i){
+                FlavaRehearsal model;
+                uint8_t ack[14]{};
+                assert(model.claimMuted(tv,vic)==Converter::Flava3);
+                if(clear)assert(model.exchange(*start,ack,sizeof(ack))==14);
+                std::vector<uint8_t> p(cmd.bytes(),cmd.bytes()+cmd.size());
+                assert(!model.apply(p.data(),i));
+                p[i]^=1;
+                assert(!model.apply(p.data(),p.size()));
+            }
+        }
+        FlavaRehearsal model;
+        OnboardOutput owner(model);
+        assert(owner.prepare(tv,vic) && !model.revealed && model.enabled);
+        assert(owner.retire() && model.revealed);
+        assert(owner.stop() && model.restored && !model.enabled && !model.current());
+    }
     e[159]=0;
     assert(!parse().allm);
     e[159]=2;e[151]=0xe8;e[152]=0x79;

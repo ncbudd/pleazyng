@@ -112,11 +112,57 @@ and must never call back into the player. Only FLAVA3 can proceed. The first
 packed frame is copied after an accepted enable. The owner unmutes after
 that exact flip retires. A partial write also requires cleanup.
 
-The test fixture implements this contract. **Sony OS has no verified
+The host fixture and the in-app controller model exercise this contract.
+**Sony OS has no verified
 application binding for the type-zero exchange or exclusive display
 ownership yet.** The PS5 package exposes the direct ALLM experiment.
 It does not present a simulated owner as a working Dolby output. Normal
 playback and the optional inline controller remain separate.
+
+## Rehearse the controller with normal video
+
+1. Connect a Standard Dolby Vision TV. Use fixed 3840 × 2160 SDR at 24 or
+   60 Hz. Open **Playback diagnostics → Onboard HDMI**. Only the separate
+   game mode experiment requires 14.22 and ALLM.
+2. Select **Rehearse onboard Dolby Vision** and play a supported 4K source
+   within 60 seconds. Use an uninterrupted 2,880-picture segment. The player
+   continues showing the normal picture. To finish early, stop playback or
+   select **Stop**. The first retired picture releases the simulated mute.
+   The model checks the transmitted bytes at both resend pulses and checks
+   the clear operation on shutdown. All controller transactions stay in memory.
+3. Use **Save measurements**. Repeat with **Rehearse with direct buffers**.
+   This second run also requests a new SDR VideoOut buffer set. It writes
+   packed pixels into available slots while continuing to submit the ordinary
+   video frames. Neither run tests the colour path of the packed signal.
+4. Check each saved file from the repository root.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py rehearsal pleazyng-playback.json
+```
+
+The checker accepts a clean manual stop after at least two pictures or
+automatic completion after 2,880. It rejects a failed reset, an impossible
+registration result and any assertion of console Dolby transmission.
+`directPacked` counts retired pictures prepared in the extra allocation.
+A registration error or a busy pool falls back to heap storage.
+`elapsedMinusSourceUs` compares elapsed time between the first and last new
+picture with the change in source PTS. `intervalsOverSource` counts individual
+gaps longer than their source interval. Include cadence, pauses and scheduling
+jitter when interpreting this count. It is not a dropped-frame counter.
+Check `skipped` and `held` separately. Rehearsal cannot prove TV reception.
+
+### Direct buffer presentation
+
+With an analyzer or the inline transmitter connected, **External Dolby
+Vision → Try direct video buffers** also submits those packed surfaces.
+The experimental set has four 32 MiB slots. The decoder packs groups of
+four rows into complete 64-byte cache lines. Each worker drains streaming
+stores before the renderer embeds metadata, flushes the modified prefix and
+requests a flip. The initial carrier and any frame without a free slot take
+the original copy path. The previous front and any submitted slot remain
+pinned through a timeout. Only a matching 64-bit flip marker or closing
+VideoOut releases the display's hold. This choice does not add a vendor
+packet to Sony OS.
 
 ## Sony OS public symbol inventory
 

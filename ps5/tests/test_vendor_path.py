@@ -13,6 +13,32 @@ class VendorPath(unittest.TestCase):
         off = dict(avi=self.avi.hex(), vsifs=[])
         return vp.compare([off, dict(avi=self.avi.hex(), vsifs=vsifs, **other), off])
 
+    def test_rehearsal_cannot_prove_a_signal(self):
+        run = dict(schema=1, dvBridgeRehearsal=True, dvBridgeOnboard=False, dvBridgeConsoleVsif=False,
+                   dvBridgeModelEnabled=True, dvBridgeModelRevealed=True, dvBridgeModelRestored=True,
+                   dvBridgeStatus="Complete", dvBridgeShown=2880, dvBridgeVic=97, dvBridgeProfile=7,
+                   dvBridgeQueued=2881, dvBridgeMarker="9007199254740995", dvBridgeSpanUs=120078292,
+                   dvBridgeSourceUs=120078292, dvBridgeLongestGapUs=50000, dvBridgeOverInterval=1,
+                   dvBridgeDirectRequested=True, dvBridgeDirectOffered=True, dvBridgeDirectRc=0,
+                   dvBridgeDirectFrames=2879, dvBridgeHeld=2, dvBridgeSkipped=1)
+        result = vp.rehearsal(run)
+        self.assertTrue(result["fullRun"])
+        self.assertEqual(result["picturesPerSecond"], 23.976)
+        self.assertFalse(result["hardwareVerified"] or result["consoleVsifSubmitted"])
+        fallback = dict(run, dvBridgeDirectRc=-3, dvBridgeDirectFrames=0)
+        self.assertEqual(vp.rehearsal(fallback)["registrationResult"], -3)
+        short = dict(fallback, dvBridgeShown=24, dvBridgeStatus="Stopped",
+                     dvBridgeSpanUs=959292, dvBridgeSourceUs=959292)
+        self.assertFalse(vp.rehearsal(short)["fullRun"])
+        for change in (dict(dvBridgeOnboard=True), dict(dvBridgeConsoleVsif=True),
+                       dict(dvBridgeModelRestored=False), dict(dvBridgeShown=1),
+                       dict(dvBridgeDirectRc=1), dict(dvBridgeDirectOffered=False),
+                       dict(dvBridgeDirectFrames=2881), dict(dvBridgeLongestGapUs=3),
+                       dict(dvBridgeMarker="18446744073709551616"), dict(dvBridgeSpanUs=0),
+                       dict(dvBridgeStatus="Frame lost"), dict(dvBridgeRehearsal=1)):
+            with self.assertRaises(ValueError):
+                vp.rehearsal(dict(run, **change))
+
     def test_allm_vs_avi_content(self):
         self.assertTrue(self.control([self.forum])["allmControl"])
         game = vp.checked_frame(self.avi[:3], bytes.fromhex("0020886130") + bytes(8))

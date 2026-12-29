@@ -65,8 +65,34 @@ int32_t sceVideoOutGetResolutionStatus(int32_t handle,evo_vo_resolution_status *
     out->full_height=resolution==12?2160:1080;
     return failPort;
 }
+static int directDenied,allocated,mapped,directLive;
+int32_t sceKernelAllocateDirectMemory(int64_t low,int64_t high,size_t bytes,size_t alignment,int type,int64_t *offset){
+    assert(!allocated && !low && high>0 && type==12 && bytes==PLZ_DV_POOL_SIZE && alignment==2097152);
+    if(directDenied==1)return -101;
+    *offset=4194304;allocated=1;return 0;
+}
+int32_t sceKernelMapDirectMemory(void **addr,size_t bytes,int protection,int flags,int64_t offset,size_t alignment){
+    assert(allocated && !mapped && offset==4194304 && protection==0x33 && !flags);
+    if(directDenied==2)return -102;
+    *addr=aligned_alloc(alignment,bytes);
+    assert(*addr);
+    mapped=1;return 0;
+}
+int32_t sceKernelMunmap(void *base,size_t size){
+    assert(mapped && !directLive && base && size==PLZ_DV_POOL_SIZE);
+    free(base);
+    mapped=0;
+    return 0;
+}
+int32_t sceKernelReleaseDirectMemory(int64_t offset,size_t bytes){
+    assert(!mapped && allocated && offset==4194304 && bytes==PLZ_DV_POOL_SIZE);
+    allocated=0;return 0;
+}
 int32_t sceVideoOutSubmitFlip(int32_t handle,int32_t index,int32_t mode,int64_t marker){
-    assert(handle==42 && index==g_agc_dev.active_backbuffer && mode==1 && marker==g_agc_dev.flip_arg);
+    assert(handle==42 && mode==1 && marker==g_agc_dev.flip_arg);
+    if(index>=PLZ_DV_FIRST)assert(directLive && index<PLZ_DV_FIRST+PLZ_DV_SURFACES &&
+                                  plz_surface.candidate==index);
+    else assert(index==g_agc_dev.active_backbuffer);
     return flipRc;
 }
 int32_t sceVideoOutConfigureOutput(int32_t handle,uint64_t mode,const void *options,const void *r,uint64_t n){
@@ -87,13 +113,26 @@ int sceKernelUsleep(unsigned int us){(void)us;assert(0);return 0;}
 void evo_boot_log_flush(void){}
 static int busy;
 int32_t sceVideoOutUnregisterBuffers(int32_t handle,int32_t set){
+    if(set==PLZ_DV_SET){
+        assert(handle==42 && directLive && !plz_surface.front && !plz_surface.pending);
+        directLive=0;
+        return 0;
+    }
     assert(handle==42 && set==0 && busy);
     busy=0;
     return (int32_t)0x80290009;
 }
 int32_t sceVideoOutRegisterBuffers2(int32_t handle,int32_t set,int32_t start,void *buffers,int32_t count,
                                     void *attr,int32_t opt,void *reserved){
-    (void)handle;(void)set;(void)start;(void)buffers;(void)count;(void)attr;(void)opt;(void)reserved;abort();
+    assert(handle==42 && set==1 && start==2 && count==4 && attr && !opt && !reserved);
+    assert(mapped && !directLive && attributeFormat==EVO_AGC_VIDEO_FORMAT_SDR);
+    for(int i=0;i<count;i++){
+        void *at;
+        memcpy(&at,(uint8_t*)buffers+i*sizeof(evo_video_buffer_t),sizeof(at));
+        assert(at==plz_surface.base+i*PLZ_DV_STRIDE);
+    }
+    if(directDenied==3)return -103;
+    directLive=1;return 0;
 }
 
 int32_t sceVideoOutGetFlipStatus(int32_t handle,void *status){

@@ -1,12 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included inside plzdv in dv_output.hpp. Both output paths share the
 // exact same flip-selected carriers. Only the onboard path owns signalling.
+// Guarded by probeLock. A surface can be leased again only after the
+// decoder, selected picture, pending flip and displayed front all let go.
+struct DirectSurfaces {
+    uint8_t *base=nullptr;
+    std::array<std::weak_ptr<uint32_t>,PLZ_DV_SURFACES> users{};
+    std::shared_ptr<uint32_t> pending,front;
+    std::shared_ptr<uint32_t> take(){
+        if(base)for(size_t i=0;i<users.size();i++)if(users[i].expired()){
+            auto ptr=reinterpret_cast<uint32_t*>(base+i*PLZ_DV_STRIDE);
+            std::shared_ptr<uint32_t> slot(ptr,[](uint32_t*){});
+            users[i]=slot;
+            return slot;
+        }
+        return {};
+    }
+};
+static DirectSurfaces surfaces;
 struct BridgeSession {
     struct Slot {
         Transport::Picture picture;
         uint64_t token=0;
     };
+    std::optional<FlavaRehearsal> model;
     std::optional<OnboardOutput> output;
+    WireClock::time_point lastFlip{};
+    int64_t firstPts=0;
     Sink sink;
     plz_output_sample mode{};
     const plz_tile_row *map=nullptr;
@@ -27,9 +47,10 @@ struct BridgeSession {
                tileMap.load()==map && wireSinkLocked(readEdid,sink);
     }
     static int convert(BridgeSession& session,Slot& slot,StandardDvMetadata metadata,
-                       const uint16_t *src,int w,int h,int64_t pts,plz_dv_dispatch dispatch,void *owner){
+                       const uint16_t *src,int w,int h,int64_t pts,plz_dv_dispatch dispatch,void *owner,
+                       std::shared_ptr<uint32_t> target){
         return Transport::convert<true>(slot.picture,session.cache,std::move(metadata),src,
-                                       size_t(w)*h*3/2,w,h,pts,session.map,dispatch,owner);
+                                       size_t(w)*h*3/2,w,h,pts,session.map,dispatch,owner,std::move(target));
     }
     void pop(){
         --count;
@@ -54,6 +75,21 @@ struct BridgeSession {
                 pixel^=(data^__builtin_parity(pixel))<<4;
             }
         }
+#ifdef __SSE2__
+        if(p.direct){
+            // Only metadata was written through the cache. Flush each
+            // four-pixel tile run in the prefix before handing off to HDMI.
+            const size_t words=next->count*StandardDvPacketBatch::kPixelsPerPacket;
+            uintptr_t previous=0;
+            for(size_t pos=0;pos<words;pos+=4){
+                size_t x=pos%3840;
+                auto addr=uintptr_t(p.pixels.get()+65536*(x/512)+map[pos/3840][x%512])&~uintptr_t(63);
+                if(addr!=previous)_mm_clflush(reinterpret_cast<const void*>(addr));
+                previous=addr;
+            }
+            _mm_mfence();
+        }
+#endif
         return true;
     }
 };
@@ -64,6 +100,7 @@ static void endBridgeLocked(BridgeState state){
     if(!bridge)return;
     bridgeActive.store(false);
     if(bridge->output && !bridge->output->stop())state=BridgeState::Recovery;
+    if(bridge->model)bridgeStats.modelRestored=bridge->model->restored;
     bridgeStats.state=state;
     bridge.reset();
     if(report.load()!=PLZ_DV_PROCESSING)report.store(PLZ_DV_IDLE);
@@ -81,7 +118,7 @@ void stopBridge(){
     std::lock_guard<std::mutex> guard(probeLock);
     endBridgeLocked(BridgeState::Stopped);
 }
-static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOwner *owner){
+static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOwner *owner,bool rehearsal=false,bool direct=false){
     std::lock_guard<std::mutex> guard(probeLock);
     expireBridgeLocked();
     updateWireLocked();
@@ -92,16 +129,24 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
        sink.status!=SinkStatus::Standard || (vic!=93 && vic!=97) || !wireEligible(sink,mode))return false;
     for(unsigned y=0;y<128;++y)for(unsigned x=0;x<512;x+=4)
         for(int i=1;i<4;++i)if(map[y][x+i]!=map[y][x]+i)return false;
+#ifndef __SSE2__
+    if(direct)return false;
+#endif
+    if(direct)for(unsigned y=0;y<128;++y)for(unsigned x=0;x<512;x+=4)
+        if((map[y&~3u][x]&15) || map[y][x]!=map[y&~3u][x]+4*(y&3))return false;
     try{
         auto test=std::make_shared<BridgeSession>();
         test->sink=sink;
-        if(owner)test->output.emplace(*owner);
+        if(rehearsal)test->output.emplace(test->model.emplace());
+        else if(owner)test->output.emplace(*owner);
         test->map=map;
         test->mode=mode;
         test->deadline=WireClock::now()+std::chrono::seconds(60);
         bridge=std::move(test);
     }catch(const std::bad_alloc&){return false;}
     bridgeStats={};
+    bridgeStats.directRequested=direct;
+    bridgeStats.rehearsal=rehearsal;
     bridgeStats.onboard=owner!=nullptr;
     bridgeStats.state=BridgeState::Armed;
     bridgeStats.vic=vic;
@@ -117,6 +162,12 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
 bool armBridge(const Sink& sink,const plz_output_sample& mode){
     return startBridge(sink,mode,nullptr);
 }
+bool armDirect(const Sink& sink,const plz_output_sample& mode){
+    return startBridge(sink,mode,nullptr,false,true);
+}
+bool armRehearsal(const Sink& sink,const plz_output_sample& mode,bool direct){
+    return startBridge(sink,mode,nullptr,true,direct);
+}
 bool armOnboard(const Sink& sink,const plz_output_sample& mode,DisplayOwner& owner){
     return startBridge(sink,mode,&owner);
 }
@@ -126,20 +177,24 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
     // claim serializes producers. Do the full raster pass outside probeLock
     // so a renderer can retire the previous picture while decoding the next.
     bool full=false;
-    {
-        std::lock_guard<std::mutex> guard(probeLock);
-        full=run->count==run->slots.size();
-    }
+    std::shared_ptr<uint32_t> target;
     BridgeSession::Slot slot;
     int result=PLZ_DV_INVALID_FRAME;
     try{
+        {
+            std::lock_guard<std::mutex> guard(probeLock);
+            if(run!=bridge){report.store(PLZ_DV_IDLE);return 0;}
+            full=run->count==run->slots.size();
+            if(!full && bridgeStats.directRequested && bridgeStats.directOffered && !bridgeStats.directRc)
+                target=surfaces.take();
+        }
         StandardDvMetadata m;
         if(src && raw && w==3840 && h>=2 && h<=2160 && !(h&1) && pts!=INT64_MIN &&
            authored(static_cast<const AVDOVIMetadata*>(raw),m,profile)){
             if(full){
                 slot.picture.metadata.scene_refresh=m.scene_refresh;
                 result=PLZ_DV_PACKED;
-            }else result=BridgeSession::convert(*run,slot,std::move(m),src,w,h,pts,dispatch,owner);
+            }else result=BridgeSession::convert(*run,slot,std::move(m),src,w,h,pts,dispatch,owner,std::move(target));
         }
     }catch(const std::bad_alloc&){result=PLZ_DV_NO_MEMORY;}
     std::lock_guard<std::mutex> guard(probeLock);
@@ -172,6 +227,39 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
     return s.newest;
 }
 } // namespace plzdv
+extern "C" int pleazyng_dv_direct_requested(){
+    using namespace plzdv;
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(!bridge || !bridgeStats.directRequested)return PLZ_DV_DIRECT_OFF;
+    return bridgeStats.directOffered?PLZ_DV_DIRECT_ATTEMPTED:PLZ_DV_DIRECT_NEW;
+}
+extern "C" void pleazyng_dv_direct_offer(void *base,int rc){
+    using namespace plzdv;
+    std::lock_guard<std::mutex> guard(probeLock);
+    surfaces.base=static_cast<uint8_t*>(base);
+    if(bridge && bridgeStats.directRequested){
+        bridgeStats.directOffered=true;
+        bridgeStats.directRc=rc;
+    }
+}
+extern "C" int pleazyng_dv_direct_idle(){
+    using namespace plzdv;
+    std::lock_guard<std::mutex> guard(probeLock);
+    surfaces.base=nullptr;
+    for(auto& slot:surfaces.users)if(!slot.expired())return 0;
+    return 1;
+}
+extern "C" void pleazyng_dv_direct_flip(int retired){
+    using namespace plzdv;
+    std::lock_guard<std::mutex> guard(probeLock);
+    if(retired==1)surfaces.front=std::move(surfaces.pending);
+    else surfaces.pending.reset();
+    if(retired<0){
+        surfaces.base=nullptr;
+        surfaces.front.reset();
+        endBridgeLocked(BridgeState::Stopped);
+    }
+}
 extern "C" int pleazyng_dv_bridge_active(){return plzdv::bridgeActive.load();}
 extern "C" int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,
         const plz_output_sample *mode,int player,int w,int h,size_t bytes,
@@ -227,7 +315,13 @@ extern "C" int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pt
         endBridgeLocked(BridgeState::SignalFailed);
         return 0;
     }
-    copy(s.current.picture.pixels.get(),bytes);
+    // Require the usual fence, PTS, sink and timing in rehearsal mode.
+    // Leave the GPU-rendered compatibility picture entirely untouched.
+    if(s.model)bridgeStats.modelEnabled=s.model->enabled;
+    else{
+        if(s.current.picture.direct)surfaces.pending=s.current.picture.pixels;
+        copy(s.current.picture.pixels.get(),bytes);
+    }
     s.pending=marker;
     return 1;
 }
@@ -240,17 +334,31 @@ extern "C" void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sampl
     if(!s.link(mode,readEdid)){endBridgeLocked(BridgeState::Changed);return;}
     if(s.output){
         if(!s.output->retire()){endBridgeLocked(BridgeState::SignalFailed);return;}
-        bridgeStats.signalAccepted=true;
+        if(s.model)bridgeStats.modelRevealed=s.model->revealed;
+        else bridgeStats.signalAccepted=true;
     }
     s.pending=0;
     bridgeStats.marker=marker;
     if(s.held){++bridgeStats.held;return;}
+    if(s.current.picture.direct)++bridgeStats.directFrames;
     if(bridgeStats.shown && s.next->next_state.metadata_id!=s.presented.metadata_id)
         ++bridgeStats.metadataChanges;
     s.presented=std::move(s.next->next_state);
     s.next.reset();
+    auto now=WireClock::now();
+    if(bridgeStats.shown){
+        auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(now-s.lastFlip).count();
+        uint64_t gap=elapsed>0?uint64_t(elapsed):0;
+        uint64_t interval=uint64_t(s.current.picture.pts)-uint64_t(bridgeStats.pts);
+        bridgeStats.spanUs+=gap;
+        bridgeStats.sourceUs=uint64_t(s.current.picture.pts)-uint64_t(s.firstPts);
+        bridgeStats.longestGapUs=std::max(bridgeStats.longestGapUs,gap);
+        if(gap>interval)++bridgeStats.overBudget;
+    }else s.firstPts=s.current.picture.pts;
+    s.lastFlip=now;
     bridgeStats.pts=s.current.picture.pts;
     ++bridgeStats.shown;
     bridgeStats.state=BridgeState::Playing;
+    if(s.model && bridgeStats.shown==2880)endBridgeLocked(BridgeState::Complete);
 }
 namespace plzdv {

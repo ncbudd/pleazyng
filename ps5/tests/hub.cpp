@@ -200,7 +200,18 @@ static plzdv::BridgeReport bridgeFixture;
 plzdv::BridgeReport plzdv::bridgeReport(){return bridgeFixture;}
 bool plzdv::armBridge(const Sink& sink,const plz_output_sample&){
     if(!sink.allows(97))return false;
-    bridgeFixture.state=BridgeState::Armed;
+    bridgeFixture={};bridgeFixture.state=BridgeState::Armed;
+    return true;
+}
+bool plzdv::armDirect(const Sink& sink,const plz_output_sample& mode){
+    if(!armBridge(sink,mode))return false;
+    bridgeFixture.directRequested=true;
+    return true;
+}
+bool plzdv::armRehearsal(const Sink& sink,const plz_output_sample& mode,bool direct){
+    if(!armBridge(sink,mode))return false;
+    bridgeFixture.directRequested=direct;
+    bridgeFixture.rehearsal=true;
     return true;
 }
 void plzdv::stopBridge(){bridgeFixture.state=BridgeState::Stopped;}
@@ -925,7 +936,19 @@ int main(int argc,char** argv){
         view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
         assert(view.page.title=="Onboard HDMI" && view.page.rows[0].label=="Back");
         assert(view.page.rows.back().label=="ALLM control unavailable");
-        view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[4].label=="Rehearse onboard Dolby Vision");
+        view.page.pos=4;view.input(evo::PadButtons::Cross);
+        assert(bridgeFixture.active() && bridgeFixture.rehearsal);
+        view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
+        view.page.pos=4;view.input(evo::PadButtons::Cross);
+        assert(!bridgeFixture.active());
+        view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[5].label=="Rehearse with direct buffers");
+        view.page.pos=5;view.input(evo::PadButtons::Cross);
+        assert(bridgeFixture.active() && bridgeFixture.rehearsal && bridgeFixture.directRequested);
+        view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
+        view.page.pos=4;view.input(evo::PadButtons::Cross);
+        assert(!bridgeFixture.active());
         assert(view.page.rows[analyzer-2].label=="External Dolby Vision");
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         assert(!view.page.pos && view.page.rows[0].label=="Cancel");
@@ -934,6 +957,12 @@ int main(int argc,char** argv){
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         view.page.pos=1;view.input(evo::PadButtons::Cross);
         assert(bridgeFixture.active() && view.page.rows[analyzer-2].badge=="Stop");
+        view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
+        assert(!bridgeFixture.active());
+        view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[2].label=="Try direct video buffers");
+        view.page.pos=2;view.input(evo::PadButtons::Cross);
+        assert(bridgeFixture.active() && bridgeFixture.directRequested);
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         assert(!bridgeFixture.active());
         bridgeFixture.shown=24;bridgeFixture.marker=9007199254740995ULL;
@@ -983,6 +1012,8 @@ int main(int argc,char** argv){
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
         assert(plz::prop(saved.get(),"dvBridgeShown")->valueint==24);
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeConsoleVsif")));
+        assert(cJSON_IsTrue(plz::prop(saved.get(),"dvBridgeDirectRequested")));
+        assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeRehearsal")));
         assert(std::string(plz::prop(saved.get(),"dvBridgeMarker")->valuestring)=="9007199254740995");
         auto sequence=plz::prop(saved.get(),"dvSequence");
         assert(cJSON_IsTrue(plz::prop(sequence,"simulation")) && cJSON_IsFalse(plz::prop(sequence,"dolbyVsifSubmitted")));

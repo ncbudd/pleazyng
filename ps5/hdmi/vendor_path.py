@@ -297,6 +297,43 @@ def compare(rows):
             "dolbyControl": dolby, "path": path, "hardwareVerified": False}
 
 
+def rehearsal(probe):
+    """Validate a stopped normal-video run and summarize measured flip cadence."""
+    require(isinstance(probe, dict) and probe.get("schema") == 1 and
+            probe.get("dvBridgeRehearsal") is True and probe.get("dvBridgeOnboard") is False and
+            probe.get("dvBridgeConsoleVsif") is False, "expected simulated controller, normal video")
+    for key in ("ModelEnabled", "ModelRevealed", "ModelRestored"):
+        require(probe.get("dvBridge"+key) is True, "missing controller phase "+key)
+    status = probe.get("dvBridgeStatus")
+    shown = number(probe, "dvBridgeShown", 2, 2880)
+    require(status == ("Complete" if shown == 2880 else "Stopped"), "run incomplete or failed")
+    require(number(probe, "dvBridgeVic") in (93, 97), "invalid 4K timing")
+    profile = number(probe, "dvBridgeProfile")
+    require(profile in (5, 7, 8), "unknown Dolby Vision profile")
+    number(probe, "dvBridgeQueued", shown)
+    marker = probe.get("dvBridgeMarker")
+    require(isinstance(marker, str) and re.fullmatch(r"[1-9][0-9]{0,19}", marker) and
+            shown <= int(marker) < 1 << 64, "invalid flip marker")
+    span = number(probe, "dvBridgeSpanUs", 1)
+    source = number(probe, "dvBridgeSourceUs", 1)
+    peak = number(probe, "dvBridgeLongestGapUs", 1, span)
+    over = number(probe, "dvBridgeOverInterval", 0, shown-1)
+    require(peak*(shown-1) >= span and (over or span <= source), "inconsistent intervals")
+    requested = probe.get("dvBridgeDirectRequested")
+    require(type(requested) is bool and probe.get("dvBridgeDirectOffered") is requested,
+            "missing buffer registration result")
+    code = number(probe, "dvBridgeDirectRc", -(1 << 31), (1 << 31)-1)
+    direct = number(probe, "dvBridgeDirectFrames", 0, shown)
+    require((requested or not code) and (not direct or (requested and not code)),
+            "inconsistent buffer results")
+    return {"simulatedController": True, "consoleVsifSubmitted": False, "hardwareVerified": False,
+            "fullRun": shown == 2880, "profile": profile, "pictures": shown,
+            "directPacked": direct, "registrationResult": code if requested else None,
+            "held": number(probe, "dvBridgeHeld"), "skipped": number(probe, "dvBridgeSkipped"),
+            "intervalsOverSource": over, "longestGapUs": peak, "elapsedMinusSourceUs": span-source,
+            "picturesPerSecond": round((shown-1)*1000000/span, 3)}
+
+
 def sony_control(probe, rows):
     """Compare an ALLM control run with a capture aligned to its first request."""
     require(isinstance(probe, dict) and probe.get("schema") == 1 and
@@ -348,7 +385,7 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "catalogue", "scanout", "burst", "record"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "catalogue", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--index", type=Path, help="compact capture written by record")
@@ -370,6 +407,8 @@ if __name__ == "__main__":
             raw = json.loads(args.input.read_text(encoding="utf-8"))
             if args.operation == "sony-control":
                 report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
+            elif args.operation == "rehearsal":
+                report = rehearsal(raw)
             elif args.operation == "burst":
                 report = burst(raw, args.rgb, index=args.index)
             elif args.operation == "scanout":

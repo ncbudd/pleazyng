@@ -201,6 +201,25 @@ struct Hub {
         std::snprintf(version,sizeof(version),"%x.%02x",unsigned(r.firmware>>24),unsigned((r.firmware>>16)&255));
         add("System version","The test uses the HDMI command layout reported for 14.22.",
             r.firmware?version:"Unknown",[]{});
+        auto previous=plzdv::bridgeReport();
+        auto rehearse=[this](bool direct){
+            auto last=plzdv::bridgeReport();
+            if(last.rehearsal && last.active()){plzdv::stopBridge();back();return;}
+            int result=0;
+            auto tv=liveSink(result);
+            bool started=plzdv::armRehearsal(tv,pleazyng_videoout_link().active,direct);
+            back();
+            page.hint=started?"Play a 4K Dolby Vision movie within 60 seconds. Save measurements after playback.":
+                "Stop other tests. Use fixed 4K SDR at 24 or 60 Hz with a Standard Dolby Vision display.";
+        };
+        bool running=previous.rehearsal && previous.active();
+        add("Rehearse onboard Dolby Vision",previous.rehearsal && previous.shown?
+            std::to_string(previous.shown)+" normal pictures shown. Controller simulated.":
+            "Test up to 2,880 decoded frames with normal video. No Dolby signal leaves the console.",
+            running?"Stop":previous.rehearsal?plzdv::bridgeName(previous.state):"Arm",[rehearse]{rehearse(false);});
+        if(!running)add("Rehearse with direct buffers",
+            "Also pack into a separate 128 MiB VideoOut allocation if available. The TV keeps showing normal video.",
+            "Arm",[rehearse]{rehearse(true);});
         int read=0;
         auto tv=liveSink(read);
         bool ready=controlIdle() && hdmiControl.eligible(tv,pleazyng_videoout_link().active);
@@ -308,24 +327,31 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
-        add("Onboard HDMI","Check Sony driver access and test the HDMI Forum vendor packet.",
-            hdmiControl.report().status(),[this]{hdmiControlMenu();});
         auto external=plzdv::bridgeReport();
+        add("Onboard HDMI","Rehearse Dolby output with normal video or check Sony HDMI controls.",
+            external.rehearsal?(external.active()?"Rehearsing":plzdv::bridgeName(external.state)):hdmiControl.report().status(),[this]{hdmiControlMenu();});
+        if(external.rehearsal)external={};
         add("External Dolby Vision",external.active()?
             "Stop the inline controller before leaving the movie. Menus and subtitles are hidden.":
             "Requires an inline HDMI packet inserter and a live RGB capture.",
             external.active()?"Stop":plzdv::bridgeName(external.state),[this,refresh]{
-                if(plzdv::bridgeReport().active()){plzdv::stopBridge();refresh();return;}
+                if(plzdv::bridgeReport().active()){
+                    if(plzdv::bridgeReport().rehearsal){page.hint="Stop the onboard rehearsal first.";return;}
+                    plzdv::stopBridge();refresh();return;
+                }
                 show("External Dolby Vision","Start the inline controller first. Packed video looks distorted without it. No menus or subtitles during playback.");
                 add("Cancel","Keep normal playback.","",[this]{back();});
-                add("Arm for next movie","Play a 4K Dolby Vision title within 60 seconds. Use fixed 4K SDR and full RGB.","Arm",[this,refresh]{
+                auto arm=[this,refresh](bool direct){
                     int status=0;
                     auto sink=liveSink(status);
-                    bool ok=plzdv::armBridge(sink,pleazyng_videoout_link().active);
+                    auto active=pleazyng_videoout_link().active;
+                    bool ok=direct?plzdv::armDirect(sink,active):plzdv::armBridge(sink,active);
                     back();refresh();
                     if(!ok)page.hint="Stop other tests. Check the live Standard Dolby Vision EDID and fixed 4K SDR at 24 or 60 Hz.";
                     else page.hint="Play within 60 seconds. Stop the controller before closing playback.";
-                });
+                };
+                add("Arm for next movie","Play a 4K Dolby Vision title within 60 seconds. Use fixed 4K SDR and full RGB.","Arm",[arm]{arm(false);});
+                add("Try direct video buffers","Experimental. Requests 128 MiB for VideoOut. Uses normal copies if declined.","Arm",[arm]{arm(true);});
             });
         auto bars=plzdv::barReport();
         add("4K HDMI test bars","30 seconds of packed RGB for an analyzer or an inline Dolby packet inserter.",
@@ -468,7 +494,8 @@ struct Hub {
         }
         auto external=plzdv::bridgeReport();
         if(external.state!=plzdv::BridgeState::Idle){
-            cJSON_AddStringToObject(root.get(),"dvBridgeStatus",plzdv::bridgeName(external.state));
+            cJSON_AddStringToObject(root.get(),"dvBridgeStatus",
+                external.rehearsal && external.state==plzdv::BridgeState::Playing?"Rehearsing":plzdv::bridgeName(external.state));
             number(root.get(),"dvBridgeVic",external.vic);
             number(root.get(),"dvBridgeProfile",external.profile);
             number(root.get(),"dvBridgeQueued",external.queued);
@@ -480,6 +507,19 @@ struct Hub {
             if(external.shown)cJSON_AddStringToObject(root.get(),"dvBridgePtsUs",std::to_string(external.pts).c_str());
             cJSON_AddItemToObject(root.get(),"dvBridgeConsoleVsif",cJSON_CreateBool(external.signalAccepted));
             cJSON_AddItemToObject(root.get(),"dvBridgeOnboard",cJSON_CreateBool(external.onboard));
+            auto flag=[&](const char *key,bool value){cJSON_AddItemToObject(root.get(),key,cJSON_CreateBool(value));};
+            flag("dvBridgeRehearsal",external.rehearsal);
+            flag("dvBridgeModelEnabled",external.modelEnabled);
+            flag("dvBridgeModelRevealed",external.modelRevealed);
+            flag("dvBridgeModelRestored",external.modelRestored);
+            flag("dvBridgeDirectRequested",external.directRequested);
+            flag("dvBridgeDirectOffered",external.directOffered);
+            number(root.get(),"dvBridgeDirectRc",external.directRc);
+            number(root.get(),"dvBridgeDirectFrames",external.directFrames);
+            number(root.get(),"dvBridgeSpanUs",double(external.spanUs));
+            number(root.get(),"dvBridgeSourceUs",double(external.sourceUs));
+            number(root.get(),"dvBridgeLongestGapUs",double(external.longestGapUs));
+            number(root.get(),"dvBridgeOverInterval",external.overBudget);
         }
         auto bars=plzdv::barReport();
         if(bars.state!=plzdv::BarState::Idle){

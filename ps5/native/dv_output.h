@@ -39,6 +39,13 @@ int pleazyng_dv_bars_active(void);
 // Shared carrier for the inline device and the display-owner path.
 // The shipping Sony build has no type-zero ICC transport binding.
 int pleazyng_dv_bridge_active(void);
+// CPU-packed 3840 x 2176 tiled BGRA, rounded to the 2 MiB display alignment.
+enum { PLZ_DV_SURFACES=4, PLZ_DV_STRIDE=32*1024*1024 };
+enum { PLZ_DV_DIRECT_OFF, PLZ_DV_DIRECT_NEW, PLZ_DV_DIRECT_ATTEMPTED };
+int pleazyng_dv_direct_requested(void);
+void pleazyng_dv_direct_offer(void *base,int result);
+int pleazyng_dv_direct_idle(void);
+void pleazyng_dv_direct_flip(int retired);
 int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,const plz_output_sample *mode,
     int player,int width,int height,size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t));
 void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sample *mode,int (*readEdid)(uint8_t*));

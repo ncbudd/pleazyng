@@ -100,17 +100,23 @@ inline const char *wireName(WireState s){
 inline bool wireEligible(const Sink& sink,const plz_output_sample& s){
     return !sink.edid.empty() && sink.allows(plz_output_vic(&s)) && s.dynamicRange==1 && !(s.flags&1);
 }
-enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory, SignalFailed, Recovery };
+enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory, SignalFailed, Recovery, Complete };
 struct BridgeReport {
     BridgeState state=BridgeState::Idle;
     unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
-    bool onboard=false,signalAccepted=false;
+    bool onboard=false,signalAccepted=false,rehearsal=false;
+    bool modelEnabled=false,modelRevealed=false,modelRestored=false;
+    uint64_t spanUs=0,sourceUs=0,longestGapUs=0;
+    unsigned overBudget=0,directFrames=0;
+    bool directRequested=false,directOffered=false;
+    int directRc=0;
     bool active()const{return state==BridgeState::Armed || state==BridgeState::Playing;}
 };
 inline const char *bridgeName(BridgeState s){
     switch(s){
+        case BridgeState::Complete:return "Complete";
         case BridgeState::SignalFailed:return "HDMI signal declined";
         case BridgeState::Recovery:return "HDMI reset required";
         case BridgeState::Armed:return "Waiting for video";
@@ -128,6 +134,8 @@ BridgeReport bridgeReport();
 bool armBridge(const Sink&,const plz_output_sample&);
 // The HDMI owner outlives the session and serializes its own commands.
 bool armOnboard(const Sink&,const plz_output_sample&,DisplayOwner&);
+bool armDirect(const Sink&,const plz_output_sample&);
+bool armRehearsal(const Sink&,const plz_output_sample&,bool direct=false);
 void stopBridge();
 enum class BarState { Idle, Running, Ended, Interrupted, Cancelled };
 struct BarReport {

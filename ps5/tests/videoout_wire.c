@@ -44,7 +44,14 @@ int wire_flip(const uint32_t *bgra,uint32_t *captured,int64_t pts,unsigned vic,i
     last=(plz_probe_link){before,after,completed,completed};
     return 1;
 }
+void wire_deny(int step){
+    assert(!allocated && !mapped && !directLive);
+    directDenied=step;
+}
 void wire_close(void){
+    directLive=0; // VideoOutClose releases both buffer sets.
+    plz_surface_closed();
+    assert(!allocated && !mapped && !directLive);
     for(int i=0;i<2;i++)free(g_agc_dev.scanout_buffers[i]);
 }
 
@@ -65,7 +72,9 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
     range=fault==3?2:1;
     if(fault==4)refresh=portRate=1;
     int rc=plz_submit_video_flip();
-    if(captured || fault==1 || fault==5 || (bridge && !fault)){
+    if(plz_surface.candidate || fault==9){
+        assert(*pixels==0x12345678u && g_agc_dev.video_pts[i]==pts && !g_agc_dev.ui_dirty[i]);
+    }else if(captured || fault==1 || fault==5 || (bridge && !fault)){
         assert(*pixels!=0x12345678u && g_agc_dev.video_pts[i]==INT64_MIN && g_agc_dev.ui_dirty[i]);
     }else assert(*pixels==0x12345678u);
     if(rc){
@@ -73,6 +82,13 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
         plz_drop_frame();
     }else{
         assert(!plz_poll_flip());
+        if(fault==10){
+            assert(plz_surface.pending && plz_bridge_pending);
+            plz_flip_timeout(&plz_vo);
+            pleazyng_dv_bridge_retire(0,NULL,NULL);
+            plz_bridge_pending=0;
+            return;
+        }
         if(fault==5)live_edid=NULL;
         completed=g_agc_dev.flip_arg;
         assert(plz_poll_flip());
@@ -87,6 +103,14 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
 
 // Exercise the actual compatibility flip callback. The sampled Dolby raster
 // must remain isolated even when the embedded renderer accepts a frame.
+void wire_late(void){
+    assert(plz_vo.marker && plz_surface.pending && !plz_poll_flip());
+    completed=g_agc_dev.flip_arg;
+    assert(plz_poll_flip());
+    g_agc_dev.active_backbuffer=1-g_agc_dev.active_backbuffer;
+    g_agc_dev.is_player_mode=0;
+    live_edid=NULL;
+}
 void wire_compatibility(uint64_t token,int64_t pts,const uint8_t *edid,int fault){
     live_edid=edid;
     int i=g_agc_dev.active_backbuffer;

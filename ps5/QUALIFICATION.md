@@ -219,6 +219,14 @@ checks access on the console. Firmware 14.22 also has an opt-in off/on/off
 ALLM test. The results distinguish a driver acknowledgement from a captured
 Forum vendor packet. Neither enables Dolby output.
 
+Use [the two controller rehearsals](hdmi/vendor-path.md#rehearse-the-controller-with-normal-video)
+for the first on-console comparison without an HDMI accessory. Both keep the
+ordinary picture on screen. Save each run before starting another. Compare
+the reported source and elapsed times, held and skipped frames, registration
+result and number of frames packed directly. A clean simulated enable,
+reveal and restore leaves `dvBridgeConsoleVsif` false. Check packed pixel
+presentation separately with an analyzer.
+
 Use the [offline vendor packet comparison](hdmi/vendor-path.md) to check
 a stable live reference against independent measurements and distinguish
 AVI content type from HDMI Forum ALLM. The Linux FLAVA3 implementation

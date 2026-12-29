@@ -127,8 +127,13 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_ANALYZER_SEQUENCE=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_ROWS="$tmp/movie.rows" \
         "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
+        "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
     python3 -B scripts/emulate_ps5_hdmi_video.py "$tmp/movie.rows"
     if [[ -n ${PS5_FEL_LONG_CLIP:-} ]]; then
-        PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
+        PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_REHEARSE_VIDEO=1 \
+            "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
+        PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
     fi
 fi

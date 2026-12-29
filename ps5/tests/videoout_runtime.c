@@ -85,6 +85,10 @@ static void modes(void){
 // This fixture covers ordinary rendering only. The wire test links the live
 // bridge and checks its packed submissions separately.
 int pleazyng_dv_bridge_active(void){return 0;}
+int pleazyng_dv_direct_requested(void){return 0;}
+int pleazyng_dv_direct_idle(void){return 1;}
+void pleazyng_dv_direct_offer(void *base,int rc){(void)base;(void)rc;abort();}
+void pleazyng_dv_direct_flip(int retired){(void)retired;abort();}
 int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,const plz_output_sample *s,
     int player,int w,int h,size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){
     (void)marker;(void)token;(void)pts;(void)s;(void)player;(void)w;(void)h;
