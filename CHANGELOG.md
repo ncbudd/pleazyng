@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fill in and correct interface text that was still English or wrong in many of the app languages. The new translations are machine-drafted.
+
 - Fix PS5 ANVIL game-app linking while preserving serialized memory operations. The app leaves launch credentials unchanged, checks direct GPU access at `/dev/gc`, and falls back to CPU inference when that access is unavailable.
 
 - Preserve Dolby Vision and P010 playback behavior while bringing the native Kotlin sources within formatting and static-analysis limits.
