@@ -32,7 +32,7 @@ class Package(unittest.TestCase):
             names = {p.name for p in (release.HERE / "native").iterdir() if p.suffix in {".h", ".hpp"}}
             self.assertIn("pane_decoder.h", names)
             self.assertIn("private_gateway.hpp", names)
-            names.update({"anvil_graph.hpp", "tv_tokens.hpp", "tabs.hpp", "future.h"})
+            names.update({"anvil_graph.hpp", "tv_tokens.hpp", "tabs.hpp", "localization.hpp", "future.h"})
             for name in names | {"unrelated.o", ".env"}:
                 (include / name).write_text("fixture")
             self.assertEqual(set(release.player_headers(tree)), {

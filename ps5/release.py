@@ -97,6 +97,10 @@ def source_bundle(tree, target):
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",
                      "lib/ng/tv/library/ng_library_view.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "PRIVACY.md", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
+        for file in sorted((ROOT / "lib/i18n").glob("*.i18n.json")):
+            tar.add(file, "pleazyng/" + file.relative_to(ROOT).as_posix(), recursive=False)
+        locale_names = ROOT / "lib/i18n/locale_names.g.dart"
+        tar.add(locale_names, "pleazyng/lib/i18n/locale_names.g.dart", recursive=False)
 
 
 def verify_source(path, version):
@@ -108,6 +112,7 @@ def verify_source(path, version):
                 "player/projects/evoplayer/assets/pleazyng/anvil-s.bin",
                 "player/projects/evoplayer/assets/pleazyng/anvil-m.bin",
                 "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
+                "player/projects/evoplayer/include/pleazyng/localization.hpp",
                 "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
                 "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "pleazyng/lib/ng/tv/shell/ng_rail_entries.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
                 "player/third_party/wasm3/source/m3_core.c", "player/third_party/wasm3/LICENSE",
@@ -123,6 +128,9 @@ def verify_source(path, version):
                 "player/projects/evoplayer/addons/src/provider_plex.c", "player/scripts/package-app.sh",
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
+    required.update("pleazyng/" + path.relative_to(ROOT).as_posix()
+                    for path in (ROOT / "lib/i18n").glob("*.i18n.json"))
+    required.add("pleazyng/lib/i18n/locale_names.g.dart")
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
     for name in ("music.hpp", "auto_download.hpp", "party.hpp", "party_socket.hpp", "party_menu.hpp", "direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "plex_pairing.h", "connectors.hpp", "home_feed.hpp", "find_next.hpp", "picks.hpp", "hub.hpp", "private_gateway.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "pane_decoder.h", "pane_surface.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "anvil_spec.h", "winograd.hpp", "dv_carrier.hpp", "dv_hdmi.hpp", "dv_output.hpp", "dv_output.h", "videoout.h", "videoout_tiles.h", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):

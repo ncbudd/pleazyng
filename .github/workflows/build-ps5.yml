@@ -23,6 +23,7 @@ on:
       - 'assets/motion_models/manifest.json'
       - 'assets/licenses/ANVIL_MIT_LICENSE.txt'
       - 'lib/navigation/navigation_tabs.dart'
+      - 'lib/i18n/**'
       - 'lib/ng/tv/theme/ng_obsidian.dart'
       - 'lib/ng/tv/theme/ng_tokens.dart'
       - 'lib/ng/tv/shell/ng_rail_entries.dart'
@@ -59,6 +60,7 @@ jobs:
             assets/licenses
             assets/motion_models
             lib/navigation
+            lib/i18n
             lib/ng/tv/theme
             lib/ng/tv/shell
             lib/ng/tv/library
