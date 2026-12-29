@@ -28,6 +28,27 @@ class VendorPath(unittest.TestCase):
                       dvIccRequests=5, dvIccReplies=5, dvIccNotifications=0, dvIccStale=0,
                       dvIccRemoteStatus=0, dvIccPolled=1)
         self.assertTrue(vp.rehearsal(framed)["mailboxExercised"])
+        paced = dict(framed, dvBridgeSkipped=0, dvBridgeMissedNextPts=0, dvBridgeMinIntervalUs=41708,
+                     dvBridgeMaxIntervalUs=41709, dvBridgeMaxLateUs=8342, dvBridgeMaxEarlyUs=0)
+        self.assertNotIn("missedNextPts", result)
+        self.assertEqual(vp.rehearsal(paced, "p7-120s")["maxLateUs"], 8342)
+        stalled = dict(paced, dvBridgeMissedNextPts=1, dvBridgeMaxLateUs=52000, dvBridgeLongestGapUs=93708)
+        self.assertEqual(vp.rehearsal(stalled)["elapsedMinusSourceUs"], 0)
+        for invalid in (framed, stalled, dict(paced, dvBridgeSkipped=1), dict(paced, dvBridgeProfile=8),
+                        dict(paced, dvBridgeMaxEarlyUs=41709), dict(paced, dvBridgeMinIntervalUs=40000),
+                        dict(paced, dvBridgeMaxLateUs=41709), dict(paced, dvBridgeSourceUs=120078290)):
+            with self.assertRaises(ValueError):
+                vp.rehearsal(invalid, "p7-120s")
+        for key in ("MissedNextPts", "MinIntervalUs", "MaxIntervalUs", "MaxLateUs", "MaxEarlyUs"):
+            with self.assertRaises(ValueError):
+                vp.rehearsal({k: v for k, v in paced.items() if k != "dvBridge"+key})
+        for profile, ticks in ((7, 1001000), (8, 1000000)):
+            span = round(239*ticks/24)
+            clip = dict(paced, dvBridgeShown=240, dvBridgeDirectFrames=239, dvBridgeStatus="Stopped",
+                        dvBridgeProfile=profile, dvBridgeSpanUs=span, dvBridgeSourceUs=span,
+                        dvBridgeMinIntervalUs=ticks//24, dvBridgeMaxIntervalUs=ticks//24+1)
+            name = f"p{profile}-10s"
+            self.assertEqual(vp.rehearsal(clip, name)["realtimeFixture"], name)
         for key in ("dvControllerBound", "dvIccRequests", "dvIccReplies", "dvIccError",
                     "dvIccLastId", "dvIccPolled", "dvIccStale", "dvIccRemoteStatus", "dvIccNotifications"):
             with self.assertRaises(ValueError):

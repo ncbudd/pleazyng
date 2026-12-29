@@ -210,6 +210,27 @@ A full rehearsal also returns `mailboxExercised=true`. It must record five
 requests, five replies and one polled completion across an ID wrap. Older
 exports remain readable with `mailboxExercised=false`.
 
+### Check timing on the console
+
+Run the matching clip from the beginning at normal speed without seeking,
+pausing, or changing refresh rate. For the long Profile 7 clip, run
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py rehearsal pleazyng-playback.json --require-realtime p7-120s
+```
+
+Use `p7-10s` for the ten-second FEL and MEL clips and `p8-10s` for the
+Profile 8 clips. The check requires the matching profile, picture count,
+source cadence, complete mailbox measurements and zero skipped pictures.
+It compares every new flip retirement with source PTS relative to the
+first one. Even a recovered stall fails if the peak lead or lag reaches a
+picture period. Repeated refreshes of the same picture do not reset the
+clock. `missedNextPts` compares each previous retirement with the next
+observed source timestamp, so it excludes the final picture. The peak
+measurements include that picture. Older exports lack this timing evidence
+and only work without the flag. The test measures application retirement
+timing. A display capture is still needed to check the HDMI signal.
+
 ### Direct buffer presentation
 
 With an analyzer or the inline transmitter connected, **External Dolby
@@ -404,7 +425,7 @@ no evidence of physical HDMI signalling.
 ### Check frame deadlines with real decoding
 
 Set `PS5_DV_PACED=1` with `PS5_DV_KIT` for all six ten-second inputs or
-with `PS5_FEL_LONG_CLIP` for the continuous 2,880-picture test. This
+with both `PS5_FEL_CLIP` and `PS5_FEL_LONG_CLIP` for the continuous 2,880-picture test. This
 adds a separate run. The producer decodes and packs each picture into
 the bridge. A display thread starts after three pictures and consumes
 the matching tokens on a monotonic clock at the stream's exact PTS.

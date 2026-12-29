@@ -110,7 +110,24 @@ struct BridgeReport {
     bool onboard=false,signalAccepted=false,rehearsal=false;
     bool modelEnabled=false,modelRevealed=false,modelRestored=false;
     uint64_t spanUs=0,sourceUs=0,longestGapUs=0;
-    unsigned overBudget=0,directFrames=0;
+    unsigned overBudget=0,directFrames=0,missedNextPts=0;
+    uint64_t maxLateUs=0,maxEarlyUs=0,minIntervalUs=0,maxIntervalUs=0;
+    // Inputs are relative to the first unique retired picture. Keep one
+    // origin so the timer never discards a backlog or accumulates rounding.
+    void recordTime(uint64_t elapsed,uint64_t source){
+        const auto gap=elapsed-spanUs;
+        const auto interval=source-sourceUs;
+        if(gap>interval)++overBudget;
+        longestGapUs=std::max(longestGapUs,gap);
+        minIntervalUs=minIntervalUs?std::min(minIntervalUs,interval):interval;
+        maxIntervalUs=std::max(maxIntervalUs,interval);
+        // Only now is the previous picture's actual deadline known for VFR.
+        if(spanUs>source)++missedNextPts;
+        if(elapsed>source)maxLateUs=std::max(maxLateUs,elapsed-source);
+        else maxEarlyUs=std::max(maxEarlyUs,source-elapsed);
+        spanUs=elapsed;
+        sourceUs=source;
+    }
     bool directRequested=false,directOffered=false;
     int directRc=0;
     bool active()const{return state==BridgeState::Armed || state==BridgeState::Playing;}

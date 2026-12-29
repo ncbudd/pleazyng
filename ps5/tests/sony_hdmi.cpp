@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../native/sony_hdmi.hpp"
 #include "../native/dv_rehearsal.hpp"
+#include "../native/dv_sequence.hpp"
 #include "edid.hpp"
 #include <cassert>
 #include <cstdio>
@@ -32,6 +33,22 @@ struct Io {
 
 int main(){
     using namespace plzdv;
+    // 3:2 cadence regularly exceeds a single source interval without
+    // missing a picture. A later catch-up must not erase a real stall.
+    BridgeReport timing;
+    timing.recordTime(50050,41708);
+    timing.recordTime(83417,83417);
+    assert(timing.overBudget==1 && !timing.missedNextPts && timing.maxLateUs==8342);
+    timing.recordTime(220000,125125);
+    timing.recordTime(225000,166833);
+    timing.recordTime(229000,208542);
+    timing.recordTime(250250,250250);
+    assert(timing.spanUs==timing.sourceUs && timing.missedNextPts==2 && timing.maxLateUs==94875);
+    assert(timing.minIntervalUs==41708 && timing.maxIntervalUs==41709 && timing.maxEarlyUs==0);
+    BridgeReport variable;
+    variable.recordTime(75000,40000);
+    variable.recordTime(94000,100000);
+    assert(!variable.missedNextPts && variable.maxEarlyUs==6000);
     auto e=fixture::standard();
     auto parse=[&]{fixture::fix(e);return parseEdid(e.data(),e.size());};
     auto plain=parse();

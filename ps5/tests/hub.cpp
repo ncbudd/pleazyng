@@ -968,6 +968,9 @@ int main(int argc,char** argv){
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         assert(!bridgeFixture.active());
         bridgeFixture.shown=24;bridgeFixture.marker=9007199254740995ULL;
+        bridgeFixture.recordTime(95000,40000);
+        bridgeFixture.recordTime(99000,80000);
+        bridgeFixture.recordTime(124000,130000);
         assert(view.page.rows[analyzer-1].label=="4K HDMI test bars");
         view.page.pos=analyzer-1;view.input(evo::PadButtons::Cross);
         assert(!view.page.pos && view.page.rows[0].label=="Cancel");
@@ -1013,6 +1016,11 @@ int main(int argc,char** argv){
         assert(raw.find("SECRET_TOKEN")==std::string::npos && raw.find("private")==std::string::npos);
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
         assert(plz::prop(saved.get(),"dvBridgeShown")->valueint==24);
+        assert(plz::prop(saved.get(),"dvBridgeMissedNextPts")->valueint==1);
+        assert(plz::prop(saved.get(),"dvBridgeMaxLateUs")->valueint==55000);
+        assert(plz::prop(saved.get(),"dvBridgeMaxEarlyUs")->valueint==6000);
+        assert(plz::prop(saved.get(),"dvBridgeMinIntervalUs")->valueint==40000);
+        assert(plz::prop(saved.get(),"dvBridgeMaxIntervalUs")->valueint==50000);
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeConsoleVsif")));
         assert(cJSON_IsTrue(plz::prop(saved.get(),"dvBridgeDirectRequested")));
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeRehearsal")));

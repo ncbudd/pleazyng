@@ -297,7 +297,10 @@ def compare(rows):
             "dolbyControl": dolby, "path": path, "hardwareVerified": False}
 
 
-def rehearsal(probe):
+REHEARSAL_CLIPS = {"p7-120s": (7, 2880, 1001000), "p7-10s": (7, 240, 1001000), "p8-10s": (8, 240, 1000000)}
+
+
+def rehearsal(probe, realtime=None):
     """Validate a stopped normal-video run and summarize measured flip cadence."""
     require(isinstance(probe, dict) and probe.get("schema") == 1 and
             probe.get("dvBridgeRehearsal") is True and probe.get("dvBridgeOnboard") is False and
@@ -335,11 +338,35 @@ def rehearsal(probe):
     direct = number(probe, "dvBridgeDirectFrames", 0, shown)
     require((requested or not code) and (not direct or (requested and not code)),
             "inconsistent buffer results")
-    return {"simulatedController": True, "consoleVsifSubmitted": False, "hardwareVerified": False,
+    timings = {}
+    fields = ("MinIntervalUs", "MaxIntervalUs", "MissedNextPts", "MaxLateUs", "MaxEarlyUs")
+    if any("dvBridge"+field in probe for field in fields):
+        shortest = number(probe, "dvBridgeMinIntervalUs", 1, source)
+        longest = number(probe, "dvBridgeMaxIntervalUs", shortest, source)
+        misses = number(probe, "dvBridgeMissedNextPts", 0, shown-2)
+        late = number(probe, "dvBridgeMaxLateUs", max(0, span-source), span)
+        early = number(probe, "dvBridgeMaxEarlyUs", max(0, source-span), source)
+        require(shortest*(shown-1) <= source <= longest*(shown-1) and
+                (not misses or late > shortest) and (not late or over) and
+                peak <= longest+late+early, "inconsistent PTS measurements")
+        timings = dict(minIntervalUs=shortest, maxIntervalUs=longest, missedNextPts=misses,
+                       maxLateUs=late, maxEarlyUs=early)
+    skipped = number(probe, "dvBridgeSkipped")
+    if realtime is not None:
+        require(realtime in REHEARSAL_CLIPS and timings and framed, "missing fixture or clock measurements")
+        expected, count, ticks = REHEARSAL_CLIPS[realtime]
+        require(shown == count and profile == expected and not skipped, "wrong profile, count or skipped frames")
+        # The initial timestamp can have an arbitrary offset. Check every
+        # source step and the total against the kit's rational frame rate.
+        require(shortest == ticks//24 and longest == (ticks+23)//24 and
+                abs(source*24 - ticks*(count-1)) < 24, "source cadence differs from fixture")
+        require(not misses and max(late, early)*24 < ticks, "presentation outside one frame of source PTS")
+        timings["realtimeFixture"] = realtime
+    return {**timings, "simulatedController": True, "consoleVsifSubmitted": False, "hardwareVerified": False,
             "mailboxExercised": framed,
             "fullRun": shown == 2880, "profile": profile, "pictures": shown,
             "directPacked": direct, "registrationResult": code if requested else None,
-            "held": number(probe, "dvBridgeHeld"), "skipped": number(probe, "dvBridgeSkipped"),
+            "held": number(probe, "dvBridgeHeld"), "skipped": skipped,
             "intervalsOverSource": over, "longestGapUs": peak, "elapsedMinusSourceUs": span-source,
             "picturesPerSecond": round((shown-1)*1000000/span, 3)}
 
@@ -401,7 +428,11 @@ if __name__ == "__main__":
     capture.add_argument("--index", type=Path, help="compact capture written by record")
     capture.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
     parser.add_argument("--windows", type=Path, help="three synchronized off/on/off capture samples")
+    parser.add_argument("--require-realtime", choices=REHEARSAL_CLIPS,
+                        help="require uninterrupted rehearsal at the specified receiver kit cadence")
     args = parser.parse_args()
+    if args.require_realtime and args.operation != "rehearsal":
+        parser.error("--require-realtime is only valid for rehearsal")
     if bool(args.windows) != (args.operation == "sony-control"):
         parser.error("use --windows only and always with sony-control")
     if args.index and args.operation != "burst":
@@ -418,7 +449,7 @@ if __name__ == "__main__":
             if args.operation == "sony-control":
                 report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
             elif args.operation == "rehearsal":
-                report = rehearsal(raw)
+                report = rehearsal(raw, args.require_realtime)
             elif args.operation == "burst":
                 report = burst(raw, args.rgb, index=args.index)
             elif args.operation == "scanout":

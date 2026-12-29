@@ -562,6 +562,11 @@ struct Hub {
             number(root.get(),"dvBridgeSourceUs",double(external.sourceUs));
             number(root.get(),"dvBridgeLongestGapUs",double(external.longestGapUs));
             number(root.get(),"dvBridgeOverInterval",external.overBudget);
+            number(root.get(),"dvBridgeMissedNextPts",external.missedNextPts);
+            number(root.get(),"dvBridgeMaxLateUs",double(external.maxLateUs));
+            number(root.get(),"dvBridgeMaxEarlyUs",double(external.maxEarlyUs));
+            number(root.get(),"dvBridgeMinIntervalUs",double(external.minIntervalUs));
+            number(root.get(),"dvBridgeMaxIntervalUs",double(external.maxIntervalUs));
         }
         auto bars=plzdv::barReport();
         if(bars.state!=plzdv::BarState::Idle){

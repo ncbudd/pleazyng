@@ -32,7 +32,7 @@ struct BridgeSession {
         if(hardware)return hardware->stats;
         return {};
     }
-    WireClock::time_point lastFlip{};
+    WireClock::time_point firstFlip{};
     int64_t firstPts=0;
     Sink sink;
     plz_output_sample mode{};
@@ -362,15 +362,12 @@ extern "C" void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sampl
     s.next.reset();
     auto now=WireClock::now();
     if(bridgeStats.shown){
-        auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(now-s.lastFlip).count();
-        uint64_t gap=elapsed>0?uint64_t(elapsed):0;
-        uint64_t interval=uint64_t(s.current.picture.pts)-uint64_t(bridgeStats.pts);
-        bridgeStats.spanUs+=gap;
-        bridgeStats.sourceUs=uint64_t(s.current.picture.pts)-uint64_t(s.firstPts);
-        bridgeStats.longestGapUs=std::max(bridgeStats.longestGapUs,gap);
-        if(gap>interval)++bridgeStats.overBudget;
-    }else s.firstPts=s.current.picture.pts;
-    s.lastFlip=now;
+        auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(now-s.firstFlip).count();
+        bridgeStats.recordTime(uint64_t(elapsed),uint64_t(s.current.picture.pts)-uint64_t(s.firstPts));
+    }else{
+        s.firstPts=s.current.picture.pts;
+        s.firstFlip=now;
+    }
     bridgeStats.pts=s.current.picture.pts;
     ++bridgeStats.shown;
     bridgeStats.state=BridgeState::Playing;
