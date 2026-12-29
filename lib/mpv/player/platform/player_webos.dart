@@ -747,6 +747,7 @@ class PlayerWebOS extends PlayerBase
   }
 
   Future<void> _releaseSource() async {
+    _pausedAudioRows = null;
     _loggedAudioFormat = null;
     _sourceAudioMetadata = const [];
     _audioMetadataOrigin = 'unreported';
@@ -807,9 +808,13 @@ class PlayerWebOS extends PlayerBase
           final rows = value.audioTracks;
           final index = int.tryParse(track);
           final selected = value.currentAudioTrack;
-          // An absent catalog cannot establish the identity of an LG track.
+          // LG can rebuild the list and reorder tracks. Only a single
+          // unchanged track is unambiguous across different catalogs.
+          final previous = _pausedAudioRows;
           return rows != null &&
-              identical(rows, _pausedAudioRows) &&
+              previous != null &&
+              (identical(rows, previous) ||
+                  (rows.length == 1 && previous.length == 1 && mapEquals(rows.single, previous.single))) &&
               index != null &&
               index >= 0 &&
               index < rows.length &&

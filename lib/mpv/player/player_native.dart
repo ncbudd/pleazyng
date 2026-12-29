@@ -16,6 +16,7 @@ import '../models.dart';
 import '../mpv_path_list.dart';
 import 'audio_output_hold.dart';
 import 'audio_rendering_mode.dart';
+import 'audio_resume_preroll.dart';
 import 'audio_spectrum.dart';
 import 'player_base.dart';
 import 'player_buffer_budget.dart';
@@ -73,19 +74,31 @@ class PlayerNative extends PlayerBase
   bool? _requestedPlayback;
   bool get _recoverDesktopAudio => !audioOnly && (Platform.isWindows || Platform.isLinux);
 
+  bool _nativePauseReplay = false;
+  String? _audioOutput;
+  bool get _canRefillAudio =>
+      !_nativeCoreUnavailable &&
+      !audioOnly &&
+      !_isLivePlayback &&
+      state.hasRenderedFrame &&
+      state.seekable &&
+      !state.completed &&
+      currentPosition > Duration.zero;
+
+  late final _resumeAudio = AudioResumePreroll(
+    restarted: playbackRestartController.stream,
+    prime: () => invoke<void>('command', {
+      'args': ['seek', '0', 'relative+exact'],
+    }),
+    onFailure: (error) => appLogger.w('Audio preroll unavailable', error: error),
+  );
+
   late final _outputHold = AudioOutputHold(
     // Use the channel directly. Reentering play() while held would defer
     // recovery itself. Do not put an initialization await before these writes.
     pause: () => invoke<void>('setProperty', {'name': 'pause', 'value': 'yes'}),
     prime: () async {
-      // Reopening audio drops samples already decoded ahead of the frozen
-      // frame. Let mpv re-prime both streams at its own exact position. Never
-      // seek a live stream, a pipe, or a stale Dart position.
-      if (!_isLivePlayback && state.seekable && !state.completed) {
-        await invoke<void>('command', {
-          'args': ['seek', '0', 'relative+exact'],
-        });
-      }
+      if (_canRefillAudio) await _resumeAudio.reconfigure();
     },
     play: () => invoke<void>('setProperty', {'name': 'pause', 'value': 'no'}),
     changed: (held) {
@@ -100,6 +113,8 @@ class PlayerNative extends PlayerBase
   );
 
   void _resetAudioHold() {
+    if (audioOnly) return;
+    _resumeAudio.reset();
     if (!_recoverDesktopAudio) return;
     _cachePaused = false;
     _requestedPlayback = null;
@@ -732,6 +747,14 @@ class PlayerNative extends PlayerBase
       } else {
         await observeCoreProperties(trackListFormat: _nodeFormat);
         if (_recoverDesktopAudio) await observeProperty('current-ao', 'string');
+        if (Platform.isLinux) {
+          try {
+            await observeProperty('ao-pause-replay', 'flag');
+          } on PlatformException {
+            // Older bundled and system engines need the ALSA fallback.
+            _nativePauseReplay = false;
+          }
+        }
         for (final property in playbackPresentationProperties) {
           try {
             await observeProperty(property, 'string');
@@ -1037,19 +1060,45 @@ class PlayerNative extends PlayerBase
   }
 
   @override
+  Future<void> playOrPause() {
+    if (!audioOnly && _resumeAudio.playPending) return pause();
+    if (!audioOnly && _resumeAudio.paused && _resumeAudio.waiting) return play();
+    return super.playOrPause();
+  }
+
+  @override
   Future<void> play() async {
     if (_nativeCoreUnavailable) {
       return;
+    }
+    if (!audioOnly && _resumeAudio.paused) {
+      final pending = _resumeAudio.resume(activate: Platform.isIOS ? activateAppleVideoAudio : null);
+      final ticket = _resumeAudio.revision;
+      if (!await pending || ticket != _resumeAudio.revision || _nativeCoreUnavailable) return;
     }
     await setProperty('pause', 'no');
   }
 
   @override
   Future<void> pause() async {
-    if (_nativeCoreUnavailable) {
+    if (_nativeCoreUnavailable) return;
+    if (audioOnly) {
+      await setProperty('pause', 'yes');
       return;
     }
-    await setProperty('pause', 'yes');
+    // The packaged ALSA driver can reset a device instead of pausing it.
+    // Refill at the frozen frame during pause, before the viewer presses
+    // Play. No timeline guess from Dart and no seek for live or idle media.
+    await _resumeAudio.pause(
+      () => setProperty('pause', 'yes'),
+      refill:
+          Platform.isLinux &&
+          !_nativePauseReplay &&
+          _audioOutput == 'alsa' &&
+          state.playing &&
+          !_outputHold.active &&
+          _canRefillAudio,
+    );
   }
 
   @override
@@ -1264,10 +1313,25 @@ class PlayerNative extends PlayerBase
 
   @override
   void handlePropertyChange(String name, dynamic value, {int? sourceId}) {
+    if (!audioOnly && name == 'audio-device' && value is String && value.isNotEmpty) {
+      if (state.audioDevice.name != value &&
+          _resumeAudio.paused &&
+          !_resumeAudio.waiting &&
+          !_outputHold.active &&
+          _canRefillAudio) {
+        unawaited(_resumeAudio.reconfigure());
+      }
+    }
     if (_recoverDesktopAudio) {
+      if (name == 'ao-pause-replay') {
+        _nativePauseReplay = value == true;
+        return;
+      }
       if (name == 'current-ao') {
-        if (value is String && !_nativeCoreUnavailable) {
+        _audioOutput = value is String ? value : null;
+        if (value is String && value.isNotEmpty && !_nativeCoreUnavailable) {
           _outputHold.observe(value, playing: _requestedPlayback ?? state.playing);
+          if (value == 'null') _resumeAudio.seek();
         }
         return;
       }
@@ -1652,6 +1716,9 @@ class PlayerNative extends PlayerBase
     // command will follow would retire a consumer's pending target for nothing.
     if (_nativeCoreUnavailable) {
       return;
+    }
+    if (!audioOnly && args.isNotEmpty && (args.first == 'seek' || _playheadRelocatingCommands.contains(args.first))) {
+      _resumeAudio.seek();
     }
     if (args.isEmpty || !_playheadRelocatingCommands.contains(args.first)) {
       await invoke('command', {'args': args});

@@ -219,6 +219,20 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
             setMetadata(arguments: call.arguments as? [String: Any])
             result(nil)
 
+        case "prepareVideoResume":
+            // The normal Now Playing update follows the first video frame.
+            // Queue the session claim before releasing the playback clock.
+            setAudioSessionActive(true) { active in
+                DispatchQueue.main.async {
+                    if active {
+                        result(nil)
+                    } else {
+                        result(FlutterError(code: "audio-session-unavailable",
+                                            message: "Could not activate video audio.", details: nil))
+                    }
+                }
+            }
+
         case "setPlaybackState":
             setPlaybackState(arguments: call.arguments as? [String: Any])
             result(nil)
@@ -473,8 +487,8 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
                 // Reclaim the session before the app resumes playback so the
                 // resume lands on an active session, as it did when this was
                 // synchronous.
-                setAudioSessionActive(true) { [weak self] in
-                    self?.sendEvent(event)
+                setAudioSessionActive(true) { [weak self] active in
+                    self?.sendEvent(["type": "audioInterruptionEnded", "shouldResume": active])
                 }
             } else {
                 sendEvent(event)
@@ -524,13 +538,13 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
     private func setAudioSessionActive(
         _ active: Bool,
         options: AVAudioSession.SetActiveOptions = [],
-        completion: (() -> Void)? = nil
+        completion: ((Bool) -> Void)? = nil
     ) {
         audioSessionQueue.setActive(active, options: options) { error in
             if let error = error {
                 print("Failed to \(active ? "activate" : "deactivate") audio session: \(error)")
             }
-            completion?()
+            completion?(error == nil)
         }
     }
 

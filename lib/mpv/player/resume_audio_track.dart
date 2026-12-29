@@ -21,15 +21,33 @@ final class ResumeAudioTrack {
     required bool Function() current,
     required Future<bool> Function(String) missing,
     required Future<void> Function(String) restore,
+    Future<void> Function()? activate,
+    void Function(Exception)? onInspectionFailure,
   }) async {
     final revision = ++_revision;
     final track = _source == source ? _track : null;
     bool valid() => revision == _revision && current();
-    if (track != null && valid() && await missing(track)) {
+    try {
+      if (track != null && valid()) {
+        var lost = false;
+        try {
+          lost = await missing(track);
+        } on Exception catch (error) {
+          if (!valid()) return false;
+          if (onInspectionFailure == null) rethrow;
+          // An unavailable catalog alone cannot prove a lost selection.
+          onInspectionFailure(error);
+        }
+        if (!valid()) return false;
+        if (lost && _track == track) await restore(track);
+      }
+      if (_source == source && activate != null && valid()) await activate();
+    } catch (_) {
       if (!valid()) return false;
-      if (_track == track) await restore(track);
+      rethrow;
     }
     if (!valid()) return false;
+    _source = null;
     _track = null;
     return true;
   }

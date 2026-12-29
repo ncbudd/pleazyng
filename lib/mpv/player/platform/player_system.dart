@@ -937,11 +937,14 @@ class PlayerSystem extends PlayerBase
       generation,
       current: () => _current(generation) && id == _id && _ready,
       missing: (track) async {
-        final rows = (await _nativeTracks(id)).whereType<Map>().where((row) => row['type'] == 'audio');
+        final tracks = await _nativeTracks(id).timeout(const Duration(milliseconds: 500));
+        final rows = tracks.whereType<Map>().where((row) => row['type'] == 'audio');
         return !rows.any((row) => row['selected'] == true) &&
             rows.any((row) => row['id'].toString() == track && row['selected'] == false);
       },
       restore: (track) => _control('audio', track),
+      activate: Platform.isIOS ? activateAppleVideoAudio : null,
+      onInspectionFailure: (error) => appLogger.w('Audio tracks unavailable during resume', error: error),
     );
     final ticket = _resumeTrack.revision;
     final ready = await pending && ticket == _resumeTrack.revision;
