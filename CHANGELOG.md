@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
 - Prevent player teardown from stalling when no temporary subtitle files are retained.
 - Sort Plex video libraries by the last time you played an item, even when the server omits that choice. Active filters and the selected sort stand out, and direction controls have translated labels. [@edde746](https://github.com/edde746) contributed the upstream Plezy implementations for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671). Pleazyng independently adapted these changes for Flutter.

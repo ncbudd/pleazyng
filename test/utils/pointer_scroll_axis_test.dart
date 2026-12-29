@@ -10,6 +10,12 @@ class _AxisLockTestBinding extends AutomatedTestWidgetsFlutterBinding with Point
 void main() {
   _AxisLockTestBinding();
 
+  test('app binding initialization reuses an already installed test binding', () {
+    final current = WidgetsBinding.instance;
+
+    expect(PlezyWidgetsBinding.ensureInitialized(), same(current));
+  });
+
   PointerScrollEvent scrollEvent(Offset delta) => PointerScrollEvent(
     viewId: 7,
     timeStamp: const Duration(milliseconds: 1234),

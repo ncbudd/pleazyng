@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -62,10 +63,13 @@ class PlezyWidgetsBinding extends WidgetsFlutterBinding
   static bool _initialized = false;
 
   /// Creates the binding on first call and returns it afterwards, mirroring
-  /// [WidgetsFlutterBinding.ensureInitialized].
+  /// [WidgetsFlutterBinding.ensureInitialized]. If a harness has already
+  /// installed a binding, reuse it rather than trying to install a second one.
   static WidgetsBinding ensureInitialized() {
     if (!_initialized) {
-      PlezyWidgetsBinding();
+      if (BindingBase.debugBindingType() == null) {
+        PlezyWidgetsBinding();
+      }
       _initialized = true;
     }
     return WidgetsBinding.instance;

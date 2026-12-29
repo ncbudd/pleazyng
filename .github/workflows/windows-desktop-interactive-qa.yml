@@ -11,9 +11,12 @@ on:
       - "native/**"
       - "packages/**"
       - "pubspec.*"
-      - "scripts/qa/windows_desktop_interactive_qa.ps1"
+      - "integration_test/**"
+      - "scripts/checks/test_windows_desktop_interactive_workflow.py"
+      - "test/utils/pointer_scroll_axis_test.dart"
       - "scripts/visualizer/**"
       - "windows/**"
+      - "lib/utils/pointer_scroll_axis.dart"
       - ".github/actions/setup-flutter-git/**"
       - ".github/actions/setup-flutter-windows/**"
       - ".github/workflows/windows-desktop-interactive-qa.yml"
@@ -186,14 +189,19 @@ jobs:
         shell: pwsh
         run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
 
-      - name: Launch and interact with Pleazyng through Windows UI Automation
+      - name: Launch and interact with Pleazyng through Flutter integration testing
         shell: pwsh
         env:
-          PLEZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
         run: |
-          .\scripts\qa\windows_desktop_interactive_qa.ps1 `
-            -App "build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe" `
-            -EvidenceDirectory "$env:RUNNER_TEMP/pleazyng-windows-ui"
+          $profileRoot = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
+          $env:PLEAZYNG_QA_PROFILE = $profileRoot
+          $env:APPDATA = Join-Path $profileRoot 'Roaming'
+          $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
+          New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA, $env:PLEAZYNG_QA_EVIDENCE | Out-Null
+          flutter test --no-pub -d windows -r expanded integration_test/windows_desktop_interactive_qa_test.dart
+          if ($LASTEXITCODE -ne 0) { throw "Windows Flutter integration QA failed with exit code $LASTEXITCODE" }
 
       - name: Preserve Windows desktop UI evidence
         if: always()

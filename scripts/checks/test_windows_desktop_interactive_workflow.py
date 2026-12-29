@@ -6,13 +6,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = ROOT / ".github/workflows/windows-desktop-interactive-qa.yml"
-SCRIPT_PATH = ROOT / "scripts/qa/windows_desktop_interactive_qa.ps1"
+INTEGRATION_TEST_PATH = ROOT / "integration_test/windows_desktop_interactive_qa_test.dart"
 
 
 class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        self.script = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.integration_test = INTEGRATION_TEST_PATH.read_text(encoding="utf-8")
 
     def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
         self.assertEqual(
@@ -20,7 +20,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             ["qa/headless-build-qualification-20261218"],
         )
         paths = self.workflow["on"]["push"]["paths"]
-        self.assertIn("scripts/qa/windows_desktop_interactive_qa.ps1", paths)
+        self.assertIn("integration_test/**", paths)
         self.assertIn(".github/workflows/windows-desktop-interactive-qa.yml", paths)
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
 
@@ -30,13 +30,19 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         steps = self.workflow["jobs"]["windows-ui"]["steps"]
         build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
         stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
-        launch = next(step for step in steps if step.get("name") == "Launch and interact with Pleazyng through Windows UI Automation")
+        launch = next(
+            step for step in steps
+            if step.get("name") == "Launch and interact with Pleazyng through Flutter integration testing"
+        )
         self.assertIn("cmake --build $buildDir --config Debug --parallel 2", build["run"])
         self.assertNotIn("--target pleazyng", build["run"])
         self.assertIn("cmake --install", stage["run"])
         self.assertLess(steps.index(build), steps.index(stage))
         self.assertLess(steps.index(stage), steps.index(launch))
-        self.assertIn("windows_desktop_interactive_qa.ps1", launch["run"])
+        self.assertIn("flutter test --no-pub -d windows", launch["run"])
+        self.assertIn("integration_test/windows_desktop_interactive_qa_test.dart", launch["run"])
+        self.assertIn("APPDATA", launch["run"])
+        self.assertIn("LOCALAPPDATA", launch["run"])
 
     def test_patched_engine_installer_has_read_only_github_api_auth(self) -> None:
         install = next(
@@ -77,9 +83,10 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(build["env"]["PLEZYNG_ALLOW_DIRECT_DOWNLOADS"], "1")
         self.assertIn("cmake --build $buildDir", build["run"])
 
-    def test_interaction_uses_accessibility_and_exercises_local_first_run_and_settings(self) -> None:
+    def test_integration_flow_exercises_local_first_run_and_settings(self) -> None:
         for required in (
-            "AutomationElement",
+            "IntegrationTestWidgetsFlutterBinding",
+            "app.main()",
             "Start fresh",
             "Use files and books",
             "Add source",
@@ -89,7 +96,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             "interaction-events.json",
         ):
             with self.subTest(required=required):
-                self.assertIn(required, self.script)
+                self.assertIn(required, self.integration_test)
 
 
 if __name__ == "__main__":

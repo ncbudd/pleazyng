@@ -204,6 +204,8 @@ dependencies:
   pdf: ^3.13.1
 dev_dependencies:
   flutter_secure_storage_platform_interface: ^2.1.1
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

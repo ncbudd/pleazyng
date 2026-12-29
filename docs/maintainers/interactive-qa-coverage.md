@@ -21,9 +21,9 @@ covered.
 
 ## Active cross-platform checkpoint — 2026-12-29
 
-The latest workflow harness revision is `b132d5c9f6e72e5bee1194367b715b7e2e347f9d`.
-The product source remains `f673a72924981003088a2f289bbbb68e86c468be`; these
-commits change QA workflows and harnesses.
+The product baseline is `f673a72924981003088a2f289bbbb68e86c468be`. The QA
+branch adds workflow and harness changes; its only app-side test support lets
+Flutter integration tests reuse a binding already installed by their runner.
 
 - Commit `0977ebccd` adds all six codec playback and track-selection flows to
   both iPhone and iPad simulator passes, with separate retained output folders.
@@ -41,9 +41,9 @@ commits change QA workflows and harnesses.
   rail's 150 ms delayed-collapse; re-entry canceled the timer before the rail
   cleared its hovered state. Artifacts and logs are retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52473834221/`.
-  The corrected harness waits 250 ms outside the rail before re-entering at
-  x=68. Fourteen focused Linux workflow tests pass; exact-source
-  requalification has not started yet.
+  Commit `2d5b4fa83` waits 250 ms outside the rail before re-entering at x=68.
+  Fourteen focused Linux workflow tests pass; exact-source requalification is
+  running in [`52479503787`](https://github.com/snapetech-org/pleazyng/actions/runs/52479503787).
 - Commit `101adf343` builds the full Windows CMake graph before installing the
   debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
   x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)
@@ -52,7 +52,17 @@ commits change QA workflows and harnesses.
   ARM64 job was stopped. Logs and failure metadata are retained with the other
   evidence above. The new x64/ARM64 run
   [`52471938951`](https://github.com/snapetech-org/pleazyng/actions/runs/52471938951)
-  is in progress. Seven focused Windows workflow tests pass.
+  built and staged both apps, then failed at interactive startup. On x64, the
+  app displayed its first-run dialog but Windows UI Automation exposed only the
+  `FLUTTERVIEW` pane. The ARM64 screenshot showed the runner's Windows privacy
+  setup screen obscuring the app. Both architectures' screenshots, app logs,
+  and job logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52471938951/`.
+  The Windows harness now uses Flutter's desktop integration-test runner to
+  launch the real app and tap its widget tree, with a disposable profile and
+  retained interaction events. Seven focused Windows workflow tests, seven
+  pointer-binding tests, and targeted analysis pass; the replacement lane has
+  not run in CI yet.
 - The current Android/iOS aggregate
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
   includes phone, Fold, Fire TV, Fire Tablet, universal tablet, universal and
