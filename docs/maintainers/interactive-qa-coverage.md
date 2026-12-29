@@ -61,6 +61,29 @@ allowed `main` pushes. The guard now recognizes this one exact branch-scoped
 workflow and verifies its top-level permissions remain `actions: read` and
 `contents: read`; all other push workflows still require `main`.
 
+## Current hosted runs — 2026-12-29 04:35 UTC
+
+The new actual-app Linux desktop lane is running as
+[`52449759205`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759205)
+from exact source `0c30990efc77bb3d41e1ba3a7b403e6de6488971`; its Linux x64 and
+ARM64 jobs are both in progress. This is the first Linux desktop interaction
+qualification for the current source.
+
+Android/iOS run
+[`52449759156`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759156)
+was also triggered by that source push. Fold and Fire TV interaction jobs are
+in progress, the Fire Tablet is queued, and iOS app/Podfile jobs are queued.
+Earlier run
+[`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+remains active on source `5cdb215a5359c27d7782a306e75966d24a2facca`; preserve it
+as distinct older-source evidence.
+
+Desktop workspace probe run
+[`52446723631`](https://github.com/snapetech-org/pleazyng/actions/runs/52446723631)
+has passed Linux x64/ARM64 and Windows x64/ARM64 native workspace-window
+probes; macOS x64/ARM64 jobs remain queued. These probe results do not qualify
+the app's screens. The complete cross-platform interaction goal remains open.
+
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
