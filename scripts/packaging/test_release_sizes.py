@@ -72,7 +72,7 @@ class ReleaseSizePolicyTests(unittest.TestCase):
     def test_required_private_connections_packages_fit_scoped_measured_headroom(self):
         observed = (
             ('pleazyng-automotive-play.aab', 356657701, 9),
-            ('pleazyng-tizen-arm-tester.tpk', 78853193, 8),
+            ('pleazyng-tizen-arm-tester.tpk', 80737022, 10),
             ('pleazyng-tvos-unsigned.ipa', 101423002, 5),
         )
         for name, measured_bytes, growth_percent in observed:
@@ -82,6 +82,8 @@ class ReleaseSizePolicyTests(unittest.TestCase):
                 self.assertGreaterEqual(selected['maximum_archive_bytes'], measured_bytes)
                 if name == 'pleazyng-automotive-play.aab':
                     self.assertEqual(selected['maximum_archive_bytes'], 358921240)
+                if name == 'pleazyng-tizen-arm-tester.tpk':
+                    self.assertEqual(selected['maximum_archive_bytes'], 81192213)
 
     def test_bundled_android_motion_models_fit_existing_archive_headroom(self):
         npu_bytes = 3_272_116
