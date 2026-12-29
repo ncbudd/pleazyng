@@ -1,7 +1,7 @@
 name: Desktop workspace views
 on:
   push:
-    branches: [main]
+    branches: [qa/headless-build-qualification-20261218]
     paths:
       - lib/main.dart
       - lib/utils/native_primary_view.dart
