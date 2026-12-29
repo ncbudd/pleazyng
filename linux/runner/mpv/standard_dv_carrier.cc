@@ -7,6 +7,10 @@
 #if defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>
 #endif
+#if defined(__SSE2__) && defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER)
+#include <immintrin.h>
+#define PLEAZYNG_DV_AVX2_ROWS 1
+#endif
 
 namespace mpv {
 namespace {
@@ -76,6 +80,37 @@ bool PackFour(const uint16_t* samples, uint32_t* output) {
   const __m128i low =
       _mm_or_si128(_mm_and_si128(y, _mm_set1_epi32(15)), _mm_slli_epi32(_mm_and_si128(c, _mm_set1_epi32(15)), 4));
   _mm_storeu_si128(reinterpret_cast<__m128i*>(output), _mm_or_si128(_mm_or_si128(high_y, high_c), low));
+  return true;
+}
+#endif
+
+#ifdef PLEAZYNG_DV_AVX2_ROWS
+// Keep the target-specific instructions and the inner loop together. An
+// AVX/SSE transition per group would cost more than the wider shuffle saves.
+__attribute__((target("avx2"))) bool PackRow8(const uint16_t* in, uint32_t* out, int width) {
+  const __m256i mask = _mm256_set1_epi64x(0x0000f000f000f000LL);
+  const __m128i pick = _mm_setr_epi8(0, 1, -1, -1, 2, 3, -1, -1, 8, 9, -1, -1, 10, 11, -1, -1);
+  for (int col = 0; col < width; col += 8, in += 32, out += 8) {
+    const auto a = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(in));
+    const auto b = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(in + 16));
+    if (!_mm256_testz_si256(_mm256_or_si256(a, b), mask)) return false;
+    const auto y = _mm256_and_si256(
+        _mm256_castps_si256(_mm256_shuffle_ps(_mm256_castsi256_ps(a), _mm256_castsi256_ps(b), 0x88)),
+        _mm256_set1_epi32(4095));
+    // Each 64-bit pixel contains Cb and Cr in the middle 32 bits. Average
+    // each pair once, then interleave Cb for even and Cr for odd pixels.
+    const auto uv = _mm256_castps_si256(_mm256_shuffle_ps(
+        _mm256_castsi256_ps(_mm256_srli_epi64(a, 16)), _mm256_castsi256_ps(_mm256_srli_epi64(b, 16)), 0x88));
+    const auto mean = _mm256_avg_epu16(uv, _mm256_shuffle_epi32(uv, 0xb1));
+    const auto c = _mm256_shuffle_epi8(mean, _mm256_broadcastsi128_si256(pick));
+    const auto high_y = _mm256_and_si256(_mm256_slli_epi32(y, 4), _mm256_set1_epi32(0xff00));
+    const auto high_c = _mm256_slli_epi32(_mm256_srli_epi32(c, 4), 16);
+    const auto low = _mm256_or_si256(_mm256_and_si256(y, _mm256_set1_epi32(15)),
+                                     _mm256_slli_epi32(_mm256_and_si256(c, _mm256_set1_epi32(15)), 4));
+    const auto packed = _mm256_or_si256(_mm256_or_si256(high_y, high_c), low);
+    // Lane-local shuffles produced 01 45 23 67. Restore scanout order.
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(out), _mm256_permute4x64_epi64(packed, 0xd8));
+  }
   return true;
 }
 #endif
@@ -238,6 +273,9 @@ bool PackStandardDvCarrier(
                     planes[0].samples + 1 == planes[1].samples && planes[0].samples + 2 == planes[2].samples &&
                     FitsRaster(planes[0].stride, planes[0].length, 4 * width, height);
 #endif
+#ifdef PLEAZYNG_DV_AVX2_ROWS
+  const bool wide = rgba && __builtin_cpu_supports("avx2");
+#endif
   size_t pixel = 0;
   for (int row = 0; row < height; ++row) {
     const auto* luma = planes[0].samples + row * planes[0].stride;
@@ -247,6 +285,13 @@ bool PackStandardDvCarrier(
     int col = 0;
 #if defined(__SSE2__) || defined(_M_X64)
     if (rgba && pixel >= metadata_pixels) {
+#ifdef PLEAZYNG_DV_AVX2_ROWS
+      if (wide) {
+        col = width & ~7;
+        if (!PackRow8(luma, target, col)) return false;
+        pixel += col;
+      }
+#endif
       for (; col + 4 <= width; col += 4, pixel += 4)
         if (!PackFour(luma + col * 4, target + col)) return false;
     }

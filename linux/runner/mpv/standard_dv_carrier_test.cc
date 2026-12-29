@@ -59,7 +59,7 @@ void TestInterleaved(const mpv::StandardDvPacketBatch& batch) {
     for (auto& plane : rgba) --plane.length;
     assert(pack() && actual == expected);
     for (auto& plane : rgba) ++plane.length;
-    for (int lane = 0; lane < 4; ++lane) {
+    for (int lane = 0; lane < 8; ++lane) {
       for (int c = 0; c < 3; ++c) {
         auto& word = src[(height - 1) * pitch + 4 * lane + c];
         word |= 0x1000;
