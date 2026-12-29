@@ -419,7 +419,9 @@ struct Hub {
         return value;
     }
     bool applyPortableSettings(const PortableSettings& value){
-        if(std::find(plztv::startup.begin(),plztv::startup.end(),value.startup)==plztv::startup.end())return false;
+        bool validStartup=false;
+        for(const char* option:plztv::startup)if(value.startup==option){validStartup=true;break;}
+        if(!validStartup)return false;
         PortableSettings previous=portableSettings();
         auto apply=[this](const PortableSettings& next){
             catalogList=next.catalogList;
