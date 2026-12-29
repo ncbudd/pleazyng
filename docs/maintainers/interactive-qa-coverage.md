@@ -3158,3 +3158,57 @@ At this checkpoint, Android/iOS aggregate `52533631420`, macOS interaction
 remain active or queued. These lanes are independent of the Linux failure.
 tvOS, webOS, aerynOS, physical-device, and full feature-surface coverage remain
 open.
+
+### Linux pointer fallback and current-source desktop matrix — 2026-12-29 21:23 UTC
+
+Linux run
+[`52614289223`](https://github.com/snapetech-org/pleazyng/actions/runs/52614289223)
+used source `28b26bcf1a0dc750b3e78f07a50c450689611cdc`. ARM64 completed the
+app build, seeded Jellyfin sign-in, and home-screen browse, then failed in the
+Search fallback. The pointer was already at `(68, 118)` from the preceding
+hover; `xdotool mousemove --sync` waited for movement at that same coordinate
+and timed out. The app remained running on the home screen. The failure
+artifact is preserved at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/linux-failure-52614289223/`
+and on GitHub as artifact `18184053799`. The still-building x64 sibling was
+canceled after capturing the ARM64 failure evidence.
+
+Commit `93853cab2` removes that same-position synchronization wait and updates
+the pointer-command regression assertion. All 19 Linux interactive workflow
+tests pass locally. Exact-source Linux run
+[`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
+and its source-triggered aggregate
+[`52617451850`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451850)
+were queued at this checkpoint; neither is counted as a pass.
+
+Commit `54a8d9daa` adds Windows focus before UI input and records the first
+MSAA child diagnostics. Its seven Windows workflow tests pass. Exact-source
+Windows x64 and ARM64 run
+[`52615509785`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509785)
+is still building. The source-`54a8d9daa` Android/iOS matrix
+[`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
+has begun its Fold, phone, Fire TV and Fire Tablet lanes; iOS simulator and
+CocoaPods jobs are queued. Linux x64/ARM64 run
+[`52615790480`](https://github.com/snapetech-org/pleazyng/actions/runs/52615790480)
+and universal macOS run
+[`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
+are queued or building independently. Public full CI is running as
+[`52615991514`](https://github.com/snapetech-org/pleazyng/actions/runs/52615991514).
+
+Source-`54a8d9daa` PS5 Linux and Amazon Vega package validations are running as
+[`52616688972`](https://github.com/snapetech-org/pleazyng/actions/runs/52616688972)
+and
+[`52616693430`](https://github.com/snapetech-org/pleazyng/actions/runs/52616693430).
+Tizen ARM tester and x64 emulator tester package runs
+[`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
+and
+[`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
+are queued. These package/build lanes do not count as UI interaction evidence.
+
+The v3.0.64 core build attempt
+[`52608535352`](https://github.com/snapetech-org/pleazyng/actions/runs/52608535352)
+failed before platform jobs because the pinned mpv-build revision is behind
+native main. The existing pin verifies internally, but current native main has
+unpublished Apple dependency keys, so it was not advanced. This run produced
+no platform artifacts. tvOS, webOS, aerynOS, physical-device, and full
+feature-surface interaction coverage remain open.
