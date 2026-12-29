@@ -66,6 +66,7 @@ struct WaylandDrmLease::Impl {
   DrmLeaseTarget requested;
   uint32_t requested_property = 0;
   uint32_t requested_low_latency = 0;
+  uint32_t requested_hdr10plus = 0;
   uint64_t next_offer = 1;
   uint64_t offer_revision = 0;
   bool registry_complete = false;
@@ -194,9 +195,10 @@ struct WaylandDrmLease::Impl {
       return;
     }
     const auto report = self->probe(received_fd, self->requested.connector, true);
-    if (!report.can_request_standard_dv_lease() || !report.connector_leased ||
-        report.device != self->requested.device || report.standard_dv_property != self->requested_property ||
-        report.low_latency_property != self->requested_low_latency) {
+    if (!report.can_request_video_lease() || !report.connector_leased || report.device != self->requested.device ||
+        report.standard_dv_property != self->requested_property ||
+        report.low_latency_property != self->requested_low_latency ||
+        report.hdr10plus_property != self->requested_hdr10plus) {
       close(received_fd);
       self->EndLease("lease-connector-validation-failed");
       return;
@@ -224,7 +226,7 @@ struct WaylandDrmLease::Impl {
     if (lease) wp_drm_lease_v1_destroy(lease);
     lease = nullptr;
     requested = {};
-    requested_property = requested_low_latency = 0;
+    requested_property = requested_low_latency = requested_hdr10plus = 0;
     state = reason;
   }
 
@@ -372,7 +374,7 @@ bool WaylandDrmLease::Request(const DrmLeaseTarget& target) {
     // Requery after selection: hotplug/driver state may change independently
     // of when the queued Wayland offer update reaches this client.
     const auto current = self.probe(device.fd, connector.id, false);
-    if (!current.can_request_standard_dv_lease() || current.device != target.device) return false;
+    if (!current.can_request_video_lease() || current.device != target.device) return false;
     auto* request = wp_drm_lease_device_v1_create_lease_request(device.proxy);
     if (!request) return false;
     wp_drm_lease_request_v1_request_connector(request, connector.proxy);
@@ -381,6 +383,7 @@ bool WaylandDrmLease::Request(const DrmLeaseTarget& target) {
     self.requested = target;
     self.requested_property = current.standard_dv_property;
     self.requested_low_latency = current.low_latency_property;
+    self.requested_hdr10plus = current.hdr10plus_property;
     self.state = "requested";
     static const wp_drm_lease_v1_listener listener = {Impl::LeaseFd, Impl::LeaseFinished};
     wp_drm_lease_v1_add_listener(self.lease, &listener, &self);
@@ -405,15 +408,17 @@ std::string WaylandDrmLease::Diagnostics() const {
   }
   std::ostringstream result;
   const bool signaled = impl_->presenter && impl_->presenter->standard_dv_signaled();
+  const bool plus = impl_->presenter && impl_->presenter->hdr10plus_signaled();
   const bool low_latency = signaled && impl_->presenter->low_latency_target().peak_pq;
   result << "native-dv="
          << (low_latency ? "low-latency-kernel-confirmed"
              : signaled  ? "standard-kernel-confirmed"
                          : "unavailable")
          << ";lease-state=" << state << ";offers=" << offers.size() << ";standard-dv-driver-candidates=" << candidates
-         << ";carrier="
+         << ";hdr10plus=" << (plus ? "kernel-confirmed" : "inactive") << ";carrier="
          << (low_latency ? "low-latency-422-12"
              : signaled  ? "standard-rgb8"
+             : plus      ? "bt2020-pq-rgb10"
                          : "inactive")
          << ";atomic-presenter=" << (impl_->presenter ? "leased" : "inactive")
          << ";atomic-presented-frames=" << (impl_->presenter ? impl_->presenter->presented_frames() : 0)

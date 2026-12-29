@@ -3,6 +3,7 @@
 
 #include "dv_sink.h"
 #include "dv_trim.h"
+#include "hdr10plus_frame.h"
 #include "standard_dv_carrier.h"
 
 namespace mpv {
@@ -13,6 +14,7 @@ struct PreparedStandardDvFrame {
   bool fel_composed;
   StandardDvPacketBatch packets;
   low_latency::Trim trim{};
+  Hdr10PlusFrame hdr10plus{};
 };
 
 // Keep this state with the lease, not the renderer. Preparing (or rejecting)
@@ -22,11 +24,14 @@ class StandardDvFrameAdapter {
   std::optional<PreparedStandardDvFrame> Prepare(const pleazyng_standard_dv_frame& frame, bool require_fel) const;
   std::optional<PreparedStandardDvFrame> Prepare(const pleazyng_standard_dv_frame_v2& frame, bool require_fel) const;
   bool Pack(
-      const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared, const uint16_t* rgba,
+      const pleazyng_standard_dv_frame& frame, PreparedStandardDvFrame& prepared, const uint16_t* rgba,
       size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const;
   void Presented(PreparedStandardDvFrame frame);
   void Reset();
-  void SetTarget(DvTarget sink) { target_ = sink; }
+  void SetTarget(DvTarget sink, int hdr10plus_version = -1) {
+    target_ = sink;
+    plus_version_ = hdr10plus_version;
+  }
 
   // Unique pictures acknowledged by the presenter within this lease.
   // Redraws and uncommitted candidates never advance these counters.
@@ -44,6 +49,7 @@ class StandardDvFrameAdapter {
   bool last_fel_ = false;
   StandardDvPacketState metadata_;
   DvTarget target_;
+  int plus_version_ = -1;
 };
 
 }  // namespace mpv

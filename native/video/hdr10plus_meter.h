@@ -35,6 +35,50 @@ static inline bool pz_hdr_valid(bool p010,const uint8_t *const planes[],const in
     return true;
 }
 
+// Application v1 uses wire labels 5 and 10 for DistributionY99 and
+// DistributionY100nit. Measure linear BT.2020 luminance, not Y' or MaxRGB.
+// Keep just the largest floor(N / 10000) + 1 samples (including zeroes).
+// One bounded min-heap per worker preserves the exact nearest-rank result
+// across bands, without clearing a 100001-bin histogram for every frame.
+struct pz_hdr_luminance {
+    unsigned top[8192*4320/10000+1];
+    unsigned count, above100;
+};
+static inline void pz_hdr_keep(struct pz_hdr_luminance *y,unsigned value,unsigned repeats) {
+    while (repeats-- && value>y->top[0]) {
+        unsigned i=0;
+        for (unsigned j=1;j<y->count;j=2*i+1) {
+            if (j+1<y->count && y->top[j+1]<y->top[j]) ++j;
+            if (value<=y->top[j]) break;
+            y->top[i]=y->top[j];
+            i=j;
+        }
+        y->top[i]=value;
+    }
+}
+static inline void pz_hdr_merge_y(struct pz_hdr_luminance *y,const struct pz_hdr_luminance *other) {
+    y->above100+=other->above100;
+    for (unsigned i=0;i<other->count;++i) pz_hdr_keep(y,other->top[i],1);
+}
+static inline void pz_hdr_light(struct pz_hdr_luminance *y,unsigned r,unsigned g,unsigned b,unsigned count) {
+    // Channels are in tenths of a nit. The BT.2020 weighted sum fits uint32_t.
+    unsigned light=2627*r+6780*g+593*b;
+    y->above100+=light>10000000 ? count : 0;
+    pz_hdr_keep(y,(light+5000)/10000,count);
+}
+
+static inline void pz_hdr_meter_pixel(struct pz_hdr_luminance *y,const unsigned linear[],
+                                      int level,int red,int green,int blue,int offset,
+                                      unsigned bins[],unsigned count) {
+    unsigned code=pz_hdr_bin(level*19147+offset);
+    bins[code]+=count;
+    unsigned max_rgb=linear[code];
+    if (max_rgb<=1000 && max_rgb<=y->top[0]) return;
+    int base=(level-64)*19147;
+    pz_hdr_light(y,linear[pz_hdr_bin(base+red)],linear[pz_hdr_bin(base+green)],
+                 linear[pz_hdr_bin(base+blue)],count);
+}
+
 // Fast path for flat picture areas (including black bars). Check every word
 // before folding an 8x2 region into a single histogram update. No alignment,
 // row padding, plane aliasing or pixel subsampling assumptions.
@@ -74,15 +118,26 @@ static inline pz_int4 pz_hdr_chroma4(const uint8_t *src,bool packed) {
     } else memcpy(&v,src,sizeof(v));
     return __builtin_convertvector(v,pz_int4);
 }
-static inline void pz_hdr_add4(unsigned bins[],pz_int4 values) {
+static inline pz_int4 pz_hdr_bins4(pz_int4 values) {
     values=(values+2048)>>12;
     values=pz_hdr_max4(values,values^values);
-    values=(values&~(values>4095))|((values>4095)&4095);
-    for(int i=0;i<4;i++) ++bins[values[i]];
+    return (values&~(values>4095))|((values>4095)&4095);
+}
+static inline void pz_hdr_add4(unsigned bins[],pz_int4 luma,pz_int4 r,pz_int4 g,pz_int4 b,
+                               struct pz_hdr_luminance *y,const unsigned linear[]) {
+    pz_int4 base=(luma-64)*19147;
+    r=pz_hdr_bins4(base+r);
+    g=pz_hdr_bins4(base+g);
+    b=pz_hdr_bins4(base+b);
+    pz_int4 values=pz_hdr_max4(pz_hdr_max4(r,g),b);
+    for(int i=0;i<4;i++) {
+        ++bins[values[i]];
+        pz_hdr_light(y,linear[r[i]],linear[g[i]],linear[b[i]],1);
+    }
 }
 static inline bool pz_hdr_group(bool packed,const uint8_t *top,const uint8_t *bottom,
                                 const uint8_t *u,const uint8_t *v,pz_int4 highs[3],
-                                unsigned bins[]) {
+                                unsigned bins[],struct pz_hdr_luminance *light,const unsigned linear[]) {
     pz_ushort8 t,b;
     memcpy(&t,top,sizeof(t));
     memcpy(&b,bottom,sizeof(b));
@@ -101,18 +156,18 @@ static inline bool pz_hdr_group(bool packed,const uint8_t *top,const uint8_t *bo
     highs[0]=pz_hdr_max4(highs[0],luma+red);
     highs[1]=pz_hdr_max4(highs[1],luma+green);
     highs[2]=pz_hdr_max4(highs[2],luma+blue);
-    pz_int4 offset=pz_hdr_max4(pz_hdr_max4(red,green),blue)-64*19147;
-    pz_hdr_add4(bins,y0*19147+offset);
-    pz_hdr_add4(bins,y1*19147+offset);
-    pz_hdr_add4(bins,y2*19147+offset);
-    pz_hdr_add4(bins,y3*19147+offset);
+    pz_hdr_add4(bins,y0,red,green,blue,light,linear);
+    pz_hdr_add4(bins,y1,red,green,blue,light,linear);
+    pz_hdr_add4(bins,y2,red,green,blue,light,linear);
+    pz_hdr_add4(bins,y3,red,green,blue,light,linear);
     return true;
 }
 #endif
 
 // Both ends are even, so no chroma pair crosses a band boundary.
 static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int pitch[],int w,
-                               int start,int end,int peak[3],unsigned histogram[4096]) {
+                               int start,int end,int peak[3],unsigned histogram[4096],
+                               struct pz_hdr_luminance *light,const unsigned linear[4096]) {
     // A 2x2 block shares chroma. The brightest channel is the same at
     // all four sites, and each channel peaks at the highest luma site.
     // Rounding, saturation and PQ decoding are all monotonic.
@@ -127,7 +182,7 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
             bool flat=x+8<=w && pz_hdr_flat(top+2*x,bottom+2*x,u+chroma,v+chroma,p010);
 #ifdef PZ_HDR_VECTORS
             if(!flat && x+8<=w) {
-                if (!pz_hdr_group(p010,top+2*x,bottom+2*x,u+chroma,v+chroma,highs,histogram))
+                if (!pz_hdr_group(p010,top+2*x,bottom+2*x,u+chroma,v+chroma,highs,histogram,light,linear))
                     return false;
                 x+=6;
                 continue;
@@ -161,18 +216,18 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
                     } else if (memcmp(u+bc,u+bc-8,16) || memcmp(v+bc,v+bc-8,16)) break;
                     count+=16;
                 }
-                histogram[pz_hdr_bin(a*19147+offset)]+=2*count;
+                pz_hdr_meter_pixel(light,linear,a,red,green,blue,offset,histogram,2*count);
                 x+=count-2;
                 continue;
             }
             if (a==b && a==c && a==d) {
-                histogram[pz_hdr_bin(a*19147+offset)]+=4;
+                pz_hdr_meter_pixel(light,linear,a,red,green,blue,offset,histogram,4);
                 continue;
             }
-            ++histogram[pz_hdr_bin(a*19147+offset)];
-            ++histogram[pz_hdr_bin(b*19147+offset)];
-            ++histogram[pz_hdr_bin(c*19147+offset)];
-            ++histogram[pz_hdr_bin(d*19147+offset)];
+            pz_hdr_meter_pixel(light,linear,a,red,green,blue,offset,histogram,1);
+            pz_hdr_meter_pixel(light,linear,b,red,green,blue,offset,histogram,1);
+            pz_hdr_meter_pixel(light,linear,c,red,green,blue,offset,histogram,1);
+            pz_hdr_meter_pixel(light,linear,d,red,green,blue,offset,histogram,1);
         }
     }
 #ifdef PZ_HDR_VECTORS
@@ -184,8 +239,9 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
 
 static inline bool pz_hdr_summary(const int peak[3],const unsigned histogram[4096],
                                   const unsigned linear[4096],int w,int h,
-                                  struct pz_hdr_statistics *out) {
+                                  const struct pz_hdr_luminance *light,struct pz_hdr_statistics *out) {
     const unsigned pixels=(unsigned)(w*h);
+    if (!pixels || light->count!=pixels/10000+1 || light->above100>pixels) return false;
     for (unsigned i=0;i<3;++i) out->maxScl[i]=linear[pz_hdr_bin(peak[i])];
     uint64_t sum=0;
     unsigned total=0, bright=0, index=0;
@@ -194,10 +250,13 @@ static inline bool pz_hdr_summary(const int peak[3],const unsigned histogram[409
         total+=histogram[i];
         sum+=(uint64_t)(histogram[i])*linear[i];
         if (high && linear[i]*10 >= high*9) bright+=histogram[i];
-        while (index<9 && (uint64_t)(total)*100>=(uint64_t)(pixels)*pz_hdr_percentages[index]) {
+        while (index<9 && (uint64_t)total*10000>=(uint64_t)pixels*
+               (index==8?9998:100*pz_hdr_percentages[index])) {
             out->percentile[index++]=linear[i];
         }
     }
+    out->percentile[1]=light->top[0];
+    out->percentile[2]=((pixels-light->above100)*100u+pixels/2)/pixels;
     out->average=(unsigned)((sum+pixels/2)/pixels);
     out->fraction=(unsigned)(((uint64_t)(bright)*1000+pixels/2)/pixels);
     return index==9 && total==pixels;

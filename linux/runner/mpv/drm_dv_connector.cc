@@ -10,6 +10,8 @@
 #include <cstring>
 #include <vector>
 
+#include "dv_sink.h"
+
 namespace mpv {
 namespace {
 
@@ -49,10 +51,7 @@ bool HasLeasedConnector(int fd, uint32_t connector, DrmIoctl call) {
   return false;
 }
 
-bool IsDvProperty(int fd, uint32_t id, DrmIoctl call, bool ps5_link, bool* low_latency) {
-  drm_mode_get_property property{};
-  property.prop_id = id;
-  if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &property) < 0) return false;
+bool IsDvProperty(int fd, drm_mode_get_property property, DrmIoctl call, bool ps5_link, bool* low_latency) {
   *low_latency = std::strncmp(property.name, "DVBRIDGE_DV_LOW_LATENCY_LAB", sizeof(property.name)) == 0;
   if (ps5_link) {
     if (std::strncmp(property.name, kPs5StandardDv, sizeof(property.name))) return false;
@@ -72,7 +71,8 @@ bool IsDvProperty(int fd, uint32_t id, DrmIoctl call, bool ps5_link, bool* low_l
   return property.count_values == 2 && range[0] == 0 && range[1] == 1;
 }
 
-bool GetProperties(int fd, uint32_t connector, DrmIoctl call, std::vector<uint32_t>* ids) {
+bool GetProperties(
+    int fd, uint32_t connector, DrmIoctl call, std::vector<uint32_t>* ids, std::vector<uint64_t>* values) {
   for (int attempt = 0; attempt < kSnapshotAttempts; ++attempt) {
     drm_mode_obj_get_properties properties{};
     properties.obj_id = connector;
@@ -81,9 +81,9 @@ bool GetProperties(int fd, uint32_t connector, DrmIoctl call, std::vector<uint32
       return false;
     const auto capacity = properties.count_props;
     ids->assign(capacity, 0);
-    std::vector<uint64_t> values(capacity);
+    values->assign(capacity, 0);
     properties.props_ptr = Address(ids->data());
-    properties.prop_values_ptr = Address(values.data());
+    properties.prop_values_ptr = Address(values->data());
     if (call(fd, DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &properties) < 0) return false;
     if (properties.count_props <= capacity) {
       ids->resize(properties.count_props);
@@ -149,13 +149,35 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     return result;
   }
   std::vector<uint32_t> properties;
-  if (!GetProperties(fd, connector, call, &properties)) {
+  std::vector<uint64_t> values;
+  if (!GetProperties(fd, connector, call, &properties, &values)) {
     result.error = "connector-properties-unstable";
     return result;
   }
-  for (const uint32_t id : properties) {
+  uint32_t vendor = 0, edid = 0;
+  bool hdr = false, duplicate = false;
+  for (size_t i = 0; i < properties.size(); ++i) {
+    const uint32_t id = properties[i];
+    drm_mode_get_property prop{};
+    prop.prop_id = id;
+    if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) < 0 || !std::memchr(prop.name, 0, sizeof(prop.name))) return result;
+    if ((prop.flags & (DRM_MODE_PROP_LEGACY_TYPE | DRM_MODE_PROP_EXTENDED_TYPE)) == DRM_MODE_PROP_BLOB) {
+      if (!std::strcmp(prop.name, "EDID") && values[i] <= UINT32_MAX) {
+        duplicate |= edid != 0;
+        edid = values[i];
+      } else if (!(prop.flags & DRM_MODE_PROP_IMMUTABLE)) {
+        if (!std::strcmp(prop.name, "HDR10PLUS_VSIF")) {
+          duplicate |= vendor != 0;
+          vendor = id;
+        } else if (!std::strcmp(prop.name, "HDR_OUTPUT_METADATA")) {
+          duplicate |= hdr;
+          hdr = true;
+        }
+      }
+      continue;
+    }
     bool low_latency = false;
-    if (IsDvProperty(fd, id, call, ps5_link, &low_latency)) {
+    if (IsDvProperty(fd, prop, call, ps5_link, &low_latency)) {
       auto& selected = low_latency ? result.low_latency_property : result.standard_dv_property;
       if (selected != 0) {
         result.standard_dv_property = result.low_latency_property = 0;
@@ -165,14 +187,27 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       selected = id;
     }
   }
+  // Avoid taking an ordinary HDR monitor away from the compositor just
+  // because the driver exposes the same vendor property on every connector.
+  if (!ps5_link && !duplicate && vendor && edid && hdr) {
+    drm_mode_get_blob blob{};
+    blob.blob_id = edid;
+    if (!call(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) && blob.length >= 256 && blob.length <= 4096) {
+      std::vector<uint8_t> bytes(blob.length);
+      blob.data = Address(bytes.data());
+      if (!call(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) && blob.length == bytes.size()) {
+        const auto sink = ParseDvSink(bytes.data(), bytes.size());
+        if (sink && sink->hdr10plus_version >= 0) result.hdr10plus_property = vendor;
+      }
+    }
+  }
   if (ps5_link && !result.standard_dv_property) {
     result.error = "connector-is-not-connected-hdmi";
     return result;
   }
   result.connected_hdmi = true;
   result.queried = true;
-  if (!result.standard_dv_property && !result.low_latency_property)
-    result.error = "standard-dv-driver-property-missing";
+  if (!result.can_request_video_lease()) result.error = "standard-dv-driver-property-missing";
   return result;
 }
 

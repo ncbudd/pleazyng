@@ -2,6 +2,13 @@
 
 ## December 28, 2026
 
+[@hadesdevls](https://github.com/hadesdevls) implemented the [kernel connector property](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653)
+and [per-picture InfoFrame packing](https://github.com/hadesdevls/LibreELEC-Hades/commit/71c4f1bb79db8e1549029b549f130c9e9480243d) in LibreELEC-Hades.
+[@cinema-ONE](https://github.com/cinema-ONE) reported the [version 1 distribution mismatch](https://github.com/hadesdevls/LibreELEC-Hades/issues/10).
+The investigation includes [quietvoid’s explanation](https://discourse.coreelec.org/t/dynamic-conversion-of-hdr10-sei-to-dv-p8-nal/51770/374)
+of the two luminance fields. Pleazyng independently implements the measurement,
+scanout and readback paths. Hardware verification is pending.
+
 The [PS5 Linux contributors](https://github.com/ps5-linux/ps5-linux-patches/tree/309a293991c1c619513d827a2cb5ac4dd685c2c0)
 implemented the PS5 HDMI controller, FLAVA3 and VERDE register sequences,
 and AMD display integration. The [Pleazyng PS5 Linux extension](ps5/hdmi/README.md)

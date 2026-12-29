@@ -1,6 +1,6 @@
 #include "standard_dv_frame.h"
 #ifndef _WIN32
-#include "low_latency_dv.h"
+#include "hdr10plus_rgb.h"
 #endif
 
 #include <algorithm>
@@ -64,12 +64,16 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
 }
 
 bool StandardDvFrameAdapter::Pack(
-    const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared, const uint16_t* rgba,
+    const pleazyng_standard_dv_frame& frame, PreparedStandardDvFrame& prepared, const uint16_t* rgba,
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
   if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
 #ifdef _WIN32
-  if (target_.peak_pq) return false;
+  if (target_.peak_pq || plus_version_ >= 0) return false;
 #else
+  if (plus_version_ >= 0)
+    return !target_.peak_pq && hdr10plus::Pack(
+                                   plus_version_, frame, rgba, rgba_stride, rgba_length, target, target_stride,
+                                   target_length, prepared.hdr10plus);
   if (target_.peak_pq)
     return low_latency::Pack(
         target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length, prepared.trim);

@@ -15,8 +15,8 @@ class PictureAnalyzer {
         Histogram histogram;
         bool ok=false;
     };
-    std::array<Band,3> bands;
-    std::array<std::thread,2> threads;
+    std::array<Band,5> bands;
+    std::array<std::thread,4> threads;
     std::mutex lock;
     std::condition_variable work, done;
     unsigned helpers=0, pending=0;
@@ -31,8 +31,8 @@ class PictureAnalyzer {
         b.histogram={};
         auto boundary=[&](unsigned i){ return int(height/2*i/(helpers+1)*2); };
         const int first=boundary(index), end=boundary(index+1);
-        b.ok=packed ? measureRows<true>(planes,pitch,width,first,end,b.histogram)
-                    : measureRows<false>(planes,pitch,width,first,end,b.histogram);
+        b.ok=packed ? measureRows<true>(planes,pitch,width,first,end,b.histogram,height)
+                    : measureRows<false>(planes,pitch,width,first,end,b.histogram,height);
     }
     void loop(unsigned index) {
         uint64_t seen=0;
@@ -67,7 +67,9 @@ public:
         if (!started) {
             started=true;
             const auto cores=std::thread::hardware_concurrency();
-            const unsigned count=cores>=6 ? 2 : cores>=4 ? 1 : 0;
+            // The hardware decoder does not consume the software HEVC pool.
+            // Reserve at least three cores for presentation and other work.
+            const unsigned count=p010 && cores>=8 ? 4 : cores>=6 ? 2 : cores>=4 ? 1 : 0;
             try {
                 for (; helpers<count; ++helpers)
                     threads[helpers]=std::thread(&PictureAnalyzer::loop,this,helpers+1);

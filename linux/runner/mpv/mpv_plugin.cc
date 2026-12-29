@@ -488,7 +488,7 @@ static void start_standard_dv(MpvPlugin* self) {
   const char* preferred = g_getenv("PLEAZYNG_STANDARD_DV_CONNECTOR");
   std::optional<mpv::DrmLeaseTarget> target;
   for (const auto& offer : self->video_surface->drm_lease().Offers()) {
-    if (!offer.driver.can_request_standard_dv_lease() || (preferred && offer.name != preferred)) continue;
+    if (!offer.driver.can_request_video_lease() || (preferred && offer.name != preferred)) continue;
     if (target) return;  // Never take an ambiguous output away from the compositor.
     target = offer.target;
   }
@@ -578,12 +578,13 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
         if (self->standard_dv && dv_generation == self->standard_dv_generation) {
           auto* presenter = self->video_surface->drm_lease().presenter();
           const bool eligible = standard_dv_session_eligible(self, *self->standard_dv);
-          if (rendered && presenter && eligible && presenter->low_latency_target().peak_pq) {
+          if (rendered && presenter && eligible &&
+              (presenter->low_latency_target().peak_pq || presenter->hdr10plus_version() >= 0)) {
             auto& session = *self->standard_dv;
             const bool late = (g_get_monotonic_time() - render_start) * session.fps > G_TIME_SPAN_SECOND;
             session.late_frames = late ? session.late_frames + 1 : 0;
             if (session.late_frames >= 6) {
-              g_message("MPV: Low-latency DV exceeded six consecutive frame deadlines. Resuming embedded playback.");
+              g_message("MPV: HDMI conversion exceeded six consecutive frame deadlines. Resuming embedded playback.");
               rendered = false;
             }
           }

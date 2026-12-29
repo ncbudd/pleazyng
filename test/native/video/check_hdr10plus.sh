@@ -65,13 +65,18 @@ for size in "${@:-320x180}"; do
     [[ -s result.hevc ]] || { echo "$size trial $trial produced no output" >&2; exit 1; }
     ffmpeg -threads 1 -filter_threads 1 -loglevel error -i result.hevc -threads:v 1 -f framemd5 -y result.md5
     cmp clip.md5 result.md5
+    coverage=allow-fallback
+    if (( status == 0 )) && { (( trial == 0 )) || [[ ${HDR10PLUS_STRICT:-0} == 1 || ${HDR10PLUS_CYCLES:-1} != 1 ]]; }; then
+      coverage=full
+    fi
+    python3 "$native/check_hdr10plus_packets.py" result.hevc "$coverage" clip.hevc
     if (( status != 0 )); then
       (( trial > 0 )) || exit "$status"
       echo "$size trial $trial failed with status $status, decoded hashes match" >&2
       failures=$((failures+1))
       continue
     fi
-    if (( trial == 0 )) || [[ ${HDR10PLUS_STRICT:-0} == 1 || ${HDR10PLUS_CYCLES:-1} != 1 ]]; then
+    if [[ $coverage == full ]]; then
       ffprobe -v error -threads 1 -show_frames -of json result.hevc > frames.json
       python3 - "$gop" <<'PY'
 import json

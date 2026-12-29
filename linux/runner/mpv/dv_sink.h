@@ -19,6 +19,7 @@ struct DvTarget {
 struct DvSink {
   bool standard = false;
   DvTarget low_latency;
+  int hdr10plus_version = -1;
 };
 
 // Derive the display's gamut boundary from barycentric coordinates in
@@ -45,13 +46,15 @@ inline bool DvGamut(const uint8_t* v, DvTarget& target) {
   return true;
 }
 
-// Accept only an unambiguous, checksum-valid CTA Dolby VSVDB. Earlier
+// Validate the EDID and parse independent Dolby and HDR10+ capabilities. Earlier
 // revisions keep their Standard route. Never infer a target from HDR10.
 inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
   constexpr uint8_t header[] = {0, 255, 255, 255, 255, 255, 255, 0};
   if (!edid || size < 256 || size > 4096 || std::memcmp(edid, header, sizeof(header)) || size != (1u + edid[126]) * 128)
     return {};
   std::optional<DvSink> sink;
+  bool pq = false, rgb2020 = false, vendor_seen = false;
+  int version_plus = -1;
   for (size_t offset = 0; offset < size; offset += 128) {
     const uint8_t* block = edid + offset;
     uint8_t checksum = 0;
@@ -64,6 +67,14 @@ inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
       const auto* p = block + k + 1;
       k += 1 + n;
       if (k > block[2]) return {};
+      if (tag == 7 && n >= 3) {
+        if (p[0] == 5 && (p[1] & 0x80)) rgb2020 = true;
+        if (p[0] == 6 && (p[1] & 4) && (p[2] & 1)) pq = true;
+        if (n >= 4 && p[0] == 1 && p[1] == 0x8b && p[2] == 0x84 && p[3] == 0x90) {
+          version_plus = (!vendor_seen && n >= 5) ? p[4] & 3 : -1;
+          vendor_seen = true;
+        }
+      }
       if (tag != 7 || n < 4 || p[0] != 1 || p[1] != 0x46 || p[2] != 0xd0 || p[3]) continue;
       if (sink || n < 5) return {};
       auto& cap = sink.emplace();
@@ -79,6 +90,10 @@ inline std::optional<DvSink> ParseDvSink(const uint8_t* edid, size_t size) {
       } else
         return {};
     }
+  }
+  if (pq && rgb2020 && version_plus >= 0 && version_plus <= 1) {
+    if (!sink) sink.emplace();
+    sink->hdr10plus_version = version_plus;
   }
   return sink;
 }

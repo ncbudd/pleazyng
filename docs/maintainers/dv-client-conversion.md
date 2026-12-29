@@ -85,8 +85,13 @@ image before the first emission allows a replay of the buffered prefix through
 FFmpeg. A failure after emission resumes ordinary HEVC without replaying
 reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
 which decoder actually opened.
-The analyzer computes MaxSCL, average MaxRGB, nine percentiles and bright
-pixel fraction for one window. It does not translate artistic Dolby trims.
+The analyzer computes MaxSCL, average MaxRGB, nine distribution fields and
+bright pixel fraction for one window. It measures one picture at a time.
+In version 1 the 5 and 10 labels carry the 99.99th percentile of linear
+BT.2020 luminance and the percentage of pixels at or below 100 nits.
+The last label carries the 99.98th percentile of MaxRGB. A bounded heap
+retains the exact upper tail of the measured luminance samples across
+workers. No artistic Dolby trims are translated.
 A frame serial matches reordered pictures to the original access units.
 The inserted prefix SEI leaves the compressed image and its timestamps
 intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
@@ -95,7 +100,9 @@ The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
 The FFmpeg route uses three decoder threads, or five on 64-bit systems
 reporting at least eight cores and 6 GiB of RAM. Both decoders can split 1080p
-and larger images between the caller and up to two persistent helpers.
+and larger images between the caller and persistent helpers. Software
+decode uses up to two helpers. Hardware P010 uses up to four on machines
+reporting at least eight cores.
 They merge exact channel maxima and all 4096 bins before calculating global
 percentiles. Runs of identical samples, including letterbox bars, share a
 single histogram update after checking both luma rows and every chroma pair.
@@ -307,10 +314,10 @@ signaling must be checked independently.
 | Path | Implemented recovery and remaining evidence |
 | --- | --- |
 | Windows | The bundled paired engine tries FEL. A rejected engine or filter selects a named compatible-layer filter and records the reason. Check D3D11 output on hardware. |
-| Linux | The base-layer override excludes both TV-led and player-led DV leases. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
+| Linux | Leased HDMI prefers TV-led or player-led DV. An HDR10+ sink and driver with the Hades vendor property can instead receive measured 10-bit PQ. The base-layer override excludes all three routes. Per-lease counters distinguish acknowledged pictures from pictures carrying a producer FEL flag. See [Linux output evidence](linux-native-dolby-vision.md). |
 | Apple | The embedded runtime accepts per-open base-only requests. An ordinary HEVC decoder advertisement cannot qualify a Dolby profile. Verify native presentation and fallback on iOS, macOS and tvOS. |
 | LG and Samsung | LG can request NDL on a P7 reload. Tizen can use the PQ plane for compatible HDR and convert an HLG picture to PQ. A plane failure can reopen the same source on the software texture, which maps ordinary PQ and HLG to SDR. Both embedded TV builds can compose P7 locally and reshape P8 before PQ or SDR output. Verify the selected display mode, layer counters and sustained timing on hardware. |
-| PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P5 IPT, P7 FEL, MEL and P8 picture metadata in both decoders. Missing P5 metadata uses a nominal IPT transform for compatibility playback. A console HDMI signaling interface is still required. See [console qualification](../../ps5/QUALIFICATION.md). |
+| PS5 | The two decoder paths can apply single-layer reshaping and handle the three P8 bases. Strict P7 MEL detection keeps residual-bearing input on the dual-layer path. The 12-bit carrier accepts matching P5 IPT, P7 FEL, MEL and P8 picture metadata in both decoders. Missing P5 metadata uses a nominal IPT transform for compatibility playback. The Sony OS package still needs a transmitter interface. PS5 Linux has a separate [experimental driver](../../ps5/hdmi/README.md). See [console qualification](../../ps5/QUALIFICATION.md). |
 | Roku, Vega and HarmonyOS | Use device playback and compatible library versions or provider transcodes where available. These clients have no shared software FEL or HDR10+ generator. |
 | Cast | A receiver rejection during queue preparation can retry a verified SDR conversion for the same owned part and timeline. Check receiver support and multipart transitions on physical devices. |
 
@@ -329,6 +336,9 @@ recovery after a forced deadline miss and a seek. Set `HDR10PLUS_STRICT=1`
 and `HDR10PLUS_TRIALS=10` for ten separate cold starts. Each must generate
 metadata on every picture, stay under the 85% budget including startup and
 draining, pass the FFprobe metadata check and preserve all decoded hashes.
+The packet check also requires an actual prefix SEI for every first slice
+and compares all compressed slices with the input. Decoder side data alone
+can persist across pictures once the generator has stopped.
 The script compares the decoded hashes even after a failed timing assertion,
 finishes the remaining trials and exits unsuccessfully if any trial failed.
 Missing output, a corrupt stream or a pixel mismatch stops the run immediately.
@@ -373,3 +383,13 @@ not that evidence.
 Primary references: [libplacebo](https://github.com/haasn/libplacebo),
 [mpv output and tone-mapping options](https://mpv.io/manual/stable/), and
 [Dolby profile compatibility](https://ott.dolby.com/OnDelKits/Dolby_Vision_Online_Delivery_Kit/v1/Documentation/Specs/Visio_Profiles/help_files/topics/c_dovi_profiles_public.html).
+
+## HDR10+ measurement sources
+
+[@hadesdevls](https://github.com/hadesdevls) implemented the [kernel connector property](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653)
+and [per-picture InfoFrame packing](https://github.com/hadesdevls/LibreELEC-Hades/commit/71c4f1bb79db8e1549029b549f130c9e9480243d) in LibreELEC-Hades.
+[@cinema-ONE](https://github.com/cinema-ONE) reported the [version 1 distribution mismatch](https://github.com/hadesdevls/LibreELEC-Hades/issues/10).
+The investigation includes [quietvoid’s explanation](https://discourse.coreelec.org/t/dynamic-conversion-of-hdr10-sei-to-dv-p8-nal/51770/374)
+of the two luminance fields. Pleazyng independently implements the measurement,
+scanout and readback paths. Hardware verification is pending.
+See [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).

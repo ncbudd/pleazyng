@@ -24,6 +24,12 @@ struct DrmDvConnector {
   std::string driver;
   std::string error;
 
+  uint32_t hdr10plus_property = 0;
+
+  bool can_request_video_lease() const {
+    return can_request_standard_dv_lease() || (queried && atomic_client && connected_hdmi && hdr10plus_property);
+  }
+
   bool can_request_standard_dv_lease() const {
     return queried && atomic_client && connected_hdmi && (standard_dv_property || low_latency_property);
   }

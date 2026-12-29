@@ -26,8 +26,10 @@ inline double nitsToPq(double nits) {
 struct alignas(64) Histogram {
     int peak[3]{};
     unsigned bins[4096]{};
+    pz_hdr_luminance light{};
 
     void merge(const Histogram& other) {
+        pz_hdr_merge_y(&light,&other.light);
         for (int i=0; i<3; ++i) peak[i]=std::max(peak[i],other.peak[i]);
         for (int i=0; i<4096; ++i) bins[i]+=other.bins[i];
     }
@@ -37,19 +39,26 @@ template<bool p010>
 inline bool validImage(const uint8_t *const planes[], const int pitch[], int w, int h) {
     return pz_hdr_valid(p010,planes,pitch,w,h);
 }
-template<bool p010>
-inline bool measureRows(const uint8_t *const planes[], const int pitch[], int w,
-                        int start, int end, Histogram& result) {
-    return pz_hdr_rows(p010,planes,pitch,w,start,end,result.peak,result.bins);
-}
-
-inline bool summarize(const Histogram& result, int w, int h, Statistics& out) {
+inline const unsigned *linearLight() {
     static const auto linear = [] {
         std::array<unsigned,4096> v{};
         pz_hdr_lut(v.data());
         return v;
     }();
-    return pz_hdr_summary(result.peak,result.bins,linear.data(),w,h,&out);
+    return linear.data();
+}
+
+template<bool p010>
+inline bool measureRows(const uint8_t *const planes[], const int pitch[], int w,
+                        int start, int end, Histogram& result, int fullHeight=0) {
+    if (!fullHeight) fullHeight=end;
+    if (w<2 || w>8192 || fullHeight<end || fullHeight>4320 || start<0 || end<=start || (start|end)&1) return false;
+    result.light.count=w*fullHeight/10000+1;
+    return pz_hdr_rows(p010,planes,pitch,w,start,end,result.peak,result.bins,&result.light,linearLight());
+}
+
+inline bool summarize(const Histogram& result, int w, int h, Statistics& out) {
+    return pz_hdr_summary(result.peak,result.bins,linearLight(),w,h,&result.light,&out);
 }
 
 template<bool p010=false>

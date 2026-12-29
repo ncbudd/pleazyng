@@ -12,6 +12,7 @@
 
 #include "drm_dv_connector.h"
 #include "dv_sink.h"
+#include "hdr10plus_frame.h"
 
 namespace mpv {
 
@@ -27,6 +28,7 @@ struct DrmScanoutFrame {
   uint32_t width = 0;
   uint32_t height = 0;
   std::function<void(bool reusable)> retire;
+  Hdr10PlusFrame hdr10plus{};
 };
 
 // Single-threaded atomic KMS owner for a granted DRM lease. This owns the fd,
@@ -66,6 +68,8 @@ class DrmAtomicPresenter {
   // True only after the driver commits the connector state and a matching
   // pageflip completes. This is kernel evidence, not an HDMI measurement.
   bool standard_dv_signaled() const;
+  int hdr10plus_version() const;
+  bool hdr10plus_signaled() const;
   DvTarget low_latency_target() const;
   const std::string& error() const;
 

@@ -21,20 +21,20 @@ int Ioctl(int fd, unsigned long request, void* argument) {
 
 }  // namespace
 
-std::shared_ptr<DrmStandardDvBuffer> DrmStandardDvBuffer::Create(int fd, uint32_t width, uint32_t height) {
+std::shared_ptr<DrmStandardDvBuffer> DrmStandardDvBuffer::Create(int fd, uint32_t width, uint32_t height, bool rgb10) {
   drm_mode_create_dumb create{};
   create.width = width;
   create.height = height;
   create.bpp = 32;
   if (Ioctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &create) < 0) return nullptr;
-  // Only bounded linear, single-plane XRGB8888 mappings are admitted.
+  // Only bounded linear, single-plane 32-bit XRGB mappings are admitted.
   if (!width || !height || create.pitch % 4 || create.pitch < 4u * width ||
       create.size < static_cast<uint64_t>(create.pitch) * height || create.size > (64u << 20) || create.size % 4)
     return nullptr;
   drm_mode_fb_cmd2 frame{};
   frame.width = width;
   frame.height = height;
-  frame.pixel_format = DRM_FORMAT_XRGB8888;
+  frame.pixel_format = rgb10 ? DRM_FORMAT_XRGB2101010 : DRM_FORMAT_XRGB8888;
   frame.handles[0] = create.handle;
   frame.pitches[0] = create.pitch;
   if (Ioctl(fd, DRM_IOCTL_MODE_ADDFB2, &frame) < 0 || !frame.fb_id) return nullptr;
@@ -62,10 +62,10 @@ bool DrmStandardDvOutput::Configure(
       !presenter.ConfigureStandardDvOutput(connector, width, height, fps))
     return false;
   for (auto& buffer : buffers_) {
-    buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height);
+    buffer = DrmStandardDvBuffer::Create(presenter.fd(), width, height, presenter.hdr10plus_version() >= 0);
     if (!buffer) return false;
   }
-  adapter_.SetTarget(presenter.low_latency_target());
+  adapter_.SetTarget(presenter.low_latency_target(), presenter.hdr10plus_version());
   width_ = width;
   height_ = height;
   accepted_ = presenter.presented_frames();
@@ -88,6 +88,7 @@ bool DrmStandardDvOutput::Submit(
           width_,
           height_,
           [buffer](bool reusable) { buffer->in_scanout_ = !reusable; },
+          frame.hdr10plus,
       }))
     return false;
   buffer->in_scanout_ = true;
@@ -96,7 +97,7 @@ bool DrmStandardDvOutput::Submit(
 }
 
 bool DrmStandardDvOutput::Acknowledge(DrmAtomicPresenter& presenter) {
-  if (!pending_ || presenter.pending() || !presenter.standard_dv_signaled() ||
+  if (!pending_ || presenter.pending() || (!presenter.standard_dv_signaled() && !presenter.hdr10plus_signaled()) ||
       presenter.presented_frames() != accepted_ + 1)
     return false;
   ++accepted_;

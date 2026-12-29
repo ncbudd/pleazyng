@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
-#include "low_latency_dv.h"
+#include "hdr10plus_rgb.h"
 #include "standard_dv_frame.h"
 
 namespace {
@@ -104,6 +106,51 @@ void TestFrameAdapter() {
   for (size_t i = 0; i < rgba.size(); i += 4) {
     rgba[i] = 256;
     rgba[i + 1] = rgba[i + 2] = 2048;
+  }
+  {
+    mpv::StandardDvFrameAdapter plus;
+    plus.SetTarget({}, 1);
+    auto picture = frame;
+    picture.flags |= PLEAZYNG_STANDARD_DV_ACTIVE_AREA;
+    picture.active_area[0] = 3;
+    picture.active_area[1] = 5;
+    picture.active_area[2] = 1;
+    auto measured = plus.Prepare(picture, true);
+    assert(measured);
+    auto convert = [&] {
+      return plus.Pack(
+          picture, *measured, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size());
+    };
+    assert(convert() && measured->hdr10plus.Valid(1));
+    const auto black = measured->hdr10plus.payload;
+    assert(black[4] == 0 && black[6] == 0 && black[7] == 100 && black[13] == 0);
+    assert(std::all_of(carrier.begin(), carrier.end(), [](uint32_t pixel) { return !pixel; }));
+    // White in the excluded first row is still rendered, never metered.
+    for (int x = 0; x < kWidth; ++x) rgba[4 * x] = 3760;
+    assert(convert() && measured->hdr10plus.payload == black && carrier.front() > 0x3fe00000);
+    for (size_t i = 0; i < rgba.size(); i += 4) rgba[i] = 3760;
+    assert(convert() && measured->hdr10plus.payload[4] == 255 && measured->hdr10plus.payload[7] == 0);
+    for (size_t i = 0; i < rgba.size(); i += 4) {
+      rgba[i] = (i * 37) & 4095;
+      rgba[i + 1] = (i * 11) & 4095;
+      rgba[i + 2] = (i * 7) & 4095;
+    }
+    assert(convert());
+    auto reference = carrier;
+    mpv::Hdr10PlusFrame scalar;
+    assert(mpv::hdr10plus::Pack(
+        1, picture, rgba.data(), kWidth * 4, rgba.size(), reference.data(), kWidth, reference.size(), scalar, false));
+    assert(reference == carrier && scalar.payload == measured->hdr10plus.payload);
+    assert(!mpv::hdr10plus::Pack(
+        1, picture, rgba.data(), kWidth * 4, rgba.size() - 1, reference.data(), kWidth, reference.size(), scalar));
+    plus.SetTarget({}, 0);
+    assert(convert() && measured->hdr10plus.Valid(0));
+    rgba[0] = 4096;
+    assert(!convert() && !measured->hdr10plus.Valid(0));
+    for (size_t i = 0; i < rgba.size(); i += 4) {
+      rgba[i] = 256;
+      rgba[i + 1] = rgba[i + 2] = 2048;
+    }
   }
   auto pack = [&]() {
     return ll.Pack(frame, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size());
@@ -277,9 +324,50 @@ uint8_t RecoverBit(uint32_t rgb) {
   return parity;
 }
 
+// Exercise the conversion at full raster size without assuming that the
+// host CPU, simulated input or memory mapping represent an HDMI device.
+int Benchmark(int count) {
+  if (count < 1 || count > 100000) return 2;
+  constexpr int w = 3840, h = 2160;
+  std::vector<uint16_t> input(w * h * 4);
+  std::vector<uint32_t> output(w * h);
+  const auto meta = Metadata();
+  pleazyng_standard_dv_frame frame{};
+  frame.width = w;
+  frame.height = h;
+  frame.source_max_pq = meta.source_max_pq;
+  std::copy(meta.opponent_to_rgb_q13.begin(), meta.opponent_to_rgb_q13.end(), frame.opponent_to_rgb_q13);
+  std::copy(meta.rgb_to_lms_q14.begin(), meta.rgb_to_lms_q14.end(), frame.rgb_to_lms_q14);
+  for (size_t i = 0; i < input.size(); i += 4) {
+    input[i] = 256 + (i / 4 * 17) % 3505;
+    input[i + 1] = 1792 + (i / 4 * 41) % 513;
+    input[i + 2] = 1792 + (i / 4 * 89) % 513;
+  }
+  using Clock = std::chrono::steady_clock;
+  std::vector<double> ms;
+  int missed = 0;
+  for (int i = 0; i < count; ++i) {
+    const int offset = (int64_t(i) * 3011) % (w * h);
+    input[offset * 4] ^= 255;
+    mpv::Hdr10PlusFrame hdr;
+    const auto start = Clock::now();
+    if (!mpv::hdr10plus::Pack(1, frame, input.data(), w * 4, input.size(), output.data(), w, output.size(), hdr))
+      return 1;
+    ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+    if (ms.back() > 1000. / 24) ++missed;
+    if (output[offset] >> 30 || !hdr.Valid(1)) return 1;
+  }
+  std::sort(ms.begin(), ms.end());
+  std::printf(
+      "4K HDR10+ conversion only, %d pictures, p50 %.2f p95 %.2f max %.2f ms, %d over 24 fps budget\n", count,
+      ms[count / 2], ms[count * 95 / 100], ms.back(), missed);
+  return missed ? 3 : 0;
+}
+
 }  // namespace
 
 int main() {
+  if (auto* n = std::getenv("PLEAZYNG_BENCH_HDR10PLUS_FRAMES")) return Benchmark(std::atoi(n));
   TestFrameAdapter();
   auto metadata = Metadata();
   const auto first = mpv::PrepareStandardDvPackets(metadata, {}, false, kWidth, kHeight);

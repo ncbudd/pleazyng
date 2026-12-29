@@ -41,6 +41,7 @@ static AVBufferRef *pz_hdr_plus_buffer(const struct pz_hdr_statistics *s) {
 struct pz_histogram {
     int peak[3];
     unsigned bins[4096];
+    struct pz_hdr_luminance light;
     bool ok;
 };
 struct pz_hdr_job {
@@ -54,7 +55,8 @@ static void pz_meter_rows(void *opaque,int index,int count) {
     struct pz_hdr_job *job=opaque;
     struct pz_histogram *b=job->bands+index;
     int first=2*(job->h/2*index/count),last=2*(job->h/2*(index+1)/count);
-    b->ok=pz_hdr_rows(job->packed,job->data,job->pitch,job->w,first,last,b->peak,b->bins);
+    b->light.count=job->w*job->h/10000+1;
+    b->ok=pz_hdr_rows(job->packed,job->data,job->pitch,job->w,first,last,b->peak,b->bins,&b->light,pz_linear_light);
 }
 
 static bool pz_measure_picture(const struct mp_image *img,bool packed,
@@ -71,15 +73,16 @@ static bool pz_measure_picture(const struct mp_image *img,bool packed,
     if (img->w*img->h<1920*1080) pool=NULL;
     struct pz_histogram *b=av_calloc(pool?PZ_BANDS:1,sizeof(*b));
     if (!b) return false;
+    pthread_once(&pz_init_hdr_plus,pz_init_hdr_meter);
     job.bands=b;
     int count=pz_run(pool,pz_meter_rows,&job);
     for (int i=1;i<count;i++) {
         b[0].ok &= b[i].ok;
+        pz_hdr_merge_y(&b[0].light,&b[i].light);
         for (int c=0;c<3;c++) b[0].peak[c]=pz_hdr_max(b[0].peak[c],b[i].peak[c]);
         for (int j=0;j<4096;j++) b[0].bins[j]+=b[i].bins[j];
     }
-    pthread_once(&pz_init_hdr_plus,pz_init_hdr_meter);
-    bool ok=b[0].ok && pz_hdr_summary(b[0].peak,b[0].bins,pz_linear_light,img->w,img->h,s);
+    bool ok=b[0].ok && pz_hdr_summary(b[0].peak,b[0].bins,pz_linear_light,img->w,img->h,&b[0].light,s);
     av_free(b);
     return ok;
 }

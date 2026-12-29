@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Improve generated HDR10+ luminance on Android and TV. Add experimental Linux HDR10+ output on compatible leased HDMI displays. Pleazyng independently adapted the [driver interface](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653) by [@hadesdevls](https://github.com/hadesdevls) and addressed the [distribution issue](https://github.com/hadesdevls/LibreELEC-Hades/issues/10) reported by [@cinema-ONE](https://github.com/cinema-ONE) in LibreELEC-Hades.
 - Widen Linux HDR chroma-plane offset arithmetic before multiplication to avoid signed overflow.
 - Add experimental player-led Linux Dolby Vision output in the embedded player, with display mapping and connector-state readback. Physical HDMI output remains unqualified. [@hadesdevls](https://github.com/hadesdevls) contributed an upstream Hades report on player-led Dolby Vision and rendering performance ([commit `b1ebf10`](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0)); Pleazyng independently implemented its embedded path.
 - Add experimental Windows TV-led Dolby Vision output on compatible NVIDIA HDMI paths, with rollback to the normal route. Physical output still requires hardware verification.

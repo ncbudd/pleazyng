@@ -80,6 +80,30 @@ struct Kernel {
   bool standard = false;
   bool dp = false;
   bool low_latency = false;
+  bool plus = false;
+  bool reject_vendor = false;
+  void AddPlusSink(bool native = false) {
+    plus = !native;
+    if (native)
+      AddDvSink(true);
+    else {
+      properties[44].push_back({107, "EDID", DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE, 777});
+      std::memset(edid.data() + 1, 255, 6);
+      edid[126] = 1;
+      edid[128] = 2;
+      edid[129] = 3;
+      edid[130] = 4;
+      edid[127] = 5;
+    }
+    properties[44][1].flags = DRM_MODE_PROP_BLOB;
+    properties[44][3].flags = DRM_MODE_PROP_RANGE;
+    properties[44].push_back({108, "HDR10PLUS_VSIF", DRM_MODE_PROP_BLOB});
+    const uint8_t caps[] = {0xe5, 1, 0x8b, 0x84, 0x90, 1, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
+    std::memcpy(edid.data() + 128 + edid[130], caps, sizeof(caps));
+    edid[130] += sizeof(caps);
+    edid[255] = 0;
+    for (int i = 128; i < 255; ++i) edid[255] -= edid[i];
+  }
   std::array<uint8_t, 256> edid{};
   void AddDvSink(bool supports_standard) {
     low_latency = !supports_standard;
@@ -210,8 +234,11 @@ struct Kernel {
             request.count_enum_blobs = 1;
             if (request.enum_blob_ptr) {
               auto& choice = *reinterpret_cast<drm_mode_property_enum*>(request.enum_blob_ptr);
-              choice.value = property.id == 104 ? 7 : 0;
-              std::strcpy(choice.name, property.id == 105 ? "Default" : missing_full_range ? "Limited" : "Full");
+              choice.value = property.id == 104 ? 7 : plus ? 12 : 0;
+              std::strcpy(
+                  choice.name, property.id == 105   ? (plus ? "BT2020_RGB" : "Default")
+                               : missing_full_range ? "Limited"
+                                                    : "Full");
             }
           }
           found = true;
@@ -224,8 +251,19 @@ struct Kernel {
         return -1;
       }
       auto& request = *static_cast<drm_mode_create_blob*>(data);
-      assert(request.length == sizeof(drm_mode_modeinfo));
-      assert(reinterpret_cast<const drm_mode_modeinfo*>(request.data)->clock == Mode().clock);
+      if (plus && request.length == sizeof(hdr_output_metadata)) {
+        const auto& hdr = *reinterpret_cast<const hdr_output_metadata*>(request.data);
+        assert(!hdr.metadata_type && hdr.hdmi_metadata_type1.eotf == 2);
+        assert(hdr.hdmi_metadata_type1.max_display_mastering_luminance == 1000);
+        assert(hdr.hdmi_metadata_type1.white_point.x == 15635);
+      } else if (plus && request.length == 27) {
+        const auto* p = reinterpret_cast<const uint8_t*>(request.data);
+        assert(p[0] == 0x8b && p[1] == 0x84 && p[2] == 0x90 && p[3] == 0x40 && p[26] == 0x40);
+        if (reject_vendor) return -1;
+      } else {
+        assert(request.length == sizeof(drm_mode_modeinfo));
+        assert(reinterpret_cast<const drm_mode_modeinfo*>(request.data)->clock == Mode().clock);
+      }
       request.blob_id = ++blob_created + 900;
     } else if (operation == DRM_IOCTL_MODE_DESTROYPROPBLOB) {
       const auto& request = *static_cast<drm_mode_destroy_blob*>(data);
@@ -247,14 +285,16 @@ struct Kernel {
         }
       }
       const bool disable = commit.values.at({55, 201}) == 0;
-      assert(commit.values.at({44, 101}) == 0);
-      assert(commit.values.at({44, 102}) == (standard && !low_latency && !disable ? 1u : 0u));
+      assert(commit.values.at({44, 101}) == (plus && !disable ? 899 + blob_created : 0));
+      if (plus || commit.values.count({44, 108}))
+        assert(commit.values.at({44, 108}) == (plus && !disable ? 900 + blob_created : 0));
+      assert(commit.values.at({44, 102}) == (standard && !plus && !low_latency && !disable ? 1u : 0u));
       if (commit.values.count({44, 106}) || low_latency)
         assert(commit.values.at({44, 106}) == (low_latency && !disable ? 1u : 0u));
       if (standard) {
-        assert(commit.values.at({44, 103}) == (disable ? 12u : 8u));
+        assert(commit.values.at({44, 103}) == (disable ? 12u : plus ? 10u : 8u));
         assert(commit.values.at({44, 104}) == (disable ? 9u : 7u));
-        assert(commit.values.at({44, 105}) == (disable ? 5u : 0u));
+        assert(commit.values.at({44, 105}) == (disable ? 5u : plus ? 12u : 0u));
       }
       if (disable) {
         ++disable_count;
@@ -264,7 +304,7 @@ struct Kernel {
             commit.values.at({55, 200}) == 0);
       } else {
         assert(commit.values.at({44, 100}) == 55 && commit.values.at({66, 301}) == 55);
-        assert(commit.values.at({55, 200}) == 900 + blob_created);
+        assert(commit.values.at({55, 200}) == (plus ? 901 : 900 + blob_created));
         assert(commit.values.at({66, 304}) == (1920u << 16) && commit.values.at({66, 305}) == (1080u << 16));
       }
       if ((disable && reject_disable) || ((request.flags & DRM_MODE_ATOMIC_TEST_ONLY) && reject_test) ||
@@ -277,7 +317,9 @@ struct Kernel {
         for (auto& property : properties.at(44)) {
           const auto value = commit.values.find({44, property.id});
           if (value != commit.values.end() &&
-              !((ignore_signal || (ignore_clear && disable)) && property.id == (low_latency ? 106u : 102u)))
+              !((ignore_signal || (ignore_clear && disable)) && property.id == (plus          ? 108u
+                                                                                : low_latency ? 106u
+                                                                                              : 102u)))
             property.value = value->second;
         }
       }
@@ -317,6 +359,14 @@ struct Fixture {
   mpv::DrmScanoutFrame Frame(uint32_t id) {
     return {id, 1920, 1080, [this, id](bool reusable) { retired.emplace_back(id, reusable, Closed(fd)); }};
   }
+  mpv::DrmScanoutFrame PlusFrame(uint32_t id) {
+    auto frame = Frame(id);
+    auto& hdr = frame.hdr10plus;
+    hdr.payload = {0x8b, 0x84, 0x90, 0x40, static_cast<uint8_t>(id)};
+    hdr.payload[26] = 0x40;
+    hdr.max_nits = 1000;
+    return frame;
+  }
   bool Flip(uint64_t cookie = 0, uint32_t crtc = 55) {
     drm_event_vblank event{};
     event.base = {DRM_EVENT_FLIP_COMPLETE, sizeof(event)};
@@ -336,6 +386,59 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink();
+    assert(f.ConfigureDv() && f.presenter->hdr10plus_version() == 1);
+    assert(!f.presenter->Submit(f.Frame(1000)));
+    auto bad = f.PlusFrame(1000);
+    bad.hdr10plus.payload[3] = 0;
+    assert(!f.presenter->Submit(bad) && f.state.commits.empty());
+    assert(f.presenter->Submit(f.PlusFrame(1000)) && !f.presenter->hdr10plus_signaled());
+    assert(f.Flip() && f.presenter->hdr10plus_signaled() && !f.presenter->standard_dv_signaled());
+    assert(f.presenter->Submit(f.PlusFrame(1001)) && f.Flip());
+    assert(f.presenter->presented_frames() == 2 && f.presenter->Stop() && !f.presenter->hdr10plus_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink(true);
+    assert(f.ConfigureDv() && f.presenter->hdr10plus_version() == -1);
+    assert(f.presenter->Submit(f.Frame(1000)) && f.Flip() && f.presenter->standard_dv_signaled());
+    assert(!f.presenter->hdr10plus_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink();
+    f.state.properties[44][1].flags |= DRM_MODE_PROP_IMMUTABLE;
+    assert(!f.ConfigureDv());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink();
+    f.state.edid[144] = 0;
+    f.state.edid[255] += 4;  // No PQ, valid checksum.
+    assert(!f.ConfigureDv());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink();
+    assert(f.ConfigureDv());
+    f.state.reject_vendor = true;
+    assert(!f.presenter->Submit(f.PlusFrame(1000)) && f.state.blob_destroyed == 1);
+    f.state.reject_vendor = false;
+    f.state.reject_commit = true;
+    assert(!f.presenter->Submit(f.PlusFrame(1000)) && f.state.blob_destroyed == 3);
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddPlusSink();
+    assert(f.ConfigureDv() && f.presenter->Submit(f.PlusFrame(1000)) && f.Flip());
+    f.state.ignore_signal = true;
+    assert(f.presenter->Submit(f.PlusFrame(1001)) && !f.Flip());
+    assert(!f.presenter->hdr10plus_signaled() && f.presenter->presented_frames() == 1);
+    f.state.ignore_signal = false;
+    assert(f.presenter->Stop());
+  });
   Run([] {
     Fixture f;
     f.state.dp = f.state.standard = true;

@@ -99,8 +99,8 @@ struct Mapper {
     }
   }
 
-  Yuv Map(const uint16_t* p) const {
-    float rgb[3], value[3];
+  void Linear(const uint16_t* p, float* value) const {
+    float rgb[3];
     const float y = p[0] - black, u = p[1] - 2048.f, v = p[2] - 2048.f;
     for (int c = 0; c < 3; ++c) {
       const float* row = nonlinear + c * 3;
@@ -110,6 +110,11 @@ struct Mapper {
       const float* row = linear + c * 3;
       value[c] = std::max(0.f, row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]);
     }
+  }
+
+  Yuv Map(const uint16_t* p) const {
+    float rgb[3], value[3];
+    Linear(p, value);
     if (sectors) {
       float hi[3], lo[3];
       for (int i = 0; i < 3; ++i) {
@@ -177,27 +182,35 @@ DV_AVX inline __m256 Lookup(const float* table, __m256 index) {
   return _mm256_i32gather_ps(table, _mm256_cvttps_epi32(_mm256_add_ps(index, _mm256_set1_ps(.5f))), 4);
 }
 
+// The SIMD input shuffle produces pixel pairs in order 0,2,1,3.
+DV_AVX inline bool Linear8(const Mapper& m, const uint16_t* in, __m256* linear) {
+  const __m256 zero = _mm256_setzero_ps();
+  const __m256i mask = _mm256_set1_epi32(65535);
+  const __m256i invalid = _mm256_set1_epi32(0xf000f000u);
+  __m256 a = _mm256_castsi256_ps(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(in)));
+  __m256 b = _mm256_castsi256_ps(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(in + 16)));
+  __m256i yu = _mm256_castps_si256(_mm256_shuffle_ps(a, b, 0x88));
+  __m256i v = _mm256_and_si256(mask, _mm256_castps_si256(_mm256_shuffle_ps(a, b, 0xdd)));
+  if (!_mm256_testz_si256(invalid, _mm256_or_si256(yu, v))) return false;
+  __m256 y0 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(yu, mask)), _mm256_set1_ps(m.black));
+  __m256 u0 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_srli_epi32(yu, 16)), _mm256_set1_ps(2048));
+  __m256 v0 = _mm256_sub_ps(_mm256_cvtepi32_ps(v), _mm256_set1_ps(2048));
+  __m256 rgb[3];
+  for (int c = 0; c < 3; ++c) {
+    __m256 value = Dot(m.nonlinear + 3 * c, y0, u0, v0);
+    rgb[c] = Lookup(m.lut.nits, _mm256_min_ps(_mm256_set1_ps(4095), _mm256_max_ps(zero, value)));
+  }
+  for (int c = 0; c < 3; ++c) linear[c] = _mm256_max_ps(zero, Dot(m.linear + 3 * c, rgb[0], rgb[1], rgb[2]));
+  return true;
+}
+
 DV_AVX inline bool VectorRow(const Mapper& m, const uint16_t* in, uint32_t* out, size_t w) {
   const __m256 zero = _mm256_setzero_ps(), one = _mm256_set1_ps(1.f);
   const __m256 knee = _mm256_set1_ps(m.knee), peak = _mm256_set1_ps(m.peak);
   constexpr float luma[] = {.2627f, .678f, .0593f};
-  const __m256i mask = _mm256_set1_epi32(65535);
-  const __m256i invalid = _mm256_set1_epi32(0xf000f000u);
   for (size_t x = 0; x < w; x += 8, in += 32) {
-    __m256 a = _mm256_castsi256_ps(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(in)));
-    __m256 b = _mm256_castsi256_ps(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(in + 16)));
-    __m256i yu = _mm256_castps_si256(_mm256_shuffle_ps(a, b, 0x88));
-    __m256i v = _mm256_and_si256(mask, _mm256_castps_si256(_mm256_shuffle_ps(a, b, 0xdd)));
-    if (!_mm256_testz_si256(invalid, _mm256_or_si256(yu, v))) return false;
-    __m256 y0 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(yu, mask)), _mm256_set1_ps(m.black));
-    __m256 u0 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_srli_epi32(yu, 16)), _mm256_set1_ps(2048));
-    __m256 v0 = _mm256_sub_ps(_mm256_cvtepi32_ps(v), _mm256_set1_ps(2048));
     __m256 rgb[3], linear[3];
-    for (int c = 0; c < 3; ++c) {
-      __m256 value = Dot(m.nonlinear + 3 * c, y0, u0, v0);
-      rgb[c] = Lookup(m.lut.nits, _mm256_min_ps(_mm256_set1_ps(4095), _mm256_max_ps(zero, value)));
-    }
-    for (int c = 0; c < 3; ++c) linear[c] = _mm256_max_ps(zero, Dot(m.linear + 3 * c, rgb[0], rgb[1], rgb[2]));
+    if (!Linear8(m, in, linear)) return false;
     if (m.sectors) {
       __m256 pos[3], neg[3];
       for (int i = 0; i < 3; ++i) {
@@ -298,6 +311,23 @@ struct Rows {
   }
 };
 
+// Partition contiguous rows and run work inline if a thread cannot start.
+template <typename Job, size_t limit>
+bool RunRows(std::array<Job, limit>& jobs, size_t workers) {
+  std::array<pthread_t, limit> threads{};
+  std::array<bool, limit> started{};
+  for (size_t i = 0; i < workers; ++i) {
+    if (i + 1 < workers) started[i] = pthread_create(&threads[i], nullptr, Job::Run, &jobs[i]) == 0;
+    if (!started[i]) Job::Run(&jobs[i]);
+  }
+  bool valid = true;
+  for (size_t i = 0; i < workers; ++i) {
+    if (started[i]) pthread_join(threads[i], nullptr);
+    valid &= jobs[i].valid;
+  }
+  return valid;
+}
+
 inline bool Pack(
     const DvTarget& target, const pleazyng_standard_dv_frame& frame, const uint16_t* rgba, size_t pitch, size_t length,
     uint32_t* dst, size_t stride, size_t capacity, const Trim& trim = {}) {
@@ -312,19 +342,9 @@ inline bool Pack(
   constexpr size_t limit = 12;
   const size_t workers = w * h < 500000 ? 1 : std::clamp<long>(sysconf(_SC_NPROCESSORS_ONLN), 1, limit);
   std::array<Rows, limit> jobs{};
-  std::array<pthread_t, limit> threads{};
-  std::array<bool, limit> started{};
-  for (size_t i = 0; i < workers; ++i) {
+  for (size_t i = 0; i < workers; ++i)
     jobs[i] = {&mapper, rgba, dst, pitch, stride, w, h * i / workers, h * (i + 1) / workers, false};
-    if (i + 1 < workers) started[i] = pthread_create(&threads[i], nullptr, Rows::Run, &jobs[i]) == 0;
-    if (!started[i]) Rows::Run(&jobs[i]);
-  }
-  bool valid = true;
-  for (size_t i = 0; i < workers; ++i) {
-    if (started[i]) pthread_join(threads[i], nullptr);
-    valid &= jobs[i].valid;
-  }
-  return valid;
+  return RunRows(jobs, workers);
 }
 
 }  // namespace low_latency

@@ -19,23 +19,28 @@ static void checkBlocks() {
         for(auto& sample:v) sample=rng()%1024;
         Statistics result;
         assert(measure(planes,pitch,4,4,result));
-        unsigned peaks[3]{}, distribution[16]{}, sum=0;
+        unsigned peaks[3]{}, distribution[16]{}, sum=0, y99=0, under=0;
         for(int i=0;i<16;++i) {
             int block=i/8*2+i%4/2, cb=u[block]-512, cr=v[block]-512;
             int delta[]={27595*cr,-3069*cb-10692*cr,35220*cb};
+            unsigned luminance=0;
             for(int channel=0;channel<3;++channel) {
                 int code=std::clamp(((y[i]-64)*19147+delta[channel]+2048)>>12,0,4095);
                 unsigned light=unsigned(std::lround(pqToNits(code/4095.)*10.));
+                luminance+=light*std::array<unsigned,3>{2627,6780,593}[channel];
                 peaks[channel]=std::max(peaks[channel],light);
                 distribution[i]=std::max(distribution[i],light);
             }
+            y99=std::max(y99,(luminance+5000)/10000);
+            under+=luminance<=10000000;
             sum+=distribution[i];
         }
         std::sort(distribution,distribution+16);
         assert(std::equal(peaks,peaks+3,result.maxScl));
         assert(result.average==(sum+8)/16);
+        assert(result.percentile[1]==y99 && result.percentile[2]==(100*under+8)/16);
         for(int i=0;i<9;++i)
-            assert(result.percentile[i]==distribution[(16*Statistics::percentages[i]-1)/100]);
+            if (i!=1 && i!=2) assert(result.percentile[i]==distribution[(16*Statistics::percentages[i]-1)/100]);
     }
     v[3]=1024;
     Statistics invalid;
@@ -72,7 +77,9 @@ static void checkGroups() {
                 strides[1]=strides[2]=2*w;
             }
             Histogram actual{};
-            assert(pz_hdr_rows(p010,planes,strides,w,0,2,actual.peak,actual.bins));
+            actual.light.count=1;
+            assert(pz_hdr_rows(p010,planes,strides,w,0,2,actual.peak,actual.bins,&actual.light,linearLight()));
+            assert(actual.light.top[0]==reference.light.top[0] && actual.light.above100==reference.light.above100);
             assert(std::equal(reference.peak,reference.peak+3,actual.peak));
             assert(std::equal(reference.bins,reference.bins+4096,actual.bins));
         }
@@ -114,6 +121,18 @@ static void checkWorkers() {
 }
 
 int main() {
+    // One in 10000 pixels is brighter than the luminance percentile.
+    // Two are brighter than the last MaxRGB percentile, whose wire label is 99.
+    std::vector<uint16_t> gray(10000,64), neutral(2500,512);
+    gray[0]=940;
+    gray[1]=700;
+    const auto* nc=reinterpret_cast<uint8_t*>(neutral.data());
+    const uint8_t* data[]={reinterpret_cast<uint8_t*>(gray.data()),nc,nc};
+    int stride[]={200,100,100};
+    Statistics tail;
+    assert(measure(data,stride,100,100,tail));
+    assert(tail.percentile[1]==linearLight()[pz_hdr_bin(636*19147)] && tail.percentile[2]==100);
+    assert(tail.percentile[8]==0);
     checkWorkers();
     checkGroups();
     checkBlocks();

@@ -11,7 +11,7 @@ namespace mpv {
 // is revoked while the worker is filling a candidate buffer.
 class DrmStandardDvBuffer {
  public:
-  static std::shared_ptr<DrmStandardDvBuffer> Create(int fd, uint32_t width, uint32_t height);
+  static std::shared_ptr<DrmStandardDvBuffer> Create(int fd, uint32_t width, uint32_t height, bool rgb10);
   ~DrmStandardDvBuffer();
   DrmStandardDvBuffer(const DrmStandardDvBuffer&) = delete;
   DrmStandardDvBuffer& operator=(const DrmStandardDvBuffer&) = delete;

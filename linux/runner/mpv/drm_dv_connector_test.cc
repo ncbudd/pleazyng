@@ -14,6 +14,7 @@ namespace {
 
 struct Kernel {
   bool atomic = true;
+  bool plus = false, bad_edid = false;
   bool connected = true;
   bool hdmi = true;
   bool amd = false;
@@ -51,7 +52,15 @@ int Ioctl(int, unsigned long request, void* argument) {
     auto& properties = *static_cast<drm_mode_obj_get_properties*>(argument);
     assert(properties.obj_id == 44 && properties.obj_type == DRM_MODE_OBJECT_CONNECTOR);
     ++kernel.property_reads;
-    if (kernel.oversize) {
+    if (kernel.plus) {
+      if (properties.props_ptr) {
+        auto* ids = reinterpret_cast<uint32_t*>(properties.props_ptr);
+        auto* values = reinterpret_cast<uint64_t*>(properties.prop_values_ptr);
+        for (unsigned i = 0; i < 3; ++i) ids[i] = 73 + i;
+        values[2] = 900;
+      }
+      properties.count_props = 3;
+    } else if (kernel.oversize) {
       properties.count_props = 1000000;
     } else if (properties.props_ptr) {
       if (kernel.endless_race || (kernel.hotplug_race && kernel.property_reads == 2)) {
@@ -65,6 +74,15 @@ int Ioctl(int, unsigned long request, void* argument) {
     }
   } else if (request == DRM_IOCTL_MODE_GETPROPERTY) {
     auto& property = *static_cast<drm_mode_get_property*>(argument);
+    if (kernel.plus) {
+      std::strcpy(
+          property.name, property.prop_id == 73   ? "HDR10PLUS_VSIF"
+                         : property.prop_id == 74 ? "HDR_OUTPUT_METADATA"
+                                                  : "EDID");
+      property.flags = DRM_MODE_PROP_BLOB;
+      if (property.prop_id == 75 || !kernel.property_mutable) property.flags |= DRM_MODE_PROP_IMMUTABLE;
+      return 0;
+    }
     assert(property.prop_id == 73);
     std::strcpy(
         property.name, kernel.ps5               ? mpv::kPs5StandardDv
@@ -79,6 +97,20 @@ int Ioctl(int, unsigned long request, void* argument) {
       range[0] = 0;
       range[1] = kernel.property_boolean ? 1 : 99;
     }
+  } else if (request == DRM_IOCTL_MODE_GETPROPBLOB) {
+    auto& blob = *static_cast<drm_mode_get_blob*>(argument);
+    assert(blob.blob_id == 900);
+    if (blob.data) {
+      auto* p = reinterpret_cast<uint8_t*>(blob.data);
+      assert(blob.length == 256);
+      std::memset(p + 1, 255, 6);
+      p[126] = 1;
+      p[127] = kernel.bad_edid ? 6 : 5;
+      const uint8_t cta[] = {2, 3, 18, 0, 0xe5, 1, 0x8b, 0x84, 0x90, 1, 0xe3, 5, 0x80, 0, 0xe3, 6, 4, 1};
+      std::memcpy(p + 128, cta, sizeof(cta));
+      for (int i = 128; i < 255; ++i) p[255] -= p[i];
+    }
+    blob.length = 256;
   } else if (request == DRM_IOCTL_MODE_GET_LEASE) {
     auto& lease = *static_cast<drm_mode_get_lease*>(argument);
     lease.count_objects = 1;
@@ -153,6 +185,16 @@ int main() {
   kernel = {};
   kernel.endless_race = true;
   assert(!probe().queried && kernel.property_reads == 8);
+  kernel = {};
+  kernel.plus = true;
+  result = probe();
+  assert(
+      result.can_request_video_lease() && !result.can_request_standard_dv_lease() && result.hdr10plus_property == 73);
+  kernel.bad_edid = true;
+  assert(!probe().can_request_video_lease());
+  kernel.bad_edid = false;
+  kernel.property_mutable = false;
+  assert(!probe().can_request_video_lease());
   close(fd);
-  std::puts("DRM connector query: 21 scenarios passed (no output writes)");
+  std::puts("DRM connector query: 24 scenarios passed (no output writes)");
 }

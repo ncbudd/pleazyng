@@ -54,6 +54,43 @@ dedicated mutable atomic Boolean `PS5_HDMI_DV_STANDARD` and a validated EDID.
 It checks bridge acknowledgement on every flip. A generic DP connector or
 USB-C adapter remains ineligible. Sony OS uses a separate VideoOut path.
 
+## HDR10+ from a reconstructed Dolby picture
+
+The same full-screen lease can send HDR10+ to an HDMI sink when neither
+TV-led nor player-led DV is available. This route requires the embedded
+engine's reconstructed frame API. The ordinary compositor keeps control
+if that API is unavailable, captions need compositing, or the user selects
+SDR or base-layer playback. The PS5 internal converter has a separate
+contract and cannot select this route.
+
+The connector needs mutable `HDR_OUTPUT_METADATA` and `HDR10PLUS_VSIF`
+blobs, a 10 bpc range, full RGB and the BT2020_RGB colorspace. A validated
+CTA EDID must advertise PQ, static metadata type 1, BT.2020 RGB and
+HDR10+ application version 0 or 1. Recheck the offer at grant and the EDID
+on the leased descriptor. A stock DRM connector with static HDR alone
+cannot carry this dynamic payload.
+
+The adapter transforms reconstructed 12-bit samples to linear Rec.2020,
+encodes full-range PQ in XRGB2101010 and measures the output RGB codes.
+Authored active-area margins stay visible but do not affect the statistics.
+It produces one picture's Profile A metadata with no display-specific curve.
+This is generated output. It does not reproduce an authored HDR10+ grade
+or implement proprietary Dolby display management.
+
+One atomic request binds the framebuffer, static PQ metadata and the
+27-byte vendor payload. The driver supplies HDMI framing and checksum.
+On each matching flip verify both blob IDs, EDID and link settings.
+Successful readback reports `hdr10plus=kernel-confirmed` and
+`carrier=bt2020-pq-rgb10`. Native DV remains unavailable on this route.
+Disable clears both blobs. A failed test, failed commit, changed readback
+or six consecutive slow conversions returns playback to the embedded renderer.
+
+Set `PLEAZYNG_BENCH_HDR10PLUS_FRAMES=2880` when running the carrier test
+to measure 4K conversion only. It exits with status 3 for any frame taking
+over 1/24 s. Physical acceptance still needs a changing source and the
+HDMI analyzer trace checked by `scripts/check_hdmi_capture.py --mode hdr10plus`.
+A kernel property readback cannot establish link bit depth or TV activation.
+
 ## Standard Dolby Vision on a leased HDMI output
 
 The embedded `opengl-next` backend sends a versioned frame record and its
@@ -244,7 +281,7 @@ connector do not pass this admission check.
 The native `getProperty("plezyng-dv-output-owner")` diagnostic reports discovery,
 offer and driver-candidate counts, lease state and completed flips. A verified
 lease proceeds through CRTC/plane selection, carrier preparation and atomic
-submission. Until an accepted DV flip, diagnostics report
+submission. Before the first confirmed flip, diagnostics report
 `native-dv=unavailable` and `carrier=inactive`.
 
 ### Atomic presentation ownership
@@ -259,7 +296,7 @@ storage can safely be reused. A GTK watch for the DRM descriptor processes
 presentation events independently of compositor traffic and releases a failed
 lease even before the first committed frame.
 
-The atomic tests exercise 36 ownership, mode selection, commit, event,
+The atomic tests exercise 43 ownership, mode selection, commit, event,
 signaling and teardown scenarios.
 The Wayland socket-pair test also exercises a presentation descriptor failure
 while the lease is idle. The atomic and connector readback tests use modeled
@@ -380,6 +417,14 @@ output as the compatibility route. A physical device test is required to
 qualify HDMI output.
 
 ## Upstream sources
+
+[@hadesdevls](https://github.com/hadesdevls) implemented the [kernel connector property](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653)
+and [per-picture InfoFrame packing](https://github.com/hadesdevls/LibreELEC-Hades/commit/71c4f1bb79db8e1549029b549f130c9e9480243d) in LibreELEC-Hades.
+[@cinema-ONE](https://github.com/cinema-ONE) reported the [version 1 distribution mismatch](https://github.com/hadesdevls/LibreELEC-Hades/issues/10).
+The investigation includes [quietvoid’s explanation](https://discourse.coreelec.org/t/dynamic-conversion-of-hdr10-sei-to-dv-p8-nal/51770/374)
+of the two luminance fields. Pleazyng independently implements the measurement,
+scanout and readback paths. Hardware verification is pending.
+See [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).
 
 - [@hadesdevls](https://github.com/hadesdevls) contributed the [Hades
   player-led Dolby Vision and rendering report](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0).
