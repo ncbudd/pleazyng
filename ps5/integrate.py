@@ -412,6 +412,7 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         if (header_end) {""")
     video(app)
     navigation(app)
+    text_scaling(app)
     gaming(app)
     replace(app / "addons/src/addon_emby.c", '"Photos (not playable yet)"', '"Photos and home videos"')
     with (app / 'addons/src/addon_emby.c').open('a') as out:
@@ -824,6 +825,9 @@ extern "C" const plztv::HomeView *pleazyng_dashboard(){
 extern "C" const plztv::Appearance *pleazyng_appearance(){
     return &plz::hub().appearance;
 }
+extern "C" float pleazyng_text_scale(){
+    return plz::hub().appearance.textScale();
+}
 extern "C" const plztv::Gallery *pleazyng_gallery(){
     auto &h=plz::hub();
     return h.inList && h.hasGallery()?&h.gallery:nullptr;
@@ -994,6 +998,60 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
     rows=rows.replace('    draw_backdrop(list, ctx);','    if(own && (pleazyngLink(list,ctx) || pleazyngHome(list,ctx) || pleazyngTitle(list,ctx) || pleazyngGallery(list,ctx)))return;\n    if(own)list.rounded_rect({0,0,1920,1080},0,p.bg_top);else draw_backdrop(list,ctx);')
     rows+='\n    if(own)pleazyngRail(list,ctx);'
     view.write_text(source[:start]+rows+source[end:])
+
+
+def text_scaling(app):
+    # The embedded player's UI kit owns the text primitives used by both EVO
+    # screens and Pleazyng's native TV canvas. Route those primitives through
+    # the persisted Hub scale so every native menu follows the same setting.
+    fonts=app.parent.parent / "third_party/ps5-homebrew-ui/src/ui/fonts.hpp"
+    replace(fonts,"#include <cstdint>","""#include <cstdint>
+extern "C" float pleazyng_text_scale();
+
+namespace hui::ui {
+inline float pleazyngTextScale(){
+    const float scale=pleazyng_text_scale();
+    return scale>=1.3f?1.4f:(scale>=1.1f?1.2f:1.0f);
+}
+}
+""")
+    replace(fonts,"""    float measure(std::string_view text, float size, float tracking = 0.0f) const
+    {
+        return font->measure(text, size, tracking);
+    }
+};""","""    float measure(std::string_view text, float size, float tracking = 0.0f) const
+    {
+        const float scale=pleazyngTextScale();
+        return font->measure(text, size*scale, tracking*scale);
+    }
+
+    std::string fit(std::string_view text, float size, float width, float tracking = 0.0f) const
+    {
+        const float scale=pleazyngTextScale();
+        return font->fit(text, size*scale, width, tracking*scale);
+    }
+
+    std::vector<std::string> wrap(std::string_view text, float size, float width) const
+    {
+        return font->wrap(text, size*pleazyngTextScale(), width);
+    }
+};""")
+    replace(fonts,"""    return list.text(*font.font, font.texture, value, x, baseline, size, color, align, tracking);""","""    const float scale=pleazyngTextScale();
+    return list.text(*font.font, font.texture, value, x, baseline, size*scale, color, align, tracking*scale);""")
+    replace(fonts,"""    const std::vector<std::string> lines = font.font->wrap(value, size, width);""","""    const float scale=pleazyngTextScale();
+    const std::vector<std::string> lines = font.wrap(value, size, width);""")
+    replace(fonts,"""            text(list, font, font.font->fit(line + " \\xE2\\x80\\xA6", size, width), x, y, size, color,
+                 align);""","""            text(list, font, font.fit(line + " \\xE2\\x80\\xA6", size, width), x, y, size, color,
+                 align);""")
+    replace(fonts,"""        y += line_height;""","""        y += line_height*scale;""")
+    for source in sorted((app/"ui_kit/src").glob("evo_hui_*.cpp")):
+        data=source.read_text()
+        data=data.replace("return font.font->fit(text, size, width);","return font.fit(text,size,width);")
+        data=data.replace("return font.font->fit(text, size, width, tracking);","return font.fit(text,size,width,tracking);")
+        data=re.sub(r"((?:[A-Za-z_]\w*\.)+)font->(fit|wrap|measure)\(",r"\1\2(",data)
+        if re.search(r"\.font->(?:fit|wrap|measure)\(",data):
+            raise ValueError(f"Unscaled font measurement remains in {source.name}")
+        source.write_text(data)
 
 
 def gaming(app):

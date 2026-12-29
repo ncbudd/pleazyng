@@ -123,7 +123,11 @@ abstract class BufferedTransformingTrackOutput(
   }
 
   protected open fun writeTransformedSample(
-    data: ByteArray, length: Int, timeUs: Long, flags: Int, cryptoData: TrackOutput.CryptoData?
+    data: ByteArray,
+    length: Int,
+    timeUs: Long,
+    flags: Int,
+    cryptoData: TrackOutput.CryptoData?
   ) {
     outputParsable.reset(data, length)
     delegate.sampleData(outputParsable, length, TrackOutput.SAMPLE_DATA_PART_MAIN)

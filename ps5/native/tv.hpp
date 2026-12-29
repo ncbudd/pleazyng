@@ -14,6 +14,10 @@
 
 namespace plztv {
 enum class ClockFormat : int { System=0, TwelveHour=1, TwentyFourHour=2 };
+inline constexpr float textScales[]={1.f,1.2f,1.4f};
+inline const char *textSizeName(int size){
+    switch(size){case 1:return "Large";case 2:return "Larger";default:return "Default";}
+}
 inline const char *clockFormatName(ClockFormat format){
     switch(format){
         case ClockFormat::System:return "System";
@@ -111,8 +115,12 @@ struct Poster {
 // affects only poster geometry and navigation, never playback resolution.
 struct Appearance {
     int density=3;
+    int textSize=0;
     bool solid=false,still=false,strongFocus=false,clock=true,badges=true;
     ClockFormat clockFormat=ClockFormat::System;
+    float textScale()const{
+        return textScales[std::clamp(textSize,0,2)];
+    }
     float scale()const{
         return posterScales[std::clamp(density,1,5)-1];
     }

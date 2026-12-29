@@ -45,6 +45,15 @@
     }
     void accessibilityMenu(bool remember=true,int selected=0){
         show("Accessibility","Adjust motion and legibility on this console",remember);
+        add("Text size","Choose the text size used across Pleazyng",plztv::textSizeName(appearance.textSize),[this]{
+            show("Text size","Choose a size for Pleazyng and player menus");
+            for(int n=0;n<3;n++)
+                add(plztv::textSizeName(n),n==0?"Use the standard size":"Increase text for easier reading",
+                    n==appearance.textSize?"Selected":"",[this,n]{
+                        appearance.textSize=n;save();back();accessibilityMenu(false,0);
+                    });
+            page.pos=appearance.textSize;
+        });
         auto toggle=[this](const char* title,const char* detail,bool& setting){
             auto flag=&setting;
             add(title,detail,setting?"On":"Off",[this,flag]{

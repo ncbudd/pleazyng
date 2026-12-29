@@ -257,7 +257,9 @@ class DoviConvertingTrackOutputTest {
     private val pending = ByteArrayOutputStream()
 
     val formats = mutableListOf<Format>()
-    override fun format(format: Format) { formats.add(format) }
+    override fun format(format: Format) {
+      formats.add(format)
+    }
 
     override fun sampleData(
       input: DataReader,

@@ -2,6 +2,7 @@
 // The player headers, feed parser, cJSON, reader and controller code are real.
 // Simulate the OS, a single queued HTTP response and the keyboard close order.
 #include <cassert>
+#include <cstdio>
 #include "edid.hpp"
 #include <fstream>
 #include "evo/Common.hpp"
@@ -56,6 +57,16 @@ static evo_provider_t server;
 void evo_provider_set_enabled(const char*,int){}
 static evo_provider_items_cb searchDone;
 static void *searchArg;
+static evo_provider_items_cb sourceProbeDone;
+static void *sourceProbeArg;
+static int sourceProbeCalls;
+static bool sourceProbeReject;
+static void answerSourceProbe(int okay,int count){
+    assert(sourceProbeDone);
+    auto done=sourceProbeDone;void* arg=sourceProbeArg;
+    sourceProbeDone=nullptr;sourceProbeArg=nullptr;
+    done(okay,nullptr,count,0,arg);
+}
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t){return 0;}
 static int rowLimit=0;
 int evo_provider_row_limit(){return rowLimit;}
@@ -568,6 +579,11 @@ int main(int argc,char** argv){
     auto click=[&](std::string name){
         auto& rows=h.page.rows;
         auto it=std::find_if(rows.begin(),rows.end(),[&](auto& row){return row.label==name;});
+        if(it==rows.end()){
+            std::fprintf(stderr,"controller test: row '%s' missing on '%s'; available:",name.c_str(),h.page.title.c_str());
+            for(const auto& row:rows)std::fprintf(stderr," [%s]",row.label.c_str());
+            std::fputc('\n',stderr);
+        }
         assert(it!=rows.end());
         h.page.pos=int(it-rows.begin());h.input(PadButtons::Cross);
     };
@@ -652,6 +668,28 @@ int main(int argc,char** argv){
     assert(h.page.rows[0].badge=="Connected");h.home();
     server.qc_start=nullptr;server.qc_poll=nullptr;server.qc_cancel=nullptr;server.is_signed_in=nullptr;
     server.is_configured=[](){return 1;};
+    server.id="jellyfin";server.name="Jellyfin";server.caps=EVO_PROVIDER_CAP_CATALOG;
+    server.list_catalog=[](const char* parent,int page,evo_provider_items_cb done,void* arg){
+        assert(!parent[0] && page==0);++sourceProbeCalls;
+        if(sourceProbeReject)return -1;
+        sourceProbeDone=done;sourceProbeArg=arg;return 0;
+    };
+    h.home();click("Connectors");click("Test configured sources");
+    assert(h.page.title=="Test source connections" && h.page.rows.size()==2);
+    click("Jellyfin");assert(h.page.title=="Testing connection" && sourceProbeCalls==1);
+    h.input(PadButtons::Circle);assert(h.page.title=="Test source connections");
+    answerSourceProbe(0,0);assert(h.page.title=="Test source connections");
+    click("Jellyfin");answerSourceProbe(1,2);
+    assert(h.page.title=="Connection test" && h.page.rows[0].badge=="Available");
+    click("Try again");assert(h.page.title=="Testing connection" && sourceProbeCalls==3);
+    answerSourceProbe(0,0);
+    assert(h.page.rows[0].badge=="Unavailable" && h.page.rows[0].detail.find("secure connection")!=std::string::npos);
+    sourceProbeReject=true;click("Try again");
+    assert(h.page.title=="Connection test" && h.page.rows[0].badge=="Unavailable");
+    sourceProbeReject=false;click("Back");assert(h.page.title=="Test source connections");
+    h.back();assert(h.page.title=="Connectors");h.home();
+    server.id="plex";server.name="Plex";server.caps=EVO_PROVIDER_CAP_SEARCH;
+    server.list_catalog=nullptr;
     server.search=[](const char* q,int page,evo_provider_items_cb done,void* arg){
         assert(!page && std::string(q)=="series");searchDone=done;searchArg=arg;return 0;
     };
@@ -706,7 +744,7 @@ int main(int argc,char** argv){
     {plz::Hub restored;restored.load();auto a=restored.appearance;
         assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges &&
                a.clockFormat==plztv::ClockFormat::TwelveHour);}
-    click("Restore appearance");assert(h.appearance.density==3 && !h.appearance.still &&
+    click("Restore appearance");assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.appearance.still &&
                                          h.appearance.clockFormat==plztv::ClockFormat::System);
     {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
     h.back();click("Startup section");click("Libraries");
@@ -716,12 +754,18 @@ int main(int argc,char** argv){
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
     click("Settings");click("Accessibility");
-    assert(h.page.title=="Accessibility" && h.page.rows.size()==3);
+    assert(h.page.title=="Accessibility" && h.page.rows.size()==4);
+    assert(h.appearance.textSize==0 && h.appearance.textScale()==1.f);
+    click("Text size");click("Large");
+    assert(h.page.title=="Accessibility" && h.appearance.textSize==1 && h.appearance.textScale()==1.2f);
+    click("Text size");click("Larger");
+    assert(h.page.title=="Accessibility" && h.appearance.textSize==2 && h.appearance.textScale()==1.4f);
     assert(plztv::focusOutlineWidthPixels(true)-plztv::focusOutlineWidthPixels(false)>3.19f);
     click("Reduce motion");click("Reduce transparency");click("Stronger focus outline");
     assert(h.appearance.still && h.appearance.solid && h.appearance.strongFocus);
     {plz::Hub restored;restored.load();assert(restored.appearance.still && restored.appearance.solid &&
-                                              restored.appearance.strongFocus);}
+                                              restored.appearance.strongFocus && restored.appearance.textSize==2 &&
+                                              restored.appearance.textScale()==1.4f);}
     h.back();assert(h.page.title=="Settings");
     click("Help");
     assert(h.page.title=="Help" && h.page.rows.size()==8);

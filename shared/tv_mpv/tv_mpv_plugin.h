@@ -273,8 +273,8 @@ class Session {
       auto abi = reinterpret_cast<int (*)()>(dlsym(api_.lib, "mpv_pleazyng_detail_abi"));
       if (!abi || abi() != 1) throw std::runtime_error("HD detail converter unavailable");
     }
-    plane_ = !base_only && !require_hdr && !motion && hardware && !window.empty() && api_.ndl_acquire && api_.ndl_status &&
-             api_.ndl_release && api_.ndl_overlay && api_.ndl_acquire(window.c_str());
+    plane_ = !base_only && !require_hdr && !motion && hardware && !window.empty() && api_.ndl_acquire &&
+             api_.ndl_status && api_.ndl_release && api_.ndl_overlay && api_.ndl_acquire(window.c_str());
     if (require_ndl && !plane_) throw std::runtime_error("required LG native Dolby Vision output is unavailable");
     if (require_hdr) {
 #ifdef PLEAZYNG_TIZEN_EMBEDDER

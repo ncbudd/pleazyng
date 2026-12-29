@@ -532,6 +532,7 @@ struct Hub {
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
+        cJSON_AddNumberToObject(j.get(),"textSize",appearance.textSize);
         cJSON_AddItemToObject(j.get(),"reduceTransparency",cJSON_CreateBool(appearance.solid));
         cJSON_AddItemToObject(j.get(),"reduceMotion",cJSON_CreateBool(appearance.still));
         cJSON_AddItemToObject(j.get(),"strongFocus",cJSON_CreateBool(appearance.strongFocus));
@@ -580,6 +581,9 @@ struct Hub {
         auto* density=prop(j.get(),"libraryDensity");
         if(cJSON_IsNumber(density) && density->valueint>=1 && density->valueint<=5)
             appearance.density=density->valueint;
+        auto* textSize=prop(j.get(),"textSize");
+        if(cJSON_IsNumber(textSize) && textSize->valueint>=0 && textSize->valueint<=2)
+            appearance.textSize=textSize->valueint;
         appearance.solid=cJSON_IsTrue(prop(j.get(),"reduceTransparency"));
         appearance.still=cJSON_IsTrue(prop(j.get(),"reduceMotion"));
         appearance.strongFocus=cJSON_IsTrue(prop(j.get(),"strongFocus"));

@@ -1169,8 +1169,8 @@ void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
         const char* legacy[] = {"vf", "add", "@pleazy-p7-compat:format=dolbyvision=no", nullptr};
         const bool selected = mpv_command(mpv_, base) >= 0 || mpv_command(mpv_, legacy) >= 0;
         p7_compatibility_filter_active_.store(selected, std::memory_order_release);
-        LogDolbyVisionRoute(selected ? "profile=7 fallback=hevc-base-layer"
-                                    : "profile=7 fallback=base-layer-filter-rejected");
+        LogDolbyVisionRoute(
+            selected ? "profile=7 fallback=hevc-base-layer" : "profile=7 fallback=base-layer-filter-rejected");
       }
     } else {
       p7_fel_route_active_.store(false, std::memory_order_release);
