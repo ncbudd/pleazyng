@@ -17,7 +17,7 @@ OPENAGC_APP_SOURCE_NAMES = (
 
 
 def openagc_makefile_fragment():
-    sources = " \\\n+    ".join(OPENAGC_APP_SOURCE_NAMES)
+    sources = " \\\n    ".join(OPENAGC_APP_SOURCE_NAMES)
     return f"""OPENAGC_ROOT := ../../third_party/openagc
 OPENAGC_SOURCE_NAMES := {sources}
 ifneq ($(wildcard $(OPENAGC_ROOT)/src/runtime.c),)
