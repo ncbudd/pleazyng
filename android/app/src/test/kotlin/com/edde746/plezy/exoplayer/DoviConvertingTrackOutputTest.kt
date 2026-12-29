@@ -7,13 +7,19 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.ParsableByteArray
+import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import com.edde746.plezy.libass.media.AssHandler
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -221,6 +227,147 @@ class DoviConvertingTrackOutputTest {
       feed(output, byteArrayOf(0, 0, 0, 1, 126, 1), C.BUFFER_FLAG_ENCRYPTED)
     }
     assertTrue(track.samples.isEmpty())
+  }
+
+  private fun record(id: Int): ByteArray = ByteArray(24).apply {
+    this[0] = 1
+    this[2] = 16
+    this[3] = 0x35
+    this[4] = (id shl 4).toByte()
+  }
+
+  private fun profile8(id: Int) = Format.Builder().setId(id).setCodecs("dvhe.08.06")
+    .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+
+  @Test fun usesMatroskaBaseRecordForNativeRetryAndRetainsOriginalColourFields() {
+    val target = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(target)
+    val retries = mutableMapOf<Int, DvConversionMode>()
+    output.autoRoute = DvFormatRoute(true, true, retries) { _, _, _ -> true }
+    val records = output.baseRecords
+    val color = ColorInfo.Builder().setColorRange(C.COLOR_RANGE_LIMITED).build()
+    for ((id, transfer) in listOf(1 to C.COLOR_TRANSFER_ST2084, 2 to C.COLOR_TRANSFER_SDR, 4 to C.COLOR_TRANSFER_HLG)) {
+      retries.clear()
+      records.matroska(id, record(id))
+      val original = profile8(id).setColorInfo(color).build()
+      output.format(original)
+      assertEquals(original, target.formats.last())
+      assertEquals(DvRetry(8, DvConversionMode.HEVC_STRIP), output.retry)
+      retries[8] = DvConversionMode.HEVC_STRIP
+      output.format(original)
+      val compatible = target.formats.last()
+      assertEquals(MimeTypes.VIDEO_H265, compatible.sampleMimeType)
+      assertEquals(transfer, compatible.colorInfo?.colorTransfer)
+      assertEquals(C.COLOR_RANGE_LIMITED, compatible.colorInfo?.colorRange)
+      assertEquals(id == 1, output.hasPqFallback)
+    }
+    records.matroska(4, null)
+    output.format(profile8(4).build())
+    assertEquals(MimeTypes.VIDEO_DOLBY_VISION, target.formats.last().sampleMimeType)
+  }
+
+  @Test fun rejectsConflictingMissingOrUnsupportedBases() {
+    val target = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(target)
+    val colour = ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_ST2084).build()
+    val source = profile8(7).setColorInfo(colour).build()
+    for (config in listOf(record(4), record(2), record(0), record(1).copyOf(4), record(1).apply { this[3] = 4 })) {
+      output.baseRecords.matroska(7, config)
+      output.format(source)
+      assertEquals(source, target.formats.last())
+      assertEquals(false, output.hasPqFallback)
+    }
+    output.baseRecords.reset()
+    output.format(profile8(7).setInitializationData(listOf(record(4))).build())
+    assertEquals(C.COLOR_TRANSFER_HLG, target.formats.last().colorInfo?.colorTransfer)
+    assertTrue(target.formats.last().initializationData.isEmpty())
+    val conflict = profile8(7).setInitializationData(listOf(record(1), record(2))).build()
+    output.format(conflict)
+    assertEquals(conflict, target.formats.last())
+  }
+
+  private fun box(type: String, payload: ByteArray): ByteArray =
+    ByteBuffer.allocate(8 + payload.size).putInt(8 + payload.size).put(type.toByteArray()).put(payload).array()
+
+  private fun mp4Track(id: Int, version: Int, config: ByteArray): ByteArray {
+    val tkhd = ByteBuffer.allocate(32).put(version.toByte()).putInt(12 + 8 * version, id)
+    val entry = box("hvc1", ByteArray(78) + box("hvcC", ByteArray(23)) + config)
+    val stsd = box("stsd", ByteBuffer.allocate(8).putInt(4, 1).array() + entry)
+    return box("trak", box("tkhd", tkhd.array()) + stsd)
+  }
+
+  @Test fun mp4AndFragmentedMp4UseTrackIdsAndResetAtTheNextMovie() {
+    val records = DvBaseRecords()
+    val duplicate = box("dvvC", record(1)) + box("dvvC", record(4))
+    val malformed = box("dvcC", record(1)).also { writeInt32Be(it, 0, Int.MAX_VALUE) }
+    val tracks = mp4Track(12, 1, box("dvvC", record(4))) + mp4Track(2, 0, box("dvcC", record(1))) +
+      mp4Track(4, 0, duplicate) + mp4Track(99, 1, malformed)
+    val bytes = box("moov", tracks) + box("moov", ByteArray(0))
+    val stream = bytes.inputStream()
+    val data = DataReader { buffer, offset, len -> stream.read(buffer, offset, len) }
+    val input = records.observe(DefaultExtractorInput(data, 0L, bytes.size.toLong()))
+    val header = ByteArray(8)
+    while (input.position < bytes.size - 8) {
+      assertTrue(input.readFully(header, 0, 8, true))
+      val type = String(header, 4, 4)
+      if (type == "tkhd" || type == "stsd") {
+        val atom = header.copyOf(ByteBuffer.wrap(header).int)
+        input.readFully(atom, 8, atom.size - 8)
+      }
+    }
+    assertEquals(C.COLOR_TRANSFER_HLG, records.transfer(profile8(12).build()))
+    assertEquals(C.COLOR_TRANSFER_ST2084, records.transfer(profile8(2).build()))
+    for (id in listOf(0, 1, 4, 99)) assertEquals(null, records.transfer(profile8(id).build()))
+    assertTrue(input.readFully(header, 0, 8, true))
+    assertEquals(null, records.transfer(profile8(12).build()))
+    assertEquals(bytes.size.toLong(), input.position)
+  }
+
+  // The same two synthetic 10-bit HEVC pictures in three containers.
+  // Only dvcC/dvvC carries the transfer. There are no Dolby RPU NALs in
+  // these routing fixtures, so conversion must preserve every sample byte.
+  @Test fun readsProfile84FromActualMedia3Extractors() {
+    for (file in listOf("standard.mp4", "frag.mp4", "base.mkv")) {
+      val original = extract(file, DvConversionMode.DISABLED)
+      val base = extract(file, DvConversionMode.HEVC_STRIP)
+      assertEquals(MimeTypes.VIDEO_DOLBY_VISION, original.formats.last().sampleMimeType)
+      assertEquals(MimeTypes.VIDEO_H265, base.formats.last().sampleMimeType)
+      assertEquals(C.COLOR_TRANSFER_HLG, base.formats.last().colorInfo?.colorTransfer)
+      assertEquals(2, original.samples.size)
+      assertEquals(original.samples.size, base.samples.size)
+      original.samples.forEachIndexed { index, sample -> assertArrayEquals(sample, base.samples[index]) }
+    }
+  }
+
+  private fun extract(file: String, mode: DvConversionMode): RecordingTrackOutput {
+    val subtitles = DefaultSubtitleParserFactory()
+    val extractor = when (file) {
+      "standard.mp4" -> Mp4Extractor(subtitles)
+      "frag.mp4" -> FragmentedMp4Extractor(subtitles)
+      else -> ZlibMatroskaExtractor(subtitles, AssHandler())
+    }
+    val bytes = checkNotNull(javaClass.getResourceAsStream("/dv84-$file")).use { it.readBytes() }
+    fun from(position: Long): DefaultExtractorInput {
+      val stream = bytes.inputStream(position.toInt(), bytes.size - position.toInt())
+      val data = DataReader { buffer, offset, len -> stream.read(buffer, offset, len) }
+      return DefaultExtractorInput(data, position, bytes.size.toLong())
+    }
+    val wrapper = DoviExtractorWrapper(extractor, mode)
+    val output = RecordingTrackOutput()
+    wrapper.init(RecordingExtractorOutput(output))
+    var input = from(0)
+    val next = PositionHolder()
+    try {
+      repeat(64) {
+        when (wrapper.read(input, next)) {
+          Extractor.RESULT_END_OF_INPUT -> return output
+          Extractor.RESULT_SEEK -> input = from(next.position)
+        }
+      }
+      error("Extractor did not finish $file")
+    } finally {
+      wrapper.release()
+    }
   }
 
   private fun activateProfile7(output: TrackOutput) {

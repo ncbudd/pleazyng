@@ -3,6 +3,7 @@ package com.edde746.plezy.exoplayer
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
@@ -88,6 +89,7 @@ class DoviConvertingTrackOutput(
   private var loggedSupplementalWrapper = false
   private var outputIsProcessed = false
 
+  internal var baseRecords = DvBaseRecords()
   internal var generateHdr10Plus = false
   internal var initialBufferMs = 0
   internal var contentFrameRate = -1f
@@ -148,13 +150,13 @@ class DoviConvertingTrackOutput(
     conversionActive = false
     outputIsProcessed = false
     dvMode = autoRoute?.mode(format) ?: requestedMode
-    retry = autoRoute?.retry(format, dvMode)
+    val transfer = baseRecords.transfer(format)
+    retry = autoRoute?.retry(format, dvMode, transfer)
     if (format.drmInitData != null || dvMode == DvConversionMode.DISABLED) {
       delegate.format(format)
       return
     }
     val codecs = format.codecs
-    val transfer = format.colorInfo?.colorTransfer
     sourceProfile = DvFormatRoute.convertedProfile(codecs, transfer, dvMode)
     if (sourceProfile != null) {
       val codecString = codecs ?: ""
@@ -172,12 +174,13 @@ class DoviConvertingTrackOutput(
       )
       val strippedInitializationData = stripInitializationData(format.initializationData)
 
+      val compatible = withBaseTransfer(format, transfer)
       hasPqFallback = pqFallback(transfer)
       if (generateHdr10Plus && hasPqFallback) {
-        hdr.configure(format, strippedInitializationData, startupMs, contentFrameRate)
+        hdr.configure(compatible, strippedInitializationData, startupMs, contentFrameRate)
       }
 
-      val newFormat = rewrittenFormat(format, codecString, strippedInitializationData)
+      val newFormat = rewrittenFormat(compatible, codecString, strippedInitializationData)
 
       logInfo(
         "Rewritten format: mime=${newFormat.sampleMimeType}, " +
@@ -187,6 +190,14 @@ class DoviConvertingTrackOutput(
       return
     }
     delegate.format(format)
+  }
+
+  private fun withBaseTransfer(format: Format, transfer: Int?): Format {
+    if (sourceProfile != DvFormatRoute.PROFILE_8 || transfer == null ||
+      format.colorInfo?.colorTransfer == transfer
+    ) return format
+    val color = format.colorInfo?.buildUpon() ?: ColorInfo.Builder()
+    return format.buildUpon().setColorInfo(color.setColorTransfer(transfer).build()).build()
   }
 
   private fun resetCounters() {

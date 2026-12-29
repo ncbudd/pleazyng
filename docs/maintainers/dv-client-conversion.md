@@ -58,8 +58,15 @@ and EL. Protected formats bypass this extractor conversion.
 
 A decoder rejection or startup watchdog on a clear on-demand source can
 advance from native P7 to P8.1 when supported, then to the HDR10 base.
-Native P8 can retry its own PQ, HLG or SDR base. An unknown P8 base bypasses
-the strip retry. Each rejection applies to its source profile for this open.
+Native P8 can retry its own PQ, HLG or SDR base. Media3 exposes a
+profile and level string, which does not identify the base. The Matroska
+track entry and the single HEVC description in an MP4 or fragmented MP4
+track can supply a separate Dolby record. The MP4 reader observes atoms
+already read by Media3 and matches the track header ID to the format ID.
+A Profile 8 record must declare a base and RPU without an enhancement layer.
+IDs 1, 2 and 4 select PQ, SDR and HLG respectively. A missing transfer is
+filled only on the compatible HEVC output. Conflicting signals and unknown
+bases bypass the strip retry. Each rejection applies to its source profile for this open.
 Manual routes skip automatic rewrites. Reloads retain playback position,
 play/pause intent and track selections.
 

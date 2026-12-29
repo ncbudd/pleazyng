@@ -68,6 +68,7 @@ class ZlibMatroskaExtractor(
     private const val MAX_TEXT_BLOCK_BYTES = 16 * 1024 * 1024
   }
 
+  internal var onDolbyConfig: ((Int, ByteArray?) -> Unit)? = null
   private var zlibOutput: ZlibExtractorOutputWrapper? = null
   private var latmOutput: LatmExtractorOutputWrapper? = null
   private var currentTrackUsesZlib = false
@@ -143,6 +144,7 @@ class ZlibMatroskaExtractor(
       // Must inspect before super — the track output is created inside super's
       // endMasterElement, and the current track is cleared afterwards.
       val track = getCurrentTrack(id)
+      onDolbyConfig?.invoke(track.number, track.dolbyVisionConfigBytes)
       if (isLoasAcmTrack(track.codecId, track.codecPrivate)) {
         Log.i(TAG, "Track ${track.number} is LOAS/LATM AAC, unwrapping to raw AAC")
         latmOutput?.markNextTrackLatm()

@@ -12,6 +12,8 @@ import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 
 /**
  * ExtractorOutput wrapper that intercepts video track creation
@@ -63,6 +65,10 @@ class DoviExtractorWrapper(
 
   // Only the extractor selected by sniffing reaches init. Publish immutable
   // snapshots so the player thread never iterates the extractor's mutable list.
+  private val baseRecords = DvBaseRecords()
+  private val mp4 = delegate is Mp4Extractor || delegate is FragmentedMp4Extractor
+  private var source: ExtractorInput? = null
+  private var observed: ExtractorInput? = null
   internal var onSelected: ((DoviExtractorWrapper) -> Unit)? = null
   internal var initialBufferMs = 0
   internal var contentFrameRate = -1f
@@ -89,8 +95,11 @@ class DoviExtractorWrapper(
 
   override fun init(output: ExtractorOutput) {
     tracks = emptyList()
+    baseRecords.reset()
+    if (delegate is ZlibMatroskaExtractor) delegate.onDolbyConfig = baseRecords::matroska
     onSelected?.invoke(this)
     val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) {
+      it.baseRecords = baseRecords
       it.initialBufferMs = initialBufferMs
       it.contentFrameRate = contentFrameRate
       initialBufferMs = 0
@@ -103,7 +112,11 @@ class DoviExtractorWrapper(
   }
 
   override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
-    val result = delegate.read(input, seekPosition)
+    if (mp4 && source !== input) {
+      source = input
+      observed = baseRecords.observe(input)
+    }
+    val result = delegate.read(observed ?: input, seekPosition)
     if (result == Extractor.RESULT_END_OF_INPUT) outputWrapper?.endTracksAnalysis()
     return result
   }
@@ -115,7 +128,11 @@ class DoviExtractorWrapper(
 
   override fun release() {
     outputWrapper?.resetTracks()
+    if (delegate is ZlibMatroskaExtractor) delegate.onDolbyConfig = null
     outputWrapper = null
+    source = null
+    observed = null
+    baseRecords.reset()
     tracks = emptyList()
     delegate.release()
   }
@@ -146,8 +163,9 @@ internal class DvFormatRoute(
     const val PROFILE_7 = 7
     const val PROFILE_8 = 8
     private val codec = Regex("""(?:dvhe|dvh1)\.(07|08)\.([0-9]{2})""", RegexOption.IGNORE_CASE)
+    fun profile(codecs: String?) = codec.matchEntire(codecs.orEmpty())?.groupValues?.get(1)?.toInt()
     fun convertedProfile(codecs: String?, transfer: Int?, mode: DvConversionMode): Int? {
-      val profile = codec.matchEntire(codecs.orEmpty())?.groupValues?.get(1)?.toInt()
+      val profile = profile(codecs)
       val compatible = when (transfer) {
         C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_SDR -> true
         else -> false
@@ -181,8 +199,8 @@ internal class DvFormatRoute(
 
   // Calculate against the source description before a P7 -> P8 rewrite.
   // P8 with unknown base compatibility must go to the in-app renderer.
-  fun retry(format: Format, selected: DvConversionMode): DvRetry? {
-    val profile = convertedProfile(format.codecs, format.colorInfo?.colorTransfer, DvConversionMode.HEVC_STRIP)
+  fun retry(format: Format, selected: DvConversionMode, transfer: Int?): DvRetry? {
+    val profile = convertedProfile(format.codecs, transfer, DvConversionMode.HEVC_STRIP)
     if (profile == null || format.drmInitData != null || selected == DvConversionMode.HEVC_STRIP) return null
     val next = if (selected == DvConversionMode.DV81) {
       DvConversionMode.HEVC_STRIP
