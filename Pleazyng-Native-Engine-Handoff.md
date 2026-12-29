@@ -4,7 +4,7 @@
 
 Finish the engine update. Build and publish the fork's native binaries, verify them, update every Pleazyng pin together, test the result and push the reviewed pin commit to `snapetech-org/pleazyng` on `main`. Return the evidence listed at the end. Leave app version numbers, app releases, store submissions, signing and announcements alone.
 
-**The immediate blocker is binary publication.** No build had been dispatched for the merged engine at the last check. The December 11 app lock still verifies for all four groups, but the strict current-revision check fails. The local agent needs an authenticated GitHub CLI with Actions dispatch and repository access. Use the existing manual workflows and their hosted runners.
+**Live status, 2026-12-29 05:34 UTC:** the engine publication is run [52443561173](https://github.com/snapetech-org/mpv-build/actions/runs/52443561173) on source `cee85c398ef39ac18836f41067587d907a21e16b`. Android (all four ABIs and the AAR), Linux x86_64/aarch64 and Windows x86_64/aarch64 have passed. The patch regression job and all six Apple jobs remain queued without runner assignment on `xcode-27`; no manifest commit or release-group publication exists yet. Follow this run and do not dispatch a duplicate. The latest app code commit is `fcb3b43ef19e733d3f22e4d3d431b7087f95400d`. The PS5 build [52456863034](https://github.com/snapetech-org/pleazyng/actions/runs/52456863034) for that commit is running. The prior PS5 build [52455576696](https://github.com/snapetech-org/pleazyng/actions/runs/52455576696) failed because `Hub::applyPortableSettings` called `.begin()`/`.end()` on the generated C array `plztv::startup`; upstream corrected it in `fcb3b43e`. Local `bash ps5/test.sh` passes all 22 tests on `fcb3b43ef19e733d3f22e4d3d431b7087f95400d`. The earlier PS5 build on `a9ddda6e3434fd7d2aa743ab354dd263446901c5` passed and uploaded the [PS5 artifact](https://github.com/snapetech-org/pleazyng/actions/runs/52453018843/artifacts/18117142569) (SHA-256 `0ca3caebf5f7b32e3d6625178b85d0646d6467795caf73aa24bbcfcc8680bf24`). The app lock still verifies for its old packages, but the strict current-engine-revision check fails until publication completes.
 
 ## Starting points
 
@@ -13,10 +13,12 @@ Finish the engine update. Build and publish the fork's native binaries, verify t
 | Engine merge on [mpv-build/main](https://github.com/snapetech-org/mpv-build/commit/ad44c72cf3178459ef722e915f4c26c4301db895) | `ad44c72cf3178459ef722e915f4c26c4301db895` |
 | Engine's upstream parent | [edde746/mpv-build at 8f92123](https://github.com/edde746/mpv-build/commit/8f921233bb2eecf0a414173ed3982f7c32a03ba6) |
 | App changes on [Pleazyng/main](https://github.com/snapetech-org/pleazyng/commit/e94cfca612a05fd2cbf4ca6bac7e8bbc343d2d2b) | `e94cfca612a05fd2cbf4ca6bac7e8bbc343d2d2b` includes [47d151fe7](https://github.com/snapetech-org/pleazyng/commit/47d151fe7d483ca2cc6147773b41e46428d35884) |
-| Newer [Android Profile 7 routing change](https://github.com/snapetech-org/pleazyng/commit/d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57) to preserve | `d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57` was app main at the last fetch. |
+| Latest app code commit | [Pleazyng `fcb3b43`](https://github.com/snapetech-org/pleazyng/commit/fcb3b43ef19e733d3f22e4d3d431b7087f95400d), including the newer Dolby Vision and PS5 work below. |
+| Newer [Android Profile 7 routing change](https://github.com/snapetech-org/pleazyng/commit/d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57) to preserve | `d8aa65aa58941f1159c69efd0ae3d02fc8e4cd57`, retained by current app main. |
 | Decoded PQ measurement and parallel 4K filter | [mpv-build 9d65acc](https://github.com/snapetech-org/mpv-build/commit/9d65acc8f0a8554b844b2b9b5049669aff664dc3) includes the filter, suppression guard and test harness. |
 | Embedded Linux and Android routes | [Linux e28a48e](https://github.com/snapetech-org/pleazyng/commit/e28a48e303c4f48c650fe575aefc21ac9b9d1e3f) and [Android 3aa41fc](https://github.com/snapetech-org/pleazyng/commit/3aa41fc7ee2610669b2c79ca5ebcc9975c629087) |
 | Windows TV-led renderer | [mpv-build cee85c3](https://github.com/snapetech-org/mpv-build/commit/cee85c398ef39ac18836f41067587d907a21e16b) adds the matching v2 metadata and Windows frame callback. Include the new Windows key in the publication. |
+| PS5 Dolby Vision bridge and output changes | [PS5 FLAVA3 Dolby VSIF](https://github.com/snapetech-org/pleazyng/commit/d636d3362282b444fb6a4580ad04fdddb2130e14) and [PS5 Pro Linux DV bridge/KMS checks](https://github.com/snapetech-org/pleazyng/commit/f7d5ef1ea381512cad589e580ab76537de536456) are retained by current app main. |
 | Last verified app pin, December 11 | `02b898e1fb7ca57eb2bd6c627d8abcdb070d03aa` |
 
 Both forks contained their respective upstream main tips at review. The engine merge covered 220 upstream commits with 51 conflicts. Pleazyng already contained [Plezy main](https://github.com/edde746/plezy/commit/b3d4e66da12e340c8653c777f85aef5bb777ad97). Selected fixes from the Kotlin line through [a353419e8](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671), newer than [beta.14](https://github.com/edde746/plezy/commit/9d615adf9320b84ba9b9b4eff27c5142d65e6f16), were adapted to Flutter. Preserve those decisions. Do not repeat the merges or replace the embedded FEL stack with upstream release packages.
@@ -153,6 +155,7 @@ python3 scripts/test_sync_native_revision.py
 python3 scripts/test_set_native_revision.py
 python3 scripts/test_fetch_linux_libmpv.py
 python3 scripts/test_prepare_native_downloads.py
+bash ps5/test.sh
 flutter pub get --enforce-lockfile
 flutter test --no-pub --concurrency=1 \
   test/screens/libraries/sort_bottom_sheet_test.dart \
