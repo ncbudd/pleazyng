@@ -1,10 +1,14 @@
 import 'labels.dart';
+
 import 'package:plezy/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
+
 import 'dart:async';
 import 'dart:io';
+
 import '../utils/platform_detector.dart';
 import 'scan.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -268,7 +272,7 @@ class _PrivateConnectionsState extends State<PrivateConnections> {
         );
       }
       if (!mounted || cancelled) return;
-      await PrivateNetworks.save(r);
+      await PrivateNetworks.save(r, replacing: editing);
       saved = true;
       if (mounted) {
         reset(keepClientPair: clientPairCode != null);

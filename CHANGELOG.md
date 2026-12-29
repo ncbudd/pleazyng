@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Replace the previous saved private connection when its address is edited, and stop its old route.
 - Keep the LiteRT motion exporter and vendor AOT profiles on compatible runtime and quantizer versions.
 - Regenerate the webOS DRM video-player bindings for Pigeon 31.1.0.
 - Regenerate the wakelock_plus platform bindings and record their Pigeon 31.1.0 provenance.

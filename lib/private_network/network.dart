@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+
 import 'package:ffi/ffi.dart';
+
 import '../services/credential_vault.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../utils/certificate_trust.dart';
 import '../utils/serial_future_queue.dart';
 
@@ -295,11 +299,15 @@ class PrivateNetworks {
     return routes[uri.host];
   }
 
-  static Future<void> save(PrivateRoute r, {bool remove = false}) => _writes.run(() => _save(r, remove: remove));
+  static Future<void> save(PrivateRoute r, {bool remove = false, PrivateRoute? replacing}) =>
+      _writes.run(() => _save(r, remove: remove, replacing: replacing));
 
-  static Future<void> _save(PrivateRoute r, {bool remove = false}) async {
+  static Future<void> _save(PrivateRoute r, {bool remove = false, PrivateRoute? replacing}) async {
     if (locked) throw const FormatException('Unlock private connection storage first.');
     final next = {...routes, r.url.host: r};
+    if (replacing != null && replacing.url.host != r.url.host && identical(next[replacing.url.host], replacing)) {
+      next.remove(replacing.url.host);
+    }
     if (remove) next.remove(r.url.host);
     final index = SharedPreferencesAsync();
     if (next.isEmpty) {
@@ -308,10 +316,14 @@ class PrivateNetworks {
       await index.setString(_key, await CredentialVault.protect(jsonEncode(next.values.toList())));
     }
     final old = routes[r.url.host];
+    final replaced = replacing == null ? null : routes[replacing.url.host];
     routes
       ..clear()
       ..addAll(next);
     _schedule();
     if (old != null && (old != r || remove || !r.enabled)) await old.stop();
+    if (replaced != null && replaced != old && replaced != r && identical(replaced, replacing)) {
+      await replaced.stop();
+    }
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:plezy/utils/media_server_http_client.dart';
 import 'package:plezy/mpv/player/platform/webos_media_proxy.dart';
 import 'package:http/http.dart' as http;
@@ -7,7 +8,9 @@ import 'package:http/testing.dart';
 import 'package:plezy/utils/safe_http_redirects.dart';
 import 'package:plezy/services/credential_vault.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'test_helpers/prefs.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/private_network/network.dart';
 import 'package:plezy/utils/happy_eyeballs.dart';
@@ -44,6 +47,20 @@ void main() {
     });
     await expectLater(sendWithSafeRedirects(client, http.Request('GET', url)), throwsA(isA<UnsafeRedirectException>()));
     expect(calls, 1);
+  });
+  test('editing a connection to another host replaces and stops the previous route', () async {
+    resetSharedPreferencesForTest();
+    CredentialVault.resetKeyForTesting();
+    PrivateNetworks.routes.clear();
+    final old = PrivateRoute(Uri.parse('http://media.home:8096'), 'Jellyfin', 'old-fixture');
+    final replacement = PrivateRoute(Uri.parse('https://plex.home:32400'), 'Plex', 'new-fixture');
+    await PrivateNetworks.save(old);
+    await PrivateNetworks.save(replacement, replacing: old);
+    expect(old.enabled, isFalse);
+    expect(PrivateNetworks.forUri(old.url), isNull);
+    expect(PrivateNetworks.forUri(replacement.url), same(replacement));
+    expect(PrivateNetworks.routes, hasLength(1));
+    expect(PrivateNetworks.routes, contains(replacement.url.host));
   });
   final peer = Platform.environment['PLEAZYNG_TEST_PEER'];
   if (peer != null) {
