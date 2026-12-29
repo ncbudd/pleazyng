@@ -6,8 +6,12 @@
 revision](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73).
 Pleazyng independently integrated its runtime API and direct Prospero backend
 to dispatch ANVIL graphs from the embedded player with per-decoder buffers,
-fenced lifetime and CPU fallback. The generic host runtime does not execute the
-shader, and PS5 hardware output and timing remain unqualified. This credits the
+fenced lifetime and CPU fallback. Pleazyng also adapts the pinned Prospero
+memory wrappers: the selected public PS5 SDK does not export the upstream
+`kernel_vm_operation_lock/unlock` names, so the app build serializes those VM
+calls with a process-local pthread mutex and guards all six wrappers. The
+generic host runtime does not execute the shader, and the corrected cross-build,
+PS5 hardware output and timing still require verification. This credits the
 upstream runtime contribution and does not imply direct contribution to or
 endorsement of Pleazyng.
 

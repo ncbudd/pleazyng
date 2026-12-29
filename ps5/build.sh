@@ -54,6 +54,10 @@ assets="$tree/projects/evoplayer/assets"
     mkdir -p "$tree/third_party/openagc"
     git -C "$scratch/compiler/OpenAGC" archive HEAD -- CMakeLists.txt LICENSE include src |
         tar -x -C "$tree/third_party/openagc"
+    git -C "$scratch/compiler/OpenAGC" apply --unidiff-zero --check "$PWD/ps5/openagc-prospero.patch"
+    git -C "$tree" apply --unidiff-zero --directory=third_party/openagc "$PWD/ps5/openagc-prospero.patch"
+    python3 -B ps5/tests/test_openagc_prospero_patch.py \
+        "$tree/third_party/openagc/src/memory.c"
     (cd "$assets/pleazyng" && sha256sum anvil.sb anvil.reflection anvil-s.bin anvil-m.bin > anvil.sha256)
 )
 git init -q "$scratch/wasm3"

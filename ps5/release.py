@@ -126,6 +126,8 @@ def verify_source(path, version):
                 "player/projects/evoplayer/media/src/evo_anvil_agc_runtime.cpp",
                 "pleazyng/lib/ng/tv/theme/ng_obsidian.dart", "pleazyng/lib/ng/tv/theme/ng_tokens.dart",
                 "player/projects/evoplayer/include/pleazyng/tv_tokens.hpp", "pleazyng/lib/navigation/navigation_tabs.dart", "pleazyng/lib/ng/tv/shell/ng_rail_entries.dart", "player/projects/evoplayer/include/pleazyng/tabs.hpp",
+                "player/third_party/openagc/src/memory.c", "pleazyng/ps5/openagc-prospero.patch",
+                "pleazyng/ps5/tests/test_openagc_prospero_patch.py",
                 "player/third_party/wasm3/source/m3_core.c", "player/third_party/wasm3/LICENSE",
                 "player/third_party/openagc/src/runtime.c", "player/third_party/openagc/src/driver_prospero.c",
                 "player/third_party/openagc/include/openagc/runtime.h", "player/third_party/openagc/LICENSE",
@@ -151,6 +153,7 @@ def verify_source(path, version):
     required.add("player/projects/evoplayer/assets/licenses/pleazyng/PRIVACY.md")
     required.update({"pleazyng/ps5/" + name for name in (
         "shaders/anvil.comp", "openagc-psbc-linux.patch", "build_anvil_psbc.sh",
+        "openagc-prospero.patch", "tests/test_openagc_prospero_patch.py",
         "compile_anvil_agc.sh", "tests/anvil_agc.sh", "tests/anvil_agc.cpp",
         "native/anvil_agc.hpp", "native/anvil_compute.h", "native/anvil_gpu_layout.hpp",
         "native/anvil_agc_runtime.cpp",
