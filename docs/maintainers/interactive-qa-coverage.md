@@ -99,9 +99,40 @@ and creates the source/architecture identity file before build setup, so a
 failed build still leaves evidence. The workflow contract tests pass. The
 corrected exact-source x64/ARM64 run
 [`52450509058`](https://github.com/snapetech-org/pleazyng/actions/runs/52450509058)
-is now in progress. The failed run could not be canceled because the available
-GitHub Actions connector has no cancel-run operation; both old jobs have since
-completed as failures.
+also failed on both architectures before launch. Its logs confirm that the
+pinned DV tools were downloaded and verified, then CMake stopped because the
+MilkRust runtime had not been built. This was a second workflow setup failure,
+not an app result. The failed run could not be canceled because the available
+GitHub Actions connector has no cancel-run operation; both jobs completed as
+failures.
+
+## Current hosted qualification — 2026-12-29 04:49 UTC
+
+Commit `c7e66559cc958edc25f409a41202ac7df87f992c` adds the pinned Linux
+MilkRust build before Flutter configuration. Exact-source Linux run
+[`52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360)
+has both x64 and ARM64 jobs past dependency setup and the MilkRust build; both
+are compiling the same-source Pleazyng desktop app. Neither has reached app
+launch yet, so Linux interaction remains unqualified pending their results.
+
+The same push started Android/iOS source-only run
+[`52451087413`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087413).
+At this checkpoint its Android phone x86_64 and Fire TV interactive jobs are
+building/running, while Fire Tablet and the iOS simulator app and Podfile lock
+jobs are queued. Four lightweight canonical-source resolution jobs passed;
+those do not count as interactive coverage. Older-source Android/iOS runs
+[`52450508999`](https://github.com/snapetech-org/pleazyng/actions/runs/52450508999),
+[`52449759156`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759156),
+and [`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+remain active with their own source identities and are not merged into this
+checkpoint.
+
+Desktop workspace probe
+[`52446723631`](https://github.com/snapetech-org/pleazyng/actions/runs/52446723631)
+has passed Linux and Windows x64/ARM64 native workspace-view checks. Its macOS
+x64 and ARM64 jobs remain queued. These checks compile a workspace host and
+exercise window lifetime; they do not launch Pleazyng or qualify its UI. The
+cross-platform interactive goal remains open.
 
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
