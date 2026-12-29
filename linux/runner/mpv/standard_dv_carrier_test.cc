@@ -25,6 +25,49 @@ mpv::StandardDvMetadata Metadata() {
   return metadata;
 }
 
+void TestInterleaved(const mpv::StandardDvPacketBatch& batch) {
+  // Compare the renderer layout with a separate-plane scalar reference.
+  // Place the end of the packet prefix inside a row and vary the tail.
+  for (int width : {94, 96, 98, 102, 1920, 3840}) {
+    constexpr int height = 80;
+    const size_t stride = width + 7, pitch = 4 * width + 3;
+    const size_t length = (height - 1) * pitch + 4 * width;
+    std::vector<uint16_t> src(length, UINT16_MAX);
+    std::vector<uint16_t> planar[3];
+    std::array<mpv::StandardDvPlane, 3> reference, rgba;
+    for (int c = 0; c < 3; ++c) {
+      planar[c].resize(stride * height);
+      for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+          unsigned i = y * width + x;
+          auto sample = static_cast<uint16_t>(((i * (101 + 8 * c)) ^ (i >> (c + 1))) & 4095);
+          src[y * pitch + 4 * x + c] = planar[c][y * stride + x] = sample;
+        }
+      }
+      reference[c] = {planar[c].data(), stride, planar[c].size()};
+      rgba[c] = {src.data() + c, pitch, length - c, 4};
+    }
+    std::vector<uint32_t> expected(stride * height, UINT32_MAX), actual = expected;
+    assert(mpv::PackStandardDvCarrier(reference, width, height, batch, expected.data(), stride, expected.size()));
+    auto pack = [&] {
+      return mpv::PackStandardDvCarrier(rgba, width, height, batch, actual.data(), stride, actual.size());
+    };
+    assert(pack() && actual == expected);
+    // The final alpha word is optional. Guard vector loads at the boundary.
+    for (auto& plane : rgba) --plane.length;
+    assert(pack() && actual == expected);
+    for (auto& plane : rgba) ++plane.length;
+    for (int lane = 0; lane < 4; ++lane) {
+      for (int c = 0; c < 3; ++c) {
+        auto& word = src[(height - 1) * pitch + 4 * lane + c];
+        word |= 0x1000;
+        assert(!pack());
+        word &= 4095;
+      }
+    }
+  }
+}
+
 void TestFrameAdapter() {
   const auto metadata = Metadata();
   pleazyng_standard_dv_frame frame{};
@@ -257,6 +300,7 @@ int main() {
   metadata.level2 = {{2900, 2048, 2048, 2048, 2048, 2048, UINT16_MAX}, {2300, 2048, 2048, 2048, 2048, 2048, 0}};
   auto batch = mpv::PrepareStandardDvPackets(metadata, steady->next_state, false, kWidth, kHeight);
   assert(batch && batch->count == 2 && batch->next_state.metadata_id == 2);
+  TestInterleaved(*batch);
   assert(batch->next_state.payload[61] == 2 && batch->next_state.payload[23] == 0);
   assert(batch->packets[0][0] == 0x40 && batch->packets[1][0] == 0xc0 && batch->packets[1][1] == 0x22);
   // Golden CRC from libavutil's AV_CRC_32_IEEE with an all-ones initial value.

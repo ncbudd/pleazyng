@@ -115,7 +115,12 @@ struct Screen {
   std::vector<uint32_t> pixels;
   Clock::time_point recheck{};
 
-  explicit Screen(HWND owner) : host(owner), monitor(MonitorFromWindow(owner, MONITOR_DEFAULTTONULL)) {}
+  // The player can cancel while packing or waiting for DXGI. Check again
+  // before acquiring the output, changing driver state or queuing a flip.
+  const std::atomic<uint64_t>& epoch;
+  const uint64_t generation;
+  Screen(HWND owner, const std::atomic<uint64_t>& source, uint64_t current)
+      : host(owner), monitor(MonitorFromWindow(owner, MONITOR_DEFAULTTONULL)), epoch(source), generation(current) {}
   ~Screen() {
     if (chain) {
       // Remove the packed frame before returning the link to the desktop.
@@ -135,10 +140,13 @@ struct Screen {
   }
 
   bool Check() {
-    if (!IdleFullscreen(host, monitor)) return false;
+    if (epoch.load() != generation || !IdleFullscreen(host, monitor)) return false;
     if (Clock::now() >= recheck) {
       DISPLAYCONFIG_PATH_TARGET_INFO next{};
-      if (!DirectHdmi(info.szDevice, next) || next.id != path.id ||
+      MONITORINFOEXW display{};
+      display.cbSize = sizeof(display);
+      if (!GetMonitorInfoW(monitor, &display) || !EqualRect(&info.rcMonitor, &display.rcMonitor) ||
+          lstrcmpiW(display.szDevice, info.szDevice) || !DirectHdmi(info.szDevice, next) || next.id != path.id ||
           next.adapterId.HighPart != path.adapterId.HighPart || next.adapterId.LowPart != path.adapterId.LowPart ||
           next.refreshRate.Numerator != path.refreshRate.Numerator ||
           next.refreshRate.Denominator != path.refreshRate.Denominator)
@@ -215,7 +223,7 @@ struct Screen {
     pixels.resize(static_cast<size_t>(width) * height);
     if (!adapter.Pack(f.frame, *prepared, rgba.data(), 4 * width, rgba.size(), pixels.data(), width, pixels.size()))
       return false;
-    if (!chain && !Acquire()) return false;
+    if (!Check() || (!chain && !Acquire())) return false;
     BOOL exclusive = FALSE;
     ComPtr<IDXGIOutput> active;
     DXGI_OUTPUT_DESC display{};
@@ -228,7 +236,7 @@ struct Screen {
     texture->GetDesc(&desc);
     if (desc.Width != width || desc.Height != height || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return false;
     context->UpdateSubresource(texture.Get(), 0, nullptr, pixels.data(), width * 4, 0);
-    if (chain->Present(1, 0) != S_OK || !mode.Confirm()) return false;
+    if (epoch.load() != generation || chain->Present(1, 0) != S_OK || !mode.Confirm()) return false;
     adapter.Presented(std::move(*prepared));
     return true;
   }
@@ -243,7 +251,8 @@ struct Session {
   std::condition_variable wake;
   bool enabled, requested = false, ready = false, pending = false, stopped = false;
   bool started = false;
-  uint64_t cookie = 0, epoch = 0, acknowledged = 0, composed = 0;
+  uint64_t cookie = 0, acknowledged = 0, composed = 0;
+  std::atomic<uint64_t> epoch{0};
   unsigned misses = 0;
   const char* state = "waiting-for-renderer";
   Clock::time_point retry{}, last{};
@@ -268,11 +277,11 @@ struct Session {
     while (!stopped) {
       wake.wait(guard, [&] { return requested || stopped; });
       if (stopped) break;
-      const auto current = epoch;
+      const auto current = epoch.load();
       guard.unlock();
       try {
         std::unique_lock<std::mutex> owner(display_owner, std::try_to_lock);
-        Screen screen(host);
+        Screen screen(host, epoch, current);
         bool ok = owner.owns_lock() && screen.Probe();
         guard.lock();
         if (current == epoch && requested) {

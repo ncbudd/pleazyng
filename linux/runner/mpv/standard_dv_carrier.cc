@@ -4,6 +4,9 @@
 #include <limits>
 #include <set>
 #include <utility>
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+#endif
 
 namespace mpv {
 namespace {
@@ -50,6 +53,32 @@ bool FitsRaster(size_t stride, size_t length, size_t width, size_t height) {
   return stride >= width && stride <= std::numeric_limits<size_t>::max() / height &&
          length >= stride * (height - 1) + width;
 }
+
+#if defined(__SSE2__) || defined(_M_X64)
+// The GPU produces interleaved 16-bit Y, Cb, Cr and an unused channel.
+// Only process the area after the triplicated metadata. The generic
+// packer handles separate planes, parity and the end of a partial row.
+bool PackFour(const uint16_t* samples, uint32_t* output) {
+  const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(samples));
+  const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(samples + 8));
+  const __m128i unused = _mm_set1_epi64x(0x0000f000f000f000LL);
+  const __m128i invalid = _mm_and_si128(_mm_or_si128(a, b), unused);
+  if (_mm_movemask_epi8(_mm_cmpeq_epi8(invalid, _mm_setzero_si128())) != 0xffff) return false;
+  const __m128i yu = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(b), 0x88));
+  const __m128i va = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(b), 0xdd));
+  const __m128i uv = _mm_or_si128(_mm_srli_epi32(yu, 16), _mm_slli_epi32(va, 16));
+  const __m128i mean = _mm_avg_epu16(uv, _mm_shuffle_epi32(uv, 0xb1));
+  // Alternating Cb and Cr in 32-bit lanes, averaged over adjacent pixels.
+  const __m128i c = _mm_and_si128(_mm_shufflelo_epi16(_mm_shufflehi_epi16(mean, 0xd8), 0xd8), _mm_set1_epi32(4095));
+  const __m128i y = _mm_and_si128(yu, _mm_set1_epi32(4095));
+  const __m128i high_y = _mm_and_si128(_mm_slli_epi32(y, 4), _mm_set1_epi32(0xff00));
+  const __m128i high_c = _mm_slli_epi32(_mm_srli_epi32(c, 4), 16);
+  const __m128i low =
+      _mm_or_si128(_mm_and_si128(y, _mm_set1_epi32(15)), _mm_slli_epi32(_mm_and_si128(c, _mm_set1_epi32(15)), 4));
+  _mm_storeu_si128(reinterpret_cast<__m128i*>(output), _mm_or_si128(_mm_or_si128(high_y, high_c), low));
+  return true;
+}
+#endif
 
 bool Invertible(const std::array<int16_t, 9>& matrix) {
   const auto [a, b, c, d, e, f, g, h, i] = matrix;
@@ -203,13 +232,26 @@ bool PackStandardDvCarrier(
       return false;
   }
   const size_t metadata_pixels = packets.count * StandardDvPacketBatch::kPixelsPerPacket;
+#if defined(__SSE2__) || defined(_M_X64)
+  const bool rgba = planes[0].step == 4 && planes[1].step == 4 && planes[2].step == 4 &&
+                    planes[0].stride == planes[1].stride && planes[0].stride == planes[2].stride &&
+                    planes[0].samples + 1 == planes[1].samples && planes[0].samples + 2 == planes[2].samples &&
+                    FitsRaster(planes[0].stride, planes[0].length, 4 * width, height);
+#endif
   size_t pixel = 0;
   for (int row = 0; row < height; ++row) {
     const auto* luma = planes[0].samples + row * planes[0].stride;
     const auto* cb = planes[1].samples + row * planes[1].stride;
     const auto* cr = planes[2].samples + row * planes[2].stride;
     auto* target = output + row * output_stride;
-    for (int col = 0; col < width; col += 2) {
+    int col = 0;
+#if defined(__SSE2__) || defined(_M_X64)
+    if (rgba && pixel >= metadata_pixels) {
+      for (; col + 4 <= width; col += 4, pixel += 4)
+        if (!PackFour(luma + col * 4, target + col)) return false;
+    }
+#endif
+    for (; col < width; col += 2) {
       const uint16_t y0 = luma[col * planes[0].step], y1 = luma[(col + 1) * planes[0].step];
       const uint16_t cb0 = cb[col * planes[1].step], cb1 = cb[(col + 1) * planes[1].step];
       const uint16_t cr0 = cr[col * planes[2].step], cr1 = cr[(col + 1) * planes[2].step];
