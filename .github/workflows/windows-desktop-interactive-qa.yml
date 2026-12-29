@@ -180,6 +180,10 @@ jobs:
           $app = Join-Path $buildDir 'runner/Debug/pleazyng.exe'
           if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Windows app was not built: $app" }
 
+      - name: Stage the Windows debug runtime bundle
+        shell: pwsh
+        run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
+
       - name: Launch and interact with Pleazyng through Windows UI Automation
         shell: pwsh
         env:

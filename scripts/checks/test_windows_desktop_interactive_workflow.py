@@ -27,8 +27,15 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_both_windows_build_architectures_launch_the_actual_app(self) -> None:
         targets = self.workflow["jobs"]["windows-ui"]["strategy"]["matrix"]["include"]
         self.assertEqual({target["arch"] for target in targets}, {"x64", "arm64"})
-        self.assertIn("cmake --build $buildDir --config Debug", self.workflow["jobs"]["windows-ui"]["steps"][-3]["run"])
-        self.assertIn("windows_desktop_interactive_qa.ps1", self.workflow["jobs"]["windows-ui"]["steps"][-2]["run"])
+        steps = self.workflow["jobs"]["windows-ui"]["steps"]
+        build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
+        stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
+        launch = next(step for step in steps if step.get("name") == "Launch and interact with Pleazyng through Windows UI Automation")
+        self.assertIn("cmake --build $buildDir --config Debug", build["run"])
+        self.assertIn("cmake --install", stage["run"])
+        self.assertLess(steps.index(build), steps.index(stage))
+        self.assertLess(steps.index(stage), steps.index(launch))
+        self.assertIn("windows_desktop_interactive_qa.ps1", launch["run"])
 
     def test_patched_engine_installer_has_read_only_github_api_auth(self) -> None:
         install = next(
