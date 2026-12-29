@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../../../native/video/hdr10plus.h"
+#include "../../../native/video/hdr10plus_parallel.h"
 #include <cassert>
 #include <cstdio>
 #include <random>
@@ -42,7 +42,42 @@ static void checkBlocks() {
     assert(!measure(planes,pitch,4,4,invalid));
 }
 
+// Odd number of chroma rows exercises the band boundaries and merging.
+// Compare the final SEI bit for bit with the single-threaded implementation.
+static void checkWorkers() {
+    constexpr int w=1920, h=1082;
+    std::vector<uint16_t> y(w*h), u(w*h/4), v(w*h/4), uv(w*h/2);
+    std::mt19937 rng(17);
+    for (auto& a:y) a=rng()%1024;
+    for (unsigned i=0;i<u.size();++i) {
+        u[i]=rng()%1024;
+        v[i]=rng()%1024;
+        uv[2*i]=uint16_t(u[i]<<6);
+        uv[2*i+1]=uint16_t(v[i]<<6);
+    }
+    const uint8_t* planes[]={reinterpret_cast<uint8_t*>(y.data()),reinterpret_cast<uint8_t*>(u.data()),
+                             reinterpret_cast<uint8_t*>(v.data())};
+    int pitch[]={w*2,w,w};
+    PictureAnalyzer analyzer;
+    Statistics single, bands;
+    assert(measure(planes,pitch,w,h,single));
+    for (int index:{0,w*h/2,w*h-1}) {
+        y[index]+=1024;
+        assert(!analyzer.process(planes,pitch,w,h,bands));
+        y[index]-=1024;
+        assert(analyzer.process(planes,pitch,w,h,bands));
+        assert(prefixSei(single)==prefixSei(bands));
+    }
+    for (auto& a:y) a=uint16_t(a<<6);
+    planes[1]=reinterpret_cast<uint8_t*>(uv.data());
+    planes[2]=planes[1]+2;
+    pitch[1]=pitch[2]=w*2;
+    assert(analyzer.process<true>(planes,pitch,w,h,bands));
+    assert(prefixSei(single)==prefixSei(bands));
+}
+
 int main() {
+    checkWorkers();
     checkBlocks();
     for (int i=1;i<=1023;++i) {
         double code=i/1023.;

@@ -20,6 +20,12 @@ int main(void) {
     struct pz_planes converted = {{(uint8_t *)buffer.data,(uint8_t *)&u,(uint8_t *)&v}, {4,2,2},2,2};
     assert(pz_hdr_to_sdr(&converted, false, match, 8, 2, 2));
     for (int i = 0; i < 16; i++) assert(abs(match[i] - sdr[i+(i>=8 ? 2 : 0)]) <= 1);
+    assert(pz_map_hdr_to_sdr(&p, true, 4000, match, 8, 2, 2));
+    assert(match[4]==sdr[4] && match[8]==255);
+    assert(pz_map_hdr_to_sdr(&p, false, 4000, match, 8, 2, 2));
+    assert(match[4]<255 && match[8]==255);
+    assert(pz_map_hdr_to_sdr(&p, false, NAN, match, 8, 2, 2));
+    assert(match[4]>=254);
     p.data[0] = (uint8_t *)(y+3);
     p.stride[0] = -6;
     assert(pz_hdr_to_sdr(&p, true, match, 8, 2, 2) && match[0] == 255 && match[8] == 0);

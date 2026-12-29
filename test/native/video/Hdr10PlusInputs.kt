@@ -82,6 +82,7 @@ private fun checkWrapped(csd: ByteArray, frames: List<ByteArray>, expected: List
 
 internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
   checkPlanes()
+  checkRecovery(csd, frames, expected)
   checkWrapped(csd, frames, expected)
   val hardware = BrokenImageDecoder()
   var count = 0
@@ -94,4 +95,26 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   check(hardware.released && analyzer.provider == "FFmpeg")
   check(count == frames.size && analyzer.generated == count.toLong())
   println("Checked P010 bounds, decoder failover and length-prefixed replay of $count frames")
+}
+
+private fun checkRecovery(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
+  // A five-second stall exhausts even the 1 fps test budget on the first AU.
+  // The two cooldown pictures, a non-IDR and a CRA must pass untouched.
+  val leading = listOf(frames[0], frames[1], frames[2],
+    byteArrayOf(0, 0, 1, 2, 1, -128), byteArrayOf(0, 0, 1, 42, 1, -128))
+  for (hybrid in listOf(false, true)) {
+    val start = if (hybrid) listOf(frames[0], expected[1]) else leading
+    val wanted = start + if (hybrid) frames else expected
+    var n = 0
+    var tick = 0
+    val analyzer = Hdr10PlusAnalyzer(csd, 1f) { bytes, time, flags ->
+      check(time == n.toLong() && flags == 7)
+      check(bytes.contentEquals(wanted[n++]))
+    }
+    analyzer.clock = { if (tick++ == 0) 0L else 5_000_000_000L }
+    (start + frames).forEachIndexed { i, data -> analyzer.offer(data, i.toLong(), 7) }
+    analyzer.end()
+    check(analyzer.overruns == 1 && n == wanted.size)
+    check(analyzer.generated == if (hybrid) 0L else frames.size.toLong())
+  }
 }

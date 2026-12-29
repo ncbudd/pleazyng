@@ -508,6 +508,7 @@ class Session {
         {Value("dvGpuFrames"), Value(int(number("pleazyng-gpu-frames")))},
         {Value("dvFelFrames"), Value(int(number("pleazyng-fel-frames")))},
         {Value("dvReshapedFrames"), Value(int(number("pleazyng-reshaped-frames")))},
+        {Value("hdr10PlusGeneratedFrames"), Value(int(number("pleazyng-hdr10plus-frames")))},
         {Value("dvBaseFrames"), Value(int(number("pleazyng-base-frames")))},
         {Value("displayMode"), Value(native_hdr_ && rendered_.load() ? "HDR10 PQ 10-bit" : "")},
         {Value("output"), Value(

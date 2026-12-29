@@ -14,9 +14,9 @@ read -r -a cflags <<< "${FFMPEG_CFLAGS:-$(pkg-config --cflags libavcodec libavut
 read -r -a libs <<< "${FFMPEG_LIBS:-$(pkg-config --libs libavcodec libavutil)}"
 native="$root/test/native/video"
 android="$root/android/app/src/main"
-"${CXX:-c++}" -std=c++17 -O3 -Wall -Wextra -Werror "$native/hdr10plus_test.cpp" -o test
+"${CXX:-c++}" -std=c++17 -pthread -O3 -Wall -Wextra -Werror "$native/hdr10plus_test.cpp" -o test
 ./test
-"${CXX:-c++}" -std=c++17 -O3 -fPIC -shared -Wall -Wextra -Werror \
+"${CXX:-c++}" -std=c++17 -pthread -O3 -fPIC -shared -Wall -Wextra -Werror \
   -I"$java_home/include" -I"$java_home/include/$platform" "${cflags[@]}" \
   "$android/cpp/hdr10plus.cpp" "${libs[@]}" -o "$lib"
 kotlinc "$android/kotlin/com/edde746/plezy/exoplayer/Hdr10PlusAnalyzer.kt" \
@@ -30,19 +30,23 @@ for size in "${@:-320x180}"; do
   if (( ${size%x*} * ${size#*x} > 1920 * 1080 )); then
     count=4
     gop=keyint=1:bframes=0:rc-lookahead=0
+    if [[ ${HDR10PLUS_B_FRAMES:-0} == 1 ]]; then
+      count=8
+      gop=keyint=8:bframes=1:b-adapt=0:rc-lookahead=2
+    fi
   fi
   echo "Checking $size ($gop)"
   ffmpeg -loglevel error -y -filter_threads 1 -f lavfi -i "testsrc2=size=$size:rate=24" \
     -frames:v "$count" -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast \
     -x265-params "pools=none:frame-threads=1:ref=1:$gop:log-level=error:colorprim=9:transfer=16:colormatrix=9" -color_range tv \
     -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -f hevc chunk.hevc
-  # All pictures in the 4K chunk are independent IDRs with repeated headers.
+  # Repeat complete self-contained groups starting at an IDR.
   for ((i = 0; i < 24; i += count)); do cat chunk.hevc; done > clip.hevc
   ffprobe -v error -threads 1 -select_streams v -show_entries packet=pos,size -of csv=p=0 clip.hevc > clip.csv
   ffmpeg -threads 1 -loglevel error -i clip.hevc -f framemd5 -y clip.md5
   for mode in correctness timed; do
     args=()
-    if [[ $mode == timed ]]; then args=(24); fi
+    if [[ $mode == timed ]]; then args=(24 "${HDR10PLUS_CYCLES:-1}"); fi
     kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt "${args[@]}"
     ffmpeg -threads 1 -loglevel error -i result.hevc -f framemd5 -y result.md5
     cmp clip.md5 result.md5
@@ -54,7 +58,7 @@ import sys
 with open('frames.json', encoding='utf-8') as stream:
     frames = json.load(stream)['frames']
 assert len(frames) == 24
-if 'bframes=3' in sys.argv[1]:
+if 'bframes=0' not in sys.argv[1]:
     assert any(f['pict_type'] == 'B' for f in frames)
 for frame in frames:
     messages = [s for s in frame.get('side_data_list', []) if '2094-40' in s['side_data_type']]

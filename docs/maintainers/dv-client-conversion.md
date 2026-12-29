@@ -89,16 +89,24 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
-The FFmpeg route uses three decoder threads. Both routes budget 85% of the frame
-period. Once accumulated excess time reaches four such periods it flushes
-pending samples unchanged and stops inserting metadata. A decoder may
+The FFmpeg route uses three decoder threads. Both decoders can split 1080p
+and larger images between the caller and up to two persistent helpers.
+They merge exact channel maxima and all 4096 bins before calculating global
+percentiles. All workers finish before returning the borrowed frame.
+Both routes budget 85% of the frame period. Processing ahead earns up to
+850 ms of reserve. Time spent waiting for more input consumes that reserve.
+Four periods of excess time after exhausting the reserve flush pending
+samples unchanged. Only timing failures retry. After two seconds of input,
+the next IDR may start a fresh analysis session. The delay doubles on
+repeated overload up to 32 seconds. Open GOPs without another IDR stay on
+the base. An authored message during cooldown cancels generation. A decoder may
 retain previous frame side data. Count inserted messages in the stream
 separately from inspecting decoder output.
 
 The ST 2094-40 counter counts inserted samples. Only receiver-side verification
-can establish dynamic metadata delivery. The generator is specific to the
-Android Media3 HEVC route. No other output is promoted to HDR10+ from a title
-hint, PQ flag or a generated sample count.
+can establish dynamic metadata delivery. Android Media3 inserts HEVC SEI. The embedded TV
+path below uses decoded-frame side data. Neither counter proves a display
+mode change.
 
 ### Experimental engine: real-time output targets
 
@@ -166,6 +174,17 @@ switch the video chain to its compatible base. Inspect the player stats
 `dvFelFrames`, `dvReshapedFrames`, `dvBaseFrames`, `dvGpuFrames`
 and `dvCompositionDegraded`. Counts refer to prepared pictures.
 
+The embedded Tizen and webOS mpv builds measure the final limited-range
+BT.2020 NCL PQ image after base selection, reshaping or FEL reconstruction.
+They retain authored HDR10+ when the base pixels are unchanged. When pixels
+change, they discard stale dynamic metadata and compute new ST 2094-40
+side data with the same meter as Android. `hdr10PlusGeneratedFrames` counts
+these attachments. HLG, SDR and opaque video planes bypass the meter.
+Reconstruction takes priority. Three consecutive measurement overruns pause
+analysis for five seconds. The software SDR renderer uses measured MaxSCL to
+roll off highlights above 1000 nits. The Vulkan plane still signals static PQ.
+The software renderer and the NDL route cannot confirm a TV HDR10+ mode.
+
 The TV and PS5 compositors use the layer placement in the
 [pinned libplacebo renderer](https://github.com/haasn/libplacebo/blob/275f7dea27924cdd34ab2e6c20e448b6bc4fab65/src/renderer.c)
 for half-size EL. Luma aligns horizontally at the left sample and vertically
@@ -209,7 +228,12 @@ statistics, SEI escaping, colour transforms and a decoded HEVC round trip.
 Run `bash test/native/video/check_hdr10plus.sh 320x180 3840x2160`
 with a JDK, Kotlin, Python 3, FFmpeg with libx265, the FFmpeg development
 libraries and a C++17 compiler. The generated clips and decoded hashes are
-temporary and stay on the test machine.
+temporary and stay on the test machine. Set `HDR10PLUS_CYCLES=120` to check
+2880 pictures at 24 fps with a strict aggregate 85% budget, zero deadline
+trips, byte-identical generated packets across repeats and bounded test memory.
+Set `HDR10PLUS_B_FRAMES=1` to use a higher-memory 4K fixture with reordered
+pictures. These are repeated synthetic groups. The host test excludes
+compositing, real-time audio, hardware display and thermal throttling on a TV.
 
 For manual JNI testing, generate a short Annex B Main 10 clip with B pictures,
 BT.2020 non-constant-luminance matrix and PQ transfer. Use FFprobe packet

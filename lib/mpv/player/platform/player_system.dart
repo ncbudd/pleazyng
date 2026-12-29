@@ -88,8 +88,9 @@ class PlayerSystem extends PlayerBase
 
   static Future<bool> probeNativeTvHdrMotion() async {
     try {
-      return await const MethodChannel('org.snapetech.pleazyng/system_video')
-              .invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
+      return await const MethodChannel(
+            'org.snapetech.pleazyng/system_video',
+          ).invokeMethod<bool>('hdrMotionAvailable', const {'id': 0}) ??
           false;
     } on PlatformException {
       return false;
@@ -165,6 +166,7 @@ class PlayerSystem extends PlayerBase
   String? _output, _decoder, _displayMode;
   int? _detailFrames, _detailDrops;
   bool _dvDegraded = false;
+  int _hdr10PlusFrames = 0;
   int _gpuFrames = 0, _felFrames = 0, _reshapeFrames = 0, _baseFrames = 0;
   final _detailClock = Stopwatch();
   int _nextDetailReport = 0;
@@ -477,8 +479,10 @@ class PlayerSystem extends PlayerBase
                   : win.WinVideoPlayerController.networkUrl(uri);
               controller.nativeSurface = nativeSurface;
               _windowsEvents = controller.videoEventStream.listen((_) {}, onError: (Object _) {});
-              await Future.any([controller.initialize(), interrupted.future])
-                  .timeout(const Duration(seconds: 35) - deadline.elapsed);
+              await Future.any([
+                controller.initialize(),
+                interrupted.future,
+              ]).timeout(const Duration(seconds: 35) - deadline.elapsed);
               if (!_current(generation)) return;
               if (controller.value.isInitialized) {
                 _texture = controller.value.textureId;
@@ -796,6 +800,7 @@ class PlayerSystem extends PlayerBase
     _dvDegraded = info['dvCompositionDegraded'] == true;
     _gpuFrames = (info['dvGpuFrames'] as num?)?.toInt() ?? 0;
     _felFrames = (info['dvFelFrames'] as num?)?.toInt() ?? 0;
+    _hdr10PlusFrames = (info['hdr10PlusGeneratedFrames'] as num?)?.toInt() ?? 0;
     _reshapeFrames = (info['dvReshapedFrames'] as num?)?.toInt() ?? 0;
     _baseFrames = (info['dvBaseFrames'] as num?)?.toInt() ?? 0;
     _decoder = info['hardwareDecoder'] as String?;
@@ -1057,6 +1062,7 @@ class PlayerSystem extends PlayerBase
     if (_dvDegraded) 'dvCompositionDegraded': true,
     if (_gpuFrames > 0) 'dvGpuFrames': _gpuFrames,
     if (_felFrames > 0) 'dvFelFrames': _felFrames,
+    if (_hdr10PlusFrames > 0) 'hdr10PlusGeneratedFrames': _hdr10PlusFrames,
     if (_reshapeFrames > 0) 'dvReshapedFrames': _reshapeFrames,
     if (_baseFrames > 0) 'dvBaseFrames': _baseFrames,
     if (_displayMode?.isNotEmpty == true) 'displayMode': _displayMode,
@@ -1126,6 +1132,7 @@ class PlayerSystem extends PlayerBase
     _pacing = WebOsHdPacing();
     _detailFrames = _detailDrops = null;
     _dvDegraded = false;
+    _hdr10PlusFrames = 0;
     _gpuFrames = _felFrames = _reshapeFrames = _baseFrames = 0;
     _poll?.cancel();
     final id = _id;

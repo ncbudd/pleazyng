@@ -162,6 +162,8 @@ def motion_source_key():
     files = [source / name for name in ("opencl_motion.h", "motion_kernels.cl", "motion_kernels.h")]
     files += [HERE / name for name in ("framerate-opencl.patch", "opencl_blend.h", "video.patch", "hdr_video.c", "hdr_video.h", "hdr_transfer.h", "install_dv.py", "dv_frame.h", "dv_compose.h", "dv_compose.cl", "dv_opencl.h", "install_hdr_video.py", "install_detail.py", "install_ndl.py")]
     files.append(HERE.parent.parent / "shared/tv_mpv/opencl_devices.h")
+    files.append(HERE.parent.parent / "native/video/hdr10plus_meter.h")
+    files.append(HERE / "hdr10plus_frame.h")
     for path in sorted(files):
         digest.update(path.name.encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()

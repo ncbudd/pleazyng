@@ -22,6 +22,10 @@ internal class Hdr10PlusAnalyzer(
     private const val DEFAULT_FPS = 30f
     private const val MAX_FPS = 120f
     private const val MAX_DEBT_FRAMES = 4L
+    private const val IDR_WITH_RADL = 19
+    private const val IDR_NO_LEADING = 20
+    private const val MAX_COOLDOWN_SECONDS = 32
+    private const val INITIAL_COOLDOWN_SECONDS = 2
     private const val TEMPORAL_ID_MASK = 7
     private const val HEVC_VCL_LIMIT = 32
     private const val HEVC_TYPE_MASK = 0x7e
@@ -78,7 +82,15 @@ internal class Hdr10PlusAnalyzer(
   val provider: String get() = decoder.provider
   private var stopped = false
   private var debtNs = 0L
-  private val budget = (FRAME_BUDGET_NS / (if (fps in 1f..MAX_FPS) fps else DEFAULT_FPS)).toLong()
+  private var previousEnd: Long? = null
+  private val rate = if (fps in 1f..MAX_FPS) fps else DEFAULT_FPS
+  private val budget = (FRAME_BUDGET_NS / rate).toLong()
+  private var cooldown = INITIAL_COOLDOWN_SECONDS
+  private var skip = 0
+  private var waitForIdr = false
+  internal var clock: () -> Long = System::nanoTime
+  var overruns = 0
+    private set
 
   // Null output means that the stream should continue as ordinary HEVC.
   val active: Boolean get() = !stopped
@@ -88,15 +100,21 @@ internal class Hdr10PlusAnalyzer(
   fun discard() {
     decoder.closeDecoder()
     queue.clear()
+    previousEnd = null
     bytes = 0
     debtNs = 0L
     serial = 0
+    waitForIdr = false
+    skip = 0
+    cooldown = INITIAL_COOLDOWN_SECONDS
     stopped = false
   }
 
   fun end() {
-    if ((!decoder.submit(null, 0) || !drain()) && retryBuffered()) {
-      if (decoder.submit(null, 0)) drain()
+    if (!waitForIdr && !stopped) {
+      if ((!decoder.submit(null, 0) || !drain()) && retryBuffered()) {
+        if (decoder.submit(null, 0)) drain()
+      }
     }
     stop()
   }
@@ -120,22 +138,30 @@ internal class Hdr10PlusAnalyzer(
     return if (lengthPrefixed) annexB(main) else main
   }
 
-  private fun full(size: Int) = stopped || queue.size >= MAX_PICTURES || size > MAX_BYTES - bytes
-
   fun offer(
     data: ByteArray, time: Long, flags: Int, lengthPrefixed: Boolean = false, wrapped: Boolean = false
   ) {
-    val start = System.nanoTime()
-    val input = if (full(data.size)) null else video(data, lengthPrefixed, wrapped)
+    val start = clock()
+    val full = stopped || queue.size >= MAX_PICTURES || data.size > MAX_BYTES - bytes
+    val input = if (full) null else video(data, lengthPrefixed, wrapped)
     val vcl = input?.let { firstSlice(it) } ?: -1
-    if (input == null || vcl < 0 || !decoder.ensureOpen()) {
+    if (input == null || vcl < 0) {
       stop()
       emit(data, time, flags)
-      return
+    } else if (waitForIdr && !resumeAtIdr(input, vcl)) {
+      emit(data, time, flags)
+    } else if (!decoder.ensureOpen()) {
+      stop()
+      emit(data, time, flags)
+    } else {
+      submit(UnitData(data, time, flags, ++serial, vcl + if (wrapped) LONG_PREFIX else 0,
+        Framing(lengthPrefixed, wrapped)), input, start)
     }
-    val offset = if (wrapped) LONG_PREFIX else 0
-    queue.addLast(UnitData(data, time, flags, ++serial, offset + vcl, Framing(lengthPrefixed, wrapped)))
-    bytes += data.size
+  }
+
+  private fun submit(frame: UnitData, input: ByteArray, start: Long) {
+    queue.addLast(frame)
+    bytes += frame.bytes.size
     val submitted = decoder.submit(input, serial) && drain()
     if (!submitted && !retryBuffered()) {
       stop()
@@ -143,9 +169,41 @@ internal class Hdr10PlusAnalyzer(
     }
     // A frame-threaded decoder finishes in bursts. Charge actual elapsed
     // time for submission, analysis and insertion, against 85% of a frame period.
-    // One fast packet cannot hide sustained overload or build up credit.
-    debtNs = maxOf(0L, debtNs + (System.nanoTime() - start) - budget)
-    if (debtNs >= MAX_DEBT_FRAMES * budget) stop()
+    // At most 850 ms of earned lead (one second of the analysis budget).
+    // A network wait or read-ahead pause consumes the lead. Only take credit
+    // for completed pictures already passed to the playback pipeline.
+    val end = clock()
+    if (debtNs < 0) debtNs = minOf(0L, debtNs + (start - (previousEnd ?: start)))
+    previousEnd = end
+    debtNs = maxOf(-FRAME_BUDGET_NS, debtNs + (end - start) - budget)
+    if (debtNs < 0 && generated == 0L) debtNs = 0L
+    if (debtNs >= MAX_DEBT_FRAMES * budget) {
+      stop()
+      overruns++
+      stopped = false
+      waitForIdr = true
+      skip = (cooldown * rate).toInt()
+      cooldown = minOf(cooldown * 2, MAX_COOLDOWN_SECONDS)
+    }
+  }
+
+  // Only a timing failure is transient. Continue checking every access unit
+  // during cooldown, so even one authored SEI permanently suppresses generation.
+  // Reset the auxiliary decoder at a closed random access point. A CRA can
+  // have leading pictures needing old references, so keep waiting in that case.
+  private fun resumeAtIdr(input: ByteArray, vcl: Int): Boolean {
+    if (skip > 0) {
+      skip--
+      return false
+    }
+    val prefix = if (input[vcl + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
+    val type = (input[vcl + prefix].toInt() and HEVC_TYPE_MASK) ushr 1
+    if (type == IDR_WITH_RADL || type == IDR_NO_LEADING) {
+      debtNs = 0L
+      serial = 0L
+      waitForIdr = false
+    }
+    return !waitForIdr
   }
 
   // Some codecs accept the configuration, then expose only eight-bit or
@@ -209,8 +267,13 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     fun release()
   }
 
-  external fun measureP010(id: Long, w: Int, h: Int, buffers: Array<ByteBuffer>, strides: IntArray): ByteArray?
-  private external fun create(csd: ByteArray): Long
+  fun measureP010(id: Long, w: Int, h: Int, buffers: Array<ByteBuffer>, strides: IntArray): ByteArray? =
+    analyzeP010(ptr, id, intArrayOf(w, h), buffers, strides)
+
+  private external fun analyzeP010(
+    ptr: Long, id: Long, size: IntArray, buffers: Array<ByteBuffer>, strides: IntArray
+  ): ByteArray?
+  private external fun create(csd: ByteArray?): Long
   private external fun send(ptr: Long, data: ByteArray?, serial: Long): Boolean
   private external fun receive(ptr: Long): ByteArray?
   private external fun destroy(ptr: Long)
@@ -234,7 +297,8 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     try {
       System.loadLibrary("dovi_bridge")
       hardware = if (softwareOnly) null else accelerate?.invoke()
-      if (hardware == null) ptr = create(init)
+      // A P010 decoder shares only the measurement workers, not a second HEVC decoder.
+      ptr = create(if (hardware == null) init else null)
     } catch (_: LinkageError) {
       closeDecoder()
     }

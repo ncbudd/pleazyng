@@ -84,6 +84,8 @@ static enum pz_picture pz_convert_frame(struct mp_image **ref,int profile,bool a
     p->color.transfer=p->transfer_orig=PL_COLOR_TRC_PQ;
     p->chroma_location=PL_CHROMA_CENTER;
     // Source HDR10+ describes different pixels. Clear its scene statistics.
+    p->color.hdr.ootf=(struct pl_hdr_bezier){0};
+    p->color.hdr.max_pq_y=p->color.hdr.avg_pq_y=0;
     p->color.hdr.scene_avg=0;
     memset(p->color.hdr.scene_max,0,sizeof(p->color.hdr.scene_max));
     mp_image_unrefp(ref);

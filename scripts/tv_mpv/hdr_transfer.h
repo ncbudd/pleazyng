@@ -107,13 +107,17 @@ static inline bool pz_hlg_to_pq(const struct pz_planes *p, struct pz_pq_buffer *
     return true;
 }
 // Map absolute display light into the sRGB texture before compositing UI.
-// Extended Reinhard with a 1000-nit white point and hue-preserving gain.
+// Extended Reinhard with a 1000-nit default white point and hue-preserving gain.
 // Desaturate out-of-gamut Rec.709 values towards the same mapped luminance.
-static inline bool pz_hdr_to_sdr(const struct pz_planes *p, bool hlg, uint8_t *dst,
+static inline bool pz_map_hdr_to_sdr(const struct pz_planes *p, bool hlg, float peak, uint8_t *dst,
                                  ptrdiff_t stride, int width, int height) {
     if (!pz_valid_planes(p) || !dst || width < 1 || height < 1 || width > 8192 || height > 8192 ||
         (stride > -4*width && stride < 4*width)) return false;
     pthread_once(&pz_initialized, pz_init_transfer);
+    // Retain the default for HLG, absent metadata or dim scenes. Roll off
+    // brighter PQ highlights to the measured scene peak instead of clipping.
+    float white = !hlg && isfinite(peak) && peak > 1000 && peak <= 10000 ? peak : 1000;
+    float shoulder = 100 / (white * white);
     for (int y = 0; y < height; ++y) {
         uint8_t *row = dst + stride*y;
         int sy = ((2*y+1)*p->h)/(2*height);
@@ -121,7 +125,7 @@ static inline bool pz_hdr_to_sdr(const struct pz_planes *p, bool hlg, uint8_t *d
             int sx = ((2*x+1)*p->w)/(2*width);
             struct pz_rgb v = pz_linear(p, sx, sy, hlg);
             float l = pz_y2020(v);
-            float scale = (1 + l*.0001f)/(100 + l);
+            float scale = (1 + l*shoulder)/(100 + l);
             float grey = fminf(l*scale, 1);
             float r = scale*(1.660491f*v.r - .587641f*v.g - .072850f*v.b) - grey;
             float g = scale*(-.124550f*v.r + 1.1329f*v.g - .008350f*v.b) - grey;
@@ -136,4 +140,9 @@ static inline bool pz_hdr_to_sdr(const struct pz_planes *p, bool hlg, uint8_t *d
         }
     }
     return true;
+}
+
+static inline bool pz_hdr_to_sdr(const struct pz_planes *p, bool hlg, uint8_t *dst,
+                                 ptrdiff_t stride, int width, int height) {
+    return pz_map_hdr_to_sdr(p,hlg,0,dst,stride,width,height);
 }

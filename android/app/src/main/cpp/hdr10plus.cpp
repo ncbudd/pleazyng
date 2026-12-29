@@ -2,7 +2,7 @@
 #include <jni.h>
 #include <memory>
 #include <new>
-#include "../../../../../native/video/hdr10plus.h"
+#include "../../../../../native/video/hdr10plus_parallel.h"
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/mem.h>
@@ -10,6 +10,7 @@ extern "C" {
 
 namespace {
 struct Analyzer {
+    pleazyng::hdr::PictureAnalyzer analyzer;
     AVCodecContext* ctx = nullptr;
     AVPacket* packet = av_packet_alloc();
     AVFrame* frame = av_frame_alloc();
@@ -53,7 +54,7 @@ static jbyteArray response(JNIEnv* env,int64_t id,const pleazyng::hdr::Statistic
 #define JNI_METHOD(name) Java_com_edde746_plezy_exoplayer_HdrAnalysisDecoder_##name
 extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(create)(JNIEnv* env,jobject,jbyteArray init) {
     auto state=std::unique_ptr<Analyzer>(new(std::nothrow) Analyzer());
-    if (!state || !init || !state->init(env,init)) return 0;
+    if (!state || (init && !state->init(env,init))) return 0;
     return reinterpret_cast<jlong>(state.release());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(destroy)(JNIEnv*,jobject,jlong ptr) {
@@ -86,7 +87,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(receive)(JNIEnv* env,jobject,
         f->color_primaries!=AVCOL_PRI_BT2020 || f->colorspace!=AVCOL_SPC_BT2020_NCL ||
         f->color_range==AVCOL_RANGE_JPEG || av_frame_get_side_data(f,AV_FRAME_DATA_DYNAMIC_HDR_PLUS)) return nullptr;
     pleazyng::hdr::Statistics stats{};
-    if (!pleazyng::hdr::measure(f->data,f->linesize,f->width,f->height,stats)) return nullptr;
+    if (!s->analyzer.process(f->data,f->linesize,f->width,f->height,stats)) return nullptr;
     const auto id=f->pts;
     av_frame_unref(f);
     return response(env,id,stats);
@@ -94,8 +95,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(receive)(JNIEnv* env,jobject,
 
 // Only direct, bounded P010 planes from MediaCodec.getOutputImage. Keep
 // ownership with the image and finish reading before the codec releases it.
-extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(measureP010)(
-    JNIEnv* env,jobject,jlong id,jint w,jint h,jobjectArray buffers,jintArray strides) {
+extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(analyzeP010)(
+    JNIEnv* env,jobject,jlong ptr,jlong id,jintArray size,jobjectArray buffers,jintArray strides) {
+    if (!size || env->GetArrayLength(size)!=2) return nullptr;
+    jint dimensions[2];
+    env->GetIntArrayRegion(size,0,2,dimensions);
+    if (env->ExceptionCheck()) return nullptr;
+    const int w=dimensions[0], h=dimensions[1];
     if (id<=0 || !buffers || !strides || w<2 || h<2 || w>4096 || h>2304 || ((w|h)&1) ||
         env->GetArrayLength(buffers)!=3 || env->GetArrayLength(strides)!=3) return nullptr;
     jint pitch[3];
@@ -112,6 +118,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(measureP010)(
         if (!planes[c]) return nullptr;
     }
     pleazyng::hdr::Statistics stats{};
-    if (!pleazyng::hdr::measure<true>(planes,pitch,w,h,stats)) return nullptr;
+    auto state=reinterpret_cast<Analyzer*>(ptr);
+    bool ok=state ? state->analyzer.process<true>(planes,pitch,w,h,stats)
+                  : pleazyng::hdr::measure<true>(planes,pitch,w,h,stats);
+    if (!ok) return nullptr;
     return response(env,id,stats);
 }

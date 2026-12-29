@@ -33,11 +33,13 @@ def integrate(tree: Path):
                     src.params.color.transfer == PL_COLOR_TRC_HLG)) {
             struct pz_planes planes = {{src.planes[0], src.planes[1], src.planes[2]},
                 {src.stride[0], src.stride[1], src.stride[2]}, src.w, src.h};
+            const float *maxscl = src.params.color.hdr.scene_max;
+            float peak = fmaxf(maxscl[0], fmaxf(maxscl[1], maxscl[2]));
             if ((src.dovi && !src.params.no_dovi) || imgfmt2pixfmt(src.imgfmt) != AV_PIX_FMT_YUV420P10LE ||
                 src.params.repr.sys != PL_COLOR_SYSTEM_BT_2020_NC ||
                 src.params.color.primaries != PL_COLOR_PRIM_BT_2020 ||
                 src.params.repr.levels != PL_COLOR_LEVELS_LIMITED ||
-                !pz_hdr_to_sdr(&planes, src.params.color.transfer == PL_COLOR_TRC_HLG,
+                !pz_map_hdr_to_sdr(&planes, src.params.color.transfer == PL_COLOR_TRC_HLG, peak,
                                dst.planes[0], dst.stride[0], dst.w, dst.h))
                 return MPV_ERROR_UNSUPPORTED;
         } else if (mp_sws_scale(p->sws, &dst, &src) < 0) {''')

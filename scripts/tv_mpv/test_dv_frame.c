@@ -4,6 +4,12 @@
 #include <stdio.h>
 #include <time.h>
 #include "player/dv_frame.h"
+// The rest of this image harness uses libc rather than mpv's talloc arena.
+#undef MP_TARRAY_APPEND
+#define MP_TARRAY_APPEND(ctx,p,n,value) do { \
+    (p)=realloc((p),((n)+1)*sizeof(*(p))); assert(p); (p)[(n)++]=(value); \
+} while(0)
+#include "player/hdr10plus_frame.h"
 
 static int allocations;
 enum AVPixelFormat imgfmt2pixfmt(int fmt) { return fmt==1?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_NONE; }
@@ -60,6 +66,29 @@ static struct mp_image *solid(int w,int h,int level) {
     }
     return p;
 }
+static void check_metadata(struct mp_image *pic) {
+    assert(pz_attach_hdr_plus(pic));
+    assert(!pz_attach_hdr_plus(pic));
+    assert(pic->num_ff_side_data==1);
+    const struct mp_ff_side_data *sd=pic->ff_side_data;
+    assert(sd->type==AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+    const AVDynamicHDRPlus *hdr=(const void *)sd->buf->data;
+    uint8_t *t35=NULL;
+    size_t bytes=0;
+    assert(!av_dynamic_hdr_plus_to_t35(hdr,&t35,&bytes) && bytes>0);
+    AVDynamicHDRPlus *read=av_dynamic_hdr_plus_alloc(NULL);
+    assert(read && !av_dynamic_hdr_plus_from_t35(read,t35,bytes));
+    assert(read->num_windows==1 && read->application_version==1);
+    assert(read->params[0].num_distribution_maxrgb_percentiles==9);
+    assert(read->params[0].average_maxrgb.num>0);
+    for(int i=0;i<3;i++) {
+        float light=av_q2d(read->params[0].maxscl[i])*10000;
+        assert(fabsf(pic->params.color.hdr.scene_max[i]-light)<.01f);
+    }
+    av_free(read);
+    av_free(t35);
+}
+
 // Compare padded, non-uniform frames against the independent CPU loop.
 static void compare_paths(struct pz_gpu **gpu,AVBufferRef *buf,int scale) {
     int w=96,h=64;
@@ -152,9 +181,11 @@ int main(int argc,char **argv) {
             assert(kind==PZ_FEL && y>600 && y<618);
             assert(pic->params.color.transfer==PL_COLOR_TRC_PQ && pic->num_ff_side_data==0);
             assert(pic->pts==5 && !pic->enhancement_layer);
+            check_metadata(pic);
         } else {
             assert(kind==PZ_BASE && y==512 && pic->params.color.transfer==PL_COLOR_TRC_HLG);
             assert(pic->num_ff_side_data==1 && pic->ff_side_data[0].type==AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+            assert(!pz_attach_hdr_plus(pic));
         }
         mp_image_unrefp(&pic);
     }
@@ -182,6 +213,7 @@ int main(int argc,char **argv) {
         assert(pz_convert_frame(&pic,profile,true,&gpu)==PZ_RESHAPED);
         int y=*(uint16_t *)pic->planes[0];
         assert(y>=501 && y<=503);
+        check_metadata(pic);
         mp_image_unrefp(&pic);
     }
     m->curves[1].mmr_order[0]=3;
