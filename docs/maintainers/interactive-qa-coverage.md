@@ -41,9 +41,15 @@ Flutter integration tests reuse a binding already installed by their runner.
   rail's 150 ms delayed-collapse; re-entry canceled the timer before the rail
   cleared its hovered state. Artifacts and logs are retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52473834221/`.
-  Commit `2d5b4fa83` waits 250 ms outside the rail before re-entering at x=68.
-  Fourteen focused Linux workflow tests pass; exact-source requalification is
-  running in [`52479503787`](https://github.com/snapetech-org/pleazyng/actions/runs/52479503787).
+  Commit `2d5b4fa83` waited 250 ms after moving to x=120, but both exact-source
+  lanes in [`52479503787`](https://github.com/snapetech-org/pleazyng/actions/runs/52479503787)
+  still failed at Search. The captured screen showed the rail collapsed; the
+  x=120 move did not reliably guarantee a full exit/re-entry. Evidence is
+  retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52479503787/`.
+  The harness now exits at x=300, waits 250 ms, then re-enters at x=68, so the
+  exit is outside either rail width. Fourteen focused Linux workflow tests are
+  being rerun; exact-source CI validation is still pending.
 - Commit `101adf343` builds the full Windows CMake graph before installing the
   debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
   x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)
@@ -61,15 +67,20 @@ Flutter integration tests reuse a binding already installed by their runner.
   The Windows harness now uses Flutter's desktop integration-test runner to
   launch the real app and tap its widget tree, with a disposable profile and
   retained interaction events. Seven focused Windows workflow tests, seven
-  pointer-binding tests, and targeted analysis pass; the replacement lane has
-  not run in CI yet.
-- The current Android/iOS aggregate
+  pointer-binding tests, targeted analysis, and the complete commit hook pass.
+  Exact-source Windows x64/ARM64 run
+  [`52481366442`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366442)
+  is in progress.
+- The phone lane in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
-  includes phone, Fold, Fire TV, Fire Tablet, universal tablet, universal and
-  Amazon Automotive, API 28, plus the iPhone/iPad codec suites. Android phone,
-  Fire TV and Fold jobs have started; the iOS simulator job is pending. Older
-  duplicate aggregate runs `52468991556`, `52471551783` and `52471728926` were
-  canceled after this newer superset started.
+  failed with the emulator back at its launcher; phone screenshot, UI dump,
+  APK hashes, emulator diagnostics, and job metadata are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52473834232/`.
+  The remaining task-owned jobs in that known-failing aggregate were canceled.
+  Exact-source replacement aggregate
+  [`52481366460`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366460)
+  is active/queued for Android phone, Fold, Fire TV, Fire Tablet, universal
+  tablet, Automotive, API 28 and iPhone/iPad codec suites.
 - Universal macOS UI run
   [`52464138155`](https://github.com/snapetech-org/pleazyng/actions/runs/52464138155)
   is queued. Unsigned iOS, macOS and tvOS compile/test lanes are queued in
