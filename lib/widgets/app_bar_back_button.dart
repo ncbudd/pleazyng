@@ -118,6 +118,10 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Semantics(
+              // Keep this node distinct from surrounding detail-page
+              // semantics. Without a container, Linux's native accessibility
+              // bridge can retain the push-button role but drop its name.
+              container: true,
               label: semanticLabel,
               button: true,
               onTap: _handlePressed,

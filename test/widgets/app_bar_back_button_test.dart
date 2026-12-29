@@ -58,6 +58,33 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('keeps the localized Back name inside surrounding detail semantics', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final focusNode = FocusNode(debugLabel: 'back_button_nested_semantics');
+    addTearDown(focusNode.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Semantics(
+            container: true,
+            label: 'Media details',
+            child: InputModeTracker(
+              child: Scaffold(
+                body: AppBarBackButton(focusNode: focusNode, onPressed: () {}),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final back = find.bySemanticsLabel(t.common.back);
+    expect(back, findsOneWidget);
+    expect(find.bySemanticsLabel('Media details'), findsOneWidget);
+    expect(tester.getSemantics(back).getSemanticsData().label, t.common.back);
+    semantics.dispose();
+  });
+
   testWidgets('without onPressed it pops like a system back: a PopScope can veto it', (tester) async {
     var blocked = 0;
     var allowPop = false;

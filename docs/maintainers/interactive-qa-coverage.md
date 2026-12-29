@@ -2909,6 +2909,40 @@ classifying the picker failure as an application defect or marking this codec
 journey passed. The full failure artifact is retained under
 `/home/keith/Documents/qa/pleazyng-interactive-qa-20261218/tablet-run-50774838445/`.
 
+### Linux Back accessibility failure and Windows attach failure — 2026-12-29
+
+Exact-source Linux run
+[`52515962808`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962808)
+used `d9aa21fad851053a36da4fe2ce6f1df3022b4162`. Both x64 and ARM64 completed
+fresh onboarding, sign-in, search, and movie detail, then timed out waiting for
+the detail Back control. The screenshots show the arrow on screen; each
+AT-SPI tree contains an unnamed push-button node at that location, so the
+previous semantics wrapper did not fix the native accessible name. This is an
+accessibility defect, not an app crash. Both architecture artifacts and full
+logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52515962808/`.
+The current fix makes the Back semantics an isolated container and adds a
+widget regression with surrounding detail semantics. Five Back-button widget
+tests and all 19 Linux workflow-contract tests pass locally; exact-source
+Linux requalification is still required.
+
+Windows run
+[`52515962887`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962887)
+used the same `d9aa21fad` source. Its x64 application build succeeded, then
+Flutter integration testing failed before test code ran with “Error waiting
+for a debug connection: The log reader stopped unexpectedly, or never
+started.” The ARM64 job was canceled under fail-fast after the x64 failure.
+The x64 app-start and verbose integration log are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52515962887/`.
+This is currently a Windows integration-runner failure, not an observed app UI
+failure.
+
+The same-source d9aa21fad Android/iOS aggregate, macOS interaction, unsigned
+Apple compile, Tizen tester package, and PS5 package lanes remain active or
+queued. Vega's package build completed with three VPKGs whose saved SHA-256
+manifest verifies; this is package evidence, not device interaction. All these
+results remain tied to d9aa21fad. No complete-goal claim is made from them.
+
 ### Latest execution checkpoint — 2026-12-29 12:09 UTC
 
 Commit `d9aa21fad851053a36da4fe2ce6f1df3022b4162` is pushed to
