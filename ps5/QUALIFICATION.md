@@ -227,6 +227,12 @@ result and number of frames packed directly. A clean simulated enable,
 reveal and restore leaves `dvBridgeConsoleVsif` false. Check packed pixel
 presentation separately with an analyzer.
 
+The [onboard controller](hdmi/vendor-path.md#onboard-dolby-controller)
+rehearses all five framed mailbox requests. Expect five replies, one polled
+completion, last ID 2 and no remote errors. A missing platform resource
+grant leaves direct signalling unavailable. A rehearsal always leaves
+`dvBridgeConsoleVsif` false, even when a real driver is registered.
+
 Use the [offline vendor packet comparison](hdmi/vendor-path.md) to check
 a stable live reference against independent measurements and distinguish
 AVI content type from HDMI Forum ALLM. The Linux FLAVA3 implementation

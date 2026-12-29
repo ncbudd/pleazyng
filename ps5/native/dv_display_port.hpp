@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Driver side of the onboard controller. A port owning the display and ICC
+// can publish one qualified link and share its controller arbiter with the
+// rest of the platform. These are Pleazyng interfaces, not Sony exports.
+#pragma once
+#include "dv_icc.hpp"
+#include <mutex>
+
+namespace plzdv::icc {
+struct Link {
+    // Monotonic even for an unplug/replug with an identical EDID.
+    uint64_t generation=0;
+    Converter chip=Converter::Unknown;
+    unsigned vic=0,depth=0;
+    bool rgb=false,fullRange=false,sdr=false,tmds=false;
+    bool vrr=false,dither=false,scaled=false,colourProcessing=false,overlays=false;
+    bool eligible()const{
+        return generation && chip==Converter::Flava3 && (vic==93 || vic==97) &&
+               depth==8 && rgb && fullRange && sdr && tmds &&
+               !vrr && !dither && !scaled && !colourProcessing && !overlays;
+    }
+};
+
+// This gate must be shared by every sender and the normal receive handler.
+// The interrupt handler defers mailbox service while the polled owner holds
+// the gate. poison blocks reuse until the platform has reset the channel.
+class Arbiter {
+    std::atomic_flag busy=ATOMIC_FLAG_INIT;
+    std::atomic<bool> poisoned{false};
+    uint16_t next;
+    volatile Page& page;
+    volatile Signals& signals;
+public:
+    Arbiter(volatile Page& data,volatile Signals& bell,uint16_t first):
+        next(first),page(data),signals(bell){}
+    bool tryAcquire(Channel& channel){
+        if(busy.test_and_set(std::memory_order_acquire))return false;
+        if(poisoned.load()){
+            busy.clear(std::memory_order_release);
+            return false;
+        }
+        channel={&page,&signals,next++};
+        return true;
+    }
+    void relinquish(bool synced){
+        if(!synced)poisoned.store(true);
+        busy.clear(std::memory_order_release);
+    }
+    bool faulted()const{return poisoned.load();}
+    // Only the controller owner can reinitialize after draining late packets.
+    bool resetAfterDrain(uint16_t first){
+        if(busy.test_and_set(std::memory_order_acquire))return false;
+        const bool clear=!page.tx.written && !page.rx.written && !signals.status;
+        if(clear){next=first;poisoned.store(false);}
+        busy.clear(std::memory_order_release);
+        return clear;
+    }
+};
+
+class DisplayArbiter final : public Platform {
+public:
+    using Notify=void(*)(void*,const uint8_t*,size_t);
+    using Return=void(*)(void*,uint64_t,bool);
+private:
+    Arbiter& bus;
+    void *context;
+    Notify forward;
+    Return handback;
+    std::mutex policy;
+    Link link{};
+    std::array<uint8_t,512> edid{};
+    size_t length=0;
+    uint64_t held=0;
+    std::atomic<uint64_t> online{0},retiredThrough{0};
+public:
+    DisplayArbiter(Arbiter& controller,void *cookie,Notify enqueue,Return restore):
+        bus(controller),context(cookie),forward(enqueue),handback(restore){}
+private:
+    bool matches(const Sink& tv,unsigned vic){
+        return !held && current(link.generation) && link.eligible() && tv.allows(vic) && vic==link.vic &&
+               tv.edid.size()==length && std::equal(tv.edid.begin(),tv.edid.end(),edid.begin());
+    }
+    // Call from the modeset owner after validating the *actual* output.
+    // While held, defer ordinary colour, ALLM, VRR and modeset operations.
+public:
+    bool publish(const Link& fresh,const Sink& sink){
+        std::lock_guard<std::mutex> lock(policy);
+        if(!fresh.generation || fresh.generation<=link.generation)return false;
+        online.store(0);
+        if(held)return false;
+        link=fresh;
+        if(!fresh.eligible() || !sink.allows(fresh.vic) || !forward || !handback ||
+           bus.faulted() || sink.edid.empty() || sink.edid.size()>edid.size())return false;
+        if(!parseEdid(sink.edid.data(),sink.edid.size()).allows(fresh.vic))return false;
+        length=sink.edid.size();
+        std::copy_n(sink.edid.data(),length,edid.data());
+        online.store(link.generation);
+        return current(link.generation);
+    }
+    // Called immediately by hotplug. The mappings stay pinned through finish.
+    void invalidate(uint64_t generation){
+        auto old=retiredThrough.load();
+        while(generation>old && !retiredThrough.compare_exchange_weak(old,generation)){}
+        online.compare_exchange_strong(generation,0);
+    }
+    // Atomic withdraw before an ordinary modeset. False means the owner
+    // must wait for handback. Hotplug never waits for the player lock.
+    bool withdraw(){
+        std::lock_guard<std::mutex> lock(policy);
+        if(held)return false;
+        online.store(0);
+        return true;
+    }
+    bool available(const Sink& tv,unsigned vic){
+        std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
+        return lock && matches(tv,vic);
+    }
+    Lease reserve(const Sink& tv,unsigned vic)override{
+        std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
+        if(!lock || !matches(tv,vic))return {};
+        held=link.generation;
+        return {held,link.chip,true,true,true,true};
+    }
+    bool current(uint64_t generation)override{
+        return generation && generation==online.load() && generation>retiredThrough.load() && !bus.faulted();
+    }
+    bool begin(uint64_t generation,Channel& channel)override{
+        std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
+        return lock && held==generation && current(generation) && bus.tryAcquire(channel);
+    }
+    void finish(bool synchronized)override{bus.relinquish(synchronized);}
+    void notification(const uint8_t *bytes,size_t n)override{
+        // Never swallow system events. Force immediate invalidation on an
+        // HDMI unplug, a new EDID or a firmware mute before forwarding.
+        if(n>=14 && bytes[1]==16 && (bytes[13]==1 || bytes[13]==2 || bytes[13]==4))online.store(0);
+        forward(context,bytes,n);
+    }
+    void restore(uint64_t generation,bool clean)override{
+        {
+            std::lock_guard<std::mutex> lock(policy);
+            if(!held || generation!=held)return;
+            clean=clean && current(generation);
+            online.store(0);
+            held=0;
+        }
+        // The host queues an ordinary modeset even on a successful clear.
+        // A new publish is necessary after handback.
+        handback(context,generation,clean);
+    }
+};
+// A platform port registers a process-lifetime owner during startup. The
+// console app cannot claim a live system driver's resources on its own.
+inline std::atomic<DisplayArbiter*> platform{nullptr};
+inline bool install(DisplayArbiter& owner){
+    DisplayArbiter *empty=nullptr;
+    return platform.compare_exchange_strong(empty,&owner);
+}
+}

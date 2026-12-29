@@ -249,6 +249,37 @@ class BenchTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.observe(invalid)
 
+    def test_inflight_picture_cannot_enable_override(self):
+        # A read across the serial acknowledgement still sees the old input.
+        programming = threading.Event()
+        reading = threading.Event()
+        acknowledged = threading.Event()
+        change = self.unit.change
+
+        def program(key, value):
+            change(key, value)
+            if key == "vsistr" and value != SAVED:
+                programming.set()
+                self.assertTrue(reading.wait(1))
+                acknowledged.set()
+
+        def picture(end):
+            if acknowledged.is_set():
+                time.sleep(0.025)
+                return None
+            if programming.is_set():
+                reading.set()
+                self.assertTrue(acknowledged.wait(1))
+            time.sleep(0.003)
+            return time.monotonic_ns(), 0, b"0\1"
+
+        with patch.object(self.unit, "change", program):
+            with self.assertRaisesRegex(ValueError, "Lost"):
+                bench.run_video(self.unit, STATE, self.path, picture)
+        self.assertNotIn(("vsicustom", "on"), self.unit.writes)
+        self.assertEqual(bench.snapshot(self.unit), STATE)
+        self.assertFalse(self.path.exists())
+
     def test_video_restores_on_loss(self):
         for fail in ("before", "during", "after"):
             unit = Model()

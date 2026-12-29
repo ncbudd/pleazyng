@@ -20,6 +20,15 @@ static void unlock(int **m) { mutex_unlock(*m); }
 static int *lock(int *m) { mutex_lock(m); return m; }
 #define lockdep_assert_held(m) assert(*(m))
 static int icc_query(u8 *in, u8 *out);
+// Host memory only. Capture bytes after the upstream sender has assigned
+// its own transaction ID, minimum length, flags and checksum.
+static struct {
+    u16 icc_send_xtn_id;
+    u8 icc_base[4096], icc_doorbell_base[64];
+} mailbox = {.icc_send_xtn_id = 0xfffe}, *icc_dev = &mailbox;
+static void writeb(u8 value, u8 *ptr) { *ptr = value; }
+static void writew(u16 value, u8 *ptr) { memcpy(ptr, &value, sizeof(value)); }
+static void writel(u32 value, u8 *ptr) { memcpy(ptr, &value, sizeof(value)); }
 #include "ps5-icc.h"  // extracted from the pinned kernel by emulate.py
 
 static bool frl_edid_valid, hdr_enabled, bt2020_enabled, muted;
@@ -27,7 +36,24 @@ static unsigned int generation = 1, calls, clears;
 static u8 hdmi_ic_type, ram[65536];
 // Packet copied when the converter sees the VSIF resend pulse.
 static u8 latched[31];
-static bool sending, record_pair;
+static bool sending, record_pair, record_mute;
+static void capture_wire(const u8 *data)
+{
+    u8 request[ICC_MSG_MAX_SIZE] = {};
+    unsigned n = data[8] | data[9] << 8;
+    assert(n <= sizeof(request));
+    memcpy(request, data, n);
+    memset(mailbox.icc_base, 0xff, sizeof(mailbox.icc_base));
+    memset(mailbox.icc_doorbell_base, 0, sizeof(mailbox.icc_doorbell_base));
+    assert(!icc_send(request));
+    assert(!mailbox.icc_base[ICC_REG_SOR] && mailbox.icc_base[ICC_REG_SOW] == 1);
+    assert(mailbox.icc_doorbell_base[ICC_REG_DOORBELL] == ICC_SEND);
+    n = mailbox.icc_base[8] | mailbox.icc_base[9] << 8;
+    assert(n >= 32 && n < ICC_MSG_MAX_SIZE && mailbox.icc_base[n] == 0xff);
+    printf("wire ");
+    for (unsigned k = 0; k < n; ++k) printf("%02x", mailbox.icc_base[k]);
+    puts("");
+}
 static bool unplug_on_write, unplug_on_show, fail_show, fail_mute;
 static unsigned int faults;
 static unsigned int frl_get_sink_generation(void) { return generation; }
@@ -59,6 +85,14 @@ struct work_struct { int unused; };
 // Only model the documented HDMI packet slot, latch and status bits.
 static int icc_query(u8 *in, u8 *out)
 {
+	if (record_mute) {
+		capture_wire(in);
+		memset(out, 0, 32);
+		out[1] = 0x10;
+		out[3] = 0x40;
+		out[8] = 32;
+		return 0;
+	}
 	const bool verde = hdmi_ic_type == HDMI_IC_TYPE_VERDE;
 	assert(in == out && (muted || plus_claimed) && frl_setup_lock && !i2c_lock);
 	assert(in[1] == 0x10 && !in[2] && !in[3]);
@@ -66,6 +100,7 @@ static int icc_query(u8 *in, u8 *out)
 	unsigned end = in[8] | in[9] << 8, n = 16;
 	assert(end >= n && end <= ICC_MSG_MAX_SIZE);
 	if (record_pair) {
+		capture_wire(in);
 		printf("icc ");
 		for (unsigned k = 0; k < end; ++k) printf("%02x", in[k]);
 		puts("");
@@ -272,6 +307,13 @@ static void test_plus(void)
 
 int main(void)
 {
+	record_mute = true;
+	for (int quiet = 1; quiet >= 0; --quiet) {
+		i2c_init(4);
+		i2c_write(0x705f, quiet << 7);
+		assert(!i2c_exec());
+	}
+	record_mute = false;
 	u8 edid[256] = {0,255,255,255,255,255,255,0,[126]=1,[128]=2,3,30,0,
 		0x4a,144,31,32,33,34,93,94,95,96,97,0xe2,0,64,
 		0xeb,1,0x46,0xd0,0,0x48,2,0xb7,0x7f,0x68,0x86,0x85};

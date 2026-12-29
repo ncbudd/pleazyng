@@ -19,6 +19,8 @@ if [[ -n "$hdmi_source" ]]; then
 fi
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/sony_hdmi.cpp -o "$tmp/sony-hdmi"
 "$tmp/sony-hdmi"
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -pthread ps5/tests/icc.cpp -o "$tmp/icc"
+"$tmp/icc"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/home.cpp -o "$tmp/home"
 "$tmp/home"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/video_textures.cpp -o "$tmp/video-textures"

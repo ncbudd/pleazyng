@@ -93,33 +93,87 @@ Neither flag establishes Dolby Vision or validates the source of a capture.
 
 ## Onboard Dolby controller
 
-[The app's controller](../native/dv_onboard.hpp) builds the complete request
-before ICC transport framing. It generates only fixed enable and clear
-transactions. The [pinned PS5 Linux driver](https://github.com/ps5-linux/ps5-linux-patches/blob/309a293991c1c619513d827a2cb5ac4dd685c2c0/linux.patch)
-supplies the ICC command format. The test compiles its serializer with
-Pleazyng's Linux packet writer and compares all 40 messages independently.
-The measurement export includes the unsent `modelFlava3Start`,
-`modelFlava3Stop`, `modelVerdeStart` and `modelVerdeStop` in `dvSequence`.
-These are for trace comparison only. The ICC transport assigns the request
-ID, header flags and checksum.
+[The command encoder](../native/dv_onboard.hpp) and the
+[ICC transport](../native/dv_icc.hpp) are separate. The encoder creates
+only the HDMI enable, clear and FLAVA3 video mute commands. The transport
+constructs the complete service 0x10 type-zero envelope, including its
+transaction ID, little-endian length, zero padding and 16-bit byte sum. The
+four unsent command lists in `dvSequence` remain **pre-framing** references.
 
-`armOnboard` in [dv_bridge.hpp](../native/dv_bridge.hpp) requires a
-`DisplayOwner` with an exclusive muted output, live sink identity, verified
-full-range unmodified RGB8, no HDR, bounded synchronous requests with
-correlated replies, hotplug invalidation and normal modeset recovery. Calls
-are serialized under the player lock. The owner must outlive the session
-and must never call back into the player. Only FLAVA3 can proceed. The first
-packed frame is copied after an accepted enable. The owner unmutes after
-that exact flip retires. A partial write also requires cleanup. A rejected
-enable or unmute, a changed EDID or timing, or loss of the lease blocks
-every subsequent reveal until the lease has been released and reacquired.
+[The display arbiter](../native/dv_display_port.hpp) matches the current
+normalized EDID, VIC and hotplug generation. It requires an exclusive fixed
+TMDS link with unmodified full-range 8-bit RGB, SDR scanout, no overlays,
+colour transform, dithering, VRR or scaling. VERDE remains bench-only.
 
-The host fixture and the in-app controller model exercise this contract.
-**Sony OS has no verified
-application binding for the type-zero exchange or exclusive display
-ownership yet.** The PS5 package exposes the direct ALLM experiment.
-It does not present a simulated owner as a working Dolby output. Normal
-playback and the optional inline controller remain separate.
+The display owner must outlive the session. Calls run under the player lock,
+so the owner must never call back into the player. A rejected enable or
+unmute, a changed EDID or timing, or loss of the lease blocks every
+subsequent reveal until the lease has been released and reacquired.
+
+
+| Stage | Action | Failure behaviour |
+| --- | --- | --- |
+| First selected frame | Reserve the display, mute, program the packet banks | Suppress the packed frame and return the display for recovery |
+| Matching VideoOut retirement | Reveal only after that exact marker | Attempt mute and clear or request a new modeset |
+| Later frames | Verify the generation and continue embedding per-frame metadata | Lose the lease on output change |
+| Stop | Mute and clear the vendor slot | Request a fresh modeset on failure |
+| Handback | Restore ordinary output on a normal surface | Require a new display generation before reuse |
+
+The five commands are synchronous. Each has a 100 ms deadline, including
+intervening messages. This is a player limit pending physical timing data.
+The implementation polls for a missed interrupt, forwards notifications,
+rejects malformed replies and excludes stale transaction IDs. A timeout or
+ambiguous mailbox state blocks further use until the controller owner has
+drained or reset the channel. A well-formed negative status can still allow
+a clean rollback.
+
+### Platform integration boundary
+
+**The Sony OS build lacks a grant for the controller resources.** The
+following names belong to Pleazyng. They are neither Sony exports nor device
+commands. The normal package will report `dvControllerBound=false` until
+the platform provides this handoff. Opening either HDMI device or receiving
+an ALLM acknowledgement conveys no such grant.
+
+1. The display-owning host supplies two lifetime-pinned, uncached resources,
+   a 4 KiB ICC page and the corresponding doorbell register window. The
+   player does not locate or map them. Every sender and the interrupt
+   consumer must share one `icc::Arbiter`, including the transaction ID
+   sequence. The normal handler must defer service while a transaction owns
+   the channel. A separate lock in an application cannot serialize against
+   an unrelated system driver.
+2. Construct a process-lifetime `icc::DisplayArbiter` with the shared bus
+   and nonblocking callbacks to copy notifications to the host queue and
+   schedule normal display restoration. Register it once with `icc::install`.
+   No callback can reenter the player. Publish the measured `Link` and
+   `Sink` from the modeset owner. Call `withdraw` before reconfiguration
+   and wait for handback if busy. Call `invalidate` immediately on unplug,
+   including reconnects with identical EDID.
+3. An eligible port permits **Onboard HDMI → Onboard Dolby Vision**.
+   The player checks eligibility again before touching a mailbox. A failed
+   claim leaves ordinary playback available. The controller grants access
+   only for the individual exchanges, never for the entire film.
+4. Check `dvIccRequests`, `dvIccReplies`, `dvIccRemoteStatus`,
+   `dvIccError`, the notification, stale and polled counts, and the
+   independent video capture. Acknowledgement alone cannot establish the
+   packet on the wire or reception by a TV.
+
+### Evidence and provenance
+
+This is an independent implementation informed by the published
+[PS5 Linux driver](https://github.com/ps5-linux/ps5-linux-patches/blob/309a293991c1c619513d827a2cb5ac4dd685c2c0/linux.patch).
+The protocol research and implementation were performed together. There
+was no formal separation of research and implementation teams. The host
+test compiles the pinned Linux HDMI serializer and ICC sender as a separate
+reference executable. It compares 40 pre-framing command lists and 42
+complete mailbox messages, including both padded FLAVA3 mute states.
+The app does not link the Linux driver.
+
+`ps5/tests/icc.cpp` injects errors into memory-backed registers using the
+production access widths. The Linux host VideoOut test additionally forks
+a separate receiver on shared memory. It checks the five requests, including
+ID wrap, and replies without interrupts. The player exercises the registered
+port, both framebuffer paths and handback. Neither test maps a device.
 
 ## Rehearse the controller with normal video
 
@@ -152,6 +206,9 @@ picture with the change in source PTS. `intervalsOverSource` counts individual
 gaps longer than their source interval. Include cadence, pauses and scheduling
 jitter when interpreting this count. It is not a dropped-frame counter.
 Check `skipped` and `held` separately. Rehearsal cannot prove TV reception.
+A full rehearsal also returns `mailboxExercised=true`. It must record five
+requests, five replies and one polled completion across an ID wrap. Older
+exports remain readable with `mailboxExercised=false`.
 
 ### Direct buffer presentation
 

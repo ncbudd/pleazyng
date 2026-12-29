@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "dv_onboard.hpp"
+#include "dv_display_port.hpp"
 #include "videoout_mode.h"
 
 namespace plzdv {
@@ -106,6 +106,7 @@ struct BridgeReport {
     unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
+    icc::Report controller{};
     bool onboard=false,signalAccepted=false,rehearsal=false;
     bool modelEnabled=false,modelRevealed=false,modelRestored=false;
     uint64_t spanUs=0,sourceUs=0,longestGapUs=0;
@@ -134,6 +135,7 @@ BridgeReport bridgeReport();
 bool armBridge(const Sink&,const plz_output_sample&);
 // The HDMI owner outlives the session and serializes its own commands.
 bool armOnboard(const Sink&,const plz_output_sample&,DisplayOwner&);
+bool armTransmitter(const Sink&,const plz_output_sample&);
 bool armDirect(const Sink&,const plz_output_sample&);
 bool armRehearsal(const Sink&,const plz_output_sample&,bool direct=false);
 void stopBridge();

@@ -23,6 +23,17 @@ class VendorPath(unittest.TestCase):
                    dvBridgeDirectFrames=2879, dvBridgeHeld=2, dvBridgeSkipped=1)
         result = vp.rehearsal(run)
         self.assertTrue(result["fullRun"])
+        self.assertFalse(result["mailboxExercised"])
+        framed = dict(run, dvControllerBound=False, dvIccError="None", dvIccLastId=2,
+                      dvIccRequests=5, dvIccReplies=5, dvIccNotifications=0, dvIccStale=0,
+                      dvIccRemoteStatus=0, dvIccPolled=1)
+        self.assertTrue(vp.rehearsal(framed)["mailboxExercised"])
+        for key in ("dvControllerBound", "dvIccRequests", "dvIccReplies", "dvIccError",
+                    "dvIccLastId", "dvIccPolled", "dvIccStale", "dvIccRemoteStatus", "dvIccNotifications"):
+            with self.assertRaises(ValueError):
+                vp.rehearsal({k: v for k, v in framed.items() if k != key})
+            with self.assertRaises(ValueError):
+                vp.rehearsal(dict(framed, **{key: 9}))
         self.assertEqual(result["picturesPerSecond"], 23.976)
         self.assertFalse(result["hardwareVerified"] or result["consoleVsifSubmitted"])
         fallback = dict(run, dvBridgeDirectRc=-3, dvBridgeDirectFrames=0)

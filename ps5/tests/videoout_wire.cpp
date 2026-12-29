@@ -4,6 +4,8 @@
 #include "pleazyng/dv_output.hpp"
 #include "pleazyng/videoout_report.hpp"
 #include "edid.hpp"
+#include "icc_fixture.hpp"
+#include "icc_loopback.hpp"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -337,6 +339,68 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(owner.stops==(fault==3 || fault==4 || fault==7?0u:1u));
     }
     puts("Onboard HDMI owner: deferred reveal, one VSIF per session, partial writes, lost flips and hotplug passed");
+    assert(!armTransmitter(live,mode) && !bridgeReport().active());
+    // Run the production MMIO specialization with a passive RAM peripheral.
+    // Only a reply to mute + configure + reveal may authorize signalAccepted.
+    for(unsigned failAt=0;failAt<=5;++failAt){
+        fixture::IccFixture host;
+        if(failAt){
+            host.fault=fixture::IccFixture::Fault::Remote;
+            host.failedAt=failAt;
+        }
+        assert(host.publish(live));
+        icc::Hardware controller(host);
+        assert(armOnboard(live,mode,controller));
+        wire_analyzer(queue(0),0,edid.data(),failAt==1 || failAt==2?8:0,nullptr);
+        auto run=bridgeReport();
+        const bool revealed=!failAt || failAt>3;
+        assert(run.signalAccepted==revealed && run.shown==unsigned(revealed));
+        if(revealed){
+            wire_analyzer(queue(1),1,edid.data(),0,capture.data());
+            assert(rgbCrc(capture.data(),capture.size())==expected.samples[1].rasterCrc);
+            assert(host.sent==3);
+        }
+        stopBridge();
+        assert(!bridgeReport().active() && host.handbacks==1);
+        if(!failAt)assert(host.sent==5 && host.acks==5 && host.clean);
+        if(failAt>3)assert(bridgeReport().state==BridgeState::Recovery);
+    }
+    {
+        // A generation that is revoked between arming and the first
+        // selected frame must produce no write to either mapped resource.
+#ifdef __linux__
+        static fixture::Loopback host;
+        icc::Link link{1,Converter::Flava3,97,8,true,true,true,true};
+        assert(icc::install(host.port) && !icc::install(host.port));
+        assert(!armTransmitter(live,mode));
+        assert(host.port.publish(link,live) && armTransmitter(live,mode));
+        host.port.invalidate(link.generation);
+        wire_analyzer(queue(0),0,edid.data(),8,nullptr);
+        auto r=bridgeReport();
+        assert(!r.active() && !r.signalAccepted && !r.shown && r.controller.error==icc::Failure::Lease);
+        assert(!r.controller.sent);
+        wire_compatibility(0,0,edid.data(),0);
+        link.generation=2;
+        assert(host.port.publish(link,live) && armTransmitter(live,mode));
+        auto pid=host.start();
+        for(int i=0;i<2;i++){
+            wire_analyzer(queue(i),i,edid.data(),0,capture.data());
+            auto shown=bridgeReport();
+            assert(shown.onboard && shown.signalAccepted && !shown.rehearsal && shown.controller.sent==3);
+            assert(shown.directFrames==unsigned(i) && shown.shown==unsigned(i+1));
+            assert(rgbCrc(capture.data(),capture.size())==expected.samples[i].rasterCrc);
+        }
+        stopBridge();
+        int status=0;
+        assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
+        auto end=bridgeReport();
+        assert(end.controller.sent==5 && end.controller.replies==5 && end.controller.polled==5);
+        assert(end.controller.error==icc::Failure::None && host.returns==1);
+        wire_compatibility(0,0,edid.data(),0);
+        wire_compatibility(0,0,edid.data(),0);
+        puts("Two-process ICC loopback passed registered display, five correlated replies and both 4K paths");
+#endif
+    }
     assert(armRehearsal(live,mode));
     for(int i=0;i<4;i++){
         // Rehearsal must preserve the ordinary backbuffer at every flip.
@@ -344,9 +408,11 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         auto r=bridgeReport();
         assert(r.rehearsal && !r.onboard && !r.signalAccepted && r.modelEnabled && r.modelRevealed);
         assert(!r.modelRestored && r.shown==unsigned(i+1) && r.sourceUs==unsigned(i));
+        assert(r.controller.sent==3 && r.controller.replies==3 && r.controller.polled==1);
     }
     stopBridge();
-    assert(bridgeReport().modelRestored);
+    assert(bridgeReport().modelRestored && bridgeReport().controller.sent==5 &&
+           bridgeReport().controller.replies==5 && bridgeReport().controller.error==icc::Failure::None);
     for(int deny=0;deny<=3;deny++){
         wire_deny(deny);
         assert(armDirect(live,mode));

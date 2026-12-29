@@ -24,7 +24,14 @@ struct BridgeSession {
         uint64_t token=0;
     };
     std::optional<FlavaRehearsal> model;
+    std::optional<RehearsalController> simulator;
+    std::optional<icc::Hardware> hardware;
     std::optional<OnboardOutput> output;
+    icc::Report transactions()const{
+        if(simulator)return simulator->stats;
+        if(hardware)return hardware->stats;
+        return {};
+    }
     WireClock::time_point lastFlip{};
     int64_t firstPts=0;
     Sink sink;
@@ -101,6 +108,7 @@ static void endBridgeLocked(BridgeState state){
     bridgeActive.store(false);
     if(bridge->output && !bridge->output->stop())state=BridgeState::Recovery;
     if(bridge->model)bridgeStats.modelRestored=bridge->model->restored;
+    bridgeStats.controller=bridge->transactions();
     bridgeStats.state=state;
     bridge.reset();
     if(report.load()!=PLZ_DV_PROCESSING)report.store(PLZ_DV_IDLE);
@@ -112,13 +120,15 @@ static void expireBridgeLocked(){
 BridgeReport bridgeReport(){
     std::lock_guard<std::mutex> guard(probeLock);
     expireBridgeLocked();
+    if(bridge)bridgeStats.controller=bridge->transactions();
     return bridgeStats;
 }
 void stopBridge(){
     std::lock_guard<std::mutex> guard(probeLock);
     endBridgeLocked(BridgeState::Stopped);
 }
-static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOwner *owner,bool rehearsal=false,bool direct=false){
+static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOwner *owner,bool rehearsal=false,bool direct=false,
+                        icc::Platform *driver=nullptr){
     std::lock_guard<std::mutex> guard(probeLock);
     expireBridgeLocked();
     updateWireLocked();
@@ -137,7 +147,8 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     try{
         auto test=std::make_shared<BridgeSession>();
         test->sink=sink;
-        if(rehearsal)test->output.emplace(test->model.emplace());
+        if(rehearsal)test->output.emplace(test->simulator.emplace(test->model.emplace()));
+        else if(driver)test->output.emplace(test->hardware.emplace(*driver));
         else if(owner)test->output.emplace(*owner);
         test->map=map;
         test->mode=mode;
@@ -147,7 +158,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     bridgeStats={};
     bridgeStats.directRequested=direct;
     bridgeStats.rehearsal=rehearsal;
-    bridgeStats.onboard=owner!=nullptr;
+    bridgeStats.onboard=owner || driver;
     bridgeStats.state=BridgeState::Armed;
     bridgeStats.vic=vic;
     clearWireLocked(WireState::Idle);
@@ -167,6 +178,10 @@ bool armDirect(const Sink& sink,const plz_output_sample& mode){
 }
 bool armRehearsal(const Sink& sink,const plz_output_sample& mode,bool direct){
     return startBridge(sink,mode,nullptr,true,direct);
+}
+bool armTransmitter(const Sink& sink,const plz_output_sample& mode){
+    auto *driver=icc::platform.load();
+    return driver && driver->available(sink,plz_output_vic(&mode)) && startBridge(sink,mode,nullptr,false,true,driver);
 }
 bool armOnboard(const Sink& sink,const plz_output_sample& mode,DisplayOwner& owner){
     return startBridge(sink,mode,&owner);

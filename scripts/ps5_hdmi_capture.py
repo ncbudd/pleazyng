@@ -243,6 +243,7 @@ class VideoGuard:
         self.previous = None
         self.error = None
         self.frames = self.changes = 0
+        self.started_ns = 0
         self.last = 0
 
     def observe(self, sample):
@@ -264,9 +265,11 @@ class VideoGuard:
         start = time.monotonic()
         try:
             while not self.stop.is_set():
+                started_ns = time.monotonic_ns()
                 sample = read_picture(time.monotonic() + 0.75)
                 with self.condition:
                     self.observe(sample)
+                    self.started_ns = started_ns
                     require(self.changes >= 3 or time.monotonic() - start < 75,
                             "No moving Dolby carrier within 75 seconds")
                     self.condition.notify_all()
@@ -275,9 +278,10 @@ class VideoGuard:
                 self.error = exc
                 self.condition.notify_all()
 
-    def wait(self, after=0):
+    def wait(self, after=0, *, since_ns=0):
         with self.condition:
-            while not self.error and (self.changes < 3 or self.frames <= after):
+            while not self.error and (self.changes < 3 or self.frames <= after
+                                      or self.started_ns < since_ns):
                 self.condition.wait(0.25)
                 if self.last:
                     require(time.monotonic() - self.last < 0.75, "Stalled video")
@@ -294,11 +298,12 @@ def run_video(unit, state, path, read_picture):
     try:
         seen = guard.wait()
         require(snapshot(unit) == state, "Device configuration changed while waiting")
-        seen = guard.wait(seen)
+        seen = guard.wait(seen, since_ns=time.monotonic_ns())
         save_original(path, state)
         try:
             unit.change("vsistr", packet_string(state["original"]))
-            seen = guard.wait(seen)
+            # A read already in progress can still carry the pre-command picture.
+            seen = guard.wait(seen, since_ns=time.monotonic_ns())
             unit.change("vsicustom", "on")
             print("Inline override enabled. Press Ctrl-C before stopping playback.", file=sys.stderr)
             try:

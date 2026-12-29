@@ -83,7 +83,9 @@ extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned prof
             if(rows && std::fclose(rows))return 0;
             if(checks && (std::fgetc(checks)!=EOF || std::ferror(checks) || std::fclose(checks)))return 0;
             stopBridge();
-            if(rehearsal && !bridgeReport().modelRestored)return 0;
+            auto end=bridgeReport();
+            if(rehearsal && (!end.modelRestored || end.controller.sent!=5 || end.controller.replies!=5 ||
+                             end.controller.error!=icc::Failure::None || end.controller.polled!=1))return 0;
             wire_close();
             std::printf("%u continuous Profile %u frames, %u direct, %u long intervals, max %llu us, %s\n",
                         pictures,profile,report.directFrames,report.overBudget,(unsigned long long)report.longestGapUs,

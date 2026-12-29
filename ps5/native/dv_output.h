@@ -37,7 +37,7 @@ int pleazyng_dv_claim(void);
 // Timed fixed-pattern source for the external HDMI bench only.
 int pleazyng_dv_bars_active(void);
 // Shared carrier for the inline device and the display-owner path.
-// The shipping Sony build has no type-zero ICC transport binding.
+// The Sony build needs a platform grant for the ICC and display resources.
 int pleazyng_dv_bridge_active(void);
 // CPU-packed 3840 x 2176 tiled BGRA, rounded to the 2 MiB display alignment.
 enum { PLZ_DV_SURFACES=4, PLZ_DV_STRIDE=32*1024*1024 };

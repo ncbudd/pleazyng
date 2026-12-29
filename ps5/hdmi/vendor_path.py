@@ -304,6 +304,15 @@ def rehearsal(probe):
             probe.get("dvBridgeConsoleVsif") is False, "expected simulated controller, normal video")
     for key in ("ModelEnabled", "ModelRevealed", "ModelRestored"):
         require(probe.get("dvBridge"+key) is True, "missing controller phase "+key)
+    # Old schema-1 exports predate the mailbox. Never upgrade those
+    # results or accept a partial set of new transport measurements.
+    framed = "dvControllerBound" in probe or any(k.startswith("dvIcc") for k in probe)
+    if framed:
+        require(type(probe.get("dvControllerBound")) is bool and probe.get("dvIccError") == "None",
+                "missing controller binding or failed transaction")
+        for suffix, value in (("Requests", 5), ("Replies", 5), ("Notifications", 0), ("Stale", 0),
+                              ("LastId", 2), ("RemoteStatus", 0), ("Polled", 1)):
+            number(probe, "dvIcc"+suffix, value, value)
     status = probe.get("dvBridgeStatus")
     shown = number(probe, "dvBridgeShown", 2, 2880)
     require(status == ("Complete" if shown == 2880 else "Stopped"), "run incomplete or failed")
@@ -327,6 +336,7 @@ def rehearsal(probe):
     require((requested or not code) and (not direct or (requested and not code)),
             "inconsistent buffer results")
     return {"simulatedController": True, "consoleVsifSubmitted": False, "hardwareVerified": False,
+            "mailboxExercised": framed,
             "fullRun": shown == 2880, "profile": profile, "pictures": shown,
             "directPacked": direct, "registrationResult": code if requested else None,
             "held": number(probe, "dvBridgeHeld"), "skipped": number(probe, "dvBridgeSkipped"),

@@ -51,9 +51,10 @@ int main(){
             auto& cmd=clear?*stop:*start;
             for(size_t i=0;i<cmd.size();++i){
                 FlavaRehearsal model;
-                uint8_t ack[14]{};
-                assert(model.claimMuted(tv,vic)==Converter::Flava3);
-                if(clear)assert(model.exchange(*start,ack,sizeof(ack))==14);
+                RehearsalController link(model);
+                uint8_t ack[32]{};
+                assert(link.claimMuted(tv,vic)==Converter::Flava3);
+                if(clear)assert(link.exchange(*start,ack,sizeof(ack))==32);
                 std::vector<uint8_t> p(cmd.bytes(),cmd.bytes()+cmd.size());
                 assert(!model.apply(p.data(),i));
                 p[i]^=1;
@@ -61,10 +62,13 @@ int main(){
             }
         }
         FlavaRehearsal model;
-        OnboardOutput owner(model);
+        RehearsalController link(model);
+        OnboardOutput owner(link);
         assert(owner.prepare(tv,vic) && !model.revealed && model.enabled);
         assert(owner.retire() && model.revealed);
-        assert(owner.stop() && model.restored && !model.enabled && !model.current());
+        assert(owner.stop() && model.restored && !model.enabled && !link.current());
+        assert(link.stats.sent==5 && link.stats.replies==5 && link.stats.polled==1 &&
+               link.stats.lastId==2 && link.stats.error==icc::Failure::None);
     }
     e[159]=0;
     assert(!parse().allm);

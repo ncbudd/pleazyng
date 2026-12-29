@@ -190,9 +190,12 @@ struct Hub {
                state!=PLZ_DV_ARMED && state!=PLZ_DV_PROCESSING;
     }
     void hdmiControlMenu(){
-        hdmiControl.inspect();
+        auto previous=plzdv::bridgeReport();
+        if(!(previous.onboard && previous.active()))hdmiControl.inspect();
         auto& r=hdmiControl.report();
-        show("Onboard HDMI","Read access and an optional game mode test. Dolby Vision stays off.");
+        show("Onboard HDMI",plzdv::icc::platform.load()?
+            "Check access, rehearse, or arm the onboard transmitter.":
+            "Check access, rehearse with normal video or test game mode. No Dolby signal is sent.");
         add("Back","Save measurements from Playback diagnostics.","",[this]{back();});
         auto access=[](int error){return error?"Error "+std::to_string(error):string("Opened");};
         add("HDMI driver","/dev/hdmi",access(r.hdmiError),[]{});
@@ -201,7 +204,6 @@ struct Hub {
         std::snprintf(version,sizeof(version),"%x.%02x",unsigned(r.firmware>>24),unsigned((r.firmware>>16)&255));
         add("System version","The test uses the HDMI command layout reported for 14.22.",
             r.firmware?version:"Unknown",[]{});
-        auto previous=plzdv::bridgeReport();
         auto rehearse=[this](bool direct){
             auto last=plzdv::bridgeReport();
             if(last.rehearsal && last.active()){plzdv::stopBridge();back();return;}
@@ -222,6 +224,31 @@ struct Hub {
             "Arm",[rehearse]{rehearse(true);});
         int read=0;
         auto tv=liveSink(read);
+        auto *driver=plzdv::icc::platform.load();
+        auto liveMode=pleazyng_videoout_link().active;
+        bool active=previous.onboard && previous.active();
+        if(driver && (active || driver->available(tv,plz_output_vic(&liveMode)))){
+            add("Onboard Dolby Vision",active?"Stop output and restore the display.":
+                "Requires exclusive FLAVA3 output. Play a 4K Dolby Vision title within 60 seconds.",
+                active?"Stop":"Arm",[this]{
+                    auto report=plzdv::bridgeReport();
+                    if(report.onboard && report.active()){plzdv::stopBridge();back();return;}
+                    int result=0;
+                    auto tv=liveSink(result);
+                    bool armed=controlIdle() && plzdv::armTransmitter(tv,pleazyng_videoout_link().active);
+                    back();
+                    page.hint=armed?"Play a supported 4K title within 60 seconds.":
+                        "Stop other tests. Check the display, 4K SDR timing and controller access.";
+                });
+        }else add("Onboard Dolby Vision","The system has not granted control of the transmitter. Rehearsals remain available.",
+                  "Unavailable",[]{});
+        if(previous.rehearsal || previous.onboard){
+            auto& stats=previous.controller;
+            add("Controller replies",previous.rehearsal?"Simulated HDMI controller":"Onboard HDMI controller",
+                std::to_string(stats.replies)+" / "+std::to_string(stats.sent),[]{});
+            if(stats.error!=plzdv::icc::Failure::None)
+                add("Controller error",plzdv::icc::reason(stats.error),"",[]{});
+        }
         bool ready=controlIdle() && hdmiControl.eligible(tv,pleazyng_videoout_link().active);
         if(!ready){
             add("ALLM control unavailable","Requires driver access, firmware 14.22, a Standard DV TV with ALLM and fixed 4K60 SDR. Stop other tests.","",[]{});
@@ -329,14 +356,17 @@ struct Hub {
         }
         auto external=plzdv::bridgeReport();
         add("Onboard HDMI","Rehearse Dolby output with normal video or check Sony HDMI controls.",
-            external.rehearsal?(external.active()?"Rehearsing":plzdv::bridgeName(external.state)):hdmiControl.report().status(),[this]{hdmiControlMenu();});
-        if(external.rehearsal)external={};
+            external.onboard?plzdv::bridgeName(external.state):
+            external.rehearsal?(external.active()?"Rehearsing":plzdv::bridgeName(external.state)):
+                hdmiControl.report().status(),[this]{hdmiControlMenu();});
+        if(external.rehearsal || external.onboard)external={};
         add("External Dolby Vision",external.active()?
             "Stop the inline controller before leaving the movie. Menus and subtitles are hidden.":
             "Requires an inline HDMI packet inserter and a live RGB capture.",
             external.active()?"Stop":plzdv::bridgeName(external.state),[this,refresh]{
                 if(plzdv::bridgeReport().active()){
-                    if(plzdv::bridgeReport().rehearsal){page.hint="Stop the onboard rehearsal first.";return;}
+                    auto run=plzdv::bridgeReport();
+                    if(run.rehearsal || run.onboard){page.hint="Stop the onboard test first.";return;}
                     plzdv::stopBridge();refresh();return;
                 }
                 show("External Dolby Vision","Start the inline controller first. Packed video looks distorted without it. No menus or subtitles during playback.");
@@ -473,6 +503,7 @@ struct Hub {
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
         plzdv::writeSequence(root.get(),plzdv::sequenceReport());
+        cJSON_AddItemToObject(root.get(),"dvControllerBound",cJSON_CreateBool(plzdv::icc::platform.load()!=nullptr));
         const auto& r=hdmiControl.report();
         if(r.state!=plzdv::ControlState::Unchecked){
             auto *test=cJSON_CreateObject();
@@ -509,6 +540,17 @@ struct Hub {
             cJSON_AddItemToObject(root.get(),"dvBridgeOnboard",cJSON_CreateBool(external.onboard));
             auto flag=[&](const char *key,bool value){cJSON_AddItemToObject(root.get(),key,cJSON_CreateBool(value));};
             flag("dvBridgeRehearsal",external.rehearsal);
+            if(external.rehearsal || external.onboard){
+                const auto& events=external.controller;
+                number(root.get(),"dvIccRequests",events.sent);
+                number(root.get(),"dvIccReplies",events.replies);
+                number(root.get(),"dvIccNotifications",events.notifications);
+                number(root.get(),"dvIccStale",events.stale);
+                number(root.get(),"dvIccPolled",events.polled);
+                number(root.get(),"dvIccLastId",events.lastId);
+                number(root.get(),"dvIccRemoteStatus",events.remoteStatus);
+                cJSON_AddStringToObject(root.get(),"dvIccError",plzdv::icc::reason(events.error));
+            }
             flag("dvBridgeModelEnabled",external.modelEnabled);
             flag("dvBridgeModelRevealed",external.modelRevealed);
             flag("dvBridgeModelRestored",external.modelRestored);

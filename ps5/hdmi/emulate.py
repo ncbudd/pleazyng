@@ -19,6 +19,7 @@ def extract(kernel):
     # Compile the actual upstream serializer, including ICC reply checks.
     api = (kernel / "include/linux/ps5.h").read_text()
     driver = (kernel / "drivers/ps5/hdmi.c").read_text()
+    spcie = (kernel / "drivers/ps5/spcie.c").read_text()
 
     def part(source, start, end):
         i = source.index(start)
@@ -26,8 +27,10 @@ def extract(kernel):
 
     service = next(line for line in api.splitlines() if "ICC_SERVICE_ID_HDMI" in line).strip().rstrip(",")
     return "\n".join([
-        part(api, "#define ICC_MSG_MAX_SIZE", "\n};") + "\n};",
+        part(spcie, "#define ICC_QUERY_OFFSET", "#define ICC_TIMEOUT_MSECS"),
+        part(api, "#define ICC_MSG_MIN_SIZE", "\n};") + "\n};",
         f"enum {{ {service} }};",
+        part(spcie, "static u16 icc_checksum(", "static irqreturn_t icc_interrupt("),
         part(driver, "#define HDMI_IC_TYPE_FLAVA3", "\n\n"),
         part(driver, "struct icc_i2c_msg {", "static u8 hdmi_ic_type;"),
         part(driver, "static void i2c_init(", "static void i2c_delay("),
@@ -43,6 +46,7 @@ def emulate(kernel, tmp, ffmpeg):
         if digest != "e52155f19f18df33cacb6e8e379b46da4a70c3133eb00d8830b2fbde29ae6848":
             raise ValueError("unexpected ps5-linux patch, expected 309a293991c1")
         subprocess.run(["git", "apply", "--include=include/linux/ps5.h", "--include=drivers/ps5/hdmi.c",
+                        "--include=drivers/ps5/spcie.c",
                         kernel.resolve()], cwd=tmp, check=True)
         kernel = tmp
     (tmp / "ps5-icc.h").write_text(extract(kernel))
@@ -56,11 +60,15 @@ def emulate(kernel, tmp, ffmpeg):
                                      fields[34], list(map(int, fields[35:])))
     results = {}
     transactions = []
+    mailbox = []
     measured = subprocess.check_output([tmp / "ref", "--hdr10plus"])
     if len(measured) != 48 * 27:
         raise ValueError("incomplete generated HDR10+ sequence")
     received = []
     for line in subprocess.check_output([tmp / "chip"], input=measured).decode().splitlines():
+        if line.startswith("wire "):
+            mailbox.append(line[5:])
+            continue
         if line.startswith("icc "):
             transactions.append(line[4:])
             continue
@@ -88,6 +96,13 @@ def emulate(kernel, tmp, ffmpeg):
         if app != driver:
             raise ValueError(f"controller request {index} differs: {app} != {driver}")
     print("EMULATION onboard: all 40 native enable/disable messages match the driver byte for byte")
+    frames = subprocess.check_output([tmp / "ref", "--mailbox"], text=True).splitlines()
+    if len(frames) != 42 or len(mailbox) != 42:
+        raise ValueError("incomplete controller envelopes")
+    for index, (app, driver) in enumerate(zip(frames, mailbox)):
+        if app != driver:
+            raise ValueError(f"ICC envelope {index} differs: {app} != {driver}")
+    print("EMULATION ICC: 42 complete messages match the pinned mailbox writer, including mute, padding and ID wrap")
     if len(reference) != 10 or set(results) != {(chip, vic) for chip in ("2", "3") for vic in reference}:
         raise ValueError("missing chip or timing")
     print("EMULATION FLAVA3 + VERDE: 20 AVI/VSIF pairs and BCH islands, EDID and fault checks passed")

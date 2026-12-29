@@ -2,27 +2,42 @@
 // Local model of the FLAVA3 HDMI packet banks. No file descriptors, no
 // hardware requests and no substitution of the player's visible pixels.
 #pragma once
-#include "dv_onboard.hpp"
+#include "dv_icc.hpp"
 
 namespace plzdv {
-class FlavaRehearsal final : public DisplayOwner {
+class FlavaRehearsal final : public icc::Platform {
     std::array<uint8_t,256> bank{};
     bool leased=false,quiet=false,live=false;
+    alignas(8) icc::Page page{};
+    icc::Signals signals{};
     unsigned mode=0;
+    bool active=false;
+    uint16_t serial=0xfffe; // exercise transaction ID wrap on every run
 public:
     bool enabled=false,revealed=false,restored=false;
-    Converter claimMuted(const Sink& tv,unsigned vic)override{
-        if(leased || !tv.allows(vic))return Converter::Unknown;
-        leased=quiet=true;
+    icc::Lease reserve(const Sink& tv,unsigned vic)override{
+        if(leased || !tv.allows(vic))return {};
+        leased=true;quiet=false;
         live=enabled=revealed=restored=false;
         mode=vic;
         bank={};
         bank[3]=0xe1; // existing ALLM, static HDR and unrelated bits
         bank[0x14]=0x11;
-        return Converter::Flava3;
+        return {1,Converter::Flava3,true,true,true,true};
     }
-    bool current()override{return leased;}
-    bool mute(bool value)override{
+    bool current(uint64_t id)override{return leased && id==1;}
+    bool begin(uint64_t id,icc::Channel& c)override{
+        if(active || !current(id))return false;
+        c={&page,&signals,serial++};
+        active=true;
+        return true;
+    }
+    void finish(bool synced)override{
+        active=false;
+        if(!synced)leased=false;
+    }
+    void notification(const uint8_t*,size_t)override{leased=false;}
+    bool mute(bool value){
         if(!leased || (!value && !live))return false;
         quiet=value;
         if(!quiet)revealed=true;
@@ -77,16 +92,56 @@ public:
         }
         return pos==n && pulses==2 && !bank[4] && live!=enabled;
     }
-    size_t exchange(const HdmiCommand& cmd,uint8_t *out,size_t capacity)override{
-        if(!out || capacity<14 || !apply(cmd.bytes(),cmd.size()))return 0;
+    // The device sees only the bytes written to the emulated mailbox.
+    // It has no access to a command object, expected ID or requested mute.
+    bool decode(){
+        auto *tx=page.tx.data;
+        const size_t n=icc::read16(tx+8);
+        if(!page.tx.written || page.tx.read || !icc::valid(tx,n) || n<32 ||
+           tx[1]!=16 || tx[2] || tx[3] || tx[14])return false;
+        const size_t inner=size_t(tx[13])+12;
+        if(inner>128 || inner<16 || n!=std::max<size_t>(inner,32))return false;
+        for(size_t i=inner;i<n;i++)if(tx[i])return false;
+        if(tx[12]==4){
+            constexpr uint8_t prefix[]={4,12,0,1,2,8,2,1,1,0x70,0x5f};
+            return inner==24 && std::equal(prefix,prefix+sizeof(prefix),tx+12) &&
+                   !(tx[23]&127) && mute(tx[23]!=0);
+        }
+        std::array<uint8_t,128> cmd{};
+        cmd[1]=16;
+        cmd[8]=uint8_t(inner);
+        std::copy(tx+12,tx+inner,cmd.begin()+12);
+        if(!apply(cmd.data(),inner))return false;
         enabled=live;
-        std::fill_n(out,14,uint8_t{0});
-        out[1]=16;out[3]=64;out[8]=14;
-        return 14;
+        return true;
     }
-    void release(bool clean)override{
-        restored=clean && quiet && !live && !bank[4] && !(bank[3]&4);
+    static void acknowledge(icc::Channel& c,uint32_t bits){c.signals->status&=~bits;}
+    static void ring(icc::Platform& host,icc::Channel& c,uint32_t bits){
+        icc::Mmio::ring(host,c,bits);
+        auto& device=static_cast<FlavaRehearsal&>(host);
+        auto& tx=device.page.tx;
+        auto& rx=device.page.rx;
+        if(bits==2){
+            if(rx.written || !rx.read)device.leased=false;
+            return;
+        }
+        const bool ok=device.decode();
+        tx.written=0;
+        tx.read=1;
+        rx={};
+        auto *p=rx.data;
+        p[0]=0x42;p[1]=16;p[3]=0x40;p[4]=3;p[6]=tx.data[6];p[7]=tx.data[7];p[8]=32;
+        p[12]=ok?0:1;
+        icc::write16(p+10,icc::sum(p,32));
+        rx.written=1;
+        // Deliver one reply without an interrupt to exercise polling.
+        device.signals.status=icc::read16(p+6)==0?0:3;
+    }
+    static void pause(){}
+    void restore(uint64_t id,bool clean)override{
+        restored=clean && current(id) && !active && quiet && !live && !bank[4] && !(bank[3]&4);
         leased=false;
     }
 };
+using RehearsalController=icc::Controller<FlavaRehearsal>;
 }

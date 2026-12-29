@@ -60,6 +60,17 @@ class HdmiCommand {
 public:
     const uint8_t *bytes()const{return data.data();}
     size_t size()const{return used;}
+    static HdmiCommand muteFlava(bool quiet){
+        HdmiCommand command;
+        command.data[1]=0x10;
+        command.data[12]=4;
+        command.op(2,2,8);
+        command.reg(0x705f,1);
+        command.put(quiet?0x80:0);
+        command.data[8]=uint8_t(command.used);
+        command.data[13]=uint8_t(command.used-12);
+        return command;
+    }
     static std::optional<HdmiCommand> make(Converter chip,unsigned vic,bool enable){
         if(!nominalHz(vic))return {};
         HdmiCommand c;

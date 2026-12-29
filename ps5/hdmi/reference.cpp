@@ -5,7 +5,7 @@
 
 #include "../../linux/runner/mpv/hdr10plus_rgb.h"
 
-#include "../native/dv_onboard.hpp"
+#include "../native/dv_icc.hpp"
 
 template <typename T>
 void packet(const T& data) {
@@ -13,15 +13,27 @@ void packet(const T& data) {
   for (auto word : plzdv::encodeIsland(data)) std::printf(" %u", unsigned(word));
 }
 int main(int argc, char** argv) {
-  if (argc == 2 && !std::strcmp(argv[1], "--onboard")) {
+  bool framed = argc == 2 && !std::strcmp(argv[1], "--mailbox");
+  if (framed || (argc == 2 && !std::strcmp(argv[1], "--onboard"))) {
+    uint16_t id = 0xfffe;
+    auto dump = [&](const plzdv::HdmiCommand& cmd) {
+      plzdv::icc::Request record(cmd, id++);
+      auto bytes = framed ? record.bytes.data() : cmd.bytes();
+      for (size_t i = 0; i < (framed ? record.size : cmd.size()); ++i)
+        std::printf("%02x", bytes[i]);
+      std::puts("");
+    };
+    if (framed) {
+      dump(plzdv::HdmiCommand::muteFlava(true));
+      dump(plzdv::HdmiCommand::muteFlava(false));
+    }
     for (auto chip : {plzdv::Converter::Flava3, plzdv::Converter::Verde}) {
       for (unsigned vic = 1; vic < 128; ++vic) {
         if (!plzdv::nominalHz(vic)) continue;
         for (bool enable : {true, false}) {
           auto cmd = plzdv::HdmiCommand::make(chip, vic, enable);
           assert(cmd);
-          for (size_t i=0; i<cmd->size(); ++i) std::printf("%02x", cmd->bytes()[i]);
-          std::puts("");
+          dump(*cmd);
         }
       }
     }
