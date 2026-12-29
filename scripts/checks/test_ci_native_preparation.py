@@ -118,6 +118,17 @@ class NativePreparationOrderTests(unittest.TestCase):
                      'Build Windows native reliability tests')
         self.assertRegex(build, rf'(?m)^\s+{re.escape(target)} [\\`]\s*$')
 
+    def test_windows_native_reliability_builds_the_registered_dolby_vision_mode_test(self):
+        workflow = WORKFLOW.read_text()
+        windows_cmake = (ROOT / 'windows/runner/CMakeLists.txt').read_text()
+        target = 'windows_dv_mode_test'
+        self.assertIn('option(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS', windows_cmake)
+        self.assertIn(f'add_executable({target} ', windows_cmake)
+        self.assertIn(f'add_test(NAME {target} COMMAND {target})', windows_cmake)
+        build = step(job(workflow, 'windows-native-test'),
+                     'Build Windows native reliability tests')
+        self.assertRegex(build, rf'(?m)^\s+{re.escape(target)} [\\`]\s*$')
+
     def test_linux_milkrust_jobs_provide_rustup(self):
         for workflow, lane in (('ci', 'linux-native-test'), ('ci', 'linux-packages'), ('build', 'linux-bundle')):
             body = job((WORKFLOW.parent / f'{workflow}.yml').read_text(), lane)

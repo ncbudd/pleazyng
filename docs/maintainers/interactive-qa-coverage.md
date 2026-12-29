@@ -3227,7 +3227,11 @@ The corrected workflow adds a disposable-runner preflight that disables the
 first-sign-in prompt for the runner profile, closes its OOBE host processes,
 and minimizes the runner terminal before launching Pleazyng. Seven focused
 workflow checks pass locally. The corrected Windows run is pending push and
-exact-source validation; neither Windows architecture is qualified yet.
+exact-source validation; neither Windows architecture is qualified yet. The
+desktop preflight is now committed and pushed as `9af266005`. Its automatic
+exact-source run
+[`52621674430`](https://github.com/snapetech-org/pleazyng/actions/runs/52621674430)
+is in progress on both Windows architectures.
 
 Full CI run
 [`52615991514`](https://github.com/snapetech-org/pleazyng/actions/runs/52615991514)
@@ -3237,7 +3241,9 @@ reliability job failed. CTest ran 13 of 14 tests; `windows_dv_mode_test` was
 Run metadata and the failure excerpt are saved under
 `/tmp/pleazyng-interactive-qa-20261218/evidence/ci-failure-52615991514/`. This
 is a separate native-test build omission; it does not establish a Windows UI
-result.
+result. A follow-up patch adds `windows_dv_mode_test` to the native build
+targets and guards its CMake registration in the workflow tests. An exact-source
+public CI run is required to qualify the correction.
 
 At 21:51 UTC, source-`93853cab2` Linux x64/ARM64 run
 [`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
