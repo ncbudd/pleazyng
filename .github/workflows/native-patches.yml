@@ -88,7 +88,8 @@ jobs:
           persist-credentials: false
       - name: Install display and HEVC test dependencies
         run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+          sudo python3 scripts/configure_hosted_apt.py "${{ runner.environment }}"
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends libdrm-dev libwayland-dev libegl-dev libgles-dev libgl1-mesa-dri libegl-mesa0 libepoxy-dev ffmpeg libavcodec-dev libavutil-dev
       - name: Verify Dolby Vision and HDR10+ carriers, leases and readback
         run: bash test/native/video/check_hdr_output.sh
@@ -130,7 +131,8 @@ jobs:
           persist-credentials: false
       - name: Install HEVC test dependencies
         run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+          sudo python3 scripts/configure_hosted_apt.py "${{ runner.environment }}"
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg libavcodec-dev libavutil-dev
       - name: Measure 4K24 software decoding and check picture integrity
         env:
@@ -142,6 +144,11 @@ jobs:
         shell: bash
         run: |
           log="$RUNNER_TEMP/hdr10plus.log"
+          # Separately measure the JNI path used for MediaCodec P010
+          # images. A padded host surface does not time a hardware decoder.
+          if (( HDR10PLUS_CYCLES > 1 )); then
+            export HDR10PLUS_P010_FRAMES=$((24 * HDR10PLUS_CYCLES))
+          fi
           status=0
           bash test/native/video/check_hdr10plus.sh 3840x2160 >"$log" 2>&1 || status=$?
           cat "$log"
@@ -150,7 +157,7 @@ jobs:
             echo "This runner has $(nproc) available CPUs. The first stream checks correctness at a relaxed deadline."
             echo
             echo '```'
-            grep -E '^(Paced run|Generated [0-9]+ for|3840x2160|Measured prefix)' "$log" || true
+            grep -E '^(P010 JNI|Paced run|Generated [0-9]+ for|3840x2160|Measured prefix)' "$log" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           # Timing is a measurement on this shared CPU. Underruns, crashes,
@@ -175,7 +182,8 @@ jobs:
           persist-credentials: false
       - name: Build the PS5 carrier emulator
         run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+          sudo python3 scripts/configure_hosted_apt.py "${{ runner.environment }}"
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends libavutil-dev
           g++ -pthread -std=c++17 -O3 ps5/tests/dv_load.cpp -lavutil -o "$RUNNER_TEMP/dv-load"
       - name: Measure the PS5 queue with two competing workers

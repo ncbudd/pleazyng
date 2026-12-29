@@ -22,9 +22,6 @@ android="$root/android/app/src/main"
 kotlinc "$android/kotlin/com/edde746/plezy/exoplayer/Hdr10PlusAnalyzer.kt" \
   "$android/kotlin/com/edde746/plezy/exoplayer/DvBitstreamSanitizer.kt" \
   "$native/Hdr10PlusRoundtrip.kt" "$native/Hdr10PlusInputs.kt" -d roundtrip.jar
-if [[ -n ${HDR10PLUS_P010_FRAMES:-} ]]; then
-  kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt p010 "$HDR10PLUS_P010_FRAMES"
-fi
 failures=0
 for size in "${@:-320x180}"; do
   [[ $size =~ ^[0-9]+x[0-9]+$ ]] || exit 2
@@ -97,5 +94,8 @@ PY
   done
   echo "$size passed $passed/$trials timed trials (strict=${HDR10PLUS_STRICT:-0}, cycles=${HDR10PLUS_CYCLES:-1})"
 done
+if [[ -n ${HDR10PLUS_P010_FRAMES:-} ]]; then
+  kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt p010 "$HDR10PLUS_P010_FRAMES"
+fi
 # Report a timing-only failure separately after *all* correctness checks.
 if (( failures )); then exit 75; fi
