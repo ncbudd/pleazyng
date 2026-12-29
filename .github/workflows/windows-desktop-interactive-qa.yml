@@ -13,6 +13,7 @@ on:
       - "pubspec.*"
       - "integration_test/**"
       - "scripts/checks/test_windows_desktop_interactive_workflow.py"
+      - "scripts/qa/windows_desktop_interactive_qa.ps1"
       - "test/utils/pointer_scroll_axis_test.dart"
       - "scripts/visualizer/**"
       - "windows/**"
@@ -189,20 +190,14 @@ jobs:
         shell: pwsh
         run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
 
-      - name: Launch and interact with Pleazyng through Flutter integration testing
+      - name: Launch and interact with Pleazyng through Windows UI Automation
         shell: pwsh
         env:
           PLEAZYNG_ARCH: ${{ matrix.arch }}
           PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
         run: |
-          $profileRoot = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
-          $env:PLEAZYNG_QA_PROFILE = $profileRoot
-          $env:APPDATA = Join-Path $profileRoot 'Roaming'
-          $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
-          New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA, $env:PLEAZYNG_QA_EVIDENCE | Out-Null
-          $flutterLog = Join-Path $env:PLEAZYNG_QA_EVIDENCE 'flutter-test-verbose.log'
-          flutter test --verbose --no-pub -d windows -r expanded integration_test/windows_desktop_interactive_qa_test.dart *>&1 | Tee-Object -FilePath $flutterLog
-          if ($LASTEXITCODE -ne 0) { throw "Windows Flutter integration QA failed with exit code $LASTEXITCODE" }
+          $env:PLEAZYNG_QA_PROFILE = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
+          & "$env:GITHUB_WORKSPACE/scripts/qa/windows_desktop_interactive_qa.ps1"
 
       - name: Preserve Windows desktop UI evidence
         if: always()
