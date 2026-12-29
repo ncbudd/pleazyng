@@ -71,14 +71,20 @@ internal class P010Decoder private constructor(
       }?.name
   }
 
+  override var inputBlocked = false
+    private set
   private var draining = false
   private var ended = false
   private val info = MediaCodec.BufferInfo()
 
   override fun submit(data: ByteArray?, id: Long): Boolean {
+    inputBlocked = false
     return try {
       val index = codec.dequeueInputBuffer(IO_WAIT_US)
-      if (index < 0) return false
+      if (index < 0) {
+        inputBlocked = index == MediaCodec.INFO_TRY_AGAIN_LATER
+        return false
+      }
       val input = checkNotNull(codec.getInputBuffer(index))
       input.clear()
       if (data != null) input.put(data)

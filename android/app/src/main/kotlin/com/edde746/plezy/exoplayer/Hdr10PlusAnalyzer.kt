@@ -18,10 +18,8 @@ internal class Hdr10PlusAnalyzer(
   companion object {
     const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_PICTURES = 16
-    private const val FRAME_BUDGET_NS = 850_000_000L
     private const val DEFAULT_FPS = 30f
     private const val MAX_FPS = 120f
-    private const val MAX_DEBT_FRAMES = 4L
     private const val IDR_WITH_RADL = 19
     private const val IDR_NO_LEADING = 20
     private const val MAX_COOLDOWN_SECONDS = 32
@@ -81,15 +79,13 @@ internal class Hdr10PlusAnalyzer(
   private val decoder = HdrAnalysisDecoder(init, accelerate)
   val provider: String get() = decoder.provider
   private var stopped = false
-  private var debtNs = 0L
-  private var previousEnd: Long? = null
   private val rate = if (fps in 1f..MAX_FPS) fps else DEFAULT_FPS
-  private val budget = (FRAME_BUDGET_NS / rate).toLong()
+  val timing = HdrAnalysisTiming(rate)
   private var cooldown = INITIAL_COOLDOWN_SECONDS
   private var skip = 0
   private var waitForIdr = false
   internal var clock: () -> Long = System::nanoTime
-  var overruns = 0
+  @Volatile var overruns = 0
     private set
 
   // Null output means that the stream should continue as ordinary HEVC.
@@ -100,9 +96,8 @@ internal class Hdr10PlusAnalyzer(
   fun discard() {
     decoder.closeDecoder()
     queue.clear()
-    previousEnd = null
+    timing.reset()
     bytes = 0
-    debtNs = 0L
     serial = 0
     waitForIdr = false
     skip = 0
@@ -112,8 +107,8 @@ internal class Hdr10PlusAnalyzer(
 
   fun end() {
     if (!waitForIdr && !stopped) {
-      if ((!decoder.submit(null, 0) || !drain()) && retryBuffered()) {
-        if (decoder.submit(null, 0)) drain()
+      if (!decoder.submitAndDrain(null, 0, ::drain) && retryBuffered()) {
+        decoder.submitAndDrain(null, 0, ::drain)
       }
     }
     stop()
@@ -162,28 +157,24 @@ internal class Hdr10PlusAnalyzer(
   private fun submit(frame: UnitData, input: ByteArray, start: Long) {
     queue.addLast(frame)
     bytes += frame.bytes.size
-    val submitted = decoder.submit(input, serial) && drain()
+    val submitted = decoder.submitAndDrain(input, serial, ::drain)
     if (!submitted && !retryBuffered()) {
       stop()
       return
     }
     // A frame-threaded decoder finishes in bursts. Charge actual elapsed
     // time for submission, analysis and insertion, against 85% of a frame period.
-    // At most 850 ms of earned lead (one second of the analysis budget).
-    // A network wait or read-ahead pause consumes the lead. Only take credit
-    // for completed pictures already passed to the playback pipeline.
-    val end = clock()
-    if (debtNs < 0) debtNs = minOf(0L, debtNs + (start - (previousEnd ?: start)))
-    previousEnd = end
-    debtNs = maxOf(-FRAME_BUDGET_NS, debtNs + (end - start) - budget)
-    if (debtNs < 0 && generated == 0L) debtNs = 0L
-    if (debtNs >= MAX_DEBT_FRAMES * budget) {
+    if (timing.late(start, clock(), serial > queue.size)) {
       stop()
       overruns++
       stopped = false
       waitForIdr = true
       skip = (cooldown * rate).toInt()
       cooldown = minOf(cooldown * 2, MAX_COOLDOWN_SECONDS)
+    } else if (timing.caughtUp && serial >= cooldown * rate) {
+      // Widely separated pauses are independent, not a progressively
+      // slower decoder. Only back off when the new attempt also runs late.
+      cooldown = INITIAL_COOLDOWN_SECONDS
     }
   }
 
@@ -199,7 +190,7 @@ internal class Hdr10PlusAnalyzer(
     val prefix = if (input[vcl + 2].toInt() == 1) SHORT_PREFIX else LONG_PREFIX
     val type = (input[vcl + prefix].toInt() and HEVC_TYPE_MASK) ushr 1
     if (type == IDR_WITH_RADL || type == IDR_NO_LEADING) {
-      debtNs = 0L
+      timing.reset()
       serial = 0L
       waitForIdr = false
     }
@@ -215,7 +206,7 @@ internal class Hdr10PlusAnalyzer(
     queue.forEach { it.sei = null }
     return decoder.ensureOpen(softwareOnly = true) && queue.toList().all { frame ->
       val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
-      input != null && decoder.submit(input, frame.id) && drain()
+      input != null && decoder.submitAndDrain(input, frame.id, ::drain)
     }
   }
 
@@ -265,6 +256,7 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     fun submit(data: ByteArray?, id: Long): Boolean
     fun poll(owner: HdrAnalysisDecoder): ByteArray?
     fun release()
+    val inputBlocked: Boolean get() = false
   }
 
   fun measureP010(id: Long, w: Int, h: Int, buffers: Array<ByteBuffer>, strides: IntArray): ByteArray? =
@@ -292,6 +284,16 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
 
   val usingHardware: Boolean get() = hardware != null
 
+  // A codec may need an output image released before it can accept another
+  // input (including EOS). Retry only if it did not consume the packet.
+  fun submitAndDrain(data: ByteArray?, id: Long, drain: () -> Boolean): Boolean {
+    fun feed() = hardware?.submit(data, id) ?: (ptr != 0L && send(ptr, data, id))
+    if (!feed()) {
+      if (hardware?.inputBlocked != true || !drain() || !feed()) return false
+    }
+    return drain()
+  }
+
   fun ensureOpen(softwareOnly: Boolean = false): Boolean {
     if (ptr != 0L || hardware != null) return true
     try {
@@ -310,12 +312,67 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     return hardware != null || ptr != 0L
   }
 
-  fun submit(data: ByteArray?, id: Long): Boolean =
-    hardware?.submit(data, id) ?: (ptr != 0L && send(ptr, data, id))
-
   fun poll(): ByteArray? {
     val decoder = hardware
     return if (decoder == null) receive(ptr) else decoder.poll(this)
   }
 
+}
+
+/** Charge actual analysis time. Only already earned headroom may absorb bursts.
+ * Player samples arrive on the application thread. All accounting and resets
+ * run on the extractor thread, without calling Media3 from that thread.
+ */
+internal class HdrAnalysisTiming(private val fps: Float) {
+  private companion object {
+    const val SECOND_BUDGET_NS = 850_000_000L
+    const val MAX_DEBT_FRAMES = 4L
+    const val PRIMING_FRAMES = 8
+    const val MAX_PRIMING_NS = 250_000_000L
+    const val MAX_BUFFER_MS = 6_000L
+    const val MS_TO_NS = 1_000_000L
+    const val MIN_SPEED = 0.1f
+    const val MAX_SPEED = 8f
+  }
+
+  private data class Playback(val speed: Float, val reserve: Long)
+
+  @Volatile private var playback = Playback(1f, SECOND_BUDGET_NS)
+  private var previousEnd: Long? = null
+  private var priming = 0
+  private var debtNs = 0L
+  val caughtUp: Boolean get() = debtNs <= 0L
+
+  fun update(bufferMs: Long, speed: Float) {
+    val rate = if (speed in MIN_SPEED..MAX_SPEED) speed else 1f
+    // Reserve no more than half of known read-ahead, capped at three seconds.
+    val earnedLimit = (bufferMs.coerceIn(0, MAX_BUFFER_MS) * MS_TO_NS / 2 / rate).toLong()
+    playback = Playback(rate, minOf(MAX_BUFFER_MS * MS_TO_NS / 2, earnedLimit))
+  }
+
+  fun reset() {
+    debtNs = 0L
+    previousEnd = null
+    priming = 0
+    playback = Playback(playback.speed, SECOND_BUDGET_NS)
+  }
+
+  fun late(start: Long, end: Long, emitted: Boolean): Boolean {
+    val current = playback
+    val budget = (SECOND_BUDGET_NS / (fps * current.speed)).toLong()
+    // Network waits or a blocked extractor use up existing credit. A new
+    // buffer observation can cap credit but can never create it.
+    // A frame-threaded decoder can queue several access units before it
+    // produces the first picture. Bound that cold start separately. Charge
+    // its full time and return to the normal threshold within eight inputs.
+    if (previousEnd == null && !emitted) priming = PRIMING_FRAMES
+    val idle = start - (previousEnd ?: start)
+    if (debtNs < 0) debtNs = (debtNs + idle).coerceIn(-current.reserve, 0L)
+    previousEnd = end
+    val floor = if (emitted) -current.reserve else 0L
+    debtNs = maxOf(floor, debtNs + (end - start) - budget)
+    if (priming > 0) priming--
+    val allowance = minOf(MAX_PRIMING_NS, PRIMING_FRAMES * budget) * priming / PRIMING_FRAMES
+    return debtNs >= MAX_DEBT_FRAMES * budget + allowance
+  }
 }

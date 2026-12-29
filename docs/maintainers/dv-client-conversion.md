@@ -93,12 +93,21 @@ The FFmpeg route uses three decoder threads. Both decoders can split 1080p
 and larger images between the caller and up to two persistent helpers.
 They merge exact channel maxima and all 4096 bins before calculating global
 percentiles. All workers finish before returning the borrowed frame.
-Both routes budget 85% of the frame period. Processing ahead earns up to
-850 ms of reserve. Time spent waiting for more input consumes that reserve.
+Both routes budget 85% of the frame period adjusted for playback speed.
+Processing ahead earns a reserve bounded by half of buffered playback
+time and three seconds. Before the first buffer reading the ceiling is
+850 ms. Buffer observations never grant credit. Time spent waiting for
+more input consumes the reserve. A blocked hardware input gets one retry
+after draining available output, including at end of stream.
+When a decoder initially returns no picture, the first seven inputs have a
+declining startup allowance capped at 250 ms. All startup time remains
+charged. By input eight the standard threshold applies.
 Four periods of excess time after exhausting the reserve flush pending
 samples unchanged. Only timing failures retry. After two seconds of input,
 the next IDR may start a fresh analysis session. The delay doubles on
-repeated overload up to 32 seconds. Open GOPs without another IDR stay on
+repeated overload up to 32 seconds. A healthy run resets the delay. The
+Android diagnostics field `hdr10PlusBudgetTrips` counts these transitions.
+Open GOPs without another IDR stay on
 the base. An authored message during cooldown cancels generation. A decoder may
 retain previous frame side data. Count inserted messages in the stream
 separately from inspecting decoder output.
@@ -253,7 +262,11 @@ temporary and stay on the test machine. Set `HDR10PLUS_CYCLES=120` to check
 2880 pictures at 24 fps with a strict aggregate 85% budget, zero deadline
 trips, byte-identical generated packets across repeats and bounded test memory.
 Set `HDR10PLUS_B_FRAMES=1` to use a higher-memory 4K fixture with reordered
-pictures. These are repeated synthetic groups. The host test excludes
+pictures. In repeated runs the buffer estimate comes from already emitted
+frames and elapsed wall time. Use `HDR10PLUS_P010_FRAMES=2880` to measure
+the P010 JNI path separately with changing synthetic UHD inputs. That test
+includes insertion but omits allocating and operating a real MediaCodec.
+These are repeated synthetic groups. The host test excludes
 compositing, real-time audio, hardware display and thermal throttling on a TV.
 
 For manual JNI testing, generate a short Annex B Main 10 clip with B pictures,

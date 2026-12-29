@@ -1071,6 +1071,7 @@ class ExoPlayerCore(private val activity: Activity) :
           val currentPosition = player.currentPosition
           val duration = player.duration
           val bufferedPosition = player.bufferedPosition
+          activeDoviTrackOutput()?.analysisTiming?.update(player.totalBufferedDuration, player.playbackParameters.speed)
           updateVideoDecoderRecoveryHealth(currentPosition, player.isPlaying)
           updateRenderedFrameProgress(player)
 
@@ -4655,6 +4656,7 @@ class ExoPlayerCore(private val activity: Activity) :
       "dvConversionActive" to (dovi?.conversionActive == true),
       "dvConversionMode" to (dovi?.dvMode ?: dvMode).name,
       "hdr10PlusAnalysisProvider" to (dovi?.analysisProvider ?: "none"),
+      "hdr10PlusBudgetTrips" to (dovi?.analysisOverruns ?: 0),
       "hdr10PlusGeneratedSamples" to (dovi?.generatedHdr10PlusFrames ?: 0L),
       "dvConversionDebugMode" to (debugDvModeOverride?.name ?: "AUTO"),
       "dvSourceProfile" to dvPlaybackInfo?.sourceProfile,

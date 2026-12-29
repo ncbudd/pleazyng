@@ -20,6 +20,17 @@ private fun timing(args: Array<String>): Pair<Float, Int> {
 
 // Host JNI harness. clip.csv holds FFprobe packet size,position in decode order.
 fun main(args: Array<String>) {
+  if (args.firstOrNull() == "p010") return checkP010Throughput(args[1].toInt())
+  checkStream(args)
+}
+
+private fun Hdr10PlusAnalyzer.checkPacket(data: ByteArray, sample: Long) {
+  val prior = overruns
+  offer(data, sample * 99, 0)
+  if (overruns != prior) println("Budget trip at input $sample, generated $generated")
+}
+
+private fun checkStream(args: Array<String>) {
   val (fps, repeats) = timing(args)
   val clip = File("clip.hevc").readBytes()
   val frames = File("clip.csv").readLines().map { line ->
@@ -52,7 +63,12 @@ fun main(args: Array<String>) {
   val startNs = System.nanoTime()
   repeat(repeats) { cycle ->
     frames.forEachIndexed { index, data ->
-      analyzer.offer(data, (cycle.toLong() * frames.size + index) * 99, 0)
+      if (repeats > 1) {
+        val playedMs = (System.nanoTime() - startNs) / 1_000_000
+        val queuedMs = (received * 1000.0 / fps).toLong() - playedMs
+        analyzer.timing.update(queuedMs, 1f)
+      }
+      analyzer.checkPacket(data, cycle.toLong() * frames.size + index)
     }
   }
   analyzer.end()
@@ -63,7 +79,8 @@ fun main(args: Array<String>) {
   println("Generated $inserted for $received pictures in $elapsedNs ns at $fps fps budget, " +
     "${analyzer.overruns} budget trips")
   if (repeats > 1) {
-    check(analyzer.overruns == 0 && inserted == received.toLong())
+    check(analyzer.overruns == 0)
+    check(inserted == received.toLong())
     check(elapsedNs <= received * 850_000_000.0 / fps)
   }
   if (args.isNotEmpty()) return

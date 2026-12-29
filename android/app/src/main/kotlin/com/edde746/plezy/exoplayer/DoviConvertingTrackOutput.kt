@@ -91,6 +91,9 @@ class DoviConvertingTrackOutput(
   @Volatile private var analyzer: Hdr10PlusAnalyzer? = null
   @Volatile private var lastProvider = "none"
   internal val analysisProvider: String get() = analyzer?.provider ?: lastProvider
+  internal val analysisTiming: HdrAnalysisTiming? get() = analyzer?.timing
+  internal val analysisOverruns: Int get() = analyzer?.overruns ?: finishedOverruns
+  @Volatile private var finishedOverruns = 0
   @Volatile private var finishedSamples = 0L
   private var analysisFactory: (() -> Hdr10PlusAnalyzer)? = null
   @Volatile internal var hasPqFallback = false
@@ -103,6 +106,7 @@ class DoviConvertingTrackOutput(
     current.end()
     lastProvider = current.provider
     finishedSamples = current.generated
+    finishedOverruns = current.overruns
     analyzer = null
   }
 
@@ -134,6 +138,7 @@ class DoviConvertingTrackOutput(
   override fun format(format: Format) {
     endAnalysis()
     finishedSamples = 0L
+    finishedOverruns = 0
     lastProvider = "none"
     formatId = format.id
     resetCounters()

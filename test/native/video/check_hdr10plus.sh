@@ -21,6 +21,9 @@ android="$root/android/app/src/main"
   "$android/cpp/hdr10plus.cpp" "${libs[@]}" -o "$lib"
 kotlinc "$android/kotlin/com/edde746/plezy/exoplayer/Hdr10PlusAnalyzer.kt" \
   "$native/Hdr10PlusRoundtrip.kt" "$native/Hdr10PlusInputs.kt" -d roundtrip.jar
+if [[ -n ${HDR10PLUS_P010_FRAMES:-} ]]; then
+  kotlin -J-Djava.library.path=. -classpath roundtrip.jar Hdr10PlusRoundtripKt p010 "$HDR10PLUS_P010_FRAMES"
+fi
 for size in "${@:-320x180}"; do
   [[ $size =~ ^[0-9]+x[0-9]+$ ]] || exit 2
   # Keep the large-picture fixture within small CI hosts' encoder RAM.
