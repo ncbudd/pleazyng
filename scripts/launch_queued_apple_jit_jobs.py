@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,15 +43,53 @@ PRIVATE_APPLE_JOBS = {
 POLL_SECONDS = 15
 APPLE_JIT_RUNS_ROOT = "/Volumes/s/runs"
 MAX_LAUNCH_ATTEMPTS = 3
+PUBLIC_READ_FALLBACK = False
 
 
 class QueueError(RuntimeError):
     pass
 
 
+def public_actions_read_path(args: tuple[str, ...]) -> str | None:
+    """Return an allowlisted public Actions GET path, otherwise None."""
+    if len(args) != 2 or args[0] != "api":
+        return None
+    path = args[1]
+    if re.fullmatch(
+        rf"repos/{re.escape(REPOSITORY)}/actions/runs/[0-9]+(?:/jobs\?per_page=100)?",
+        path,
+    ):
+        return path
+    return None
+
+
+def public_actions_json(path: str) -> dict:
+    """Read public run metadata over HTTPS without consuming authenticated API quota."""
+    request = Request(
+        f"https://api.github.com/{path}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "Pleazyng-Apple-JIT-controller",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            value = json.loads(response.read())
+    except (OSError, ValueError, URLError) as error:
+        raise QueueError("Unauthenticated public GitHub Actions metadata read failed.") from error
+    if not isinstance(value, dict):
+        raise QueueError("GitHub's public Actions endpoint returned an unexpected response.")
+    return value
+
+
 def gh_json(*args: str) -> dict:
     # All callers read run/job/runner inventories. A transient GitHub outage
     # must not abandon the sole release controller while its jobs still run.
+    global PUBLIC_READ_FALLBACK
+    public_path = public_actions_read_path(args)
+    if public_path is not None and PUBLIC_READ_FALLBACK:
+        return public_actions_json(public_path)
     for attempt in range(4):
         result = subprocess.run(
             ["gh", *args],
@@ -59,6 +99,15 @@ def gh_json(*args: str) -> dict:
             text=True,
         )
         detail = result.stderr.strip()
+        if public_path is not None and "API rate limit exceeded" in detail:
+            PUBLIC_READ_FALLBACK = True
+            print(
+                "Apple JIT queue: authenticated run reads are rate limited; "
+                "using public HTTPS GETs for run/job metadata.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return public_actions_json(public_path)
         transient_error = bool(re.search(
             r"\(HTTP (?:500|502|503|504)\)|unexpected end of JSON input|unexpected end of input|unexpected EOF",
             detail, re.IGNORECASE,

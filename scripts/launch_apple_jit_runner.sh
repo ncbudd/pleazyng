@@ -46,7 +46,7 @@ if [[ "$SSH_TARGET" == -* || "$SSH_TARGET" =~ [[:space:]] || "$SSH_HOST_KEY_ALIA
   exit 1
 fi
 
-for command in gh jq ssh git python3; do
+for command in gh jq ssh git python3 curl; do
   command -v "$command" >/dev/null || { echo "Required command not found: $command" >&2; exit 1; }
 done
 
@@ -66,7 +66,44 @@ readonly REPO="${repository_full#*/}"
 
 readonly API_ROOT="/orgs/$ORG/actions"
 readonly RUN_URL="repos/$ORG/$REPO/actions/runs/$run_id"
-run_json="$(gh api "$RUN_URL")"
+use_public_actions_read=0
+run_api_read() {
+  local path="$1"
+  local run_path="repos/$ORG/$REPO/actions/runs/"
+  local suffix response
+  [[ "$path" == "$run_path"* ]] || {
+    echo "Refusing unauthenticated read outside this repository's public Actions run API." >&2
+    return 1
+  }
+  suffix="${path#"$run_path"}"
+  [[ "$suffix" =~ ^[0-9]+(/jobs\?per_page=100)?$ ]] || {
+    echo "Refusing an unrecognized public Actions run API path." >&2
+    return 1
+  }
+  if [[ "$use_public_actions_read" == 1 ]]; then
+    curl --fail --silent --show-error \
+      --header 'Accept: application/vnd.github+json' \
+      --header 'X-GitHub-Api-Version: 2022-11-28' \
+      "https://api.github.com/$path"
+    return
+  fi
+  if response="$(gh api "$path" 2>&1)"; then
+    printf '%s\n' "$response"
+    return
+  fi
+  if [[ "$response" != *"API rate limit exceeded"* ]]; then
+    printf '%s\n' "$response" >&2
+    return 1
+  fi
+  use_public_actions_read=1
+  printf 'Apple JIT launcher: authenticated run reads are rate limited; using public HTTPS GETs for run/job metadata.\n' >&2
+  curl --fail --silent --show-error \
+    --header 'Accept: application/vnd.github+json' \
+    --header 'X-GitHub-Api-Version: 2022-11-28' \
+    "https://api.github.com/$path"
+}
+
+run_json="$(run_api_read "$RUN_URL")"
 run_status="$(jq -r '.status' <<<"$run_json")"
 run_attempt="$(jq -er '.run_attempt | select(type == "number")' <<<"$run_json")"
 if [[ "$(jq -r '.event' <<<"$run_json")" != workflow_dispatch \
@@ -91,7 +128,7 @@ if [[ "$run_status" != queued && "$run_status" != in_progress && "$run_status" !
   exit 1
 fi
 
-jobs_json="$(gh api "$RUN_URL/jobs?per_page=100")"
+jobs_json="$(run_api_read "$RUN_URL/jobs?per_page=100")"
 job_json="$(jq -ce --argjson id "$job_id" '[.jobs[] | select(.id == $id)] | if length == 1 then .[0] else error("job not found or ambiguous") end' <<<"$jobs_json")"
 if [[ "$(jq -r '.status' <<<"$job_json")" != queued ]]; then
   echo "Job $job_id is $(jq -r '.status' <<<"$job_json"); only queued jobs can be provisioned." >&2

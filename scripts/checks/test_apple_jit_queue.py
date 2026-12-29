@@ -155,6 +155,14 @@ class AppleQueueTests(unittest.TestCase):
         self.assertFalse(queue.is_apple_job(job, "42", {**run, "actor": {"login": "other"}}))
         self.assertFalse(queue.is_apple_job(job, "42", {**run, "event": "pull_request"}))
 
+    def test_private_launcher_uses_public_fallback_only_for_public_run_metadata(self):
+        launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
+        self.assertIn("run_api_read()", launcher)
+        self.assertIn('"$RUN_URL/jobs?per_page=100"', launcher)
+        self.assertIn('[[ "$response" != *"API rate limit exceeded"* ]]', launcher)
+        self.assertIn("https://api.github.com/$path", launcher)
+        self.assertIn('gh api --method POST "$API_ROOT/runners/generate-jitconfig"', launcher)
+
     def test_trusted_main_store_signing_preflight_is_admitted(self):
         run = failed_release()
         job = {
@@ -267,6 +275,49 @@ class AppleQueueTests(unittest.TestCase):
             self.assertEqual(queue.gh_json('api', 'repos/example/actions/jobs'), {'jobs': []})
         self.assertEqual(read.call_count, 2)
         sleep.assert_called_once_with(2)
+
+    def test_public_run_metadata_falls_back_after_authenticated_rate_limit(self):
+        limited = subprocess.CompletedProcess([], 1, '', 'gh: API rate limit exceeded for user ID 123')
+        run = {"id": 42, "status": "queued"}
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = json.dumps(run).encode()
+        with (
+            patch.object(queue, "PUBLIC_READ_FALLBACK", False),
+            patch.object(queue.subprocess, "run", return_value=limited) as read,
+            patch.object(queue, "urlopen", return_value=response) as public_read,
+        ):
+            self.assertEqual(queue.gh_json("api", "repos/snapetech-org/pleazyng/actions/runs/42"), run)
+            self.assertEqual(queue.gh_json("api", "repos/snapetech-org/pleazyng/actions/runs/42"), run)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(public_read.call_count, 2)
+        request = public_read.call_args.args[0]
+        self.assertEqual(
+            request.full_url,
+            "https://api.github.com/repos/snapetech-org/pleazyng/actions/runs/42",
+        )
+        self.assertNotIn("Authorization", request.headers)
+        self.assertEqual(
+            queue.public_actions_read_path((
+                "api", "repos/snapetech-org/pleazyng/actions/runs/42/jobs?per_page=100",
+            )),
+            "repos/snapetech-org/pleazyng/actions/runs/42/jobs?per_page=100",
+        )
+
+    def test_rate_limit_fallback_is_limited_to_public_run_and_job_gets(self):
+        limited = subprocess.CompletedProcess([], 1, '', 'gh: API rate limit exceeded for user ID 123')
+        with (
+            patch.object(queue, "PUBLIC_READ_FALLBACK", False),
+            patch.object(queue.subprocess, "run", return_value=limited) as read,
+            patch.object(queue, "urlopen") as public_read,
+        ):
+            with self.assertRaises(queue.QueueError):
+                queue.gh_json("api", "orgs/snapetech-org/actions/runner-groups/8/runners?per_page=100")
+            with self.assertRaises(queue.QueueError):
+                queue.gh_json("api", "repos/other/pleazyng/actions/runs/42")
+        public_read.assert_not_called()
+        self.assertEqual(read.call_count, 2)
 
     def test_truncated_github_json_response_retries_before_abandoning_apple_queue(self):
         responses = (
