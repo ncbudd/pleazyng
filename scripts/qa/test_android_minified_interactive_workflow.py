@@ -62,6 +62,16 @@ class AndroidMinifiedInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("-Pplezy.testBuildType=minified", target)
         self.assertNotIn("-x", target)
 
+    def test_minified_test_classpaths_align_flutter_integration_test_dependencies(self):
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('"minifiedRuntimeClasspath"', gradle)
+        self.assertIn('"minifiedAndroidTestRuntimeClasspath"', gradle)
+        self.assertIn('"androidx.test:runner" to "1.7.0"', gradle)
+        self.assertIn('"androidx.test:rules" to "1.7.0"', gradle)
+        self.assertIn('"androidx.test.espresso:espresso-core" to "3.7.0"', gradle)
+        self.assertIn("resolutionStrategy.eachDependency", gradle)
+        self.assertIn("Normal app variants", gradle)
+
 
 if __name__ == "__main__":
     unittest.main()
