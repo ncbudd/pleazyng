@@ -17,8 +17,14 @@ test("Plex chooses one compatible copy per range without mixing cuts or retainin
     Part: [{key: path(id), Stream: [{streamType: 1, videoRangeType, ...extra}]}],
   });
   const Media = [copy(1, "DOVIWithHDR10"), copy(2, "HDR10", "hevc", {DOVIProfile: 7}),
+    copy(11, "HDR10Plus", "hevc", {colorTrc: "arib-std-b67"}),
+    copy(12, "HLG", "hevc", {colorTrc: "smpte2084"}),
+    copy(13, "SDR", "hevc", {colorTrc: "smpte2084"}),
+    copy(14, "HDR10", "hevc", {DOVIBLCompatID: 1}),
+    copy(15, "HDR10Plus", "hevc", {DOVIELPresent: true}),
+    copy(16, "HDR10", "hevc", {codecTag: "dvh1.08.06"}),
     {...copy(3, "HDR10"), duration: 91001}, copy(4, "HLG"), copy(5, "SDR", "h264"),
-    copy(6, "HDR10"), copy(7, "HDR10Plus"), copy(8, "HDR10"), copy(9, "SDR")];
+    copy(6, "hdr10", "hevc", {colorTrc: "SMPTE2084", DOVIPresent: "0"}), copy(7, "HDR10Plus"), copy(8, "HDR10"), copy(9, "SDR")];
   client.request = async () => JSON.stringify({MediaContainer: {Metadata: [{title: "Film", Media}]}});
   const {entries: [row]} = await client.browse("/library/sections/1/all", 0);
   const choices = client.fallbackUrls(row);
@@ -39,6 +45,11 @@ test("Jellyfin and Emby keep alternate sources and the final encode on the priva
   const copy = (Id, RunTimeTicks = 900000000) => ({Id, RunTimeTicks, Container: "mp4",
     MediaStreams: [{Type: "Video", Codec: "hevc", ColorTransfer: "smpte2084"}]});
   const MediaSources = [copy("first"), copy("short", 880000000), copy("bad&id"),
+    ...[{DvBlSignalCompatibilityId: 1}, {RpuPresentFlag: true}, {ElPresentFlag: true},
+      {DvVersionMajor: 1}, {VideoDoViTitle: "Dolby Vision Profile 8.1"}, {CodecTagString: "dvhe"},
+      {VideoRangeType: "SDR", ColorTransfer: "smpte2084"}].map((extra, index) => ({
+        ...copy("reject" + index), MediaStreams: [{Type: "Video", Codec: "hevc", VideoRangeType: "HDR10", ...extra}],
+      })),
     {...copy("blocked"), SupportsDirectPlay: false}, copy("good")];
   client.request = async () => JSON.stringify({Items: [
     {Name: "Film", Id: "movie", MediaType: "Video", MediaSources},

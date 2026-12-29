@@ -6,7 +6,10 @@ interface Playback { Played?: boolean; PlayCount?: number; PlaybackPositionTicks
 interface Stream {
   streamType?: number; codec?: string; videoRangeType?: string; colorTrc?: string;
   Type?: string; Codec?: string; VideoRangeType?: string; ColorTransfer?: string;
-  DOVIProfile?: number; DvProfile?: number; DOVIPresent?: boolean; DOVIRPUPresent?: boolean;
+  DOVIProfile?: number; DvProfile?: number; DOVIPresent?: boolean | number | string; DOVIRPUPresent?: boolean | number | string;
+  DOVIELPresent?: boolean | number | string; DOVIBLCompatID?: number; DvBlSignalCompatibilityId?: number;
+  RpuPresentFlag?: boolean; ElPresentFlag?: boolean; DvVersionMajor?: number;
+  VideoDoViTitle?: string; CodecTag?: string; CodecTagString?: string; codecTag?: string;
 }
 interface Source {
   Id: string; Container?: string; RunTimeTicks?: number; MediaStreams?: Stream[]; SupportsDirectPlay?: boolean;
@@ -22,19 +25,37 @@ export function nextAlternate(copies: Alternate[], current: string, pq: boolean,
   });
 }
 
+function layerFlag(flag?: boolean | string | number): boolean {
+  return flag === true || flag === 1 || flag === '1' || flag === 'true';
+}
+
 function alternateSignal(track?: Stream, codec?: string): string {
-  const range = track?.VideoRangeType ?? track?.videoRangeType ?? '';
-  const transfer = track?.ColorTransfer ?? track?.colorTrc ?? '';
+  const range = (track?.VideoRangeType ?? track?.videoRangeType ?? '').toLowerCase();
+  const transfer = (track?.ColorTransfer ?? track?.colorTrc ?? '').toLowerCase();
+  // A partial Dolby record can survive even when the server omits the profile.
   if (track?.DOVIProfile != null || track?.DvProfile != null ||
-    track?.DOVIPresent || track?.DOVIRPUPresent || /^DOVI/i.test(range)) return '';
-  if (codec === 'hevc') {
-    if (range === 'HDR10Plus') return 'plus';
-    if (range === 'HLG' || transfer === 'arib-std-b67') return 'hlg';
-    if (range === 'HDR10' || transfer === 'smpte2084') return 'pq';
-    if (range === 'SDR' || transfer === 'bt709') return 'hevc';
+    track?.DOVIBLCompatID != null || track?.DvBlSignalCompatibilityId != null ||
+    layerFlag(track?.DOVIPresent) || layerFlag(track?.DOVIRPUPresent) || layerFlag(track?.DOVIELPresent) ||
+    layerFlag(track?.RpuPresentFlag) || layerFlag(track?.ElPresentFlag) || (track?.DvVersionMajor ?? 0) > 0 ||
+    range.startsWith('dovi') || /dolby[ -]?vision|dovi/i.test(track?.VideoDoViTitle ?? '') ||
+    /^(dvhe|dvh1)/i.test(track?.CodecTagString ?? '') ||
+    /^(dvhe|dvh1)/i.test(track?.CodecTag ?? track?.codecTag ?? '')) return '';
+  // Reject disagreements before reserving the sole retry slot for a signal.
+  const pq = range === 'hdr10plus' || range === 'hdr10';
+  const hlg = range === 'hlg';
+  const sdr = range === 'sdr';
+  const standard = transfer === 'bt709' || transfer === 'smpte170m';
+  if ((pq || hlg || sdr) && transfer && transfer !== 'unknown' && transfer !== 'unspecified') {
+    if ((pq && transfer !== 'smpte2084') || (hlg && transfer !== 'arib-std-b67') ||
+      (sdr && !standard)) return '';
   }
-  if (codec === 'h264' && (!range || range === 'SDR') &&
-    (!transfer || transfer === 'bt709' || transfer === 'smpte170m')) return 'sdr';
+  if (codec === 'hevc') {
+    if (range === 'hdr10plus') return 'plus';
+    if (hlg || transfer === 'arib-std-b67') return 'hlg';
+    if (pq || transfer === 'smpte2084') return 'pq';
+    if (sdr || standard) return 'hevc';
+  }
+  if (codec === 'h264' && (!range || sdr) && (!transfer || standard)) return 'sdr';
   return '';
 }
 

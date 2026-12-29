@@ -601,6 +601,37 @@ function VideoRank(track as dynamic, codec as dynamic) as integer
     return VideoSignalRank(track, codec, device.GetDisplayProperties())
 end function
 
+' Servers send layer flags as JSON booleans, numbers or strings.
+function VideoFlag(value as dynamic) as dynamic
+    if value = invalid then return invalid
+    v = LCase(value.ToStr())
+    if v = "true" or v = "1" then return true
+    if v = "false" or v = "0" then return false
+    return invalid
+end function
+
+function VideoDolbyTag(tag as dynamic) as boolean
+    if tag = invalid then return false
+    prefix = LCase(Left(tag.ToStr(), 4))
+    return prefix = "dvhe" or prefix = "dvh1"
+end function
+
+' 1, 2 and 4 are the PQ, SDR and HLG compatibility IDs. Zero means
+' unspecified. A negative value identifies contradictory metadata.
+function VideoBaseSignal(kind as dynamic, transfer as dynamic) as integer
+    rangeId = 0
+    if kind = "HDR10" or kind = "HDR10PLUS" or kind = "DOVIWITHHDR10" or kind = "DOVIWITHHDR10PLUS" or kind = "DOVIWITHELHDR10PLUS" then rangeId = 1
+    if kind = "SDR" or kind = "DOVIWITHSDR" then rangeId = 2
+    if kind = "HLG" or kind = "DOVIWITHHLG" then rangeId = 4
+    transferId = 0
+    if transfer = "smpte2084" then transferId = 1
+    if transfer = "bt709" or transfer = "smpte170m" then transferId = 2
+    if transfer = "arib-std-b67" then transferId = 4
+    if rangeId = 0 then return transferId
+    if transferId <> 0 and rangeId <> transferId then return -1
+    return rangeId
+end function
+
 ' The caller has verified that the codec can be decoded. Rank only the
 ' signal and the compatible base. Unknown capability flags do not grant HDR.
 function VideoSignalRank(track as dynamic, codec as string, display as dynamic) as integer
@@ -619,19 +650,31 @@ function VideoSignalRank(track as dynamic, codec as string, display as dynamic) 
     if kind <> invalid then kind = UCase(kind.ToStr())
     transfer = track.colorTrc
     if transfer = invalid then transfer = track.ColorTransfer
-    if profile <> invalid or track.DOVIPresent = true or track.DOVIRPUPresent = true or track.DvRpuPresentFlag = true or (kind <> invalid and Left(kind, 4) = "DOVI")
-        if codec <> "hevc" or track.DOVIBLPresent = false or track.DvBlPresentFlag = false then return 0
+    if transfer <> invalid then transfer = LCase(transfer.ToStr())
+    signal = VideoBaseSignal(kind, transfer)
+    if signal < 0 or kind = "DOVIINVALID" then return 0
+    el = VideoFlag(track.DOVIELPresent) = true or VideoFlag(track.DvElPresentFlag) = true or VideoFlag(track.ElPresentFlag) = true
+    rpu = VideoFlag(track.DOVIRPUPresent) = true or VideoFlag(track.DvRpuPresentFlag) = true or VideoFlag(track.RpuPresentFlag) = true
+    dolby = profile <> invalid or compat <> invalid or VideoFlag(track.DOVIPresent) = true or el or rpu
+    if track.DvVersionMajor <> invalid and Val(track.DvVersionMajor.ToStr()) > 0 then dolby = true
+    if track.VideoDoViTitle <> invalid and track.VideoDoViTitle <> "" then dolby = true
+    if VideoDolbyTag(track.CodecTag) or VideoDolbyTag(track.CodecTagString) then dolby = true
+    if dolby or (kind <> invalid and Left(kind, 4) = "DOVI")
+        if codec <> "hevc" or VideoFlag(track.DOVIBLPresent) = false or VideoFlag(track.DvBlPresentFlag) = false or VideoFlag(track.BlPresentFlag) = false then return 0
         if profile = 7
             if compat <> invalid and compat <> 6 then return 0
-            if compat = invalid and kind <> "DOVIWITHHDR10" and kind <> "DOVIWITHHDR10PLUS" and transfer <> "smpte2084" then return 0
+            if signal = 0 and compat = invalid then return 0
+            if signal <> 0 and signal <> 1 then return 0
             if display.HDR10 = true then return 3
             return 0
         end if
-        if track.DOVIELPresent = true or track.DvElPresentFlag = true then return 0
+        if el or kind = "DOVIWITHEL" or kind = "DOVIWITHELHDR10PLUS" then return 0
         if profile = 8 and compat <> invalid and compat <> 1 and compat <> 2 and compat <> 4 then return 0
-        if display.DolbyVision = true and (profile = 5 or profile = 8) and track.DOVIRPUPresent <> false and track.DvRpuPresentFlag <> false then return 7
+        if profile <> 5 and compat <> invalid and signal <> 0 and compat <> signal then return 0
+        noRpu = VideoFlag(track.DOVIRPUPresent) = false or VideoFlag(track.DvRpuPresentFlag) = false or VideoFlag(track.RpuPresentFlag) = false
+        if display.DolbyVision = true and (profile = 5 or profile = 8) and not noRpu then return 7
         if profile <> invalid and profile <> 8 then return 0
-        ' A known compatibility ID wins over less specific range labels.
+        ' Transfer alone cannot prove that an unidentified Dolby stream has a usable base.
         if compat = invalid
             if kind = "DOVIWITHSDR" then compat = 2
             if kind = "DOVIWITHHLG" then compat = 4
@@ -642,12 +685,12 @@ function VideoSignalRank(track as dynamic, codec as string, display as dynamic) 
         if compat = 1 and display.HDR10 = true then return 3
         return 0
     end if
-    if kind = "HLG" or transfer = "arib-std-b67"
+    if signal = 4
         if display.HLG = true then return 4
         return 0
     end if
     if kind = "HDR10PLUS" and display.Hdr10Plus = true then return 6
-    if kind = "HDR10" or kind = "HDR10PLUS" or transfer = "smpte2084"
+    if signal = 1
         if display.HDR10 = true then return 5
         return 0
     end if

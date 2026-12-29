@@ -359,6 +359,10 @@ not reconstruct FEL or generate HDR10+ locally. Alternate library copies
 must be on the same server and item, with a known duration within one second
 of the reference. Duration is a heuristic and cannot identify different cuts
 of equal length. An HDR10+ source on a PQ display can play as HDR10.
+All three clients reject conflicting PQ, HLG and SDR declarations before
+ranking a copy. Vega and HarmonyOS exclude partially tagged Dolby tracks
+from their plain HEVC retries. Roku also checks the base, enhancement and
+RPU flags from Plex and Jellyfin before ranking a Dolby source.
 
 ## Validation
 

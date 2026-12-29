@@ -164,7 +164,13 @@ test("Plex retries one explicit non-Dolby encode per range and preserves the ser
   });
   mockServer(t, {MediaContainer:{Metadata:[{title:"Film", Media:[
     copy(1,"DOVIWithHDR10"), copy(2,"HDR10","hevc",{DOVIProfile:7}),
-    copy(3,"SDR","h264"), copy(4,"HLG"), copy(5,"HDR10"), copy(6,"HDR10Plus"),
+    copy(11, "HDR10Plus", "hevc", {colorTrc: "arib-std-b67"}),
+    copy(12, "HLG", "hevc", {colorTrc: "smpte2084"}),
+    copy(13, "SDR", "hevc", {colorTrc: "smpte2084"}),
+    copy(14, "HDR10", "hevc", {DOVIBLCompatID: 1}),
+    copy(15, "HDR10Plus", "hevc", {DOVIELPresent: true}),
+    copy(16, "HDR10", "hevc", {codecTag: "dvh1.08.06"}),
+    copy(3,"SDR","h264"), copy(4,"hlg","hevc",{colorTrc:"ARIB-STD-B67", DOVIPresent: "0"}), copy(5,"HDR10"), copy(6,"HDR10Plus"),
     copy(7,"HDR10"), {...copy(8,"HDR10Plus"),duration:93001},
   ]}]}});
   const client = await connect("Plex","https://host","","secret");
@@ -180,7 +186,13 @@ test("Jellyfin alternatives require the same cut and a local source ID", async t
   const copy = (Id, RunTimeTicks=900000000) => ({Id,RunTimeTicks,Container:"mp4",
     MediaStreams:[{Type:"Video",Codec:"hevc",VideoRangeType:"HDR10"}]});
   mockServer(t, login, {Items:[{Id:"film",MediaSources:[
-    copy("first"),copy("short",800000000),copy("bad&device"),copy("usable"),
+    copy("first"),copy("short",800000000),copy("bad&device"),
+    ...[{DvBlSignalCompatibilityId: 1}, {RpuPresentFlag: true}, {ElPresentFlag: true},
+      {DvVersionMajor: 1}, {VideoDoViTitle: "Dolby Vision Profile 8.1"}, {CodecTagString: "dvhe"},
+      {VideoRangeType: "SDR", ColorTransfer: "smpte2084"}].map((extra, index) => ({
+        ...copy("reject" + index), MediaStreams: [{Type: "Video", Codec: "hevc", VideoRangeType: "HDR10", ...extra}],
+      })),
+    copy("usable"),
   ]}]});
   const client = await connect("Jellyfin","https://host","user","pass");
   const {items:[item]} = await client.videos();

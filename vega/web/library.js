@@ -3,21 +3,39 @@ import { parsePrivateProfile } from "./private-profile.js";
 export const demoServer = "https://demo.jellyfin.org/stable";
 const pageSize = 40;
 
+function layerFlag(flag) {
+  return flag === true || flag === 1 || flag === "1" || flag === "true";
+}
+
 // Keep one same-cut candidate per signal. A WebView's HDR media query
 // permits a trial only. Unsupported decoders can still reject the source.
 function alternateSignal(track, codec) {
-  const kind = track?.VideoRangeType ?? track?.videoRangeType;
-  if (track?.DOVIProfile != null || track?.DvProfile != null || track?.DOVIPresent ||
-      track?.DOVIRPUPresent || /^DOVI/i.test(kind || "")) return null;
-  const transfer = track?.ColorTransfer ?? track?.colorTrc;
-  if (codec === "hevc") {
-    if (kind === "HDR10Plus") return "plus";
-    if (kind === "HLG" || transfer === "arib-std-b67") return "hlg";
-    if (kind === "HDR10" || transfer === "smpte2084") return "pq";
-    if (kind === "SDR" || transfer === "bt709") return "hevc";
+  const range = String(track?.VideoRangeType ?? track?.videoRangeType ?? "").toLowerCase();
+  const transfer = String(track?.ColorTransfer ?? track?.colorTrc ?? "").toLowerCase();
+  // A partial Dolby record can survive even when the server omits the profile.
+  if (track?.DOVIProfile != null || track?.DvProfile != null ||
+    track?.DOVIBLCompatID != null || track?.DvBlSignalCompatibilityId != null ||
+    layerFlag(track?.DOVIPresent) || layerFlag(track?.DOVIRPUPresent) || layerFlag(track?.DOVIELPresent) ||
+    layerFlag(track?.RpuPresentFlag) || layerFlag(track?.ElPresentFlag) || (track?.DvVersionMajor ?? 0) > 0 ||
+    range.startsWith("dovi") || /dolby[ -]?vision|dovi/i.test(track?.VideoDoViTitle ?? "") ||
+    /^(dvhe|dvh1)/i.test(track?.CodecTagString ?? "") ||
+    /^(dvhe|dvh1)/i.test(track?.CodecTag ?? track?.codecTag ?? "")) return null;
+  // Reject disagreements before reserving the sole retry slot for a signal.
+  const pq = range === "hdr10plus" || range === "hdr10";
+  const hlg = range === "hlg";
+  const sdr = range === "sdr";
+  const standard = transfer === "bt709" || transfer === "smpte170m";
+  if ((pq || hlg || sdr) && transfer && transfer !== "unknown" && transfer !== "unspecified") {
+    if ((pq && transfer !== "smpte2084") || (hlg && transfer !== "arib-std-b67") ||
+      (sdr && !standard)) return null;
   }
-  if (codec === "h264" && (!kind || kind === "SDR") &&
-      (!transfer || transfer === "bt709" || transfer === "smpte170m")) return "sdr";
+  if (codec === "hevc") {
+    if (range === "hdr10plus") return "plus";
+    if (hlg || transfer === "arib-std-b67") return "hlg";
+    if (pq || transfer === "smpte2084") return "pq";
+    if (sdr || standard) return "hevc";
+  }
+  if (codec === "h264" && (!range || sdr) && (!transfer || standard)) return "sdr";
   return null;
 }
 
