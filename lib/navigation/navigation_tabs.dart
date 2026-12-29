@@ -7,7 +7,18 @@ import '../utils/platform_detector.dart';
 import '../utils/apple_store_profile.dart';
 
 /// Navigation tab identifiers
-enum NavigationTabId { discover, explore, libraries, liveTv, search, downloads, settings, games, requests }
+enum NavigationTabId { discover, explore, libraries, liveTv, search, downloads, settings, games, requests, watchlist }
+
+extension CatalogNavigation on NavigationTabId {
+  bool get requiresCatalogPin =>
+      this == NavigationTabId.explore || this == NavigationTabId.requests || this == NavigationTabId.watchlist;
+}
+
+/// The persistent Watchlist precedes Libraries even offline, but Back/Home
+/// must still land on the existing root rather than a PIN-gated page.
+extension VisibleNavigation on List<NavigationTab> {
+  NavigationTabId get homeId => firstWhere((tab) => !tab.id.requiresCatalogPin, orElse: () => first).id;
+}
 
 /// Represents a navigation tab with its configuration
 class NavigationTab {
@@ -89,13 +100,17 @@ class NavigationTab {
       hasFileSources: hasFileSources,
       hasRequests: hasRequests,
     );
-    if (preferredStartup != null && tabs.any((t) => t.id == preferredStartup)) {
+    // A restored Watchlist preference must go through the shell's PIN check
+    // when it applies pending startup selections.
+    if (preferredStartup != null &&
+        preferredStartup != NavigationTabId.watchlist &&
+        tabs.any((t) => t.id == preferredStartup)) {
       return preferredStartup;
     }
     if (isOffline && tabs.any((t) => t.id == NavigationTabId.downloads)) {
       return NavigationTabId.downloads;
     }
-    return tabs.first.id;
+    return tabs.homeId;
   }
 }
 
@@ -115,6 +130,7 @@ const startupSectionTabs = [
 String _getRequestsLabel() => t.seerr.requests;
 String _getHomeLabel() => t.common.home;
 String _getExploreLabel() => t.navigation.explore;
+String _getWatchlistLabel() => t.explore.rows.watchlist;
 String _getLibrariesLabel() => t.navigation.libraries;
 String _getLiveTvLabel() => t.navigation.liveTv;
 String _getSearchLabel() => t.common.search;
@@ -125,6 +141,12 @@ String _getSettingsLabel() => t.common.settings;
 /// All navigation tabs in display order
 const allNavigationTabs = [
   NavigationTab(id: NavigationTabId.discover, onlineOnly: true, icon: Symbols.home_rounded, getLabel: _getHomeLabel),
+  NavigationTab(
+    id: NavigationTabId.watchlist,
+    onlineOnly: false,
+    icon: Symbols.bookmark_rounded,
+    getLabel: _getWatchlistLabel,
+  ),
   NavigationTab(
     id: NavigationTabId.libraries,
     onlineOnly: true,

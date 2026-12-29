@@ -136,6 +136,8 @@ void main() {
               as NgCanvasScale;
       expect(shell.desktop, isTrue);
       expect(shell.child, isA<NgTvShell>());
+      expect(UiHooks.catalogDetail, isNotNull);
+      expect(UiHooks.tvScreens, isNull, reason: 'desktop keeps native dialogs and account screens');
       expect(UiHooks.playerControls, isNull);
       expect(UiHooks.appWrapper, isNull);
       await tester.pump(Duration.zero);

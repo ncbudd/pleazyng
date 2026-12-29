@@ -139,6 +139,17 @@ class ExtrasStore {
     }
     data['cache'] = cache;
   });
+
+  /// Read once for the whole shelf instead of decoding the profile for every thumbnail.
+  Future<Set<String>> completedIds() async {
+    final progress = (await _read())['progress'];
+    if (!_active || progress is! Map<String, dynamic>) return {};
+    return {
+      for (final e in progress.entries)
+        if (e.value is Map && e.value['completed'] == true) e.key,
+    };
+  }
+
   Future<Map<String, dynamic>> progress(String id) async {
     final data = (await _read())['progress'];
     return data is Map && data[id] is Map ? Map<String, dynamic>.from(data[id] as Map) : {};

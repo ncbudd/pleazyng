@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../media/media_item.dart';
 
 /// A chapter of what is playing.
 @immutable
@@ -62,6 +63,7 @@ class NgUpNext {
     this.length,
     this.quality,
     this.stillPath,
+    this.item,
   });
 
   final String heading;
@@ -71,6 +73,7 @@ class NgUpNext {
   /// The picture of the next episode ("4K"), shown after the length.
   final String? quality;
   final String? stillPath;
+  final MediaItem? item;
   final int secondsLeft;
   final int totalSeconds;
 }
@@ -78,7 +81,9 @@ class NgUpNext {
 /// An item of the Up next tab in the chapter strip (ply-02).
 @immutable
 class NgQueueEntry {
-  const NgQueueEntry({required this.id, required this.title, this.subtitle, this.thumbPath});
+  const NgQueueEntry({required this.id, required this.title, this.subtitle, this.thumbPath, this.item});
+
+  final MediaItem? item;
 
   final String id;
   final String title;

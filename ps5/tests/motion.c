@@ -20,6 +20,14 @@ static AVFrame *picture(int offset){
     return f;
 }
 static int calls;
+static int prepare_calls,prepared_quality,prepared_width,prepared_height;
+static int prepare_deadline(plz_compute *frame,int quality,int width,int height,
+                            int64_t deadline,int64_t (*now)(void)){
+    (void)frame;(void)deadline;
+    assert(now()>0);
+    ++prepare_calls;prepared_quality=quality;prepared_width=width;prepared_height=height;
+    return PLZ_REFINE_DEADLINE;
+}
 static int reject(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
     (void)deadline;
     assert(now()>0);
@@ -111,6 +119,28 @@ static void check_expansion(void){
     av_free(r);
 }
 
+static void check_fast_prepare(void){
+    AVFrame *a=av_frame_alloc(),*b=av_frame_alloc();assert(a && b);
+    for(int i=0;i<2;i++){
+        AVFrame *f=i?b:a;
+        f->format=AV_PIX_FMT_YUV420P;f->width=300;f->height=250;
+        assert(av_frame_get_buffer(f,32)>=0);
+        for(int c=0;c<3;c++)for(int y=0;y<(f->height>>!!c);y++)
+            for(int x=0;x<(f->width>>!!c);x++)
+                f->data[c][y*f->linesize[c]+x]=c?128:64;
+    }
+    plz_compute compute={.prepare=prepare_deadline};
+    plz_motion motion={.enabled=1,.quality=3,.compute=&compute};
+    assert(!plz_interpolate(&motion,a,0,0));
+    assert(plz_interpolate(&motion,b,41666,0));
+    assert(prepare_calls==1 && prepared_quality==1);
+    // Quality 3 uses ANVIL-S at half resolution for this 300x250 source;
+    // pad the resulting 150x126 inference extent to 16-pixel dispatch tiles.
+    assert(prepared_width==160 && prepared_height==128);
+    assert(motion.anvil_deadline && !motion.anvil_used);
+    plz_motion_reset(&motion);av_frame_free(&a);av_frame_free(&b);
+}
+
 // Time full 4K interpolation, including motion, both aligned inputs, the
 // reduced model and the correction. Report skips separately from timings.
 static void check_fast(int quality,int count){
@@ -130,12 +160,15 @@ static void check_fast(int quality,int count){
     int used=0,aborted=0,late=0,skipped=0;
     int64_t peak=0,total=0;
     for(int i=1;i<=count;i++){
+        int factor=plz_anvil_fast_factor(&m.fast,plz_anvil_factor(quality,3840,2160));
         int64_t t=av_gettime_relative();
         assert(plz_interpolate(&m,f[i%2],(int64_t)i*41666,count==1?0:t));
         int64_t dt=av_gettime_relative()-t;
         if(m.anvil_used){
             ++used;total+=dt;
-            assert(m.refine->net.w==240 && m.refine->net.h==144 && m.refine->net.steps==1);
+            int width=(plz_anvil_extent(3840,factor)+15)&~15;
+            int height=(plz_anvil_extent(2160,factor)+15)&~15;
+            assert(m.refine->net.w==width && m.refine->net.h==height && m.refine->net.steps==1);
         }
         aborted+=m.anvil_deadline;skipped+=m.anvil_skipped;
         late+=dt>41666;
@@ -150,7 +183,7 @@ static void check_fast(int quality,int count){
 
 int main(int argc,char **argv){
     assert(argc==3);
-    check_search();check_expansion();
+    check_search();check_expansion();check_fast_prepare();
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");
     int count=frames?atoi(frames):1;
     assert(count>=1 && count<=7200);
@@ -225,6 +258,7 @@ int main(int argc,char **argv){
     assert(!m.anvil_cooldown && m.backoff==2);
     assert(plz_interpolate(&m,a,6*41666,0));
     if(m.anvil_used)assert(!m.backoff);
+    assert(m.fast.factor==4 && m.fast.on_time==1);
     m.quality=1;
     plz_motion_reset(&base);
     plz_motion_reset(&m);

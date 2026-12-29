@@ -37,7 +37,7 @@ def owned_workspace(workspace, runner_root, run_id, attempt):
                 return True
         except ValueError:
             pass
-    for mount in ("/Volumes/p", "/Volumes/plezyng-native-build-kspld0"):
+    for mount in ("/Volumes/s", "/Volumes/pleazyng-apple-jit-kspls0"):
         try:
             relative = workspace.relative_to(PurePosixPath(mount) / "runs")
         except ValueError:

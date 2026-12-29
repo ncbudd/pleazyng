@@ -7,10 +7,49 @@
 #include <chrono>
 #include <memory>
 #include <cstdint>
+#include <clocale>
+#include <ctime>
 #include <vector>
 #include <string>
 
 namespace plztv {
+enum class ClockFormat : int { System=0, TwelveHour=1, TwentyFourHour=2 };
+inline constexpr float textScales[]={1.f,1.2f,1.4f};
+inline const char *textSizeName(int size){
+    switch(size){case 1:return "Large";case 2:return "Larger";default:return "Default";}
+}
+inline const char *clockFormatName(ClockFormat format){
+    switch(format){
+        case ClockFormat::System:return "System";
+        case ClockFormat::TwelveHour:return "12-hour";
+        case ClockFormat::TwentyFourHour:return "24-hour";
+    }
+    return "System";
+}
+inline bool systemClockUsesTwelveHours(){
+    static const bool result=[]{
+        if(!std::setlocale(LC_TIME, ""))return false;
+        std::tm sample{};
+        sample.tm_hour=13;sample.tm_min=5;sample.tm_sec=0;
+        char value[96]{};
+        if(!std::strftime(value,sizeof(value),"%X",&sample))return false;
+        for(const char* at=value;*at;){
+            if(*at<'0' || *at>'9'){++at;continue;}
+            int hour=0;
+            while(*at>='0' && *at<='9'){hour=hour*10+(*at-'0');++at;}
+            return hour<=12;
+        }
+        return false;
+    }();
+    return result;
+}
+inline std::string formatClock(const std::tm& local,ClockFormat format){
+    const bool twelve=format==ClockFormat::TwelveHour ||
+        (format==ClockFormat::System && systemClockUsesTwelveHours());
+    const char *pattern=twelve?"%I:%M %p":"%H:%M";
+    char value[32]{};
+    return std::strftime(value,sizeof(value),pattern,&local)?value:"";
+}
 // Created on demand for one render. Never added to a page, card or cache.
 struct LinkView {
     std::string service,instructions,code,notice;
@@ -58,6 +97,11 @@ struct CardFocus {
         return current;
     }
 };
+// A completed play can coexist with a resume point during a rewatch.
+// Give that active progress priority, just as the Flutter cards do.
+inline bool showWatchedCheck(bool badges,bool watched,float progress){
+    return badges && watched && !(progress>0 && progress<1);
+}
 struct Poster {
     mutable CardFocus focus;
     std::string title,subtitle,provider,icon;
@@ -71,11 +115,19 @@ struct Poster {
 // affects only poster geometry and navigation, never playback resolution.
 struct Appearance {
     int density=3;
-    bool solid=false,still=false,clock=true,badges=true;
+    int textSize=0;
+    bool solid=false,still=false,strongFocus=false,clock=true,badges=true;
+    ClockFormat clockFormat=ClockFormat::System;
+    float textScale()const{
+        return textScales[std::clamp(textSize,0,2)];
+    }
     float scale()const{
         return posterScales[std::clamp(density,1,5)-1];
     }
 };
+inline float focusOutlineWidthPixels(bool stronger){
+    return 1.6f*(focusRingWidth+(stronger?2.f:0.f));
+}
 // NgCardFrame grows from its centre, preserving the artwork aspect ratio.
 inline float focusGrowth(float extent){return extent*(focusScale-1.f);}
 struct GridLayout {
@@ -129,6 +181,7 @@ struct Spotlight {
     std::string title,subtitle,source;
     std::vector<std::string> summary;
     std::shared_ptr<Poster> art;
+    bool watched=false;
 };
 struct HomeView {
     std::vector<ShelfView> rows;
@@ -140,7 +193,7 @@ struct HomeView {
 struct Details {
     std::string title,facts,status,caption,reason;
     std::shared_ptr<Poster> poster;
-    bool discovery=false,undo=false,requested=false;
+    bool discovery=false,undo=false,requested=false,watched=false;
     int index=0,total=0;
     std::vector<std::string> summary,actions;
     std::vector<uint32_t> pixels;

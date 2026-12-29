@@ -807,7 +807,11 @@ class _PlaylistPagingClient implements MediaServerClient {
   Future<LibraryPage<MediaItem>> fetchPlaylistPage(String id, {int? start, int? size, abort}) async {
     playlistPageCalls.add((start: start, size: size));
     expect(id, 'playlist-1');
-    return LibraryPage(items: items, totalCount: totalCount ?? items.length, offset: start ?? 0);
+    // Jellyfin gives each playlist entry its own id, repeated items included.
+    final entries = [
+      for (final (index, item) in items.indexed) (item as JellyfinMediaItem).copyWith(playlistItemId: 'entry-$index'),
+    ];
+    return LibraryPage(items: entries, totalCount: totalCount ?? entries.length, offset: start ?? 0);
   }
 
   @override

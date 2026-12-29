@@ -52,7 +52,7 @@ class AppExtras extends ChangeNotifier implements NgExtras {
   bool _disposed = false;
 
   @override
-  List<MediaItem> get previews => [for (final e in _session.preview) extraDisplayItem(e)];
+  List<MediaItem> get previews => [for (final e in _session.preview) extraDisplayItem(e, session: _session)];
 
   @override
   void setLibrary(MediaItem item, List<MediaItem> library) {

@@ -171,7 +171,9 @@ class VideoDecodeCapabilities {
   }) {
     // webOS exposes only a set-level Dolby Vision flag. Let the TV's native
     // decoder answer the P7 question through the NDL route instead of treating
-    // that coarse flag as a profile list. Samsung Tizen has no app-side FEL route.
+    // that coarse flag as a profile list. Both embedded TV engines can
+    // reconstruct the paired image before HDR or SDR output.
+    if (host == VideoHost.tizen && engine == 'tvmpv') return true;
     if (host == VideoHost.webos && const {'webos', 'tvmpv'}.contains(engine)) return true;
     if (engine != 'mpv') return false;
     return switch (host) {

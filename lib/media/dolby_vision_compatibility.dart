@@ -40,16 +40,93 @@ bool shouldAttemptWebOsProfile7NativeRoute({
     !isTranscoding &&
     source?.hasDolbyVision == true &&
     source?.doviProfile == 7 &&
-    source?.doviBaseLayerPresent != false &&
-    source?.doviRpuPresent != false;
+    _validDolbyPicture(source!);
 
 enum HlsVideoOutputRange { sdr, pq, hlg }
+
+/// Describes video bytes, independently of audio, mux and session reporting.
+enum VideoOperation { copy, encode, unknown }
+
+extension VideoOutputSignal on HlsVideoOutputRange {
+  String get transfer => switch (this) {
+    HlsVideoOutputRange.sdr => 'bt709',
+    HlsVideoOutputRange.pq => 'smpte2084',
+    HlsVideoOutputRange.hlg => 'arib-std-b67',
+  };
+  DolbyVisionOutputTarget get target =>
+      this == HlsVideoOutputRange.sdr ? DolbyVisionOutputTarget.sdr : DolbyVisionOutputTarget.hdr;
+}
+
+VideoOperation plexVideoOperation(Object? body) {
+  // A media or part decision can say transcode for an audio-only repair.
+  // Inspect only the selected video stream in the selected media and part.
+  Map? selected(Object? entries) {
+    if (entries is! List) return null;
+    final maps = entries.whereType<Map>().toList();
+    final active = maps.where((m) => const {'1', 'true'}.contains(m['selected'].toString())).toList();
+    if (active.length == 1) return active.single;
+    return maps.length == 1 ? maps.single : null;
+  }
+
+  if (body is! Map || body['MediaContainer'] is! Map) return VideoOperation.unknown;
+  final item = selected(body['MediaContainer']['Metadata']);
+  final media = selected(item?['Media']);
+  final part = selected(media?['Part']);
+  final streams = part?['Stream'];
+  final video = streams is List
+      ? selected(streams.whereType<Map>().where((stream) => stream['streamType'].toString() == '1').toList())
+      : null;
+  return switch ((video?['decision'] ?? part?['videoDecision'] ?? media?['videoDecision'])?.toString().toLowerCase()) {
+    'copy' || 'directplay' || 'directstream' => VideoOperation.copy,
+    'transcode' => VideoOperation.encode,
+    _ => VideoOperation.unknown,
+  };
+}
+
+VideoOperation mediaBrowserVideoOperation(String url) {
+  final params = Uri.tryParse(url)?.queryParametersAll;
+  if (params == null) return VideoOperation.unknown;
+  final codecs = params.entries.where((e) => e.key.toLowerCase() == 'videocodec').expand((e) => e.value).toList();
+  if (codecs.length != 1) return VideoOperation.unknown;
+  final value = codecs.single.trim().toLowerCase();
+  if (value == 'copy') return VideoOperation.copy;
+  if (value.isEmpty || value.contains(',')) return VideoOperation.unknown;
+  return VideoOperation.encode;
+}
+
+/// Resolve a transfer hint only for bytes that will actually reach the decoder.
+String? playbackVideoTransfer(
+  MediaDisplayCriteria? source, {
+  required bool originalVideo,
+  HlsVideoOutputRange? output,
+}) {
+  if (output != null) return output.transfer;
+  if (!originalVideo || source == null) return null;
+  return switch (compatibleDolbyVisionBaseLayer(source)) {
+    DolbyVisionBaseLayer.hdr10 => 'smpte2084',
+    DolbyVisionBaseLayer.hlg => 'arib-std-b67',
+    DolbyVisionBaseLayer.sdr => 'bt709',
+    null => source.transfer,
+  };
+}
+
+bool _validDolbyPicture(MediaDisplayCriteria source) {
+  if (source.doviBaseLayerPresent == false || source.doviRpuPresent == false) return false;
+  final id = source.doviCompatibilityId;
+  return switch (source.doviProfile) {
+    5 => (id == null || id == 0) && source.doviEnhancementLayerPresent != true,
+    7 => (id == null || id == 6) && source.doviEnhancementLayerPresent != false,
+    8 => const {null, 1, 2, 4}.contains(id) && source.doviEnhancementLayerPresent != true,
+    _ => true,
+  };
+}
 
 /// The picture that remains when a decoder ignores Dolby Vision metadata.
 DolbyVisionBaseLayer? compatibleDolbyVisionBaseLayer(MediaDisplayCriteria? source) {
   if (source == null || !source.hasDolbyVision || source.doviBaseLayerPresent == false) return null;
 
   final profile = source.doviProfile;
+  if (profile == 8 && source.doviEnhancementLayerPresent == true) return null;
   return switch ((profile, source.doviCompatibilityId)) {
     (7, 6) || (6 || 8 || 10, 1) => DolbyVisionBaseLayer.hdr10,
     (8 || 10 || 20, 4) => DolbyVisionBaseLayer.hlg,
@@ -95,7 +172,7 @@ bool shouldRequestCompatibleDolbyVisionRendition({
   if (!requested || source?.hasDolbyVision != true) return false;
 
   final profile = source!.doviProfile;
-  final hasDolbyPicture = source.doviBaseLayerPresent != false && source.doviRpuPresent != false;
+  final hasDolbyPicture = _validDolbyPicture(source);
   final isProfile5 = profile == 5 && (source.doviCompatibilityId == null || source.doviCompatibilityId == 0);
   if (hasDolbyPicture && profile != null && (profile != 5 || isProfile5) && supportedNativeProfiles.contains(profile)) {
     return false;
@@ -116,7 +193,7 @@ bool shouldRequestCompatibleDolbyVisionRendition({
     };
     if (appleNativeCompatibilityIds.contains(compatibilityId)) return false;
   }
-  if (hasDolbyPicture && profile == 7 && source.doviEnhancementLayerPresent != false && allowExperimentalProfile7) {
+  if (hasDolbyPicture && profile == 7 && allowExperimentalProfile7) {
     return false;
   }
   if (allowCompatibleBaseLayer && compatibleDolbyVisionBaseLayer(source) != null) return false;
@@ -179,11 +256,18 @@ bool serverHasDolbyVisionCompatibilityRoute({
             source.doviRpuPresent != false &&
             (source.doviCompatibilityId == null || source.doviCompatibilityId == 0),
       7 => baseLayer == DolbyVisionBaseLayer.hdr10,
-      8 => hasBaseLayer,
+      8 =>
+        hasBaseLayer &&
+            source.doviEnhancementLayerPresent != true &&
+            const {null, 1, 2, 4}.contains(source.doviCompatibilityId),
       _ => false,
     },
-    DolbyVisionSdrBackend.plex ||
-    DolbyVisionSdrBackend.emby => (profile == 7 || profile == 8) && baseLayer == DolbyVisionBaseLayer.hdr10,
+    DolbyVisionSdrBackend.plex => (profile == 7 || profile == 8) && baseLayer == DolbyVisionBaseLayer.hdr10,
+    // Only try an HLG source with a verified SDR rendition. The manifest
+    // check and session cleanup remain mandatory on older servers.
+    DolbyVisionSdrBackend.emby =>
+      (profile == 7 || profile == 8) &&
+          (baseLayer == DolbyVisionBaseLayer.hdr10 || baseLayer == DolbyVisionBaseLayer.hlg),
   };
 }
 
@@ -238,6 +322,28 @@ HlsVideoOutputRange? hlsMasterVideoOutputRange(String manifest) {
         outputRange = range;
       }
       if (name == 'URI') iframeUri = value;
+      if (name == 'CODECS') {
+        final codecs = value.toLowerCase().split(',').map((v) => v.trim().split('.').first);
+        if (!codecs.any(
+          const {
+            'avc1',
+            'avc3',
+            'hvc1',
+            'hev1',
+            'av01',
+            'vp09',
+            'vp9',
+            'vp8',
+            'vvc1',
+            'vvi1',
+            'h264',
+            'hevc',
+            'mp4v',
+          }.contains,
+        )) {
+          return null;
+        }
+      }
       if ((name == 'CODECS' || name == 'SUPPLEMENTAL-CODECS') &&
           value.split(',').any((codec) => dolbyVisionCodecTagPattern.hasMatch(codec.trim()))) {
         return null;
@@ -255,15 +361,6 @@ HlsVideoOutputRange? hlsMasterVideoOutputRange(String manifest) {
   if (!hasPlayableVariant || waitingForVariantUri) return null;
   if (tagged == false) return HlsVideoOutputRange.sdr;
   return outputRange;
-}
-
-/// HLS range and codec signaling verify the encoded output format. They do not
-/// certify Dolby-reference pixels or the server's configured transcoder.
-bool hlsMasterDeclaresSdrVideoOutput(String manifest) => hlsMasterVideoOutputRange(manifest) == HlsVideoOutputRange.sdr;
-
-bool hlsMasterDeclaresHdrVideoOutput(String manifest) {
-  final range = hlsMasterVideoOutputRange(manifest);
-  return range == HlsVideoOutputRange.pq || range == HlsVideoOutputRange.hlg;
 }
 
 bool _isHlsVariantUri(String value) =>
@@ -297,6 +394,7 @@ bool shouldAttemptAutomaticDolbyVisionCompatibilityFallback({
 bool isDolbyVisionVideoFailure(MediaDisplayCriteria? source, String? cause) =>
     source?.hasDolbyVision == true &&
     (cause == PlayerError.dolbyVisionVideoRouteFailed ||
+        cause == PlayerError.nativeHdrOutputUnavailable ||
         cause == PlayerError.videoCodecUnsupported ||
         (cause == PlayerError.dolbyVisionFelRouteFailed && source?.doviProfile == 7) ||
         (cause == PlayerError.webOsProfile7NativeRouteFailed && source?.doviProfile == 7));

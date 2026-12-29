@@ -105,14 +105,28 @@
         deckDirty=true;
     }
     void deckDecision(const string& action){
-        if(choices.empty())return;
+        if(choices.empty() || (action!="Saved" && action!="Skipped" && action!="Hidden"))return;
         auto c=choices[deckPos];
         if(action=="Saved" && !setPick(c.ref,c.title,true))return;
+        const auto previousPicks=picks;
+        const auto previousDecisions=decisions;
+        const auto previousSkips=skips;
+        const bool previousDeckDirty=deckDirty;
         forgetDecision(c.ref);
         if(action=="Skipped")skips.push_back(c.ref);
         decisions.insert(decisions.begin(),{c.ref,c.title,action});
         if(decisions.size()>256)decisions.pop_back();
-        page.pos=0;save();updateDeck();
+        if(!save()){
+            picks=previousPicks;
+            decisions=previousDecisions;
+            skips=previousSkips;
+            deckDirty=previousDeckDirty;
+            if(dashboard)syncHomePicks();
+            if(!persistPickCollections(picks,watchlist))
+                page.hint="Could not restore the previous saved titles after the decision save failed.";
+            return;
+        }
+        page.pos=0;updateDeck();
     }
     void deckHistory(bool remember=true){
         show("Pick history","Choose a decision to put the title back into rotation.",remember);
@@ -193,6 +207,7 @@
                 v.title=c.title;v.reason=c.reason;
                 v.facts=c.category+"   ·   "+c.source;
                 if(auto t=c.media){
+                    v.watched=t->played;
                     if(!t->facts.empty())v.facts+="   ·   "+t->facts;
                     v.summary=lines(t->summary,false,66);
                     if(!c.cover.empty() && c.cover!=t->art)v.poster=std::make_shared<plztv::Poster>();

@@ -1,6 +1,7 @@
 import '../../../../mpv/player/platform/player_system.dart';
 import '../../../../mpv/player/platform/player_tizen.dart';
 import '../../../../mpv/player/platform/player_webos.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform, ProcessInfo;
@@ -431,6 +432,7 @@ class PerformanceStatsService {
         dvConversionActive: statsMap['dvConversionActive'] == true,
         dvConversionMode: statsMap['dvConversionMode'] as String? ?? '',
         dvConvertedRpus: (statsMap['dvConvertedRpus'] as num?)?.toInt(),
+        hdr10PlusGeneratedSamples: (statsMap['hdr10PlusGeneratedSamples'] as num?)?.toInt() ?? 0,
         dvRpuConversionFailures: (statsMap['dvRpuConversionFailures'] as num?)?.toInt(),
         dvAvgRpuConversionUs: (statsMap['dvAvgRpuConversionUs'] as num?)?.toInt(),
         dvAvgSampleProcessingUs: (statsMap['dvAvgSampleProcessingUs'] as num?)?.toInt(),
@@ -543,7 +545,11 @@ class PerformanceStatsService {
         hasPmeMetadata ? _optionalPlayerProperty('vf-metadata/plezy-pme/engine') : Future.value(null), // 41
         hasPmeMetadata ? _optionalPlayerProperty('vf-metadata/plezy-pme/processing-width') : Future.value(null), // 42
         hasPmeMetadata ? _optionalPlayerProperty('vf-metadata/plezy-pme/processing-height') : Future.value(null), // 43
-        Platform.isLinux ? _optionalPlayerProperty('plezyng-dv-output-owner') : Future.value(null), // 44
+        Platform.isLinux || Platform.isWindows
+            ? _optionalPlayerProperty('plezyng-dv-output-owner')
+            : Future.value(null), // 44
+        Platform.isLinux ? _optionalPlayerProperty('dv-base-layer-only') : Future.value(null), // 45
+        Platform.isWindows ? _optionalPlayerProperty('plezyng-dv-fallback-reason') : Future.value(null), // 46
       ]);
     }
 
@@ -605,6 +611,7 @@ class PerformanceStatsService {
     final sourceWidth = _parseInt(results[1]);
     final sourceHeight = _parseInt(results[2]);
     final dolbyVisionProfile = _parseInt(videoResults?[12]);
+    final dvRoute = videoResults?[45] == 'yes' ? 'base-layer' : videoResults?[40];
     final capabilityReport = PlaybackCapabilityReport(
       playerType: playbackPlayerType,
       videoOutput: reportedVideoOutput,
@@ -621,7 +628,7 @@ class PerformanceStatsService {
         currentDemuxer: videoResults?[36],
       ),
       dolbyVisionProfile: dolbyVisionProfile ?? _sourceDolbyVisionProfile,
-      dolbyVisionPlaybackRoute: videoResults?[40],
+      dolbyVisionPlaybackRoute: dvRoute,
       sourceFps: _parseDouble(results[3]),
       sourceCadenceStatus: videoResults?[37],
       sourceCadenceSamples: _parseInt(videoResults?[38]),
@@ -731,8 +738,11 @@ class PerformanceStatsService {
       rotate: _parseInt(videoResults?[11]),
       dvSourceProfile: dolbyVisionProfile ?? _sourceDolbyVisionProfile,
       dvSourceLayers: _sourceDolbyVisionLayersFor(dolbyVisionProfile ?? _sourceDolbyVisionProfile),
-      dvRoute: DvRoute.fromId(videoResults?[40]),
-      dvPlaybackPath: dolbyVisionProfile == null ? null : (videoResults?[14] ?? videoResults?[13]),
+      dvRoute: DvRoute.fromId(dvRoute),
+      dvFallbackReason: videoResults?[46],
+      dvPlaybackPath: (dolbyVisionProfile ?? _sourceDolbyVisionProfile) == null
+          ? null
+          : (videoResults?[14] ?? videoResults?[13]),
       dvOutputOwner: videoResults?[44],
       appMemoryBytes: appMemory,
       uiFps: _currentUiFps,
@@ -765,11 +775,11 @@ class PerformanceStatsService {
         linuxDvOutputOwner: stats.dvOutputOwner,
       ),
     );
-    // The native Linux ownership detail includes a presented-frame counter.
+    // The native desktop ownership detail includes a presented-frame counter.
     // Keep its current value in emitted diagnostics, but omit it from the
     // change key so the 500 ms stats poll does not turn into log spam.
     final diagnosticKey = diagnostic.replaceAllMapped(
-      RegExp(r'(atomic-presented-frames=)\d+'),
+      RegExp(r'((?:atomic-presented-frames|acknowledged-pictures|fel-composed-pictures|replaced-pictures)=)\d+'),
       (match) => '${match[1]}<counter>',
     );
     if (diagnosticKey != _lastHdrDiagnosticKey) {

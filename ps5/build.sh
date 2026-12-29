@@ -51,6 +51,11 @@ assets="$tree/projects/evoplayer/assets"
     bash ps5/tests/anvil_agc.sh "$scratch/compiler/OpenAGC" "$scratch/gfx1013" "$scratch/gfx1013/anvil.reflection"
     cp "$scratch/gfx1013"/{anvil.sb,anvil.reflection} "$assets/pleazyng/"
     cp "$scratch/compiler/OpenAGC/LICENSE" "$assets/licenses/pleazyng/OpenAGC-LICENSE"
+    mkdir -p "$tree/third_party/openagc"
+    git -C "$scratch/compiler/OpenAGC" archive HEAD -- CMakeLists.txt LICENSE include src |
+        tar -x -C "$tree/third_party/openagc"
+    python3 ps5/install_openagc_vm_lock.py "$tree/third_party/openagc"
+    python3 -B ps5/prepare_openagc_game_app.py "$tree/third_party/openagc"
     (cd "$assets/pleazyng" && sha256sum anvil.sb anvil.reflection anvil-s.bin anvil-m.bin > anvil.sha256)
 )
 git init -q "$scratch/wasm3"
@@ -67,6 +72,7 @@ for file in LICENSE.md THIRD_PARTY_NOTICES.md; do
   git -C "$scratch/pdfium" show "FETCH_HEAD:$file" > "$assets/licenses/pleazyng/pdfium-$file"
 done
 cp "$tree/third_party/wasm3/LICENSE" "$assets/licenses/pleazyng/wasm3-LICENSE"
+cp PRIVACY.md "$assets/licenses/pleazyng/PRIVACY.md"
 cp ps5/pdf.sh "$tree/scripts/pleazyng-pdf.sh"
 cp ps5/pdf_host.c "$tree/scripts/pleazyng-pdf-host.c"
 mkdir -p "$tree/scripts/pleazyng-direct"
@@ -79,13 +85,23 @@ grep -Fq "$(field mkpfs)" "$tree/scripts/setup-pfs-tool.sh"
 ffmpeg="ffmpeg-$(field ffmpeg).tar.xz"
 mkdir -p "$tree/third_party/ffmpeg"
 curl -fsSL --retry 4 --proto '=https' "https://ffmpeg.org/releases/$ffmpeg" -o "$tree/third_party/ffmpeg/$ffmpeg"
+bash ps5/tests/dv_pinned.sh "$tree/projects/evoplayer" "$tree/third_party/ffmpeg/$ffmpeg"
 python3 ps5/release.py source "$out" "$version" "$sha" --tree "$tree"
 image="pleazyng-ps5:$(field revision)"
 docker build --tag "$image" --build-arg USER_UID="$(id -u)" --build-arg USER_GID="$(id -g)" "$tree"
 docker run --rm -v "$tree:/workspace" -w /workspace -e TITLE_ID="$(field title)" "$image" bash -lc '
   set -euo pipefail
   ./scripts/build-ffmpeg.sh --profile minimal --install
-  ./scripts/package-app.sh --ffpfsc --zip 2>&1 | tee output-ps5.log
+  if ! ./scripts/package-app.sh --ffpfsc --zip 2>&1 | tee output-ps5.log; then
+    compile_log=output/app/.build/compile.log
+    if [[ -s "$compile_log" ]]; then
+      echo "--- compiler errors from compile.log ---" >&2
+      if ! grep -n -E -C 3 "error:|fatal error:|undefined reference|FAILED:" "$compile_log"; then
+        tail -n 100 "$compile_log" >&2
+      fi
+    fi
+    exit 1
+  fi
   grep -Fq "ffpfsc: " output-ps5.log
   test -s "output/app/$TITLE_ID.ffpfsc"
   test -s "output/app/$TITLE_ID.zip"

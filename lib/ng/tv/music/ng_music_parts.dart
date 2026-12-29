@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../media/media_item.dart';
 import '../../../utils/media_image_helper.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/music/ng_music_model.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
@@ -138,13 +139,16 @@ class NgMusicCardView extends StatelessWidget {
               radius: round ? size / 2 : NgMusicLayout.radius,
               focused: state.ringed,
               dimmed: dimmed && !state.ringed,
-              child: NgMusicCover(
-                path: card.artPath,
-                serverId: card.serverId,
-                size: size,
-                round: round,
-                glyph: glyph,
-                artwork: artwork,
+              child: WatchedArtwork(
+                item: round ? null : card.item,
+                child: NgMusicCover(
+                  path: card.artPath,
+                  serverId: card.serverId,
+                  size: size,
+                  round: round,
+                  glyph: glyph,
+                  artwork: artwork,
+                ),
               ),
             ),
             if (captions)

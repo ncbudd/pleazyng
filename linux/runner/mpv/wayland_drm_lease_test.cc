@@ -272,6 +272,75 @@ int main() {
     assert(owner.presenter() == nullptr);
     assert(owner.Diagnostics().find("lease-state=revoked") != std::string::npos);
   }
+  for (int change : {0, 1, 2}) {
+    Server server;
+    server.AddDevice();
+    uint32_t edid = 100;
+    mpv::WaylandDrmLease owner(
+        [&](int fd, uint32_t id, bool leased) {
+          auto result = server.Probe(fd, id, leased);
+          result.ps5_edid_blob = leased && change == 2 ? 101 : edid;
+          return result;
+        },
+        IdleEvents);
+    server.Connect(owner);
+    const auto target = owner.Offers().at(0).target;
+    if (change == 1) ++edid;
+    assert(owner.Request(target) == (change != 1));
+    server.Drain(owner);
+    assert((owner.leased_fd() >= 0) == (change == 0));
+    if (!change) assert(owner.Diagnostics().find("ps5-hdmi=pending") != std::string::npos);
+    owner.Release();
+    server.Drain(owner);
+    assert(owner.Diagnostics().find("ps5-hdmi=") == std::string::npos);
+  }
+  for (int change : {0, 1, 2, 3}) {
+    Server server;
+    server.AddDevice();
+    server.driver_supported = false;
+    uint32_t edid = 100;
+    mpv::WaylandDrmLease owner(
+        [&](int fd, uint32_t id, bool leased) {
+          auto report = server.Probe(fd, id, leased);
+          report.hdr10_property = leased && change == 3 ? 83 : 82;
+          report.hdmi_edid_blob = leased && change == 2 ? 101 : edid;
+          return report;
+        },
+        IdleEvents);
+    server.Connect(owner);
+    const auto offer = owner.Offers().at(0);
+    assert(offer.driver.static_only());
+    if (change == 1) ++edid;
+    assert(owner.Request(offer.target) == (change != 1));
+    server.Drain(owner);
+    assert((owner.leased_fd() >= 0) == (change == 0));
+    assert(owner.Diagnostics().find("ps5-hdmi=") == std::string::npos);
+    owner.Release();
+    server.Drain(owner);
+  }
+  for (bool changed : {false, true}) {
+    Server server;
+    server.AddDevice();
+    server.driver_supported = false;
+    mpv::WaylandDrmLease owner(
+        [&](int fd, uint32_t id, bool leased) {
+          auto report = server.Probe(fd, id, leased);
+          report.hdr10plus_property = changed && leased ? 83 : 82;
+          return report;
+        },
+        IdleEvents);
+    server.Connect(owner);
+    const auto offers = owner.Offers();
+    assert(offers.size() == 1 && !offers.front().driver.can_request_standard_dv_lease());
+    assert(owner.Request(offers.front().target));
+    server.Drain(owner);
+    assert((owner.leased_fd() >= 0) == !changed);
+    assert(owner.Diagnostics().find("native-dv=unavailable") == 0);
+    assert(owner.Diagnostics().find("hdr10plus=inactive") != std::string::npos);
+    owner.Release();
+    server.Drain(owner);
+    assert(server.lease == nullptr);
+  }
   for (int scenario = 0; scenario < 4; ++scenario) {
     Server server;
     server.AddDevice();

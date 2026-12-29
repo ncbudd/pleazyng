@@ -3,7 +3,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../../media/media_item.dart';
+import '../../../providers/watch_state_store.dart';
 import '../../app_icon.dart';
+import '../../watched_indicator.dart';
 
 class MediaSelectorThumbnail extends StatelessWidget {
   final double width;
@@ -17,6 +20,7 @@ class MediaSelectorThumbnail extends StatelessWidget {
   final double fallbackIconSize;
   final IconData fallbackIcon;
   final bool blurThumbnail;
+  final MediaItem? item;
 
   const MediaSelectorThumbnail({
     super.key,
@@ -31,6 +35,7 @@ class MediaSelectorThumbnail extends StatelessWidget {
     this.fallbackIconSize = 28,
     this.fallbackIcon = Symbols.movie_rounded,
     this.blurThumbnail = false,
+    this.item,
   });
 
   @override
@@ -51,6 +56,10 @@ class MediaSelectorThumbnail extends StatelessWidget {
       child: Stack(
         children: [
           ClipRRect(borderRadius: borderRadius, child: child),
+          if (item case final media?)
+            Positioned.fill(
+              child: WatchedIndicator.compact(item: context.withFreshWatchState(media), showProgress: true),
+            ),
           if (isCurrent)
             Positioned.fill(
               child: DecoratedBox(

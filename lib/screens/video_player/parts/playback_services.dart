@@ -262,11 +262,38 @@ extension _VideoPlayerPlaybackServiceMethods on VideoPlayerScreenState {
       }),
     );
 
+    var probeSequence = 0;
+    Future<void> readSelectedVideo() async {
+      final sequence = ++probeSequence;
+      final attempt = _playbackAttempt;
+      final external = _pendingExternalPlaybackSource ?? _activeExternalPlaybackSource;
+      final generation = _live.streamGeneration;
+      if ((!widget.isLive && external == null) || currentPlayer is! PlayerNative) return;
+      final video = await probeSelectedDolbyVision(currentPlayer.getProperty);
+      if (!mounted ||
+          player != currentPlayer ||
+          video == null ||
+          sequence != probeSequence ||
+          !identical(attempt, _playbackAttempt)) {
+        return;
+      }
+      if (widget.isLive && _live.streamGeneration == generation) {
+        _liveVideoCriteria = video;
+      } else if (external != null &&
+          !external.isReleased &&
+          identical(external, _pendingExternalPlaybackSource ?? _activeExternalPlaybackSource)) {
+        // Prefer the exact container compatibility ID over a decoder hint.
+        if (_externalVideoCriteria[external]?.doviCompatibilityId == null) _externalVideoCriteria[external] = video;
+      }
+    }
+
+    _playerStreamSubscriptions.add(currentPlayer.streams.fileLoaded.listen((_) => unawaited(readSelectedVideo())));
     _playerStreamSubscriptions.add(
       currentPlayer.streams.playbackRestart.listen((_) async {
         if (!mounted || player != currentPlayer) return;
         _lastLogError = null;
         _fatalHttpStatuses.clear();
+        unawaited(readSelectedVideo());
         _resetLiveLadderOnPlaybackRestart();
         await _markFirstFrameReady(currentPlayer, settingsService);
       }),

@@ -17,14 +17,14 @@ ihs="$out/ihs"
 proto="$steam/third_party/protobuf-c"
 mkdir -p "$ihs"
 if [[ ! -f $ihs/.patched ]]; then
-    cp -a "$steam/third_party/ihslib/"{src,include} "$ihs/"
+    cp -R "$steam/third_party/ihslib/src" "$steam/third_party/ihslib/include" "$ihs/"
     for diff in "$steam"/patches/ihslib/*.patch; do
         patch -s -d "$ihs" -p1 < "$diff"
     done
     touch "$ihs/.patched"
 fi
 if [[ ! -f "$out/libmbedtls.a" ]]; then
-    cp -a "$mbed" "$out/mbedtls"
+    cp -R "$mbed" "$out/mbedtls"
     make -s -j"$jobs" -C "$out/mbedtls" lib CC="$cc" AR="$ar" WARNING_CFLAGS=-w \
         CFLAGS="-O2 -fPIC -ffunction-sections -fdata-sections -DMBEDTLS_CONFIG_FILE=\\\"mbedtls_ps5_config.h\\\" -I$platform"
     cp "$out"/mbedtls/library/libmbed{crypto,x509,tls}.a "$out/"

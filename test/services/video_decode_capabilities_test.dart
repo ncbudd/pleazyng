@@ -126,7 +126,7 @@ void main() {
     expect(canAttempt(VideoHost.apple, 'avplayer', appleRuntime: true), isFalse);
     expect(canAttempt(VideoHost.webos, 'tvmpv'), isTrue);
     expect(canAttempt(VideoHost.webos, 'mpv'), isFalse);
-    expect(canAttempt(VideoHost.tizen, 'tvmpv'), isFalse);
+    expect(canAttempt(VideoHost.tizen, 'tvmpv'), isTrue);
     expect(canAttempt(VideoHost.tizen, 'mpv'), isFalse);
   });
 

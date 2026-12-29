@@ -22,6 +22,7 @@ import 'settings_builder.dart';
 import 'media_rating_badge.dart';
 import 'optimized_media_image.dart' show ClearLogoImage, blurArtwork;
 import 'rasterized_gradient.dart';
+import 'watched_indicator.dart';
 
 class TvSpotlightBackground extends StatelessWidget {
   final MediaItem? item;
@@ -222,7 +223,13 @@ class TvSpotlightBackground extends StatelessWidget {
         SizedBox(height: _sectionGap(scale)),
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: width),
-          child: _buildMetadataLine(context, media),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              WatchedCheck(item: media),
+              Flexible(child: _buildMetadataLine(context, media)),
+            ],
+          ),
         ),
         if (summary != null && summary.isNotEmpty) ...[
           SizedBox(height: _sectionGap(scale)),

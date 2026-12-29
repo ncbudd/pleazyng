@@ -25,8 +25,9 @@ import 'extras_playback.dart';
 import 'extras_policy.dart';
 import 'extras_repository.dart';
 import 'extras_session.dart';
-import 'extras_widgets.dart' show extraImage;
+import 'extras_widgets.dart' show extraImage, extraWatchItem;
 import '../utils/snackbar_helper.dart';
+import '../widgets/watched_indicator.dart';
 
 Future<void> openExtras(BuildContext context, ExtrasSession session) async {
   if (!session.active || !context.mounted) return;
@@ -227,7 +228,7 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
         return;
       }
       if (action == 'completed') {
-        await session.store.recordProgress(entry.id, completed: true);
+        await session.recordProgress(entry.id, completed: true);
         if (mounted) setState(() {});
         return;
       }
@@ -484,7 +485,13 @@ class _ExtrasScreenState extends State<ExtrasScreen> {
                                 entry.language.isEmpty ? t.bonusExtras.unknownLanguage : entry.language,
                               ].join(' · '),
                             ),
-                            leading: const AppIcon(Symbols.play_circle_rounded),
+                            leading: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                WatchedCheck(item: extraWatchItem(session, entry)),
+                                const AppIcon(Symbols.play_circle_rounded),
+                              ],
+                            ),
                             onTap: () async {
                               await playExtra(context, session, entry);
                               if (mounted) setState(() {});

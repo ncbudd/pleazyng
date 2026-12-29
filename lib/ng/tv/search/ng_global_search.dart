@@ -27,6 +27,7 @@ import '../../../mixins/refreshable.dart';
 import '../../../navigation/main_screen_scope.dart';
 import '../../../utils/media_navigation_helper.dart';
 import '../../../widgets/catalog_context_menu.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/home/home_row.dart';
 import '../../core/home/home_row_builders.dart';
 import '../../core/library/ng_library_data.dart';
@@ -1384,10 +1385,15 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
                               padding: const EdgeInsets.all(12),
                               child: Row(
                                 children: [
-                                  Icon(
-                                    kind == NgSearchKind.files ? Symbols.folder_rounded : Symbols.live_tv_rounded,
-                                    color: tokens.textPrimary,
-                                  ),
+                                  if (kind == NgSearchKind.files
+                                      ? _search.batch.finishedFiles.contains(_search.batch.files[i].key)
+                                      : _search.batch.finishedVod.contains(_search.batch.vod[i]))
+                                    WatchedBadge(label: t.fileSources.finished)
+                                  else
+                                    Icon(
+                                      kind == NgSearchKind.files ? Symbols.folder_rounded : Symbols.live_tv_rounded,
+                                      color: tokens.textPrimary,
+                                    ),
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
@@ -1449,7 +1455,7 @@ class NgGlobalSearchScreenState extends State<NgGlobalSearchScreen>
       shape: HomeCardShape.poster,
       size: tokens.posterSize,
       format: title.format,
-      progress: widget.shareWatched ? title.progress : null,
+      sharedTitle: widget.shareWatched ? title : null,
       focusKey: NgGlobalSearchKeys.result(kind, index),
       captionAlways: true,
       alignCaptionEnd: false,

@@ -39,6 +39,11 @@ static void partyClient(std::string url){
     auto click=[&](std::string label){
         auto &rows=h.page.rows;
         auto it=std::find_if(rows.begin(),rows.end(),[&](auto &r){return r.label==label;});
+        if(it==rows.end()){
+            std::fprintf(stderr,"Missing party test row '%s' on '%s':",label.c_str(),h.page.title.c_str());
+            for(const auto& row:rows)std::fprintf(stderr," [%s]",row.label.c_str());
+            std::fputc('\n',stderr);
+        }
         assert(it!=rows.end());h.page.pos=int(it-rows.begin());h.input(evo::PadButtons::Cross);
     };
     auto enter=[&](const char *value){assert(kb);kb(value,context);kb=nullptr;h.update();};

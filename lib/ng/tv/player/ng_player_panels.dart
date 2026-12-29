@@ -5,7 +5,9 @@ import 'package:flutter/widgets.dart';
 
 import '../../../focus/back_press.dart';
 import '../../../focus/dpad_navigator.dart';
+import '../../../providers/watch_state_store.dart';
 import '../../../widgets/overlay_sheet.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../kit/ng_buttons.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_headers.dart';
@@ -559,6 +561,8 @@ class NgUpNextCard extends StatelessWidget {
                   children: [
                     ColoredBox(color: tokens.placeholder),
                     ?still,
+                    if (upNext.item case final item?)
+                      WatchedIndicator.compact(item: context.withFreshWatchState(item), showProgress: true),
                   ],
                 ),
               ),
@@ -939,7 +943,10 @@ class _NgChapterStripState extends State<NgChapterStrip> {
       line: q.subtitle,
       dimmed: dimmed,
       onFocused: focused,
-      art: _art(context, q.thumbPath, Center(child: NgGlyph('queue', size: 22, color: tokens.textTertiary))),
+      art: WatchedArtwork(
+        item: q.item,
+        child: _art(context, q.thumbPath, Center(child: NgGlyph('queue', size: 22, color: tokens.textTertiary))),
+      ),
       onPressed: () {
         widget.commands.playQueueEntry(q.id);
         widget.onClose();

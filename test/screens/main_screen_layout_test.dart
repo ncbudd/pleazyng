@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/connection/connection_registry.dart';
 import 'package:plezy/database/app_database.dart';
+import 'package:plezy/navigation/navigation_tabs.dart';
 import 'package:plezy/profiles/active_profile_provider.dart';
 import 'package:plezy/profiles/plex_home_service.dart';
 import 'package:plezy/profiles/profile.dart';
@@ -18,6 +19,16 @@ import 'package:plezy/widgets/side_navigation_rail.dart';
 import '../test_helpers/prefs.dart';
 
 void main() {
+  test('Watchlist precedes Libraries and stays on the primary mobile bar when destinations overflow', () {
+    final tabs = NavigationTab.getVisibleTabs(isOffline: false, hasLiveTv: true, hasExplore: true, hasGames: true);
+    final primary = mainScreenPrimaryMobileBottomNavigationTabs(visibleTabs: tabs, maxDestinations: 4);
+    expect(primary.map((tab) => tab.id), [
+      NavigationTabId.discover,
+      NavigationTabId.watchlist,
+      NavigationTabId.libraries,
+    ]);
+  });
+
   test('side navigation pushes stable foreground off-screen while temporarily expanded', () {
     const viewportWidth = 1280.0;
     const reservedWidth = SideNavigationRailState.tvCollapsedWidth;

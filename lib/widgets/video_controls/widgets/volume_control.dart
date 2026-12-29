@@ -124,7 +124,7 @@ class _VolumeControlState extends State<VolumeControl> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: _settings.listenable(SettingsService.maxVolume),
-      builder: (context, maxVolume, _) {
+      builder: (context, _, _) {
         return ValueListenableBuilder<double>(
           valueListenable: widget.volumeController,
           builder: (context, volume, _) {
@@ -164,7 +164,7 @@ class _VolumeControlState extends State<VolumeControl> {
                 else
                   muteButton(Colors.white),
                 const SizedBox(width: 8),
-                _buildVolumeSlider(volume, maxVolume),
+                _buildVolumeSlider(volume, widget.volumeController.maximum),
               ],
             );
           },
@@ -173,13 +173,11 @@ class _VolumeControlState extends State<VolumeControl> {
     );
   }
 
-  Widget _buildVolumeSlider(double volume, int maxVolume) {
-    final maxVolumeDouble = maxVolume.toDouble();
-
+  Widget _buildVolumeSlider(double volume, double maxVolume) {
     // Calculate 100% marker position as fraction of slider width
     // Only show marker if max volume > 100
     final showMarker = maxVolume > 100;
-    final markerPosition = showMarker ? (100.0 / maxVolumeDouble) : 0.0;
+    final markerPosition = showMarker ? (100.0 / maxVolume) : 0.0;
 
     return SizedBox(
       width: 100,
@@ -213,9 +211,9 @@ class _VolumeControlState extends State<VolumeControl> {
               label: t.videoControls.volumeSlider,
               slider: true,
               child: Slider(
-                value: volume.clamp(0.0, maxVolumeDouble),
+                value: volume.clamp(0.0, maxVolume),
                 min: 0.0,
-                max: maxVolumeDouble,
+                max: maxVolume,
                 label: '${volume.round()}%',
                 onChanged: widget.volumeController.preview,
                 onChangeEnd: widget.volumeController.commit,

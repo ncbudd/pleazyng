@@ -2,6 +2,7 @@ import 'package:plezy/i18n/presentation_formats.dart';
 
 import 'dart:async';
 import 'playback_presentation_controls.dart';
+import '../../../utils/media_copy_label.dart';
 import '../../../services/playback_presentation.dart';
 import 'dart:io';
 
@@ -2357,7 +2358,9 @@ class _VideoSettingsSheetState extends State<VideoSettingsSheet> {
   }
 
   Widget _buildVersionQualityView() {
+    final item = _state.metadata;
     return VersionQualityPicker(
+      location: item == null ? null : copyLocation(context, item),
       availableVersions: _state.availableVersions,
       selectedMediaIndex: _state.selectedMediaIndex,
       selectedQualityPreset: _state.selectedQualityPreset,

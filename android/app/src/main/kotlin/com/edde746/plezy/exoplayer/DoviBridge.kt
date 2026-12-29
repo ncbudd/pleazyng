@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import android.view.Display
 import android.view.WindowManager
+import androidx.media3.common.Format
 
 enum class DvConversionMode { DISABLED, DV81, HEVC_STRIP }
 
@@ -58,6 +59,7 @@ object DoviBridge {
   private data class DvDecoderCapability(
     val name: String,
     val mimeType: String,
+    val video: MediaCodecInfo.VideoCapabilities?,
     val profileLevels: List<DvProfileLevel>
   )
 
@@ -93,6 +95,7 @@ object DoviBridge {
             DvDecoderCapability(
               name = info.name,
               mimeType = type,
+              video = runCatching { capabilities.videoCapabilities }.getOrNull(),
               profileLevels = capabilities.profileLevels.map { DvProfileLevel(it.profile, it.level) }
             )
           }
@@ -102,6 +105,38 @@ object DoviBridge {
       Log.w(TAG, "Failed to query native Dolby Vision decoder support", e)
       emptyList()
     }
+  }
+
+  // Compare profile, ordered Android level and size/rate on the same decoder.
+  internal fun supportsFormat(profile: Int, level: Int, format: Format): Boolean {
+    val code = when {
+      profile == DvFormatRoute.PROFILE_7 -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb
+      profile == DvFormatRoute.PROFILE_8 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 ->
+        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt
+      else -> return false
+    }
+    val highest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      MediaCodecInfo.CodecProfileLevel.DolbyVisionLevel8k60
+    } else {
+      MediaCodecInfo.CodecProfileLevel.DolbyVisionLevelUhd60
+    }
+    val maxLevel = Integer.numberOfTrailingZeros(highest) + 1
+    val required = if (level in 1..maxLevel) 1 shl (level - 1) else Int.MAX_VALUE
+    return dolbyVisionDecoders.any { decoder ->
+      decoder.profileLevels.any { it.profile == code && it.level >= required } &&
+        supportsPicture(decoder.video, format)
+    }
+  }
+
+  private fun supportsPicture(video: MediaCodecInfo.VideoCapabilities?, format: Format): Boolean {
+    if (video == null || format.width <= 0 || format.height <= 0) return true
+    return runCatching {
+      if (format.frameRate > 0) {
+        video.areSizeAndRateSupported(format.width, format.height, format.frameRate.toDouble())
+      } else {
+        video.isSizeSupported(format.width, format.height)
+      }
+    }.getOrDefault(false)
   }
 
   val hasNativeDolbyVisionDecoder: Boolean by lazy {
@@ -123,7 +158,10 @@ object DoviBridge {
   }
 
   val deviceSupportsDvProfile8: Boolean by lazy {
-    deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt, minApi = 27)
+    (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+        deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt)
+      )
       .also { Log.i(TAG, "Device advertises DV Profile 8 (DvheSt): $it") }
   }
 
@@ -132,7 +170,7 @@ object DoviBridge {
     if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtr)) add(PROFILE_HEVC_DTR)
     if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn)) add(5)
     if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb)) add(7)
-    if (deviceAdvertisesDvProfile(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt, minApi = 27)) add(8)
+    if (deviceSupportsDvProfile8) add(8)
     if (
       deviceAdvertisesDvProfile(
         MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavSe,

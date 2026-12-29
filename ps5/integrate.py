@@ -4,11 +4,55 @@ import shutil
 import re
 
 
+OPENAGC_APP_SOURCE_NAMES = (
+    "runtime.c", "capabilities.c", "memory.c", "cb.c", "cb_builders.c",
+    "context_state.c", "register_defaults.c", "register_defaults_v0.c",
+    "register_defaults_v4.c", "register_defaults_v5.c", "register_defaults_v7.c",
+    "register_defaults_v8.c", "register_defaults_v9.c", "register_defaults_v10.c",
+    "register_defaults_v11.c", "register_defaults_versions.c", "acb.c", "dcb.c",
+    "texture.c", "shader.c", "graphics.c", "game_compat.c", "driver_ops.c",
+    "driver_registry.c", "agc_workload_packet.c", "agc_workload_state.c",
+    "videoout_generic.c", "driver_prospero.c", "pleazyng_vm_operation_lock.c",
+)
+
+
+def openagc_makefile_fragment():
+    sources = " \\\n    ".join(OPENAGC_APP_SOURCE_NAMES)
+    return f"""OPENAGC_ROOT := ../../third_party/openagc
+OPENAGC_SOURCE_NAMES := {sources}
+ifneq ($(wildcard $(OPENAGC_ROOT)/src/runtime.c),)
+    OPENAGC_SRCS := $(addprefix $(OPENAGC_ROOT)/src/,$(OPENAGC_SOURCE_NAMES))
+    CFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -DOPENAGC_PROSPERO_APP -I$(OPENAGC_ROOT)/include
+    CXXFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -DOPENAGC_PROSPERO_APP -I$(OPENAGC_ROOT)/include
+else
+    OPENAGC_SRCS :=
+endif
+C_SRCS := $(PP_SRCS) $(UI_SRCS) $(MEDIA_SRCS) $(ADDON_SRCS) $(OPENAGC_SRCS)"""
+
+
 def replace(path, needle, replacement):
     data = path.read_text()
     if data.count(needle) != 1:
         raise ValueError(f"Unsupported {path.name} at {needle}")
     path.write_text(data.replace(needle, replacement))
+
+
+def install_pause_audio(app):
+    # Use the same output format as the existing soft-underrun branch.
+    # Do not consume a grain, change the media clock, or bypass scrub/seek.
+    output = app / "media/src/evo_audio_out.c"
+    running = "        if (screen == 2 && !player_paused && audio_handle >= 1) {"
+    replace(output, running, """        if (screen == 2 && player_paused && audio_handle >= 1) {
+            static uint8_t paused_carrier[16384];
+            video_rel_at_wait = -1.0;
+            video_stuck_iters = 0;
+            const int pt = evo_pt_is_active();
+            if ((pt && (size_t)evo_pt_grain_bytes() > sizeof(paused_carrier)) ||
+                sceAudioOutOutput(audio_handle, pt ? (void *)paused_carrier : (void *)silence) < 0)
+                usleep(2000);
+            continue;
+        }
+""" + running)
 
 
 def tabs(target):
@@ -172,11 +216,16 @@ def plex_home(app):
     replace(source,'        plex_set_media_artwork(it, server_index, thumb, art);',"""        char views[32]={0};
         plex_xml_attribute(tag + prefix_len, tag_end, "summary", it->overview, sizeof it->overview);
         plex_xml_attribute(tag + prefix_len, tag_end, "viewCount", views, sizeof views);
-        it->played = strtoll(views,NULL,10)>0;
+        char plz_leaf_total_text[32]={0}, plz_viewed_leaf_text[32]={0};
+        plex_xml_attribute(tag + prefix_len, tag_end, "leafCount", plz_leaf_total_text, sizeof plz_leaf_total_text);
+        plex_xml_attribute(tag + prefix_len, tag_end, "viewedLeafCount", plz_viewed_leaf_text, sizeof plz_viewed_leaf_text);
+        long long plz_leaf_total=strtoll(plz_leaf_total_text,NULL,10);
+        it->played = plz_leaf_total>0 && plz_viewed_leaf_text[0] ? strtoll(plz_viewed_leaf_text,NULL,10)>=plz_leaf_total : strtoll(views,NULL,10)>0;
         plex_set_media_artwork(it, server_index, thumb, art);""")
 
 
 def integrate(app):
+    install_pause_audio(app)
     # Patch only the extracted build tree, keeping the pinned archive intact.
     script = app.parents[1] / "scripts/build-ffmpeg.sh"
     anchor = 'need_file "${SRC_DIR}/configure" "FFmpeg source tree looks wrong."'
@@ -196,12 +245,30 @@ def integrate(app):
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
     images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
+    shutil.copyfile(Path(__file__).parent / "native/anvil_agc_runtime.cpp",
+                    app / "media/src/evo_anvil_agc_runtime.cpp")
+    makefile=app / "Makefile"
+    replace(makefile,
+            "C_SRCS := $(PP_SRCS) $(UI_SRCS) $(MEDIA_SRCS) $(ADDON_SRCS)",
+            openagc_makefile_fragment())
+    replace(makefile,
+            "CORE_OBJS := $(CORE_SRCS:.cpp=.o)",
+            "CORE_SRCS += media/src/evo_anvil_agc_runtime.cpp\n"
+            "CORE_OBJS := $(CORE_SRCS:.cpp=.o)")
     tabs(app / "include/pleazyng/tabs.hpp")
     if __package__:
         from .tv import generate
+        from .localization import generate as generate_localization
     else:
         from tv import generate
+        from localization import generate as generate_localization
     generate(app / "include/pleazyng/tv_tokens.hpp")
+    generate_localization(
+        Path(__file__).resolve().parents[1],
+        app / "include/pleazyng/localization.hpp",
+        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp",
+                     app / "assets/rml"),
+    )
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#define PLZ_NATIVE_PANE\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
@@ -336,10 +403,29 @@ extern "C" int pleazyng_pin_video(const char* provider,const char* id,const char
     if (!hub.pin(std::string("evo://")+provider+"/"+id,title?title:"")) return 0;
     hub.home();hub.paneMenu();return 1;
 }
+extern "C" int pleazyng_channel_locked(const char* provider,const char* id) {
+    if (!provider || !id || !*id) return 0;
+    return plz::hub().parentalChannelLocked(std::string("evo://")+provider+"/"+id);
+}
+extern "C" int pleazyng_channel_toggle(const char* provider,const char* id,void(*done)(void*),void* context) {
+    if (!provider || !id || !*id) return 0;
+    return plz::hub().parentalToggleChannel(std::string("evo://")+provider+"/"+id,[done,context]{
+        if (done) done(context);
+    });
+}
+extern "C" int pleazyng_channel_authorize(const char* provider,const char* id,void(*done)(void*),void* context) {
+    if (!provider || !id || !*id) return 0;
+    return plz::hub().parentalAuthorizeChannel(std::string("evo://")+provider+"/"+id,[done,context]{
+        if (done) done(context);
+    });
+}
 """)
     host=app / "core/src/screens/ProviderHostScreen.cpp"
     replace(host, '#include "evo_provider.h"', '''#include "evo_provider.h"
-extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
+extern "C" int pleazyng_pin_video(const char*,const char*,const char*);
+extern "C" int pleazyng_channel_locked(const char*,const char*);
+extern "C" int pleazyng_channel_toggle(const char*,const char*,void(*)(void*),void*);
+extern "C" int pleazyng_channel_authorize(const char*,const char*,void(*)(void*),void*);''')
     marker='    if ((pressed & PadButtons::Square) && m_providerId != "plex") {'
     replace(host,marker,'''    if ((pressed & PadButtons::L3) && !m_resolving && !m_tunePending && !g_start_running) {
         if (evo_rmlui_provider_get_focused_is_folder())
@@ -351,6 +437,76 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         return true;
     }
 ''' + marker)
+    replace(host, '''    if (pressed & PadButtons::Cross) {
+        if (m_resolving || m_tunePending || g_start_running) return true;      /* one activation at a time */
+        evo_feedback(EVO_FB_OPEN);
+        return evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept) != 0;
+    }''', '''    if (pressed & PadButtons::Cross) {
+        if (m_resolving || m_tunePending || g_start_running) return true;      /* one activation at a time */
+        const char* channel=evo_rmlui_provider_get_focused_id();
+        if ((m_providerId=="iptv" || m_providerId=="xtream") && channel && channel[0] &&
+            !evo_rmlui_provider_get_focused_is_folder()) {
+            if (!pleazyng_channel_authorize(m_providerId.c_str(),channel,[](void* raw){
+                auto* self=static_cast<ProviderHostScreen*>(raw);
+                if (self->m_opened) {
+                    evo_feedback(EVO_FB_OPEN);
+                    evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept);
+                }
+            },this)) toast("PARENTAL","Create a PIN in Settings before tuning this locked channel");
+            return true;
+        }
+        evo_feedback(EVO_FB_OPEN);
+        return evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept) != 0;
+    }''')
+    replace(host, '''        else if (pressed & PadButtons::Cross)  key = EvoRmlProviderHost::KeyAccept;
+        else if (pressed & PadButtons::Circle) key = EvoRmlProviderHost::KeyBack;''', '''        else if (pressed & PadButtons::Cross) {
+            const char* channel=evo_rmlui_provider_get_focused_id();
+            if ((m_providerId=="iptv" || m_providerId=="xtream") && channel && channel[0] &&
+                !evo_rmlui_provider_get_focused_is_folder()) {
+                if (!pleazyng_channel_authorize(m_providerId.c_str(),channel,[](void* raw){
+                    auto* self=static_cast<ProviderHostScreen*>(raw);
+                    if (self->m_opened) {
+                        evo_feedback(EVO_FB_OPEN);
+                        evo_rmlui_provider_key(EvoRmlProviderHost::KeyAccept);
+                    }
+                },this)) toast("PARENTAL","Create a PIN in Settings before tuning this locked channel");
+                return true;
+            }
+            key = EvoRmlProviderHost::KeyAccept;
+        } else if (pressed & PadButtons::Circle) key = EvoRmlProviderHost::KeyBack;''')
+    replace(host, '''    if (id.rfind("item:", 0) == 0) {
+        evo_rmlui_provider_hide_panel();''', '''    if (id.rfind("item:", 0) == 0) {
+        if (id=="item:parental") {
+            if (!pleazyng_channel_toggle(m_providerId.c_str(),m_itemId.c_str(),[](void* raw){
+                auto* self=static_cast<ProviderHostScreen*>(raw);
+                const auto* provider=evo_provider_find(self->m_providerId.c_str());
+                if (self->m_opened && provider) self->openItemMenu(provider);
+            },this)) toast("PARENTAL","Create a PIN in Settings before locking channels");
+            return;
+        }
+        evo_rmlui_provider_hide_panel();''')
+    replace(host, '''        if (ip && ip->item_action && fid && fid[0] && std::strncmp(fid, "v:", 2) &&''', '''        if (ip && (m_providerId=="iptv" || m_providerId=="xtream") && fid && fid[0] &&
+            !evo_rmlui_provider_get_focused_is_folder()) {
+            openItemMenu(ip);
+            return true;
+        }
+        if (ip && ip->item_action && fid && fid[0] && std::strncmp(fid, "v:", 2) &&''')
+    replace(host, '''    if (!evo_rmlui_provider_get_focused_is_folder()) {
+        r = PanelBuild::Row();
+        r.id = "item:evofav";''', '''    if ((m_providerId=="iptv" || m_providerId=="xtream") &&
+        !evo_rmlui_provider_get_focused_is_folder() && !m_itemId.empty()) {
+        r = PanelBuild::Row();
+        r.id = "item:parental";
+        r.title = pleazyng_channel_locked(m_providerId.c_str(),m_itemId.c_str())
+                ? "Unlock channel" : "Lock channel";
+        r.detail = "Require a PIN before tuning this channel";
+        r.icon = "/assets/icons/icon_power.png";
+        pb.rows.push_back(r);
+    }
+
+    if (!evo_rmlui_provider_get_focused_is_folder()) {
+        r = PanelBuild::Row();
+        r.id = "item:evofav";''')
     # Limit authenticated range responses as we read, even if the server
     # ignores Range and returns the entire file with chunked transfer.
     replace(net, "            size_t to_read = cap - total - 1;", """            size_t to_read = cap - total - 1;
@@ -389,6 +545,8 @@ extern "C" int pleazyng_pin_video(const char*,const char*,const char*);''')
         if (header_end) {""")
     video(app)
     navigation(app)
+    text_scaling(app)
+    player_localization(app)
     gaming(app)
     replace(app / "addons/src/addon_emby.c", '"Photos (not playable yet)"', '"Photos and home videos"')
     with (app / 'addons/src/addon_emby.c').open('a') as out:
@@ -467,7 +625,8 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     if(v->fel.enabled){
         AVFrame *el=plz_fel_take(&v->fel,pts_us);
         const AVFrameSideData *sd=av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA);
-        if(el && sd && evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
+        if(el && sd && !plz_single_layer(sd->data,7,&v->dovi[next_idx]) &&
+           evo_dovi_params_from_av(sd->data,&v->dovi[next_idx])==0){
             AVBufferRef *metadata=av_buffer_ref(sd->buf);
             if(metadata){
                 composed=plz_compose_timed(&v->fel,frame,el,(const AVDOVIMetadata *)sd->data,pts_us);
@@ -499,7 +658,10 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     if (v->ctx)
         avcodec_free_context""")
     motion(app, decoder)
+    settings_reset(app)
+    player_settings_backup(app)
     main10(app,decoder)
+    single_layer(app)
 
 
 def motion(app, decoder):
@@ -529,37 +691,7 @@ def motion(app, decoder):
     # convert SDR to HDR, and a mode request is applied on a later flip.
     runtime=app / 'media/src/evo_agc_runtime.c'
     replace(runtime, '#include "evo_dovi.h"', '#include "evo_dovi.h"\n#include "pleazyng/dv_output.h"')
-    replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''int sceKernelDlsym(int module, const char *name, void **result);
-int sceKernelLoadStartModule(const char *name, size_t argc, const void *argv,
-                             unsigned int flags, void *opt, int *res);
-
-// Diagnostics only. Resolve the optional export without opening another
-// VideoOut port. An unavailable or denied read leaves playback alone.
-int pleazyng_read_videoout_edid(uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]){
-    typedef int (*read_edid_fn)(void *, size_t);
-    static int looked_up;
-    static read_edid_fn read_edid;
-    if(!looked_up){
-        int res=0;
-        int mod=sceKernelLoadStartModule("libSceVideoOut.sprx",0,NULL,0,NULL,&res);
-        if(mod<=0)
-            mod=sceKernelLoadStartModule("/system/common/lib/libSceVideoOut.sprx",0,NULL,0,NULL,&res);
-        if(mod>0){
-            void *symbol=NULL;
-            if(sceKernelDlsym(mod,"sceVideoOutGetHdmiRawEdid_",&symbol)!=0 || !symbol){
-                symbol=NULL;
-                if(sceKernelDlsym(mod,"+sXvR1JH9Aw",&symbol)!=0)symbol=NULL;
-            }
-            read_edid=(read_edid_fn)symbol;
-        }
-        looked_up=1;
-    }
-    memset(reply,0,PLZ_VIDEOOUT_EDID_BYTES);
-    if(!read_edid)return PLZ_EDID_UNAVAILABLE;
-    return read_edid(reply,PLZ_VIDEOOUT_EDID_BYTES)==0?PLZ_EDID_READ:PLZ_EDID_READ_FAILED;
-}
-
-// UI thread only. Retain the last reading after the player closes.
+    replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''// UI thread only. Retain the last reading after the player closes.
 static int plz_scanout,plz_range,plz_width,plz_height;
 static int64_t plz_recheck;
 void pleazyng_observe_display(int trc,int automatic){
@@ -672,6 +804,293 @@ static atomic_int plz_fel_auto=1;''')
     for action in ('flush','close'):
         start=f'void evo_vdec_{action}(evo_vdec *v)\n{{\n    if (!v)\n        return;'
         replace(decoder,start,start+'\n    plz_post_reset(&v->post);')
+
+
+def settings_reset(app):
+    interface=app / 'core/include/evo/interfaces/ISettingsService.hpp'
+    header=app / 'core/include/evo/services/SettingsService.hpp'
+    service=app / 'core/src/services/SettingsService.cpp'
+    screen=app / 'core/src/screens/SettingsScreen.cpp'
+    replace(screen, 'namespace {\n\nconstexpr int kMaxDefs',
+            'namespace {\n\nbool s_resetSettingsArmed=false;\n\nconstexpr int kMaxDefs')
+    replace(interface, '    virtual bool saveSettings() = 0;',
+            '    virtual bool saveSettings() = 0;\n    virtual bool resetSettings() { return false; }')
+    replace(header, '    bool saveSettings() override;',
+            '    bool saveSettings() override;\n    bool resetSettings() override;')
+    replace(service, '/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */', '''bool SettingsService::resetSettings() {
+    const bool browserWasEnabled=m_webBrowser;
+    const bool castWasEnabled=m_castReceiverEnabled;
+    SettingsService defaults;
+#define PLZ_DEFAULT(field) field=defaults.field
+    PLZ_DEFAULT(m_resumePlaybackEnabled);PLZ_DEFAULT(m_autoPlayNext);
+    PLZ_DEFAULT(m_defaultViewMode);PLZ_DEFAULT(m_autoSubtitlesEnabled);
+    PLZ_DEFAULT(m_sortFoldersFirst);PLZ_DEFAULT(m_themeName);
+    PLZ_DEFAULT(m_soundFeedbackEnabled);PLZ_DEFAULT(m_lightbarFeedbackEnabled);
+    PLZ_DEFAULT(m_subtitleFontFace);PLZ_DEFAULT(m_subtitleSize);
+    PLZ_DEFAULT(m_subtitleColor);PLZ_DEFAULT(m_subtitleLift);
+    PLZ_DEFAULT(m_subtitleBackground);PLZ_DEFAULT(m_askStream);
+    PLZ_DEFAULT(m_secondarySubtitlePosition);PLZ_DEFAULT(m_secondarySubtitleColor);
+    PLZ_DEFAULT(m_secondarySubtitleSize);PLZ_DEFAULT(m_secondarySubtitleBackground);
+    PLZ_DEFAULT(m_keyboardType);PLZ_DEFAULT(m_decoderPreference);
+    PLZ_DEFAULT(m_upscaler);PLZ_DEFAULT(m_aiNetwork);PLZ_DEFAULT(m_aiRestoreEnabled);
+    PLZ_DEFAULT(m_motionSmoothing);PLZ_DEFAULT(m_deepBlacks);PLZ_DEFAULT(m_refreshRateMode);
+    PLZ_DEFAULT(m_hdrOutputMode);PLZ_DEFAULT(m_audioOutputChannels);PLZ_DEFAULT(m_volumeBoost);
+    PLZ_DEFAULT(m_audioDelayMs);PLZ_DEFAULT(m_networkBuffer);PLZ_DEFAULT(m_audioPassthroughEnabled);
+    PLZ_DEFAULT(m_stereoUpmixEnabled);PLZ_DEFAULT(m_phoneSpeakerEnabled);
+    PLZ_DEFAULT(m_matchVideoRate);PLZ_DEFAULT(m_webBrowser);PLZ_DEFAULT(m_debugOverlayEnabled);
+    PLZ_DEFAULT(m_hdrPeak);PLZ_DEFAULT(m_audioLanguage);PLZ_DEFAULT(m_subtitleLanguage);
+    PLZ_DEFAULT(m_addonAutoPick);PLZ_DEFAULT(m_skipSegments);PLZ_DEFAULT(m_castReceiverEnabled);
+    PLZ_DEFAULT(m_castPort);PLZ_DEFAULT(m_castDeviceName);PLZ_DEFAULT(m_castNativePlayerEnabled);
+#undef PLZ_DEFAULT
+    setThemeName(m_themeName);setSoundFeedbackEnabled(m_soundFeedbackEnabled);
+    setLightbarFeedbackEnabled(m_lightbarFeedbackEnabled);setKeyboardType(m_keyboardType);
+    setSubtitleFontFace(m_subtitleFontFace);setSubtitleSize(m_subtitleSize);
+    setSubtitleColor(m_subtitleColor);setSubtitleLift(m_subtitleLift);
+    setSubtitleBackground(m_subtitleBackground);
+    setSecondarySubtitlePosition(m_secondarySubtitlePosition);
+    setSecondarySubtitleColor(m_secondarySubtitleColor);
+    setSecondarySubtitleSize(m_secondarySubtitleSize);
+    setSecondarySubtitleBackground(m_secondarySubtitleBackground);
+    setAudioLanguage(m_audioLanguage);setSubtitleLanguage(m_subtitleLanguage);
+    setAudioDelayMs(m_audioDelayMs);
+    m_webBrowser=browserWasEnabled;setWebBrowserEnabled(defaults.m_webBrowser);
+    if(castWasEnabled)evo_cast_receiver_stop();
+    m_castReceiverEnabled=false;setCastReceiverEnabled(defaults.m_castReceiverEnabled);
+    setCastDeviceName(m_castDeviceName);
+    evo_log_server_set_port(EVO_LOG_SERVER_PORT);
+    return saveSettings();
+}
+
+/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */''')
+    replace(screen, '    QuitEvo,', '    QuitEvo,\n    ResetSettings,')
+    replace(screen, 'SettingKey::ConsoleModel, SettingKey::MemoryMode, SettingKey::SoftwareUpdate, SettingKey::QuitEvo,',
+            'SettingKey::ConsoleModel, SettingKey::MemoryMode, SettingKey::SoftwareUpdate, SettingKey::QuitEvo, SettingKey::ResetSettings,')
+    replace(screen, '    case SettingKey::QuitEvo:\n        d = actionDef(key, "QUIT EVO", "RELEASE EVERYTHING, THEN CLOSE FROM THE SWITCHER",', '''    case SettingKey::ResetSettings:
+        d = actionDef(key, "RESET SETTINGS",
+                      s_resetSettingsArmed ? "PRESS CROSS AGAIN TO RESTORE DEFAULTS" :
+                      "RESTORE PLAYER DEFAULTS. ACCOUNTS AND MEDIA ARE KEPT.",
+                      "../icons/icon_rotate_ccw.png", s_resetSettingsArmed ? "CONFIRM" : "");
+        break;
+
+    case SettingKey::QuitEvo:
+        d = actionDef(key, "QUIT EVO", "RELEASE EVERYTHING, THEN CLOSE FROM THE SWITCHER",''')
+    replace(screen, '    case SettingKey::QuitEvo:\n        evo_feedback(EVO_FB_OPEN);', '''    case SettingKey::ResetSettings: {
+        if(!s_resetSettingsArmed){
+            s_resetSettingsArmed=true;
+            evo_feedback(EVO_FB_OPEN);
+            toast("RESET SETTINGS", "PRESS CROSS AGAIN TO RESTORE DEFAULTS");
+            return true;
+        }
+        s_resetSettingsArmed=false;
+        auto* settings=Application::getInstance().getSettingsService();
+        if(settings && settings->resetSettings()){
+            evo_feedback(EVO_FB_CONFIRM);
+            toast("SETTINGS RESET", "PLAYER DEFAULTS RESTORED");
+        }else{
+            evo_feedback(EVO_FB_BOUNDARY);
+            toast("RESET FAILED", "PLAYER SETTINGS COULD NOT BE SAVED");
+        }
+        return true;
+    }
+    case SettingKey::QuitEvo:
+        evo_feedback(EVO_FB_OPEN);''')
+    replace(screen, 'bool SettingsSectionScreen::handleInput(uint32_t pressed, uint32_t held, uint32_t released) {', '''bool SettingsSectionScreen::handleInput(uint32_t pressed, uint32_t held, uint32_t released) {
+    if(s_resetSettingsArmed && pressed && !(pressed & PadButtons::Cross))s_resetSettingsArmed=false;''')
+
+
+def player_settings_backup(app):
+    # Only playback, presentation, subtitle, audio and accessibility choices
+    # travel with the Hub backup. Cast/browser listeners and diagnostic ports
+    # remain device-local.
+    interface=app / 'core/include/evo/interfaces/ISettingsService.hpp'
+    header=app / 'core/include/evo/services/SettingsService.hpp'
+    service=app / 'core/src/services/SettingsService.cpp'
+    replace(interface, '    virtual bool saveSettings() = 0;', '''    virtual bool saveSettings() = 0;
+    virtual bool validatePortableSettings(const std::string& data) const { (void)data; return false; }
+    virtual bool exportPortableSettings(std::string& data) const { (void)data; return false; }
+    virtual bool importPortableSettings(const std::string& data) { (void)data; return false; }''')
+    replace(header, '    bool saveSettings() override;', '''    bool saveSettings() override;
+    bool validatePortableSettings(const std::string& data) const override;
+    bool exportPortableSettings(std::string& data) const override;
+    bool importPortableSettings(const std::string& data) override;''')
+    replace(header, 'private:\n    bool m_resumePlaybackEnabled', 'private:\n    bool importPortableSettingsInternal(const std::string& data, bool apply);\n    bool m_resumePlaybackEnabled')
+    replace(service, '#include "evo_langpref.h"', '#include "evo_langpref.h"\n#include "cJSON.h"\n#include <cstdlib>')
+    replace(service, '/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */', '''bool SettingsService::exportPortableSettings(std::string& data) const {
+    cJSON* root=cJSON_CreateObject();
+    if(!root)return false;
+    cJSON_AddNumberToObject(root,"schema",1);
+    const char* theme=evo_theme_name(evo_theme_index());
+    if(!theme || !theme[0])theme=m_themeName.c_str();
+    cJSON_AddStringToObject(root,"theme",theme);
+#define PLZ_EXPORT_BOOL(key,field) cJSON_AddItemToObject(root,key,cJSON_CreateBool(field))
+#define PLZ_EXPORT_INT(key,field) cJSON_AddNumberToObject(root,key,static_cast<int>(field))
+    PLZ_EXPORT_BOOL("resumePlayback",m_resumePlaybackEnabled);
+    PLZ_EXPORT_BOOL("autoPlayNext",m_autoPlayNext);
+    PLZ_EXPORT_INT("viewMode",m_defaultViewMode);
+    PLZ_EXPORT_BOOL("autoSubtitles",m_autoSubtitlesEnabled);
+    PLZ_EXPORT_BOOL("sortFoldersFirst",m_sortFoldersFirst);
+    PLZ_EXPORT_BOOL("soundFeedback",m_soundFeedbackEnabled);
+    PLZ_EXPORT_BOOL("lightbarFeedback",m_lightbarFeedbackEnabled);
+    PLZ_EXPORT_INT("subtitleFontFace",m_subtitleFontFace);
+    PLZ_EXPORT_BOOL("askStream",m_askStream);
+    PLZ_EXPORT_BOOL("addonAutoPick",m_addonAutoPick);
+    PLZ_EXPORT_INT("secondarySubtitlePosition",m_secondarySubtitlePosition);
+    PLZ_EXPORT_INT("secondarySubtitleColor",m_secondarySubtitleColor);
+    PLZ_EXPORT_INT("secondarySubtitleSize",m_secondarySubtitleSize);
+    PLZ_EXPORT_INT("secondarySubtitleBackground",m_secondarySubtitleBackground);
+    PLZ_EXPORT_INT("subtitleSize",m_subtitleSize);
+    PLZ_EXPORT_INT("subtitleColor",m_subtitleColor);
+    PLZ_EXPORT_INT("subtitleLift",m_subtitleLift);
+    PLZ_EXPORT_INT("subtitleBackground",m_subtitleBackground);
+    PLZ_EXPORT_INT("decoderPreference",m_decoderPreference);
+    PLZ_EXPORT_INT("upscaler",m_upscaler);
+    PLZ_EXPORT_INT("aiNetwork",m_aiNetwork);
+    PLZ_EXPORT_BOOL("aiRestore",m_aiRestoreEnabled);
+    PLZ_EXPORT_INT("motionSmoothing",m_motionSmoothing);
+    PLZ_EXPORT_INT("deepBlacks",m_deepBlacks);
+    PLZ_EXPORT_BOOL("debugOverlay",m_debugOverlayEnabled);
+    PLZ_EXPORT_INT("refreshRateMode",m_refreshRateMode);
+    PLZ_EXPORT_INT("hdrOutputMode",m_hdrOutputMode);
+    PLZ_EXPORT_INT("audioOutputChannels",m_audioOutputChannels);
+    PLZ_EXPORT_INT("networkBuffer",m_networkBuffer);
+    PLZ_EXPORT_INT("skipSegments",m_skipSegments);
+    PLZ_EXPORT_INT("volumeBoost",m_volumeBoost);
+    PLZ_EXPORT_INT("audioDelayMs",m_audioDelayMs);
+    PLZ_EXPORT_BOOL("audioPassthrough",m_audioPassthroughEnabled);
+    PLZ_EXPORT_BOOL("stereoUpmix",m_stereoUpmixEnabled);
+    PLZ_EXPORT_BOOL("phoneSpeaker",m_phoneSpeakerEnabled);
+    PLZ_EXPORT_BOOL("matchVideoRate",m_matchVideoRate);
+    PLZ_EXPORT_INT("hdrPeak",m_hdrPeak);
+    PLZ_EXPORT_INT("audioLanguage",m_audioLanguage);
+    PLZ_EXPORT_INT("subtitleLanguage",m_subtitleLanguage);
+#undef PLZ_EXPORT_BOOL
+#undef PLZ_EXPORT_INT
+    char* raw=cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if(!raw)return false;
+    data=raw;
+    std::free(raw);
+    return !data.empty() && data.size()<=8192;
+}
+
+bool SettingsService::validatePortableSettings(const std::string& data) const {
+    SettingsService copy=*this;
+    return copy.importPortableSettingsInternal(data,false);
+}
+
+bool SettingsService::importPortableSettings(const std::string& data) {
+    return importPortableSettingsInternal(data,true);
+}
+
+bool SettingsService::importPortableSettingsInternal(const std::string& data,bool apply) {
+    if(data.empty() || data.size()>8192)return false;
+    cJSON* root=cJSON_ParseWithLength(data.data(),data.size());
+    if(!cJSON_IsObject(root)){cJSON_Delete(root);return false;}
+    cJSON* schema=cJSON_GetObjectItemCaseSensitive(root,"schema");
+    bool valid=cJSON_IsNumber(schema) && schema->valuedouble==1;
+    SettingsService next=*this;
+    cJSON* theme=cJSON_GetObjectItemCaseSensitive(root,"theme");
+    bool knownTheme=false;
+    if(!cJSON_IsString(theme) || !theme->valuestring || !theme->valuestring[0] ||
+       std::strlen(theme->valuestring)>127)valid=false;
+    else{
+        for(int i=0;i<evo_theme_count();++i){
+            const char* name=evo_theme_name(i);
+            if(name && !std::strcmp(name,theme->valuestring)){knownTheme=true;break;}
+        }
+        if(!knownTheme)valid=false;
+        else next.m_themeName=theme->valuestring;
+    }
+    auto boolean=[&](const char* key,bool& value){
+        cJSON* item=cJSON_GetObjectItemCaseSensitive(root,key);
+        if(!cJSON_IsBool(item))return false;
+        value=cJSON_IsTrue(item);return true;
+    };
+    auto integer=[&](const char* key,int& value,int low,int high){
+        cJSON* item=cJSON_GetObjectItemCaseSensitive(root,key);
+        if(!cJSON_IsNumber(item) || item->valuedouble<low || item->valuedouble>high ||
+           item->valuedouble!=(double)item->valueint)return false;
+        value=item->valueint;return true;
+    };
+#define PLZ_IMPORT_BOOL(key,field) valid=boolean(key,next.field)&&valid
+#define PLZ_IMPORT_INT(key,field,low,high) do{int value=static_cast<int>(next.field);valid=integer(key,value,low,high)&&valid;if(valid)next.field=static_cast<decltype(next.field)>(value);}while(false)
+    PLZ_IMPORT_BOOL("resumePlayback",m_resumePlaybackEnabled);
+    PLZ_IMPORT_BOOL("autoPlayNext",m_autoPlayNext);
+    PLZ_IMPORT_INT("viewMode",m_defaultViewMode,0,2);
+    PLZ_IMPORT_BOOL("autoSubtitles",m_autoSubtitlesEnabled);
+    PLZ_IMPORT_BOOL("sortFoldersFirst",m_sortFoldersFirst);
+    PLZ_IMPORT_BOOL("soundFeedback",m_soundFeedbackEnabled);
+    PLZ_IMPORT_BOOL("lightbarFeedback",m_lightbarFeedbackEnabled);
+    PLZ_IMPORT_INT("subtitleFontFace",m_subtitleFontFace,0,PROSPERO_SUBTITLE_STYLES-1);
+    PLZ_IMPORT_BOOL("askStream",m_askStream);
+    PLZ_IMPORT_BOOL("addonAutoPick",m_addonAutoPick);
+    PLZ_IMPORT_INT("secondarySubtitlePosition",m_secondarySubtitlePosition,PROSPERO_SECONDARY_POS_STACKED,PROSPERO_SECONDARY_POS_TOP);
+    PLZ_IMPORT_INT("secondarySubtitleColor",m_secondarySubtitleColor,0,PROSPERO_SECONDARY_COLORS-1);
+    PLZ_IMPORT_INT("secondarySubtitleSize",m_secondarySubtitleSize,0,PROSPERO_SUBTITLE_SIZES-1);
+    PLZ_IMPORT_INT("secondarySubtitleBackground",m_secondarySubtitleBackground,0,PROSPERO_SUBTITLE_BACKGROUNDS-1);
+    PLZ_IMPORT_INT("subtitleSize",m_subtitleSize,0,PROSPERO_SUBTITLE_SIZES-1);
+    PLZ_IMPORT_INT("subtitleColor",m_subtitleColor,0,PROSPERO_SUBTITLE_COLORS-1);
+    PLZ_IMPORT_INT("subtitleLift",m_subtitleLift,0,PROSPERO_SUBTITLE_LIFTS-1);
+    PLZ_IMPORT_INT("subtitleBackground",m_subtitleBackground,0,PROSPERO_SUBTITLE_BACKGROUNDS-1);
+    PLZ_IMPORT_INT("decoderPreference",m_decoderPreference,0,2);
+    PLZ_IMPORT_INT("upscaler",m_upscaler,0,2);
+    PLZ_IMPORT_INT("aiNetwork",m_aiNetwork,0,static_cast<int>(AiNetwork::Live));
+    PLZ_IMPORT_BOOL("aiRestore",m_aiRestoreEnabled);
+    PLZ_IMPORT_INT("motionSmoothing",m_motionSmoothing,0,static_cast<int>(MotionSmoothing::AnvilFastM));
+    PLZ_IMPORT_INT("deepBlacks",m_deepBlacks,0,2);
+    PLZ_IMPORT_BOOL("debugOverlay",m_debugOverlayEnabled);
+    PLZ_IMPORT_INT("refreshRateMode",m_refreshRateMode,0,2);
+    PLZ_IMPORT_INT("hdrOutputMode",m_hdrOutputMode,0,1);
+    PLZ_IMPORT_INT("audioOutputChannels",m_audioOutputChannels,0,1);
+    PLZ_IMPORT_INT("networkBuffer",m_networkBuffer,0,3);
+    PLZ_IMPORT_INT("skipSegments",m_skipSegments,0,2);
+    PLZ_IMPORT_INT("volumeBoost",m_volumeBoost,0,4);
+    PLZ_IMPORT_INT("audioDelayMs",m_audioDelayMs,-500,500);
+    PLZ_IMPORT_BOOL("audioPassthrough",m_audioPassthroughEnabled);
+    PLZ_IMPORT_BOOL("stereoUpmix",m_stereoUpmixEnabled);
+    PLZ_IMPORT_BOOL("phoneSpeaker",m_phoneSpeakerEnabled);
+    PLZ_IMPORT_BOOL("matchVideoRate",m_matchVideoRate);
+    PLZ_IMPORT_INT("hdrPeak",m_hdrPeak,0,5);
+    PLZ_IMPORT_INT("audioLanguage",m_audioLanguage,0,kPreferredLanguageCount-1);
+    PLZ_IMPORT_INT("subtitleLanguage",m_subtitleLanguage,0,kPreferredLanguageCount-1);
+#undef PLZ_IMPORT_BOOL
+#undef PLZ_IMPORT_INT
+    cJSON_Delete(root);
+    if(!valid || next.m_audioDelayMs%50)return false;
+    if(!apply)return true;
+    SettingsService previous=*this;
+    *this=next;
+    setThemeName(m_themeName);
+    setSoundFeedbackEnabled(m_soundFeedbackEnabled);
+    setLightbarFeedbackEnabled(m_lightbarFeedbackEnabled);
+    setSubtitleFontFace(m_subtitleFontFace);
+    setSubtitleSize(m_subtitleSize);setSubtitleColor(m_subtitleColor);
+    setSubtitleLift(m_subtitleLift);setSubtitleBackground(m_subtitleBackground);
+    setSecondarySubtitlePosition(m_secondarySubtitlePosition);
+    setSecondarySubtitleColor(m_secondarySubtitleColor);
+    setSecondarySubtitleSize(m_secondarySubtitleSize);
+    setSecondarySubtitleBackground(m_secondarySubtitleBackground);
+    setAudioLanguage(m_audioLanguage);setSubtitleLanguage(m_subtitleLanguage);
+    setAudioDelayMs(m_audioDelayMs);
+    if(saveSettings())return true;
+    *this=previous;
+    setThemeName(m_themeName);
+    setSoundFeedbackEnabled(m_soundFeedbackEnabled);
+    setLightbarFeedbackEnabled(m_lightbarFeedbackEnabled);
+    setSubtitleFontFace(m_subtitleFontFace);
+    setSubtitleSize(m_subtitleSize);setSubtitleColor(m_subtitleColor);
+    setSubtitleLift(m_subtitleLift);setSubtitleBackground(m_subtitleBackground);
+    setSecondarySubtitlePosition(m_secondarySubtitlePosition);
+    setSecondarySubtitleColor(m_secondarySubtitleColor);
+    setSecondarySubtitleSize(m_secondarySubtitleSize);
+    setSecondarySubtitleBackground(m_secondarySubtitleBackground);
+    setAudioLanguage(m_audioLanguage);setSubtitleLanguage(m_subtitleLanguage);
+    setAudioDelayMs(m_audioDelayMs);
+    saveSettings();
+    return false;
+}
+
+/* Bumped when a release must reset saved values once on upgrade (see loadSettings). */''')
 
 
 def textures(app):
@@ -798,6 +1217,12 @@ extern "C" const plztv::HomeView *pleazyng_dashboard(){
 }
 extern "C" const plztv::Appearance *pleazyng_appearance(){
     return &plz::hub().appearance;
+}
+extern "C" float pleazyng_text_scale(){
+    return plz::hub().appearance.textScale();
+}
+extern "C" const char *pleazyng_app_language(){
+    return plz::hub().appLanguage.c_str();
 }
 extern "C" const plztv::Gallery *pleazyng_gallery(){
     auto &h=plz::hub();
@@ -971,6 +1396,181 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
     view.write_text(source[:start]+rows+source[end:])
 
 
+def text_scaling(app):
+    # The embedded player's UI kit owns the text primitives used by both EVO
+    # screens and Pleazyng's native TV canvas. Route those primitives through
+    # the persisted Hub scale so every native menu follows the same setting.
+    fonts=app.parent.parent / "third_party/ps5-homebrew-ui/src/ui/fonts.hpp"
+    replace(fonts,"#include <cstdint>","""#include <cstdint>
+#include <cstddef>
+#include "pleazyng/localization.hpp"
+extern "C" float pleazyng_text_scale();
+extern "C" const char *pleazyng_app_language();
+
+namespace hui::ui {
+inline float pleazyngTextScale(){
+    const float scale=pleazyng_text_scale();
+    return scale>=1.3f?1.4f:(scale>=1.1f?1.2f:1.0f);
+}
+inline const char *pleazyngLocalizedText(const char *value){
+    return plz::i18n::text(value,pleazyng_app_language());
+}
+}
+""")
+    replace(fonts,"""    float measure(std::string_view text, float size, float tracking = 0.0f) const
+    {
+        return font->measure(text, size, tracking);
+    }
+};""","""    float measure(std::string_view text, float size, float tracking = 0.0f) const
+    {
+        const float scale=pleazyngTextScale();
+        return font->measure(text, size*scale, tracking*scale);
+    }
+
+    std::string fit(std::string_view text, float size, float width, float tracking = 0.0f) const
+    {
+        const float scale=pleazyngTextScale();
+        return font->fit(text, size*scale, width, tracking*scale);
+    }
+
+    template<std::size_t N>
+    float measure(const char (&text)[N], float size, float tracking = 0.0f) const
+    {
+        return measure(std::string_view(pleazyngLocalizedText(text)), size, tracking);
+    }
+
+    template<std::size_t N>
+    std::string fit(const char (&text)[N], float size, float width, float tracking = 0.0f) const
+    {
+        return fit(std::string_view(pleazyngLocalizedText(text)), size, width, tracking);
+    }
+
+    std::vector<std::string> wrap(std::string_view text, float size, float width) const
+    {
+        return font->wrap(text, size*pleazyngTextScale(), width);
+    }
+
+    template<std::size_t N>
+    std::vector<std::string> wrap(const char (&text)[N], float size, float width) const
+    {
+        return wrap(std::string_view(pleazyngLocalizedText(text)), size, width);
+    }
+};""")
+    replace(fonts,"""inline float text(gfx::DrawList &list, const FontRef &font, std::string_view value, float x,
+                  float baseline, float size, gfx::Color color, gfx::Align align = gfx::Align::left,
+                  float tracking = 0.0f)
+{
+    return list.text(*font.font, font.texture, value, x, baseline, size, color, align, tracking);
+}""","""inline float text(gfx::DrawList &list, const FontRef &font, std::string_view value, float x,
+                  float baseline, float size, gfx::Color color, gfx::Align align = gfx::Align::left,
+                  float tracking = 0.0f)
+{
+    const float scale=pleazyngTextScale();
+    return list.text(*font.font, font.texture, value, x, baseline, size*scale, color, align, tracking*scale);
+}
+
+template<std::size_t N>
+inline float text(gfx::DrawList &list, const FontRef &font, const char (&value)[N], float x,
+                  float baseline, float size, gfx::Color color, gfx::Align align = gfx::Align::left,
+                  float tracking = 0.0f)
+{
+    return text(list, font, std::string_view(pleazyngLocalizedText(value)), x, baseline, size, color, align,
+                tracking);
+}""")
+    replace(fonts,"""    const std::vector<std::string> lines = font.font->wrap(value, size, width);""","""    const float scale=pleazyngTextScale();
+    const std::vector<std::string> lines = font.wrap(value, size, width);""")
+    replace(fonts,"""            text(list, font, font.font->fit(line + " \\xE2\\x80\\xA6", size, width), x, y, size, color,
+                 align);""","""            text(list, font, font.fit(line + " \\xE2\\x80\\xA6", size, width), x, y, size, color,
+                 align);""")
+    replace(fonts,"""        y += line_height;""","""        y += line_height*scale;""")
+    replace(fonts,"// Draws word-wrapped text from its first baseline at y, at most max_lines",
+            """template<std::size_t N>
+inline std::string upper(const char (&value)[N])
+{
+    return upper(pleazyngLocalizedText(value));
+}
+
+// Draws word-wrapped text from its first baseline at y, at most max_lines""")
+    replace(fonts,"} // namespace hui::ui","""template<std::size_t N>
+inline float paragraph(gfx::DrawList &list, const FontRef &font, const char (&value)[N], float x,
+                       float y, float size, float width, float line_height, gfx::Color color,
+                       int max_lines = 99, gfx::Align align = gfx::Align::left)
+{
+    return paragraph(list, font, std::string_view(pleazyngLocalizedText(value)), x, y, size, width,
+                     line_height, color, max_lines, align);
+}
+
+} // namespace hui::ui""")
+    for source in sorted((app/"ui_kit/src").glob("evo_hui_*.cpp")):
+        data=source.read_text()
+        data=data.replace("return font.font->fit(text, size, width);","return font.fit(text,size,width);")
+        data=data.replace("return font.font->fit(text, size, width, tracking);","return font.fit(text,size,width,tracking);")
+        data=re.sub(r"((?:[A-Za-z_]\w*\.)+)font->(fit|wrap|measure)\(",r"\1\2(",data)
+        fit_pattern=re.compile(
+            r"std::string fit\(const ui::FontRef &font, const std::string &text, float size, float width"
+            r"(,\s*float tracking = 0\.0f)?\)\s*\{\s*return font\.fit\(text,\s*size,\s*width"
+            r"(,\s*tracking)?\);\s*\}"
+        )
+        def add_literal_fit(match):
+            tracking="tracking" in (match.group(1) or "")
+            extra=", float tracking = 0.0f" if tracking else ""
+            call_extra=", tracking" if tracking else ""
+            return match.group(0)+"\n\ntemplate<std::size_t N>\nstd::string fit(const ui::FontRef &font, const char (&text)[N], float size, float width"+extra+") {\n    return font.fit(text,size,width"+call_extra+");\n}"
+        data,fit_count=fit_pattern.subn(add_literal_fit,data)
+        if source.name in {"evo_hui_extra.cpp","evo_hui_modals.cpp","evo_hui_screens.cpp",
+                           "evo_hui_misc.cpp","evo_hui_osd.cpp","evo_hui_browser.cpp",
+                           "evo_hui_settings.cpp"} and fit_count!=1:
+            raise ValueError(f"Expected one fit helper in {source.name}")
+        if re.search(r"\.font->(?:fit|wrap|measure)\(",data):
+            raise ValueError(f"Unscaled font measurement remains in {source.name}")
+        source.write_text(data)
+
+
+def player_localization(app):
+    rml_app=app / "ui_rml/src/evo_rmlui_app.cpp"
+    replace(rml_app,'#include "evo_rmlui_app.h"',
+            '#include "evo_rmlui_app.h"\n#include "pleazyng/rml_localization.hpp"')
+    data=rml_app.read_text()
+    data,app_count=re.subn(
+        r'(\b\w+\s*=\s*)(\w+->LoadDocument\([^;\n]*\));',
+        r'\1plz::i18n::rml::localize(\2);',data)
+    if app_count!=18:
+        raise ValueError(f"Expected 18 embedded RML document loads, found {app_count}")
+    rml_app.write_text(data)
+
+    rml_provider=app / "ui_rml/src/evo_rmlui_provider.cpp"
+    replace(rml_provider,'#include "evo_rmlui_app.h"',
+            '#include "evo_rmlui_app.h"\n#include "pleazyng/rml_localization.hpp"')
+    data=rml_provider.read_text()
+    data,provider_count=re.subn(
+        r'(\b\w+\s*=\s*)(\w+->LoadDocument\([^;\n]*\));',
+        r'\1plz::i18n::rml::localize(\2);',data)
+    if provider_count!=2:
+        raise ValueError(f"Expected 2 provider RML document loads, found {provider_count}")
+    rml_provider.write_text(data)
+
+    settings=app / "core/src/screens/SettingsScreen.cpp"
+    replace(settings,'#include "evo_rmlui_bridge.h"',
+            '#include "evo_rmlui_bridge.h"\n#include "pleazyng/localization.hpp"')
+    replace(settings,"namespace evo {",'''namespace evo {
+
+extern "C" const char *pleazyng_app_language();
+static const char *pleazyng_setting_text(const char *value){
+    return plz::i18n::text(value,pleazyng_app_language());
+}
+''')
+    replace(settings,"    return d;\n}\n\nint buildSectionDefs",'''    d.title=pleazyng_setting_text(d.title);
+    d.detail=pleazyng_setting_text(d.detail);
+    d.badge=pleazyng_setting_text(d.badge);
+    d.benefit=pleazyng_setting_text(d.benefit);
+    for(int i=0;i<d.opt_count && i<kMaxOptions;++i)
+        d.opt_label[i]=pleazyng_setting_text(d.opt_label[i]);
+    return d;
+}
+
+int buildSectionDefs''')
+
+
 def gaming(app):
     launch=app / "core/src/screens/LaunchScreen.cpp"
     with launch.open("a") as out:
@@ -1101,7 +1701,7 @@ evo_vdec_native *pleazyng_game_open(const evo_vdec_open_params *p)
     # ordinary movie playback's full reordering window unchanged.
     replace(source, 'int threshold = v->flushing ? 0 : EVO_VDEC_REORDER_DEPTH;',
             'int threshold = v->flushing || v->plz_live ? 0 : EVO_VDEC_REORDER_DEPTH;')
-    # Keep a separate per-frame metadata object only for the Profile 7 path.
+    # Keep the source metadata until its decoded picture can be matched by PTS.
     replace(parser,'int evo_dovi_parse_annexb(evo_dovi_parser *p, const uint8_t *au, int size,\n                          evo_dovi_params *out)',
             '''int pleazyng_parse_metadata(evo_dovi_parser *p,const uint8_t *au,int size,
                             evo_dovi_params *out,AVDOVIMetadata **metadata)''')
@@ -1143,7 +1743,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
             struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
             if(!e->valid || e->pts!=best->pts || !e->metadata)continue;
             evo_dovi_params *p=&v->reconstructed;
-            if(evo_dovi_params_from_av(e->metadata,p)==0 &&
+            if(!plz_single_layer(e->metadata,7,p) && evo_dovi_params_from_av(e->metadata,p)==0 &&
                plz_copy_main10(&v->display,out) && plz_compose_timed(&v->fel,v->display,el,e->metadata,best->pts)){
                 for(int i=0;i<3;i++){
                     p->lohi[i][0]=0;p->lohi[i][1]=1;p->lohi[i][2]=0;
@@ -1169,3 +1769,158 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
     av_frame_free(&v->display);
     if(v->dovi_ring)for(int i=0;i<DOVI_RING;i++)av_freep(&v->dovi_ring[i].metadata);
     free(v->dovi_ring);''')
+
+def single_layer(app):
+    """Apply compatible RPU curves in both decoder paths, on exact PTS matches."""
+    parser = app / 'media/src/evo_dovi.c'
+    decoder = app / 'media/src/evo_vdec_ffmpeg.c'
+    native = app / 'media/src/evo_vdec_native.c'
+    header = app / 'media/include/evo_dovi.h'
+    replace(header, 'int evo_dovi_stream_profile(', '''int plz_base_transfer(const void *);
+int plz_single_layer(const void *, int, evo_dovi_params *);
+int evo_dovi_stream_profile(''')
+    # The pinned FFmpeg default describes YCbCr. Changing its offsets
+    # alone leaves an incorrect colour matrix for full-range IPT-PQ-c2.
+    replace(parser, """    set_color(p, &ff_dovi_color_default);
+    /* FFmpeg's default offsets are not in the 0..1 signal domain the shader
+     * works in; Profile 5 RPUs in the wild carry {0, 0.5, 0.5}. */
+    p->off[0] = 0.0f;
+    p->off[1] = 0.5f;
+    p->off[2] = 0.5f;""", """    // Nominal Profile 5 coefficients. Reference and license in ps5/NOTICE.
+    // The identity curves are an approximation when a frame has no RPU.
+    static const AVDOVIColorMetadata ipt={
+        .ycc_to_rgb_matrix={
+            {8192,8192},{799,8192},{1681,8192},
+            {8192,8192},{-933,8192},{1091,8192},
+            {8192,8192},{267,8192},{-5545,8192}},
+        .rgb_to_lms_matrix={
+            {17081,16384},{-349,16384},{-349,16384},
+            {-349,16384},{17081,16384},{-349,16384},
+            {-349,16384},{-349,16384},{17081,16384}},
+        .ycc_to_rgb_offset={{0,1},{1,2},{1,2}}};
+    set_color(p,&ipt);""")
+    # A single-layer stream is never an FEL success. A real P7 residual
+    # still needs paired pictures. Check all three channels for MEL.
+    with parser.open('a') as output:
+        output.write(r"""
+int plz_base_transfer(const void *par) {
+    const AVDOVIDecoderConfigurationRecord *r=conf_record(par);
+    if (!r || !r->bl_present_flag || !r->rpu_present_flag) return 0;
+    if (r->dv_profile==7 && r->el_present_flag && r->dv_bl_signal_compatibility_id==6)
+        return AVCOL_TRC_SMPTE2084;
+    if (r->dv_profile!=8 || r->el_present_flag) return 0;
+    switch (r->dv_bl_signal_compatibility_id) {
+    case 1: return AVCOL_TRC_SMPTE2084;
+    case 2: return AVCOL_TRC_BT709;
+    case 4: return AVCOL_TRC_ARIB_STD_B67;
+    default: return 0;
+    }
+}
+int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
+    const AVDOVIMetadata *md=data;
+    if (!md || !out || (profile!=5 && profile!=7 && profile!=8)) return 0;
+    const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
+    const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
+    const AVDOVIColorMetadata *color=av_dovi_get_color(md);
+    if (h->bl_bit_depth!=10 || h->coef_log2_denom>32 || color->signal_eotf!=65535 ||
+        (profile==5 && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag ||
+                        color->signal_color_space!=2)) ||
+        ((profile==5 || profile==8) && !h->disable_residual_flag) ||
+        (profile==7 && (h->disable_residual_flag || m->nlq_method_idc!=AV_DOVI_NLQ_LINEAR_DZ))) return 0;
+    for(int c=0;c<3;c++){
+        const AVDOVINLQParams *n=&m->nlq[c];
+        if(profile==7 && (n->nlq_offset || n->vdr_in_max!=(1ULL<<h->coef_log2_denom) ||
+            n->linear_deadzone_slope || n->linear_deadzone_threshold)) return 0;
+        const AVDOVIReshapingCurve *cv=&m->curves[c];
+        if(cv->num_pivots<2 || cv->num_pivots>9 || color->ycc_to_rgb_offset[c].den<=0) return 0;
+        for(int j=0;j+1<cv->num_pivots;j++){
+            if(cv->mapping_idc[j]==AV_DOVI_MAPPING_POLYNOMIAL && cv->poly_order[j]<=2)continue;
+            if(cv->mapping_idc[j]==AV_DOVI_MAPPING_MMR && cv->mmr_order[j]>=1 && cv->mmr_order[j]<=3)continue;
+            return 0;
+        }
+        for(int j=1;j<cv->num_pivots;j++)
+            if(cv->pivots[j]<=cv->pivots[j-1] || cv->pivots[j]>1023) return 0;
+    }
+    for(int j=0;j<9;j++)
+        if(color->ycc_to_rgb_matrix[j].den<=0 || color->rgb_to_lms_matrix[j].den<=0)return 0;
+    return evo_dovi_params_from_av(md,out)==0;
+}
+""")
+    # Profile 5 has no compatible YCbCr base. Keep the neutral IPT transform
+    # if the current RPU is damaged. Never claim a carrier without a match.
+    replace(decoder, '''            if (sd && evo_dovi_params_from_av(sd->data, &v->dovi[next_idx]) == 0) {
+                out->dovi      = &v->dovi[next_idx];
+                out->dovi_size = sizeof(evo_dovi_params);
+                out->color_trc = AVCOL_TRC_SMPTE2084;   /* the reshaped output is PQ */
+            }''', '''            evo_dovi_params *p5=&v->dovi[next_idx];
+            if(sd && plz_single_layer(sd->data,5,p5)){
+                p5->plz_probe_token=plz_single_carrier(&v->fel,frame,(const AVDOVIMetadata*)sd->data,5,pts_us);
+            }else evo_dovi_params_default(p5);
+            out->dovi=p5;
+            out->dovi_size=sizeof(*p5);
+            out->color_trc=AVCOL_TRC_SMPTE2084;''')
+    replace(decoder,'    int              dovi_map;', '''    int plz_base, plz_profile;
+    int              dovi_map;''')
+    replace(decoder,'    v->dovi_map = !v->dovi_p5', '''    v->plz_base = pc ? plz_base_transfer(pc) : 0;
+    v->plz_profile = pc ? evo_dovi_stream_profile(pc) : 0;
+    v->dovi_map = !v->dovi_p5''')
+    replace(decoder,'            if (sd) {\n                evo_dovi_params_map_only', '''            if (v->plz_base) out->color_trc=v->plz_base;
+            if (sd && pts_us!=AV_NOPTS_VALUE && v->plz_base && plz_single_layer(sd->data,v->plz_profile,&v->dovi[next_idx])) {
+                v->dovi[next_idx].plz_probe_token=plz_single_carrier(&v->fel,frame,
+                    (const AVDOVIMetadata *)sd->data,v->plz_profile,pts_us);
+                out->dovi=&v->dovi[next_idx];
+                out->dovi_size=sizeof(evo_dovi_params);
+                out->color_trc=AVCOL_TRC_SMPTE2084;
+            } else if (sd && v->plz_profile==7 && v->plz_base==AVCOL_TRC_SMPTE2084) {
+                evo_dovi_params_map_only''')
+    replace(native, '    int plz_live;', '    int plz_live,plz_base,plz_profile;')
+    replace(native, '            n->fel.enabled=pleazyng_fel_enabled()', '''            n->plz_base=plz_base_transfer(par);
+            n->plz_profile=evo_dovi_stream_profile(par);
+            if(n->plz_base)n->color_trc=n->plz_base;
+            n->fel.enabled=pleazyng_fel_enabled()''')
+    replace(native,'            evo_dovi_params_default(&n->dovi_default);\n','')
+    replace(native,'    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {',
+            '''    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {
+        n->plz_profile=5;
+        n->color_trc=AVCOL_TRC_SMPTE2084;
+        evo_dovi_params_default(&n->dovi_default);''')
+    replace(native,'Dolby Vision RPU setup failed - colours will be wrong',
+            'Dolby Vision RPU setup failed - using the default IPT transform')
+    replace(native,'''    if (v->dovi) {
+        out->dovi      = dovi_for_pts''','''    if (v->dovi || v->plz_profile==5) {
+        out->dovi      = dovi_for_pts''')
+    replace(native,'n->fel.enabled?&e->metadata:NULL',
+            '(n->fel.enabled || n->plz_base || n->plz_profile==5)?&e->metadata:NULL')
+    replace(native, '    e->pts   = pts;', '''    if(n->plz_profile==5 && !plz_single_layer(e->metadata,5,&e->p)){
+        av_freep(&e->metadata);
+        return;
+    }
+    if(n->plz_base && e->metadata){
+        evo_dovi_params mapped;
+        if(plz_single_layer(e->metadata,n->plz_profile,&mapped))e->p=mapped;
+    }
+    e->pts   = pts;''')
+    replace(native, '    n->dovi_misses++;', '''    // No previous-shot transform or peak on a missing/dropped RPU.
+    if(n->plz_profile==5)return &n->dovi_default;
+    if(n->plz_profile==7 || n->plz_profile==8)return NULL;
+    n->dovi_misses++;''')
+    replace(native, '''        out->dovi      = dovi_for_pts(v, best->pts);
+        out->dovi_size = sizeof(evo_dovi_params);''','''        const evo_dovi_params *p=!v->dovi || best->pts==AV_NOPTS_VALUE ? NULL : dovi_for_pts(v,best->pts);
+        if(!p && v->plz_profile==5)p=&v->dovi_default;
+        if((v->plz_base || v->plz_profile==5) && p && p!=&v->dovi_default &&
+           p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE && plz_single_wanted(&v->fel)){
+            for(unsigned k=1;k<=DOVI_RING;k++){
+                struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
+                if(!e->valid || e->pts!=best->pts || &e->p!=p || !e->metadata)continue;
+                if(plz_copy_main10(&v->display,out))
+                    e->p.plz_probe_token=plz_single_carrier(&v->fel,v->display,e->metadata,v->plz_profile,best->pts);
+                break;
+            }
+        }
+        if(v->plz_profile==8 && (!v->plz_base || !p || p->lohi[2][3]!=EVO_DOVI_KIND_RESHAPE))p=NULL;
+        out->dovi=p;
+        out->dovi_size=p?sizeof(evo_dovi_params):0;
+        if(p && p->lohi[2][3]==EVO_DOVI_KIND_RESHAPE)out->color_trc=AVCOL_TRC_SMPTE2084;''')
+    replace(native,'        plz_fel_reset(&v->fel,0);','''        if(v->plz_profile==5 || v->plz_profile==7 || v->plz_profile==8)v->dovi_shown=&v->dovi_default;
+        plz_fel_reset(&v->fel,0);''')
+    replace(native, 'HDR10 base layer, RPU read for per-shot peak','compatible base layer, frame-matched RPU processing')

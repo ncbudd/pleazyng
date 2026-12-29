@@ -1,3 +1,4 @@
+import 'media_copy_label.dart';
 import '../widgets/fold_browser.dart';
 import 'dart:async';
 
@@ -206,17 +207,13 @@ bool shouldOpenEpisodeDetailsForActivation({
 /// several — the same title in a 4K and an HD library, or on two servers.
 /// Returns null when the user dismisses the picker.
 Future<MediaItem?> _pickContinueWatchingCopy(BuildContext context, List<MediaItem> copies) {
-  // Rows say only what tells the copies apart: the episode when the copies
-  // stopped at different ones, the server when they span several.
+  // Include the episode when the copies stopped at different ones.
   final showEpisode = copies.map((copy) => (copy.parentIndex, copy.index)).toSet().length > 1;
-  final showServer = copies.map((copy) => copy.serverId).toSet().length > 1;
   String label(MediaItem copy) {
-    final library = copy.libraryTitle;
     return [
       if (showEpisode && copy.isEpisode) ?formatSeasonEpisodeLabel(copy.parentIndex, copy.index),
-      library ?? copy.serverName ?? copy.backend.dialect?.productName ?? 'Plex',
+      copyLocation(context, copy),
       ?libraryCopyQualityLabel(copy),
-      if (showServer && library != null) ?copy.serverName,
     ].join(' • ');
   }
 
@@ -354,7 +351,7 @@ Future<MediaNavigationResult> navigateToMediaItem(
   if (mi.isCatalogItem) {
     final catalogItem = mi.catalogItem;
     if (catalogItem == null) return MediaNavigationResult.unsupported;
-    await navigateToCatalogItem(context, catalogItem);
+    await navigateToCatalogItem(context, catalogItem, onRefresh: () => onRefresh?.call(mi));
     return MediaNavigationResult.navigated;
   }
 
@@ -519,7 +516,7 @@ Future<MediaNavigationResult> navigateToMediaItemDetails(
   if (mi.isCatalogItem) {
     final catalogItem = mi.catalogItem;
     if (catalogItem == null) return MediaNavigationResult.unsupported;
-    await navigateToCatalogItem(context, catalogItem);
+    await navigateToCatalogItem(context, catalogItem, onRefresh: () => onRefresh?.call(mi));
     return MediaNavigationResult.navigated;
   }
 

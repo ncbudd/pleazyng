@@ -11,6 +11,15 @@ cd "$(dirname "$0")/.."
 patch_path="$PWD/ps5/openagc-psbc-linux.patch"
 export PYTHONDONTWRITEBYTECODE=1
 python3 -c 'import mako, yaml'
+component() {
+    python3 -c 'import json,sys; print(json.load(open("ps5/lock.json"))["anvil"][sys.argv[1]][sys.argv[2]])' "$1" "$2"
+}
+runtime_repo=$(component runtime repository)
+runtime_revision=$(component runtime revision)
+compiler_repo=$(component compiler repository)
+compiler_revision=$(component compiler revision)
+headers_repo=$(component vulkan_headers repository)
+headers_revision=$(component vulkan_headers revision)
 mkdir -p "$out"
 checkout() {
     local repo=$1 revision=$2 dest=$3
@@ -19,9 +28,9 @@ checkout() {
     git -C "$dest" checkout --detach FETCH_HEAD
     test "$(git -C "$dest" rev-parse HEAD)" = "$revision"
 }
-checkout OpenAGC/OpenAGC 3c7e8072f0d7684e930454794fd5c02056946d73 "$out/OpenAGC"
-checkout KhronosGroup/Vulkan-Headers 8864cdc896bbc2a9b6eb36b3218fc9ef57908d77 "$out/Vulkan-Headers"
-checkout OpenAGC/openagc-psbc 7a6974f8d143e6cec561cbc418527604336082d2 "$out/openagc-psbc"
+checkout "$runtime_repo" "$runtime_revision" "$out/OpenAGC"
+checkout "$headers_repo" "$headers_revision" "$out/Vulkan-Headers"
+checkout "$compiler_repo" "$compiler_revision" "$out/openagc-psbc"
 if ! git -C "$out/openagc-psbc" apply --unidiff-zero --reverse --check "$patch_path" 2>/dev/null; then
     git -C "$out/openagc-psbc" apply --unidiff-zero "$patch_path"
 fi

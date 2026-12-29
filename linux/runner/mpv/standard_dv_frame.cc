@@ -1,4 +1,7 @@
 #include "standard_dv_frame.h"
+#ifndef _WIN32
+#include "hdr10plus_rgb.h"
+#endif
 
 #include <algorithm>
 #include <iterator>
@@ -29,7 +32,7 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
   if (frame.sequence == 0 || frame.sequence < sequence_ || frame.width > 4096 || frame.height > 2160 ||
       frame.trim_count > PLEAZYNG_STANDARD_DV_MAX_TRIMS || (frame.flags & ~kKnownFlags) || (require_fel && !fel))
     return std::nullopt;
-  if (frame.sequence == sequence_ && frame.pts_ns != pts_ns_) return std::nullopt;
+  if (frame.sequence == sequence_ && (frame.pts_ns != pts_ns_ || fel != last_fel_)) return std::nullopt;
   StandardDvMetadata meta;
   if (frame.flags & PLEAZYNG_STANDARD_DV_IPT) meta.space = StandardDvColorSpace::kIpt;
   meta.scene_refresh = frame.flags & PLEAZYNG_STANDARD_DV_SCENE_REFRESH;
@@ -50,18 +53,33 @@ std::optional<PreparedStandardDvFrame> StandardDvFrameAdapter::Prepare(
   if (block_count) meta.extended_blocks.assign(blocks, blocks + block_count);
   const bool repeat = frame.sequence == sequence_;
   if (repeat) meta.scene_refresh = metadata_.payload[1];
+  // A missing picture can carry the only scene refresh. At 24 fps even
+  // skipping a whole picture may leave less than 100 ms between flips.
   const bool discontinuity =
-      !repeat &&
-      (frame.pts_ns < pts_ns_ || static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
+      !repeat && (frame.sequence - sequence_ > 1 || frame.pts_ns < pts_ns_ ||
+                  static_cast<uint64_t>(frame.pts_ns) - static_cast<uint64_t>(pts_ns_) > 100000000);
   auto packets = PrepareStandardDvPackets(meta, metadata_, discontinuity, frame.width, frame.height);
   if (!packets || (repeat && packets->next_state.payload != metadata_.payload)) return std::nullopt;
-  return PreparedStandardDvFrame{frame.sequence, frame.pts_ns, fel, std::move(*packets)};
+  return PreparedStandardDvFrame{
+      frame.sequence, frame.pts_ns, fel, std::move(*packets),
+      target_.peak_pq ? low_latency::SelectTrim(meta, target_.peak_pq) : low_latency::Trim{}};
 }
 
 bool StandardDvFrameAdapter::Pack(
-    const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared, const uint16_t* rgba,
+    const pleazyng_standard_dv_frame& frame, PreparedStandardDvFrame& prepared, const uint16_t* rgba,
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
   if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
+#ifdef _WIN32
+  if (target_.peak_pq || static_hdr10_ || plus_version_ >= 0) return false;
+#else
+  if (static_hdr10_ || plus_version_ >= 0)
+    return !target_.peak_pq && hdr10plus::Pack(
+                                   plus_version_, frame, rgba, rgba_stride, rgba_length, target, target_stride,
+                                   target_length, prepared.hdr10plus);
+  if (target_.peak_pq)
+    return low_latency::Pack(
+        target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length, prepared.trim);
+#endif
   const std::array<StandardDvPlane, 3> planes = {
       {{rgba, rgba_stride, rgba_length, 4},
        {rgba + 1, rgba_stride, rgba_length - 1, 4},
@@ -71,7 +89,10 @@ bool StandardDvFrameAdapter::Pack(
 }
 
 void StandardDvFrameAdapter::Presented(PreparedStandardDvFrame frame) {
-  if (frame.sequence < sequence_) return;
+  if (frame.sequence <= sequence_) return;
+  ++pictures_;
+  last_fel_ = frame.fel_composed;
+  if (last_fel_) ++fel_pictures_;
   sequence_ = frame.sequence;
   pts_ns_ = frame.pts_ns;
   metadata_ = std::move(frame.packets.next_state);
@@ -80,6 +101,9 @@ void StandardDvFrameAdapter::Presented(PreparedStandardDvFrame frame) {
 void StandardDvFrameAdapter::Reset() {
   sequence_ = 0;
   pts_ns_ = 0;
+  pictures_ = 0;
+  fel_pictures_ = 0;
+  last_fel_ = false;
   metadata_ = {};
 }
 

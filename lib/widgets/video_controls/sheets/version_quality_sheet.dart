@@ -22,6 +22,7 @@ String versionQualityPickerTitle({required bool showVersions, required bool show
 /// one version so the quality list gets the full width. If the server doesn't
 /// support video transcoding, the quality column is hidden entirely.
 class VersionQualityPicker extends StatelessWidget {
+  final String? location;
   final List<MediaVersion> availableVersions;
   final int selectedMediaIndex;
   final TranscodeQualityPreset selectedQualityPreset;
@@ -32,6 +33,7 @@ class VersionQualityPicker extends StatelessWidget {
 
   const VersionQualityPicker({
     super.key,
+    this.location,
     required this.availableVersions,
     required this.selectedMediaIndex,
     required this.selectedQualityPreset,
@@ -63,6 +65,7 @@ class VersionQualityPicker extends StatelessWidget {
 
     final versionColumn = FocusTraversalGroup(
       child: _VersionColumn(
+        location: location,
         versions: availableVersions,
         selectedIndex: selectedMediaIndex,
         onSelected: (index) {
@@ -108,12 +111,14 @@ class VersionQualityPicker extends StatelessWidget {
 }
 
 class _VersionColumn extends StatelessWidget {
+  final String? location;
   final List<MediaVersion> versions;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final bool showHeader;
 
   const _VersionColumn({
+    required this.location,
     required this.versions,
     required this.selectedIndex,
     required this.onSelected,
@@ -132,6 +137,7 @@ class _VersionColumn extends StatelessWidget {
         return _SelectionTile(
           key: scope.keyFor(index),
           label: version.displayLabel,
+          subtitle: location,
           isSelected: isSelected,
           onTap: () => onSelected(index),
         );
@@ -195,6 +201,7 @@ class _QualityColumn extends StatelessWidget {
 
 class _SelectionTile extends StatelessWidget {
   final String label;
+  final String? subtitle;
   final String? trailingText;
   final bool isSelected;
   final bool enabled;
@@ -203,6 +210,7 @@ class _SelectionTile extends StatelessWidget {
   const _SelectionTile({
     super.key,
     required this.label,
+    this.subtitle,
     this.trailingText,
     required this.isSelected,
     this.enabled = true,
@@ -231,6 +239,7 @@ class _SelectionTile extends StatelessWidget {
 
     return FocusableListTile(
       title: Text(label, style: TextStyle(color: titleColor)),
+      subtitle: subtitle == null ? null : Text(subtitle!),
       trailing: trailing,
       enabled: enabled,
       onTap: onTap,

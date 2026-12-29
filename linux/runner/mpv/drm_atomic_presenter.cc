@@ -17,6 +17,8 @@
 #include <utility>
 #include <vector>
 
+#include "ps5_drm_link.h"
+
 namespace mpv {
 namespace {
 
@@ -98,13 +100,24 @@ struct DrmAtomicPresenter::Impl {
   std::map<std::string, Property> crtc_properties;
   std::map<std::string, Property> plane_properties;
   std::vector<SignalProperty> signal_properties;
+  DvTarget target;
+  int plus_version = -1;
+  bool rgb10 = false;
+  uint32_t static_blob = 0, dynamic_blob = 0;
+  static constexpr auto kPlus = "HDR10PLUS_VSIF";
+  static constexpr auto kStatic = "HDR_OUTPUT_METADATA";
   bool standard_dv = false;
+  bool ps5_link = false;
+  uint32_t expected_ps5_edid = 0;
+  uint32_t expected_hdmi_edid = 0;
+  uint32_t port_number = 0;
   bool standard_dv_signaled = false;
   DrmScanoutFrame current;
   DrmScanoutFrame queued;
   uint64_t cookie = 0;
   uint64_t presented = 0;
   bool enabled = false;
+  bool rejected_first_mode = false;
   std::string error;
 
   int Ioctl(unsigned long request, void* data) {
@@ -144,17 +157,29 @@ struct DrmAtomicPresenter::Impl {
       output.count_modes = 1;
       output.modes_ptr = Address(&first);
       if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 ||
-          output.connector_type != DRM_MODE_CONNECTOR_HDMIA || output.count_modes == 0 ||
-          output.count_modes > kMaxProperties)
+          (output.connector_type != DRM_MODE_CONNECTOR_HDMIA &&
+           output.connector_type != DRM_MODE_CONNECTOR_DisplayPort) ||
+          output.count_modes == 0 || output.count_modes > kMaxProperties)
         return {};
+      const uint32_t port = output.connector_type;
+      port_number = output.connector_type_id;
       std::vector<drm_mode_modeinfo> modes(output.count_modes);
       output.modes_ptr = Address(modes.data());
       output.count_props = 0;
       output.count_encoders = 0;
-      if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 ||
-          output.connector_type != DRM_MODE_CONNECTOR_HDMIA)
+      if (Ioctl(DRM_IOCTL_MODE_GETCONNECTOR, &output) < 0 || output.connection != 1 || output.connector_type != port ||
+          output.connector_id != id || output.connector_type_id != port_number)
         return {};
       if (output.count_modes > modes.size()) continue;
+      ps5_link = port == DRM_MODE_CONNECTOR_DisplayPort;
+      if (ps5_link) {
+        drm_version version{};
+        char driver[32]{};
+        version.name = driver;
+        version.name_len = sizeof(driver);
+        if (Ioctl(DRM_IOCTL_VERSION, &version) < 0 || version.name_len != 6 || std::memcmp(driver, "amdgpu", 6))
+          return {};
+      }
       modes.resize(output.count_modes);
       return modes;
     }
@@ -191,7 +216,14 @@ struct DrmAtomicPresenter::Impl {
     const auto found = properties.find(name);
     if (found == properties.end()) return false;
     const auto flags = found->second.flags;
-    return found->second.id && (flags & DRM_MODE_PROP_ATOMIC) && !(flags & DRM_MODE_PROP_IMMUTABLE) &&
+    // Linux also exposes these writable display properties to legacy KMS
+    // clients, so they need not have the ATOMIC-only visibility bit.
+    const bool shared =
+        !std::strcmp(name, "max bpc") || !std::strcmp(name, "Broadcast RGB") || !std::strcmp(name, "Colorspace") ||
+        !std::strcmp(name, "scaling mode") || !std::strcmp(name, "underscan") || !std::strcmp(name, kStatic) ||
+        !std::strcmp(name, kPlus) || !std::strcmp(name, "HDR10PLUS_METADATA") || !std::strcmp(name, "CTM") ||
+        !std::strcmp(name, "DEGAMMA_LUT") || !std::strcmp(name, "GAMMA_LUT") || !std::strcmp(name, "VRR_ENABLED");
+    return found->second.id && (shared || (flags & DRM_MODE_PROP_ATOMIC)) && !(flags & DRM_MODE_PROP_IMMUTABLE) &&
            (flags & (DRM_MODE_PROP_LEGACY_TYPE | DRM_MODE_PROP_EXTENDED_TYPE)) == type;
   }
 
@@ -227,16 +259,76 @@ struct DrmAtomicPresenter::Impl {
     return value;
   }
 
-  bool ConfigureStandardDv() {
-    constexpr auto kStandard = "DVBRIDGE_DV_STANDARD_LAB";
+  static constexpr auto kStandard = kBridgeStandardDv;
+  static constexpr auto kLowLatency = "DVBRIDGE_DV_LOW_LATENCY_LAB";
+
+  static bool IsDvSwitch(const char* name) {
+    return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency) || !std::strcmp(name, kPs5StandardDv) ||
+           !std::strcmp(name, kBridgeDeepColor);
+  }
+
+  std::optional<DvSink> ReadSink() {
+    const auto prop = connector_properties.find("EDID");
+    if (prop == connector_properties.end() || !(prop->second.flags & DRM_MODE_PROP_BLOB) || !prop->second.value ||
+        prop->second.value > UINT32_MAX)
+      return {};
+    drm_mode_get_blob blob{};
+    blob.blob_id = prop->second.value;
+    if (Ioctl(DRM_IOCTL_MODE_GETPROPBLOB, &blob) < 0 || blob.length < 256 || blob.length > 4096) return {};
+    std::vector<uint8_t> bytes(blob.length);
+    blob.data = Address(bytes.data());
+    if (Ioctl(DRM_IOCTL_MODE_GETPROPBLOB, &blob) < 0 || blob.length != bytes.size()) return {};
+    return ParseDvSink(bytes.data(), bytes.size());
+  }
+
+  bool ConfigureStandardDv(bool skip_standard = false, bool skip_low_latency = false) {
     constexpr auto kDepth = "max bpc";
-    if (!Has(connector_properties, kStandard, DRM_MODE_PROP_RANGE) ||
-        !Has(connector_properties, kDepth, DRM_MODE_PROP_RANGE))
-      return false;
-    const auto& signal = connector_properties.at(kStandard);
+    // The ATOMIC flag hides properties from legacy clients. Mutable
+    // connector properties shared with legacy clients can also be committed.
+    if (!Has(connector_properties, kDepth, DRM_MODE_PROP_RANGE)) return false;
+    for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"})
+      if (connector_properties.count(name) && !Has(connector_properties, name, DRM_MODE_PROP_BLOB)) return false;
     const auto& depth = connector_properties.at(kDepth);
-    if (!Range(signal, 0, 1, true) || !Range(depth, 8, 8, false)) return false;
-    signal_properties = {{kStandard, signal, 1}, {kDepth, depth, 8}};
+    const bool dedicated = connector_properties.count(kPs5StandardDv);
+    const bool bridge = connector_properties.count(kStandard);
+    const char* standard_name = ps5_link && dedicated ? kPs5StandardDv : kStandard;
+    const bool rgb8 = Range(depth, 8, 8, false);
+    const bool standard = !skip_standard && rgb8 && connector_properties.count(standard_name);
+    if (ps5_link) {
+      if (bridge == dedicated || !connector_properties.count("EDID") || connector_properties.count(kLowLatency))
+        return false;
+      if (bridge) {
+        if (!Has(connector_properties, kBridgeDeepColor, DRM_MODE_PROP_RANGE) ||
+            !Range(connector_properties.at(kBridgeDeepColor), 0, 1, true) || !IsPs5ProBridgePort(fd, port_number, call))
+          return false;
+        // HDR10 deep color conflicts with the byte-preserving RGB8 tunnel.
+        signal_properties.push_back({kBridgeDeepColor, connector_properties.at(kBridgeDeepColor), 0});
+      }
+    }
+    if (connector_properties.count("EDID") || !standard) {
+      auto sink = ReadSink();
+      if (!sink) return false;
+      if (!standard || !sink->standard) {
+        if (!skip_low_latency && rgb8 && connector_properties.count(kLowLatency) && sink->low_latency.peak_pq)
+          target = sink->low_latency;
+        else if (!ps5_link && sink->pq_rgb && connector_properties.count(kStatic)) {
+          rgb10 = true;
+          if (connector_properties.count(kPlus)) plus_version = sink->hdr10plus_version;
+        } else
+          return false;
+      }
+    }
+    for (const char* name : {standard_name, kLowLatency}) {
+      if (!connector_properties.count(name)) continue;
+      if (!Has(connector_properties, name, DRM_MODE_PROP_RANGE)) return false;
+      const auto& signal = connector_properties.at(name);
+      if (!Range(signal, 0, 1, true)) return false;
+      const bool selected = !rgb10 && (name == kLowLatency) == (target.peak_pq != 0);
+      signal_properties.push_back({name, signal, selected ? 1u : 0u});
+    }
+    const uint64_t bits = rgb10 ? 10 : 8;
+    if (bits == 10 && !Range(depth, bits, bits, false)) return false;
+    signal_properties.push_back({kDepth, depth, bits});
     const auto set_enum = [&](const char* property, const char* name, bool required) {
       if (!connector_properties.count(property)) return !required;
       if (!Has(connector_properties, property, DRM_MODE_PROP_ENUM)) return false;
@@ -246,16 +338,67 @@ struct DrmAtomicPresenter::Impl {
       signal_properties.push_back({property, definition, *value});
       return true;
     };
-    return set_enum("Broadcast RGB", "Full", true) && set_enum("Colorspace", "Default", false) &&
+    return set_enum("Broadcast RGB", "Full", true) &&
+           set_enum("Colorspace", rgb10 ? "BT2020_RGB" : "Default", rgb10) &&
            set_enum("scaling mode", "None", false) && set_enum("underscan", "off", false);
   }
 
   bool VerifyStandardDv(bool enabled) {
+    // Once the link is active, use a single snapshot on each flip.
+    // Property IDs and expected values were checked at the first modeset.
+    // Re-querying every definition here adds dozens of ioctls per frame.
+    if (enabled && standard_dv_signaled) {
+      std::array<uint32_t, kMaxProperties> ids{};
+      std::array<uint64_t, kMaxProperties> values{};
+      drm_mode_obj_get_properties request{};
+      request.obj_id = connector;
+      request.obj_type = DRM_MODE_OBJECT_CONNECTOR;
+      request.count_props = kMaxProperties;
+      request.props_ptr = Address(ids.data());
+      request.prop_values_ptr = Address(values.data());
+      if (Ioctl(DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &request) < 0 || request.count_props != connector_properties.size())
+        return false;
+      auto matches = [&](uint32_t id, uint64_t expected) {
+        bool found = false;
+        for (size_t i = 0; i < request.count_props; ++i) {
+          if (ids[i] != id) continue;
+          if (found || values[i] != expected) return false;
+          found = true;
+        }
+        return found;
+      };
+      if (!matches(connector_properties.at("CRTC_ID").id, crtc)) return false;
+      const auto edid = connector_properties.find("EDID");
+      if (edid != connector_properties.end() && !matches(edid->second.id, edid->second.value)) return false;
+      for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"}) {
+        const auto entry = connector_properties.find(name);
+        if (entry != connector_properties.end() && !matches(
+                                                       entry->second.id, name == kPlus     ? dynamic_blob
+                                                                         : name == kStatic ? static_blob
+                                                                                           : 0u))
+          return false;
+      }
+      for (const auto& signal : signal_properties)
+        if (!matches(signal.property.id, signal.enabled)) return false;
+      return true;
+    }
     std::map<std::string, Property> applied;
     if (!Properties(connector, DRM_MODE_OBJECT_CONNECTOR, &applied)) return false;
+    if (enabled && (!applied.count("CRTC_ID") || applied.at("CRTC_ID").value != crtc)) return false;
+    const auto edid = connector_properties.find("EDID");
+    if (enabled && edid != connector_properties.end() &&
+        (!applied.count("EDID") || applied.at("EDID").value != edid->second.value))
+      return false;
+    for (auto name : {kPlus, kStatic, "HDR10PLUS_METADATA"}) {
+      if (!connector_properties.count(name)) continue;
+      const auto expected = name == kPlus ? dynamic_blob : name == kStatic ? static_blob : 0u;
+      if (!applied.count(name) || applied.at(name).id != connector_properties.at(name).id ||
+          applied.at(name).value != (enabled ? expected : 0u))
+        return false;
+    }
     for (const auto& signal : signal_properties) {
       const auto found = applied.find(signal.name);
-      const uint64_t restored = std::strcmp(signal.name, "DVBRIDGE_DV_STANDARD_LAB") == 0 ? 0 : signal.property.value;
+      const uint64_t restored = IsDvSwitch(signal.name) ? 0 : signal.property.value;
       if (found == applied.end() || found->second.id != signal.property.id ||
           found->second.value != (enabled ? signal.enabled : restored))
         return false;
@@ -263,26 +406,67 @@ struct DrmAtomicPresenter::Impl {
     return true;
   }
 
-  Transaction FrameTransaction(uint32_t framebuffer, bool disable) const {
+  uint32_t MakeBlob(const void* data, uint32_t length) {
+    drm_mode_create_blob blob{};
+    blob.data = Address(data);
+    blob.length = length;
+    return Ioctl(DRM_IOCTL_MODE_CREATEPROPBLOB, &blob) == 0 ? blob.blob_id : 0;
+  }
+
+  void DropBlob(uint32_t id) {
+    if (!id) return;
+    drm_mode_destroy_blob destroy{};
+    destroy.blob_id = id;
+    Ioctl(DRM_IOCTL_MODE_DESTROYPROPBLOB, &destroy);
+  }
+
+  struct PendingMetadata {
+    Impl& owner;
+    uint32_t hdr = 0, vendor = 0;
+    ~PendingMetadata() {
+      owner.DropBlob(hdr);
+      owner.DropBlob(vendor);
+    }
+    bool Create(const Hdr10PlusFrame& frame) {
+      if (!frame.Valid(owner.plus_version)) return false;
+      hdr_output_metadata metadata{};
+      auto& pq = metadata.hdmi_metadata_type1;
+      pq.eotf = 2;                              // ST 2084, static metadata type 1
+      pq.display_primaries[0] = {8500, 39850};  // G, B, R in 0.00002 units
+      pq.display_primaries[1] = {6550, 2300};
+      pq.display_primaries[2] = {35400, 14600};
+      pq.white_point = {15635, 16450};
+      pq.max_display_mastering_luminance = frame.max_nits;
+      pq.min_display_mastering_luminance = frame.min_0001_nits;
+      hdr = owner.MakeBlob(&metadata, sizeof(metadata));
+      if (frame.static_pq) return hdr != 0;
+      if (hdr) vendor = owner.MakeBlob(frame.payload.data(), frame.payload.size());
+      return hdr && vendor;
+    }
+  };
+
+  Transaction FrameTransaction(uint32_t framebuffer, bool disable, uint32_t hdr = 0, uint32_t vendor = 0) const {
     Transaction transaction;
     auto add = [&transaction](uint32_t object, const auto& properties, const char* name, uint64_t value) {
       const auto found = properties.find(name);
       if (found != properties.end()) transaction.Add(object, found->second.id, value);
     };
     add(connector, connector_properties, "CRTC_ID", disable ? 0 : crtc);
-    if (Has(connector_properties, "HDR_OUTPUT_METADATA", DRM_MODE_PROP_BLOB))
-      add(connector, connector_properties, "HDR_OUTPUT_METADATA", 0);
+    if (Has(connector_properties, kStatic, DRM_MODE_PROP_BLOB)) add(connector, connector_properties, kStatic, hdr);
+    if (Has(connector_properties, kPlus, DRM_MODE_PROP_BLOB)) add(connector, connector_properties, kPlus, vendor);
+    if (Has(connector_properties, "HDR10PLUS_METADATA", DRM_MODE_PROP_BLOB))
+      add(connector, connector_properties, "HDR10PLUS_METADATA", 0);
     if (standard_dv) {
       for (const auto& signal : signal_properties) {
-        const uint64_t previous = std::strcmp(signal.name, "DVBRIDGE_DV_STANDARD_LAB") == 0 ? 0 : signal.property.value;
+        const uint64_t previous = IsDvSwitch(signal.name) ? 0 : signal.property.value;
         transaction.Add(connector, signal.property.id, disable ? previous : signal.enabled);
       }
-      if (Has(connector_properties, "DVBRIDGE_HDR10_DEEP_COLOR", DRM_MODE_PROP_RANGE))
-        add(connector, connector_properties, "DVBRIDGE_HDR10_DEEP_COLOR", 0);
-      if (Has(connector_properties, "HDR10PLUS_METADATA", DRM_MODE_PROP_BLOB))
-        add(connector, connector_properties, "HDR10PLUS_METADATA", 0);
-    } else if (Has(connector_properties, "DVBRIDGE_DV_STANDARD_LAB", DRM_MODE_PROP_RANGE)) {
-      add(connector, connector_properties, "DVBRIDGE_DV_STANDARD_LAB", 0);
+      if (!(ps5_link && connector_properties.count(kStandard)) &&
+          Has(connector_properties, kBridgeDeepColor, DRM_MODE_PROP_RANGE))
+        add(connector, connector_properties, kBridgeDeepColor, 0);
+    } else {
+      for (const char* name : {kStandard, kLowLatency})
+        if (Has(connector_properties, name, DRM_MODE_PROP_RANGE)) add(connector, connector_properties, name, 0);
     }
     add(crtc, crtc_properties, "MODE_ID", disable ? 0 : mode_blob);
     add(crtc, crtc_properties, "ACTIVE", disable ? 0 : 1);
@@ -317,16 +501,24 @@ struct DrmAtomicPresenter::Impl {
   }
 };
 
-DrmAtomicPresenter::DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl, ReadEvents read_events)
-    : impl_(std::make_unique<Impl>(owned_fd, ioctl, read_events)) {}
+DrmAtomicPresenter::DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl, ReadEvents read_events,
+                                       uint32_t expected_ps5_edid, uint32_t expected_hdmi_edid)
+    : impl_(std::make_unique<Impl>(owned_fd, ioctl, read_events)) {
+  impl_->expected_ps5_edid = expected_ps5_edid;
+  impl_->expected_hdmi_edid = expected_hdmi_edid;
+}
 DrmAtomicPresenter::~DrmAtomicPresenter() { Stop(); }
 
 bool DrmAtomicPresenter::Configure(
     uint32_t connector, uint32_t crtc, uint32_t plane, const drm_mode_modeinfo& mode, DrmOutputEncoding encoding) {
   auto& self = *impl_;
   if (self.enabled || self.queued.framebuffer) return self.Fail("presentation-already-active");
+  self.rejected_first_mode = false;
   self.DestroyMode();
   self.connector = self.crtc = self.plane = 0;
+  self.target = {};
+  self.plus_version = -1;
+  self.rgb10 = false;
   self.standard_dv = encoding == DrmOutputEncoding::kStandardDolbyVision;
   self.standard_dv_signaled = false;
   self.signal_properties.clear();
@@ -349,6 +541,13 @@ bool DrmAtomicPresenter::Configure(
       !self.Properties(crtc, DRM_MODE_OBJECT_CRTC, &self.crtc_properties) ||
       !self.Properties(plane, DRM_MODE_OBJECT_PLANE, &self.plane_properties))
     return self.Fail("atomic-properties-unavailable");
+  if (self.expected_ps5_edid && (!self.ps5_link || !self.connector_properties.count("EDID") ||
+                                 self.connector_properties.at("EDID").value != self.expected_ps5_edid))
+    return self.Fail("ps5-display-changed-before-modeset");
+  if (self.expected_hdmi_edid && (self.ps5_link || !self.connector_properties.count("EDID") ||
+                                  self.connector_properties.at("EDID").value != self.expected_hdmi_edid))
+    return self.Fail("hdmi-display-changed-before-modeset");
+  if (self.ps5_link && !self.standard_dv) return self.Fail("ps5-hdmi-dv-only");
   if (!Impl::Has(self.connector_properties, "CRTC_ID", DRM_MODE_PROP_OBJECT) ||
       !Impl::Has(self.crtc_properties, "MODE_ID", DRM_MODE_PROP_BLOB) ||
       !Impl::Has(self.crtc_properties, "ACTIVE", DRM_MODE_PROP_RANGE) ||
@@ -424,12 +623,18 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
   if (!crtc || !primary) return self.Fail("standard-dv-lease-crtc-or-plane-missing");
   const auto modes = self.ConnectorModes(connector);
   const drm_mode_modeinfo* selected = nullptr;
+  const drm_mode_modeinfo* pulldown = nullptr;
   double score = 0.05;
   for (const auto& mode : modes) {
     if (mode.hdisplay != width || mode.vdisplay != height || !mode.htotal || !mode.vtotal || mode.vscan > 1 ||
         (mode.flags & (DRM_MODE_FLAG_INTERLACE | DRM_MODE_FLAG_DBLSCAN | DRM_MODE_FLAG_3D_MASK)))
       continue;
     const double rate = 1000.0 * mode.clock / mode.htotal / mode.vtotal;
+    // Stock PS5 timings include 60 Hz. Prefer native 24 Hz whenever
+    // available, then use exact 3:2 presentation at the original resolution.
+    if (self.ps5_link && std::abs(rate - 60) < .1 && std::abs(source_fps - 24) < .05 &&
+        std::abs(rate - source_fps * 2.5) < .01)
+      pulldown = &mode;
     const double multiple = std::round(rate / source_fps);
     if (multiple < 1 || rate > 120) continue;
     const double error = std::abs(rate / multiple - source_fps) + (multiple - 1) / 10000;
@@ -437,25 +642,70 @@ bool DrmAtomicPresenter::ConfigureStandardDvOutput(
     selected = &mode;
     score = error;
   }
+  if (!selected) selected = pulldown;
   return selected ? Configure(connector, crtc, primary, *selected, DrmOutputEncoding::kStandardDolbyVision)
                   : self.Fail("standard-dv-matching-connector-mode-unavailable");
 }
 
+bool DrmAtomicPresenter::RetryRejectedDvMode() {
+  auto& self = *impl_;
+  if (!std::exchange(self.rejected_first_mode, false) || self.fd < 0 || !self.mode_blob || self.enabled ||
+      self.queued.framebuffer || !self.standard_dv || self.ps5_link || self.rgb10)
+    return false;
+  // Never trust an old EDID after a hotplug. Check the same lease and
+  // connector snapshot before trying the next signal on this timing.
+  const bool tried_low_latency = self.target.peak_pq != 0;
+  const auto modes = self.ConnectorModes(self.connector);
+  const auto old_edid = self.connector_properties.find("EDID");
+  std::map<std::string, Property> current;
+  if (!self.ps5_link && std::any_of(modes.begin(), modes.end(), [&](const auto& mode) {
+        return SameTiming(self.mode, mode);
+      }) && old_edid != self.connector_properties.end() && self.LeaseContains(self.connector, self.crtc, self.plane) &&
+      self.Properties(self.connector, DRM_MODE_OBJECT_CONNECTOR, &current) && current.count("EDID") &&
+      current.at("EDID").value == old_edid->second.value) {
+    self.connector_properties = std::move(current);
+    self.target = {};
+    self.signal_properties.clear();
+    if (self.ConfigureStandardDv(true, tried_low_latency)) {
+      self.error.clear();
+      return true;
+    }
+  }
+  self.DestroyMode();
+  return self.Fail("no-compatible-alternate-hdr-mode");
+}
+
 bool DrmAtomicPresenter::Submit(DrmScanoutFrame frame) {
   auto& self = *impl_;
+  self.rejected_first_mode = false;
   if (self.fd < 0 || !self.mode_blob) return self.Fail("atomic-output-not-configured");
   if (self.queued.framebuffer) return self.Fail("atomic-flip-pending");
   if (!frame.framebuffer || !frame.retire || frame.framebuffer == self.current.framebuffer ||
       frame.width != self.mode.hdisplay || frame.height != self.mode.vdisplay)
     return self.Fail("invalid-atomic-frame");
-  auto transaction = self.FrameTransaction(frame.framebuffer, false);
+  Impl::PendingMetadata metadata{self};
+  if (self.rgb10 && !metadata.Create(frame.hdr10plus)) return self.Fail("hdr-metadata-invalid");
+  auto transaction = self.FrameTransaction(frame.framebuffer, false, metadata.hdr, metadata.vendor);
   const uint32_t modeset = self.enabled ? 0 : DRM_MODE_ATOMIC_ALLOW_MODESET;
   auto request = transaction.Request(DRM_MODE_ATOMIC_TEST_ONLY | modeset);
-  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) return self.Fail("atomic-test-rejected");
+  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) {
+    self.rejected_first_mode = !self.enabled;
+    return self.Fail("atomic-test-rejected");
+  }
   uint64_t cookie = next_cookie.fetch_add(1);
   if (!cookie) cookie = next_cookie.fetch_add(1);
-  request = transaction.Request(DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT | modeset, cookie);
-  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) return self.Fail("atomic-commit-rejected");
+  // The PS5 bridge acknowledges VSIF and unmutes after the first vblank.
+  // A nonblocking first modeset could deliver its event before that point.
+  const uint32_t async = self.ps5_link && modeset ? 0 : DRM_MODE_ATOMIC_NONBLOCK;
+  request = transaction.Request(async | DRM_MODE_PAGE_FLIP_EVENT | modeset, cookie);
+  if (self.Ioctl(DRM_IOCTL_MODE_ATOMIC, &request) < 0) {
+    self.rejected_first_mode = !self.enabled;
+    return self.Fail("atomic-commit-rejected");
+  }
+  // Keep the submitted IDs through readback. The kernel retains references
+  // to any previous blobs still needed by an in-flight commit.
+  std::swap(self.static_blob, metadata.hdr);
+  std::swap(self.dynamic_blob, metadata.vendor);
   self.queued = std::move(frame);
   self.cookie = cookie;
   self.enabled = true;
@@ -478,8 +728,11 @@ bool DrmAtomicPresenter::ConsumeEvents(const void* bytes, size_t size) {
       drm_event_vblank flip{};
       std::memcpy(&flip, data + offset, sizeof(flip));
       if (self.queued.framebuffer && flip.user_data == self.cookie && flip.crtc_id == self.crtc) {
-        if (self.standard_dv && !self.standard_dv_signaled) {
-          if (!self.VerifyStandardDv(true)) return self.Fail("standard-dv-connector-state-not-applied");
+        if (self.standard_dv) {
+          if (!self.VerifyStandardDv(true)) {
+            self.standard_dv_signaled = false;
+            return self.Fail("standard-dv-connector-state-not-applied");
+          }
           self.standard_dv_signaled = true;
         }
         auto retired = std::move(self.current);
@@ -531,6 +784,9 @@ bool DrmAtomicPresenter::Stop() {
       self.error = "standard-dv-connector-state-not-cleared";
     }
   }
+  self.DropBlob(self.static_blob);
+  self.DropBlob(self.dynamic_blob);
+  self.static_blob = self.dynamic_blob = 0;
   self.DestroyMode();
   close(self.fd);
   self.fd = -1;
@@ -552,7 +808,25 @@ double DrmAtomicPresenter::refresh_rate() const {
   const auto& mode = impl_->mode;
   return mode.htotal && mode.vtotal ? 1000.0 * mode.clock / mode.htotal / mode.vtotal : 0.0;
 }
-bool DrmAtomicPresenter::standard_dv_signaled() const { return impl_->standard_dv_signaled; }
+DvTarget DrmAtomicPresenter::low_latency_target() const { return impl_->target; }
+bool DrmAtomicPresenter::standard_dv_signaled() const { return impl_->standard_dv_signaled && !impl_->rgb10; }
+bool DrmAtomicPresenter::static_hdr10() const { return impl_->rgb10 && impl_->plus_version < 0; }
+bool DrmAtomicPresenter::hdr10_signaled() const { return impl_->standard_dv_signaled && static_hdr10(); }
+bool DrmAtomicPresenter::UseStaticHdr10() {
+  auto& self = *impl_;
+  if (self.fd < 0 || !self.mode_blob || self.queued.framebuffer || !self.rgb10 || self.plus_version < 0) return false;
+  // Keep active blobs alive until the new commit retires them. Do not
+  // advertise the new signal until the matching flip confirms VSIF = 0.
+  self.standard_dv_signaled = false;
+  self.plus_version = -1;
+  return true;
+}
+bool DrmAtomicPresenter::ps5_pro_bridge() const {
+  return impl_->ps5_link && impl_->mode_blob && impl_->standard_dv &&
+         impl_->connector_properties.count(kBridgeStandardDv);
+}
+int DrmAtomicPresenter::hdr10plus_version() const { return impl_->plus_version; }
+bool DrmAtomicPresenter::hdr10plus_signaled() const { return impl_->standard_dv_signaled && impl_->plus_version >= 0; }
 const std::string& DrmAtomicPresenter::error() const { return impl_->error; }
 
 }  // namespace mpv

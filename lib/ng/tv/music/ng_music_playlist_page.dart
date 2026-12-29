@@ -13,6 +13,7 @@ import '../../../utils/formatters.dart';
 import '../../../utils/music_navigation.dart';
 import '../../../utils/provider_extensions.dart';
 import '../../../widgets/optimized_media_image.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
 import '../onboarding/ng_onb_page.dart';
@@ -194,6 +195,7 @@ class _NgMusicPlaylistPageState extends State<NgMusicPlaylistPage> {
                               final tr = _tracks[index];
                               final isPlaying = playingKey != null && playingKey == tr.globalKey;
                               return _PlaylistTrackRow(
+                                item: tr,
                                 number: (index + 1).toString().padLeft(2, '0'),
                                 title: tr.displayTitle,
                                 artist: tr.grandparentTitle ?? tr.parentTitle ?? '',
@@ -282,7 +284,9 @@ class _PlaylistPillState extends State<_PlaylistPill> {
 }
 
 class _PlaylistTrackRow extends StatefulWidget {
+  final MediaItem item;
   const _PlaylistTrackRow({
+    required this.item,
     required this.number,
     required this.title,
     required this.artist,
@@ -339,6 +343,7 @@ class _PlaylistTrackRowState extends State<_PlaylistTrackRow> {
                     : Text(widget.number, style: NgKit.text(13, 18, sub, weight: FontWeight.w500)),
               ),
               const SizedBox(width: 8),
+              WatchedCheck(item: widget.item),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

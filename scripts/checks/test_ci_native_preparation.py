@@ -298,13 +298,13 @@ class NativePreparationOrderTests(unittest.TestCase):
                 ('github-hosted', '26.5', '26.5', True),
             ]:
                 with self.subTest(platform=platform, runner=runner, xcode=xcode, sdk=actual_sdk):
-                    task_root = f"/Volumes/p/runs/p12345-1-{slug}"
+                    task_root = f"/Volumes/s/runs/p12345-1-{slug}"
                     env = dict(RUNNER_ENVIRONMENT=runner, PLATFORM=platform, XCODE_VERSION=xcode,
                                EXPECTED_SDK=sdk, SDK_VERSION=actual_sdk, GITHUB_OUTPUT='/dev/null',
                                GITHUB_RUN_ID='12345', GITHUB_RUN_ATTEMPT='1',
                                PLEZYNG_APPLE_TASK_ROOT=task_root,
                                PLEZYNG_APPLE_TASK_OWNER_FILE=(
-                                   f"/Volumes/p/runs/.plezyng-apple-scratch-p12345-1-{slug}.owner"
+                                   f"/Volumes/s/runs/.plezyng-apple-scratch-p12345-1-{slug}.owner"
                                ),
                                PLEZYNG_APPLE_WORKSPACE=task_root,
                                APPLE_BUILD_DIR=f'/fixture/pleazyng-12345-1-{slug}-xcode/build',

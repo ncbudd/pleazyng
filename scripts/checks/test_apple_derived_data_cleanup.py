@@ -67,17 +67,17 @@ class DerivedDataCleanupTests(unittest.TestCase):
         workspace = self.runner / "_work/pleazyng/pleazyng/../unrelated/ios/Runner.xcworkspace"
         self.assertFalse(CLEANUP.owned_workspace(str(workspace), self.runner, "123", "1"))
         self.assertFalse(CLEANUP.owned_workspace(
-            "/Volumes/p/runs/p999-1-tvos/tvos/Runner.xcworkspace", self.runner, "123", "1",
+            "/Volumes/s/runs/p999-1-tvos/tvos/Runner.xcworkspace", self.runner, "123", "1",
         ))
 
     def test_nfs_workspace_is_bound_to_the_configured_job_root(self):
-        root = "/Volumes/p/runs/123-456-attempt1/workspace"
+        root = "/Volumes/s/runs/123-456-attempt1/workspace"
         with patch.dict(os.environ, {"APPLE_JIT_WORKSPACE_ROOT": root}):
             self.assertTrue(CLEANUP.owned_workspace(
                 f"{root}/pleazyng/pleazyng/ios/Runner.xcworkspace", self.runner, "123", "1",
             ))
             self.assertFalse(CLEANUP.owned_workspace(
-                "/Volumes/p/runs/999-456-attempt1/workspace/pleazyng/pleazyng/ios/Runner.xcworkspace",
+                "/Volumes/s/runs/999-456-attempt1/workspace/pleazyng/pleazyng/ios/Runner.xcworkspace",
                 self.runner, "123", "1",
             ))
 

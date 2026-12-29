@@ -1,3 +1,6 @@
+import 'media_detail_screen.dart';
+import '../media/catalog_item_ref.dart';
+import '../utils/media_copy_label.dart';
 import '../utils/video_player_navigation.dart';
 import '../utils/trailer_urls.dart';
 import '../media/primary_trailer.dart';
@@ -41,6 +44,7 @@ import '../providers/catalog_sources_provider.dart';
 import '../providers/download_provider.dart';
 import '../providers/offline_mode_provider.dart';
 import '../providers/multi_server_provider.dart';
+import '../providers/hidden_libraries_provider.dart';
 import '../providers/seerr_account_provider.dart';
 import '../services/catalog/catalog_library_matcher.dart';
 import '../services/catalog/catalog_source.dart';
@@ -51,6 +55,7 @@ import '../services/remote_streams/remote_stream_models.dart';
 import '../services/remote_streams/remote_streaming_provider.dart';
 import '../services/data_aggregation_service.dart';
 import '../services/external_access_directory.dart';
+import '../services/local_watchlist.dart';
 import '../services/settings_service.dart';
 import '../services/video_decode_capabilities.dart';
 import '../models/transcode_quality_preset.dart';
@@ -69,28 +74,26 @@ import '../utils/rating_utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'remote_streams/remote_stream_picker_screen.dart';
 import 'settings/remote_streaming_settings_screen.dart';
+import '../widgets/local_watchlist_action.dart';
 import '../widgets/seerr_title_action.dart';
 import '../widgets/app_bar_back_button.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/backend_badge.dart';
 import '../widgets/cast_member_strip.dart';
 import '../widgets/collapsible_text.dart';
-import '../widgets/focusable_list_tile.dart';
 import '../widgets/hub_section.dart';
 import '../widgets/optimized_media_image.dart';
 import '../widgets/overlay_sheet.dart';
-import '../widgets/settings_section.dart';
 import '../widgets/stat_chip.dart';
 import 'external_access_screen.dart';
 
-/// Detail screen for a catalog item (Explore tab). Renders from provider
-/// data — no media server required — and resolves library availability in
-/// place: an "In these libraries" list when the item is owned, tappable
-/// through to the normal media detail screen.
+/// One route for catalog titles, including titles which acquire their
+/// library identity only after the provider returns richer metadata.
 class CatalogItemDetailScreen extends StatefulWidget {
   final CatalogItem item;
+  final bool providerOnly;
 
-  const CatalogItemDetailScreen({super.key, required this.item});
+  const CatalogItemDetailScreen({super.key, required this.item, this.providerOnly = false});
 
   @override
   State<CatalogItemDetailScreen> createState() => _CatalogItemDetailScreenState();
@@ -201,6 +204,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     _copyNetwork = context.read<OfflineModeProvider?>();
     _copyNetwork?.addListener(_onPlaybackEnvironmentChanged);
     _syncDetailCollections(widget.item);
+    // Provider actions still use the verified server episode queue and trailers.
+    // The matcher reuses the profile's cached results when opened from a title.
     unawaited(_resolveMatches(widget.item));
     unawaited(_loadDetail());
     if (isTvosRunner) unawaited(_checkYouTubeApp());
@@ -290,7 +295,9 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     _resolvingMatches = true;
     LibraryLookupResult result;
     try {
+      final hidden = context.read<HiddenLibrariesProvider?>();
       result = await context.read<CatalogLibraryMatcher>().match(item);
+      if (hidden != null) await hidden.ensureInitialized();
     } catch (e) {
       appLogger.w('Catalog library match failed for ${item.identityKey}', error: e);
       if (!mounted) return;
@@ -347,8 +354,15 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     final focused = _libraryMatchNodesByKey.values.firstWhereOrNull((node) => node.hasPrimaryFocus);
     final servers = context.read<MultiServerProvider>();
     final settings = SettingsService.instanceOrNull;
+    final hidden = context.read<HiddenLibrariesProvider?>()?.hiddenLibraryKeys ?? const <String>{};
     final ranks = rankPlaybackCopies(
-      mergeLibraryCopies(_matches ?? const [], matches),
+      mergeLibraryCopies(_matches ?? const [], matches)
+          .where(
+            (copy) =>
+                !hidden.contains(copy.libraryGlobalKey) &&
+                (!_unavailable.contains(copy.globalKey) || _verifiedOfflineCopies.contains(copy.globalKey)),
+          )
+          .toList(),
       onlineServerIds: servers.onlineServerIds.toSet(),
       verifiedOfflineKeys: _verifiedOfflineCopies,
       refusedVideoCodecs: {
@@ -395,9 +409,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     if (extras != null && extras.subject.watched != merged.any((item) => item.isWatched)) {
       _syncExtras(_detailItem ?? widget.item, extras.catalog);
     }
-    // A merge re-sorts, and SettingsGroup shapes its cards by list index, so
-    // the tile holding the focused node can be rebuilt from scratch and drop
-    // it. Reclaim it rather than dumping a dpad user on another copy.
+    // Reclaim the focused copy if a re-sort moved it between rows.
     if (focused != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || focused.hasPrimaryFocus || focused.context == null) return;
@@ -624,6 +636,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   bool get _hasAccessDirectory => ExternalAccessDirectory.forMediaKind(_item.kind) != null;
 
   bool get _hasActions =>
+      (LocalWatchlist.keyOf(widget.item.toMediaItem()) != null && localWatchlistOf(context) != null) ||
       _watchlistSource != null ||
       _canRequest ||
       _canWatchWithServices ||
@@ -827,7 +840,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     }
   }
 
-  bool get _hasLibraryMatches => _libraryMatchFocusNodes.isNotEmpty;
+  bool get _hasLibraryMatches => !widget.providerOnly && _libraryMatchFocusNodes.isNotEmpty;
 
   bool get _hasSpoilerTags => _orderedTags.any((tag) => tag.isSpoiler);
 
@@ -1160,8 +1173,7 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   }
 
   /// Show the practical version selected by the current device/network
-  /// constraints, or verified local availability. The row geometry is shared
-  /// with the existing library-copy list.
+  /// constraints, or verified local availability.
   String? _libraryMatchQuality(MediaItem match) {
     final rank = _copyRanks[match.globalKey];
     if (rank?.reason == PlaybackCopyReason.offline) return t.fileSources.offline;
@@ -1169,32 +1181,35 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
   }
 
   Widget _buildLibraryMatchTile(MediaItem match, int index) {
-    // Plex matches carry their library title; MediaBrowser search-based lookup
-    // only does when the ancestors call succeeded, so fall back to the server
-    // name alone. The subtitle carries whatever else tells two copies apart.
-    final details = [?_libraryMatchQuality(match), ?(match.libraryTitle == null ? null : match.serverName)];
-    return FocusableListTile(
+    final server = copyServerName(context, match) ?? t.downloads.syncRuleUnknownServer;
+    final library = match.libraryTitle?.trim();
+    final title = library == null || library.isEmpty ? server : library;
+    final details = [if (server != title) server, ?_libraryMatchQuality(match)];
+    final local = _verifiedOfflineCopies.contains(match.globalKey);
+    return OutlinedButton.icon(
+      key: ValueKey(match.globalKey),
       focusNode: _libraryMatchFocusNodes[index],
-      leading: BackendBadge(backend: match.backend, size: 24),
-      title: Text(match.libraryTitle ?? match.serverName ?? match.backend.dialect?.productName ?? 'Plex'),
-      subtitle: details.isEmpty ? null : Text(details.join(' • ')),
-      trailing: AppIcon(
-        Directionality.of(context) == ui.TextDirection.rtl
-            ? Symbols.chevron_left_rounded
-            : Symbols.chevron_right_rounded,
-        fill: 1,
+      icon: BackendBadge(backend: match.backend, size: 22),
+      label: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (details.isNotEmpty)
+            Text(
+              details.join(' • '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
       ),
-      onTap: () => unawaited(navigateToMediaItemDetails(context, match)),
+      onPressed: () => unawaited(navigateToMediaItemDetails(context, match, isOffline: local)),
     );
   }
 
-  /// Library availability, resolved in place: a progress row while the
-  /// matcher runs, "Not in your library" when every server answered and none
-  /// matched, "Couldn't check n servers" when nothing matched but a server
-  /// never answered, otherwise an "In these libraries" list whose rows open
-  /// the normal media detail screen — with the unchecked count beneath it
-  /// when a server sat the lookup out. Rows are focusable tiles (dpad-safe,
-  /// background focus effect).
+  /// Compact fallback for downloaded or currently unreachable copies. An
+  /// online title already uses the library page, including its own Play row.
   Widget _buildLibrarySection(ThemeData theme) {
     final mutedColor = theme.colorScheme.onSurface.withValues(alpha: 0.5);
     final mutedStyle = theme.textTheme.bodyMedium?.copyWith(color: mutedColor);
@@ -1228,12 +1243,9 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     return Column(
       crossAxisAlignment: .start,
       children: [
-        Text(t.explore.inTheseLibraries, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 12),
-        // M3E grouped cards, same row anatomy as the settings/trackers hub:
-        // server-type logo leading, name, chevron trailing.
-        SettingsGroup(
-          margin: EdgeInsets.zero,
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
           children: [
             for (var index = 0; index < matches.length; index++) _buildLibraryMatchTile(matches[index], index),
           ],
@@ -1956,12 +1968,15 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     try {
       final result = await context.read<CatalogLibraryMatcher>().match(item);
       if (!mounted) return;
-      final heading = result.items.isNotEmpty
-          ? t.explore.inTheseLibraries
-          : result.succeededServerIds.isEmpty &&
-                result.failedServerIds.isEmpty &&
-                result.cancelledServerIds.isEmpty &&
-                result.unqueriedServerIds.isEmpty
+      if (result.items.isNotEmpty) {
+        await navigateToCatalogItem(context, item);
+        return;
+      }
+      final heading =
+          result.succeededServerIds.isEmpty &&
+              result.failedServerIds.isEmpty &&
+              result.cancelledServerIds.isEmpty &&
+              result.unqueriedServerIds.isEmpty
           ? t.messages.serverUnavailableForProfile
           : result.succeededServerIds.isNotEmpty &&
                 result.failedServerIds.isEmpty &&
@@ -1985,28 +2000,6 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                 Text(isolateDisplayText(item.title), style: Theme.of(sheetContext).textTheme.titleLarge),
                 const SizedBox(height: 8),
                 Text(heading, style: Theme.of(sheetContext).textTheme.bodyMedium),
-                if (result.items.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: result.items.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final match = result.items[index];
-                        return FocusableListTile(
-                          leading: BackendBadge(backend: match.backend, size: 24),
-                          title: Text(match.libraryTitle ?? match.serverName ?? match.title ?? item.title),
-                          subtitle: Text(match.serverName ?? match.backend.dialect?.productName ?? ''),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            unawaited(navigateToMediaItemDetails(this.context, match));
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -2039,8 +2032,112 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     );
   }
 
+  List<Widget> _providerFacts(ThemeData theme, bool isMobile) {
+    final item = _item;
+    return [
+      if (item.background?.trim() case final background? when background.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        _buildBackgroundSection(theme, background, isMobile: isMobile),
+      ],
+      if (_buildFactsSection(theme) case final Widget facts) ...[const SizedBox(height: 24), facts],
+      if (_buildRecommendersSection(theme) case final Widget recommenders) ...[
+        const SizedBox(height: 24),
+        recommenders,
+      ],
+      if (_buildRatingsSection(theme) case final Widget ratings) ...[const SizedBox(height: 24), ratings],
+      if (_buildScheduleSection(theme) case final Widget schedule) ...[const SizedBox(height: 24), schedule],
+      if (_buildCrewSection(theme) case final Widget crew) ...[const SizedBox(height: 24), crew],
+      if (_buildTagsSection(theme) case final Widget tags) ...[const SizedBox(height: 24), tags],
+      if (_streamingLinks.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        _buildLinksSection(theme, t.explore.detail.watchOn, _streamingLinks, 0),
+      ],
+      if (_otherLinks.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        _buildLinksSection(theme, t.explore.detail.links, _otherLinks, _streamingLinks.length),
+      ],
+    ];
+  }
+
+  /// Keep the same primary while richer catalog IDs add siblings, so playback
+  /// focus, the selected season and the scroll position survive a second pass.
+  String? _primaryKey;
+  final _unavailable = <String>{};
+
+  void _removeUnavailable(MediaItem copy) {
+    if (!mounted || !_unavailable.add(copy.globalKey)) return;
+    // Also remove the fallback control and its focus node. A verified
+    // download remains usable independently of the remote library.
+    _mergeMatches(const []);
+  }
+
+  List<MediaItem> _reachableCopies() {
+    if (widget.providerOnly ||
+        _matches == null ||
+        context.read<ActiveProfileProvider?>()?.activeId != _extrasProfileId) {
+      return const [];
+    }
+    final servers = context.read<MultiServerProvider>();
+    final online = servers.onlineServerIds.toSet();
+    return [
+      for (final copy in _matches!)
+        if (!_unavailable.contains(copy.globalKey) &&
+            copy.kind == _item.kind &&
+            (copy.kind == MediaKind.movie || copy.kind == MediaKind.show) &&
+            !copy.isCatalogItem &&
+            copy.id.isNotEmpty &&
+            online.contains(copy.serverId) &&
+            serverIdOrNull(copy.serverId) != null &&
+            servers.getClientForServer(serverIdOrNull(copy.serverId)!) != null)
+          copy,
+    ];
+  }
+
+  String? get _availability {
+    if (widget.providerOnly) return null;
+    if (_matches == null || (_matches!.isEmpty && _resolvingMatches)) return t.explore.checkingLibrary;
+    if (_uncheckedServerIds.isNotEmpty) return t.explore.libraryCheckFailed(n: _uncheckedServerIds.length);
+    if (_matches!.isEmpty) return t.explore.notInLibrary;
+    if (_verifiedOfflineCopies.isEmpty && _reachableCopies().isEmpty) return t.messages.serverUnavailableForProfile;
+    return null;
+  }
+
+  void _openProvider() {
+    unawaited(
+      Navigator.of(
+        context,
+      ).push<bool>(MaterialPageRoute<bool>(builder: (_) => CatalogItemDetailScreen(item: _item, providerOnly: true))),
+    );
+  }
+
+  Widget _nativeLibraryDetail(List<MediaItem> copies) {
+    final selected = copies.first;
+    return MediaDetailScreen(
+      key: ValueKey(selected.globalKey),
+      metadata: selected,
+      initialSeasonIndex: _item.season?.agreedSeason,
+      matchedCopies: copies,
+      onExplore: _openProvider,
+      availability: _availability,
+      onSelectCopy: (copy) => setState(() => _primaryKey = copy.globalKey),
+      onUnavailable: () => _removeUnavailable(selected),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final media = widget.item.toMediaItem();
+    final local = LocalWatchlist.keyOf(media) == null ? null : localWatchlistOf(context, listen: true);
+    if (local == null) return _buildContent(context, media, null);
+    return ListenableBuilder(listenable: local.entries, builder: (context, _) => _buildContent(context, media, local));
+  }
+
+  Widget _buildContent(BuildContext context, MediaItem media, LocalWatchlist? local) {
+    final savedHere = local?.contains(media) ?? false;
+    void toggleLocal() {
+      if (local != null) unawaited(changeLocalWatchlist(context, local, media, saved: !savedHere));
+    }
+
     final item = _item;
     final theme = Theme.of(context);
     final onWatchlist = _isOnWatchlist;
@@ -2059,10 +2156,18 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
     final isMobile = PlatformDetector.isMobile(context);
 
     final viewInsets = MediaQuery.paddingOf(context);
-    final tvCatalog = UiHooks.tvScreens?.catalogDetail;
+    final tvCatalog = UiHooks.catalogDetail ?? UiHooks.tvScreens?.catalogDetail;
+    final copies = _reachableCopies();
+    if (copies.isNotEmpty) {
+      final prior = copies.indexWhere((copy) => copy.globalKey == _primaryKey);
+      if (prior > 0) copies.insert(0, copies.removeAt(prior));
+      _primaryKey = copies.first.globalKey;
+      if (tvCatalog == null) return _nativeLibraryDetail(copies);
+    }
     if (tvCatalog != null) {
       return OverlaySheetHost(
-        canPop: PlatformDetector.isHandheldIOS(context),
+        // The library title owns its own PopScope, so one Back pops one route.
+        canPop: copies.isNotEmpty ? null : PlatformDetector.isHandheldIOS(context),
         onBack: () => Navigator.pop(context),
         child: Builder(
           builder: (hostContext) {
@@ -2102,6 +2207,16 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                   label: t.streaming.watchWithServices,
                   primary: actions.isEmpty,
                   onPressed: () => unawaited(_watchWithServices()),
+                ),
+              );
+            }
+            if (local != null) {
+              actions.add(
+                TvCatalogAction(
+                  id: 'catalog_local_watchlist',
+                  glyph: savedHere ? 'check' : 'plus',
+                  label: localWatchlistLabel(savedHere),
+                  onPressed: toggleLocal,
                 ),
               );
             }
@@ -2151,11 +2266,12 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
 
             final libraryCopies = <TvCatalogCopy>[
               for (final match in _matches ?? const <MediaItem>[])
-                TvCatalogCopy(
-                  title: match.libraryTitle ?? match.displayTitle,
-                  subtitle: match.serverName ?? '',
-                  onOpen: () => unawaited(navigateToMediaItemDetails(hostContext, match)),
-                ),
+                if (_verifiedOfflineCopies.contains(match.globalKey))
+                  TvCatalogCopy(
+                    title: copyServerName(hostContext, match) ?? t.downloads.syncRuleUnknownServer,
+                    subtitle: match.libraryTitle?.trim() ?? '',
+                    onOpen: () => unawaited(navigateToMediaItemDetails(hostContext, match, isOffline: true)),
+                  ),
             ];
 
             final cast = <TvCatalogPerson>[
@@ -2187,6 +2303,25 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                 ratingBadge: item.rating?.toStringAsFixed(1),
                 actions: actions,
                 libraryCopies: libraryCopies,
+                matches: copies,
+                initialSeasonIndex: item.season?.agreedSeason,
+                availability: _availability,
+                onExplore: copies.isEmpty ? null : _openProvider,
+                onUnavailable: _removeUnavailable,
+                artwork: item.toMediaItem().copyWith(artPath: backdropUrl, clearLogoPath: item.logoUrl),
+                related: [for (final title in _related ?? const <CatalogItem>[]) title.toMediaItem()],
+                providerSections: copies.isNotEmpty
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ?_buildStatsChips(),
+                          ..._providerFacts(theme, isMobile),
+                          if (_hasEpisodes) _buildEpisodesSection(theme),
+                          if (_extras != null) ExtrasShelf(session: _extras!),
+                          if (_hasRelations) _buildRelationsSection(theme),
+                        ],
+                      ),
                 cast: cast,
                 facts: facts,
                 onBack: () => Navigator.pop(hostContext),
@@ -2305,6 +2440,15 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                                           key: _actionBarKey,
                                           onNavigateDown: _focusSectionBelowActions,
                                           actions: [
+                                            if (local != null)
+                                              FocusableAction(
+                                                debugLabel: 'catalog_local_watchlist',
+                                                icon: savedHere
+                                                    ? Symbols.bookmark_added_rounded
+                                                    : Symbols.bookmark_add_rounded,
+                                                tooltip: localWatchlistLabel(savedHere),
+                                                onPressed: toggleLocal,
+                                              ),
                                             if (_watchlistSource != null)
                                               FocusableAction(
                                                 // Stable identities so the focused binding survives the
@@ -2312,8 +2456,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                                                 // sources and trailer URL arrive at different times).
                                                 debugLabel: 'catalog_watchlist',
                                                 icon: onWatchlist ?? false
-                                                    ? Symbols.bookmark_added_rounded
-                                                    : Symbols.bookmark_add_rounded,
+                                                    ? Symbols.cloud_done_rounded
+                                                    : Symbols.cloud_upload_rounded,
                                                 tooltip: onWatchlist ?? false
                                                     ? t.explore.removeFromWatchlist
                                                     : t.explore.addToWatchlist,
@@ -2407,38 +2551,8 @@ class _CatalogItemDetailScreenState extends State<CatalogItemDetailScreen> {
                                 onNavigateDown: _focusSectionBelowOverview,
                               ),
                             ],
-                            if (item.background?.trim() case final background? when background.isNotEmpty) ...[
-                              const SizedBox(height: 24),
-                              _buildBackgroundSection(theme, background, isMobile: isMobile),
-                            ],
-                            if (_buildFactsSection(theme) case final Widget facts) ...[
-                              const SizedBox(height: 24),
-                              facts,
-                            ],
-                            if (_buildRecommendersSection(theme) case final Widget recommenders) ...[
-                              const SizedBox(height: 24),
-                              recommenders,
-                            ],
-                            if (_buildRatingsSection(theme) case final Widget ratings) ...[
-                              const SizedBox(height: 24),
-                              ratings,
-                            ],
-                            if (_buildScheduleSection(theme) case final Widget schedule) ...[
-                              const SizedBox(height: 24),
-                              schedule,
-                            ],
-                            if (_buildCrewSection(theme) case final Widget crew) ...[const SizedBox(height: 24), crew],
-                            if (_buildTagsSection(theme) case final Widget tags) ...[const SizedBox(height: 24), tags],
-                            if (_streamingLinks.isNotEmpty) ...[
-                              const SizedBox(height: 24),
-                              _buildLinksSection(theme, t.explore.detail.watchOn, _streamingLinks, 0),
-                            ],
-                            if (_otherLinks.isNotEmpty) ...[
-                              const SizedBox(height: 24),
-                              _buildLinksSection(theme, t.explore.detail.links, _otherLinks, _streamingLinks.length),
-                            ],
-                            const SizedBox(height: 24),
-                            _buildLibrarySection(theme),
+                            ..._providerFacts(theme, isMobile),
+                            if (!widget.providerOnly) ...[const SizedBox(height: 24), _buildLibrarySection(theme)],
                             if (_hasEpisodes) ...[const SizedBox(height: 28), _buildEpisodesSection(theme)],
                             if (_cast case final List<CatalogCastMember> cast when cast.isNotEmpty) ...[
                               const SizedBox(height: 28),

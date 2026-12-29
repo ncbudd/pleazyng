@@ -30,6 +30,7 @@ struct StandardDvSession {
   gint64 expires;
   std::optional<mpv::DrmStandardDvOutput> output;
   bool timing_set = false;
+  int late_frames = 0;
 };
 
 using StandardDvPtr = std::unique_ptr<StandardDvSession>;
@@ -201,6 +202,7 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
 // The texture bootstrap's failure arms call this; it is defined below.
 static void release_video_resources(MpvPlugin* self);
 static void release_standard_dv(MpvPlugin* self, bool block);
+static void schedule_render_retry(MpvPlugin* self);
 static void save_detached_geometry(MpvPlugin* self);
 
 static mpv::HdrMetadata read_source_hdr_metadata(MpvPlugin* self);
@@ -444,6 +446,7 @@ static void release_standard_dv(MpvPlugin* self, bool block) {
   if (!self->standard_dv) return;
   ++self->standard_dv_generation;
   if (self->video_surface) self->video_surface->ReleaseStandardDvLease();
+  if (self->player) self->player->SetPs5DvBridge(false);
   if (self->standard_dv->timing_set && self->player)
     self->player->SetPropertyAsync("display-fps-override", self->applied_display_fps_mhz / 1000.0, nullptr);
   self->standard_dv.reset();
@@ -487,7 +490,10 @@ static void start_standard_dv(MpvPlugin* self) {
   const char* preferred = g_getenv("PLEAZYNG_STANDARD_DV_CONNECTOR");
   std::optional<mpv::DrmLeaseTarget> target;
   for (const auto& offer : self->video_surface->drm_lease().Offers()) {
-    if (!offer.driver.can_request_standard_dv_lease() || (preferred && offer.name != preferred)) continue;
+    if (!offer.driver.can_request_video_lease() || (preferred && offer.name != preferred)) continue;
+    // Keep the working compositor HDR path unless the selected lease
+    // offers a dynamic mode or the user explicitly chose this connector.
+    if (!preferred && offer.driver.static_only() && self->video_surface->hdr_active()) continue;
     if (target) return;  // Never take an ambiguous output away from the compositor.
     target = offer.target;
   }
@@ -538,10 +544,11 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
   if (!session.output) {
     session.output.emplace();
     if (!session.output->Configure(*presenter, session.connector, session.width, session.scanout_height, session.fps)) {
-      g_message("MPV: Standard DV output not admitted: %s", presenter->error().c_str());
+      g_message("MPV: DV output not admitted: %s", presenter->error().c_str());
       release_standard_dv(self, true);
       return false;
     }
+    self->player->SetPs5DvBridge(presenter->ps5_pro_bridge());
     first = true;
   } else if (session.output->Acknowledge(*presenter)) {
     if (!session.timing_set) {
@@ -561,7 +568,8 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
   const auto surface = self->video_surface->egl_surface();
   const auto generation = self->generation, dv_generation = self->standard_dv_generation;
   self->render_in_flight = TRUE;
-  session.expires = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
+  const gint64 render_start = g_get_monotonic_time();
+  session.expires = render_start + 2 * G_TIME_SPAN_SECOND;
   const bool posted = post_render_job(
       self,
       [player, surface, width, height, adapter, buffer, candidate]() {
@@ -569,16 +577,38 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
             surface, width, height, adapter, buffer->pixels(), buffer->stride(), buffer->length());
         return candidate->has_value();
       },
-      [self, generation, dv_generation, buffer, candidate](bool rendered) {
+      [self, generation, dv_generation, buffer, candidate, render_start](bool rendered) {
         if (self->generation != generation) return;
         self->render_in_flight = FALSE;
         if (!self->video_surface) return;
         if (self->standard_dv && dv_generation == self->standard_dv_generation) {
           auto* presenter = self->video_surface->drm_lease().presenter();
           const bool eligible = standard_dv_session_eligible(self, *self->standard_dv);
+          bool prefer_static = false;
           if (rendered && presenter && eligible &&
-              self->standard_dv->output->Submit(*presenter, buffer, std::move(candidate->value()))) {
+              (presenter->low_latency_target().peak_pq || presenter->hdr10plus_version() >= 0 ||
+               presenter->static_hdr10())) {
+            auto& session = *self->standard_dv;
+            const bool late = (g_get_monotonic_time() - render_start) * session.fps > G_TIME_SPAN_SECOND;
+            session.late_frames = late ? session.late_frames + 1 : 0;
+            if (session.late_frames >= 6 && presenter->hdr10plus_version() >= 0) {
+              prefer_static = true;
+              session.late_frames = 0;
+              g_message("MPV: HDR10+ missed six deadlines. Keeping the PQ raster in static HDR10.");
+            } else if (session.late_frames >= 6) {
+              g_message("MPV: HDMI conversion exceeded six consecutive frame deadlines. Resuming embedded playback.");
+              rendered = false;
+            }
+          }
+          if (rendered && presenter && eligible &&
+              self->standard_dv->output->Submit(*presenter, buffer, std::move(candidate->value()), prefer_static)) {
             self->plane_needs_render = FALSE;
+          } else if (rendered && presenter && eligible && self->standard_dv->output->RetryRejectedMode(*presenter)) {
+            // A TV-led carrier cannot be reused as player-led or PQ RGB.
+            // Force a new render even if playback is paused.
+            self->standard_dv->late_frames = 0;
+            self->plane_needs_render = TRUE;
+            schedule_render_retry(self);
           } else {
             release_standard_dv(self, eligible);
           }
@@ -2083,10 +2113,25 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
       } else if (strcmp(fl_value_get_string(name_value), "plezyng-dv-renderer") == 0) {
         g_autoptr(FlValue) value = fl_value_new_string(self->player->DolbyVisionRendererStatus().c_str());
         response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+      } else if (strcmp(fl_value_get_string(name_value), "plezyng-standard-dv-reference") == 0) {
+        const char* trace = self->standard_dv && self->standard_dv->output ? self->standard_dv->output->dv_reference() : "";
+        g_autoptr(FlValue) value = fl_value_new_string(trace);
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+      } else if (strcmp(fl_value_get_string(name_value), "plezyng-hdr10plus-reference") == 0) {
+        const char* trace =
+            self->standard_dv && self->standard_dv->output ? self->standard_dv->output->hdr10plus_reference() : "";
+        g_autoptr(FlValue) value = fl_value_new_string(trace);
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
       } else if (strcmp(fl_value_get_string(name_value), "plezyng-dv-output-owner") == 0) {
-        const std::string status =
-            self->video_surface ? self->video_surface->DrmLeaseDiagnostics()
-                                : "native-dv=unavailable;lease-state=no-video-surface;carrier-presenter=unimplemented";
+        std::string status = self->video_surface ? self->video_surface->DrmLeaseDiagnostics()
+                                                 : "native-dv=unavailable;lease-state=no-video-surface";
+        status += ";lease-generation=" + std::to_string(self->standard_dv_generation);
+        if (self->standard_dv && self->standard_dv->output) {
+          if (self->player->Ps5DvAudioFiltered()) status += ";ps5-audio-policy=decode-ac3-eac3";
+          const auto& adapter = self->standard_dv->output->adapter();
+          status += ";acknowledged-pictures=" + std::to_string(adapter.pictures()) +
+                    ";fel-composed-pictures=" + std::to_string(adapter.fel_pictures());
+        }
         g_autoptr(FlValue) value = fl_value_new_string(status.c_str());
         response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
       } else {

@@ -34,6 +34,7 @@ import '../../widgets/app_menu.dart';
 import '../../widgets/desktop_app_bar.dart';
 import '../../widgets/focusable_tab_chip.dart';
 import '../../widgets/library_management_sheet.dart';
+import '../../widgets/media_scroll_behavior.dart';
 import '../../services/storage_service.dart';
 import '../../mixins/refreshable.dart';
 import '../../i18n/strings.g.dart';
@@ -1356,7 +1357,9 @@ class _LibrariesScreenState extends State<LibrariesScreen>
     // controller, which holds one position per kept-alive tab, and break once
     // a second tab is built. Each tab draws its own NestedTabScrollbar instead.
     final scrollBody = ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      behavior: const MediaScrollBehavior(
+        verticalScrollbars: false,
+      ).copyWith(dragDevices: ScrollConfiguration.of(context).dragDevices),
       child: body,
     );
 

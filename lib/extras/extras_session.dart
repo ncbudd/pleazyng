@@ -132,6 +132,15 @@ class ExtrasSession extends ChangeNotifier {
   List<ExtraEntry> get preview => const ExtrasPolicy().preview(entries);
   bool allows(ExtraEntry entry) => entries.any((e) => e.id == entry.id && e.duplicateKey == entry.duplicateKey);
   MediaItem? nativeItem(ExtraEntry entry) => library.where((item) => item.globalKey == entry.nativeKey).firstOrNull;
+  Set<String> _completed = {};
+  bool completed(ExtraEntry entry) => active && _completed.contains(entry.id);
+
+  Future<void> recordProgress(String id, {int? seconds, bool completed = false}) async {
+    if (!active) return;
+    await store.recordProgress(id, seconds: seconds, completed: completed);
+    if (completed && active && _completed.add(id)) _notify();
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -144,7 +153,9 @@ class ExtrasSession extends ChangeNotifier {
     try {
       final prefs = await store.preferences();
       final local = [...libraryExtraEntries(subject, library), ...await store.personalEntries()];
+      final completed = await store.completedIds();
       if (!active || generation != _generation) return;
+      _completed = completed;
       preferences = prefs;
       entries = const ExtrasPolicy().select(local, subject, prefs);
       _notify();

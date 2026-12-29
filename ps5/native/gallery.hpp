@@ -27,10 +27,42 @@
         toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
         toggle("Reduce motion","Skip navigation, poster and spotlight transitions",appearance.still);
         toggle("Show clock","Show the local time on Home",appearance.clock);
+        add("Clock format","Follow the system, or choose 12-hour or 24-hour time",
+            plztv::clockFormatName(appearance.clockFormat),[this]{
+                show("Clock format","Choose how the local time appears on Home");
+                for(auto format:{plztv::ClockFormat::System,plztv::ClockFormat::TwelveHour,
+                                 plztv::ClockFormat::TwentyFourHour}){
+                    add(plztv::clockFormatName(format),"",format==appearance.clockFormat?"Selected":"",
+                        [this,format]{appearance.clockFormat=format;save();back();appearanceMenu(false,page.pos);});
+                }
+                page.pos=static_cast<int>(appearance.clockFormat);
+            });
         toggle("Poster badges","Show watched and favorite labels",appearance.badges);
         add("Restore appearance","Restore the default poster size and visual settings","",[this]{
             appearance={};catalogList=false;save();appearanceMenu(false);
         });
+        page.pos=std::clamp(selected,0,int(page.rows.size())-1);
+    }
+    void accessibilityMenu(bool remember=true,int selected=0){
+        show("Accessibility","Adjust motion and legibility on this console",remember);
+        add("Text size","Choose the text size used across Pleazyng",plztv::textSizeName(appearance.textSize),[this]{
+            show("Text size","Choose a size for Pleazyng and player menus");
+            for(int n=0;n<3;n++)
+                add(plztv::textSizeName(n),n==0?"Use the standard size":"Increase text for easier reading",
+                    n==appearance.textSize?"Selected":"",[this,n]{
+                        appearance.textSize=n;save();back();accessibilityMenu(false,0);
+                    });
+            page.pos=appearance.textSize;
+        });
+        auto toggle=[this](const char* title,const char* detail,bool& setting){
+            auto flag=&setting;
+            add(title,detail,setting?"On":"Off",[this,flag]{
+                *flag=!*flag;save();accessibilityMenu(false,page.pos);
+            });
+        };
+        toggle("Reduce motion","Skip navigation, poster and spotlight transitions",appearance.still);
+        toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
+        toggle("Stronger focus outline","Use a thicker outline around focused posters",appearance.strongFocus);
         page.pos=std::clamp(selected,0,int(page.rows.size())-1);
     }
     static char heading(const string& title){
@@ -105,15 +137,19 @@
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
                 card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
+                card->watched=row.watched();
                 card->year=row.item?row.item->year:row.year;
                 if(card->year<1 || card->year>9999)card->year=0;
                 if(gallery.album)card->icon=row.kind=="Albums"?"icon_folder_tree":"icon_list_video";
-                if(auto v=row.item){
-                    card->favorite=v->favorite;card->watched=v->played;
-                    if(v->duration>0 && v->resume>0)
-                        card->progress=std::min(1.f,float(v->resume)/v->duration);
-                }
                 gallery.cards.push_back(std::move(card));
+            }
+        }
+        // A watched toggle can change the existing item without replacing its art.
+        for(size_t i=0;i<gallery.cards.size();++i){
+            if(auto v=page.rows[start+i].item){
+                auto &card=*gallery.cards[i];
+                card.favorite=v->favorite;card.watched=page.rows[start+i].watched();
+                card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }
         }
         gallery.focus=page.pos;gallery.hint=page.hint;

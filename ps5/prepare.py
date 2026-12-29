@@ -6,6 +6,11 @@ import re
 import shutil
 import subprocess
 
+if __package__:
+    from .localization import generate as generate_localization
+else:
+    from localization import generate as generate_localization
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOCK = json.loads((HERE / "lock.json").read_text())
@@ -75,6 +80,10 @@ def artwork(app):
     for size, target in [(512, "sce_sys/icon0.png"), (128, "assets/icons/icon_logo.png")]:
         (app / target).parent.mkdir(exist_ok=True, parents=True)
         subprocess.run([tool, icon, "-resize", f"{size}x{size}", "-strip", "PNG32:" + str(app / target)], check=True)
+    # RmlUi list rows use an image slot, independent of the installed text font.
+    subprocess.run([tool, "-size", "64x64", "xc:none", "-stroke", "white", "-strokewidth", "7",
+                    "-fill", "none", "-draw", "polyline 9,32 25,48 55,14", "-strip",
+                    "PNG32:" + str(app / "assets/icons/icon_pleazyng_watched.png")], check=True)
     for name in ["pic0.png", "pic1.png"]:
         subprocess.run([tool, wordmark, "-resize", "960x240", "-gravity", "center",
                         "-background", "#071527", "-extent", "1920x1080", "-alpha", "remove",
@@ -144,6 +153,12 @@ def adapt(tree, version):
             updated = updated.replace(b"#06090e", b"#071527").replace(b"#ffcd00", b"#56d6ce")
         if raw != updated:
             path.write_bytes(updated)
+    generate_localization(
+        ROOT,
+        app / "include/pleazyng/localization.hpp",
+        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp",
+                     app / "assets/rml"),
+    )
     # Make the on-device history distinguish our version from engine history.
     history = app / "include/evo_changelog.h"
     start = "static const evo_changelog_release EVO_CHANGELOG_RELEASES[] = {"
@@ -157,10 +172,11 @@ def adapt(tree, version):
     { EVO_CL_NEW, "USE SEERR AND CHECK PLEAZYNG LIFETIME ACCESS" },
     { EVO_CL_NEW, "SWITCH AUDIO BETWEEN TWO TO FOUR MULTIVIEW STREAMS" },
     { EVO_CL_NEW, "LAUNCH MOONLIGHT AND STEAM REMOTE PLAY" },
+    { EVO_CL_NEW, "OPEN HELP, ABOUT AND ACCESSIBILITY IN SETTINGS" },
     { EVO_CL_VERSION, "BASED ON EVO PLAYER 0.14.5. OLDER ENTRIES DESCRIBE THE ENGINE." }
 };
 
-''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 9 },' + after)
+''' + start + '\n    { "' + version + '", "PLEAZYNG FOR PS5", "PLEAZYNG", PLEAZYNG_CHANGES, 10 },' + after)
     notices = app / "assets/licenses/pleazyng"
     notices.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "assets/licenses/ANVIL_MIT_LICENSE.txt", notices / "ANVIL_MIT_LICENSE.txt")

@@ -240,6 +240,11 @@ class PlayerAndroid extends PlayerBase implements VideoRectSupport, PlayerAudioF
         'transcodeBufferSeconds': _transcodeBufferSeconds,
         'tunnelingEnabled': _tunnelingEnabled,
         'dvConversionMode': _dvConversionMode,
+        'experimentalDolbyVision':
+            _primaryVideoPlayer &&
+            (SettingsService.instanceOrNull?.read(SettingsService.experimentalDolbyVision) ??
+                SettingsService.experimentalDolbyVision.defaultValue) &&
+            !(SettingsService.instanceOrNull?.read(SettingsService.disableDolbyVision) ?? false),
         'audioPassthroughEnabled': _audioPassthroughEnabled,
         // Cheap (32-bit) TV boxes run the hardware video path a frame behind a GL
         // subtitle overlay; render the ASS one frame earlier there to realign.

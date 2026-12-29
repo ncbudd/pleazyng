@@ -93,6 +93,10 @@ class MediaDisplayCriteria {
 
   /// Positive Dolby Vision evidence without a reliable numeric profile.
   final bool dolbyVisionPresent;
+
+  /// A hint about the selected source, independent of Dolby Vision and PQ.
+  /// Never evidence that the output retained the ST 2094-40 payload.
+  final bool hdr10PlusPresent;
   final int? doviLevel;
   final int? doviCompatibilityId;
   final bool? doviBaseLayerPresent;
@@ -110,6 +114,7 @@ class MediaDisplayCriteria {
     this.codecProfile,
     this.bitDepth,
     this.dolbyVisionPresent = false,
+    this.hdr10PlusPresent = false,
     this.doviLevel,
     this.doviCompatibilityId,
     this.doviBaseLayerPresent,
@@ -128,6 +133,7 @@ class MediaDisplayCriteria {
     Object? codecProfile,
     Object? bitDepth,
     bool dolbyVisionPresent = false,
+    bool hdr10PlusPresent = false,
     Object? doviLevel,
     Object? doviCompatibilityId,
     Object? doviBaseLayerPresent,
@@ -145,6 +151,7 @@ class MediaDisplayCriteria {
       codecProfile: _stringOrNull(codecProfile),
       bitDepth: flexibleInt(bitDepth),
       dolbyVisionPresent: dolbyVisionPresent || (flexibleInt(doviProfile) ?? 0) > 0,
+      hdr10PlusPresent: hdr10PlusPresent,
       doviLevel: flexibleInt(doviLevel),
       doviCompatibilityId: flexibleInt(doviCompatibilityId),
       doviBaseLayerPresent: flexibleBoolNullable(doviBaseLayerPresent),

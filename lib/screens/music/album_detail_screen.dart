@@ -40,6 +40,7 @@ import '../../widgets/music/music_actions.dart';
 import '../../widgets/music/music_pin_action.dart';
 import '../../widgets/music/track_row.dart';
 import '../../widgets/optimized_media_image.dart';
+import '../../widgets/watched_indicator.dart';
 import '../base_media_list_detail_screen.dart';
 import '../focusable_detail_screen_mixin.dart';
 import '../../utils/error_message_utils.dart';
@@ -311,13 +312,16 @@ class _AlbumDetailScreenState extends BaseMediaListDetailScreen<AlbumDetailScree
 
     Widget cover(double size) => ClipRRect(
       borderRadius: BorderRadius.circular(tk.radiusLg),
-      child: OptimizedMediaImage(
-        client: client,
-        imagePath: widget.album.thumbPath,
-        imageType: ImageType.square,
-        width: size,
-        height: size,
-        fallbackIcon: Symbols.album_rounded,
+      child: WatchedArtwork(
+        item: widget.album,
+        child: OptimizedMediaImage(
+          client: client,
+          imagePath: widget.album.thumbPath,
+          imageType: ImageType.square,
+          width: size,
+          height: size,
+          fallbackIcon: Symbols.album_rounded,
+        ),
       ),
     );
 

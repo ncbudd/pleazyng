@@ -18,6 +18,7 @@ import '../../sources/source_models.dart';
 import '../../utils/bounded_picked_file.dart';
 import '../../utils/snackbar_helper.dart';
 import 'publication_reader_screen.dart';
+import '../../widgets/watched_indicator.dart';
 
 const _readingListExtension = 'cbl';
 
@@ -308,7 +309,9 @@ class _ReadingListsState extends State<_ReadingLists> {
                       itemBuilder: (_, i) {
                         final row = rows[i], entry = row.entry;
                         return ListTile(
-                          leading: row.finished ? const AppIcon(Symbols.check_rounded) : Text('${i + 1}'),
+                          leading: row.finished
+                              ? WatchedBadge(label: t.fileSources.finished, hidden: Text('${i + 1}'))
+                              : Text('${i + 1}'),
                           title: Text(row.issue.label),
                           subtitle: Text(
                             entry?.title ??

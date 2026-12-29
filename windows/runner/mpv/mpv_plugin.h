@@ -78,6 +78,7 @@ class MpvPlayerPlugin : public flutter::Plugin {
   flutter::PluginRegistrarWindows* registrar_;
   DWORD platform_thread_id_;
   const bool audio_only_;
+  const bool primary_video_;
   // Per-instance wakeup message: the first window-proc delegate that handles
   // a message consumes it, so the video and audio instances must not share
   // one message id or one instance's wakeup would strand the other's queue.

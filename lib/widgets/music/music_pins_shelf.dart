@@ -16,6 +16,7 @@ import '../../services/music/music_playback_service.dart';
 import '../../utils/music_navigation.dart';
 import '../../utils/snackbar_helper.dart';
 import '../app_icon.dart';
+import '../watched_indicator.dart';
 
 /// Pins retain navigation identity only; opening re-authorizes metadata under
 /// the current profile. Library and connection changes invalidate visible rows.
@@ -122,7 +123,7 @@ class _MusicPinsShelfState extends State<MusicPinsShelf> {
             MediaKind.album => Symbols.album_rounded,
             _ => Symbols.music_note_rounded,
           }),
-    title: Text(pin.item.displayTitle),
+    title: WatchedLabel(item: pin.item, child: Text(pin.item.displayTitle)),
     subtitle: Text(switch (pin.item.kind) {
       MediaKind.artist => t.common.mediaKind.artist,
       MediaKind.album => t.common.mediaKind.album,

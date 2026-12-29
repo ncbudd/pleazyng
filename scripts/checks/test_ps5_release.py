@@ -1,10 +1,12 @@
 from pathlib import Path
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +19,36 @@ from release_sizes import policy_for, POLICY_PATH
 
 
 class PS5Release(unittest.TestCase):
+    def test_ps5_linux_requires_bundled_wayland_dv_engine(self):
+        check = runpy.run_path(str(ROOT / "linux/packaging/package-ps5-linux.py"))["check_dv_engine"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lib = root / "lib"
+            lib.mkdir()
+            soname = lib / "libmpv.so.2"
+            engine = lib / "libmpv.so.2.6.0"
+            header = b"\x7fELF\x02\x01" + bytes(10) + b"\x03\x00\x3e\x00"
+            engine.write_bytes(header + b"pleazyng-standard-dv-engine\0")
+            with self.assertRaisesRegex(ValueError, "bundled"):
+                check(root)
+            soname.symlink_to(engine)
+            with self.assertRaisesRegex(ValueError, "directory"):
+                check(root)
+            soname.unlink()
+            soname.symlink_to(engine.name)
+            with self.assertRaisesRegex(ValueError, "frame-v2"):
+                check(root)
+            engine.write_bytes(engine.read_bytes() + b"pleazyng-standard-dv-frame-v2\0")
+            dynamic = "(SONAME) Library soname: [libmpv.so.2]\n"
+            with patch("subprocess.check_output", return_value=dynamic) as elf:
+                with self.assertRaisesRegex(ValueError, "Wayland"):
+                    check(root)
+                elf.return_value += "(NEEDED) Shared library: [libwayland-client.so.0]\n"
+                check(root)
+            engine.write_bytes(b"not an ELF")
+            with self.assertRaisesRegex(ValueError, "x86-64"):
+                check(root)
+
     def test_required_ps5_assets_match_checksum_and_size_rules(self):
         files = {native.IMAGE, native.FOLDER, native.SOURCE, native.PROVENANCE, "pleazyng-ps5-linux-x64.tar.xz"}
         self.assertEqual(set(release_coverage.REQUIRED["PS5"]), files)

@@ -14,9 +14,183 @@ import prepare
 import integrate
 import release
 import tv
+from install_openagc_vm_lock import install as install_openagc_vm_lock
+from prepare_openagc_game_app import prepare as prepare_openagc_game_app
 
 
 class Package(unittest.TestCase):
+    def test_openagc_vm_lock_is_installed_linked_and_serializes_callers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "openagc"
+            source = root / "src"
+            source.mkdir(parents=True)
+            (source / "runtime.c").write_text("/* pinned runtime marker */\n")
+            for name in ("memory.c", "driver_prospero.c"):
+                (source / name).write_text(
+                    '#include <ps5/kernel.h>\n'
+                    'void operation(void) { kernel_vm_operation_lock(); '
+                    'kernel_vm_operation_unlock(); }\n'
+                )
+
+            install_openagc_vm_lock(root)
+            install_openagc_vm_lock(root)
+
+            for name in ("memory.c", "driver_prospero.c"):
+                text = (source / name).read_text()
+                self.assertEqual(
+                    text.count('#include "openagc/pleazyng_vm_operation_lock.h"'), 1
+                )
+            self.assertTrue((root / "include/openagc/pleazyng_vm_operation_lock.h").is_file())
+            self.assertTrue((source / "pleazyng_vm_operation_lock.c").is_file())
+
+            test = Path(tmp) / "lock_test.c"
+            test.write_text(r'''#include "openagc/pleazyng_vm_operation_lock.h"
+#include <pthread.h>
+
+static long counter;
+static void *worker(void *unused)
+{
+    (void)unused;
+    for (int i = 0; i < 50000; ++i) {
+        kernel_vm_operation_lock();
+        ++counter;
+        kernel_vm_operation_unlock();
+    }
+    return 0;
+}
+
+int main(void)
+{
+    pthread_t workers[8];
+    for (int i = 0; i < 8; ++i)
+        if (pthread_create(&workers[i], 0, worker, 0)) return 2;
+    for (int i = 0; i < 8; ++i)
+        if (pthread_join(workers[i], 0)) return 3;
+    return counter == 400000 ? 0 : 1;
+}
+''')
+            executable = Path(tmp) / "lock_test"
+            subprocess.run([
+                "cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                "-Werror=implicit-function-declaration", "-pthread",
+                f"-I{root / 'include'}", str(source / "pleazyng_vm_operation_lock.c"),
+                str(test), "-o", str(executable),
+            ], check=True)
+            subprocess.run([str(executable)], check=True)
+
+        build = (release.HERE / "build.sh").read_text()
+        integration = (release.HERE / "integrate.py").read_text()
+        source_release = (release.HERE / "release.py").read_text()
+        self.assertIn("install_openagc_vm_lock.py", build)
+        self.assertIn("pleazyng_vm_operation_lock.c", integration)
+        self.assertIn("player/third_party/openagc/src/pleazyng_vm_operation_lock.c", source_release)
+        self.assertIn("pleazyng/ps5/install_openagc_vm_lock.py", source_release)
+        self.assertIn(release.HERE / "openagc_vm_operation_lock.h", set(release.ps5_source_files()))
+
+    def test_openagc_game_app_excludes_payload_helpers_and_installed_driver_selector(self):
+        source = """int32_t agcProsperoPrepareGpuCredentials(void)
+{
+    if (kernel_set_ucred_authid(getpid(), 1) != 0)
+        return AGC_ERROR_NOT_INITIALIZED;
+    return kernel_get_proc(getpid()) ? AGC_OK : AGC_ERROR_NOT_INITIALIZED;
+}
+
+int32_t agcProsperoGetRuntimeProfile(void *out)
+{
+    return out ? AGC_OK : AGC_ERROR_INVALID_ARGUMENT;
+}
+
+int32_t agcProsperoInitialize(void)
+{
+    if (agcProsperoPrepareGpuCredentials() != AGC_OK)
+        return AGC_ERROR_NOT_INITIALIZED;
+    return open("/dev/gc", 2) < 0 ? AGC_ERROR_NOT_INITIALIZED : AGC_OK;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "openagc"
+            (root / "src").mkdir(parents=True)
+            driver = root / "src/driver_prospero.c"
+            driver.write_text(source)
+            registry = root / "src/driver_registry.c"
+            registry.write_text("""int32_t agcDriverSelectFirmwareBackend(
+    uint32_t raw_version)
+{
+    return agcSonyDriverProfileForFirmware(raw_version) ? 1 : 0;
+}
+
+#ifdef OPENAGC_PROSPERO
+typedef struct AgcKernelSwVersion {
+    uint32_t version;
+} AgcKernelSwVersion;
+#endif
+""")
+            prepare_openagc_game_app(root)
+            prepare_openagc_game_app(root)
+            preprocessed = subprocess.run(
+                ["cc", "-E", "-P", "-DOPENAGC_PROSPERO_APP", str(driver)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertNotIn("kernel_", preprocessed)
+            self.assertIn('open("/dev/gc", 2)', preprocessed)
+            registry_app = subprocess.run(
+                ["cc", "-E", "-P", "-DOPENAGC_PROSPERO_APP", str(registry)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            registry_payload = subprocess.run(
+                ["cc", "-E", "-P", str(registry)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertNotIn("agcDriverSelectFirmwareBackend", registry_app)
+            self.assertNotIn("agcSonyDriverProfileForFirmware", registry_app)
+            self.assertIn("agcDriverSelectFirmwareBackend", registry_payload)
+            self.assertIn("agcSonyDriverProfileForFirmware", registry_payload)
+            self.assertEqual(registry.read_text().count("PLEAZYNG_APP_DIRECT_BACKEND_ONLY"), 1)
+
+        names = set(integrate.OPENAGC_APP_SOURCE_NAMES)
+        self.assertIn("driver_prospero.c", names)
+        self.assertIn("videoout_generic.c", names)
+        self.assertIn("pleazyng_vm_operation_lock.c", names)
+        self.assertNotIn("driver_sony_exports.c", names)
+        self.assertNotIn("videoout_prospero.c", names)
+        self.assertNotIn("videoout_patch.c", names)
+        fragment = integrate.openagc_makefile_fragment()
+        self.assertIn("-DOPENAGC_PROSPERO_APP", fragment)
+        self.assertNotIn("\n+    ", fragment)
+        self.assertIn("\n    capabilities.c", fragment)
+        runtime = (release.HERE / "native/anvil_agc_runtime.cpp").read_text()
+        self.assertIn("if (result != AGC_OK) {\n      disabled_ = true;\n      return false;\n    }", runtime)
+        self.assertIn("if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;", runtime)
+        motion = (release.HERE / "native/motion.hpp").read_text()
+        self.assertIn("result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline)", motion)
+        self.assertIn("result=plz_refine(r,a,b,m,deadline,NULL,modelQuality,factor)", motion)
+        build = (release.HERE / "build.sh").read_text()
+        self.assertIn("prepare_openagc_game_app.py", build)
+        self.assertIn(
+            release.HERE / "prepare_openagc_game_app.py",
+            set(release.ps5_source_files()),
+        )
+
+    def test_privacy_policy_is_required_by_package_and_source_build(self):
+        asset = "assets/licenses/pleazyng/PRIVACY.md"
+        self.assertIn(asset, release.REQUIRED)
+        build = (release.HERE / "build.sh").read_text()
+        self.assertIn(f'cp PRIVACY.md "$assets/licenses/pleazyng/PRIVACY.md"', build)
+        self.assertIn('"PRIVACY.md"', (release.ROOT / "ps5/release.py").read_text())
+
+    def test_failed_ps5_app_build_prints_compiler_diagnostics(self):
+        build = (release.HERE / "build.sh").read_text()
+        self.assertIn("compile_log=output/app/.build/compile.log", build)
+        self.assertIn("grep -n -E -C 3", build)
+        self.assertIn("tail -n 100", build)
+        script_start = "bash -lc '\n"
+        script_end = "\n'\npython3 ps5/release.py collect"
+        self.assertEqual(build.count(script_start), 1)
+        self.assertEqual(build.count(script_end), 1)
+        inner_script = build.split(script_start, 1)[1].split(script_end, 1)[0]
+        self.assertNotIn("'", inner_script)
+        subprocess.run(["bash", "-n", "-c", inner_script], check=True)
+
     def test_player_headers_include_all_native_and_generated_headers(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
@@ -25,7 +199,7 @@ class Package(unittest.TestCase):
             names = {p.name for p in (release.HERE / "native").iterdir() if p.suffix in {".h", ".hpp"}}
             self.assertIn("pane_decoder.h", names)
             self.assertIn("private_gateway.hpp", names)
-            names.update({"anvil_graph.hpp", "tv_tokens.hpp", "tabs.hpp", "future.h"})
+            names.update({"anvil_graph.hpp", "tv_tokens.hpp", "tabs.hpp", "localization.hpp", "future.h"})
             for name in names | {"unrelated.o", ".env"}:
                 (include / name).write_text("fixture")
             self.assertEqual(set(release.player_headers(tree)), {
@@ -51,7 +225,7 @@ class Package(unittest.TestCase):
             integrate.tabs(out)
             routes = json.loads("[" + out.read_text().split("[]={", 1)[1].split("}", 1)[0] + "]")
             self.assertEqual(routes, [
-                "profile", "search", "discover", "libraries", "music", "liveTv", "explore",
+                "profile", "search", "discover", "watchlist", "libraries", "music", "liveTv", "explore",
                 "find-next", "saved-picks", "requests", "connectors", "games", "downloads",
                 "multiview", "settings",
             ])
@@ -107,6 +281,24 @@ assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"]
             for name in assets:
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     release.verify_gpu({**assets, name: assets[name] + b"!"}.__getitem__)
+
+    def test_anvil_runtime_and_compiler_are_provenance_pinned(self):
+        anvil = prepare.LOCK["anvil"]
+        self.assertEqual(anvil["runtime"], {
+            "repository": "OpenAGC/OpenAGC",
+            "revision": "3c7e8072f0d7684e930454794fd5c02056946d73",
+        })
+        self.assertEqual(anvil["compiler"], {
+            "repository": "OpenAGC/openagc-psbc",
+            "revision": "7a6974f8d143e6cec561cbc418527604336082d2",
+        })
+        script = (release.HERE / "build_anvil_psbc.sh").read_text()
+        for component in ("runtime", "compiler", "vulkan_headers"):
+            self.assertIn(f'component {component} repository', script)
+            self.assertIn(f'component {component} revision', script)
+        runtime_guard = (release.HERE / "tests/anvil_agc.sh").read_text()
+        self.assertIn('json.load(open("ps5/lock.json"))["anvil"]["runtime"]["revision"]', runtime_guard)
+        self.assertIn('git -C "$runtime" rev-parse HEAD', runtime_guard)
 
     def test_invalid_archives(self):
         for file in ["../loose", "other-title/eboot.bin", "sce_sys/icon0.png", "evo-pkg-install"]:

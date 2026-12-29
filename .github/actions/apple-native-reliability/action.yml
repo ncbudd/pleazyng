@@ -94,7 +94,7 @@ runs:
         printf 'project=%s\nsdk=%s\nruntime=%s\ndestination=%s\n' \
           "$project" "$sdk" "$runtime" "$destination" >> "$GITHUB_OUTPUT"
         if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
-          expected_root="/Volumes/p/runs/p${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${project}"
+          expected_root="/Volumes/s/runs/p${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${project}"
           [[ "${PLEZYNG_APPLE_TASK_ROOT:-}" == "$expected_root" ]]
           for name in PLEZYNG_APPLE_TASK_ROOT PLEZYNG_APPLE_TASK_OWNER_FILE \
             PLEZYNG_APPLE_WORKSPACE APPLE_BUILD_DIR APPLE_SCRATCH_MODE \

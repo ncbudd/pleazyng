@@ -7,10 +7,13 @@
         if(*item.cert)facts+="    "+string(item.cert);
         string summary=item.overview;
         if(*item.now_title)summary="Now   "+string(item.now_title)+"\nNext   "+string(item.next_title);
-        return std::make_shared<TitleItem>(TitleItem{provider,name,id,title,facts,summary,
+        auto result=std::make_shared<TitleItem>(TitleItem{provider,name,id,title,facts,summary,
             *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
             !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live,!!item.plz_movie,
             item.plz_series,item.plz_year,item.plz_season1-1,item.plz_episode1-1});
+        result->rating=item.rating;
+        result->video=item.is_live || item.kind==EVO_MEDIA_VIDEO || item.detail==1 || item.detail==2;
+        return result;
     }
     struct Catalog {
         Hub *owner;
@@ -41,7 +44,7 @@
                 if(!*item.id || !*item.title)continue;
                 string title=item.title,id=item.id,detail=item.subtitle;
                 if(item.is_folder && item.detail!=2){
-                    h.add(title,detail,name,[&h,title,provider,id,detail]{h.openLibrary(title,provider,id,detail);},item.art_url,nullptr,resultType(item),item.plz_year);
+                    h.add(title,detail,name,[&h,title,provider,id,detail]{h.openLibrary(title,provider,id,detail);},item.art_url,nullptr,resultType(item),item.plz_year,item.played && !item.is_live);
                     continue;
                 }
                 auto data=toTitle(item,provider,name);

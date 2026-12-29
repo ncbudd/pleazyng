@@ -11,7 +11,7 @@ namespace mpv {
 // is revoked while the worker is filling a candidate buffer.
 class DrmStandardDvBuffer {
  public:
-  static std::shared_ptr<DrmStandardDvBuffer> Create(int fd, uint32_t width, uint32_t height);
+  static std::shared_ptr<DrmStandardDvBuffer> Create(int fd, uint32_t width, uint32_t height, bool rgb10);
   ~DrmStandardDvBuffer();
   DrmStandardDvBuffer(const DrmStandardDvBuffer&) = delete;
   DrmStandardDvBuffer& operator=(const DrmStandardDvBuffer&) = delete;
@@ -23,6 +23,8 @@ class DrmStandardDvBuffer {
  private:
   friend class DrmStandardDvOutput;
   DrmStandardDvBuffer() = default;
+  void DiscardUnsubmitted(int fd);
+  uint32_t handle_ = 0;
   uint32_t framebuffer_ = 0;
   uint32_t* pixels_ = nullptr;
   size_t stride_ = 0;
@@ -35,17 +37,24 @@ class DrmStandardDvOutput {
   bool Configure(DrmAtomicPresenter& presenter, uint32_t connector, uint32_t width, uint32_t height, double fps);
   std::shared_ptr<DrmStandardDvBuffer> Acquire() const;
   bool Submit(
-      DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame);
+      DrmAtomicPresenter& presenter, const std::shared_ptr<DrmStandardDvBuffer>& buffer, PreparedStandardDvFrame frame,
+      bool prefer_static = false);
+  bool RetryRejectedMode(DrmAtomicPresenter& presenter);
   bool Acknowledge(DrmAtomicPresenter& presenter);
+  const char* dv_reference() const { return dv_trace_ ? dv_trace_->data().c_str() : ""; }
+  const char* hdr10plus_reference() const { return trace_ ? trace_->data().c_str() : ""; }
   const StandardDvFrameAdapter& adapter() const { return adapter_; }
 
  private:
+  bool Allocate(DrmAtomicPresenter& presenter, uint32_t width, uint32_t height);
   std::array<std::shared_ptr<DrmStandardDvBuffer>, 2> buffers_;
   uint32_t width_ = 0;
   uint32_t height_ = 0;
   uint64_t accepted_ = 0;
   StandardDvFrameAdapter adapter_;
   std::optional<PreparedStandardDvFrame> pending_;
+  std::optional<Hdr10PlusTrace> trace_;
+  std::optional<StandardDvTrace> dv_trace_;
 };
 
 }  // namespace mpv

@@ -65,6 +65,7 @@ import 'discovery_controls.dart';
 import 'discovery_deck_view.dart';
 import 'discovery_history_screen.dart';
 import 'discovery_shortlist_vote_screen.dart';
+import '../../widgets/watched_indicator.dart';
 
 part 'find_next/saved_picks.dart';
 
@@ -3079,7 +3080,7 @@ class _FindNextScreenState extends State<FindNextScreen> with FindNextLegacySess
     if (downloadedThumb != null && downloadedThumb.isNotEmpty && !paths.contains(downloadedThumb)) {
       paths.add(downloadedThumb);
     }
-    return DiscoveryArtwork(
+    final art = DiscoveryArtwork(
       key: ValueKey(
         [
           _ownerProfileId,
@@ -3106,6 +3107,7 @@ class _FindNextScreenState extends State<FindNextScreen> with FindNextLegacySess
               _ => ImageType.poster,
             },
     );
+    return backdrop ? art : WatchedArtwork(item: choice.mediaItem, child: art);
   }
 
   IconData _iconForChoice(DiscoveryChoice choice) => switch (choice.type) {

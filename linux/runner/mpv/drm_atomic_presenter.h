@@ -11,6 +11,8 @@
 #include <string>
 
 #include "drm_dv_connector.h"
+#include "dv_sink.h"
+#include "hdr10plus_frame.h"
 
 namespace mpv {
 
@@ -26,6 +28,7 @@ struct DrmScanoutFrame {
   uint32_t width = 0;
   uint32_t height = 0;
   std::function<void(bool reusable)> retire;
+  Hdr10PlusFrame hdr10plus{};
 };
 
 // Single-threaded atomic KMS owner for a granted DRM lease. This owns the fd,
@@ -36,7 +39,8 @@ struct DrmScanoutFrame {
 class DrmAtomicPresenter {
  public:
   using ReadEvents = ssize_t (*)(int, void*, size_t);
-  explicit DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr);
+  explicit DrmAtomicPresenter(int owned_fd, DrmIoctl ioctl = nullptr, ReadEvents read_events = nullptr,
+                              uint32_t expected_ps5_edid = 0, uint32_t expected_hdmi_edid = 0);
   ~DrmAtomicPresenter();
   DrmAtomicPresenter(const DrmAtomicPresenter&) = delete;
   DrmAtomicPresenter& operator=(const DrmAtomicPresenter&) = delete;
@@ -50,6 +54,9 @@ class DrmAtomicPresenter {
       DrmOutputEncoding encoding = DrmOutputEncoding::kOrdinary);
   bool ConfigureStandardDvOutput(uint32_t connector, uint32_t width, uint32_t height, double source_fps);
   bool Submit(DrmScanoutFrame frame);
+  // Only after the driver rejected the first modeset. No active output
+  // may change encoding. The caller must render again into fresh buffers.
+  bool RetryRejectedDvMode();
   // Nonblocking event dispatch. False requires the caller to end this lease.
   bool Pump();
   // Exercises the same event parser with complete kernel event records.
@@ -65,6 +72,14 @@ class DrmAtomicPresenter {
   // True only after the driver commits the connector state and a matching
   // pageflip completes. This is kernel evidence, not an HDMI measurement.
   bool standard_dv_signaled() const;
+  bool ps5_pro_bridge() const;
+  int hdr10plus_version() const;
+  bool hdr10plus_signaled() const;
+  bool hdr10_signaled() const;
+  bool static_hdr10() const;
+  // One-way downgrade of the same RGB10 scanout between flips.
+  bool UseStaticHdr10();
+  DvTarget low_latency_target() const;
   const std::string& error() const;
 
  private:

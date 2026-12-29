@@ -513,6 +513,8 @@ def generate(args) -> dict:
     frames = args.frames
     if frames < 24 or frames > 240 or frames % 2:
         raise ValueError("--frames must be an even number from 24 through 240")
+    if args.frame_markers and frames > 64:
+        raise ValueError("six-bit --frame-markers support at most 64 pictures")
     bframes = args.bframes
     if bframes < 0 or bframes > 16:
         raise ValueError("--bframes must be from 0 through 16")

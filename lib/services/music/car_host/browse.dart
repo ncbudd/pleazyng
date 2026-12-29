@@ -387,12 +387,16 @@ extension _MusicCarBrowse on _MusicCarHostState {
     if (id == 'spokenQueue' && hasSpoken) {
       final queued = await context.read<SourcePlayback?>()?.spokenQueue();
       if (!_current || queued == null) return [];
+      final finished = await _finishedAudio(
+        queued.skip(offset).take(_MusicCarHostState._pageSize).map((r) => r.item.key),
+      );
+      if (!_current) return [];
       return _page(
         queued.map(
           (r) => {
             'id': 'spokenQueue:$_itemScope:${r.id}',
             'queuedSpoken': true,
-            'title': r.item.displayTitle,
+            'title': _label(r.item.displayTitle, finished.contains(r.item.key)),
             'subtitle': r.item.series,
             'playable': true,
           },

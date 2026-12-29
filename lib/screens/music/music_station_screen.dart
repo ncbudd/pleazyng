@@ -24,6 +24,7 @@ import '../../services/music/music_offline_bundle.dart';
 import '../../utils/media_server_http_client.dart' show AbortController;
 import '../../utils/provider_extensions.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/watched_indicator.dart';
 import '../libraries/filters_bottom_sheet.dart';
 
 class MusicStationScreen extends StatefulWidget {
@@ -604,7 +605,7 @@ class _MusicStationScreenState extends State<MusicStationScreen> {
             ),
           for (final track in _preview)
             ListTile(
-              title: Text(track.displayTitle),
+              title: WatchedLabel(item: track, child: Text(track.displayTitle)),
               subtitle: Text(track.trackArtistTitle ?? ''),
               onTap: _busy ? null : () => _playPreview(startTrack: track),
             ),

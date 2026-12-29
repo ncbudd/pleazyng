@@ -17,6 +17,7 @@ import '../utils/formatters.dart';
 import '../utils/global_key_utils.dart';
 import '../mixins/unsuppress_focus_mixin.dart';
 import 'download_status_icon.dart';
+import 'watched_indicator.dart';
 
 class DownloadTreeNode {
   final String key;
@@ -772,6 +773,7 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
         DownloadStatusIcon(status: _effectiveStatus, size: 20),
 
         const SizedBox(width: 12),
+        if (widget.node.metadata case final item?) WatchedCheck(item: item),
 
         Expanded(
           child: Column(

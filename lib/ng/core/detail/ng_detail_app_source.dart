@@ -3,52 +3,56 @@ import 'package:provider/provider.dart';
 
 import '../../../media/ids.dart';
 import '../../../media/media_item.dart';
-import '../../../media/media_kind.dart';
+import '../../../media/media_item_merge.dart';
 import '../../../media/media_rating.dart';
 import '../../../media/media_server_client.dart';
-import '../../../media/title_copies.dart';
+import '../../../services/title_detail_copies.dart';
 import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/multi_server_provider.dart';
+import '../../../providers/hidden_libraries_provider.dart';
 import '../../../services/data_aggregation_service.dart';
-import '../../../utils/external_ids.dart';
 import '../../../utils/provider_extensions.dart';
 import '../library/ng_copy_watch_sync.dart';
 import 'ng_detail_controller.dart';
 
 /// [NgDetailSource] on the app's media clients, copy lookup and watchlist sources.
 class AppDetailSource implements NgDetailSource {
-  AppDetailSource({required this.clientFor, this.aggregation, this.catalog});
+  AppDetailSource({required this.clientFor, this.aggregation, this.catalog, this.servers, this.hidden});
 
   factory AppDetailSource.of(BuildContext context) => AppDetailSource(
     clientFor: (serverId) => context.tryGetMediaClientForServer(serverIdOrNull(serverId)),
     aggregation: context.read<MultiServerProvider?>()?.aggregationService,
     catalog: context.read<CatalogSourcesProvider?>(),
+    servers: context.read<MultiServerProvider?>(),
+    hidden: context.read<HiddenLibrariesProvider?>(),
   );
 
   final MediaServerClient? Function(String? serverId) clientFor;
   final DataAggregationService? aggregation;
   final CatalogSourcesProvider? catalog;
+  final MultiServerProvider? servers;
+  final HiddenLibrariesProvider? hidden;
 
   MediaServerClient? _client(MediaItem item) => clientFor(item.serverId);
 
   @override
-  Future<MediaItem?> full(MediaItem item) async => _client(item)?.fetchItem(item.id);
+  Future<MediaItem?> full(MediaItem item) async {
+    final client = _client(item);
+    if (client == null) return null;
+    final fetched = await client.fetchItem(item.id);
+    if (fetched == null) return null;
+    return mergeFetchedMediaItem(fetched: fetched, existing: item, fallbackServerId: client.serverId);
+  }
 
   @override
-  Future<List<MediaItem>> copies(MediaItem item) async {
-    final known = NgCopyRegistry.instance.siblingsOf(item.globalKey);
-    final service = aggregation;
-    if (service == null || item.kind != MediaKind.movie) return known;
-    final result = await service.findTitleCopiesAcrossServers(
-      TitleQuery.movie(
-        title: item.title ?? '',
-        year: item.year,
-        ids: ExternalIds.fromMediaMetadata(item.raw, item.guid),
-        plexGuid: item.guid,
-      ),
-    );
-    return [...known, ...result.items];
-  }
+  Future<List<MediaItem>> copies(MediaItem item) => findTitleDetailCopies(
+    item,
+    clientFor: clientFor,
+    aggregation: aggregation,
+    servers: servers,
+    hidden: hidden,
+    registered: NgCopyRegistry.instance.siblingsOf(item.globalKey),
+  );
 
   @override
   Future<List<MediaItem>> related(MediaItem item) async {

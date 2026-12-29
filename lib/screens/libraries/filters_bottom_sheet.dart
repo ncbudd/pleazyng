@@ -376,12 +376,13 @@ class _FiltersBottomSheetState extends State<FiltersBottomSheet> {
           serverId: widget.serverId,
           libraryKey: widget.libraryKey,
         );
+        final label = Text(filter.title, style: summary == null ? null : const TextStyle(fontWeight: FontWeight.bold));
         return FocusableListTile(
           focusNode: focusNode,
           autofocus: autofocus,
           title: filter.isRequired
-              ? Semantics(label: '${filter.title}, ${t.streaming.catalogRequiredLabel}', child: Text(filter.title))
-              : Text(filter.title),
+              ? Semantics(label: '${filter.title}, ${t.streaming.catalogRequiredLabel}', child: label)
+              : label,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -389,7 +390,7 @@ class _FiltersBottomSheetState extends State<FiltersBottomSheet> {
                 Flexible(
                   child: Text(
                     summary,
-                    style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500),
+                    style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),

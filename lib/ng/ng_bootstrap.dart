@@ -176,6 +176,7 @@ Future<bool> ngBootstrap({NgHookSet hooks = ngShippedHooks, Duration fontWait = 
         return page == null ? null : NgCanvasScale(desktop: true, child: page);
       };
       UiHooks.detailRoute = hooks.detailRoute;
+      UiHooks.catalogDetail = hooks.tvScreens?.catalogDetail;
       UiHooks.collectionRoute = hooks.collectionRoute;
       UiHooks.playlistRoute = hooks.playlistRoute;
       UiHooks.personRoute = hooks.personRoute;
@@ -200,6 +201,7 @@ void installNgLegacyDetector() {
 void installNgHooks(NgHookSet hooks) {
   UiHooks.tvShell = hooks.tvShell;
   UiHooks.detailRoute = hooks.detailRoute;
+  UiHooks.catalogDetail = hooks.tvScreens?.catalogDetail;
   UiHooks.personRoute = hooks.personRoute;
   UiHooks.collectionRoute = hooks.collectionRoute;
   UiHooks.playlistRoute = hooks.playlistRoute;

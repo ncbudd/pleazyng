@@ -50,3 +50,6 @@
 -keep class com.edde746.plezy.games.RommProcessBroker { *; }
 -keep class com.edde746.plezy.games.RommProcessBroker$Worker { *; }
 -keep class com.edde746.plezy.games.RommIsolatedService { *; }
+
+# The HDR10+ analyzer binds these methods by their JNI names.
+-keepclasseswithmembernames class com.edde746.plezy.exoplayer.HdrAnalysisDecoder { native <methods>; }

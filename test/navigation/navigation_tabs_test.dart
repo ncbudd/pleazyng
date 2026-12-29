@@ -63,6 +63,19 @@ void main() {
       );
     });
 
+    test('a restored Watchlist preference cannot bypass the shell PIN check', () {
+      for (final offline in [true, false]) {
+        expect(
+          NavigationTab.resolveDefaultTab(
+            isOffline: offline,
+            hasLiveTv: false,
+            preferredStartup: NavigationTabId.watchlist,
+          ),
+          isNot(NavigationTabId.watchlist),
+        );
+      }
+    });
+
     test('online defaults to Home when no preference is set', () {
       expect(
         NavigationTab.resolveDefaultTab(isOffline: false, hasLiveTv: true, preferredStartup: null),
@@ -88,6 +101,21 @@ void main() {
   });
 
   group('NavigationTab.getVisibleTabs', () {
+    test('Watchlist survives empty accounts, offline mode and collapsed libraries', () {
+      for (final offline in [true, false]) {
+        for (final files in [true, false]) {
+          final tabs = NavigationTab.getVisibleTabs(isOffline: offline, hasFileSources: files);
+          final ids = tabs.map((t) => t.id).toList();
+          expect(ids.where((id) => id == NavigationTabId.watchlist), hasLength(1));
+          if (ids.contains(NavigationTabId.libraries)) {
+            expect(ids.indexOf(NavigationTabId.watchlist) + 1, ids.indexOf(NavigationTabId.libraries));
+          }
+          expect(tabs.homeId, isNot(NavigationTabId.watchlist));
+          expect(NavigationTabId.watchlist.requiresCatalogPin, isTrue);
+        }
+      }
+    });
+
     test('Requests requires its own account but not a media-server connection', () {
       expect(
         NavigationTab.getVisibleTabs(isOffline: false).map((t) => t.id),

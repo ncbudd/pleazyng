@@ -1,6 +1,7 @@
 """Make the PS5 Linux portable variant without changing any desktop bundle file."""
 import argparse
 import hashlib
+import mmap
 import os
 from pathlib import Path
 import re
@@ -18,6 +19,35 @@ OMIT = {
     "lib/libgstcuda-1.0.so.0",
 }
 NAME = "pleazyng-ps5-linux-x64.tar.xz"
+
+
+def check_dv_engine(root):
+    """Check the actual loader path without executing a staged release."""
+    library = root / "lib" / "libmpv.so.2"
+    if not library.is_file() or not library.resolve().is_relative_to(root.resolve()):
+        raise ValueError("PS5 Linux needs a bundled lib/libmpv.so.2")
+    target = library
+    while target.is_symlink():
+        link = Path(os.readlink(target))
+        if link.parent != Path("."):
+            raise ValueError("PS5 libmpv link must stay in the bundle library directory")
+        target = target.parent / link
+    # A stock libmpv can decode HEVC but cannot return paired DV/FEL
+    # pictures and metadata. These are packaging checks only. The runner
+    # negotiates the live property and checks each rendered frame.
+    with library.open("rb") as file:
+        header = file.read(20)
+        if header[:6] != b"\x7fELF\x02\x01" or header[16:20] != b"\x03\x00\x3e\x00":
+            raise ValueError("PS5 libmpv must be an x86-64 shared object")
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
+            for marker in (b"pleazyng-standard-dv-engine", b"pleazyng-standard-dv-frame-v2"):
+                if image.find(marker + b"\x00") < 0:
+                    raise ValueError(f"PS5 libmpv lacks {marker.decode()}")
+    dynamic = subprocess.check_output(["readelf", "-dW", library], text=True, env=dict(os.environ, LC_ALL="C"))
+    if not re.search(r"\(SONAME\).*?\[libmpv\.so\.2\]", dynamic):
+        raise ValueError(f"{target.name} is missing the libmpv.so.2 soname")
+    if not re.search(r"\(NEEDED\).*?\[libwayland-client\.so\.\d+\]", dynamic):
+        raise ValueError(f"{target.name} is missing the Wayland client backend")
 
 
 def check_deps(root):
@@ -91,6 +121,7 @@ def package(root, target):
                  "lib/libopenvino_intel_cpu_plugin.so", "tools/dv/bin/ffmpeg"):
         if not (root / name).is_file():
             raise ValueError("Incomplete Linux release: " + name)
+    check_dv_engine(root)
     check_deps(root)
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:

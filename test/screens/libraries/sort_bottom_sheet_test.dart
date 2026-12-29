@@ -52,6 +52,9 @@ void main() {
 
     final directionControl = find.byType(SegmentedButton<bool>).hitTestable();
     expect(directionControl, findsOneWidget);
+    final segments = tester.widget<SegmentedButton<bool>>(directionControl).segments;
+    expect(segments.map((s) => s.tooltip), ['Ascending', 'Descending']);
+    expect(tester.widget<Text>(find.text('Date Added')).style?.fontWeight, FontWeight.bold);
     final controlRect = tester.getRect(directionControl);
     await tester.tapAt(controlRect.centerLeft + const Offset(12, 0));
     await tester.pumpAndSettle();

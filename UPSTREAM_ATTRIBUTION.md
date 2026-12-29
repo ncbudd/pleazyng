@@ -1,6 +1,61 @@
 # Upstream source attribution
 
-- **Source implementation, 2026-12-22:** [@enigmaticrex](https://github.com/enigmaticrex) authored the upstream [EVO Player v0.14.5 release commit](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/3d7804bf9cd7b08857f9b75057950193ef70df48) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5). That release contributed the PS5 media-client baseline and source-patched request API to the upstream project; Pleazyng independently adapted it into its native PS5 client, application identity, storage boundary, private-gateway request hook and release packaging. EVO Player identifies [ProsperoPlayer by @KINGDKAK](https://github.com/KINGDKAK/ProsperoPlayer) as upstream lineage; Pleazyng does not claim a separate direct import from that project.
+## December 29, 2026
+
+[@bizkut](https://github.com/bizkut) authored the pinned [OpenAGC runtime
+revision](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73).
+Pleazyng independently integrated its runtime API and direct Prospero backend
+to dispatch ANVIL graphs from the embedded player with per-decoder buffers,
+fenced lifetime and CPU fallback. Pleazyng also adapts the pinned Prospero
+memory and driver wrappers: the selected public PS5 SDK does not export the
+upstream `kernel_vm_operation_lock/unlock` symbols, so the application build
+preserves the SDK header and serializes those calls with a process-wide pthread
+mutex. The generic host runtime does not execute the shader, and PS5 hardware
+output and timing remain unqualified. This credits the upstream runtime
+contribution and does not imply direct contribution to or endorsement of
+Pleazyng.
+
+## December 28, 2026
+
+[@hadesdevls](https://github.com/hadesdevls) implemented the [kernel connector property](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653)
+and [per-picture InfoFrame packing](https://github.com/hadesdevls/LibreELEC-Hades/commit/71c4f1bb79db8e1549029b549f130c9e9480243d) in LibreELEC-Hades.
+[@cinema-ONE](https://github.com/cinema-ONE) reported the [version 1 distribution mismatch](https://github.com/hadesdevls/LibreELEC-Hades/issues/10).
+The investigation includes [quietvoid’s explanation](https://discourse.coreelec.org/t/dynamic-conversion-of-hdr10-sei-to-dv-p8-nal/51770/374)
+of the two luminance fields. Pleazyng independently implements the measurement,
+scanout and readback paths. Hardware verification is pending.
+
+PS5 React — created by half144 and PS5 React contributors.
+https://github.com/half144/ps5-react
+The [main HDMI query](https://github.com/JVK3R/ps5-react/blob/c1572f622ad97a3eadc3af045e90827a83495b8f/native/ps5/video_output.cpp)
+documents the bus and mode record on firmware 13.60.
+[punktfunk/client-ps5](https://github.com/punktfunk/client-ps5/blob/e8eb58ae19e1fe00b50d76614b15a8fb9a9a78f0/docs/NOTES.md)
+documents the capability word, status and HDR tests on 14.42.
+Pleazyng independently implemented the optional queries, flip correlation
+and host tests. The [Payload SDK](https://github.com/ps5-payload-dev/sdk/tree/4eb701204fc3f8d31e84cf8ca272974e2be9c867)
+supplied the export inventory and symbol lookup tool. The
+[hdl-util HDMI project](https://github.com/hdl-util/hdmi/blob/master/src/hdmi.sv)
+documents channel mapping for the simulated data islands.
+
+The [PS5 Linux contributors](https://github.com/ps5-linux/ps5-linux-patches/tree/309a293991c1c619513d827a2cb5ac4dd685c2c0)
+implemented the PS5 HDMI controller, FLAVA3 and VERDE register sequences,
+and AMD display integration. The [Pleazyng PS5 Linux extension](ps5/hdmi/README.md)
+adapts their ALLM, AVI and packet control code for TV-led Dolby Vision,
+uses the upstream serializer in host tests and targets Linux 7.3.8.
+The kernel extension is distributed separately under GPL-2.0-only.
+
+[@edde746](https://github.com/edde746) contributed these implementations to upstream Plezy's Kotlin development branch. Pleazyng independently adapted the behavior for the existing Flutter app and its embedded players.
+
+- The library changes for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671) informed Plex video sort fallback, emphasis on included and excluded values, and localized direction controls.
+- The server changes for [probe ordering](https://github.com/edde746/plezy/commit/5718fc8bc911abfd379e36749f65d2dc0a9e011a) and [client replacement](https://github.com/edde746/plezy/commit/88bc7250200882cb3b36db3b2cd1c700da3c91fd) informed per-client probe ordering and protections for machine and account status during Jellyfin sign-in changes.
+- The Android changes for [surface redraw](https://github.com/edde746/plezy/commit/9410fa48e4ae8eaa1ca1b72d5429db5f8403f2f4) and [frame-rate reset](https://github.com/edde746/plezy/commit/6937f31d39666ee7b7a688cda4d9f7e358d67c79) informed the shared mpv and ExoPlayer resize callback and the mpv surface vote withdrawal.
+- The Apple implementation of [mpv volume limits](https://github.com/edde746/plezy/commit/1defa421c89e16bb82ca8ac709fff6b78d949b91) informed startup configuration, native readback and a shared bound on user commands, mute restoration and slider range. The configured app maximum remains an upper bound.
+
+## Earlier sources
+
+- **Source implementation, 2026-12-22:** [@enigmaticrex](https://github.com/enigmaticrex) authored the upstream [EVO Player v0.14.5 release commit](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/3d7804bf9cd7b08857f9b75057950193ef70df48) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5). That release contributed the PS5 media-client baseline, source-patched request API and credential-redacted report writer, previous-run log snapshot and local phone report endpoint to the upstream project; Pleazyng independently surfaced those report facilities through native Help and keeps saving and sharing under the user's control. EVO Player identifies [ProsperoPlayer by @KINGDKAK](https://github.com/KINGDKAK/ProsperoPlayer) as upstream lineage; Pleazyng does not claim a separate direct import from that project.
+- **Settings-reset workflow, 2026-12-28:** [@edde746](https://github.com/edde746) contributed the upstream [Plezy settings page and reset workflow](https://github.com/edde746/plezy/commit/19ab6a21b9b92b4c0d866a0e88c35277bf46df7f), including its destructive-reset confirmation and persisted-default behavior. Pleazyng independently implemented a native PS5 reset across the Hub and embedded player, preserving provider sign-ins, parental controls and personal media data.
+
+- **Planned / not yet shipped research, 2026-11-20:** [@Andrea-StartIt](https://github.com/Andrea-StartIt) authored the [PS5 Dolby Vision output research for firmware 13.60](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/e2d7e7f97d41188d4a4232a61b854751c7470215) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5). The report assesses PS5 Pro output to an LG G5 and describes the missing app-callable Dolby vendor signaling and licensed display-management path known to its author at that firmware. It informs Pleazyng's unresolved HDMI investigation only; no transport was adapted, the report does not prove impossibility on future firmware, and no native Dolby Vision output is claimed.
 
 - **Source implementation, 2026-12-22:** [@enigmaticrex](https://github.com/enigmaticrex) authored the pinned [PS5 Homebrew UI revision](https://github.com/sainsaji/ps5-homebrew-ui/commit/47f4b9868c33264716b2e92922b0d2c9d0f2ab0f). Its reusable components informed Pleazyng's independently adapted PS5 interface. The selected source and preserved package notices are recorded in [`ps5/lock.json`](ps5/lock.json) and [`ps5/NOTICE`](ps5/NOTICE); no direct contribution to or endorsement of Pleazyng is implied.
 - **Source implementation, 2026-12-23:** [@BlackBearRevived](https://github.com/BlackBearRevived) authored the pinned [ProsperoLight 1.000.380 release](https://github.com/BlackBearRevived/ProsperoLight/commit/2264c2279f58a78533b785382e526e35c774e01f). Pleazyng independently integrated its pairing, GameStream and Moonlight libraries into native PS5 playback and multiview. The package also includes the separate client, corresponding source and license. No direct contribution to or endorsement of Pleazyng is implied.
@@ -16,9 +71,11 @@
 
 - **Source implementation, 2026-12-11:** [@CroqueMr](https://github.com/CroqueMr) authored the [Standard-DV AMD driver contract](https://github.com/CroqueMr/libreelec-CB1/blob/b52e599683636b1ae3771ebc01be413660df4fbb/projects/Generic/patches/linux/linux-9920-amd-dcn-native-dv.patch) in LibreELEC/CB1. Pleazyng independently implemented the corresponding atomic userspace request, exact property admission, first-pageflip readback and teardown. See the [Linux HDMI status](docs/maintainers/linux-native-dolby-vision.md).
 
-- **Source implementation, 2026-12-10; native DV presentation still unfinished:** [@CroqueMr](https://github.com/CroqueMr) authored the [experimental AMD connector property](https://github.com/CroqueMr/libreelec-CB1/blob/b52e599683636b1ae3771ebc01be413660df4fbb/projects/Generic/patches/linux/linux-9920-amd-dcn-native-dv.patch) in the upstream LibreELEC/CB1 project. Pleazyng independently implemented a read-only probe for that exact atomic Boolean ABI, compositor-offered connector discovery and a validated internal DRM lease lifecycle. The [Wayland DRM lease protocol](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.49/staging/drm-lease/drm-lease-v1.xml) is vendored with its MIT copyright notices for NXP, Status Research & Development GmbH and Xaver Hugl. No upstream author is represented as contributing to this fork. Carrier packing, frame/metadata integration and native HDMI presentation remain unfinished; no external player or service is used. See the [implementation boundary](docs/maintainers/linux-native-dolby-vision.md).
+- **Source implementation, 2026-12-10; qualification status updated 2026-12-28:** [@CroqueMr](https://github.com/CroqueMr) authored the [experimental AMD connector property](https://github.com/CroqueMr/libreelec-CB1/blob/b52e599683636b1ae3771ebc01be413660df4fbb/projects/Generic/patches/linux/linux-9920-amd-dcn-native-dv.patch) in the upstream LibreELEC/CB1 project. Pleazyng independently implemented a read-only probe for that exact atomic Boolean ABI, compositor-offered connector discovery, frame and metadata association, carrier packing, and a validated internal DRM lease lifecycle. The [Wayland DRM lease protocol](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.49/staging/drm-lease/drm-lease-v1.xml) is vendored with its MIT copyright notices for NXP, Status Research & Development GmbH and Xaver Hugl. These are source-level paths with modeled-driver qualification; physical HDMI output remains unqualified. No upstream author is represented as contributing to this fork and no external player or service is used. See the [implementation record](docs/maintainers/linux-native-dolby-vision.md).
 
-- **Planned / not yet shipped, 2026-12-10:** [@CroqueMr](https://github.com/CroqueMr)'s [CB1 native engine/API and driver transport at b52e599](https://github.com/CroqueMr/libreelec-CB1/tree/b52e599683636b1ae3771ebc01be413660df4fbb) informed Pleazyng's independent [internal DV output boundary review](docs/maintainers/linux-native-dolby-vision.md#exact-implementation-boundary--2026-12-10). The review records the missing matched renderer adapter, carrier, connector owner and presentation transaction. No native CB1 port or DV HDMI capability is claimed; the historical external handoff remains removed.
+- **Research report, 2026-12-28:** [@hadesdevls](https://github.com/hadesdevls) contributed the Hades [player-led Dolby Vision mapping and rendering-performance report](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0). Pleazyng independently implemented its in-process Linux mapping and connector integration; the upstream report is not an implementation dependency. Physical HDMI qualification remains open. See the [Linux implementation record](docs/maintainers/linux-native-dolby-vision.md).
+
+- **Research disposition, 2026-12-10 (updated 2026-12-28):** [@CroqueMr](https://github.com/CroqueMr)'s [CB1 native engine/API and driver transport at b52e599](https://github.com/CroqueMr/libreelec-CB1/tree/b52e599683636b1ae3771ebc01be413660df4fbb) informed Pleazyng's independent [internal DV output boundary review](docs/maintainers/linux-native-dolby-vision.md#exact-implementation-boundary--2026-12-10). Pleazyng has since implemented its own embedded adapter, carrier and output transaction; the CB1 engine itself was not ported. Physical HDMI output remains unqualified, and the historical external handoff remains removed.
 
 - With auto-play next disabled, finish an episode in picture-in-picture without starting the next one; leave the Play Next prompt waiting for the viewer. In Watch Together, let the room end its shared media, route end-credit skipping through the room, and suppress an end action when nothing remains to end. [@edde746](https://github.com/edde746) contributed these fixes to upstream Plezy in [commit b3d4e66](https://github.com/edde746/plezy/commit/b3d4e66da12e340c8653c777f85aef5bb777ad97) for [issue #3150](https://github.com/edde746/plezy/issues/3150) and [commit 9182ac9](https://github.com/edde746/plezy/commit/9182ac99f5e352e679b53393a2765eefc1c04d68) for [issue #3147](https://github.com/edde746/plezy/issues/3147). Pleazyng independently adapted the PiP completion decision and room-driven completion/credit-skip path to its existing completion latch and Watch Together provider.
 
@@ -452,3 +509,29 @@ and [per-frame subtitle repetition](https://github.com/edde746/mpv-build/commit/
 Pleazyng independently integrated and verified them with its existing normal
 FEL/HDR/neural packages. This does not imply participation in or endorsement
 of this fork. See the [playback compositor guide](docs/plezyng/playback-compositor.md).
+
+### PS5 HDMI research and experimental Linux driver
+
+[@dangerouslaser](https://github.com/dangerouslaser) contributed the
+[PS5 FLAVA3 vendor slot](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5)
+and [reported PS5 Pro results](https://github.com/dangerouslaser/linux-ps5/blob/6f8475536ac7002bc72f8ab77d925ed19a7d391c/README.ps5.md)
+in a Linux 7.3 port of [@CroqueMr](https://github.com/CroqueMr)'s
+[Standard DV work](https://github.com/dangerouslaser/linux-ps5/commit/6c9fbcce4f6ce7628e1574f200c0027f7c17c51a).
+[@Slip-Up](https://github.com/Slip-Up) contributed the
+[FLAVA3](https://github.com/ps5-linux/ps5-linux-patches/pull/63)
+and [VERDE](https://github.com/ps5-linux/ps5-linux-patches/pull/81)
+HDMI work to PS5 Linux. Pleazyng independently adapted the checksum, slot
+selection and resend order to its muted transaction and host tests.
+Physical qualification of this fork and a Sony OS transport remain open.
+These credits imply no involvement in or endorsement of Pleazyng.
+
+The [vendor packet investigation](ps5/hdmi/vendor-path.md) also uses
+[@dangerouslaser’s connector changes](https://github.com/dangerouslaser/linux-ps5/commit/b67d95f52056e8102728534c6cad96c31e5b75e5)
+for the PS5 Pro Linux property pair. Pleazyng independently integrated
+that path and modeled the separate [BC-250 DP transport](https://github.com/MastaG/linux-cachyos-bc250/commit/5fe2e00ba90ada4f924f464606a598d1cec520ff)
+from [@humdrum725](https://github.com/humdrum725) and the earlier
+[slot work](https://github.com/MastaG/linux-cachyos-bc250/blob/248164d4695a8fb058e81851ab35df3fb5b8aa41/patches/linux-cachyos/0041-bc250-hdr10plus-vsif.patch)
+from [@van-i0](https://github.com/van-i0). The
+[@xdCloudy name catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/0b164967603b541b1c7f7d9679bc35f58659a407)
+and [AnyPS5 model](https://github.com/boykopovar/AnyPS5/blob/d4f5734a1c79b588a0b0a5b7f9fe2edc2ba21376/core/libs/prx/libSceVideoOut/InventoryExports.cpp)
+informed the investigation of Sony OS. The DP packet model is offline only.

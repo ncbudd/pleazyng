@@ -1,10 +1,10 @@
 name: Android native checks
 on:
   pull_request:
-    paths: ['android/**', 'packages/**/android/**', '.github/workflows/android-native-checks.yml', 'scripts/prepare_android_*.py']
+    paths: ['android/**', 'native/video/hdr10plus*.h', 'test/native/video/**', 'packages/**/android/**', '.github/workflows/android-native-checks.yml', 'scripts/prepare_android_*.py']
   push:
     branches: [main]
-    paths: ['android/**', 'packages/**/android/**', '.github/workflows/android-native-checks.yml', 'scripts/prepare_android_*.py']
+    paths: ['android/**', 'native/video/hdr10plus*.h', 'test/native/video/**', 'packages/**/android/**', '.github/workflows/android-native-checks.yml', 'scripts/prepare_android_*.py']
   workflow_dispatch:
 permissions:
   contents: read

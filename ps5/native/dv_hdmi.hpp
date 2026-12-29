@@ -24,7 +24,35 @@ struct Sink {
                (uhd60 || (vic!=96 && vic!=97));
     }
 };
-void requestProbe(const Sink& connected);
+// A selection affects only the in-memory rehearsal. Keep both resolutions
+// together so the next decoded picture determines the actual VIC.
+inline unsigned nominalHz(unsigned vic){
+    switch(vic){
+        case 32: case 93:return 24;
+        case 33: case 94:return 25;
+        case 34: case 95:return 30;
+        case 31: case 96:return 50;
+        case 16: case 97:return 60;
+        default:return 0;
+    }
+}
+inline std::vector<unsigned> probeRates(const Sink& sink){
+    std::vector<unsigned> rates{0};
+    for(unsigned vic=93;vic<=97;vic++){
+        constexpr unsigned hd[]={32,33,34,31,16};
+        if(sink.allows(vic) || sink.allows(hd[vic-93]))rates.push_back(nominalHz(vic));
+    }
+    return rates;
+}
+void requestProbe(const Sink& connected,unsigned hz=0,std::optional<unsigned> activeVic={});
+// A candidate can be compared with a link analyzer only while the original
+// normalized live EDID still matches the packed probe.
+struct ProbeReference {
+    uint32_t rgbCrc;
+    int64_t pts;
+    unsigned vic;
+};
+std::optional<ProbeReference> probeReference(const Sink& connected);
 inline uint8_t checksum(const uint8_t* data,size_t size){
     unsigned sum=0;
     for(size_t i=0;i<size;i++)sum+=data[i];
@@ -105,7 +133,7 @@ inline Sink parseVideoOutEdid(const uint8_t* reply,size_t bytes){
     // The documented VideoOut raw probe returned 09 FF FF FF FF FF FF 00.
     // Accept only that exact transport quirk, after validating the original
     // extension count and every original block checksum. Saved EDIDs stay strict.
-    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || edid[126]+1!=blocks)
+    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || size_t(edid[126])+1!=blocks)
         return {SinkStatus::Invalid};
     std::array<uint8_t,512> normalized{};
     std::copy_n(edid,length,normalized.begin());
@@ -143,6 +171,21 @@ template<size_t N> inline Island encodeIsland(const std::array<uint8_t,N>& frame
         }
     }
     return result;
+}
+
+// Channel symbols during the data island only. The timing generator owns
+// sync, preamble and guard bands. The reference starts with AVI, then VSIF.
+using Terc4=std::array<std::array<uint16_t,3>,32>;
+inline Terc4 encodeTerc4(const Island& words,bool first,uint8_t sync=0){
+    constexpr uint16_t code[]={0x29c,0x263,0x2e4,0x2e2,0x171,0x11e,0x18e,0x13c,
+                               0x2cc,0x139,0x19c,0x2c6,0x28e,0x271,0x163,0x2c3};
+    Terc4 clocks{};
+    for(size_t i=0;i<words.size();++i){
+        unsigned word=words[i];
+        unsigned blue=((i||!first)?8:0)|((word&1)<<2)|(sync&3);
+        clocks[i]={code[blue],code[(word>>1)&15],code[(word>>5)&15]};
+    }
+    return clocks;
 }
 
 // A driver must apply both frames with the corresponding unmodified raster,

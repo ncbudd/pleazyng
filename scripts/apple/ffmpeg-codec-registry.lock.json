@@ -11611,19 +11611,19 @@
       "path": "lib/mpv/player/player_native.dart",
       "start_line": "  Future<void> _doInitialize() async {",
       "end_line": "  }",
-      "sha256": "cdac828c7eaca21571e170082a91dc4b22962d449845fa90479a6c3e810ace10"
+      "sha256": "c627db70c93e93aa306ca9ed77fb1b4b1a1c4c669a0e500f43ff5cbb15f310db"
     },
     {
       "path": "lib/mpv/player/player_native.dart",
       "start_line": "  Future<void> _setProperty(String name, String value, {required bool synchronizeRate}) async {",
       "end_line": "  }",
-      "sha256": "d9c7f028c7cc7efe4e057986db897ce67fb3e15a621ecb20ef41cd7e92cd1353"
+      "sha256": "3ff478a01013fcf46c9a7ecd1b2b96b5491f320542cc366b38480a0e1b001959"
     },
     {
       "path": "lib/mpv/player/player_native.dart",
       "start_line": "  Future<void> command(List<String> args) async {",
       "end_line": "  }",
-      "sha256": "ebdaeb6a6475ffb8174725699acec008ba25a696196f772a50c4329bf1402e01"
+      "sha256": "97dcbfa6f57ff4d67703f5f6f1db806baedf7f07bef860cf0895f53354f09d87"
     }
   ],
   "consumer_api_inventory": {

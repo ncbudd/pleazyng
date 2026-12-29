@@ -1,0 +1,47 @@
+name: Dolby Vision playback and recovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dv-playback.yml'
+      - 'lib/media/dolby_vision*.dart'
+      - 'lib/mpv/player/dolby_vision_base_layer.dart'
+      - 'lib/widgets/video_controls/widgets/performance_overlay/performance_stats*.dart'
+      - 'test/media/dolby*.dart'
+      - 'test/mpv/dolby_vision*.dart'
+      - 'test/widgets/performance_stats_service_test.dart'
+      - 'test/screens/video_player/dolby_vision*.dart'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/flutter/load_sdk_pin.py --github-env
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: false
+      - run: flutter pub get --enforce-lockfile
+      - name: Test profile selection, conversion, diagnostics and recovery
+        run: |
+          flutter test --reporter expanded test/media/dolby*.dart test/mpv/dolby_vision*.dart \
+            test/screens/video_player/dolby_vision*.dart test/widgets/performance_stats_service_test.dart
+      - name: Check playback diagnostics formatting
+        if: always() && env.FLUTTER_ROOT != ''
+        run: |
+          files=(lib/media/dolby_vision_playback.dart test/media/dolby_vision_playback_test.dart
+                 lib/media/dolby_vision_probe.dart test/media/dolby_vision_probe_test.dart
+                 lib/widgets/video_controls/widgets/performance_overlay/performance_stats*.dart
+                 test/widgets/performance_stats_service_test.dart)
+          bash scripts/format_dart.sh "${files[@]}"
+          git diff --exit-code -- "${files[@]}"

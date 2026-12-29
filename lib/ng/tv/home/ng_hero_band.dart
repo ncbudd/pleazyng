@@ -16,6 +16,7 @@ import '../focus/ng_focus_region.dart';
 import '../focus/ng_focus_scope.dart';
 import '../library/ng_library_grid.dart' show NgLabelTile;
 import '../theme/ng_obsidian.dart';
+import '../../../widgets/media_scroll_behavior.dart';
 import '../theme/ng_tokens.dart';
 import '../widgets/ng_surfaces.dart';
 import 'ng_home_cards.dart';
@@ -204,6 +205,7 @@ class NgBandRows extends StatefulWidget {
     required this.cardBuilder,
     required this.onKey,
     this.onItemFocused,
+    this.onNearEnd,
     this.onNavigate,
     this.header,
     this.footerHeight = 24,
@@ -224,6 +226,9 @@ class NgBandRows extends StatefulWidget {
   final bool Function(int row, int item, NgCardKey key) onKey;
   final void Function(int row, int item)? onItemFocused;
 
+  /// Mouse and touch scrolling can reach the last loaded row without focusing a card.
+  final VoidCallback? onNearEnd;
+
   /// Any directional key pressed on a card.
   final VoidCallback? onNavigate;
 
@@ -243,12 +248,26 @@ class NgBandRowsState extends State<NgBandRows> {
   @override
   void initState() {
     super.initState();
+    _page.addListener(_loadNextRows);
     _syncRotation();
+  }
+
+  bool _atEnd = false;
+
+  void _loadNextRows() {
+    if (widget.onNearEnd == null || widget.rows.isEmpty || !_page.hasClients) return;
+    final position = _page.position;
+    if (!position.hasContentDimensions) return;
+    final near = position.pixels > 0 && position.extentAfter <= _rowHeight(widget.rows.last) / 2;
+    if (near == _atEnd) return;
+    _atEnd = near;
+    if (near) widget.onNearEnd?.call();
   }
 
   @override
   void didUpdateWidget(NgBandRows oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.rows.length != widget.rows.length) _atEnd = false;
     _syncRotation();
   }
 
@@ -487,14 +506,13 @@ class NgBandRowsState extends State<NgBandRows> {
           clipper: _RowsViewportClip(top: widget.rowsTop - 40),
           child: SingleChildScrollView(
             controller: _page,
-            physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
             clipBehavior: Clip.none,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(height: widget.rowsTop),
                 ?widget.header,
-                for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens, tops[r]),
+                for (var r = 0; r < rows.length; r++) _buildRow(rows[r], r, tokens, tops[r], box.maxHeight),
                 SizedBox(height: footer),
               ],
             ),
@@ -504,15 +522,19 @@ class NgBandRowsState extends State<NgBandRows> {
     );
   }
 
-  Widget _buildRow(NgBandRow row, int rowIndex, NgTokens tokens, double top) {
+  Widget _buildRow(NgBandRow row, int rowIndex, NgTokens tokens, double top, double viewportHeight) {
     final size = _sizeOf(row);
     final left = widget.left;
+    final height = _rowHeight(row);
+    // Large posters on a short display can be taller than the space under the
+    // hero. Keep the row opaque until its captions have cleared the bottom fade.
+    final reveal = math.max(0.0, widget.rowsTop + height + widget.footerHeight - viewportHeight);
     return _RowAboveFade(
       page: _page,
-      top: top,
+      top: top + reveal,
       child: SizedBox(
         key: ValueKey('ng-row-${row.id}'),
-        height: _rowHeight(row),
+        height: height,
         child: NgFocusRegion(
           regionKey: widget.rowKey(rowIndex),
           child: Column(
@@ -532,38 +554,41 @@ class NgBandRowsState extends State<NgBandRows> {
                   // Cut at the content's left edge (less the focus ring), so a card scrolled past never shows as a
                   // sliver beside the rail.
                   clipper: _RowClip(left: left - NgGlowRoom.side),
-                  child: _RowLeftFade(
-                    controller: _scrollFor(row),
-                    from: left - 10,
-                    child: NgDimRow(
-                      child: ListView.separated(
-                        controller: _scrollFor(row),
-                        scrollDirection: Axis.horizontal,
-                        physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
-                        clipBehavior: Clip.none,
-                        padding: EdgeInsets.only(
-                          left: left + NgObsidian.leadInset,
-                          right: tokens.contentRightInset + size.width,
-                        ),
-                        itemCount: _cardCount(row),
-                        separatorBuilder: (context, index) => SizedBox(width: _gap),
-                        itemBuilder: (context, i) => i >= row.items.length
-                            ? _viewAllTile(row, rowIndex, size)
-                            : widget.cardBuilder(
-                                context,
-                                row,
-                                rowIndex,
-                                i,
-                                NgBandCard(
-                                  size: size,
-                                  focusKey: widget.itemKey(rowIndex, i),
-                                  onKey: (key) => _onCardKey(rowIndex, i, key),
-                                  onFocused: () {
-                                    widget.onItemFocused?.call(rowIndex, i);
-                                    _scrollRowTo(row, i);
-                                  },
+                  child: MediaRowInsets(
+                    left: left + _RowLeftFade.width,
+                    child: _RowLeftFade(
+                      controller: _scrollFor(row),
+                      from: left - 10,
+                      child: NgDimRow(
+                        child: ListView.separated(
+                          controller: _scrollFor(row),
+                          scrollDirection: Axis.horizontal,
+                          physics: PlatformDetector.isDesktopOS() ? null : const NeverScrollableScrollPhysics(),
+                          clipBehavior: Clip.none,
+                          padding: EdgeInsets.only(
+                            left: left + NgObsidian.leadInset,
+                            right: tokens.contentRightInset + size.width,
+                          ),
+                          itemCount: _cardCount(row),
+                          separatorBuilder: (context, index) => SizedBox(width: _gap),
+                          itemBuilder: (context, i) => i >= row.items.length
+                              ? _viewAllTile(row, rowIndex, size)
+                              : widget.cardBuilder(
+                                  context,
+                                  row,
+                                  rowIndex,
+                                  i,
+                                  NgBandCard(
+                                    size: size,
+                                    focusKey: widget.itemKey(rowIndex, i),
+                                    onKey: (key) => _onCardKey(rowIndex, i, key),
+                                    onFocused: () {
+                                      widget.onItemFocused?.call(rowIndex, i);
+                                      _scrollRowTo(row, i);
+                                    },
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
                     ),
                   ),

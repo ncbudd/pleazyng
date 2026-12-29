@@ -14,6 +14,7 @@ def wire_videoout(app, replace):
     runtime.write_text(text.replace("sizeof(evo_dovi_params)", "offsetof(evo_dovi_params,plz_probe_token)"))
     replace(runtime, "static evo_agc_device_t g_agc_dev = {0};", """static evo_agc_device_t g_agc_dev = {0};
 #include "pleazyng/videoout.h"
+#include "pleazyng/videoout_link.h"
 static plz_videoout plz_vo;
 static uint64_t plz_frame_probe;
 plz_flip_stats pleazyng_flip_stats(void){
@@ -22,6 +23,7 @@ plz_flip_stats pleazyng_flip_stats(void){
 }""")
     replace(runtime, "    g_agc_dev.flip_arg = 1;", """    g_agc_dev.flip_arg = 1;
     plz_vo=(plz_videoout){0};
+    plz_link=(plz_link_report){0};
     pleazyng_dv_set_tilemap(PS5_tilemap);
     plz_frame_probe=0;""")
     replace(runtime, "static void agc_wait_gpu_idle(unsigned timeout_ms)", """// Query only the port owned by this player. A timeout cannot authorize
@@ -30,9 +32,38 @@ static int plz_poll_flip(void){
     if(!plz_vo.marker)return 1;
     uint64_t status[16]={0};
     int rc=sceVideoOutGetFlipStatus(g_agc_dev.video_handle,status);
+    uint64_t token=plz_vo.probe;
     if(!plz_flip_retire(&plz_vo,rc,status[3]))return 0;
+    plz_output_retired(token,status[3],plz_vo.pts);
     agc_mode_switch_presented();
     return 1;
+}
+static void plz_write_analyzer_frame(const uint32_t *tiled,size_t bytes){
+    int index=g_agc_dev.active_backbuffer;
+    stream_copy_rows(g_agc_dev.scanout_buffers[index],bytes,(const uint8_t*)tiled,bytes,bytes,1);
+    // A paused frame or a failed submission must never reuse the diagnostic
+    // contents as a cached movie frame. Force a redraw on reuse of this slot.
+    g_agc_dev.video_pts[index]=INT64_MIN;
+    g_agc_dev.ui_dirty[index]=1;
+}
+static int plz_submit_video_flip(void){
+    if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;
+    if(plz_frame_probe)plz_before=plz_read_output();
+    int index=g_agc_dev.active_backbuffer;
+    const int64_t pts=g_agc_dev.video_pts[index];
+    // The GPU fence has completed. Only a separate, single-use analyzer
+    // request may replace this exact backbuffer, and only on an SDR port.
+    if(plz_frame_probe){
+        int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
+        pleazyng_dv_wire_copy(plz_frame_probe,pts,&plz_before,g_agc_dev.width,g_agc_dev.height,
+            scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+    }
+    int rc=sceVideoOutSubmitFlip(g_agc_dev.video_handle,index,1,(int64_t)g_agc_dev.flip_arg);
+    if(!rc){
+        plz_flip_sent(&plz_vo,(uint64_t)g_agc_dev.flip_arg,plz_frame_probe,pts);
+        plz_frame_probe=0;
+    }
+    return rc;
 }
 static void plz_drop_frame(void){
     if(plz_frame_probe)pleazyng_dv_revoke(plz_frame_probe);
@@ -63,13 +94,17 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
         ++plz_vo.rejected;
         plz_drop_frame();
         return;''')
-    replace(runtime, "            int32_t fliprc = sceVideoOutSubmitFlip", """            if(waits>=500000u/step_us){
+    text = runtime.read_text()
+    a = text.index("            int32_t fliprc = sceVideoOutSubmitFlip")
+    b = text.index("            g_agc_dev.fence_expect[slot] = 0;", a)
+    replace(runtime, text[a:b], """            if(waits>=500000u/step_us){
                 // Keep both slot and fence until frame_begin observes completion.
                 ++plz_vo.fenceTimeouts;
                 plz_drop_frame();
                 return;
             }
-            int32_t fliprc = sceVideoOutSubmitFlip""")
+            int32_t fliprc = plz_submit_video_flip();
+""")
     text = runtime.read_text()
     a = text.index("             * Bounded so a stalled display")
     b = text.index("            /* Frame 40:", a)
@@ -80,9 +115,6 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
                 plz_drop_frame();
                 return;
             }
-            plz_flip_sent(&plz_vo,(uint64_t)g_agc_dev.flip_arg,plz_frame_probe,
-                          g_agc_dev.video_pts[g_agc_dev.active_backbuffer]);
-            plz_frame_probe=0;
             unsigned fwaits=0;
             while(!plz_poll_flip() && fwaits<120u){
                 sceVideoOutWaitVblank(g_agc_dev.video_handle);
@@ -117,3 +149,27 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
     replace(runtime, "    evo_agc_runtime_note_video_pts(pts_us);\n    return 0;", """    evo_agc_runtime_note_video_pts(pts_us);
     plz_frame_probe=probe;
     return 0;""")
+
+    # Keep the requested mode for the existing retry policy. Read the
+    # physical refresh back from the port after presentation.
+    replace(runtime, "    if (rc == 0) {\n        agc_mode_switch_note(k_vo_rates[rate].name, switch_t0);",
+            """    static const unsigned refresh[EVO_VO_RATE_COUNT]={
+        [EVO_VO_RATE_23_976]=1,[EVO_VO_RATE_24]=4,[EVO_VO_RATE_50]=2,[EVO_VO_RATE_119_88]=13};
+    plz_configured(rc,refresh[rate]);
+    if (rc == 0) {
+        agc_mode_switch_note(k_vo_rates[rate].name, switch_t0);""")
+    replace(runtime, "        g_agc_dev.is_120hz = (rate == EVO_VO_RATE_119_88) ? 1 : 0;",
+            "        if(!vrc && vres.refresh_rate)g_agc_dev.is_120hz=vres.refresh_rate==13;")
+    # The display can hold the old buffer set across a timing change.
+    # Mutating GPU targets while unregister was refused breaks scanout.
+    replace(runtime, "    if (new_w > 0 && new_h > 0 && (new_w != g_agc_dev.width || new_h != g_agc_dev.height)) {",
+            "    if (!rc && new_w > 0 && new_h > 0 && (new_w != g_agc_dev.width || new_h != g_agc_dev.height)) {")
+    replace(runtime, """            sceVideoOutUnregisterBuffers(g_agc_dev.video_handle, 0);
+            (void)evo_agc_apply_render_size(g_agc_dev.agc_defaults, new_w, new_h);""",
+            """            int unreg=sceVideoOutUnregisterBuffers(g_agc_dev.video_handle,0);
+            if(unreg){
+                evo_boot_log("agc: keeping registered scanout after unregister rc=%d",unreg);
+                evo_boot_log_flush();
+                return rc;
+            }
+            (void)evo_agc_apply_render_size(g_agc_dev.agc_defaults, new_w, new_h);""")

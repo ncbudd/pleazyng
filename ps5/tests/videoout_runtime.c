@@ -1,18 +1,96 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Exercise the prepared renderer itself with a scripted display port.
-// Unused console entry points are discarded at link time.
-#include "media/src/evo_agc_runtime.c"
-#include <assert.h>
+#include "videoout_port.h"
 
-static uint64_t completed;
-static int result,observations,revocations;
-
-int32_t sceVideoOutGetFlipStatus(int32_t handle,void *status){
-    assert(handle==42);
-    ((uint64_t*)status)[3]=completed;
-    return result;
+static int observations,revocations;
+static void check_output(void){
+    g_agc_dev.video_handle=-1;
+    assert(pleazyng_videoout_link().active.modeRc==PLZ_VO_NO_PORT && !loads);
+    g_agc_dev.video_handle=42;
+    missing=1;
+    plz_output_sample sample=pleazyng_videoout_link().active;
+    assert(sample.modeRc==PLZ_VO_ABSENT && sample.capsRc==PLZ_VO_ABSENT && sample.dynamicRange==2);
+    missing=0;plz_queries.loaded=0;
+    sample=pleazyng_videoout_link().active;
+    assert(sample.capabilities==0x181 && plz_output_vic(&sample)==97);
+    assert(sample.mode.encoding==17 && sample.mode.range==34 && sample.mode.colorimetry==51 && sample.mode.depth==68);
+    uint8_t edid[513];
+    assert(pleazyng_read_videoout_edid(edid)==PLZ_EDID_READ && edid[0]==2 && loads==4);
+    assert(modeCalls==1 && capsCalls==1);
+    range=1;
+    sample=plz_read_output();
+    assert(sample.capabilities==0x101 && sample.dynamicRange==1 && loads==4);
+    failMode=failCaps=failPort=-17;
+    sample=plz_read_output();
+    assert(!sample.capabilities && !sample.dynamicRange && !sample.mode.refresh && !plz_output_vic(&sample));
+    failMode=failCaps=failPort=0;
+    shortMode=1;
+    assert(plz_read_output().modeRc==PLZ_VO_LAYOUT);
+    shortMode=0;
+    const unsigned tokens[]={1,2,3,4,6,13,255},uhd[]={93,96,97,93,95,0,0},hd[]={32,31,16,32,34,0,0};
+    for(unsigned i=0;i<7;++i){
+        refresh=portRate=tokens[i];
+        resolution=12;sample=plz_read_output();assert(plz_output_vic(&sample)==uhd[i]);
+        resolution=11;sample=plz_read_output();assert(plz_output_vic(&sample)==hd[i]);
+        resolution=10;sample=plz_read_output();assert(!plz_output_vic(&sample));
+    }
+    resolution=12;range=2;refresh=3;portRate=1;
+    sample=plz_read_output();assert(!plz_output_vic(&sample));
+    portRate=3;
 }
-void evo_boot_log(const char *fmt,...){(void)fmt;}
+
+static void present(void){
+    ++g_agc_dev.flip_arg;
+    assert(!plz_submit_video_flip());
+    completed=g_agc_dev.flip_arg;
+    assert(plz_poll_flip());
+}
+
+static void modes(void){
+    static evo_agc_gpu_regs_t regs;
+    g_agc_dev.gpu_regs=&regs;
+    g_agc_dev.pipelines[EVO_AGC_PIPE_VIDEO_HDR_PQ].valid=1;
+    attributeRc=-5;
+    assert(evo_agc_runtime_set_hdr_output(1)<0 && !g_agc_dev.is_hdr);
+    attributeRc=0;
+    assert(!evo_agc_runtime_set_hdr_output(1) && attributeFormat==EVO_AGC_VIDEO_FORMAT_HDR);
+    present();
+    assert(!evo_agc_runtime_set_hdr_output(0) && attributeFormat==EVO_AGC_VIDEO_FORMAT_SDR);
+    present();
+    assert(!g_agc_dev.is_hdr && pleazyng_videoout_link().active.dynamicRange==2);
+    g_agc_dev.rate_supported=~0u;
+    configRc=(int32_t)0x8029001e;
+    assert(evo_agc_runtime_set_output_rate(EVO_VO_RATE_24)==configRc && configured==3);
+    assert(!evo_agc_runtime_supports_output_rate(EVO_VO_RATE_24) && plz_link.configureRc==configRc);
+    configRc=0;
+    assert(!evo_agc_runtime_set_output_rate(EVO_VO_RATE_119_88) && configured==15);
+    assert(!evo_agc_runtime_is_120hz());
+    unsigned calls=modeCalls;
+    present();
+    assert(plz_link.requestedRefresh==13 && plz_link.settled.mode.refresh==3 && !evo_agc_runtime_is_120hz());
+    refresh=portRate=13;
+    for(int i=1;i<60;i++)present();
+    assert(evo_agc_runtime_is_120hz() && plz_link.flips==32 && plz_link.settled.mode.refresh==13);
+    assert(modeCalls==calls+4);
+    resolution=11;busy=1;
+    assert(!evo_agc_runtime_set_output_rate(EVO_VO_RATE_DEFAULT) && configured==1);
+    assert(!busy && g_agc_dev.width==3840 && g_agc_dev.height==2160);
+    resolution=12;failMode=-17;
+    refresh=portRate=3;
+    present();
+    assert(!evo_agc_runtime_is_120hz());
+    failMode=0;
+}
+
+
+int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,int w,int h,
+        size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){
+    (void)token;(void)pts;(void)before;(void)w;(void)h;(void)bytes;(void)readEdid;(void)copy;
+    return 0;
+}
+void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t marker,
+        const plz_output_sample *before,const plz_output_sample *after,int (*readEdid)(uint8_t*)){
+    if(token)assert(pts==191 && marker && before && after && readEdid);
+}
 void pleazyng_dv_observe_flip(uint64_t token,int64_t pts){
     assert(token==27 && pts==191);
     ++observations;
@@ -44,9 +122,14 @@ static void readback(int w,int h){
 int main(void){
     readback(1920,1080);
     readback(3840,2160);
-    g_agc_dev.video_handle=42;
+    check_output();
     g_agc_dev.mode_switch_what="test";
-    plz_flip_sent(&plz_vo,UINT64_C(0x100000037),27,191);
+    g_agc_dev.flip_arg=INT64_C(0x100000037);
+    plz_frame_probe=27;
+    g_agc_dev.video_pts[g_agc_dev.active_backbuffer]=191;
+    assert(!plz_submit_video_flip() && plz_submit_video_flip()<0);
+    assert(!plz_link.probe.marker);
+    refresh=portRate=4;
     completed=0x37;
     assert(!plz_poll_flip());
     completed=plz_vo.marker;
@@ -57,6 +140,10 @@ int main(void){
     result=0;
     assert(plz_poll_flip() && plz_poll_flip());
     assert(!g_agc_dev.mode_switch_what && observations==1);
+    assert(plz_link.probe.token==27 && plz_link.probe.marker==completed);
+    assert(plz_output_vic(&plz_link.probe.before)==97 && plz_output_vic(&plz_link.probe.after)==93);
+    assert(!plz_same_timing(&plz_link.probe.before,&plz_link.probe.after));
+    refresh=portRate=3;
     plz_flip_stats stats=pleazyng_flip_stats();
     assert(stats.submitted==1 && stats.retired==1 && stats.timeouts==1 && stats.late==1);
 
@@ -65,9 +152,11 @@ int main(void){
     g_agc_dev.video_pts[0]=88;
     g_agc_dev.video_pts[1]=99;
     plz_frame_probe=31;
+    flipRc=-8;assert(plz_submit_video_flip()==-8);flipRc=0;
     plz_drop_frame();
     assert(!g_agc_dev.frame_active && !plz_frame_probe && revocations==1);
     assert(g_agc_dev.active_backbuffer==1 && g_agc_dev.ui_dirty[1]);
     assert(g_agc_dev.video_pts[0]==88 && g_agc_dev.video_pts[1]==INT64_MIN);
-    puts("Prepared VideoOut renderer completion and failed-frame recovery passed");
+    modes();
+    puts("Prepared VideoOut ABI, HDMI readback, HDR retyping, rate changes, flips and recovery passed");
 }

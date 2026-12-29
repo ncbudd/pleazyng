@@ -65,9 +65,28 @@ def private_release_ci():
 
 
 class AppleQueueTests(unittest.TestCase):
+    def test_mac_mount_helper_routes_apple_scratch_to_kspls0(self):
+        mount_helper = (ROOT / "scripts/mount_macos_native_build_nfs.sh").read_text(encoding="utf-8")
+        self.assertIn('kspls0_host="kspls0.tail.snape.local"', mount_helper)
+        self.assertIn('kspls0_ip="100.64.0.7"', mount_helper)
+        self.assertIn('client_ip="100.64.0.2"', mount_helper)
+        self.assertIn('mount_one /Volumes/pleazyng-apple-jit-kspls0 "$kspls0_export"', mount_helper)
+        self.assertIn('mount_one /Volumes/s "$kspls0_export"', mount_helper)
+        self.assertIn('mount_one /Volumes/plezyng-native-build-kspld0 "$kspld0_export"', mount_helper)
+
+    def test_kspls0_export_is_limited_to_the_mac_runner_and_task_root(self):
+        export = (ROOT / "ops/kspls0/pleazyng-apple-jit.exports").read_text(encoding="utf-8")
+        self.assertEqual(
+            export.splitlines()[-1],
+            "/mnt/datapool_lvm_media/macos-profile/pleazyng-apple-jit-20261229 "
+            "100.64.0.2(rw,sync,root_squash,no_subtree_check,sec=sys)",
+        )
+        self.assertNotIn("all_squash", export)
+        self.assertNotIn("192.168.50.0/24", export)
+
     def test_standalone_private_apple_launcher_defaults_to_nfs_workspace(self):
         launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
-        self.assertIn('readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/p/runs}"', launcher)
+        self.assertIn('readonly WORK_RUNS_ROOT="${APPLE_JIT_RUNS_ROOT:-/Volumes/s/runs}"', launcher)
         self.assertIn("free_kib >= 4 * 1024 * 1024", launcher)
         self.assertIn("nfs_free_kib >= 40 * 1024 * 1024", launcher)
         self.assertIn('export TMPDIR="$WORKSPACE_ROOT/_temp"', launcher)
@@ -83,7 +102,7 @@ class AppleQueueTests(unittest.TestCase):
                 evidence_run_dir = Path(scratch) / "42"
                 self.assertEqual(queue.launch_job("42", 123, 1, evidence_run_dir), 0)
             environment = launch.call_args.kwargs["env"]
-            self.assertEqual(environment["APPLE_JIT_RUNS_ROOT"], "/Volumes/p/runs")
+            self.assertEqual(environment["APPLE_JIT_RUNS_ROOT"], "/Volumes/s/runs")
             self.assertEqual(environment["APPLE_JIT_EVIDENCE_DIR"], str(evidence_run_dir))
 
     def test_apple_billing_workflow_keeps_flutter_cache_on_nfs(self):
@@ -135,6 +154,82 @@ class AppleQueueTests(unittest.TestCase):
         self.assertFalse(queue.is_apple_job(job, "43", run))
         self.assertFalse(queue.is_apple_job(job, "42", {**run, "actor": {"login": "other"}}))
         self.assertFalse(queue.is_apple_job(job, "42", {**run, "event": "pull_request"}))
+
+    def test_private_launcher_uses_public_fallback_only_for_public_run_metadata(self):
+        launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
+        self.assertIn("run_api_read()", launcher)
+        self.assertIn('"$RUN_URL/jobs?per_page=100"', launcher)
+        self.assertEqual(launcher.count('run_api_read "$RUN_URL/jobs?per_page=100"'), 2)
+        self.assertNotIn('gh api "$RUN_URL/jobs?per_page=100"', launcher)
+        self.assertNotIn('$(run_api_read ', launcher)
+        self.assertIn('local job_path="repos/$ORG/$REPO/actions/jobs/"', launcher)
+        self.assertIn('cancelled_run="$api_response"', launcher)
+        self.assertIn(
+            'cancelled_job="$api_response"',
+            launcher,
+        )
+        self.assertIn('--connect-timeout 5 --max-time 20', launcher)
+        self.assertIn('api_response="$(public_actions_get "$path")"', launcher)
+        self.assertIn('[[ "$response" != *"API rate limit exceeded"* ]]', launcher)
+        self.assertIn("https://api.github.com/$path", launcher)
+        self.assertIn('gh api --method POST "$API_ROOT/runners/generate-jitconfig"', launcher)
+
+    def test_private_launcher_public_fallback_persists_and_is_bounded(self):
+        launcher = (ROOT / "scripts/launch_apple_jit_runner.sh").read_text(encoding="utf-8")
+        helper_start = launcher.index("use_public_actions_read=0\n")
+        helper_end = launcher.index('\nrun_api_read "$RUN_URL"', helper_start)
+        helpers = launcher[helper_start:helper_end]
+
+        with tempfile.TemporaryDirectory(prefix="pleazyng-apple-read-helper-") as temporary:
+            root = Path(temporary)
+            gh = root / "gh"
+            curl = root / "curl"
+            script = root / "exercise-helper.sh"
+            gh_log = root / "gh.log"
+            curl_log = root / "curl.log"
+            gh.write_text(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$GH_LOG\"\n"
+                "printf '%s\\n' 'gh: API rate limit exceeded' >&2\nexit 1\n",
+                encoding="utf-8",
+            )
+            curl.write_text(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$CURL_LOG\"\n"
+                "for last do :; done\n"
+                "case \"$last\" in\n"
+                "  */actions/runs/42/jobs\\?per_page=100) printf '%s\\n' '{\"jobs\":[]}' ;;\n"
+                "  */actions/jobs/123) printf '%s\\n' '{\"id\":123}' ;;\n"
+                "  */actions/runs/42) printf '%s\\n' '{\"id\":42}' ;;\n"
+                "  *) printf 'unexpected URL: %s\\n' \"$last\" >&2; exit 2 ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            gh.chmod(0o755)
+            curl.chmod(0o755)
+            script.write_text(
+                "#!/usr/bin/env bash\nset -euo pipefail\n"
+                'ORG="snapetech-org"\nREPO="pleazyng"\n'
+                f"{helpers}\n"
+                'run_api_read "repos/$ORG/$REPO/actions/runs/42"\n'
+                "[[ \"$api_response\" == '{\"id\":42}' ]]\n"
+                'run_api_read "repos/$ORG/$REPO/actions/runs/42/jobs?per_page=100"\n'
+                "[[ \"$api_response\" == '{\"jobs\":[]}' ]]\n"
+                'run_api_read "repos/$ORG/$REPO/actions/jobs/123"\n'
+                "[[ \"$api_response\" == '{\"id\":123}' ]]\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["bash", str(script)],
+                env={**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"],
+                     "GH_LOG": str(gh_log), "CURL_LOG": str(curl_log)},
+                capture_output=True,
+                text=True,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(gh_log.read_text(encoding="utf-8").splitlines()), 1)
+            curl_calls = curl_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(curl_calls), 3)
+            self.assertTrue(all("--connect-timeout 5 --max-time 20" in call for call in curl_calls))
 
     def test_trusted_main_store_signing_preflight_is_admitted(self):
         run = failed_release()
@@ -248,6 +343,49 @@ class AppleQueueTests(unittest.TestCase):
             self.assertEqual(queue.gh_json('api', 'repos/example/actions/jobs'), {'jobs': []})
         self.assertEqual(read.call_count, 2)
         sleep.assert_called_once_with(2)
+
+    def test_public_run_metadata_falls_back_after_authenticated_rate_limit(self):
+        limited = subprocess.CompletedProcess([], 1, '', 'gh: API rate limit exceeded for user ID 123')
+        run = {"id": 42, "status": "queued"}
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = json.dumps(run).encode()
+        with (
+            patch.object(queue, "PUBLIC_READ_FALLBACK", False),
+            patch.object(queue.subprocess, "run", return_value=limited) as read,
+            patch.object(queue, "urlopen", return_value=response) as public_read,
+        ):
+            self.assertEqual(queue.gh_json("api", "repos/snapetech-org/pleazyng/actions/runs/42"), run)
+            self.assertEqual(queue.gh_json("api", "repos/snapetech-org/pleazyng/actions/runs/42"), run)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(public_read.call_count, 2)
+        request = public_read.call_args.args[0]
+        self.assertEqual(
+            request.full_url,
+            "https://api.github.com/repos/snapetech-org/pleazyng/actions/runs/42",
+        )
+        self.assertNotIn("Authorization", request.headers)
+        self.assertEqual(
+            queue.public_actions_read_path((
+                "api", "repos/snapetech-org/pleazyng/actions/runs/42/jobs?per_page=100",
+            )),
+            "repos/snapetech-org/pleazyng/actions/runs/42/jobs?per_page=100",
+        )
+
+    def test_rate_limit_fallback_is_limited_to_public_run_and_job_gets(self):
+        limited = subprocess.CompletedProcess([], 1, '', 'gh: API rate limit exceeded for user ID 123')
+        with (
+            patch.object(queue, "PUBLIC_READ_FALLBACK", False),
+            patch.object(queue.subprocess, "run", return_value=limited) as read,
+            patch.object(queue, "urlopen") as public_read,
+        ):
+            with self.assertRaises(queue.QueueError):
+                queue.gh_json("api", "orgs/snapetech-org/actions/runner-groups/8/runners?per_page=100")
+            with self.assertRaises(queue.QueueError):
+                queue.gh_json("api", "repos/other/pleazyng/actions/runs/42")
+        public_read.assert_not_called()
+        self.assertEqual(read.call_count, 2)
 
     def test_truncated_github_json_response_retries_before_abandoning_apple_queue(self):
         responses = (
@@ -535,7 +673,7 @@ class DerivedDataCleanupTests(unittest.TestCase):
         (path / "Logs").mkdir()
         (path / "Logs/build.log").write_text("diagnostic")
         with (path / "info.plist").open("wb") as stream:
-            plistlib.dump({"WorkspacePath": f"/Volumes/p/runs/p{run_id}-1-ios/ios/Runner.xcworkspace"}, stream)
+            plistlib.dump({"WorkspacePath": f"/Volumes/s/runs/p{run_id}-1-ios/ios/Runner.xcworkspace"}, stream)
         return path
 
     def test_success_clears_only_matching_output_and_preserves_logs(self):

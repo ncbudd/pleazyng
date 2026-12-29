@@ -13,6 +13,7 @@ import '../../services/music/music_playback_service.dart';
 import '../../services/music/music_audio_policy.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/music/music_favorites_shelf.dart';
+import '../../widgets/watched_indicator.dart';
 
 class MusicDrivingScreen extends StatelessWidget {
   const MusicDrivingScreen({super.key});
@@ -52,7 +53,7 @@ class MusicDrivingScreen extends StatelessWidget {
                       itemCount: tracks.length,
                       itemBuilder: (_, index) => ListTile(
                         minVerticalPadding: 16,
-                        title: Text(tracks[index].displayTitle),
+                        title: WatchedLabel(item: tracks[index], child: Text(tracks[index].displayTitle)),
                         subtitle: Text(tracks[index].trackArtistTitle ?? ''),
                         onTap: () => Navigator.pop(sheetContext, tracks[index]),
                       ),

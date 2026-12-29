@@ -321,7 +321,7 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
             (SettingsService.instanceOrNull?.read(SettingsService.experimentalDolbyVision) ??
                 SettingsService.experimentalDolbyVision.defaultValue),
         dolbyVisionDisabled: SettingsService.instanceOrNull?.read(SettingsService.disableDolbyVision) ?? false,
-        isTranscoding: result.isTranscoding,
+        isTranscoding: !result.carriesOriginalVideo,
       );
       if (shouldAttemptWebOsProfile7) {
         if (currentPlayer.playerType == 'webos') {
@@ -501,7 +501,9 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
         onMediaAvailabilityChanged: (available) => primaryMediaOpened = available,
       );
       if (primaryMediaOpened) {
-        if (_webosProfile7FelRouteSelected) {
+        if (_webosProfile7FelRouteSelected &&
+            currentPlayer is PlayerSystem &&
+            currentPlayer.usingWebOsDolbyVisionPlane) {
           appLogger.i(
             'LG NDL reported its pipeline playing for Profile 7; Dolby Vision/FEL composition, rendered frame and panel format remain unconfirmed',
           );

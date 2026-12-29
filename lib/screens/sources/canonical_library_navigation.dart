@@ -1,3 +1,4 @@
+import '../../utils/media_copy_label.dart';
 import '../../providers/hidden_libraries_provider.dart';
 import '../../utils/global_key_utils.dart';
 import 'package:flutter/material.dart';
@@ -59,10 +60,10 @@ Future<void> openCanonicalCard(BuildContext context, CanonicalLibraryCard card) 
       itemCount: copies.length,
       itemBuilder: (context, index) {
         final copy = copies[index], entry = copy.entry;
-        final name =
-            copy.serverItem?.serverName ??
-            sources.sources.where((source) => source.id == copy.source).firstOrNull?.name ??
-            t.streaming.cloudFiles;
+        final serverItem = copy.serverItem;
+        final name = serverItem != null
+            ? copyLocation(context, serverItem)
+            : sources.sources.where((source) => source.id == copy.source).firstOrNull?.name ?? t.streaming.cloudFiles;
         final formats =
             entry?.files
                 .where((file) => !file.sampleOnly)

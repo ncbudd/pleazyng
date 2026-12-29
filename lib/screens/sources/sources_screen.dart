@@ -56,6 +56,7 @@ import 'source_navigation.dart';
 import 'source_sync_screen.dart';
 import 'podcasts_screen.dart';
 import 'podcast_actions.dart';
+import '../../widgets/watched_indicator.dart';
 import '../lending/public_libraries_screen.dart';
 import '../remote_streams/remote_cloud_files_screen.dart';
 import '../settings/remote_streaming_settings_screen.dart';
@@ -232,7 +233,15 @@ class _SourcesScreenState extends State<SourcesScreen> {
             key: ValueKey(card?.id ?? entry.key),
             entry: entry,
             onTap: () => _open(entry),
-            progress: _progress.where((p) => p.entryKey == entry.key && !p.finished).firstOrNull?.fraction,
+            watched: _finishedEntries.contains(entry.key),
+            progress: _finishedEntries.contains(entry.key)
+                ? null
+                : _progress
+                      .where(
+                        (p) => p.entryKey == entry.key && (_shelfMode == null || p.mode == _shelfMode) && !p.finished,
+                      )
+                      .firstOrNull
+                      ?.fraction,
           )
         : MediaCard(
             key: ValueKey(card!.id),
@@ -259,6 +268,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
   }
 
   List<PublicationProgress> _progress = [];
+  Set<String> _finishedEntries = const {};
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _offline = {};
   List<Map<String, dynamic>> _downloadJobs = const [];
@@ -674,6 +684,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
       setState(() {
         _entries = uniqueItems;
         _progress = progress;
+        _finishedEntries = finishedPublicationKeys(progress, mode: _shelfMode);
       });
     } catch (e) {
       if (mounted && request == _request) {
@@ -1047,6 +1058,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         t.streaming.availableCopiesCount(count: _canonicalCards[e.key]!.copies.length),
     ].where((s) => s.isNotEmpty).join(' · '),
     glyph: _glyphFor(e.kind),
+    watched: _finishedEntries.contains(e.key),
     progress: progress?.fraction,
     onTap: () => _open(e),
   );
@@ -1579,6 +1591,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         t.streaming.availableCopiesCount(count: _canonicalCards[e.key]!.copies.length),
     ].where((s) => s.isNotEmpty).join(' · '),
     icon: sourceItemIcon(e.kind),
+    trailing: _finishedEntries.contains(e.key) ? WatchedBadge(label: t.fileSources.finished) : null,
     onTap: () => _open(e),
     index: index,
     count: count,

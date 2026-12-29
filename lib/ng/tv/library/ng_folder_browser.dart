@@ -6,6 +6,7 @@ import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
 import '../../../media/media_kind.dart';
 import '../../../media/media_library.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/library/ng_library_data.dart' show NgFolderData;
 import '../../core/home/home_row.dart' show HomeCardShape;
 import '../focus/ng_focus_key.dart';
@@ -240,12 +241,15 @@ class _FolderRowState extends State<_FolderRow> {
           leading: SizedBox(
             width: 32,
             height: 44,
-            child: folder
-                ? Center(child: NgGlyph('folder', size: 22, color: NgTokens.of(context).textSecondary))
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: NgCardArt(item: item, shape: HomeCardShape.poster, size: const Size(32, 44)),
-                  ),
+            child: WatchedArtwork(
+              item: item,
+              child: folder
+                  ? Center(child: NgGlyph('folder', size: 22, color: NgTokens.of(context).textSecondary))
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: NgCardArt(item: item, shape: HomeCardShape.poster, size: const Size(32, 44)),
+                    ),
+            ),
           ),
           end: folder ? NgRowEnd.chevron() : null,
         ),

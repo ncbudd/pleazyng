@@ -52,6 +52,15 @@ class TvMpvSourceMirrorTests(unittest.TestCase):
         self.assertLess(hunk.index(source), hunk.index(apply))
         self.assertLess(hunk.index(apply), hunk.index(extra_patch))
 
+    def test_audio_fixes_follow_their_driver_and_are_recorded_in_the_build(self) -> None:
+        patch_text = (ROOT / "scripts/tv_mpv/video.patch").read_text(encoding="utf-8")
+        for tv, anchor in (("webos", "cross_mpv_source"), ("tizen", "record_patch ao_tizen")):
+            with self.subTest(target=tv):
+                script = patch_text.rsplit(f"+++ b/scripts/build_libmpv_{tv}.sh", 1)[1].split("--- a/", 1)[0]
+                apply = f'patch --batch --fuzz=0 -p1 -i "$PLEAZYNG_TV_MPV_SOURCE/{tv}-audio-resume.patch"'
+                self.assertLess(script.index(anchor), script.index(apply))
+                self.assertLess(script.index(apply), script.index(f"record_patch pleazyng_{tv}_audio_resume"))
+
     def test_ndl_analysis_uses_the_lg_wrapper_and_meson_staged_source(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1916,6 +1916,62 @@ void main() {
       expect(m.isServerOnline(ServerId('jf-machine')), isTrue);
       expect(m.refusedServerIds, isNot(contains('jf-machine')));
     });
+
+    test('an old probe cannot overwrite the same account after its client is replaced', () async {
+      final requestStarted = Completer<void>();
+      final allowResponse = Completer<void>();
+      final userA = JellyfinClient.forTesting(
+        connection: _jellyfinConnection('user-a'),
+        httpClient: MockClient((_) async {
+          requestStarted.complete();
+          await allowResponse.future;
+          return http.Response('', 403);
+        }),
+      );
+      final userB = _jellyfinClient('user-a');
+      final m = MultiServerManager();
+      addTearDown(m.dispose);
+
+      m.debugRegisterJellyfinClientForTesting(userA);
+      final healthFuture = m.checkServerHealth();
+      await requestStarted.future;
+      m.debugRegisterJellyfinClientForTesting(userB, online: true);
+      allowResponse.complete();
+      await healthFuture;
+
+      expect(m.getClient(ServerId('jf-machine')), same(userB));
+      expect(m.isServerOnline(ServerId('jf-machine')), isTrue);
+      expect(m.isClientOnline(ServerId('jf-machine'), clientScopeId: 'jf-machine/user-a'), isTrue);
+      expect(m.refusedServerIds, isNot(contains('jf-machine')));
+    });
+
+    test('a newer probe wins when a profile reuses the same client', () async {
+      final requestStarted = Completer<void>();
+      final allowResponse = Completer<void>();
+      final userA = JellyfinClient.forTesting(
+        connection: _jellyfinConnection('user-a'),
+        httpClient: MockClient((_) async {
+          if (requestStarted.isCompleted) return http.Response('{}', 200);
+          requestStarted.complete();
+          await allowResponse.future;
+          return http.Response('', 403);
+        }),
+      );
+      final m = MultiServerManager();
+      addTearDown(m.dispose);
+
+      m.debugRegisterJellyfinClientForTesting(userA);
+      final healthFuture = m.checkServerHealth();
+      await requestStarted.future;
+      expect(await m.addJellyfinConnection(_jellyfinConnection('user-a')), isTrue);
+      allowResponse.complete();
+      await healthFuture;
+
+      expect(m.getClient(ServerId('jf-machine')), same(userA));
+      expect(m.isServerOnline(ServerId('jf-machine')), isTrue);
+      expect(m.isClientOnline(ServerId('jf-machine'), clientScopeId: 'jf-machine/user-a'), isTrue);
+      expect(m.refusedServerIds, isNot(contains('jf-machine')));
+    });
   });
 
   group('addJellyfinConnection endpoint trust admission', () {

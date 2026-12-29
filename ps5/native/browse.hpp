@@ -147,7 +147,10 @@
             if(matchAt(title,q)==string::npos)continue;
             add(title,start>0?"Continue watching":"Recent",pleazyng::origin(path.c_str()),[this,title,path,start]{
                 if(path.compare(0,6,"evo://"))play(path,title);
-                else ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),start);
+                else parentalAuthorize(true,"",[this,title,path,start]{
+                    if(!ProviderHostScreen::launchRecent(path.c_str(),title.c_str(),start))
+                        page.hint="Reconnect the source.";
+                },path);
             },{},nullptr,"Recent");
         }
         collectLocal();
@@ -157,7 +160,7 @@
                 entry.category=="Listen"?"Audio":entry.category=="Watch"?"Videos":"Reading");
         }
         for(auto &pick:picks)if(matchAt(pick.title,q)!=string::npos && localPickPath(pick.ref).empty())
-            add(pick.title,pickSource(pick),"Saved picks",[this,pick]{openPick(pick);},{},nullptr,"Saved picks");
+            add(pick.title,pickSource(pick),"Saved picks",[this,pick]{openPick(pick);},{},nullptr,"Saved picks",0,knownFinished(pick.ref));
         auto servers=connected(true);
         if(servers.empty()){
             page.hint="Local results only. Open Connectors to add a server.";finishBrowse();return;

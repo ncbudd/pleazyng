@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Arguments are the prepared player and the configured, pinned FFmpeg tree.
+set -euo pipefail
+player=$(realpath "$1")
+ff=$(realpath "$2")
+cd "$(dirname "$0")/../.."
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+flags=(-I"$player" -I"$player/include" -I"$player/media/include" -I"$player/pp/include"
+       -I"$player/shaders/agc" -I"$player/addons/include" -I"$ff"
+       -O2 -ffunction-sections -fdata-sections)
+gcc -std=gnu11 "${flags[@]}" -c ps5/tests/videoout_wire.c -o "$tmp/port.o"
+gcc -std=gnu11 "${flags[@]}" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
+g++ -std=c++17 "${flags[@]}" -pthread ps5/tests/videoout_wire.cpp "$tmp/port.o" "$tmp/json.o" \
+    "$ff/libavutil/libavutil.a" -Wl,--gc-sections -lm -o "$tmp/wire"
+(cd "$tmp" && ./wire)
+python3 -B scripts/check_hdmi_capture.py "$tmp/virtual.jsonl" --mode standard-dv \
+    --refresh 60000/1001 --fps 24000/1001 --seconds 1 --require-islands \
+    --carrier-prefixes "$tmp/virtual.rgb" --probe "$tmp/virtual-probe.json"
+python3 -B ps5/hdmi/vendor_path.py reference "$tmp/virtual-probe.json"
+python3 -B ps5/hdmi/vendor_path.py sequence "$tmp/sequence.json"
+python3 -B ps5/hdmi/vendor_path.py scanout "$tmp/analyzer.json" --rgb "$tmp/analyzer.rgb"
+python3 -B - "$tmp" <<'PY'
+import json
+from pathlib import Path
+import sys
+from ps5.hdmi.vendor_path import scanout
+root = Path(sys.argv[1])
+raw = root / "analyzer.rgb"
+probe = json.loads((root / "analyzer.json").read_text())
+def reject(data):
+    try:
+        scanout(data, raw)
+    except ValueError:
+        return
+    raise AssertionError("false-positive analyzer match")
+reject(json.loads((root / "virtual-probe.json").read_text()))
+reject(dict(probe, simulated=True))
+for change in (dict(carrierMarker="0"), dict(compatibilityMarker="1"), dict(analyzerStatus="Link changed"),
+               dict(afterFlip=dict(probe["videoOutLink"]["afterFlip"], depth=0))):
+    reject(dict(probe, videoOutLink=dict(probe["videoOutLink"], **change)))
+picture = raw.read_bytes()
+with raw.open("r+b") as stream:
+    stream.seek(-1, 2)
+    stream.write(bytes([picture[-1] ^ 1]))
+reject(probe)
+with raw.open("ab") as stream:
+    stream.write(picture)
+    stream.write(picture)
+out = scanout(probe, raw)
+assert (out["firstFrame"], out["lastFrame"]) == (1, 2) and not out["hardwareVerified"]
+with raw.open("ab") as stream:
+    stream.write(b"x")
+reject(probe)
+PY
+if [[ -n ${PS5_FEL_CLIP:-} ]]; then
+    # Use the host demuxer and matching decoder together. The minimal
+    # pinned archive above only includes the elementary-stream decoder.
+    pkg-config --atleast-version=59 libavutil
+    read -ra media <<< "$(pkg-config --cflags --libs libavformat libavcodec libavutil)"
+    gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_fel_smoke.c "${media[@]}" -o "$tmp/fel.o"
+    g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
+        "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
+    "$tmp/fel-wire" "$PS5_FEL_CLIP"
+fi

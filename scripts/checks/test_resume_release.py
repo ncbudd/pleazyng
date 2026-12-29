@@ -120,6 +120,49 @@ class ResumeReleaseTests(unittest.TestCase):
 
         self.assertIn('Release CI / Android JVM and Native Tests', plan['failed_jobs'])
 
+    def test_hybrid_resume_accepts_private_apple_group_with_source_bound_selection_receipt(self):
+        self.run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.4'
+        self.pages[1].extend([
+            {'name': 'Build WebOS TV package (ARMv7)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'success'},
+            {'name': 'Release CI / Apple native reliability (tvOS)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'failure', 'runner_name': 'gha-macbook-air-77-1-a1b2',
+             'runner_group_name': 'private-apple-builds'},
+        ])
+        self.artifacts.append({'name': 'runner-selection-ci-77-1', 'expired': False,
+                               'digest': 'sha256:'+'f'*64,
+                               'workflow_run': {'id': 77, 'head_sha': 'a'*40}})
+
+        plan = inspect_run(77, get=self.api)
+
+        self.assertIn('Release CI / Apple native reliability (tvOS)', plan['failed_jobs'])
+
+    def test_hybrid_resume_requires_private_apple_group_for_apple_jobs(self):
+        self.run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.4'
+        self.pages[1].extend([
+            {'name': 'Build WebOS TV package (ARMv7)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'success'},
+            {'name': 'Release CI / Apple native reliability (tvOS)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'failure', 'runner_name': 'gha-macbook-air-77-1-a1b2',
+             'runner_group_name': 'ng-shared-main-jit'},
+        ])
+
+        with self.assertRaisesRegex(GateError, 'approved private runner group'):
+            inspect_run(77, get=self.api)
+
+    def test_hybrid_resume_rejects_private_apple_group_for_nonapple_jobs(self):
+        self.run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.4'
+        self.pages[1].extend([
+            {'name': 'Build WebOS TV package (ARMv7)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'success'},
+            {'name': 'Release CI / Android JVM and Native Tests', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'failure', 'runner_name': 'gha-macbook-air-77-1-a1b2',
+             'runner_group_name': 'private-apple-builds'},
+        ])
+
+        with self.assertRaisesRegex(GateError, 'approved private runner group'):
+            inspect_run(77, get=self.api)
+
     def test_hybrid_resume_rejects_private_jit_without_selection_receipt(self):
         self.run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.4'
         self.pages[1].extend([
@@ -161,7 +204,7 @@ class ResumeReleaseTests(unittest.TestCase):
              'runner_group_name': 'unreviewed-private-group'},
         ])
 
-        with self.assertRaisesRegex(GateError, 'approved shared JIT group'):
+        with self.assertRaisesRegex(GateError, 'approved private runner group'):
             inspect_run(77, get=self.api)
 
     def test_hybrid_resume_rejects_runner_with_missing_or_null_group(self):
@@ -178,7 +221,7 @@ class ResumeReleaseTests(unittest.TestCase):
             ])
 
             with self.subTest(runner_group_name=group_value), self.assertRaisesRegex(
-                GateError, 'approved shared JIT group'
+                GateError, 'approved private runner group'
             ):
                 inspect_run(77, get=self.api)
 
@@ -197,7 +240,7 @@ class ResumeReleaseTests(unittest.TestCase):
              'status': 'completed', 'conclusion': 'failure', 'runner_group_name': 'unreviewed-private-group'},
         ])
 
-        with self.assertRaisesRegex(GateError, 'approved shared JIT group'):
+        with self.assertRaisesRegex(GateError, 'approved private runner group'):
             inspect_run(77, get=self.api)
 
         self.pages[1] = [item for item in self.pages[1] if item.get('name') != 'Release CI / Android JVM and Native Tests'
@@ -211,6 +254,20 @@ class ResumeReleaseTests(unittest.TestCase):
 
         with self.assertRaisesRegex(GateError, 'selection receipt'):
             inspect_run(77, get=self.api)
+
+    def test_hybrid_resume_does_not_treat_unassigned_job_as_private(self):
+        self.run['display_title'] = 'action:release:pool:hybrid:tag:v3.0.4'
+        self.pages[1].extend([
+            {'name': 'Build WebOS TV package (ARMv7)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'success'},
+            {'name': 'Build tvOS developer package (arm64)', 'run_attempt': 1,
+             'status': 'completed', 'conclusion': 'cancelled', 'runner_name': '',
+             'runner_group_name': '', 'labels': ['self-hosted', 'macOS', 'ARM64', 'private-apple']},
+        ])
+
+        plan = inspect_run(77, get=self.api)
+
+        self.assertIn('Build tvOS developer package (arm64)', plan['failed_jobs'])
 
 
 if __name__ == '__main__':

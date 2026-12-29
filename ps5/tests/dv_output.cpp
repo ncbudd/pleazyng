@@ -10,6 +10,12 @@
 
 int main(){
     using namespace plzdv;
+    uint32_t rgb[]={0x00123456,0xffabcdef};
+    assert(rgbCrc(rgb,2)==0xded7a860u);
+    rgb[0]|=0xff000000;
+    assert(rgbCrc(rgb,2)==0xded7a860u);
+    rgb[1]^=1;
+    assert(rgbCrc(rgb,2)!=0xded7a860u);
     StandardDvMetadata m;
     m.opponent_to_rgb_q13={9574,0,13802,9574,-1540,-5348,9574,17610,0};
     m.rgb_to_lms_q14={7222,8771,390,2654,12430,1300,0,422,15962};
@@ -68,8 +74,63 @@ int main(){
             yuv[index]=old;
         }
     }
+    {
+        Transport cached;
+        auto next=[&]{return cached.prepare(m,yuv.data(),320*180*3/2,320,180,0);};
+        assert(next()==PLZ_DV_PACKED);
+        std::weak_ptr<uint32_t> prior=cached.raster;
+        auto address=cached.raster.get();
+        cached.discard();
+        assert(prior.expired() && next()==PLZ_DV_PACKED && cached.raster.get()==address);
+        auto hold=cached.raster;
+        cached.discard();
+        assert(next()==PLZ_DV_PACKED && cached.raster!=hold);
+        cached.reset();
+        std::thread release([p=std::move(hold)]()mutable{p.reset();});
+        release.join();
+    }
     auto edid=fixture::standard();
     auto read=[&]{return parseEdid(edid.data(),edid.size());};
+    {
+        // A cold producer may reuse its source immediately after enqueue.
+        // Skip a scene change and reject the next flip. Only a successful
+        // flip may consume that refresh or advance the metadata ID.
+        Stream stream;
+        auto epoch=stream.epoch();
+        auto src=std::shared_ptr<uint16_t>(new uint16_t[pixels*3/2](),std::default_delete<uint16_t[]>());
+        auto send=[&](int pts,bool refresh=false){
+            auto meta=m;
+            meta.scene_refresh=refresh;
+            src.get()[pixels-1]=pts;
+            return stream.enqueue(epoch,meta,src,pixels*3/2,w,h,pts);
+        };
+        StandardDvPacketState state;
+        auto show=[&](int pts,bool refresh,bool displayed=true){
+            auto frame=stream.acquire(epoch,pts,read(),93);
+            assert(frame && frame->pts==pts);
+            auto expected=PrepareStandardDvPackets(m,state,refresh,w,h);
+            assert(expected && expected->count==frame->packets);
+            for(size_t i=0;i<expected->count*StandardDvPacketBatch::kPixelsPerPacket;++i)
+                assert(frame->raster.get()[i]==CarrierPixel(*expected,i,0,0));
+            assert(frame->raster.get()[pixels-1]==CarrierPixel(*expected,pixels-1,pts,0));
+            assert(stream.complete(frame->ticket,displayed));
+            if(displayed)state=std::move(expected->next_state);
+        };
+        assert(send(1) && send(2) && send(3,true));
+        show(1,true);
+        show(2,false);
+        assert(send(4) && send(5));
+        show(4,true,false);
+        show(5,true);
+        assert(send(6));
+        show(6,false);
+        assert(!stream.acquire(epoch,9,read(),93));
+        src.get()[pixels]=4096;
+        assert(!send(9));
+        src.get()[pixels]=0;
+        assert(send(9));
+        show(9,false);
+    }
     {
         constexpr int cropped=1606;
         constexpr int pad=(h-cropped)/2;
@@ -251,19 +312,92 @@ int main(){
     fixture.blocks[2].level=254;
     pleazyng_dv_request();assert(pleazyng_dv_claim());pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(!pleazyng_dv_status().probeVic);
-    requestProbe(sink);assert(pleazyng_dv_claim());
+    {
+        StandardDvMetadata ipt;
+        fixture.head.disable_residual_flag=1;
+        assert(!authored(&md,ipt,5));
+        fixture.head.bl_video_full_range_flag=1;
+        c.signal_color_space=2;
+        assert(!authored(&md,ipt,5)); // limited-range luma offset
+        c.ycc_to_rgb_offset[0]={0,1};
+        assert(authored(&md,ipt,5) && ipt.space==StandardDvColorSpace::kIpt);
+        assert(!authored(&md,ipt,8));
+        Transport p5;
+        assert(p5.prepare(ipt,yuv.data(),yuv.size(),w,h,101)==PLZ_DV_PACKED && verify(p5));
+        assert(p5.pending->next_state.payload[61]==2 && p5.pending->next_state.payload[20]==0);
+        fixture.head.vdr_rpu_profile=1;
+        assert(!authored(&md,ipt,5));
+        fixture.head.vdr_rpu_profile=0;
+        fixture.head.bl_video_full_range_flag=0;
+        fixture.head.disable_residual_flag=0;
+        c.signal_color_space=0;
+        c.ycc_to_rgb_offset[0]={1,16};
+    }
+    assert(probeRates(sink)==std::vector<unsigned>({0,24,60}));
+    assert(probeRates({})==std::vector<unsigned>({0}));
+    assert(nominalHz(16)==60 && nominalHz(31)==50 && nominalHz(33)==25 && nominalHz(34)==30);
+    requestProbe(sink,50);assert(pleazyng_dv_claim());
+    assert(!pleazyng_dv_finish(&md,yuv.data(),w,h,100));
+    assert(!probeReference(sink) && !pleazyng_dv_status().probeVic);
+    requestProbe(sink,0,16);assert(pleazyng_dv_claim());
+    assert(!pleazyng_dv_finish(&md,yuv.data(),w,h,100)); // UHD cannot use a 1080p link
+    requestProbe(sink,0,97);assert(pleazyng_dv_claim());
     requestProbe({}); // Re-arming cannot change the claimed sink.
     auto stale=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(stale && !pleazyng_dv_observed());
-    requestProbe(sink);assert(pleazyng_dv_claim());
+    assert(probeReference(sink)->vic==97);
+    requestProbe(sink,24,97);assert(pleazyng_dv_claim());
     auto current=pleazyng_dv_finish(&md,yuv.data(),w,h,100);
     assert(current && stale!=current);
+    auto probeResult=probeReference(sink);
+    assert(probeResult && probeResult->pts==100 && probeResult->vic==93);
+    auto replaced=sink;
+    replaced.edid.back()^=1;
+    assert(!probeReference(replaced) && !probeReference({}));
     pleazyng_dv_observe_flip(stale,100);pleazyng_dv_observe_flip(current,99);
     assert(!pleazyng_dv_observed());
     pleazyng_dv_observe_flip(current,100);assert(pleazyng_dv_observed());
+    assert(pleazyng_dv_observed_token()==current);
     auto result=pleazyng_dv_status();
     assert(result.probeVic==93);
     assert(result.state==PLZ_DV_PACKED && result.width==w && result.height==h && result.packets==1);
+    {
+        auto live=[](uint8_t* reply){
+            auto data=fixture::standard();
+            reply[0]=2;
+            std::copy(data.begin(),data.end(),reply+1);
+            return int(PLZ_EDID_READ);
+        };
+        constexpr uint64_t first=UINT64_C(0x20000000000001);
+        for(int fault=0;fault<5;++fault){
+            plz_output_sample link{};
+            link.mode.size=sizeof(link.mode);
+            link.mode.refresh=link.portRefresh=1;
+            link.mode.resolution=12;
+            link.width=w;link.height=h;
+            startSequence(sink,0,93);
+            assert(pleazyng_dv_claim());
+            auto token=pleazyng_dv_finish(&md,yuv.data(),w,h,1);
+            assert(token);
+            pleazyng_dv_sequence_flip(token,1,first,&link,&link,live);
+            assert(sequenceReport().active() && sequenceReport().stableTiming==1);
+            assert(pleazyng_dv_claim());
+            if(fault==4){
+                fixture.head.disable_residual_flag=1;
+                assert(!pleazyng_dv_finish_profile(&md,yuv.data(),w,h,2,8));
+                fixture.head.disable_residual_flag=0;
+                assert(sequenceReport().state==SequenceState::Discontinuity);
+            }else{
+                token=pleazyng_dv_finish(&md,yuv.data(),w,h,2);
+                assert(token);
+                if(fault==2)link.mode.refresh=link.portRefresh=4;
+                if(fault==3)++link.mode.depth;
+                pleazyng_dv_sequence_flip(token,2,fault<2?first-fault:first+1,&link,&link,live);
+                assert(sequenceReport().state==(fault<2?SequenceState::MissedFlip:SequenceState::DisplayChanged));
+            }
+            assert(sequenceReport().count==1 && sequenceReport().stableTiming==1 && !pleazyng_dv_claim());
+        }
+    }
     {
         plz_dv_stream stream;
         auto id=pleazyng_dv_epoch(&stream);

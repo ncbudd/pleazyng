@@ -183,6 +183,14 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         require(check_anvil_feature_output(&spec,modelPath,pw,ph,input.data(),result.data()),
                 "Full GPU feature tensor differs from the CPU reference");
         std::printf("ANVIL-%c %dx%d full GPU feature tensor matches CPU reference\n",model,w,h);
+    }else if(w==240 && h==144){
+        require(check_anvil_feature_output(&spec,modelPath,pw,ph,input.data(),result.data()),
+                "Fast-size GPU feature tensor differs from the CPU reference");
+        std::printf("ANVIL-%c %dx%d fast-size GPU feature tensor matches CPU reference\n",model,w,h);
+        std::printf("ANVIL-%c %dx%d GPU graph %.2f ms\n",model,w,h,elapsed/1e6);
+        std::printf("ANVIL-%c %dx%d feature arena %.2f MiB\n",model,w,h,layout.bytes/1048576.);
+        glDeleteBuffers(1,&arena);
+        return;
     }
     double total=0;
     const int count=w*h*3,step=count/10+1;
@@ -229,9 +237,10 @@ int main(int argc,char **argv){
                 check(c.program,*c.spec,c.weights,c.modelPath,102,94,0,
                       f->quality==1?'S':'M',f);
                 return PLZ_REFINE_APPLIED;
-            }};
+            },nullptr,nullptr,nullptr};
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
+        check(program,spec,buffer,argv[i+2],240,144,-1,i?'M':'S');
         check(program,spec,buffer,argv[i+2],1920,1080,2+i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],3840,2160,4+i,i?'M':'S');
         glDeleteBuffers(1,&buffer);

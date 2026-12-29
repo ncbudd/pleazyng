@@ -38,6 +38,39 @@ class TitleCheck(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "reserved"):
                 check_catalog(TITLE, self.tree, lambda _: dict(self.own, source_repo=repo))
 
+    def test_exact_unpublished_pleazyng_reservation_is_ours(self):
+        reservation = {
+            "titleid": TITLE,
+            "name": "Pleazyng",
+            "kind": "app",
+            "category": "video",
+            "description": "Experimental native PS5 media client with Plex, Jellyfin and Emby integrations, built on EVO Player.",
+            "license": "GPL-3.0",
+            "author": "Snape Tech",
+            "version": "v3.0.64",
+            "source_repo": None,
+            "artifact_url": None,
+            "sha256": None,
+            "icon_url": None,
+        }
+        self.tree["tree"].append({"type": "blob", "path": f"apps/{TITLE}.json"})
+        get_record = lambda _: reservation
+        self.assertEqual(check_catalog(TITLE, self.tree, get_record), 211)
+        for changes in (
+            {"author": "Another publisher"},
+            {"description": "A different app"},
+            {"version": "v3.0.63"},
+            {"artifact_url": "https://example.invalid/app.pkg"},
+            {"icon_url": "https://example.invalid/icon.png"},
+        ):
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                check_catalog(TITLE, self.tree, lambda _, changes=changes: dict(reservation, **changes))
+
+        missing_icon = dict(reservation)
+        del missing_icon["icon_url"]
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            check_catalog(TITLE, self.tree, lambda _: missing_icon)
+
     def test_shared_ids_and_incomplete_records(self):
         self.tree["tree"].append({"type": "blob", "path": f"apps/{TITLE}-other.json"})
         with self.assertRaisesRegex(ValueError, "reserved"):

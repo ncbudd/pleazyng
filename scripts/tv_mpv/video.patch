@@ -119,6 +119,10 @@ index cd77494..1880184 100644
 +8161dd789a5ac4cd622285ff56dc3f497bdad689e32ac609d5dc8c481e44227c  https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/linux/videodev2.h
 --- a/scripts/build_libmpv_tizen.sh
 +++ b/scripts/build_libmpv_tizen.sh
+@@ -243 +243,3 @@ build_mpv() {
+   record_patch ao_tizen
++  (cd "$CROSS_MPV_DIR" && patch --batch --fuzz=0 -p1 -i "$PLEAZYNG_TV_MPV_SOURCE/tizen-audio-resume.patch")
++  record_patch pleazyng_tizen_audio_resume
 @@ -304,0 +305 @@
 +  licenses+=(libpng freetype fribidi harfbuzz libunibreak libass)
 @@ -317 +318 @@
@@ -134,6 +138,10 @@ index cd77494..1880184 100644
 +  build_libass
 --- a/scripts/build_libmpv_webos.sh
 +++ b/scripts/build_libmpv_webos.sh
+@@ -220 +220,3 @@ build_mpv() {
+   cross_mpv_source
++  (cd "$CROSS_MPV_DIR" && patch --batch --fuzz=0 -p1 -i "$PLEAZYNG_TV_MPV_SOURCE/webos-audio-resume.patch")
++  record_patch pleazyng_webos_audio_resume
 @@ -275,0 +276 @@
 +  licenses+=(libpng freetype fribidi harfbuzz libunibreak libass)
 @@ -288 +289 @@

@@ -2,6 +2,46 @@
 
 ## [Unreleased]
 
+- Fill in and correct interface text that was still English or wrong in many of the app languages. The new translations are machine-drafted.
+
+- Fix PS5 ANVIL game-app linking while preserving serialized memory operations. The app leaves launch credentials unchanged, checks direct GPU access at `/dev/gc`, and falls back to CPU inference when that access is unavailable.
+
+- Preserve Dolby Vision and P010 playback behavior while bringing the native Kotlin sources within formatting and static-analysis limits.
+- Add PS5 local profile selection with optional four-digit PINs, separate saved picks and Watchlists, and profile-scoped portable Hub and embedded-player preferences, including startup and Home layout. Provider account and server identity remain managed in Connectors.
+- Add native PS5 parental controls with a persisted PIN, age limit, unrated-video handling, per-channel IPTV/Xtream/Jellyfin/Emby locks and protected playback across local, server, Live TV, saved picks, Watch Together and Multiview routes.
+- Add a confirmed PS5 settings reset across the native Hub and embedded player while preserving sign-ins, parental controls and personal media data. Pleazyng independently adapted the settings-reset workflow contributed upstream to Plezy by [@edde746](https://github.com/edde746) in [commit `19ab6a21b9b9`](https://github.com/edde746/plezy/commit/19ab6a21b9b92b4c0d866a0e88c35277bf46df7f).
+- Add portable PS5 Hub and embedded-player settings export and restore on USB. The versioned backup validates settings before applying them, preserves compatibility with earlier Hub-only backups and excludes credentials, parental controls, network/service configuration and personal media data.
+- Add persisted native PS5 language selection from the existing 37 app catalogs to Hub, embedded-player UI and settings labels, and matching static RML page text. Missing or ambiguous translations fall back to English; dynamic media and provider text stays unchanged.
+- Wire Normal and Fast ANVIL to a lazy, player-owned OpenAGC compute queue with fenced buffer lifetime, per-decoder frame spans and CPU fallback when native compute is unavailable. Pleazyng's PS5 integration serializes OpenAGC's memory and Prospero-driver operations with a process-wide pthread mutex because the selected public payload SDK does not export its VM lock symbols. [@bizkut](https://github.com/bizkut) contributed the runtime API and direct Prospero backend to upstream [OpenAGC](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73); Pleazyng independently integrated and adapted them. PS5 shader output and sustained console timing remain unqualified.
+- Improve generated HDR10+ luminance on Android and TV. Add experimental Linux HDR10+ output on compatible leased HDMI displays. Pleazyng independently adapted the [driver interface](https://github.com/hadesdevls/LibreELEC-Hades/commit/a62e1de519dbd1c9524428f6413e69947413f653) by [@hadesdevls](https://github.com/hadesdevls) and addressed the [distribution issue](https://github.com/hadesdevls/LibreELEC-Hades/issues/10) reported by [@cinema-ONE](https://github.com/cinema-ONE) in LibreELEC-Hades.
+- Widen Linux HDR chroma-plane offset arithmetic before multiplication to avoid signed overflow.
+- Add experimental player-led Linux Dolby Vision output in the embedded player, with display mapping and connector-state readback. Physical HDMI output remains unqualified. [@hadesdevls](https://github.com/hadesdevls) contributed an upstream Hades report on player-led Dolby Vision and rendering performance ([commit `b1ebf10`](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0)); Pleazyng independently implemented its embedded path.
+- Add experimental Windows TV-led Dolby Vision output on compatible NVIDIA HDMI paths, with rollback to the normal route. Physical output still requires hardware verification.
+- Match title-copy action icons to the app's rounded icon style.
+- Sort Plex video libraries by the last time you played an item, even when the server omits that choice. Active filters and the selected sort stand out, and direction controls have translated labels. [@edde746](https://github.com/edde746) contributed the upstream Plezy implementations for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671). Pleazyng independently adapted these changes for Flutter.
+- Keep a late server response from marking a newer login offline. Pleazyng independently adapted the [probe ordering](https://github.com/edde746/plezy/commit/5718fc8bc911abfd379e36749f65d2dc0a9e011a) and [client replacement](https://github.com/edde746/plezy/commit/88bc7250200882cb3b36db3b2cd1c700da3c91fd) fixes that [@edde746](https://github.com/edde746) contributed to upstream Plezy.
+- Respect the volume ceiling mpv accepts, including a lower custom limit. On Android, redraw resized video and release mpv's display rate when clearing playback. Pleazyng independently adapted the upstream implementations for [mpv volume limits](https://github.com/edde746/plezy/commit/1defa421c89e16bb82ca8ac709fff6b78d949b91), [surface redraw](https://github.com/edde746/plezy/commit/9410fa48e4ae8eaa1ca1b72d5429db5f8403f2f4) and [frame-rate reset](https://github.com/edde746/plezy/commit/6937f31d39666ee7b7a688cda4d9f7e358d67c79) contributed by [@edde746](https://github.com/edde746) to Plezy.
+- Hold the picture while desktop audio output recovers. Restore a lost audio track on supported native players and keep compatible TV receivers active during passthrough pauses.
+- Guard local watchlist updates when their detail page is disposed or the active profile changes.
+- Add Watchlist above Libraries on PS5. Console bookmarks have their own search, title sorting, playback and undo, separate from Saved Picks.
+- Restore a permanent Watchlist above Libraries and a one-press movie and show bookmark. Browse profile-specific device saves offline, search and filter connected lists, and remove titles from a chosen source.
+- Add mouse paging arrows to horizontal lists throughout the app and let viewers scroll down to see the year and other details under posters.
+- Show the server that owns each streaming copy on Play buttons, in version comparisons and in playback and download pickers.
+- Fill available space on TV actor pages with more rows of credits, add paging arrows and mouse wheel support, and let viewers open and scroll the full biography.
+- Run Intel Rosetta release qualification on the compatible macOS 26 Apple Silicon runner and serialize it with hosted Apple jobs.
+- Require zero dropped frames in the PS5 four-pane host qualification cases.
+- Add a persisted PS5 accessibility setting for a thicker focus outline on posters.
+- Add persisted system, 12-hour and 24-hour clock formats to native PS5 appearance settings.
+- Add a local activity log viewer that redacts older entries again, plus packaged privacy, license and project-notice pages in native PS5 Help and About.
+- Add native PS5 problem reports with same-network phone links and local current or previous-run report saves.
+- Add persisted PS5 Default/Large/Larger accessibility text size across native Hub and embedded-player menus.
+- Adapt PS5 ANVIL Fast inference size after deadline misses while keeping motion search at source resolution, then restore quality after timely playback.
+- Add read-only PS5 connection checks for configured catalog sources, with retry, sign-in guidance and stale-response protection.
+- Copy PS5 streaming dependency sources without requiring NFS permission or extended-attribute preservation.
+- Scope Android Gradle cache keys to Android build inputs so unrelated repository files cannot time out the cache post-step.
+- Route Apple billing simulator sandbox runs through the explicit private Apple JIT claim so the broker can start them when verified capacity is available.
+- Fill the remaining untranslated interface text in every language. The new translations are machine-drafted and include the Trakt attribution, Apple trial disclosure and IPTV store source notice.
+- Recognize Pleazyng's exact unpublished PS5 title reservation while continuing to reject conflicting catalog entries.
 - Mark the Android Automotive microphone feature as optional so Amazon device filtering can include compatible vehicles.
 - Build the Windows Steam codec retry test before CTest runs it, and guard the native reliability target list against this omission.
 - Synchronize the Cloudflare OAuth long-poll regression test with waiter registration so the duplicate-poll assertion is deterministic.
@@ -34,6 +74,7 @@
 - Skip Android display-rate requests from decoder opens that have been superseded.
 - Validate local ZIP subtitle records and remove abandoned or unused staged subtitle files after player use; isolate same-name shared and dropped files.
 - Keep release dispatch names compatible with shared JIT admission when Apple builds use hosted runners.
+- Refresh MSYS2 signing trust before installing the Windows ARM64 release compiler.
 - Require approved runner-group metadata and a retained selection receipt before resuming private hybrid release jobs.
 - Keep full release runner-acquisition retries on the canonical broker-admitted release title, ignore only their verified failed source attempt, and preserve exact frozen-candidate checks.
 - Let the release controller ignore an exact failed candidate preflight only when all build and release-assembly jobs stayed skipped.
@@ -139,11 +180,12 @@
 
 - Record the current-source billing Worker retest: 23 tests pass, sandbox health returns 204, and production capabilities and tip routes remain closed.
 - Record current Play, Cloudflare and Apple billing qualification status, including the outstanding local Apple simulator and store-verification gates.
+- Refresh billing qualification status with 25 Worker tests and 26 Python Apple harness/build-safety tests passing; keep Play purchase/restore and Apple LOCALTEST qualification pending while the Agent VM and Mac runner are unavailable.
 - Pass 62 focused supporter UI and service tests for lifetime offers, restore, tip gating and Apple trial disclosure; keep these separate from live App Store sandbox qualification.
 - Route Android billing sandbox compilation and packaging through the capacity-selected local JIT runner, and fail closed when private capacity is unavailable.
 - Record the successful 2026-12-24 KSPLD0 local JIT Play AAB build and clarify that its release-mode artifact does not qualify sandbox purchases.
 - Record the Apple sandbox tester and NFS-backed Mac capacity; document the Packer admission PR and GitHub Actions billing gate blocking the private simulator workflow.
-- Build the Apple billing simulator candidate with sources, Flutter cache, temporary files, and Xcode DerivedData on kspld0 NFS, reducing the local APFS floor to 4 GiB.
+- Build the Apple billing simulator candidate with sources, Flutter cache, temporary files, and Xcode DerivedData on the KSPLS0 LVM NFS share, reducing the local APFS floor to 4 GiB.
 - Specify the two-simulator Apple sandbox lifetime restore and three-tip qualification flow without TestFlight or tester groups.
 - Bound the Play billing qualification bundle to arm64 and x64 so its AOT compilers fit the local JIT memory envelope.
 - Bootstrap the pinned Rust launcher for Android MilkRust staging and align sandbox native ABIs with the arm64/x64 qualification bundle.

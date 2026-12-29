@@ -12,6 +12,7 @@ import '../../services/music/music_favorites.dart';
 import '../../services/music/music_playback_service.dart';
 import '../../services/music/music_account_scope.dart';
 import '../../utils/snackbar_helper.dart';
+import '../watched_indicator.dart';
 
 Future<MusicFavoriteSelection> loadProfileMusicFavorites(BuildContext context) async {
   final libraries = context.read<LibrariesProvider?>();
@@ -96,7 +97,7 @@ class _MusicFavoritesShelfState extends State<MusicFavoritesShelf> {
         children: [
           for (final track in tracks.take(30))
             ListTile(
-              title: Text(track.displayTitle),
+              title: WatchedLabel(item: track, child: Text(track.displayTitle)),
               subtitle: Text(track.trackArtistTitle ?? ''),
               onTap: () async {
                 final current = snapshot.data?.tracks ?? [];

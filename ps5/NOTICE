@@ -10,6 +10,12 @@ application identity and packaging. See the versioned source and build scripts
 beside the binary at https://github.com/snapetech-org/pleazyng/releases.
 No affiliation with Sony or endorsement by the upstream authors.
 
+PS5 React — created by half144 and PS5 React contributors.
+https://github.com/half144/ps5-react
+The main output query follows PS5 React's published firmware observations.
+The display capability probe follows punktfunk/client-ps5 observations.
+https://github.com/punktfunk/client-ps5
+
 The ANVIL motion settings use ANVIL-S and ANVIL-M by NihilDigit. See ANVIL_MIT_LICENSE.txt.
 The source archive contains both ONNX graphs and PS5 weight packing tools.
 
@@ -40,4 +46,32 @@ in packages/openwatchparty. Each device plays its own authorized copy.
 
 The ANVIL compute shader is compiled with OpenAGC PSBC. Its accompanying
 reflection uses the OpenAGC shader ABI. See OpenAGC-LICENSE (Apache 2.0).
-The source archive includes the shader, compiler patch and pinned build scripts.
+The embedded player's optional compute queue uses the pinned OpenAGC Prospero
+runtime with its direct Prospero backend. The installed-driver credential
+preload backend is not built. The source archive includes the runtime, shader,
+compiler patch and pinned build scripts.
+
+Profile 5 IPT-PQ-c2 reference matrix coefficients
+https://github.com/quietvoid/dovi_tool/blob/9752fa9dc11c5536c24ae683f869c2e058a823d3/dolby_vision/src/rpu/profiles/profile5.rs
+
+MIT License
+
+Copyright (c) 2026 quietvoid
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

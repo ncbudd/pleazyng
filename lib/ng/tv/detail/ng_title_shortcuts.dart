@@ -11,15 +11,42 @@ import '../../../providers/catalog_sources_provider.dart';
 import '../../../providers/download_provider.dart';
 import '../../../providers/offline_mode_provider.dart';
 import '../../../utils/app_logger.dart';
+import '../../../services/local_watchlist.dart';
+import '../../../widgets/local_watchlist_action.dart';
 import '../../../widgets/media_context_menu.dart';
 import '../kit/ng_buttons.dart';
 import 'ng_movie_page.dart' show ngDetailPillGap, ngDetailUnderlay;
 
+class NgWatchlistButton extends StatelessWidget {
+  const NgWatchlistButton({super.key, required this.item, required this.height});
+
+  static bool available(BuildContext context, MediaItem item) =>
+      LocalWatchlist.keyOf(item) != null && localWatchlistOf(context, listen: true) != null;
+
+  final MediaItem item;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => LocalWatchlistAction(
+    item: item,
+    builder: (saved, toggle) => Tooltip(
+      message: localWatchlistLabel(saved),
+      child: NgPill(
+        label: saved ? t.ng.s3c.detail.inWatchlist : t.ng.s3c.detail.watchlist,
+        icon: saved ? 'check' : 'plus',
+        chosen: saved,
+        height: height,
+        underlay: ngDetailUnderlay,
+        onPressed: toggle,
+      ),
+    ),
+  );
+}
+
 /// Keep the same eligibility and execution as More. Do not offer any destructive
 /// shortcut. A current download opens management instead of deleting the file.
 ///
-/// The page's row stays short (the S5 board has five pills): of More's entries only a running download and Shuffle
-/// stand beside it. Download, Watchlist, Add to, Request and the bonus extras are one press away in More.
+/// The local bookmark is a separate direct control. Connected lists stay in More.
 class NgTitleShortcuts extends StatefulWidget {
   const NgTitleShortcuts({super.key, required this.item, required this.height});
   final MediaItem item;

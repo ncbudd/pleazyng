@@ -1,32 +1,46 @@
 # Pleazyng on PS5 and PS5 Pro
 
+The [PS5 Linux HDMI driver and host emulator](hdmi/README.md) exercise
+the internal FLAVA3 and VERDE vendor packet slot. The Sony OS VideoOut
+path in PPSA98637 continues to use its compatible output. Keep the two
+platforms separate in device reports.
+
 Record the commit, app version, console model, firmware, controller, display and refresh setting for each hardware run. Keep the build identifier PPSA98637. A successful build proves archive integrity. It cannot establish playback speed, HDMI signalling or successful account approval on a console.
 
 ## Account and library checks
 
 1. On a clean profile, open Connectors and select Plex. Enter the four characters shown on the console at [plex.tv/link](https://plex.tv/link). Confirm that the intended Plex account and its servers load. Relaunch and check the same library.
-2. Repeat after sign-out. Cancel with Circle while a request is pending. Request a replacement with Triangle. Approving an old code must leave the new session untouched. Test a disconnected console and retry after restoring the connection.
-3. Test Jellyfin Quick Connect and password authentication separately. Test Emby using a password, and passwordless sign-in only on an account configured for that. Check failed credentials, server base paths, restart and sign-out.
-4. Link Stremio through its code screen. Load a Nuvio manifest, an M3U source and an Xtream account separately. For each source, verify the catalog and start an item. Verify that a rejected Xtream account is reported.
-5. On Home, use Options and open Library layout. Move a library with Left or Right, hide it with Cross and reopen the drawer with Square. Expand hidden libraries and confirm that the item remains reachable. Expand and collapse two different servers, restart, then check the order. Disconnect one server and retry from Reconnect libraries.
+2. Open Connectors → Test configured sources. Check an authenticated media server and a configured IPTV/catalog source. Confirm sign-in guidance for a signed-out source, success and failure details, retry, and that leaving a pending check ignores its late response.
+3. Repeat after sign-out. Cancel with Circle while a request is pending. Request a replacement with Triangle. Approving an old code must leave the new session untouched. Test a disconnected console and retry after restoring the connection.
+4. Test Jellyfin Quick Connect and password authentication separately. Test Emby using a password, and passwordless sign-in only on an account configured for that. Check failed credentials, server base paths, restart and sign-out.
+5. Link Stremio through its code screen. Load a Nuvio manifest, an M3U source and an Xtream account separately. For each source, verify the catalog and start an item. Verify that a rejected Xtream account is reported.
+6. On Home, use Options and open Library layout. Move a library with Left or Right, hide it with Cross and reopen the drawer with Square. Expand hidden libraries and confirm that the item remains reachable. Expand and collapse two different servers, restart, then check the order. Disconnect one server and retry from Reconnect libraries.
 
-6. Search for a movie, show, audio track and downloaded book. On a results page, cycle types with L2 and R2, open sort and filter with Options and switch grid and list with Triangle. Use Touchpad for a new search. Options on Search in the drawer opens session history. Remove an entry with Options and check that history clears on exit.
+7. Search for a movie, show, audio track and downloaded book. On a results page, cycle types with L2 and R2, open sort and filter with Options and switch grid and list with Triangle. Use Touchpad for a new search. Options on Search in the drawer opens session history. Remove an entry with Options and check that history clears on exit.
 
-7. From a movie or episode in Search or Explore, select Download. Test Plex with downloads enabled, Jellyfin and Emby over HTTPS. Try a server that denies downloads and one that ignores range requests. Cancel mid-transfer with Circle. Check that only completed files appear in Downloads. Restart without a network, open a saved title and use Options to remove its local copy. Repeat for a podcast under Libraries → Podcasts → Save episodes.
-8. Open Libraries → Photos and home videos. Check a local folder, a USB drive and an authenticated server album. Compare the opened photo with the original. Use Options in the grid for a slideshow, Cross to pause, Options while playing to change the interval and Triangle to zoom. Confirm that Circle during a remote load discards the late response. Check a home video opens in the player.
+8. From a movie or episode in Search or Explore, select Download. Test Plex with downloads enabled, Jellyfin and Emby over HTTPS. Try a server that denies downloads and one that ignores range requests. Cancel mid-transfer with Circle. Check that only completed files appear in Downloads. Restart without a network, open a saved title and use Options to remove its local copy. Repeat for a podcast under Libraries → Podcasts → Save episodes.
+9. Open Libraries → Photos and home videos. Check a local folder, a USB drive and an authenticated server album. Compare the opened photo with the original. Use Options in the grid for a slideshow, Cross to pause, Options while playing to change the interval and Triangle to zoom. Confirm that Circle during a remote load discards the late response. Check a home video opens in the player.
 
-9. In Live TV, check M3U and Xtream separately. On an HTTPS Jellyfin or Emby server with a tuner, browse On now, Sports, Favorites and the channel schedule. Start a channel, add it to Multiview, then promote it. Check a 4K original and a server-generated HLS variant against the server playback dashboard. The client leaves the output width and bitrate to the server.
-10. On a test DVR profile, confirm a single program and a series. Verify the dates and padding on the server, play and resume a recorded title, and cancel only the timers created for this test. Check that backing out before confirmation leaves the server unchanged. Repeat with a profile without recording permission.
+10. In Live TV, check M3U and Xtream separately. On an HTTPS Jellyfin or Emby server with a tuner, browse On now, Sports, Favorites and the channel schedule. Start a channel, add it to Multiview, then promote it. Check a 4K original and a server-generated HLS variant against the server playback dashboard. The client leaves the output width and bitrate to the server.
+11. On a test DVR profile, confirm a single program and a series. Verify the dates and padding on the server, play and resume a recorded title, and cancel only the timers created for this test. Check that backing out before confirmation leaves the server unchanged. Repeat with a profile without recording permission.
 
-11. Enable Automatic downloads from a series, the Options menu inside a library or a subscribed podcast. Choose a count and return to browsing. Check Downloads → Automatic downloads → Refresh status. Run the check twice, switch accounts and cancel during a transfer. Verify that existing originals stay intact and that no copy from the replacement account appears. Scheduled checks run hourly while the app is open. Pausing or removing a rule keeps existing files.
-12. From Libraries → Watch Together, create a room and join it from another device using the displayed code. Alternatively use the same HTTPS self-hosted relay on both devices. The host searches for a movie or episode and chooses Share with room. The other participant chooses Find this title, then Use this copy. Check that a same-length remake with a different year and a different episode number each prompt for confirmation. Verify that season zero remains a special and that a missing episode number is left blank. Check the prompt for a different duration, room lock, host transfer, controller pause, a scrub seek, a dropped connection and changing to unrelated playback. Verify actual audio timing on both devices. Test a regular-speed title first. The PS5 currently follows other rates through position corrections.
-13. The controller suite includes an isolated TLS relay and a simulated player. The relay checks framing, membership, media descriptors, stale revisions, a dropped connection, host restrictions, local source isolation and leaving. Test live interoperability with a Flutter client separately.
+12. Enable Automatic downloads from a series, the Options menu inside a library or a subscribed podcast. Choose a count and return to browsing. Check Downloads → Automatic downloads → Refresh status. Run the check twice, switch accounts and cancel during a transfer. Verify that existing originals stay intact and that no copy from the replacement account appears. Scheduled checks run hourly while the app is open. Pausing or removing a rule keeps existing files.
+13. From Libraries → Watch Together, create a room and join it from another device using the displayed code. Alternatively use the same HTTPS self-hosted relay on both devices. The host searches for a movie or episode and chooses Share with room. The other participant chooses Find this title, then Use this copy. Check that a same-length remake with a different year and a different episode number each prompt for confirmation. Verify that season zero remains a special and that a missing episode number is left blank. Check the prompt for a different duration, room lock, host transfer, controller pause, a scrub seek, a dropped connection and changing to unrelated playback. Verify actual audio timing on both devices. Test a regular-speed title first. The PS5 currently follows other rates through position corrections.
+14. The controller suite includes an isolated TLS relay and a simulated player. The relay checks framing, membership, media descriptors, stale revisions, a dropped connection, host restrictions, local source isolation and leaving. Test live interoperability with a Flutter client separately.
 
-14. Under Music, open a folder and choose Play all or Shuffle. Press Options on a track to add it to a playlist. Check the same actions for a server album from its Sort and filter menu. Plex tracks must resolve to the correct server after its resource list changes. Use an account with downloads disabled to confirm denial. Check queue order, repeat, automatic advance, history and playlists after restart. Disconnect a drive and verify unrelated playback does not advance the queue.
+15. Under Music, open a folder and choose Play all or Shuffle. Press Options on a track to add it to a playlist. Check the same actions for a server album from its Sort and filter menu. Plex tracks must resolve to the correct server after its resource list changes. Use an account with downloads disabled to confirm denial. Check queue order, repeat, automatic advance, history and playlists after restart. Disconnect a drive and verify unrelated playback does not advance the queue.
 
 In Settings → Appearance try all five poster sizes. Verify that Up and Down follow the visible columns and L1 and R1 move two rows. On a multi-row library or search grid, press R3, select an initial with Up or Down and press Cross. Circle cancels without moving the cursor. In a library, press Right from the last card in a row to enter the strip and Left from the strip to restore the card. Left from the first column opens the sidebar. The jump strip uses the current results and groups titles that do not start with A–Z under #. Check Triangle for list view, reduce motion and transparency, Home clock and watched/favorite labels. Reopen the app to verify persistence. Check that the highest poster density keeps both title and year captions clear of the filters. Movies and shows without a provider year should have only a title. Photo albums keep their own four-column layout.
 
+In Settings → Accessibility choose Default, Large and Larger text. Verify each step changes text in Hub screens and embedded-player menus, remains readable without overlapping neighboring rows, and persists after closing and reopening the app. Return to Default and confirm the standard text size.
+
+In Settings → Language choose Français. Check Hub and embedded-player home, settings, options and diagnostics labels. Confirm media titles, server names and provider descriptions remain unchanged, then restore English. Static strings without one exact catalog match may remain in English.
+
+In Settings → Settings backup export `pleazyng-settings.json` to USB. Change Hub display, Home and stream settings plus embedded-player theme, playback, audio and subtitle preferences. Restore the file and confirm both groups return. Restore a Hub-only backup from an earlier build and confirm embedded-player preferences stay unchanged. Malformed, oversized, unsupported-version and symbolic-link files must be rejected before either group changes. Account credentials, parental controls, player service/listener setup, history, subscriptions and saved media must remain on this console.
+
 Never attach a room code, pairing code, password, token, playlist URL or account file to an issue.
+
+For Help → Problem report, verify the phone link on the same network while Pleazyng remains open. Save the current report and, after one relaunch, the previous-run report. Confirm the files land on the USB stick when mounted or in Pleazyng storage otherwise, contain credential-redacted logs, and exclude network-share passwords. Disable the phone link by disconnecting the network or making the log server unavailable; the local save actions must remain visible. The phone page may draft a public issue, but it must not submit or attach a report without an explicit user action.
 
 The normal controller suite simulates account responses. It exercises the app HTTPS client against a loopback server for Plex pairing, sign-out, DVR HTTP methods and private byte ranges. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. Use `PLEAZYNG_LIVE_PLEX=native` on a host with direct internet access to exercise the generated provider, app HTTPS worker and packaged certificate bundle together. This mode requires direct HTTPS to plex.tv. The libcurl mode uses the host proxy settings. Console networking, display and account approval still need step 1.
 
@@ -66,28 +80,100 @@ the existing libswscale path.
 
 The Main10 conversion test compares every RGBA pixel of an aligned 4K surface with ordinary cached writes. It also checks misaligned destinations and both planar and native interleaved input. The AVX2 converter uses streaming stores on cache-line-aligned UHD buffers and fences them before the renderer receives a frame. Contiguous UHD texture uploads use SSE2 streaming stores when the destination and byte count are cache-line aligned. The renderer still flushes the mapping. The allocation test checks every copied byte and both boundaries. Measure the full grid separately.
 
-**ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input uses 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. Fast retries after one eligible midpoint on the first overrun and doubles the wait on consecutive overruns, up to 24. Measure these modes separately from source-resolution inference.
+**ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (120 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. After 120 timely applied corrections, the player restores one resolution step. Fast also waits after an overrun and doubles that wait on consecutive misses, up to 24 eligible midpoints. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
 
 Set `PLEAZYNG_FAST_FRAMES=7200` when running `ps5/tests/controller.sh` for 7,200 intervals per Fast model using alternating, shifted 4K 10-bit test frames. The host test runs without pacing or decode. It reports applied corrections, deadline stops, late midpoints and the mean time for applied corrections. The skipped count reports recovery midpoints separately. Keep full-rate, real-content console qualification separate.
 
+The 2026-12-28 host run applied 6,658/7,200 S Fast corrections at 20.65 ms mean, with 83 deadline stops, 459 recovery skips and 112 late midpoints. M Fast applied 6,934/7,200 at 19.30 ms, with 22 stops, 244 skips and 35 late midpoints. These are unpaced host measurements without decode; they do not establish PS5 or PS5 Pro playback cadence.
+
 The original **ANVIL-S** and **ANVIL-M** modes retain all weights and output pixels. Stride-one 3 × 3 stages with matching input and output channel counts of 16, 32, 64 or 96 use float32 Winograd F(2,3) where available. The original kernel handles unsupported shapes, odd final rows and transform allocation failure. The transform changes floating-point summation order. Run the independent ONNX output checks and time full moving sequences separately. Passing the accuracy tests does not imply real-time performance. During playback the interval budget includes the confidence pass. Inference checks the deadline between rows and layers. Allocation, active row work and committing a complete correction can still overrun. A stopped attempt leaves the confidence midpoint intact and waits 24 eligible midpoints before retrying.
 
-The packaging test in `ps5/tests/controller.sh` uses four six-second 4K/24 AVC clips with distinct colours and a changing marker. It also opens a moving 4K/24 HEVC Main10 clip in four independent decoders. A mixed-codec case pairs two AVC decoders with two HEVC Main10 decoders. These cases exercise FFmpeg and the texture upload code with simulated device calls. Set `PLEAZYNG_REQUIRE_NO_DROPS=1` to fail this host test on any missed submission. The slot tests simulate Main10 surfaces, four simultaneous leases, an occupied game or movie decoder, a partially allocated extra slot, startup failure, failure during playback and end-of-stream drain. Neither test measures HDMI flips.
+The packaging test in `ps5/tests/controller.sh` uses four six-second 4K/24 AVC clips with distinct colours and a changing marker. It also opens a moving 4K/24 HEVC Main10 clip in four independent decoders. A mixed-codec case pairs two AVC decoders with two HEVC Main10 decoders. These cases exercise FFmpeg and the texture upload code with simulated device calls, and now fail on any missed submission. The slot tests simulate Main10 surfaces, four simultaneous leases, an occupied game or movie decoder, a partially allocated extra slot, startup failure, failure during playback and end-of-stream drain. Neither test measures HDMI flips.
 
 
 For seekable UHD AVC and HEVC titles, each pane tries to claim a resident decoder or allocate an independent queue at the coded dimensions. The driver can deny these requests. Check the decoder and frame counts for **each** pane after closing the grid. A software pane uses three HEVC or two AVC frame workers where supported. The AGC renderer acknowledges a submission only when its current texture matches that pane, picture version and dimensions. A busy ring retaining an old texture does not increment the count.
 
-### Profile 7 carrier verification
+### Dolby Vision carrier verification
 
-In Playback diagnostics choose **Test Dolby Vision carrier**, then open a Profile 7 FEL title with automatic reconstruction enabled. The next timestamp-matched pair builds a full-size 12-bit opponent image before the separate 10-bit compatibility conversion. Full-width cropped titles are placed at their original pixel size in a 2160p or 1080p raster. Black bars use opponent-domain black, and authored active-area offsets include the added rows. The test packs the picture and its display metadata in memory, reads all three copies of the metadata bits back and releases the temporary buffers. This one-frame test can pause playback briefly. It never saves a picture.
+In Playback diagnostics choose **Test Dolby Vision carrier**, then open a Profile 5, Profile 7 FEL, Profile 7 MEL or Profile 8 title with automatic reconstruction enabled. The next matched FEL pair or timestamped single-layer picture with valid reshaping metadata builds a full-size 12-bit opponent image before the separate 10-bit compatibility conversion. Full-width cropped titles are placed at their original pixel size in a 2160p or 1080p raster. Black bars use opponent-domain black, and authored active-area offsets include the added rows. The test packs the picture and its display metadata in memory, reads all three copies of the metadata bits back and releases the temporary buffers. This one-frame test can pause playback briefly. It never saves a picture.
+
+For Profile 5, verify neutral greys across a seek and include a missing or malformed RPU. The compatibility renderer keeps the picture in the full-range IPT colour system with nominal Profile 5 coefficients and identity reshaping when the authored transform is unavailable. It cannot recover missing grading decisions. Only matching valid metadata may generate a carrier. Check that a missing RPU never reuses a previous shot's peak or probe token.
+
+The package build runs `ps5/tests/dv_pinned.sh` using the verified FFmpeg archive and the generated player tree. This host pass applies the console display metadata length patch, compiles the integrated software decoder and tests the RPU parser, 4K layer reconstruction, transport, packed metadata, tiling and seek recovery. Console timing and live HDMI checks remain separate.
 
 The measurements export includes `dvCarrierState` (0 idle, 1 armed, 2 working, 3 allocation failure, 4 reconstruction failure, 5 unsupported metadata, 6 invalid frame, 7 packed), `dvCarrierWidth`, `dvCarrierHeight`, and `dvCarrierPackets`. The transport rejects missing L1 data, an unsupported signal description and extensions that cannot be reproduced exactly, including variable-length L8 trims on unmodified FFmpeg 7.1.1. A rejected test does not turn off normal FEL processing.
 
-**Packed** confirms only the in-memory carrier. The PS5 SDK in this build exposes no documented Standard DV vendor InfoFrame control. The player must not send packed opponent data through generic HDR10 or SDR scanout. Only an actual compatible output driver and a verified HDMI signal at the sink could establish native Dolby Vision output.
+**Packed** confirms only the in-memory carrier. The PS5 SDK in this build exposes no documented Standard DV vendor InfoFrame control. Normal playback keeps the compatibility picture. A separate [HDMI analyzer test](hdmi/vendor-path.md#test-a-single-carrier-on-sony-os) sends one explicitly requested picture through an SDR surface to measure RGB preservation. It cannot engage the TV's Dolby Vision mode.
+
+A separate firmware-scoped research report by [@Andrea-StartIt](https://github.com/Andrea-StartIt) records a PS5 Pro FW 13.60 investigation and found no known ordinary-app path for sending the required Dolby vendor signaling. The report also distinguishes the licensed Dolby display-management code from decoding the stream's RPU. This is useful context for the current blocker, not an implementation or a universal conclusion about later firmware. See the full source in [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
 
 For a full checkout the optional `PLZ_COMPARE_LINUX` test in `ps5/tests/dv_output.cpp` also links `linux/runner/mpv/standard_dv_carrier.cc` and compares every packed word against the Linux implementation.
 
+### Sony OS VideoOut checks
+
+The normal PPSA98637 build reads the HDMI mode separately from the buffer
+format chosen by the renderer. Open **Playback diagnostics** after playing
+a Profile 5, 7 or 8 clip. **Main HDMI output** shows the reported timing.
+**Test Dolby Vision carrier** arms a single in-memory probe. Resume playback,
+then **Save measurements**. No display serial, raw EDID, pixels or stream
+addresses are included. Read the following fields in `videoOutLink`.
+
+| Field | Interpretation |
+| --- | --- |
+| `active` | Fresh main output, port and capabilities at export time |
+| `configureRc`, `requestedRefresh` | The last ConfigureOutput result and requested refresh token. Zero refresh selects the system default |
+| `postConfigure`, `flips`, `rateStatus` | Samples after completed flips 1, 2, 8 and 32. Only the latest sample is retained. A successful request can still end at a different rate |
+| `beforeFlip`, `afterFlip`, `compatibilityMarker` | Reads around the matching compatibility frame. A stale probe, rejected flip or wrong marker gets no credit |
+| `analyzerStatus`, `carrierMarker` | Only a matching completed analyzer flip with a stable live sink and mode gets a carrier marker. The marker is a decimal string. It identifies one submission, which may span several refreshes |
+| `referenceTimingMatches` | Checks connected EDID and timing around the flip. A compatibility probe additionally requires the current active timing. An analyzer capture can be checked after returning to the UI |
+| `dolbyVsifSubmitted` | Zero on the Sony OS implementation. SDR or HDR compatibility playback continues |
+
+The optional calls share one module lookup. No second VideoOut port is opened.
+The ABI sources are [PS5 React on 13.60](https://github.com/JVK3R/ps5-react/blob/c1572f622ad97a3eadc3af045e90827a83495b8f/native/ps5/video_output.cpp),
+[client-ps5 on 14.42](https://github.com/punktfunk/client-ps5/blob/e8eb58ae19e1fe00b50d76614b15a8fb9a9a78f0/docs/NOTES.md)
+and [EVO's rate observations](https://github.com/sainsaji/EVO-PLAYER-PS5/blob/3d7804bf9cd7b08857f9b75057950193ef70df48/docs/hardware/refresh-rate-modes.md).
+
+| Entry point | Arguments and evidence |
+| --- | --- |
+| `sceVideoOutGetCurrentOutputMode_` · `W0iQAbGaTBg` | Main output `0x7000`, zeroed destination. Require returned size 32. Preserve four colour bytes as raw tokens. Refresh and resolution are 64-bit values at offsets 8 and 16 |
+| `sceVideoOutGetDeviceCapabilityInfo_` · `kGVLc3htQE8` | Player port, capability word, length 8. Bit `0x80` follows BT.2020 PQ availability. It says nothing about Dolby signalling |
+| `sceVideoOutGetOutputStatus` | Player port, 48-byte record. Dynamic range 1 means SDR and 2 means HDR |
+| `sceVideoOutGetResolutionStatus` | Player port and resolution record. Cross-check the main bus before identifying a progressive CTA timing |
+
+Status 0 means a successful query. Local codes 1, 2 and 3 denote an absent
+export, unexpected record size and closed port. Driver errors are preserved.
+The 64-bit fields are decimal strings. Raw encoding, range, colorimetry and
+depth values are tokens. Interpreting a depth token as bits per component
+would need a validated mapping. The [SDK export list](https://github.com/ps5-payload-dev/sdk/blob/4eb701204fc3f8d31e84cf8ca272974e2be9c867/sce_stubs/libSceVideoOut.c)
+and [OpenNOW investigation](https://github.com/OpenCloudGaming/OpenNOW-PS5/blob/bd865ec559f7ef1870e5a9d8aacddb7363d71f3b/docs/CLASSIC_STREAMER.md)
+do not establish a vendor packet writer. Neither gamut metadata nor static
+HDR metadata is a substitute for a Dolby vendor packet.
+
+The host test `bash ps5/tests/videoout_wire.sh PLAYER FFMPEG` takes the
+prepared player and configured FFmpeg tree. It is part of the pinned decoder
+suite. It runs the prepared C renderer against simulated VideoOut functions,
+injects a timing mismatch and a declined flip, reads both tiled buffers back,
+then models an ideal full-range RGB8 transmitter. The independent analyzer
+checks 60 synthetic refreshes at 60000/1001 Hz for 24 UHD pictures at
+24000/1001 fps. It checks the compatibility of the data islands, the exported
+reference, the embedded packet copies, CRCs and metadata sequence. Time is
+simulated. This cannot measure console throughput, electrical output or display
+behaviour. A physical test must independently capture the actual AVI, Dolby
+VSIF, absence of static HDR and unmodified raster together.
+
 ### HDMI packet inspection
+
+On a compatible live display, use **Carrier test refresh rate** to cycle
+through the available nominal rates before arming the test. Auto uses
+the active progressive timing when the main bus reports it. A read that
+shows a conflicting or unsupported timing permits only a packing test.
+If the mode query is unavailable, Auto rehearses the first supported
+timing for the decoded raster. An explicit rate must match the raster. Otherwise only the in-memory packing
+result is available. This selection never switches the console output.
+Use the matching capture rate and VIC when checking a saved reference.
+The [analyzer reader](../docs/maintainers/hdmi-capture.md) can now compare
+the packet islands and validate all three metadata repetitions in a
+captured RGB24 picture.
 
 **Connected HDMI display** reads the live sink through the optional VideoOut raw EDID export whenever Playback diagnostics opens or refreshes. Save measurements includes `dvEdidLiveRead` (0 unavailable, 1 read failed, 2 reply received) and `dvEdidLive` (same sink codes as the saved capture). The parser requires a complete base block, the advertised extensions and valid checksums. It accepts the exact `09 FF FF FF FF FF FF 00` base-header quirk documented by the raw VideoOut probe only after validating original checksums, then normalizes it for parsing; saved EDID captures retain strict standard-header validation. A connected sink can advertise Standard Dolby Vision even when VideoOut has no compatible output path.
 
@@ -101,7 +187,20 @@ Check `dvTiledVerified` for a full pixel comparison in isolated memory using the
 
 Compare `videoOutSubmitted` with `videoOutRetired` after the last flip settles. A pending marker holds the old front buffer until VideoOut confirms completion. `videoOutTimeouts` counts overdue flips once each and `videoOutLate` counts their eventual completions. Check `videoOutRejected` for refused GPU or flip submissions and `videoOutFenceTimeouts` for GPU work that missed its deadline before submission.
 
-`dvLiveInfoFrames` contains candidates from a live EDID read, separate from the saved capture in `dvInfoFrames`. Both arrays include `vendorIsland` and `aviIsland`. Each contains 32 nine-bit words before sync insertion and TERC4 encoding. Bit zero is the header lane. Bits 1–4 and 5–8 carry the first and second bits of each of four subpackets. The encoder adds BCH parity to the header and each subpacket. The host test independently divides all five transmitted blocks by the generator polynomial. See [HDMI packet assembly](https://github.com/hdl-util/hdmi/blob/master/src/packet_assembler.sv).
+`dvLiveInfoFrames` contains candidates from a live EDID read, separate from the saved capture in `dvInfoFrames`. Both arrays include `vendorIsland` and `aviIsland`. The corresponding `aviTerc4` and `vendorTerc4` fields contain 32 reference channel triples each, with sync held low for the simulation. Each contains 32 nine-bit words before sync insertion and TERC4 encoding. Bit zero is the header lane. Bits 1–4 and 5–8 carry the first and second bits of each of four subpackets. The encoder adds BCH parity to the header and each subpacket. The host test independently divides all five transmitted blocks by the generator polynomial. See [HDMI packet assembly](https://github.com/hdl-util/hdmi/blob/master/src/packet_assembler.sv).
+
+Save measurements records a reference PTS as a decimal string, the candidate
+VIC and a CRC-32/ISO-HDLC of active RGB24 in raster order. These fields are
+present only when the packed probe still matches the normalized live EDID.
+They exclude tile padding and alpha. A changed EDID invalidates the match.
+No capture is produced by the console. See
+[checking HDMI analyzer traces](../docs/maintainers/hdmi-capture.md).
+
+Use the [offline vendor packet comparison](hdmi/vendor-path.md) to check
+a stable live reference against independent measurements and distinguish
+AVI content type from HDMI Forum ALLM. The Linux FLAVA3 implementation
+uses a separate driver path. Its slot enable cannot be inferred from a
+successful Sony OS flip.
 
 The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit picture. A physical output backend must verify live sink and timing, submit both InfoFrames and the byte-exact raster together with no static HDR packet, overlays, colour transforms or dithering, and acknowledge the corresponding flip. Invalidate pending state on unplug, seek or mode change. Keep the owned scanout snapshot until the backend has finished reading its raster. Concurrent acknowledgements can consume a ticket only once. Reset and completion serialize changes to the metadata state. A revoked ticket cannot advance metadata, even when a retry or seek reuses its PTS. A saved EDID, packets, or accepted software submission cannot confirm the HDMI signal.
 
@@ -127,7 +226,9 @@ Run `bash ps5/tests/anvil_gpu.sh` on a Linux host with a hardware OpenGL 4.3
 EGL render node and the EGL, GL and FFmpeg libavutil development headers. Set
 `PLZ_ANVIL_RENDER_NODE` to select an exact DRM render node. The test verifies
 both pinned graphs against the same ONNX reference as the CPU test at
-102 × 94, 1080p and 4K. It times the GPU graph after uploading the model and
+102 × 94, the 240 × 144 Fast inference size, 1080p and 4K. It compares every
+Fast-size feature value against the CPU graph and reports that graph's timing.
+It times the GPU graph after uploading the model and
 input. A separate 102 × 94 playback test runs the motion estimator, packs
 the two aligned RGB images into eight floats per padded pixel, executes the
 graph and converts the four-float residual back to YUV. Each 8-bit and 10-bit
@@ -158,7 +259,10 @@ The GPU workgroup is 16 × 4 × 1 with four storage buffers and a 48-byte
 parameter block. The pinned compiler CLI uses address window 2. A native
 consumer must validate the reflection and its address window against the
 active device before dispatch. This artifact is a qualification input.
-The third command uses CMake and Clang to build the generic OpenAGC runtime.
+The third command uses CMake and Clang to build the generic OpenAGC runtime and
+compiles the same player runtime adapter into its host test. It checks lazy
+attach and detach without opening a device, then verifies command submission
+through the test's explicit generic pipeline.
 It loads the binary and reflection, uploads both models separately and records
 all 36 S and 46 M dispatches at 112 × 96 and 3840 × 2160. Five consecutive
 frames reuse the same weights, arena, command buffer and fence. It checks the
@@ -169,12 +273,33 @@ the next frame free to use the same resources. The final pair exercises
 the playback callback with an expired deadline after submission and a
 subsequent successful frame. The pipeline must reject truncated reflection
 data and a mismatched address window before creating a shader.
-Generic OpenAGC does not execute shaders. Use the
-desktop reference test for pixel accuracy. Console dispatch still requires
-a compatible device and queue in the embedded player. PS5 playback continues
-to use its deadline-aware CPU path.
+Generic OpenAGC does not execute shaders. Use the desktop reference test for
+pixel accuracy. The embedded player lazily binds each decoder to a
+process-owned OpenAGC device and direct Prospero compute queue. It creates the
+matching S or M graph, model buffer, arena, command buffer and fence on demand,
+dispatches both Normal and Fast modes, and keeps CPU ANVIL as the fallback when
+the runtime, capability, allocation or dispatch is unavailable. The queue and
+all buffers remain owned until a submitted fence is retired. The packaged game
+app does not call payload-CRT kernel credential helpers or alter process
+credentials. Its `/dev/gc` open is the runtime capability check; inaccessible
+GPU access returns to CPU ANVIL. The unqualified payload-only VideoOut patch
+path is not linked into the app. This integration has passed host regressions,
+but the updated cross-build, PS5 shader output and hardware timing remain
+unqualified.
 
 The compiler and reflection API come from
 [OpenAGC PSBC](https://github.com/OpenAGC/openagc-psbc/tree/7a6974f8d143e6cec561cbc418527604336082d2).
 The expected runtime ABI comes from
 [OpenAGC](https://github.com/OpenAGC/OpenAGC/tree/3c7e8072f0d7684e930454794fd5c02056946d73).
+
+## Upstream sources
+
+[@bizkut](https://github.com/bizkut) authored the pinned [OpenAGC runtime
+revision](https://github.com/OpenAGC/OpenAGC/commit/3c7e8072f0d7684e930454794fd5c02056946d73),
+which supplies the AGC runtime and direct Prospero backend used by the player.
+Pleazyng independently integrated that API for ANVIL model dispatch and keeps
+its own deadline, buffer and CPU-fallback policy. This source does not establish
+PS5 hardware qualification or imply direct contribution to or endorsement of
+Pleazyng. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
+
+[@Andrea-StartIt's research report](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/e2d7e7f97d41188d4a4232a61b854751c7470215) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5) discusses Standard Dolby Vision output on PS5 Pro firmware 13.60. It informs the unresolved HDMI investigation and does not establish a shipped implementation, output signal, or conclusion for future firmware. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).

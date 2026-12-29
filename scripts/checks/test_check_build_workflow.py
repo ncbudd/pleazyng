@@ -68,6 +68,22 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             },
         )
 
+    def test_rosetta_candidate_serializes_with_hosted_apple_jobs(self):
+        job = yaml.safe_load(self._workflow())['jobs']['candidate-intel']
+
+        self.assertIn("|| 'macos-26' }}", job['runs-on'])
+        self.assertEqual(
+            job['concurrency'],
+            {
+                'group': (
+                    "xcode-hosted-${{ github.run_id }}-"
+                    "${{ needs.select-runners.outputs.intel_rosetta == 'private' "
+                    "&& 'intel-rosetta' || 'hosted' }}"
+                ),
+                'queue': 'max',
+            },
+        )
+
     def test_private_apple_flutter_sdk_uses_verified_nfs_task_storage(self):
         action = yaml.safe_load(
             (ROOT / '.github/actions/setup-flutter-apple/action.yml').read_text()
@@ -87,9 +103,9 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             prepare_step['if'], "runner.environment == 'self-hosted' && inputs.apple-scratch-job != ''"
         )
         self.assertIn('prepare_apple_jit_scratch.sh "$APPLE_SCRATCH_JOB" 20 nfs-intermediates', prepare_step['run'])
-        self.assertIn("format('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk'", steps[flutter_cache]['env']['FLUTTER_CACHE_ROOT'])
+        self.assertIn("format('/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk'", steps[flutter_cache]['env']['FLUTTER_CACHE_ROOT'])
         setup_path = next(step for step in steps if step.get('name') == 'Add cached Flutter SDK to PATH')
-        self.assertIn('/Volumes/p/runs/p{0}-{1}-{2}/flutter-sdk', setup_path['with']['cache-path'])
+        self.assertIn('/Volumes/s/runs/p{0}-{1}-{2}/flutter-sdk', setup_path['with']['cache-path'])
 
         build = yaml.safe_load(self._workflow())['jobs']
         for job_name, scratch_job in (('build-ios', 'ios'), ('build-tvos', 'tvos'), ('build-macos', 'macos')):
@@ -206,9 +222,21 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         compiler = next(step for step in steps if step.get('name') == 'Set up Windows ARM64 C compiler')
         self.assertEqual(compiler['if'], "matrix.arch == 'arm64'")
         self.assertEqual(compiler['with']['msystem'], 'CLANGARM64')
-        self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
+        self.assertEqual(compiler['with']['install'], '')
         self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
         self.assertLess(steps.index(go), steps.index(compiler))
+        refresh = next(step for step in steps if step.get('name') == 'Refresh MSYS2 signing keys')
+        self.assertEqual(refresh['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(refresh['shell'], 'pwsh')
+        self.assertIn('msys2 -c', refresh['run'])
+        self.assertIn('timeout 90 pacman-key --refresh-keys', refresh['run'])
+        install = next(step for step in steps if step.get('name') == 'Install Windows ARM64 C compiler')
+        self.assertEqual(install['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(install['shell'], 'pwsh')
+        self.assertIn('msys2 -c', install['run'])
+        self.assertIn('mingw-w64-clang-aarch64-clang', install['run'])
+        self.assertLess(steps.index(compiler), steps.index(refresh))
+        self.assertLess(steps.index(refresh), steps.index(install))
         expose = next(step for step in steps if step.get('name') == 'Expose ARM64 MinGW Clang to the Go asset hook')
         self.assertEqual(expose['if'], "matrix.arch == 'arm64'")
         self.assertEqual(expose['shell'], 'pwsh')
@@ -216,7 +244,7 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn(r"clangarm64\bin", expose['run'])
         self.assertIn('$bin >> $env:GITHUB_PATH', expose['run'])
         self.assertNotIn('GITHUB_ENV', expose['run'])
-        self.assertLess(steps.index(compiler), steps.index(expose))
+        self.assertLess(steps.index(install), steps.index(expose))
         self.assertLess(steps.index(expose), next(i for i, step in enumerate(steps) if step.get('name') == 'Install dependencies'))
         self.assertFalse(any(step.get('name') == 'Use ARM64 Clang for private-network Go assets' for step in steps))
 
@@ -229,9 +257,21 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         compiler = next(step for step in steps if step.get('name') == 'Set up Windows ARM64 C compiler')
         self.assertEqual(compiler['if'], "matrix.arch == 'arm64'")
         self.assertEqual(compiler['with']['msystem'], 'CLANGARM64')
-        self.assertEqual(compiler['with']['install'], 'mingw-w64-clang-aarch64-clang')
+        self.assertEqual(compiler['with']['install'], '')
         self.assertIn('msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e', compiler['uses'])
         self.assertLess(steps.index(go), steps.index(compiler))
+        refresh = next(step for step in steps if step.get('name') == 'Refresh MSYS2 signing keys')
+        self.assertEqual(refresh['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(refresh['shell'], 'pwsh')
+        self.assertIn('msys2 -c', refresh['run'])
+        self.assertIn('timeout 90 pacman-key --refresh-keys', refresh['run'])
+        install = next(step for step in steps if step.get('name') == 'Install Windows ARM64 C compiler')
+        self.assertEqual(install['if'], "matrix.arch == 'arm64'")
+        self.assertEqual(install['shell'], 'pwsh')
+        self.assertIn('msys2 -c', install['run'])
+        self.assertIn('mingw-w64-clang-aarch64-clang', install['run'])
+        self.assertLess(steps.index(compiler), steps.index(refresh))
+        self.assertLess(steps.index(refresh), steps.index(install))
         expose = next(step for step in steps if step.get('name') == 'Expose ARM64 MinGW Clang to the Go asset hook')
         self.assertEqual(expose['if'], "matrix.arch == 'arm64'")
         self.assertEqual(expose['shell'], 'pwsh')
@@ -239,7 +279,7 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn(r"clangarm64\bin", expose['run'])
         self.assertIn('$bin >> $env:GITHUB_PATH', expose['run'])
         self.assertNotIn('GITHUB_ENV', expose['run'])
-        self.assertLess(steps.index(compiler), steps.index(expose))
+        self.assertLess(steps.index(install), steps.index(expose))
         self.assertLess(steps.index(expose), next(i for i, step in enumerate(steps) if step.get('name') == 'Install locked Dart dependencies'))
         self.assertLess(steps.index(go), next(i for i, step in enumerate(steps) if step.get('name') == 'Run the vendored Windows preference store tests'))
 

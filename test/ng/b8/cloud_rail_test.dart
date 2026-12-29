@@ -45,6 +45,37 @@ class _Inner implements NgHomeActions {
 }
 
 void main() {
+  test('cloud posters use explicit video completion and clear it for a newer rewatch', () {
+    final files = [
+      for (final id in ['a', 'b', 'c']) _file(id, id),
+    ];
+    PublicationProgress cursor(
+      int i,
+      int time, {
+      bool finished = true,
+      PublicationMode mode = PublicationMode.watching,
+    }) => PublicationProgress(
+      entryKey: files[i].key,
+      edition: 'e',
+      mode: mode,
+      session: 's',
+      positionMs: 100,
+      updatedAt: time,
+      finished: finished,
+    );
+    final feed = NgCloudFeed.withEntries(
+      files,
+      progress: [
+        cursor(0, 1),
+        cursor(1, 2, finished: false),
+        cursor(1, 1),
+        cursor(2, 1, mode: PublicationMode.reading),
+      ],
+    );
+    addTearDown(feed.dispose);
+    expect(feed.rowFor([])!.items.map((item) => item.isWatched), [true, false, false]);
+  });
+
   final movie = testMediaItem(id: 'm1', kind: MediaKind.movie, title: 'Matrix', serverId: 'tower');
 
   test('the cloud row sits under Keep watching, titled Cloud files, one stand-in card per file', () {

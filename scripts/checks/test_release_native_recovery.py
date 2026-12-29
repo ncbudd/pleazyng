@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import io
 import json
+import datetime as dt
 from pathlib import Path
 import subprocess
 import tempfile
@@ -38,6 +39,24 @@ def trusted_run():
 
 
 class NativeRecoveryTest(unittest.TestCase):
+    def test_native_auto_pool_uses_only_fresh_private_capacity(self):
+        now = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)
+        receipt = {"observed_at": (now - dt.timedelta(seconds=30)).isoformat(),
+                   "platforms": {"macos_arm64": {"ready": True, "slots": 1}}}
+        with patch.object(release, "gh_json", return_value={"value": json.dumps(receipt)}):
+            self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "private")
+
+        stale = {**receipt, "observed_at": (now - dt.timedelta(seconds=181)).isoformat()}
+        with patch.object(release, "gh_json", return_value={"value": json.dumps(stale)}):
+            self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "public")
+            with self.assertRaisesRegex(release.ReleaseError, "not fresh and ready"):
+                release.select_native_runner_pool("private", now_utc=now)
+
+    def test_native_hosted_override_does_not_read_capacity(self):
+        with patch.object(release, "gh_json") as read_capacity:
+            self.assertEqual(release.select_native_runner_pool("hosted"), "public")
+            read_capacity.assert_not_called()
+
     def test_recovery_accepts_only_completed_explicit_public_or_private_main_runs(self):
         self.assertTrue(release.native_recovery_run_is_trusted(trusted_run()))
         self.assertTrue(release.native_recovery_run_is_trusted({
@@ -187,7 +206,9 @@ class NativeRecoveryTest(unittest.TestCase):
                   patch.object(release, "dispatch") as dispatch,
                   patch.object(release, "sync_native_asset_bases"),
                   patch.object(release, "verify_native_release_assets")):
-                checkout, selected_sha = release.prepare_native_checkout(scratch)
+                checkout, selected_sha = release.prepare_native_checkout(
+                    scratch, runner_pool_tag="private",
+                )
 
         self.assertEqual(wait.call_args_list, [
             call(
@@ -202,9 +223,9 @@ class NativeRecoveryTest(unittest.TestCase):
             release.MPV_REPO,
             release.MPV_WORKFLOW,
             "main",
-            {"action_tag": "build", "runner_pool_tag": "public"},
+            {"action_tag": "build", "runner_pool_tag": "private"},
             "Native mpv/FFmpeg build",
-            expected_title="action:build:pool:public",
+            expected_title="action:build:pool:private",
             expected_sha=native_sha,
         )
         self.assertEqual(selected_sha, native_sha)

@@ -1,3 +1,4 @@
+import 'ng_title_shortcuts.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -20,6 +21,7 @@ import '../../../utils/formatters.dart';
 import '../../../utils/snackbar_helper.dart';
 import '../../../utils/video_player_navigation.dart';
 
+import '../../../widgets/watched_indicator.dart';
 import '../kit/ng_dialogs.dart';
 import '../kit/ng_glyph.dart';
 import '../kit/ng_kit_theme.dart';
@@ -249,6 +251,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          WatchedCheck(item: item),
                           NgGlyph('download', size: 13, color: tokens.textPrimary),
                           const SizedBox(width: 6),
                           Text(
@@ -292,6 +295,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                         primary: true,
                         onPressed: () => unawaited(_play(primaryPlay)),
                       ),
+                    if (NgWatchlistButton.available(context, item)) NgWatchlistButton(item: item, height: 40),
                     if (primaryPlay != null && hasOffset)
                       _OfflinePill(
                         glyph: 'restart',
@@ -345,6 +349,7 @@ class _NgOfflineDetailPageState extends State<NgOfflineDetailPage> {
                           if (ep.index != null) 'E${ep.index}',
                         ].join(' ');
                         return _OfflineEpisodeCard(
+                          item: ep,
                           artPath: epArt,
                           title: [se, ep.title ?? ''].where((s) => s.isNotEmpty).join(' · '),
                           subtitle: epSize,
@@ -436,7 +441,14 @@ class _OfflinePillState extends State<_OfflinePill> {
 }
 
 class _OfflineEpisodeCard extends StatefulWidget {
-  const _OfflineEpisodeCard({required this.artPath, required this.title, required this.subtitle, required this.onPlay});
+  final MediaItem item;
+  const _OfflineEpisodeCard({
+    required this.item,
+    required this.artPath,
+    required this.title,
+    required this.subtitle,
+    required this.onPlay,
+  });
 
   final String? artPath;
   final String title;
@@ -483,12 +495,15 @@ class _OfflineEpisodeCardState extends State<_OfflineEpisodeCard> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: widget.artPath != null && File(widget.artPath!).existsSync()
-                      ? Image.file(File(widget.artPath!), fit: BoxFit.cover, cacheWidth: 420)
-                      : ColoredBox(
-                          color: tokens.panelSurface,
-                          child: Center(child: NgGlyph('film', size: 26, color: tokens.textTertiary)),
-                        ),
+                  child: WatchedArtwork(
+                    item: widget.item,
+                    child: widget.artPath != null && File(widget.artPath!).existsSync()
+                        ? Image.file(File(widget.artPath!), fit: BoxFit.cover, cacheWidth: 420)
+                        : ColoredBox(
+                            color: tokens.panelSurface,
+                            child: Center(child: NgGlyph('film', size: 26, color: tokens.textTertiary)),
+                          ),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),

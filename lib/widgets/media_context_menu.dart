@@ -17,6 +17,7 @@ import '../media/media_playlist.dart';
 import '../media/media_server_client.dart';
 import '../metadata_edit/metadata_edit_adapters.dart';
 import '../metadata_edit/metadata_edit_models.dart';
+import '../services/local_watchlist.dart';
 import '../services/plex_client.dart';
 import '../services/media_list_playback_launcher.dart';
 import '../services/music/music_playback_service.dart';
@@ -39,6 +40,7 @@ import '../providers/multi_server_provider.dart';
 import '../providers/offline_mode_provider.dart';
 import '../providers/catalog_sources_provider.dart';
 import '../services/catalog/seerr_catalog_source.dart';
+import 'local_watchlist_action.dart';
 import 'seerr_title_action.dart';
 import '../profiles/active_profile_provider.dart';
 import '../utils/media_collection_actions.dart';
@@ -108,6 +110,8 @@ class _MenuContext {
   final bool itemServerOnline;
   final bool canRemoveFromContinueWatching;
   final bool canEditMetadata;
+  final LocalWatchlist? localList;
+  final bool locallySaved;
   final bool showWatchlistEntry;
   final bool watchlistRemoveOffered;
   final bool canDeleteFromServer;
@@ -129,6 +133,8 @@ class _MenuContext {
     required this.itemServerOnline,
     required this.canRemoveFromContinueWatching,
     required this.canEditMetadata,
+    required this.localList,
+    required this.locallySaved,
     required this.showWatchlistEntry,
     required this.watchlistRemoveOffered,
     required this.canDeleteFromServer,
@@ -149,6 +155,8 @@ class _MenuContext {
       itemServerOnline = false,
       canRemoveFromContinueWatching = false,
       canEditMetadata = false,
+      localList = null,
+      locallySaved = false,
       showWatchlistEntry = false,
       watchlistRemoveOffered = false,
       canDeleteFromServer = false,
@@ -598,6 +606,7 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     // captured at sign-in.
     final multiServerProvider = Provider.of<MultiServerProvider>(context, listen: false);
     final activeProfile = context.read<ActiveProfileProvider>().active;
+    final local = mediaItem != null && LocalWatchlist.keyOf(mediaItem) != null ? localWatchlistOf(context) : null;
     final isOwnerOrAdmin =
         _itemServerId != null && multiServerProvider.serverManager.isOwnerOrAdmin(ServerId(_itemServerId!));
     final isAdmin = isAdminActionAllowedForMediaItem(
@@ -733,6 +742,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       itemServerOnline: itemServerOnline,
       canRemoveFromContinueWatching: canRemoveFromContinueWatching,
       canEditMetadata: canEditMetadata,
+      localList: local,
+      locallySaved: local != null && local.contains(mediaItem!),
       showWatchlistEntry: showWatchlistEntry,
       watchlistRemoveOffered: watchlistRemoveOffered,
       canDeleteFromServer: canDeleteFromServer,
@@ -967,6 +978,12 @@ class MediaContextMenuState extends State<MediaContextMenu> {
           hasAnyDownload: downloadProvider.getProgress(mediaItem.globalKey) != null,
           downloadValue: 'download',
         ),
+      if (menu.localList != null)
+        _MenuAction(
+          value: 'local_watchlist',
+          icon: menu.locallySaved ? Symbols.bookmark_remove_rounded : Symbols.bookmark_add_rounded,
+          label: localWatchlistLabel(menu.locallySaved),
+        ),
       if (menu.showWatchlistEntry)
         _MenuAction(
           value: 'toggle_watchlist',
@@ -1194,6 +1211,9 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         break;
       case 'remove_sync':
         await _handleRemoveSyncRule(context);
+        break;
+      case 'local_watchlist':
+        await changeLocalWatchlist(context, menu.localList!, mediaItem, saved: !menu.locallySaved);
         break;
       case 'toggle_watchlist':
         await _handleWatchlistToggle(

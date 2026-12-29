@@ -64,6 +64,7 @@ class FocusableTabChip extends StatefulWidget {
   /// Optional image to show above the label (e.g. a poster).
   /// When provided, the chip lays out vertically with image on top, label below.
   final Widget? topImage;
+  final Widget? leading;
 
   const FocusableTabChip({
     super.key,
@@ -78,6 +79,7 @@ class FocusableTabChip extends StatefulWidget {
     this.onBack,
     this.onLongPress,
     this.topImage,
+    this.leading,
   });
 
   @override
@@ -170,7 +172,9 @@ class _FocusableTabChipState extends State<FocusableTabChip> with FocusableChipS
                 label,
               ],
             )
-          : label,
+          : widget.leading == null
+          ? label
+          : Row(mainAxisSize: MainAxisSize.min, children: [widget.leading!, label]),
     );
   }
 }

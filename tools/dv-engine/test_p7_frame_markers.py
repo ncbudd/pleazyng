@@ -20,6 +20,29 @@ class P7FrameMarkerTest(unittest.TestCase):
         self.assertEqual(decoded, list(range(48)))
         self.assertEqual(len(thresholds), 6)
 
+    def test_short_clip_uses_other_patches_to_check_the_constant_high_bit(self):
+        for count in (24, 32, 34, 64):
+            with self.subTest(count=count):
+                samples = [
+                    [40.0 + 20.0 * ((i >> bit) & 1) for bit in range(6)]
+                    for i in range(count)
+                ]
+                ids, thresholds = _decode_layer(samples, expected_frames=count, layer="enhancement")
+                self.assertEqual(ids, list(range(count)))
+                self.assertEqual(thresholds[5]["calibrated_from_peers"], count <= 32)
+                samples[10][5] = 60.0
+                ids, _ = _decode_layer(samples, expected_frames=count, layer="enhancement")
+                self.assertEqual(ids[10], 42)
+                for row in samples:
+                    row[4] = 40.0
+                with self.assertRaisesRegex(RuntimeError, "insufficient rendered contrast"):
+                    _decode_layer(samples, expected_frames=count, layer="base")
+
+    def test_rejects_frame_counts_outside_the_marker_range(self):
+        for count in (0, 1, 65):
+            with self.assertRaisesRegex(ValueError, "six-bit"):
+                _decode_layer([[42.0] * 6] * count, expected_frames=count, layer="base")
+
     def test_rejects_an_invisible_marker_bit(self):
         samples = [
             [40.0 + 20.0 * ((frame_index >> bit) & 1) for bit in range(6)]

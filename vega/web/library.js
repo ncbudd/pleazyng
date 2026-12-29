@@ -53,6 +53,14 @@ export async function connect(provider, address, username, password, privateProx
     if (provider === "Emby") headers["X-Emby-Token"] = token;
   }
 
+  // Keep local finishes scoped to this connection. Server titles and stream
+  // URLs stay unchanged, even when a title starts with a check of its own.
+  const finished = new Set();
+  const recovery = new WeakMap();
+  function video(title, path, played, position, duration) {
+    const resuming = position > 0 && !(duration > 0 && position >= duration);
+    return {title, path, watched: finished.has(path) || (played && !resuming)};
+  }
   async function videos(start = 0) {
     const items = [];
     if (plex) {
@@ -60,8 +68,19 @@ export async function connect(provider, address, username, password, privateProx
       const {Metadata = [], totalSize} = (await res.json()).MediaContainer;
       for (const item of Metadata) {
         const part = item.Media?.[0]?.Part?.[0]?.key;
-        if (/^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(part))
-          items.push({title: item.title, path: part + "?X-Plex-Token="});
+        const valid = path => /^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(path) &&
+          !/^(?:\.|%2e){1,2}$/i.test(path.split("/").pop());
+        if (!valid(part)) continue;
+        const row = video(item.title, part + "?X-Plex-Token=", Number(item.viewCount) > 0,
+          item.viewOffset, item.duration);
+        items.push(row);
+        // A different encode of the same item, never the next file of a stack.
+        const duration = item.Media[0].duration ?? item.duration;
+        if (item.Media[0].Part.length !== 1 || !(duration > 0)) continue;
+        const alternate = item.Media.slice(1).find(m => m.Part?.length === 1 &&
+          valid(m.Part[0].key) && m.Part[0].key !== part && m.container === "mp4" &&
+          m.videoCodec === "h264" && Math.abs((m.duration ?? 0) - duration) <= 1000);
+        if (alternate) recovery.set(row, alternate.Part[0].key + "?X-Plex-Token=");
       }
       return {items, more: totalSize == null ? Metadata.length === pageSize : start + pageSize < totalSize};
     }
@@ -70,19 +89,33 @@ export async function connect(provider, address, username, password, privateProx
     const {Items, TotalRecordCount} = await res.json();
     for (const item of Items) {
       if (!/^[\w-]+$/.test(item.Id || "")) continue;
-      items.push({title: [item.SeriesName, item.Name].filter(Boolean).join(" · "),
-        path: "/Videos/" + item.Id + "/stream?Static=true&api_key="});
+      const data = item.UserData;
+      items.push(video([item.SeriesName, item.Name].filter(Boolean).join(" · "),
+        "/Videos/" + item.Id + "/stream?Static=true&api_key=",
+        data?.Played ?? (data?.PlayCount > 0), data?.PlaybackPositionTicks, item.RunTimeTicks));
+      recovery.set(items.at(-1), "/Videos/" + item.Id + "/master.m3u8?VideoCodec=h264&AudioCodec=aac" +
+        "&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&VideoBitrate=12000000&DeviceId=" + device + "&api_key=");
     }
     return {items, more: start + pageSize < TotalRecordCount};
   }
   return {
     videos,
+    complete(item) {
+      if (!token) return;
+      finished.add(item.path);
+      item.watched = true;
+    },
     // HTML video cannot set custom headers. Bind playback to the selected server.
     stream(item) {
       if (!token || !/^\/(Videos|library\/parts)\//.test(item.path)) throw new Error("Invalid video");
       return base + item.path + encodeURIComponent(token);
     },
+    fallback(item) {
+      const path = recovery.get(item);
+      return token && path ? base + path + encodeURIComponent(token) : null;
+    },
     async logout() {
+      finished.clear();
       token = "";
       if (!plex) await request("/Sessions/Logout", "POST").catch(() => {});
     },
@@ -243,6 +276,9 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     message.textContent = "Public Jellyfin demo · No password required.";
     submit.focus();
   };
+  function optionLabel(item) {
+    return item.watched ? "✓ " + item.title : item.title;
+  }
   async function showVideos(offset) {
     busy(true);
     message.textContent = "Loading videos…";
@@ -250,7 +286,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       const result = await session.videos(offset);
       page = result;
       start = offset;
-      list.replaceChildren(...page.items.map((item, index) => new Option(item.title, String(index))));
+      list.replaceChildren(...page.items.map((item, index) => new Option(optionLabel(item), String(index))));
       login.hidden = true;
       library.hidden = false;
       previous.hidden = start === 0;
@@ -374,7 +410,14 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   next.onclick = () => showVideos(start + pageSize);
   byId("cancel").onclick = byId("logout").onclick = reset;
   byId("watch").onclick = () => {
-    play(session.stream(page.items[list.selectedIndex]));
+    const owner = session, item = page.items[list.selectedIndex];
+    play(owner.stream(item), () => {
+      if (owner !== session) return;
+      owner.complete(item);
+      page.items.forEach((row, index) => {
+        if (row.path === item.path) list.options[index].text = optionLabel(item);
+      });
+    }, owner.fallback(item));
     byId("toggle").focus();
   };
 }

@@ -321,7 +321,7 @@ private class PositionFixAudioSink(
   sink: AudioSink,
   private val rawPositionUs: AtomicLong,
   private val audioDelayUs: AtomicLong,
-  private val shouldBlockDirectAudioOutput: ((Format) -> Boolean)?,
+  shouldBlockDirectAudioOutput: ((Format) -> Boolean)?,
   private val onAudioCapabilitiesChanged: (() -> Unit)?,
   private val log: ((String, String, String) -> Unit)?
 ) : ForwardingAudioSink(sink) {
@@ -329,38 +329,22 @@ private class PositionFixAudioSink(
   private var startMediaTimeUs = Long.MIN_VALUE
   private var suppressedErrorCount = 0
 
-  // Speed tracking for position bypass
-  private var currentSpeed = 1.0f
-  private var refMediaTimeUs = Long.MIN_VALUE
-  private var refRawPositionUs = 0L
+  private val positionAnchor = AudioPositionAnchor()
 
   // Transient counter-offset: after seek/flush, ramp offset from 0 to full
   // over recoveryDurationUs to prevent video frame drops.
   private var recoveryDurationUs = 0L
-  private val loggedDirectBlockMimeTypes = mutableSetOf<String>()
+  private val directOutput = DirectAudioFormatGate(shouldBlockDirectAudioOutput, log)
   private var loggedFirstBuffer = false
 
   override fun supportsFormat(format: Format): Boolean {
-    if (blocksDirectAudioOutput(format)) return false
+    if (directOutput.blocks(format)) return false
     return super.supportsFormat(format)
   }
 
   override fun getFormatSupport(format: Format): Int {
-    if (blocksDirectAudioOutput(format)) return AudioSink.SINK_FORMAT_UNSUPPORTED
+    if (directOutput.blocks(format)) return AudioSink.SINK_FORMAT_UNSUPPORTED
     return super.getFormatSupport(format)
-  }
-
-  private fun blocksDirectAudioOutput(format: Format): Boolean {
-    if (shouldBlockDirectAudioOutput?.invoke(format) != true) return false
-    val mimeType = format.sampleMimeType ?: "unknown"
-    if (loggedDirectBlockMimeTypes.add(mimeType)) {
-      log?.invoke(
-        "info",
-        "audio",
-        "Blocking direct $mimeType output; decoded PCM output will be preferred"
-      )
-    }
-    return true
   }
 
   override fun handleBuffer(
@@ -378,38 +362,32 @@ private class PositionFixAudioSink(
     }
     if (startMediaTimeUs == Long.MIN_VALUE) {
       startMediaTimeUs = presentationTimeUs
-      refMediaTimeUs = presentationTimeUs
-      refRawPositionUs = 0
+      positionAnchor.start(presentationTimeUs)
       val delayUs = audioDelayUs.get()
       recoveryDurationUs = if (delayUs == 0L) 0L else maxOf(200_000L, 2L * abs(delayUs))
     }
     return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
   }
 
+  override fun pause() {
+    super.pause()
+    positionAnchor.pause()
+  }
+
+  override fun play() {
+    super.play()
+    positionAnchor.play()
+  }
+
   override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-    // Capture reference point before speed changes
-    val rawPos = rawPositionUs.get()
-    if (rawPos > 0 && refMediaTimeUs != Long.MIN_VALUE) {
-      refMediaTimeUs = refMediaTimeUs + ((rawPos - refRawPositionUs) * currentSpeed).toLong()
-      refRawPositionUs = rawPos
-    }
-    currentSpeed = playbackParameters.speed
+    positionAnchor.changeSpeed(playbackParameters.speed, rawPositionUs.get())
     super.setPlaybackParameters(playbackParameters)
   }
 
   override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
     val delegatePos = super.getCurrentPositionUs(sourceEnded)
-    if (delegatePos == Long.MIN_VALUE || refMediaTimeUs == Long.MIN_VALUE) {
-      return delegatePos
-    }
-
-    val rawPos = rawPositionUs.get()
-    val basePos = if (rawPos <= 0) {
-      delegatePos
-    } else {
-      val expectedPos = refMediaTimeUs + ((rawPos - refRawPositionUs) * currentSpeed).toLong()
-      if (expectedPos > delegatePos + 30_000) expectedPos else delegatePos
-    }
+    if (delegatePos == Long.MIN_VALUE || startMediaTimeUs == Long.MIN_VALUE) return delegatePos
+    val basePos = positionAnchor.position(delegatePos, rawPositionUs.get())
 
     // Audio delay with transient counter-offset to prevent frame drops after seeks.
     // After flush, offset ramps linearly from 0 to full over recoveryDurationUs.
@@ -446,7 +424,7 @@ private class PositionFixAudioSink(
         override fun onAudioSessionIdChanged(audioSessionId: Int) = listener.onAudioSessionIdChanged(audioSessionId)
 
         override fun onAudioSinkError(audioSinkError: Exception) {
-          if (isTimestampDiscontinuity(audioSinkError)) {
+          if (audioSinkError.isTimestampDiscontinuity()) {
             suppressedErrorCount++
             return
           }
@@ -458,8 +436,7 @@ private class PositionFixAudioSink(
 
   override fun flush() {
     startMediaTimeUs = Long.MIN_VALUE
-    refMediaTimeUs = Long.MIN_VALUE
-    refRawPositionUs = 0
+    positionAnchor.flush()
     recoveryDurationUs = 0L
     rawPositionUs.set(Long.MIN_VALUE)
     super.flush()
@@ -467,22 +444,40 @@ private class PositionFixAudioSink(
 
   override fun reset() {
     startMediaTimeUs = Long.MIN_VALUE
-    refMediaTimeUs = Long.MIN_VALUE
-    refRawPositionUs = 0
+    positionAnchor.reset()
     recoveryDurationUs = 0L
-    currentSpeed = 1.0f
     rawPositionUs.set(Long.MIN_VALUE)
     suppressedErrorCount = 0
     super.reset()
   }
+}
 
-  private fun isTimestampDiscontinuity(e: Exception): Boolean {
-    val name = e.javaClass.simpleName
-    val msg = e.message ?: ""
-    return name == "InvalidAudioTrackTimestampException" ||
-      name == "UnexpectedDiscontinuityException" ||
-      msg.contains("timestamp discontinuity", ignoreCase = true)
+@OptIn(UnstableApi::class)
+private class DirectAudioFormatGate(
+  private val shouldBlockDirectAudioOutput: ((Format) -> Boolean)?,
+  private val log: ((String, String, String) -> Unit)?
+) {
+  private val loggedDirectBlockMimeTypes = mutableSetOf<String>()
+
+  fun blocks(format: Format): Boolean {
+    if (shouldBlockDirectAudioOutput?.invoke(format) != true) return false
+    val mimeType = format.sampleMimeType ?: "unknown"
+    if (loggedDirectBlockMimeTypes.add(mimeType)) {
+      log?.invoke(
+        "info",
+        "audio",
+        "Blocking direct $mimeType output; decoded PCM output will be preferred"
+      )
+    }
+    return true
   }
+}
+
+private fun Exception.isTimestampDiscontinuity(): Boolean {
+  val name = javaClass.simpleName
+  return name == "InvalidAudioTrackTimestampException" ||
+    name == "UnexpectedDiscontinuityException" ||
+    message?.contains("timestamp discontinuity", ignoreCase = true) == true
 }
 
 /**

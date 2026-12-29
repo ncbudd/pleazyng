@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "motion_weights.hpp"
 #include "anvil.hpp"
+#include "anvil_fast_policy.h"
 #include "anvil_compute.h"
 
 #ifndef PLZ_ANVIL_PATH
@@ -262,9 +263,15 @@ static void plz_commit_pair(void *arg,int job,int jobs){
     }
 }
 
-static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m,int64_t deadline,plz_compute *gpu,int factor){
+static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m,int64_t deadline,plz_compute *gpu,int quality,int factor){
     const int w=plz_anvil_extent(m->width,factor),h=plz_anvil_extent(m->height,factor);
     const int pw=(w+15)&~15,ph=(h+15)&~15;
+    if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
+    if(gpu && gpu->prepare){
+        int prepared=gpu->prepare(gpu,quality,pw,ph,deadline,av_gettime_relative);
+        if(prepared!=PLZ_REFINE_APPLIED)return prepared;
+        if(!plz_compute_matches(gpu,quality,pw,ph))return PLZ_REFINE_UNAVAILABLE;
+    }else if(gpu && !plz_compute_matches(gpu,quality,pw,ph))return PLZ_REFINE_UNAVAILABLE;
     if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
     if(!gpu && !plz_anvil_size(&r->net,pw,ph))return PLZ_REFINE_UNAVAILABLE;
     if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
@@ -318,6 +325,7 @@ typedef struct {
     plz_flow_job work;
     plz_compute *compute;
     int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped;
+    plz_anvil_fast_policy fast;
     AVSliceThread *workers;
     plz_refinement *refine;
     AVFrame *previous,*middle;
@@ -333,6 +341,7 @@ static void plz_motion_reset(plz_motion *s){
         av_freep(&s->refine);
     }
     s->compute=NULL;
+    s->fast=(plz_anvil_fast_policy){0};
     s->queued=s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=s->backoff=0;
 }
 
@@ -545,24 +554,32 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     if(ok && try_anvil){
         int result=PLZ_REFINE_UNAVAILABLE;
         int medium=s->quality==2 || s->quality==4;
-        int factor=plz_anvil_factor(s->quality,m->width,m->height);
+        int modelQuality=medium?2:1;
+        int baseFactor=plz_anvil_factor(s->quality,m->width,m->height);
+        int factor=s->quality>=3?plz_anvil_fast_factor(&s->fast,baseFactor):baseFactor;
         plz_refinement *r=s->refine;
         if(plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
         else if(r){
-            if(factor==1 && plz_compute_matches(s->compute,medium?2:1,(m->width+15)&~15,(m->height+15)&~15))
-                result=plz_refine(r,a,b,m,deadline,s->compute,1);
+            if(s->compute)
+                result=plz_refine(r,a,b,m,deadline,s->compute,modelQuality,factor);
             if(result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline) &&
                plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
-                result=plz_refine(r,a,b,m,deadline,NULL,factor);
+                result=plz_refine(r,a,b,m,deadline,NULL,modelQuality,factor);
         }
         s->anvil_used=result==PLZ_REFINE_APPLIED;
         s->anvil_deadline=result==PLZ_REFINE_DEADLINE;
-        if(s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline))){
+        int missed=s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline));
+        if(missed){
             // Model loading can consume the first interval. Retry Fast
-            // promptly, then back off on consecutive overruns.
+            // promptly, then back off on consecutive overruns. Fast also
+            // halves its inference dimensions until the model fits the budget.
+            if(s->quality>=3)plz_anvil_fast_miss(&s->fast,baseFactor);
             s->backoff=s->quality<3 || s->backoff>=12?24:s->backoff?2*s->backoff:1;
             s->anvil_cooldown=s->backoff;
-        }else if(s->anvil_used)s->backoff=0;
+        }else if(s->anvil_used){
+            s->backoff=0;
+            if(s->quality>=3)plz_anvil_fast_applied(&s->fast,baseFactor);
+        }
     }
 done:
     av_frame_free(&a);return ok;

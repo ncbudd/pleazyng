@@ -505,7 +505,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
         if (const {'yes', 'true', 'explicit'}.contains(entry.identifiers['explicit']?.toLowerCase()))
           t.podcasts.explicit,
       ].where((value) => value.isNotEmpty).join(' · '),
-      cover: SourceCover(entry: entry),
+      cover: SourceCover(entry: entry, watched: progress?.finished == true),
       progress: started
           ? (duration > 0 ? progress!.positionMs / duration : progress!.fraction).clamp(0, 1).toDouble()
           : null,
@@ -992,9 +992,9 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
                       count: visible.length,
                       leading: SizedBox.square(
                         dimension: tv ? 76 : 56,
-                        child: SourceCover(entry: entry),
+                        child: SourceCover(entry: entry, watched: progress?.finished == true),
                       ),
-                      progress: progress?.finished == true ? 1 : progress?.fraction,
+                      progress: progress?.finished == true ? null : progress?.fraction,
                       onTap: () => tv
                           ? sourceAction(context, () => _episodeAction(entry, 'play'))
                           : _route(SourceDetailScreen(entry: entry)),

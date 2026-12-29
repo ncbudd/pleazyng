@@ -76,6 +76,7 @@ class MediaSourceInfo {
     List<MediaAudioTrack>? audioTracks,
     List<MediaSubtitleTrack>? subtitleTracks,
     bool? hasRequestedAudioTrack,
+    MediaDisplayCriteria? displayCriteria,
     MediaPartTimeline? partTimeline,
   }) {
     return MediaSourceInfo(
@@ -86,7 +87,7 @@ class MediaSourceInfo {
       subtitleTracks: subtitleTracks ?? this.subtitleTracks,
       chapters: chapters,
       partId: partId,
-      displayCriteria: displayCriteria,
+      displayCriteria: displayCriteria ?? this.displayCriteria,
       mediaSourceId: mediaSourceId,
       mediaIndex: mediaIndex,
       partIndex: partTimeline?.currentIndex ?? partIndex,

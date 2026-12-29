@@ -5,10 +5,8 @@ import AVFoundation
 
 /// Serializes AVAudioSession activation off the main thread.
 ///
-/// `setActive` is synchronous and can block on the audio server and route
-/// negotiation; Xcode's runtime checker reports it as a UI-hang risk when it
-/// runs on the main thread. A private serial queue keeps activate/deactivate
-/// transitions in submission order without stalling Flutter's UI thread.
+/// Route negotiation can block. Keep transitions in submission order
+/// without stalling Flutter while the audio server responds.
 final class AudioSessionActivationQueue {
     typealias Activation = (Bool, AVAudioSession.SetActiveOptions) throws -> Void
 
@@ -43,25 +41,20 @@ final class AudioSessionActivationQueue {
 public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, UIGestureRecognizerDelegate {
     private var eventSink: FlutterEventSink?
     private let nowPlayingCenter = MPNowPlayingInfoCenter.default()
-    private let commandCenter = MPRemoteCommandCenter.shared()
     private let audioSessionQueue = AudioSessionActivationQueue()
 
     private var currentMetadata: [String: Any] = [:]
-    private var handlersCleared = false
+    var handlersCleared = false
 
-    // The artwork URL of the most recent setMetadata call. Downloads are
-    // async; a slow response for track A must not overwrite track B's
-    // now-playing info (last-writer-wins race on fast track changes).
+    // A slow artwork download must not replace a newer track's now-playing info.
     private var latestArtworkUrl: String?
     private let artworkLoader = MediaArtworkLoader()
     private var artworkPending = false
 
     #if os(tvOS)
-    private weak var tvPlayPauseGestureRecognizer: UITapGestureRecognizer?
-    private var lastTvPlayPauseEventTime: TimeInterval = 0
-    private let tvPlayPauseDuplicateWindow: TimeInterval = 0.2
+    weak var tvPlayPauseGestureRecognizer: UITapGestureRecognizer?
+    var lastTvPlayPauseEventTime: TimeInterval = 0
     #endif
-
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let methodChannel = FlutterMethodChannel(
@@ -107,117 +100,25 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
         #endif
     }
 
-    private func setupAudioSessionObservers() {
-        let session = AVAudioSession.sharedInstance()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleAudioSessionInterruption(_:)),
-            name: AVAudioSession.interruptionNotification,
-            object: session
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleAudioRouteChange(_:)),
-            name: AVAudioSession.routeChangeNotification,
-            object: session
-        )
-    }
-
-    private func setupRemoteCommandCenter() {
-        // Play command
-        commandCenter.playCommand.isEnabled = true
-        commandCenter.playCommand.addTarget { [weak self] event in
-            self?.sendPlaybackCommand(defaultType: "play")
-            return .success
-        }
-
-        // Pause command
-        commandCenter.pauseCommand.isEnabled = true
-        commandCenter.pauseCommand.addTarget { [weak self] event in
-            self?.sendPlaybackCommand(defaultType: "pause")
-            return .success
-        }
-
-        // Toggle play/pause command
-        commandCenter.togglePlayPauseCommand.isEnabled = true
-        commandCenter.togglePlayPauseCommand.addTarget { [weak self] event in
-            self?.sendPlaybackCommand(defaultType: "togglePlayPause")
-            return .success
-        }
-
-        // Next track command
-        commandCenter.nextTrackCommand.isEnabled = true
-        commandCenter.nextTrackCommand.addTarget { [weak self] event in
-            self?.sendEvent(["type": "next"])
-            return .success
-        }
-
-        // Previous track command
-        commandCenter.previousTrackCommand.isEnabled = true
-        commandCenter.previousTrackCommand.addTarget { [weak self] event in
-            self?.sendEvent(["type": "previous"])
-            return .success
-        }
-
-        // Change playback position command (seek)
-        commandCenter.changePlaybackPositionCommand.isEnabled = true
-        commandCenter.changePlaybackPositionCommand.addTarget { [weak self] event in
-            if let positionEvent = event as? MPChangePlaybackPositionCommandEvent {
-                self?.sendEvent([
-                    "type": "seek",
-                    "position": positionEvent.positionTime
-                ])
-            }
-            return .success
-        }
-
-        // Skip forward command
-        commandCenter.skipForwardCommand.isEnabled = false // Disabled by default
-        commandCenter.skipForwardCommand.addTarget { [weak self] event in
-            if let skipEvent = event as? MPSkipIntervalCommandEvent {
-                self?.sendEvent([
-                    "type": "skipForward",
-                    "interval": skipEvent.interval
-                ])
-            } else {
-                self?.sendEvent(["type": "skipForward"])
-            }
-            return .success
-        }
-
-        // Skip backward command
-        commandCenter.skipBackwardCommand.isEnabled = false // Disabled by default
-        commandCenter.skipBackwardCommand.addTarget { [weak self] event in
-            if let skipEvent = event as? MPSkipIntervalCommandEvent {
-                self?.sendEvent([
-                    "type": "skipBackward",
-                    "interval": skipEvent.interval
-                ])
-            } else {
-                self?.sendEvent(["type": "skipBackward"])
-            }
-            return .success
-        }
-
-        // Change playback rate command
-        commandCenter.changePlaybackRateCommand.isEnabled = true
-        commandCenter.changePlaybackRateCommand.supportedPlaybackRates = [0.5, 1.0, 1.5, 2.0]
-        commandCenter.changePlaybackRateCommand.addTarget { [weak self] event in
-            if let rateEvent = event as? MPChangePlaybackRateCommandEvent {
-                self?.sendEvent([
-                    "type": "setSpeed",
-                    "speed": rateEvent.playbackRate
-                ])
-            }
-            return .success
-        }
-    }
-
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
         case "setMetadata":
             setMetadata(arguments: call.arguments as? [String: Any])
             result(nil)
+
+        case "prepareVideoResume":
+            // The normal Now Playing update follows the first video frame.
+            // Queue the session claim before releasing the playback clock.
+            setAudioSessionActive(true) { active in
+                DispatchQueue.main.async {
+                    if active {
+                        result(nil)
+                    } else {
+                        result(FlutterError(code: "audio-session-unavailable",
+                                            message: "Could not activate video audio.", details: nil))
+                    }
+                }
+            }
 
         case "setPlaybackState":
             setPlaybackState(arguments: call.arguments as? [String: Any])
@@ -328,81 +229,6 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
         setNativePlaybackState(stateString)
     }
 
-    private func enableControls(arguments: [String]?) {
-        ensureHandlersRegistered()
-
-        guard let controls = arguments else { return }
-
-        for control in controls {
-            switch control {
-            case "play":
-                commandCenter.playCommand.isEnabled = true
-            case "pause":
-                commandCenter.pauseCommand.isEnabled = true
-            case "stop":
-                // iOS doesn't have a dedicated stop command
-                break
-            case "next":
-                commandCenter.nextTrackCommand.isEnabled = true
-            case "previous":
-                commandCenter.previousTrackCommand.isEnabled = true
-            case "seek":
-                commandCenter.changePlaybackPositionCommand.isEnabled = true
-            case "skipForward":
-                commandCenter.skipForwardCommand.isEnabled = true
-            case "skipBackward":
-                commandCenter.skipBackwardCommand.isEnabled = true
-            case "changeSpeed":
-                commandCenter.changePlaybackRateCommand.isEnabled = true
-            default:
-                break
-            }
-        }
-    }
-
-    private func disableControls(arguments: [String]?) {
-        guard let controls = arguments else { return }
-
-        for control in controls {
-            switch control {
-            case "play":
-                commandCenter.playCommand.isEnabled = false
-            case "pause":
-                commandCenter.pauseCommand.isEnabled = false
-            case "next":
-                commandCenter.nextTrackCommand.isEnabled = false
-            case "previous":
-                commandCenter.previousTrackCommand.isEnabled = false
-            case "seek":
-                commandCenter.changePlaybackPositionCommand.isEnabled = false
-            case "skipForward":
-                commandCenter.skipForwardCommand.isEnabled = false
-            case "skipBackward":
-                commandCenter.skipBackwardCommand.isEnabled = false
-            case "changeSpeed":
-                commandCenter.changePlaybackRateCommand.isEnabled = false
-            default:
-                break
-            }
-        }
-    }
-
-    private func setSkipIntervals(arguments: [String: Any]?) {
-        ensureHandlersRegistered()
-
-        guard let args = arguments else { return }
-
-        if let forward = args["forward"] as? Int {
-            commandCenter.skipForwardCommand.isEnabled = true
-            commandCenter.skipForwardCommand.preferredIntervals = [NSNumber(value: forward)]
-        }
-
-        if let backward = args["backward"] as? Int {
-            commandCenter.skipBackwardCommand.isEnabled = true
-            commandCenter.skipBackwardCommand.preferredIntervals = [NSNumber(value: backward)]
-        }
-    }
-
     private func setQueueInfo(arguments: [String: Any]?) {
         ensureHandlersRegistered()
 
@@ -430,29 +256,63 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
         // Deactivate audio session to force iOS to remove controls from Control Center
         setAudioSessionActive(false, options: .notifyOthersOnDeactivation)
 
-        // Disable all command center buttons
-        let commandCenter = MPRemoteCommandCenter.shared()
-        commandCenter.playCommand.removeTarget(nil)
-        commandCenter.pauseCommand.removeTarget(nil)
-        commandCenter.togglePlayPauseCommand.removeTarget(nil)
-        commandCenter.nextTrackCommand.removeTarget(nil)
-        commandCenter.previousTrackCommand.removeTarget(nil)
-        commandCenter.changePlaybackPositionCommand.removeTarget(nil)
-        commandCenter.skipForwardCommand.removeTarget(nil)
-        commandCenter.skipBackwardCommand.removeTarget(nil)
-        commandCenter.changePlaybackRateCommand.removeTarget(nil)
+        clearRemoteCommands()
+    }
 
-        commandCenter.playCommand.isEnabled = false
-        commandCenter.pauseCommand.isEnabled = false
-        commandCenter.togglePlayPauseCommand.isEnabled = false
-        commandCenter.nextTrackCommand.isEnabled = false
-        commandCenter.previousTrackCommand.isEnabled = false
-        commandCenter.changePlaybackPositionCommand.isEnabled = false
-        commandCenter.skipForwardCommand.isEnabled = false
-        commandCenter.skipBackwardCommand.isEnabled = false
-        commandCenter.changePlaybackRateCommand.isEnabled = false
+    private func setNativePlaybackState(_ stateString: String) {
+        #if os(iOS) || os(tvOS)
+        if #available(iOS 13.0, tvOS 13.0, *) {
+            switch stateString {
+            case "playing":
+                nowPlayingCenter.playbackState = .playing
+            case "paused":
+                nowPlayingCenter.playbackState = .paused
+            case "stopped":
+                nowPlayingCenter.playbackState = .stopped
+            default:
+                nowPlayingCenter.playbackState = .unknown
+            }
+        }
+        #endif
+    }
 
-        handlersCleared = true
+    func sendEvent(_ event: [String: Any]) {
+        DispatchQueue.main.async { [weak self] in
+            self?.eventSink?(event)
+        }
+    }
+
+    // MARK: - FlutterStreamHandler
+
+    public func onListen(
+        withArguments arguments: Any?,
+        eventSink events: @escaping FlutterEventSink
+    ) -> FlutterError? {
+        self.eventSink = events
+        return nil
+    }
+
+    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        self.eventSink = nil
+        return nil
+    }
+}
+
+extension OsMediaControlsPlugin {
+    private func setupAudioSessionObservers() {
+        let session = AVAudioSession.sharedInstance()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioSessionInterruption(_:)),
+            name: AVAudioSession.interruptionNotification,
+            object: session
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioRouteChange(_:)),
+            name: AVAudioSession.routeChangeNotification,
+            object: session
+        )
     }
 
     @objc private func handleAudioSessionInterruption(_ notification: Notification) {
@@ -473,8 +333,8 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
                 // Reclaim the session before the app resumes playback so the
                 // resume lands on an active session, as it did when this was
                 // synchronous.
-                setAudioSessionActive(true) { [weak self] in
-                    self?.sendEvent(event)
+                setAudioSessionActive(true) { [weak self] active in
+                    self?.sendEvent(["type": "audioInterruptionEnded", "shouldResume": active])
                 }
             } else {
                 sendEvent(event)
@@ -524,107 +384,13 @@ public class OsMediaControlsPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
     private func setAudioSessionActive(
         _ active: Bool,
         options: AVAudioSession.SetActiveOptions = [],
-        completion: (() -> Void)? = nil
+        completion: ((Bool) -> Void)? = nil
     ) {
         audioSessionQueue.setActive(active, options: options) { error in
             if let error = error {
                 print("Failed to \(active ? "activate" : "deactivate") audio session: \(error)")
             }
-            completion?()
+            completion?(error == nil)
         }
-    }
-
-    private func ensureHandlersRegistered() {
-        guard handlersCleared else { return }
-        setupRemoteCommandCenter()
-        handlersCleared = false
-    }
-
-    private func sendPlaybackCommand(defaultType: String) {
-        let eventType = playbackCommandEventType(defaultType)
-        #if os(tvOS)
-        if eventType == "togglePlayPause" && shouldSuppressDuplicateTvPlayPauseEvent() {
-            return
-        }
-        #endif
-        sendEvent(["type": eventType])
-    }
-
-    private func playbackCommandEventType(_ defaultType: String) -> String {
-        #if os(tvOS)
-        // The Siri Remote has one Play/Pause button, but tvOS may surface it
-        // through playCommand or pauseCommand depending on system state. Emit a
-        // toggle so the app can decide from its authoritative player state.
-        return "togglePlayPause"
-        #else
-        return defaultType
-        #endif
-    }
-
-    #if os(tvOS)
-    private func setupTvPlayPauseGestureRecognizer(on view: UIView?) {
-        guard tvPlayPauseGestureRecognizer == nil, let view = view else { return }
-
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTvPlayPauseGesture(_:)))
-        recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
-        recognizer.delegate = self
-        view.addGestureRecognizer(recognizer)
-        tvPlayPauseGestureRecognizer = recognizer
-    }
-
-    @objc private func handleTvPlayPauseGesture(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .recognized else { return }
-        sendPlaybackCommand(defaultType: "togglePlayPause")
-    }
-
-    private func shouldSuppressDuplicateTvPlayPauseEvent() -> Bool {
-        let now = ProcessInfo.processInfo.systemUptime
-        if now - lastTvPlayPauseEventTime < tvPlayPauseDuplicateWindow {
-            return true
-        }
-        lastTvPlayPauseEventTime = now
-        return false
-    }
-
-    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                                  shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        true
-    }
-    #endif
-
-    private func setNativePlaybackState(_ stateString: String) {
-        #if os(iOS) || os(tvOS)
-        if #available(iOS 13.0, tvOS 13.0, *) {
-            switch stateString {
-            case "playing":
-                nowPlayingCenter.playbackState = .playing
-            case "paused":
-                nowPlayingCenter.playbackState = .paused
-            case "stopped":
-                nowPlayingCenter.playbackState = .stopped
-            default:
-                nowPlayingCenter.playbackState = .unknown
-            }
-        }
-        #endif
-    }
-
-    private func sendEvent(_ event: [String: Any]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.eventSink?(event)
-        }
-    }
-
-    // MARK: - FlutterStreamHandler
-
-    public func onListen(withArguments arguments: Any?,
-                        eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-        self.eventSink = events
-        return nil
-    }
-
-    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
-        self.eventSink = nil
-        return nil
     }
 }

@@ -13,6 +13,7 @@
 #include "../../../shared/visualization/music_pcm_downmix.h"
 #include "../../../shared/visualization/music_pcm_fanout.h"
 #include "sanitize_utf8.h"
+#include "windows_dv.h"
 
 namespace mpv {
 
@@ -740,9 +741,11 @@ bool MpvPlayer::Initialize(HWND view) {
   // Default to warn-level logging; Dart side can raise to "v" if debug logging is enabled.
   mpv_request_log_messages(mpv_, "warn");
 
+  if (hwnd_ && dv_primary_video_ && experimental_dv_) windv::Register(hwnd_, hdr_enabled_);
   // Initialize mpv.
   int err = mpv_initialize(mpv_);
   if (err < 0) {
+    windv::Unregister(hwnd_);
     if (hwnd_) {
       DetachMpvInnerSubclass();
       forward_target_view_ = nullptr;
@@ -790,6 +793,7 @@ bool MpvPlayer::Initialize(HWND view) {
 }
 
 void MpvPlayer::Dispose() {
+  windv::Unregister(hwnd_);
   StopEventLoop();
   StopDolbyVisionHookLoop();
 
@@ -857,6 +861,7 @@ void MpvPlayer::SetPropertyAsync(const std::string& name, const std::string& val
 
   if (name == "pleazyng-dv-base-layer-only") {
     dolby_vision_base_layer_only_.store(plezy::mpv_common::ParseEnabledFlag(value), std::memory_order_release);
+    windv::Enable(hwnd_, hdr_enabled_ && !dolby_vision_base_layer_only_.load());
     if (callback) callback(0);
     return;
   }
@@ -876,6 +881,18 @@ void MpvPlayer::GetPropertyAsync(const std::string& name, GetPropertyCallback ca
     return;
   }
 
+  if (name == "plezyng-standard-dv-reference") {
+    if (callback) callback(0, windv::Reference(hwnd_));
+    return;
+  }
+  if (name == "plezyng-dv-output-owner") {
+    if (callback) callback(0, windv::Status(hwnd_));
+    return;
+  }
+  if (name == "plezyng-dv-fallback-reason") {
+    if (callback) callback(0, p7_fallback_reason_.load(std::memory_order_acquire));
+    return;
+  }
   if (name == "plezyng-dv-route") {
     if (callback) callback(0, DolbyVisionPlaybackRoute());
     return;
@@ -885,6 +902,10 @@ void MpvPlayer::GetPropertyAsync(const std::string& name, GetPropertyCallback ca
 }
 
 std::string MpvPlayer::DolbyVisionPlaybackRoute() const {
+  if (dolby_vision_base_layer_only_.load(std::memory_order_acquire) ||
+      p7_compatibility_filter_active_.load(std::memory_order_acquire)) {
+    return "base-layer";
+  }
   return p7_fel_route_active_.load(std::memory_order_acquire) ? "fel-graph-active" : "";
 }
 
@@ -1093,20 +1114,34 @@ void MpvPlayer::LogDolbyVisionRoute(const std::string& text) {
 
 void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
   try {
+    p7_fallback_reason_.store("", std::memory_order_release);
+    if (p7_compatibility_filter_active_.load(std::memory_order_acquire)) {
+      const char* remove[] = {"vf", "remove", "@pleazy-p7-compat", nullptr};
+      if (mpv_command(mpv_, remove) < 0) {
+        p7_fallback_reason_.store("compatibility-filter-removal-failed", std::memory_order_release);
+        LogDolbyVisionRoute("Unable to remove previous P7 compatibility filter");
+        mpv_hook_continue(mpv_, hook_id);
+        return;
+      }
+      p7_compatibility_filter_active_.store(false, std::memory_order_release);
+    }
     const auto profile = PendingDolbyVisionProfile();
     if (profile && *profile == 7 && !dolby_vision_base_layer_only_.load(std::memory_order_acquire)) {
       p7_fel_route_active_.store(false, std::memory_order_release);
       if (!fel_engine_available_) {
+        p7_fallback_reason_.store("engine-identity-unavailable", std::memory_order_release);
         LogDolbyVisionRoute("profile=7 experiment=on felEngine=compatibility fallback=engine-identity-unavailable");
       } else if (!p7_fel_hwdec_overridden_) {
         const auto hwdec = DvStringProperty(mpv_, "hwdec");
         if (!hwdec) {
+          p7_fallback_reason_.store("hwdec-unavailable", std::memory_order_release);
           LogDolbyVisionRoute("profile=7 experiment=on fallback=hwdec-unavailable");
         } else {
           p7_fel_restore_hwdec_ = *hwdec;
           const int hwdec_error = *hwdec == "no" ? 0 : mpv_set_property_string(mpv_, "hwdec", "no");
           if (hwdec_error < 0) {
             p7_fel_restore_hwdec_.clear();
+            p7_fallback_reason_.store("software-decode-refused", std::memory_order_release);
             LogDolbyVisionRoute("profile=7 experiment=on fallback=software-decode-refused");
           } else {
             p7_fel_hwdec_overridden_ = true;
@@ -1122,6 +1157,7 @@ void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
           }
           p7_fel_restore_hwdec_.clear();
           p7_fel_hwdec_overridden_ = false;
+          p7_fallback_reason_.store("engine-rejected-fel-filter", std::memory_order_release);
           LogDolbyVisionRoute("profile=7 experiment=on fallback=engine-rejected-fel-filter");
         } else {
           p7_fel_filter_active_ = true;
@@ -1131,6 +1167,14 @@ void MpvPlayer::ApplyDolbyVisionHook(uint64_t hook_id) {
         p7_fel_route_active_.store(true, std::memory_order_release);
         LogDolbyVisionRoute(
             "profile=7 experiment=on felEngine=paired vo=gpu-next hwdec=no filter=accepted pixels=unverified");
+      } else {
+        // Keep the user's filter list and the explicit retry filter independent.
+        const char* base[] = {"vf", "add", "@pleazy-p7-compat:format=dolbyvision=no:enhancement-layer=no", nullptr};
+        const char* legacy[] = {"vf", "add", "@pleazy-p7-compat:format=dolbyvision=no", nullptr};
+        const bool selected = mpv_command(mpv_, base) >= 0 || mpv_command(mpv_, legacy) >= 0;
+        p7_compatibility_filter_active_.store(selected, std::memory_order_release);
+        LogDolbyVisionRoute(
+            selected ? "profile=7 fallback=hevc-base-layer" : "profile=7 fallback=base-layer-filter-rejected");
       }
     } else {
       p7_fel_route_active_.store(false, std::memory_order_release);
@@ -1197,8 +1241,10 @@ void MpvPlayer::EventLoop() {
 
 void MpvPlayer::HandleMpvEvent(mpv_event* event) {
   if (event->event_id == MPV_EVENT_START_FILE || event->event_id == MPV_EVENT_END_FILE ||
-      event->event_id == MPV_EVENT_SEEK)
+      event->event_id == MPV_EVENT_SEEK) {
     visualization_pts_.store(std::numeric_limits<double>::quiet_NaN());
+    if (!audio_only_) windv::Reset(hwnd_);
+  }
   if (plezy::mpv_common::DispatchReplyEvent(
           pending_requests_, event, [](const char* value) { return SanitizeUtf8(value); })) {
     return;
@@ -1373,6 +1419,7 @@ void MpvPlayer::ReleaseHeldEvents() {
 
 void MpvPlayer::SetHDREnabled(bool enabled, StatusCallback callback) {
   hdr_enabled_ = enabled;
+  windv::Enable(hwnd_, enabled && !dolby_vision_base_layer_only_.load());
   if (!mpv_) {
     if (callback) callback(0);
     return;

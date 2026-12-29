@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from statistics import median
 
 from verify_synthetic_render import read_ppm
 
@@ -32,10 +33,13 @@ def _mean_luma(pixels: bytes, width: int, height: int,
 
 def _decode_layer(samples: list[list[float]], *, expected_frames: int,
                   layer: str) -> tuple[list[int], list[dict]]:
+    if not 2 <= expected_frames <= 64:
+        raise ValueError("six-bit marker calibration requires 2 to 64 frames")
     if len(samples) != expected_frames or any(len(frame) != 6 for frame in samples):
         raise ValueError(f"{layer} marker input must contain six samples for every frame")
     thresholds = []
-    for bit in range(6):
+    changing_bits = (expected_frames - 1).bit_length()
+    for bit in range(changing_bits):
         values = [frame[bit] for frame in samples]
         low, high = min(values), max(values)
         if high - low < 3.0:
@@ -43,12 +47,16 @@ def _decode_layer(samples: list[list[float]], *, expected_frames: int,
                 f"{layer} marker bit {bit} has insufficient rendered contrast: {high - low:.3f}"
             )
         thresholds.append((low + high) / 2)
+    # A short fixture never lights its upper bits. All six patches in
+    # this layer share the same authored high and low levels. Decode the
+    # unused patches against their peers so a spurious high still fails.
+    thresholds.extend([median(thresholds)] * (6 - changing_bits))
     decoded = [
         sum((1 << bit) for bit, threshold in enumerate(thresholds)
             if frame[bit] >= threshold)
         for frame in samples
     ]
-    details = [{"bit": bit, "threshold_luma": threshold}
+    details = [{"bit": bit, "threshold_luma": threshold, "calibrated_from_peers": bit >= changing_bits}
                for bit, threshold in enumerate(thresholds)]
     return decoded, details
 

@@ -363,6 +363,9 @@ abstract final class UiHooks {
   /// Shared by remote and desktop layouts. Touch devices keep their own navigation.
   static TvShellBuilder? tvShell;
   static DetailRouteBuilder? detailRoute;
+
+  /// Desktop shares title pages with TV without replacing native settings, dialogs or sign-in.
+  static Widget? Function(BuildContext, TvCatalogDetailRequest)? catalogDetail;
   static PersonRouteBuilder? personRoute;
   static CollectionRouteBuilder? collectionRoute;
   static PlaylistRouteBuilder? playlistRoute;
@@ -432,6 +435,7 @@ abstract final class UiHooks {
   static void reset() {
     tvShell = null;
     detailRoute = null;
+    catalogDetail = null;
     personRoute = null;
     collectionRoute = null;
     playlistRoute = null;

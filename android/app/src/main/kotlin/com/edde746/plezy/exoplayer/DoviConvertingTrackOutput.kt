@@ -1,13 +1,16 @@
 package com.edde746.plezy.exoplayer
 
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.ParserException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.TrackOutput
 
 /**
- * TrackOutput wrapper that processes DV Profile 7 HEVC samples based on conversion mode:
+ * TrackOutput wrapper that processes DV Profile 7 and compatible Profile 8 samples based on conversion mode:
  *
  * - DV81: Convert RPU NALs via libdovi mode 2 to Profile 8.1, present as
  *   video/dolby-vision with dvhe.08.XX codec string. Conversion failures drop
@@ -25,23 +28,34 @@ import androidx.media3.extractor.TrackOutput
  *
  * All buffers are reused across samples to minimize GC pressure on the hot path.
  */
+@OptIn(UnstableApi::class)
 class DoviConvertingTrackOutput(
   delegate: TrackOutput,
-  private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
+  dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
   private val emitLog: ((String, String, String) -> Unit)? = null
 ) : BufferedTransformingTrackOutput(delegate, INITIAL_BUFFER_SIZE) {
 
   companion object {
+    private const val TEMPORAL_ID_MASK = 7
     private const val TAG = "DoviConvertTrack"
-    private const val NAL_TYPE_UNSPEC62 = 62
-    private const val NAL_TYPE_UNSPEC63 = 63
     private const val LIBDOVI_MODE_TO_81 = 2
-    private const val INITIAL_BUFFER_SIZE = 256 * 1024
+    private const val INITIAL_BUFFER_SIZE = 16 * 1024
     private const val MAX_CONVERTED_RPU_SIZE = 16 * 1024
     private val ANNEX_B_START_CODE = byteArrayOf(0, 0, 0, 1)
   }
 
-  var conversionActive = false
+  @Volatile internal var formatId: String? = null
+    private set
+  private val requestedMode = dvMode
+  internal var autoRoute: DvFormatRoute? = null
+
+  @Volatile internal var dvMode = requestedMode
+    private set
+
+  @Volatile internal var retry: DvRetry? = null
+    private set
+
+  @Volatile var conversionActive = false
     private set
   var strippedNalCount = 0L
     private set
@@ -72,62 +86,152 @@ class DoviConvertingTrackOutput(
   private var totalRpuConversionTimeUs = 0L
   private var totalSampleProcessingTimeUs = 0L
   private var loggedSupplementalWrapper = false
-  private var loggedEncryptedSupplementalPassthrough = false
   private var outputIsProcessed = false
 
+  internal var generateHdr10Plus = false
+  internal var initialBufferMs = 0
+  internal var contentFrameRate = -1f
+
+  @Volatile internal var sourceProfile: Int? = null
+    private set
+
+  private val hdr = HdrTrackAnalysis(::emitClearSample)
+  internal val analysisProvider: String get() = hdr.provider
+  internal val analysisTiming: HdrAnalysisTiming? get() = hdr.current?.timing
+  internal val analysisOverruns: Int get() = hdr.overruns
+  internal val generatedHdr10PlusFrames: Long get() = hdr.generated
+
+  @Volatile internal var hasPqFallback = false
+    private set
+  private var lastAnnexB = false
+
+  internal fun endAnalysis() = hdr.end()
+
+  internal fun resetAnalysis() {
+    hdr.seek()
+    resetBufferedData()
+  }
+
+  private fun emitClearSample(bytes: ByteArray, timestamp: Long, sampleFlags: Int) {
+    super.writeTransformedSample(bytes, bytes.size, timestamp, sampleFlags, null)
+  }
+
+  override fun writeTransformedSample(
+    data: ByteArray,
+    length: Int,
+    timeUs: Long,
+    flags: Int,
+    cryptoData: TrackOutput.CryptoData?
+  ) {
+    val analysis = hdr.current
+    val wrapped = (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) != 0
+    val canAnalyze = length <= Hdr10PlusAnalyzer.MAX_BYTES && cryptoData == null
+    if (analysis != null && analysis.active && canAnalyze) {
+      analysis.offer(data.copyOf(length), timeUs, flags, lengthPrefixed = !lastAnnexB, wrapped = wrapped)
+    } else {
+      if (analysis?.active == true) endAnalysis()
+      super.writeTransformedSample(data, length, timeUs, flags, cryptoData)
+    }
+  }
+
   override fun format(format: Format) {
-    if (!conversionActive) {
-      val codecs = format.codecs
-      if (isDvProfile7Codec(codecs)) {
-        val codecString = codecs ?: ""
-        conversionActive = true
-        logInfo("DV Profile 7 detected ($codecString), mode=$dvMode")
-        when (dvMode) {
-          DvConversionMode.DV81 -> logInfo("DV81: Kodi-style libdovi conversion (convert RPU type 62, drop EL type 63)")
-          DvConversionMode.HEVC_STRIP -> logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")
-          else -> Unit
-        }
-        logInfo(
-          "Original format: mime=${format.sampleMimeType}, codecs=$codecString, " +
-            "initData=${format.initializationData.size} entries " +
-            "(${format.initializationData.mapIndexed { i, d -> "$i:${d.size}B" }.joinToString()})"
-        )
-        val strippedInitializationData = stripInitializationData(format.initializationData)
-
-        val newFormat = when (dvMode) {
-          DvConversionMode.DV81 -> {
-            // Parse DV level from codec string: "dvhe.07.06" → 6
-            val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
-            val newCodecs = "dvhe.08.%02d".format(level)
-            val dvConfigRecord = buildDv81ConfigRecord(level)
-            logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
-
-            format.buildUpon()
-              .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
-              .setCodecs(newCodecs)
-              .setInitializationData(strippedInitializationData + dvConfigRecord)
-              .build()
-          }
-          else -> {
-            // HEVC_STRIP: present as plain HEVC
-            logInfo("HEVC_STRIP: rewriting to video/hevc")
-            format.buildUpon()
-              .setSampleMimeType(MimeTypes.VIDEO_H265)
-              .setCodecs(null)
-              .setInitializationData(strippedInitializationData)
-              .build()
-          }
-        }
-
-        logInfo(
-          "Rewritten format: mime=${newFormat.sampleMimeType}, " +
-            "codecs=${newFormat.codecs}, initData=${newFormat.initializationData.size} entries"
-        )
-        delegate.format(newFormat)
-        return
+    hdr.clearFormat()
+    val startupMs = initialBufferMs
+    initialBufferMs = 0
+    formatId = format.id
+    resetCounters()
+    sourceProfile = null
+    hasPqFallback = false
+    // A new period can change profile, DRM and codec initialization data.
+    // Never associate bytes from the previous sample description with it.
+    resetBufferedData()
+    conversionActive = false
+    outputIsProcessed = false
+    dvMode = autoRoute?.mode(format) ?: requestedMode
+    retry = autoRoute?.retry(format, dvMode)
+    if (format.drmInitData != null || dvMode == DvConversionMode.DISABLED) {
+      delegate.format(format)
+      return
+    }
+    val codecs = format.codecs
+    val transfer = format.colorInfo?.colorTransfer
+    sourceProfile = DvFormatRoute.convertedProfile(codecs, transfer, dvMode)
+    if (sourceProfile != null) {
+      val codecString = codecs ?: ""
+      conversionActive = true
+      logInfo("Compatible Dolby Vision stream detected ($codecString), mode=$dvMode")
+      when (dvMode) {
+        DvConversionMode.DV81 -> logInfo("DV81: Kodi-style libdovi conversion (convert RPU type 62, drop EL type 63)")
+        DvConversionMode.HEVC_STRIP -> logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")
+        else -> Unit
       }
+      logInfo(
+        "Original format: mime=${format.sampleMimeType}, codecs=$codecString, " +
+          "initData=${format.initializationData.size} entries " +
+          "(${format.initializationData.mapIndexed { i, d -> "$i:${d.size}B" }.joinToString()})"
+      )
+      val strippedInitializationData = stripInitializationData(format.initializationData)
+
+      hasPqFallback = pqFallback(transfer)
+      if (generateHdr10Plus && hasPqFallback) {
+        hdr.configure(format, strippedInitializationData, startupMs, contentFrameRate)
+      }
+
+      val newFormat = rewrittenFormat(format, codecString, strippedInitializationData)
+
+      logInfo(
+        "Rewritten format: mime=${newFormat.sampleMimeType}, " +
+          "codecs=${newFormat.codecs}, initData=${newFormat.initializationData.size} entries"
+      )
+      delegate.format(newFormat)
+      return
     }
     delegate.format(format)
+  }
+
+  private fun resetCounters() {
+    sampleCount = 0L
+    convertedRpuCount = 0L
+    strippedNalCount = 0L
+    strippedElNalCount = 0L
+    strippedRpuNalCount = 0L
+    strippedInitNalCount = 0L
+    rpuConversionFailureCount = 0L
+    rpuOutputTooSmallCount = 0L
+    rpuConversionCallCount = 0L
+    totalRpuConversionTimeUs = 0L
+    totalSampleProcessingTimeUs = 0L
+  }
+
+  private fun pqFallback(transfer: Int?): Boolean {
+    val unspecified = transfer == null || transfer == Format.NO_VALUE
+    val pq = transfer == C.COLOR_TRANSFER_ST2084 || (sourceProfile == DvFormatRoute.PROFILE_7 && unspecified)
+    return pq && dvMode == DvConversionMode.HEVC_STRIP
+  }
+
+  private fun rewrittenFormat(format: Format, codecString: String, strippedInitializationData: List<ByteArray>): Format = when (dvMode) {
+    DvConversionMode.DV81 -> {
+      // Parse DV level from codec string: "dvhe.07.06" → 6
+      val level = codecString.split('.').getOrNull(2)?.toIntOrNull() ?: 6
+      val newCodecs = "dvhe.08.%02d".format(java.util.Locale.ROOT, level)
+      val dvConfigRecord = buildDv81ConfigRecord(level)
+      logInfo("DV81: rewriting to $newCodecs, config=${dvConfigRecord.size}B")
+
+      format.buildUpon()
+        .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+        .setCodecs(newCodecs)
+        .setInitializationData(strippedInitializationData + dvConfigRecord)
+        .build()
+    }
+    else -> {
+      // HEVC_STRIP: present as plain HEVC
+      logInfo("HEVC_STRIP: rewriting to video/hevc")
+      format.buildUpon()
+        .setSampleMimeType(MimeTypes.VIDEO_H265)
+        .setCodecs(null)
+        .setInitializationData(strippedInitializationData)
+        .build()
+    }
   }
 
   override val transformEnabled: Boolean
@@ -137,14 +241,12 @@ class DoviConvertingTrackOutput(
     get() = if (outputIsProcessed) outputBuf else inputBuffer
 
   override fun transformSample(inputLength: Int, flags: Int): Int {
+    lastAnnexB = false
     val processStartNs = System.nanoTime()
     if ((flags and C.BUFFER_FLAG_ENCRYPTED) != 0) {
-      outputIsProcessed = false
-      if (!loggedEncryptedSupplementalPassthrough && (flags and C.BUFFER_FLAG_HAS_SUPPLEMENTAL_DATA) != 0) {
-        loggedEncryptedSupplementalPassthrough = true
-        logWarn("Encrypted supplemental sample encountered, passing raw sample")
-      }
-      return if (inputLength == 0) -1 else inputLength
+      throw ParserException.createForUnsupportedContainerFeature(
+        "Encrypted sample after a Dolby Vision format rewrite"
+      )
     }
 
     return try {
@@ -158,8 +260,8 @@ class DoviConvertingTrackOutput(
       }
     } catch (e: Exception) {
       outputIsProcessed = false
-      logError("NAL processing failed, passing raw sample", e)
-      if (inputLength == 0) -1 else inputLength
+      logError("Dolby Vision sample rewrite failed", e)
+      throw ParserException.createForMalformedContainer("Invalid Dolby Vision access unit", e)
     }
   }
 
@@ -234,19 +336,15 @@ class DoviConvertingTrackOutput(
       return
     }
 
-    // Auto-detect: Annex B starts with 00 00 00 01 or 00 00 01
-    val isAnnexB = (
-      dataLen >= 4 &&
-        inputBuffer[dataOffset] == 0.toByte() &&
-        inputBuffer[dataOffset + 1] == 0.toByte() &&
-        inputBuffer[dataOffset + 2] == 0.toByte() &&
-        inputBuffer[dataOffset + 3] == 1.toByte()
-      ) ||
+    // A 256..511 byte length shares its first three bytes with Annex B.
+    // Trust lengths only if every HEVC header is valid and the chain covers
+    // exactly the main sample, excluding any Media3 supplemental payload.
+    val isAnnexB = !validLengthChain(dataOffset, dataLen) &&
+      inputBuffer[dataOffset].toInt() == 0 &&
+      inputBuffer[dataOffset + 1].toInt() == 0 &&
       (
-        dataLen >= 3 &&
-          inputBuffer[dataOffset] == 0.toByte() &&
-          inputBuffer[dataOffset + 1] == 0.toByte() &&
-          inputBuffer[dataOffset + 2] == 1.toByte()
+        inputBuffer[dataOffset + 2].toInt() == 1 ||
+          (inputBuffer[dataOffset + 2].toInt() == 0 && inputBuffer[dataOffset + 3].toInt() == 1)
         )
 
     if (sampleCount == 0L) {
@@ -256,7 +354,25 @@ class DoviConvertingTrackOutput(
       )
     }
 
+    lastAnnexB = isAnnexB
     if (isAnnexB) processAnnexBNals(dataOffset, dataLen) else processLengthPrefixedNals(dataOffset, dataLen)
+  }
+
+  private fun validLengthChain(offset: Int, length: Int): Boolean {
+    val end = offset + length
+    var pos = offset
+    while (end - pos >= 6) {
+      val size = readInt32BE(inputBuffer, pos)
+      val validSize = size in 2..(end - pos - 4)
+      if (!validSize ||
+        inputBuffer[pos + 4].toInt() < 0 ||
+        (inputBuffer[pos + 5].toInt() and TEMPORAL_ID_MASK) == 0
+      ) {
+        return false
+      }
+      pos += size + 4
+    }
+    return pos == end
   }
 
   /** Process Annex B formatted NAL units (MKV path). Scans inline, no list allocation. */
@@ -369,12 +485,7 @@ class DoviConvertingTrackOutput(
         ((inputBuffer[pos + 2].toInt() and 0xFF) shl 8) or
         (inputBuffer[pos + 3].toInt() and 0xFF)
 
-      if (nalLen <= 0 || pos + 4 + nalLen > dataEnd) {
-        if (sampleCount < 5) {
-          logWarn("Bad NAL length $nalLen at pos ${pos - dataOffset} (data.size=$dataLen)")
-        }
-        break
-      }
+      require(nalLen >= 2 && nalLen <= dataEnd - pos - 4) { "Invalid HEVC NAL length $nalLen" }
 
       val nalStart = pos + 4
       val action = processNalInline(nalStart, nalLen)
@@ -404,6 +515,7 @@ class DoviConvertingTrackOutput(
 
       pos += 4 + nalLen
     }
+    require(pos == dataEnd) { "Truncated HEVC length field" }
 
     sampleCount++
     if (sampleCount <= 3 || (sampleCount % 500 == 0L)) {
@@ -413,8 +525,6 @@ class DoviConvertingTrackOutput(
       )
     }
   }
-
-  private enum class NalAction { KEEP, STRIP_RPU, STRIP_EL, CONVERT }
 
   private fun recordStrippedNal(action: NalAction) {
     strippedNalCount++
@@ -546,72 +656,8 @@ class DoviConvertingTrackOutput(
     return outputBuf.copyOf(outputLen)
   }
 
-  private fun findStartCodeEnd(data: ByteArray, from: Int): Int? {
-    var i = from
-    while (i < data.size - 2) {
-      if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
-        if (i + 3 < data.size && data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte()) {
-          return i + 4
-        } else if (data[i + 2] == 1.toByte()) {
-          return i + 3
-        }
-      }
-      i++
-    }
-    return null
-  }
-
-  private fun findNextStartCodeOffset(data: ByteArray, from: Int): Int? {
-    var i = from
-    while (i < data.size - 2) {
-      if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
-        if (i + 3 < data.size && data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte()) {
-          return i
-        } else if (data[i + 2] == 1.toByte()) {
-          return i
-        }
-      }
-      i++
-    }
-    return null
-  }
-
   /** Classify a NAL at sampleBuf[offset..offset+len) without copying. */
   private fun processNalInline(offset: Int, len: Int): NalAction = classifyNal(inputBuffer, offset, len, convertRpu = dvMode == DvConversionMode.DV81)
-
-  private fun isDvProfile7Codec(codecs: String?): Boolean {
-    val normalized = codecs?.lowercase() ?: return false
-    return normalized.startsWith("dvhe.07") || normalized.startsWith("dvh1.07")
-  }
-
-  private fun classifyNal(data: ByteArray, offset: Int, len: Int, convertRpu: Boolean): NalAction {
-    if (len < 2) return NalAction.KEEP
-    val nalType = (data[offset].toInt() ushr 1) and 0x3F
-    return when {
-      nalType == NAL_TYPE_UNSPEC62 && convertRpu -> NalAction.CONVERT
-      nalType == NAL_TYPE_UNSPEC62 -> NalAction.STRIP_RPU
-      nalType == NAL_TYPE_UNSPEC63 -> NalAction.STRIP_EL
-      else -> NalAction.KEEP
-    }
-  }
-
-  private fun writeInt32BE(buf: ByteArray, offset: Int, value: Int) {
-    buf[offset] = ((value ushr 24) and 0xFF).toByte()
-    buf[offset + 1] = ((value ushr 16) and 0xFF).toByte()
-    buf[offset + 2] = ((value ushr 8) and 0xFF).toByte()
-    buf[offset + 3] = (value and 0xFF).toByte()
-  }
-
-  private fun readInt32BE(buf: ByteArray, offset: Int): Int = ((buf[offset].toInt() and 0xFF) shl 24) or
-    ((buf[offset + 1].toInt() and 0xFF) shl 16) or
-    ((buf[offset + 2].toInt() and 0xFF) shl 8) or
-    (buf[offset + 3].toInt() and 0xFF)
-
-  private fun formatBytes(data: ByteArray, offset: Int, length: Int): String {
-    val end = minOf(data.size, offset + length)
-    if (offset >= end) return ""
-    return (offset until end).joinToString(" ") { "%02X".format(data[it]) }
-  }
 
   private fun ensureOutputCapacity(needed: Int) {
     if (outputBuf.size < needed) {
@@ -638,26 +684,148 @@ class DoviConvertingTrackOutput(
     Log.e(TAG, message, throwable)
     emitLog?.invoke("error", "dv-convert", "$message: ${throwable.message}")
   }
+}
 
-  /**
-   * Build a 24-byte DOVIDecoderConfigurationRecord for DV Profile 8.1.
-   *
-   * Binary layout (from Dolby Vision spec):
-   * byte[0]:    dv_version_major = 1
-   * byte[1]:    dv_version_minor = 0
-   * byte[2]:    dv_profile (7 bits) | dv_level MSB (1 bit)
-   * byte[3]:    dv_level low 5 bits (5 bits) | rpu_present (1) | el_present (1) | bl_present (1)
-   * byte[4]:    bl_compatibility_id (4 bits) | md_compression (2 bits) | reserved (2 bits)
-   * byte[5-23]: reserved (zeros)
-   */
-  private fun buildDv81ConfigRecord(level: Int): ByteArray {
-    val record = ByteArray(24)
-    record[0] = 0x01 // dv_version_major = 1
-    record[1] = 0x00 // dv_version_minor = 0
-    record[2] = ((8 shl 1) or ((level ushr 5) and 0x01)).toByte() // profile=8 | level MSB
-    record[3] = (((level and 0x1F) shl 3) or 0x05).toByte() // level low 5 | rpu=1 el=0 bl=1
-    record[4] = (1 shl 4).toByte() // bl_compatibility_id=1 (HDR10)
-    // bytes 5-23 remain 0 (reserved)
-    return record
+private const val DOVI_RPU_NAL_TYPE = 62
+private const val DOVI_EL_NAL_TYPE = 63
+private const val HEVC_NAL_TYPE_MASK = 0x3F
+private const val HEVC_NAL_HEADER_SIZE = 2
+private const val ANNEX_B_SHORT_START_CODE_SIZE = 3
+private const val ANNEX_B_LONG_START_CODE_SIZE = 4
+private const val ANNEX_B_TERMINATOR_BYTE = 1
+private const val BYTE_MASK = 0xFF
+private const val INT32_LAST_BYTE_OFFSET = 3
+private const val BYTE_SHIFT_8 = 8
+private const val BYTE_SHIFT_16 = 16
+private const val BYTE_SHIFT_24 = 24
+
+private enum class NalAction { KEEP, STRIP_RPU, STRIP_EL, CONVERT }
+
+private fun findStartCodeEnd(data: ByteArray, from: Int): Int? {
+  val start = findNextStartCodeOffset(data, from) ?: return null
+  return start + if (data[start + 2] == 0.toByte()) ANNEX_B_LONG_START_CODE_SIZE else ANNEX_B_SHORT_START_CODE_SIZE
+}
+
+private fun findNextStartCodeOffset(data: ByteArray, from: Int): Int? {
+  var i = from
+  var result: Int? = null
+  while (result == null && i <= data.size - ANNEX_B_SHORT_START_CODE_SIZE) {
+    if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
+      if (
+        i + ANNEX_B_LONG_START_CODE_SIZE <= data.size &&
+        data[i + 2] == 0.toByte() &&
+        data[i + INT32_LAST_BYTE_OFFSET] == ANNEX_B_TERMINATOR_BYTE.toByte()
+      ) {
+        result = i
+      } else if (data[i + 2] == 1.toByte()) {
+        result = i
+      }
+    }
+    i++
+  }
+  return result
+}
+
+private fun classifyNal(data: ByteArray, offset: Int, len: Int, convertRpu: Boolean): NalAction {
+  if (len < HEVC_NAL_HEADER_SIZE) return NalAction.KEEP
+  val nalType = (data[offset].toInt() ushr 1) and HEVC_NAL_TYPE_MASK
+  return when {
+    nalType == DOVI_RPU_NAL_TYPE && convertRpu -> NalAction.CONVERT
+    nalType == DOVI_RPU_NAL_TYPE -> NalAction.STRIP_RPU
+    nalType == DOVI_EL_NAL_TYPE -> NalAction.STRIP_EL
+    else -> NalAction.KEEP
+  }
+}
+
+private fun writeInt32BE(buf: ByteArray, offset: Int, value: Int) {
+  buf[offset] = ((value ushr BYTE_SHIFT_24) and BYTE_MASK).toByte()
+  buf[offset + 1] = ((value ushr BYTE_SHIFT_16) and BYTE_MASK).toByte()
+  buf[offset + 2] = ((value ushr BYTE_SHIFT_8) and BYTE_MASK).toByte()
+  buf[offset + INT32_LAST_BYTE_OFFSET] = (value and BYTE_MASK).toByte()
+}
+
+private fun readInt32BE(buf: ByteArray, offset: Int): Int = ((buf[offset].toInt() and BYTE_MASK) shl BYTE_SHIFT_24) or
+  ((buf[offset + 1].toInt() and BYTE_MASK) shl BYTE_SHIFT_16) or
+  ((buf[offset + 2].toInt() and BYTE_MASK) shl BYTE_SHIFT_8) or
+  (buf[offset + INT32_LAST_BYTE_OFFSET].toInt() and BYTE_MASK)
+
+@Suppress("MagicNumber") // Byte offsets and flags follow the Dolby Vision configuration-record layout.
+private fun buildDv81ConfigRecord(level: Int): ByteArray {
+  val record = ByteArray(24)
+  record[0] = 0x01
+  record[1] = 0x00
+  record[2] = ((8 shl 1) or ((level ushr 5) and 0x01)).toByte()
+  record[3] = (((level and 0x1F) shl 3) or 0x05).toByte()
+  record[4] = (1 shl 4).toByte()
+  return record
+}
+
+@Suppress("MagicNumber") // The printf width is part of the byte-format string.
+private fun formatBytes(data: ByteArray, offset: Int, length: Int): String {
+  val end = minOf(data.size, offset + length)
+  if (offset >= end) return ""
+  return (offset until end).joinToString(" ") { "%02X".format(data[it]) }
+}
+
+/** Own one analyzer per sample description, retaining its counters at EOF. */
+@OptIn(UnstableApi::class)
+private class HdrTrackAnalysis(private val emit: (ByteArray, Long, Int) -> Unit) {
+  private companion object {
+    const val MAX_INIT_BYTES = 1024L * 1024
+  }
+
+  @Volatile var current: Hdr10PlusAnalyzer? = null
+    private set
+
+  @Volatile private var lastProvider = "none"
+
+  @Volatile private var finishedOverruns = 0
+
+  @Volatile private var finishedSamples = 0L
+  private var factory: (() -> Hdr10PlusAnalyzer)? = null
+  val provider: String get() = current?.provider ?: lastProvider
+  val overruns: Int get() = current?.overruns ?: finishedOverruns
+  val generated: Long get() = current?.generated ?: finishedSamples
+
+  fun configure(format: Format, init: List<ByteArray>, startupMs: Int, reportedFps: Float) {
+    val length = init.sumOf { it.size.toLong() }
+    if (length !in 1L..MAX_INIT_BYTES) return
+    val bytes = java.io.ByteArrayOutputStream(length.toInt())
+    init.forEach { bytes.write(it) }
+    val csd = bytes.toByteArray()
+    val rate = HdrAnalysisTiming.sourceRate(format.frameRate, reportedFps)
+    // Pass the hint only to the auxiliary codec. Presentation keeps the
+    // extractor's original frame rate, including an unspecified rate.
+    val auxiliary = if (rate > 0) format.buildUpon().setFrameRate(rate).build() else format
+    val accelerate = { P010Decoder.open(auxiliary, csd) }
+    factory = {
+      Hdr10PlusAnalyzer(csd, format.frameRate, accelerate, emit).also {
+        it.timing.updateRate(reportedFps)
+      }
+    }
+    current = factory?.invoke()?.also { it.timing.prebuffer(startupMs) }
+  }
+
+  fun end() {
+    val active = current ?: return
+    active.end()
+    lastProvider = active.provider
+    finishedSamples = active.generated
+    finishedOverruns = active.overruns
+    current = null
+  }
+
+  fun clearFormat() {
+    end()
+    factory = null
+    lastProvider = "none"
+    finishedSamples = 0L
+    finishedOverruns = 0
+  }
+
+  fun seek() {
+    current?.discard()
+    // Seeking after EOF can reuse this extractor without a new format.
+    if (current == null) current = factory?.invoke()
   }
 }

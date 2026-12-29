@@ -1,0 +1,404 @@
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+index 106dc56125d63c4e7e5e76d7f18122fa885bf53a..73f8c186efd866ff37af7f79004446a9745b6967 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+@@ -2620,8 +2620,17 @@ static int amdgpu_dm_initialize_drm_device(struct amdgpu_device *adev)
+ 				aconnector;
+
+ #ifdef CONFIG_X86_PS5
+-		if (link == ps5_hdmi_link)
++		if (link && link == ps5_hdmi_link) {
++			struct drm_property *prop;
++
+ 			ps5_hdmi_set_connector(&aconnector->base);
++			prop = drm_property_create_bool(adev_to_drm(adev), DRM_MODE_PROP_ATOMIC,
++							"PS5_HDMI_DV_STANDARD");
++			if (prop) {
++				aconnector->ps5_dv_property = prop;
++				drm_object_attach_property(&aconnector->base.base, prop, 0);
++			}
++		}
+ #endif
+ 		if (!dc_link_detect_connection_type(link, &new_connection_type))
+ 			drm_err(adev_to_drm(adev), "KMS: Failed to detect connector\n");
+@@ -5278,6 +5287,16 @@ static int dm_ps5_hdmi_enable(struct dc_stream_state *stream,
+ 	frl = isHdmiFrlTiming(&mode) ||
+ 		(state && to_dm_connector_state(state)->ps5_hdmi_plan_valid &&
+ 		 to_dm_connector_state(state)->ps5_hdmi_plan.frl);
++	if (state && to_dm_connector_state(state)->ps5_dv) {
++		if (frl || stream->timing.pixel_encoding != PIXEL_ENCODING_RGB ||
++		    stream->timing.display_color_depth != COLOR_DEPTH_888 ||
++		    stream->timing.flags.DSC || stream->output_color_space != COLOR_SPACE_SRGB ||
++		    stream->dither_option != DITHER_OPTION_DISABLE ||
++		    generation != to_dm_connector_state(state)->ps5_dv_generation ||
++		    !ps5_hdmi_dv_allowed(drm_match_cea_mode(&mode), generation))
++			return -EINVAL;
++		source_vrr = false;
++	}
+ 	if (frl) {
+ 		const struct dm_connector_state *dm_state;
+ 		const struct ps5_hdmi_plan *plan;
+@@ -5317,7 +5336,11 @@ static int dm_ps5_hdmi_enable(struct dc_stream_state *stream,
+ 	if (!frl && dm_ps5_rgb_limited(stream))
+ 		sceHdmiSetRgbRange(true);
+ 	/* Native FRL setup has already unmuted and checked the result. */
+-	if (!frl) {
++	if (state && to_dm_connector_state(state)->ps5_dv) {
++		ret = ps5_hdmi_dv_prepare(drm_match_cea_mode(&mode), generation);
++		if (ret)
++			return ret;
++	} else if (!frl) {
+ 		ret = sceHdmiDeviceSetVideoMute(0);
+ 		if (ret)
+ 			return ret;
+@@ -5370,6 +5393,16 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+ 		    (old_crtc_state->active &&
+ 		    (!new_crtc_state->active ||
+ 		     drm_atomic_crtc_needs_modeset(new_crtc_state)))) {
++			/* A detach can already have a NULL new stream. */
++			if (ps5_hdmi_dv_claimed() && dm_old_crtc_state->stream &&
++			    !dm_old_crtc_state->stream->link->ps5_usbc &&
++			    dc_is_dp_signal(dm_old_crtc_state->stream->signal)) {
++				sceHdmiDeviceSetVideoMute(1);
++				if (ps5_hdmi_dv_stop()) {
++					dm_new_crtc_state->ps5_hdmi_setup_error = -EIO;
++					continue;
++				}
++			}
+ 			if (dm_new_crtc_state->stream &&
+ 			    !dm_new_crtc_state->stream->link->ps5_usbc &&
+ 			    dc_is_dp_signal(dm_new_crtc_state->stream->signal)) {
+@@ -5378,7 +5411,12 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+ 				new_con_state = connector ?
+ 					drm_atomic_get_new_connector_state(state, connector) : NULL;
+ 				sceHdmiSetAudioMute(1);
+-				sceHdmiDeviceSetVideoMute(1);
++				if ((sceHdmiDeviceSetVideoMute(1) && new_con_state &&
++				     to_dm_connector_state(new_con_state)->ps5_dv) ||
++				    ps5_hdmi_dv_stop()) {
++					dm_new_crtc_state->ps5_hdmi_setup_error = -EIO;
++					continue;
++				}
+ 				if (new_crtc_state->active && new_con_state &&
+ 				    !dm_ps5_recovery_start(to_dm_connector_state(new_con_state))) {
+ 					dm_new_crtc_state->ps5_hdmi_setup_error = -ECANCELED;
+@@ -5390,7 +5428,8 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+
+ 					/* Retry fixed only after a clean follow reset. */
+ 					dm_new_crtc_state->ps5_hdmi_setup_error =
+-						ps5_hdmi_vrr_failed() ? init_error : 0;
++						(ps5_hdmi_vrr_failed() || (new_con_state &&
++						 to_dm_connector_state(new_con_state)->ps5_dv)) ? init_error : 0;
+ 				}
+ 			}
+ 		}
+@@ -5440,6 +5479,11 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+ 								   &result);
+ 				dm_ps5_recovery_complete(conn, dm_new_crtc_state->stream,
+ 							 error, &result);
++				/* Never let recovery scan a packed picture at a different timing. */
++				if (error && conn->ps5_dv) {
++					drm_err(dev, "PS5 Dolby Vision setup failed: %d\n", error);
++					continue;
++				}
+ 				if (error) {
+ 					set_bit(drm_crtc_index(crtc), &ps5_frl_fallback_crtcs);
+ 					mod_delayed_work(system_dfl_wq, &ps5_frl_fallback_work, 0);
+@@ -5536,7 +5580,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+
+ 			stream_update.output_color_space = &dm_new_crtc_state->stream->output_color_space;
+ #ifdef CONFIG_X86_PS5
+-			if (dm_ps5_is_hdmi_connector(connector) &&
++			if (dm_ps5_is_hdmi_connector(connector) && !dm_new_con_state->ps5_dv &&
+ 			    dc_is_dp_signal(dm_new_crtc_state->stream->signal) &&
+ 			    dm_new_crtc_state->stream->timing.pixel_encoding == PIXEL_ENCODING_RGB)
+ 				sceHdmiSetRgbRange(dm_ps5_rgb_limited(dm_new_crtc_state->stream));
+@@ -5684,6 +5728,24 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+
+ 		if (dm_new_crtc_state->stream)
+ 			amdgpu_dm_commit_planes(state, dev, dm, crtc, wait_for_vblank);
++#ifdef CONFIG_X86_PS5
++		if (new_crtc_state->active && drm_atomic_crtc_needs_modeset(new_crtc_state)) {
++			connector = amdgpu_dm_find_first_crtc_matching_connector(state, crtc);
++			new_con_state = connector ?
++				drm_atomic_get_new_connector_state(state, connector) : NULL;
++			if (new_con_state && to_dm_connector_state(new_con_state)->ps5_dv) {
++				u32 generation = to_dm_connector_state(new_con_state)->ps5_dv_generation;
++				u64 count = drm_crtc_vblank_count(crtc);
++
++				drm_crtc_wait_one_vblank(crtc);
++				if (count == drm_crtc_vblank_count(crtc) ||
++				    ps5_hdmi_dv_show(generation)) {
++					ps5_hdmi_dv_stop();
++					drm_err(dev, "PS5 Dolby Vision scanout failed\n");
++				}
++			}
++		}
++#endif
+ 	}
+
+ 	/* Enable writeback */
+@@ -7062,6 +7124,36 @@ static int amdgpu_dm_atomic_check(struct drm_device *dev,
+ 		}
+ 	}
+
++#ifdef CONFIG_X86_PS5
++	for_each_new_connector_in_state(state, connector, new_con_state, i) {
++		const struct drm_plane_state *p;
++		const struct drm_display_mode *mode;
++
++		if (!dm_ps5_is_hdmi_connector(connector) ||
++		    !to_dm_connector_state(new_con_state)->ps5_dv)
++			continue;
++		crtc = new_con_state->crtc;
++		new_crtc_state = crtc ? drm_atomic_get_new_crtc_state(state, crtc) : NULL;
++		if (!new_crtc_state || !crtc->primary) {
++			ret = -EINVAL;
++			goto fail;
++		}
++		p = drm_atomic_get_new_plane_state(state, crtc->primary);
++		mode = &new_crtc_state->mode;
++		if (!p || !p->fb || p->crtc != crtc || p->alpha != DRM_BLEND_ALPHA_OPAQUE ||
++		    p->color_pipeline || p->fb->modifier != DRM_FORMAT_MOD_LINEAR ||
++		    new_crtc_state->plane_mask != drm_plane_mask(crtc->primary) ||
++		    p->fb->format->format != DRM_FORMAT_XRGB8888 ||
++		    p->rotation != DRM_MODE_ROTATE_0 || p->src_x || p->src_y ||
++		    p->crtc_x || p->crtc_y || p->crtc_w != mode->hdisplay ||
++		    p->crtc_h != mode->vdisplay || p->src_w != (p->crtc_w << 16) ||
++		    p->src_h != (p->crtc_h << 16)) {
++			ret = -EINVAL;
++			goto fail;
++		}
++	}
++#endif
++
+ 	/* Store the overall update type for use later in atomic check. */
+ 	for_each_new_crtc_in_state(state, crtc, new_crtc_state, i) {
+ 		struct dm_crtc_state *dm_new_crtc_state =
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
+index 06ec0682fe0212637a8d8b455de86a3f8bd1cc5c..c7a5209b4455ba045b69fab5e1cbe67250caf479 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
+@@ -835,6 +835,9 @@ struct amdgpu_hdmi_vsdb_info {
+ };
+
+ struct amdgpu_dm_connector {
++#ifdef CONFIG_X86_PS5
++	struct drm_property *ps5_dv_property;
++#endif
+
+ 	struct drm_connector base;
+ 	uint32_t connector_id;
+@@ -1107,6 +1110,8 @@ struct dm_connector_state {
+ 	struct drm_connector_state base;
+
+ #ifdef CONFIG_X86_PS5
++	bool ps5_dv;
++	u32 ps5_dv_generation;
+ 	struct ps5_hdmi_plan ps5_hdmi_plan;
+ 	bool ps5_hdmi_plan_valid;
+ 	struct dm_ps5_recovery *ps5_hdmi_recovery;
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+index cc64ddbf39224e3e2c5420959d65ad9d9fb31b40..2306c6530266ad9b4dc6008cc610b7756a3e30c4 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+@@ -1173,9 +1173,10 @@ STATIC_IFN_KUNIT void fill_stream_properties_from_drm_display_mode(
+ 	stream->content_type = get_output_content_type(connector_state);
+
+ #ifdef CONFIG_X86_PS5
+-	/* Hardcode RGB888. */
+-	// timing_out->pixel_encoding = PIXEL_ENCODING_RGB;
+-	// timing_out->display_color_depth = COLOR_DEPTH_888;
++	if (to_dm_connector_state(connector_state)->ps5_dv) {
++		stream->dither_option = DITHER_OPTION_DISABLE;
++		stream->out_transfer_func.type = TF_TYPE_BYPASS;
++	}
+ #endif
+ }
+ EXPORT_IF_KUNIT(fill_stream_properties_from_drm_display_mode);
+@@ -2008,6 +2009,13 @@ int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
+
+ 	int ret = -EINVAL;
+
++#ifdef CONFIG_X86_PS5
++	if (property == to_amdgpu_dm_connector(connector)->ps5_dv_property) {
++		dm_new_state->ps5_dv = val;
++		return 0;
++	}
++#endif
++
+ 	if (property == dev->mode_config.scaling_mode_property) {
+ 		enum amdgpu_rmx_type rmx_type;
+
+@@ -2072,6 +2080,15 @@ int amdgpu_dm_connector_atomic_get_property(struct drm_connector *connector,
+ 		to_dm_connector_state(state);
+ 	int ret = -EINVAL;
+
++#ifdef CONFIG_X86_PS5
++	if (property == to_amdgpu_dm_connector(connector)->ps5_dv_property) {
++		/* Report the acknowledged bridge transaction, not just a request. */
++		*val = dm_state->ps5_dv ? ps5_hdmi_dv_active(dm_state->ps5_dv_generation) :
++					       ps5_hdmi_dv_claimed();
++		return 0;
++	}
++#endif
++
+ 	if (property == dev->mode_config.scaling_mode_property) {
+ 		switch (dm_state->scaling) {
+ 		case RMX_CENTER:
+@@ -2867,7 +2884,8 @@ void dm_ps5_set_hdr_config(const struct drm_connector_state *state)
+ 	struct hdmi_drm_infoframe frame;
+ 	bool bt2020;
+
+-	if (!state || !dm_ps5_is_hdmi_connector(state->connector) ||
++	if (!state || to_dm_connector_state(state)->ps5_dv ||
++	    !dm_ps5_is_hdmi_connector(state->connector) ||
+ 	    (to_dm_connector_state(state)->ps5_hdmi_plan_valid &&
+ 	     to_dm_connector_state(state)->ps5_hdmi_plan.frl))
+ 		return;
+@@ -2907,18 +2925,48 @@ amdgpu_dm_connector_atomic_check(struct drm_connector *conn,
+ 			return ret;
+ 	}
+
++#ifdef CONFIG_X86_PS5
++	/* DRM also detaches a connector on master loss. */
++	if (!new_con_state->crtc)
++		to_dm_connector_state(new_con_state)->ps5_dv = false;
++#endif
+ 	crtc = new_con_state->crtc;
+ 	if (!crtc)
+ 		return 0;
+
+ #ifdef CONFIG_X86_PS5
+ 	if (dm_ps5_is_hdmi_connector(conn)) {
++		struct dm_connector_state *next = to_dm_connector_state(new_con_state);
++		const struct dm_connector_state *prev = to_dm_connector_state(old_con_state);
++
+ 		new_crtc_state = drm_atomic_get_crtc_state(state, crtc);
+ 		if (IS_ERR(new_crtc_state))
+ 			return PTR_ERR(new_crtc_state);
+ 		if (new_crtc_state->active &&
+ 		    !dm_ps5_frl_config_valid(&new_crtc_state->mode, new_con_state))
+ 			return -EINVAL;
++		if (!new_crtc_state->active)
++			next->ps5_dv = false;
++		if (next->ps5_dv != prev->ps5_dv)
++			new_crtc_state->mode_changed = true;
++		if (next->ps5_dv) {
++			u8 vic = drm_match_cea_mode(&new_crtc_state->mode);
++			u32 generation = ps5_hdmi_connection_generation();
++
++			if (!aconn->ps5_dv_property || new_crtc_state->vrr_enabled ||
++			    new_crtc_state->ctm || new_crtc_state->gamma_lut ||
++			    new_crtc_state->degamma_lut || new_con_state->hdr_output_metadata ||
++			    new_con_state->max_requested_bpc != 8 || next->underscan_enable ||
++			    new_con_state->colorspace != DRM_MODE_COLORIMETRY_DEFAULT ||
++			    new_con_state->hdmi.broadcast_rgb != DRM_HDMI_BROADCAST_RGB_FULL ||
++			    next->scaling != RMX_OFF || next->ps5_hdmi_recovery_commit ||
++			    (next->ps5_hdmi_plan_valid && next->ps5_hdmi_plan.frl) ||
++			    (prev->ps5_dv && prev->ps5_dv_generation != generation) ||
++			    ps5_hdmi_vrr_allowed(&new_crtc_state->mode) ||
++			    !ps5_hdmi_dv_allowed(vic, generation))
++				return -EINVAL;
++			next->ps5_dv_generation = generation;
++		}
+ 		if (to_dm_connector_state(new_con_state)->ps5_hdmi_plan_valid) {
+ 			const struct dm_connector_state *old = to_dm_connector_state(old_con_state);
+ 			const struct ps5_hdmi_plan *plan =
+diff --git a/drivers/ps5/hdmi.c b/drivers/ps5/hdmi.c
+index fb85df351d389c3616b4da06a1c2e9fa332d8937..461dc61edf95bf3984d52ff2a275c58e8e961d2a 100755
+--- a/drivers/ps5/hdmi.c
++++ b/drivers/ps5/hdmi.c
+@@ -2198,6 +2198,8 @@ static int verde_apply_plan(const struct ps5_hdmi_plan *plan, bool source_vrr,
+
+ #include "frl-native.inc"
+ #include "frl-verde.inc"
++static int ps5_set_video_mute(int mute, bool strict);
++#include "ps5-dv-link.h"
+
+ /* amdgpu: whether the connector content type is Game, for the next ALLM decision */
+ void ps5_hdmi_allm_request(bool game)
+@@ -2219,7 +2221,7 @@ int ps5_hdmi_allm_update(void)
+ 	mutex_lock(&frl_setup_lock);
+ 	mutex_lock(&frl_state_lock);
+ 	generation = frl_sink_generation;
+-	ready = allm_ready && frl_edid_valid;
++	ready = !dv_claimed && allm_ready && frl_edid_valid;
+ 	valid = allm_valid;
+ 	active = allm_active;
+ 	on = allm_wanted();
+@@ -2483,7 +2485,7 @@ void sceHdmiSetRgbRange(bool limited)
+ }
+ EXPORT_SYMBOL(sceHdmiSetRgbRange);
+
+-int sceHdmiDeviceSetVideoMute(int mute)
++static int ps5_set_video_mute(int mute, bool strict)
+ {
+ 	int ret;
+
+@@ -2498,13 +2500,18 @@ int sceHdmiDeviceSetVideoMute(int mute)
+ 		i2c_mask(0x105, mute != 1, 0x03);
+ 	}
+ 	ret = i2c_exec();
+-	/* The reply format is only known on FLAVA3. */
+-	if (hdmi_ic_type != HDMI_IC_TYPE_FLAVA3)
++	/* Preserve legacy VERDE behaviour outside the byte-exact path. */
++	if (!strict && hdmi_ic_type != HDMI_IC_TYPE_FLAVA3)
+ 		return 0;
+ 	if (ret)
+ 		allm_reset();
+ 	return ret;
+ }
++
++int sceHdmiDeviceSetVideoMute(int mute)
++{
++	return ps5_set_video_mute(mute, false);
++}
+ EXPORT_SYMBOL(sceHdmiDeviceSetVideoMute);
+
+ void sceHdmiSetAudioConfig(int channels)
+@@ -3053,9 +3060,11 @@ void hdmi_notification_handler(struct icc_msg *msg)
+ 		mutex_lock(&frl_state_lock);
+ 		strike = frl_drop_note_unplug(READ_ONCE(frl_drop_ms), &since);
+ 		frl_sink_generation++;
++		schedule_work(&dv_revoke);
+ 		memset(&frl_failures, 0, sizeof(frl_failures));
+ 		frl_failed = false;
+ 		frl_edid_valid = false;
++		dv_sink_modes = 0;
+ 		WRITE_ONCE(sink_allm, false);
+ 		WRITE_ONCE(sink_hf_vrr, false);
+ 		allm_reset_locked();
+@@ -3138,6 +3147,7 @@ void hdmi_notification_handler(struct icc_msg *msg)
+ 		mutex_lock(&frl_state_lock);
+ 		if (!edid || !frl_edid_valid || crc != frl_edid_crc) {
+ 			frl_sink_generation++;
++			schedule_work(&dv_revoke);
+ 			memset(&frl_failures, 0, sizeof(frl_failures));
+ 			allm_reset_locked();
+ 			frl_failed = false;
+@@ -3146,6 +3156,7 @@ void hdmi_notification_handler(struct icc_msg *msg)
+ 			WRITE_ONCE(frl_rate_max, frl_rate);
+ 		}
+ 		frl_edid_valid = edid;
++		dv_sink_modes = edid ? ps5_dv_modes(&msg->data[4], size) : 0;
+ 		frl_edid_crc = crc;
+ 		dropped = frl_drop_note_edid(edid, crc);
+ 		if (dropped)
+diff --git a/include/linux/ps5.h b/include/linux/ps5.h
+index fd7909e3ff4894ae57add5d1e7cb4449e0f03802..4206ced5073228b1c7eb2673df66a34f6367a5ad 100755
+--- a/include/linux/ps5.h
++++ b/include/linux/ps5.h
+@@ -267,6 +267,12 @@ int icc_fan_update_autoservo_param(void);
+ void hdmi_notification_handler(struct icc_msg *msg);
+ void hdmi_set_hotplug_handler(void (*handler)(void *data), void *data);
+ void hdmi_set_unplug_handler(void (*handler)(void *data), void *data);
++bool ps5_hdmi_dv_allowed(u8 vic, u32 generation);
++bool ps5_hdmi_dv_claimed(void);
++bool ps5_hdmi_dv_active(u32 generation);
++int ps5_hdmi_dv_prepare(u8 vic, u32 generation);
++int ps5_hdmi_dv_show(u32 generation);
++int ps5_hdmi_dv_stop(void);
+ bool ps5_hdmi_sink_present(void);
+ void hdmi_set_cec_handler(void (*handler)(void *data, const struct icc_msg *msg),
+ 			  void *data);

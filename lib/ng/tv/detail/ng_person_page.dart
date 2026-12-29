@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../i18n/strings.g.dart';
 import '../../../media/media_item.dart';
+import '../../../widgets/watched_indicator.dart';
 import '../../core/detail/ng_person_controller.dart';
 import '../../core/media/ng_format.dart';
+import '../../core/titles/title_group.dart';
 import '../home/ng_captions.dart';
 import '../home/ng_home_cards.dart';
 import '../kit/ng_buttons.dart';
@@ -21,7 +24,8 @@ import '../widgets/ng_surfaces.dart';
 import 'ng_detail_actions.dart';
 import 'ng_detail_parts.dart';
 import 'ng_movie_page.dart';
-import '../kit/ng_look_ahead.dart';
+import '../kit/ng_overlays.dart';
+import '../../../utils/media_copy_label.dart';
 
 /// Strings of this page: ng.s3c.person in the i18n files (English fallbacks).
 abstract final class NgPersonStrings {
@@ -79,13 +83,19 @@ abstract final class NgPersonLayout {
 
   /// The pitch already ends in a 12 gap; 42 more lets the last card rest with its ring on the right safe line.
   static const double rowEndPad = 42;
-  static const double captionTop = 418;
-  static const double hintsTop = 493;
+  static const double rowGap = 18;
+  static double get rowPitch => poster.height + rowGap;
+  static const double captionRoom = 68;
+
+  static int columns(Size size) => math.max(1, ((size.width - rowLeft - rowEndPad) / pitch).floor());
+
+  static int rows(Size size, int count) {
+    final fit = ((size.height - rowTop - captionRoom + rowGap) / rowPitch).floor();
+    return math.max(1, math.min(fit, (count / columns(size)).ceil()));
+  }
 }
 
-/// The NG person page (S3 det-03): a round portrait, the name, one facts line and a two-line biography; filter
-/// chips (All, Movies, TV shows, Not on your servers); the chosen titles as one poster row, with the title and
-/// the role under the focused poster.
+/// A person’s credits fill the available rows, then scroll horizontally.
 class NgPersonPage extends StatefulWidget {
   const NgPersonPage({super.key, required this.controller, required this.actions, this.onOpenOutside});
 
@@ -100,13 +110,14 @@ class NgPersonPage extends StatefulWidget {
 }
 
 class _NgPersonPageState extends State<NgPersonPage> {
-  final ScrollController _scroll = ScrollController();
+  final ScrollController _scroll = ScrollController(keepScrollOffset: false);
+  final FocusNode _bioNode = FocusNode(debugLabel: 'ng-person-bio');
   final Map<NgPersonFilter, FocusNode> _chipNodes = {};
   final Map<String, FocusNode> _posterNodes = {};
   String? _focusedKey;
   String? _lastKey;
   bool _rowFocused = false;
-  bool _chipsFocused = false;
+  int _rows = 1;
   int _selected = 0;
 
   NgPersonController get _c => widget.controller;
@@ -136,6 +147,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
     for (final n in _posterNodes.values) {
       n.dispose();
     }
+    _bioNode.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -168,10 +180,11 @@ class _NgPersonPageState extends State<NgPersonPage> {
   void _reveal(int index) {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
-    final atLeft = index * NgPersonLayout.pitch;
+    final column = index ~/ _rows;
+    final atLeft = column * NgPersonLayout.pitch;
     final atRight =
         NgPersonLayout.rowLeft +
-        index * NgPersonLayout.pitch +
+        column * NgPersonLayout.pitch +
         NgPersonLayout.poster.width +
         NgPersonLayout.focusGrow -
         (position.viewportDimension - NgMovieLayout.right);
@@ -202,25 +215,38 @@ class _NgPersonPageState extends State<NgPersonPage> {
 
   KeyEventResult _onRowKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final shown = _c.shown;
+    final at = shown.indexWhere((x) => x.item.globalKey == _focusedKey);
+    if (at < 0) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowUp) {
-      _chipNode(_c.filters[_c.selected]).requestFocus();
-      return KeyEventResult.handled;
+      if (at % _rows == 0) {
+        _chipNode(_c.filters[_c.selected]).requestFocus();
+      } else {
+        _focusPoster(at - 1);
+      }
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      if (at % _rows < _rows - 1) _focusPoster(at + 1);
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      _focusPoster(at - _rows);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      // The final column may have fewer titles than the preceding one.
+      if ((at ~/ _rows + 1) * _rows < shown.length) {
+        _focusPoster(math.min(at + _rows, shown.length - 1));
+      }
+    } else {
+      return KeyEventResult.ignored;
     }
-    // Nothing is under the row; no wrap.
-    if (key == LogicalKeyboardKey.arrowDown) return KeyEventResult.handled;
-    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
-      final at = _c.shown.indexWhere((x) => x.item.globalKey == _focusedKey);
-      if (at >= 0) _focusPoster(at + (key == LogicalKeyboardKey.arrowLeft ? -1 : 1));
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    return KeyEventResult.handled;
   }
 
   KeyEventResult _onChipKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.arrowUp) {
+      if (_bioNode.context != null) _bioNode.requestFocus();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.arrowDown) {
       _focusRow();
       return KeyEventResult.handled;
@@ -260,7 +286,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
           child: Stack(
             clipBehavior: Clip.hardEdge,
             children: [
-              ..._header(tokens),
+              ..._header(tokens, size),
               ..._titles(context, size, tokens),
               const Positioned(right: NgMovieLayout.right, top: 27, child: NgClock()),
             ],
@@ -270,9 +296,13 @@ class _NgPersonPageState extends State<NgPersonPage> {
     );
   }
 
-  List<Widget> _header(NgTokens tokens) {
+  List<Widget> _header(NgTokens tokens, Size size) {
     final d = _c.data;
     final facts = _facts(d);
+    final bioStyle = NgKit.text(14, 20, tokens.textBody);
+    final width = math.min(NgPersonLayout.bioWidth, math.max(1.0, size.width - NgPersonLayout.textLeft - 144));
+    final bio = ngTidyText(d.bio ?? '');
+    final preview = ngFitLines(bio, bioStyle, width, 2, scaler: MediaQuery.textScalerOf(context));
     return [
       Positioned(
         key: const ValueKey('portrait'),
@@ -301,15 +331,58 @@ class _NgPersonPageState extends State<NgPersonPage> {
           right: NgMovieLayout.right,
           child: Align(alignment: Alignment.centerLeft, child: NgFactsLine(facts)),
         ),
-      if ((d.bio ?? '').isNotEmpty)
+      if (bio.isNotEmpty)
         Positioned(
           key: const ValueKey('bio'),
           left: NgPersonLayout.textLeft,
           top: NgPersonLayout.bioTop,
-          width: NgPersonLayout.bioWidth,
-          child: NgFitLines(d.bio!, maxLines: 2, style: NgKit.text(14, 20, tokens.textBody)),
+          right: NgMovieLayout.right,
+          child: Row(
+            children: [
+              GestureDetector(
+                onTap: preview == bio ? null : () => _readBio(bio),
+                child: SizedBox(
+                  width: width,
+                  child: Text(preview, maxLines: 2, style: bioStyle),
+                ),
+              ),
+              if (preview != bio) ...[
+                const SizedBox(width: 12),
+                Focus(
+                  canRequestFocus: false,
+                  onKeyEvent: (_, event) {
+                    if (event is! KeyUpEvent &&
+                        event.logicalKey == LogicalKeyboardKey.arrowDown &&
+                        _c.shown.isNotEmpty) {
+                      _chipNode(_c.filters[_c.selected]).requestFocus();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: NgPill(
+                    key: const ValueKey('ng-person-more'),
+                    focusNode: _bioNode,
+                    small: true,
+                    label: t.ng.s3c.detail.more,
+                    onPressed: () => _readBio(bio),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
     ];
+  }
+
+  void _readBio(String bio) {
+    unawaited(
+      showNgOverlay<void>(
+        context,
+        name: 'ng-person-biography',
+        motion: NgOverlayMotion.fromRight,
+        builder: (_) => _Biography(title: _c.name, text: bio),
+      ),
+    );
   }
 
   /// "Actor · Born 1949, New York · 14 titles on your servers".
@@ -368,6 +441,9 @@ class _NgPersonPageState extends State<NgPersonPage> {
     final filters = _c.filters;
     final filter = filters[_c.selected];
     final shown = _c.shown;
+    _rows = NgPersonLayout.rows(size, shown.length);
+    final height = NgPersonLayout.poster.height + (_rows - 1) * NgPersonLayout.rowPitch;
+    final columns = NgPersonLayout.columns(size);
     return [
       Positioned(
         key: const ValueKey('chips'),
@@ -381,44 +457,72 @@ class _NgPersonPageState extends State<NgPersonPage> {
         top: NgPersonLayout.rowTitleTop,
         child: NgRowTitle(_rowTitle(filter, shown)),
       ),
+      if (shown.length > columns * _rows)
+        Positioned(
+          right: NgMovieLayout.right,
+          top: NgPersonLayout.rowTitleTop - 9,
+          child: _pageButtons(columns, shown.length),
+        ),
       Positioned(
         key: const ValueKey('row'),
         left: 0,
         top: NgPersonLayout.rowTop - 12,
         width: size.width,
-        height: NgPersonLayout.poster.height + 24,
+        height: height + 24,
         child: _row(context, size, shown),
       ),
-      _caption(size, tokens, shown),
-      if (shown.isNotEmpty)
-        Positioned(
-          key: const ValueKey('hints'),
-          left: NgMovieLayout.left,
-          top: NgPersonLayout.hintsTop,
-          child: NgKeyHints(
-            _chipsFocused
-                ? [
-                    (NgPersonStrings.keyOk, NgPersonStrings.showsThese),
-                    (NgPersonStrings.keyDown, NgPersonStrings.goesToTitles),
-                  ]
-                : [
-                    (NgPersonStrings.keyOk, NgPersonStrings.opensTitle),
-                    (NgPersonStrings.keyUp, NgPersonStrings.filters),
-                  ],
-          ),
-        ),
+      _caption(size, tokens, shown, NgPersonLayout.rowTop + height + 13),
     ];
   }
+
+  Widget _pageButtons(int columns, int count) => ListenableBuilder(
+    listenable: _scroll,
+    builder: (context, _) {
+      final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+      final last = (count / _rows).ceil() - columns;
+      // At the end a partial column can still be visible on the left.
+      final column = ((offset - .5) / NgPersonLayout.pitch).ceil().clamp(0, last);
+      void move(int direction) {
+        if (!_scroll.hasClients) return;
+        final to = (column + columns * direction).clamp(0, last);
+        final target = to == last ? _scroll.position.maxScrollExtent : to * NgPersonLayout.pitch;
+        _scroll.jumpTo(target);
+        _posterNode(_c.shown[to * _rows].item.globalKey).requestFocus();
+      }
+
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NgIconButton(
+            key: const ValueKey('ng-person-previous'),
+            icon: 'left',
+            name: MaterialLocalizations.of(context).previousPageTooltip,
+            enabled: offset > .5,
+            onPressed: () => move(-1),
+          ),
+          const SizedBox(width: 8),
+          NgIconButton(
+            key: const ValueKey('ng-person-next'),
+            icon: 'chev',
+            name: MaterialLocalizations.of(context).nextPageTooltip,
+            enabled: !_scroll.hasClients || !_scroll.position.hasContentDimensions || _scroll.position.extentAfter > .5,
+            onPressed: () => move(1),
+          ),
+        ],
+      );
+    },
+  );
 
   /// "On Tower" when every title shown is on one server, else "On your servers".
   String _rowTitle(NgPersonFilter filter, List<NgPersonTitle> shown) {
     if (filter == NgPersonFilter.outside) return NgPersonStrings.notOnYourServers;
-    final servers = {
-      for (final x in shown) (x.item.serverName ?? '').isEmpty ? (_c.serverName ?? '') : x.item.serverName!,
-    };
+    final servers = {for (final x in shown) _server(x.item)};
     final only = servers.length == 1 ? servers.first : '';
-    return only.isEmpty ? NgPersonStrings.onYourServers : NgPersonStrings.onServer(only);
+    return only == null || only.isEmpty ? NgPersonStrings.onYourServers : NgPersonStrings.onServer(only);
   }
+
+  String? _server(MediaItem item) =>
+      copyServerName(context, item) ?? (item.serverId == _c.thumbServerId ? _c.serverName?.trim() : null);
 
   String _chipLabel(NgPersonFilter f) {
     final n = _c.count(f);
@@ -434,7 +538,6 @@ class _NgPersonPageState extends State<NgPersonPage> {
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
-      onFocusChange: (f) => setState(() => _chipsFocused = f),
       onKeyEvent: _onChipKey,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -469,37 +572,59 @@ class _NgPersonPageState extends State<NgPersonPage> {
         listenable: _scroll,
         builder: (context, _) {
           final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-          return NgLookAhead(
-            child: ListView.builder(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.only(left: NgPersonLayout.rowLeft, right: NgPersonLayout.rowEndPad, top: 12),
-              itemExtent: NgPersonLayout.pitch,
-              itemCount: shown.length,
-              itemBuilder: (context, i) {
-                final title = shown[i];
-                final key = title.item.globalKey;
-                final x = NgPersonLayout.rowLeft + i * NgPersonLayout.pitch - offset;
-                // A card cut by the screen edge (the ninth on the board), or one scrolled out on the left.
-                final peek = x + NgPersonLayout.poster.width > size.width + 1 || x < NgPersonLayout.rowLeft - 1;
-                return Align(
-                  alignment: Alignment.topLeft,
-                  child: _PersonPoster(
-                    key: ValueKey('ng-person-title-$key'),
-                    title: title,
-                    focusNode: _posterNode(key),
-                    autofocus: i == 0,
-                    peek: peek,
-                    rowFocused: _rowFocused,
-                    onFocused: () => setState(() {
-                      _focusedKey = key;
-                      _lastKey = key;
-                    }),
-                    onPressed: () => _open(context, title),
-                  ),
-                );
-              },
+          return Listener(
+            onPointerSignal: (event) {
+              if (event is! PointerScrollEvent || event.scrollDelta.dy == 0 || !_scroll.hasClients) return;
+              GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+                _scroll.position.pointerScroll(event.scrollDelta.dy);
+              });
+            },
+            // This grid has permanent paging buttons above it.
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: GridView.builder(
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                // Poster coordinates, captions and left/right remote keys use the same physical axis.
+                reverse: Directionality.of(context) == TextDirection.rtl,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.only(
+                  left: NgPersonLayout.rowLeft,
+                  right: NgPersonLayout.rowEndPad,
+                  top: 12,
+                  bottom: 12,
+                ),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _rows,
+                  crossAxisSpacing: NgPersonLayout.rowGap,
+                  mainAxisExtent: NgPersonLayout.pitch,
+                ),
+                itemCount: shown.length,
+                itemBuilder: (context, i) {
+                  final title = shown[i];
+                  final key = title.item.globalKey;
+                  final x = NgPersonLayout.rowLeft + (i ~/ _rows) * NgPersonLayout.pitch - offset;
+                  // A card cut by the screen edge (the ninth on the board), or one scrolled out on the left.
+                  final peek = x + NgPersonLayout.poster.width > size.width + 1 || x < NgPersonLayout.rowLeft - 1;
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: _PersonPoster(
+                      key: ValueKey('ng-person-title-$key'),
+                      title: title,
+                      sharedTitle: _c.sharedTitle(title.item),
+                      focusNode: _posterNode(key),
+                      autofocus: i == 0,
+                      peek: peek,
+                      rowFocused: _rowFocused,
+                      onFocused: () => setState(() {
+                        _focusedKey = key;
+                        _lastKey = key;
+                      }),
+                      onPressed: () => _open(context, title),
+                    ),
+                  );
+                },
+              ),
             ),
           );
         },
@@ -508,7 +633,7 @@ class _NgPersonPageState extends State<NgPersonPage> {
   }
 
   /// "Avatar · 2009" and "as Dr. Grace Augustine" under the focused poster; they follow it as the row scrolls.
-  Widget _caption(Size size, NgTokens tokens, List<NgPersonTitle> shown) {
+  Widget _caption(Size size, NgTokens tokens, List<NgPersonTitle> shown, double top) {
     return ListenableBuilder(
       listenable: _scroll,
       builder: (context, _) {
@@ -516,15 +641,16 @@ class _NgPersonPageState extends State<NgPersonPage> {
         if (i < 0) return const SizedBox.shrink();
         final title = shown[i];
         final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-        final x = NgPersonLayout.rowLeft + i * NgPersonLayout.pitch - offset;
-        // Up to 280 wide, never past the safe line, never narrower than the poster.
-        final room = math.max(NgPersonLayout.poster.width, math.min(280.0, size.width - NgMovieLayout.right - x));
+        final x = NgPersonLayout.rowLeft + (i ~/ _rows) * NgPersonLayout.pitch - offset;
+        if (x + NgPersonLayout.poster.width < 0 || x >= size.width) return const SizedBox.shrink();
+        final room = math.min(330.0, size.width - NgMovieLayout.left - NgMovieLayout.right);
+        final server = title.onServer ? _server(title.item) : null;
         final name = NgKit.text(13, 18, tokens.textSecondary, weight: FontWeight.w600);
         final role = title.role;
         return Positioned(
           key: const ValueKey('caption'),
-          left: x,
-          top: NgPersonLayout.captionTop,
+          left: x.clamp(NgMovieLayout.left, size.width - NgMovieLayout.right - room),
+          top: top,
           width: room,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,6 +660,8 @@ class _NgPersonPageState extends State<NgPersonPage> {
                 TextSpan(
                   text: title.item.displayTitle,
                   children: [
+                    if (server != null && shown.any((other) => other.item.serverId != title.item.serverId))
+                      TextSpan(text: NgCaptions.separator + server),
                     if (title.item.year != null)
                       TextSpan(
                         text: '${NgCaptions.separator}${title.item.year}',
@@ -570,6 +698,7 @@ class _PersonPoster extends StatefulWidget {
   const _PersonPoster({
     super.key,
     required this.title,
+    required this.sharedTitle,
     required this.focusNode,
     required this.autofocus,
     required this.peek,
@@ -579,6 +708,7 @@ class _PersonPoster extends StatefulWidget {
   });
 
   final NgPersonTitle title;
+  final TitleGroup? sharedTitle;
   final FocusNode focusNode;
   final bool autofocus;
   final bool peek;
@@ -598,7 +728,8 @@ class _PersonPosterState extends State<_PersonPoster> {
     final item = widget.title.item;
     final badges = NgCaptions.badges(NgTitleFormat.of(item));
     final size = NgPersonLayout.poster;
-    final progress = NgCaptions.progress(item);
+    final state = widget.title.onServer ? ngCardWatchItem(context, item, sharedTitle: widget.sharedTitle) : null;
+    final progress = state == null ? null : NgCaptions.progress(state);
     return Focus(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
@@ -624,6 +755,7 @@ class _PersonPosterState extends State<_PersonPoster> {
             fit: StackFit.expand,
             children: [
               NgArt.poster(item, width: size.width, height: size.height, radius: 0),
+              if (state != null) WatchedIndicator.compact(item: state),
               if (progress != null)
                 Align(
                   alignment: Alignment.bottomCenter,
@@ -636,6 +768,60 @@ class _PersonPosterState extends State<_PersonPoster> {
                   child: NgQualityBadges(labels: badges),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keep the full text in a scrollable surface with its own focus and Back handling.
+class _Biography extends StatefulWidget {
+  const _Biography({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  State<_Biography> createState() => _BiographyState();
+}
+
+class _BiographyState extends State<_Biography> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        if (event is KeyUpEvent || !_scroll.hasClients) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+        if (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
+        _scroll.position.pointerScroll(key == LogicalKeyboardKey.arrowDown ? 64 : -64);
+        return KeyEventResult.handled;
+      },
+      child: NgSheetFrame(
+        title: widget.title,
+        width: math.min(520.0, MediaQuery.sizeOf(context).width),
+        trailing: NgIconButton(
+          icon: 'x',
+          size: 28,
+          name: MaterialLocalizations.of(context).closeButtonTooltip,
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        child: Scrollbar(
+          controller: _scroll,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            padding: const EdgeInsets.all(10),
+            child: Text(widget.text, style: NgKit.text(15, 23, NgTokens.of(context).textBody)),
           ),
         ),
       ),

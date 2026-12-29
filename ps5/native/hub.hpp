@@ -4,12 +4,16 @@
 #include "playback_stats.h"
 #include "dv_output.h"
 #include "dv_hdmi.hpp"
+#include "videoout_report.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
+#include "localization.hpp"
 #include "tv.hpp"
 #include "multiview.hpp"
 #include "console_video.hpp"
 #include "direct.hpp"
+#include "settings_backup.hpp"
+#include <fcntl.h>
 #include <cerrno>
 #include <chrono>
 #include <ctime>
@@ -17,7 +21,11 @@
 #include <deque>
 #include <random>
 #include <openssl/sha.h>
+#include "parental_controls.hpp"
+#include "profiles.hpp"
 #include "party_socket.hpp"
+#include "evo_boot_log.h"
+#include "evo_prev_run.h"
 #include "evo_data_path.h"
 #include "evo_keyboard.h"
 #include "evo_net.h"
@@ -30,6 +38,7 @@ extern "C" {
 }
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <cstdlib>
 #include <functional>
 #include <utility>
@@ -81,6 +90,17 @@ inline string readSmall(const string& path,size_t max) {
     if(std::fread(data.data(),1,data.size(),file.get())!=data.size())return {};
     return data;
 }
+inline string readTail(const string& path,size_t max) {
+    Archive::File file(std::fopen(path.c_str(),"rb"),std::fclose);
+    if(!file || std::fseek(file.get(),0,SEEK_END))return {};
+    long end=std::ftell(file.get());
+    if(end<=0)return {};
+    long start=end>static_cast<long>(max)?end-static_cast<long>(max):0;
+    if(std::fseek(file.get(),start,SEEK_SET))return {};
+    string data(static_cast<size_t>(end-start),0);
+    if(std::fread(data.data(),1,data.size(),file.get())!=data.size())return {};
+    return data;
+}
 struct TitleItem {
     string provider,name,id,title,facts,summary,art;
     int64_t resume,duration;
@@ -88,6 +108,8 @@ struct TitleItem {
     bool movie=false;
     string series{};
     int year=0,season=-1,episode=-1;
+    string rating;
+    bool video=false;
 };
 using TitlePtr=std::shared_ptr<TitleItem>;
 #include "party.hpp"
@@ -97,6 +119,11 @@ struct Row {
     TitlePtr item=nullptr;
     string kind{};
     int index=-1,year=0;
+    bool completed=false;
+    bool watched()const{
+        if(!item)return completed;
+        return !item->live && item->played && !(item->resume>0 && item->resume<item->duration);
+    }
 };
 struct Browse {
     vector<Row> original;
@@ -114,9 +141,15 @@ struct Hub {
     // the previous screen's callbacks, including a late sign-in response.
     unsigned generation=0;
     bool visible=false, busy=false,loaded=false;
+    ProfileStore profileStore{evo_data_path("pleazyng-profiles.json")};
+    bool profileStoreReady=false;
     string privatePairCode;
+    string promptTitle;
+    string appLanguage="en";
     vector<uint32_t> privateQr;
     int privateQrSize=0;
+    vector<uint32_t> reportQr;
+    int reportQrSize=0;
     Page page;
     vector<Page> history;
     std::function<void(string)> submit;
@@ -137,10 +170,13 @@ struct Hub {
 
     bool autoFel=true;
 #include "picks.hpp"
+#include "parental.hpp"
+#include "profile_menu.hpp"
 #include "tv_navigation.hpp"
 #include "home_feed.hpp"
 #include "find_next.hpp"
 #include "connectors.hpp"
+    unsigned dvProbeRate=0;
     void playbackDiagnostics(){
         show("Playback diagnostics","Last measurements on this console. Counts reset on app exit.");
         auto refresh=[this]{back();playbackDiagnostics();};
@@ -155,8 +191,8 @@ struct Hub {
         add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer.","FEL",refresh);
         auto dv=pleazyng_dv_status();
-        string result="Use the next Profile 7 FEL frame. No pixels are saved.";
-        if(dv.state==PLZ_DV_ARMED)result="Waiting for a matching Profile 7 frame and enhancement layer";
+        string result="Use the next eligible Profile 5, 7 or 8 frame. No pixels are saved.";
+        if(dv.state==PLZ_DV_ARMED)result="Waiting for a reconstructed Dolby Vision picture";
         if(dv.state==PLZ_DV_PROCESSING)result="Packing the current frame";
         if(dv.state==PLZ_DV_UNSUPPORTED_METADATA)result="Unsupported or incomplete display metadata";
         if(dv.state==PLZ_DV_INVALID_FRAME)result="Invalid picture or time stamp";
@@ -168,8 +204,15 @@ struct Hub {
         if(dv.probeVic && pleazyng_dv_tiled())result+="  /  Tiled RGB verified";
         if(dv.probeVic && pleazyng_dv_observed())result+="  /  Compatibility flip confirmed";
         add("Test Dolby Vision carrier",result,dv.state==PLZ_DV_PACKED?"Packed":"Test",
-            [refresh]{int read=0;plzdv::requestProbe(liveSink(read));refresh();});
-        add("Dolby Vision HDMI","VideoOut has no Standard DV signalling control. Playback stays in "+mode,
+            [this,refresh]{
+                int read=0;
+                auto link=pleazyng_videoout_link();
+                std::optional<unsigned> vic;
+                if(!link.active.modeRc)vic=plz_output_vic(&link.active);
+                plzdv::requestProbe(liveSink(read),dvProbeRate,vic);
+                refresh();
+            });
+        add("Dolby Vision HDMI","Dolby vendor packet unavailable. Player output is "+mode,
             "Unavailable",refresh);
         plz_anvil_stats sample{};
         if(pleazyng_anvil_sample(&sample)){
@@ -206,7 +249,63 @@ struct Hub {
         if(!found)add("Multiview","No video panes measured this session","",refresh);
         int read=0;
         auto live=liveSink(read);
+        auto link=pleazyng_videoout_link();
+        const auto& active=link.active;
+        add("Main HDMI output",plzdv::outputTiming(active),
+            active.capsRc?"PQ unknown":(active.capabilities&0x80)?"PQ supported":"PQ unavailable",refresh);
+        if(link.requested)add("Refresh request",link.configureRc?"VideoOut declined the request":
+            link.flips?plzdv::outputTiming(link.settled):"Waiting for the first frame",plzdv::rateStatus(link),refresh);
+        if(auto token=pleazyng_dv_observed_token();token && link.probe.token==token){
+            add("After compatibility flip",plzdv::outputTiming(link.probe.after),
+                plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
+        }
+        auto wire=plzdv::wireReport();
+        add("HDMI analyzer frame",wire.waiting()?"Play a matching Dolby Vision clip within 60 seconds.":
+            wire.state==plzdv::WireState::Retired?"Save diagnostics to compare the frame with your HDMI capture.":
+            "Send one packed picture to an external analyzer. No Dolby vendor packet.",
+            wire.waiting()?"Cancel":plzdv::wireName(wire.state),[this,refresh]{
+                auto current=plzdv::wireReport();
+                if(current.waiting()){plzdv::cancelWire();refresh();return;}
+                if(current.state==plzdv::WireState::Submitted){refresh();return;}
+                show("HDMI analyzer frame","Start capture first. The TV may show a distorted picture until the next flip.");
+                add("Cancel","Keep normal playback.","",[this]{back();});
+                add("Send one test frame","Use SDR output and a Standard Dolby Vision display. Play a matching clip within 60 seconds.",
+                    "Arm",[this,refresh]{
+                        int status=0;
+                        auto sink=liveSink(status);
+                        bool armed=plzdv::armWire(sink,pleazyng_videoout_link().active);
+                        back();refresh();
+                        if(!armed)page.hint="Stop other tests and check the live display, SDR output and 1080p or 4K timing.";
+                    });
+            });
+        auto run=plzdv::sequenceReport();
+        string progress=std::to_string(run.count)+" / "+std::to_string(run.samples.size());
+        if(run.vic)progress+="  ·  VIC "+std::to_string(run.vic);
+        if(run.virtualSink)progress+="  ·  Virtual TV";
+        else if(run.count)progress+="  ·  "+std::to_string(run.stableTiming)+" timing matches";
+        add("Simulate Dolby Vision HDMI",run.state==plzdv::SequenceState::Idle?
+            "Sample 24 pictures during playback. Uses a virtual TV if needed. May slow playback.":
+            progress+"  ·  "+plzdv::sequenceName(run.state),run.active()?"Stop":run.count?"Run again":"Start",
+            [this,refresh]{
+                if(plzdv::sequenceReport().active())plzdv::stopSequence();
+                else{
+                    int status=0;
+                    auto connected=liveSink(status);
+                    auto output=pleazyng_videoout_link();
+                    plzdv::startSequence(connected,dvProbeRate,plz_output_vic(&output.active));
+                }
+                refresh();
+            });
         auto liveModes=carrierModes(live,dv);
+        const auto rates=plzdv::probeRates(live);
+        auto selected=std::find(rates.begin(),rates.end(),dvProbeRate);
+        if(selected==rates.end()){selected=rates.begin();dvProbeRate=0;}
+        if(rates.size()>1){
+            unsigned next=selected+1==rates.end()?0:*(selected+1);
+            add("Carrier test refresh rate","Choose the timing for the next test. The console display mode stays unchanged.",
+                dvProbeRate?std::to_string(dvProbeRate)+" Hz":"Auto",
+                [this,next,refresh]{dvProbeRate=next;refresh();});
+        }
         add("Connected HDMI display",read==PLZ_EDID_UNAVAILABLE?"Live EDID query unavailable":
             read==PLZ_EDID_READ_FAILED?"VideoOut could not read the connected display":
             plzdv::sinkDescription(live.status),
@@ -249,6 +348,7 @@ struct Hub {
         int display=pleazyng_last_display(&range,&w,&h);
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
+        plzdv::writeSequence(root.get(),plzdv::sequenceReport());
         number(root.get(),"dvCarrierState",dv.state);
         number(root.get(),"dvProbeVic",dv.probeVic);
         number(root.get(),"dvCompatibilityFlip",pleazyng_dv_observed());
@@ -268,6 +368,15 @@ struct Hub {
         auto live=liveSink(read);
         number(root.get(),"dvEdidLiveRead",read);
         number(root.get(),"dvEdidLive",int(live.status));
+        auto ref=plzdv::probeReference(live);
+        plzdv::writeLink(root.get(),pleazyng_videoout_link(),pleazyng_dv_observed_token(),ref?ref->vic:0,plzdv::wireReport());
+        if(ref){
+            number(root.get(),"dvReferenceVic",ref->vic);
+            number(root.get(),"dvReferenceRgbCrc32",ref->rgbCrc);
+            // Keep the original int64 timestamp exact even for long sessions.
+            auto pts=std::to_string(ref->pts);
+            cJSON_AddStringToObject(root.get(),"dvReferencePts",pts.c_str());
+        }
         auto exportSignals=[&](const plzdv::Sink& target,const char *key){
             if(dv.state!=PLZ_DV_PACKED || target.status!=plzdv::SinkStatus::Standard)return;
             auto* packets=cJSON_CreateArray();
@@ -275,17 +384,7 @@ struct Hub {
             if(packets)for(unsigned vic:{16,31,32,33,34,93,94,95,96,97}){
                 auto bytes=plzdv::signal(target,vic,dv.width,dv.height);
                 if(!bytes || !bytes->intact())continue;
-                auto* entry=cJSON_CreateObject();
-                if(!entry)break;
-                cJSON_AddItemToArray(packets,entry);number(entry,"vic",vic);
-                auto append=[&](const char* name,const auto& frame){
-                    auto* out=cJSON_CreateArray();
-                    if(out)cJSON_AddItemToObject(entry,name,out);
-                    if(out)for(auto byte:frame)cJSON_AddItemToArray(out,cJSON_CreateNumber(byte));
-                };
-                append("vendor",bytes->vendor);append("avi",bytes->avi);
-                append("vendorIsland",plzdv::encodeIsland(bytes->vendor));
-                append("aviIsland",plzdv::encodeIsland(bytes->avi));
+                plzdv::appendSignal(packets,*bytes);
             }
         };
         exportSignals(sink,"dvInfoFrames");
@@ -341,24 +440,384 @@ struct Hub {
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });
     }
-    void save(){
+    PortableSettings portableSettings()const{
+        PortableSettings value;
+        value.appLanguage=appLanguage;
+        value.catalogList=catalogList;
+        value.libraryDensity=appearance.density;
+        value.textSize=appearance.textSize;
+        value.reduceTransparency=appearance.solid;
+        value.reduceMotion=appearance.still;
+        value.strongFocus=appearance.strongFocus;
+        value.homeClock=appearance.clock;
+        value.clockFormat=static_cast<int>(appearance.clockFormat);
+        value.posterBadges=appearance.badges;
+        value.directHeight=pcQuality.height;
+        value.directFps=pcQuality.fps;
+        value.directHevc=pcQuality.hevc;
+        value.keepPictures=mosaic.keepPictures;
+        value.autoFel=autoFel;
+        value.groupByServer=groupByServer;
+        value.rotateHome=rotateHome;
+        value.startup=startup;
+        value.homeOrder=homeOrder;
+        value.hiddenBands.assign(hiddenBands.begin(),hiddenBands.end());
+        return value;
+    }
+    bool applyPortableSettings(const PortableSettings& value){
+        if(!i18n::supportsLanguage(value.appLanguage.c_str()))return false;
+        bool validStartup=false;
+        for(const char* option:plztv::startup)if(value.startup==option){validStartup=true;break;}
+        if(!validStartup)return false;
+        auto* player=value.hasPlayerSettings?Application::getInstance().getSettingsService():nullptr;
+        string previousPlayer;
+        if(value.hasPlayerSettings &&
+           (!player || !player->validatePortableSettings(value.playerSettingsJson) ||
+            !player->exportPortableSettings(previousPlayer)))return false;
+        PortableSettings previous=portableSettings();
+        applyNativeProfilePreferences(value);
+        if(value.hasPlayerSettings && !player->importPortableSettings(value.playerSettingsJson)){
+            player->importPortableSettings(previousPlayer);
+            applyNativeProfilePreferences(previous);
+            return false;
+        }
+        if(save())return true;
+        if(value.hasPlayerSettings)player->importPortableSettings(previousPlayer);
+        applyNativeProfilePreferences(previous);
+        save();
+        return false;
+    }
+    static string settingsBackupPath(int drive){
+        return "/mnt/usb"+std::to_string(drive)+"/pleazyng-settings.json";
+    }
+    static bool settingsBackupUsb(int drive,bool writing){
+        string root="/mnt/usb"+std::to_string(drive);
+        struct stat st{};
+        return !stat(root.c_str(),&st) && S_ISDIR(st.st_mode) &&
+               access(root.c_str(),writing?W_OK:R_OK)==0;
+    }
+    static bool writeSettingsBackupFile(const string& path,const string& data){
+        if(data.empty() || data.size()>16384)return false;
+        string pattern=path+".tmp.XXXXXX";
+        vector<char> name(pattern.begin(),pattern.end());name.push_back('\0');
+        int fd=mkstemp(name.data());
+        if(fd<0)return false;
+        bool ok=true;
+        size_t offset=0;
+        while(offset<data.size()){
+            ssize_t n=write(fd,data.data()+offset,data.size()-offset);
+            if(n<0 && errno==EINTR)continue;
+            if(n<=0){ok=false;break;}
+            offset+=static_cast<size_t>(n);
+        }
+        if(ok && fsync(fd))ok=false;
+        if(close(fd))ok=false;
+        if(ok && rename(name.data(),path.c_str())==0)return true;
+        unlink(name.data());
+        return false;
+    }
+    static bool readSettingsBackupFile(const string& path,string& data){
+        int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW);
+        if(fd<0)return false;
+        struct stat st{};
+        bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=16384;
+        if(ok){
+            string next(static_cast<size_t>(st.st_size),'\0');
+            size_t offset=0;
+            while(offset<next.size()){
+                ssize_t n=read(fd,next.data()+offset,next.size()-offset);
+                if(n<0 && errno==EINTR)continue;
+                if(n<=0){ok=false;break;}
+                offset+=static_cast<size_t>(n);
+            }
+            if(ok)data=std::move(next);
+        }
+        close(fd);
+        return ok;
+    }
+    void exportSettingsBackup(int drive){
+        string path=settingsBackupPath(drive);
+        PortableSettings value=portableSettings();
+        auto* player=Application::getInstance().getSettingsService();
+        if(!player || !player->exportPortableSettings(value.playerSettingsJson)){
+            page.hint="Embedded player preferences are unavailable for backup.";return;
+        }
+        value.hasPlayerSettings=true;
+        string data=portableSettingsJson(value);
+        if(!settingsBackupUsb(drive,true) || !writeSettingsBackupFile(path,data)){
+            page.hint="Could not write the settings backup to USB "+std::to_string(drive)+".";return;
+        }
+        page.hint="Saved portable settings to "+path;
+    }
+    void importSettingsBackup(const string& path){
+        string data;
+        PortableSettings value;
+        if(!readSettingsBackupFile(path,data) || !parsePortableSettings(data,value)){
+            page.hint="This is not a valid Pleazyng PS5 settings backup.";return;
+        }
+        if(!applyPortableSettings(value)){
+            page.hint="Settings were not saved. Current preferences were restored.";return;
+        }
+        show("Settings imported","Portable Hub and embedded-player preferences were restored. Sign-ins, parental controls, history and saved media stay on this console.");
+        add("Return to Settings","", "",[this]{back();back();});
+    }
+    void settingsBackup(){
+        show("Settings backup","Export or restore portable Hub and embedded-player preferences. Account data and personal media are not included.");
+        bool writable=false,available=false;
+        for(int i=0;i<4;i++){
+            string path=settingsBackupPath(i);
+            if(settingsBackupUsb(i,true)){
+                writable=true;
+                add("Export to USB "+std::to_string(i),"Replace pleazyng-settings.json with portable preferences","Export",
+                    [this,i]{exportSettingsBackup(i);});
+            }
+            struct stat st{};
+            if(settingsBackupUsb(i,false) && !lstat(path.c_str(),&st) && S_ISREG(st.st_mode)){
+                available=true;
+                add("Restore from USB "+std::to_string(i),"Use the saved portable preferences","Import",[this,path]{
+                    show("Restore settings","This replaces portable Hub and embedded-player preferences. Sign-ins, parental controls, history and saved media stay on this console.");
+                    add("Restore this backup","Press Cross again to confirm","",[this,path]{importSettingsBackup(path);});
+                    add("Cancel","Keep current settings","",[this]{back();});
+                });
+            }
+        }
+        if(!writable)add("No writable USB drive","Connect a USB drive to export settings.","Unavailable",[]{});
+        if(!available)add("No backup found","Look for pleazyng-settings.json at the root of a USB drive.","Unavailable",[]{});
+    }
+    void languageMenu(bool remember=true){
+        show("Language","",remember);
+        for(const auto& language:i18n::languages){
+            string code=language.code;
+            string badge=code==appLanguage?i18n::text("Selected",appLanguage):"";
+            if(page.rows.size()<1520)page.rows.push_back({language.name,code,badge,[this,code]{
+                appLanguage=code;
+                if(!save()){
+                    show("Language","Changes are available for this session but could not be saved.",false);
+                    return;
+                }
+                languageMenu(false);
+            }});
+        }
+    }
+    bool resetNativeSettings(){
+        appearance={};catalogList=false;pcQuality={};startup="discover";appLanguage="en";
+        homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
+        hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
+        groupByServer=true;rotateHome=true;
+        mosaic.keepPictures=true;autoFel=true;pleazyng_fel_set(1);
+        dashboard.reset();refreshHome=true;
+        return save();
+    }
+    void restoreSettings(){
+        show("Restore default settings","Restore display, Home, playback and player settings. Saved media, sign-ins and parental controls stay on this console.");
+        add("Restore defaults","Press Cross again to confirm this change","",[this]{
+            bool nativeSaved=resetNativeSettings();
+            auto* settings=Application::getInstance().getSettingsService();
+            bool playerSaved=settings && settings->resetSettings();
+            show("Settings reset",nativeSaved && playerSaved?
+                 "Default settings have been restored.":
+                 "Some defaults are active for this session but could not be saved.");
+            add("Hub settings",nativeSaved?"Default layout and playback settings saved":"Storage write failed","",[]{});
+            add("Player settings",playerSaved?"Embedded player defaults saved":"Could not save embedded player defaults","",[]{});
+            add("Kept on this console","Accounts, provider sign-ins, parental controls, watch history, bookmarks and saved picks","Personal data",[]{});
+            add("Return to Settings","", "",[this]{back();back();});
+        });
+        add("Cancel","Keep the current settings","",[this]{back();});
+    }
+    void help(){
+        show("Help","Controller and playback basics");
+        add("Navigation","Use the D-pad to move, Cross to open and Circle to go back.","Controller",[]{});
+        add("Row actions","Press Options on a focused item to see its available actions.","Controller",[]{});
+        add("Home menu","Press Square from Home to open shelves, layout and settings.","Navigation",[]{});
+        add("Search","Search finds server titles and supported files on this console.","Libraries",[]{});
+        add("Multiview","Select two to four sources. Triangle changes layout; Square pins audio; R3 mutes.","Playback",[]{});
+        add("Playback diagnostics","View decoder, display, FEL, ANVIL and Multiview measurements.","Settings",[this]{playbackDiagnostics();});
+        add("Activity log","Read recent credential-redacted player entries stored locally. Nothing is uploaded.","Privacy",[this]{activityLog();});
+        add("Problem report","Review or save credential-redacted diagnostics for this run or the previous one.","Help",[this]{problemReport();});
+    }
+    void problemReport(){
+        show("Problem report","Open the phone link on the same network while Pleazyng stays running. Review a public issue draft before opening it.");
+        reportQr.clear();reportQrSize=0;
+        int port=evo_log_server_port();
+        char ip[32]{};
+        evo_keyboard_local_ip(ip,sizeof ip);
+        if(port>0 && ip[0]){
+            string link="http://"+string(ip)+":"+std::to_string(port)+"/report";
+            uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(5)],qr[qrcodegen_BUFFER_LEN_FOR_VERSION(5)];
+            if(qrcodegen_encodeText(link.c_str(),temp,qr,qrcodegen_Ecc_MEDIUM,
+                qrcodegen_VERSION_MIN,5,qrcodegen_Mask_AUTO,true)){
+                const int modules=qrcodegen_getSize(qr),box=400,scale=box/(modules+8);
+                if(scale>=2){
+                    reportQrSize=box;reportQr.assign(size_t(box)*box,0xffffffffu);
+                    const int start=(box-modules*scale)/2;
+                    for(int y=0;y<modules;y++)for(int x=0;x<modules;x++)if(qrcodegen_getModule(qr,x,y))
+                        for(int py=0;py<scale;py++)for(int px=0;px<scale;px++)
+                            reportQr[size_t(start+y*scale+py)*box+start+x*scale+px]=0xff000000u;
+                }
+            }
+            add("Phone report link",link,"Phone",[]{});
+        }else add("Phone report link","Unavailable. Save a local report below.","Offline",[]{});
+        add("Report contents","Version, build, platform statistics, settings and credential-redacted logs. Network-share passwords are excluded.","Privacy",[]{});
+        add("Save current report","Write this run's report to USB or Pleazyng storage.","Local",[this]{saveProblemReport(0);});
+        if(evo_prev_run_state()!=EVO_PREV_RUN_NONE)
+            add("Save previous run report","Write the previous session log to USB or Pleazyng storage.","Last run",[this]{saveProblemReport(1);});
+        else add("Previous run report","No earlier run log is available.","Unavailable",[]{});
+    }
+    void saveProblemReport(int lastRun,int(*saveReport)(char*,size_t,int)=evo_report_save_run){
+        char path[192]{};
+        if(saveReport && saveReport(path,sizeof path,lastRun)){
+            show(lastRun?"Previous run report saved":"Problem report saved","Review the local file before sharing it.");
+            add("Saved report path",path,"Local",[]{});
+            add("Report contents","Credential-redacted logs, settings and diagnostic details are in this file.","Privacy",[]{});
+            add("Back to report options","Choose another report or return to Help.","Help",[this]{problemReport();});
+        }else{
+            show("Report not saved","No file was written. Use the phone report link if it is available.");
+            add("Back to report options","Return to the local save and phone-link choices.","Help",[this]{problemReport();});
+        }
+    }
+    void activityLog(){
+        show("Activity log","Recent local entries. This page does not send or save a copy.");
+        string data=readTail("/mnt/usb0/evo.log",64u*1024);
+        if(data.empty())data=readTail(evo_data_path("evo.log"),64u*1024);
+        if(data.empty()){
+            add("No activity log","The player has not opened a writable log yet.","Local",[]{});
+            return;
+        }
+        vector<string> lines;
+        size_t at=0;
+        while(at<data.size()){
+            size_t end=data.find('\n',at);
+            if(end==string::npos)end=data.size();
+            string line=data.substr(at,end-at);
+            if(!line.empty() && line.back()=='\r')line.pop_back();
+            if(!line.empty()){
+                evo_log_redact(line.data(),line.size()+1);
+                line.resize(std::strlen(line.c_str()));
+                lines.push_back(std::move(line));
+            }
+            at=end+1;
+        }
+        const size_t first=lines.size()>96?lines.size()-96:0;
+        for(size_t i=first;i<lines.size();i++)add(lines[i],"","",[]{});
+    }
+    void legalDocument(const string& title,const string& path){
+        show(title,"Read-only text included with this PS5 package");
+        string data=readSmall(path,128u*1024);
+        if(data.empty()){
+            add("Document unavailable","This file is not present in the installed package.","Package",[]{});
+            return;
+        }
+        size_t at=0;
+        while(at<data.size() && page.rows.size()<1500){
+            size_t end=data.find('\n',at);
+            if(end==string::npos)end=data.size();
+            string line=data.substr(at,end-at);
+            if(!line.empty() && line.back()=='\r')line.pop_back();
+            while(!line.empty() && (line.front()==' ' || line.front()=='\t'))line.erase(line.begin());
+            if(!line.empty()){
+                while(line.size()>96){
+                    size_t split=line.rfind(' ',96);
+                    if(split==string::npos || split<48)split=96;
+                    add(line.substr(0,split),"","",[]{});
+                    line.erase(0,split);
+                    while(!line.empty() && line.front()==' ')line.erase(line.begin());
+                }
+                if(!line.empty())add(std::move(line),"","",[]{});
+            }
+            at=end+1;
+        }
+        if(page.rows.empty())add("This document is empty","","",[]{});
+    }
+    void licenses(){
+        static const string root="/app0/assets/licenses/pleazyng";
+        show("Open-source licenses","Notices included in this PS5 package");
+        DIR* dir=opendir(root.c_str());
+        if(!dir){add("License files unavailable","The installed package did not expose its notice folder.","Package",[]{});return;}
+        vector<string> names;
+        auto collect=[&](const string& folder,const string& prefix){
+            DIR* child=opendir(folder.c_str());
+            if(!child)return;
+            while(auto* entry=readdir(child)){
+                string name=entry->d_name;
+                if(name=="." || name==".." || name=="PRIVACY.md" || name=="components.json")continue;
+                string path=folder+"/"+name;
+                struct stat st{};
+                if(lstat(path.c_str(),&st)!=0 || !S_ISREG(st.st_mode))continue;
+                if(name.find("LICENSE")==string::npos && name.find("NOTICE")==string::npos &&
+                   name!="GPL-3.0")continue;
+                names.push_back(prefix+name);
+            }
+            closedir(child);
+        };
+        collect(root,"");
+        while(auto* entry=readdir(dir)){
+            string name=entry->d_name;
+            if(name=="." || name=="..")continue;
+            string path=root+"/"+name;
+            struct stat st{};
+            if(lstat(path.c_str(),&st)==0 && S_ISDIR(st.st_mode) && name!=".")
+                collect(path,name+"/");
+        }
+        closedir(dir);
+        std::sort(names.begin(),names.end());
+        if(names.empty()){add("No license files found","","Package",[]{});return;}
+        for(const auto& name:names)add(name,"View the packaged license or notice","",[this,name]{
+            legalDocument(name,"/app0/assets/licenses/pleazyng/"+name);
+        });
+    }
+    void about(){
+        show("About Pleazyng","Native PS5 homebrew client");
+        add("Application ID","PPSA98637","PS5",[]{});
+#ifdef EVO_PLAYER_VERSION
+        add("Embedded player",EVO_PLAYER_VERSION,"Engine",[]{});
+#else
+        add("Embedded player","Version supplied by the native PS5 build","Engine",[]{});
+#endif
+        add("Playback diagnostics","Measurements stay on this console until you choose Save measurements.","Privacy",
+            [this]{playbackDiagnostics();});
+        add("Privacy policy","Read the policy bundled with this PS5 package","Privacy",[this]{
+            legalDocument("Privacy policy","/app0/assets/licenses/pleazyng/PRIVACY.md");
+        });
+        add("Open-source licenses","Read the licenses and notices bundled with this package","Legal",[this]{licenses();});
+        add("Project notices","See the native client, engine and component credits","Credits",[this]{
+            legalDocument("Project notices","/app0/assets/licenses/pleazyng/NOTICE");
+        });
+        add("Dolby Vision HDMI","Native signalling is not available through the current VideoOut interface.","Unfinished",[]{});
+    }
+    bool save(){
+        if(!persistActiveProfilePreferences()){
+            page.hint="Could not save this profile's Home and startup settings.";
+            return false;
+        }
         Json j(cJSON_CreateObject(),cJSON_Delete);
+        cJSON_AddStringToObject(j.get(),"appLanguage",appLanguage.c_str());
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
+        cJSON_AddNumberToObject(j.get(),"textSize",appearance.textSize);
         cJSON_AddItemToObject(j.get(),"reduceTransparency",cJSON_CreateBool(appearance.solid));
         cJSON_AddItemToObject(j.get(),"reduceMotion",cJSON_CreateBool(appearance.still));
+        cJSON_AddItemToObject(j.get(),"strongFocus",cJSON_CreateBool(appearance.strongFocus));
         cJSON_AddItemToObject(j.get(),"homeClock",cJSON_CreateBool(appearance.clock));
+        cJSON_AddNumberToObject(j.get(),"clockFormat",static_cast<int>(appearance.clockFormat));
         cJSON_AddItemToObject(j.get(),"posterBadges",cJSON_CreateBool(appearance.badges));
         cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        writeRules(j.get());writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());writePicks(j.get());
+        writeRules(j.get());writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());
+        if(!writePicks(j.get())){page.hint="Could not save this profile's saved titles.";return false;}
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
         cJSON_AddItemToObject(j.get(),"progress",marks);
         cJSON_AddItemToObject(j.get(),"keepPictures",cJSON_CreateBool(mosaic.keepPictures));
         cJSON_AddItemToObject(j.get(),"autoFel",cJSON_CreateBool(autoFel));
+        cJSON_AddItemToObject(j.get(),"parentalEnabled",cJSON_CreateBool(parentalEnabled));
+        cJSON_AddNumberToObject(j.get(),"parentalMaxAge",parentalMaxAge);
+        cJSON_AddItemToObject(j.get(),"parentalBlockUnrated",cJSON_CreateBool(parentalBlockUnrated));
+        if(!parentalPinHash.empty())cJSON_AddStringToObject(j.get(),"parentalPinHash",parentalPinHash.c_str());
+        auto* channelLocks=cJSON_CreateArray();
+        cJSON_AddItemToObject(j.get(),"parentalLockedChannels",channelLocks);
+        for(const auto& ref:parentalLockedChannels)cJSON_AddItemToArray(channelLocks,cJSON_CreateString(ref.c_str()));
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
         cJSON_AddStringToObject(j.get(),"startup",startup.c_str());
         for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
@@ -370,30 +829,64 @@ struct Hub {
             cJSON_AddItemToArray(marks,mark);
         }
         string path=evo_data_path("pleazyng-library.json"), tmp=path+".tmp", data=asJson(j.get());
-        if(data.empty())return;
+        if(data.empty())return false;
         auto* f=std::fopen(tmp.c_str(),"wb");
-        if(!f){page.hint="Unable to save this library";return;}
+        if(!f){page.hint="Unable to save this library";return false;}
         bool ok=std::fwrite(data.data(),1,data.size(),f)==data.size();
         ok=std::fclose(f)==0 && ok;
-        if(!ok || std::rename(tmp.c_str(),path.c_str()))page.hint="Changes available for this session only";
+        if(!ok || std::rename(tmp.c_str(),path.c_str())){
+            std::remove(tmp.c_str());page.hint="Changes available for this session only";return false;
+        }
+        return true;
     }
     void load() {
         if(loaded)return;
         loaded=true;
+        profileStoreReady=profileStore.load();
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
-        if(data.empty())return;
+        if(data.empty()){
+            restoreActiveProfilePreferences(true);
+            return;
+        }
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+        string savedLanguage=str(j.get(),"appLanguage");
+        if(i18n::supportsLanguage(savedLanguage.c_str()))appLanguage=std::move(savedLanguage);
         mosaic.keepPictures=!cJSON_IsFalse(prop(j.get(),"keepPictures"));
         autoFel=!cJSON_IsFalse(prop(j.get(),"autoFel"));
         pleazyng_fel_set(autoFel);
+        parentalEnabled=cJSON_IsTrue(prop(j.get(),"parentalEnabled"));
+        parentalBlockUnrated=!cJSON_IsFalse(prop(j.get(),"parentalBlockUnrated"));
+        auto* maxAge=prop(j.get(),"parentalMaxAge");
+        if(cJSON_IsNumber(maxAge) && (maxAge->valueint==0 || maxAge->valueint==7 || maxAge->valueint==13 ||
+                                      maxAge->valueint==16 || maxAge->valueint==18))
+            parentalMaxAge=maxAge->valueint;
+        parentalPinHash=str(j.get(),"parentalPinHash");
+        if(parentalPinHash.size()>256)parentalPinHash.clear();
+        parentalLockedChannels.clear();
+        auto* channelLocks=prop(j.get(),"parentalLockedChannels");
+        if(cJSON_IsArray(channelLocks) && cJSON_GetArraySize(channelLocks)<=512){
+            for(auto* item=channelLocks->child;item;item=item->next){
+                if(cJSON_IsString(item) && item->valuestring){
+                    string ref=item->valuestring;
+                    if(parentalValidChannelRef(ref))parentalLockedChannels.insert(std::move(ref));
+                }
+            }
+        }
         readHomePrefs(j.get());readDecisions(j.get());
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         auto* density=prop(j.get(),"libraryDensity");
         if(cJSON_IsNumber(density) && density->valueint>=1 && density->valueint<=5)
             appearance.density=density->valueint;
+        auto* textSize=prop(j.get(),"textSize");
+        if(cJSON_IsNumber(textSize) && textSize->valueint>=0 && textSize->valueint<=2)
+            appearance.textSize=textSize->valueint;
         appearance.solid=cJSON_IsTrue(prop(j.get(),"reduceTransparency"));
         appearance.still=cJSON_IsTrue(prop(j.get(),"reduceMotion"));
+        appearance.strongFocus=cJSON_IsTrue(prop(j.get(),"strongFocus"));
         appearance.clock=!cJSON_IsFalse(prop(j.get(),"homeClock"));
+        auto* clockFormat=prop(j.get(),"clockFormat");
+        if(cJSON_IsNumber(clockFormat) && clockFormat->valueint>=0 && clockFormat->valueint<=2)
+            appearance.clockFormat=static_cast<plztv::ClockFormat>(clockFormat->valueint);
         appearance.badges=!cJSON_IsFalse(prop(j.get(),"posterBadges"));
         pcQuality={};
         auto* size=prop(j.get(),"directHeight");
@@ -419,14 +912,18 @@ struct Hub {
             auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
             if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,9999),std::clamp(l->valueint,0,60000)};
         }
+        restoreActiveProfilePreferences(true);
     }
     void show(string title,string hint,bool remember=true){
         if(page.homeFeed && dashboard)dropHomeArt();
         if(remember && (!page.rows.empty() || page.browse) && history.size()<40)history.push_back(std::move(page));
+        title=i18n::text(title,appLanguage);hint=i18n::text(hint,appLanguage);
         page={title,hint,{},0};++generation;busy=false;
     }
-    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0) {
-        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year});
+    void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0,bool completed=false) {
+        if(!item)label=i18n::text(label,appLanguage);
+        detail=i18n::text(detail,appLanguage);badge=i18n::text(badge,appLanguage);
+        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed});
     }
     void back(){
         cancelPairing();
@@ -463,12 +960,13 @@ struct Hub {
     }
     void prompt(const char* title,std::function<void(string)> fn,bool secret=false){
         submit=std::move(fn);
+        promptTitle=title?title:"";
         auto capture=[](const char* val,void* user){
             auto h=static_cast<Hub*>(user);
             if(h->visible && h->submit && val)h->submitted=val;
         };
-        if(secret)pleazyng_secret_input(title,capture,this);
-        else evo_keyboard_open(title,"",510,capture,this);
+        if(secret)pleazyng_secret_input(promptTitle.c_str(),capture,this);
+        else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
         pollPairing();
@@ -496,7 +994,11 @@ struct Hub {
     }
     void play(const string& url,const string& name,double start=-1){
         if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
-        Application::getInstance().startPlaybackAsync(url.c_str(),start>=0?start:recent_lookup(url.c_str()),name.c_str());
+        auto launch=[url,name,start]{
+            Application::getInstance().startPlaybackAsync(url.c_str(),
+                start>=0?start:recent_lookup(url.c_str()),name.c_str());
+        };
+        parentalAuthorize(videoFile(extension(url)) || videoFile(extension(name)),"",std::move(launch));
     }
     void openSource(const char* id) {
         if(auto sm=Application::getInstance().getScreenManager()){
@@ -885,24 +1387,33 @@ struct Hub {
                 string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
             });
             if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
-            if(id=="profile")add("Pleazyng account","Manage sign-in and lifetime access","icon_link",[this]{account();});
+            if(id=="profile")add("Profiles",profileStore.active()?"Active: "+profileStore.active()->name:"Manage local profiles",
+                                  "icon_favorites",[this]{profileMenu();});
             if(id=="music")add("Music","Albums, playlists, servers and the play queue","icon_speaker",[this]{musicHome();});
             if(id=="find-next")add("Find your next","Choose something to watch","icon_sparkles",[this]{findNext();});
+            if(id=="watchlist")add("Watchlist","Movies and shows saved on this console","icon_favorites",[this]{showWatchlist();});
             if(id=="saved-picks")add("Saved picks","Your list on this console","icon_favorites",[this]{savedPicks();});
             if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{connectors();});
             if(id=="multiview")add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});
             if(id=="settings"){
                 add("Settings","Playback, display, audio and account","icon_settings",[this]{
                     show("Settings","Choose an area");
+                    add("Language","Select the native Hub text language","",[this]{languageMenu();});
                     add("Appearance","Poster size, navigation, clock and labels","",[this]{appearanceMenu();});
+                    add("Accessibility","Reduce motion and improve text contrast","",[this]{accessibilityMenu();});
                     add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});
                     add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
+                    add("Parental controls","Set a rating limit and PIN","",[this]{parentalSettings();});
                     add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
                     add("Player settings","Upscaling, display, audio and subtitles","",[]{
                         if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
                     });
+                    add("Help","Controller, search, Multiview and playback guidance","",[this]{help();});
+                    add("About","Application identity, embedded player and privacy","",[this]{about();});
                     add("Pleazyng account","Account and lifetime access","",[this]{account();});
                     add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
+                    add("Settings backup","Export or restore portable preferences on USB","",[this]{settingsBackup();});
+                    add("Restore default settings","Reset native and embedded player preferences","",[this]{restoreSettings();});
                 });
             }
         }
@@ -1032,7 +1543,8 @@ struct Hub {
         for(int i=0;i<p.row_count;i++){
             auto& src=page.rows[first+i];auto& row=p.rows[i];
             row.title=src.label.c_str();row.detail=src.detail.c_str();row.badge=src.badge.c_str();
-            row.icon_path=src.label=="Games"?"../icons/icon_gamepad.png":
+            row.icon_path=appearance.badges && src.watched()?"../icons/icon_pleazyng_watched.png":
+                       src.label=="Games"?"../icons/icon_gamepad.png":
                        src.label=="Downloads"?"../icons/icon_download.png":
                        src.label=="Pleazyng account"?"../icons/icon_link.png":
                        src.label=="Player settings"?"../icons/icon_settings.png":
@@ -1071,6 +1583,7 @@ struct Hub {
         inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
         if(!privatePairCode.empty())drawPrivateQr(fb,w,h);
+        else if(page.title=="Problem report")drawQr(reportQr,reportQrSize,fb,w,h);
         inList=false;
     }
 
@@ -1133,12 +1646,15 @@ struct Hub {
     }
 
     void drawPrivateQr(uint32_t* fb,int width,int height){
-        if(!fb || privateQrSize<=0 || privateQr.size()!=size_t(privateQrSize)*privateQrSize ||
-           width<privateQrSize || height<privateQrSize)return;
-        const int left=width-privateQrSize-72, top=(height-privateQrSize)/2;
+        drawQr(privateQr,privateQrSize,fb,width,height);
+    }
+
+    void drawQr(const vector<uint32_t>& pixels,int size,uint32_t* fb,int width,int height){
+        if(!fb || size<=0 || pixels.size()!=size_t(size)*size || width<size || height<size)return;
+        const int left=width-size-72, top=(height-size)/2;
         if(left<0 || top<0)return;
-        for(int y=0;y<privateQrSize;y++)
-            std::copy_n(privateQr.data()+size_t(y)*privateQrSize,privateQrSize,fb+size_t(top+y)*width+left);
+        for(int y=0;y<size;y++)
+            std::copy_n(pixels.data()+size_t(y)*size,size,fb+size_t(top+y)*width+left);
     }
 };
 inline Hub& hub(){static Hub instance;return instance;}

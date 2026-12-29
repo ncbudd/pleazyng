@@ -1,5 +1,6 @@
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 
+import '../media/dolby_vision_compatibility.dart';
 import '../media/media_backend.dart';
 import '../media/media_item.dart';
 import '../media/media_server_client.dart';
@@ -13,7 +14,8 @@ import 'track_selection_service.dart';
 /// The receiver reports a file-relative position. Keep the part boundary and
 /// server identity with the exact queue entry that supplied that position.
 class CastVideoPart {
-  const CastVideoPart(this.target, this.start, this.end, this.item);
+  const CastVideoPart(this.target, this.start, this.end, this.item, {this.transcoded = false});
+  final bool transcoded;
   final ExternalPlaybackTarget target;
   final Duration start;
   final Duration? end;
@@ -29,6 +31,44 @@ class CastVideoPart {
   }
 }
 
+/// Only replace a failed receiver load with the same version and physical
+/// part. A sender's own HDR capabilities say nothing about a remote screen.
+ExternalPlaybackTarget? verifiedCastReplacement(ExternalPlaybackTarget original, PlaybackInitializationResult result) {
+  final previous = original.mediaInfo;
+  final next = result.mediaInfo;
+  final uri = Uri.tryParse(result.videoUrl ?? '');
+  final before = original.partTimeline?.current;
+  final after = next?.partTimeline?.current;
+  final sourceId = previous?.mediaSourceId;
+  if (previous == null ||
+      previous.displayCriteria?.hasDolbyVision != true ||
+      next == null ||
+      next.displayCriteria?.hasDolbyVision != true ||
+      !result.isTranscoding ||
+      result.videoOperation != VideoOperation.encode ||
+      result.videoOutputRange != HlsVideoOutputRange.sdr ||
+      uri == null ||
+      !{'http', 'https'}.contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      !uri.path.toLowerCase().endsWith('.m3u8') ||
+      (sourceId != null &&
+          sourceId != (next.mediaSourceId ?? result.selectedMediaSourceId ?? result.selectedVersion?.id)) ||
+      (sourceId == null && previous.mediaIndex != null && previous.mediaIndex != result.selectedMediaIndex) ||
+      previous.partId != next.partId ||
+      before?.partId != after?.partId ||
+      before?.start != after?.start ||
+      before?.end != after?.end) {
+    return null;
+  }
+  return ExternalPlaybackTarget(
+    url: result.videoUrl!,
+    mediaInfo: next,
+    partTimeline: next.partTimeline,
+    playSessionId: result.playSessionId,
+    subtitles: original.subtitles,
+  );
+}
+
 Future<List<CastVideoPart>> prepareCastVideoParts({
   required MediaServerClient client,
   required MediaItem item,
@@ -38,6 +78,7 @@ Future<List<CastVideoPart>> prepareCastVideoParts({
   required String token,
   required SubtitleTrack selectedSubtitle,
   required bool Function() current,
+  ExternalPlaybackTarget? verifiedFirst,
 }) async {
   Future<ExternalPlaybackTarget> resolve(Duration at, {required bool register}) async {
     if (!current()) throw StateError('Video handoff changed');
@@ -52,7 +93,7 @@ Future<List<CastVideoPart>> prepareCastVideoParts({
     return target;
   }
 
-  final first = await resolve(position, register: true);
+  final first = verifiedFirst ?? await resolve(position, register: true);
   final timeline = first.partTimeline;
   if (timeline != null && !timeline.covers(position)) throw StateError('Requested Cast part unavailable');
   final parts = <CastVideoPart>[];
@@ -104,6 +145,7 @@ Future<List<CastVideoPart>> prepareCastVideoParts({
         span?.start ?? Duration.zero,
         span?.end ?? duration,
         GoogleCastQueueItem(autoPlay: i != 0, mediaInformation: information, activeTrackIds: captions.active),
+        transcoded: i == 0 && verifiedFirst != null,
       ),
     );
   }

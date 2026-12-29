@@ -115,24 +115,25 @@ class _QueueSheetState extends State<QueueSheet> {
     );
   }
 
-  Widget? _buildThumbnail(BuildContext context, MediaItem item, bool isCurrent, {required bool hideSpoilers}) {
-    if (item.thumbPath == null) return null;
-
+  Widget _buildThumbnail(BuildContext context, MediaItem item, bool isCurrent, {required bool hideSpoilers}) {
     // Try to get client for thumbnails, may fail in offline mode
     final client = context.tryGetMediaClientForServer(serverIdOrNull(item.serverId));
 
     return MediaSelectorThumbnail(
       width: _kThumbWidth,
       height: _kThumbHeight,
-      thumbnail: OptimizedMediaImage.thumb(
-        client: client,
-        imagePath: item.thumbPath,
-        width: _kThumbWidth,
-        height: _kThumbHeight,
-        fit: BoxFit.cover,
-        errorWidget: (context, url, error) =>
-            AppIcon(Symbols.image_rounded, fill: 1, color: Colors.white54, size: _kThumbHeight),
-      ),
+      item: item,
+      thumbnail: item.thumbPath == null
+          ? null
+          : OptimizedMediaImage.thumb(
+              client: client,
+              imagePath: item.thumbPath,
+              width: _kThumbWidth,
+              height: _kThumbHeight,
+              fit: BoxFit.cover,
+              errorWidget: (context, url, error) =>
+                  AppIcon(Symbols.image_rounded, fill: 1, color: Colors.white54, size: _kThumbHeight),
+            ),
       isCurrent: isCurrent,
       borderColor: Theme.of(context).colorScheme.primary,
       blurThumbnail: hideSpoilers && item.shouldHideSpoiler,

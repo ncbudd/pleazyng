@@ -15,12 +15,14 @@ class UnwatchedCountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = theme.extension<MonoTokens>();
     return Container(
       height: size,
       constraints: BoxConstraints(minWidth: size),
       padding: EdgeInsets.symmetric(horizontal: size * 0.2),
       decoration: BoxDecoration(
-        color: tokens(context).text,
+        color: palette?.text ?? theme.colorScheme.onSurface,
         borderRadius: BorderRadius.circular(size / 2),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 4)],
       ),
@@ -32,7 +34,7 @@ class UnwatchedCountBadge extends StatelessWidget {
           count > 999 ? '999+' : '$count',
           maxLines: 1,
           softWrap: false,
-          style: TextStyle(color: tokens(context).bg, fontSize: fontSize, fontWeight: .bold),
+          style: TextStyle(color: palette?.bg ?? theme.colorScheme.surface, fontSize: fontSize, fontWeight: .bold),
         ),
       ),
     );

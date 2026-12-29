@@ -20,6 +20,7 @@ import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/media/media_rating.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_version.dart';
+import 'package:plezy/navigation/ui_hooks.dart';
 import 'package:plezy/models/catalog/catalog_cast_member.dart';
 import 'package:plezy/models/catalog/catalog_item.dart';
 import 'package:plezy/models/catalog/catalog_metadata.dart';
@@ -39,11 +40,11 @@ import 'package:plezy/services/seerr/seerr_constants.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/utils/external_url.dart';
+import 'package:plezy/utils/media_navigation_helper.dart';
 import 'package:plezy/utils/apple_store_profile.dart';
 import 'package:plezy/utils/platform_detector.dart';
 import 'package:plezy/widgets/overlay_sheet.dart';
 import 'package:plezy/widgets/hub_section.dart';
-import 'package:plezy/widgets/focusable_list_tile.dart';
 import 'package:plezy/widgets/media_card.dart';
 import 'package:plezy/widgets/optimized_media_image.dart';
 import 'package:provider/provider.dart';
@@ -358,6 +359,7 @@ Future<void> _pumpDetail(
   List<MediaItem> matches = const [],
   List<MediaServerClient> clients = const [],
   bool pushedRoute = false,
+  bool providerOnly = false,
   CatalogItem item = _item,
   CatalogLibraryMatcher Function(MultiServerProvider multiServer)? matcherBuilder,
   SeerrCatalogSource? seerr,
@@ -403,7 +405,7 @@ Future<void> _pumpDetail(
                     ),
                   ),
                 )
-              : CatalogItemDetailScreen(item: item),
+              : CatalogItemDetailScreen(item: item, providerOnly: providerOnly),
         ),
       ),
     ),
@@ -414,6 +416,10 @@ Future<void> _pumpDetail(
     await tester.pumpAndSettle();
   }
 }
+
+Finder get _copyButtons => find.byWidgetPredicate(
+  (widget) => widget is OutlinedButton && widget.focusNode?.debugLabel?.startsWith('catalog_library_match_') == true,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -433,6 +439,53 @@ void main() {
 
   tearDown(() {
     TvDetectionService.debugSetAppleTVOverride(null);
+  });
+
+  testWidgets('card and title taps refresh the originating catalog item only after a change', (tester) async {
+    await _pumpDetail(tester, _FakeCatalogSource());
+    final original = tester.element(find.byType(CatalogItemDetailScreen));
+    final card = _item.toMediaItem();
+    final changes = <MediaItem>[];
+    for (final changed in [false, true]) {
+      final result = changed
+          ? navigateToMediaItemDetails(original, card, onRefresh: changes.add)
+          : navigateToMediaItem(original, card, onRefresh: changes.add);
+      await tester.pumpAndSettle();
+      Navigator.of(original).pop(changed);
+      await tester.pumpAndSettle();
+      await result;
+    }
+    expect(changes, [card]);
+  });
+
+  testWidgets('the catalog passes reachable library items to the common detail page and recovers from a 404', (
+    tester,
+  ) async {
+    TvCatalogDetailRequest? latest;
+    final old = UiHooks.catalogDetail;
+    addTearDown(() => UiHooks.catalogDetail = old);
+    UiHooks.catalogDetail = (context, request) {
+      latest = request;
+      return Text(request.matches.isEmpty ? 'Provider' : 'Playable');
+    };
+    final movie = _libraryCopy(id: 'copy-1', libraryTitle: 'Movies');
+    await _pumpDetail(
+      tester,
+      _FakeCatalogSource(),
+      matches: [
+        movie,
+        testMediaItem(id: 'stale', serverId: 'disconnected'),
+      ],
+      clients: [_ExtrasClient([])],
+    );
+    expect(find.text('Playable'), findsOneWidget);
+    expect(latest!.matches.single.globalKey, movie.globalKey);
+    expect(latest!.onExplore, isNotNull);
+    expect(find.text(t.explore.inTheseLibraries), findsNothing);
+    latest!.onUnavailable!(movie);
+    await tester.pumpAndSettle();
+    expect(find.text('Provider'), findsOneWidget);
+    expect(latest!.providerSections, isNotNull);
   });
 
   testWidgets('fetchDetail replaces the opening item with its enriched item once loaded', (tester) async {
@@ -492,7 +545,8 @@ void main() {
 
     expect(matcher.calls.map((call) => call.ids.tmdb), [null, 99]);
     expect(find.text(t.explore.notInLibrary), findsNothing);
-    expect(find.text(t.explore.inTheseLibraries), findsOneWidget);
+    expect(find.text(t.explore.inTheseLibraries), findsNothing);
+    expect(_copyButtons, findsWidgets);
     expect(find.text('Movies'), findsOneWidget);
   });
 
@@ -646,7 +700,8 @@ void main() {
       ],
     );
 
-    expect(find.text(t.explore.inTheseLibraries), findsOneWidget);
+    expect(find.text(t.explore.inTheseLibraries), findsNothing);
+    expect(_copyButtons, findsWidgets);
     expect(find.text('Movies'), findsOneWidget);
     expect(find.text('4K Movies'), findsOneWidget);
 
@@ -674,7 +729,8 @@ void main() {
     );
 
     expect(matcher.calls, 2);
-    expect(find.text(t.explore.inTheseLibraries), findsOneWidget);
+    expect(find.text(t.explore.inTheseLibraries), findsNothing);
+    expect(_copyButtons, findsWidgets);
     expect(find.text('Movies'), findsOneWidget);
     expect(find.text(t.explore.notInLibrary), findsNothing);
   });
@@ -751,7 +807,8 @@ void main() {
       ]),
     );
 
-    expect(find.text(t.explore.inTheseLibraries), findsOneWidget);
+    expect(find.text(t.explore.inTheseLibraries), findsNothing);
+    expect(_copyButtons, findsWidgets);
     expect(find.text('Movies'), findsOneWidget);
     expect(find.text(t.explore.libraryCheckFailed(n: 2)), findsOneWidget);
   });
@@ -931,9 +988,7 @@ void main() {
       ]),
     );
 
-    final tile = tester.widget<FocusableListTile>(
-      find.ancestor(of: find.text('Movies'), matching: find.byType(FocusableListTile)),
-    );
+    final tile = tester.widget<OutlinedButton>(find.ancestor(of: find.text('Movies'), matching: _copyButtons));
     tile.focusNode!.requestFocus();
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'catalog_library_match_server-1:hd-copy');
@@ -1297,6 +1352,7 @@ void main() {
         item: trailerItem,
         matches: [_libraryCopy(id: 'copy-1', libraryTitle: 'Movies')],
         clients: [client],
+        providerOnly: true,
       );
 
       expect(client.fetchedIds, ['copy-1']);
@@ -1794,9 +1850,7 @@ void main() {
     expect(find.byType(FocusableActionBar), findsOneWidget);
     expect(find.byTooltip(t.streaming.watchWithServices), appleStoreRestricted ? findsNothing : findsOneWidget);
 
-    final tile = tester.widget<FocusableListTile>(
-      find.ancestor(of: find.text('Movies'), matching: find.byType(FocusableListTile)),
-    );
+    final tile = tester.widget<OutlinedButton>(find.ancestor(of: find.text('Movies'), matching: _copyButtons));
     tile.focusNode!.requestFocus();
     await tester.pump();
 

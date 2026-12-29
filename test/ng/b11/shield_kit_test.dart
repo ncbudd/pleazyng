@@ -1,4 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:plezy/widgets/media_scroll_behavior.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -119,6 +122,58 @@ void main() {
   });
 
   group('11: the focused row rests in one place, the last rows included', () {
+    testWidgets('Home wheel reveals the last row dates and loads more without focusing a poster', (tester) async {
+      final items = [
+        for (var i = 0; i < 15; i++) testMediaItem(id: 'm$i', kind: MediaKind.movie, title: 'Movie $i', year: 2000 + i),
+      ];
+      var loads = 0;
+      await pumpNgTv(
+        tester,
+        ScrollConfiguration(
+          behavior: const MediaScrollBehavior(),
+          child: NgBandRows(
+            rows: [
+              for (final id in ['a', 'b'])
+                NgBandRow(id: id, title: 'Row $id', shape: HomeCardShape.poster, showCaptions: true, items: items),
+            ],
+            left: 120,
+            rowsTop: 220,
+            rowKey: _row,
+            itemKey: _item,
+            onKey: (r, i, key) => false,
+            onNearEnd: () => loads++,
+            cardBuilder: (context, row, r, i, card) => NgHomeCard(
+              item: row.items[i],
+              shape: row.shape,
+              size: card.size,
+              captionAlways: true,
+              focusKey: card.focusKey,
+              onKey: card.onKey,
+              onFocused: card.onFocused,
+              artwork: const ColoredBox(color: Color(0xFF222222)),
+            ),
+          ),
+        ),
+      );
+      final last = find.byKey(const ValueKey('ng-row-b'));
+      Finder year(int y) => find.descendant(of: last, matching: find.textContaining('$y'));
+      final point = tester.getTopLeft(last) + const Offset(185, 75);
+      await tester.sendEventToBinding(PointerScrollEvent(position: point, scrollDelta: const Offset(0, 600)));
+      await tester.pumpAndSettle();
+      expect(loads, 1);
+      expect(tester.getRect(year(2000)).bottom, lessThan(ngTvLogicalSize.height - 24));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(last));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: last, matching: find.byIcon(Symbols.chevron_right_rounded)));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(year(2014)).right, lessThan(ngTvLogicalSize.width));
+      await tester.tap(find.descendant(of: last, matching: find.byIcon(Symbols.chevron_left_rounded)));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(year(2000)).left, greaterThan(0));
+    });
+
     testWidgets('rows 1, 3 and the very last all put their title at the same y', (tester) async {
       final items = [for (var i = 0; i < 3; i++) testMediaItem(id: 'm$i', kind: MediaKind.movie, title: 'Movie $i')];
       await pumpNgTv(

@@ -30,6 +30,7 @@ Widget? ngPlayNextPromptBuilder(BuildContext context, PlayNextPromptRequest requ
           title: episode.title ?? '',
           length: (episode.durationMs ?? 0) > 0 ? Duration(milliseconds: episode.durationMs!) : null,
           stillPath: episode.thumbPath,
+          item: episode,
           secondsLeft: seconds,
           totalSeconds: request.totalSeconds,
         ),
@@ -55,7 +56,7 @@ String ngPlayNextHeading(MediaItem episode) {
 
 Widget _still(BuildContext context, MediaItem episode, String path) {
   final art = NgArt(path: path, serverId: episode.serverId, width: 176, height: 99, type: ImageType.thumb);
-  // The next episode is unwatched by definition: hide-spoilers viewers get the blurred still, as in the queue.
+  // A rewatch can queue a completed title. Blur only the still, never its status.
   final hide =
       (SettingsService.instanceOrNull?.read(SettingsService.hideSpoilers) ?? false) && episode.shouldHideSpoiler;
   if (!hide) return art;

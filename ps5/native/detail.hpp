@@ -66,6 +66,10 @@
             if(!ok){h.page.hint="The server declined the change";return;}
             auto &value=t->watched?t->item->played:t->item->favorite;
             value=!value;
+            if(t->watched){
+                t->item->resume=0;
+                if(auto view=h.page.details){view->watched=value;view->progress=-1;}
+            }
             h.page.rows[t->row].label=flagTitle(*t->item,t->watched);
             h.page.hint="Updated on "+t->item->name;
         },req);
@@ -115,7 +119,7 @@
         }
         auto view=std::make_shared<plztv::Details>();
         page.details=view;
-        view->title=item->title;view->facts=item->facts;
+        view->title=item->title;view->facts=item->facts;view->watched=item->played;
         view->summary=lines(item->summary,false,74);
         bool resumable=!item->folder && !item->live && item->resume>0 &&
                        (item->duration<=0 || item->resume<item->duration);
@@ -124,12 +128,15 @@
         artwork(item->art,view,{},item->provider=="plex");
         if(item->folder){
             add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
+            watchlistAction(item);
             autoAction(item->provider,item->id,item->title);
         }else{
             string ref="evo://"+item->provider+"/"+item->id;
             auto launch=[this,ref,item](double start){
-                if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),start))
-                    page.hint="Unable to play this item. Reconnect the source.";
+                parentalAuthorize(item->video,item->rating,[this,ref,item,start]{
+                    if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),start))
+                        page.hint="Unable to play this item. Reconnect the source.";
+                },ref);
             };
             if(resumable){
                 string caption="Continue from "+playbackClock(item->resume);
@@ -137,9 +144,12 @@
                 add("Resume",caption,"",[launch,item]{launch(item->resume);});
             }
             add("Play",item->live?"Tune in live":"Start at the beginning","",[launch]{launch(0);});
+            watchlistAction(item);
             add("Add to Multiview","Watch alongside another source","",[this,ref,item]{
-                if(pin(ref,item->title,item))paneMenu();
-                else page.hint="Already selected or all four panes are in use.";
+                parentalAuthorize(item->video,item->rating,[this,ref,item]{
+                    if(pin(ref,item->title,item))paneMenu();
+                    else page.hint="Already selected or all four panes are in use.";
+                },ref);
             });
         }
         if(!item->folder && !item->live && canDownload(*item))

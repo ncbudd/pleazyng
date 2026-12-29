@@ -68,6 +68,7 @@ import '../../widgets/optimized_media_image.dart';
 import '../../widgets/overlay_sheet.dart';
 import 'queue_sheet.dart';
 import '../../utils/error_message_utils.dart';
+import '../../widgets/watched_indicator.dart';
 
 /// Full-screen music player. Pushed via [openNowPlaying]; popping never
 /// touches playback — audio continues under the mini-player.
@@ -1403,13 +1404,17 @@ class _Artwork extends StatelessWidget {
             height: side,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(isPlaying ? tk.radiusLg : 28)),
-            child: OptimizedMediaImage(
-              client: client,
-              imagePath: track.thumbPath,
-              imageType: ImageType.square,
-              width: side,
-              height: side,
-              fallbackIcon: Symbols.music_note_rounded,
+            child: WatchedArtwork(
+              item: track,
+              showProgress: false,
+              child: OptimizedMediaImage(
+                client: client,
+                imagePath: track.thumbPath,
+                imageType: ImageType.square,
+                width: side,
+                height: side,
+                fallbackIcon: Symbols.music_note_rounded,
+              ),
             ),
           ),
         );

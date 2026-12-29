@@ -7,6 +7,16 @@ static const char *model_path;
 #include "../native/native_video.hpp"
 #include "../native/postprocess.hpp"
 
+// This host-side test exercises the CPU postprocess path without a PS5 AGC
+// runtime. Keep the optional compute binding unavailable in this fixture.
+int plz_agc_compute_attach(plz_compute *compute){
+    (void)compute;
+    return 0;
+}
+void plz_agc_compute_detach(plz_compute *compute){
+    (void)compute;
+}
+
 static void test_surface(int width,int height,int trc,int dovi){
     int pitch=width+32;
     uint16_t *y=av_calloc(pitch,height*2),*uv=av_calloc(pitch,height);

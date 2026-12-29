@@ -98,6 +98,7 @@
                 }else if(recorded){
                     auto t=std::make_shared<TitleItem>();
                     t->provider=a.id;t->name=a.name();t->id="i:"+id;t->title=name;
+                    t->video=true;t->rating=str(row,"OfficialRating");
                     t->facts=when;t->summary=str(row,"Overview");
                     auto *ticks=prop(prop(row,"UserData"),"PlaybackPositionTicks");
                     if(cJSON_IsNumber(ticks) && ticks->valuedouble>0 && ticks->valuedouble<1e15)
@@ -112,10 +113,11 @@
                     string detail=channels?str(program,"Name"):when+"  "+station;
                     string heading=channels && !number.empty()?number+"  "+name:name;
                     auto pid=tvId(program),title=str(program,"Name"),info=str(program,"Overview");
+                    auto rating=str(program,"OfficialRating");
                     auto timer=tvId(program,"TimerId"),series=tvId(program,"SeriesTimerId");
                     bool repeat=cJSON_IsTrue(prop(program,"IsSeries")) || !tvId(program,"SeriesId").empty();
                     add(heading,detail,!timer.empty()?"Scheduled":str(program,"EpisodeTitle"),[=]{
-                        tvProgram(a,ch,station,title,pid,timer,series,info,repeat);
+                        tvProgram(a,ch,station,title,pid,timer,series,info,rating,repeat);
                     });
                 }
             }
@@ -125,17 +127,45 @@
             add("Refresh","Reload from "+a.name(),"",[=]{tvList(a,kind,label,channel,offset,false);});
         });
     }
-    void tvProgram(TvAccount a,string ch,string station,string title,string pid,string timer,string series,string info,bool repeat){
+    void tvProgram(TvAccount a,string ch,string station,string title,string pid,string timer,string series,
+                   string info,string rating,bool repeat){
         auto t=std::make_shared<TitleItem>();
         t->provider=a.id;t->name=a.name();t->id="tv:"+ch;t->live=true;
+        t->video=true;t->rating=std::move(rating);
         t->title=station.empty()?title:station;
         string ref=pickRef(t);
         show(title.empty()?t->title:title,t->title+"  /  "+a.name());
-        add("Watch channel","Tune in live","",[this,ref,t]{
-            if(!ProviderHostScreen::launchRecent(ref.c_str(),t->title.c_str(),0))page.hint="Could not tune this channel";
+        add("Watch channel","Tune in live",parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
+            parentalAuthorize(true,t->rating,[this,ref,t]{
+                if(!ProviderHostScreen::launchRecent(ref.c_str(),t->title.c_str(),0))
+                    page.hint="Could not tune this channel";
+            },ref);
         });
-        add("Add to Multiview",t->title,"",[this,ref,t]{
-            if(pin(ref,t->title,t))paneMenu();else page.hint="Already selected or all four panes are in use.";
+        const bool locked=parentalChannelLocked(ref);
+        const string lockAction=locked?"Unlock channel":"Lock channel";
+        add(lockAction,locked?"Require a PIN before tuning this channel":"Require a PIN before tuning this channel",
+            locked?"Locked":"",[this,ref,locked,lockAction]{
+                if(parentalPinHash.empty()){
+                    parentalSettings();
+                    page.hint="Enable parental controls and create a PIN before locking a channel.";
+                    return;
+                }
+                parentalRequirePin([this,ref,locked,lockAction]{
+                    if(!parentalSetChannelLock(ref,!locked))return;
+                    parentalLockNow();
+                    for(auto& row:page.rows)if(row.label==lockAction){
+                        row.label=locked?"Lock channel":"Unlock channel";
+                        row.badge=locked?"":"Locked";
+                        break;
+                    }
+                    page.hint=locked?"Channel unlocked.":"Channel locked.";
+                });
+            });
+        add("Add to Multiview",t->title,parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
+            parentalAuthorize(true,t->rating,[this,ref,t]{
+                if(pin(ref,t->title,t))paneMenu();
+                else page.hint="Already selected or all four panes are in use.";
+            },ref);
         });
         add("Channel schedule",t->title,"",[=]{tvList(a,TvList::Guide,t->title,ch);});
         if(!timer.empty())add("Cancel recording",title,"",[=]{tvCancel(a,timer,title,false);});
