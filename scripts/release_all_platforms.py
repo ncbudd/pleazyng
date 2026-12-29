@@ -68,6 +68,7 @@ DOWNLOAD_RETRY_INITIAL_DELAY_SECONDS = 1
 HOSTED_RECOVERY_GRACE_SECONDS = 15 * 60
 HOSTED_RECOVERY_WORKFLOW_HEAD_START_SECONDS = 60
 NATIVE_FAILED_RUN_QUEUE_TIMEOUT_SECONDS = 15 * 60
+NATIVE_CAPACITY_MAX_AGE_SECONDS = 180
 DISCORD_DISPATCH_ATTEMPTS = 3
 DISCORD_DISPATCH_RETRY_DELAY_SECONDS = 2
 APPLE_JIT_EVIDENCE_ROOT: Path | None = None
@@ -958,6 +959,49 @@ def select_apple_runner_pool(requested: str) -> str:
     return requested
 
 
+def private_native_apple_capacity_ready(*, now_utc: dt.datetime | None = None) -> bool:
+    """Use private native builders only when the broker published fresh capacity."""
+    try:
+        variable = gh_json(
+            "api",
+            f"repos/{PLEZY_REPO}/actions/variables/PLEAZYNG_RUNNER_CAPACITY",
+        )
+        if not isinstance(variable, dict) or not isinstance(variable.get("value"), str):
+            return False
+        receipt = json.loads(variable["value"])
+        observed = dt.datetime.fromisoformat(
+            receipt["observed_at"].replace("Z", "+00:00")
+        )
+        if observed.tzinfo is None:
+            return False
+        now = now_utc or dt.datetime.now(dt.timezone.utc)
+        age = (now.astimezone(dt.timezone.utc) - observed.astimezone(dt.timezone.utc)).total_seconds()
+        if not -30 <= age <= NATIVE_CAPACITY_MAX_AGE_SECONDS:
+            return False
+        platform = receipt.get("platforms", {}).get("macos_arm64", {})
+        return (
+            isinstance(platform, dict)
+            and platform.get("ready") is True
+            and type(platform.get("slots")) is int
+            and platform["slots"] > 0
+        )
+    except (ReleaseError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
+def select_native_runner_pool(requested: str, *, now_utc: dt.datetime | None = None) -> str:
+    """Select the native Apple dependency route without treating stale capacity as healthy."""
+    if requested not in {"auto", "hosted", "private"}:
+        raise ReleaseError("Native Apple runner pool must be auto, hosted or private.")
+    if requested == "hosted":
+        return "public"
+    if private_native_apple_capacity_ready(now_utc=now_utc):
+        return "private"
+    if requested == "private":
+        raise ReleaseError("Private native Apple capacity is not fresh and ready.")
+    return "public"
+
+
 def captured_release_uses_private_ci(
     candidate_ref: str | None, apple_route: str | None, *, signing_unavailable: bool,
 ) -> bool:
@@ -1165,7 +1209,9 @@ def update_android_ffmpeg_pin(repo: Path, version: str, digest: str) -> bool:
     return True
 
 
-def prepare_native_checkout(scratch: Path) -> tuple[Path, str]:
+def prepare_native_checkout(scratch: Path, *, runner_pool_tag: str = "public") -> tuple[Path, str]:
+    if runner_pool_tag not in {"public", "private"}:
+        raise ReleaseError("Native runner pool tag must be public or private.")
     checkout = scratch / "mpv-build"
     command(["git", "clone", "--filter=blob:none", f"https://github.com/{MPV_REPO}.git", checkout])
     command(["git", "fetch", "origin", "main"], cwd=checkout)
@@ -1200,13 +1246,13 @@ def prepare_native_checkout(scratch: Path) -> tuple[Path, str]:
         return checkout, native_sha
 
     native_head = command(["git", "rev-parse", "HEAD"], cwd=checkout, capture=True).stdout.strip()
-    native_title = "action:build:pool:public"
+    native_title = f"action:build:pool:{runner_pool_tag}"
     existing = matching_run(
         MPV_REPO,
         MPV_WORKFLOW,
         native_head,
         ref="main",
-        expected_title=(native_title, "action:build:pool:private"),
+        expected_title=("action:build:pool:public", "action:build:pool:private"),
     )
     if existing and existing.get("status") == "completed" and existing.get("conclusion") == "success":
         print(f"Reusing successful native build {existing['databaseId']} for current source {native_head[:12]}.")
@@ -1220,7 +1266,7 @@ def prepare_native_checkout(scratch: Path) -> tuple[Path, str]:
             MPV_REPO,
             MPV_WORKFLOW,
             "main",
-            {"action_tag": "build", "runner_pool_tag": "public"},
+            {"action_tag": "build", "runner_pool_tag": runner_pool_tag},
             "Native mpv/FFmpeg build",
             expected_title=native_title,
             expected_sha=native_head,
@@ -3996,7 +4042,12 @@ def main() -> int:
             stage = "native build and manifest verification"
             progress["stage"] = stage
             save_progress()
-            native_repo, native_sha = prepare_native_checkout(scratch)
+            native_pool = select_native_runner_pool(args.macos_runner_pool)
+            progress["native_runner_pool"] = native_pool
+            save_progress()
+            native_repo, native_sha = prepare_native_checkout(
+                scratch, runner_pool_tag=native_pool,
+            )
             progress["native_manifest_commit"] = native_sha
             versions = json.loads((native_repo / "versions.json").read_text(encoding="utf-8"))
             ffmpeg_pin = versions["components"]["ffmpeg"]["version"]
@@ -4333,6 +4384,7 @@ def main() -> int:
             "version": args.version,
             "tag": tag,
             "native_manifest_commit": native_sha,
+            "native_runner_pool": progress.get("native_runner_pool", "reused"),
             "ffmpeg_version": ffmpeg_version,
             "ffmpeg_source_sha256": ffmpeg_sha256,
             "plezyng_commit": product_sha if packaging_repair else pin_sha,
