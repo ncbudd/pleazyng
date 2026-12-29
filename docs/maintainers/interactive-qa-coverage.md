@@ -1,7 +1,9 @@
 # Interactive application QA coverage
 
-The dated entries below record historical runs. Use [the current QA instructions](headless-qa.md)
-for dispatch from main. Old branch names and workflow inputs identify past runs only.
+The dated entries below record historical runs. This task is running on
+`qa/headless-build-qualification-20261218`; its source changes and dedicated QA
+workflow runs stay on that branch. Use [the current QA instructions](headless-qa.md)
+for reusable workflow details and release-artifact qualification.
 
 ## Goal
 
@@ -16,6 +18,46 @@ builds do not count as user interaction coverage by themselves.
 This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
+
+## Active cross-platform checkpoint — 2026-12-29
+
+Task branch head is `4edb596508269e2c7a7e9de94392222347e6326e`.
+
+- Windows ARM64 run [`52458088093`](https://github.com/snapetech-org/pleazyng/actions/runs/52458088093)
+  failed before app configuration because `flutter_whisper_ggml` selected MSVC
+  for its ARM-only ggml target. The release and CI path already builds the
+  pinned Whisper dependency with Clang while leaving Flutter plugins on MSVC.
+  The interactive workflow now uses that same preparation step. Its focused
+  Windows workflow and helper tests pass (11 tests total). Exact-head run
+  [`52460256899`](https://github.com/snapetech-org/pleazyng/actions/runs/52460256899)
+  is building x64 and ARM64 apps.
+- Linux ARM64 run [`52457785334`](https://github.com/snapetech-org/pleazyng/actions/runs/52457785334)
+  exposed a harness false failure: the seeded Jellyfin server was already
+  selected and its sign-in fields were visible, while the harness tried to
+  click the informational server row. Commit `1491b6b1a` now follows the
+  selected server state. Focused Linux workflow tests pass (11 tests total);
+  the original ARM64 artifact is retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/artifacts/linux-desktop-ui-arm64-52457785334`.
+  Exact-head Linux run
+  [`52459746729`](https://github.com/snapetech-org/pleazyng/actions/runs/52459746729)
+  is rebuilding x64 and ARM64.
+- The current-source Android/iOS aggregate
+  [`52459746778`](https://github.com/snapetech-org/pleazyng/actions/runs/52459746778)
+  has Android phone, Fold, Fire TV and Fire Tablet emulator lanes queued or
+  building; iPhone/iPad simulator and CocoaPods qualification are queued.
+  Additional Android API 28, Pixel Tablet and Automotive runs are recorded
+  separately at `52459257451`, `52459257506`, `52458834008` and
+  `52458833962`.
+- PS5 package runs `52458834000` and `52458833703`, and Tizen ARM/x64 package
+  runs `52458833788` and `52458834097`, are active. The current Tizen runs build
+  and inspect TPK packages; they have not launched the Tizen TV emulator.
+- Universal macOS interaction run `52456416071` is queued. No tvOS, webOS, or
+  aerynOS app interaction run has started in this task yet.
+
+These are build or interaction runs at different immutable source SHAs and
+must keep their evidence separate. No current status in this checkpoint counts
+as a pass until the relevant job completes and its retained evidence is
+inspected. The goal remains open.
 
 ## Latest execution checkpoint — 2026-12-29 04:02 UTC
 
