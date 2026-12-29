@@ -175,6 +175,20 @@ a separate receiver on shared memory. It checks the five requests, including
 ID wrap, and replies without interrupts. The player exercises the registered
 port, both framebuffer paths and handback. Neither test maps a device.
 
+On a Linux host, supplying the decoder fixtures to
+[videoout_wire.sh](../tests/videoout_wire.sh) also runs the two-process
+test against actual decoded pictures. With `PS5_FEL_CLIP` and
+`PS5_DV_KIT`, each 24-picture run must match the independent analyzer
+raster checksums. With `PS5_FEL_LONG_CLIP`, the 2,880-picture run holds
+the same display generation throughout. The controller must acknowledge the
+same three startup commands once for the entire clip, followed by two
+shutdown exchanges and one clean handback. Only the short tests read
+back every pixel.
+
+The short P7 test also exercises the three-slot playback queue. Enable
+`PS5_DV_PACED=1` for the long paced run with a separate controller.
+See [the timing measurements](#check-frame-deadlines-with-real-decoding).
+
 ## Rehearse the controller with normal video
 
 1. Connect a Standard Dolby Vision TV. Use fixed 3840 × 2160 SDR at 24 or
@@ -432,6 +446,8 @@ the matching tokens on a monotonic clock at the stream's exact PTS.
 The producer waits for a slot when all three are occupied. The first
 three rasters use staging while VideoOut registers the direct buffers.
 
+- `firstFlipUs` includes the initial queue fill, surface registration and
+  startup commands. The final deadline excludes controller teardown.
 - `notReadyAtPts` counts pictures the producer supplied after their PTS.
 - `maxStarvationUs` measures the worst such delay.
 - `missedNextPts` counts flips that finished after the next picture was due,

@@ -122,6 +122,13 @@ if [[ -n ${PS5_DV_KIT:-} ]]; then
     : "${PS5_FEL_CLIP:=$PS5_DV_KIT/synthetic-p7-fel.mp4}"
 fi
 if [[ -n ${PS5_FEL_CLIP:-} ]]; then
+    # Compare with the production transmitter against a separate Linux
+    # process acting as the controller, with no physical devices involved.
+    icc_movie(){
+        if [[ $(uname -s) == Linux ]]; then
+            PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_ICC=1 "$@"
+        fi
+    }
     # Use the host demuxer and matching decoder together. The minimal
     # pinned archive above only includes the elementary-stream decoder.
     pkg-config --atleast-version=59 libavutil
@@ -136,6 +143,8 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
         "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_CLIP" --cycles 1
     python3 -B scripts/emulate_ps5_hdmi_video.py "$tmp/movie.rows"
     if [[ -n ${PS5_DV_KIT:-} ]]; then
         gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"
@@ -158,6 +167,7 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
                 "$tmp/single-wire" "$clip" --first-cycle
             PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
                 "$tmp/single-wire" "$clip" --first-cycle
+            PS5_COMPARE_RASTERS="$tmp/$name.crc" icc_movie "$tmp/single-wire" "$clip" --first-cycle
             if [[ $profile == 7 ]]; then clip="$PS5_DV_KIT/Profile-7-MEL-10s.mp4"; fi
             if [[ -n ${PS5_DV_TIMED:-} ]]; then
                 PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 \
@@ -173,12 +183,14 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
         cmp "$tmp/Profile-8.4.crc" "$tmp/Profile-8.4-DVB.crc"
     fi
     if [[ -n ${PS5_FEL_LONG_CLIP:-} ]]; then
+        PS5_BRIDGE_TIMED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
         PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_REHEARSE_VIDEO=1 \
             "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
         PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
         if [[ -n ${PS5_DV_PACED:-} ]]; then
             PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_BRIDGE_PACED=1 \
                 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
+            PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 icc_movie "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
         fi
     fi
 fi

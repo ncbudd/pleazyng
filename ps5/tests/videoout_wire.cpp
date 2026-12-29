@@ -391,11 +391,7 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
             assert(rgbCrc(capture.data(),capture.size())==expected.samples[i].rasterCrc);
         }
         stopBridge();
-        int status=0;
-        assert(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
-        auto end=bridgeReport();
-        assert(end.controller.sent==5 && end.controller.replies==5 && end.controller.polled==5);
-        assert(end.controller.error==icc::Failure::None && host.returns==1);
+        host.expectHandback(pid,bridgeReport().controller);
         wire_compatibility(0,0,edid.data(),0);
         wire_compatibility(0,0,edid.data(),0);
         puts("Two-process ICC loopback passed registered display, five correlated replies and both 4K paths");

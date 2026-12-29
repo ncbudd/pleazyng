@@ -3,6 +3,7 @@
 // are real. Only the display, port replies and flip interrupts are modeled.
 #include "pleazyng/dv_output.hpp"
 #include "edid.hpp"
+#include "icc_loopback.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -21,10 +22,16 @@ static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
 static bool burst,continuous,timed,direct,rehearsal,paced;
 static unsigned pictures,total;
+static bool onboard;
+static std::chrono::steady_clock::time_point startup,completion;
+#ifdef __linux__
+static std::optional<fixture::Loopback> peripheral;
+static pid_t receiver;
+#endif
 static std::FILE *checks,*rows;
 
 extern "C" int begin_test(unsigned expected){
-    if(continuous)return paced; // Timed cycles must keep one uninterrupted session.
+    if(continuous){assert(total==expected);return paced;} // Timed cycles must keep one uninterrupted session.
     total=expected;
     wire_open();
     continuous=std::getenv("PS5_BRIDGE_VIDEO")!=nullptr;
@@ -32,6 +39,7 @@ extern "C" int begin_test(unsigned expected){
     burst=std::getenv("PS5_ANALYZER_SEQUENCE")!=nullptr;
     paced=std::getenv("PS5_BRIDGE_PACED")!=nullptr;
     assert(!paced || (continuous && timed && expected>=3));
+    if(paced)startup=std::chrono::steady_clock::now();
     auto mode=pleazyng_videoout_link().active;
     if(auto path=std::getenv("PS5_COMPARE_RASTERS")){
         assert(burst!=continuous && !timed);
@@ -45,6 +53,21 @@ extern "C" int begin_test(unsigned expected){
         if(!timed)if(auto output=std::getenv("PS5_BRIDGE_ROWS")){
             rows=std::fopen(output,"wb");
             assert(rows);
+        }
+        if(std::getenv("PS5_TEST_ICC")){
+#ifdef __linux__
+            using namespace plzdv;
+            assert(direct && !rehearsal);
+            auto& hw=peripheral.emplace();
+            assert(icc::install(hw.port));
+            assert(hw.port.publish({2,Converter::Flava3,97,8,true,true,true,true},display));
+            assert(armTransmitter(display,mode));
+            receiver=hw.start(timed?900:90);
+            onboard=true;
+            return paced;
+#else
+            std::abort();
+#endif
         }
         assert(rehearsal?plzdv::armRehearsal(display,mode,direct):
                direct?plzdv::armDirect(display,mode):plzdv::armBridge(display,mode));
@@ -61,11 +84,14 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         std::vector<uint32_t> capture;
         if(!timed && !rehearsal)capture.resize(3840*2160);
         wire_analyzer(token,pts,edid.data(),rehearsal?9:0,capture.empty()?nullptr:capture.data());
+        if(paced)completion=std::chrono::steady_clock::now();
         auto report=bridgeReport();
         ++pictures;
         // The decoder fills the queue before the first flip offers surfaces.
         const unsigned staged=paced?3u:1u;
-        if(report.onboard || report.signalAccepted || report.rehearsal!=rehearsal ||
+        if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||
+                       report.controller.error!=icc::Failure::None))return 0;
+        if(report.onboard!=onboard || report.signalAccepted!=onboard || report.rehearsal!=rehearsal ||
            report.directRequested!=direct || report.directOffered!=direct || report.directRc ||
            report.directFrames!=(direct && pictures>staged?pictures-staged:0))return 0;
         if(rehearsal && (!report.modelEnabled || !report.modelRevealed))return 0;
@@ -94,11 +120,15 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
             if(checks && (std::fgetc(checks)!=EOF || std::ferror(checks) || std::fclose(checks)))return 0;
             stopBridge();
             auto end=bridgeReport();
+#ifdef __linux__
+            if(onboard)peripheral->expectHandback(receiver,end.controller);
+#endif
             if(rehearsal && (!end.modelRestored || end.controller.sent!=5 || end.controller.replies!=5 ||
                              end.controller.error!=icc::Failure::None || end.controller.polled!=1))return 0;
             wire_close();
             std::printf("%u continuous Profile %u frames, %u direct, %u long intervals, max %llu us, %s\n",
                         pictures,profile,report.directFrames,report.overBudget,(unsigned long long)report.longestGapUs,
+                        onboard?"two-process ICC simulation, 5 exchanges, packed RGB":
                         rehearsal?"controller simulated, normal video":"packed RGB");
         }
         return 1;
@@ -157,7 +187,7 @@ class PacedDisplay {
     void present(){
         auto origin=Clock::now();
         unsigned starved=0,missed=0;
-        int64_t maxWait=0;
+        int64_t maxWait=0,firstFlip=0;
         std::unique_lock<std::mutex> guard(lock);
         while(shown<total){
             changed.wait(guard,[&]{return stopped || sent>shown;});
@@ -173,7 +203,10 @@ class PacedDisplay {
             }
             std::this_thread::sleep_until(due);
             const bool ok=displayPicture(frame.token,frame.pts,frame.index,frame.profile)!=0;
-            if(Clock::now()>deadline)++missed;
+            // Include registration and controller startup. Measure the last
+            // completion before waiting for shutdown and reaping the peer.
+            if(!shown)firstFlip=std::chrono::duration_cast<Us>(completion-startup).count();
+            if(completion>deadline)++missed;
             guard.lock();
             if(!ok)stopped=true;
             else ++shown;
@@ -181,8 +214,8 @@ class PacedDisplay {
             if(stopped)return;
         }
         std::printf("{\"pacedPictures\":%u,\"prerollPictures\":3,\"notReadyAtPts\":%u,"
-                    "\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"hardwareVerified\":false}\n",
-                    shown,starved,(long long)maxWait,missed);
+                    "\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"firstFlipUs\":%lld,\"hardwareVerified\":false}\n",
+                    shown,starved,(long long)maxWait,missed,(long long)firstFlip);
     }
 public:
     int submit(uint64_t token,int64_t pts,int index,unsigned profile){
