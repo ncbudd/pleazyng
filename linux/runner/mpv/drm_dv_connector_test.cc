@@ -221,6 +221,7 @@ int main() {
   assert(!probe().can_request_standard_dv_lease());
   kernel.bridge = true;
   assert(!probe().can_request_standard_dv_lease());  // GPU query failed
+  assert(probe().error == "ps5-pro-bridge-rejected");
   kernel.device = 0x13db;
   assert(!probe().can_request_standard_dv_lease());
   kernel.device = 0x13da;
@@ -228,6 +229,7 @@ int main() {
   assert(!probe().can_request_standard_dv_lease());
   kernel.port = 1;
   assert(probe(true).can_request_standard_dv_lease() && probe().ps5_edid_blob == 900);
+  assert(probe().ps5_pro_bridge);
   kernel.bad_edid = true;
   assert(!probe().can_request_video_lease());
   kernel.bad_edid = false;
@@ -240,6 +242,7 @@ int main() {
   kernel.bridge = false;
   kernel.ps5 = true;
   assert(probe(true).can_request_standard_dv_lease() && probe(true).ps5_edid_blob == 900);
+  assert(!probe().ps5_pro_bridge);
   kernel.hdr10_only = true;
   assert(!probe().can_request_video_lease());
   kernel.hdr10_only = false;

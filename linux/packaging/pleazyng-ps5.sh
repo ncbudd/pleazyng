@@ -11,4 +11,15 @@ if [[ ! -x "$dir/pleazyng.sh" || ! -x "$dir/pleazyng" ]]; then
     exit 1
 fi
 export PLEAZYNG_PS5_LINUX=1
+case ${1:-} in
+    --check-dolby-vision|--test-dolby-vision)
+        if (( $# != 1 )); then
+            echo "Run $1 on its own, without a movie or other options." >&2
+            exit 2
+        fi
+        if [[ $1 == --test-dolby-vision ]]; then
+            echo "Testing TV-led Dolby Vision for 12 seconds on the offered PS5 display. Press Ctrl+C to stop." >&2
+        fi
+        ;;
+esac
 exec "$dir/pleazyng.sh" "$@"

@@ -149,6 +149,44 @@ For pre-release testing, [the Linux validation workflow](https://github.com/snap
 
 Extract `pleazyng-ps5-linux-x64.tar.xz`. Start `./pleazyng-ps5.sh` in that folder from your graphical Linux session. It selects the TV home layout and fullscreen for that launch while retaining Linux rendering and gamepad handling. The normal `./pleazyng.sh` entry point keeps the user's desktop preferences. No additional runtime download is required. This tarball runs inside Linux, outside the PS5 home screen.
 
+### PS5 Linux HDMI test
+
+Use the PS5 Linux archive with a [supported HDMI kernel](../../ps5/hdmi/README.md)
+and a Wayland compositor that offers the console output for DRM leasing.
+The main desktop display often has no lease offer. A TV listing Dolby Vision
+in its EDID alone is insufficient. Run from the extracted folder.
+
+```sh
+./pleazyng-ps5.sh --check-dolby-vision
+```
+
+This reads the compositor's actual offers and checks the driver and sink
+without requesting the display. Look for `PS5_HDMI_DV_STANDARD` or the
+PS5 Pro `DVBRIDGE_DV_STANDARD_LAB` path. If there are multiple candidates,
+set `PLEAZYNG_STANDARD_DV_CONNECTOR` to the exact offered name for both
+commands. Duplicate names are ambiguous. Forced SDR disables the test.
+
+With an eligible display, start your HDMI capture if available, then run
+
+```sh
+./pleazyng-ps5.sh --test-dolby-vision
+```
+
+This command takes a temporary lease, selects an advertised 3840 × 2160
+timing for 23.976 fps and submits a silent Standard DV test pattern. It uses
+the app's carrier packer and atomic HDMI presenter independently of media
+decoding. Look for the TV's Dolby Vision indicator and eight stationary
+grey bars from dark to light. The second picture clears the scene refresh.
+After a 12-second hold the app checks a third flip, disables output and
+releases the lease. Ctrl+C requests early cleanup.
+
+Exit 0 means discovery succeeded for the first command, or all three kernel
+confirmations and cleanup succeeded for the second. Exit 2 indicates a
+discovery or selection problem. Exit 3 indicates a failed lease, interrupted
+test, presentation or cleanup error. Record the TV mode separately. A driver
+confirmation cannot verify VSIF transmission, pixel integrity or movie playback.
+For the Sony OS package use [Playback diagnostics](../../ps5/hdmi/vendor-path.md#test-a-single-carrier-on-sony-os).
+
 ## Building and verification
 
 Use Linux x86-64 with Docker, Git, Python 3.11 or newer, Node.js 20 or newer, g++, curl, ImageMagick, pkg-config, FFmpeg and development headers for zlib, libxml2, libavcodec, libavformat, libavutil, libswresample and libswscale. Use a clean checkout. Run from the repository root.

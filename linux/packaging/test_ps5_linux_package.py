@@ -11,6 +11,23 @@ packager = runpy.run_path(str(Path(__file__).with_name("package-ps5-linux.py")))
 
 
 class LinuxConsoleArchive(unittest.TestCase):
+    def test_display_diagnostics_are_explicit(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            launcher = root / "pleazyng-ps5.sh"
+            launcher.write_bytes(Path(__file__).with_name(launcher.name).read_bytes())
+            for name in ("pleazyng", "pleazyng.sh"):
+                stub = root / name
+                stub.write_text('#!/bin/sh\necho "$PLEAZYNG_PS5_LINUX $*"\n')
+                stub.chmod(0o755)
+            for option in ("--check-dolby-vision", "--test-dolby-vision"):
+                command = ["bash", str(launcher), option]
+                ok = subprocess.run(command, text=True, capture_output=True, check=True)
+                self.assertEqual(ok.stdout.strip(), "1 " + option)
+                bad = subprocess.run([*command, "movie.mp4"], capture_output=True)
+                self.assertEqual(bad.returncode, 2)
+                self.assertFalse(bad.stdout)
+
     def test_shared_libraries(self):
         with TemporaryDirectory() as directory:
             output = Path(directory) / "test.tar.xz"

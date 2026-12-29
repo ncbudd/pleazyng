@@ -351,6 +351,7 @@ if(PLEZY_BUILD_MPV_RELIABILITY_TESTS)
 
   add_executable(wayland_drm_lease_test
     "mpv/wayland_drm_lease.cc" "mpv/drm_dv_connector.cc" "mpv/drm_atomic_presenter.cc"
+    "mpv/drm_standard_dv_output.cc" "mpv/standard_dv_carrier.cc" "mpv/standard_dv_frame.cc"
     "mpv/wayland_drm_lease_test.cc")
   target_compile_features(wayland_drm_lease_test PRIVATE cxx_std_17)
   target_include_directories(wayland_drm_lease_test PRIVATE ${DRM_HEADERS_INCLUDE_DIRS})

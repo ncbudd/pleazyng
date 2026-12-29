@@ -351,6 +351,12 @@ bool WaylandDrmLease::Pump() {
 
 int WaylandDrmLease::event_fd() const { return impl_->display ? wl_display_get_fd(impl_->display) : -1; }
 bool WaylandDrmLease::wants_write() const { return impl_->write_pending; }
+bool WaylandDrmLease::discovery_complete() const {
+  if (!impl_->registry_complete) return false;
+  for (const auto& entry : impl_->devices)
+    if (!entry.second->complete && !entry.second->releasing) return false;
+  return true;
+}
 uint64_t WaylandDrmLease::offer_revision() const { return impl_->offer_revision; }
 
 std::vector<DrmLeaseOffer> WaylandDrmLease::Offers() const {

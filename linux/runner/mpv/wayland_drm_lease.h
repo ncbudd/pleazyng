@@ -56,6 +56,7 @@ class WaylandDrmLease {
   bool Pump();
   int event_fd() const;
   bool wants_write() const;
+  bool discovery_complete() const;
   std::vector<DrmLeaseOffer> Offers() const;
   uint64_t offer_revision() const;
 

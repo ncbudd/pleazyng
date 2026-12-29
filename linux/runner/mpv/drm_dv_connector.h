@@ -30,6 +30,7 @@ struct DrmDvConnector {
   uint32_t ps5_edid_blob = 0;
   uint32_t hdmi_edid_blob = 0;
   uint32_t hdr10_property = 0;
+  bool ps5_pro_bridge = false;
 
   bool can_request_video_lease() const {
     return can_request_standard_dv_lease() ||

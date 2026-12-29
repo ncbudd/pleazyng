@@ -19,6 +19,7 @@ compile=("${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread "${drm[@]}"
 "$work/atomic"
 "${CC:-cc}" "${wayland[@]}" -I../wayland -c ../wayland/drm-lease-v1-protocol.c -o "$work/lease.o"
 "${compile[@]}" "${wayland[@]}" -I../wayland wayland_drm_lease.cc wayland_drm_lease_test.cc \
+  drm_standard_dv_output.cc standard_dv_carrier.cc standard_dv_frame.cc \
   drm_dv_connector.cc drm_atomic_presenter.cc "$work/lease.o" "${libs[@]}" -o "$work/lease"
 "$work/lease"
 python3 -B "$root/scripts/test_hdmi_capture.py"

@@ -156,7 +156,10 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     const uint32_t id = properties[i];
     drm_mode_get_property prop{};
     prop.prop_id = id;
-    if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) < 0 || !std::memchr(prop.name, 0, sizeof(prop.name))) return result;
+    if (call(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) < 0 || !std::memchr(prop.name, 0, sizeof(prop.name))) {
+      result.error = "connector-property-query-failed";
+      return result;
+    }
     const bool lab = !std::strcmp(prop.name, kBridgeStandardDv);
     const bool ps5 = !std::strcmp(prop.name, kPs5StandardDv);
     const bool low_latency = !std::strcmp(prop.name, "DVBRIDGE_DV_LOW_LATENCY_LAB");
@@ -216,7 +219,10 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
       (dedicated || !deep_color || !IsPs5ProBridgePort(fd, output.connector_type_id, call));
   if (ps5_link && (!result.standard_dv_property || ll_switch || invalid_bridge || duplicate || !edid)) {
     result.standard_dv_property = 0;
-    result.error = "connector-is-not-connected-hdmi";
+    result.error = invalid_bridge ? "ps5-pro-bridge-rejected"
+                   : ll_switch || duplicate ? "conflicting-ps5-properties"
+                   : !edid ? "ps5-edid-unavailable"
+                           : "ps5-standard-dv-switch-missing";
     return result;
   }
   if (ps5_link || (!duplicate && edid && hdr)) {
@@ -245,6 +251,7 @@ DrmDvConnector InspectDrmDvConnectorWithIoctl(int fd, uint32_t connector, bool r
     return result;
   }
   result.connected_hdmi = true;
+  result.ps5_pro_bridge = ps5_link && bridge;
   result.queried = true;
   if (!result.can_request_video_lease()) result.error = "standard-dv-driver-property-missing";
   return result;

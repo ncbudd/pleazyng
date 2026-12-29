@@ -15,6 +15,7 @@
 
 #include "drm-lease-v1-server-protocol.h"
 #include "drm_atomic_presenter.h"
+#include "ps5_dv_check.h"
 
 namespace {
 
@@ -205,12 +206,38 @@ size_t OpenDescriptors() {
 }  // namespace
 
 int main() {
+  {
+    using namespace mpv::ps5_check;
+    mpv::StandardDvFrameAdapter adapter;
+    const int stride = kWidth + 64;
+    std::vector<uint32_t> pixels(stride * kHeight, ~0u);
+    for (int i = 0; i < 3; ++i) {
+      auto frame = PackBars(adapter, pixels.data(), stride, pixels.size(), i == 0);
+      assert(frame && frame->packets.count && !frame->fel_composed);
+      assert(frame->packets.next_state.metadata_id == (i ? 1 : 0));
+      // Unpack a row outside the metadata region independently of the packer.
+      for (int x = 0; x < kWidth; ++x) {
+        const auto value = pixels[(kHeight - 1) * stride + x];
+        assert(((value >> 16) & 255) == 128 && !(value & 0xf0));
+        const int luma = ((value >> 8) & 255) * 16 + (value & 15);
+        assert(luma == 256 + 219 * (x / 480));
+      }
+      assert(pixels[kWidth] == ~0u);
+      adapter.Presented(std::move(*frame));
+    }
+    assert(adapter.pictures() == 2 && !adapter.fel_pictures());
+    adapter.SetTarget({}, -1, true);
+    assert(!PackBars(adapter, pixels.data(), stride, pixels.size(), true));
+  }
   const size_t baseline_descriptors = OpenDescriptors();
   {
     Server server;
     mpv::WaylandDrmLease owner;
     server.Connect(owner);
     assert(owner.Offers().empty());
+    assert(owner.discovery_complete());
+    assert(mpv::ps5_check::Wait(owner, 20, [&] { return owner.discovery_complete(); }));
+    assert(!mpv::ps5_check::Wait(owner, 5, [] { return false; }));
     assert(owner.Diagnostics().find("protocol-unavailable") != std::string::npos);
   }
   {
@@ -221,6 +248,16 @@ int main() {
         [&server](int fd, uint32_t id, bool leased) { return server.Probe(fd, id, leased); }, IdleEvents);
     server.Connect(owner);
     const auto offers = owner.Offers();
+    assert(owner.discovery_complete() && !mpv::ps5_check::Select(offers, nullptr));
+    auto candidates = offers;
+    candidates.front().driver.ps5_edid_blob = 1;
+    assert(!mpv::ps5_check::Select(candidates, nullptr));
+    assert(!mpv::ps5_check::Select(candidates, candidates.front().name.c_str()));
+    candidates.front().name = "DP-1";
+    candidates.back().name = "HDMI-A-1";
+    assert(mpv::ps5_check::Select(candidates, "DP-1"));
+    assert(!mpv::ps5_check::Select(candidates, "HDMI-A-1"));
+    assert(server.requests == 0);
     const auto initial_offer_revision = owner.offer_revision();
     assert(offers.size() == 2);
     assert(initial_offer_revision > 0);
@@ -285,6 +322,7 @@ int main() {
         IdleEvents);
     server.Connect(owner);
     const auto target = owner.Offers().at(0).target;
+    assert(mpv::ps5_check::Select(owner.Offers(), nullptr) && server.requests == 0);
     if (change == 1) ++edid;
     assert(owner.Request(target) == (change != 1));
     server.Drain(owner);
