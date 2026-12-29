@@ -1,11 +1,18 @@
 # Billing qualification runbook
 
-Snapshot checked 2026-12-28 15:51 UTC against `main` at
-`9104a12f362195420ab94927e972e27a4b9e2efe`. Worker and Apple harness tests
-below ran against billing source `72a26652c31214af5c74aa39b6064350e96e7944`;
-the intervening source changes are documentation and PS5-only. Recheck live
-state before any deployment, rollout or release action. No account, store,
-Cloudflare secret, license-test, track or rollout setting was changed.
+Snapshot checked 2026-12-29 02:58 UTC against `main` at
+`49452e3e25051dff8b70c91b01a68308cc01001a`. Android Play sandbox QA used a
+clean APK built from `238c47791193b344f49c482d8606ed50ebaac862`. Cloudflare
+Worker tests passed on `efb90553a4127dc19092cd2bf33c703071b0e94c`; the later
+`49452e3e2` commit changed no files under `server/cloudflare-billing`. The
+Apple simulator candidate is source `6fb0d6281d6da667c7866d81fd7a5d0eafeb16f0`.
+Recheck live state before any deployment, rollout or release action. No
+password, recovery method, test group, track, license-tester
+configuration, Cloudflare secret, or production rollout map was changed. On the
+first successful test purchase, Play showed its optional “Require
+authentication for purchases?” prompt; “No, thanks” was selected on the
+emulator so sandbox testing could continue. That may set the purchase
+authentication preference for that emulator; it was not changed again.
 
 ## Google Play
 
@@ -33,18 +40,33 @@ that downloaded the app when multiple accounts are present. See Google's
 [billing test guide](https://developer.android.com/google/play/billing/test)
 and [application licensing guide](https://support.google.com/googleplay/android-developer/answer/6062777).
 
-An earlier task session reported a Play Sandbox trial on two emulators covering
-lifetime purchase, all three tip products and restore on the second emulator.
-The checkout has no immutable evidence bundle linked for that run; archive and
-recheck the retained task output before using the result as release evidence.
-The retained trial files are in private task-scoped NFS storage. The folder
-contains two AVD configurations, an APK, screenshots and emulator logs. The
-copy was verified with `rsync --checksum --dry-run`; it reported only
-timestamp-metadata differences, with no content differences. No per-file
-checksum manifest was saved. The retained APK's SHA-256 is
-`baa997d1ca34ca2c13452a7cc7ed522c5f03bd9329cbe8f19ab97b7fad188d19`, but no
-source SHA, build receipt, verified purchase/consume record or Worker response
-record was retained. The local ADB host currently reports no attached devices.
+The source-bound APK is `3.0.64` / version code `225`, package
+`org.snapetech.pleazyng`, source `238c47791193b344f49c482d8606ed50ebaac862`
+(clean checkout), SHA-256
+`fd642f0927a019057ef8584822c7372972bb09b073998f8ffcb1b0b6337fcbcb`. The
+headless AVDs were `PleazyngBillingPurchase_20261222` (`emulator-5570`) and
+`PleazyngBillingRestoreFresh_20261228` (`emulator-5560`). After clearing app
+data on the fresh target, Play ownership restored “Pleazyng unlocked for life”
+and all three tip products loaded. The test card showed that the orders were
+test orders and would not be charged.
+
+On `emulator-5560`, Small (`$2.89`), Medium (`$6.99`) and Large (`$13.99`)
+tips each reached Play’s successful result and Pleazyng’s “Thank you for
+supporting Pleazyng” state. The first Small purchase briefly showed `Retry`;
+the in-app verification retry completed successfully. Small was then purchased
+again and succeeded, showing that the first purchase had been consumed and the
+consumable remained purchasable. The app shows success only after the sandbox
+Worker verifies the Play token and its provider consumes it. Product prices
+are localized Play display prices; the console’s last read-only US base tiers
+remain those in the table above.
+
+The sanitized evidence bundle, including the source binding, APK, hashes,
+restore screenshot, and cropped purchase-success screenshot, is on the
+KSPLS0 NFS share at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-billing-apfs-reclaim-20261229/android/`.
+The APK and screenshots were read back and SHA-256 checked after copying. No
+purchase token, order ID, email address, credential screenshot, test group,
+track, or license-tester configuration is in the bundle.
 
 ## Cloudflare
 
@@ -57,11 +79,12 @@ Read-only Cloudflare API inspection on 2026-12-28 found:
 - `pleazyng-billing` serves `billing.pleazyng.app/*`, with the production
   `Accounts` and `Sandbox` Durable Objects. Its deployed version was
   `caf748bc`; logs, traces, previews and workers.dev were off.
-- The sandbox `/health` endpoint returned HTTP 204. Against billing source
-  `72a26652c31214af5c74aa39b6064350e96e7944`, `node --test *.test.mjs` passed
-  all 25 tests, `python3 smoke.py` passed the public sandbox, session-storage
-  and payment-gate checks, and
-  `python3 deploy-sandbox.py --dry-run` validated the sandbox-only upload plan.
+- The sandbox `/health` endpoint returned HTTP 204 on 2026-12-29. On the
+  current checkout, `node --test *.test.mjs` passed all 25 tests, including
+  sandbox lifetime restore and verified Play tip consumption. `python3
+  smoke.py` passed the public sandbox, session-storage and payment-gate checks.
+  `python3 deploy-sandbox.py --dry-run` validated the sandbox-only upload plan;
+  no deployment was performed.
 
 Verifier and rollout secret values were not read or changed. The production
 `BILLING_ROLLOUT` map cannot be recovered from Cloudflare; get the approved
@@ -72,27 +95,34 @@ automatic tip capability as proof that production tips are enabled.
 ## Apple
 
 Commit `b9a4107cc2070adc5cd58aca4b3575688f60ee0b` added simulator UI cases for
-the trial, lifetime unlock and each tip. Its Native static analysis run
-`51687625747` passed. The Apple billing simulator workflow was not run: on
-2026-12-28 the MacBook tailnet peer was offline and the broker's private Mac
-capacity observation was expired. The MacBook tailnet peer did not answer at
-15:43 UTC. A full release workflow, run `52328513387`, started at 15:41 UTC;
-at 15:46 UTC it held both KSPLD0 Linux JIT slots, which cannot run Xcode. No
-additional billing build was dispatched while those slots were occupied. The
-shared Agent VM MCP status check failed at 15:36 UTC and its screenshot
-retry failed at 15:51 UTC, so no Play or App Store UI was opened or changed
-that day.
-
-At 15:36 UTC, KSPLD0 ADB showed no attached emulator. The two saved AVD states
-remain available in private task storage. No source-bound Play purchase or
-restore run was performed during this check.
-
-On `72a26652c31214af5c74aa39b6064350e96e7944`, both Python harness suites
-passed 13 tests each (26 total):
+the trial, lifetime unlock and each tip. Both Apple harness suites passed 13
+tests each (26 total) on this checkout:
 `scripts/stores/test_run_apple_tip_storekit_localtest.py` and
-`scripts/checks/test_apple_billing_sandbox_build.py`. They validate the local
-test harness and sandbox build safeguards; they do not run Xcode or create
-StoreKit transactions.
+`scripts/checks/test_apple_billing_sandbox_build.py` on candidate source
+`6fb0d6281d6da667c7866d81fd7a5d0eafeb16f0`. They validate the local test
+harness and sandbox build safeguards; they do not run Xcode or create StoreKit
+transactions.
+
+Apple billing workflow run `52348027387`, job `161908142263`, was still queued
+on source `50a28bd3e1cb05c64f4128398f567dd3f82e9e7e`, with no steps started,
+when it was cancelled. Fresh run `52435128104` targets source
+`6fb0d6281d6da667c7866d81fd7a5d0eafeb16f0`. At this snapshot GitHub reports
+the workflow run queued but has created zero jobs, and its cancel endpoint says
+it has not entered the cancellable queue. The headless JIT controller first
+waited for the run, then stopped at 02:56 UTC after GitHub returned HTTP 403
+for API rate limiting; no simulator build or test started. Do not dispatch
+another run while this one is pending. Resume the controller when GitHub's API
+allows requests and the workflow exposes its job.
+
+The KSPLS0 export is live and restricted to the Mac Tailnet client. Its root is
+owned by UID/GID `60020:60020` with mode `0700`. On the Mac, the export is
+mounted at both `/Volumes/s` and `/Volumes/pleazyng-apple-jit-kspls0`, with
+77 TiB free. Local APFS has 9.6 GiB free, above the runner's 4 GiB admission
+floor. The strict SSH host-key route was verified, and the owner-only
+`~/.config/pleazyng/apple-jit-ssh.env` file is now present for the controller.
+An older exact-path cleanup on the KSPLD0 mount was previously blocked in NFS
+I/O; that old path was not touched during this work and its current status has
+not been rechecked.
 
 When run, the Xcode `LOCALTEST` cases exercise the real app UI and local
 StoreKit transactions. They do not qualify App Store Server verification or
@@ -107,22 +137,17 @@ snapshot. No Apple Sandbox transaction or production rollout is claimed.
 
 ## Next gates
 
-1. Resolve the shared Agent VM MCP's SSH/session access on display `:11`.
-   Recheck Play Console product availability and resume the two-emulator Play
-   purchase/restore flow with the publishing account, a source-bound build and
-   retained verification evidence; keep Google Groups and test tracks out of
-   the flow.
-2. When compatible private Mac capacity is available, run
-   `.github/workflows/apple-billing-sandbox.yml` from current `main` and retain
-   its LOCALTEST evidence attachments.
-3. Keep Apple server verification and cross-device restore marked unqualified
-   until a supported Apple Sandbox device flow is completed. The current
-   simulator-only scope cannot perform that server sandbox transaction.
-4. Before production rollout, verify the existing rollout map through its
+1. Let run `52435128104` acquire a GitHub job and the private Mac slot; then
+   complete the headless iOS Simulator `LOCALTEST` cases and retain their
+   evidence. Do not dispatch a duplicate while it is pending.
+2. Keep Apple App Store Server verification and Apple cross-device restore
+   marked unqualified: the current simulator `LOCALTEST` path uses local
+   StoreKit transactions and does not exercise Apple's server sandbox.
+3. Before production rollout, verify the existing rollout map through its
    approved secret record, confirm verifier grants, and preserve every active
    store capability while adding `tips` only for stores that passed their
    sandbox gates.
-5. Release an app build only after its required store and Worker gates pass.
+4. Release an app build only after its required store and Worker gates pass.
 
 See the [billing handoff](../../server/cloudflare-billing/README.md) for the
 product setup, sandbox procedures, rollout merge and rollback steps.
