@@ -84,6 +84,25 @@ has passed Linux x64/ARM64 and Windows x64/ARM64 native workspace-window
 probes; macOS x64/ARM64 jobs remain queued. These probe results do not qualify
 the app's screens. The complete cross-platform interaction goal remains open.
 
+## Linux build setup correction — 2026-12-29 04:41 UTC
+
+The first Linux UI run
+[`52449759205`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759205)
+failed on both x64 and ARM64 during CMake configuration, before launching
+Pleazyng. `scripts/fetch_dv_tools.py` calls `gh api` to verify the pinned native
+runtime, but the workflow had not passed a GitHub token. Job logs show the
+missing-`GH_TOKEN` diagnostic on both lanes. This is workflow setup evidence,
+not an app result.
+
+Commit `4b21d7650` scopes the read-only `github.token` to the Linux build step
+and creates the source/architecture identity file before build setup, so a
+failed build still leaves evidence. The workflow contract tests pass. The
+corrected exact-source x64/ARM64 run
+[`52450509058`](https://github.com/snapetech-org/pleazyng/actions/runs/52450509058)
+is now in progress. The failed run could not be canceled because the available
+GitHub Actions connector has no cancel-run operation; both old jobs have since
+completed as failures.
+
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
