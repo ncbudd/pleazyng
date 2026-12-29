@@ -1,0 +1,107 @@
+From: Pleazyng maintainers
+Subject: [PATCH] Tizen: resume on queued or accepted audio and recover device errors
+
+Applies after the ao_tizen driver by Alessandro Di Ronza (BSD-3-Clause)
+https://github.com/ales-drnz/libmpv-scripts/tree/51a0ac0897bb7fefd95ba65747b4712e75f6353b/patches/mpv/tizen
+
+diff --git a/audio/out/buffer.c b/audio/out/buffer.c
+--- a/audio/out/buffer.c
++++ b/audio/out/buffer.c
+@@ -183,8 +183,12 @@
+ 
+     int pos = read_buffer(ao, data, samples, eof, pad_silence);
+ 
+-    if (pos > 0)
++    if (pos > 0) {
++        // audio_out_write receives only the returned frames on a short read.
++        if (!pad_silence && pos < samples)
++            out_time_ns -= MP_TIME_S_TO_NS((samples - pos) / (double)ao->samplerate);
+         p->end_time_ns = out_time_ns;
++    }
+ 
+     if (pos < samples && p->playing && !p->paused) {
+         p->playing = false;
+@@ -440,13 +444,11 @@
+             p->streaming = true;
+             is_hw_paused = p->hw_paused;
+             p->hw_paused = false;
+-            // MAK_GAPLESS_TAIL_PATCH_V1
+-            if (is_hw_paused)
+-                p->end_time_ns = p->queued_time_ns + mp_time_ns();
+         }
+         wakeup = true;
+     }
+     p->paused = paused;
++    int64_t before = p->end_time_ns;
+ 
+     mp_mutex_unlock(&p->lock);
+ 
+@@ -455,7 +457,14 @@
+             if (paused) {
+                 ao->driver->set_pause(ao, true); /* MAK_GAPLESS_TAIL_PATCH_V1 */
+             } else {
+-                ao->driver->set_pause(ao, false);
++                // The Tizen device can block in audio_out_resume. Rebase the
++                // retained queue after it returns unless the writer has
++                // already submitted a fresh timestamp. Never hold both locks.
++                bool started = ao->driver->set_pause(ao, false);
++                mp_mutex_lock(&p->lock);
++                if (started && p->streaming && p->end_time_ns == before)
++                    p->end_time_ns = mp_time_ns() + MPMAX(p->queued_time_ns, 0);
++                mp_mutex_unlock(&p->lock);
+             }
+         } else {
+             if (paused)
+diff --git a/audio/out/ao_tizen.c b/audio/out/ao_tizen.c
+--- a/audio/out/ao_tizen.c
++++ b/audio/out/ao_tizen.c
+@@ -133,11 +133,18 @@
+             // the last chunk would be written again. buffer.c calls start,
+             // reset and set_pause of a pull output outside that lock, and
+             // this thread holds neither lock here.
+-            ao_read_data(ao, &p->chunk, p->chunk_samples, out, NULL, true, true);
++            int frames = ao_read_data(ao, &p->chunk, p->chunk_samples, out, NULL, false, true);
+             mp_mutex_lock(&p->lock);
+             if (gen != p->generation)
+                 continue;               // reset while reading: dropped
+-            p->pending = p->chunk_samples;
++            // A read racing pause can return zero. Keep real samples only,
++            // never an empty padded chunk in front of resumed dialogue.
++            if (frames <= 0) {
++                if (p->state == TZ_PLAYING && !p->terminate)
++                    mp_cond_timedwait(&p->wakeup, &p->lock, MP_TIME_MS_TO_NS(10));
++                continue;
++            }
++            p->pending = frames;
+             if (p->state != TZ_PLAYING)
+                 continue;               // paused while reading: kept
+         }
+@@ -339,10 +346,27 @@
+         device_pause(ao, true);
+         // Frozen once the device stopped: a write in flight finished first.
+         mp_mutex_lock(&p->lock);
+-        anchor_locked(ao, mp_time_ns(), false);
++        anchor_locked(ao, mp_time_ns(), !p->device_paused);
+         mp_mutex_unlock(&p->lock);
+     } else {
++        // Reopen on a refused resume before starting the writer or clock.
++        // Leave first-open failures to the normal throttled write watchdog.
++        device_pause(ao, false);
++        if (p->device_paused) {
++            ao_request_reload(ao);
++            return false;
++        }
+         start(ao);
++        // Already queued audio can play immediately. On a dry device wait
++        // for the first accepted write, bounded if the stream is stalled.
++        mp_mutex_lock(&p->lock);
++        int64_t deadline = mp_time_ns() + MP_TIME_MS_TO_NS(250);
++        while (p->state == TZ_PLAYING && !p->terminate &&
++               p->written <= p->heard_base && mp_time_ns() < deadline) {
++            if (mp_cond_timedwait_until(&p->wakeup, &p->lock, deadline))
++                break;
++        }
++        mp_mutex_unlock(&p->lock);
+     }
+     return true;
+ }

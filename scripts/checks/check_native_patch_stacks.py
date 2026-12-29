@@ -33,7 +33,8 @@ def check_set(folder, expected):
 
 def tv_patches(work):
     recipe = checkout('recipe', work, {'repository': ORIGIN, 'commit': RECIPE})
-    check_set(TV, ['video.patch', 'sw-subtitles.patch', 'framerate-opencl.patch'])
+    check_set(TV, ['video.patch', 'sw-subtitles.patch', 'framerate-opencl.patch',
+                   'tizen-audio-resume.patch', 'webos-audio-resume.patch'])
     run(recipe, 'git', 'apply', '--unidiff-zero', str(TV / 'video.patch'))
     manifest = (recipe / 'scripts/shared/_sources.sha256').read_text().splitlines()
     for component, pattern, patch in [
@@ -52,6 +53,8 @@ def tv_patches(work):
         with tarfile.open(archive) as tar:
             tar.extractall(dest, filter='data')
         source_root, = dest.iterdir()
+        if component == 'mpv':
+            run(work, 'bash', str(TV / 'test_audio_resume.sh'), str(recipe), str(source_root))
         run(source_root, 'patch', '--batch', '--fuzz=0', '--forward', '-p1', '-i', str(TV / patch))
         print(f'{component}: applied {patch} to {digest}', flush=True)
 
