@@ -46,6 +46,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Record source and app identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pleazyng-linux-ui"
+          app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
+          printf 'source=%s\narch=%s\nform=linux-desktop-debug\napp=%s\n' \
+            "$GITHUB_SHA" "${{ matrix.arch }}" "$app" \
+            > "$RUNNER_TEMP/pleazyng-linux-ui/build-identity.txt"
+
       - name: Load pinned Flutter SDK
         shell: bash
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
@@ -89,16 +99,14 @@ jobs:
 
       - name: Build same-source Linux desktop debug app
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile --no-example
           flutter build linux --debug --no-pub
           app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
           test -x "$app"
-          mkdir -p "$RUNNER_TEMP/pleazyng-linux-ui"
-          printf 'source=%s\narch=%s\nform=linux-desktop-debug\napp=%s\n' \
-            "$GITHUB_SHA" "${{ matrix.arch }}" "$app" \
-            > "$RUNNER_TEMP/pleazyng-linux-ui/build-identity.txt"
 
       - name: Build the seeded Jellyfin UI fixture
         run: docker build --file .maestro/jellyfin-demo/Dockerfile --tag pleazyng-jellyfin-demo:linux-ui .

@@ -1,0 +1,49 @@
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW_PATH = ROOT / ".github/workflows/linux-desktop-interactive-qa.yml"
+
+
+class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        cls.steps = cls.workflow["jobs"]["linux-ui"]["steps"]
+
+    def test_push_scope_is_the_qa_branch_and_permissions_are_read_only(self):
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        self.assertEqual(
+            self.workflow["on"]["push"]["branches"],
+            ["qa/headless-build-qualification-20261218"],
+        )
+        self.assertTrue(self.workflow["on"]["push"]["paths"])
+
+    def test_native_x64_and_arm64_lanes_are_distinct(self):
+        lanes = self.workflow["jobs"]["linux-ui"]["strategy"]["matrix"]["include"]
+        self.assertEqual([lane["arch"] for lane in lanes], ["x64", "arm64"])
+        self.assertEqual([lane["runner"] for lane in lanes], ["ubuntu-24.04", "ubuntu-24.04-arm"])
+
+    def test_native_download_token_is_scoped_to_build_step(self):
+        build = next(step for step in self.steps if step.get("name") == "Build same-source Linux desktop debug app")
+        self.assertEqual(build["env"], {"GH_TOKEN": "${{ github.token }}"})
+        self.assertNotIn("GH_TOKEN", self.workflow.get("env", {}))
+
+    def test_evidence_identity_is_created_before_any_fallible_build_step(self):
+        identity = next(i for i, step in enumerate(self.steps) if step.get("name") == "Record source and app identity")
+        build = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build same-source Linux desktop debug app")
+        self.assertLess(identity, build)
+        self.assertIn('mkdir -p "$RUNNER_TEMP/pleazyng-linux-ui"', self.steps[identity]["run"])
+
+    def test_actual_app_is_launched_under_xvfb_with_loopback_fixture(self):
+        ui = next(step for step in self.steps if step.get("name") == "Launch and interact with Pleazyng under Xvfb")
+        self.assertIn("dbus-run-session -- xvfb-run", ui["run"])
+        self.assertIn("--jellyfin-url http://127.0.0.1:8096", ui["run"])
+        self.assertIn("scripts/qa/linux_desktop_interactive_qa.py", ui["run"])
+
+
+if __name__ == "__main__":
+    unittest.main()
