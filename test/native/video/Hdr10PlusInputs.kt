@@ -51,6 +51,20 @@ private fun checkPlanes() {
   check(decoder.measureP010(77, region.copy(left = 4, top = 2), cropped, pitch) == null)
   paddedY.limit(33)
   check(decoder.measureP010(77, region.copy(left = 2, top = 2), cropped, pitch) == null)
+  checkLinearBuffer(decoder, y, uv, region, sei)
+  buffers[0] = ByteBuffer.allocateDirect(11)
+  check(decoder.measureP010(77L, region, buffers, strides) == null)
+  buffers[0] = ByteBuffer.allocate(16)
+  check(decoder.measureP010(77L, region, buffers, strides) == null)
+}
+
+private fun checkLinearBuffer(
+  decoder: HdrAnalysisDecoder,
+  y: ByteBuffer,
+  uv: ByteBuffer,
+  region: HdrAnalysisDecoder.Region,
+  sei: ByteArray
+) {
   // A codec with no Image may expose exactly one P010 ByteBuffer. Check
   // real JNI output against the independent planar view, including padding.
   val raw = ByteBuffer.allocateDirect(72)
@@ -77,10 +91,6 @@ private fun checkPlanes() {
   raw.rewind()
   raw.limit(71)
   check(layout.planes(raw, visible) == null)
-  buffers[0] = ByteBuffer.allocateDirect(11)
-  check(decoder.measureP010(77L, region, buffers, strides) == null)
-  buffers[0] = ByteBuffer.allocate(16)
-  check(decoder.measureP010(77L, region, buffers, strides) == null)
 }
 
 // Four-byte HEVC length fields on input and output, including non-VCL NAL units.

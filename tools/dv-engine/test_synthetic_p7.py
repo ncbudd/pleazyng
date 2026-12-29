@@ -5,6 +5,7 @@ from generate_synthetic_p7 import (
     EL_NEUTRAL,
     EL_RESIDUAL,
     FRAME_RATE,
+    _suffixes,
     decode_ffprobe_hexdump,
     make_bl_frame,
     make_el_frame,
@@ -53,6 +54,18 @@ class SyntheticP7PatternTest(unittest.TestCase):
                 for index, types in enumerate(packet_nal_types)
             ]},
         )
+
+    def test_portable_mux_needs_a_real_el_slice_and_one_rpu_in_each_packet(self):
+        aud = self._annex_b_nal(35)
+        header = self._annex_b_nal(63) + bytes([64, 1, 9])
+        picture = self._annex_b_nal(63) + bytes([2, 1, 66])
+        rpu = self._annex_b_nal(62) + bytes([25, 100])
+        group = aud + self._annex_b_nal(1) + header + picture + rpu
+        expected = b"".join(struct.pack(">I", len(nal) - 3) + nal[3:] for nal in (header, picture, rpu))
+        self.assertEqual(_suffixes(group * 2, 2), [expected, expected])
+        for invalid in (aud + header + rpu, aud + picture, group + rpu, picture + group, group * 2):
+            with self.assertRaises(ValueError):
+                _suffixes(invalid, 1)
 
     def test_base_layer_contains_four_static_luma_bars(self):
         width, height = 8, 4

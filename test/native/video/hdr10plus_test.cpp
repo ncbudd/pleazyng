@@ -200,6 +200,17 @@ static void checkWorkers() {
     pitch[1]=pitch[2]=w*2;
     assert(analyzer.process<true>(planes,pitch,w,h,bands));
     assert(prefixSei(single)==prefixSei(bands));
+
+    // A worker may sleep across pictures. Alternate dark and bright flat
+    // fields to expose stale histogram merges and missed or duplicate strips.
+    std::fill(uv.begin(),uv.end(),uint16_t(512<<6));
+    Statistics flat[2];
+    for (int i=0;i<32;++i) {
+        std::fill(y.begin(),y.end(),uint16_t((i%2 ? 940 : 64)<<6));
+        if (i<2) assert(measure<true>(planes,pitch,w,h,flat[i]));
+        assert(analyzer.process<true>(planes,pitch,w,h,bands));
+        assert(prefixSei(flat[i%2])==prefixSei(bands));
+    }
 }
 
 int main() {

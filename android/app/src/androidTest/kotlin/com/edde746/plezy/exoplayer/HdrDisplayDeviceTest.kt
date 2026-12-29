@@ -159,7 +159,11 @@ class HdrDisplayDeviceTest {
     })
     val extractors = ExtractorsFactory {
       val subtitles = DefaultSubtitleParserFactory()
-      val extractor = if (file.extension == "mkv") ZlibMatroskaExtractor(subtitles, AssHandler()) else Mp4Extractor(subtitles)
+      val extractor = if (file.extension == "mkv") {
+        ZlibMatroskaExtractor(subtitles, AssHandler())
+      } else {
+        Mp4Extractor(subtitles)
+      }
       arrayOf(DoviExtractorWrapper(extractor, mode).apply {
         generateHdr10Plus = route == "plus"
         initialBufferMs = 1000

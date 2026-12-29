@@ -190,15 +190,15 @@ This host test uses the same nested HEVC extraction, enhancement decoder,
 timestamp pairing, reconstruction, packet builder and sequence recorder as
 the console app. The host demuxer supplies MP4 samples. A virtual sink
 acknowledges each completed picture with a synthetic flip marker.
-Use Linux x86-64 with FFmpeg 7.1 development libraries, the generator tools
-below and an `ffprobe` that reports the HEVC enhancement-layer configuration.
-The probe from FFmpeg 9.0.2 supports that check.
+Use Linux x86-64 with FFmpeg 7.1 development libraries, FFmpeg with libx265,
+ffprobe, Python 3 and dovi_tool. The portable muxer checks the EL configuration
+even on versions of ffprobe that do not expose the hvcE box.
 
 ```bash
 out=build/ps5-fel
 mkdir -p "$out"
 python3 tools/dv-engine/generate_synthetic_p7.py --out-dir "$out/clip" \
-  --frames 24 --bframes 3 --frame-markers
+  --portable --frames 24 --bframes 3 --frame-markers
 cc -std=gnu11 -O2 -pthread $(pkg-config --cflags libavformat libavcodec libavutil) \
   -c tools/dv-engine/ps5_fel_smoke.c -o "$out/decode.o"
 c++ -std=c++17 -O2 -pthread $(pkg-config --cflags libavutil) \
@@ -265,10 +265,18 @@ no AUD NALs after muxing. The packet check passed locally against the retained
 but has not run in CI. The source vector's license is
 [MIT](https://github.com/quietvoid/dovi_tool/blob/ef85991cfc31e26bc3ffed76364965f29f9fd281/LICENSE).
 
-Requirements: `x265`, `dovi_tool`, FFmpeg/`ffprobe`, and GPAC `MP4Box`. The
-generator uses the system Python standard library; it downloads only the pinned
-RPU vector and checks its length and SHA-256 before use. Use a new or empty
-output directory:
+Use `--portable` for decoder trials with FFmpeg libx265, ffprobe and dovi_tool.
+The generator constrains the 4K and 1080p layers to Main 10 levels 5.1 and
+4.1 respectively and verifies their dimensions, timing and sync samples.
+It copies the enhancement decoder configuration into hvcE and reads it back
+from the finished file. This path uses CRF 8 and verifies the EL luma codes.
+Use the original lossless mode for pixel references. It additionally needs
+the x265 CLI, GPAC MP4Box and an ffprobe that reports the EL record.
+Lossless x265 can signal level 255, which makes it a poor decoder probe.
+
+Both modes use the Python standard library and check the pinned vector's
+length and SHA-256. `--rpu-template` accepts a local copy for offline use.
+Choose a new or empty output directory.
 
 ```bash
 engine_root=/path/to/plezyng-dv-experimental

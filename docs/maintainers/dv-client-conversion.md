@@ -402,8 +402,19 @@ python3 scripts/test_android_hdr_device.py pq.mp4 --route native
 python3 scripts/test_android_hdr_device.py pq.mp4 --route plus
 python3 scripts/test_android_hdr_device.py pq.mp4 --route base
 python3 scripts/test_android_hdr_device.py hlg.mp4 --route base
-python3 scripts/test_android_hdr_device.py p7-single-track.mkv --route dv81
+python3 tools/dv-engine/generate_synthetic_p7.py --portable --el-type FEL --out-dir fel \
+  --frames 24 --frame-markers --bframes 3
+python3 tools/dv-engine/generate_synthetic_p7.py --portable --el-type MEL --out-dir mel \
+  --frames 24 --frame-markers --bframes 0
+python3 scripts/test_android_hdr_device.py fel/synthetic-p7-fel.mp4 --route dv81
+python3 scripts/test_android_hdr_device.py mel/synthetic-p7-mel.mp4 --route base
 ```
+
+The short P7 clips check pairing and reordering. Copy both MP4s into the
+same directory and set `PLEAZYNG_P7_FIXTURES` to its absolute path to include
+them in `:app:testDebugUnitTest`. For a longer receiver lock trial use 240
+frames and omit `--frame-markers`. See the [PS5 FEL test](../../tools/dv-engine/README.md#feed-a-marked-mp4-through-the-native-ps5-fel-code)
+for a host check of the marked FEL clip.
 
 Use a local, clear, single-video-track MP4 or MKV with a Dolby record.
 For P7, use an interleaved BL, EL and RPU sample. The same native, plus and

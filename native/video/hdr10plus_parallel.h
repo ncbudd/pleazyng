@@ -20,8 +20,8 @@ class PictureAnalyzer {
     std::array<std::thread,4> threads;
     std::mutex lock;
     std::condition_variable work, done;
-    unsigned helpers=0, pending=0;
-    bool started=false, closing=false, packed=false;
+    unsigned helpers=0, pending=0, participants=0;
+    bool started=false, closing=false, packed=false, accepting=false;
     uint64_t serial=0;
     const uint8_t *const *planes=nullptr;
     const int *pitch=nullptr;
@@ -50,9 +50,14 @@ class PictureAnalyzer {
         uint64_t seen=0;
         std::unique_lock<std::mutex> guard(lock);
         for (;;) {
-            work.wait(guard,[&]{return closing || seen!=serial;});
+            work.wait(guard,[&]{return closing || (accepting && seen!=serial);});
             if (closing) return;
             seen=serial;
+            // A sleeping helper can miss a whole picture. Only readers
+            // admitted under the lock may touch or delay release of its planes.
+            if (nextRow.load(std::memory_order_relaxed)>=height) continue;
+            participants|=1u<<index;
+            ++pending;
             guard.unlock();
             analyze(index);
             guard.lock();
@@ -94,19 +99,24 @@ public:
             std::lock_guard<std::mutex> guard(lock);
             planes=data; pitch=stride; width=w; height=h; packed=p010;
             nextRow.store(0,std::memory_order_relaxed);
-            pending=helpers;
+            participants=0;
+            accepting=true;
             ++serial;
         }
         work.notify_all();
         analyze(0);
         {
             std::unique_lock<std::mutex> guard(lock);
+            // All valid rows have now been claimed. Wait for outstanding
+            // readers, never for a worker that hasn't been scheduled yet.
+            accepting=false;
             done.wait(guard,[&]{return !pending;});
             planes=nullptr;
             pitch=nullptr;
         }
         if (!bands[0].ok) return false;
         for (unsigned i=1;i<=helpers;++i) {
+            if (!(participants&(1u<<i))) continue;
             if (!bands[i].ok) return false;
             bands[0].histogram.merge(bands[i].histogram);
         }

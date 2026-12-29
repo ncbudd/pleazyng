@@ -19,6 +19,7 @@ import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import com.edde746.plezy.libass.media.AssHandler
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -392,15 +393,45 @@ class DoviConvertingTrackOutputTest {
     }
   }
 
-  private fun extract(file: String, mode: DvConversionMode, second: Int? = null): RecordingTrackOutput {
+  @Test fun markedProfileSevenKeepsEveryBaseSampleAndReorderedTimestamp() {
+    val folder = System.getenv("PLEAZYNG_P7_FIXTURES")
+    org.junit.Assume.assumeTrue("Requires the two generated 24-picture clips", !folder.isNullOrBlank())
+    for (kind in listOf("mel", "fel")) {
+      val file = File(folder, "synthetic-p7-$kind.mp4")
+      val input = file.readBytes()
+      val native = extract(file.name, DvConversionMode.DISABLED, fixture = input)
+      val base = extract(file.name, DvConversionMode.HEVC_STRIP, fixture = input)
+      assertEquals(MimeTypes.VIDEO_DOLBY_VISION, native.formats.last().sampleMimeType)
+      assertEquals("dvhe.07.06", native.formats.last().codecs)
+      assertEquals(MimeTypes.VIDEO_H265, base.formats.last().sampleMimeType)
+      assertEquals(C.COLOR_TRANSFER_ST2084, base.formats.last().colorInfo?.colorTransfer)
+      assertEquals(24, native.samples.size)
+      assertEquals(kind == "fel", native.timestamps.zipWithNext().any { (a, b) -> a > b })
+      assertEquals(native.timestamps, base.timestamps)
+      native.samples.forEachIndexed { index, original ->
+        val stripped = base.samples[index]
+        assertArrayEquals(original.copyOf(stripped.size), stripped)
+        assertArrayEquals(byteArrayOf(0, 0, 0, 1, 126, 1), original.copyOfRange(stripped.size, stripped.size + 6))
+      }
+    }
+  }
+
+  private fun extract(
+    file: String,
+    mode: DvConversionMode,
+    second: Int? = null,
+    fixture: ByteArray? = null
+  ): RecordingTrackOutput {
     val subtitles = DefaultSubtitleParserFactory()
     val extractor = when (file) {
-      "standard.mp4", "rpu-1.mp4", "rpu-4.mp4" -> Mp4Extractor(subtitles)
+      "standard.mp4", "rpu-1.mp4", "rpu-4.mp4",
+      "synthetic-p7-fel.mp4", "synthetic-p7-mel.mp4" -> Mp4Extractor(subtitles)
       "frag.mp4" -> FragmentedMp4Extractor(subtitles)
       else -> ZlibMatroskaExtractor(subtitles, AssHandler())
     }
     val resource = if (file.startsWith("rpu-")) "/dv8-$file" else "/dv84-$file"
-    val source = checkNotNull(javaClass.getResourceAsStream(resource)).use { it.readBytes() }
+    val source = fixture
+      ?: checkNotNull(javaClass.getResourceAsStream(resource)).use { it.readBytes() }
     val bytes = if (second == null) source else secondDescription(source, second)
     fun from(position: Long): DefaultExtractorInput {
       val stream = bytes.inputStream(position.toInt(), bytes.size - position.toInt())

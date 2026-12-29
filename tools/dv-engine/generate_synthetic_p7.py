@@ -20,6 +20,8 @@ import struct
 import subprocess
 import urllib.request
 
+from synthetic_dv_mp4 import attach_samples, decoder_configuration, require
+
 
 RPU_URL = (
     "https://raw.githubusercontent.com/quietvoid/dovi_tool/"
@@ -291,7 +293,7 @@ def validate_rpu_video_packets(stream_probe: dict, packet_probe: dict, expected_
     }
 
 
-def validate_mp4_probe(probe: dict, frames: int) -> dict:
+def validate_mp4_probe(probe: dict, frames: int, *, verified_hvce=False) -> dict:
     """Require the MP4 container to identify a timestamped Profile 7 FEL track."""
     streams = probe.get("streams")
     if not isinstance(streams, list) or len(streams) != 1:
@@ -310,7 +312,7 @@ def validate_mp4_probe(probe: dict, frames: int) -> dict:
     }
     if not config or any(config.get(key) != value for key, value in expected.items()):
         raise RuntimeError("MP4 Dolby Vision configuration is not Profile 7 BL+EL+RPU")
-    has_el_decoder_config = any(
+    has_el_decoder_config = verified_hvce or any(
         item.get("side_data_type") == "HEVC enhancement-layer decoder configuration"
         for item in stream.get("side_data_list", [])
     )
@@ -419,6 +421,40 @@ def _encode_x265(
             "--max-cll", "10000,400",
         ]
     command += ["-o", str(output)]
+    _pipe_frames(command, log_path, frames, frame_factory)
+
+
+def _encode_ffmpeg(executable, output, log_path, *, width, height, frames,
+                   bframes, frame_factory, hdr10):
+    """Keep the original PTS/DTS for both layers before interleaving."""
+    keyint = frames // 2
+    # x265 signals level 8.5 (255) for lossless encoding. For a decoder
+    # trial constrain rate and level at encode time on each actual layer.
+    level, rate = ("5.1", 30000) if hdr10 else ("4.1", 10000)
+    params = (
+        f"pools=none:frame-threads=2:keyint={keyint}:min-keyint={keyint}:bframes={bframes}:"
+        f"rc-lookahead={bframes + 1}:b-adapt=0:scenecut=0:open-gop=0:aud=1:"
+        f"crf=8:level-idc={level}:vbv-maxrate={rate}:vbv-bufsize={rate}"
+    )
+    if hdr10:
+        params += (
+            ":colorprim=9:transfer=16:colormatrix=9:range=limited:hdr10=1:"
+            "master-display=G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(100000000,50):"
+            "max-cll=10000,400"
+        )
+    movie = output.with_suffix(".mp4")
+    command = [
+        executable, "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p10le",
+        "-s", f"{width}x{height}", "-r", FRAME_RATE, "-i", "pipe:0", "-c:v", "libx265",
+        "-preset", "ultrafast", "-x265-params", params, "-tag:v", "hvc1",
+        "-video_track_timescale", "24000", str(movie),
+    ]
+    _pipe_frames(command, log_path, frames, frame_factory)
+    _run([executable, "-nostdin", "-v", "error", "-i", str(movie), "-c", "copy", "-bsf:v",
+          "hevc_mp4toannexb", str(output)], log_path.with_suffix(".annexb.log"))
+
+
+def _pipe_frames(command, log_path, frames, frame_factory):
     with log_path.open("w") as log:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
         try:
@@ -433,7 +469,7 @@ def _encode_x265(
             raise
     if status:
         detail = log_path.read_text(errors="replace")[-2000:]
-        raise RuntimeError(f"x265 exited {status}; see {log_path}\n{detail}")
+        raise RuntimeError(f"{command[0]} exited {status}; see {log_path}\n{detail}")
 
 
 def _fetch_rpu(path: Path, custom: Path | None) -> None:
@@ -498,15 +534,58 @@ def _check_el(ffmpeg: str, path: Path, width: int, height: int, frames: int,
     }
 
 
+def _suffixes(data: bytes, count: int):
+    """Extract the muxer's EL and RPU units in decode order, retaining in-band EL headers."""
+    result = []
+    for unit in re.split(rb"\x00\x00\x00?\x01", data):
+        if not unit:
+            continue
+        require(len(unit) >= 2, "short NAL")
+        kind = (unit[0] >> 1) & 63
+        if kind == 35:
+            result.append([])
+        if kind in (62, 63):
+            require(result and len(unit) >= 4, "unframed or truncated Dolby unit")
+            result[-1].append(unit)
+    require(len(result) == count, "layer count mismatch")
+    for units in result:
+        require(sum(u[0] >> 1 == 62 for u in units) == 1, "expected one RPU")
+        require(any(u[0] >> 1 == 63 and u[2] >> 1 < 32 for u in units), "missing EL slice")
+    return [b"".join(struct.pack(">I", len(u)) + u for u in units) for units in result]
+
+
+def _mux_portable(ffprobe, bl, el, muxed, dest, frames):
+    """Single-track P7 with encoder timestamps and the EL's actual HEVC configuration."""
+    timelines = []
+    for layer in (bl, el):
+        probe = json.loads(subprocess.check_output([
+            ffprobe, "-v", "error", "-show_entries",
+            "stream=time_base,profile,level,width,height:packet=pts,dts,duration,flags", "-of", "json", str(layer)
+        ]))
+        validate_mp4_packets(probe, frames)
+        stream, = probe["streams"]
+        width, height, level = (BL_WIDTH, BL_HEIGHT, 153) if layer == bl else (EL_WIDTH, EL_HEIGHT, 123)
+        require(stream["time_base"] == "1/24000", "unexpected video timebase")
+        require((stream["width"], stream["height"]) == (width, height), "unexpected layer dimensions")
+        require(stream["profile"] == "Main 10" and 0 < stream["level"] <= level, "unexpected HEVC profile or level")
+        timelines.append(probe["packets"])
+    require(timelines[0] == timelines[1], "BL and EL decode order or sync samples differ")
+    config = decoder_configuration(el, b"hvcC")
+    record = struct.pack(">I4s5B19x", 32, b"dvcC", 1, 0, 7 << 1, (6 << 3) | 7, 6 << 4)
+    record += struct.pack(">I4s", 8 + len(config), b"hvcE") + config
+    attach_samples(bl, dest, _suffixes(muxed.read_bytes(), frames), record)
+    require(decoder_configuration(dest, b"hvcE") == config, "EL configuration mismatch")
+
+
 def generate(args) -> dict:
     out = args.out_dir.absolute()
     if out.exists() and any(out.iterdir()):
         raise ValueError("use a new, empty output directory")
     out.mkdir(parents=True, exist_ok=True)
-    for label, executable in (
-        ("x265", args.x265), ("dovi_tool", args.dovi_tool), ("ffmpeg", args.ffmpeg),
-        ("ffprobe", args.ffprobe), ("MP4Box", args.mp4box),
-    ):
+    tools = [("dovi_tool", args.dovi_tool), ("ffmpeg", args.ffmpeg), ("ffprobe", args.ffprobe)]
+    if not args.portable:
+        tools.extend([("x265", args.x265), ("MP4Box", args.mp4box)])
+    for label, executable in tools:
         if not Path(executable).is_file() and shutil.which(executable) is None:
             raise ValueError(f"required tool not found: {label}")
 
@@ -530,15 +609,16 @@ def generate(args) -> dict:
     demux_bl = out / "demuxed-base.hevc"
     demux_el = out / "demuxed-enhancement.hevc"
 
-    _encode_x265(
-        args.x265, bl, out / "encode-base.log", width=BL_WIDTH, height=BL_HEIGHT,
+    encode, executable = (_encode_ffmpeg, args.ffmpeg) if args.portable else (_encode_x265, args.x265)
+    encode(
+        executable, bl, out / "encode-base.log", width=BL_WIDTH, height=BL_HEIGHT,
         frames=frames, bframes=bframes,
         frame_factory=lambda index: make_bl_frame(
             frame_index=index if args.frame_markers else None
         ), hdr10=True,
     )
-    _encode_x265(
-        args.x265, el, out / "encode-enhancement.log", width=EL_WIDTH, height=EL_HEIGHT,
+    encode(
+        executable, el, out / "encode-enhancement.log", width=EL_WIDTH, height=EL_HEIGHT,
         frames=frames, bframes=bframes,
         frame_factory=lambda index: make_el_frame(
             residual=args.el_type == "FEL" and index >= frames // 2,
@@ -560,18 +640,21 @@ def generate(args) -> dict:
     _run([args.dovi_tool, "mux", "--bl", str(bl), "--el", str(p7_el), "--output", str(p7)],
          out / "mux-p7.log")
     source_rpu_check = validate_rpu_access_units(p7.read_bytes(), frames)
-    credential_key = out / ".mp4box-credentials.key"
-    try:
-        _run([args.mp4box, f"-cred={credential_key}", "-add",
-              f"{p7}:fps={FRAME_RATE}:dvp=7", "-new", str(p7_mp4)],
-             out / "mux-p7-mp4.log")
-    finally:
-        credential_key.unlink(missing_ok=True)
+    if args.portable:
+        _mux_portable(args.ffprobe, bl.with_suffix(".mp4"), el.with_suffix(".mp4"), p7, p7_mp4, frames)
+    else:
+        credential_key = out / ".mp4box-credentials.key"
+        try:
+            _run([args.mp4box, f"-cred={credential_key}", "-add",
+                  f"{p7}:fps={FRAME_RATE}:dvp=7", "-new", str(p7_mp4)],
+                 out / "mux-p7-mp4.log")
+        finally:
+            credential_key.unlink(missing_ok=True)
     probe = json.loads(_run(
         [args.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_streams", "-show_data", "-of", "json", str(p7_mp4)],
         out / "probe-p7-mp4.log",
     ))
-    container_check = validate_mp4_probe(probe, frames)
+    container_check = validate_mp4_probe(probe, frames, verified_hvce=args.portable)
     packet_probe = json.loads(_run(
         [args.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_packets",
          "-show_data", "-show_entries", "packet=pts,dts,duration,data", "-of", "json", str(p7_mp4)],
@@ -602,6 +685,9 @@ def generate(args) -> dict:
                            out / "decode-el.log", args.el_type)
 
     files = [template, bl, el, p7_el, p7, p7_mp4, rpu, demux_bl, demux_el]
+    if args.portable:
+        files.extend([bl.with_suffix(".mp4"), el.with_suffix(".mp4")])
+        container_check["hvce_matches_enhancement_track"] = True
     manifest = {
         "schema_version": 1,
         "kind": f"synthetic Dolby Vision Profile 7 {args.el_type} test input",
@@ -609,7 +695,7 @@ def generate(args) -> dict:
         "base_layer": {"width": BL_WIDTH, "height": BL_HEIGHT, "frame_rate": FRAME_RATE},
         "enhancement_layer": {"width": EL_WIDTH, "height": EL_HEIGHT, "frames": frames},
         "frame_count": frames,
-        "encoder": {"preset": "ultrafast", "b_frames": bframes, "lossless": True},
+        "encoder": {"preset": "ultrafast", "b_frames": bframes, "lossless": not args.portable},
         "rpu": {"profile": 7, "el_type": args.el_type, "frames": rpu_count,
                 "url": RPU_URL, "sha256": RPU_SHA256, "license": "MIT (dovi_tool test asset)"},
         "enhancement_design": {
@@ -647,6 +733,8 @@ def main() -> None:
         "--bframes", type=int, default=0,
         help="maximum consecutive B frames (default: 0 for deterministic BL/EL timing; use 3 to stress reordering)",
     )
+    parser.add_argument("--portable", action="store_true",
+                        help="use level-constrained FFmpeg libx265 and the built-in P7 muxer for decoder trials")
     parser.add_argument("--x265", default=shutil.which("x265") or "x265")
     parser.add_argument("--dovi-tool", default=shutil.which("dovi_tool") or "dovi_tool")
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg") or "ffmpeg")

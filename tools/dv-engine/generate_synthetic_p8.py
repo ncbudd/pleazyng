@@ -14,87 +14,15 @@ import struct
 import subprocess
 import tempfile
 
-
-def require(ok, reason):
-    if not ok:
-        raise ValueError(reason)
-
-
-def u32(data, offset):
-    return struct.unpack_from(">I", data, offset)[0]
-
-
-def boxes(data, start, end):
-    while start < end:
-        require(end - start >= 8, "partial MP4 atom")
-        size = u32(data, start)
-        require(8 <= size <= end - start, "unexpected MP4 atom size")
-        yield bytes(data[start + 4:start + 8]), start
-        start += size
-
-
-def find(data, start, end, kind):
-    hits = [offset for name, offset in boxes(data, start, end) if name == kind]
-    require(len(hits) == 1, f"expected one {kind!r}")
-    return hits[0]
+from synthetic_dv_mp4 import attach_samples, require
 
 
 def attach(base, destination, rpu, count, level, compatibility):
     require(rpu.startswith(bytes.fromhex("0000000119")) and b"\x00\x00\x01" not in rpu[4:],
             "expected a single escaped RPU from dovi_tool")
     unit = struct.pack(">IH", len(rpu) - 2, 0x7c01) + rpu[4:]
-    with base.open("rb") as source:
-        prefix = source.read(4096)
-        mdat = next(pos for name, pos in boxes(prefix, 0, base.stat().st_size) if name == b"mdat")
-        end = mdat + u32(prefix, mdat)
-        source.seek(end)
-        movie = bytearray(source.read())
-        require(movie[4:8] == b"moov" and u32(movie, 0) == len(movie), "expected trailing movie")
-        path = [0]
-        for kind in (b"trak", b"mdia", b"minf", b"stbl"):
-            parent = path[-1]
-            path.append(find(movie, parent + 8, parent + u32(movie, parent), kind))
-        table = path[-1]
-
-        def child(kind):
-            return find(movie, table + 8, table + u32(movie, table), kind)
-
-        stsz, stco, stsd = child(b"stsz"), child(b"stco"), child(b"stsd")
-        chunk_count = u32(movie, stco + 12)
-        require(1 <= chunk_count <= count and u32(movie, stco) == 16 + chunk_count * 4 and
-                u32(movie, stco + 16) == mdat + 8, "invalid video chunk table")
-        require(u32(movie, stsz + 12) == 0 and u32(movie, stsz + 16) == count and
-                u32(movie, stsz) == 20 + count * 4, "unexpected sample sizes")
-        entry = stsd + 16
-        require(u32(movie, stsd + 12) == 1 and movie[entry + 4:entry + 8] == b"hvc1", "expected hvc1")
-        at = entry + u32(movie, entry)
-        require(at == stsd + u32(movie, stsd), "unexpected trailing description")
-        chunks = list(boxes(movie, entry + 86, at))
-        require(not any(k in (b"dvcC", b"dvvC") for k, _ in chunks), "unexpected Dolby record")
-        hvcc = find(movie, entry + 86, at, b"hvcC")
-        require(movie[hvcc + 29] & 3 == 3, "expected four-byte NAL lengths")
-        record = struct.pack(">I4s5B19x", 32, b"dvvC", 1, 0, 8 << 1, (level << 3) | 5, compatibility << 4)
-        for parent in [*path, stsd, entry]:
-            struct.pack_into(">I", movie, parent, u32(movie, parent) + len(record))
-        source.seek(mdat + 8)
-        with destination.open("xb") as out:
-            out.write(prefix[:mdat])
-            out.write(struct.pack(">I4s", end - mdat + count * len(unit), b"mdat"))
-            # Large tracks are split into several consecutive chunks.
-            chunk = 0
-            for i in range(count):
-                entry_offset = stco + 16 + 4 * chunk
-                if chunk < chunk_count and u32(movie, entry_offset) == source.tell():
-                    struct.pack_into(">I", movie, entry_offset, out.tell())
-                    chunk += 1
-                offset = stsz + 20 + 4 * i
-                size = u32(movie, offset)
-                require(0 < size <= end - source.tell(), "sample outside media data")
-                out.write(source.read(size))
-                out.write(unit)
-                struct.pack_into(">I", movie, offset, size + len(unit))
-            require(source.tell() == end and chunk == chunk_count, "unexpected chunk boundaries")
-            out.write(movie[:at] + record + movie[at:])
+    record = struct.pack(">I4s5B19x", 32, b"dvvC", 1, 0, 8 << 1, (level << 3) | 5, compatibility << 4)
+    attach_samples(base, destination, [unit] * count, record)
 
 
 def verify(path, count, compatibility, transfer):
