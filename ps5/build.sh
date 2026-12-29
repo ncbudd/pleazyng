@@ -55,6 +55,7 @@ assets="$tree/projects/evoplayer/assets"
     git -C "$scratch/compiler/OpenAGC" archive HEAD -- CMakeLists.txt LICENSE include src |
         tar -x -C "$tree/third_party/openagc"
     python3 ps5/install_openagc_vm_lock.py "$tree/third_party/openagc"
+    python3 -B ps5/prepare_openagc_game_app.py "$tree/third_party/openagc"
     (cd "$assets/pleazyng" && sha256sum anvil.sb anvil.reflection anvil-s.bin anvil-m.bin > anvil.sha256)
 )
 git init -q "$scratch/wasm3"

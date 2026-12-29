@@ -15,6 +15,7 @@ import integrate
 import release
 import tv
 from install_openagc_vm_lock import install as install_openagc_vm_lock
+from prepare_openagc_game_app import prepare as prepare_openagc_game_app
 
 
 class Package(unittest.TestCase):
@@ -85,6 +86,62 @@ int main(void)
         self.assertIn("player/third_party/openagc/src/pleazyng_vm_operation_lock.c", source_release)
         self.assertIn("pleazyng/ps5/install_openagc_vm_lock.py", source_release)
         self.assertIn(release.HERE / "openagc_vm_operation_lock.h", set(release.ps5_source_files()))
+
+    def test_openagc_game_app_omits_payload_kernel_helpers_and_unqualified_videoout(self):
+        source = """int32_t agcProsperoPrepareGpuCredentials(void)
+{
+    if (kernel_set_ucred_authid(getpid(), 1) != 0)
+        return AGC_ERROR_NOT_INITIALIZED;
+    return kernel_get_proc(getpid()) ? AGC_OK : AGC_ERROR_NOT_INITIALIZED;
+}
+
+int32_t agcProsperoGetRuntimeProfile(void *out)
+{
+    return out ? AGC_OK : AGC_ERROR_INVALID_ARGUMENT;
+}
+
+int32_t agcProsperoInitialize(void)
+{
+    if (agcProsperoPrepareGpuCredentials() != AGC_OK)
+        return AGC_ERROR_NOT_INITIALIZED;
+    return open("/dev/gc", 2) < 0 ? AGC_ERROR_NOT_INITIALIZED : AGC_OK;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "openagc"
+            (root / "src").mkdir(parents=True)
+            driver = root / "src/driver_prospero.c"
+            driver.write_text(source)
+            prepare_openagc_game_app(root)
+            prepare_openagc_game_app(root)
+            preprocessed = subprocess.run(
+                ["cc", "-E", "-P", "-DOPENAGC_PROSPERO_APP", str(driver)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertNotIn("kernel_", preprocessed)
+            self.assertIn('open("/dev/gc", 2)', preprocessed)
+
+        names = set(integrate.OPENAGC_APP_SOURCE_NAMES)
+        self.assertIn("driver_prospero.c", names)
+        self.assertIn("videoout_generic.c", names)
+        self.assertIn("pleazyng_vm_operation_lock.c", names)
+        self.assertNotIn("driver_sony_exports.c", names)
+        self.assertNotIn("videoout_prospero.c", names)
+        self.assertNotIn("videoout_patch.c", names)
+        fragment = integrate.openagc_makefile_fragment()
+        self.assertIn("-DOPENAGC_PROSPERO_APP", fragment)
+        runtime = (release.HERE / "native/anvil_agc_runtime.cpp").read_text()
+        self.assertIn("if (result != AGC_OK) {\n      disabled_ = true;\n      return false;\n    }", runtime)
+        self.assertIn("if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;", runtime)
+        motion = (release.HERE / "native/motion.hpp").read_text()
+        self.assertIn("result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline)", motion)
+        self.assertIn("result=plz_refine(r,a,b,m,deadline,NULL,modelQuality,factor)", motion)
+        build = (release.HERE / "build.sh").read_text()
+        self.assertIn("prepare_openagc_game_app.py", build)
+        self.assertIn(
+            release.HERE / "prepare_openagc_game_app.py",
+            set(release.ps5_source_files()),
+        )
 
     def test_privacy_policy_is_required_by_package_and_source_build(self):
         asset = "assets/licenses/pleazyng/PRIVACY.md"

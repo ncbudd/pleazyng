@@ -271,15 +271,18 @@ the playback callback with an expired deadline after submission and a
 subsequent successful frame. The pipeline must reject truncated reflection
 data and a mismatched address window before creating a shader.
 Generic OpenAGC does not execute shaders. Use the desktop reference test for
-pixel accuracy. The embedded player now lazily binds each decoder to a
+pixel accuracy. The embedded player lazily binds each decoder to a
 process-owned OpenAGC device and direct Prospero compute queue. It creates the
 matching S or M graph, model buffer, arena, command buffer and fence on demand,
 dispatches both Normal and Fast modes, and keeps CPU ANVIL as the fallback when
 the runtime, capability, allocation or dispatch is unavailable. The queue and
-all buffers remain owned until a submitted fence is retired. The installed
-driver credential preload path is not built. This integration has compiled and
-passed host regressions, but no PS5 shader output or hardware timing has been
-captured; real-device output and sustained deadline qualification remain open.
+all buffers remain owned until a submitted fence is retired. The packaged game
+app does not call payload-CRT kernel credential helpers or alter process
+credentials. Its `/dev/gc` open is the runtime capability check; inaccessible
+GPU access returns to CPU ANVIL. The unqualified payload-only VideoOut patch
+path is not linked into the app. This integration has passed host regressions,
+but the updated cross-build, PS5 shader output and hardware timing remain
+unqualified.
 
 The compiler and reflection API come from
 [OpenAGC PSBC](https://github.com/OpenAGC/openagc-psbc/tree/7a6974f8d143e6cec561cbc418527604336082d2).

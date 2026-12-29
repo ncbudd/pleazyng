@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Fix PS5 ANVIL runtime compilation against the pinned payload SDK while preserving serialized memory operations.
+- Fix PS5 ANVIL game-app linking while preserving serialized memory operations. The app leaves launch credentials unchanged, checks direct GPU access at `/dev/gc`, and falls back to CPU inference when that access is unavailable.
 
 - Preserve Dolby Vision and P010 playback behavior while bringing the native Kotlin sources within formatting and static-analysis limits.
 - Add native PS5 parental controls with a persisted PIN, age limit, unrated-video handling, per-channel IPTV/Xtream/Jellyfin/Emby locks and protected playback across local, server, Live TV, saved picks, Watch Together and Multiview routes.

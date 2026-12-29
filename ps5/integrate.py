@@ -4,6 +4,32 @@ import shutil
 import re
 
 
+OPENAGC_APP_SOURCE_NAMES = (
+    "runtime.c", "capabilities.c", "memory.c", "cb.c", "cb_builders.c",
+    "context_state.c", "register_defaults.c", "register_defaults_v0.c",
+    "register_defaults_v4.c", "register_defaults_v5.c", "register_defaults_v7.c",
+    "register_defaults_v8.c", "register_defaults_v9.c", "register_defaults_v10.c",
+    "register_defaults_v11.c", "register_defaults_versions.c", "acb.c", "dcb.c",
+    "texture.c", "shader.c", "graphics.c", "game_compat.c", "driver_ops.c",
+    "driver_registry.c", "agc_workload_packet.c", "agc_workload_state.c",
+    "videoout_generic.c", "driver_prospero.c", "pleazyng_vm_operation_lock.c",
+)
+
+
+def openagc_makefile_fragment():
+    sources = " \\\n+    ".join(OPENAGC_APP_SOURCE_NAMES)
+    return f"""OPENAGC_ROOT := ../../third_party/openagc
+OPENAGC_SOURCE_NAMES := {sources}
+ifneq ($(wildcard $(OPENAGC_ROOT)/src/runtime.c),)
+    OPENAGC_SRCS := $(addprefix $(OPENAGC_ROOT)/src/,$(OPENAGC_SOURCE_NAMES))
+    CFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -DOPENAGC_PROSPERO_APP -I$(OPENAGC_ROOT)/include
+    CXXFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -DOPENAGC_PROSPERO_APP -I$(OPENAGC_ROOT)/include
+else
+    OPENAGC_SRCS :=
+endif
+C_SRCS := $(PP_SRCS) $(UI_SRCS) $(MEDIA_SRCS) $(ADDON_SRCS) $(OPENAGC_SRCS)"""
+
+
 def replace(path, needle, replacement):
     data = path.read_text()
     if data.count(needle) != 1:
@@ -224,23 +250,7 @@ def integrate(app):
     makefile=app / "Makefile"
     replace(makefile,
             "C_SRCS := $(PP_SRCS) $(UI_SRCS) $(MEDIA_SRCS) $(ADDON_SRCS)",
-            """OPENAGC_ROOT := ../../third_party/openagc
-OPENAGC_SOURCE_NAMES := runtime.c capabilities.c memory.c cb.c cb_builders.c \\
-    context_state.c register_defaults.c register_defaults_v0.c register_defaults_v4.c \\
-    register_defaults_v5.c register_defaults_v7.c register_defaults_v8.c \\
-    register_defaults_v9.c register_defaults_v10.c register_defaults_v11.c \\
-    register_defaults_versions.c acb.c dcb.c texture.c shader.c graphics.c \\
-    game_compat.c driver_ops.c driver_registry.c driver_sony_exports.c \\
-    agc_workload_packet.c agc_workload_state.c videoout_patch.c videoout_prospero.c \\
-    driver_prospero.c pleazyng_vm_operation_lock.c
-ifneq ($(wildcard $(OPENAGC_ROOT)/src/runtime.c),)
-    OPENAGC_SRCS := $(addprefix $(OPENAGC_ROOT)/src/,$(OPENAGC_SOURCE_NAMES))
-    CFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -I$(OPENAGC_ROOT)/include
-    CXXFLAGS += -DOPENAGC_PROSPERO -DOPENAGC_REQUIRE_ABI -I$(OPENAGC_ROOT)/include
-else
-    OPENAGC_SRCS :=
-endif
-C_SRCS := $(PP_SRCS) $(UI_SRCS) $(MEDIA_SRCS) $(ADDON_SRCS) $(OPENAGC_SRCS)""")
+            openagc_makefile_fragment())
     replace(makefile,
             "CORE_OBJS := $(CORE_SRCS:.cpp=.o)",
             "CORE_SRCS += media/src/evo_anvil_agc_runtime.cpp\n"
