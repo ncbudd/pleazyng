@@ -2908,3 +2908,50 @@ that selector. Run the revised flow on a new immutable source commit before
 classifying the picker failure as an application defect or marking this codec
 journey passed. The full failure artifact is retained under
 `/home/keith/Documents/qa/pleazyng-interactive-qa-20261218/tablet-run-50774838445/`.
+
+### Latest execution checkpoint — 2026-12-29 12:09 UTC
+
+Commit `d9aa21fad851053a36da4fe2ce6f1df3022b4162` is pushed to
+`qa/headless-build-qualification-20261218`. It gives the shared Back control an
+explicit localized button semantic and updates the Linux UI harness to keep
+multiline accessibility names and verify the real Play/Back/Search route.
+Focused Linux workflow tests and Back-button widget tests passed before the
+commit.
+
+The exact-source Linux desktop interaction run
+[`52515962808`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962808)
+is in progress on x64 and ARM64. The Windows desktop integration run
+[`52515962887`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962887)
+is in progress on x64 and ARM64. Neither has completed its interactive result.
+The current-source Android/iOS aggregate
+[`52515962809`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962809)
+is exercising Android phone, Fold and Fire TV; Fire Tablet is queued, and the
+matrix includes universal tablet, Android API 28, and both Automotive targets.
+Its iOS simulator build and Podfile-lock lanes are queued. The exact-source
+universal macOS app interaction run
+[`52515962820`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962820)
+is queued.
+
+The older aggregate at `52509818541` used source `8bc64f1d7`, before the Back
+semantic fix. Its run snapshot, available live logs and artifact inventory are
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52509818541/`;
+it was canceled after the replacement exact-source aggregate started. It has
+no qualification result.
+
+Nonpublishing package lanes were started from the same QA branch: Amazon Vega
+[`52516295738`](https://github.com/snapetech-org/pleazyng/actions/runs/52516295738)
+and Samsung Tizen x64 tester package
+[`52516299948`](https://github.com/snapetech-org/pleazyng/actions/runs/52516299948).
+Both are still in progress. PS5 run `52515310819` belongs to a separate source
+commit and remains untouched; the QA branch PS5 build has not started. An
+older Apple compile remains queued on another source, so tvOS has no current
+source compile or interactive result. webOS remains blocked from this branch
+because its runner selector admits the required 60 GiB private lane only for
+trusted main dispatches; the QA branch cannot claim that capacity. aerynOS
+still requires an exact-source attested core Linux artifact, which this branch
+does not yet have.
+
+These are separate, still-running build and interaction lanes. No result in
+this checkpoint establishes every screen, menu or control, physical device,
+store package, tvOS, webOS, aerynOS, or the complete goal.
