@@ -2810,9 +2810,15 @@ when AT-SPI `set_text_contents` left the Search field empty. This was a harness
 input failure: the screenshot showed the opened navigation rail and Search
 screen, with no entered query. The harness now types through xdotool and checks
 the accessible text and length. Its 17 local workflow-contract tests passed.
-The same-source requalification is run
+The first requalification,
 [`52508023441`](https://github.com/snapetech-org/pleazyng/actions/runs/52508023441),
-currently in progress; no result is claimed yet. Failure logs and screenshots
+was superseded and canceled while both architecture jobs were still building
+the seeded Jellyfin fixture; it produced no UI result. Its pre-cancel job
+snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-linux-run-52508023441/run-snapshot-before-cancel.json`.
+The exact-current-source run
+[`52509818427`](https://github.com/snapetech-org/pleazyng/actions/runs/52509818427)
+is now building the x64 and ARM64 app fixtures. Failure logs and screenshots
 from `52503309003` are retained under
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52503309003/`.
 
@@ -2827,9 +2833,28 @@ visible, and landscape mobile rails go directly to Downloads. The phone
 failure screenshot and logs, together with incomplete Fold and Fire TV lane
 evidence from the canceled aggregate, remain under
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52498375067/`.
-A new exact-source aggregate is required before the Android lanes can be
-qualified. Local validation passed 45 Maestro flow-contract tests, 47 runner
-tests, YAML parsing, and `git diff --check`.
+Aggregate run
+[`52508023353`](https://github.com/snapetech-org/pleazyng/actions/runs/52508023353)
+was superseded and canceled while the phone, Fold, and Fire TV jobs were
+building interaction APKs; its pre-cancel snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52508023353/run-snapshot-before-cancel.json`.
+The exact-current-source aggregate
+[`52509818541`](https://github.com/snapetech-org/pleazyng/actions/runs/52509818541)
+is building those three lanes, with tablet and iOS lanes queued behind hosted
+capacity. No Android or iOS qualification result is claimed yet. Local
+validation passed 45 Maestro flow-contract tests, 47 runner tests, YAML
+parsing, and `git diff --check`.
+
+The Windows x64 and ARM64 UI workflow was dispatched once against source
+`8bc64f1d7` as run
+[`52510472736`](https://github.com/snapetech-org/pleazyng/actions/runs/52510472736).
+Its app builds are in progress. The newer macOS run
+[`52500087848`](https://github.com/snapetech-org/pleazyng/actions/runs/52500087848),
+from `e8bd270c9`, remains queued; the product-source diff since that commit is
+limited to the interactive QA flow, tests, and coverage documentation. Two
+older queued macOS runs at `f673a729` and `4eb87fbf` had not started jobs and
+were canceled after preserving their snapshots under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-macos-runs/`.
 
 ### Linux Project Gutenberg OPDS — 2026-12-21
 
