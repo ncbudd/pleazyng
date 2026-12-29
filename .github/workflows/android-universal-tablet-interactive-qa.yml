@@ -19,6 +19,11 @@ on:
         type: boolean
         required: false
         default: false
+      minified_qa:
+        description: Run the minified release-engine Android instrumentation target on the disposable phone emulator.
+        type: boolean
+        required: false
+        default: false
       flow_path:
         description: Optional single .maestro flow path for focused interaction checks.
         type: string
@@ -251,6 +256,10 @@ jobs:
           MAESTRO_SKIP_JELLYFIN_BUILD: "true"
           MAESTRO_JELLYFIN_PORT: "18096"
         run: python3 scripts/maestro/run_maestro_ci.py profile-regressions --disposable-emulator --fail-fast
+
+      - name: Run minified Android R8 reachability instrumentation
+        if: ${{ inputs.minified_qa && inputs.device_class == 'phone' }}
+        run: python3 scripts/maestro/run_maestro_ci.py android-r8-reachability --fail-fast
 
       - name: Capture Android ${{ inputs.device_class }} emulator diagnostics
         if: failure()

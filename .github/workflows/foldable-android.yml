@@ -23,6 +23,11 @@ on:
         type: boolean
         required: false
         default: false
+      minified_qa:
+        description: Run the minified release-engine Android instrumentation target on the disposable emulator.
+        type: boolean
+        required: false
+        default: false
       flow_path:
         description: Optional single .maestro flow path for the Fold, Android phone or universal Pixel Tablet lane.
         type: string
@@ -52,6 +57,11 @@ on:
         default: false
       source_only:
         description: Build and interact with the exact workflow source on a disposable Android emulator without a release package; select one Android target.
+        type: boolean
+        required: false
+        default: false
+      minified_qa:
+        description: Run the minified release-engine Android instrumentation target on the disposable emulator.
         type: boolean
         required: false
         default: false
@@ -494,6 +504,7 @@ jobs:
       release_run: ${{ inputs.release_run }}
       source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}
       flow_path: ${{ inputs.flow_path }}
+      minified_qa: ${{ inputs.minified_qa }}
       device_class: phone
       source_only: ${{ inputs.source_only }}
     permissions:

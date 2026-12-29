@@ -52,6 +52,7 @@ jobs:
     with:
       target: ${{ matrix.target }}
       source_only: true
+      minified_qa: ${{ matrix.target == 'phone' }}
     permissions:
       actions: read
       contents: read
