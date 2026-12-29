@@ -16,7 +16,7 @@ static auto edid=fixture::standard();
 static auto display=plzdv::parseEdid(edid.data(),edid.size());
 static bool burst,continuous,timed;
 static unsigned pictures;
-static std::FILE *checks;
+static std::FILE *checks,*rows;
 
 extern "C" void begin_test(){
     if(continuous)return; // Timed cycles must keep one uninterrupted session.
@@ -30,7 +30,14 @@ extern "C" void begin_test(){
         checks=std::fopen(path,burst?"wb":"rb");
         assert(checks);
     }
-    if(continuous){assert(plzdv::armBridge(display,mode));return;}
+    if(continuous){
+        if(!timed)if(auto output=std::getenv("PS5_BRIDGE_ROWS")){
+            rows=std::fopen(output,"wb");
+            assert(rows);
+        }
+        assert(plzdv::armBridge(display,mode));
+        return;
+    }
     assert(burst?plzdv::armAnalyzerSequence(display,mode):plzdv::armWire(display,mode));
 }
 
@@ -49,7 +56,18 @@ extern "C" int retire_picture(uint64_t token,int64_t pts,int index){
             if(std::fread(&expected,sizeof(expected),1,checks)!=1 ||
                expected!=rgbCrc(capture.data(),capture.size()))return 0;
         }
+        if(rows){
+            unsigned char rgb[3840*3];
+            for(int y:{0,1,2,3,1080}){
+                for(int x=0;x<3840;x++){
+                    uint32_t pixel=capture[y*3840+x];
+                    for(int c=0;c<3;c++)rgb[3*x+c]=pixel>>(16-8*c);
+                }
+                if(std::fwrite(rgb,1,sizeof(rgb),rows)!=sizeof(rgb))return 0;
+            }
+        }
         if(!timed && index==23){
+            if(rows && std::fclose(rows))return 0;
             if(checks)std::fclose(checks);
             stopBridge();
             wire_close();

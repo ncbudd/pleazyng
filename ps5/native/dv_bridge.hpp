@@ -26,9 +26,9 @@ struct BridgeSession {
                tileMap.load()==map && wireSinkLocked(readEdid,sink);
     }
     static int convert(BridgeSession& session,Slot& slot,StandardDvMetadata metadata,
-                       const uint16_t *src,int w,int h,int64_t pts){
+                       const uint16_t *src,int w,int h,int64_t pts,plz_dv_dispatch dispatch,void *owner){
         return Transport::convert<true>(slot.picture,session.cache,std::move(metadata),src,
-                                       size_t(w)*h*3/2,w,h,pts,session.map);
+                                       size_t(w)*h*3/2,w,h,pts,session.map,dispatch,owner);
     }
     void pop(){
         --count;
@@ -111,7 +111,8 @@ bool armBridge(const Sink& sink,const plz_output_sample& mode){
     return true;
 }
 static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const void *raw,
-                              const uint16_t *src,int w,int h,int64_t pts,int profile){
+                              const uint16_t *src,int w,int h,int64_t pts,int profile,
+                              plz_dv_dispatch dispatch,void *owner){
     // claim serializes producers. Do the full raster pass outside probeLock
     // so a renderer can retire the previous picture while decoding the next.
     bool full=false;
@@ -128,7 +129,7 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
             if(full){
                 slot.picture.metadata.scene_refresh=m.scene_refresh;
                 result=PLZ_DV_PACKED;
-            }else result=BridgeSession::convert(*run,slot,std::move(m),src,w,h,pts);
+            }else result=BridgeSession::convert(*run,slot,std::move(m),src,w,h,pts,dispatch,owner);
         }
     }catch(const std::bad_alloc&){result=PLZ_DV_NO_MEMORY;}
     std::lock_guard<std::mutex> guard(probeLock);

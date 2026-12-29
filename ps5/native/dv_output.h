@@ -62,6 +62,11 @@ uint64_t pleazyng_dv_observed_token(void);
 // Only single-layer mapping code may use the profile-bearing entry points.
 // A zero profile retains the stricter FEL-only transport contract.
 int pleazyng_dv_queue_profile(plz_dv_stream *,uint64_t,const void *,uint16_t *,size_t,int,int,int64_t,int);
+// Borrow the decoder's existing slice team for the synchronous packing pass.
+// All callbacks finish before this returns. The picture never owns that team.
+typedef void (*plz_dv_slice)(void *job,int index,int count);
+typedef void (*plz_dv_dispatch)(void *owner,plz_dv_slice slice,void *job,int count);
+uint64_t pleazyng_dv_finish_sliced(const void *,const uint16_t *,int,int,int64_t,int,plz_dv_dispatch,void *);
 uint64_t pleazyng_dv_finish_profile(const void *,const uint16_t *,int,int,int64_t,int);
 uint64_t pleazyng_dv_finish(const void *metadata,const uint16_t *yuv,int width,int height,int64_t pts);
 #ifdef __cplusplus

@@ -24,7 +24,10 @@ GPU_FILES = ("anvil.sb", "anvil.reflection", "anvil.sha256")
 GPU_PATHS = {"assets/pleazyng/" + name for name in GPU_FILES}
 GPU_MODEL_FILES = ("anvil-s.bin", "anvil-m.bin")
 GPU_ASSET_PATHS = GPU_PATHS | {"assets/pleazyng/" + name for name in GPU_MODEL_FILES}
+HDMI_TOOLS = ("check_hdmi_capture.py", "ps5_hdmi_capture.py", "test_ps5_hdmi_capture.py",
+              "emulate_ps5_hdmi_video.py")
 PS5_SOURCE_PATTERNS = (
+    "hdmi/*.py", "hdmi/*.c", "hdmi/*.cpp", "hdmi/*.h", "hdmi/*.patch", "hdmi/*.md",
     "*.cpp", "*.inc", "*.c", "*.h", "*.py", "*.sh", "*.hpp", "*.patch", "*.json", "*.md", "NOTICE",
     "tests/*.py", "tests/*.h", "tests/*.hpp", "tests/*.cpp", "tests/*.c", "tests/*.sh", "shaders/*.comp",
     "licenses/*.txt", "native/*.cpp", "native/*.hpp", "native/*.h",
@@ -102,6 +105,8 @@ def source_bundle(tree, target):
         for file in sorted(files):
             require(".git" not in Path(file).parts and Path(file).name != ".env", file)
             tar.add(tree / file, "player/" + file, recursive=False)
+        for name in HDMI_TOOLS:
+            tar.add(ROOT / "scripts" / name, "pleazyng/scripts/" + name, recursive=False)
         for file in ps5_source_files():
             tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
@@ -161,6 +166,10 @@ def verify_source(path, version):
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
     for name in ("music.hpp", "auto_download.hpp", "party.hpp", "party_socket.hpp", "party_menu.hpp", "direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "plex_pairing.h", "connectors.hpp", "home_feed.hpp", "find_next.hpp", "picks.hpp", "profile_menu.hpp", "profiles.hpp", "hub.hpp", "private_gateway.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "pane_decoder.h", "pane_demux.h", "pane_software.h", "dv_base.h", "hdr_preview.hpp", "rgba10.hpp", "pane_surface.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "anvil_spec.h", "winograd.hpp", "dv_carrier.hpp", "dv_hdmi.hpp", "dv_output.hpp", "dv_output.h", "videoout.h", "videoout_tiles.h", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
+        required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
+    required.update("pleazyng/scripts/" + name for name in HDMI_TOOLS)
+    required.add("pleazyng/ps5/hdmi/vendor_path.py")
+    for name in ("dv_bridge.hpp", "dv_bars.hpp", "dv_sequence.hpp", "videoout_mode.h", "videoout_report.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
     required.update("player/projects/evoplayer/" + name for name in GPU_PATHS)
     required.add("player/projects/evoplayer/assets/licenses/pleazyng/OpenAGC-LICENSE")

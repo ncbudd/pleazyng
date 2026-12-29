@@ -348,3 +348,17 @@ The prepared-player test `ps5/tests/videoout_wire.sh` compares complete
 `PS5_FEL_CLIP` and optionally `PS5_FEL_LONG_CLIP` as absolute paths to the
 24-picture and 120-cycle marked clips for real FFmpeg decode, composition
 and continuous flip timing on the host. The timed run omits readback.
+
+The marked-clip check also extracts the five monitoring rows from 24
+retired continuous frames. It starts the production controller on a new
+private pseudo-terminal, feeds those rows through a pipe, checks the exact
+vendor slot and enable commands, then replaces the carrier with a blank
+picture and verifies restoration. To repeat this from the test kit on
+Linux or macOS without a console, serial adapter or HDMI equipment, run
+
+```sh
+python3 -B scripts/emulate_ps5_hdmi_video.py PS5-P7-FEL-4K-24frames.rows
+```
+
+The emulator cannot open a user-supplied serial device. Its input file
+contains sampled rows from a host readback. No TV response is simulated.

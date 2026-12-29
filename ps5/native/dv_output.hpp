@@ -233,46 +233,25 @@ private:
         int width=0,height=0;
         int64_t pts=INT64_MIN;
     };
-    // This part is independent of presentation history. The decoder can
-    // release both the 12-bit source and its metadata before the flip.
-    template<bool Tiled=false>
-    static int convert(Picture& picture,std::shared_ptr<Recycle>& recycle,StandardDvMetadata m,
-                       const uint16_t *yuv,size_t words,int w,int h,int64_t time,const plz_tile_row *map=nullptr){
-        if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
-           words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
-        const int rasterHeight=w==3840?2160:w==1920 && h<1080?1080:h;
-        const int top=(rasterHeight-h)/2;
-        if(rasterHeight!=h){
-            auto area=m.active_area.value_or(std::array<uint16_t,4>{});
-            if(area[0]+area[1]>=w || area[2]+area[3]>=h)return PLZ_DV_UNSUPPORTED_METADATA;
-            area[2]+=top;
-            area[3]+=rasterHeight-h-top;
-            m.active_area=area;
-        }
-        const size_t pixels=size_t(w)*h;
-        if constexpr(Tiled)if(!map || w!=3840 || rasterHeight!=2160)return PLZ_DV_INVALID_FRAME;
-        const size_t bytes=(Tiled?plz_tiled_words(w,rasterHeight):size_t(w)*rasterHeight)*sizeof(uint32_t);
-        if(!recycle)try {
-            recycle=std::make_shared<Recycle>();
-        }catch(const std::bad_alloc&){return PLZ_DV_NO_MEMORY;}
-        Buffer dest=recycle->take(bytes);
-        if(!dest)return PLZ_DV_NO_MEMORY;
+    template<bool Tiled>
+    static int packRows(uint32_t *dest,const uint16_t *yuv,size_t pixels,int w,int h,int top,
+                        int start,int end,const plz_tile_row *map,StandardDvColorSpace space){
         // Place full-width cropped pictures without scaling, keeping
         // the original chroma phase across the black bars.
-        const unsigned black=m.space==StandardDvColorSpace::kIpt?0:256;
+        const unsigned black=space==StandardDvColorSpace::kIpt?0:256;
         // For live output write each group of four pixels directly to
         // scanout order. The map's four-word runs are checked at arming.
         // Initialize the padded bottom edge as well as the active rows.
-        for(int row=0;row<(Tiled?2176:rasterHeight);row++){
+        for(int row=start;row<end;row++){
             const int y=row-top;
             const size_t first=size_t(row)*w;
             auto tiledAt=[&](int x){
-                return dest.get()+size_t(row&~127)*w+(x/512)*65536+map[row%128][x%512];
+                return dest+size_t(row&~127)*w+(x/512)*65536+map[row%128][x%512];
             };
             if(y<0 || y>=h){
                 if constexpr(Tiled){
                     for(int x=0;x<w;x+=4)std::fill_n(tiledAt(x),4,UINT32_C(0xff800000)|(black<<4));
-                }else std::fill_n(dest.get()+first,w,UINT32_C(0x800000)|(black<<4));
+                }else std::fill_n(dest+first,w,UINT32_C(0x800000)|(black<<4));
                 continue;
             }
             // Chroma phase stays relative to the decoded picture, even
@@ -306,7 +285,7 @@ private:
                         _mm_storeu_si128(reinterpret_cast<__m128i*>(tiledAt(col)),_mm_unpacklo_epi16(gy,red));
                         _mm_storeu_si128(reinterpret_cast<__m128i*>(tiledAt(col+4)),_mm_unpackhi_epi16(gy,red));
                     }else{
-                        auto out=reinterpret_cast<__m128i*>(dest.get()+first+col);
+                        auto out=reinterpret_cast<__m128i*>(dest+first+col);
                         _mm_storeu_si128(out,_mm_unpacklo_epi16(gy,red));
                         _mm_storeu_si128(out+1,_mm_unpackhi_epi16(gy,red));
                     }
@@ -328,9 +307,51 @@ private:
                 const unsigned c=(3*hi+lo+2)/4;
                 const auto rgb=((c>>4)<<16)|((value>>4)<<8)|((c&15)<<4)|(value&15);
                 if constexpr(Tiled)*tiledAt(x)=rgb|UINT32_C(0xff000000);
-                else dest.get()[i]=rgb;
+                else dest[i]=rgb;
             }
         }
+        return PLZ_DV_PACKED;
+    }
+    // This part is independent of presentation history. The decoder can
+    // release both the 12-bit source and its metadata before the flip.
+    template<bool Tiled=false>
+    static int convert(Picture& picture,std::shared_ptr<Recycle>& recycle,StandardDvMetadata m,
+                       const uint16_t *yuv,size_t words,int w,int h,int64_t time,const plz_tile_row *map=nullptr,
+                       plz_dv_dispatch dispatch=nullptr,void *owner=nullptr){
+        if(!yuv || time==INT64_MIN || w<2 || w>4096 || h<2 || h>2160 || ((w|h)&1) ||
+           words!=size_t(w)*h*3/2)return PLZ_DV_INVALID_FRAME;
+        const int rasterHeight=w==3840?2160:w==1920 && h<1080?1080:h;
+        const int top=(rasterHeight-h)/2;
+        if(rasterHeight!=h){
+            auto area=m.active_area.value_or(std::array<uint16_t,4>{});
+            if(area[0]+area[1]>=w || area[2]+area[3]>=h)return PLZ_DV_UNSUPPORTED_METADATA;
+            area[2]+=top;
+            area[3]+=rasterHeight-h-top;
+            m.active_area=area;
+        }
+        const size_t pixels=size_t(w)*h;
+        if constexpr(Tiled)if(!map || w!=3840 || rasterHeight!=2160)return PLZ_DV_INVALID_FRAME;
+        const size_t bytes=(Tiled?plz_tiled_words(w,rasterHeight):size_t(w)*rasterHeight)*sizeof(uint32_t);
+        if(!recycle)try {
+            recycle=std::make_shared<Recycle>();
+        }catch(const std::bad_alloc&){return PLZ_DV_NO_MEMORY;}
+        Buffer dest=recycle->take(bytes);
+        if(!dest)return PLZ_DV_NO_MEMORY;
+        std::atomic<bool> invalid{false};
+        auto task=[&](int part,int total){
+            // Assign complete 128-line tile rows. Neighbour chroma rows are
+            // read-only, even at a split or a cropped picture boundary.
+            const int first=Tiled?128*(17*part/total):0;
+            const int last=Tiled?128*(17*(part+1)/total):rasterHeight;
+            if(packRows<Tiled>(dest.get(),yuv,pixels,w,h,top,first,last,map,m.space)!=PLZ_DV_PACKED)
+                invalid.store(true,std::memory_order_relaxed);
+        };
+        if(Tiled && dispatch){
+            dispatch(owner,[](void *job,int part,int total){
+                (*static_cast<decltype(task)*>(job))(part,total);
+            },&task,17);
+        }else task(0,1);
+        if(invalid.load(std::memory_order_relaxed))return PLZ_DV_INVALID_FRAME;
         std::shared_ptr<uint32_t> owned;
         try {
             std::weak_ptr<Recycle> cache=recycle;
@@ -921,6 +942,10 @@ extern "C" uint64_t pleazyng_dv_finish(const void *raw,const uint16_t *yuv,int w
 }
 extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *yuv,int w,int h,
                                                 int64_t time,int profile){
+    return pleazyng_dv_finish_sliced(raw,yuv,w,h,time,profile,nullptr,nullptr);
+}
+extern "C" uint64_t pleazyng_dv_finish_sliced(const void *raw,const uint16_t *yuv,int w,int h,
+                                               int64_t time,int profile,plz_dv_dispatch dispatch,void *owner){
     using namespace plzdv;
     std::shared_ptr<Sequence> run;
     std::shared_ptr<BridgeSession> live;
@@ -930,7 +955,7 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
         run=std::move(claimedSequence);
         if(run && run!=sequence){report.store(PLZ_DV_IDLE);return 0;}
     }
-    if(live)return prepareBridge(live,raw,yuv,w,h,time,profile);
+    if(live)return prepareBridge(live,raw,yuv,w,h,time,profile,dispatch,owner);
     if(run)return prepareSample(run,raw,yuv,w,h,time,profile);
     StandardDvMetadata m;
     if(!raw){report.store(PLZ_DV_NO_PAIR);return 0;}

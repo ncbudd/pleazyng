@@ -29,6 +29,38 @@ def wire_videoout(app, replace):
     replace(app / "media/include/evo_dovi.h", "} evo_dovi_params;",
             "    uint64_t plz_probe_token; /* CPU only */\n"
             "    int plz_base_trc; /* nonzero only for a compatible, unmodified base */\n} evo_dovi_params;")
+    # Publish and read the timing and CPU-only ticket under the same lock.
+    # Otherwise a second frame can replace display_pts_us after the snapshot.
+    header = app / "pp/include/pp_playback.h"
+    playback = app / "pp/src/pp_playback.c"
+    replace(header, '#include "pp_frame.h"', '#include "pp_frame.h"\n#include "../../media/include/evo_dovi.h"')
+    replace(header, "    uint32_t gl_dovi_size;", """    uint32_t gl_dovi_size;
+    evo_dovi_params plz_published;""")
+    replace(header, "} pp_video_frame;", """    int64_t plz_pts_us;
+    evo_dovi_params plz_metadata;
+} pp_video_frame;""")
+    replace(playback, """    pb->gl_dovi = src->dovi;
+    pb->gl_dovi_size = src->dovi ? src->dovi_size : 0;""", """    pb->gl_dovi = NULL;
+    pb->gl_dovi_size = 0;
+    if(src->dovi && src->dovi_size==sizeof(pb->plz_published)){
+        memcpy(&pb->plz_published,src->dovi,sizeof(pb->plz_published));
+        pb->gl_dovi=&pb->plz_published;
+        pb->gl_dovi_size=sizeof(pb->plz_published);
+    }""")
+    replace(playback, """    if (pb->lock)
+        pthread_mutex_unlock(mtx(pb));
+    return got;""", """    if(got){
+        f->plz_pts_us=pb->display_pts_us;
+        if(f->dovi){
+            memcpy(&f->plz_metadata,f->dovi,sizeof(f->plz_metadata));
+            f->dovi=&f->plz_metadata;
+        }
+    }
+    if (pb->lock)
+        pthread_mutex_unlock(mtx(pb));
+    return got;""")
+    replace(loop, "int64_t current_pts = g_pp_pb.display_pts_us;",
+            "int64_t current_pts = have ? f.plz_pts_us : INT64_MIN;")
     text = runtime.read_text()
     if text.count("sizeof(evo_dovi_params)") != 3:
         raise ValueError("Check VideoOut Dolby uniform uploads")

@@ -10,6 +10,9 @@ trap 'rm -rf -- "$tmp"' EXIT
 flags=(-I"$player" -I"$player/include" -I"$player/media/include" -I"$player/pp/include"
        -I"$player/shaders/agc" -I"$player/addons/include" -I"$ff"
        -O2 -ffunction-sections -fdata-sections)
+gcc -std=gnu11 "${flags[@]}" -pthread ps5/tests/videoout_snapshot.c \
+    "$player/pp/src/pp_playback.c" "$player/pp/src/pp_clock.c" -Wl,--gc-sections -lm -o "$tmp/snapshot"
+"$tmp/snapshot"
 gcc -std=gnu11 "${flags[@]}" -c ps5/tests/videoout_wire.c -o "$tmp/port.o"
 gcc -std=gnu11 "${flags[@]}" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 g++ -std=c++17 "${flags[@]}" -pthread ps5/tests/videoout_wire.cpp "$tmp/port.o" "$tmp/json.o" \
@@ -122,7 +125,9 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
         "$tmp/port.o" "$tmp/fel.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/fel-wire"
     "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_ANALYZER_SEQUENCE=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
-    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    PS5_COMPARE_RASTERS="$tmp/analyzer.crc" PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_ROWS="$tmp/movie.rows" \
+        "$tmp/fel-wire" "$PS5_FEL_CLIP"
+    python3 -B scripts/emulate_ps5_hdmi_video.py "$tmp/movie.rows"
     if [[ -n ${PS5_FEL_LONG_CLIP:-} ]]; then
         PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120
     fi

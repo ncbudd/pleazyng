@@ -37,6 +37,10 @@ typedef struct {
     AVFrame *queue[16];
     AVSliceThread *workers;
     plz_job job;
+    plz_dv_slice pack;
+    void *packJob;
+    uint16_t *scratch;
+    size_t scratchBytes;
     // Only a presenter with atomic DV signalling may bind this at open.
     plz_dv_stream *output;
     uint64_t probeToken,frameToken;
@@ -45,6 +49,8 @@ typedef struct {
 static void plz_fel_reset(plz_fel *f,int close){
     if(f->probeToken)pleazyng_dv_revoke(f->probeToken);
     f->probeToken=f->frameToken=0;
+    av_freep(&f->scratch);
+    f->scratchBytes=0;
     if(f->output)pleazyng_dv_flush(f->output);
     while(f->count)av_frame_free(&f->queue[--f->count]);
     if(close){
@@ -596,6 +602,32 @@ static int plz_fel_pair_valid(const AVFrame *b,const AVFrame *e){
     return b->width==e->width*2 && b->height==e->height*2 && !((e->width|e->height)&1);
 }
 
+static void plz_worker(void *opaque,int job,int thread,int jobs,int threads){
+    plz_fel *f=opaque;
+    if(f->pack)f->pack(f->packJob,job,jobs);
+    else plz_rows(&f->job,job,thread,jobs,threads);
+}
+static void plz_dispatch(void *opaque,plz_dv_slice slice,void *job,int count){
+    plz_fel *f=opaque;
+    if(!f->workers){slice(job,0,1);return;}
+    f->packJob=job;
+    f->pack=slice;
+    avpriv_slicethread_execute(f->workers,count,0);
+    f->pack=NULL;
+    f->packJob=NULL;
+}
+// A queue consumes its storage. Continuous VideoOut consumes it synchronously,
+// so reuse that allocation until reset or a change in raster dimensions.
+static uint16_t *plz_opponent_buffer(plz_fel *f,size_t bytes){
+    if(f->output || !pleazyng_dv_bridge_active())return av_malloc(bytes);
+    if(f->scratchBytes!=bytes){
+        av_freep(&f->scratch);
+        f->scratch=av_malloc(bytes);
+        f->scratchBytes=f->scratch?bytes:0;
+    }
+    return f->scratch;
+}
+
 static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t *opponent,
                          const plz_main10_view *native){
     if(!e)for(int c=0;c<3;c++)if(t[c].plain)
@@ -608,7 +640,7 @@ static void plz_map_rows(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_t 
     if(fast)for(int k=0;k<1024;k++)t->mapped[k]=fminf(1023.f/1024,fmaxf(0.f,t->mapped[k]));
     if(fast && b->width>=16 && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))fast=2;
     if(!f->workers && b->width>=960)
-        avpriv_slicethread_create(&f->workers,&f->job,plz_rows,NULL,4);
+        avpriv_slicethread_create(&f->workers,f,plz_worker,NULL,4);
     f->job=(plz_job){b,e,t,fast,opponent,native};
     if(f->workers)avpriv_slicethread_execute(f->workers,12,0);
     else plz_rows(&f->job,0,0,1,1);
@@ -647,12 +679,13 @@ static inline int plz_compose_source_timed(plz_fel *f,AVFrame *b,AVFrame *e,cons
     int probe=pleazyng_dv_claim();
     if(!probe && !f->output)return plz_compose_planes(f,b,e,md,NULL,native);
     uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;
-    uint16_t *full=av_malloc((size_t)b->width*b->height*3);
+    uint16_t *full=plz_opponent_buffer(f,(size_t)b->width*b->height*3);
     int composed=plz_compose_planes(f,b,e,md,full,native);
-    if(probe)f->probeToken=f->frameToken=pleazyng_dv_finish(composed?md:NULL,full,b->width,b->height,pts);
+    if(probe)f->probeToken=f->frameToken=pleazyng_dv_finish_sliced(
+        composed?md:NULL,full,b->width,b->height,pts,0,plz_dispatch,f);
     if(f->output && composed && full)
         pleazyng_dv_queue(f->output,epoch,md,full,(size_t)b->width*b->height*3/2,b->width,b->height,pts);
-    else av_free(full);
+    else if(full!=f->scratch)av_free(full);
     return composed;
 }
 
@@ -677,17 +710,17 @@ static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const A
     const uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;
     const int w=src->width,h=src->height;
     const size_t pixels=(size_t)w*h;
-    uint16_t *full=av_malloc(pixels*3);
+    uint16_t *full=plz_opponent_buffer(f,pixels*3);
     if(full)plz_map_rows(f,src,NULL,t,full,native);
     av_free(t);
     uint64_t token=0;
     if(probe){
-        token=pleazyng_dv_finish_profile(md,full,w,h,pts,profile);
+        token=pleazyng_dv_finish_sliced(md,full,w,h,pts,profile,plz_dispatch,f);
         f->probeToken=token;
     }
     if(f->output && full)
         pleazyng_dv_queue_profile(f->output,epoch,md,full,pixels*3/2,w,h,pts,profile);
-    else av_free(full);
+    else if(full!=f->scratch)av_free(full);
     return token;
 }
 static inline uint64_t plz_single_carrier(plz_fel *f,AVFrame *src,const AVDOVIMetadata *md,
