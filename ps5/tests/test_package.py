@@ -87,7 +87,7 @@ int main(void)
         self.assertIn("pleazyng/ps5/install_openagc_vm_lock.py", source_release)
         self.assertIn(release.HERE / "openagc_vm_operation_lock.h", set(release.ps5_source_files()))
 
-    def test_openagc_game_app_omits_payload_kernel_helpers_and_unqualified_videoout(self):
+    def test_openagc_game_app_excludes_payload_helpers_and_installed_driver_selector(self):
         source = """int32_t agcProsperoPrepareGpuCredentials(void)
 {
     if (kernel_set_ucred_authid(getpid(), 1) != 0)
@@ -112,6 +112,19 @@ int32_t agcProsperoInitialize(void)
             (root / "src").mkdir(parents=True)
             driver = root / "src/driver_prospero.c"
             driver.write_text(source)
+            registry = root / "src/driver_registry.c"
+            registry.write_text("""int32_t agcDriverSelectFirmwareBackend(
+    uint32_t raw_version)
+{
+    return agcSonyDriverProfileForFirmware(raw_version) ? 1 : 0;
+}
+
+#ifdef OPENAGC_PROSPERO
+typedef struct AgcKernelSwVersion {
+    uint32_t version;
+} AgcKernelSwVersion;
+#endif
+""")
             prepare_openagc_game_app(root)
             prepare_openagc_game_app(root)
             preprocessed = subprocess.run(
@@ -120,6 +133,19 @@ int32_t agcProsperoInitialize(void)
             ).stdout
             self.assertNotIn("kernel_", preprocessed)
             self.assertIn('open("/dev/gc", 2)', preprocessed)
+            registry_app = subprocess.run(
+                ["cc", "-E", "-P", "-DOPENAGC_PROSPERO_APP", str(registry)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            registry_payload = subprocess.run(
+                ["cc", "-E", "-P", str(registry)],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertNotIn("agcDriverSelectFirmwareBackend", registry_app)
+            self.assertNotIn("agcSonyDriverProfileForFirmware", registry_app)
+            self.assertIn("agcDriverSelectFirmwareBackend", registry_payload)
+            self.assertIn("agcSonyDriverProfileForFirmware", registry_payload)
+            self.assertEqual(registry.read_text().count("PLEAZYNG_APP_DIRECT_BACKEND_ONLY"), 1)
 
         names = set(integrate.OPENAGC_APP_SOURCE_NAMES)
         self.assertIn("driver_prospero.c", names)
