@@ -42,6 +42,43 @@ static void checkBlocks() {
     assert(!measure(planes,pitch,4,4,invalid));
 }
 
+// Force the scalar tail for each chroma pair, then compare all bins with
+// the grouped paths, including a one-pixel change anywhere in a flat band.
+static void checkGroups() {
+    constexpr int w=30;
+    std::mt19937 rng(145);
+    for (int n=-1;n<200;n++) {
+        uint16_t y[2*w], u[w/2], v[w/2], packed[w];
+        for(int i=0;i<2*w;++i) y[i]=n>=3*w?rng()%1024:512+(n==i);
+        for(int i=0;i<w/2;++i) {
+            u[i]=n>=3*w?rng()%1024:511+(n==2*w+i);
+            v[i]=n>=3*w?rng()%1024:513+(n==2*w+w/2+i);
+            packed[2*i]=uint16_t(u[i]<<6);
+            packed[2*i+1]=uint16_t(v[i]<<6);
+        }
+        const uint8_t* planes[]={reinterpret_cast<uint8_t*>(y),reinterpret_cast<uint8_t*>(u),
+                                 reinterpret_cast<uint8_t*>(v)};
+        int strides[]={2*w,w,w};
+        Histogram reference{};
+        for (int x=0;x<w;x+=2) {
+            const uint8_t* block[]={planes[0]+2*x,planes[1]+x,planes[2]+x};
+            assert(measureRows<false>(block,strides,2,0,2,reference));
+        }
+        for (bool p010:{false,true}) {
+            if (p010) {
+                for(auto& a:y) a=uint16_t(a<<6);
+                planes[1]=reinterpret_cast<uint8_t*>(packed);
+                planes[2]=planes[1]+2;
+                strides[1]=strides[2]=2*w;
+            }
+            Histogram actual{};
+            assert(pz_hdr_rows(p010,planes,strides,w,0,2,actual.peak,actual.bins));
+            assert(std::equal(reference.peak,reference.peak+3,actual.peak));
+            assert(std::equal(reference.bins,reference.bins+4096,actual.bins));
+        }
+    }
+}
+
 // Odd number of chroma rows exercises the band boundaries and merging.
 // Compare the final SEI bit for bit with the single-threaded implementation.
 static void checkWorkers() {
@@ -78,6 +115,7 @@ static void checkWorkers() {
 
 int main() {
     checkWorkers();
+    checkGroups();
     checkBlocks();
     for (int i=1;i<=1023;++i) {
         double code=i/1023.;
