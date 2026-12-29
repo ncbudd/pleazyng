@@ -9,7 +9,15 @@
 #endif
 #if defined(__SSE2__) && defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER)
 #include <immintrin.h>
-#define PLEAZYNG_DV_AVX2_ROWS 1
+#define PLEAZYNG_DV_AVX2_ROWS __attribute__((target("avx2")))
+#elif defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+#include <windows.h>
+#include <immintrin.h>
+#ifdef PF_AVX2_INSTRUCTIONS_AVAILABLE
+// Keep MSVC's default x64 target. The Windows feature check covers OS
+// support for saving YMM registers as well as CPU support.
+#define PLEAZYNG_DV_AVX2_ROWS __declspec(noinline)
+#endif
 #endif
 
 namespace mpv {
@@ -87,7 +95,7 @@ bool PackFour(const uint16_t* samples, uint32_t* output) {
 #ifdef PLEAZYNG_DV_AVX2_ROWS
 // Keep the target-specific instructions and the inner loop together. An
 // AVX/SSE transition per group would cost more than the wider shuffle saves.
-__attribute__((target("avx2"))) bool PackRow8(const uint16_t* in, uint32_t* out, int width) {
+PLEAZYNG_DV_AVX2_ROWS bool PackRow8(const uint16_t* in, uint32_t* out, int width) {
   const __m256i mask = _mm256_set1_epi64x(0x0000f000f000f000LL);
   const __m128i pick = _mm_setr_epi8(0, 1, -1, -1, 2, 3, -1, -1, 8, 9, -1, -1, 10, 11, -1, -1);
   for (int col = 0; col < width; col += 8, in += 32, out += 8) {
@@ -274,7 +282,12 @@ bool PackStandardDvCarrier(
                     FitsRaster(planes[0].stride, planes[0].length, 4 * width, height);
 #endif
 #ifdef PLEAZYNG_DV_AVX2_ROWS
+#ifdef _MSC_VER
+  static const bool avx2 = IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) != FALSE;
+  const bool wide = rgba && avx2;
+#else
   const bool wide = rgba && __builtin_cpu_supports("avx2");
+#endif
 #endif
   size_t pixel = 0;
   for (int row = 0; row < height; ++row) {

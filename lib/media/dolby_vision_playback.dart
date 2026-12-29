@@ -59,6 +59,11 @@ class DolbyVisionPlayback {
       };
     } else if (fields['lease-state'] == 'nvapi-mode7-presented' && mode == 'unverified') {
       output = 'NVAPI M7';
+    } else if (fields['lease-state'] == 'dxgi-pq10-presented' &&
+        mode == 'unavailable' &&
+        fields['carrier'] == 'bt2020-pq-rgb10' &&
+        fields['hdr10plus'] == 'inactive') {
+      output = 'DXGI PQ10';
     }
     if (output == null) return null;
     final flags = int.tryParse(fields['fel-composed-pictures'] ?? '');

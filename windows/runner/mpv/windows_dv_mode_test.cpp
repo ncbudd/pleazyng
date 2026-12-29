@@ -75,6 +75,29 @@ static void TestPq() {
     rgba[i * 4 + 2] = 1536 + ((i * 7 + i / w) & 1023);
   }
   int worst = 0;
+  // Compare the Windows runtime-selected RGB8 tunnel against a planar
+  // reference, including the metadata prefix and the final vector.
+  {
+    mpv::StandardDvPacketBatch batch;
+    batch.count = 5;
+    for (auto& packet : batch.packets) packet.fill(0xa5);
+    std::vector<uint16_t> channels[3];
+    std::array<mpv::StandardDvPlane, 3> interleaved, planar;
+    for (int c = 0; c < 3; ++c) {
+      channels[c].resize(w * h);
+      for (UINT i = 0; i < w * h; ++i) channels[c][i] = rgba[4 * i + c];
+      planar[c] = {channels[c].data(), w, channels[c].size()};
+      interleaved[c] = {rgba.data() + c, 4 * w, rgba.size() - c, 4};
+    }
+    std::vector<uint32_t> expected(w * h), actual(w * h);
+    Check(mpv::PackStandardDvCarrier(planar, w, h, batch, expected.data(), w, expected.size()));
+    Check(mpv::PackStandardDvCarrier(interleaved, w, h, batch, actual.data(), w, actual.size()));
+    Check(expected == actual);
+    rgba[rgba.size() - 2] |= 4096;
+    Check(!mpv::PackStandardDvCarrier(interleaved, w, h, batch, actual.data(), w, actual.size()));
+    rgba[rgba.size() - 2] &= 4095;
+    std::puts("4K Windows RGB8 carrier matched planar reference and rejected invalid last channel");
+  }
   for (int pass = 0; pass < 3; ++pass) {
     mpv::low_latency::Trim trim;
     if (pass == 1) {

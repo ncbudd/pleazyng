@@ -119,7 +119,7 @@ option(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS
   "Build the focused Windows mpv property-result contract tests" OFF)
 if(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS)
   enable_testing()
-  add_executable(windows_dv_mode_test "mpv/windows_dv_mode_test.cpp")
+  add_executable(windows_dv_mode_test "mpv/windows_dv_mode_test.cpp" "../../linux/runner/mpv/standard_dv_carrier.cc")
   target_compile_features(windows_dv_mode_test PRIVATE cxx_std_17)
   target_compile_definitions(windows_dv_mode_test PRIVATE NOMINMAX)
   target_link_libraries(windows_dv_mode_test PRIVATE d3d11 d3dcompiler)

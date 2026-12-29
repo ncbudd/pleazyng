@@ -459,7 +459,10 @@ std::string Status(HWND host) {
   auto s = Find(host);
   if (!s) return "native-dv=unavailable";
   std::lock_guard<std::mutex> lock(s->mutex);
-  return std::string("native-dv=unverified;lease-state=") + (s->enabled ? s->state : "disabled") +
+  const bool pq = s->enabled && !std::strcmp(s->state, "dxgi-pq10-presented");
+  const char* route = pq ? "native-dv=unavailable;carrier=bt2020-pq-rgb10;hdr10plus=inactive;lease-state="
+                         : "native-dv=unverified;lease-state=";
+  return std::string(route) + (s->enabled ? s->state : "disabled") +
          ";acknowledged-pictures=" + std::to_string(s->acknowledged) +
          ";fel-composed-pictures=" + std::to_string(s->composed) +
          ";replaced-pictures=" + std::to_string(s->queue.replaced());

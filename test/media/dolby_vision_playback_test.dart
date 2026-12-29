@@ -7,6 +7,9 @@ void main() {
       'hdr10plus=kernel-confirmed;hdr10=inactive;acknowledged-pictures=8;fel-composed-pictures=6';
   const nvapi =
       'native-dv=unverified;lease-state=nvapi-mode7-presented;acknowledged-pictures=9;fel-composed-pictures=9';
+  const dxgi =
+      'native-dv=unavailable;carrier=bt2020-pq-rgb10;hdr10plus=inactive;lease-state=dxgi-pq10-presented;'
+      'acknowledged-pictures=5;fel-composed-pictures=4';
   const p7 = DolbyVisionPlayback(profile: 7);
 
   test('presenter notation distinguishes host modes without promoting layer or display proof', () {
@@ -15,6 +18,8 @@ void main() {
     expect(p8.presentationNotation(pq), 'KMS HDR10+');
     expect(p7.presentationNotation(nvapi), 'NVAPI M7 · FEL_COMPOSED ×9/9');
     expect(p8.presentationNotation(nvapi), 'NVAPI M7');
+    expect(p7.presentationNotation(dxgi), 'DXGI PQ10 · FEL_COMPOSED ×4/5');
+    expect(p8.presentationNotation(dxgi), 'DXGI PQ10');
     expect(p7.layerNotation, 'BL / EL?');
     final fallback = pq.replaceFirst('hdr10plus=kernel-confirmed;hdr10=inactive', 'hdr10=kernel-confirmed');
     expect(p8.presentationNotation(fallback), 'KMS HDR10');
@@ -39,6 +44,9 @@ void main() {
     expect(p7.presentationNotation(pq.replaceFirst('leased', 'released')), isNull);
     expect(p7.presentationNotation(pq.replaceFirst('hdr10=inactive', 'hdr10=kernel-confirmed')), isNull);
     expect(p7.presentationNotation(nvapi.replaceFirst('nvapi-mode7-presented', 'probing')), isNull);
+    expect(p7.presentationNotation(dxgi.replaceFirst('inactive', 'kernel-confirmed')), isNull);
+    expect(p7.presentationNotation(dxgi.replaceFirst('dxgi-pq10-presented', 'presentation-released')), isNull);
+    expect(p7.presentationNotation(dxgi.replaceFirst('unavailable', 'unverified')), isNull);
     expect(p7.presentationNotation('$nvapi;acknowledged-pictures=9'), isNull);
   });
 
