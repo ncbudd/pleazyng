@@ -99,7 +99,12 @@ def source_bundle(tree, target):
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",
                      "lib/ng/tv/library/ng_library_view.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "PRIVACY.md", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
-        data = json.dumps(compact_catalog(ROOT), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        app=tree / "projects/evoplayer"
+        data = json.dumps(
+            compact_catalog(ROOT, extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp")),
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
         catalog = tarfile.TarInfo("pleazyng/ps5/localization_catalog.json")
         catalog.size = len(data)
         catalog.mode = 0o644

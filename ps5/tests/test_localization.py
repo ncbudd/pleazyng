@@ -1,9 +1,12 @@
 import json
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from ps5.localization import generate, locale_names, read_catalog
+from ps5.localization import compact_catalog, generate, locale_names, read_catalog
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,6 +52,53 @@ class LocalizationGenerationTests(unittest.TestCase):
             generate(root, bundled)
             self.assertEqual(full.read_bytes(), bundled.read_bytes())
             self.assertLess(source.stat().st_size, 2 * 1024 * 1024)
+
+    def test_player_literals_are_localized_without_adding_unmatched_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "player.cpp"
+            source.write_text(
+                'const char *label = "SETTINGS";\n'
+                'const char *title = "A user supplied media title";\n',
+                encoding="utf-8",
+            )
+            catalog = compact_catalog(ROOT, extra_roots=(source,))
+            self.assertIn("SETTINGS", catalog["phrases"])
+            self.assertNotIn("A user supplied media title", catalog["phrases"])
+            french = next(i for i, item in enumerate(catalog["languages"]) if item["code"] == "fr")
+            settings = catalog["phrases"].index("SETTINGS")
+            self.assertEqual(catalog["translations"][french][settings], "PARAMÈTRES")
+
+    def test_player_literal_translation_header_compiles_and_falls_back(self):
+        compiler = os.environ.get("CXX") or shutil.which("c++")
+        if not compiler:
+            self.skipTest("C++ compiler is unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "player.cpp"
+            source.write_text('const char *label = "SETTINGS";\n', encoding="utf-8")
+            header = root / "localization.hpp"
+            generate(ROOT, header, extra_roots=(source,))
+            program = root / "check.cpp"
+            program.write_text(
+                '#include "localization.hpp"\n'
+                '#include <cassert>\n'
+                '#include <cstring>\n'
+                'int main(){\n'
+                '  assert(std::strcmp(plz::i18n::text("SETTINGS", "fr"), "PARAMÈTRES") == 0);\n'
+                '  assert(std::strcmp(plz::i18n::text("A user supplied media title", "fr"), '
+                '"A user supplied media title") == 0);\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            binary = root / "check"
+            subprocess.run(
+                [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", str(root),
+                 str(program), "-o", str(binary)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(binary)], check=True, capture_output=True, text=True)
 
 
 if __name__ == "__main__":

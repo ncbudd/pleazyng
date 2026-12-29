@@ -227,7 +227,11 @@ def integrate(app):
         from tv import generate
         from localization import generate as generate_localization
     generate(app / "include/pleazyng/tv_tokens.hpp")
-    generate_localization(Path(__file__).resolve().parents[1], app / "include/pleazyng/localization.hpp")
+    generate_localization(
+        Path(__file__).resolve().parents[1],
+        app / "include/pleazyng/localization.hpp",
+        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp"),
+    )
     launch = app / "core/src/screens/LaunchScreen.cpp"
     replace(launch, "\nnamespace evo {", '\n#define PLZ_NATIVE_PANE\n#include "pleazyng/hub.hpp"\n\nnamespace evo {')
     replace(launch, "    StatefulScreen::onEnter();", """    StatefulScreen::onEnter();
@@ -505,6 +509,7 @@ extern "C" int pleazyng_channel_authorize(const char*,const char*,void(*)(void*)
     video(app)
     navigation(app)
     text_scaling(app)
+    player_localization(app)
     gaming(app)
     replace(app / "addons/src/addon_emby.c", '"Photos (not playable yet)"', '"Photos and home videos"')
     with (app / 'addons/src/addon_emby.c').open('a') as out:
@@ -1179,6 +1184,9 @@ extern "C" const plztv::Appearance *pleazyng_appearance(){
 extern "C" float pleazyng_text_scale(){
     return plz::hub().appearance.textScale();
 }
+extern "C" const char *pleazyng_app_language(){
+    return plz::hub().appLanguage.c_str();
+}
 extern "C" const plztv::Gallery *pleazyng_gallery(){
     auto &h=plz::hub();
     return h.inList && h.hasGallery()?&h.gallery:nullptr;
@@ -1357,12 +1365,18 @@ def text_scaling(app):
     # the persisted Hub scale so every native menu follows the same setting.
     fonts=app.parent.parent / "third_party/ps5-homebrew-ui/src/ui/fonts.hpp"
     replace(fonts,"#include <cstdint>","""#include <cstdint>
+#include <cstddef>
+#include "pleazyng/localization.hpp"
 extern "C" float pleazyng_text_scale();
+extern "C" const char *pleazyng_app_language();
 
 namespace hui::ui {
 inline float pleazyngTextScale(){
     const float scale=pleazyng_text_scale();
     return scale>=1.3f?1.4f:(scale>=1.1f?1.2f:1.0f);
+}
+inline const char *pleazyngLocalizedText(const char *value){
+    return plz::i18n::text(value,pleazyng_app_language());
 }
 }
 """)
@@ -1382,27 +1396,120 @@ inline float pleazyngTextScale(){
         return font->fit(text, size*scale, width, tracking*scale);
     }
 
+    template<std::size_t N>
+    float measure(const char (&text)[N], float size, float tracking = 0.0f) const
+    {
+        return measure(std::string_view(pleazyngLocalizedText(text)), size, tracking);
+    }
+
+    template<std::size_t N>
+    std::string fit(const char (&text)[N], float size, float width, float tracking = 0.0f) const
+    {
+        return fit(std::string_view(pleazyngLocalizedText(text)), size, width, tracking);
+    }
+
     std::vector<std::string> wrap(std::string_view text, float size, float width) const
     {
         return font->wrap(text, size*pleazyngTextScale(), width);
     }
+
+    template<std::size_t N>
+    std::vector<std::string> wrap(const char (&text)[N], float size, float width) const
+    {
+        return wrap(std::string_view(pleazyngLocalizedText(text)), size, width);
+    }
 };""")
-    replace(fonts,"""    return list.text(*font.font, font.texture, value, x, baseline, size, color, align, tracking);""","""    const float scale=pleazyngTextScale();
-    return list.text(*font.font, font.texture, value, x, baseline, size*scale, color, align, tracking*scale);""")
+    replace(fonts,"""inline float text(gfx::DrawList &list, const FontRef &font, std::string_view value, float x,
+                  float baseline, float size, gfx::Color color, gfx::Align align = gfx::Align::left,
+                  float tracking = 0.0f)
+{
+    return list.text(*font.font, font.texture, value, x, baseline, size, color, align, tracking);
+}""","""inline float text(gfx::DrawList &list, const FontRef &font, std::string_view value, float x,
+                  float baseline, float size, gfx::Color color, gfx::Align align = gfx::Align::left,
+                  float tracking = 0.0f)
+{
+    const float scale=pleazyngTextScale();
+    return list.text(*font.font, font.texture, value, x, baseline, size*scale, color, align, tracking*scale);
+}
+
+template<std::size_t N>
+inline float text(gfx::DrawList &list, const FontRef &font, const char (&value)[N], float x,
+                  float baseline, float size, gfx::Color color, gfx::Align align = gfx::Align::left,
+                  float tracking = 0.0f)
+{
+    return text(list, font, std::string_view(pleazyngLocalizedText(value)), x, baseline, size, color, align,
+                tracking);
+}""")
     replace(fonts,"""    const std::vector<std::string> lines = font.font->wrap(value, size, width);""","""    const float scale=pleazyngTextScale();
     const std::vector<std::string> lines = font.wrap(value, size, width);""")
     replace(fonts,"""            text(list, font, font.font->fit(line + " \\xE2\\x80\\xA6", size, width), x, y, size, color,
                  align);""","""            text(list, font, font.fit(line + " \\xE2\\x80\\xA6", size, width), x, y, size, color,
                  align);""")
     replace(fonts,"""        y += line_height;""","""        y += line_height*scale;""")
+    replace(fonts,"// Draws word-wrapped text from its first baseline at y, at most max_lines",
+            """template<std::size_t N>
+inline std::string upper(const char (&value)[N])
+{
+    return upper(pleazyngLocalizedText(value));
+}
+
+// Draws word-wrapped text from its first baseline at y, at most max_lines""")
+    replace(fonts,"} // namespace hui::ui","""template<std::size_t N>
+inline float paragraph(gfx::DrawList &list, const FontRef &font, const char (&value)[N], float x,
+                       float y, float size, float width, float line_height, gfx::Color color,
+                       int max_lines = 99, gfx::Align align = gfx::Align::left)
+{
+    return paragraph(list, font, std::string_view(pleazyngLocalizedText(value)), x, y, size, width,
+                     line_height, color, max_lines, align);
+}
+
+} // namespace hui::ui""")
     for source in sorted((app/"ui_kit/src").glob("evo_hui_*.cpp")):
         data=source.read_text()
         data=data.replace("return font.font->fit(text, size, width);","return font.fit(text,size,width);")
         data=data.replace("return font.font->fit(text, size, width, tracking);","return font.fit(text,size,width,tracking);")
         data=re.sub(r"((?:[A-Za-z_]\w*\.)+)font->(fit|wrap|measure)\(",r"\1\2(",data)
+        fit_pattern=re.compile(
+            r"std::string fit\(const ui::FontRef &font, const std::string &text, float size, float width"
+            r"(,\s*float tracking = 0\.0f)?\)\s*\{\s*return font\.fit\(text,\s*size,\s*width"
+            r"(,\s*tracking)?\);\s*\}"
+        )
+        def add_literal_fit(match):
+            tracking="tracking" in (match.group(1) or "")
+            extra=", float tracking = 0.0f" if tracking else ""
+            call_extra=", tracking" if tracking else ""
+            return match.group(0)+"\n\ntemplate<std::size_t N>\nstd::string fit(const ui::FontRef &font, const char (&text)[N], float size, float width"+extra+") {\n    return font.fit(text,size,width"+call_extra+");\n}"
+        data,fit_count=fit_pattern.subn(add_literal_fit,data)
+        if source.name in {"evo_hui_extra.cpp","evo_hui_modals.cpp","evo_hui_screens.cpp",
+                           "evo_hui_misc.cpp","evo_hui_osd.cpp","evo_hui_browser.cpp",
+                           "evo_hui_settings.cpp"} and fit_count!=1:
+            raise ValueError(f"Expected one fit helper in {source.name}")
         if re.search(r"\.font->(?:fit|wrap|measure)\(",data):
             raise ValueError(f"Unscaled font measurement remains in {source.name}")
         source.write_text(data)
+
+
+def player_localization(app):
+    settings=app / "core/src/screens/SettingsScreen.cpp"
+    replace(settings,'#include "evo_rmlui_bridge.h"',
+            '#include "evo_rmlui_bridge.h"\n#include "pleazyng/localization.hpp"')
+    replace(settings,"namespace evo {",'''namespace evo {
+
+extern "C" const char *pleazyng_app_language();
+static const char *pleazyng_setting_text(const char *value){
+    return plz::i18n::text(value,pleazyng_app_language());
+}
+''')
+    replace(settings,"    return d;\n}\n\nint buildSectionDefs",'''    d.title=pleazyng_setting_text(d.title);
+    d.detail=pleazyng_setting_text(d.detail);
+    d.badge=pleazyng_setting_text(d.badge);
+    d.benefit=pleazyng_setting_text(d.benefit);
+    for(int i=0;i<d.opt_count && i<kMaxOptions;++i)
+        d.opt_label[i]=pleazyng_setting_text(d.opt_label[i]);
+    return d;
+}
+
+int buildSectionDefs''')
 
 
 def gaming(app):

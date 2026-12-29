@@ -30,7 +30,7 @@ set has not been audited end to end against Flutter behavior.
 
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
-| Interface language | The native Hub reads the same 37 locale catalogs as Flutter for exact, unambiguous static strings. The persisted language selector uses locale endonyms; user-provided media titles remain unchanged and missing strings fall back to English. | Static Hub text is covered where the catalogs contain a single matching translation. Embedded-player screens and catalog-missing or ambiguous phrases remain open. |
+| Interface language | The native Hub and the embedded player's shared TV UI and settings rows use the same 37 locale catalogs for exact, unambiguous static strings. The persisted language selector uses locale endonyms; the literal-only text path leaves media titles and provider-supplied text unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. RML page copy, catalog-missing or ambiguous phrases, and device-level language acceptance remain open. |
 | Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). | Route coverage exists; interaction, profile and state parity audit remains open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. | Functional parity and persistence audit remains open. |
@@ -62,8 +62,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   changing settings and excluding credentials, parental controls, network
   listeners, history, subscriptions and saved media. Older Hub-only backups
   remain readable and leave embedded-player preferences unchanged. Cloud sync
-  remains open. Native equivalents remain open for Flutter's app localization
-  and profile-scoped episode notifications. Flutter keyboard shortcut editing
+  remains open. The same 37 catalogs now cover matching native Hub, embedded
+  player UI-kit and settings-row labels. Dynamic media titles and provider text
+  bypass translation; RML page copy and catalog-missing or ambiguous strings
+  remain open. Native equivalents remain open for profile-scoped episode
+  notifications. Flutter keyboard shortcut editing
   is desktop-only, so it is outside the shared PS5 target. The native Help
   pages cover controller basics, playback diagnostics, recent local activity
   and problem reports. The activity viewer reapplies the embedded player's

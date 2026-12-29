@@ -34,6 +34,8 @@ In Settings → Appearance try all five poster sizes. Verify that Up and Down fo
 
 In Settings → Accessibility choose Default, Large and Larger text. Verify each step changes text in Hub screens and embedded-player menus, remains readable without overlapping neighboring rows, and persists after closing and reopening the app. Return to Default and confirm the standard text size.
 
+In Settings → Language choose Français. Check Hub and embedded-player home, settings, options and diagnostics labels. Confirm media titles, server names and provider descriptions remain unchanged, then restore English. Static strings without one exact catalog match may remain in English.
+
 In Settings → Settings backup export `pleazyng-settings.json` to USB. Change Hub display, Home and stream settings plus embedded-player theme, playback, audio and subtitle preferences. Restore the file and confirm both groups return. Restore a Hub-only backup from an earlier build and confirm embedded-player preferences stay unchanged. Malformed, oversized, unsupported-version and symbolic-link files must be rejected before either group changes. Account credentials, parental controls, player service/listener setup, history, subscriptions and saved media must remain on this console.
 
 Never attach a room code, pairing code, password, token, playlist URL or account file to an issue.

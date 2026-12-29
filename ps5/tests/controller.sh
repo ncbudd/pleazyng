@@ -126,7 +126,7 @@ cp -a ps5/native "$tmp/current/pleazyng"
 cp "$player/include/pleazyng/tabs.hpp" "$player/include/pleazyng/tv_tokens.hpp" \
    "$player/include/pleazyng/localization.hpp" "$tmp/current/pleazyng/"
 ui_root="$player/../../third_party/ps5-homebrew-ui"
-g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$ui_root/src" ps5/tests/text_scale.cpp \
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$ui_root/src" -I"$player/include" ps5/tests/text_scale.cpp \
   "$ui_root/src/gfx/font.cpp" -o "$tmp/text-scale"
 "$tmp/text-scale" "$ui_root/assets/fonts/inter-regular.huifont"
 gcc -std=gnu11 -ffunction-sections -fdata-sections -I"$player/include" \

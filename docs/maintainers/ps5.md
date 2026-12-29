@@ -26,6 +26,8 @@ Install **one** of the two formats. The game-category tile is called Pleazyng. F
 
 Settings and server sessions live under `/data/pleazyng` when persistent storage is available. They are separate from EVO Player. Protect this directory as account data. Sign out before sharing the console. A temporary storage fallback can lose settings after exit.
 
+The persisted app language uses the existing 37 locale catalogs for matching static Hub, embedded-player UI-kit and player settings labels. Dynamic media titles and provider text stay unchanged; missing or ambiguous phrases fall back to English.
+
 The phone diagnostics page keeps playback details local. Opening a GitHub draft includes the selected category, app version and the text you entered. Issues are public. Review downloaded reports for server addresses, file names and other private information before attaching them.
 
 ### First play

@@ -48,25 +48,32 @@ def locale_names(path):
     return names
 
 
-def native_literals(native):
+def native_literals(native, extra_roots=()):
     literals = set()
     pattern = re.compile(r'"(?:[^"\\]|\\.)*"')
-    for path in sorted(native.rglob("*")):
-        if path.suffix not in {".h", ".hpp", ".c", ".cpp"}:
-            continue
-        for raw in pattern.findall(path.read_text()):
-            try:
-                literals.add(json.loads(raw))
-            except json.JSONDecodeError:
+    for root in (Path(native), *(Path(path) for path in extra_roots)):
+        paths = [root] if root.is_file() else sorted(root.rglob("*"))
+        for path in paths:
+            if path.suffix not in {".h", ".hpp", ".c", ".cpp"}:
                 continue
+            for raw in pattern.findall(path.read_text()):
+                try:
+                    literals.add(json.loads(raw))
+                except json.JSONDecodeError:
+                    continue
     return literals
 
 
-def compact_catalog(root):
+def compact_catalog(root, extra_roots=()):
     i18n = root / "lib/i18n"
     base = flatten(json.loads((i18n / "en.i18n.json").read_text()))
-    literals = native_literals(root / "ps5/native")
-    phrases = sorted({value for value in base.values() if value in literals and value})
+    literals = native_literals(root / "ps5/native", extra_roots)
+    base_values = {value for value in base.values() if value}
+    folded_base = {value.casefold() for value in base_values}
+    phrases = sorted(value for value in literals if value and value.casefold() in folded_base)
+    phrases_by_fold = {}
+    for phrase in phrases:
+        phrases_by_fold.setdefault(phrase.casefold(), []).append(phrase)
     if not phrases:
         raise ValueError("No English native strings matched the locale catalog")
     names = locale_names(i18n / "locale_names.g.dart")
@@ -82,11 +89,15 @@ def compact_catalog(root):
         translated = flatten(json.loads(file.read_text()))
         candidates = {}
         for key, english in base.items():
-            if english not in phrases or key not in translated:
+            matching_phrases = phrases_by_fold.get(english.casefold())
+            if not matching_phrases or key not in translated:
                 continue
-            value = translated[key]
-            if value and value != english:
-                candidates.setdefault(english, set()).add(value)
+            for phrase in matching_phrases:
+                value = translated[key]
+                if phrase.isupper():
+                    value = value.upper()
+                if value and value != phrase:
+                    candidates.setdefault(phrase, set()).add(value)
         row = []
         for phrase in phrases:
             variants = candidates.get(phrase, set())
@@ -132,18 +143,18 @@ def validate_catalog(catalog):
     return catalog
 
 
-def read_catalog(root):
+def read_catalog(root, extra_roots=()):
     i18n = root / "lib/i18n"
     if (i18n / "en.i18n.json").is_file():
-        return compact_catalog(root)
+        return compact_catalog(root, extra_roots)
     bundled = root / "ps5/localization_catalog.json"
     if not bundled.is_file() or bundled.stat().st_size > 2 * 1024 * 1024:
         raise ValueError("Native localization catalogs are missing")
     return validate_catalog(json.loads(bundled.read_text(encoding="utf-8")))
 
 
-def generate(root, output):
-    catalog = read_catalog(Path(root))
+def generate(root, output, extra_roots=()):
+    catalog = read_catalog(Path(root), extra_roots)
     phrases = catalog["phrases"]
     locales = catalog["languages"]
     rows = catalog["translations"]

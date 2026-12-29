@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from localization import generate as generate_localization
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -148,6 +149,11 @@ def adapt(tree, version):
             updated = updated.replace(b"#06090e", b"#071527").replace(b"#ffcd00", b"#56d6ce")
         if raw != updated:
             path.write_bytes(updated)
+    generate_localization(
+        ROOT,
+        app / "include/pleazyng/localization.hpp",
+        extra_roots=(app / "ui_kit/src", app / "core/src/screens/SettingsScreen.cpp"),
+    )
     # Make the on-device history distinguish our version from engine history.
     history = app / "include/evo_changelog.h"
     start = "static const evo_changelog_release EVO_CHANGELOG_RELEASES[] = {"
