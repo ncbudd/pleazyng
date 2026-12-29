@@ -47,9 +47,11 @@ Flutter integration tests reuse a binding already installed by their runner.
   x=120 move did not reliably guarantee a full exit/re-entry. Evidence is
   retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52479503787/`.
-  The harness now exits at x=300, waits 250 ms, then re-enters at x=68, so the
-  exit is outside either rail width. Fourteen focused Linux workflow tests are
-  being rerun; exact-source CI validation is still pending.
+  Commit `44289f1fc` exits at x=300, waits 250 ms, then re-enters at x=68, so
+  the exit is outside either rail width. All fourteen focused Linux workflow
+  tests, Python compilation, and diff checks pass. Exact-source x64/ARM64 CI
+  requalification is running in
+  [`52484261177`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261177).
 - Commit `101adf343` builds the full Windows CMake graph before installing the
   debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
   x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)
@@ -71,19 +73,27 @@ Flutter integration tests reuse a binding already installed by their runner.
   Exact-source Windows x64/ARM64 run
   [`52481366442`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366442)
   is in progress.
-- The phone lane in
+- The Android phone job in
   [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
-  failed with the emulator back at its launcher; phone screenshot, UI dump,
-  APK hashes, emulator diagnostics, and job metadata are retained under
+  passed fresh authentication and Jellyfin onboarding, then failed because the
+  shared flow expected a visible Downloads rail label after D-pad navigation.
+  Compact phone navigation puts Downloads behind More; the run's phone/APK
+  hashes, emulator diagnostics, UI dump, screenshot and full job log are
+  retained under
   `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52473834232/`.
-  The remaining task-owned jobs in that known-failing aggregate were canceled.
-  Exact-source replacement aggregate
+  The aggregate was canceled after preserving the phone failure evidence. The
+  same unchanged flow made aggregates [`52479503945`](https://github.com/snapetech-org/pleazyng/actions/runs/52479503945),
   [`52481366460`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366460)
-  is active/queued for Android phone, Fold, Fire TV, Fire Tablet, universal
-  tablet, Automotive, API 28 and iPhone/iPad codec suites.
+  and [`52484261008`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261008)
+  unable to qualify the phone lane; their run/job snapshots are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregates/`.
+  The flow now branches on `MAESTRO_TV_REMOTE_NAV`: TV keeps its focused D-pad
+  path, while touch layouts open More when present and select Downloads, or
+  select it directly from the landscape rail. Focused contract tests and YAML
+  parsing pass; the corrected exact-source matrix has not started yet.
 - Universal macOS UI run
-  [`52464138155`](https://github.com/snapetech-org/pleazyng/actions/runs/52464138155)
-  is queued. Unsigned iOS, macOS and tvOS compile/test lanes are queued in
+  [`52481366361`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366361)
+  is queued. The older unsigned iOS, macOS and tvOS compile/test lanes are queued in
   [`52464485261`](https://github.com/snapetech-org/pleazyng/actions/runs/52464485261).
   Neither is tvOS UI interaction evidence.
 - PS5 package run `52464138035`, PS5 Linux package run `52464485027`, and Tizen

@@ -161,11 +161,22 @@ class MaestroFlowContractTests(unittest.TestCase):
     def test_tv_home_onboarding_reveals_the_focused_hero_before_checking_catalog(self) -> None:
         flow = (ROOT / ".maestro/flows/02_onboarding_home.yaml").read_text()
 
-        self.assertRegex(flow, r'(?m)^- pressKey: "Remote Dpad Right"$')
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
+        self.assertIn('evalScript: ${output.useTvRemoteNavigation = TV_REMOTE_NAV === "true"}', flow)
+        tv_start = flow.index("true: ${output.useTvRemoteNavigation}")
+        mobile_start = flow.index("true: ${!output.useTvRemoteNavigation}", tv_start)
+        tv_branch = flow[tv_start:mobile_start]
+        mobile_branch = flow[mobile_start:]
+        self.assertIn('pressKey: "Remote Dpad Right"', tv_branch)
         self.assertNotIn('visible:\n        id: "tv_browse_rail_selection"', flow)
-        self.assertLess(flow.index('pressKey: "Remote Dpad Right"'), flow.index("Alpha Archive"))
-        self.assertIn('notVisible: "Libraries"', flow)
-        self.assertLess(flow.index('pressKey: "Remote Dpad Left"'), flow.index('assertVisible: "(?s)^Libraries.*"'))
+        self.assertLess(tv_branch.index('pressKey: "Remote Dpad Right"'), tv_branch.index("Alpha Archive"))
+        self.assertIn('notVisible: "Libraries"', tv_branch)
+        self.assertLess(
+            tv_branch.index('pressKey: "Remote Dpad Left"'),
+            tv_branch.index('assertVisible: "(?s)^Libraries.*"'),
+        )
+        self.assertLess(mobile_branch.index('tapOn: "More"'), mobile_branch.index('tapOn: "(?s)^Downloads.*"'))
+        self.assertNotIn('Remote Dpad', mobile_branch)
 
     def test_library_browse_waits_for_tv_focus_before_selecting_the_device_form(self) -> None:
         flow = (ROOT / ".maestro/flows/03_library_browse.yaml").read_text()
