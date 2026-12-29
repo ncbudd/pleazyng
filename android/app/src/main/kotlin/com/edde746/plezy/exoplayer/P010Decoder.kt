@@ -20,7 +20,8 @@ import java.nio.ByteBuffer
 internal class P010Decoder private constructor(
   private val codec: MediaCodec,
   private val width: Int,
-  private val height: Int
+  private val height: Int,
+  override val replacement: (() -> HdrAnalysisDecoder.Auxiliary?)?
 ) : HdrAnalysisDecoder.Auxiliary {
   companion object {
     private const val MIN_DECODERS = 2
@@ -29,7 +30,9 @@ internal class P010Decoder private constructor(
     private const val PLANE_COUNT = 3
     private const val INTERLEAVED_PLANES = 2
     private const val UV_STEP = 4
-    private const val IO_WAIT_US = 8_000L
+    // Split the same 8 ms input wait across two attempts so an output
+    // arriving during the first wait can be released before the second.
+    private const val IO_WAIT_US = 4_000L
     private const val DRAIN_WAIT_US = 25_000L
     private const val MAX_OUTPUT_EVENTS = 4
     private const val MIME = MediaFormat.MIMETYPE_VIDEO_HEVC
@@ -54,19 +57,42 @@ internal class P010Decoder private constructor(
         }
         // Enumeration order need not match allocation availability. Release
         // each failed instance before trying the next compatible hardware codec.
-        candidates(request).firstNotNullOfOrNull { name ->
-          start(name, request, init, source)
+        val names = candidates(request)
+        names.withIndex().firstNotNullOfOrNull { (index, name) ->
+          val next = if (index == names.lastIndex) null else {
+            { names.drop(index + 1).firstNotNullOfOrNull { start(it, request, init, source, null) } }
+          }
+          start(name, request, init, source, next)
         }
       }.getOrNull()
     }
 
-    private fun start(name: String, request: MediaFormat, init: ByteArray, source: Format): P010Decoder? {
+    private fun start(
+      name: String,
+      request: MediaFormat,
+      init: ByteArray,
+      source: Format,
+      replacement: (() -> P010Decoder?)?
+    ): P010Decoder? {
       val codec = runCatching { MediaCodec.createByCodecName(name) }.getOrNull() ?: return null
       return runCatching {
+        // Preserve confirmed container colour tags if VUI is absent. Do
+        // not manufacture missing tags. Output must still confirm all three.
+        source.colorInfo?.let { color ->
+          if (color.colorSpace == C.COLOR_SPACE_BT2020) {
+            request.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
+          }
+          if (color.colorTransfer == C.COLOR_TRANSFER_ST2084) {
+            request.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
+          }
+          if (color.colorRange == C.COLOR_RANGE_LIMITED) {
+            request.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+          }
+        }
         request.setByteBuffer("csd-0", ByteBuffer.wrap(init))
         codec.configure(request, null, null, 0)
         codec.start()
-        P010Decoder(codec, source.width, source.height)
+        P010Decoder(codec, source.width, source.height, replacement)
       }.getOrElse {
         runCatching { codec.release() }
         null

@@ -80,11 +80,10 @@ hardware decoder that can expose P010 images. The decoder output must confirm
 all three colour fields even when the source container omits them. An even
 crop origin and padded strides are supported within the visible plane limits.
 P010 accepts a single interleaved CbCr view or separate Cb and Cr views.
-The player tries each eligible hardware codec until one starts. If an
-input slot is busy, it drains available output before waiting to retry.
-An unusable image before the first emission allows a replay of the buffered
-prefix through FFmpeg. A failure after emission resumes ordinary HEVC without replaying
-reference pictures. The diagnostics field `hdr10PlusAnalysisProvider` identifies
+The player tries eligible hardware codecs until one starts. It forwards only
+confirmed container colour tags. If an input slot is busy, the same eight
+millisecond wait is split across two attempts, draining available output
+before each one. The diagnostics field `hdr10PlusAnalysisProvider` identifies
 which decoder actually opened.
 The analyzer computes MaxSCL, average MaxRGB, nine distribution fields and
 bright pixel fraction for one window. It measures one picture at a time.
@@ -102,8 +101,11 @@ intact. Authored HDR10+ takes precedence. Unusable inputs, a missing decoder,
 backpressure or sustained missed deadlines fall back to ordinary HEVC.
 The compressed queue holds at most 16 samples and 16 MiB. Decoder reference
 pictures use additional memory. Seeking discards pending measurements.
-If the P010 codec fails before the first emission, replay the intact
-prefix through FFmpeg. After emission or when a stalled codec fills the
+If the P010 codec fails before the first emission, release it and try one
+other eligible hardware decoder, replaying the intact prefix. If no other
+codec works and nothing was emitted, replay through FFmpeg. This includes
+codecs that fail only when drained at end of stream. After emission or
+when a stalled codec fills the
 queue, pass waiting pictures through in decode order. Resume analysis
 with FFmpeg at the next random access point. An authored HDR10+ message
 during this interval cancels the restart. A seek can try hardware again.

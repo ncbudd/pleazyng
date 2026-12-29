@@ -158,8 +158,8 @@ internal class Hdr10PlusAnalyzer(
 
   fun end() {
     if (!waitForAccess && !stopped) {
-      if (!decoder.submitAndDrain(null, 0, ::drain) && retryBuffered()) {
-        decoder.submitAndDrain(null, 0, ::drain)
+      while (!decoder.submitAndDrain(null, 0, ::drain)) {
+        if (!retryBuffered()) break
       }
     }
     stop()
@@ -297,16 +297,23 @@ internal class Hdr10PlusAnalyzer(
   // Surface output. Replay only an intact prefix, never interdependent
   // frames after the first reference has already been emitted.
   private fun retryBuffered(): Boolean {
-    if (!decoder.usingHardware || queue.peekFirst()?.id != 1L) return false
-    decoder.closeDecoder()
-    softwareOnly = true
-    queue.forEach { it.sei = null }
-    return decoder.ensureOpen(softwareOnly = true) &&
-      queue.toList().all { frame ->
+    while (decoder.usingHardware && queue.peekFirst()?.id == 1L) {
+      // Some codecs start successfully but cannot return 10-bit images.
+      // Release the old codec before reserving another instance. If the
+      // replacement emits anything, we no longer own an intact prefix.
+      val replacement = decoder.replacement
+      decoder.closeDecoder()
+      queue.forEach { it.sei = null }
+      if (!decoder.ensureOpen(softwareOnly = replacement == null, replacement = replacement)) return false
+      softwareOnly = !decoder.usingHardware
+      val replayed = queue.toList().all { frame ->
         if (frame.passThrough) return@all true
         val input = video(frame.bytes, frame.framing.lengths, frame.framing.wrapped)
         input != null && decoder.submitAndDrain(input, frame.id, ::drain)
       }
+      if (replayed) return true
+    }
+    return false
   }
 
   private fun drain(): Boolean {
@@ -367,6 +374,7 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     fun poll(owner: HdrAnalysisDecoder): ByteArray?
     fun release()
     val inputBlocked: Boolean get() = false
+    val replacement: (() -> Auxiliary?)? get() = null
   }
 
   data class Region(val width: Int, val height: Int, val left: Int = 0, val top: Int = 0) {
@@ -405,6 +413,7 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
   }
 
   private companion object {
+    const val INPUT_RETRIES = 2
     const val P010_PLANES = 3
     const val SEMIPLANAR = 2
     const val CHROMA_BYTES = 4
@@ -443,22 +452,27 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
   }
 
   val usingHardware: Boolean get() = hardware != null
+  private var replaced = false
+  val replacement: (() -> Auxiliary?)? get() = if (replaced) null else hardware?.replacement
 
   // A codec may need an output image released before it can accept another
   // input (including EOS). Retry only if it did not consume the packet.
   fun submitAndDrain(data: ByteArray?, id: Long, drain: () -> Boolean): Boolean {
     fun feed() = hardware?.submit(data, id) ?: (ptr != 0L && send(ptr, data, id))
-    if (!feed()) {
-      if (hardware?.inputBlocked != true || !drain() || !feed()) return false
+    var retries = 0
+    while (!feed()) {
+      if (hardware?.inputBlocked != true || retries >= INPUT_RETRIES || !drain()) return false
+      retries++
     }
     return drain()
   }
 
-  fun ensureOpen(softwareOnly: Boolean = false): Boolean {
+  fun ensureOpen(softwareOnly: Boolean = false, replacement: (() -> Auxiliary?)? = null): Boolean {
     if (ptr != 0L || hardware != null) return true
     try {
       System.loadLibrary("dovi_bridge")
-      hardware = if (softwareOnly) null else accelerate?.invoke()
+      replaced = replacement != null
+      hardware = if (softwareOnly) null else (replacement ?: accelerate)?.invoke()
       // A P010 decoder shares only the measurement workers, not a second HEVC decoder.
       ptr = create(if (hardware == null) init else null)
     } catch (_: LinkageError) {

@@ -80,16 +80,23 @@ private fun ByteArray.asLengths(): ByteArray {
   return out.toByteArray()
 }
 
-private class BrokenImageDecoder : HdrAnalysisDecoder.Auxiliary {
+private class BrokenImageDecoder(
+  private val failAtEnd: Boolean = false,
+  override val replacement: (() -> HdrAnalysisDecoder.Auxiliary?)? = null
+) : HdrAnalysisDecoder.Auxiliary {
   private var count = 0
   var released = false
   override fun submit(data: ByteArray?, id: Long): Boolean {
+    if (failAtEnd && data == null) {
+      check(id == 0L)
+      return false
+    }
     check(data != null && ByteBuffer.wrap(data).int == 1)
     check(id == (++count).toLong())
     return true
   }
 
-  override fun poll(owner: HdrAnalysisDecoder): ByteArray? = if (count < 3) ByteArray(0) else null
+  override fun poll(owner: HdrAnalysisDecoder): ByteArray? = if (failAtEnd || count < 3) ByteArray(0) else null
   override fun release() {
     check(!released)
     released = true
@@ -115,6 +122,7 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   checkRecovery(csd, frames, expected)
   if (System.getenv("HDR10PLUS_OPEN_GOP") == "1") checkOpenGop(csd, frames, expected)
   checkBlockedInput(csd, frames.first())
+  checkHardwareReplay(csd, frames, expected)
   checkMidstreamLoss(csd, frames, expected)
   checkAuthoredSei()
   checkAccessUnits()
@@ -427,6 +435,31 @@ private fun checkMidstreamLoss(csd: ByteArray, frames: List<ByteArray>, expected
   println("Checked midstream P010 failure, stalled queue, IRAP recovery and authored passthrough")
 }
 
+private fun checkHardwareReplay(csd: ByteArray, frames: List<ByteArray>, expected: List<ByteArray>) {
+  for ((usable, end) in listOf(true to false, false to false, true to true, false to true)) {
+    val samples = if (end) frames.take(3) else frames
+    lateinit var first: BrokenImageDecoder
+    val failed = BrokenImageDecoder(end) { error("decoder retries must be bounded") }
+    var openings = 0
+    first = BrokenImageDecoder(end) {
+      check(first.released && ++openings == 1)
+      if (usable) P010Source(32, 16) else failed
+    }
+    var count = 0
+    val analyzer = Hdr10PlusAnalyzer(csd, 1f, { first }) { bytes, time, flags ->
+      check(time == count.toLong() && flags == 9)
+      if (usable) check(bytes.size > frames[count].size) else check(bytes.contentEquals(expected[count]))
+      count++
+    }
+    samples.forEachIndexed { i, data -> analyzer.offer(data, i.toLong(), 9) }
+    analyzer.end()
+    check(analyzer.provider == if (usable) "MediaCodec P010" else "FFmpeg")
+    check(openings == 1 && failed.released == !usable)
+    check(count == samples.size && analyzer.generated == count.toLong())
+  }
+  println("Checked replacement P010 codec and bounded replay through end of stream")
+}
+
 private fun checkBlockedInput(csd: ByteArray, frame: ByteArray) {
   val hardware = object : HdrAnalysisDecoder.Auxiliary {
     var attempts = 0
@@ -434,7 +467,7 @@ private fun checkBlockedInput(csd: ByteArray, frame: ByteArray) {
     override var inputBlocked = false
     override fun submit(data: ByteArray?, id: Long): Boolean {
       attempts++
-      inputBlocked = attempts % 2 == 1
+      inputBlocked = attempts % 3 != 0
       check(id == if (data == null) 0L else 1L)
       return !inputBlocked
     }
@@ -451,7 +484,7 @@ private fun checkBlockedInput(csd: ByteArray, frame: ByteArray) {
   }
   analyzer.offer(frame, 0, 0)
   analyzer.end()
-  check(count == 1 && hardware.attempts == 4 && hardware.polls == 4)
+  check(count == 1 && hardware.attempts == 6 && hardware.polls == 6)
 }
 
 // Exercise the actual JNI P010 path without pretending a Linux host has a
