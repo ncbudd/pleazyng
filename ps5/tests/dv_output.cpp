@@ -130,6 +130,17 @@ int main(){
         src.get()[pixels]=0;
         assert(send(9));
         show(9,false);
+        assert(send(10) && send(11) && send(12) && !send(13,true));
+        show(10,false);
+        assert(send(14));
+        show(12,false);
+        show(14,true);
+        src.get()[pixels]=4096;
+        assert(!send(16,true));
+        src.get()[pixels]=0;
+        assert(send(15) && send(17));
+        show(15,false);
+        show(17,true);
     }
     {
         constexpr int cropped=1606;

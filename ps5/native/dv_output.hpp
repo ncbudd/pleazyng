@@ -385,6 +385,9 @@ class Stream {
     std::mutex producer;
     std::shared_ptr<Transport::Recycle> cache;
     bool refresh=false;
+    // A rejected future cut belongs to a later picture, never a queued
+    // predecessor or a flip that is currently awaiting completion.
+    std::optional<int64_t> deferredCut;
     std::mutex lock;
     Transport tx;
     std::array<Picture,3> queue{};
@@ -396,6 +399,7 @@ class Stream {
     int64_t presentedPts=INT64_MIN;
     int64_t pendingPts=INT64_MIN;
     void clear(){
+        deferredCut.reset();
         queue={};count=0;pending=false;timing=0;refresh=false;tx.reset();cache.reset();
         display.clear();presentedPts=pendingPts=INT64_MIN;
         if(!++generation)++generation;
@@ -414,20 +418,31 @@ public:
         if(!pixels || pts==INT64_MIN || (w!=1920 && w!=3840) ||
            h<2 || h%2 || h>(w==1920?1080:2160) || words!=size_t(w)*h*3/2)return false;
         std::lock_guard<std::mutex> decode(producer);
-        auto ready=[&]{
-            return id==generation && count<queue.size() && pts>presentedPts &&
-                   pts>pendingPts && (!count || pts>queue[count-1].pts);
+        auto ordered=[&]{
+            return id==generation && pts>presentedPts && pts>pendingPts &&
+                   (!count || pts>queue[count-1].pts);
+        };
+        const bool cut=m.scene_refresh;
+        auto dropped=[&]{
+            if(cut && ordered() && (!deferredCut || pts<*deferredCut))deferredCut=pts;
+            return false;
         };
         std::shared_ptr<Transport::Recycle> pool;
         {
             std::lock_guard<std::mutex> guard(lock);
-            if(!ready())return false;
+            if(!ordered())return false;
+            if(count==queue.size())return dropped();
             pool=cache;
         }
         Picture pic;
-        if(Transport::convert(pic,pool,std::move(m),pixels.get(),words,w,h,pts)!=PLZ_DV_PACKED)return false;
+        const auto result=Transport::convert(pic,pool,std::move(m),pixels.get(),words,w,h,pts);
         std::lock_guard<std::mutex> guard(lock);
-        if(!ready())return false;
+        if(result!=PLZ_DV_PACKED)return dropped();
+        if(!ordered())return false;
+        if(deferredCut && pts>=*deferredCut){
+            pic.metadata.scene_refresh=true;
+            deferredCut.reset();
+        }
         cache=std::move(pool);
         queue[count++]=std::move(pic);
         return true;

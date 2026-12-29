@@ -21,6 +21,16 @@ int main(int argc,char **argv){
     *dv=(AVDOVIDecoderConfigurationRecord){.dv_profile=7,.dv_version_major=1,.el_present_flag=1,.rpu_present_flag=1};
     dv->bl_present_flag=1;assert(plz_find_el(ctx,0,1)==-1);dv->bl_present_flag=0;
     assert(plz_find_el(ctx,0,1)==1 && plz_dv_config(ctx->streams[0]->codecpar)->bl_present_flag);
+    AVDOVIDecoderConfigurationRecord *bc=(void*)plz_dv_config(ctx->streams[0]->codecpar);
+    bc->el_present_flag=bc->rpu_present_flag=0;
+    bc->dv_level=9;
+    dv->dv_bl_signal_compatibility_id=6;
+    assert(plz_find_el(ctx,0,0)==1 && !bc->el_present_flag && !bc->rpu_present_flag);
+    assert(plz_find_el(ctx,0,1)==1 && bc->el_present_flag && bc->rpu_present_flag);
+    assert(bc->dv_level==9 && bc->dv_bl_signal_compatibility_id==6);
+    dv->dv_bl_signal_compatibility_id=4;
+    assert(plz_find_el(ctx,0,1)<0 && bc->dv_bl_signal_compatibility_id==6);
+    dv->dv_bl_signal_compatibility_id=6;
     int w=ec->width,h=ec->height;
     ec->width=ctx->streams[0]->codecpar->width;
     ec->height=ctx->streams[0]->codecpar->height;
@@ -46,6 +56,17 @@ int main(int argc,char **argv){
     assert(!plz_pop_base(&d,p,0));
     assert(plz_pop_base(&d,p,1) && p->size==sizeof(bl) && p->pts==45000);av_packet_unref(p);
     assert(plz_pop_base(&d,p,0) && p->size>sizeof(bl) && p->pts==90000 && !d.bytes);av_packet_unref(p);
+    for(int duplicate_base=0;duplicate_base<2;duplicate_base++){
+        d.nb=1+duplicate_base;d.ne=3-duplicate_base;
+        d.bytes=d.nb*sizeof(bl)+d.ne*sizeof(el);
+        for(int i=0;i<d.nb;i++)d.bl[i]=packet(90000,bl,sizeof(bl));
+        for(int i=0;i<d.ne;i++)d.el[i]=packet(i==1?2000:1000,el,sizeof(el));
+        assert(plz_pop_base(&d,p,0) && p->size==sizeof(bl));
+        av_packet_unref(p);
+        assert(d.ne==1 && d.el[0]->pts==2000 && d.nb==duplicate_base);
+        assert(d.bytes==sizeof(el)+duplicate_base*sizeof(bl));
+        plz_dual_reset(&d,0);
+    }
     d.ne=1;d.el[0]=packet(0,el,sizeof(el)-1);
     assert(!plz_pack_el(d.el[0],0,NULL));
     plz_dual_reset(&d,0);assert(!d.ne && !d.nb && !d.bytes);

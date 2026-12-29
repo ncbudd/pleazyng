@@ -17,6 +17,13 @@ int main(void){
     cfg.el_present_flag=1;assert(!plz_base_transfer(&par));
     cfg.dv_profile=7;cfg.dv_bl_signal_compatibility_id=6;
     assert(plz_base_transfer(&par)==AVCOL_TRC_SMPTE2084);
+    assert(plz_p7_layers(&par));
+    cfg.dv_bl_signal_compatibility_id=0;
+    assert(plz_p7_layers(&par) && !plz_base_transfer(&par));
+    cfg.el_present_flag=0;
+    assert(!plz_p7_layers(&par));
+    cfg.el_present_flag=1;cfg.dv_bl_signal_compatibility_id=4;
+    assert(!plz_p7_layers(&par));
     AVDOVIMetadata *md=av_dovi_metadata_alloc(NULL);
     AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
     AVDOVIDataMapping *m=av_dovi_get_mapping(md);
@@ -36,6 +43,7 @@ int main(void){
     h->bl_video_full_range_flag=1;
     c->signal_color_space=2;
     assert(plz_single_layer(md,5,&a));
+    assert(!plz_single_layer(md,8,&b));
     h->vdr_rpu_profile=1;
     assert(!plz_single_layer(md,5,&b));
     h->vdr_rpu_profile=0;

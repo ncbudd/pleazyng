@@ -39,13 +39,24 @@ static int plz_find_el(AVFormatContext *fmt,int video,int attach){
         index=(int)i;
     }
     if(index<0)return -1;
-    if(attach && !bc){
+    const AVDOVIDecoderConfigurationRecord *ec=plz_dv_config(fmt->streams[index]->codecpar);
+    if(bc && bc->dv_bl_signal_compatibility_id && ec->dv_bl_signal_compatibility_id &&
+       bc->dv_bl_signal_compatibility_id!=ec->dv_bl_signal_compatibility_id)return -1;
+    // The decoder sees a single, joined packet stream. A base-only dvcC
+    // may already exist, in which case preserve its level and compatibility.
+    if(attach){
+        AVDOVIDecoderConfigurationRecord joined=bc?*bc:*ec;
+        joined.bl_present_flag=joined.el_present_flag=joined.rpu_present_flag=1;
+        if(!joined.dv_bl_signal_compatibility_id)
+            joined.dv_bl_signal_compatibility_id=ec->dv_bl_signal_compatibility_id;
+        if(bc){
+            memcpy((void*)bc,&joined,sizeof(joined));
+            return index;
+        }
         AVPacketSideData *sd=av_packet_side_data_new(&bl->coded_side_data,&bl->nb_coded_side_data,
             AV_PKT_DATA_DOVI_CONF,sizeof(AVDOVIDecoderConfigurationRecord),0);
         if(!sd)return -1;
-        AVDOVIDecoderConfigurationRecord *copy=(void*)sd->data;
-        *copy=*plz_dv_config(fmt->streams[index]->codecpar);
-        copy->bl_present_flag=1;
+        memcpy(sd->data,&joined,sizeof(joined));
     }
     return index;
 }
@@ -102,7 +113,8 @@ static int plz_pack_el(const AVPacket *el,int prefix,uint8_t *out){
         const uint8_t *p=el->data+begin;
         if(end-begin<3 || (p[0]&128) || !(p[1]&7))return 0;
         int type=p[0]>>1,wrap=type!=62 && type!=63,len=end-begin+2*wrap;
-        if(type==62)hasRpu=1;
+        if(type==62 && ++hasRpu>1)return 0;
+        if(type==63 && (end-begin<5 || (p[2]&128) || !(p[3]&7)))return 0;
         if(type<=31 || (type==63 && end-begin>=5 && (p[2]>>1)<=31))hasSlice=1;
         if((prefix && prefix<4 && len>=(1<<(prefix*8))) || total>PLZ_WINDOW_BYTES-len-4)return 0;
         if(out){
@@ -123,23 +135,28 @@ static AVPacket *plz_take_packet(plz_dual *d,AVPacket **q,int *n,int i){
 }
 static int plz_pop_base(plz_dual *d,AVPacket *out,int force){
     if(!d->nb)return 0;
-    int at=-1;
-    AVPacket *base=d->bl[0];
-    if(base->pts!=AV_NOPTS_VALUE)for(int i=0;i<d->ne;i++){
+    AVPacket *base=d->bl[0],*el=NULL;
+    int matches=0;
+    if(base->pts!=AV_NOPTS_VALUE)for(int i=d->ne-1;i>=0;i--){
         int64_t pts=d->el[i]->pts;
-        if(pts!=AV_NOPTS_VALUE && av_compare_ts(base->pts,d->bt,pts,d->et)==0){at=i;break;}
+        if(pts==AV_NOPTS_VALUE || av_compare_ts(base->pts,d->bt,pts,d->et)!=0)continue;
+        AVPacket *match=plz_take_packet(d,d->el,&d->ne,i);
+        if(!matches++)el=match;
+        else av_packet_free(&match);
     }
-    if(at<0 && !force && base->pts!=AV_NOPTS_VALUE && d->nb<PLZ_PENDING && d->bytes<PLZ_WINDOW_BYTES)return 0;
+    if(!el && !force && base->pts!=AV_NOPTS_VALUE && d->nb<PLZ_PENDING && d->bytes<PLZ_WINDOW_BYTES)return 0;
+    // A duplicate PTS on either side makes pairing ambiguous. Preserve
+    // every base packet in decode order and discard only the ambiguous EL.
+    if(el)for(int i=1;i<d->nb;i++)if(d->bl[i]->pts==base->pts)matches++;
     base=plz_take_packet(d,d->bl,&d->nb,0);
-    if(at>=0){
-        AVPacket *el=plz_take_packet(d,d->el,&d->ne,at);
+    if(matches==1){
         if(!((el->flags|base->flags)&AV_PKT_FLAG_CORRUPT)){
             int size=plz_pack_el(el,d->prefix,NULL),old=base->size;
             if(size && old>0 && old<=PLZ_WINDOW_BYTES-size && av_grow_packet(base,size)>=0)
                 plz_pack_el(el,d->prefix,base->data+old);
         }
-        av_packet_free(&el);
     }
+    av_packet_free(&el);
     av_packet_move_ref(out,base);av_packet_free(&base);
     return 1;
 }

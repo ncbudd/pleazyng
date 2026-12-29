@@ -150,6 +150,7 @@ static int plz_mapping_tables(const AVDOVIMetadata *md,plz_curve *table,int prof
     const AVDOVIRpuDataHeader *h=av_dovi_get_header(md);
     const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
     if((profile!=0 && profile!=5 && profile!=7 && profile!=8) || h->bl_bit_depth!=10 || h->coef_log2_denom>32)return 0;
+    if(profile!=5 && av_dovi_get_color(md)->signal_color_space==2)return 0;
     if(profile==5 && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag ||
        av_dovi_get_color(md)->signal_color_space!=2))return 0;
     if((profile==5 || profile==8) ? !h->disable_residual_flag : (h->disable_residual_flag || h->el_bit_depth!=10 ||

@@ -612,7 +612,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
     plz_fel fel;""")
     replace(decoder, "    int wanted_native =", """    const AVCodecParameters *pc=p->avctx_params;
     const int try_fel=atomic_load(&plz_fel_auto) && pc && p->codec_id==AV_CODEC_ID_HEVC &&
-                      evo_dovi_stream_profile(pc)==7;
+                      plz_p7_layers(pc);
     int wanted_native =""")
     replace(decoder, "    ffmpeg_apply_tuning(v->ctx, p);", """    v->fel.enabled=try_fel;
     if(try_fel && pc->extradata && pc->extradata_size>=23 && pc->extradata[0]==1)
@@ -1719,19 +1719,25 @@ extern int pleazyng_fel_enabled(void);
 extern void pleazyng_fel_note(int);
 extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dovi_params *,AVDOVIMetadata **);''')
     replace(source,'struct dovi_entry {','''struct dovi_entry {
+    int pending;
     AVDOVIMetadata *metadata;''')
     replace(source,'struct evo_vdec_native {','''struct evo_vdec_native {
     int plz_live;
     plz_fel fel;
     AVFrame *display;
     evo_dovi_params reconstructed;''')
-    replace(source,'    int rc = evo_dovi_parse_annexb(n->dovi, au, size, &e->p);','''    av_freep(&e->metadata);
+    replace(source,'    int rc = evo_dovi_parse_annexb(n->dovi, au, size, &e->p);','''    // Reserve a slot for each access unit, including missing/invalid RPUs.
+    // Otherwise a reused PTS can silently inherit the previous shot.
+    e->pending=1;
+    e->pts=pts;
+    n->dovi_head++;
+    av_freep(&e->metadata);
     if(n->fel.enabled){
         AVPacket input={.data=(uint8_t*)au,.size=size,.pts=pts,.dts=AV_NOPTS_VALUE};
         plz_fel_feed(&n->fel,&input);
     }
     int rc=pleazyng_parse_metadata(n->dovi,au,size,&e->p,n->fel.enabled?&e->metadata:NULL);''')
-    replace(source,'            evo_dovi_parser_set_map_only(n->dovi, 1);','''            n->fel.enabled=pleazyng_fel_enabled() && evo_dovi_stream_profile(par)==7;
+    replace(source,'            evo_dovi_parser_set_map_only(n->dovi, 1);','''            n->fel.enabled=pleazyng_fel_enabled() && plz_p7_layers(par);
             evo_dovi_parser_set_map_only(n->dovi, 1);''')
     replace(source,'        drain_decoder(v);\n        v->flushing = 1;','''        plz_fel_feed(&v->fel,NULL);
         drain_decoder(v);
@@ -1741,7 +1747,7 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
         int used=0;
         for(unsigned k=1;el && k<=DOVI_RING;k++){
             struct dovi_entry *e=&v->dovi_ring[(v->dovi_head-k)%DOVI_RING];
-            if(!e->valid || e->pts!=best->pts || !e->metadata)continue;
+            if(!e->valid || e->pts!=best->pts || out->dovi!=&e->p || !e->metadata)continue;
             evo_dovi_params *p=&v->reconstructed;
             if(!plz_single_layer(e->metadata,7,p) && evo_dovi_params_from_av(e->metadata,p)==0 &&
                plz_copy_main10(&v->display,out) && plz_compose_timed(&v->fel,v->display,el,e->metadata,best->pts)){
@@ -1763,7 +1769,10 @@ extern int pleazyng_parse_metadata(evo_dovi_parser *,const uint8_t *,int,evo_dov
     }
     best->used = 0;''')
     replace(source,'        evo_dovi_parser_flush(v->dovi);','''        plz_fel_reset(&v->fel,0);
-        for(int i=0;i<DOVI_RING;i++)av_freep(&v->dovi_ring[i].metadata);
+        for(int i=0;i<DOVI_RING;i++){
+            v->dovi_ring[i].pending=0;
+            av_freep(&v->dovi_ring[i].metadata);
+        }
         evo_dovi_parser_flush(v->dovi);''')
     replace(source,'    free(v->dovi_ring);','''    plz_fel_reset(&v->fel,1);
     av_frame_free(&v->display);
@@ -1776,7 +1785,8 @@ def single_layer(app):
     decoder = app / 'media/src/evo_vdec_ffmpeg.c'
     native = app / 'media/src/evo_vdec_native.c'
     header = app / 'media/include/evo_dovi.h'
-    replace(header, 'int evo_dovi_stream_profile(', '''int plz_base_transfer(const void *);
+    replace(header, 'int evo_dovi_stream_profile(', '''int plz_p7_layers(const void *);
+int plz_base_transfer(const void *);
 int plz_single_layer(const void *, int, evo_dovi_params *);
 int evo_dovi_stream_profile(''')
     # The pinned FFmpeg default describes YCbCr. Changing its offsets
@@ -1803,6 +1813,14 @@ int evo_dovi_stream_profile(''')
     # still needs paired pictures. Check all three channels for MEL.
     with parser.open('a') as output:
         output.write(r"""
+// Older split-track records may omit the base compatibility ID. Require
+// both layers and RPU signalling for reconstruction. Leave transfer tags
+// alone unless the compatibility ID positively identifies the base.
+int plz_p7_layers(const void *par) {
+    const AVDOVIDecoderConfigurationRecord *r=conf_record(par);
+    return r && r->dv_profile==7 && r->bl_present_flag && r->el_present_flag &&
+           r->rpu_present_flag && (!r->dv_bl_signal_compatibility_id || r->dv_bl_signal_compatibility_id==6);
+}
 int plz_base_transfer(const void *par) {
     const AVDOVIDecoderConfigurationRecord *r=conf_record(par);
     if (!r || !r->bl_present_flag || !r->rpu_present_flag) return 0;
@@ -1823,6 +1841,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     const AVDOVIDataMapping *m=av_dovi_get_mapping(md);
     const AVDOVIColorMetadata *color=av_dovi_get_color(md);
     if (h->bl_bit_depth!=10 || h->coef_log2_denom>32 || color->signal_eotf!=65535 ||
+        (profile!=5 && color->signal_color_space==2) ||
         (profile==5 && (h->vdr_rpu_profile!=0 || !h->bl_video_full_range_flag ||
                         color->signal_color_space!=2)) ||
         ((profile==5 || profile==8) && !h->disable_residual_flag) ||
@@ -1874,10 +1893,32 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
             } else if (sd && v->plz_profile==7 && v->plz_base==AVCOL_TRC_SMPTE2084) {
                 evo_dovi_params_map_only''')
     replace(native, '    int plz_live;', '    int plz_live,plz_base,plz_profile;')
-    replace(native, '            n->fel.enabled=pleazyng_fel_enabled()', '''            n->plz_base=plz_base_transfer(par);
-            n->plz_profile=evo_dovi_stream_profile(par);
-            if(n->plz_base)n->color_trc=n->plz_base;
-            n->fel.enabled=pleazyng_fel_enabled()''')
+    # Select the transfer independently of optional RPU parser allocation.
+    base_branch='    } else if (d->idx == NAT_HEVC10 && evo_dovi_stream_has_rpu(par)) {'
+    replace(native,base_branch,base_branch+'''
+        n->plz_base=plz_base_transfer(par);
+        n->plz_profile=evo_dovi_stream_profile(par);
+        if(n->plz_base)n->color_trc=n->plz_base;''')
+    replace(native,'    n->dovi_head++;\n    if (n->dovi_parsed++', '    if (n->dovi_parsed++')
+    replace(native,'''    for (unsigned k = 1; k <= DOVI_RING; k++) {
+        const struct dovi_entry *e = &n->dovi_ring[(n->dovi_head - k) % DOVI_RING];
+        if (e->valid && e->pts == pts) {
+            n->dovi_shown = &e->p;
+            return n->dovi_shown;
+        }
+    }''','''    struct dovi_entry *match=NULL;
+    unsigned matches=0;
+    for(unsigned k=0;k<DOVI_RING;k++){
+        struct dovi_entry *e=&n->dovi_ring[k];
+        if(!e->pending || e->pts!=pts)continue;
+        e->pending=0;
+        match=e;
+        matches++;
+    }
+    if(matches==1 && match->valid){
+        n->dovi_shown=&match->p;
+        return n->dovi_shown;
+    }''')
     replace(native,'            evo_dovi_params_default(&n->dovi_default);\n','')
     replace(native,'    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {',
             '''    if (d->idx == NAT_HEVC10 && evo_dovi_stream_needs_reshape(par)) {
@@ -1898,8 +1939,7 @@ int plz_single_layer(const void *data, int profile, evo_dovi_params *out) {
     if(n->plz_base && e->metadata){
         evo_dovi_params mapped;
         if(plz_single_layer(e->metadata,n->plz_profile,&mapped))e->p=mapped;
-    }
-    e->pts   = pts;''')
+    }''')
     replace(native, '    n->dovi_misses++;', '''    // No previous-shot transform or peak on a missing/dropped RPU.
     if(n->plz_profile==5)return &n->dovi_default;
     if(n->plz_profile==7 || n->plz_profile==8)return NULL;
