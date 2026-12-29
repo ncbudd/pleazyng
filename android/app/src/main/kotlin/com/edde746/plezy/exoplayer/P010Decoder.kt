@@ -68,18 +68,21 @@ internal class P010Decoder private constructor(
     private fun compatible(value: Int?, expected: Int) = value == null || value == Format.NO_VALUE || value == expected
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun select(request: MediaFormat): String? = codecs().firstOrNull { info ->
-      !info.isEncoder &&
-        info.isHardwareAccelerated &&
-        !info.isAlias &&
-        info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
-        runCatching {
-          val caps = info.getCapabilitiesForType(MIME)
-          caps.maxSupportedInstances >= MIN_DECODERS &&
-            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
-            caps.isFormatSupported(request)
-        }.getOrDefault(false)
-    }?.name
+    private fun select(request: MediaFormat): String? {
+      val entries = codecs()
+      return entries.firstOrNull { info ->
+        !info.isEncoder &&
+          info.isHardwareAccelerated &&
+          !info.isAlias &&
+          info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
+          runCatching {
+            val caps = info.getCapabilitiesForType(MIME)
+            caps.maxSupportedInstances >= MIN_DECODERS &&
+              MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 in caps.colorFormats &&
+              caps.isFormatSupported(request)
+          }.getOrDefault(false)
+      }?.name
+    }
 
     private fun codecs() = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
   }

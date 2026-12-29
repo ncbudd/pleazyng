@@ -125,8 +125,9 @@ class DoviExtractorWrapper(
 internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
   companion object {
     fun acceptsError(code: Int, format: Format?): Boolean {
-      val first = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
-      val decoderError = code in first..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+      val firstDecoderError = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+      val lastDecoderError = PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+      val decoderError = code in firstDecoderError..lastDecoderError
       return decoderError && MimeTypes.isVideo(format?.sampleMimeType)
     }
   }
@@ -174,8 +175,8 @@ internal class DvFormatRoute(
   }
 
   private fun compatible(profile: Int, level: Int, format: Format): DvConversionMode {
-    val rewrite = profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)
-    return if (rewrite) DvConversionMode.DV81 else DvConversionMode.HEVC_STRIP
+    if (profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)) return DvConversionMode.DV81
+    return DvConversionMode.HEVC_STRIP
   }
 
   // Calculate against the source description before a P7 -> P8 rewrite.

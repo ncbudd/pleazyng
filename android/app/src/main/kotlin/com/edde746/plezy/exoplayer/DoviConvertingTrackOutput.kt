@@ -38,8 +38,6 @@ class DoviConvertingTrackOutput(
   companion object {
     private const val TEMPORAL_ID_MASK = 7
     private const val TAG = "DoviConvertTrack"
-    private const val NAL_TYPE_UNSPEC62 = 62
-    private const val NAL_TYPE_UNSPEC63 = 63
     private const val LIBDOVI_MODE_TO_81 = 2
     private const val INITIAL_BUFFER_SIZE = 16 * 1024
     private const val MAX_CONVERTED_RPU_SIZE = 16 * 1024
@@ -528,8 +526,6 @@ class DoviConvertingTrackOutput(
     }
   }
 
-  private enum class NalAction { KEEP, STRIP_RPU, STRIP_EL, CONVERT }
-
   private fun recordStrippedNal(action: NalAction) {
     strippedNalCount++
     // CONVERT reaches here only after conversion fails; raw P7 RPUs are not safe in P8.1 output.
@@ -660,51 +656,8 @@ class DoviConvertingTrackOutput(
     return outputBuf.copyOf(outputLen)
   }
 
-  private fun findStartCodeEnd(data: ByteArray, from: Int): Int? {
-    val start = findNextStartCodeOffset(data, from) ?: return null
-    return start + if (data[start + 2] == 0.toByte()) 4 else 3
-  }
-
-  private fun findNextStartCodeOffset(data: ByteArray, from: Int): Int? {
-    var i = from
-    while (i < data.size - 2) {
-      if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
-        if (i + 3 < data.size && data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte()) {
-          return i
-        } else if (data[i + 2] == 1.toByte()) {
-          return i
-        }
-      }
-      i++
-    }
-    return null
-  }
-
   /** Classify a NAL at sampleBuf[offset..offset+len) without copying. */
   private fun processNalInline(offset: Int, len: Int): NalAction = classifyNal(inputBuffer, offset, len, convertRpu = dvMode == DvConversionMode.DV81)
-
-  private fun classifyNal(data: ByteArray, offset: Int, len: Int, convertRpu: Boolean): NalAction {
-    if (len < 2) return NalAction.KEEP
-    val nalType = (data[offset].toInt() ushr 1) and 0x3F
-    return when {
-      nalType == NAL_TYPE_UNSPEC62 && convertRpu -> NalAction.CONVERT
-      nalType == NAL_TYPE_UNSPEC62 -> NalAction.STRIP_RPU
-      nalType == NAL_TYPE_UNSPEC63 -> NalAction.STRIP_EL
-      else -> NalAction.KEEP
-    }
-  }
-
-  private fun writeInt32BE(buf: ByteArray, offset: Int, value: Int) {
-    buf[offset] = ((value ushr 24) and 0xFF).toByte()
-    buf[offset + 1] = ((value ushr 16) and 0xFF).toByte()
-    buf[offset + 2] = ((value ushr 8) and 0xFF).toByte()
-    buf[offset + 3] = (value and 0xFF).toByte()
-  }
-
-  private fun readInt32BE(buf: ByteArray, offset: Int): Int = ((buf[offset].toInt() and 0xFF) shl 24) or
-    ((buf[offset + 1].toInt() and 0xFF) shl 16) or
-    ((buf[offset + 2].toInt() and 0xFF) shl 8) or
-    (buf[offset + 3].toInt() and 0xFF)
 
   private fun ensureOutputCapacity(needed: Int) {
     if (outputBuf.size < needed) {
@@ -731,30 +684,83 @@ class DoviConvertingTrackOutput(
     Log.e(TAG, message, throwable)
     emitLog?.invoke("error", "dv-convert", "$message: ${throwable.message}")
   }
+}
 
-  /**
-   * Build a 24-byte DOVIDecoderConfigurationRecord for DV Profile 8.1.
-   *
-   * Binary layout (from Dolby Vision spec):
-   * byte[0]:    dv_version_major = 1
-   * byte[1]:    dv_version_minor = 0
-   * byte[2]:    dv_profile (7 bits) | dv_level MSB (1 bit)
-   * byte[3]:    dv_level low 5 bits (5 bits) | rpu_present (1) | el_present (1) | bl_present (1)
-   * byte[4]:    bl_compatibility_id (4 bits) | md_compression (2 bits) | reserved (2 bits)
-   * byte[5-23]: reserved (zeros)
-   */
-  private fun buildDv81ConfigRecord(level: Int): ByteArray {
-    val record = ByteArray(24)
-    record[0] = 0x01 // dv_version_major = 1
-    record[1] = 0x00 // dv_version_minor = 0
-    record[2] = ((8 shl 1) or ((level ushr 5) and 0x01)).toByte() // profile=8 | level MSB
-    record[3] = (((level and 0x1F) shl 3) or 0x05).toByte() // level low 5 | rpu=1 el=0 bl=1
-    record[4] = (1 shl 4).toByte() // bl_compatibility_id=1 (HDR10)
-    // bytes 5-23 remain 0 (reserved)
-    return record
+private const val DOVI_RPU_NAL_TYPE = 62
+private const val DOVI_EL_NAL_TYPE = 63
+private const val HEVC_NAL_TYPE_MASK = 0x3F
+private const val HEVC_NAL_HEADER_SIZE = 2
+private const val ANNEX_B_SHORT_START_CODE_SIZE = 3
+private const val ANNEX_B_LONG_START_CODE_SIZE = 4
+private const val ANNEX_B_TERMINATOR_BYTE = 1
+private const val BYTE_MASK = 0xFF
+private const val INT32_LAST_BYTE_OFFSET = 3
+private const val BYTE_SHIFT_8 = 8
+private const val BYTE_SHIFT_16 = 16
+private const val BYTE_SHIFT_24 = 24
+
+private enum class NalAction { KEEP, STRIP_RPU, STRIP_EL, CONVERT }
+
+private fun findStartCodeEnd(data: ByteArray, from: Int): Int? {
+  val start = findNextStartCodeOffset(data, from) ?: return null
+  return start + if (data[start + 2] == 0.toByte()) ANNEX_B_LONG_START_CODE_SIZE else ANNEX_B_SHORT_START_CODE_SIZE
+}
+
+private fun findNextStartCodeOffset(data: ByteArray, from: Int): Int? {
+  var i = from
+  var result: Int? = null
+  while (result == null && i <= data.size - ANNEX_B_SHORT_START_CODE_SIZE) {
+    if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
+      if (
+        i + ANNEX_B_LONG_START_CODE_SIZE <= data.size &&
+        data[i + 2] == 0.toByte() &&
+        data[i + INT32_LAST_BYTE_OFFSET] == ANNEX_B_TERMINATOR_BYTE.toByte()
+      ) {
+        result = i
+      } else if (data[i + 2] == 1.toByte()) {
+        result = i
+      }
+    }
+    i++
+  }
+  return result
+}
+
+private fun classifyNal(data: ByteArray, offset: Int, len: Int, convertRpu: Boolean): NalAction {
+  if (len < HEVC_NAL_HEADER_SIZE) return NalAction.KEEP
+  val nalType = (data[offset].toInt() ushr 1) and HEVC_NAL_TYPE_MASK
+  return when {
+    nalType == DOVI_RPU_NAL_TYPE && convertRpu -> NalAction.CONVERT
+    nalType == DOVI_RPU_NAL_TYPE -> NalAction.STRIP_RPU
+    nalType == DOVI_EL_NAL_TYPE -> NalAction.STRIP_EL
+    else -> NalAction.KEEP
   }
 }
 
+private fun writeInt32BE(buf: ByteArray, offset: Int, value: Int) {
+  buf[offset] = ((value ushr BYTE_SHIFT_24) and BYTE_MASK).toByte()
+  buf[offset + 1] = ((value ushr BYTE_SHIFT_16) and BYTE_MASK).toByte()
+  buf[offset + 2] = ((value ushr BYTE_SHIFT_8) and BYTE_MASK).toByte()
+  buf[offset + INT32_LAST_BYTE_OFFSET] = (value and BYTE_MASK).toByte()
+}
+
+private fun readInt32BE(buf: ByteArray, offset: Int): Int = ((buf[offset].toInt() and BYTE_MASK) shl BYTE_SHIFT_24) or
+  ((buf[offset + 1].toInt() and BYTE_MASK) shl BYTE_SHIFT_16) or
+  ((buf[offset + 2].toInt() and BYTE_MASK) shl BYTE_SHIFT_8) or
+  (buf[offset + INT32_LAST_BYTE_OFFSET].toInt() and BYTE_MASK)
+
+@Suppress("MagicNumber") // Byte offsets and flags follow the Dolby Vision configuration-record layout.
+private fun buildDv81ConfigRecord(level: Int): ByteArray {
+  val record = ByteArray(24)
+  record[0] = 0x01
+  record[1] = 0x00
+  record[2] = ((8 shl 1) or ((level ushr 5) and 0x01)).toByte()
+  record[3] = (((level and 0x1F) shl 3) or 0x05).toByte()
+  record[4] = (1 shl 4).toByte()
+  return record
+}
+
+@Suppress("MagicNumber") // The printf width is part of the byte-format string.
 private fun formatBytes(data: ByteArray, offset: Int, length: Int): String {
   val end = minOf(data.size, offset + length)
   if (offset >= end) return ""
