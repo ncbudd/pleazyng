@@ -55,14 +55,21 @@ into view as focus moves. The Android Back flow passed. Artifact `18111351240`
 preserves emulator diagnostics and Maestro output. The flow now advances D-pad
 focus through Search and Downloads before checking them, with a harness
 regression. The focused Maestro suite passes 109 tests and both YAML files
-parse. A new branch-push matrix will validate the fix on current-source Android
-forms and iOS.
+parse. Push-triggered workflow
+[`52442313118`](https://github.com/snapetech-org/pleazyng/actions/runs/52442313118)
+started on `4d44c621b662677e563ea9d2ee066d5274fde960`; it will validate the fix
+across all eight Android device/build targets, the iOS simulator and the iOS
+Podfile lock. It runs at most four Android targets in parallel and retains
+evidence per target.
 
-Fold `52436377886` and Fire TV `52436377828` are still building their exact-
-source interaction APKs; universal tablet `52436378080` is preparing the
-Jellyfin fixture, and API 28 `52436377872` is exercising playback. Fire Tablet
-`52436377866` and Automotive Amazon `52436377993` are queued. iOS source run
-`52436377984` is queued. These runs predate the merge at `6d9c2b348`.
+The preceding `2d8e072a7` attempt remains separate: Fold `52436377886` and
+Fire TV `52436377828` are still building their interaction APKs; universal
+tablet `52436378080` is in app interaction; Fire Tablet `52436377866` and
+Automotive Amazon `52436377993` are queued. Phone retry `52436378049` attempt 2
+is building its APK after the transient image download failure. API 28
+`52436377872` completed with the recorded flow failure above. iOS source run
+`52436377984` is queued. None of these older attempts qualify the merged
+`6d9c2b348` source.
 
 Older source runs recorded two lane failures: Automotive universal
 `52433176990` timed out launching parked setup, and Fire TV `52433176805`
