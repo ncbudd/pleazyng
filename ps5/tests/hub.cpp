@@ -1492,7 +1492,8 @@ int main(int argc,char** argv){
     assert(!kb && Application::getInstance().played==beforeMissingPin);
     assert(h.page.hint.find("no saved PIN")!=std::string::npos);h.parentalPinHash=savedHash;
     h.parentalLockNow();h.play("clip.mp4","Local clip");assert(kb && secret);enter("0246");
-    assert(Application::getInstance().played=="clip.mp4");
+    assert(!h.parentalUnlocked() && Application::getInstance().played==beforeMissingPin);
+    assert(h.page.hint.find("Incorrect PIN")!=std::string::npos);
     h.parentalLockNow();h.play("clip.mp4","Local clip");assert(kb && secret);enter("1357");
     assert(Application::getInstance().played=="clip.mp4");
     h.tvProgram({"jellyfin","",""},"239","Nine","","","","","","PG",false);
