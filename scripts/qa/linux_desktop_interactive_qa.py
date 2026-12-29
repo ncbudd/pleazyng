@@ -44,6 +44,7 @@ class DesktopUiSession:
             Path(self.environment[key]).mkdir(parents=True, exist_ok=True)
         self.service: subprocess.Popen[str] | None = None
         self.process: subprocess.Popen[str] | None = None
+        self.last_nodes: list[dict[str, object]] = []
 
     def start(self) -> None:
         self.service = subprocess.Popen(
@@ -82,6 +83,7 @@ class DesktopUiSession:
         result = self.request("dump")
         if not isinstance(result, list):
             raise RuntimeError("Linux accessibility service returned a malformed tree")
+        self.last_nodes = result
         return result
 
     @staticmethod
@@ -108,7 +110,50 @@ class DesktopUiSession:
                 if label in visible:
                     return label
             time.sleep(0.25)
-        raise TimeoutError("Pleazyng did not expose any expected control: " + ", ".join(labels))
+        self._capture_startup_timeout(labels)
+        visible = sorted(self.labels(self.last_nodes))
+        app_status = None if self.process is None else self.process.poll()
+        service_status = None if self.service is None else self.service.poll()
+        raise TimeoutError(
+            "Pleazyng did not expose any expected control: "
+            + ", ".join(labels)
+            + f"; app_exit={app_status}; accessibility_service_exit={service_status}; "
+            + f"last_accessible_labels={json.dumps(visible[:80], ensure_ascii=False)}"
+        )
+
+    def _capture_startup_timeout(self, expected: tuple[str, ...]) -> None:
+        tree_path = self.evidence / "startup-timeout-accessibility.json"
+        tree_path.write_text(json.dumps(self.last_nodes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        screenshot_path = self.evidence / "startup-timeout.png"
+        screenshot_error = None
+        try:
+            subprocess.run(
+                ("import", "-window", "root", str(screenshot_path)),
+                env=self.environment,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            screenshot_error = str(error)
+        self.app_log.flush()
+        self.ui_log.flush()
+        diagnostic = {
+            "expected_controls": list(expected),
+            "app_exit": None if self.process is None else self.process.poll(),
+            "accessibility_service_exit": None if self.service is None else self.service.poll(),
+            "last_accessible_labels": sorted(self.labels(self.last_nodes)),
+            "tree_file": tree_path.name,
+            "screenshot_file": screenshot_path.name if screenshot_path.is_file() else None,
+            "screenshot_error": screenshot_error,
+            "app_log_tail": Path(self.app_log.name).read_text(encoding="utf-8", errors="replace")[-8000:],
+            "accessibility_log_tail": Path(self.ui_log.name).read_text(encoding="utf-8", errors="replace")[-4000:],
+        }
+        (self.evidence / "startup-timeout-diagnostics.json").write_text(
+            json.dumps(diagnostic, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
 
     def click(self, label: str) -> None:
         self.request("click", label)

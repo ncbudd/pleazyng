@@ -134,6 +134,37 @@ x64 and ARM64 jobs remain queued. These checks compile a workspace host and
 exercise window lifetime; they do not launch Pleazyng or qualify its UI. The
 cross-platform interactive goal remains open.
 
+## Linux startup and Fire TV flow findings — 2026-12-29 05:04 UTC
+
+Linux desktop run
+[`52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360)
+failed on both x64 and ARM64 after launching Pleazyng under Xvfb. AT-SPI started,
+but the app remained running without exposing the onboarding controls before the
+60-second timeout. The old harness preserved logs but did not save the last
+accessibility tree or screen image, so this is a launch/accessibility failure,
+not a passed or failed user flow. Its ARM64 artifact is retained as
+[`linux-desktop-ui-arm64-52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360).
+The GitHub connector has no run-cancel action; both jobs completed as failures
+and their failure evidence was captured before the diagnostic retry.
+
+Fire TV job from older-source run
+[`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+passed all nine core Maestro flows in 8m 6s, then failed both additional
+real-Jellyfin checks. `02_music_browse.yaml` activated the wrong rail row before
+waiting for `Regression Album`; `01_media_catalog.yaml` pressed Up while the
+passing TV navigation path reveals the rail with Left and moves down to Search.
+Commit `5f1b077d5d4347769f89a00fe2d1f71c7cba5c78` corrects those flow routes and
+adds focused assertions. The Maestro flow-contract suite passed 45 tests and
+both edited YAML files parsed as metadata plus command-list documents. Exact-
+source requalification is running in
+[`52453155328`](https://github.com/snapetech-org/pleazyng/actions/runs/52453155328).
+
+The Linux harness now records the last accessible tree, its visible labels,
+and a screen capture when startup controls time out. Its focused workflow tests
+pass; a new exact-source Linux run will confirm whether the missing controls are
+an app startup problem or an accessibility harness issue. The cross-platform
+interactive goal remains open.
+
 ## Previous execution checkpoint — 2026-12-29 03:37 UTC
 
 The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which

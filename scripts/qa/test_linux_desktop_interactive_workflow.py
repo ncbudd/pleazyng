@@ -51,6 +51,13 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("--jellyfin-url http://127.0.0.1:8096", ui["run"])
         self.assertIn("scripts/qa/linux_desktop_interactive_qa.py", ui["run"])
 
+    def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        self.assertIn("startup-timeout-accessibility.json", harness)
+        self.assertIn("startup-timeout-diagnostics.json", harness)
+        self.assertIn("startup-timeout.png", harness)
+        self.assertIn("last_accessible_labels", harness)
+
 
 if __name__ == "__main__":
     unittest.main()
