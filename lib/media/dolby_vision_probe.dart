@@ -7,6 +7,7 @@ const _limit = 1024 * 1024;
 const _dvcC = 0x64766343, _dvvC = 0x64767643;
 const _moov = 0x6d6f6f76, _trak = 0x7472616b, _mdia = 0x6d646961, _hdlr = 0x68646c72;
 const _minf = 0x6d696e66, _stbl = 0x7374626c, _stsd = 0x73747364;
+const _ebml = 0x1a45dfa3, _segment = 0x18538067, _tracks = 0x1654ae6b;
 typedef _Element = ({int id, int start, int end});
 
 /// Probe a local file only. Skip the mdat rather than reading the movie to
@@ -26,11 +27,7 @@ Future<MediaDisplayCriteria?> localDolbyVision(Uri uri) async {
       if (header.length < 8) return null;
       final h = ByteData.sublistView(header);
       final type = h.getUint32(4);
-      final mkv = offset == 0 && h.getUint32(0) == 0x1a45dfa3;
-      if (mkv) {
-        await file.setPosition(0);
-        return parseDolbyVisionHeader(await file.read(size.clamp(0, _limit)));
-      }
+      if (offset == 0 && h.getUint32(0) == _ebml) return await _matroskaMetadata(file, size);
       final short = h.getUint32(0);
       final prefix = short == 1 ? 16 : 8;
       if (header.length < prefix) return null;
@@ -56,6 +53,61 @@ Future<MediaDisplayCriteria?> localDolbyVision(Uri uri) async {
       await file?.close();
     } on FileSystemException {
       /* optional metadata */
+    }
+  }
+  return null;
+}
+
+// An all-ones size at *any* VINT width means unknown length. Only the
+// Segment may be open-ended on the structural path to a Dolby record.
+_Element _ebmlElement(ByteData bytes, int pos, int end, {int offset = 0, bool partial = false}) {
+  int vint(bool id) {
+    int first = bytes.getUint8(pos++), mask = 128, width = 1;
+    while ((first & mask) == 0) {
+      if (++width > (id ? 4 : 8)) throw const FormatException();
+      mask >>= 1;
+    }
+    var value = id ? first : first & (mask - 1);
+    for (var i = 1; i < width; i++) {
+      value = (value << 8) | bytes.getUint8(pos++);
+    }
+    return !id && value == (1 << (7 * width)) - 1 ? -1 : value;
+  }
+
+  final id = vint(true);
+  final length = vint(false);
+  final start = offset + pos;
+  if (start > end || (length < 0 && id != _segment)) throw const FormatException();
+  if (length > end - start && !(partial && id == _segment)) throw const FormatException();
+  return (id: id, start: start, end: length < 0 || length > end - start ? end : start + length);
+}
+
+// Seek over attachments, seek tables and padding. Never scan compressed
+// payloads for element IDs or infer a track from an incomplete track list.
+Future<MediaDisplayCriteria?> _matroskaMetadata(RandomAccessFile file, int end) async {
+  var inSegment = false;
+  var pos = 0;
+  var budget = _limit;
+  for (var count = 0; count < 128 && pos < end; count++) {
+    await file.setPosition(pos);
+    final header = await file.read((end - pos).clamp(0, 12));
+    budget -= header.length;
+    final element = _ebmlElement(ByteData.sublistView(header), 0, end, offset: pos);
+    if (element.id == _segment) {
+      if (inSegment) return null;
+      inSegment = true;
+      pos = element.start;
+      end = element.end;
+    } else if (inSegment && element.id == _tracks) {
+      final length = element.end - element.start;
+      if (length > budget) return null;
+      await file.setPosition(element.start);
+      final bytes = await file.read(length);
+      if (bytes.length != length) return null;
+      return _parseHeader(bytes, tracksOnly: true);
+    } else {
+      if (pos != 0 && element.id == _ebml) return null;
+      pos = element.end;
     }
   }
   return null;
@@ -121,56 +173,42 @@ Future<Uint8List> _movieMetadata(RandomAccessFile file, int start, int end) asyn
 
 /// Read structured configuration records, never filenames or arbitrary
 /// matches in compressed payloads. Decline files with several video tracks.
-MediaDisplayCriteria? parseDolbyVisionHeader(Uint8List bytes) {
+MediaDisplayCriteria? parseDolbyVisionHeader(Uint8List bytes) => _parseHeader(bytes, tracksOnly: false);
+
+MediaDisplayCriteria? _parseHeader(Uint8List bytes, {required bool tracksOnly}) {
   if (bytes.length < 8 || bytes.length > _limit) return null;
   final b = ByteData.sublistView(bytes);
-  final mkv = b.getUint32(0) == 0x1a45dfa3;
+  final mkv = tracksOnly || b.getUint32(0) == _ebml;
   var budget = 4096;
   var videos = 0;
   final records = <_Element>[];
 
   Iterable<_Element> children(int pos, int end) sync* {
-    int vint(bool id) {
-      int first = b.getUint8(pos++), mask = 128, width = 1;
-      while ((first & mask) == 0) {
-        if (++width > (id ? 4 : 8)) throw const FormatException();
-        mask >>= 1;
-      }
-      var value = id ? first : first & (mask - 1);
-      for (var i = 1; i < width; i++) {
-        value = (value << 8) | b.getUint8(pos++);
-      }
-      return value;
-    }
-
     while (pos < end) {
       if (--budget < 0) throw const FormatException();
-      final int id, length;
       if (mkv) {
-        id = vint(true);
-        length = vint(false);
-      } else {
-        final size = b.getUint32(pos);
-        id = b.getUint32(pos + 4);
-        final header = size == 1 ? 16 : 8;
-        length = (size == 1 ? b.getUint64(pos + 8) : size) - header;
-        pos += header;
+        final element = _ebmlElement(b, pos, end, partial: !tracksOnly);
+        yield element;
+        pos = element.end;
+        continue;
       }
-      if (length < 0 || pos > end) throw const FormatException();
-      final remaining = end - pos;
-      // The outer Segment can extend beyond the probe. Only complete
-      // track lists are eligible, even for a million-byte metadata block.
-      if (length > remaining && !(mkv && id == 0x18538067)) throw const FormatException();
-      final next = pos + (length > remaining ? remaining : length);
-      yield (id: id, start: pos, end: next);
-      pos = next;
+      final size = b.getUint32(pos);
+      final id = b.getUint32(pos + 4);
+      final header = size == 1 ? 16 : 8;
+      final length = (size == 1 ? b.getUint64(pos + 8) : size) - header;
+      pos += header;
+      if (length < 0 || length > end - pos) throw const FormatException();
+      yield (id: id, start: pos, end: pos + length);
+      pos += length;
     }
   }
 
   try {
     if (mkv) {
-      final segment = children(0, bytes.length).firstWhere((e) => e.id == 0x18538067);
-      final tracks = children(segment.start, segment.end).firstWhere((e) => e.id == 0x1654ae6b);
+      final segment = tracksOnly ? null : children(0, bytes.length).firstWhere((e) => e.id == _segment);
+      final tracks = segment == null
+          ? (id: _tracks, start: 0, end: bytes.length)
+          : children(segment.start, segment.end).firstWhere((e) => e.id == _tracks);
       for (final track in children(tracks.start, tracks.end).where((e) => e.id == 0xae)) {
         final fields = children(track.start, track.end).toList();
         final type = fields.singleWhere((e) => e.id == 0x83);

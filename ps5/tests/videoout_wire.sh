@@ -115,6 +115,12 @@ with raw.open("ab") as stream:
     stream.write(b"x")
 reject(probe)
 PY
+# The readbacks include 24 uncompressed 4K frames. Release this temporary
+# storage before starting the decoder, especially on tmpfs build hosts.
+rm -f -- "$tmp"/*.rgb
+if [[ -n ${PS5_DV_KIT:-} ]]; then
+    : "${PS5_FEL_CLIP:=$PS5_DV_KIT/synthetic-p7-fel.mp4}"
+fi
 if [[ -n ${PS5_FEL_CLIP:-} ]]; then
     # Use the host demuxer and matching decoder together. The minimal
     # pinned archive above only includes the elementary-stream decoder.
@@ -131,6 +137,28 @@ if [[ -n ${PS5_FEL_CLIP:-} ]]; then
         "$tmp/fel-wire" "$PS5_FEL_CLIP"
     PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 "$tmp/fel-wire" "$PS5_FEL_CLIP"
     python3 -B scripts/emulate_ps5_hdmi_video.py "$tmp/movie.rows"
+    if [[ -n ${PS5_DV_KIT:-} ]]; then
+        gcc -std=gnu11 -O2 -pthread -c tools/dv-engine/ps5_p8_smoke.c "${media[@]}" -o "$tmp/single.o"
+        g++ -std=c++17 -O2 -pthread -I"$player/include" ps5/tests/videoout_fel.cpp \
+            "$tmp/port.o" "$tmp/single.o" "${media[@]}" -Wl,--gc-sections -o "$tmp/single-wire"
+        for spec in synthetic-p7-mel:7:6 Profile-8.1:8:1 Profile-8.2:8:2 Profile-8.4:8:4 Profile-8.4-DVB:8:4; do
+            IFS=: read -r name profile ccid <<< "$spec"
+            clip="$PS5_DV_KIT/$name.mp4"
+            echo "Checking $name on simulated VideoOut"
+            PS5_COMPARE_RASTERS="$tmp/$name.crc" PS5_ANALYZER_SEQUENCE=1 \
+                "$tmp/single-wire" "$clip" --first-cycle | tee "$tmp/profile.log"
+            grep -Fxq "Profile $profile CCID $ccid, 24 virtual flips, hardware unverified" "$tmp/profile.log"
+            PS5_COMPARE_RASTERS="$tmp/$name.crc" PS5_BRIDGE_VIDEO=1 \
+                "$tmp/single-wire" "$clip" --first-cycle
+            PS5_COMPARE_RASTERS="$tmp/$name.crc" PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
+                "$tmp/single-wire" "$clip" --first-cycle
+            PS5_BRIDGE_VIDEO=1 PS5_REHEARSE_VIDEO=1 PS5_DIRECT_VIDEO=1 \
+                "$tmp/single-wire" "$clip" --first-cycle
+        done
+        # These two fixtures have identical coded pictures and RPU. The
+        # alternative transfer SEI must produce the same packed raster.
+        cmp "$tmp/Profile-8.4.crc" "$tmp/Profile-8.4-DVB.crc"
+    fi
     if [[ -n ${PS5_FEL_LONG_CLIP:-} ]]; then
         PS5_BRIDGE_VIDEO=1 PS5_BRIDGE_TIMED=1 PS5_DIRECT_VIDEO=1 PS5_REHEARSE_VIDEO=1 \
             "$tmp/fel-wire" "$PS5_FEL_LONG_CLIP" --cycles 120

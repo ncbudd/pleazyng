@@ -27,7 +27,17 @@ List<int> track(int id, {int profile = 8, List<int> tables = const []}) {
   );
 }
 
-List<int> element(List<int> tag, List<int> data) => [...tag, 128 + data.length, ...data];
+List<int> element(List<int> tag, List<int> data) => [
+  ...tag,
+  if (data.length < 127)
+    128 + data.length
+  else ...[
+    0x20 | data.length >> 16,
+    data.length >> 8 & 255,
+    data.length & 255,
+  ],
+  ...data,
+];
 
 void main() {
   test('reads only complete single-track MP4 configurations', () {
@@ -119,6 +129,65 @@ void main() {
     expect(video?.doviCompatibilityId, 6);
     data[10] = 0;
     expect(parseDolbyVisionHeader(data), null);
+  });
+  test('Matroska skips large elements and treats every open segment size as unknown', () async {
+    final dir = await Directory.systemTemp.createTemp('mkv-probe');
+    try {
+      final file = File('${dir.path}/late-tracks.mkv');
+      const root = [0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67];
+      const tracks = [0x16, 0x54, 0xae, 0x6b];
+      final stream = element(
+        [0xae],
+        [
+          ...element([0x83], [1]),
+          ...element([0x86], 'V_MPEGH/ISO/HEVC'.codeUnits),
+          ...element(
+            [0x41, 0xe4],
+            [
+              ...element([0x41, 0xe7], 'dvvC'.codeUnits),
+              ...element([0x41, 0xed], record(8, 4)),
+            ],
+          ),
+        ],
+      );
+      for (var width = 1; width <= 8; width++) {
+        final header = [...root, 255 >> (width - 1), ...List.filled(width - 1, 255)];
+        final data = Uint8List.fromList([
+          ...header,
+          ...element([0xec], Uint8List(160)),
+          ...element(tracks, stream),
+        ]);
+        expect(parseDolbyVisionHeader(data)?.doviCompatibilityId, 4);
+        await file.writeAsBytes(data);
+        expect((await localDolbyVision(file.uri))?.doviCompatibilityId, 4);
+      }
+      Future<void> afterPadding(List<int> tail) async {
+        final output = await file.open(mode: FileMode.write);
+        try {
+          // Void with a 3-byte VINT and 1 MiB of padding.
+          await output.writeFrom([...root, 0xff, 0xec, 0x30, 0, 0]);
+          await output.setPosition(await output.position() + 0x100000);
+          await output.writeFrom(tail);
+        } finally {
+          await output.close();
+        }
+      }
+
+      await afterPadding(element(tracks, stream));
+      expect((await localDolbyVision(file.uri))?.doviProfile, 8);
+      for (final tail in [
+        element(tracks, [...stream, ...stream]),
+        [...tracks, 0xff, ...stream],
+        [...tracks, 0x40],
+        [...tracks, 128 + stream.length + 1, ...stream],
+        element([0xec], element(tracks, stream)),
+      ]) {
+        await afterPadding(tail);
+        expect(await localDolbyVision(file.uri), isNull);
+      }
+    } finally {
+      await dir.delete(recursive: true);
+    }
   });
   test('stale track or mapped PQ cannot relabel a Profile 8 HLG base', () async {
     final values = {

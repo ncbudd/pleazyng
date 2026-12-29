@@ -6,6 +6,7 @@
 #include "../../ps5/native/dv_base.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 extern void begin_test(void);
 extern int retire_profile(uint64_t, int64_t, int, unsigned);
@@ -38,7 +39,8 @@ static int check_bars(AVFrame *frame, const AVDOVIMetadata *md) {
 
 int main(int argc, char **argv) {
     int index = 0, status = 1;
-    if (argc != 2) return 2;
+    const int first_cycle = argc == 3 && !strcmp(argv[2], "--first-cycle");
+    if (argc != 2 && !first_cycle) return 2;
     av_log_set_level(AV_LOG_ERROR);
     AVFormatContext *input = NULL;
     AVCodecContext *decoder = NULL;
@@ -66,6 +68,7 @@ int main(int argc, char **argv) {
     decoder->max_pixels = 4096 * 2304;
     REQUIRE(avcodec_open2(decoder, hevc, NULL) == 0);
     const AVRational period = cfg->dv_profile == 7 ? (AVRational){1001, 24000} : (AVRational){1, 24};
+    const int64_t expected = first_cycle ? 24 : track->nb_frames;
     for (;;) {
         int read = av_read_frame(input, packet);
         REQUIRE(read >= 0 || read == AVERROR_EOF);
@@ -87,11 +90,13 @@ int main(int argc, char **argv) {
             REQUIRE(retire_profile(token, pts, sample, cfg->dv_profile));
             av_frame_unref(picture);
             ++index;
+            if (first_cycle && index == expected) goto finished;
         }
         REQUIRE(rc == (read < 0 ? AVERROR_EOF : AVERROR(EAGAIN)));
         if (read < 0) break;
     }
-    REQUIRE(index == track->nb_frames);
+finished:
+    REQUIRE(index == expected);
     printf("Profile %u CCID %u, %d virtual flips, hardware unverified\n",
            cfg->dv_profile, cfg->dv_bl_signal_compatibility_id, index);
     status = 0;

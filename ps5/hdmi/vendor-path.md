@@ -328,6 +328,18 @@ MP4 check needs host FFmpeg development libraries with libavutil 59 or later.
 It checks one analyzer flip and 23 ordinary flips on the modeled port,
 then reopens the clip and checks all 24 analyzer flips.
 
+For the full receiver kit set `PS5_DV_KIT` to the absolute path of the
+extracted second edition directory containing `synthetic-p7-fel.mp4`.
+Run the same pinned test. The loop also decodes the marked P7 MEL clip and
+the first 24 pictures of 8.1, legacy 8.2 and both 8.4 files. It checks
+the expected profile and compatibility ID, compares each complete 4K RGB
+checksum from the analyzer against both staged and direct VideoOut, and
+checks the two HLG encodings against each other. The controller rehearsal
+leaves normal video visible and requires restoration on stop. Full
+readback adds substantial work to every frame. Use the separate timed
+run below to measure throughput. All these host checks use simulated
+ports and provide no evidence of physical HDMI signalling.
+
 ## Capture 24 decoded pictures on Sony OS
 
 Use the same lossless RGB setup as the single-picture check. Choose fixed
