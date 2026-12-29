@@ -1,11 +1,15 @@
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = ROOT / ".github/workflows/linux-desktop-interactive-qa.yml"
+sys.path.insert(0, str(ROOT / "scripts/qa"))
+import linux_desktop_interactive_qa  # noqa: E402
 
 
 class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
@@ -47,9 +51,15 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
 
     def test_actual_app_is_launched_under_xvfb_with_loopback_fixture(self):
         ui = next(step for step in self.steps if step.get("name") == "Launch and interact with Pleazyng under Xvfb")
-        self.assertIn("dbus-run-session -- xvfb-run", ui["run"])
+        self.assertIn("dbus-run-session -- bash", ui["run"])
         self.assertIn("--jellyfin-url http://127.0.0.1:8096", ui["run"])
         self.assertIn("scripts/qa/linux_desktop_interactive_qa.py", ui["run"])
+        self.assertIn("gnome-keyring-daemon --unlock --components=secrets", ui["run"])
+        self.assertIn("org.freedesktop.secrets", ui["run"])
+        self.assertIn('export PLEAZYNG_APP="$app"', ui["run"])
+        self.assertIn('--app "$PLEAZYNG_APP"', ui["run"])
+        install = next(step for step in self.steps if step.get("name") == "Install desktop and accessibility dependencies")
+        self.assertIn("gnome-keyring", install["run"])
 
     def test_fresh_desktop_profile_selects_start_fresh_before_server_onboarding(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
@@ -84,6 +94,27 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("startup-timeout-diagnostics.json", harness)
         self.assertIn("startup-timeout.png", harness)
         self.assertIn("last_accessible_labels", harness)
+
+    def test_protected_field_readback_waits_for_slow_accessibility(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.events = []
+        session.click = lambda _label: None
+        session.key = lambda _value: None
+        session.type_text = lambda _value: None
+        values = iter((0, len("maestro")))
+        session.request = lambda _action, _label: next(values)
+        with patch.object(linux_desktop_interactive_qa.time, "sleep", return_value=None):
+            session.fill_secret("Password", "maestro")
+        self.assertEqual(
+            session.events,
+            [{"action": "fill-protected-field", "control": "Password", "characters": 7}],
+        )
+        self.assertNotIn("maestro", str(session.events))
+
+    def test_failed_interaction_captures_the_last_screen(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        self.assertIn('session.capture("failure")', harness)
+        self.assertIn('"failure-capture-error.txt"', harness)
 
 
 if __name__ == "__main__":

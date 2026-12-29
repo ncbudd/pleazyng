@@ -233,9 +233,13 @@ class DesktopUiSession:
         self.click(label)
         self.key("ctrl+a")
         self.type_text(value)
-        if self.request("length", label) != len(value):
-            raise RuntimeError(f"Linux protected field did not retain the entered value: {label}")
-        self.events.append({"action": "fill-protected-field", "control": label, "characters": len(value)})
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if self.request("length", label) == len(value):
+                self.events.append({"action": "fill-protected-field", "control": label, "characters": len(value)})
+                return
+            time.sleep(0.1)
+        raise RuntimeError(f"Linux protected field did not retain the entered value: {label}")
 
     def capture(self, name: str) -> None:
         self.evidence.joinpath(f"{name}.json").write_text(
@@ -372,6 +376,15 @@ def main() -> int:
         session.browse_search_and_settings()
         print(f"Linux desktop UI qualification passed; evidence: {session.evidence}", flush=True)
         return 0
+    except Exception as error:
+        try:
+            session.capture("failure")
+        except Exception as capture_error:
+            session.evidence.joinpath("failure-capture-error.txt").write_text(
+                str(capture_error) + "\n",
+                encoding="utf-8",
+            )
+        raise error
     finally:
         session.close()
 

@@ -95,7 +95,8 @@ jobs:
             libstdc++-12-dev libmpv-dev libepoxy-dev libcurl4-openssl-dev libevdev-dev \
             libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            python3-gi gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11
+            python3-gi gir1.2-at-spi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11 \
+            gnome-keyring
 
       - name: Ensure Rust launcher for MilkRust
         shell: bash
@@ -147,12 +148,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          keyring_home="$RUNNER_TEMP/pleazyng-linux-keyring"
+          mkdir -m 700 "$keyring_home"
+          trap 'rm -rf "$keyring_home"' EXIT
+          export HOME="$keyring_home"
           app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1200x24' \
-            python3 scripts/qa/linux_desktop_interactive_qa.py \
-              --app "$app" \
-              --jellyfin-url http://127.0.0.1:8096 \
-              --evidence-dir "$RUNNER_TEMP/pleazyng-linux-ui"
+          export PLEAZYNG_APP="$app"
+          dbus-run-session -- bash -euo pipefail -c '
+            printf "\\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            gdbus call --session --dest org.freedesktop.secrets \
+              --object-path /org/freedesktop/secrets \
+              --method org.freedesktop.DBus.Peer.Ping >/dev/null
+            exec xvfb-run -a -s "-screen 0 1600x1200x24" \
+              python3 scripts/qa/linux_desktop_interactive_qa.py \
+                --app "$PLEAZYNG_APP" \
+                --jellyfin-url http://127.0.0.1:8096 \
+                --evidence-dir "$RUNNER_TEMP/pleazyng-linux-ui"
+          '
 
       - name: Capture Jellyfin diagnostics
         if: always()
