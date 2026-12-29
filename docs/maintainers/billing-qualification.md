@@ -1,7 +1,7 @@
 # Billing qualification runbook
 
-Snapshot checked 2026-12-29 04:24 UTC against `main` at
-`af0cae8b958e17a9de157933b11ffe8e974672ae`. Android Play sandbox QA used a
+Snapshot checked 2026-12-29 04:36 UTC against `main` at
+`96267df23a428aa1b0dc737e31c32284990fdc02`. Android Play sandbox QA used a
 clean APK built from `238c47791193b344f49c482d8606ed50ebaac862`. Cloudflare
 Worker tests passed on `efb90553a4127dc19092cd2bf33c703071b0e94c`; the later
 `49452e3e2` commit changed no files under `server/cloudflare-billing`. The
@@ -146,8 +146,17 @@ server sandbox transaction. StoreKit Testing in Xcode uses local transaction
 data and does not exercise App Store server flows. See Apple's [sandbox and
 Xcode testing guide](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox)
 and [StoreKit Testing limitations](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-storekit-testing-in-xcode).
-App Store product status and verifier permissions remain unverified in this
-snapshot. No Apple Sandbox transaction or production rollout is claimed.
+Read-only App Store Connect inspection for Pleazyng on 2026-12-29 showed four
+consumables in `Prepare for Submission`: the three developer tips and the
+lifetime gift. The trial (`pleazyng_7_day_trial`) and lifetime unlock
+(`pleazyng_lifetime_unlock`) were `Waiting for Review`. Each tip's US base price
+matched the handoff: $1.99, $4.99 and $9.99; each was available in 175
+countries or regions. The tip pages showed English (U.S.) display names and
+descriptions. App version 3.0.60's page said it was waiting for review, and
+Apple showed that the first consumable must be submitted with a new app
+version. No App Store Connect values or review state were changed. Apple
+verifier permissions remain unverified. No Apple Sandbox server transaction or
+production rollout is claimed.
 
 ## Next gates
 
