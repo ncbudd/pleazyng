@@ -156,6 +156,20 @@ python3 -B scripts/ps5_hdmi_capture.py --capture bars.rgb
 python3 -B scripts/ps5_hdmi_capture.py --capture bars.rgb --avi "$AVI" --vsif "$VSIF"
 ```
 
+For a finite stream, pipe the analyzer output into the same command with
+`--capture -`. End at a frame boundary. The checker keeps one raster.
+To compare the video against the Sony OS export, let the timer end and
+save measurements. Include both initial and steady pictures. Supply
+the measured input AVI alone when the inline adapter is absent.
+
+```sh
+python3 -B scripts/ps5_hdmi_capture.py --capture bars.rgb --report pleazyng-playback.json --avi "$AVI"
+```
+
+Check that the exported timing, both pre-tiling CRCs and completed
+test agree with the capture. Repeated refreshes can outnumber retired
+flips. Verify packet continuity and display mode separately.
+
 #### Optional inline packet test
 
 An external HDMI instrument can supply the missing packet for a short

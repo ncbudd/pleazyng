@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise the fixed-pattern controller and serial protocol without HDMI hardware."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,8 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
+import zlib
 
 import ps5_hdmi_capture as bench
 
@@ -72,6 +76,28 @@ class BenchTest(unittest.TestCase):
             ("vsistr", bench.packet_string(SAVED)), ("vsicustom", "on"),
             ("vsicustom", "off"), ("vsistr", SAVED)])
         self.assertFalse(self.path.exists())
+
+    def test_capture_and_console_report(self):
+        reset, held, damaged = b"abc", b"xyz", b"xyw"
+        with patch.multiple(bench, SIZE=len(reset), FIRST=hashlib.sha256(reset).hexdigest(),
+                            STEADY=hashlib.sha256(held).hexdigest()):
+            for bad in (b"", reset, damaged, held + b"x", held + reset, reset + damaged + held):
+                with self.assertRaises(ValueError):
+                    bench.inspect_rgb(io.BytesIO(bad))
+            steady_only = bench.inspect_rgb(io.BytesIO(held))
+            capture = bench.inspect_rgb(io.BytesIO(damaged + reset * 2 + held * 7 + damaged))
+        self.assertEqual((capture["firstMatch"], capture["lastMatch"], capture["outside"]), (1, 9, 2))
+        report = dict(schema=1, dvBarsStatus="Timer ended", dvBarsVic=97, dvBarsRetired=6,
+                      dvBarsInitialCrc32=zlib.crc32(reset), dvBarsSteadyCrc32=zlib.crc32(held),
+                      dvBarsConsoleVsif=False)
+        self.assertEqual(bench.check_report(report, capture)["retiredFlips"], 6)
+        for field, bad in dict(schema=True, dvBarsStatus="Interrupted", dvBarsVic=16, dvBarsRetired=1,
+                               dvBarsInitialCrc32=0, dvBarsSteadyCrc32=0, dvBarsConsoleVsif=True).items():
+            with self.assertRaises(ValueError):
+                bench.check_report({**report, field: bad}, capture)
+        for bad in (steady_only, dict(capture, vic=93)):
+            with self.assertRaises(ValueError):
+                bench.check_report(report, bad)
 
     def test_no_overwrite(self):
         for key in bench.TOGGLES:

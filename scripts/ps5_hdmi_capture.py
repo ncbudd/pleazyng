@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """PS5 fixed UHD bars only. Verify RGB24 or briefly operate an inline HDMI test unit."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -13,6 +13,7 @@ import signal
 import stat
 import sys
 import time
+import zlib
 
 # Independent renderer readbacks. Each hash covers all active RGB24 bytes,
 # including the three embedded metadata copies. No alpha or row padding.
@@ -37,27 +38,46 @@ def avi_vic(avi):
     return avi[7]
 
 
-def inspect_rgb(path):
-    size = path.stat().st_size
-    require(size and not size % SIZE, "Expected complete 3840x2160 RGB24 pictures")
+def inspect_rgb(src):
+    # A half-minute at 60 Hz is nearly 45 GB. Accept a finite stream and
+    # keep one active raster even when reading from a pipe.
     buf = bytearray(SIZE)
     first = last = None
-    steady = 0
-    with path.open("rb") as src:
-        for i in range(size // SIZE):
-            require(src.readinto(buf) == SIZE, "Short RGB read")
-            digest = hashlib.sha256(buf).hexdigest()
-            if digest not in (FIRST, STEADY):
-                continue
-            if first is None:
-                first = i
-            require(last is None or i == last + 1, "Damaged picture between matching frames")
-            require(not steady or digest == STEADY, "Unexpected scene reset")
-            steady += digest == STEADY
-            last = i
-        require(not src.read(1), "Capture changed during inspection")
+    steady = count = 0
+    checksums = {}
+    while n := src.readinto(buf):
+        require(n == SIZE, "Short RGB read")
+        i = count
+        count += 1
+        digest = hashlib.sha256(buf).hexdigest()
+        if digest not in (FIRST, STEADY):
+            continue
+        if digest not in checksums:
+            checksums[digest] = zlib.crc32(buf)
+        if first is None:
+            first = i
+        require(last is None or i == last + 1, "Damaged picture between matching frames")
+        require(not steady or digest == STEADY, "Unexpected scene reset")
+        steady += digest == STEADY
+        last = i
     require(steady, "No exact steady picture")
-    return dict(firstMatch=first, lastMatch=last, steady=steady, outside=size // SIZE - (last - first + 1))
+    return dict(firstMatch=first, lastMatch=last, steady=steady, outside=count - (last - first + 1),
+                initialCrc32=checksums.get(FIRST), steadyCrc32=checksums[STEADY])
+
+
+def check_report(report, capture):
+    require(isinstance(report, dict) and type(report.get("schema")) is int and report["schema"] == 1
+            and report.get("dvBarsConsoleVsif") is False, "Expected Sony OS test bars report")
+    retired = report.get("dvBarsRetired")
+    require(report.get("dvBarsStatus") == "Timer ended" and type(retired) is int and retired >= 2,
+            "Incomplete console test")
+    vic = report.get("dvBarsVic")
+    require(type(vic) is int and vic in (93, 97) and vic == capture.get("vic", vic), "Console timing mismatch")
+    require(capture.get("initialCrc32") is not None, "Include the initial picture to compare with the console")
+    for key in ("initialCrc32", "steadyCrc32"):
+        measured = report.get("dvBars" + key[0].upper() + key[1:])
+        require(type(measured) is int and measured == capture[key], "Console CRC mismatch for " + key)
+    return {"consoleReportMatches": True, "consoleVic": vic, "retiredFlips": retired}
 
 
 def parse_reply(key, raw):
@@ -226,12 +246,13 @@ def run(unit, state, path, read_picture, clock=time.monotonic):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--capture", type=Path, help="offline raw UHD RGB24 file")
+    mode.add_argument("--capture", type=Path, help="raw UHD RGB24 file or - for a finite stream")
     mode.add_argument("--inspect", action="store_true", help="read serial configuration only")
     mode.add_argument("--run-bars", action="store_true", help="temporary inline VSI using live RGB on stdin")
     mode.add_argument("--recover", action="store_true", help="disable the test and restore saved VSI")
     parser.add_argument("--avi", help="measured full input AVI hex, including checksum")
     parser.add_argument("--vsif", help="measured downstream VSIF hex for offline inspection")
+    parser.add_argument("--report", type=Path, help="compare the full bars capture with pleazyng-playback.json")
     parser.add_argument("--port", help="local serial device for an HDfury Vertex or Integral 2")
     parser.add_argument("--state", type=Path, default=Path("ps5-vsi-recovery.json"))
     args = parser.parse_args()
@@ -240,14 +261,18 @@ def main():
         if args.avi:
             out["vic"] = avi_vic(bytes.fromhex(args.avi.replace(":", "")))
         if args.capture:
-            require(not args.port and bool(args.avi) == bool(args.vsif),
-                    "Supply both measured InfoFrames or neither, without a port")
-            out.update(inspect_rgb(args.capture))
+            require(not args.port and (not args.vsif or args.avi),
+                    "Use --capture without a port and supply --avi with --vsif")
+            stream = nullcontext(sys.stdin.buffer) if str(args.capture) == "-" else args.capture.open("rb")
+            with stream as src:
+                out.update(inspect_rgb(src))
+            if args.report:
+                out.update(check_report(json.loads(args.report.read_text(encoding="utf-8")), out))
             if args.vsif:
                 require(bytes.fromhex(args.vsif.replace(":", "")) == VSIF, "Wrong VSIF")
                 out["sampledPacketsMatch"] = True
         else:
-            require(args.port and not args.vsif, "Specify --port on the bench host")
+            require(args.port and not args.vsif and not args.report, "Use --port, without --vsif or --report")
             if args.run_bars:
                 require(not args.state.exists(), "Pending recovery file. Check the instrument first.")
                 require(args.avi and stat.S_ISFIFO(os.fstat(0).st_mode),
