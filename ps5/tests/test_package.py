@@ -178,6 +178,12 @@ typedef struct AgcKernelSwVersion {
         self.assertIn(f'cp PRIVACY.md "$assets/licenses/pleazyng/PRIVACY.md"', build)
         self.assertIn('"PRIVACY.md"', (release.ROOT / "ps5/release.py").read_text())
 
+    def test_failed_ps5_app_build_prints_compiler_diagnostics(self):
+        build = (release.HERE / "build.sh").read_text()
+        self.assertIn("compile_log=output/app/.build/compile.log", build)
+        self.assertIn("grep -n -E -C 3", build)
+        self.assertIn("tail -n 100", build)
+
     def test_player_headers_include_all_native_and_generated_headers(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)

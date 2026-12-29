@@ -229,7 +229,7 @@ int main(int argc,char **argv){
                 check(c.program,*c.spec,c.weights,c.modelPath,102,94,0,
                       f->quality==1?'S':'M',f);
                 return PLZ_REFINE_APPLIED;
-            }};
+            },nullptr,nullptr,nullptr};
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],1920,1080,2+i,i?'M':'S');

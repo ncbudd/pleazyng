@@ -92,7 +92,16 @@ docker build --tag "$image" --build-arg USER_UID="$(id -u)" --build-arg USER_GID
 docker run --rm -v "$tree:/workspace" -w /workspace -e TITLE_ID="$(field title)" "$image" bash -lc '
   set -euo pipefail
   ./scripts/build-ffmpeg.sh --profile minimal --install
-  ./scripts/package-app.sh --ffpfsc --zip 2>&1 | tee output-ps5.log
+  if ! ./scripts/package-app.sh --ffpfsc --zip 2>&1 | tee output-ps5.log; then
+    compile_log=output/app/.build/compile.log
+    if [[ -s "$compile_log" ]]; then
+      echo '--- compiler errors from compile.log ---' >&2
+      if ! grep -n -E -C 3 'error:|fatal error:|undefined reference|FAILED:' "$compile_log"; then
+        tail -n 100 "$compile_log" >&2
+      fi
+    fi
+    exit 1
+  fi
   grep -Fq "ffpfsc: " output-ps5.log
   test -s "output/app/$TITLE_ID.ffpfsc"
   test -s "output/app/$TITLE_ID.zip"

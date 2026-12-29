@@ -1,4 +1,5 @@
 #include "ui/fonts.hpp"
+#include "pleazyng/localization.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -7,9 +8,7 @@
 #include <string>
 
 static float currentScale=1.f;
-static const char *currentLanguage="en";
 extern "C" float pleazyng_text_scale(){return currentScale;}
-extern "C" const char *pleazyng_app_language(){return currentLanguage;}
 
 int main(int argc,char** argv){
     assert(argc==2);
@@ -30,13 +29,12 @@ int main(int argc,char** argv){
     assert(standard>0.f && std::abs(large/standard-1.2f)<0.01f);
     assert(std::abs(larger/standard-1.4f)<0.01f);
 
-    currentLanguage="fr";
-    const float localized=ref.measure("CHOOSE A STREAM",22.f);
-    currentLanguage="en";
-    const float english=ref.measure("CHOOSE A STREAM",22.f);
-    const std::string dynamicTitle="CHOOSE A STREAM";
-    assert(std::abs(localized-english)>0.01f);
-    assert(std::abs(ref.measure(dynamicTitle,22.f)-english)<0.01f);
+    const std::string phrase="CHOOSE A STREAM";
+    const std::string localized=plz::i18n::text(phrase,"fr");
+    assert(localized!="CHOOSE A STREAM" && localized.find(" ")!=std::string::npos);
+    assert(plz::i18n::text(phrase,"en")==phrase);
+    const std::string dynamicTitle="Feature title from media metadata";
+    assert(plz::i18n::text(dynamicTitle,"fr")==dynamicTitle);
 
     const std::string fitted=ref.fit(sample,22.f,110.f);
     assert(!fitted.empty() && ref.measure(fitted,22.f)<=110.1f);
