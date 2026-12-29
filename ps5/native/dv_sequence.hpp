@@ -96,6 +96,24 @@ inline const char *wireName(WireState s){
 inline bool wireEligible(const Sink& sink,const plz_output_sample& s){
     return !sink.edid.empty() && sink.allows(plz_output_vic(&s)) && s.dynamicRange==1 && !(s.flags&1);
 }
+enum class BarState { Idle, Running, Ended, Interrupted, Cancelled };
+struct BarReport {
+    BarState state=BarState::Idle;
+    unsigned vic=0,retired=0;
+    uint32_t crc[2]={};
+};
+inline const char *barName(BarState state){
+    switch(state){
+        case BarState::Running:return "Running";
+        case BarState::Ended:return "Timer ended";
+        case BarState::Interrupted:return "Interrupted";
+        case BarState::Cancelled:return "Cancelled";
+        default:return "Review";
+    }
+}
+bool startBars(const Sink&,const plz_output_sample&);
+void cancelBars();
+BarReport barReport();
 bool armWire(const Sink&,const plz_output_sample&);
 void cancelWire();
 WireReport wireReport();

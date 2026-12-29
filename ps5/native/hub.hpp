@@ -177,6 +177,7 @@ struct Hub {
 #include "find_next.hpp"
 #include "connectors.hpp"
     unsigned dvProbeRate=0;
+    bool barsPending=false;
     void playbackDiagnostics(){
         show("Playback diagnostics","Last measurements on this console. Counts reset on app exit.");
         auto refresh=[this]{back();playbackDiagnostics();};
@@ -259,6 +260,20 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
+        auto bars=plzdv::barReport();
+        add("4K HDMI test bars","30 seconds of packed RGB for an analyzer or an inline Dolby packet inserter.",
+            plzdv::barName(bars.state),[this,refresh]{
+                show("4K HDMI test bars","The picture may look distorted. Circle stops the test. No Dolby packet is sent by the console.");
+                add("Cancel","Keep the current display.","",[this]{back();});
+                add("Show for 30 seconds","Use fixed 4K SDR and full RGB. Start capture first.","Start",[this,refresh]{
+                    int status=0;
+                    auto sink=liveSink(status);
+                    bool ok=plzdv::startBars(sink,pleazyng_videoout_link().active);
+                    barsPending=ok;
+                    back();refresh();
+                    if(!ok)page.hint="Check the live Standard Dolby Vision EDID and fixed 4K SDR at 24 or 60 Hz. Stop other tests.";
+                });
+            });
         auto wire=plzdv::wireReport();
         add("HDMI analyzer frame",wire.waiting()?"Play a matching Dolby Vision clip within 60 seconds.":
             wire.state==plzdv::WireState::Retired?"Save diagnostics to compare the frame with your HDMI capture.":
@@ -349,6 +364,15 @@ struct Hub {
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
         plzdv::writeSequence(root.get(),plzdv::sequenceReport());
+        auto bars=plzdv::barReport();
+        if(bars.state!=plzdv::BarState::Idle){
+            cJSON_AddStringToObject(root.get(),"dvBarsStatus",plzdv::barName(bars.state));
+            number(root.get(),"dvBarsVic",bars.vic);
+            number(root.get(),"dvBarsRetired",bars.retired);
+            number(root.get(),"dvBarsInitialCrc32",bars.crc[0]);
+            number(root.get(),"dvBarsSteadyCrc32",bars.crc[1]);
+            cJSON_AddItemToObject(root.get(),"dvBarsConsoleVsif",cJSON_CreateFalse());
+        }
         number(root.get(),"dvCarrierState",dv.state);
         number(root.get(),"dvProbeVic",dv.probeVic);
         number(root.get(),"dvCompatibilityFlip",pleazyng_dv_observed());
@@ -1420,6 +1444,10 @@ struct Hub {
         page.pos=section;destinations=page;
     }
     bool input(uint32_t keys){
+        if(pleazyng_dv_bars_active()){
+            if(keys&PadButtons::Circle)plzdv::cancelBars();
+            return true;
+        }
         if(game.live())return true;
         if(!privatePairCode.empty()){
             if(keys&PadButtons::Circle)cancelPrivatePairing();
@@ -1492,6 +1520,14 @@ struct Hub {
         return true;
     }
     void render(uint32_t* fb,int w,int h){
+        if(barsPending && !pleazyng_dv_bars_active()){
+            barsPending=false;
+            auto result=plzdv::barReport();
+            for(auto& row:page.rows)if(row.label=="4K HDMI test bars"){
+                row.badge=plzdv::barName(result.state);
+                page.hint=std::to_string(result.retired)+" test flips completed. Confirm Dolby Vision on the TV separately.";
+            }
+        }
         string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
         if(game.live() && !busy && (game.large || mosaic.active)){
             evo_rmlui_image_params_t p{};

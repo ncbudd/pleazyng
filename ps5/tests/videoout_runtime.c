@@ -82,6 +82,15 @@ static void modes(void){
 }
 
 
+int pleazyng_dv_bars_active(void){return 0;}
+int pleazyng_dv_bars_copy(uint64_t marker,const plz_output_sample *s,int w,int h,size_t bytes,
+    int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){
+    (void)marker;(void)s;(void)w;(void)h;(void)bytes;(void)readEdid;(void)copy;
+    abort();
+}
+void pleazyng_dv_bars_retire(uint64_t marker,const plz_output_sample *s,int (*readEdid)(uint8_t*)){
+    (void)marker;(void)s;(void)readEdid;abort();
+}
 int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,int w,int h,
         size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){
     (void)token;(void)pts;(void)before;(void)w;(void)h;(void)bytes;(void)readEdid;(void)copy;

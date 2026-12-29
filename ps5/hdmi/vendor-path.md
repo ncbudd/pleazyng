@@ -212,3 +212,30 @@ set `PS5_FEL_CLIP` to its absolute path and run `ps5/tests/dv_pinned.sh`
 with the prepared player and locked FFmpeg source archive. The optional
 MP4 check needs host FFmpeg development libraries with libavutil 59 or later.
 It checks one analyzer flip and 23 ordinary flips on the modeled port.
+
+## Run the fixed 4K signal on Sony OS
+
+The **4K HDMI test bars** option in **Settings → Playback → Playback
+diagnostics** works without a clip or a server. Use it with a lossless
+analyzer or an inline HDMI test instrument. Start with inline overrides
+off, fixed 2160p24 or 2160p60, SDR and full-range RGB8. The live EDID
+must advertise Standard Dolby Vision and the selected timing. The port
+bytes for encoding and depth are checked for stability. Their numeric
+meaning is unverified, so measure RGB and bit depth independently.
+
+Select **Show for 30 seconds**. Circle cancels. Two pre-tiled frames
+contain the same neutral steps as the Linux diagnostic. The first
+resets scene metadata. The steady picture starts only after its exact
+predecessor retires. A timing change, missing EDID or refused submission
+ends the test. The normal menu is then redrawn. The console sends no
+vendor packet. Without a downstream packet inserter expect a packed,
+potentially discoloured image. Disable any manual overrides before
+returning to a regular picture.
+
+Save measurements after the run. Check `dvBarsStatus`, `dvBarsRetired`,
+`dvBarsVic`, `dvBarsInitialCrc32` and `dvBarsSteadyCrc32`. The two
+checksums cover RGB24 pixels before tiling. `dvBarsConsoleVsif` remains
+false even when a downstream instrument transmits a vendor packet.
+Do not infer packet presence, display mode or playback performance
+from the flip counter. The first and steady raw raster SHA-256 values
+are pinned in `ps5/tests/videoout_wire.sh`.

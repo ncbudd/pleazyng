@@ -15,6 +15,13 @@ gcc -std=gnu11 "${flags[@]}" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 g++ -std=c++17 "${flags[@]}" -pthread ps5/tests/videoout_wire.cpp "$tmp/port.o" "$tmp/json.o" \
     "$ff/libavutil/libavutil.a" -Wl,--gc-sections -lm -o "$tmp/wire"
 (cd "$tmp" && ./wire)
+# Cross-check actual RGB from both PS5 framebuffers against the independently
+# captured Linux KMS diagnostic. Include the whole raster, not just metadata.
+(cd "$tmp" && sha256sum -c - <<'BARS'
+4f37cb2eab235a1cd1cf2dd498d4775aab5ad658b891d3f48a61c80552ce78ef  bars-first.rgb
+5094c38c97ae24ffafe70eb76ba409e73a4ab2509677257ccb0361874f7bc616  bars-steady.rgb
+BARS
+)
 python3 -B scripts/check_hdmi_capture.py "$tmp/virtual.jsonl" --mode standard-dv \
     --refresh 60000/1001 --fps 24000/1001 --seconds 1 --require-islands \
     --carrier-prefixes "$tmp/virtual.rgb" --probe "$tmp/virtual-probe.json"

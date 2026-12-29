@@ -34,6 +34,11 @@ int pleazyng_dv_tiled(void);
 void pleazyng_dv_request(void);
 plz_dv_report pleazyng_dv_status(void);
 int pleazyng_dv_claim(void);
+// Timed fixed-pattern source for the external HDMI bench only.
+int pleazyng_dv_bars_active(void);
+int pleazyng_dv_bars_copy(uint64_t marker,const plz_output_sample *mode,int width,int height,
+    size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t));
+void pleazyng_dv_bars_retire(uint64_t marker,const plz_output_sample *after,int (*readEdid)(uint8_t*));
 // Only an explicitly armed analyzer test can supply a single pre-tiled
 // surface. The renderer owns the destination, fences and actual flip.
 int pleazyng_dv_wire_copy(uint64_t token,int64_t pts,const plz_output_sample *before,

@@ -196,6 +196,14 @@ extern "C" int pleazyng_dv_observed(){return 0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){return 0;}
 extern "C" plz_link_report pleazyng_videoout_link(){return {};}
 static plzdv::SequenceReport sequenceFixture;
+static plzdv::BarReport barsFixture;
+plzdv::BarReport plzdv::barReport(){return barsFixture;}
+bool plzdv::startBars(const Sink& sink,const plz_output_sample&){
+    barsFixture.state=BarState::Running;
+    return !sink.edid.empty();
+}
+void plzdv::cancelBars(){barsFixture.state=BarState::Cancelled;}
+extern "C" int pleazyng_dv_bars_active(){return barsFixture.state==plzdv::BarState::Running;}
 static plzdv::WireReport wireFixture;
 plzdv::WireReport plzdv::wireReport(){return wireFixture;}
 bool plzdv::armWire(const Sink& sink,const plz_output_sample&){
@@ -897,6 +905,18 @@ int main(int argc,char** argv){
         assert(!view.dvProbeRate);
         int simulation=int(view.page.rows.size())-5;
         int analyzer=simulation-1;
+        assert(view.page.rows[analyzer-1].label=="4K HDMI test bars");
+        view.page.pos=analyzer-1;view.input(evo::PadButtons::Cross);
+        assert(!view.page.pos && view.page.rows[0].label=="Cancel");
+        view.input(evo::PadButtons::Cross);
+        assert(!pleazyng_dv_bars_active());
+        view.page.pos=analyzer-1;view.input(evo::PadButtons::Cross);
+        view.page.pos=1;view.input(evo::PadButtons::Cross);
+        assert(pleazyng_dv_bars_active());
+        view.input(evo::PadButtons::Cross);
+        assert(pleazyng_dv_bars_active());
+        view.input(evo::PadButtons::Circle);
+        assert(!pleazyng_dv_bars_active());
         assert(view.page.rows[analyzer].label=="HDMI analyzer frame");
         view.page.pos=analyzer;view.input(evo::PadButtons::Cross);
         assert(!view.page.pos && view.page.rows[0].label=="Cancel");

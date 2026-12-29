@@ -547,6 +547,7 @@ static std::atomic<int> tiled{0};
 // All access under probeLock. Retain a verified tiled copy only between
 // decoding the explicitly requested picture and submitting its own flip.
 static WireReport wire;
+static std::atomic<bool> barsRunning{false};
 static std::atomic<bool> wireWaiting{false};
 static Buffer wirePixels{nullptr,std::free};
 static plz_output_sample wireMode;
@@ -616,7 +617,7 @@ void stopSequence(){
 }
 void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
-    if(report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return;
+    if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return;
     clearWireLocked(WireState::Idle);
     measurements={};
     try {
@@ -642,7 +643,7 @@ void startSequence(const Sink& connected,unsigned hz,unsigned activeVic){
 }
 bool armWire(const Sink& connected,const plz_output_sample& mode){
     std::lock_guard<std::mutex> guard(probeLock);
-    if(!wireEligible(connected,mode) || !tileMap.load() || sequence || report.load()==PLZ_DV_PROCESSING ||
+    if(barsRunning.load() || !wireEligible(connected,mode) || !tileMap.load() || sequence || report.load()==PLZ_DV_PROCESSING ||
        wire.state==WireState::Submitted || wire.waiting())return false;
     try {probeSink=connected;} catch(const std::bad_alloc&){return false;}
     probeActiveVic=plz_output_vic(&mode);
@@ -777,7 +778,7 @@ namespace plzdv {
 
 void requestProbe(const Sink& connected,unsigned hz,std::optional<unsigned> activeVic){
     std::lock_guard<std::mutex> guard(probeLock);
-    if(report.load()==PLZ_DV_PROCESSING || wire.state==WireState::Submitted)return;
+    if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || wire.state==WireState::Submitted)return;
     clearWireLocked(WireState::Idle);
     endSequence(SequenceState::Cancelled);
     awaitingFlip=0;
@@ -899,3 +900,5 @@ extern "C" uint64_t pleazyng_dv_finish_profile(const void *raw,const uint16_t *y
     } catch(const std::bad_alloc&){report.store(PLZ_DV_NO_MEMORY);}
     return 0;
 }
+
+#include "dv_bars.hpp"

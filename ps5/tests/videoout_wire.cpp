@@ -202,6 +202,43 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     puts("24 sampled 4K frames, metadata ID rollover, EDID, simulated vendor paths and cancellation passed");
 }
 
+extern "C" void wire_bars(const uint8_t*,int,uint32_t*,int);
+static void check_bars(std::vector<uint32_t>& captured){
+    auto edid=fixture::standard();
+    auto live=parseEdid(edid.data(),edid.size());
+    auto mode=pleazyng_videoout_link().active;
+    assert(!startBars({},mode) && !startBars(live,{}));
+    auto hdr=mode;hdr.dynamicRange=2;
+    assert(!startBars(live,hdr));
+    assert(startBars(live,mode) && !startBars(live,mode));
+    assert(!armWire(live,mode));
+    startSequence(live,0,97);
+    assert(!sequenceReport().active());
+    for(int i=0;i<3;i++){
+        wire_bars(edid.data(),0,captured.data(),1);
+        auto r=barReport();
+        assert(r.retired==unsigned(i+1) && r.state==BarState::Running && r.vic==97);
+        assert(rgbCrc(captured.data(),captured.size())==r.crc[i>0]);
+        if(i<2){
+            std::vector<char> rgb(captured.size()*3);
+            for(size_t j=0;j<rgb.size();j++)rgb[j]=char(captured[j/3]>>(16-8*(j%3)));
+            std::ofstream(i?"bars-steady.rgb":"bars-first.rgb",std::ios::binary).write(rgb.data(),rgb.size());
+        }
+    }
+    bars->deadline=WireClock::now();
+    wire_bars(edid.data(),0,nullptr,0);
+    assert(!pleazyng_dv_bars_active() && barReport().state==BarState::Ended && barReport().retired==3);
+    for(int fault=1;fault<=5;fault++){
+        assert(startBars(live,mode));
+        wire_bars(fault==5?nullptr:edid.data(),fault,nullptr,fault<=3);
+        assert(!pleazyng_dv_bars_active() && barReport().state==BarState::Interrupted && !barReport().retired);
+    }
+    assert(startBars(live,mode));
+    cancelBars();
+    wire_bars(edid.data(),0,nullptr,0);
+    assert(!bars && barReport().state==BarState::Cancelled);
+    puts("4K bars: matching first and steady flips, timeout, cancellation, refusal, player entry, unplug and HDR passed");
+}
 int main(){
     wire_open();
     auto report=pleazyng_videoout_link();
@@ -290,6 +327,7 @@ int main(){
     assert(prefixes && trace);
     assert(pleazyng_flip_stats().retired==24);
     sequence_test(m,yuv.get());
+    check_bars(readback);
     wire_close();
     std::cout<<"Virtual HDMI: all 24 UHD rasters matched through both tiled VideoOut buffers\n";
 }

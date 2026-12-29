@@ -4,6 +4,20 @@
 
 def wire_videoout(app, replace):
     runtime = app / "media/src/evo_agc_runtime.c"
+    loop = app / "core/src/Application.cpp"
+    replace(loop,"        int uiActive = (frame < 10)", """        // Keep the diagnostic clock running when the normal menu would
+        // sleep. Repaint both UI buffers after cancellation or expiry.
+        static unsigned barRepaint=0;
+        if(pleazyng_dv_bars_active())barRepaint=3;
+        const bool barDraw=barRepaint!=0;
+        if(barRepaint)--barRepaint;
+        int uiActive = barDraw || (frame < 10)""")
+    loop.write_text('#include "pleazyng/dv_output.h"\n'+loop.read_text())
+    replace(loop, "        if (swap && uiActive) {", """        if(barDraw && !isPlayer){
+            evo_agc_runtime_note_draw();
+            swap=true;
+        }
+        if (swap && uiActive) {""")
     # The player retains the whole metadata object with the source frame.
     # Its GPU uniform block ends before the CPU-only correlation token.
     replace(app / "media/include/evo_dovi.h", "} evo_dovi_params;",
@@ -17,6 +31,7 @@ def wire_videoout(app, replace):
 #include "pleazyng/videoout_link.h"
 static plz_videoout plz_vo;
 static uint64_t plz_frame_probe;
+static int plz_bar_pending;
 plz_flip_stats pleazyng_flip_stats(void){
     return (plz_flip_stats){plz_vo.submitted,plz_vo.retired,plz_vo.rejected,
         plz_vo.timeouts,plz_vo.late,plz_vo.fenceTimeouts};
@@ -25,7 +40,7 @@ plz_flip_stats pleazyng_flip_stats(void){
     plz_vo=(plz_videoout){0};
     plz_link=(plz_link_report){0};
     pleazyng_dv_set_tilemap(PS5_tilemap);
-    plz_frame_probe=0;""")
+    plz_frame_probe=0;plz_bar_pending=0;""")
     replace(runtime, "static void agc_wait_gpu_idle(unsigned timeout_ms)", """// Query only the port owned by this player. A timeout cannot authorize
 // reusing the buffer still on the panel, including during a mode change.
 static int plz_poll_flip(void){
@@ -34,6 +49,11 @@ static int plz_poll_flip(void){
     int rc=sceVideoOutGetFlipStatus(g_agc_dev.video_handle,status);
     uint64_t token=plz_vo.probe;
     if(!plz_flip_retire(&plz_vo,rc,status[3]))return 0;
+    if(plz_bar_pending){
+        plz_output_sample after=plz_read_output();
+        pleazyng_dv_bars_retire(status[3],&after,pleazyng_read_videoout_edid);
+        plz_bar_pending=0;
+    }
     plz_output_retired(token,status[3],plz_vo.pts);
     agc_mode_switch_presented();
     return 1;
@@ -51,8 +71,15 @@ static int plz_submit_video_flip(void){
     if(plz_frame_probe)plz_before=plz_read_output();
     int index=g_agc_dev.active_backbuffer;
     const int64_t pts=g_agc_dev.video_pts[index];
-    // The GPU fence has completed. Only a separate, single-use analyzer
-    // request may replace this exact backbuffer, and only on an SDR port.
+    // The GPU fence has completed. The menu's timed bench test and
+    // the analyzer's one decoded picture are mutually exclusive.
+    if(pleazyng_dv_bars_active()){
+        plz_output_sample mode=plz_read_output();
+        int available=!plz_frame_probe && !g_agc_dev.is_player_mode && g_agc_dev.initialized &&
+            !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
+        plz_bar_pending=pleazyng_dv_bars_copy(g_agc_dev.flip_arg,&mode,g_agc_dev.width,g_agc_dev.height,
+            scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+    }
     if(plz_frame_probe){
         int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         pleazyng_dv_wire_copy(plz_frame_probe,pts,&plz_before,g_agc_dev.width,g_agc_dev.height,
@@ -66,6 +93,10 @@ static int plz_submit_video_flip(void){
     return rc;
 }
 static void plz_drop_frame(void){
+    if(plz_bar_pending || pleazyng_dv_bars_active()){
+        pleazyng_dv_bars_retire(0,NULL,NULL);
+        plz_bar_pending=0;
+    }
     if(plz_frame_probe)pleazyng_dv_revoke(plz_frame_probe);
     plz_frame_probe=0;
     g_agc_dev.frame_active=0;
@@ -123,6 +154,10 @@ static void agc_wait_gpu_idle(unsigned timeout_ms)""")
             g_agc_dev.flip_waits+=fwaits;
             if(plz_vo.marker){
                 plz_flip_timeout(&plz_vo);
+                if(plz_bar_pending){
+                    pleazyng_dv_bars_retire(0,NULL,NULL);
+                    plz_bar_pending=0;
+                }
                 ++g_agc_dev.flip_timeouts;
             }
 

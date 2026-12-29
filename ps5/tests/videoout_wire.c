@@ -108,3 +108,33 @@ void wire_compatibility(uint64_t token,int64_t pts,const uint8_t *edid,int fault
     assert(*pixels==0x12345678u);
     live_edid=NULL;
 }
+
+// Simulated menu presents using the actual generated GPU/VideoOut adapter.
+void wire_bars(const uint8_t *edid,int fault,uint32_t *capture,int expect){
+    live_edid=edid;
+    int i=g_agc_dev.active_backbuffer;
+    uint32_t *pixels=(uint32_t*)g_agc_dev.scanout_buffers[i];
+    *pixels=0x12345678;
+    g_agc_dev.video_pts[i]=123;
+    plz_frame_probe=0;
+    g_agc_dev.is_player_mode=fault==4;
+    ++g_agc_dev.flip_arg;
+    flipRc=fault==1?-1:0;
+    int rc=plz_submit_video_flip();
+    assert(plz_bar_pending==expect);
+    assert((*pixels!=0x12345678)==expect);
+    if(rc){
+        assert(fault==1);
+        plz_drop_frame();
+    }else{
+        assert(!plz_poll_flip());
+        if(fault==2)live_edid=NULL;
+        if(fault==3)range=2;
+        completed=g_agc_dev.flip_arg;
+        assert(plz_poll_flip());
+        g_agc_dev.active_backbuffer=1-i;
+        if(capture)evo_agc_runtime_read_scanout(capture,3840,2160);
+    }
+    assert(!plz_bar_pending);
+    g_agc_dev.is_player_mode=0;live_edid=NULL;range=1;flipRc=0;
+}
