@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "standard_dv_frame.h"
+#include "low_latency_dv.h"
 
 namespace {
 
@@ -55,6 +56,48 @@ void TestFrameAdapter() {
   assert(adapter.Pack(frame, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size()));
   assert(!adapter.Pack(next, *candidate, rgba.data(), kWidth * 4, rgba.size(), carrier.data(), kWidth, carrier.size()));
   assert(adapter.pictures() == 0 && adapter.fel_pictures() == 0);
+  mpv::StandardDvFrameAdapter ll;
+  ll.SetTarget({2800, {1,0,0,0,1,0,0,0,1}});
+  for (size_t i = 0; i < rgba.size(); i += 4) {
+    rgba[i] = 256;
+    rgba[i+1] = rgba[i+2] = 2048;
+  }
+  auto pack = [&]() {
+    return ll.Pack(frame, *candidate, rgba.data(), kWidth*4, rgba.size(), carrier.data(), kWidth, carrier.size());
+  };
+  assert(pack());
+  // Uniform black, including the first row where Standard embeds parity bits.
+  assert(std::all_of(carrier.begin(), carrier.end(), [](uint32_t word) { return word == 0x801000; }));
+  rgba[0] = 4096;
+  assert(!pack());
+  rgba[0] = rgba[4] = 3760;
+  assert(pack());
+  auto luma = [](uint32_t word) { return ((word >> 8) & 255)*16 + (word & 15); };
+  assert(luma(carrier[0]) > 2600 && luma(carrier[0]) < 2660 && luma(carrier[0]) == luma(carrier[1]));
+  assert(!ll.Pack(frame, *candidate, rgba.data(), kWidth*4, rgba.size()-1, carrier.data(), kWidth, carrier.size()));
+  assert(!ll.Pack(frame, *candidate, rgba.data(), kWidth*4, rgba.size(), carrier.data(), kWidth, carrier.size()-1));
+  // Check independent scalar and runtime-selected lanes over a 4:2:2
+  // chroma sweep. Include HDR highlights and non-picture alpha bits.
+  mpv::DvTarget p3{2800, {1.34f,-.28f,-.06f,-.07f,1.08f,-.01f,0,-.03f,1.03f}};
+  ll.SetTarget(p3);
+  const mpv::low_latency::Transfer table;
+  mpv::low_latency::Mapper reference(table, p3, frame);
+  for (size_t i = 0; i < carrier.size(); ++i) {
+    rgba[4*i] = 256 + i%3504;
+    rgba[4*i+1] = 1024 + (i*17)%2048;
+    rgba[4*i+2] = 768 + (i*71)%2560;
+    rgba[4*i+3] = 65535;
+  }
+  assert(pack());
+  auto chroma = [](uint32_t word) { return ((word >> 16) & 255)*16 + ((word >> 4) & 15); };
+  for (size_t i = 0; i < carrier.size(); i += 2) {
+    auto a = reference.Map(&rgba[i*4]), b = reference.Map(&rgba[i*4+4]);
+    for (int j = 0; j < 2; ++j) {
+      auto word = mpv::low_latency::Carrier(j ? b.y : a.y, j ? .5f*(a.v+b.v) : .5f*(a.u+b.u));
+      assert(std::abs(int(luma(word))-int(luma(carrier[i+j]))) <= 1);
+      assert(std::abs(int(chroma(word))-int(chroma(carrier[i+j]))) <= 1);
+    }
+  }
   adapter.Presented(std::move(*candidate));
   assert(adapter.pictures() == 1 && adapter.fel_pictures() == 1);
   auto repeated = adapter.Prepare(frame, true);

@@ -65,6 +65,7 @@ struct WaylandDrmLease::Impl {
   bool last_clear_uncertain = false;
   DrmLeaseTarget requested;
   uint32_t requested_property = 0;
+  uint32_t requested_low_latency = 0;
   uint64_t next_offer = 1;
   uint64_t offer_revision = 0;
   bool registry_complete = false;
@@ -194,7 +195,8 @@ struct WaylandDrmLease::Impl {
     }
     const auto report = self->probe(received_fd, self->requested.connector, true);
     if (!report.can_request_standard_dv_lease() || !report.connector_leased ||
-        report.device != self->requested.device || report.standard_dv_property != self->requested_property) {
+        report.device != self->requested.device || report.standard_dv_property != self->requested_property ||
+        report.low_latency_property != self->requested_low_latency) {
       close(received_fd);
       self->EndLease("lease-connector-validation-failed");
       return;
@@ -222,7 +224,7 @@ struct WaylandDrmLease::Impl {
     if (lease) wp_drm_lease_v1_destroy(lease);
     lease = nullptr;
     requested = {};
-    requested_property = 0;
+    requested_property = requested_low_latency = 0;
     state = reason;
   }
 
@@ -378,6 +380,7 @@ bool WaylandDrmLease::Request(const DrmLeaseTarget& target) {
     if (!self.lease) return false;
     self.requested = target;
     self.requested_property = current.standard_dv_property;
+    self.requested_low_latency = current.low_latency_property;
     self.state = "requested";
     static const wp_drm_lease_v1_listener listener = {Impl::LeaseFd, Impl::LeaseFinished};
     wp_drm_lease_v1_add_listener(self.lease, &listener, &self);
@@ -402,9 +405,11 @@ std::string WaylandDrmLease::Diagnostics() const {
   }
   std::ostringstream result;
   const bool signaled = impl_->presenter && impl_->presenter->standard_dv_signaled();
-  result << "native-dv=" << (signaled ? "standard-kernel-confirmed" : "unavailable") << ";lease-state=" << state
+  const bool low_latency = signaled && impl_->presenter->low_latency_target().peak_pq;
+  result << "native-dv=" << (low_latency ? "low-latency-kernel-confirmed" :
+                              signaled ? "standard-kernel-confirmed" : "unavailable") << ";lease-state=" << state
          << ";offers=" << offers.size() << ";standard-dv-driver-candidates=" << candidates
-         << ";carrier=" << (signaled ? "standard-rgb8" : "inactive")
+         << ";carrier=" << (low_latency ? "low-latency-422-12" : signaled ? "standard-rgb8" : "inactive")
          << ";atomic-presenter=" << (impl_->presenter ? "leased" : "inactive")
          << ";atomic-presented-frames=" << (impl_->presenter ? impl_->presenter->presented_frames() : 0)
          << ";last-output-clear=" << (impl_->last_clear_uncertain ? "uncertain" : "no-failure-recorded");

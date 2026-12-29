@@ -78,6 +78,23 @@ struct Kernel {
   bool lease_race = false;
   bool unbounded_lease = false;
   bool standard = false;
+  bool low_latency = false;
+  std::array<uint8_t, 256> edid{};
+  void AddDvSink(bool supports_standard) {
+    low_latency = !supports_standard;
+    properties[44].push_back({106, "DVBRIDGE_DV_LOW_LATENCY_LAB", atomic | DRM_MODE_PROP_RANGE});
+    properties[44].push_back({107, "EDID", DRM_MODE_PROP_BLOB | DRM_MODE_PROP_IMMUTABLE, 777});
+    std::memset(edid.data()+1, 255, 6);
+    edid[126] = 1;
+    // CTA extension, V2, 12-bit YCbCr422, 3095 PQ target, P3-like gamut.
+    const uint8_t cta[] = {2,3,16,16,0xeb,1,0x46,0xd0,0,0x41,0,128,136,98,0x76,0x8d};
+    std::memcpy(edid.data()+128, cta, sizeof(cta));
+    if (supports_standard) edid[139] |= 2;
+    for (size_t i = 0; i < 127; ++i) {
+      edid[127] -= edid[i];
+      edid[255] -= edid[128+i];
+    }
+  }
   bool wrong_signal_range = false;
   bool missing_full_range = false;
   bool ignore_signal = false;
@@ -96,7 +113,12 @@ struct Kernel {
       errno = EINTR;
       return -1;
     }
-    if (operation == DRM_IOCTL_SET_CLIENT_CAP) {
+    if (operation == DRM_IOCTL_MODE_GETPROPBLOB) {
+      auto& blob = *static_cast<drm_mode_get_blob*>(data);
+      assert(blob.blob_id == 777);
+      if (blob.data && blob.length == edid.size()) std::memcpy(reinterpret_cast<void*>(blob.data), edid.data(), edid.size());
+      blob.length = edid.size();
+    } else if (operation == DRM_IOCTL_SET_CLIENT_CAP) {
       const auto& cap = *static_cast<drm_set_client_cap*>(data);
       assert(cap.capability == DRM_CLIENT_CAP_ATOMIC && cap.value == 1);
     } else if (operation == DRM_IOCTL_MODE_GET_LEASE) {
@@ -170,12 +192,12 @@ struct Kernel {
           if (property.id != request.prop_id) continue;
           std::strcpy(request.name, property.name);
           request.flags = property.flags;
-          if (property.id == 102 || property.id == 103) {
+          if (property.id == 102 || property.id == 103 || property.id == 106) {
             request.count_values = 2;
             if (request.values_ptr) {
               auto* range = reinterpret_cast<uint64_t*>(request.values_ptr);
-              range[0] = property.id == 102 ? 0 : 6;
-              range[1] = property.id == 102 ? (wrong_signal_range ? 2 : 1) : 12;
+              range[0] = property.id != 103 ? 0 : 6;
+              range[1] = property.id != 103 ? (wrong_signal_range ? 2 : 1) : 12;
             }
           }
           if (property.id == 104 || property.id == 105) {
@@ -220,7 +242,9 @@ struct Kernel {
       }
       const bool disable = commit.values.at({55, 201}) == 0;
       assert(commit.values.at({44, 101}) == 0);
-      assert(commit.values.at({44, 102}) == (standard && !disable ? 1u : 0u));
+      assert(commit.values.at({44, 102}) == (standard && !low_latency && !disable ? 1u : 0u));
+      if (commit.values.count({44, 106}) || low_latency)
+        assert(commit.values.at({44, 106}) == (low_latency && !disable ? 1u : 0u));
       if (standard) {
         assert(commit.values.at({44, 103}) == (disable ? 12u : 8u));
         assert(commit.values.at({44, 104}) == (disable ? 9u : 7u));
@@ -246,7 +270,7 @@ struct Kernel {
       if (standard && !(request.flags & DRM_MODE_ATOMIC_TEST_ONLY)) {
         for (auto& property : properties.at(44)) {
           const auto value = commit.values.find({44, property.id});
-          if (value != commit.values.end() && !((ignore_signal || (ignore_clear && disable)) && property.id == 102))
+          if (value != commit.values.end() && !((ignore_signal || (ignore_clear && disable)) && property.id == (low_latency ? 106u : 102u)))
             property.value = value->second;
         }
       }
@@ -305,6 +329,45 @@ void Run(Test test) {
 }  // namespace
 
 int main() {
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(false);
+    assert(f.ConfigureDv() && f.presenter->low_latency_target().peak_pq == 3095);
+    assert(f.presenter->Submit(f.Frame(1000)) && f.Flip() && f.presenter->standard_dv_signaled());
+    assert(f.presenter->Stop() && !f.presenter->standard_dv_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(true);
+    assert(f.ConfigureDv() && !f.presenter->low_latency_target().peak_pq);
+    assert(f.presenter->Submit(f.Frame(1000)) && f.Flip() && f.presenter->standard_dv_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(false);
+    f.state.edid[139] ^= 1;
+    assert(!f.ConfigureDv() && f.state.commits.empty());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(false);
+    f.state.properties[44].erase(f.state.properties[44].end()-2);
+    assert(!f.ConfigureDv() && f.state.commits.empty());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(false);
+    f.state.ignore_signal = true;
+    assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)) && !f.Flip());
+    assert(!f.presenter->standard_dv_signaled());
+  });
+  Run([] {
+    Fixture f;
+    f.state.AddDvSink(false);
+    assert(f.ConfigureDv() && f.presenter->Submit(f.Frame(1000)));
+    f.state.properties[44].back().value++;
+    assert(!f.Flip() && !f.presenter->standard_dv_signaled());
+  });
   Run([] {
     Fixture f;
     f.state.standard = true;

@@ -98,6 +98,7 @@ struct DrmAtomicPresenter::Impl {
   std::map<std::string, Property> crtc_properties;
   std::map<std::string, Property> plane_properties;
   std::vector<SignalProperty> signal_properties;
+  DvTarget target;
   bool standard_dv = false;
   bool standard_dv_signaled = false;
   DrmScanoutFrame current;
@@ -227,16 +228,49 @@ struct DrmAtomicPresenter::Impl {
     return value;
   }
 
+  static constexpr auto kStandard = "DVBRIDGE_DV_STANDARD_LAB";
+  static constexpr auto kLowLatency = "DVBRIDGE_DV_LOW_LATENCY_LAB";
+
+  static bool IsDvSwitch(const char* name) {
+    return !std::strcmp(name, kStandard) || !std::strcmp(name, kLowLatency);
+  }
+
+  std::optional<DvSink> ReadSink() {
+    const auto prop = connector_properties.find("EDID");
+    if (prop == connector_properties.end() || !(prop->second.flags & DRM_MODE_PROP_BLOB) ||
+        !prop->second.value || prop->second.value > UINT32_MAX) return {};
+    drm_mode_get_blob blob{};
+    blob.blob_id = prop->second.value;
+    if (Ioctl(DRM_IOCTL_MODE_GETPROPBLOB, &blob) < 0 || blob.length < 256 || blob.length > 4096) return {};
+    std::vector<uint8_t> bytes(blob.length);
+    blob.data = Address(bytes.data());
+    if (Ioctl(DRM_IOCTL_MODE_GETPROPBLOB, &blob) < 0 || blob.length != bytes.size()) return {};
+    return ParseDvSink(bytes.data(), bytes.size());
+  }
+
   bool ConfigureStandardDv() {
-    constexpr auto kStandard = "DVBRIDGE_DV_STANDARD_LAB";
     constexpr auto kDepth = "max bpc";
-    if (!Has(connector_properties, kStandard, DRM_MODE_PROP_RANGE) ||
-        !Has(connector_properties, kDepth, DRM_MODE_PROP_RANGE))
-      return false;
-    const auto& signal = connector_properties.at(kStandard);
+    if (!Has(connector_properties, kDepth, DRM_MODE_PROP_RANGE)) return false;
     const auto& depth = connector_properties.at(kDepth);
-    if (!Range(signal, 0, 1, true) || !Range(depth, 8, 8, false)) return false;
-    signal_properties = {{kStandard, signal, 1}, {kDepth, depth, 8}};
+    if (!Range(depth, 8, 8, false)) return false;
+    bool standard = connector_properties.count(kStandard);
+    if (connector_properties.count("EDID") || !standard) {
+      auto sink = ReadSink();
+      if (!sink) return false;
+      if (!standard || !sink->standard) {
+        if (!connector_properties.count(kLowLatency) || !sink->low_latency.peak_pq) return false;
+        target = sink->low_latency;
+      }
+    }
+    for (const char* name : {kStandard, kLowLatency}) {
+      if (!connector_properties.count(name)) continue;
+      if (!Has(connector_properties, name, DRM_MODE_PROP_RANGE)) return false;
+      const auto& signal = connector_properties.at(name);
+      if (!Range(signal, 0, 1, true)) return false;
+      const bool selected = (name == kLowLatency) == (target.peak_pq != 0);
+      signal_properties.push_back({name, signal, selected ? 1u : 0u});
+    }
+    signal_properties.push_back({kDepth, depth, 8});
     const auto set_enum = [&](const char* property, const char* name, bool required) {
       if (!connector_properties.count(property)) return !required;
       if (!Has(connector_properties, property, DRM_MODE_PROP_ENUM)) return false;
@@ -253,9 +287,12 @@ struct DrmAtomicPresenter::Impl {
   bool VerifyStandardDv(bool enabled) {
     std::map<std::string, Property> applied;
     if (!Properties(connector, DRM_MODE_OBJECT_CONNECTOR, &applied)) return false;
+    const auto edid = connector_properties.find("EDID");
+    if (enabled && edid != connector_properties.end() &&
+        (!applied.count("EDID") || applied.at("EDID").value != edid->second.value)) return false;
     for (const auto& signal : signal_properties) {
       const auto found = applied.find(signal.name);
-      const uint64_t restored = std::strcmp(signal.name, "DVBRIDGE_DV_STANDARD_LAB") == 0 ? 0 : signal.property.value;
+      const uint64_t restored = IsDvSwitch(signal.name) ? 0 : signal.property.value;
       if (found == applied.end() || found->second.id != signal.property.id ||
           found->second.value != (enabled ? signal.enabled : restored))
         return false;
@@ -274,15 +311,16 @@ struct DrmAtomicPresenter::Impl {
       add(connector, connector_properties, "HDR_OUTPUT_METADATA", 0);
     if (standard_dv) {
       for (const auto& signal : signal_properties) {
-        const uint64_t previous = std::strcmp(signal.name, "DVBRIDGE_DV_STANDARD_LAB") == 0 ? 0 : signal.property.value;
+        const uint64_t previous = IsDvSwitch(signal.name) ? 0 : signal.property.value;
         transaction.Add(connector, signal.property.id, disable ? previous : signal.enabled);
       }
       if (Has(connector_properties, "DVBRIDGE_HDR10_DEEP_COLOR", DRM_MODE_PROP_RANGE))
         add(connector, connector_properties, "DVBRIDGE_HDR10_DEEP_COLOR", 0);
       if (Has(connector_properties, "HDR10PLUS_METADATA", DRM_MODE_PROP_BLOB))
         add(connector, connector_properties, "HDR10PLUS_METADATA", 0);
-    } else if (Has(connector_properties, "DVBRIDGE_DV_STANDARD_LAB", DRM_MODE_PROP_RANGE)) {
-      add(connector, connector_properties, "DVBRIDGE_DV_STANDARD_LAB", 0);
+    } else {
+      for (const char* name : {kStandard, kLowLatency})
+        if (Has(connector_properties, name, DRM_MODE_PROP_RANGE)) add(connector, connector_properties, name, 0);
     }
     add(crtc, crtc_properties, "MODE_ID", disable ? 0 : mode_blob);
     add(crtc, crtc_properties, "ACTIVE", disable ? 0 : 1);
@@ -327,6 +365,7 @@ bool DrmAtomicPresenter::Configure(
   if (self.enabled || self.queued.framebuffer) return self.Fail("presentation-already-active");
   self.DestroyMode();
   self.connector = self.crtc = self.plane = 0;
+  self.target = {};
   self.standard_dv = encoding == DrmOutputEncoding::kStandardDolbyVision;
   self.standard_dv_signaled = false;
   self.signal_properties.clear();
@@ -552,6 +591,7 @@ double DrmAtomicPresenter::refresh_rate() const {
   const auto& mode = impl_->mode;
   return mode.htotal && mode.vtotal ? 1000.0 * mode.clock / mode.htotal / mode.vtotal : 0.0;
 }
+DvTarget DrmAtomicPresenter::low_latency_target() const { return impl_->target; }
 bool DrmAtomicPresenter::standard_dv_signaled() const { return impl_->standard_dv_signaled; }
 const std::string& DrmAtomicPresenter::error() const { return impl_->error; }
 

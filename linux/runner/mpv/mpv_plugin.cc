@@ -30,6 +30,7 @@ struct StandardDvSession {
   gint64 expires;
   std::optional<mpv::DrmStandardDvOutput> output;
   bool timing_set = false;
+  int late_frames = 0;
 };
 
 using StandardDvPtr = std::unique_ptr<StandardDvSession>;
@@ -538,7 +539,7 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
   if (!session.output) {
     session.output.emplace();
     if (!session.output->Configure(*presenter, session.connector, session.width, session.scanout_height, session.fps)) {
-      g_message("MPV: Standard DV output not admitted: %s", presenter->error().c_str());
+      g_message("MPV: DV output not admitted: %s", presenter->error().c_str());
       release_standard_dv(self, true);
       return false;
     }
@@ -561,7 +562,8 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
   const auto surface = self->video_surface->egl_surface();
   const auto generation = self->generation, dv_generation = self->standard_dv_generation;
   self->render_in_flight = TRUE;
-  session.expires = g_get_monotonic_time() + 2 * G_TIME_SPAN_SECOND;
+  const gint64 render_start = g_get_monotonic_time();
+  session.expires = render_start + 2 * G_TIME_SPAN_SECOND;
   const bool posted = post_render_job(
       self,
       [player, surface, width, height, adapter, buffer, candidate]() {
@@ -569,13 +571,22 @@ static bool render_standard_dv_plane(MpvPlugin* self) {
             surface, width, height, adapter, buffer->pixels(), buffer->stride(), buffer->length());
         return candidate->has_value();
       },
-      [self, generation, dv_generation, buffer, candidate](bool rendered) {
+      [self, generation, dv_generation, buffer, candidate, render_start](bool rendered) {
         if (self->generation != generation) return;
         self->render_in_flight = FALSE;
         if (!self->video_surface) return;
         if (self->standard_dv && dv_generation == self->standard_dv_generation) {
           auto* presenter = self->video_surface->drm_lease().presenter();
           const bool eligible = standard_dv_session_eligible(self, *self->standard_dv);
+          if (rendered && presenter && eligible && presenter->low_latency_target().peak_pq) {
+            auto& session = *self->standard_dv;
+            const bool late = (g_get_monotonic_time() - render_start) * session.fps > G_TIME_SPAN_SECOND;
+            session.late_frames = late ? session.late_frames + 1 : 0;
+            if (session.late_frames >= 6) {
+              g_message("MPV: Low-latency DV exceeded six consecutive frame deadlines. Resuming embedded playback.");
+              rendered = false;
+            }
+          }
           if (rendered && presenter && eligible &&
               self->standard_dv->output->Submit(*presenter, buffer, std::move(candidate->value()))) {
             self->plane_needs_render = FALSE;

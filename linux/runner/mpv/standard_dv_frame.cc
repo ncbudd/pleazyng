@@ -1,4 +1,5 @@
 #include "standard_dv_frame.h"
+#include "low_latency_dv.h"
 
 #include <algorithm>
 #include <iterator>
@@ -62,6 +63,8 @@ bool StandardDvFrameAdapter::Pack(
     const pleazyng_standard_dv_frame& frame, const PreparedStandardDvFrame& prepared, const uint16_t* rgba,
     size_t rgba_stride, size_t rgba_length, uint32_t* target, size_t target_stride, size_t target_length) const {
   if (!rgba || rgba_length < 4 || frame.sequence != prepared.sequence || frame.pts_ns != prepared.pts_ns) return false;
+  if (target_.peak_pq)
+    return low_latency::Pack(target_, frame, rgba, rgba_stride, rgba_length, target, target_stride, target_length);
   const std::array<StandardDvPlane, 3> planes = {
       {{rgba, rgba_stride, rgba_length, 4},
        {rgba + 1, rgba_stride, rgba_length - 1, 4},

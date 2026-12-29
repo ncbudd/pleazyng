@@ -58,7 +58,7 @@ length trims. Unsupported blocks use the embedded compatibility route.
 
 Fullscreen playback may use the sole compatible compositor-offered HDMI
 connector, or an exact offer named by `PLEAZYNG_STANDARD_DV_CONNECTOR` when
-multiple outputs are available. The driver must expose Standard-DV signaling
+multiple outputs are available. The driver must expose matching Dolby Vision signaling
 and admit the selected progressive cadence and unscaled RGB8 scanout. The
 leased display carries video while Flutter controls stay on the compositor
 display. Full-width cinemascope source frames are centered in the scanout
@@ -75,6 +75,29 @@ embedded player resumes ordinary HDR/SDR rendering from its own clock.
 Diagnostics report `standard-kernel-confirmed` only after the pageflip and
 connector property readback. Physical VSIF, bytes at the sink and real-time
 performance require a device test.
+
+## Player-led low latency on Linux
+
+The same embedded reconstruction feeds a second carrier when the driver
+exposes the mutable atomic Boolean `DVBRIDGE_DV_LOW_LATENCY_LAB`. A valid
+CTA Dolby Vision v2 block must advertise 12-bit 4:2:2 and supply usable
+primaries and a target peak. TV-led output takes priority when both the
+display and driver support it. Invalid or ambiguous targets fail closed.
+The connector is checked again on grant and EDID identity is checked at
+the first page flip. The opposite DV switch is explicitly cleared.
+
+The CPU mapper uses the frame's two authored matrices and scene peak,
+compresses highlights to the EDID peak, and reduces saturation toward
+neutral at the sink gamut boundary. It packs limited-range Rec.2020 PQ
+4:2:2 with all twelve bits devoted to picture data. It does not reproduce
+Dolby's proprietary display management or CM 4.0 creative trims. The
+scalar and AVX2 paths share tables and run in bounded row groups.
+Six consecutive late render jobs return playback to the compositor.
+`low-latency-kernel-confirmed` means that the applied connector state was
+read back after a matching flip. It makes no assertion about HDMI captures.
+
+Driver interface reference: [Hades low-latency signaling](https://github.com/hadesdevls/LibreELEC-Hades/blob/main/docs/how-it-works.md).
+The conversion and Linux integration here are internal to Pleazyng.
 
 ## Embedded playback
 
@@ -113,9 +136,8 @@ user-setting checks.
 
 ## Remaining internal HDMI work
 
-The leased Standard path still needs physical testing for playback cadence,
-audio synchronization and driver/sink interoperability. Player-led LLDV,
-additional authored metadata variants and compositing subtitles and UI into
+Both leased paths still need physical testing for playback cadence,
+audio synchronization and driver/sink interoperability. Additional authored metadata variants and compositing subtitles and UI into
 the leased carrier remain separate implementation work.
 
 Qualify TV-led and player-led output separately against the actual GPU, driver,
@@ -186,18 +208,17 @@ grant. Pending requests can be canceled with `Release()` by the consuming
 playback transition's existing deadline.
 
 `drm_dv_connector.{h,cc}` reads the real kernel UAPI and requires a connected HDMI
-connector, atomic client support and the reviewed mutable Boolean
-`DVBRIDGE_DV_STANDARD_LAB` property. Query retries and allocation bounds account
+connector, atomic client support and a reviewed mutable Boolean
+`DVBRIDGE_DV_STANDARD_LAB` or `DVBRIDGE_DV_LOW_LATENCY_LAB` property. Query retries and allocation bounds account
 for hotplug changes. The probe supplies a mode buffer to avoid an implicit forced
 connector/EDID probe, and performs no modeset or output-property write. Standard
 HDR metadata, a similarly named immutable/blob property, and an unrelated leased
-connector do not pass this admission check. Player-led LLDV admission is not yet
-implemented by this component.
+connector do not pass this admission check.
 
 The native `getProperty("plezyng-dv-output-owner")` diagnostic reports discovery,
 offer and driver-candidate counts, lease state and completed flips. A verified
 lease proceeds through CRTC/plane selection, carrier preparation and atomic
-submission. Until an accepted Standard flip, diagnostics report
+submission. Until an accepted DV flip, diagnostics report
 `native-dv=unavailable` and `carrier=inactive`.
 
 ### Atomic presentation ownership
@@ -212,7 +233,7 @@ storage can safely be reused. A GTK watch for the DRM descriptor processes
 presentation events independently of compositor traffic and releases a failed
 lease even before the first committed frame.
 
-The atomic tests exercise 30 ownership, mode selection, commit, event,
+The atomic tests exercise 36 ownership, mode selection, commit, event,
 signaling and teardown scenarios.
 The Wayland socket-pair test also exercises a presentation descriptor failure
 while the lease is idle. The atomic and connector readback tests use modeled
