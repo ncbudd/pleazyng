@@ -248,15 +248,12 @@ class NavigationRailItem extends StatelessWidget {
       width: width,
       height: collapsedItemHeight,
       child: Center(
-        child: Semantics(
-          label: collapsedLabel,
-          child: Container(
-            width: width < collapsedIndicatorWidth ? width : collapsedIndicatorWidth,
-            height: collapsedIndicatorHeight,
-            alignment: .center,
-            decoration: _indicatorDecoration(t, focused: focused, expansion: 0),
-            child: _leadingIcon(t),
-          ),
+        child: Container(
+          width: width < collapsedIndicatorWidth ? width : collapsedIndicatorWidth,
+          height: collapsedIndicatorHeight,
+          alignment: .center,
+          decoration: _indicatorDecoration(t, focused: focused, expansion: 0),
+          child: _leadingIcon(t),
         ),
       ),
     );
@@ -386,6 +383,7 @@ class NavigationRailItem extends StatelessWidget {
       listenable: focusNode,
       builder: (context, _) {
         final focused = focusNode.hasFocus && InputModeTracker.isKeyboardMode(context);
+        final collapsedSemanticsLabel = isCollapsed ? collapsedLabel : null;
         final content = collapsedLabel == null
             ? SizedBox(
                 width: expandedContentWidth,
@@ -403,17 +401,25 @@ class NavigationRailItem extends StatelessWidget {
           autofocus: autofocus,
           onKeyEvent: (node, event) =>
               _handleRailItemKey(context, event, onSelect: onTap, onNavigateRight: onNavigateRight),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              canRequestFocus: false,
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(t.radiusMd),
-              child: UnconstrainedBox(
-                alignment: AlignmentDirectional.centerStart,
-                constrainedAxis: Axis.vertical,
-                clipBehavior: Clip.hardEdge,
-                child: content,
+          child: Semantics(
+            container: collapsedSemanticsLabel != null,
+            label: collapsedSemanticsLabel,
+            button: collapsedSemanticsLabel != null,
+            selected: collapsedSemanticsLabel == null ? null : isSelected,
+            onTap: collapsedSemanticsLabel == null ? null : onTap,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                canRequestFocus: false,
+                excludeFromSemantics: collapsedSemanticsLabel != null,
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(t.radiusMd),
+                child: UnconstrainedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  constrainedAxis: Axis.vertical,
+                  clipBehavior: Clip.hardEdge,
+                  child: content,
+                ),
               ),
             ),
           ),
@@ -1141,6 +1147,12 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
                     ),
                     IgnorePointer(
                       ignoring: isCollapsed,
+                      // A collapsed rail expands on pointer input, but its
+                      // destinations must stay actionable to screen readers.
+                      // Flutter otherwise removes their semantic tap actions
+                      // along with pointer input.
+                      // ignore: deprecated_member_use
+                      ignoringSemantics: false,
                       child: Focus(
                         canRequestFocus: false,
                         skipTraversal: true,
