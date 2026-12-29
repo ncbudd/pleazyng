@@ -41,6 +41,18 @@ Those jobs do not include this correction. The next push will start a fresh
 matrix from the corrected immutable source. The cross-platform goal remains
 open.
 
+## Linux interactive lane implementation — 2026-12-29 04:28 UTC
+
+Added `linux-desktop-interactive-qa.yml` for source-matched Linux x64 and ARM64
+desktop debug bundles on compatible hosted runners. It launches each actual app
+under Xvfb with an isolated profile and a seeded loopback Jellyfin service, then
+uses the app's accessibility tree to sign in, search, open a media detail,
+visit playback and appearance settings, change the isolated profile's theme,
+and open Downloads. Screenshots, accessibility snapshots, event logs and build
+identity are retained for 14 days. These lanes are not qualified until their
+first exact-source hosted runs pass; native workspace-window probe results
+remain separate from this app UI coverage.
+
 The push-triggered exact-source workflow started run
 [`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
 from `5cdb215a5359c27d7782a306e75966d24a2facca`. A local CI guard check

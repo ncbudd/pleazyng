@@ -1,0 +1,148 @@
+name: Linux desktop interactive QA
+run-name: linux-ui-qa:${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - qa/headless-build-qualification-20261218
+    paths:
+      - ".maestro/jellyfin-demo/**"
+      - "assets/**"
+      - "lib/**"
+      - "linux/**"
+      - "native/**"
+      - "packages/**"
+      - "pubspec.*"
+      - "scripts/maestro/**"
+      - "scripts/qa/linux_desktop_interactive_qa.py"
+      - "scripts/aerynos/guest_ui.py"
+      - ".github/workflows/linux-desktop-interactive-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-desktop-interactive-qa-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  linux-ui:
+    name: Linux desktop UI (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      JELLYFIN_CONTAINER: pleazyng-linux-ui-${{ github.run_id }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Load pinned Flutter SDK
+        shell: bash
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+
+      - name: Set up pinned Flutter on Linux x64
+        if: matrix.arch == 'x64'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+
+      - name: Set up pinned Flutter on Linux ARM64
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$FLUTTER_VERSION"
+          expected_commit="$(python3 -c 'import json; print(json.load(open("scripts/flutter/sdk-pin.json", encoding="utf-8"))["frameworkRevision"])')"
+          root="$RUNNER_TEMP/flutter"
+          git init "$root"
+          git -C "$root" remote add origin https://github.com/flutter/flutter.git
+          git -C "$root" fetch --depth 1 origin "refs/tags/${version}:refs/tags/${version}"
+          git -C "$root" checkout --detach "refs/tags/$version"
+          actual_commit="$(git -C "$root" rev-parse HEAD)"
+          [[ "$actual_commit" == "$expected_commit" ]]
+          printf '%s/bin\n' "$root" >> "$GITHUB_PATH"
+          printf 'FLUTTER_ROOT=%s\n' "$root" >> "$GITHUB_ENV"
+          "$root/bin/flutter" --version
+          "$root/bin/flutter" --version --machine | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["frameworkVersion"] == sys.argv[1] and d["frameworkRevision"] == sys.argv[2]' "$version" "$expected_commit"
+
+      - name: Install desktop and accessibility dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev \
+            libstdc++-12-dev libmpv-dev libepoxy-dev libcurl4-openssl-dev libevdev-dev \
+            libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            python3-gi gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11
+
+      - name: Build same-source Linux desktop debug app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile --no-example
+          flutter build linux --debug --no-pub
+          app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
+          test -x "$app"
+          mkdir -p "$RUNNER_TEMP/pleazyng-linux-ui"
+          printf 'source=%s\narch=%s\nform=linux-desktop-debug\napp=%s\n' \
+            "$GITHUB_SHA" "${{ matrix.arch }}" "$app" \
+            > "$RUNNER_TEMP/pleazyng-linux-ui/build-identity.txt"
+
+      - name: Build the seeded Jellyfin UI fixture
+        run: docker build --file .maestro/jellyfin-demo/Dockerfile --tag pleazyng-jellyfin-demo:linux-ui .
+
+      - name: Start Jellyfin and wait for the seeded server
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --rm --name "$JELLYFIN_CONTAINER" \
+            --publish 127.0.0.1:8096:8096 pleazyng-jellyfin-demo:linux-ui
+          for attempt in $(seq 1 180); do
+            if curl --noproxy '*' --fail --silent http://127.0.0.1:8096/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$JELLYFIN_CONTAINER" || true
+          echo "Seeded Jellyfin server did not become healthy." >&2
+          exit 1
+
+      - name: Launch and interact with Pleazyng under Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1200x24' \
+            python3 scripts/qa/linux_desktop_interactive_qa.py \
+              --app "$app" \
+              --jellyfin-url http://127.0.0.1:8096 \
+              --evidence-dir "$RUNNER_TEMP/pleazyng-linux-ui"
+
+      - name: Capture Jellyfin diagnostics
+        if: always()
+        run: docker logs --timestamps "$JELLYFIN_CONTAINER" > "$RUNNER_TEMP/pleazyng-linux-ui/jellyfin.log" 2>&1 || true
+
+      - name: Remove the task-owned Jellyfin container
+        if: always()
+        run: docker rm --force "$JELLYFIN_CONTAINER" >/dev/null 2>&1 || true
+
+      - name: Preserve Linux desktop UI evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-desktop-ui-${{ matrix.arch }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pleazyng-linux-ui
+          if-no-files-found: warn
+          retention-days: 14

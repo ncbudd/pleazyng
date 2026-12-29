@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Exercise the current Linux desktop app through its native accessibility tree."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+
+ROOT = Path(__file__).resolve().parents[2]
+GUEST_UI = ROOT / "scripts/aerynos/guest_ui.py"
+
+
+class DesktopUiSession:
+    def __init__(self, app: Path, url: str, evidence: Path) -> None:
+        self.app_path = app.resolve()
+        self.url = url
+        self.evidence = evidence.resolve()
+        self.evidence.mkdir(parents=True, exist_ok=True)
+        self.events: list[dict[str, object]] = []
+        self.temp_root = Path(tempfile.mkdtemp(prefix="pleazyng-linux-ui-"))
+        self.runtime = self.temp_root / "runtime"
+        self.runtime.mkdir(mode=0o700)
+        self.app_log = (self.evidence / "app.log").open("w", encoding="utf-8")
+        self.ui_log = (self.evidence / "accessibility.log").open("w", encoding="utf-8")
+        self.environment = dict(os.environ)
+        self.environment.update(
+            XDG_RUNTIME_DIR=str(self.runtime),
+            XDG_DATA_HOME=str(self.temp_root / "data"),
+            XDG_CONFIG_HOME=str(self.temp_root / "config"),
+            XDG_CACHE_HOME=str(self.temp_root / "cache"),
+            GTK_A11Y="always",
+            GDK_BACKEND="x11",
+        )
+        for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+            Path(self.environment[key]).mkdir(parents=True, exist_ok=True)
+        self.service: subprocess.Popen[str] | None = None
+        self.process: subprocess.Popen[str] | None = None
+
+    def start(self) -> None:
+        self.service = subprocess.Popen(
+            (sys.executable, str(GUEST_UI), "serve"),
+            env=self.environment,
+            stdout=self.ui_log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        self.process = subprocess.Popen(
+            (str(self.app_path),),
+            cwd=self.app_path.parent,
+            env=self.environment,
+            stdout=self.app_log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        self.wait_any(("Connect to Jellyfin", "Sign in with Plex", "Plex"), timeout=60)
+        self.capture("fresh-onboarding")
+
+    def request(self, action: str, *arguments: str) -> object:
+        if self.service is not None and self.service.poll() is not None:
+            raise RuntimeError("Linux accessibility service exited; see accessibility.log")
+        result = subprocess.run(
+            (sys.executable, str(GUEST_UI), "request", action, *arguments),
+            cwd=ROOT,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=40,
+        )
+        return json.loads(result.stdout)
+
+    def nodes(self) -> list[dict[str, object]]:
+        result = self.request("dump")
+        if not isinstance(result, list):
+            raise RuntimeError("Linux accessibility service returned a malformed tree")
+        return result
+
+    @staticmethod
+    def labels(nodes: list[dict[str, object]]) -> set[str]:
+        return {(str(node.get("name") or "").split("\n", 1)[0]) for node in nodes}
+
+    def wait(self, label: str, timeout: float = 45) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.process is not None and self.process.poll() is not None:
+                raise RuntimeError(f"Pleazyng exited with status {self.process.returncode} while waiting for {label}")
+            if label in self.labels(self.nodes()):
+                return
+            time.sleep(0.25)
+        raise TimeoutError(f"Pleazyng did not expose the expected control: {label}")
+
+    def wait_any(self, labels: tuple[str, ...], timeout: float = 45) -> str:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.process is not None and self.process.poll() is not None:
+                raise RuntimeError(f"Pleazyng exited with status {self.process.returncode}")
+            visible = self.labels(self.nodes())
+            for label in labels:
+                if label in visible:
+                    return label
+            time.sleep(0.25)
+        raise TimeoutError("Pleazyng did not expose any expected control: " + ", ".join(labels))
+
+    def click(self, label: str) -> None:
+        self.request("click", label)
+        self.events.append({"action": "click", "control": label})
+
+    def key(self, value: str) -> None:
+        subprocess.run(
+            ("xdotool", "key", "--clearmodifiers", value),
+            env=self.environment,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+        )
+        self.events.append({"action": "key", "key": value})
+
+    def type_text(self, value: str) -> None:
+        subprocess.run(
+            ("xdotool", "type", "--clearmodifiers", "--delay", "35", value),
+            env=self.environment,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=20,
+        )
+
+    def fill(self, label: str, value: str) -> None:
+        self.click(label)
+        self.key("ctrl+a")
+        self.type_text(value)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                retained = self.request("form-text", label) == value
+            except RuntimeError:
+                # The shared guest helper deliberately limits text readback to
+                # its authored fields. For this task's server URL and username
+                # fields, verify only the character count through AT-SPI.
+                retained = self.request("length", label) == len(value)
+            if retained:
+                self.events.append({"action": "fill", "control": label, "characters": len(value)})
+                return
+            time.sleep(0.1)
+        raise RuntimeError(f"Linux form field did not retain the entered value: {label}")
+
+    def fill_secret(self, label: str, value: str) -> None:
+        self.click(label)
+        self.key("ctrl+a")
+        self.type_text(value)
+        if self.request("length", label) != len(value):
+            raise RuntimeError(f"Linux protected field did not retain the entered value: {label}")
+        self.events.append({"action": "fill-protected-field", "control": label, "characters": len(value)})
+
+    def capture(self, name: str) -> None:
+        self.evidence.joinpath(f"{name}.json").write_text(
+            json.dumps(self.nodes(), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ("import", "-window", "root", str(self.evidence / f"{name}.png")),
+            env=self.environment,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=30,
+        )
+        self.events.append({"action": "capture", "stage": name})
+
+    def sign_in(self) -> None:
+        self.wait("Connect to Jellyfin")
+        self.click("Connect to Jellyfin")
+        self.wait("Server URLs")
+        self.wait("Find server")
+        self.capture("jellyfin-server-form")
+        self.fill("Server URLs", self.url)
+        self.click("Find server")
+        self.wait("Maestro Jellyfin", timeout=60)
+        self.click("Maestro Jellyfin")
+        self.wait("Username")
+        self.wait("Password")
+        self.wait("Sign in")
+        self.fill("Username", "maestro")
+        self.fill_secret("Password", "maestro")
+        self.click("Sign in")
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            visible = self.labels(self.nodes())
+            if "Allow HTTP" in visible:
+                self.click("Allow HTTP")
+                break
+            if "Recently Added in Maestro Movies" in visible:
+                break
+            time.sleep(0.25)
+        self.wait("Recently Added in Maestro Movies", timeout=60)
+        self.capture("signed-in-home")
+
+    def browse_search_and_settings(self) -> None:
+        # Use the app's visible navigation and input field so this exercises
+        # the same route users take on desktop, without relying on shortcuts
+        # that belong to the TV shell.
+        self.click("Search")
+        search_field = "Search movies, shows, music..."
+        self.wait(search_field)
+        self.click(search_field)
+        self.request("fill", search_field, "Maestro Movie")
+        self.events.append({"action": "fill", "control": search_field, "characters": len("Maestro Movie")})
+        self.wait("Maestro Movie")
+        self.capture("search-results")
+        self.click("Maestro Movie")
+        self.wait("Overview")
+        self.wait_any(("Play", "Resume"))
+        self.capture("movie-details")
+        self.click("Back")
+        self.wait("Recently Added in Maestro Movies")
+
+        self.click("Settings")
+        self.wait("Video Playback")
+        self.click("Video Playback")
+        self.wait("Player")
+        self.capture("settings-video-playback")
+        self.click("Back")
+        self.wait("Appearance")
+        self.click("Appearance")
+        self.wait("Theme")
+        self.capture("settings-appearance")
+        self.click("Theme")
+        self.wait("System")
+        self.click("Dark")
+        self.capture("settings-appearance-theme-dark")
+        self.click("Back")
+        self.wait("Theme")
+        self.click("Back")
+        self.wait("Video Playback")
+
+        self.click("Downloads")
+        empty_label = self.wait_any(("No downloads yet", "No downloads", "Nothing is downloading"))
+        self.capture("downloads-empty")
+        self.events.append({"action": "assert-empty-downloads", "control": empty_label})
+
+    def close(self) -> None:
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=5)
+        if self.service is not None and self.service.poll() is None:
+            self.service.terminate()
+            try:
+                self.service.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.service.kill()
+                self.service.wait(timeout=5)
+        self.app_log.close()
+        self.ui_log.close()
+        self.evidence.joinpath("interaction-events.json").write_text(
+            json.dumps(self.events, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        shutil.rmtree(self.temp_root, ignore_errors=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app", required=True, type=Path)
+    parser.add_argument("--jellyfin-url", required=True)
+    parser.add_argument("--evidence-dir", required=True, type=Path)
+    args = parser.parse_args()
+    if not args.app.is_file():
+        raise FileNotFoundError(f"Linux application binary is missing: {args.app}")
+    parsed = urlsplit(args.jellyfin_url)
+    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}:
+        raise ValueError("The UI fixture must be an HTTP service bound to loopback")
+
+    session = DesktopUiSession(args.app, args.jellyfin_url, args.evidence_dir)
+    try:
+        session.start()
+        session.sign_in()
+        session.browse_search_and_settings()
+        print(f"Linux desktop UI qualification passed; evidence: {session.evidence}", flush=True)
+        return 0
+    finally:
+        session.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
