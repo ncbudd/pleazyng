@@ -95,7 +95,7 @@ inline Trim SelectTrim(const StandardDvMetadata& meta, int peak) {
     best_id = id;
   };
   for (const auto& row : meta.level2) consider(row[0], 2, row[0], row.data() + 1, nullptr, 0);
-  auto word = [](const uint8_t* p) { return (p[0] << 8) | p[1]; };
+  auto word = [](const uint8_t* p) { return static_cast<uint16_t>((p[0] << 8) | p[1]); };
   for (const auto& row : meta.extended_blocks) {
     if (row.level != 8 || row.length < 13 || row.length > 29) continue;
     const int id = row.data[0];
@@ -108,7 +108,7 @@ inline Trim SelectTrim(const StandardDvMetadata& meta, int peak) {
       }
     }
     uint16_t fields[8];
-    for (int i = 0; i < 8; ++i) fields[i] = row.length >= 3 + 2 * i ? word(row.data + 1 + 2 * i) : 2048;
+    for (int i = 0; i < 8; ++i) fields[i] = row.length >= 3 + 2 * i ? word(row.data + 1 + 2 * i) : uint16_t{2048};
     consider(target, 8, id, fields, row.data, row.length);
   }
   return best;

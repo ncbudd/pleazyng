@@ -71,7 +71,7 @@ struct Mapper {
         }
       }
     }
-    black = (frame.flags & PLEAZYNG_STANDARD_DV_IPT) ? 0 : 256;
+    black = (frame.flags & PLEAZYNG_STANDARD_DV_IPT) ? 0.f : 256.f;
     peak = lut.nits[target.peak_pq];
     float scene = lut.nits[frame.level1[1] ? frame.level1[1] : frame.source_max_pq];
     knee = scene > peak ? peak * .6f : peak;
