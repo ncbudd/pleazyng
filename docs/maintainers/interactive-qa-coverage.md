@@ -3410,3 +3410,24 @@ and aggregate [`52631450516`](https://github.com/snapetech-org/pleazyng/actions/
 are queued. The Android phone minified/R8 run remains active; prior Apple and
 aggregate lanes remain queued. Platform and device-class qualification remains
 open until each required exact-source run and interactive flow passes.
+
+### Minified Android dependency correction — 2026-12-29 23:04 UTC
+
+Android phone minified/R8 run
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+failed before instrumentation at `mergeMinifiedAndroidTestManifest`. Gradle
+reported that the minified app runtime had selected AndroidX Test runner 1.3.0
+through Flutter's `integration_test` dependency range, conflicting with the
+app's runner 1.7.0 instrumentation dependency under AGP consistent resolution.
+The complete runner log, emulator screenshot and UI dump are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52620028432/`.
+
+Commit `d3d1791ad` aligns runner, rules and Espresso only in
+`minifiedRuntimeClasspath` and `minifiedAndroidTestRuntimeClasspath`, keeping
+the normal application variant dependency graph unchanged. The focused
+minified-workflow suite passes all 5 tests. Exact-source Android phone
+requalification is queued in aggregate
+[`52633198749`](https://github.com/snapetech-org/pleazyng/actions/runs/52633198749).
+The earlier Windows run [`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
+and Linux run [`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
+remain in progress; neither result is inferred from the dependency correction.
