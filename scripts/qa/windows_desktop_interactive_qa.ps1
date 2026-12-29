@@ -26,6 +26,7 @@ $window = $null
 $script:msaaRoot = $null
 $script:msaaWindowHandle = [IntPtr]::Zero
 $script:msaaVisited = 0
+$script:msaaProbe = [System.Collections.Generic.List[object]]::new()
 
 if (-not ('PleazyngMsaaNative' -as [type])) {
   Add-Type -TypeDefinition @'
@@ -87,13 +88,25 @@ function Find-NamedElement([string]$name) {
   }
 }
 
+function Add-MsaaWindowCandidate(
+  [System.Collections.Generic.List[object]]$handles,
+  [IntPtr]$handle,
+  [string]$source
+) {
+  if ($handle -eq [IntPtr]::Zero) { return }
+  foreach ($candidate in $handles) {
+    if ($candidate.Handle -eq $handle) { return }
+  }
+  $handles.Add([pscustomobject]@{ Handle = $handle; Source = $source }) | Out-Null
+}
+
 function Get-MsaaRoot {
   if ($null -ne $script:msaaRoot) { return $script:msaaRoot }
 
-  $handles = [System.Collections.Generic.List[IntPtr]]::new()
+  $handles = [System.Collections.Generic.List[object]]::new()
   try {
     $handle = [IntPtr]$script:window.Current.NativeWindowHandle
-    if ($handle -ne [IntPtr]::Zero) { $handles.Add($handle) }
+    Add-MsaaWindowCandidate $handles $handle 'UI Automation window'
   } catch [System.Windows.Automation.ElementNotAvailableException] {
     # The Flutter view can be recreated while its top-level window stays open.
   }
@@ -105,19 +118,32 @@ function Get-MsaaRoot {
   try {
     foreach ($candidate in $script:window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $viewCondition)) {
       $handle = [IntPtr]$candidate.Current.NativeWindowHandle
-      if ($handle -ne [IntPtr]::Zero -and -not $handles.Contains($handle)) { $handles.Add($handle) }
+      Add-MsaaWindowCandidate $handles $handle 'FLUTTERVIEW accessibility element'
     }
   } catch [System.Windows.Automation.ElementNotAvailableException] {
     # Retry on the next lookup if Flutter is still replacing its view.
   }
 
-  if ($script:process.MainWindowHandle -ne [IntPtr]::Zero -and -not $handles.Contains($script:process.MainWindowHandle)) {
-    $handles.Add($script:process.MainWindowHandle)
+  $script:process.Refresh()
+  $mainHandle = $script:process.MainWindowHandle
+  Add-MsaaWindowCandidate $handles $mainHandle 'process main window'
+  if ($handles.Count -eq 0 -and $script:msaaProbe.Count -lt 20) {
+    $script:msaaProbe.Add([ordered]@{ source = 'no candidate HWND'; process_main_window = $mainHandle.ToInt64() })
   }
 
   $interfaceId = [Guid]'618736E0-3C3D-11CF-810C-00AA00389B71'
-  foreach ($handle in $handles) {
+  foreach ($candidate in $handles) {
+    $handle = $candidate.Handle
     $accessible = $null
+    $probe = [ordered]@{
+      source = $candidate.Source
+      hwnd = $handle.ToInt64()
+      hresult = $null
+      root_type = $null
+      root_name = $null
+      child_count = $null
+      error = $null
+    }
     try {
       # OBJID_CLIENT asks Flutter's Windows embedder for its MSAA tree. That
       # request also enables Flutter semantics before the first control lookup.
@@ -127,14 +153,20 @@ function Get-MsaaRoot {
         [ref]$interfaceId,
         [ref]$accessible
       )
+      $probe.hresult = ('0x{0:X8}' -f ($result -band 0xffffffffL))
       if ($result -eq 0 -and $null -ne $accessible) {
+        $probe.root_type = $accessible.GetType().FullName
+        try { $probe.root_name = [string]$accessible.get_accName([object]0) } catch { }
+        try { $probe.child_count = [int]$accessible.accChildCount } catch { }
+        if ($script:msaaProbe.Count -lt 20) { $script:msaaProbe.Add($probe) }
         $script:msaaRoot = $accessible
         $script:msaaWindowHandle = $handle
         return $script:msaaRoot
       }
     } catch {
-      continue
+      $probe.error = $_.Exception.ToString()
     }
+    if ($script:msaaProbe.Count -lt 20) { $script:msaaProbe.Add($probe) }
   }
   return $null
 }
@@ -290,7 +322,13 @@ function Save-MsaaSnapshot([string]$stage) {
     $accessible = Get-MsaaRoot
     $items = [System.Collections.Generic.List[object]]::new()
     Add-MsaaSnapshot $accessible 0 $items
-    @($items) | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path -Encoding utf8
+    $snapshot = ConvertTo-Json -InputObject @($items) -Depth 8
+    if ([string]::IsNullOrWhiteSpace($snapshot)) { $snapshot = '[]' }
+    Set-Content -LiteralPath $path -Value $snapshot -Encoding utf8
+    $probePath = Join-Path $script:evidenceRoot 'msaa-probe.json'
+    $probe = ConvertTo-Json -InputObject @($script:msaaProbe) -Depth 8
+    if ([string]::IsNullOrWhiteSpace($probe)) { $probe = '[]' }
+    Set-Content -LiteralPath $probePath -Value $probe -Encoding utf8
   } catch {
     $_.Exception.Message | Set-Content -LiteralPath (Join-Path $script:evidenceRoot "$stage-msaa-error.txt") -Encoding utf8
   }
