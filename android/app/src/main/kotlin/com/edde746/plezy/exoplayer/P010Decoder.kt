@@ -27,6 +27,7 @@ internal class P010Decoder private constructor(
     private const val MAX_WIDTH = 4096
     private const val MAX_HEIGHT = 2304
     private const val PLANE_COUNT = 3
+    private const val INTERLEAVED_PLANES = 2
     private const val UV_STEP = 4
     private const val IO_WAIT_US = 8_000L
     private const val DRAIN_WAIT_US = 25_000L
@@ -67,7 +68,7 @@ internal class P010Decoder private constructor(
     private fun compatible(value: Int?, expected: Int) = value == null || value == Format.NO_VALUE || value == expected
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun select(request: MediaFormat): String? = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+    private fun select(request: MediaFormat): String? = codecs().firstOrNull { info ->
       !info.isEncoder &&
         info.isHardwareAccelerated &&
         !info.isAlias &&
@@ -79,6 +80,8 @@ internal class P010Decoder private constructor(
             caps.isFormatSupported(request)
         }.getOrDefault(false)
     }?.name
+
+    private fun codecs() = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
   }
 
   override var inputBlocked = false
@@ -150,17 +153,19 @@ internal class P010Decoder private constructor(
         crop.height() == height &&
         crop.right <= image.width &&
         crop.bottom <= image.height
-      val layout = planes.size == PLANE_COUNT &&
-        planes[0].pixelStride == 2 &&
-        planes[1].pixelStride == UV_STEP &&
-        planes[2].pixelStride == UV_STEP
-      if (image.format != ImageFormat.YCBCR_P010 || !bounds || !layout) return@use null
-      val buffers = Array(PLANE_COUNT) { planes[it].buffer }
-      val strides = IntArray(PLANE_COUNT) { planes[it].rowStride }
+      if (image.format != ImageFormat.YCBCR_P010 || !bounds || !validLayout(planes)) return@use null
+      val buffers = Array(planes.size) { planes[it].buffer }
+      val strides = IntArray(planes.size) { planes[it].rowStride }
       val region = HdrAnalysisDecoder.Region(width, height, crop.left, crop.top)
       owner.measureP010(info.presentationTimeUs, region, buffers, strides)
     }
   }
+
+  private fun validLayout(planes: Array<android.media.Image.Plane>) =
+    planes.size in INTERLEAVED_PLANES..PLANE_COUNT &&
+      planes[0].pixelStride == 2 &&
+      planes[1].pixelStride == UV_STEP &&
+      (planes.size == INTERLEAVED_PLANES || planes[2].pixelStride == UV_STEP)
 
   override fun release() {
     runCatching { codec.release() }

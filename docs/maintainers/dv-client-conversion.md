@@ -79,6 +79,7 @@ pictures. On Android 13 and later it first checks for a second, low-priority
 hardware decoder that can expose P010 images. The decoder output must confirm
 all three colour fields even when the source container omits them. An even
 crop origin and padded strides are supported within the visible plane limits.
+P010 accepts a single interleaved CbCr view or separate Cb and Cr views.
 A failed startup or unusable
 image before the first emission allows a replay of the buffered prefix through
 FFmpeg. A failure after emission resumes ordinary HEVC without replaying
@@ -96,14 +97,26 @@ The FFmpeg route uses three decoder threads, or five on 64-bit systems
 reporting at least eight cores and 6 GiB of RAM. Both decoders can split 1080p
 and larger images between the caller and up to two persistent helpers.
 They merge exact channel maxima and all 4096 bins before calculating global
-percentiles. All workers finish before returning the borrowed frame.
+percentiles. Runs of identical samples, including letterbox bars, share a
+single histogram update after checking both luma rows and every chroma pair.
+All workers finish before returning the borrowed frame.
 Both routes budget 85% of the frame period adjusted for playback speed.
 Processing ahead earns a reserve bounded by half of buffered playback
 time and three seconds. Before the first buffer reading the ceiling is
-850 ms. Buffer observations never grant credit. Time spent waiting for
-more input consumes the reserve. A blocked hardware input gets one retry
-after draining available output, including at end of stream.
-When a decoder initially returns no picture, the first seven inputs have a
+850 ms. Buffer observations never grant credit. The ceiling decays while
+waiting for input between observations. Each fresh buffer reading already
+reflects elapsed playback, so pacing cannot charge that time twice.
+A blocked hardware input gets one retry after draining available output,
+including at end of stream.
+
+On the first on-demand open or a retry before the first rendered picture,
+the selected extractor may use Media3's initial playback buffer, capped at
+one media second. Startup work including decoder setup is charged against
+85% of that window at the observed speed. It ends on a playing observation,
+when the batch fills or its time expires. It never renews on a seek, format
+change or budget recovery. Live streams do not receive the batch window.
+
+Outside that window, when a decoder initially returns no picture, the first seven inputs have a
 declining startup allowance capped at 250 ms. All startup time remains
 charged. Unused submission time can offset the wait for that first batch
 of parallel work. It expires during idle time and cannot be banked as
@@ -111,7 +124,10 @@ buffered video. By input eight the standard threshold applies.
 Four periods of excess time after exhausting the reserve flush pending
 samples unchanged. Only timing failures retry. After two seconds of input,
 the next IDR, BLA or CRA may start a fresh analysis session. The delay doubles on
-repeated overload up to 32 seconds. A healthy run resets the delay. The
+repeated overload up to 32 seconds. While forwarding unmodified samples,
+the analyzer charges elapsed work and repays the overrun before earning
+any reserve. Restarting the decoder retains this earned headroom only
+while the corresponding video remains buffered. A healthy run resets the delay. The
 Android diagnostics field `hdr10PlusBudgetTrips` counts these transitions.
 After a seek or fresh start at a CRA, leading RASL pictures can depend on
 unavailable references. They retain their original compressed bytes and order.
@@ -314,7 +330,12 @@ Set `HDR10PLUS_CYCLES=120` to check
 trips, byte-identical generated packets across repeats and bounded test memory.
 Set `HDR10PLUS_B_FRAMES=1` to use a higher-memory 4K fixture with reordered
 pictures. In repeated runs the buffer estimate comes from already emitted
-frames and elapsed wall time. Use `HDR10PLUS_P010_FRAMES=2880` to measure
+frames and elapsed wall time. For five minutes of simulated 24 fps playout use
+`HDR10PLUS_PACED=1 HDR10PLUS_B_FRAMES=1 HDR10PLUS_CYCLES=300 bash test/native/video/check_hdr10plus.sh 3840x2160`.
+The playback clock starts at one second of queued video. The harness limits
+read-ahead to two seconds, samples buffer depth every 250 ms and fails on
+an underrun. Only intentional pacing waits are excluded from work time.
+Use `HDR10PLUS_P010_FRAMES=2880` to measure
 the P010 JNI path separately with changing synthetic UHD inputs. That test
 includes insertion but omits allocating and operating a real MediaCodec.
 These are repeated synthetic groups. The host test excludes

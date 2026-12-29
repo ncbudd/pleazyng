@@ -45,9 +45,9 @@ static void checkBlocks() {
 // Force the scalar tail for each chroma pair, then compare all bins with
 // the grouped paths, including a one-pixel change anywhere in a flat band.
 static void checkGroups() {
-    constexpr int w=30;
+    constexpr int w=78;
     std::mt19937 rng(145);
-    for (int n=-1;n<200;n++) {
+    for (int n=-1;n<360;n++) {
         uint16_t y[2*w], u[w/2], v[w/2], packed[w];
         for(int i=0;i<2*w;++i) y[i]=n>=3*w?rng()%1024:512+(n==i);
         for(int i=0;i<w/2;++i) {

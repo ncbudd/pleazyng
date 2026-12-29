@@ -64,6 +64,7 @@ class DoviExtractorWrapper(
   // Only the extractor selected by sniffing reaches init. Publish immutable
   // snapshots so the player thread never iterates the extractor's mutable list.
   internal var onSelected: ((DoviExtractorWrapper) -> Unit)? = null
+  internal var initialBufferMs = 0
 
   @Volatile private var tracks = emptyList<DoviConvertingTrackOutput>()
 
@@ -88,7 +89,11 @@ class DoviExtractorWrapper(
   override fun init(output: ExtractorOutput) {
     tracks = emptyList()
     onSelected?.invoke(this)
-    val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) { tracks = tracks + it }
+    val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) {
+      it.initialBufferMs = initialBufferMs
+      initialBufferMs = 0
+      tracks = tracks + it
+    }
     wrapper.generateHdr10Plus = generateHdr10Plus
     wrapper.autoRoute = autoRoute
     outputWrapper = wrapper
@@ -118,7 +123,8 @@ class DoviExtractorWrapper(
 internal data class DvRetry(val profile: Int, val next: DvConversionMode) {
   companion object {
     fun acceptsError(code: Int, format: Format?): Boolean {
-      val decoderError = code in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+      val first = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+      val decoderError = code in first..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
       return decoderError && MimeTypes.isVideo(format?.sampleMimeType)
     }
   }
@@ -165,10 +171,9 @@ internal class DvFormatRoute(
     }
   }
 
-  private fun compatible(profile: Int, level: Int, format: Format): DvConversionMode = if (profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)) {
-    DvConversionMode.DV81
-  } else {
-    DvConversionMode.HEVC_STRIP
+  private fun compatible(profile: Int, level: Int, format: Format): DvConversionMode {
+    val rewrite = profile == PROFILE_7 && converter && fits(PROFILE_8, level, format)
+    return if (rewrite) DvConversionMode.DV81 else DvConversionMode.HEVC_STRIP
   }
 
   // Calculate against the source description before a P7 -> P8 rewrite.

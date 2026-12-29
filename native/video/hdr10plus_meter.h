@@ -146,9 +146,27 @@ static inline bool pz_hdr_rows(bool p010,const uint8_t *const planes[],const int
             peak[2]=pz_hdr_max(peak[2],luma+blue);
             int offset=pz_hdr_max(pz_hdr_max(red,green),blue)-64*19147;
             // A flat 2x2 block otherwise has four dependent increments.
+            if (flat) {
+                // The first eight luma values and four Cb/Cr pairs are
+                // constant. Compare each new sample with its predecessor
+                // eight pixels back. Each P010 view ends at its last word,
+                // so eight chroma words span 30 bytes, not 32.
+                int count=8;
+                while (x+count+16<=w) {
+                    const int bx=2*(x+count), bc=p010?bx:bx/2;
+                    if (memcmp(top+bx,top+bx-16,32) ||
+                        memcmp(bottom+bx,top+bx-16,32)) break;
+                    if (p010) {
+                        if (memcmp(u+bc,u+bc-16,30) || memcmp(v+bc,v+bc-16,30)) break;
+                    } else if (memcmp(u+bc,u+bc-8,16) || memcmp(v+bc,v+bc-8,16)) break;
+                    count+=16;
+                }
+                histogram[pz_hdr_bin(a*19147+offset)]+=2*count;
+                x+=count-2;
+                continue;
+            }
             if (a==b && a==c && a==d) {
-                histogram[pz_hdr_bin(a*19147+offset)]+=flat?16:4;
-                if (flat) x+=6;
+                histogram[pz_hdr_bin(a*19147+offset)]+=4;
                 continue;
             }
             ++histogram[pz_hdr_bin(a*19147+offset)];

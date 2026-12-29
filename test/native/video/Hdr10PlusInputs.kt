@@ -22,6 +22,18 @@ private fun checkPlanes() {
   val sei = checkNotNull(decoder.measureP010(77L, region, buffers, strides))
   check(ByteBuffer.wrap(sei).long == 77L)
   check(sei[8].toInt() == 78 && sei[9].toInt() == 1 && sei[10].toInt() == 4)
+  val uvPair = ByteBuffer.allocateDirect(12)
+  uvPair.position(5)
+  uvPair.put(uv.duplicate())
+  uvPair.limit(9)
+  uvPair.position(5)
+  val two = arrayOf(y, uvPair)
+  val uvPitch = intArrayOf(8, 4)
+  check(sei.contentEquals(decoder.measureP010(77L, region, two, uvPitch)))
+  check(uvPair.position() == 5 && uvPair.limit() == 9)
+  uvPair.limit(8)
+  check(decoder.measureP010(77L, region, two, uvPitch) == null)
+  check(decoder.measureP010(77L, region, two, strides) == null)
   check(decoder.measureP010(77L, region, buffers, intArrayOf(2, 4, 4)) == null)
   val paddedY = ByteBuffer.allocateDirect(34)
   val paddedUv = ByteBuffer.allocateDirect(18)
@@ -104,6 +116,8 @@ internal fun checkInputs(csd: ByteArray, frames: List<ByteArray>, expected: List
   if (System.getenv("HDR10PLUS_OPEN_GOP") == "1") checkOpenGop(csd, frames, expected)
   checkBlockedInput(csd, frames.first())
   checkTiming()
+  checkRestart()
+  checkPrebuffer()
   checkWrapped(csd, frames, expected)
   val hardware = BrokenImageDecoder()
   var count = 0
@@ -226,6 +240,55 @@ private fun checkTiming() {
   timing.update(6000, 1f)
   repeat(80) { check(!timing.late(0, 0, true)) }
   check(timing.late(8_000_000_000, 8_200_000_000, true))
+  // Six submissions per buffer reading. Normal pacing waits do not
+  // consume the same headroom twice with two seconds still queued.
+  timing.reset()
+  repeat(60) { i ->
+    if (i % 6 == 0) timing.update(2000, 1f, playing = true)
+    val start = i * 40_000_000L
+    check(!timing.late(start, start + 20_000_000L, true))
+  }
+  check(!timing.late(2_400_000_000L, 2_800_000_000L, true))
+  timing.update(0, 1f, playing = true)
+  check(timing.late(2_800_000_000L, 3_200_000_000L, true))
+}
+
+private fun checkRestart() {
+  for (empty in listOf(false, true)) {
+    val timing = HdrAnalysisTiming(25f)
+    timing.update(2000, 1f, playing = true)
+    check(timing.late(0, 300_000_000L, true))
+    repeat(50) { i ->
+      val t = 300_000_000L + i * 40_000_000L
+      if (i % 5 == 0) timing.update(2000, 1f, playing = true)
+      timing.late(t, t + 100_000L, true)
+    }
+    timing.restart()
+    repeat(4) { check(!timing.late(2_300_000_000L, 2_300_000_000L, false)) }
+    if (empty) timing.update(0, 1f, playing = true)
+    check(timing.late(2_300_000_000L, 2_800_000_000L, true) == empty)
+  }
+}
+
+private fun checkPrebuffer() {
+  val timing = HdrAnalysisTiming(25f)
+  timing.prebuffer(1000)
+  check(!timing.late(0, 400_000_000L, false))
+  repeat(24) { i ->
+    val t = 400_000_000L + i * 16_000_000L
+    check(!timing.late(t, t + 16_000_000L, true))
+  }
+  check(timing.caughtUp)
+  timing.reset()
+  timing.prebuffer(1000)
+  check(timing.late(0, 851_000_000L, false))
+  timing.reset()
+  timing.prebuffer(1000)
+  timing.update(200, 1f, playing = true)
+  check(timing.late(0, 400_000_000L, false))
+  timing.prebuffer(1000)
+  timing.reset()
+  check(timing.late(0, 400_000_000L, false))
 }
 
 private fun checkBlockedInput(csd: ByteArray, frame: ByteArray) {

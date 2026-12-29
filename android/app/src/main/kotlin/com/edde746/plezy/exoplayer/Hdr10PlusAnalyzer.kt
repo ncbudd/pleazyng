@@ -203,6 +203,9 @@ internal class Hdr10PlusAnalyzer(
       emit(data, time, flags)
     } else if (waitForAccess && !resumeAtAccess(input, vcl)) {
       emit(data, time, flags)
+      // The presentation decoder keeps running during cooldown. Charge
+      // passthrough too, so recovery can use real, earned buffer headroom.
+      timing.late(start, clock(), emitted = true)
     } else if (!decoder.ensureOpen()) {
       stop()
       emit(data, time, flags)
@@ -261,7 +264,7 @@ internal class Hdr10PlusAnalyzer(
       return false
     }
     if (pictureType(input, vcl) in BLA..CRA) {
-      timing.reset()
+      timing.restart()
       serial = 0L
       waitForAccess = false
     }
@@ -367,14 +370,28 @@ internal class HdrAnalysisDecoder(private val init: ByteArray, private val accel
     buffers: Array<ByteBuffer>,
     strides: IntArray
   ): ByteArray? {
+    // Some producers expose the interleaved CbCr plane as one buffer.
+    // Derive the Cr view from its current position without copying samples.
     // DirectBufferCapacity ignores limit and position. Slice all three
     // views to the accessible range before handing them to the workers.
-    val visible = region.visible(buffers, strides) ?: return null
-    return analyzeP010(ptr, id, intArrayOf(region.width, region.height), visible, strides)
+    val paired = buffers.size == SEMIPLANAR && strides.size == SEMIPLANAR
+    val planes = if (paired) splitChroma(buffers) else buffers
+    val pitch = if (paired) strides + strides[1] else strides
+    val visible = region.visible(planes, pitch) ?: return null
+    return analyzeP010(ptr, id, intArrayOf(region.width, region.height), visible, pitch)
   }
 
   private companion object {
     const val P010_PLANES = 3
+    const val SEMIPLANAR = 2
+    const val CHROMA_BYTES = 4
+
+    fun splitChroma(buffers: Array<ByteBuffer>): Array<ByteBuffer> {
+      val cr = buffers[1].duplicate()
+      if (cr.remaining() < CHROMA_BYTES) return emptyArray()
+      cr.position(cr.position() + 2)
+      return buffers + cr
+    }
   }
 
   private external fun analyzeP010(
@@ -449,12 +466,49 @@ internal class HdrAnalysisTiming(private val fps: Float) {
     const val PRIMING_FRAMES = 8
     const val MAX_PRIMING_NS = 250_000_000L
     const val MAX_BUFFER_MS = 6_000L
+    const val SECOND_MS = 1000
     const val MS_TO_NS = 1_000_000L
     const val MIN_SPEED = 0.1f
     const val MAX_SPEED = 8f
   }
 
-  private data class Playback(val speed: Float, val reserve: Long)
+  private class Playback(val speed: Float, val reserve: Long) {
+    // Only the extractor modifies this. A fresh observation replaces the
+    // ceiling. It never adds to the amount actually earned.
+    var remaining = reserve
+      private set
+
+    fun expire(idle: Long) {
+      remaining = maxOf(0L, remaining - idle)
+    }
+  }
+
+  // Only a fresh, on-demand open has a guaranteed startup buffering
+  // phase. Evaluate the first media second as a batch, including setup.
+  // Never spend this window again on a seek, a new format or recovery.
+  private class Startup(val frames: Int) {
+    var count = 0
+    var work = 0L
+    var first = 0L
+
+    fun late(start: Long, end: Long, budget: Long): Boolean? {
+      if (count == 0) first = start
+      count++
+      work += end - start
+      val cap = frames * budget
+      return when {
+        work > cap -> true
+        count >= frames || end - first >= cap -> null
+        else -> false
+      }
+    }
+  }
+
+  @Volatile private var startup: Startup? = null
+  fun prebuffer(milliseconds: Int) {
+    val frames = (fps * milliseconds.coerceIn(0, SECOND_MS) / SECOND_MS).toInt()
+    startup = if (frames > PRIMING_FRAMES) Startup(frames) else null
+  }
 
   @Volatile private var playback = Playback(1f, SECOND_BUDGET_NS)
   private var previousEnd: Long? = null
@@ -463,7 +517,8 @@ internal class HdrAnalysisTiming(private val fps: Float) {
   private var debtNs = 0L
   val caughtUp: Boolean get() = debtNs <= 0L
 
-  fun update(bufferMs: Long, speed: Float) {
+  fun update(bufferMs: Long, speed: Float, playing: Boolean = false) {
+    if (playing) startup = null
     val rate = if (speed in MIN_SPEED..MAX_SPEED) speed else 1f
     // Reserve no more than half of known read-ahead, capped at three seconds.
     val earnedLimit = (bufferMs.coerceIn(0, MAX_BUFFER_MS) * MS_TO_NS / 2 / rate).toLong()
@@ -471,6 +526,7 @@ internal class HdrAnalysisTiming(private val fps: Float) {
   }
 
   fun reset() {
+    startup = null
     debtNs = 0L
     pendingNs = 0L
     previousEnd = null
@@ -478,33 +534,50 @@ internal class HdrAnalysisTiming(private val fps: Float) {
     playback = Playback(playback.speed, SECOND_BUDGET_NS)
   }
 
+  fun restart() {
+    // The old decoder is gone but the player's buffered video is still
+    // queued. Retain only credit earned after paying off the overrun.
+    debtNs = minOf(0L, debtNs)
+    priming = PRIMING_FRAMES
+    pendingNs = 0L
+    startup = null
+  }
+
   fun late(start: Long, end: Long, emitted: Boolean): Boolean {
     val current = playback
     val budget = (SECOND_BUDGET_NS / (fps * current.speed)).toLong()
-    // Network waits or a blocked extractor use up existing credit. A new
-    // buffer observation can cap credit but can never create it.
     // A frame-threaded decoder can queue several access units before it
     // produces the first picture. Bound that cold start separately. Charge
     // its full time and return to the normal threshold within eight inputs.
     if (previousEnd == null && !emitted) priming = PRIMING_FRAMES
     val idle = maxOf(0L, start - (previousEnd ?: start))
-    if (debtNs < 0) debtNs = (debtNs + idle).coerceIn(-current.reserve, 0L)
+    // The player has already subtracted presentation time from its latest
+    // buffer reading. Age the limit between updates. Subtracting normal
+    // pacing waits from earned credit as well drains it on a full buffer.
+    current.expire(idle)
+    debtNs = maxOf(-current.remaining, debtNs)
     previousEnd = end
     // Frame-threaded decode does the work of the first batch concurrently.
     // Do not throw away its unused submission time and then charge the
     // entire batch to the last packet. Keep it local to priming, never
     // grant it as read-ahead credit, and expire it on input stalls.
     val primingCredit = maxOf(0L, pendingNs - idle)
-    val net = debtNs + (end - start) - budget
+    // New submissions before the first output cannot grow any retained
+    // credit. Keep it separate from this decoder's priming allowance.
+    val retained = if (emitted) 0L else minOf(0L, debtNs)
+    val net = debtNs - retained + (end - start) - budget
     val consumed = minOf(primingCredit, maxOf(0L, net))
     pendingNs = if (!emitted && priming > 1) {
       minOf(MAX_PRIMING_NS, primingCredit - consumed + maxOf(0L, -net))
     } else {
       0L
     }
-    debtNs = maxOf(if (emitted) -current.reserve else 0L, net - consumed)
+    debtNs = maxOf(if (emitted) -current.remaining else retained, retained + net - consumed)
     if (priming > 0) priming--
     val allowance = minOf(MAX_PRIMING_NS, PRIMING_FRAMES * budget) * priming / PRIMING_FRAMES
-    return debtNs >= MAX_DEBT_FRAMES * budget + allowance
+    val normal = debtNs >= MAX_DEBT_FRAMES * budget + allowance
+    val initial = startup?.late(start, end, budget)
+    if (initial == null) startup = null
+    return initial ?: normal
   }
 }

@@ -585,6 +585,7 @@ class ExoPlayerCore(private val activity: Activity) :
   @Volatile private var activeDoviWrapper: DoviExtractorWrapper? = null
 
   @Volatile private var extractorEpoch = 0L
+  private val initialAnalysisEpoch = java.util.concurrent.atomic.AtomicLong(-1L)
 
   private fun getConfiguredDvMode(): DvConversionMode {
     val override = debugDvModeOverride
@@ -779,7 +780,14 @@ class ExoPlayerCore(private val activity: Activity) :
       // change mode and reload without reinitializing the player.
       val wrappedExtractorsFactory = androidx.media3.extractor.ExtractorsFactory {
         val epoch = extractorEpoch
-        val selected: (DoviExtractorWrapper) -> Unit = { if (epoch == extractorEpoch) activeDoviWrapper = it }
+        val selected: (DoviExtractorWrapper) -> Unit = {
+          if (epoch == extractorEpoch) {
+            if (initialAnalysisEpoch.compareAndSet(epoch, -1L)) {
+              it.initialBufferMs = LoadControlPolicy.BUFFER_FOR_PLAYBACK_MS
+            }
+            activeDoviWrapper = it
+          }
+        }
         val currentDvMode = this.dvMode
         val autoRoute = if (debugDvModeOverride == null) {
           DvFormatRoute(
@@ -1081,7 +1089,9 @@ class ExoPlayerCore(private val activity: Activity) :
           val currentPosition = player.currentPosition
           val duration = player.duration
           val bufferedPosition = player.bufferedPosition
-          activeDoviTrackOutput()?.analysisTiming?.update(player.totalBufferedDuration, player.playbackParameters.speed)
+          activeDoviTrackOutput()?.analysisTiming?.update(
+            player.totalBufferedDuration, player.playbackParameters.speed, player.isPlaying
+          )
           updateVideoDecoderRecoveryHealth(currentPosition, player.isPlaying)
           updateRenderedFrameProgress(player)
 
@@ -3742,6 +3752,7 @@ class ExoPlayerCore(private val activity: Activity) :
     currentMediaUri = uri
     currentHeaders = headers
     currentMediaIsLive = isLive
+    initialAnalysisEpoch.set(if (isLive) -1L else extractorEpoch)
     liveSourceRoute.reset()
     resetPlaybackProgress(startPositionMs)
 
@@ -4120,6 +4131,7 @@ class ExoPlayerCore(private val activity: Activity) :
     loggedDvPlaybackPathKey = null
     lastDvPlaybackInfo = null
     extractorEpoch++
+    if (!hasRenderedVideoFrameForMedia) initialAnalysisEpoch.set(extractorEpoch)
     activeDoviWrapper = null
     stopFrameWatchdog()
     cancelDecoderHangCheck()
