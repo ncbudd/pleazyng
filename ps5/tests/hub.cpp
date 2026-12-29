@@ -753,6 +753,13 @@ static void pickPersistenceChecks(){
         assert(h.watchlist.empty() && !h.bookmarked("evo://plex/video:0:711"));
         assert(h.profileStore.active()->watchlist.empty());
         assert(rmdir("pleazyng-library.json.tmp")==0);
+
+        h.choices={{"evo://plex/video:0:712","Not decided","Watch","Watch","Plex","",nullptr,false,false}};
+        assert(mkdir("pleazyng-library.json.tmp",0700)==0);
+        h.deckDecision("Skipped");
+        assert(h.decisions.empty() && h.skips.empty());
+        assert(h.profileStore.active()->picks.empty());
+        assert(rmdir("pleazyng-library.json.tmp")==0);
     }
     std::filesystem::current_path(previous);
     std::filesystem::remove_all(dir);

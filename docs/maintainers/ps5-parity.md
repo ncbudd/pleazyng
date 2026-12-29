@@ -111,8 +111,9 @@ tests. Keep device-only qualifications in the console acceptance section of
   save-sync workflow was found.
 - **Saved picks:** native picks and Watchlist are separate per-profile lists.
   Storage-failure tests confirm that a failed save restores the old list and
-  does not leave a partial profile-scoped mutation. Provider action, offline
-  recovery and Flutter workflow comparisons remain open.
+  does not leave a partial profile-scoped mutation; a rejected Find Next
+  decision also stays out of history and the skipped-title filter. Provider
+  action, offline recovery and Flutter workflow comparisons remain open.
 - **Music:** native PS5 supports local/server albums, playlists, queues and
   playback. Flutter additionally exposes Subsonic, device handoff, advanced
   sound controls, visualizer presets and service-specific discovery. No
