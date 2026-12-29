@@ -2801,6 +2801,36 @@ The interactive QA goal remains open. These observations do not qualify the
 complete feature surface or the other platform, architecture, artifact, and
 device-class lanes.
 
+### Linux and Android interactive requalification — 2026-12-29
+
+On Linux, exact-source run
+[`52503309003`](https://github.com/snapetech-org/pleazyng/actions/runs/52503309003)
+verified the menu pointer correction on x64 and ARM64, then failed both lanes
+when AT-SPI `set_text_contents` left the Search field empty. This was a harness
+input failure: the screenshot showed the opened navigation rail and Search
+screen, with no entered query. The harness now types through xdotool and checks
+the accessible text and length. Its 17 local workflow-contract tests passed.
+The same-source requalification is run
+[`52508023441`](https://github.com/snapetech-org/pleazyng/actions/runs/52508023441),
+currently in progress; no result is claimed yet. Failure logs and screenshots
+from `52503309003` are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52503309003/`.
+
+The phone lane in aggregate run
+[`52498375067`](https://github.com/snapetech-org/pleazyng/actions/runs/52498375067)
+passed onboarding, Home, library details, search, and playback start/exit, then
+failed at Downloads. The app remained on Home because the flow sent TV remote
+D-pad input on a compact phone layout where Downloads is under More. This is a
+flow defect, not an observed app defect. The flow now selects its route from
+`MAESTRO_TV_REMOTE_NAV`: TV keeps remote navigation, phones open More when it is
+visible, and landscape mobile rails go directly to Downloads. The phone
+failure screenshot and logs, together with incomplete Fold and Fire TV lane
+evidence from the canceled aggregate, remain under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52498375067/`.
+A new exact-source aggregate is required before the Android lanes can be
+qualified. Local validation passed 45 Maestro flow-contract tests, 47 runner
+tests, YAML parsing, and `git diff --check`.
+
 ### Linux Project Gutenberg OPDS — 2026-12-21
 
 In the isolated Linux profile, the OPDS form’s Project Gutenberg shortcut

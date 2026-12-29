@@ -264,6 +264,20 @@ class MaestroFlowContractTests(unittest.TestCase):
     def test_downloads_empty_state_matches_tree_empty_copy(self) -> None:
         flow = (ROOT / ".maestro/flows/06_downloads.yaml").read_text()
 
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
+        tv_branch = flow.index('true: ${output.useTvRemoteNavigation}')
+        mobile_branch = flow.index('true: ${!output.useTvRemoteNavigation}')
+        self.assertLess(tv_branch, mobile_branch)
+        self.assertLess(flow.index('pressKey: "Remote Dpad Left"'), mobile_branch)
+        mobile_flow = flow[mobile_branch:]
+        more_condition = mobile_flow.index('visible: "(?s)^More.*"')
+        more_tap = mobile_flow.index('tapOn: "(?s)^More.*"')
+        downloads_assertion = mobile_flow.index('assertVisible: "(?s)^Downloads.*"')
+        downloads_tap = mobile_flow.index('tapOn: "(?s)^Downloads.*"')
+        self.assertLess(more_condition, more_tap)
+        self.assertLess(more_tap, downloads_assertion)
+        self.assertLess(downloads_assertion, downloads_tap)
+        self.assertNotIn('pressKey: "Remote Dpad Left"', mobile_flow)
         self.assertIn('visible: "(?s)^(?:Nothing is downloading.*|No downloads.*)$"', flow)
 
     def test_profile_flows_match_legacy_and_tv_picker_copy(self) -> None:
