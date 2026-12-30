@@ -75,6 +75,26 @@ struct SonyDevices {
         int rc=::ioctl(fd,request,arg);
         return rc==-1 && errno?errno:rc;
     }
+    // Live platform state for the display owner. Declared by the renderer's
+    // videoout headers; guarded so host builds link without the PS5 module.
+    static int readVideoOutEdid(uint8_t *reply){
+#if defined(EVO_TARGET_PS5)
+        return pleazyng_read_videoout_edid(reply);
+#else
+        (void)reply;
+        return PLZ_EDID_UNAVAILABLE;
+#endif
+    }
+    static int readOutputSample(plz_output_sample *out){
+#if defined(EVO_TARGET_PS5)
+        if(!out)return -EINVAL;
+        *out=pleazyng_videoout_link().active;
+        return 0;
+#else
+        (void)out;
+        return -ENODEV;
+#endif
+    }
 };
 
 enum class ControlState { Unchecked, Inspected, Running, Complete, Cancelled, Changed, Refused, RestoreFailed };

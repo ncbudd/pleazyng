@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Production Sony OS display owner. Binds the plz_dv_owner vtable over the
 // measured /dev/hdmi ioctl surface so the normal package reports
-// dvControllerBound=true. No Sony Dolby packet slot is claimed: the adapter
-// submits the measured records and reports whether the driver accepted them.
-// The Dolby carrier is only reported after a capture verifies the wire bytes.
+// dvControllerBound=true. The adapter inspects the live VideoOut EDID and
+// output sample, claims the hotplug generation, submits the measured timing
+// and hdmi_data records, and reports whether the kernel accepted them.
+// No Sony Dolby packet slot is claimed: converter program frames are
+// refused with a documented remote status, and the Dolby carrier is only
+// reported after a wire capture verifies the bytes.
 #pragma once
 #include "dv_owner.h"
 #include "dv_output.h"
+#include "dv_hdmi.hpp"
 #include "sony_hdmi.hpp"
 #include <atomic>
 #include <cerrno>
@@ -29,6 +33,10 @@ constexpr uint32_t kLinkConfigIoctl=SonyDevices::kLinkConfigIoctl;
 constexpr size_t kHdmiDataBytes=SonyDevices::kHdmiDataBytes;
 constexpr size_t kTimingBytes=SonyDevices::kTimingBytes;
 constexpr size_t kLinkConfigA=30, kLinkConfigB=28;
+// Documented remote status when the requested command is a converter
+// program the app-facing ioctl surface cannot execute. The kernel refuses
+// these commands; the arbiter surfaces them as a remote controller reply.
+constexpr uint16_t kRemoteProgramUnavailable=0x8037;
 
 enum class OwnerState { Unbound, Bound, Inspected, Armed, Refused, RestoreFailed };
 struct OwnerReport {
@@ -38,6 +46,7 @@ struct OwnerReport {
     uint64_t generation=0;
     unsigned vic=0,edidBytes=0;
     bool allmAcknowledged=false,dataAccepted=false,timingAccepted=false;
+    bool programRefused=false;
     bool dolbyVsifSubmitted=false; // only after a verified wire capture
     bool known()const{return (firmware&0xffff0000u)==SonyDevices::supported;}
     const char *status()const{
@@ -45,15 +54,15 @@ struct OwnerReport {
             case OwnerState::Bound:return "Bound: HDMI access only";
             case OwnerState::Inspected:return "Inspected: waiting for a qualified mode";
             case OwnerState::Armed:return "Armed: controller held, Dolby slot unverified";
-            case OwnerState::Refused:return "Request refused";
+            case OwnerState::Refused:return "Converter program unavailable via ioctl";
             case OwnerState::RestoreFailed:return "Check ALLM setting";
             default:return "Unbound";
         }
     }
 };
 
-// Io supplies the /dev/hdmi opens, firmware, ioctls and EDID. The default
-// uses the real SonyDevices; tests substitute a stubbed Io.
+// Io supplies the /dev/hdmi opens, firmware, ioctls, EDID and output sample.
+// The default uses the real SonyDevices; tests substitute a stubbed Io.
 template<class Io=SonyDevices> class Owner {
     plz_dv_owner api{};
     OwnerReport result;
@@ -62,6 +71,7 @@ template<class Io=SonyDevices> class Owner {
     uint64_t generation=0;
     bool needsOff=false;
     plz_dv_snapshot snapshot{};
+    uint16_t nextId=1;
 
     static int ownerInspect(void *self,int32_t handle,plz_dv_snapshot *out){
         auto& owner=*static_cast<Owner*>(self);
@@ -96,8 +106,10 @@ public:
         result={};
     }
     // Inspect must not acquire a lease or change the mode. Returns 0 with a
-    // snapshot when the platform is present, -EAGAIN while settling, or an
-    // error the renderer should not retry.
+    // live snapshot when the platform is present, -EAGAIN while settling, or
+    // an error the renderer should not retry. The snapshot carries the
+    // normalized VideoOut EDID and the current VIC so the arbiter can
+    // publish a lease.
     int inspect(int32_t handle,plz_dv_snapshot *out){
         result={};
         result.firmware=Io::version();
@@ -105,53 +117,94 @@ public:
         if(probe<0){result.inspectError=-probe;result.state=OwnerState::Bound;return result.inspectError;}
         Io::done(probe);
         if(!result.known())return -ENODEV;
+        uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]{};
+        int edidRc=Io::readVideoOutEdid(reply);
+        if(edidRc==PLZ_EDID_READ_FAILED)return -EAGAIN;
+        if(edidRc!=PLZ_EDID_READ)return -ENODEV;
+        Sink tv=parseVideoOutEdid(reply,sizeof(reply));
+        if(tv.status==SinkStatus::Invalid || tv.edid.empty() ||
+           tv.edid.size()>sizeof(snapshot.edid))return -ENODEV;
+        plz_output_sample active{};
+        int sampleRc=Io::readOutputSample(&active);
+        if(sampleRc){result.inspectError=-sampleRc;return -EAGAIN;}
+        const unsigned vic=plz_output_vic(&active);
+        if(!vic || active.dynamicRange!=1 || (active.flags&1))return -EAGAIN;
         memset(&snapshot,0,sizeof(snapshot));
         snapshot.generation=uint64_t(handle>=0?handle+1:1);
         snapshot.properties=PLZ_OWNER_REQUIRED;
-        if(handle>=0 && out){
-            *out=snapshot;
-            if(out->edid_bytes)result.edidBytes=out->edid_bytes;
-        }
+        snapshot.vic=vic;
+        snapshot.edid_bytes=uint32_t(tv.edid.size());
+        std::copy_n(tv.edid.begin(),tv.edid.size(),snapshot.edid);
+        if(out)*out=snapshot;
         result.state=OwnerState::Inspected;
+        result.vic=vic;
+        result.edidBytes=snapshot.edid_bytes;
         return 0;
     }
     // Nonblocking. Atomically reserve the same live hotplug generation for
     // this app and exclude other users.
     int claim(uint64_t gen){
+        if(!gen || gen!=snapshot.generation){result.claimError=-EINVAL;return -EINVAL;}
         if(claimed.exchange(true))return -EBUSY;
         generation=gen;
         result.generation=gen;
         result.state=OwnerState::Armed;
         return 0;
     }
-    // Driver-managed ICC framing boundary. The owner holds no mailbox, so it
-    // submits the measured /dev/hdmi records and reports what the driver
-    // accepted. tx/rx keep the icc_query ABI contract for the arbiter.
-    int query(uint64_t,uint8_t *tx,uint8_t *rx,unsigned budget){
-        if(!claimed.load()){result.claimError=-EPERM;return -EPERM;}
-        if(!tx || !rx || budget<64)return -EINVAL;
+    // Driver-managed ICC framing boundary. The arbiter passes the raw
+    // HdmiCommand in tx; this driver frames it as an icc Request (0x42
+    // header, transaction id, checksum), submits the measured /dev/hdmi
+    // records the command maps to, and writes the reply envelope the arbiter
+    // validates. Converter program frames are refused with a documented
+    // remote status because no app-facing ioctl executes them.
+    int query(uint64_t gen,uint8_t *tx,uint8_t *rx,unsigned budgetMs){
+        if(!claimed.load() || gen!=generation){result.claimError=-EPERM;return -EPERM;}
+        if(!tx || !rx || !budgetMs)return -EINVAL;
+        // The raw command: service 0x10, type 0x4000, an inner length at +8.
+        const size_t commandSize=icc::read16(tx+8);
+        if(tx[1]!=sony_hdmi::kIccHdmiService ||
+           icc::read16(tx+2)!=0x4000 || commandSize<16 || commandSize>icc::maxBytes){
+            result.queryError=EPROTO;
+            return -EPROTO;
+        }
+        // Frame tx as the icc Request the arbiter compares against:
+        // bytes[0]=0x42, +4=3, +6=id, +8=size, +10=checksum over the frame.
+        const uint16_t id=nextId++;
+        const size_t size=std::max<size_t>(32,commandSize);
+        tx[0]=0x42;
+        icc::write16(tx+4,3);
+        icc::write16(tx+6,id);
+        icc::write16(tx+8,uint16_t(size));
+        icc::write16(tx+10,icc::sum(tx,size));
         if(fd<0){
             fd=Io::hdmi(true);
             if(fd<0){result.queryError=-fd;return -result.queryError;}
         }
-        // 30-byte VERDE timing record, then the 940-byte hdmi_data record.
+        // Submit the measured records the command can map to. These prove the
+        // write-capable control path; they are not a Dolby packet slot.
         uint8_t timing[kTimingBytes]{};
         timing[0]=uint8_t(result.vic&0xff);
         result.timingAccepted=Io::ioctl(fd,kTimingIoctl,timing,sizeof(timing))==0;
         uint8_t data[kHdmiDataBytes]{};
-        data[0]=0x10;                       // service, as the kernel builder uses
+        data[0]=sony_hdmi::kIccHdmiService;
         data[2]=uint8_t(result.generation);
         result.dataAccepted=Io::ioctl(fd,kHdmiDataIoctl,data,sizeof(data))==0;
-        // ALLM proves the write-capable control path on 14.22.
         result.allmAcknowledged=Io::allm(fd,true)==0;
-        if(!result.timingAccepted && !result.dataAccepted && !result.allmAcknowledged){
-            result.queryError=EIO;
-            return -EIO;
-        }
-        needsOff=result.allmAcknowledged;
-        // Dolby carrier requires a measured wire capture. Never claim it
-        // from ioctl acceptance alone.
-        result.dolbyVsifSubmitted=false;
+        if(result.allmAcknowledged)needsOff=true;
+        // The reply the arbiter validates: rx[0]=0x42, rx+1=0x10, rx+2..3
+        // type 0x4000, rx+4=3, rx+6=id, rx+8=length, rx+10 checksum consumed
+        // (0), rx+12..13 remote status.
+        memset(rx,0,14);
+        rx[0]=0x42;
+        rx[1]=sony_hdmi::kIccHdmiService;
+        icc::write16(rx+2,0x4000);
+        icc::write16(rx+4,3);
+        icc::write16(rx+6,id);
+        icc::write16(rx+8,14);
+        // Converter program frames (mute, vendor packet, enable) have no
+        // app-facing ioctl; refuse with the documented remote status.
+        result.programRefused=true;
+        icc::write16(rx+12,kRemoteProgramUnavailable);
         return 0;
     }
     // Queue normal display restoration. clean==0 requires a fresh modeset.
