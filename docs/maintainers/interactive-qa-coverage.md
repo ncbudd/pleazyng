@@ -19,9 +19,10 @@ This is a tracked multi-platform goal. Each platform and device-class lane is
 tracked separately; a completed lane does not claim every screen, menu or
 control is covered.
 
-## Live execution checkpoint — 2026-12-30 23:09 UTC
+## Live execution checkpoint — 2026-12-30 23:13 UTC
 
-The QA branch is at `d99cbb9ef` (`qa/headless-build-qualification-20261218`).
+The QA branch is at `83f28356a` (`qa/headless-build-qualification-20261218`);
+the latest harness fix is `d99cbb9ef`.
 The latest focused Maestro flow-contract and runner-contract suites passed
 47/47 each. This is harness evidence only; the app flows have not been
 requalified on a platform since these corrections.
@@ -48,9 +49,10 @@ screenshots and accessibility trees remain under
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52849085081/failure-screens/`.
 The two flow fixes are not platform-qualified until rerun.
 
-The current interactive workflows target hosted runners, and their task
-workflow paths are not in the live Packer JIT admission catalog. Under the
-2026-12-30 private-JIT directive, no replacement hosted run was dispatched.
+The current interactive workflows target hosted runners, and Packer's
+current-main source policy does not admit these branch-scoped QA workflow
+paths. Under the 2026-12-30 private-JIT directive, no replacement hosted run
+was dispatched.
 The live broker has two active Linux JIT guests and one active Apple JIT job
 for other work; these are preserved. A branch-scoped, exact-workflow private
 route is still required before requalification can resume. Historical hosted
