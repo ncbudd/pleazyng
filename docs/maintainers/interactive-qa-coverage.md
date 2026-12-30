@@ -3466,3 +3466,39 @@ outside `FocusableWrapper`, keeping focus and keyboard behavior in the wrapper
 while exposing a separate native button node. The focused
 `AppBarBackButton` widget suite passes all 5 tests. Exact-source Linux x64/ARM64
 interactive requalification is pending; no Linux pass is claimed yet.
+
+### Cross-platform exact-source results — 2026-12-30 00:49 UTC
+
+Linux run
+[`52644085590`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085590)
+from `06efa64e0` built x64 and ARM64, signed in to the seeded Jellyfin
+fixture, searched for a title, and opened its detail screen. Both lanes then
+failed because AT-SPI exposed the visible Back button as an unnamed push
+button. The outer `Semantics` node used by that source did not fix the packaged
+desktop path. Full logs, trees, screenshots and app logs are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52644085590/`.
+The current correction uses `IconButton` semantics with the localized name on
+its icon child. The focused `AppBarBackButton` suite passes 5/5 on the pinned
+Flutter 3.47.8 SDK; exact-source Linux requalification is pending the push.
+
+Windows run
+[`52644085547`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085547)
+from `06efa64e0` built and launched x64 and ARM64 apps to the first-run prompt,
+but both native automation providers exposed only the generic `FLUTTERVIEW`
+pane. UIA/MSAA exposed no first-run controls, so neither lane interacted with
+the app. Provider probe artifacts and full logs are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52644085547/`.
+Windows interactive qualification remains open.
+
+Android aggregate
+[`52637599930`](https://github.com/snapetech-org/pleazyng/actions/runs/52637599930)
+from `e5e25f2a8` failed its Pixel Fold child while the deep Settings journey
+was opening Subtitle Styling; the emulator went offline before the next
+Android Back check. The remaining jobs were cancelled after preserving the
+Fold and phone artifacts and logs. This does not yet distinguish app behavior
+from emulator/runtime loss. Exact-source Android run
+[`52644085705`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085705)
+from `06efa64e0` is still running its phone, Fold and Fire TV lanes; tablet is
+queued. macOS run
+[`52644085592`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085592)
+is queued. None of these results establishes physical-device qualification.

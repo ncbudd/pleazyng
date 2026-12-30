@@ -111,45 +111,30 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       disableScale: true,
       descendantsAreFocusable: false,
       borderRadius: 20,
-      child: Tooltip(
-        message: semanticLabel,
-        excludeFromSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) {
-            if (!_hovered) setState(() => _hovered = true);
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: IconButton(
+          tooltip: semanticLabel,
+          onPressed: _handlePressed,
+          onHover: (hovered) {
+            if (_hovered != hovered) setState(() => _hovered = hovered);
           },
-          onExit: (_) {
-            if (_hovered) setState(() => _hovered = false);
-          },
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTap: _handlePressed,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeInOut,
-              margin: const EdgeInsets.all(8),
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: _hovered ? hover : base, shape: BoxShape.circle),
-              child: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
-            ),
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(40),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const CircleBorder(),
+            backgroundColor: _hovered ? hover : base,
+            overlayColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
           ),
+          // Keep the localized name on the icon so IconButton's native
+          // semantics expose it as the button's accessible name.
+          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
         ),
       ),
     );
 
-    // Keep the native button semantics outside the focus wrapper. Linux AT-SPI
-    // exposed the wrapper's button action with an empty name on media details.
-    final accessibleButton = Semantics(
-      container: true,
-      label: semanticLabel,
-      button: true,
-      onTap: _handlePressed,
-      excludeSemantics: true,
-      child: button,
-    );
-
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: accessibleButton) : accessibleButton;
+    return widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button;
   }
 }
