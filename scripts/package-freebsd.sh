@@ -15,11 +15,14 @@ readelf -l "$binary" | grep -F 'ld-linux-x86-64.so.2' >/dev/null
 test -x "$work/runtime/pleazyng.sh"
 test -s "$work/runtime/lib/libflutter_linux_gtk.so"
 test -s "$work/runtime/lib/libmpv.so.2"
-# Scope the clock adapter to the FreeBSD payload. The standard Linux archive
+# Scope the clock and decode adapters to the FreeBSD payload. The standard Linux archive
 # and the checksum-verified source binaries remain unchanged.
 cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,relro,-z,now \
-  "$resources/linuxulator-clock.c" -ldl -o "$work/runtime/lib/libpleazyng-freebsd-clock.so"
-cp "$resources/linuxulator-clock.c" "$work/runtime/"
+  "$resources/linuxulator-clock.c" "$resources/linuxulator-video.c" -ldl -o "$work/runtime/lib/libpleazyng-freebsd-clock.so"
+cc -std=c11 -O2 -Wall -Wextra -Werror "$resources/check-hardware.c" -L"$work/runtime/lib" \
+  -Wl,-z,relro,-z,now,--allow-shlib-undefined -l:libmpv.so.2 -o "$work/runtime/check-hardware"
+cp "$resources"/{linuxulator-clock.c,linuxulator-video.c,check-hardware.c,linux-video.sh} "$work/runtime/"
+bash -n "$work/runtime/linux-video.sh"
 launcher="$work/runtime/pleazyng.sh"
 grep -Fxq 'exec "$INSTALL_DIR/pleazyng" "$@"' "$launcher"
 sed -i '/^exec "\$INSTALL_DIR\/pleazyng" "\$@"$/i export LD_PRELOAD=libpleazyng-freebsd-clock.so' "$launcher"

@@ -23,7 +23,8 @@ done
 [ -d "$root/dev/shm" ] && [ -w "$root/dev/shm" ] || fail "Missing writable $root/dev/shm."
 [ -x "$bundle/pleazyng" ] && [ -x "$bundle/pleazyng.sh" ] &&
   [ -s "$bundle/lib/libflutter_linux_gtk.so" ] && [ -s "$bundle/lib/libmpv.so.2" ] &&
-  [ -s "$bundle/lib/libpleazyng-freebsd-clock.so" ] ||
+  [ -s "$bundle/lib/libpleazyng-freebsd-clock.so" ] &&
+  [ -s "$bundle/linux-video.sh" ] && [ -x "$bundle/check-hardware" ] ||
   fail 'Incomplete runtime. Extract the entire tarball with symlinks intact.'
 
 # Native BSD library search paths and preload modules cannot be used by glibc.
@@ -32,10 +33,24 @@ unset BASH_ENV ENV
 export PATH=/usr/bin:/bin:/usr/local/bin
 # GTK's X11 backend cannot present Pleazyng's Wayland video subsurface.
 export GDK_BACKEND=wayland XDG_SESSION_TYPE=wayland
-if [ "${1:-}" = --software ]; then
-  export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
+export PLEAZYNG_FREEBSD=1
+unset PLEAZYNG_FREEBSD_SOFTWARE PLEAZYNG_FREEBSD_VAAPI_DEVICE
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --software) export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe PLEAZYNG_FREEBSD_SOFTWARE=1 ;;
+    --sdr) export PLEAZYNG_HDR_OUTPUT=sdr ;;
+    *) break ;;
+  esac
   shift
-fi
+done
+configure_video() {
+  device=$("$root/bin/bash" "$bundle/linux-video.sh" "$1") || device=
+  if [ -n "$device" ]; then
+    export PLEAZYNG_FREEBSD_VAAPI_DEVICE="$device"
+  elif [ -n "${PLEAZYNG_FREEBSD_RENDER_NODE:-}" ] && [ "${PLEAZYNG_FREEBSD_SOFTWARE:-0}" != 1 ]; then
+    fail 'Cannot decode on the requested VA-API device. Check permissions or unset PLEAZYNG_FREEBSD_RENDER_NODE.'
+  fi
+}
 check_runtime() {
   printf 'Linux ABI root: %s\n' "$root"
   "$root/bin/bash" -c 'set -eu; for c in readlink dirname sha256sum mkdir mktemp mv rm; do command -v "$c" >/dev/null || exit 1; done; uname -sr' ||
@@ -50,7 +65,13 @@ check_runtime() {
 }
 case "${1:-}" in
   --check-runtime) check_runtime; exit 0 ;;
-  --check) check_runtime ;;
+  --check|--check-video) check_runtime ;;
+  --check-hardware)
+    [ "$#" = 2 ] && [ -f "$2" ] || fail 'Usage: ./pleazyng-freebsd --check-hardware LOCAL_VIDEO'
+    input=$(realpath "$2")
+    configure_video --select
+    exec /usr/bin/timeout -k 2 20 "$root/usr/bin/env" LD_PRELOAD=libpleazyng-freebsd-clock.so \
+      LD_LIBRARY_PATH="$bundle/lib" "$bundle/check-hardware" "$input" ;;
 esac
 display=${WAYLAND_DISPLAY:-wayland-0}
 case "$display" in
@@ -66,5 +87,10 @@ if [ "${1:-}" = --check ]; then
   printf 'Wayland socket visible to Linuxulator: %s\n' "$socket"
   exit 0
 fi
+if [ "${1:-}" = --check-video ]; then
+  configure_video --report
+  exit 0
+fi
+configure_video --select
 # Preserve command line arguments and the upstream portable GTK/GStreamer setup.
 exec "$root/bin/bash" "$bundle/pleazyng.sh" "$@"

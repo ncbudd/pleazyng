@@ -39,9 +39,15 @@ int main(void) {
     if (!player) return 1;
     check(mpv_set_option_string(player, "config", "no"));
     check(mpv_set_option_string(player, "vo", "libmpv"));
-    check(mpv_set_option_string(player, "hwdec", "no"));
+    check(mpv_set_option_string(player, "hwdec", "auto"));
     check(mpv_set_option_string(player, "audio", "no"));
     check(mpv_initialize(player));
+    char *policy = mpv_get_property_string(player, "hwdec");
+    if (!policy || strcmp(policy, "no")) {
+        fprintf(stderr, "Software override failed: %s\n", policy ? policy : "unknown");
+        return 1;
+    }
+    mpv_free(policy);
     mpv_render_context *ctx = NULL;
     mpv_render_param setup[] = {
         {MPV_RENDER_PARAM_API_TYPE, (void *) MPV_RENDER_API_TYPE_SW}, {0}

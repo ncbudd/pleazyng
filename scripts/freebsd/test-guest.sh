@@ -42,7 +42,7 @@ if ! ./pleazyng-freebsd --check-runtime; then
 fi
 # Test only the in-bundle decoder. No FreeBSD mpv package is installed.
 probe=0
-timeout 40 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
+timeout 40 /compat/ubuntu/usr/bin/env PLEAZYNG_FREEBSD_SOFTWARE=1 LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
 # Test color negotiation, Dolby metadata packing, and connector state machines
 # under Linuxulator. KMS fixtures emulate the driver, never the physical TV.
 for suite in hdr_metadata standard_dv_carrier drm_dv_connector drm_atomic_presenter; do
@@ -53,6 +53,25 @@ echo "Decoding Dolby Vision 8.1 via the packaged engine on FreeBSD"
 timeout 60 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" \
     EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 "$HOME/video-tests/standard-dv-smoke" \
     "$HOME/video-tests/p81.mp4" v1 || probe=$?
+echo "Testing 4K Profile 7 full enhancement layer composition"
+timeout 100 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" \
+    EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 "$HOME/video-tests/standard-dv-smoke" \
+    "$HOME/video-tests/fel.mp4" fel || probe=$?
+for transfer in smpte2084 arib-std-b67; do
+    case "$transfer" in smpte2084) curve=pq ;; arib-std-b67) curve=hlg ;; esac
+    status=0
+    decoded=$(./pleazyng-freebsd --check-hardware "$HOME/video-tests/$transfer.mp4") || status=$?
+    echo "$decoded"
+    if [ "$status" != 2 ] || ! echo "$decoded" | grep -q "transfer=$curve, primaries=bt.2020"; then
+        echo "Expected 10-bit $curve metadata on the software decoder"; probe=1
+    fi
+done
+result=0
+./pleazyng-freebsd --check-hardware "$HOME/video-tests/p81.mp4" || result=$?
+if [ "$result" != 2 ]; then echo "Expected software decoding on this VM, got $result"; probe=1; fi
+if PLEAZYNG_FREEBSD_RENDER_NODE=/dev/null ./pleazyng-freebsd --check-hardware "$HOME/video-tests/p81.mp4"; then
+    echo "Accepted invalid DRM node"; exit 1
+fi
 unset WAYLAND_DISPLAY XDG_RUNTIME_DIR DISPLAY
 if ./pleazyng-freebsd --check; then echo "Incorrectly accepted a missing display"; exit 1; fi
 export XDG_RUNTIME_DIR="$HOME/run"
@@ -82,6 +101,7 @@ export WAYLAND_DISPLAY="${1##*/}"
 set -- "$XDG_RUNTIME_DIR"/sway-ipc.*.sock
 export SWAYSOCK="$1"
 ./pleazyng-freebsd --check
+./pleazyng-freebsd --check-video
 ./pleazyng-freebsd --software > "$HOME/app.log" 2>&1 &
 app=$!
 for i in $(jot 75); do

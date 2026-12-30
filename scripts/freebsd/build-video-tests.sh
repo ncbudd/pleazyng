@@ -12,6 +12,16 @@ encoder=$(find "$RUNNER_TEMP/dovi" -type f -name dovi_tool -print -quit)
 test -x "$encoder"
 python3 tools/dv-engine/generate_synthetic_p8.py "$dest/p81.mp4" \
     --dovi-tool "$encoder" --profile 8.1 --resolution test --seconds 2
+cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -I"$RUNNER_TEMP/include/usr/include" \
+    -include mpv/client.h -fsyntax-only scripts/freebsd/check-hardware.c
+python3 tools/dv-engine/generate_synthetic_p7.py --portable --dovi-tool "$encoder" \
+    --out-dir "$RUNNER_TEMP/p7" --frames 24 > "$RUNNER_TEMP/p7-result.json"
+cp "$RUNNER_TEMP/p7/synthetic-p7-fel.mp4" "$dest/fel.mp4"
+for transfer in smpte2084 arib-std-b67; do
+    ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -frames:v 48 \
+        -pix_fmt yuv420p10le -c:v libx265 -x265-params 'log-level=error:pools=none' \
+        -color_primaries bt2020 -color_trc "$transfer" -colorspace bt2020nc "$dest/$transfer.mp4"
+done
 mpv=linux/runner/mpv
 build=(g++ -std=c++17 -O2 -pthread -I/usr/include/libdrm)
 "${build[@]}" -c "$mpv/standard_dv_carrier.cc" -o "$RUNNER_TEMP/carrier.o"
