@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add a production Sony OS display owner (`dv_sony_owner.hpp`) that binds the `plz_dv_owner` over the measured `/dev/hdmi` ioctl surface (`0xc0088d0b`, `0xc01e8d02`, `0xc0028d29`) so the normal package reports `dvControllerBound=true` on 14.22. The adapter inspects capability, claims the hotplug generation, submits the measured timing and `hdmi_data` records, and restores ALLM; it never reports a Dolby carrier without a verified wire capture. Host test `dv_sony_owner.cpp` covers firmware, permission, record-lane and restore failure paths.
+- Add an offline PS5 kernel HDMI interface inventory (`vendor_path.py kernel`) that resolves the `hdmi`, `icc_hdmi` and `av_control` device ioctls from the ZigZagBoi1 13.60/14.22 kernel research, including the resident FLAVA3/VERDE driver program builder and the 940-byte `hdmi_data` record, and document the measured 30-byte VERDE timing record handler. The base kernel exposes no named VSIF or Dolby packet transmitter; a Sony OS Dolby packet sender remains unbound.
 - Keep the TV Explore remote on rating, fact and crew rows before it reaches later actions.
 - Keep collapsed desktop and TV navigation destinations available to screen readers and assistive controls.
 - Keep command-driven Android HDR and desktop HDMI capture checks in their artifact-aware workflows, and format the current native sources.

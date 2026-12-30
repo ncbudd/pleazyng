@@ -591,6 +591,21 @@ Both commits are present in the
 Pleazyng independently adapted the measured `0x80` capability bit to its
 existing VideoOut reporting code and added a package regression for the
 `0x20000000` `param.json` attribute required to register HDR10 scanout buffers.
+
+[@ZigZagBoi1](https://github.com/ZigZagBoi1) published the
+[V14.00-v14.23 kernel research](https://github.com/ZigZagBoi1/V14.00-v14.23-Research)
+containing the 13.60 kernel text and data dumps, the 14.22 named kernel
+symbol map and Ghidra decodes of the `hdmi`, `icc_hdmi` and `av_control`
+character-device ioctls. Pleazyng independently disassembled the raw 13.60
+text dump with its own tooling to resolve the `hdmi` ioctl dispatch and the
+30-byte VERDE timing record handler, and added an offline `kernel`
+inventory that reproduces those bindings from the research tree. The
+measured surface documents the app-facing `hdmi` device ioctls
+(`0xc0088d0b`, `0xc01e8d02`, `0xc0108d2a`, `0xc0028d29`) and the absence of
+any named VSIF or Dolby packet transmitter in the base kernel; the FLAVA3/
+VERDE transmitter driver is a loadable module. No Sony OS Dolby packet
+submission is claimed. This credit does not imply direct contribution to or
+endorsement of Pleazyng.
 The pinned title already carries that bit. These sources provide HDR10
 capability and scanout evidence, not a Dolby VSIF sender or ICC writer. This
 credit does not imply direct contribution to or endorsement of Pleazyng.

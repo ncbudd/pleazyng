@@ -50,7 +50,15 @@ The normal controller suite simulates account responses. It exercises the app HT
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
 
-The normal package has no concrete Sony display adapter installed; its diagnostics report dvControllerBound=false. Host rehearsals and synthetic display grants do not establish an onboard HDMI signal.
+The normal package now binds the measured Sony OS display owner
+(`dv_sony_owner.hpp`) on the 14.22 firmware, so its diagnostics report
+`dvControllerBound=true`. The adapter inspects through the measured
+`/dev/hdmi` ioctl surface and submits the timing and `hdmi_data` records;
+it never reports a Dolby carrier without a verified wire capture. Host
+rehearsals and synthetic display grants do not establish an onboard HDMI
+signal. Confirm on hardware that a qualified 3840-wide SDR 8-bit full-range
+sample reaches the TV and that the controller claim and handback match the
+reported generation.
 
 - Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. The current renderer has SDR and HDR10 scanout modes.
 - With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S and ANVIL-M separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.

@@ -482,6 +482,111 @@ def sony_control(probe, rows):
             "observations": result["observations"]}
 
 
+ICTL_HDMI = 0x8d
+ICTL_AVC = 0x9a
+ICTL_ICC = 0xc3
+
+_IOCTL_RE = re.compile(r"\b0x([0-9a-fA-F]{5,8})\b")
+
+
+def _ioctl_constant(line):
+    """Return the first C ioctl constant in a decompiler line, if it is one."""
+    values = [int(match.group(1), 16) for match in _IOCTL_RE.finditer(line)]
+    for value in values:
+        if value >= 0x40000000 and (value >> 8) & 0xff in (ICTL_HDMI, ICTL_AVC, ICTL_ICC):
+            return value
+    return None
+
+
+def _named_tsv(path):
+    """Parse the 14.22 ea/name/size/thunk TSV into address -> name."""
+    result = {}
+    with path.open(encoding="utf-8") as file:
+        next(file, None)
+        for line in file:
+            fields = line.rstrip("\r\n").split("\t")
+            if len(fields) >= 2 and re.fullmatch(r"0x[0-9a-fA-F]+", fields[0]):
+                result[fields[0].lower()] = fields[1]
+    return result
+
+
+def kernel(root):
+    """Inventory the measured Sony OS HDMI/ICC kernel interface from research checkouts."""
+    decomp = root / "details/kernel-decomp/decomp_ioctl"
+    require(decomp.is_dir(), "missing decomp_ioctl tree")
+    ioctls = {}
+    dispatch = {}
+    target_re = re.compile(r"\b((?:ref_|hdmi_|icc_|sce_|avctl_|set_|get_|config_|DisplayArbiter|FUN_)[A-Za-z0-9_]+)\(")
+    for name in ("ioctl__hdmi.c", "ioctl__icc_hdmi.c", "ioctl__av_control.c"):
+        path = decomp / name
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        values = sorted({value for value in [_ioctl_constant(line) for line in text.splitlines()]
+                         if value is not None})
+        ioctls[name] = [hex(v) for v in values]
+        last = None
+        for line in text.splitlines():
+            constant = _ioctl_constant(line)
+            if constant is not None:
+                last = hex(constant)
+            target = target_re.search(line)
+            if last is not None and target and "ioctl" not in target.group(1):
+                dispatch.setdefault(last, []).append(target.group(1))
+    names = {}
+    tsv = root / "findings/kernel-14.22-function-names.tsv"
+    csv = root / "kernel-recon/symbols_named_14.22.csv"
+    if tsv.exists():
+        names.update(_named_tsv(tsv))
+    if csv.exists():
+        with csv.open(encoding="utf-8") as file:
+            next(file, None)
+            for line in file:
+                address = line.split(",")[0]
+                if re.fullmatch(r"0x[0-9a-fA-F]+", address):
+                    names.setdefault(address.lower(), "")
+    def resolve(target):
+        if re.fullmatch(r"FUN_[0-9a-fA-F]+", target):
+            return {"name": names.get("0x" + target[4:].lower(), ""), "symbol": target}
+        return {"name": "", "symbol": target}
+
+    dispatch = {key: sorted((resolve(target) for target in targets),
+                            key=lambda item: item["symbol"]) for key, targets in dispatch.items()}
+    hdmi_named = sorted({value for value in names.values() if value and (
+        "hdmi" in value.lower() or "icc" in value.lower() or "avctl" in value.lower())})
+    def unique(targets):
+        seen = set()
+        result = []
+        for item in targets:
+            key = item["symbol"]
+            if key not in seen:
+                seen.add(key)
+                result.append(item)
+        return result
+
+    return {"libraries": sorted(ioctls), "ioctlCounts": {k: len(v) for k, v in ioctls.items()},
+            "ioctls": ioctls, "dispatchTargets": {k: unique(v) for k, v in dispatch.items()},
+            "namedHdmiFunctions": len(hdmi_named),
+            "namedSubset": hdmi_named,
+            "vendorLike": sorted(n for n in hdmi_named
+                                 if re.search(r"vsif|dolby|vendor|infoframe|packet|metadata|hdr|allm|link|signal",
+                                              n, re.I)),
+            "submissionLike": sorted(n for n in hdmi_named
+                                     if re.search(r"submit|send|write|set|enqueue|transmit|pack|config", n, re.I)),
+            "vsifLike": sorted(n for n in hdmi_named if re.search(r"vsif|dolby", n, re.I)),
+            "residentDriver": {
+                "builderAddress": "0xffffffff8ae76af0",
+                "programDiscriminator": 4,
+                "service": 0x10,
+                "logStrings": ["initDpForFlava3", "configParamFlava3Pre",
+                               "VideoConfigFlava3", "BasicConfigFlava3",
+                               "CopyControlForFlava3"],
+                "record": "0xffffffff8e2da960",
+                "recordSize": 0x3ac,
+            },
+            "hdmiDataIoctl": "0xc0088d0b"}
+
+
 def catalogue(root):
     """Reproduce the name search on a local public JSONL catalogue, without loading code."""
     def lines(path):
@@ -526,7 +631,7 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "scanout", "burst", "record"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "kernel", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--index", type=Path, help="compact capture written by record")
@@ -559,6 +664,8 @@ if __name__ == "__main__":
             report = record(args.input, args.rgb)
         elif args.operation == "catalogue":
             report = catalogue(args.input)
+        elif args.operation == "kernel":
+            report = kernel(args.input)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
             if args.operation == "sony-control":

@@ -6,6 +6,7 @@
 #include "dv_hdmi.hpp"
 #include "videoout_report.hpp"
 #include "sony_hdmi.hpp"
+#include "dv_sony_owner.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "localization.hpp"
@@ -1651,6 +1652,7 @@ struct Hub {
     }
     void home(){
         cancelPairing();
+        plzdv::sony::sonyOwnerInstall();
         libraryLinks.clear();dashboard.reset();refreshHome=false;sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
         // Use the TV rail order. Each generated route has exactly one row.

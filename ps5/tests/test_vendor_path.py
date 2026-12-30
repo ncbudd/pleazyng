@@ -285,3 +285,52 @@ class VendorPath(unittest.TestCase):
                       dict(dvLiveInfoFrames=[dict(packet, vendor=list(self.vsif[:-1]))])):
             with self.assertRaises(ValueError):
                 vp.reference(dict(probe, **error))
+
+    def test_kernel_inventory_parses_ioctl_dispatch(self):
+        hdmi = """// ioctl__hdmi @ ffffffff80d82250  (PS5 kernel 14.22)
+int ioctl__hdmi(undefined8 a, long cmd, uint *arg) {
+  int i = -0x7fc8ffff;
+  if (cmd == 0xc0088d0b) { return FUN_ffffffff808e13e0(*(undefined8 *)arg); }
+  if (cmd == 0xc01e8d02) { return FUN_ffffffff806c0330(arg); }
+  if (cmd == 0xc0028d29) { i = ref_setAllmVerde((ushort)*arg); }
+  return i;
+}
+"""
+        icc = """// ioctl__icc_hdmi @ ffffffff80d00970
+ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
+  if (cmd == 0x4001c301) { return 4; }
+  if (cmd == 0xc401c302) { return 8; }
+  return 0x4e;
+}
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            decomp = root / "details/kernel-decomp/decomp_ioctl"
+            decomp.mkdir(parents=True)
+            (decomp / "ioctl__hdmi.c").write_text(hdmi, encoding="utf-8")
+            (decomp / "ioctl__icc_hdmi.c").write_text(icc, encoding="utf-8")
+            tsv = root / "findings"
+            tsv.mkdir(parents=True)
+            (tsv / "kernel-14.22-function-names.tsv").write_text(
+                "ea\tname\tsize\tthunk\n"
+                "0xffffffff808e13e0\tsceKernelCopyout\t99\t0\n"
+                "0xffffffff806c0330\thdmi_config_video_timing\t1369\t0\n"
+                "0xffffffff806c0d80\thdmi_hdcp_apply_mode_change\t0\t0\n"
+                "0xffffffff806c0d70\thdmi_set_allm_verde\t0\t0\n",
+                encoding="utf-8")
+            report = vp.kernel(root)
+        self.assertEqual(report["ioctlCounts"]["ioctl__hdmi.c"], 3)
+        self.assertEqual(report["ioctlCounts"]["ioctl__icc_hdmi.c"], 2)
+        self.assertTrue(any(item["name"] == "hdmi_config_video_timing"
+                            for item in report["dispatchTargets"]["0xc01e8d02"]))
+        self.assertTrue(any(item["name"] == "sceKernelCopyout"
+                            for item in report["dispatchTargets"]["0xc0088d0b"]))
+        self.assertIn("hdmi_config_video_timing", report["namedSubset"])
+        self.assertTrue(report["namedHdmiFunctions"] >= 3)
+        self.assertIn("0xc0028d29", report["dispatchTargets"])
+        self.assertIn("hdmi_config_video_timing", report["submissionLike"])
+
+    def test_kernel_inventory_requires_research_tree(self):
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "missing decomp_ioctl"):
+                vp.kernel(Path(tmp))
