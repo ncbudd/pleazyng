@@ -16,6 +16,7 @@ sub Init()
     m.finishedMedia = {}
     m.videoRow = -1
     m.episodes = []
+    LoadSavedMedia()
     m.store = m.top.FindNode("store")
     m.spotlight = m.top.FindNode("spotlight")
     m.selection = m.top.FindNode("selection")
@@ -108,6 +109,7 @@ end sub
 
 sub ShowHome(message as string)
     entries = [{title:"Connect to Jellyfin", action:"jellyfin"}, {title:"Connect to Emby", action:"emby"}, {title:"Connect a Plex server", action:"plex"}, {title:"Play an HTTPS MP4 or HLS stream", action:"stream"}]
+    entries.Push({title:"Saved media and playlists", action:"saved"})
     entries.Push({title:"Browse an RSS podcast feed", action:"podcast"})
     entries.Push({title:"Listen to an HTTPS audio file", action:"audio"})
     entries.Push({title:"Play Steam Remote Play", action:"steam"})
@@ -156,7 +158,11 @@ sub OnMenuSelection(event as object)
     if m.request <> invalid or m.storeBusy or index < 0 or index >= m.entries.Count() then return
     entry = m.entries[index]
     action = entry.action
-    if action = "jellyfin"
+    if Left(action, 4) = "save"
+        SelectSavedMedia(entry)
+    else if action = "channelVideo"
+        PlayVideo(entry.url, entry.format, "")
+    else if action = "jellyfin"
         m.pendingSource = "jellyfin"
         Prompt("server", "Jellyfin HTTPS server")
     else if action = "emby"
@@ -294,7 +300,9 @@ sub OnPrompt(event as object)
         return
     end if
     field = m.promptField
-    if field = "server" or field = "plexServer"
+    if Left(field, 4) = "save"
+        SavedMediaPrompt(field, input.Trim())
+    else if field = "server" or field = "plexServer"
         base = input.Trim()
         if not IsServerOrigin(base) then
             ShowHome("Enter an HTTPS server without a query string or credentials.")
@@ -447,8 +455,8 @@ sub OnResponse(event as object)
     operation = result.operation
     if result.status <> 200 and result.status <> 204
         if operation = "plexLogin" then m.pendingToken = ""
-        if operation = "podcast"
-            m.status.text = "The podcast feed could not be reached."
+        if operation = "podcast" or operation = "playlist"
+            m.status.text = "The feed or playlist could not be reached."
         else if operation = "capabilities"
             ShowHome("Media playback is available. Pleazyng account service is temporarily unavailable.")
         else
@@ -456,7 +464,14 @@ sub OnResponse(event as object)
         end if
         return
     end if
-    if operation = "podcast"
+    if operation = "playlist"
+        if data = invalid or data.Count() = 0
+            m.status.text = "No supported HTTPS streams. Use an M3U with full links to MP4, HLS, MP3, M4A or M4B."
+        else
+            m.channels = data
+            ShowMenu("Playlist", "", data, "channels")
+        end if
+    else if operation = "podcast"
         if data = invalid
             m.status.text = "This feed could not be read."
         else
@@ -822,7 +837,8 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
     if resume > 0 then item.playStart = Int(resume)
     m.videoBackup = backup
     m.videoResume = resume
-    headers = MediaHeaders(token)
+    headers = {}
+    if token <> "" then headers = MediaHeaders(token)
     if mapped.matched
         headers = RokuPrivateHeaders(headers, m.privateProfile, originalUrl)
         item.HttpCertificatesFile = certificatePath
@@ -1070,6 +1086,10 @@ function OnKeyEvent(key as string, press as boolean) as boolean
         StopVideo()
         return true
     end if
+    if m.screen = "savedDetail" or m.screen = "channels"
+        ShowSavedMedia("")
+        return true
+    end if
     if m.screen <> "home"
         ShowHome("")
         return true
@@ -1209,7 +1229,11 @@ sub LeaveAudio(message as string)
     m.audioCurrent = invalid
     m.audioResume = invalid
     m.audio.control = "stop"
-    if m.audioReturn = "episodes"
+    if m.audioReturn = "channels"
+        ShowMenu("Playlist", message, m.channels, "channels")
+    else if m.audioReturn = "savedDetail"
+        ShowSavedMedia(message)
+    else if m.audioReturn = "episodes"
         ShowEpisodes(message)
     else
         ShowHome(message)

@@ -14,9 +14,10 @@ sub RunRequest()
     transfer.EnablePeerVerification(true)
     transfer.EnableHostVerification(true)
     transfer.SetUrl(args.url)
-    transfer.AddHeader("Accept", "application/json")
+    if args.operation <> "playlist" and args.operation <> "podcast" then transfer.AddHeader("Accept", "application/json")
     if args.headers <> invalid then transfer.SetHeaders(args.headers)
     if args.operation = "podcast" then transfer.AddHeader("Accept", "application/rss+xml,application/xml,text/xml")
+    if args.operation = "playlist" then transfer.AddHeader("Accept", "audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain")
     if args.body <> invalid
         transfer.AddHeader("Content-Type", "application/json")
         started = transfer.AsyncPostFromString(FormatJson(args.body))
@@ -37,6 +38,8 @@ sub RunRequest()
     if response.status = 200 and Len(event.GetString()) <= 2097152
         if args.operation = "podcast"
             response.data = PodcastEpisodes(event.GetString())
+        else if args.operation = "playlist"
+            response.data = MediaPlaylist(event.GetString())
         else
             response.data = ParseJson(event.GetString())
         end if
@@ -77,4 +80,38 @@ function PodcastEpisodes(body as string) as dynamic
         if episodes.Count() >= 100 then exit for
     end for
     return episodes
+end function
+
+function MediaPlaylist(body as string) as object
+    rows = []
+    if Len(body) > 2097152 or Instr(1, body, "#EXT-X-") > 0 then return rows
+    safe = CreateObject("roRegex", "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[^\s#?]*[.](mp4|m3u8|mp3|m4a|m4b)([?][^\s#]*)?$", "i")
+    title = ""
+    seen = {}
+    seen.SetModeCaseSensitive()
+    for each raw in body.Split(Chr(10))
+        line = raw.Trim()
+        if Left(line, 8) = "#EXTINF:"
+            comma = Instr(1, line, ",")
+            title = ""
+            if comma > 0 then title = Left(Mid(line, comma + 1).Trim(), 120)
+            if Instr(1, title, "://") > 0 then title = ""
+        else if line <> "" and Left(line, 1) <> "#"
+            if Len(line) <= 1800 and safe.IsMatch(line) and not seen.DoesExist(line)
+                seen[line] = true
+                path = LCase(line.Split("?")[0])
+                ext = Right(path, 4)
+                if title = "" then title = "Track " + (rows.Count() + 1).ToStr()
+                action = "channelVideo"
+                format = "mp4"
+                if Right(path, 5) = ".m3u8" then format = "hls"
+                if ext = ".mp3" or ext = ".m4a" or ext = ".m4b" then action = "audioEpisode"
+                if ext = ".mp3" then format = "mp3"
+                rows.Push({title:title, url:line, action:action, format:format})
+                if rows.Count() >= 200 then exit for
+            end if
+            title = ""
+        end if
+    end for
+    return rows
 end function
