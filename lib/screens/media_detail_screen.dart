@@ -3862,6 +3862,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final isMobile = PlatformDetector.isMobile(context);
     final isTv = PlatformDetector.isTV();
     final theme = Theme.of(context);
+    final isLinuxDesktop = theme.platform == TargetPlatform.linux;
     final sectionTitleStyle = theme.textTheme.titleLarge?.copyWith(fontWeight: .bold, fontSize: isTv ? 28 : null);
 
     // Show loading state while fetching full metadata
@@ -3948,14 +3949,16 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
             scrolledUnderElevation: 0,
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
-            leading: DesktopAppBarHelper.buildAdjustedLeading(
-              AppBarBackButton(
-                style: BackButtonStyle.circular,
-                onPressed: _popMediaDetail,
-                focusNode: _backButtonFocusNode,
-              ),
-              context: context,
-            ),
+            leading: isLinuxDesktop
+                ? null
+                : DesktopAppBarHelper.buildAdjustedLeading(
+                    AppBarBackButton(
+                      style: BackButtonStyle.circular,
+                      onPressed: _popMediaDetail,
+                      focusNode: _backButtonFocusNode,
+                    ),
+                    context: context,
+                  ),
           ),
           body: Stack(
             children: [
@@ -4171,6 +4174,20 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   ),
                 ),
               ),
+              // The transparent AppBar leading loses its accessible name in
+              // Linux's AT-SPI tree on this extended-body screen. Keeping the
+              // same control in the body overlay exposes its Back semantics
+              // with the rest of the screen.
+              if (isLinuxDesktop)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: AppBarBackButton(
+                    style: BackButtonStyle.circular,
+                    onPressed: _popMediaDetail,
+                    focusNode: _backButtonFocusNode,
+                  ),
+                ),
             ],
           ),
         ),

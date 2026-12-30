@@ -2025,6 +2025,27 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('Linux desktop detail exposes Back from the screen body overlay', (tester) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+      final show = buildShow();
+      final linuxTheme = monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.linux);
+      await pumpPhoneDetail(tester, singleSeasonClient(show), show, theme: linuxTheme);
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pump();
+
+      final back = find.bySemanticsLabel(t.common.back);
+      expect(back, findsOneWidget);
+      expect(tester.getSemantics(back).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(
+        find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
+        findsNothing,
+        reason: 'Linux detail Back is exposed from the screen body, outside the transparent AppBar',
+      );
+      expect(tester.getRect(find.byType(AppBarBackButton)).top, 0);
+      expect(tester.getRect(find.byType(AppBarBackButton)).left, 0);
+    });
+
     testWidgets('phone hero title fallback uses the light theme foreground', (tester) async {
       // The hero scrim washes artwork toward the near-white light background;
       // the old hard-coded white title vanished into it on bright covers.

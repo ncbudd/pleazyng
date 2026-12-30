@@ -4574,3 +4574,25 @@ TV logs and artifacts are retained under
 `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52752203882/android/`.
 The aggregate’s phone, tablet, iOS, Fire Tablet, API 28 and Automotive lanes
 were canceled or skipped; none is qualified by this run.
+
+### Linux Movie Details Back semantics follow-up — 2026-12-30 14:15 UTC
+
+Linux exact-source run
+[`52764514865`](https://github.com/snapetech-org/pleazyng/actions/runs/52764514865)
+at `779f5aa5e` completed after ARM64 reached the seeded Movie Details screen
+and found its visible Back control as an unnamed AT-SPI push button. The same
+artifact exposes Settings Back as `Back`. The ARM64 artifact, screenshots,
+AT-SPI snapshots, interaction events, and both final job logs are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52764514865/linux/`; the
+remaining x64 job was canceled under fail-fast after the ARM64 failure.
+
+The focused source change moves only the Linux Movie Details Back control out
+of the transparent `AppBar` and into the screen's top body overlay, preserving
+its callback, focus node, circular style, and position. A Linux-platform widget
+regression checks that this control remains named and operable in Flutter
+semantics and is no longer an AppBar child. That unit regression is not native
+AT-SPI acceptance: the correction remains unqualified until a fresh exact-head
+Linux x64 and ARM64 run captures the native tree and completes the walkthrough.
+Formatting and targeted Dart analysis pass. The widget test was not run locally
+because two pre-existing task-scratch Flutter test processes remain active; they
+were left untouched.
