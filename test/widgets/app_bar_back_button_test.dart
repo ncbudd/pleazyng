@@ -57,15 +57,18 @@ void main() {
     final data = tester.getSemantics(finder).getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
+    final accessibleButton = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == t.common.back,
+    );
+    expect(accessibleButton, findsOneWidget);
+    expect(tester.widget<Semantics>(accessibleButton).container, isTrue);
+    expect(tester.widget<Semantics>(accessibleButton).excludeSemantics, isTrue);
     expect(find.byType(MergeSemantics), findsNothing);
     expect(find.byType(IconButton), findsNothing);
-    expect(tester.widget<Tooltip>(find.byType(Tooltip)).message, t.common.back);
     expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, isNull);
     final wrapper = find.byWidgetPredicate((widget) => widget is FocusableWrapper);
     expect(wrapper, findsOneWidget);
-    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, t.common.back);
-    expect(tester.widget<FocusableWrapper>(wrapper).excludeChildSemantics, isTrue);
-    expect(tester.widget<FocusableWrapper>(wrapper).semanticsContainer, isTrue);
+    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, isNull);
     expect(tester.widget<FocusableWrapper>(wrapper).includeFocusSemantics, isFalse);
     semantics.dispose();
   });

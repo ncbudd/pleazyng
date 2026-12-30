@@ -3455,3 +3455,14 @@ The follow-up change dismisses the shell overlay and retries native activation
 while attaching the foreground and app input threads. PowerShell parsing and
 all 7 Windows workflow contract tests pass locally. Exact-source x64/ARM64
 requalification is pending; no Windows interactive pass is claimed.
+
+### Linux detail Back semantics correction — 2026-12-29
+
+Run [`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
+from `734444f25` reached the seeded movie detail screen on Linux x64 and ARM64,
+then stopped because the visible Back control had no accessible name in the
+native AT-SPI tree. The current fix places the localized button semantics
+outside `FocusableWrapper`, keeping focus and keyboard behavior in the wrapper
+while exposing a separate native button node. The focused
+`AppBarBackButton` widget suite passes all 5 tests. Exact-source Linux x64/ARM64
+interactive requalification is pending; no Linux pass is claimed yet.

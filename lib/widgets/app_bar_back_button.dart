@@ -104,9 +104,6 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
     final semanticLabel = widget.semanticLabel ?? t.common.back;
     final button = FocusableWrapper(
       focusNode: widget.focusNode,
-      semanticLabel: semanticLabel,
-      excludeChildSemantics: true,
-      semanticsContainer: true,
       onSelect: _handlePressed,
       onKeyEvent: _handleKeyEvent,
       includeFocusSemantics: false,
@@ -142,6 +139,17 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       ),
     );
 
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button;
+    // Keep the native button semantics outside the focus wrapper. Linux AT-SPI
+    // exposed the wrapper's button action with an empty name on media details.
+    final accessibleButton = Semantics(
+      container: true,
+      label: semanticLabel,
+      button: true,
+      onTap: _handlePressed,
+      excludeSemantics: true,
+      child: button,
+    );
+
+    return widget.style == BackButtonStyle.circular ? SafeArea(child: accessibleButton) : accessibleButton;
   }
 }
