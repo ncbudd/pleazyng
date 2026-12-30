@@ -4243,3 +4243,36 @@ Android/iOS aggregates `52701604416` and `52704753689`, and macOS runs
 replaces the first two; `52701604486` remains the macOS app-code match.
 These cancellations are not test results. The platform and feature goal
 remains open.
+
+### Linux Back semantics and Windows stock-engine diagnostic — 2026-12-30 08:19 UTC
+
+Both architectures in Linux run
+[`52707390806`](https://github.com/snapetech-org/pleazyng/actions/runs/52707390806)
+from `6cee94344` built and launched the app, completed Jellyfin sign-in,
+searched for `Maestro Movie`, returned from details, opened Video Playback,
+and changed Appearance → Theme to Dark. The run then failed on the next Back
+from Appearance because the visible top-left Back button was absent from the
+AT-SPI tree; the latest failure screenshot shows Pleazyng still on Appearance.
+It did not reach Downloads. Screenshots, accessibility trees, interaction
+events, app/Jellyfin logs and the failed job log are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52707390806/`.
+
+The shared back-button correction now places the localized `Back` label on
+the explicit `FocusableWrapper` button semantics and excludes its child
+semantics. The widget regression checks the named, operable wrapper. The earlier
+icon-child label experiment did not fix native AT-SPI naming. Formatting passed;
+the local focused widget-test command has no verdict because the task-local
+Flutter test process stalled during startup. Exact-source packaged Linux
+x64/ARM64 requalification is required before calling this fixed.
+
+Windows stock-engine diagnostic
+[`52705640600`](https://github.com/snapetech-org/pleazyng/actions/runs/52705640600)
+from `f1425f496` built the x64 app and ran the native probe, which exposed only
+the generic `FLUTTERVIEW` pane through UIA and no MSAA controls. Flutter's
+integration test then failed before loading its Dart test with `The log reader
+stopped unexpectedly, or never started.` This also reproduces with the stock
+engine, so the patched engine alone does not explain the Windows runner failure.
+The screenshot, UIA/MSAA data, events, startup logs and failed job log are
+retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52705640600/`. Windows
+interactive qualification remains open.
