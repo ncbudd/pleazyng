@@ -215,6 +215,37 @@ def serve_files(root, manifest, host, port):
     return http.server.ThreadingHTTPServer((host, port), Handler)
 
 
+def counters(data, expect):
+    device = data["platform"]
+    common = {"schema", "error", "fel", "rpuOnly", "midpoints"}
+    if device == "switch2":
+        fields = common | {"decoded", "shown", "dropped", "midpointMisses", "seeks",
+                           "rebuffers", "serverConverted", "elapsedMs"}
+    elif device == "xbox":
+        fields = common | {"width", "height", "profile", "sourceFrames", "overBudget",
+                           "peakUs", "gpu", "d3d11va"}
+    else:
+        raise ValueError("Unknown playback counter source")
+    if set(data) != fields | {"platform"} or data["schema"] != 1 or any(
+            type(data[k]) is not int or not 0 <= data[k] < 2**63 for k in fields):
+        raise ValueError("Invalid counter schema or unexpected fields")
+    frames = data["shown"] if device == "switch2" else data["sourceFrames"]
+    issues = [k for k in ("error", "overBudget", "dropped", "midpointMisses",
+                          "rebuffers", "serverConverted") if data.get(k)]
+    if not frames:
+        issues.append("no source frames")
+    if data["fel"] + data["rpuOnly"] > frames or data["midpoints"] > frames:
+        raise ValueError("Inconsistent picture counts")
+    if device == "switch2" and frames + data["dropped"] > data["decoded"]:
+        raise ValueError("Inconsistent decoded frame count")
+    for key in expect:
+        if key not in fields or not data[key]:
+            issues.append(f"{key} absent")
+        elif key in ("fel", "rpuOnly", "gpu", "d3d11va") and data[key] < frames:
+            issues.append(f"{key} covered only {data[key]} of {frames} source frames")
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -224,6 +255,12 @@ def main():
     server = commands.add_parser("serve")
     server.add_argument("--bind", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8068)
+    stats = commands.add_parser("counters")
+    stats.add_argument("file", type=Path)
+    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "d3d11va", "gpu", "midpoints"), default=[])
+    hdmi = commands.add_parser("hdmi")
+    hdmi.add_argument("csv", type=Path)
+    hdmi.add_argument("--seconds", type=int, required=True)
     check = commands.add_parser("check")
     check.add_argument("report", type=Path)
     args = parser.parse_args()
@@ -239,11 +276,28 @@ def main():
             write_json(out / "reports" / (platform + ".json"), data)
         shutil.copy2(__file__, out)
         shutil.copy2(root / "scripts/dv_lab.py", out)
+        shutil.copy2(root / "scripts/motion/qualify_dolby_motion.py", out)
         shutil.copy2(root / "docs/maintainers/console-hardware.md", out / "README.md")
         write_json(out / "manifest.json", {"revision": args.revision, "catalog": catalog["revision"], "templates": templates,
                    "media": {p.name: digest(p) for p in sorted((out / "media").iterdir())}})
         with serve_files(out.resolve(), json.loads((out / "manifest.json").read_text()), "127.0.0.1", 0):
             pass
+    elif args.action == "counters":
+        data = json.loads(args.file.read_text(encoding="utf-8-sig"))
+        issues = counters(data, args.expect)
+        print(json.dumps({"counters": data, "review": issues}, indent=2))
+        return 2 if issues else 0
+    elif args.action == "hdmi":
+        if args.seconds < 2:
+            raise ValueError("Specify at least two seconds of measured playback")
+        if (HERE / "qualify_dolby_motion.py").is_file():
+            from qualify_dolby_motion import hdmi_result
+        else:
+            sys.path.insert(0, str(HERE.parent / "motion"))
+            from qualify_dolby_motion import hdmi_result
+        result = hdmi_result(args.csv, args.seconds, 0.5)
+        print(json.dumps(result))
+        return 0 if result["status"] == "dolby-vsif-observed" else 2
     elif args.action == "serve":
         with serve_files(HERE, json.loads((HERE / "manifest.json").read_text()), args.bind, args.port) as http:
             print(f"Serving fixtures at http://{args.bind}:{http.server_port}/sync.mp4", flush=True)

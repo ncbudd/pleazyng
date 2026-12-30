@@ -16,6 +16,8 @@ on:
       - 'scripts/qa/hardware.py'
       - 'scripts/qa/test_hardware.py'
       - 'scripts/dv_lab.py'
+      - 'scripts/motion/qualify_dolby_motion.py'
+      - 'scripts/motion/test_qualify_dolby_motion.py'
       - 'docs/maintainers/console-hardware.md'
       - 'console/common/**'
       - 'console/tests/**'
@@ -101,6 +103,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends ffmpeg
           python3 -m unittest scripts.qa.test_hardware
+          python3 -m unittest discover -s scripts/motion -p test_qualify_dolby_motion.py
           python3 scripts/qa/hardware.py pack "$RUNNER_TEMP/hardware" --revision "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

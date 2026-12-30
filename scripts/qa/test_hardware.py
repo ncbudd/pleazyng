@@ -45,6 +45,33 @@ class Reports(unittest.TestCase):
             hardware.validate(self.base, self.data)
 
 
+class Counters(unittest.TestCase):
+    def test_mixed_layers_and_fallback(self):
+        xbox = dict(schema=1, platform="xbox", width=3840, height=2160, profile=7,
+                    sourceFrames=100, fel=100, rpuOnly=0, gpu=100, d3d11va=100,
+                    midpoints=0, overBudget=0, peakUs=25123, error=0)
+        self.assertEqual(hardware.counters(xbox, ["fel", "gpu", "d3d11va"]), [])
+        xbox.update(fel=4, gpu=0, error=1, overBudget=9)
+        issues = hardware.counters(xbox, ["fel", "gpu"])
+        self.assertIn("gpu absent", issues)
+        self.assertIn("overBudget", issues)
+        self.assertIn("error", issues)
+        self.assertTrue(any("4 of 100" in message for message in issues))
+        with self.assertRaises(ValueError):
+            hardware.counters(dict(xbox, url="private"), [])
+        with self.assertRaises(ValueError):
+            hardware.counters(dict(xbox, fel=-1), [])
+
+    def test_presentation_counts(self):
+        switch = dict(platform="switch2", schema=1, decoded=160, shown=157, dropped=0,
+                      fel=0, rpuOnly=157, midpoints=0, midpointMisses=0, seeks=1,
+                      rebuffers=0, serverConverted=0, elapsedMs=6500, error=0)
+        self.assertEqual(hardware.counters(switch, ["rpuOnly"]), [])
+        self.assertEqual(hardware.counters(switch, ["fel"]), ["fel absent"])
+        with self.assertRaises(ValueError):
+            hardware.counters(dict(switch, dropped=17), [])
+
+
 class Fixtures(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
