@@ -542,6 +542,50 @@ def soak(data, route):
     return issues
 
 
+def check_single(data, timing, route, fps=24, require=()):
+    """Require both a continuous measured interval and full-session picture evidence."""
+    if route not in ("fel", "neural") or type(fps) not in (int, float) or not 19 <= fps <= 61:
+        raise ValueError("Invalid single-player test or frame rate")
+    if data["platform"] != timing["platform"]:
+        raise ValueError("Different counter and timing platforms")
+    device = data["platform"]
+    issues = soak(timing, route)
+    features = ["fel" if route == "fel" else "midpoints"]
+    for key in require:
+        if key not in ("tenBit", "toneMapped", "gpu", "d3d11va", "fel"):
+            raise ValueError("Unknown processing requirement")
+        if key not in features:
+            features.append(key)
+    issues.extend(counters(data, features))
+    duration = timing[RUNS[route]]
+    if timing["breaks"]:
+        issues.append("timing interrupted during this session")
+    if any(timing[field] for name, field in RUNS.items() if name != route):
+        issues.append("other playback paths present")
+    frames = data["shown"] if device == "switch2" else data["sourceFrames"]
+    if device == "switch2":
+        if data["elapsedMs"] < timing["observedMs"] or data["seeks"]:
+            issues.append("invalid duration or seek during continuous playback")
+    else:
+        if (data["width"], data["height"]) != (3840, 2160):
+            issues.append("decoder did not report UHD")
+        if "fel" in features and data["profile"] != 7:
+            issues.append("wrong Dolby Vision profile")
+        if not data["peakUs"] or data["peakUs"] > 1000000 / fps + 1:
+            issues.append("missing or over-budget decoder timing")
+    # Counters include startup and the final fragment after the last sample.
+    # A five-second sample can be as long as 6.5s at either boundary.
+    if frames + 2 < fps * duration / 1000:
+        issues.append("too few frames for the declared cadence")
+    if frames - 2 > fps * (timing["observedMs"] + 13000) / 1000:
+        issues.append("too many frames for the measured interval")
+    if route == "neural" and data["midpoints"] * 100 < max(0, frames - 1) * 95:
+        issues.append("less than 95 percent midpoint coverage")
+    if any(data.get(key, 0) > frames for key in ("gpu", "d3d11va")):
+        issues.append("inconsistent device picture counts")
+    return issues
+
+
 def ps5_counters(data, route, fps=24):
     """Check the native Playback diagnostics export. Only pane uploads have timestamps."""
     def integers(obj, fields):
@@ -682,7 +726,7 @@ def main():
     server = commands.add_parser("serve")
     server.add_argument("--bind", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8068)
-    server.add_argument("--origin", help="HTTPS origin seen by the device, for absolute M3U, RSS and live TS tests")
+    server.add_argument("--origin", help="HTTPS origin seen by the device, for absolute M3U, RSS, Atom and live TS tests")
     server.add_argument("--cert", type=Path, help="PEM chain for direct TLS. Omit when using an HTTPS reverse proxy.")
     server.add_argument("--key", type=Path, help="PEM key for direct TLS")
     generated = server.add_mutually_exclusive_group()
@@ -695,6 +739,12 @@ def main():
     ps5.add_argument("file", type=Path)
     ps5.add_argument("--expect", choices=("fel", "neural", "grid"), required=True)
     ps5.add_argument("--fps", type=float, default=24, help="Common source frame rate for a grid run")
+    single = commands.add_parser("single", help="Compare single-player processing counters with a continuous UHD run")
+    single.add_argument("counters", type=Path)
+    single.add_argument("timing", type=Path)
+    single.add_argument("--expect", choices=("fel", "neural"), required=True)
+    single.add_argument("--fps", type=float, required=True, help="Actual source cadence before interpolation")
+    single.add_argument("--require", nargs="+", choices=("tenBit", "toneMapped", "gpu", "d3d11va", "fel"), default=[])
     grid_check = commands.add_parser("grid", help="Review a four-pane UHD run against its timed report")
     grid_check.add_argument("panes", type=Path)
     grid_check.add_argument("timing", type=Path)
@@ -742,6 +792,13 @@ def main():
         issues = ps5_counters(data, args.expect, args.fps)
         evidence = "Pane submissions and timing" if args.expect == "grid" else "Session counters only"
         print(json.dumps({"review": issues, "evidence": evidence, "physicalOutputVerified": False}, indent=2))
+        return 2 if issues else 0
+    elif args.action == "single":
+        data = json.loads(args.counters.read_text(encoding="utf-8-sig"))
+        timing = json.loads(args.timing.read_text(encoding="utf-8-sig"))
+        issues = check_single(data, timing, args.expect, args.fps, args.require)
+        print(json.dumps({"review": issues, "sourceFps": args.fps, "route": args.expect,
+                          "continuousMs": timing[RUNS[args.expect]], "physicalOutputVerified": False}, indent=2))
         return 2 if issues else 0
     elif args.action == "grid":
         panes = json.loads(args.panes.read_text(encoding="utf-8-sig"))

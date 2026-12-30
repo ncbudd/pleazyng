@@ -134,6 +134,40 @@ class Counters(unittest.TestCase):
         with self.assertRaises(ValueError):
             hardware.ps5_counters(data, "grid")
 
+    def test_single_player_throughput(self):
+        timing = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+                      fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
+        stats = dict(schema=1, platform="xbox", error=0, width=3840, height=2160, profile=7, sourceFrames=43200,
+                     fel=43200, rpuOnly=0, midpoints=0, d3d11va=43200, gpu=43200, overBudget=0,
+                     toneMapped=43200, peakUs=35000)
+        flags = ["toneMapped", "gpu", "d3d11va"]
+        self.assertFalse(hardware.check_single(stats, timing, "fel", 24, flags))
+        for key, value in [("width", 1920), ("toneMapped", 1), ("gpu", 43201), ("profile", 8),
+                           ("peakUs", 42100), ("overBudget", 1), ("fel", 43199)]:
+            self.assertTrue(hardware.check_single(dict(stats, **{key: value}), timing, "fel", 24, flags))
+        self.assertTrue(hardware.check_single(stats, dict(timing, breaks=1), "fel"))
+        self.assertTrue(hardware.check_single(stats, timing, "fel", 30))
+        self.assertTrue(hardware.check_single(stats, timing, "fel", 20))
+        self.assertTrue(hardware.check_single(stats, timing, "neural"))
+        with self.assertRaises(ValueError):
+            hardware.check_single(stats, timing, "fel", float("nan"))
+        with self.assertRaises(ValueError):
+            hardware.check_single(stats, dict(timing, platform="switch2"), "fel")
+
+    def test_switch_continuous_routes(self):
+        timing = dict(schema=1, platform="switch2", error=0, intervals=360, breaks=0, observedMs=1800000,
+                      fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
+        stats = dict(schema=1, platform="switch2", error=0, decoded=43161, shown=43157, dropped=0,
+                     fel=43157, rpuOnly=0, midpoints=0, midpointMisses=0, seeks=0, rebuffers=0,
+                     serverConverted=0, elapsedMs=1805000, tenBit=43157)
+        self.assertFalse(hardware.check_single(stats, timing, "fel", 24000/1001, ["tenBit"]))
+        self.assertTrue(hardware.check_single(dict(stats, tenBit=1), timing, "fel", 24000/1001, ["tenBit"]))
+        stats.update(fel=0, tenBit=0, midpoints=42000)
+        timing.update(fel4kMs=0, neural4kMs=1800000)
+        self.assertFalse(hardware.check_single(stats, timing, "neural", 24000/1001))
+        for key, value in [("midpoints", 1), ("seeks", 1), ("elapsedMs", 20000), ("midpointMisses", 2)]:
+            self.assertTrue(hardware.check_single(dict(stats, **{key: value}), timing, "neural", 24000/1001))
+
     def test_four_independent_panes(self):
         timing = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=0, neural4kMs=0, grid4kMs=1800000, gridClock4kMs=0, dvClock4kMs=0)

@@ -155,6 +155,28 @@ smoothing on, then four independent UHD sources. Switch 2 saves
 capabilities → Save last timed playback report** and collect
 `LocalState/last-soak.json`. Save both files after each trial.
 
+For a single-player test, take both reports from the same uninterrupted
+session on one device. Keep each pair in its own folder. The files have
+no shared session identifier, so the checker cannot authenticate a pairing.
+Use the measured source rate, such as 23.976 or 24. Choose the matching command.
+
+~~~sh
+python3 hardware.py single last-playback.json last-soak.json --expect fel --fps 23.976 --require tenBit
+python3 hardware.py single last-playback.json last-soak.json --expect fel --fps 23.976 --require gpu d3d11va toneMapped
+python3 hardware.py single last-playback.json last-soak.json --expect neural --fps 24
+~~~
+
+The first command checks the Switch 2 enhanced path. The second checks
+Xbox hardware decode, GPU composition and SDR conversion. Remove toneMapped
+for a PQ trial. The third checks interpolation on either platform. For Xbox
+interpolation of an SDR-converted FEL source add `--require fel toneMapped`.
+The combined check flags interruptions, other measured routes, incompatible
+frame counts, incomplete processing and missed budgets. It allows up to
+two 6.5-second sampling intervals outside the measured span. Interpolation
+requires midpoints on at least 95% of adjacent pictures, so use a continuous
+motion test without cuts. The separate timing command below can review
+the longest matching span even when the rest of the session had problems.
+
 ```sh
 python3 hardware.py soak last-soak.json --expect fel
 python3 hardware.py soak last-soak.json --expect neural
