@@ -1,0 +1,17 @@
+Pleazyng for Nintendo Switch 2
+Copyright 2026 Snape Technologies and Pleazyng contributors. GPLv3, see pleazyng/LICENSE.
+This edition adapts KaiVideo by Mizuiro (MIT, see player/LICENSE and player/docs/legal.md).
+Source and dependency pins are in pleazyng/consoles/switch2/lock.json.
+https://github.com/mizuiroame/kaivideo
+https://github.com/ouncebrew/ounce-devkit
+The inverse HPE matrix follows libplacebo's Dolby Vision conversion.
+https://github.com/haasn/libplacebo/blob/master/src/shaders/colorspace.c
+
+To rebuild from the corresponding source archive on a Docker host, run from its root
+  docker build -t ounce-devkit:latest devkit
+  docker build -t kaivideo-devkit:before-smb player/ffmpeg
+  docker build -t pleazyng-switch2:build player/smb
+  docker run --rm -v "$PWD/player:/build/player" -w /build/player pleazyng-switch2:build make -j2
+The player directory is already prepared. FFmpeg and libsmb2 versions, checksums and
+patches are in the included Dockerfiles. The remaining libraries come from devkitPro
+and ouncebrew, as described in the toolchain recipe.
