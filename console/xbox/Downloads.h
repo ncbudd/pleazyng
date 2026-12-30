@@ -5,7 +5,7 @@
     uint64_t transfer{};
     void cancelCopy() {
         ++transfer;copying=false;
-        if(history.empty())home();else browse(history.back(),false);
+        if(!channels.empty())listChannels(0);else if(history.empty())home();else browse(history.back(),false);
     }
     void playCopy(StorageFile file) {
         current={L"",S(file.DisplayName()),L""};links={};converted=false;local=file;stream();

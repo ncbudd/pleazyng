@@ -6,6 +6,8 @@
     void releaseDecoder() {
         if(decoder) {
             decoder->input.stopped=true;
+            // While open is running the worker still owns the decoder fields.
+            if (!playing) {decoder.reset();return;}
             lastPath=decoder->fel ?
                 L"Last embedded playback   •   "+std::to_wstring(decoder->enhanced.load())+L" FEL pictures reconstructed":
                 L"Last embedded playback   •   "+std::to_wstring(decoder->generated.load())+L" neural midpoints";

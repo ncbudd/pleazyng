@@ -1,26 +1,50 @@
 # Pleazyng for Xbox Series S and Series X
 
-Use the x64 MSIX bundle and dependency ZIP from the same build. In Xbox
-Developer Mode, open Device Portal, choose Add, select the bundle and
-add the included Microsoft VCLibs x64 package if requested. The .cer is
-the public certificate for this development build. Each CI build uses a
-fresh development key. No private key is distributed. This is a test
-package, not Microsoft Store distribution.
+Install the x64 MSIX bundle in Developer Mode using Device Portal. Unzip
+the dependencies from the same build and include Microsoft VCLibs x64 if
+requested. The .cer is the public certificate for this test build. CI uses a
+fresh development signing key each time and never distributes the private key.
 
-Select Link Plex with a code and enter the code on plex.tv/link, then
-select the secure server endpoint. For Jellyfin, enter your server URL
-and select Jellyfin Quick Connect to approve the login from another device.
+## Connect and browse
 
-For manual connections, enter your server address including the scheme and optional base path.
-Use your Plex token, Jellyfin or Emby user token, or a username and
-password for Jellyfin or Emby. Credentials are held in memory for this
-session. Prefer HTTPS. Use plain HTTP only on a trusted local network.
-Use the D-pad to move, A to select and B to return. The system playback
-controls handle seeking, volume, captions and supported audio tracks.
+Use the D-pad, A to select and B to return. Link Plex with the code at
+plex.tv/link and choose the secure server endpoint. For Jellyfin, enter the
+full server URL, including the scheme and base path, then choose Jellyfin
+Quick Connect and approve from another device. Manual sign-in accepts Plex,
+Jellyfin and Emby tokens or a Jellyfin or Emby username and password. Prefer
+HTTPS. Use HTTP only on a trusted local network.
 
-For identified 4K and PQ sources the app requests a compatible HDMI mode up to 60 Hz. It restores the default after playback. The native player negotiates with the operating system. A reported
-capability is not a measurement of the HDMI signal. When the client cannot
-establish a compatible base it requests server conversion. Direct URLs and
-local files have no server fallback. No enhancement plane or native Dolby
-Vision HDMI output is claimed. The console guide in the source tree records
-the hardware checks still needed.
+Choose **Save this connection** to store the library token in Credential
+Locker. Reconnect or forget it under **Saved libraries**. Eligible video
+and audio items have a context menu for watched state and, on Jellyfin and
+Emby, favorites. Downloads are foreground transfers. Keep the screen open
+until complete. Anyone using this app on the same Xbox account can access
+the copies after library sign-out. Remove them under **On this Xbox**.
+
+- Enter a direct stream or HLS URL and choose **Play URL**. For UTF-8 M3U
+  channel lists and RSS podcasts use **Browse an M3U playlist or RSS podcast**.
+  The list limit is 4 MiB or 10,000 entries. HTTP links from HTTPS feeds are ignored.
+- Select two to four compatible videos or channels in multiview. Start the
+  grid, move focus for audio, press A to enlarge or restore and B to close.
+- Open EPUB, CBZ, PDF and plain text files in **Reading room**. The system
+  picker depends on storage providers available on the device.
+- **Game streaming** requires an already paired Pleazyng HTTPS gateway and
+  its 64-character hexadecimal key. Choose Moonlight or Steam. Hold View
+  and Menu to end the session. One controller is forwarded.
+
+## Playback
+
+The system player provides transport controls and supported audio tracks
+and captions. For identified UHD and PQ content, Pleazyng requests a
+compatible HDMI mode up to 60 Hz and restores the default afterward.
+The Playback capabilities screen shows OS information. Confirm the actual
+signal on the display.
+
+Automatic processing can reconstruct compatible nested Profile 7 FEL into
+HDR10 P010. Optional neural motion handles compatible SDR video. These
+experimental software paths use the default audio mix in stereo without
+alternate tracks or subtitles. If the embedded path fails, playback retries
+the system path. Eligible server titles can also retry with conversion.
+Local and direct sources have no server fallback. No native Dolby Vision
+HDMI signal is requested. See docs/maintainers/console-ports.md for the
+test matrix, processing limits and qualification status.

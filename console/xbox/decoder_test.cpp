@@ -14,6 +14,7 @@
 #include <cmath>
 #include <deque>
 #include <fstream>
+#include "Feeds.h"
 #include <memory>
 #include <vector>
 
@@ -28,6 +29,13 @@ int main() {
     try {
         init_apartment(apartment_type::multi_threaded);
         check_hresult(MFStartup(MF_VERSION));
+        Uri base(L"https://example.org/stream/index.m3u");
+        auto channels=feeds::parse(base,L"#EXTM3U\n#EXTINF:-1 group-title=\"News, Sports\",Sports\nmatch.ts\nhttp://other.example.org/test\n");
+        require(channels.size()==1&&channels.front().title==L"Sports"&&channels.front().url==L"https://example.org/stream/match.ts");
+        require(feeds::parse(base,L"#EXTM3U\n#EXT-X-TARGETDURATION:4\npart.ts").empty());
+        auto podcasts=feeds::parse(base,L"<rss><channel><item><title>Test</title><enclosure url='test.mp3'/></item></channel></rss>");
+        require(podcasts.size()==1&&podcasts.front().audio&&podcasts.front().title==L"Test");
+        puts("M3U, HLS separation, origin downgrade and RSS enclosure checks passed");
         std::ifstream file("fixture.mkv",std::ios::binary);
         std::vector<uint8_t> fixture((std::istreambuf_iterator<char>(file)),{});
         require(!fixture.empty());

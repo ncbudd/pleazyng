@@ -50,6 +50,7 @@
 #define PLZ_INFLATE stbi_zlib_decode_noheader_buffer
 #include "../common/novel.h"
 #include "routes.h"
+#include "Feeds.h"
 #include "xbox_probe.h"
 
 using namespace winrt;
@@ -281,11 +282,13 @@ struct App : ApplicationT<App> {
     #include "Grid.h"
     #include "Library.h"
     #include "Game.h"
+    #include "Channels.h"
     void home() {
         tiles.clear();picking=false;
         refreshHome();
     }
     void refreshHome() {
+        channels.clear();
         ++generation; pairing=false; history.clear(); token.clear(); origin.clear(); user.clear();
         secret.Password(L""); search.Text(L""); url.Text(L"");
         clear(L"Connect a library or open a stream");
@@ -304,6 +307,7 @@ struct App : ApplicationT<App> {
             if(picking){addTile(L"Direct stream",{value,{},{}});url.Text(L"");}
             else play({L"",L"Direct stream",L""},{value,{},{}});
         });
+        button(L"Browse an M3U playlist or RSS podcast",[this]{loadChannels();});
         button(L"Download URL for offline playback",[this]{
             auto value=address(S(url.Text()));S path=Uri(value).Path().c_str();
             auto dot=path.rfind(L'.');
@@ -352,7 +356,7 @@ struct App : ApplicationT<App> {
         server.PlaceholderText(L"Server URL including https://");
         username.PlaceholderText(L"Username • leave blank to use an access token");
         secret.PlaceholderText(L"Password or access token");
-        url.PlaceholderText(L"Direct video, audio or HLS URL");
+        url.PlaceholderText(L"Video, audio, HLS, M3U or podcast URL");
         search.PlaceholderText(L"Search this library");
         automatic.Header(box_value(L"Dolby Vision compatibility"));
         automatic.OnContent(box_value(L"Automatic")); automatic.OffContent(box_value(L"Off"));
@@ -389,6 +393,7 @@ struct App : ApplicationT<App> {
         if(decoder&&!playing){++generation;releaseDecoder();local=nullptr;status.Text(L"Opening cancelled.");return;}
         if(book){closeBook();return;}
         if (playing) { stop(false); return; }
+        if(!channels.empty()){refreshHome();return;}
         if (history.size()<2) { home(); return; }
         history.pop_back(); browse(history.back(),false);
     }
@@ -540,7 +545,7 @@ struct App : ApplicationT<App> {
             auto backButton=button(history.size()>1?L"‹  Back":L"Sign out",[this]{back();});
             backButton.Focus(FocusState::Programmatic);
             S path;
-            bool resume=p.id==L"@resume";
+            bool resume=p.id==L"@resume", favorites=p.id==L"@favorites";
             bool top=p.id.empty() && !p.live && p.query.empty();
             if (plex) {
                 if(top) path=L"/library/sections";
@@ -552,6 +557,7 @@ struct App : ApplicationT<App> {
             } else {
                 path=p.live?L"/LiveTv/Channels?UserId="+encode(user):L"/Users/"+encode(user)+(top?L"/Views?":L"/Items?EnableUserData=true&Fields=MediaSources,Overview,Path,CanDownload&SortBy=SortName");
                 if (resume) path=L"/Users/"+encode(user)+L"/Items/Resume?MediaTypes=Video&Fields=MediaSources&EnableUserData=true";
+                else if (favorites) path+=L"&Recursive=true&Filters=IsFavorite";
                 else if (!p.id.empty()) path+=L"&ParentId="+encode(p.id);
                 if (!p.query.empty()) path+=L"&Recursive=true&SearchTerm="+encode(p.query);
                 path+=L"&StartIndex="+std::to_wstring(p.offset)+L"&Limit=36";
@@ -566,9 +572,11 @@ struct App : ApplicationT<App> {
                 button(L"Save this connection",[this]{saveProfile();});
                 append(search);
                 button(L"Search",[this]{if(!search.Text().empty())browse({L"",L"Search results",S(search.Text())});});
+                if (!plex) button(L"Favorites",[this]{browse({L"@favorites",L"Favorites"});});
                 if (!plex) button(L"Live TV",[this]{browse({L"",L"Live TV",L"",0,true});});
             }
             tileControls();
+            if(!picking&&!top)append(label(L"Use the controller menu on a title to change watched status or favorites.",16));
             if (p.offset) button(L"Previous page",[this,p]() mutable {p.offset-=limit;history.back()=p;browse(p,false);});
             std::vector<Artwork> artwork[2];
             unsigned shown=0;
@@ -625,6 +633,20 @@ struct App : ApplicationT<App> {
                 description.Children().Append(subtitle);
                 tile.Children().Append(description);
                 action.Content(tile);
+                if(!picking&&!e.folder&&e.type!=L"tvchannel"&&e.type!=L"book") {
+                    MenuFlyout menu;
+                    auto command=[this,e,menu](hstring name,bool favorite,bool value){
+                        MenuFlyoutItem option;option.Text(name);
+                        option.Click([this,e,favorite,value](auto const&,auto const&){updateLibrary(e,favorite,value);});
+                        menu.Items().Append(option);
+                    };
+                    command(watched?L"Mark unwatched":L"Mark watched",false,!watched);
+                    if(!plex) {
+                        auto saved=flag(state,L"IsFavorite");
+                        command(saved?L"Remove from favorites":L"Add to favorites",true,!saved);
+                    }
+                    action.ContextFlyout(menu);
+                }
                 if(!plex&&!picking&&!e.folder&&e.type!=L"tvchannel"&&flag(row,L"CanDownload")&&offlineType(e.extension))
                     button(L"Download   •   "+e.title,[this,e]{confirmCopy(e);});
             }
@@ -632,6 +654,21 @@ struct App : ApplicationT<App> {
             if(!items.Size()) append(label(L"No titles found."));
             if(items.Size()>=limit && (p.query.empty() || !plex)) button(L"Next page",[this,p]() mutable {p.offset+=limit;history.back()=p;browse(p,false);});
         } catch (...) { if(id==generation) status.Text(L"Library unavailable. Go back and check your connection."); }
+    }
+    fire_and_forget updateLibrary(Entry entry,bool favorite,bool enable) {
+        if(!entry.id.size()||history.empty()||(plex&&favorite))co_return;
+        auto id=++generation;
+        try {
+            S path;
+            if(plex)path=S(enable?L"/:/scrobble":L"/:/unscrobble")+L"?identifier=com.plexapp.plugins.library&key="+encode(entry.id);
+            else path=L"/Users/"+encode(user)+(favorite?L"/FavoriteItems/":L"/PlayedItems/")+encode(entry.id);
+            HttpRequestMessage msg(plex?HttpMethod::Get():enable?HttpMethod::Post():HttpMethod::Delete(),Uri(origin+path));
+            msg.Headers().Insert(plex?L"X-Plex-Token":L"X-Emby-Token",token);
+            if(plex)msg.Headers().Insert(L"X-Plex-Client-Identifier",agent);
+            auto reply=co_await client.SendRequestAsync(msg);
+            reply.EnsureSuccessStatusCode();
+            if(id==generation&&!history.empty())browse(history.back(),false);
+        }catch(...){if(id==generation)status.Text(L"The server could not save that change.");}
     }
     fire_and_forget open(Entry e,bool add) {
         auto id=++generation;
@@ -749,6 +786,8 @@ struct App : ApplicationT<App> {
             } catch (...) {} // A rejected mode leaves Media Foundation's conversion in place.
             displayBusy=false;
             if(id!=generation || !engine){restoreDisplay();co_return;}
+            // Keep system tone mapping available when the display cannot accept P010 PQ.
+            if(pq && !matched && decoder && decoder->fel) {recoverDecoder();co_return;}
             auto playback=engine.PlaybackSession();
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())
                 playback.Position(TimeSpan{current.ticks});

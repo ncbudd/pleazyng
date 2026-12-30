@@ -47,7 +47,7 @@
         }
         grid=nullptr;zoom=audible=-1;picking=false;
         scroll.Visibility(Visibility::Visible);page.IsHitTestVisible(true);
-        if(history.empty())refreshHome();else browse(history.back(),false);
+        if(!channels.empty())listChannels(0);else if(history.empty())refreshHome();else browse(history.back(),false);
     }
     void layoutTiles(int index,bool expand) {
         if(!grid||index<0||size_t(index)>=tiles.size())return;
