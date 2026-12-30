@@ -37,7 +37,7 @@ mkdir -p "$work/pleazyng/ps5/native"
 cp LICENSE "$work/pleazyng/"
 mkdir -p "$work/pleazyng/console"
 cp -r console/{common,switch2,video} "$work/pleazyng/console/"
-cp ps5/native/{dv_base.h,fel.hpp} "$work/pleazyng/ps5/native/"
+cp ps5/native/{dv_base.h,fel.hpp,motion_weights.hpp} "$work/pleazyng/ps5/native/"
 cp console/switch2/NOTICE "$app/NOTICE.pleazyng"
 # Include the exact modified player, attribution, build recipes, toolchain
 # references and the source of every Pleazyng component linked into the NRO.

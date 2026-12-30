@@ -198,3 +198,109 @@ edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || 
         return NULL;
     }
     v->width = par->width & ~1;""")
+
+# Ship the same book, controller and motion code used by the Xbox client.
+for name in ("novel.h", "midpoint.h", "game_wire.h"):
+    shutil.copy(ROOT / "console/common" / name, src)
+for name in ("extras.h", "extras.c", "game.c"):
+    shutil.copy(ROOT / "console/switch2" / name, src)
+shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
+edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")
+edit("net.c", "    if (r->post_json)\n        headers", """    if (r->gateway)
+        headers = curl_slist_append(headers, "X-Pleazyng-Video: 720p");
+    if (r->post_json)
+        headers""")
+edit("net.c", "if (unchecked &&", "if (!r->gateway && unchecked &&")
+edit("net.c", "static void setOptions(", """#include "game_wire.h"
+static size_t gameHeader(char *data, size_t one, size_t count, void *user) {
+    size_t n = one * count;
+    if (n > 17 && (!strncasecmp(data,"X-Frame-Sequence:",17) ||
+                   !strncasecmp(data,"X-Audio-Sequence:",17)))
+        *(uint64_t*)user = plz_sequence(data+17,n-17);
+    return n;
+}
+static void setOptions(""")
+edit("net.c", "    if (r->total_size) {", """    if (r->game_sequence) {
+        curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, gameHeader);
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, r->game_sequence);
+    } else if (r->total_size) {""")
+for name in ("main.c","app_settings.c"):
+    edit(name, '#include "app.h"', '#include "app.h"\n#include "extras.h"')
+edit("settings.h","    SETTING_FEL,", "    SETTING_FEL, SETTING_NEURAL, SETTING_BOOKS, SETTING_GAMES, SETTING_PANES,")
+edit("settings.h","bool fel_auto;","bool fel_auto, neural;")
+edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Multiview controls"),')
+edit("settings.c","SETTING_FEL, SETTING_JF_QUALITY","SETTING_FEL, SETTING_NEURAL, SETTING_JF_QUALITY, SETTING_BOOKS, SETTING_GAMES, SETTING_PANES")
+edit("settings.c","c->fel_auto = true;","c->fel_auto = true;\n    c->neural = false;")
+edit("settings.c",'else if (isKey(line, length, "fel_auto"))','else if (isKey(line, length, "neural"))\n        c->neural = !strcmp(value, "1");\n    else if (isKey(line, length, "fel_auto"))')
+edit("settings.c",'fprintf(f, "fel_auto=', 'fprintf(f, "neural=%d\\n", c->neural);\n    fprintf(f, "fel_auto=')
+edit("settings.c","row == SETTING_FEL;", "row == SETTING_FEL || row == SETTING_NEURAL;")
+edit("settings.c","case SETTING_FEL: c->","case SETTING_NEURAL: c->neural = !c->neural; break;\n    case SETTING_FEL: c->")
+edit("settings.c","case SETTING_FEL: snprintf",'case SETTING_NEURAL: snprintf(out, size, "%s", c->neural ? "Neural (CPU)" : T("Off")); break;\n    case SETTING_FEL: snprintf')
+edit("app_settings.c","    case SETTING_LIBRARY:",'''    case SETTING_BOOKS: plzShelf(); break;
+    case SETTING_GAMES: plzGames(); break;
+    case SETTING_PANES: appShowMessage(app,"Play a video, then press ZL + ZR to add a pane.",now); break;
+    case SETTING_LIBRARY:''')
+edit("app_settings.c","        settingStep(&app->config, row, delta);","        settingStep(&app->config, row, delta);\n        plzSetMotion(app->config.neural);")
+edit("main.c","    loadSettings(&app, folder, sizeof(folder));","    loadSettings(&app, folder, sizeof(folder));\n    plzSetMotion(app.config.neural);")
+edit("main.c","        appUpdatesTick(&app, now);","""        if (!app.player && !app.opening && plzOverlay(pressed,padGetButtons(&pad),&pad)) {
+            gfxEnd();continue;
+        }
+        appUpdatesTick(&app, now);""")
+edit("main.c","            bool keep = playerInput(",'''            if (plzPaneInput(padGetButtonsDown(&pad),padGetButtons(&pad),now)) pressed=0;
+            bool keep = playerInput(''')
+edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    if (plzGrid(app->player,frame,now)) return;
+    if (frame)
+        gfxDrawVideo(frame,''')
+edit("main.c","    // Remember where it was left", "    plzClosePanes();\n    // Remember where it was left")
+edit("main.c","    uint64_t step_at = nowNs();","    plzExit();\n    uint64_t step_at = nowNs();")
+# Per-player frame IDs start at one. Cache identity must include the plane.
+edit("gfx_gl.c","static unsigned g_video_id;", "static unsigned g_video_id;\nstatic const uint8_t *g_last_plane;")
+edit("gfx_gl.c","g_video_id = f->id;","g_video_id = f->id; g_last_plane = f->y;")
+edit("gfx_gl.c","frame->id != g_video_id","frame->y != g_last_plane || frame->id != g_video_id")
+edit("video.c",'#include "fel.h"', '''#include "fel.h"
+#include "midpoint.h"
+#include <libavutil/time.h>
+static int motionEnabled;
+void plzSetMotion(bool enabled) { __atomic_store_n(&motionEnabled,enabled,__ATOMIC_RELAXED); }''')
+edit("video.c","    unsigned frame_id;","""    unsigned frame_id;
+    uint8_t *motion;
+    unsigned backoff;
+    bool tried, between, fresh;
+    GfxVideoFrame mid;""")
+edit("video.c","    free(v);","    free(v->motion);\n    free(v);")
+edit("video.c","    v->seek_requested = true;", "    v->fresh = v->between = false;\n    v->seek_requested = true;")
+edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
+        v->fresh=taken;v->between=v->tried=false;
+        if(v->backoff)--v->backoff;
+    }
+    int64_t gap=0; size_t pixels=(size_t)v->width*v->height;
+    if (!taken && !previewed && v->fresh && !v->tried && !v->max_threads &&
+        !v->backoff && v->count && !v->hdr && !v->dv_profile && v->width<=1920 &&
+        v->height<=1080 && __atomic_load_n(&motionEnabled,__ATOMIC_RELAXED)) {
+        Slot *next=&v->slots[v->head];
+        int64_t delta=next->pts_ns-v->shown.pts_ns;
+        if(delta>=30000000 && delta<=52000000 && media_ns>=v->shown.pts_ns+delta/2 &&
+           next->pts_ns-media_ns>=5000000) {
+            v->tried=true;
+            if(!v->motion)v->motion=malloc(pixels*9/2);
+            if(v->motion) {
+                uint8_t *a=v->motion,*b=a+pixels*3/2;
+                memcpy(a,v->shown.y,pixels);memcpy(a+pixels,v->shown.uv,pixels/2);
+                memcpy(b,next->y,pixels);memcpy(b+pixels,next->uv,pixels/2);
+                gap=next->pts_ns-media_ns;
+            }
+        }
+    }
+    int hdr = v->hdr_convert ?''')
+edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
+        int64_t start=av_gettime_relative();
+        uint8_t *out=v->motion+3*pixels;
+        bool ready=plz_midpoint(v->motion,v->motion+pixels*3/2,out,v->width,v->height,0);
+        if((av_gettime_relative()-start)*1000+2000000>=gap)v->backoff=120;
+        else if(ready) {
+            v->mid=v->frame;v->mid.y=out;v->mid.uv=out+pixels;
+            v->mid.id=++v->frame_id;v->between=true;
+        }
+    }
+    if(v->between)return &v->mid;
+    return v->frame_id ? &v->frame : NULL;''')

@@ -24,3 +24,16 @@ bash -n console/switch2/build.sh
 bash -n console/release.sh
 g++ -std=c++20 -Wall -Wextra -Werror -c console/xbox/test.cpp -o "$tmp/xbox-routes.o"
 echo "console capability probes passed host checks"
+python3 - "$tmp" <<'PY'
+import pathlib,sys,zipfile
+root=pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(root/"test.epub","w",zipfile.ZIP_DEFLATED) as z:
+    z.writestr("OPS/a.xhtml","Second")
+    z.writestr("OPS/b.xhtml","<head><title>Hidden</title></head><p>One &amp; two</p>")
+    z.writestr("OPS/content.opf",'<manifest><item id="a" href="a.xhtml"/><item href="b.xhtml" id="b"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine>')
+with zipfile.ZipFile(root/"test.cbz","w") as z:
+    z.writestr("10.jpg","page10")
+    z.writestr("2.png","page2")
+PY
+cc -std=c11 -pedantic -Wall -Wextra -Werror -Iconsole/common -Ips5/native console/tests/clients.c -lz -o "$tmp/clients"
+"$tmp/clients" "$tmp/test.epub" "$tmp/test.cbz"

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <assert.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zlib.h>
+#include "game_wire.h"
+#include "midpoint.h"
+static int raw(char *dest,int cap,const char *bytes,int n) {
+    z_stream z={0};
+    z.next_in=(Bytef*)bytes;z.avail_in=n;z.next_out=(Bytef*)dest;z.avail_out=cap;
+    if(inflateInit2(&z,-15)!=Z_OK)return -1;
+    int ok=inflate(&z,Z_FINISH)==Z_STREAM_END;
+    inflateEnd(&z);return ok?(int)z.total_out:-1;
+}
+#define PLZ_INFLATE raw
+#include "novel.h"
+
+static void books(const char *path) {
+    PlzBook *book=calloc(1,sizeof *book);
+    FILE *f=fopen(path,"rb");assert(f);fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);
+    uint8_t *data=malloc(n);assert(fread(data,1,n,f)==n);fclose(f);
+    assert(plz_book_id(data,n)!=plz_book_id(data,n-1));
+    for(size_t i=0;i<n;i++)assert(!plz_book_open(book,path,data,i));
+    assert(plz_book_open(book,path,data,n)&&book->count==2);
+    uint8_t *part=plz_unzip(book,book->leaf);assert(part);
+    if(book->comic)assert(!strcmp((char*)part,"page2"));
+    else {
+        plz_readable((char*)part);
+        assert(!strcmp((char*)part,"One & two\n"));
+        assert(plz_line((char*)part,6)==6);
+        assert(plz_line("étoile",1)==2);
+    }
+    free(part);
+    data[book->leaf[0].start]^=4;
+    assert(!plz_unzip(book,book->leaf));free(book);free(data);
+}
+int main(int argc,char **argv) {
+    assert(argc==3);books(argv[1]);books(argv[2]);
+    assert(plz_gateway("https://host.local:8443")&&!plz_gateway("https://x@foo")&&!plz_gateway("https://a:65536"));
+    assert(!plz_key("invalid")&&plz_key("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"));
+    assert(plz_sequence(" 47\r\n",5)==47 && !plz_sequence("18446744073709551616",20));
+    uint8_t jpg[]={255,216},wav[19244]={0};
+    memcpy(wav,"RIFF",4);memcpy(wav+8,"WAVEfmt ",8);memcpy(wav+20,"\1\0\2\0\200\273\0\0",8);
+    wav[34]=16;memcpy(wav+36,"data\0\113\0\0",8);
+    assert(plz_media(wav,sizeof wav,3,2,1)&&!plz_media(wav,42,4,3,1));
+    assert(plz_media(jpg,2,2,1,0)&&!plz_media(jpg,2,2,2,0));
+    char pad[160];plz_pad(pad,15,1,-32768,1,0,32768,0,32767);
+    assert(!strcmp(pad,"{\"mask\":15,\"axes\":[-32767,0,0,32767,0,32767]}"));
+    for(int rgb=0;rgb<2;rgb++) {
+        const int w=86,h=54,len=rgb?w*h*4:w*h*3/2;
+        uint8_t *a=calloc(1,len),*b=malloc(len),*m=malloc(len);
+        memset(b,40,len);memset(a,20,len);
+        assert(plz_midpoint(a,b,m,w,h,rgb));
+        for(int i=0;i<len;i++)assert(m[i]==30);
+        memset(b,249,len);assert(!plz_midpoint(a,b,m,w,h,rgb));
+        for(int i=0;i<len;i++){a[i]=(i*151+i/7)&255;b[i]=a[i>=4?i-4:0];}
+        assert(plz_midpoint(a,b,m,w,h,rgb));
+        assert(!plz_midpoint(a,b,m,3840,2160,rgb));
+        free(a);free(b);free(m);
+    }
+    puts("EPUB spine, CBZ, deflate, CRC, controller, sequence, PCM and neural midpoint checks passed");
+}
