@@ -245,7 +245,7 @@ jobs:
             }
           }
 
-      - name: Expose the matching Visual Studio debug CRT to UI tests
+      - name: Expose the matching Visual Studio debug CRT and OpenMP runtime to UI tests
         shell: pwsh
         env:
           PLEZYNG_ARCH: ${{ matrix.arch }}
@@ -260,7 +260,7 @@ jobs:
 
           $vsRedist = Join-Path $vsInstall 'VC/Redist/MSVC'
           $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
-          $names = @('msvcp140d.dll', 'vcruntime140d.dll', 'vcruntime140_1d.dll', 'ucrtbased.dll')
+          $names = @('msvcp140d.dll', 'vcruntime140d.dll', 'vcruntime140_1d.dll', 'vcomp140d.dll', 'ucrtbased.dll')
           $directories = [System.Collections.Generic.List[string]]::new()
           $report = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui/debug-crt-paths.txt'
           foreach ($name in $names) {

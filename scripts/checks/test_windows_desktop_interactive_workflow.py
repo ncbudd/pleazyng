@@ -72,6 +72,10 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         runtime_audit = next(
             step for step in steps if step.get("name") == "Capture staged Windows runtime dependency report"
         )
+        debug_runtime = next(
+            step for step in steps
+            if step.get("name") == "Expose the matching Visual Studio debug CRT and OpenMP runtime to UI tests"
+        )
         prepare_desktop = next(
             step for step in steps
             if step.get("name") == "Prepare the Windows runner desktop for UI automation"
@@ -91,6 +95,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(steps.index(stage), steps.index(runtime_audit))
         self.assertIn("runtime-bundle-files.txt", runtime_audit["run"])
         self.assertIn("runtime-dependents.txt", runtime_audit["run"])
+        self.assertIn("vcomp140d.dll", debug_runtime["run"])
+        self.assertIn("$env:GITHUB_PATH", debug_runtime["run"])
+        self.assertIn("$architecture", debug_runtime["run"])
         self.assertLess(steps.index(runtime_audit), steps.index(prepare_desktop))
         self.assertLess(steps.index(prepare_desktop), steps.index(integration))
         self.assertLess(steps.index(integration), steps.index(native_probe))
