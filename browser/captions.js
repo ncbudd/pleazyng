@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { fileControl } from "./remote-file.js";
 // Render sidecar captions as plain text above the main picture. The same
 // overlay stays visible when the optional SDR processing canvas is active.
 function seconds(s) {
@@ -25,7 +26,7 @@ function parse(text) {
   return cues;
 }
 
-export function captions(parent, video, screen) {
+export function captions(parent, video, screen, local = true) {
   const box = document.createElement("details");
   box.innerHTML = '<summary>Subtitles</summary><label>Open SRT or WebVTT<input type="file" id="caption-file" accept=".srt,.vtt"></label>' +
     '<label>Delay in seconds <input type="number" min="-60" max="60" step="0.1" value="0"></label>' +
@@ -39,17 +40,14 @@ export function captions(parent, video, screen) {
   let track, active = [], serial = 0;
   function reset() {
     serial++;
+    delay.onchange = null;
     if (track) for (const cue of active) track.removeCue(cue);
     active = [];
     clear.disabled = true;
     status.textContent = overlay.textContent = "";
   }
-  clear.onclick = reset;
-  video.addEventListener("emptied", reset);
-  input.onchange = async () => {
-    const file = input.files[0];
-    input.value = "";
-    if (!file) return;
+
+  const cancel = fileControl(box, input, status, "caption", local, async file => {
     if (!video.currentSrc) { status.textContent = "Open a video first."; return; }
     reset();
     const version = serial;
@@ -83,8 +81,11 @@ export function captions(parent, video, screen) {
       delay.onchange = populate;
       populate();
     } catch {
+      if (version !== serial) return;
       reset();
       status.textContent = "Choose a UTF-8 SRT or WebVTT file up to 2 MiB.";
     }
-  };
+  });
+  clear.onclick = () => { cancel(); reset(); };
+  video.addEventListener("emptied", clear.onclick);
 }

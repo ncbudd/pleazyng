@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { fileControl } from "./remote-file.js";
 // Open only the requested entry. No extraction to the filesystem, embedded
 // markup, remote images, scripts, encrypted entries or ZIP64 support.
 const MiB = 1024 * 1024;
@@ -148,10 +149,10 @@ async function fingerprint(file) {
   return Array.from(id, v => v.toString(16).padStart(2,"0")).join("");
 }
 
-export function setupReader(parent, video) {
+export function setupReader(parent, video, local = true) {
   const block = document.createElement("details");
   block.innerHTML = '<summary>Read on this device</summary><label>Text, EPUB or CBZ<input type="file" accept=".txt,.epub,.cbz" id="book-file"></label>' +
-    '<small>EPUB chapters open as text. Your files stay here. Reopen a file to resume.</small><div role="status"></div>';
+    '<small>EPUB chapters open as text. Reopen the same file to resume. HTTPS books up to 64 MiB.</small><div role="status"></div>';
   parent.append(block);
   const panel = document.createElement("dialog");
   panel.id = "reader";
@@ -200,10 +201,7 @@ export function setupReader(parent, video) {
     if (event.key === "ArrowLeft") back.click();
     if (event.key === "ArrowRight") next.click();
   };
-  input.onchange = async () => {
-    const file = input.files[0];
-    input.value = "";
-    if (!file) return;
+  fileControl(block, input, status, "book", local, async file => {
     status.textContent = "Opening…";
     input.disabled = true;
     try {
@@ -214,7 +212,7 @@ export function setupReader(parent, video) {
       panel.showModal();
       status.textContent = "";
       await show(Math.max(0,Math.min(saved,book.length-1)));
-    } catch { status.textContent = "Try a UTF-8 text file, a text EPUB or an unencrypted CBZ."; }
+    } catch { book = null; status.textContent = "Try a UTF-8 text file, a text EPUB or an unencrypted CBZ."; }
     finally { input.disabled = false; }
-  };
+  });
 }

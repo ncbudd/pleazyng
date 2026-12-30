@@ -57,6 +57,8 @@ class Reports(unittest.TestCase):
             self.assertIn("Jellyfin or Emby", self.templates[key]["cases"]["unattendedDvr"]["test"])
             self.assertIn("/public.m3u", self.templates[key]["cases"]["independentLibraries"]["test"])
         for key in ("browser", "vega"):
+            self.assertIn("/sync.srt", self.templates[key]["cases"]["captions"]["test"])
+            self.assertIn("/pages.cbz", self.templates[key]["cases"]["read"]["test"])
             self.assertIn("/live.ts", self.templates[key]["cases"]["localIptvRecording"]["test"])
             self.assertIn("manual rejoin", self.templates[key]["cases"]["watchTogether"]["test"])
         self.assertIn("/sample.m3u8", self.templates["roku"]["cases"]["localIptvRecording"]["test"])
@@ -102,6 +104,33 @@ class Counters(unittest.TestCase):
         self.assertTrue(hardware.soak(counted, "grid-clock"))
         data.update(platform="switch2", gridClock4kMs=0, grid4kMs=1800000)
         self.assertEqual(hardware.soak(data, "grid"), [])
+
+    def test_four_independent_panes(self):
+        timing = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+                      fel4kMs=0, neural4kMs=0, grid4kMs=1800000, gridClock4kMs=0, dvClock4kMs=0)
+        stats = dict(width=3840, height=2160, profile=0, sourceFrames=43200, fel=0, rpuOnly=0,
+                     midpoints=0, d3d11va=43200, gpu=0, overBudget=0, peakUs=30000)
+        xbox = dict(schema=1, platform="xbox", panes=[
+            dict(route="embedded", decoder=stats.copy(), softwareRetry=False) for _ in range(4)])
+        self.assertEqual(hardware.check_grid(xbox, timing), [])
+        self.assertTrue(hardware.check_grid(xbox, timing, 30))
+        xbox["panes"][1]["route"] = "system"
+        self.assertIn("pane 2 ended on system", hardware.check_grid(xbox, timing))
+        xbox["panes"][1]["decoder"]["url"] = "invalid"
+        with self.assertRaises(ValueError):
+            hardware.check_grid(xbox, timing)
+        switch = dict(schema=1, platform="switch2", audioPane=3, panes=[
+            dict(index=i, width=3840, height=2160, decoded=43205, shown=43200, dropped=0,
+                 fel=0, rpuOnly=0, midpoints=0, midpointMisses=0) for i in range(4)])
+        with self.assertRaises(ValueError):
+            hardware.check_grid(switch, timing)
+        timing["platform"] = "switch2"
+        self.assertEqual(hardware.check_grid(switch, timing), [])
+        switch["panes"][2]["dropped"] = 1
+        self.assertIn("pane 3 dropped", hardware.check_grid(switch, timing))
+        switch["panes"][2]["index"] = 0
+        with self.assertRaises(ValueError):
+            hardware.check_grid(switch, timing)
 
     def test_mixed_layers_and_fallback(self):
         xbox = dict(schema=1, platform="xbox", width=3840, height=2160, profile=7,

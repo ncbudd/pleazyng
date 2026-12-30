@@ -202,6 +202,53 @@ def exercise_reader(browser, site, kit, tmp, clip):
     print("Book pagination, resume, CBZ pixels, EPUB text and invalid archives passed")
 
 
+def exercise_remote_files(browser, site, kit, clip, vega=False):
+    page = browser.new_page()
+    page.set_default_timeout(8000)
+    base = "https://files.example/"
+    def serve(route):
+        req = route.request
+        assert not any(k in req.all_headers() for k in ("authorization", "cookie", "referer"))
+        filename = req.url.split("/")[-1]
+        if filename == "test.webm":
+            path = clip
+        else:
+            assert filename in ("sync.srt", "pages.cbz", "text.txt")
+            path = Path(kit)/"media"/filename
+        route.fulfill(path=path, headers={"Access-Control-Allow-Origin": "*"})
+    page.route(base + "**", serve)
+    page.goto(site)
+    if vega:
+        assert not page.locator("#book-file").is_visible()
+        page.fill("#url", base + "test.webm")
+        page.locator("#open button").first.click()
+    else:
+        page.set_input_files("#local-file", clip)
+    until(page, "document.querySelector('video').currentTime > 0.05")
+    page.get_by_text("Subtitles", exact=True).click()
+    page.fill("#caption-url", base + "sync.srt")
+    page.get_by_role("button", name="Load subtitles").click()
+    page.get_by_text("2 captions loaded").wait_for()
+    assert not page.input_value("#caption-url")
+    page.get_by_text("Read on this device").click()
+    for filename in ("text.txt", "pages.cbz"):
+        page.fill("#book-url", base + filename)
+        page.get_by_role("button", name="Open book").click()
+        page.wait_for_selector("#reader[open]")
+        if filename.endswith(".cbz"):
+            page.wait_for_selector("#reader canvas")
+        else:
+            until(page, "document.querySelector('#reader article').textContent.includes('Paragraph')")
+        page.click("#reader button:last-child")
+    for address in ("http://files.example/text.txt", "https://invalid@files.example/test.txt", base + "bad.exe"):
+        page.fill("#book-url", address)
+        page.get_by_role("button", name="Open book").click()
+        page.get_by_text("Check the file type", exact=False).wait_for()
+    assert "files.example" not in page.evaluate("JSON.stringify(localStorage)")
+    page.close()
+    print("HTTPS text, CBZ, captions, credential isolation and address rejection passed")
+
+
 def exercise_games(browser, site):
     page = browser.new_page()
     page.add_init_script("window.open = (...args) => window.opened = args")
@@ -251,6 +298,7 @@ def main(site, kit):
                 exercise(browser, f"http://127.0.0.1:{server.server_port}/", clip)
                 exercise_games(browser, f"http://127.0.0.1:{server.server_port}/")
                 exercise_reader(browser, f"http://127.0.0.1:{server.server_port}/", kit, tmp, clip)
+                exercise_remote_files(browser, f"http://127.0.0.1:{server.server_port}/", kit, clip)
                 browser.close()
         finally:
             server.shutdown()

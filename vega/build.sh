@@ -14,7 +14,8 @@ output=$(realpath -m -- "$1")
 src=$(cd -- "$(dirname -- "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-mkdir "$work/web" "$work/packages"
+mkdir "$work/web" "$work/packages" "$work/browser"
+cp "$src"/../browser/{reader,captions,remote-file}.js "$work/browser/"
 cp "$src"/{package.json,package-lock.json,gameInvite.ts} "$work/web/"
 cp -r "$src/web" "$work/web/"
 (cd "$work/web" && npm ci && npm run bundle)

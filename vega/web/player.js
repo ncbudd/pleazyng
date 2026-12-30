@@ -1,3 +1,5 @@
+import { setupReader } from "../../browser/reader.js";
+import { captions } from "../../browser/captions.js";
 import { setupGames } from "./games.js";
 import { setupPanes } from "./panes.js";
 import { setupRoom } from "./room.js";
@@ -132,6 +134,11 @@ if (browserEdition) {
     if (file) playVideo(URL.createObjectURL(file));
     event.target.value = "";
   };
+}
+if (!browserEdition) {
+  const panel = document.getElementById("documents");
+  captions(panel, video, document.getElementById("screen"), false);
+  setupReader(panel, video, false);
 }
 setupGames(browserEdition, bridgeRequest);
 

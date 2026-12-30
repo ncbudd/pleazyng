@@ -70,6 +70,47 @@ def ffmpeg(directory, *args):
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], cwd=directory, check=True)
 
 
+def uhd_encoder(codec):
+    return (["-c:v", "libx264", "-x264-params", "threads=4:scenecut=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"] if codec == "h264" else
+                   ["-c:v", "libx265", "-tag:v", "hvc1", "-x265-params",
+                    "pools=2:frame-threads=2:log-level=error:scenecut=0:open-gop=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"])
+
+
+def grid_media(folder, codec, seconds=1860):
+    """Four independent closed GOPs. Repeat only video packets, keeping AAC continuous."""
+    if codec not in ("h264", "hevc") or seconds < 4 or seconds % 4:
+        raise ValueError("Invalid grid fixture request")
+    paths = {}
+    for index, color in enumerate(("red", "yellow", "green", "blue"), start=1):
+        base = folder / "gop.mp4"
+        name = f"grid-{index}.mp4"
+        # The number of white bars and the pulse pitch identify the source
+        # even after a player changes the order or zooms in.
+        marks = "".join(f",drawbox=x={120 + i*200}:y=80:w=120:h=360:t=fill:color=white" for i in range(index))
+        pattern = ("testsrc2=size=3840x2160:rate=24:duration=4,"
+                   f"drawbox=y=0:w=iw:h=520:t=fill:color={color}{marks},"
+                   "drawbox=y=ih-160:w=iw:h=160:t=fill:color=white:enable='lt(mod(t,1),0.10)'")
+        ffmpeg(folder, "-f", "lavfi", "-i", pattern, *uhd_encoder(codec), "-g", "96", "-bf", "0",
+               "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-b:v", "3M", "-maxrate", "4M",
+               "-bufsize", "4M", "-color_range", "tv", base.name)
+        sound = (f"sine=frequency={220*index}:sample_rate=48000:duration={seconds},"
+                 "volume='if(lt(mod(t,1),0.10),0.5,0)':eval=frame")
+        ffmpeg(folder, "-stream_loop", str(seconds//4-1), "-i", base.name, "-f", "lavfi", "-i", sound,
+               "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-ac", "2",
+               "-movflags", "+faststart", name)
+        base.unlink()
+        dest = (folder / name).resolve()
+        video, audio = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams",
+                                                           "-of", "json", str(dest)]))["streams"]
+        if (video["codec_name"] != codec or (video["width"], video["height"]) != (3840, 2160)
+                or video["color_transfer"] != "bt709" or int(video["nb_frames"]) != seconds*24
+                or abs(float(video["duration"])-seconds) > .01 or audio["codec_name"] != "aac"
+                or audio["channels"] != 2 or abs(float(audio["duration"])-seconds) > .05):
+            raise ValueError("Grid video or audio failed verification")
+        paths["/"+name] = dest
+    return paths
+
+
 def media(folder):
     folder.mkdir()
     # White flash and a short tone at each integer second.
@@ -82,9 +123,7 @@ def media(folder):
     # One closed GOP. A lab can repeat the compressed packets for a half-hour
     # run without shipping a large file or stitching together player restarts.
     for codec in ("h264", "hevc"):
-        encoder = (["-c:v", "libx264", "-x264-params", "threads=4:scenecut=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"] if codec == "h264" else
-                   ["-c:v", "libx265", "-tag:v", "hvc1", "-x265-params",
-                    "pools=2:frame-threads=2:log-level=error:scenecut=0:open-gop=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"])
+        encoder = uhd_encoder(codec)
         ffmpeg(folder, "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=24:duration=4",
                *encoder, "-g", "96", "-bf", "0", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
                "-b:v", "6M", "-maxrate", "8M", "-bufsize", "8M", "-color_primaries", "bt709",
@@ -179,6 +218,10 @@ def reports(catalog):
             cases["downloads"] = ("Save /pulse.mp3 as Audio and download it. Remove its source, go offline and restart. "
                                   "Play and delete the copy. Cancel another transfer and check for partial copies.")
         if platform in ("browser", "vega"):
+            cases["read"] = ("Open HTTPS /pages.cbz and /text.txt. Turn a page, close and reopen to verify resume. "
+                             "Check the colors in the comic and reject an oversized download.")
+            cases["captions"] = ("Play /sync.mp4 and load HTTPS /sync.srt. Seek, apply a two-second delay, "
+                                 "remove captions and check that cues do not leak into the next video.")
             cases["localIptvRecording"] = ("Save /live.ts as Audio or video. Record, stop and play the clip offline. "
                                            "Discard the second attempt and verify that no copy appears.")
             cases["watchTogether"] = ("Host with a shared title on sync.mp4. Join from another client. Verify guest playback, "
@@ -271,7 +314,7 @@ def public_lists(origin, paths):
     }
 
 
-def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=None):
+def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=None, grid_fixture=None):
     root = root.resolve()
     paths = {}
     for name, sha in manifest["media"].items():
@@ -285,6 +328,8 @@ def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=
         codec, directory = long_fixture
         paths["/soak.mp4"] = extend_motion(paths[f"/motion-{codec}.mp4"], directory)
 
+    if grid_fixture:
+        paths.update(grid_media(grid_fixture[1], grid_fixture[0]))
     playlists = public_lists(origin, paths)
     slots = threading.BoundedSemaphore(2)
 
@@ -448,6 +493,69 @@ def soak(data, route):
     return issues
 
 
+def check_grid(data, timing, fps=24):
+    """Review all active panes alongside the timed run. Never count system clocks as decoded frames."""
+    device = data["platform"]
+    if device != timing["platform"] or type(data["schema"]) is not int or data["schema"] != 1:
+        raise ValueError("Mismatched reports or invalid schema")
+    issues = soak(timing, "grid")
+    if not 19 <= fps <= 61:
+        raise ValueError("Invalid frame rate")
+    expected = {"schema", "platform", "panes"}
+    if device == "switch2":
+        expected.add("audioPane")
+    panes = data["panes"]
+    if set(data) != expected or not isinstance(panes, list) or not 1 <= len(panes) <= 4:
+        raise ValueError("Invalid pane list")
+    if len(panes) != 4:
+        issues.append("four active panes required")
+    indices = set()
+    for slot, row in enumerate(panes):
+        if not isinstance(row, dict):
+            raise ValueError("Invalid pane")
+        if device == "switch2":
+            index = row["index"]
+            if type(index) is not int or not 0 <= index < 4 or index in indices:
+                raise ValueError("Invalid or duplicate pane index")
+            indices.add(index)
+            if set(row) != {"index", "width", "height", "decoded", "shown", "fel", "rpuOnly",
+                            "dropped", "midpoints", "midpointMisses"}:
+                raise ValueError("Invalid presenter counters")
+            values = {k: v for k, v in row.items() if k not in ("index", "width", "height")}
+            values.update(seeks=0, rebuffers=0, serverConverted=0, elapsedMs=0)
+            width, height, count = row["width"], row["height"], row["shown"]
+        else:
+            index = slot
+            route = row["route"]
+            if (route not in ("system", "server", "embedded", "failed", "opening")
+                    or not {"route", "softwareRetry"} <= set(row) <= {"route", "softwareRetry", "decoder"}
+                    or type(row["softwareRetry"]) is not bool):
+                raise ValueError("Invalid Xbox pane route")
+            if route != "embedded":
+                issues.append(f"pane {index+1} ended on {route}")
+            if "decoder" not in row and route != "embedded":
+                continue
+            values = row["decoder"]
+            if not isinstance(values, dict) or set(values) != {"width", "height", "profile", "sourceFrames", "fel",
+                    "rpuOnly", "midpoints", "d3d11va", "gpu", "overBudget", "peakUs"}:
+                raise ValueError("Invalid decoder counters")
+            width, height, count = values["width"], values["height"], values["sourceFrames"]
+        for issue in counters(dict(values, schema=1, platform=device, error=0), []):
+            issues.append(f"pane {index+1} {issue}")
+        if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+            raise ValueError("Invalid pane dimensions")
+        if (width, height) != (3840, 2160):
+            issues.append(f"pane {index+1} is not UHD")
+        # Counts cover the whole playback. Allow one picture at either
+        # sample boundary, but reject a slow decoder on a fast source.
+        if count + 2 < fps * timing["grid4kMs"] / 1000:
+            issues.append(f"pane {index+1} has too few frames for the declared cadence")
+    if device == "switch2" and (0 not in indices or type(data["audioPane"]) is not int
+                                or data["audioPane"] not in indices):
+        raise ValueError("Invalid audio or primary pane")
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -460,10 +568,16 @@ def main():
     server.add_argument("--origin", help="HTTPS origin seen by the device, for absolute M3U, RSS and live TS tests")
     server.add_argument("--cert", type=Path, help="PEM chain for direct TLS. Omit when using an HTTPS reverse proxy.")
     server.add_argument("--key", type=Path, help="PEM key for direct TLS")
-    server.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
+    generated = server.add_mutually_exclusive_group()
+    generated.add_argument("--grid", choices=("hevc", "h264"), help="Four distinct 31-minute UHD videos with audio")
+    generated.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
     stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "d3d11va", "gpu", "midpoints"), default=[])
+    grid_check = commands.add_parser("grid", help="Review a four-pane UHD run against its timed report")
+    grid_check.add_argument("panes", type=Path)
+    grid_check.add_argument("timing", type=Path)
+    grid_check.add_argument("--fps", type=float, default=24, help="Source cadence shared by all four clips")
     timed = commands.add_parser("soak")
     timed.add_argument("file", type=Path)
     timed.add_argument("--expect", choices=RUNS, required=True)
@@ -502,6 +616,12 @@ def main():
         results = edition_matrix(manifest["editions"], (json.loads(p.read_text(encoding="utf-8-sig")) for p in args.reports))
         print(json.dumps(results, indent=2))
         return 2 if any(value["status"] != "recorded" for value in results.values()) else 0
+    elif args.action == "grid":
+        panes = json.loads(args.panes.read_text(encoding="utf-8-sig"))
+        timing = json.loads(args.timing.read_text(encoding="utf-8-sig"))
+        issues = check_grid(panes, timing, args.fps)
+        print(json.dumps({"review": issues, "sourceFps": args.fps, "physicalOutputVerified": False}, indent=2))
+        return 2 if issues else 0
     elif args.action == "soak":
         data = json.loads(args.file.read_text(encoding="utf-8-sig"))
         issues = soak(data, args.expect)
@@ -528,6 +648,7 @@ def main():
     elif args.action == "serve":
         with tempfile.TemporaryDirectory() as work:
             extra = (args.long, Path(work)) if args.long else None
+            grid = (args.grid, Path(work)) if args.grid else None
             manifest = json.loads((HERE / "manifest.json").read_text())
             tls = None
             if args.cert or args.key:
@@ -535,10 +656,14 @@ def main():
                     parser.error("Direct HTTPS requires --cert, --key and --origin")
                 tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 tls.load_cert_chain(args.cert, args.key)
-            with serve_files(HERE, manifest, args.bind, args.port, extra, args.origin, tls) as http:
+            with serve_files(HERE, manifest, args.bind, args.port, extra, args.origin, tls, grid) as http:
                 first = "soak.mp4" if args.long else "sync.mp4"
                 base = args.origin or f"http://{args.bind}:{http.server_port}"
-                print(f"Serving fixtures at {base}/{first}", flush=True)
+                if grid:
+                    for n in range(1,5):
+                        print(f"Pane {n} at {base}/grid-{n}.mp4", flush=True)
+                else:
+                    print(f"Serving fixtures at {base}/{first}", flush=True)
                 http.serve_forever()
     else:
         report = json.loads(args.report.read_text(encoding="utf-8"))

@@ -80,6 +80,11 @@ up to 2 MiB. Use a positive delay for later captions or a negative delay
 for earlier ones. Text appears over the main video. Use the player's
 **Full screen** control to keep the overlay visible.
 
+Both controls also accept direct HTTPS links with a matching extension.
+The file server must allow cross-origin reads without credentials or redirects.
+Remote EPUB and CBZ files are limited to 64 MiB, text to 8 MiB and
+subtitles to 2 MiB. Links are cleared on submission.
+
 Run `python3 browser/test_rooms.py SITE_DIR KIT_DIR` with Playwright
 Chromium and FFmpeg for local room, multiview, caption and reading tests.
 The room relay is simulated inside Playwright.

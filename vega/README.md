@@ -105,3 +105,16 @@ Select a pane and choose **Listen to this video** to switch the audio.
 Choose **Main video only** to release the extra decoders. The main video
 owns Watch Together and video processing. Test simultaneous decoder capacity
 on each device.
+
+## Books and external subtitles
+
+Open **Read on this device** and enter a direct HTTPS address for a UTF-8
+text file, text EPUB or CBZ. Select Previous or Next to navigate. Open the
+same file to resume when local storage is available. For subtitles start a
+video, open **Subtitles**, enter an HTTPS SRT or WebVTT link, then adjust
+the delay in seconds.
+
+The file server must allow direct cross-origin reads without cookies or
+redirects. The address must end in the file extension. Limits are 8 MiB for
+plain text, 64 MiB for books and 2 MiB for subtitles. Test compressed
+archives and caption rendering in the target WebView.

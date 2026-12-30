@@ -81,6 +81,12 @@ Restart the app and pair again. Test the gateway separately. See the
 [port guide](https://github.com/snapetech-org/pleazyng/blob/main/docs/maintainers/console-ports.md)
 for the controller shortcuts.
 
+On Roku open **Saved games**. On Vega and browser expand **Play a game**.
+Save two gateway invitations under the same name on different services.
+Check search, favorites, relaunch and removal. After restarting the app or
+reloading the tab, confirm that each game needs a new invitation. Check
+the saved records for names, service and favorites only.
+
 On Xbox and PS5 open **Saved games**. On Switch 2 press L on the game screen.
 Import a Sunshine list, add a Steam ID and title, favorite one item and
 restart the app. Verify the saved title after pairing, then check Recent
@@ -93,7 +99,34 @@ Use the lab host address and open `/soak.mp4`. Replace `hevc` with `h264`
 to compare decoder paths. FFmpeg and ffprobe must be on PATH with about
 2 GB of temporary space. This remuxes 44,640 moving test frames into a
 single 31-minute silent timeline. It exercises SDR cadence only. Use
-independent titles for multiview, and real layered media for FEL.
+independent titles for multiview and real layered media for FEL.
+
+For a repeatable multiview run, use the same server command with
+`--grid h264` or `--grid hevc` in place of `--long hevc`. Allow about
+5 GB of temporary space. Open `/grid-1.mp4` through `/grid-4.mp4` as
+separate sources. Each 31-minute 4K24 stream has a different banner,
+one to four white bars and a 220, 440, 660 or 880 Hz pulse during the
+white flash. Count from the first pane. Move audio focus, check that
+only the matching pulse is audible and verify that the other pictures
+keep moving. On Switch 2 use ZL + A. On Xbox move the D-pad. Leave
+all panes visible and stop the grid together before the clips end.
+
+Save the pane and timing reports from the same playback session, before
+opening another title. Switch 2 writes `last-grid.json` on exit from
+playback with secondary panes active. On Xbox use **Playback capabilities**
+and save both the multiview report and the timed report. Run the combined
+check on the lab host.
+
+```sh
+python3 hardware.py grid last-grid.json last-soak.json --fps 24
+```
+
+This checks for four UHD sources, decoder or presenter evidence, an
+uninterrupted 30-minute run and sufficient total source frames for the
+specified cadence. Exit 2 flags issues for review. A system-only clock,
+conversion or a missing pane cannot satisfy the combined check. Reports
+do not identify the recording session, so store each pair together.
+The counts cannot verify audio, screen scanout or the HDMI signal.
 
 Run separate sessions with at least 31 minutes of representative material.
 Keep all four panes visible during the grid test. Use a known nested

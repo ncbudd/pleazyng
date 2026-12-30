@@ -36,6 +36,15 @@
       #sources-controls form, #panes-form, #panes-actions { flex-wrap: wrap; }
       #room-fields { display: flex; gap: .5rem; flex-wrap: wrap; }
       #room-fields input { flex-basis: 10rem; }
+      #documents details { margin: .8rem 0; }
+      #reader { width: 90vw; height: 90vh; background: #161d26; color: white; border: none; }
+      #reader[open] { display: flex; flex-direction: column; }
+      #reader article { flex: 1; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 1.2em/1.6 serif; }
+      #reader canvas { position: static; display: block; width:auto; max-width:100%; height:auto; margin:auto; }
+      #captions { position:absolute; inset:auto 4% 10%; text-align:center; white-space:pre-line; pointer-events:none;
+        color:white; background:#000c; z-index:1; max-height:80%; overflow:hidden; }
+      #screen.grid #captions { inset:auto 52% 55% 2%; font-size:.75em; max-height:40%; }
+      #captions:empty { display:none; }
       #screen.grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
       #screen.grid video { position: relative; min-width: 0; min-height: 0; }
       #screen.grid #output { width: calc(50% - 1px); height: calc(50% - 1px); top: 0; left: 0; }
@@ -263,6 +272,7 @@
         </div>
         <div id="game-list" aria-label="Saved games"></div>
       </details>
+      <div id="documents" class="extras"></div>
       <button type="button" class="extras" id="listen" hidden>Listen to audio</button>
       <form class="extras" id="open">
         <label for="url">Media URL</label
