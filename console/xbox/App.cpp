@@ -274,6 +274,7 @@ struct App : ApplicationT<App> {
         } catch (...) {append(label(L"HDMI mode information unavailable."));}
     }
     #include "Playback.h"
+    #include "Downloads.h"
     #include "Grid.h"
     #include "Library.h"
     #include "Game.h"
@@ -287,6 +288,7 @@ struct App : ApplicationT<App> {
         clear(L"Connect a library or open a stream");
         gatewayKey.Password(L"");
         button(L"Game streaming  •  Moonlight and Steam",[this]{games();});
+        button(L"On this Xbox  •  Downloads",[this]{downloads();});
         button(L"Saved libraries",[this]{profiles();});
         button(L"Reading room  •  EPUB, CBZ, PDF and text",[this]{readBook();});
         append(provider); append(server); append(username); append(secret);
@@ -298,6 +300,11 @@ struct App : ApplicationT<App> {
             auto value=address(S(url.Text()));
             if(picking){addTile(L"Direct stream",{value,{},{}});url.Text(L"");}
             else play({L"",L"Direct stream",L""},{value,{},{}});
+        });
+        button(L"Download URL for offline playback",[this]{
+            auto value=address(S(url.Text()));S path=Uri(value).Path().c_str();
+            auto dot=path.rfind(L'.');
+            confirmCopy({L"",L"Offline media",L"",0,false,dot==S::npos?L"":lower(path.substr(dot))},value);
         });
         button(L"Browse local files",[this]{pick();});
         tileControls();
@@ -374,6 +381,7 @@ struct App : ApplicationT<App> {
         home();
     }
     void back() {
+        if(copying){cancelCopy();return;}
         if(grid){closeGrid();return;}
         if(decoder&&!playing){++generation;releaseDecoder();local=nullptr;status.Text(L"Opening cancelled.");return;}
         if(book){closeBook();return;}
@@ -523,6 +531,7 @@ struct App : ApplicationT<App> {
     fire_and_forget browse(LibraryPage p, bool push=true) {
         auto id=++generation;
         try {
+            pairing=false;
             if (push) history.push_back(p);
             clear(L"Loading…");
             auto backButton=button(history.size()>1?L"‹  Back":L"Sign out",[this]{back();});
@@ -538,8 +547,8 @@ struct App : ApplicationT<App> {
                 else path=L"/library/metadata/"+encode(p.id)+L"/children";
                 path+=(path.find(L'?')==S::npos?L"?X-Plex-Container-Start=":L"&X-Plex-Container-Start=")+std::to_wstring(p.offset)+L"&X-Plex-Container-Size=36";
             } else {
-                path=p.live?L"/LiveTv/Channels?UserId="+encode(user):L"/Users/"+encode(user)+(top?L"/Views?":L"/Items?Fields=MediaSources,UserData,Overview,Path&SortBy=SortName");
-                if (resume) path=L"/Users/"+encode(user)+L"/Items/Resume?MediaTypes=Video&Fields=MediaSources,UserData";
+                path=p.live?L"/LiveTv/Channels?UserId="+encode(user):L"/Users/"+encode(user)+(top?L"/Views?":L"/Items?EnableUserData=true&Fields=MediaSources,Overview,Path,CanDownload&SortBy=SortName");
+                if (resume) path=L"/Users/"+encode(user)+L"/Items/Resume?MediaTypes=Video&Fields=MediaSources&EnableUserData=true";
                 else if (!p.id.empty()) path+=L"&ParentId="+encode(p.id);
                 if (!p.query.empty()) path+=L"&Recursive=true&SearchTerm="+encode(p.query);
                 path+=L"&StartIndex="+std::to_wstring(p.offset)+L"&Limit=36";
@@ -613,6 +622,8 @@ struct App : ApplicationT<App> {
                 description.Children().Append(subtitle);
                 tile.Children().Append(description);
                 action.Content(tile);
+                if(!plex&&!picking&&!e.folder&&e.type!=L"tvchannel"&&flag(row,L"CanDownload")&&offlineType(e.extension))
+                    button(L"Download   •   "+e.title,[this,e]{confirmCopy(e);});
             }
             for(auto& lane:artwork)covers(id,std::move(lane));
             if(!items.Size()) append(label(L"No titles found."));

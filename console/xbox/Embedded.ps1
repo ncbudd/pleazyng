@@ -24,9 +24,10 @@ $env:PATH = "$native;$base\vclibs;$env:PATH"
 Invoke-Checked cl.exe (@('/nologo','/std:c11','/O2','/MD','/D_CRT_SECURE_NO_WARNINGS') + $ffincludes +
     @("$PSScriptRoot\..\video\test.c","/Fe:$base\test-fel.exe",'/link','windowsapp.lib') + $fflibs)
 function Test-EmbeddedRuntime {
-    Get-ChildItem "$native\*.dll","$base\test-fel.exe" | ForEach-Object {
-        Write-Host $_.Name
-        & dumpbin.exe /dependents $_.FullName | Select-String '\.dll$'
-    }
     Invoke-Checked "$base\test-fel.exe" @()
+    $encoded = Get-Content -Raw "$PSScriptRoot\test-24fps.mkv.b64"
+    [IO.File]::WriteAllBytes("$base\fixture.mkv",[Convert]::FromBase64String($encoded))
+    Invoke-Checked cl.exe ($flags + $ffincludes + @("/I$PSScriptRoot\..\common","$PSScriptRoot\decoder_test.cpp",
+        "/Fe:$base\test-playback.exe",'/link','windowsapp.lib','mfuuid.lib','mfplat.lib') + $fflibs)
+    Invoke-Checked "$base\test-playback.exe" @()
 }

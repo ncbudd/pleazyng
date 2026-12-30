@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The fixture is one second of a white box on black, 96x64 SDR BT.709,
+// 24 fps H.264 with two keyframes and a silent stereo AAC track.
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.Web.Http.h>
+#include <winrt/Windows.Web.Http.Headers.h>
+#include <winrt/Windows.Media.Core.h>
+#include <mfapi.h>
+#include <mfobjects.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <deque>
+#include <fstream>
+#include <memory>
+#include <vector>
+
+using namespace winrt;
+using namespace Windows::Foundation;
+using namespace Windows::Web::Http;
+using S=std::wstring;
+#include "Embedded.h"
+
+int main() {
+    using namespace embedded;
+    try {
+        init_apartment(apartment_type::multi_threaded);
+        check_hresult(MFStartup(MF_VERSION));
+        std::ifstream file("fixture.mkv",std::ios::binary);
+        std::vector<uint8_t> fixture((std::istreambuf_iterator<char>(file)),{});
+        require(!fixture.empty());
+        auto d=std::make_shared<Decoder>();
+        InMemoryRandomAccessStream input; DataWriter writer;
+        writer.WriteBytes(fixture);input.WriteAsync(writer.DetachBuffer()).get();
+        d->input.file=input;
+        puts("Opening H.264 + AAC via the packaged UWP libraries");
+        d->open(true,true);
+        require(d->width==96&&d->height==64&&d->motion&&!d->fel&&d->audio.codec);
+        auto source=Decoder::create(d);
+        require(bool(source));
+        int64_t last=-1;
+        unsigned count=0,pcm=0;
+        while(auto sample=d->next(false)) {
+            auto now=sample.Timestamp().count();
+            require(now>last&&sample.Buffer().Length()==96*64*3/2);
+            last=now;++count;
+        }
+        while(auto sample=d->next(true))pcm+=sample.Buffer().Length();
+        printf("%u output pictures, %u generated, %u PCM bytes\n",count,d->generated.load(),pcm);
+        require(count==47&&d->generated==23&&pcm>=48000*4);
+        d->seek(5000000);
+        auto first=d->next(false);
+        require(first&&first.Timestamp().count()>=5000000);
+        require(!d->pending);
+        d->input.stopped=true;
+        require(Reader::read(&d->input,fixture.data(),1)==AVERROR_EXIT);
+        source.Close();
+        // Base frames retain every code and only shift to P010 packing.
+        AVFrame *frame=av_frame_alloc();
+        require(frame!=nullptr);
+        frame->width=frame->height=32;frame->format=AV_PIX_FMT_YUV420P10LE;
+        require(av_frame_get_buffer(frame,32)==0);
+        for(int c=0;c<3;c++)for(int y=0;y<(c?16:32);y++)
+            for(int i=0;i<(c?16:32);i++)plz_row(frame,c,y)[i]=c?512:300;
+        PQTransform color;
+        std::vector<uint16_t> p010(32*32*3/2);
+        color.write(frame,p010.data(),false);
+        require(p010[0]==(300<<6)&&p010.back()==(512<<6));
+        color.input[0]=color.input[3]=color.input[6]=1;
+        color.linear[0]=color.linear[4]=color.linear[8]=1;
+        color.write(frame,p010.data(),true);
+        require(abs(int(p010[0]>>6)-321)<=2&&p010.back()==(512<<6));
+        av_frame_free(&frame);
+        puts("Xbox demux, neural playback, audio, seek, cancellation and P010 conversion passed");
+        return 0;
+    }catch(hresult_error const& err) {
+        fprintf(stderr,"Xbox playback test failed: %08x %ls\n",unsigned(err.code().value),err.message().c_str());
+        return 1;
+    }
+}
