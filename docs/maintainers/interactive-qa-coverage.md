@@ -4072,3 +4072,22 @@ Jellyfin fixture. Its Android aggregate
 has Fold, phone, and Fire TV active; Amazon Fire Tablet and iOS are queued, and
 Automotive awaits the four-job Android concurrency slots. No newer-source
 interaction result is complete yet.
+
+### Linux post-Back return assertion — 2026-12-30 07:05 UTC
+
+Both architectures in Linux run
+[`52697406858`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406858)
+from `442f4ec0f` reached movie details, recorded the missing Back accessibility
+node, and used the visible arrow to return to the populated search results.
+The harness then waited for the input's original empty-field label even though
+the populated field was named with the query. That harness assertion failed
+before Settings or Downloads. The screenshots, trees, events, job logs and app
+logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52697406858/linux-x64/`
+and `.../linux-arm64/`.
+
+The return assertion now waits for the visible `Maestro Movie` result and then
+continues into Settings and Downloads. The unresolved Back accessibility
+finding remains in the run result, so this change advances coverage but does
+not turn Linux into a pass. The focused Linux harness tests and source
+compilation pass; exact-source x64 and ARM64 requalification is pending.

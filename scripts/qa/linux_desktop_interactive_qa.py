@@ -451,8 +451,7 @@ class DesktopUiSession:
         self.capture("search-results")
         self.click("Maestro Movie")
         self.wait_any(("Play", "Resume"))
-        self.return_from_movie_details(search_field)
-        self.wait("Maestro Movie")
+        self.return_from_movie_details("Maestro Movie")
 
         self.click("Settings")
         self.wait("Video Playback")
