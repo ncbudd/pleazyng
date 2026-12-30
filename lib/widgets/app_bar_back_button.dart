@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../focus/focusable_wrapper.dart';
 import '../i18n/strings.g.dart';
+import '../utils/platform_detector.dart';
 import 'app_icon.dart';
 
 /// Defines the visual style of the back button
@@ -136,6 +137,9 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       ),
     );
 
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button;
+    final needsCircularSafeArea =
+        widget.style == BackButtonStyle.circular &&
+        (Theme.of(context).platform != TargetPlatform.linux || PlatformDetector.isTV());
+    return needsCircularSafeArea ? SafeArea(child: button) : button;
   }
 }

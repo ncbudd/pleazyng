@@ -128,6 +128,29 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('desktop AppBar circular Back keeps its name without a nested safe area', (tester) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.linux),
+          home: Scaffold(
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              leading: AppBarBackButton(style: BackButtonStyle.circular, onPressed: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final back = find.bySemanticsLabel(t.common.back);
+    expect(back, findsOneWidget);
+    expect(tester.getSemantics(back).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(find.descendant(of: find.byType(AppBarBackButton), matching: find.byType(SafeArea)), findsNothing);
+  });
+
   testWidgets('without onPressed it pops like a system back: a PopScope can veto it', (tester) async {
     var blocked = 0;
     var allowPop = false;
