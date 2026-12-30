@@ -79,13 +79,7 @@ void main() {
         record('dismiss', 'Add source menu');
       }
 
-      final settings = find.text('Settings');
-      if (settings.evaluate().isEmpty) {
-        await tap(tester, find.text('More'), 'More');
-        record('open-menu', 'More navigation');
-        await waitFor(tester, settings, 'Settings in More navigation');
-      }
-      await tap(tester, settings, 'Settings');
+      await tap(tester, find.bySemanticsLabel('Settings'), 'Settings');
       await waitFor(tester, find.text('Appearance'), 'Settings categories');
       record('assert-visible', 'Appearance');
       await tap(tester, find.text('Video Playback'), 'Video Playback');
