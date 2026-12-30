@@ -489,6 +489,18 @@ class DesktopUiSession:
         if self.wait_until_visible("Back", timeout=3):
             self.click("Back")
         else:
+            # Keep the full native button metadata with the finding so a
+            # missing name can be distinguished from a missing AT-SPI node.
+            try:
+                button_details = self.request("dump-buttons")
+                (self.evidence / "movie-details-native-buttons.json").write_text(
+                    json.dumps(button_details, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+            except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                (self.evidence / "movie-details-native-buttons-error.txt").write_text(
+                    str(error) + "\n", encoding="utf-8"
+                )
             # Preserve the app-level accessibility defect while using the
             # visible control to continue qualifying independent destinations.
             # The arrow is at the stable top-left position in this workflow's
