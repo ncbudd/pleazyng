@@ -17,12 +17,63 @@ user. Do not run the application as root.
     ./pleazyng-freebsd --check
     ./pleazyng-freebsd
 
-If the graphics driver cannot create a context, try Mesa software rendering.
+GPU decoding and display checks
+-------------------------------
 
-    ./pleazyng-freebsd --software
+Use a working FreeBSD DRM/KMS driver and make the GPU render nodes visible
+and accessible to your desktop user under the Linuxulator devfs mount.
+For Intel and AMD, install the Linux VA-API and Mesa packages in the
+updated ubuntu-24.04.txt even if you already installed the previous runtime.
+Use a matching Linux driver stack for other GPUs. The launcher does not
+load kernel modules, grant permissions or replace host drivers.
 
-This affects the desktop renderer. It does not guarantee hardware decoding,
-HDR, direct display access or support for a particular sound device.
+    ./pleazyng-freebsd --check-video
+    ./pleazyng-freebsd --check-hardware /path/to/local-10bit-hevc.mkv
+
+The first command lists VA-API decode profiles and available Wayland
+protocols. The second decodes a local clip with the bundled player without
+opening a window. It reports hwdec-current, transfer and primaries. Exit 0
+means a hardware decoder produced output, 2 means hardware decoding was
+not confirmed and 1 means no frame was decoded. A timeout is a failure.
+The headless check uses copy-back. Hardware interop with the visible video
+surface can differ. Check hwdec-current in the playback log for that stream.
+
+Turn hardware decoding on in Pleazyng. Automatic selection keeps Wayland
+zero-copy available and prefers an accessible HEVC Main 10 render node for
+VA-API copy-back. If several GPUs are installed, request a specific node
+for copy-back, using a node from --check-video, for example
+
+    PLEAZYNG_FREEBSD_RENDER_NODE=/dev/dri/renderD129 ./pleazyng-freebsd
+
+A requested device must pass the VA-API decode probe. Unsupported streams
+can still fall back to another available decoder or software. The app's
+hardware decoding preference can disable acceleration. For a software-only
+launch use --software. Add --sdr to disable HDR and direct output.
+
+HDR and Dolby Vision
+--------------------
+
+Enable HDR in the desktop display settings and in Pleazyng. PQ and HLG
+output on Wayland require colour management, a deep video surface and an
+HDR output. The player checks the source and output again after a monitor
+change. SDR displays retain tone mapping.
+
+For Dolby Vision enable the experimental renderer and allow Dolby Vision.
+Decoding the picture and metadata does not confirm HDMI output. Fullscreen
+direct presentation needs a compositor offering a DRM lease for the HDMI
+display, a supported driver signalling property, compatible sink and mode,
+and a successful atomic presentation. Standard and low-latency Dolby Vision
+need the corresponding bridge support. Stock HDR10 metadata alone cannot
+send either signal. An SDR desktop may provide a separate eligible lease.
+Direct presentation requires subtitles off. When several outputs qualify,
+select a unique connector explicitly, for example
+
+    PLEAZYNG_STANDARD_DV_CONNECTOR=HDMI-A-1 ./pleazyng-freebsd
+
+The app never takes an ambiguous connector. Failed or withdrawn leases
+return to embedded playback. A protocol advertisement, a decoder profile
+or an input labelled Dolby Vision does not establish the TV signal. Check
+the active playback output and the display's signal information together.
 
 Runtime setup for administrators
 --------------------------------

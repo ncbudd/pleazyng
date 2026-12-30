@@ -12,6 +12,7 @@
 #include <stdexcept>
 
 #include "../visualizer/visualizer_session.h"
+#include "direct_hdr_target.h"
 #include "drm_standard_dv_output.h"
 #include "plane_render_executor.h"
 #include "wayland_video_surface.h"
@@ -480,6 +481,22 @@ static void standard_dv_source_changed(MpvPlugin* self, mpv::StandardDvSourceEve
   }
 }
 
+static std::optional<mpv::DrmLeaseTarget> direct_hdr_target(MpvPlugin* self) {
+  return mpv::DirectHdrTarget(
+      self->video_surface->drm_lease().Offers(), mpv::ParseOutputHdrPolicy(g_getenv("PLEAZYNG_HDR_OUTPUT")),
+      g_getenv("PLEAZYNG_STANDARD_DV_CONNECTOR"), self->video_surface->hdr_active());
+}
+
+// A FreeBSD compositor may offer an independent HDMI output while running
+// its own desktop in SDR. Discovery is asynchronous. Remember the user's HDR
+// preference while waiting for an offer, but never infer a connected display
+// or active signal from the environment or the renderer alone.
+static bool freebsd_direct_renderer(MpvPlugin* self) {
+  return g_strcmp0(g_getenv("PLEAZYNG_FREEBSD"), "1") == 0 && self->player &&
+         self->player->HasDirectDvRenderer() &&
+         mpv::ParseOutputHdrPolicy(g_getenv("PLEAZYNG_HDR_OUTPUT")) != mpv::OutputHdrPolicy::kSdr;
+}
+
 static void start_standard_dv(MpvPlugin* self) {
   const auto now = g_get_monotonic_time();
   if (self->standard_dv || !self->hdr_wanted || self->standard_dv_blocked || self->standard_dv_recheck_at > now ||
@@ -487,16 +504,7 @@ static void start_standard_dv(MpvPlugin* self) {
     return;
   if (mpv::ParseOutputHdrPolicy(g_getenv("PLEAZYNG_HDR_OUTPUT")) == mpv::OutputHdrPolicy::kSdr) return;
   self->standard_dv_recheck_at = now + G_TIME_SPAN_SECOND;
-  const char* preferred = g_getenv("PLEAZYNG_STANDARD_DV_CONNECTOR");
-  std::optional<mpv::DrmLeaseTarget> target;
-  for (const auto& offer : self->video_surface->drm_lease().Offers()) {
-    if (!offer.driver.can_request_video_lease() || (preferred && offer.name != preferred)) continue;
-    // Keep the working compositor HDR path unless the selected lease
-    // offers a dynamic mode or the user explicitly chose this connector.
-    if (!preferred && offer.driver.static_only() && self->video_surface->hdr_active()) continue;
-    if (target) return;  // Never take an ambiguous output away from the compositor.
-    target = offer.target;
-  }
+  const auto target = direct_hdr_target(self);
   int width = 0, height = 0;
   double fps = 0;
   if (!target || !self->player->ReadStandardDvVideo(&width, &height, &fps) ||
@@ -818,13 +826,13 @@ static mpv::HdrMetadata read_source_hdr_metadata(MpvPlugin* self) {
   return metadata;
 }
 
-// Whether the client and the display could carry HDR at all, before the source
-// is considered. Both halves must agree: this client has to be able to describe
-// an HDR plane, and the output the surface sits on has to actually be in HDR.
-// The second can change under us when the window moves between monitors, which
-// is why nothing caches it.
+// An offer can disappear from discovery while we hold its lease. Report
+// capability here. Active output still comes from presenter acknowledgements.
+// Keep the compositor's actual description gate independent in decide_hdr().
 static bool hdr_available(MpvPlugin* self) {
-  return self->video_surface != nullptr && self->video_surface->supports_hdr() && self->video_surface->output_is_hdr();
+  if (!self->video_surface) return false;
+  if (self->video_surface->supports_hdr() && self->video_surface->output_is_hdr()) return true;
+  return freebsd_direct_renderer(self) && (self->standard_dv || direct_hdr_target(self).has_value());
 }
 
 // One gate, in hdr_metadata.h, so the four conditions and the peak clamp are
@@ -1484,6 +1492,7 @@ static gboolean start_video_plane(MpvPlugin* self, FlView* view, std::string* er
   self->video_surface->SetFrameCallback([self]() { render_video_plane(self, FALSE); });
   self->video_surface->SetForcedRenderCallback([self]() { render_video_plane(self, TRUE); });
   self->video_surface->SetDrmEventCallback([self](bool offers_changed) {
+    if (offers_changed && freebsd_direct_renderer(self)) send_named_event(self, "hdr-output-changed");
     if (self->standard_dv) {
       render_video_plane(self, FALSE);
     } else if (offers_changed) {
@@ -2003,12 +2012,11 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
         // permanently SDR while Dart went on believing HDR was enabled - it
         // swallows this error and keeps the setting persisted.
         //
-        // A plane that can never describe HDR is a different matter. That is
-        // fixed for the session - an 8-bit config, or a compositor without the
-        // colour-management pieces - so refusing is honest and Dart can say so.
+        // An 8-bit plane cannot carry HDR. A separate FreeBSD DRM lease can
+        // still carry a qualified fullscreen DV picture on its own framebuffer.
         const gboolean previous_wanted = self->hdr_wanted;
         self->hdr_wanted = enabled ? TRUE : FALSE;
-        if (enabled && !(self->video_surface->supports_hdr())) {
+        if (enabled && !self->video_surface->supports_hdr() && !freebsd_direct_renderer(self)) {
           self->hdr_wanted = previous_wanted;
           response = FL_METHOD_RESPONSE(fl_method_error_response_new(
               "HDR_UNSUPPORTED", "This compositor or video plane cannot carry HDR", nullptr));

@@ -148,6 +148,10 @@ class MpvPlayer {
   bool RenderToSurface(EGLSurface surface, int width, int height);
   void SetPs5DvBridge(bool enabled);
   bool Ps5DvAudioFiltered() const { return ps5_dv_audio_.filtering(); }
+  bool HasDirectDvRenderer() const {
+    std::lock_guard<std::mutex> lock(native_mutex_);
+    return !disposed_ && mpv_gl_ && standard_dv_engine_version_ != 0;
+  }
   bool ReadStandardDvVideo(int* width, int* height, double* fps);
   std::optional<PreparedStandardDvFrame> RenderStandardDv(
       EGLSurface surface, int width, int height, const StandardDvFrameAdapter& adapter, uint32_t* pixels, size_t stride,

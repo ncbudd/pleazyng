@@ -45,10 +45,12 @@ probe=0
 timeout 40 /compat/ubuntu/usr/bin/env PLEAZYNG_FREEBSD_SOFTWARE=1 LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
 # Test color negotiation, Dolby metadata packing, and connector state machines
 # under Linuxulator. KMS fixtures emulate the driver, never the physical TV.
-for suite in hdr_metadata standard_dv_carrier drm_dv_connector drm_atomic_presenter; do
+for suite in hdr_metadata direct_hdr standard_dv_carrier drm_dv_connector drm_atomic_presenter wayland_drm_lease; do
     echo "FreeBSD $suite"
     timeout 90 "$HOME/video-tests/$suite" || probe=$?
 done
+echo "Comparing GPU shaders to the reference packer under Mesa"
+timeout 120 /compat/ubuntu/usr/bin/env EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 "$HOME/video-tests/hdr_compute" || probe=$?
 echo "Decoding Dolby Vision 8.1 via the packaged engine on FreeBSD"
 timeout 60 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" \
     EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 "$HOME/video-tests/standard-dv-smoke" \

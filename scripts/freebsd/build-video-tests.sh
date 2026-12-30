@@ -34,4 +34,25 @@ for name in drm_dv_connector drm_atomic_presenter; do
 done
 "${build[@]}" -I"$RUNNER_TEMP/include/usr/include" tools/dv-engine/standard_dv_smoke.cc \
     "${dv[@]}" -L"$RUNNER_TEMP/mpv/lib" -Wl,--allow-shlib-undefined -l:libmpv.so.2 -lepoxy -o "$dest/standard-dv-smoke"
+# Compile the actual plugin against the project's pinned Flutter headers.
+# The smoke archive itself still uses the immutable released application.
+pin=$(python3 -c 'import json; print(json.load(open("scripts/flutter/sdk-pin.json"))["frameworkRevision"])')
+[[ $pin =~ ^[a-f0-9]{40}$ ]]
+flutter="$RUNNER_TEMP/flutter-headers"
+public=engine/src/flutter/shell/platform/linux/public
+git init -q "$flutter"
+git -C "$flutter" remote add origin https://github.com/flutter/flutter.git
+git -C "$flutter" config remote.origin.promisor true
+git -C "$flutter" config remote.origin.partialclonefilter blob:none
+git -C "$flutter" fetch -q --no-tags --filter=blob:none --depth=1 origin "$pin"
+git -C "$flutter" checkout -q "$pin" -- "$public/flutter_linux"
+read -ra gtk_flags <<< "$(pkg-config --cflags gtk+-3.0)"
+"${build[@]}" -I"$RUNNER_TEMP/include/usr/include" -I"$flutter/$public" "${gtk_flags[@]}" \
+    -c "$mpv/mpv_plugin.cc" -o "$RUNNER_TEMP/plugin.o"
+"${build[@]}" -Wall -Wextra -Werror scripts/freebsd/direct-hdr-test.cc -o "$dest/direct_hdr"
+wayland=linux/runner/wayland
+cc -c "$wayland/drm-lease-v1-protocol.c" -o "$RUNNER_TEMP/lease.o"
+"${build[@]}" -I"$wayland" "$mpv"/{wayland_drm_lease,drm_dv_connector,drm_atomic_presenter,drm_standard_dv_output,wayland_drm_lease_test}.cc \
+    "$RUNNER_TEMP/lease.o" "${dv[@]}" -lwayland-client -lwayland-server -o "$dest/wayland_drm_lease"
+"${build[@]}" "$mpv/hdr10plus_compute_test.cc" "${dv[@]}" -lEGL -lGLESv2 -o "$dest/hdr_compute"
 tar czf "$RUNNER_TEMP/video-tests.tgz" -C "$RUNNER_TEMP" video-tests

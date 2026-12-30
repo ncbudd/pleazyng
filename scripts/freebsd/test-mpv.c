@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 // CI-only Linux ABI probe. Link to the libmpv inside the portable bundle.
 #include <mpv/client.h>
 #include <mpv/render.h>
@@ -31,6 +32,27 @@ static void make_clip(void) {
         fwrite(pixels, 1, sizeof pixels / 4, file);
     }
     if (ferror(file) || fclose(file)) exit(1);
+}
+
+static void check_decoder_selection(void) {
+    // This handle never loads media. Query the shipped engine's actual
+    // option values without implying that the fake render node can decode.
+    if (unsetenv("PLEAZYNG_FREEBSD_SOFTWARE") ||
+        setenv("PLEAZYNG_FREEBSD_VAAPI_DEVICE", "/dev/dri/renderD131", 1) ||
+        setenv("PLEAZYNG_FREEBSD_RENDER_NODE", "/dev/dri/renderD131", 1)) exit(1);
+    mpv_handle *player = mpv_create();
+    if (!player) exit(1);
+    check(mpv_set_option_string(player, "config", "no"));
+    check(mpv_set_option_string(player, "hwdec", "auto"));
+    check(mpv_initialize(player));
+    char *device = mpv_get_property_string(player, "vaapi-device");
+    char *policy = mpv_get_property_string(player, "hwdec");
+    printf("VA-API option test: device=%s mode=%s\n", device ? device : "-", policy ? policy : "-");
+    if (!device || strcmp(device, "/dev/dri/renderD131") ||
+        !policy || strcmp(policy, "vaapi-copy,auto")) exit(1);
+    mpv_free(device);
+    mpv_free(policy);
+    mpv_terminate_destroy(player);
 }
 
 int main(void) {
@@ -76,6 +98,7 @@ int main(void) {
     mpv_render_context_free(ctx);
     mpv_terminate_destroy(player);
     remove("test.y4m");
+    check_decoder_selection();
     printf("Bundled libmpv software render: red=%d blue-after-red=%d\n", red, blue);
     return blue ? 0 : 1;
 }
