@@ -3858,3 +3858,25 @@ probe now waits up to 15 seconds for the app registration, with three focused
 tests for delayed registration and bounded behavior; those tests and all 22
 Linux workflow-contract tests pass locally. A source-pinned Linux rerun is
 needed to validate the corrected snapshot and continue after this blocker.
+
+### Windows native provider comparison — 2026-12-30 06:05 UTC
+
+This supersedes the still-running status in the 05:35 checkpoint. Patched
+Windows run
+[`52687809114`](https://github.com/snapetech-org/pleazyng/actions/runs/52687809114)
+failed on x64 before its first app action. Its ARM64 job was canceled after
+the x64 evidence showed the same required failure, under fail-fast. The
+separate stock-engine x64 comparison
+[`52688180085`](https://github.com/snapetech-org/pleazyng/actions/runs/52688180085)
+also failed before interaction. Both screenshots show the unobstructed first-run
+dialog; UIA exposes only the generic `FLUTTERVIEW` pane and MSAA has no named
+controls. The stock-engine result rules out the patched engine as the only
+cause, but the native provider defect is still unresolved. Artifacts and logs
+are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52687809114/` and
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52688180085/`.
+
+A small stock-Flutter Windows probe is being added to determine whether this
+hosted Windows UIA provider can expose and invoke a semantic button at all.
+Its result will distinguish runner/provider behavior from Pleazyng's semantics
+setup; neither Windows architecture is qualified yet.
