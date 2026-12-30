@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Use the native Material back button semantics on desktop so screen readers receive its localized name.
+- Publish the localized Back label from its focus wrapper so desktop accessibility exposes a named button.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.

@@ -104,6 +104,8 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
     final semanticLabel = widget.semanticLabel ?? t.common.back;
     final button = FocusableWrapper(
       focusNode: widget.focusNode,
+      semanticLabel: semanticLabel,
+      semanticsContainer: true,
       onSelect: _handlePressed,
       onKeyEvent: _handleKeyEvent,
       includeFocusSemantics: false,
@@ -128,9 +130,8 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
             overlayColor: Colors.transparent,
             splashFactory: NoSplash.splashFactory,
           ),
-          // Keep the localized name on the icon so IconButton's native
-          // semantics expose it as the button's accessible name.
-          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
+          // FocusableWrapper owns the button semantics; this icon is decorative.
+          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
         ),
       ),
     );

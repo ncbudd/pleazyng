@@ -59,10 +59,10 @@ void main() {
     expect(data.hasAction(SemanticsAction.tap), isTrue);
     expect(find.byType(MergeSemantics), findsNothing);
     expect(find.byType(IconButton), findsOneWidget);
-    expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, t.common.back);
+    expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, isNull);
     final wrapper = find.byWidgetPredicate((widget) => widget is FocusableWrapper);
     expect(wrapper, findsOneWidget);
-    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, isNull);
+    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, t.common.back);
     expect(tester.widget<FocusableWrapper>(wrapper).includeFocusSemantics, isFalse);
     semantics.dispose();
   });
