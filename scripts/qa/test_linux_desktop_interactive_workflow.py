@@ -137,6 +137,46 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         session.click.assert_called_once_with("Search")
 
+    def test_accessibility_wait_can_verify_a_picker_option_disappeared(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.process = None
+        session.visible_labels = Mock(side_effect=({"Release Year"}, set()))
+
+        with patch.object(linux_desktop_interactive_qa.time, "sleep", return_value=None):
+            self.assertTrue(session.wait_until_hidden("Release Year", timeout=1))
+
+        self.assertEqual(session.visible_labels.call_count, 2)
+
+    def test_linux_watchlist_journey_exercises_sort_filter_clear_and_search(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.wait = Mock()
+        session.click = Mock()
+        session.capture = Mock()
+        session.wait_until_hidden = Mock(return_value=True)
+
+        session.browse_watchlist_controls()
+
+        self.assertEqual(
+            [call.args[0] for call in session.click.call_args_list],
+            ["Watchlist", "Sort", "Title", "Title", "Release Year", "All", "Movies", "Clear", "Add to Watchlist"],
+        )
+        self.assertEqual(
+            [call.args[0] for call in session.wait_until_hidden.call_args_list],
+            ["Release Year", "Title", "TV Shows", "No items match the active filters"],
+        )
+        self.assertEqual(
+            [call.args[0] for call in session.capture.call_args_list],
+            [
+                "watchlist-empty",
+                "watchlist-sort-picker",
+                "watchlist-sort-title",
+                "watchlist-sort-release-year",
+                "watchlist-type-filter-picker",
+                "watchlist-filter-movies-empty",
+                "watchlist-add-opens-search",
+            ],
+        )
+
     def test_settings_uses_the_visible_gear_when_collapsed_rail_hides_its_label(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
         session.wait_until_visible = Mock(return_value=False)

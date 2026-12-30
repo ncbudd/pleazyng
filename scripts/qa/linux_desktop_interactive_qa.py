@@ -154,6 +154,17 @@ class DesktopUiSession:
             time.sleep(0.25)
         return False
 
+    def wait_until_hidden(self, label: str, timeout: float = 10) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.process is not None and self.process.poll() is not None:
+                raise RuntimeError(f"Pleazyng exited with status {self.process.returncode} while hiding {label}")
+            visible = self.visible_labels()
+            if visible is not None and label not in visible:
+                return True
+            time.sleep(0.25)
+        return False
+
     def wait(self, label: str, timeout: float = 45) -> None:
         if self.wait_until_visible(label, timeout):
             return
@@ -486,6 +497,52 @@ class DesktopUiSession:
         self.capture("downloads-empty")
         self.events.append({"action": "assert-empty-downloads", "control": empty_label})
 
+    def browse_watchlist_controls(self) -> None:
+        # The desktop rail exposes a named Watchlist action even while its
+        # labels are collapsed. Activate that accessible action directly.
+        self.wait("Watchlist")
+        self.click("Watchlist")
+        self.wait("Nothing here yet")
+        self.capture("watchlist-empty")
+
+        # Exercise the sort picker with no configured catalog provider. The
+        # selection remains useful for the local watchlist and must not depend
+        # on a remote account.
+        self.click("Sort")
+        self.wait("Sort by")
+        self.wait("Title")
+        self.wait("Release Year")
+        self.capture("watchlist-sort-picker")
+        self.click("Title")
+        if not self.wait_until_hidden("Release Year"):
+            raise TimeoutError("Watchlist sort picker did not close after choosing Title")
+        self.capture("watchlist-sort-title")
+        self.click("Title")
+        self.wait("Release Year")
+        self.click("Release Year")
+        if not self.wait_until_hidden("Title"):
+            raise TimeoutError("Watchlist sort picker did not close after choosing Release Year")
+        self.capture("watchlist-sort-release-year")
+
+        # Apply a movie-only filter, verify its empty state, then clear it and
+        # follow the empty-state action back to Search.
+        self.click("All")
+        self.wait("Movies")
+        self.wait("TV Shows")
+        self.capture("watchlist-type-filter-picker")
+        self.click("Movies")
+        if not self.wait_until_hidden("TV Shows"):
+            raise TimeoutError("Watchlist type filter did not close after choosing Movies")
+        self.wait("No items match the active filters")
+        self.capture("watchlist-filter-movies-empty")
+        self.click("Clear")
+        self.wait("Nothing here yet")
+        if not self.wait_until_hidden("No items match the active filters"):
+            raise TimeoutError("Watchlist filter empty state remained after clearing filters")
+        self.click("Add to Watchlist")
+        self.wait("Search everything")
+        self.capture("watchlist-add-opens-search")
+
     def return_from_movie_details(self, return_label: str) -> None:
         self.capture("movie-details")
         if self.wait_until_visible("Back", timeout=3):
@@ -599,6 +656,7 @@ def main() -> int:
         session.start()
         session.sign_in()
         session.browse_search_and_settings()
+        session.browse_watchlist_controls()
         if session.findings:
             raise AssertionError(
                 "Linux UI walkthrough reached its final destinations with unresolved accessibility findings: "
