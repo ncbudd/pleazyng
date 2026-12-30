@@ -76,7 +76,7 @@ export function parseItems(item, body, parser) {
   return rows;
 }
 
-export async function browse(item, signal) {
+export async function browse(item, signal, parse = parseItems) {
   item = source(item);
   if (item.kind === "media") return [item];
   const response = await fetch(item.url, {
@@ -98,7 +98,7 @@ export async function browse(item, signal) {
   } finally {
     await reader.cancel().catch(() => {});
   }
-  return parseItems(item, body + decoder.decode());
+  return parse(item, body + decoder.decode());
 }
 
 export async function setupSources(play, storage) {
@@ -107,6 +107,7 @@ export async function setupSources(play, storage) {
   const search = get("search"), favorites = get("favorites");
   const tell = message => { info.textContent = message; };
   let rows = [], items = [], active, writable = false;
+  let followSelection, beforeRemove;
   const selected = () => list.selectedIndex < 0 ? undefined : rows[Number(list.value)];
   const filter = get("filter");
   const track = () => tracks.selectedIndex < 0 ? undefined : items[Number(tracks.value)];
@@ -129,6 +130,7 @@ export async function setupSources(play, storage) {
   }
   function select() {
     const item = selected();
+    followSelection?.(item);
     get("favorite").textContent = item?.favorite ? "Unfavorite" : "Favorite";
     for (const id of ["favorite", "remove", "open"]) get(id).disabled = !item;
   }
@@ -150,6 +152,10 @@ export async function setupSources(play, storage) {
       const body = JSON.stringify(next);
       if (!writable || next.length > 50 || new TextEncoder().encode(body).length > 48000)
         throw new Error("Storage unavailable");
+      for (const old of rows) {
+        if (old.kind === "feed" && !next.some(row => row.kind === "feed" && row.url === old.url))
+          await beforeRemove?.(old);
+      }
       await storage({op:"set", value:body});
       rows = next;
       search.value = "";
@@ -243,5 +249,11 @@ export async function setupSources(play, storage) {
   render();
   get("save").disabled = !writable;
   get("controls").disabled = false;
-  return {selected, track};
+  return {selected, track, feeds:() => rows.filter(row => row.kind === "feed"),
+    watchFeeds(choose, remove) {
+      followSelection = choose;
+      beforeRemove = remove;
+      select();
+    }};
+
 }

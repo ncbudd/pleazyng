@@ -57,10 +57,16 @@ class Reports(unittest.TestCase):
             self.assertIn("Jellyfin or Emby", self.templates[key]["cases"]["unattendedDvr"]["test"])
             self.assertIn("/public.m3u", self.templates[key]["cases"]["independentLibraries"]["test"])
         for key in ("browser", "vega"):
+            self.assertIn("/podcast.xml", self.templates[key]["cases"]["feedAutomation"]["test"])
             self.assertIn("/sync.srt", self.templates[key]["cases"]["captions"]["test"])
             self.assertIn("/pages.cbz", self.templates[key]["cases"]["read"]["test"])
             self.assertIn("/live.ts", self.templates[key]["cases"]["localIptvRecording"]["test"])
             self.assertIn("manual rejoin", self.templates[key]["cases"]["watchTogether"]["test"])
+        self.assertIn("periodic sync", self.templates["browser"]["cases"]["podcastBackground"]["test"])
+        self.assertNotIn("podcastBackground", self.templates["vega"]["cases"])
+        self.assertIn("tenBit", self.templates["switch2"]["cases"]["p7fel"]["test"])
+        for key in ("xboxSeriesS", "xboxSeriesX"):
+            self.assertIn("toneMapped", self.templates[key]["cases"]["sdrMapping"]["test"])
         self.assertIn("/sample.m3u8", self.templates["roku"]["cases"]["localIptvRecording"]["test"])
         self.assertIn("cache eviction", self.templates["roku"]["cases"]["downloads"]["test"])
         self.assertIn("Roku OS 16+", self.templates["roku"]["cases"]["watchTogether"]["test"])

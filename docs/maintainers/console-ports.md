@@ -204,9 +204,11 @@ extracts nested type-63 NAL units, decodes the enhancement stream separately,
 and only applies a valid residual with matching timestamps and RPU metadata.
 The portable code reuses Pleazyng's scalar mapping tables, validates the
 picture format, expands half-resolution enhancement samples and applies
-the per-picture colour matrices around PQ in the GPU shader. The final SDR
-presentation uses an 8-bit NV12 intermediate. No 12-bit display claim follows
-from a successful residual test. A seek clears pending enhancement frames.
+the per-picture colour matrices around PQ in the GPU shader. Enhanced pictures keep 10-bit samples
+through texture sampling. Each slot tries to grow once to P010, which costs
+about 11.9 MiB extra at UHD. If allocation fails, that slot keeps the NV12
+path. The shader combines both bytes before applying the matrices and
+tone mapping to SDR. Check the tenBit count against displayed frames. A seek clears pending enhancement frames.
 Excessive delay, missing or ambiguous pictures and unsupported metadata keep
 the compatible base. Explicit Off disables FEL. Server-converted playback
 usually has no enhancement layer. Test a direct file for FEL.
@@ -220,15 +222,17 @@ eligible seekable Matroska or MP4 source needs either the selected file
 or HTTP range access. The player can map compatible Profile 5, 7 MEL
 and 8.1 metadata. Profile 5 needs successful processing or conversion.
 The embedded Profile 7 FEL path requires compatible
-HDR metadata, an HDR-capable display and HEVC with a nested enhancement
-layer. It matches layer timestamps and RPU metadata, reconstructs valid
-pictures and converts the result to BT.2020 PQ P010. For tagged HEVC, the embedded
+HDR metadata and HEVC with a nested enhancement layer. It matches layer
+timestamps and RPU metadata and reconstructs valid pictures. On a PQ display
+the output is BT.2020 P010. Without HDR or after a rejected PQ mode request,
+the player converts to BT.709 NV12 internally. This also allows opt-in
+interpolation after SDR conversion. For tagged HEVC, the embedded
 player requests D3D11VA base decoding
 when the bundled decoder and device expose it. Hardware pictures are
 transferred as P010 and unpacked to planar samples with frame properties
 preserved. A failed transfer or missing RPU triggers one software retry.
 The embedded player attempts a D3D11 compute pass with a CPU fallback. It uploads
-decoded pictures and per-frame tables and reads back P010 for MediaStreamSource. The
+decoded pictures and per-frame tables and reads back P010 or NV12 for MediaStreamSource. The
 ordinary system path for compatible bases can recover from open, mode selection or playback failure. Library
 sources may then fall back to server conversion. Direct and local files
 have no server conversion. Verify actual processed frame counts in the app.

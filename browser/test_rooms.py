@@ -329,6 +329,7 @@ def exercise_games(browser, site):
 
 def main(site, kit):
     from playwright.sync_api import sync_playwright
+    from test_podcasts import exercise_podcasts
     static = functools.partial(http.server.SimpleHTTPRequestHandler, directory=site)
     with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(("127.0.0.1", 0), static) as server:
         # Chromium builds may lack the H.264 decoder. Use a local WebM test copy.
@@ -341,6 +342,7 @@ def main(site, kit):
                 browser = p.chromium.launch(executable_path=os.environ.get("CHROME"),
                                             args=["--autoplay-policy=no-user-gesture-required"])
                 exercise(browser, f"http://127.0.0.1:{server.server_port}/", clip)
+                exercise_podcasts(browser, f"http://127.0.0.1:{server.server_port}/", kit)
                 exercise_games(browser, f"http://127.0.0.1:{server.server_port}/")
                 exercise_reader(browser, f"http://127.0.0.1:{server.server_port}/", kit, tmp, clip)
                 exercise_remote_files(browser, f"http://127.0.0.1:{server.server_port}/", kit, clip)

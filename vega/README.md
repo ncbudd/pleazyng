@@ -19,6 +19,14 @@ is available, **Download selected file** keeps public audio and video blobs
 in WebView storage, up to 64 MiB apiece, 256 MiB total and 32 files. Delete
 the copy separately from the source. Clearing app data removes both.
 
+For a saved public RSS feed choose **Automatically save the latest episode**
+on devices with IndexedDB and Web Crypto. While the player is open it checks
+up to five opted-in shows every 30 minutes. The first item must have an
+audio file on the same HTTPS origin with a matching declared length. Each show
+gets one transfer attempt per UTC day on the current connection. Disabling
+checks keeps downloaded copies. The WebView stores a digest for the feed,
+while its address stays in the saved source list. Vega has no closed-app worker.
+
 ## Private media connections
 
 The Vega client bundles the shared native network engine and an app-owned Kepler TurboModule for ARM64, ARMv7 and x86_64. In the expanded **Private connection** section, choose WireGuard, Tailscale/Headscale or Tailcat. WireGuard accepts pasted text or a QR image; Tailscale can open its HTTPS device-approval link; Tailcat accepts a listener address or a one-time QR setup from your phone. Jellyfin, Emby or Plex API and direct media requests use a random, loopback-only capability URL. If that route fails, those requests fail; the WebView does not fall back to the server's public address. The tunnel is stopped when the account session ends or fails. Source and all three app-store-candidate packages build; retail-device storage, restore and playback qualification remain open.

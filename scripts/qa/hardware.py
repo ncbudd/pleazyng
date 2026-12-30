@@ -195,6 +195,7 @@ def reports(catalog):
                                     "favorite and relaunch both. After restarting, verify the names remain, each needs "
                                     "a fresh invitation and saved data contains no links or keys. Remove both games.")
         if platform == "switch2":
+            cases["p7fel"] += " Run counters with --expect fel tenBit. Check SDR gradients through a seek."
             cases["feeds"] = ("In Audio and podcasts use X to open HTTPS /feed.xml and /podcast.xml separately. "
                               "Download both episodes. Stop, restart offline and play from the saved position. "
                               "Cancel a third transfer and check for partial files.")
@@ -230,6 +231,12 @@ def reports(catalog):
             cases["downloads"] = ("Save /pulse.mp3 as Audio and download it. Remove its source, go offline and restart. "
                                   "Play and delete the copy. Cancel another transfer and check for partial copies.")
         if platform in ("browser", "vega"):
+            cases["feedAutomation"] = ("Save /podcast.xml. Check no download occurs until opt-in. Enable automatic saving, "
+                                       "reload and check for exactly one episode. Disable and verify the copy remains.")
+            if platform == "browser":
+                cases["podcastBackground"] = ("On a browser with periodic sync permission, follow /podcast.xml and close the "
+                                               "player. Publish a new episode on the next UTC day. Check offline after the "
+                                               "scheduled pass. Revoke and repeat. Record unsupported if the API is absent.")
             cases["read"] = ("Open HTTPS /pages.cbz and /text.txt. Turn a page, close and reopen to verify resume. "
                              "Check comic colors. Save a named copy, restart offline, read and remove it. Reject an oversized download.")
             cases["captions"] = ("Play /sync.mp4 and load HTTPS /sync.srt. Seek, apply a two-second delay, "
@@ -249,6 +256,8 @@ def reports(catalog):
                 grid4k="Run four independent UHD sources for 30 minutes. Verify each output visually, "
                        "switch audio, then save per-pane counts and timing. Test a failed pane separately.")
         if platform in ("xboxSeriesS", "xboxSeriesX"):
+            cases["sdrMapping"] = ("On an SDR display, play a direct nested P7 FEL file. Check color, seek and run counters "
+                                   "with --expect toneMapped fel. Test Profile 5, 8.1 and untagged PQ separately.")
             cases["dvPlayback"] = "Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."
             cases["modeTest"] = "Test each advertised HDMI mode, then check timed restore and Back"
         yield platform, {"model": "", "firmware": "", "build": "", "distribution": "", "display": "",

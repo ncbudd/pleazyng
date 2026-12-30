@@ -18,6 +18,21 @@ downloads are available offline after the browser installs its service
 worker. Clearing this site's data also removes its offline copies.
 Browsers can reclaim local storage under pressure.
 
+For public podcasts, save a feed and select **Automatically save the latest
+episode**. Up to five feeds can be active. Each check considers the first
+RSS item. It must link to a same-origin HTTPS audio file with no query string
+and a declared length matching the download. One download attempt per show
+per UTC day can use up to 64 MiB on the current connection. Files stay
+until removed or evicted. Unchecking the option or removing the feed
+revokes future checks and keeps the existing copies.
+
+The browser stores the feed address in this site's data. Checks run on
+startup, on return and every 30 minutes while open, with a 30-minute
+minimum interval. The service worker also requests a daily check when
+Periodic Background Sync is permitted. The browser decides when to run it.
+The worker uses [sax](https://www.npmjs.com/package/sax) for RSS parsing.
+The bundle includes its Blue Oak license.
+
 **Play a game** opens a validated Moonlight or Steam invitation in a new tab.
 Enter a game name to keep it in your 48-game library, or leave it blank to
 play once. Search, favorite or remove saved games. The list keeps the most

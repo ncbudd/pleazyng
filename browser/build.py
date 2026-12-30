@@ -31,8 +31,11 @@ def build(out):
     (out / "index.html").write_text(html, encoding="utf-8")
     subprocess.run([VEGA / "node_modules/.bin/esbuild", ROOT / "browser/entry.js", "--bundle", "--minify",
                     "--format=iife", "--target=chrome109", f"--outfile={out / 'bundle.js'}"], check=True)
-    revision = sha256(html.encode() + (out / "bundle.js").read_bytes()).hexdigest()
-    worker = (ROOT / "browser/worker.js").read_text(encoding="utf-8")
+    subprocess.run([VEGA / "node_modules/.bin/esbuild", ROOT / "browser/worker.js", "--bundle", "--minify",
+                    "--format=iife", "--target=chrome109", f"--outfile={out / 'worker.js'}"], check=True)
+    worker = (out / "worker.js").read_text(encoding="utf-8")
+    revision = sha256(html.encode() + (out / "bundle.js").read_bytes() + worker.encode()).hexdigest()
+    (out / "sax-LICENSE.md").write_bytes((VEGA / "node_modules/sax/LICENSE.md").read_bytes())
     (out / "worker.js").write_text(worker.replace("__PLAYER_REVISION__", revision), encoding="utf-8")
     (out / "mediabunny-LICENSE.txt").write_bytes((VEGA / "node_modules/mediabunny/LICENSE").read_bytes())
     (out / "README.md").write_bytes((ROOT / "browser/README.md").read_bytes())

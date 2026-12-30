@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The build inserts a revision of the player and markup. Only the static
-// app shell is cached here. The user explicitly adds files to IndexedDB.
+// app shell is cached here. Public feed downloads use the offline store.
+import { workerEpisode } from "../vega/web/feed-worker.js";
+import { openFiles } from "../vega/web/offline.js";
+import { backgroundCheck, podcastTask } from "../vega/web/podcasts.js";
+
+self.addEventListener("periodicsync", event => {
+  if (event.tag !== podcastTask) return;
+  event.waitUntil(openFiles().then(async db => {
+    try { await backgroundCheck(db, self.registration.scope, workerEpisode); }
+    finally { db.close(); }
+  }));
+});
+
 const prefix = "pleazyng-web-" + self.registration.scope + "-";
 const version = prefix + "__PLAYER_REVISION__";
 const home = new URL("./", self.location.href).href;

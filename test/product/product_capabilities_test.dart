@@ -201,6 +201,15 @@ void main() {
       final capture = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
       expect(capture.requirement, 'awakeDevice');
       expect(capture.limits['maxMiB'], 32);
+      final podcasts = ProductCapabilities.evaluate(ProductFeature.podcastBackground, edition);
+      if (edition.platform == 'browser') {
+        expect(podcasts.backend, 'browser-periodic-sync');
+        expect(podcasts.availability, ProductAvailability.limited);
+        expect(podcasts.limits['maxShows'], 5);
+        expect(podcasts.limits['sameOrigin'], isTrue);
+      } else {
+        expect(podcasts.canConfigure, isFalse);
+      }
       expect(capture.limits['timeShift'], isFalse);
       final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);
       expect(room.backend, 'web-openwatchparty');

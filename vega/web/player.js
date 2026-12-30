@@ -5,6 +5,7 @@ import { setupPanes } from "./panes.js";
 import { setupRoom } from "./room.js";
 import { playWithRecovery } from "./recovery.js";
 import { openFiles, setupOffline } from "./offline.js";
+import { setupPodcasts } from "./podcasts.js";
 import { setupSources } from "./sources.js";
 import { setupLibrary } from "./library.js";
 import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
@@ -102,10 +103,13 @@ async function sourceStorage(request) {
   if (request.op === "set") localStorage.setItem(key, request.value);
 }
 
-setupSources(playVideo, sourceStorage).then(sources => setupOffline(sources, (url, watch) => {
-  playVideo(url);
-  finishOffline = watch(video, url);
-}));
+setupSources(playVideo, sourceStorage).then(async sources => {
+  const offline = await setupOffline(sources, (url, watch) => {
+    playVideo(url);
+    finishOffline = watch(video, url);
+  });
+  if (offline) setupPodcasts(sources, offline, browserEdition);
+});
 setupLibrary(playVideo, () => {
   ++openSequence;
   retireFile();

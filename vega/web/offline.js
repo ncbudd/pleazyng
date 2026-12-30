@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Save user-selected media and books only. The object store has no addresses, auth
+// The media store contains user-selected downloads and has no addresses, auth
 // headers, cookies or persistent file handles. Blob URLs last one playback.
 import { capture } from "./record.js";
 
@@ -7,7 +7,7 @@ const fileLimit = 64 * 1024 * 1024;
 const totalLimit = fileLimit * 4;
 const direct = /\.(?:mp4|webm|m4a|m4b|ogg|mp3|flac|wav|opus|aac)$/i;
 
-export async function fetchFile(row, signal, progress) {
+export async function fetchFile(row, signal, progress, expected = 0) {
   const url = new URL(row.url);
   if (row.kind !== "media" || url.protocol !== "https:" || url.username || url.password ||
       url.search || url.hash || !direct.test(url.pathname)) throw new Error("Select a public audio or video file.");
@@ -21,14 +21,14 @@ export async function fetchFile(row, signal, progress) {
   const chunks = [];
   let size = 0;
   try {
-    if (response.status !== 200 || declared > fileLimit ||
+    if (response.status !== 200 || declared > fileLimit || (expected && expected !== declared) ||
         (type && type !== "application/octet-stream" && !/^(audio|video)\//.test(type)))
       throw new Error("Unsupported file");
     for (;;) {
       const {value, done} = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > fileLimit) throw new Error("File too large");
+      if (size > (expected || fileLimit)) throw new Error("File too large");
       chunks.push(new Blob([value]));
       progress(size);
     }
@@ -42,25 +42,49 @@ export async function fetchFile(row, signal, progress) {
 
 export function openFiles() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("pleazyng.offline", 1);
+    const request = indexedDB.open("pleazyng.offline", 2);
     request.onerror = () => reject(request.error);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("media", {keyPath:"id", autoIncrement:true});
+    request.onupgradeneeded = event => {
+      request.result.createObjectStore("subscriptions", {keyPath:"key"});
+      request.result.createObjectStore("allowances");
+      if (event.oldVersion < 1) request.result.createObjectStore("media", {keyPath:"id", autoIncrement:true});
     };
     request.onsuccess = () => {
       const db = request.result;
       db.onversionchange = () => db.close();
-      function transaction(mode, run) {
+      function transaction(mode, run, stores = ["media"]) {
         return new Promise((ok, fail) => {
-          const tx = db.transaction("media", mode);
+          const tx = db.transaction(stores, mode);
           let answer;
           tx.oncomplete = () => ok(answer);
           tx.onabort = () => fail(tx.error ?? new Error("Storage limit reached"));
-          run(tx.objectStore("media"), result => { answer = result; });
+          run(tx.objectStore(stores[0]), result => { answer = result; }, tx);
         });
       }
       resolve({
         close: () => db.close(),
+        subscriptions: run => transaction("readwrite", run, ["subscriptions"]),
+        reserve: (claim, today) => transaction("readwrite", (store, done, tx) => {
+          const get = store.get(claim.key);
+          get.onsuccess = () => {
+            if (get.result?.revision !== claim.revision || get.result.run !== claim.run) return;
+            const ledger = tx.objectStore("allowances");
+            const read = ledger.get(claim.key);
+            read.onsuccess = () => {
+              if (read.result >= today) return;
+              ledger.put(today, claim.key);
+              done(true);
+            };
+            // Only a one-way feed digest and the current UTC day survive revocation.
+            const stale = ledger.openCursor();
+            stale.onsuccess = () => {
+              const cursor = stale.result;
+              if (!cursor) return;
+              if (cursor.value < today) cursor.delete();
+              cursor.continue();
+            };
+          };
+        }, ["subscriptions","allowances"]),
         list: () => transaction("readonly", (store, done) => {
           const query = store.getAll();
           query.onsuccess = () => done(query.result);
@@ -75,21 +99,44 @@ export function openFiles() {
               store.put({...row, seconds});
           };
         }),
-        save: (name, blob, book = "") => transaction("readwrite", (store, done) => {
+        save: (name, blob, book = "", episode = "", claim = null) => transaction("readwrite", (store, done, tx) => {
           const query = store.getAll();
-          query.onsuccess = () => {
+          const add = () => {
+            if (episode) {
+              const existing = query.result.find(row => row.episode === episode);
+              if (existing) return done(existing.id);
+            }
             const used = query.result.reduce((sum, row) => sum + row.blob.size, 0);
             if (!name || !blob.size || blob.size > fileLimit || used + blob.size > totalLimit || query.result.length >= 32) {
               store.transaction.abort();
               return;
             }
-            const entry = store.add({name, blob, book});
+            const entry = store.add({name, blob, book, ...(episode && {episode})});
             entry.onsuccess = () => done(entry.result);
           };
-        }),
+          query.onsuccess = () => {
+            if (!claim) return add();
+            // The media write, consent check and episode checkpoint commit together.
+            const rules = tx.objectStore("subscriptions");
+            const read = rules.get(claim.key);
+            read.onsuccess = () => {
+              const rule = read.result;
+              if (!rule || rule.revision !== claim.revision || rule.run !== claim.run ||
+                  rule.lease < Date.now() || !episode || !claim.run) return tx.abort();
+              rules.put({...rule, last:episode});
+              add();
+            };
+          };
+        }, claim ? ["media","subscriptions"] : ["media"]),
       });
     };
   });
+}
+
+export async function publicKey(url) {
+  if (!globalThis.crypto?.subtle) return "";
+  const data = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
+  return Array.from(new Uint8Array(data), b => b.toString(16).padStart(2, "0")).join("");
 }
 
 export async function setupOffline({selected, track}, play) {
@@ -114,9 +161,11 @@ export async function setupOffline({selected, track}, play) {
     get("stop").hidden = get("discard").hidden = !recording;
   }
   async function refresh() {
+    const current = list.value;
     items = (await db.list()).filter(row => !row.book);
     list.replaceChildren();
     for (const row of items) list.add(new Option(row.name + " · " + (row.blob.size / 1048576).toFixed(1) + " MiB", row.id));
+    if (current && items.some(row => String(row.id) === current)) list.value = current;
     buttons();
   }
   get("play").onclick = () => {
@@ -215,9 +264,9 @@ export async function setupOffline({selected, track}, play) {
       const blob = await fetchFile(item, controller.signal, size =>
         tell("Downloading " + item.name + " · " + (size / 1048576).toFixed(1) + " MiB"));
       get("cancel").hidden = true;
-      await db.save(item.name, blob);
+      const id = await db.save(item.name, blob, "", await publicKey(item.url));
       await refresh();
-      list.selectedIndex = items.length - 1;
+      list.value = String(id);
       tell("Saved " + item.name + " for offline playback.");
     } catch {
       tell(controller.signal.aborted ? "Download stopped." :
@@ -228,4 +277,5 @@ export async function setupOffline({selected, track}, play) {
       buttons();
     }
   }
+  return {db, refresh};
 }

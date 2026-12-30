@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.19",
+  "revision": "2026-12-30.20",
   "platforms": [
     "android",
     "androidTv",
@@ -1187,7 +1187,8 @@
         "ios",
         "macos",
         "windows",
-        "linux"
+        "linux",
+        "browser"
       ],
       "availability": "limited",
       "backend": "podcast-worker",
@@ -1199,7 +1200,27 @@
         "lib/sources/podcast_background_consent.dart",
         "lib/sources/podcast_work_lease.dart",
         "docs/plezyng/podcasts/CLIENT_CONTRACT.md"
-      ]
+      ],
+      "platformOverrides": {
+        "browser": {
+          "availability": "limited",
+          "backend": "browser-periodic-sync",
+          "requirement": "optInPeriodicSync",
+          "limits": {
+            "maxShows": 5,
+            "maxFileMiB": 64,
+            "attemptsPerShowPerUtcDay": 1,
+            "sameOrigin": true
+          },
+          "note": "Opt in separately for each saved public RSS feed. Checks while open and requests periodic background sync when the browser permits it. No automatic deletion, profile credentials or notifications.",
+          "evidence": [
+            "vega/web/podcasts.js",
+            "browser/worker.js",
+            "vega/web/feed-worker.js",
+            "browser/test_podcasts.py"
+          ]
+        }
+      }
     },
     "appleMusic": {
       "label": "Apple Music",
@@ -1412,9 +1433,10 @@
           "limits": {
             "maxWidth": 3840,
             "maxHeight": 2160,
-            "hdr": false
+            "hdr": false,
+            "toneMappedInput": true
           },
-          "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
+          "note": "Optional neural midpoints on compatible BT.709 SDR, including output from internal HDR to SDR conversion. Timing and scene changes can suppress interpolation.",
           "evidence": [
             "console/common/midpoint.h",
             "console/xbox/Embedded.h"
@@ -1427,9 +1449,10 @@
           "limits": {
             "maxWidth": 3840,
             "maxHeight": 2160,
-            "hdr": false
+            "hdr": false,
+            "toneMappedInput": true
           },
-          "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
+          "note": "Optional neural midpoints on compatible BT.709 SDR, including output from internal HDR to SDR conversion. Timing and scene changes can suppress interpolation.",
           "evidence": [
             "console/common/midpoint.h",
             "console/xbox/Embedded.h"
