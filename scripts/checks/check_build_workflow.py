@@ -2542,7 +2542,12 @@ native_freshness = named_step(trusted_ref, "Require current verified fork native
 require(
     "if: steps.frozen-repair.outputs.approved != 'true'" in native_freshness
     and trusted_ref.index('Verify approved frozen packaging checkout') < trusted_ref.index('Require current verified fork native dependency'),
-    "only independently approved frozen packaging may preserve pins instead of checking moving native HEAD",
+    "explicit verified pin exceptions must run after frozen-repair approval and leave every other mode on the moving-native-HEAD gate",
+)
+require(
+    "ALLOW_PINNED: ${{ inputs.mode == 'ios-store' || inputs.mode == 'tvos-store' || inputs.mode == 'webos-validation' }}" in native_freshness
+    and "python3 scripts/sync_native_revision.py --check --allow-pinned" in native_freshness,
+    "focused webOS validation may use only an existing pin whose Apple, Android, Linux, and Windows package groups verify",
 )
 recovery_gate = named_step(trusted_ref, "Verify reusable platform source")
 recovery_download = named_step(release, "Recover verified platform artifacts")

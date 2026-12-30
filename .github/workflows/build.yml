@@ -584,7 +584,10 @@ jobs:
       - name: Require current verified fork native dependency
         if: steps.frozen-repair.outputs.approved != 'true'
         env:
-          ALLOW_PINNED: ${{ inputs.mode == 'ios-store' || inputs.mode == 'tvos-store' }}
+          # WebOS builds its native engine from its own checksum-pinned source
+          # and does not consume mpv-build artifacts. Still verify every
+          # existing package group when mpv-build/main advances independently.
+          ALLOW_PINNED: ${{ inputs.mode == 'ios-store' || inputs.mode == 'tvos-store' || inputs.mode == 'webos-validation' }}
         run: |
           if [[ "$ALLOW_PINNED" == "true" ]]; then
             python3 scripts/sync_native_revision.py --check --allow-pinned
