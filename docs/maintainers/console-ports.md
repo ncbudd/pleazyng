@@ -7,6 +7,8 @@ C++/WinRT, XAML and MediaPlayer. Library playback works independently of a game 
 clients need physical console qualification. The [edition catalog](../product/platform-capabilities.md)
 records feature limits separately from device results.
 
+See the [hardware kit](console-hardware.md) for fixtures, installation and a device report for each model.
+
 ## Install and play
 
 **Switch 2** — Take `pleazyng-switch2.nro` from the
@@ -40,11 +42,12 @@ Select a library and a title. Use A to select and B to return.
 | Server DVR | Jellyfin guide and recording controls in the pinned player | Jellyfin and Emby programs, sports, recordings and timers |
 | Local recording | Enter a direct stream under **Record live TV** | Enter a direct stream or choose **Record** beside a playlist channel |
 | Game streaming | Moonlight or Steam through a paired gateway | Moonlight or Steam through a paired gateway |
-| Watch Together | No room client | Host or join a room on a public Open Watch Party relay. Match title and duration, rejoin manually |
+| Watch Together | ZL + Y to host, join or leave a room on a public relay | Host or join a room on a public Open Watch Party relay. Match title and duration, rejoin manually |
 | HDR | PQ and HLG mapped to SDR | Query Main10 and HDR. Request a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restore the default on exit |
+| Profile 5 | Eligible HEVC with RPU mapping and SDR output or refusal | Eligible HEVC with RPU conversion to PQ. Request server conversion or stop on failure |
 | Profile 7 | Compatible base with optional nested FEL reconstruction before tone mapping | Compatible base with optional nested FEL reconstruction to 10-bit PQ, then system or server recovery |
-| Profile 8 | Validated compatible PQ, SDR or HLG base | Identified compatible PQ or SDR base when supported. Request conversion for incompatible library items |
-| Dolby Vision HDMI | No native signaling | No native signaling |
+| Profile 8 | RPU processing on compatible 8.1, compatible PQ, SDR or HLG base otherwise | Eligible 8.1 RPU processing or identified compatible PQ or SDR base. Request conversion for incompatible library items |
+| Dolby Vision HDMI | No native signaling | Diagnostic mode request only. Playback output unqualified |
 
 ### Reading and multiview
 
@@ -101,13 +104,18 @@ Switch 2 select A for Moonlight or X for Steam and hold Plus and Minus to
 exit. On Xbox hold View and Menu to exit. Neither client pairs directly
 with a PC or supplies the entire desktop games and emulator library.
 
+On Switch 2 hold ZL and press Y in a seekable video. Choose A for North
+America, X for Europe or Y for Asia. R joins a room. Set a display name
+and enter a shared title matching the other viewers. Use ZL + Y again
+to leave. B cancels the selection. The client tries to reconnect on loss.
+
 On Xbox use the context menu of a library movie, episode or video to open
 **Watch Together**. Each participant needs their own seekable source.
 The host chooses a region and shares a six-character code. Guests enter
 the code against the same title. Durations must match within 1.5 seconds.
 The public relay receives a display name, playback state, shared title and
 duration. No video, library token or media URL is shared. The host controls
-play, pause and seek. B leaves. A network drop requires a manual rejoin.
+play, pause and seek. On Xbox B leaves and a drop requires manual rejoin.
 
 ### Motion smoothing
 
@@ -129,6 +137,11 @@ The app rejects excessive frame sizes before allocating its NV12 queue. The
 shared rate limit applies to viddec only. Software HEVC has a separate CPU and
 battery budget.
 
+The enhanced HEVC path validates each picture and its Dolby metadata.
+Supported Profile 5, 7 MEL and 8.1 pictures can use the RPU without an
+enhancement residual. An invalid Profile 5 picture cannot use a standard
+base, so the player stops when mapping is unavailable.
+
 For tagged Profile 7 with an HDR10-compatible base, automatic processing
 extracts nested type-63 NAL units, decodes the enhancement stream separately,
 and only applies a valid residual with matching timestamps and RPU metadata.
@@ -147,11 +160,15 @@ Xbox uses a UWP MediaStreamSource and the shipped
 [FFmpegInteropX.UWP.FFmpeg 8.1.2](https://www.nuget.org/packages/FFmpegInteropX.UWP.FFmpeg/8.1.2)
 libraries for enhanced playback. The package contains their notices. An
 eligible seekable Matroska or MP4 source needs either the selected file
-or HTTP range access. The embedded Profile 7 path requires compatible
+or HTTP range access. The player can map compatible Profile 5, 7 MEL
+and 8.1 metadata. Profile 5 needs successful processing or conversion.
+The embedded Profile 7 FEL path requires compatible
 HDR metadata, an HDR-capable display and HEVC with a nested enhancement
 layer. It matches layer timestamps and RPU metadata, reconstructs valid
-pictures and converts the result to BT.2020 PQ P010. The ordinary system
-path can recover from open, mode selection or playback failure. Library
+pictures and converts the result to BT.2020 PQ P010. The embedded player attempts
+a D3D11 compute pass with a CPU fallback. It uploads decoded pictures
+and per-frame tables and reads back P010 for MediaStreamSource. The
+ordinary system path for compatible bases can recover from open, mode selection or playback failure. Library
 sources may then fall back to server conversion. Direct and local files
 have no server conversion. Verify actual processed frame counts in the app.
 
@@ -163,9 +180,10 @@ pair as a Profile 7 input.
 The package declares the restricted `hevcPlayback` capability. Xbox can
 deny it. Open **Playback capabilities** to record the actual memory budget,
 HDMI mode and decoder queries. A D3D11 P010 format check only describes the
-device. Media Foundation chooses the decoder. The port has no custom D3D11VA
-frame compositor. A TV advertising low-latency Dolby Vision is not evidence
-of Dolby Vision playback. The automatic setting uses server metadata to
+device. Media Foundation chooses the decoder. The compute path does not imply hardware HEVC decoding.
+The eight-second HDR10 and low-latency Dolby Vision diagnostics request
+advertised modes in an idle view and restore the default at the end or
+on Back. Check actual playback separately with a receiver or analyzer. The automatic setting uses server metadata to
 reject incompatible profiles and conflicting transfer information. Turning
 it off requests conversion for identified DV library sources.
 

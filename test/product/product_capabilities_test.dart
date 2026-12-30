@@ -141,11 +141,11 @@ void main() {
     }
   });
 
-  test('Xbox rooms require a matching library source on both models', () {
-    for (final platform in ['xboxSeriesS', 'xboxSeriesX']) {
+  test('Console rooms require matching seekable media', () {
+    for (final platform in ['switch2', 'xboxSeriesS', 'xboxSeriesX']) {
       final edition = ProductEdition(platform: platform, channel: 'direct');
       final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);
-      expect(room.backend, 'xbox-openwatchparty');
+      expect(room.backend, platform == 'switch2' ? 'switch2-openwatchparty' : 'xbox-openwatchparty');
       expect(room.availability, ProductAvailability.limited);
       expect(room.limits['maxDurationDifferenceMs'], 1500);
     }

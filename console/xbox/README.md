@@ -52,14 +52,17 @@ the copies after library sign-out. Remove them under **On this Xbox**.
 The system player provides transport controls and supported audio tracks
 and captions. For identified UHD and PQ content, Pleazyng requests a
 compatible HDMI mode up to 60 Hz and restores the default afterward.
-The Playback capabilities screen shows OS information. Confirm the actual
-signal on the display.
+Playback capabilities shows OS queries and timed tests for advertised
+HDR10 and low-latency Dolby Vision modes. The idle-view tests restore the
+default after eight seconds or Back. Verify actual content on the display.
 
 Automatic processing can reconstruct compatible nested Profile 7 FEL into
-HDR10 P010. Optional neural motion handles compatible SDR video. These
-experimental software paths use the default audio mix in stereo without
-alternate tracks or subtitles. If the embedded path fails, playback retries
-the system path. Eligible server titles can also retry with conversion.
-Local and direct sources have no server fallback. No native Dolby Vision
-HDMI signal is requested. See docs/maintainers/console-ports.md for the
-test matrix, processing limits and qualification status.
+P010 and map supported Profile 5, 7 MEL and 8.1 pictures. D3D11 compute
+has a CPU fallback. Optional neural motion handles compatible SDR video.
+These embedded paths use the default stereo mix without alternate tracks
+or subtitles. Compatible bases can retry with the system player. Profile 5
+requires mapping or server conversion. Local and direct sources have no
+server fallback. Dolby Vision HDMI playback remains unqualified.
+
+Use the [hardware kit](../../docs/maintainers/console-hardware.md) and
+[console guide](../../docs/maintainers/console-ports.md) for device tests.

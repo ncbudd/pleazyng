@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.4",
+  "revision": "2026-12-30.5",
   "platforms": [
     "android",
     "androidTv",
@@ -967,6 +967,7 @@
         "webos",
         "tizen",
         "ps5",
+        "switch2",
         "xboxSeriesS",
         "xboxSeriesX"
       ],
@@ -1014,6 +1015,19 @@
           "evidence": [
             "console/xbox/Room.h",
             "console/xbox/Party.h"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "switch2-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "maxDurationDifferenceMs": 1500
+          },
+          "note": "Host or join on a public relay with a seekable video. Enter the same shared title on each device. The host controls playback.",
+          "evidence": [
+            "console/switch2/watch.c",
+            "console/switch2/party_port.cpp"
           ]
         }
       }

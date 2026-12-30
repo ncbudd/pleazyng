@@ -1,0 +1,40 @@
+# Pleazyng hardware checks
+
+Use **hardware-test-kit** from [Console release contracts](https://github.com/snapetech-org/pleazyng/actions/workflows/console-packaging.yml).
+This archive contains generated patterns, a Python 3.11+ fixture server, device forms and a local media inspector. Install the client separately. Record each package's actual build ID. The kit revision in manifest.json identifies the tests only.
+
+## Install
+
+- **Switch 2** — In the [Switch build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-switch2.yml) unpack switch2-native. On a system already prepared for compatible homebrew, place pleazyng-switch2.nro at `sdmc:/switch/pleazyng/pleazyng-switch2.nro`. Copy media to an SD folder. Test handheld and docked separately.
+- **Xbox Series S and Series X** — Unpack xbox-native from the [Xbox build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-xbox.yml). Use Device Portal in Developer Mode with pleazyng-xbox-x64.msixbundle and its matching dependencies from pleazyng-xbox-dependencies.zip. Record deployment errors and the package version. Use separate reports on the two models.
+- **Roku** — Use the channel ZIP inside roku-channel from Console release contracts with the development installer. Record Roku OS version and play via a supported source.
+- **Other editions** — Use the platform's actual test build. Record store or direct distribution and connected accessories. Use a local file, test library or network source supported by that edition. A report template does not establish that an installer or a particular feature exists.
+
+## Serve the fixtures
+
+Unpack the entire kit. From its directory run `python3 hardware.py serve --bind 192.168.1.20` using the test computer's LAN address. Omit the bind option for loopback only. Use an isolated test LAN. The server uses HTTP on port 8068, verifies media hashes before starting and only serves listed fixtures. No files are uploaded. Stop with Ctrl+C. Use a library server or copy the files locally when a client requires TLS or cannot accept direct URLs.
+
+| Input | What to check |
+| --- | --- |
+| http://192.168.1.20:8068/sync.mp4 | 12 s of 720p24 AVC. Each second starts with a white flash and short pulse. Check pause, resume and seek. For latency measurements record both signals at the sink. |
+| tracks.mkv and sync.srt | First audio track pulses, second is silent. Embedded text appears at 1 and 6 seconds. Test the external subtitle with sync.mp4 separately. |
+| pq.mp4 | 8 s of 4K24 HEVC Main10. Neutral PQ stripes from left to right at 0, 1, 10, 100, 203, 400, 1000 and 0 nits. Check ordering, black floor, clipping and display mode. SDR tone mapping changes the levels. |
+| channels.m3u, channel.ts and sample.m3u8 | Four URL variants of one finite TS source and HLS VOD. Check parsing, focus, audio and clean end of stream. Use an actual sustained broadcast for recording, drift and DVR. |
+| feed.xml and pulse.m4a | Relative enclosure URL and standalone audio. Test interruptions and resume. |
+| pages.cbz and text.txt | Red, green and blue pages, then long UTF-8 text. Test paging and saved position. |
+
+The URL examples share one base address. The short patterns exercise routing. They cannot measure sustained throughput, identify an enhancement layer or verify Dolby Vision output.
+
+## Focused checks
+
+1. On Xbox open **Playback capabilities**. Record memory budget and query results. With playback stopped, request each advertised test mode. Check the receiver during the eight-second window and after automatic reset. Repeat with Back. Record an unavailable mode separately from a refused request. A successful mode request does not demonstrate playback.
+2. On Switch 2 hold ZL and press Y in a seekable video. Host with A, X or Y, or join with R. Enter the same shared title as the other viewer. Repeat the shortcut to leave. On Xbox choose **Watch Together** from a movie or episode. Use a nonprivate test title, since the relay can see it. Test a duration mismatch greater than 1.5 s and loss of connectivity.
+3. Use your own known Profile 5, 7 MEL, 7 FEL, 8.1 and 8.4 media. Run `python3 dv_lab.py --media /path/to/file.mkv` where ffprobe is installed. Confirm layer type independently. Use direct playback and log server transcoding separately. Compare automatic processing to the compatible base at the same timestamps. Profile 5 has no independent base. Reject green or purple frames.
+4. On Switch 2 press Down during playback and record the selected path. On Xbox return from playback and record source frames, FEL, RPU-only, GPU, neural midpoints, over-budget frames and peak time. Seek repeatedly and inspect motion and color. A single counter does not prove correct reconstruction. For HDMI qualification capture actual signaling during content and correlate it with source, output mode and visible frames.
+5. Repeat with representative high-bitrate content for at least 30 minutes, including 4K multiview where available. Log refresh rate, dropped frames, A/V drift, memory and thermal behavior. Exercise controller disconnect, sleep, wake, source loss and recovery. With game streaming test the gateway and record the actual input and output resolutions.
+
+## Record observations
+
+Copy `reports/xboxSeriesS.json`, `reports/xboxSeriesX.json`, `reports/switch2.json` or the appropriate platform file to a separate working file for each device, build and display. Fill every device field. Mark each case **pass**, **failed**, **blocked** or **unsupported** and supply measured evidence or a reason. Keep private server addresses, credentials, pairing codes and personal content out of reports. Record unavailable or converted paths explicitly. A fallback cannot count as success for the feature it replaced.
+
+Run `python3 hardware.py check my-device.json`. Exit 1 means incomplete or invalid input. Exit 2 lists results other than pass, including legitimate platform limitations. Exit 0 means all listed observations were marked pass with evidence text. A human must still review the evidence, particularly HDMI captures and timing traces. No command publishes results or changes the capability catalog.

@@ -13,6 +13,10 @@ on:
       - 'scripts/release_coverage.py'
       - 'scripts/create_release_checksums.py'
       - 'console/verify.py'
+      - 'scripts/qa/hardware.py'
+      - 'scripts/qa/test_hardware.py'
+      - 'scripts/dv_lab.py'
+      - 'docs/maintainers/console-hardware.md'
       - 'console/common/**'
       - 'console/tests/**'
       - 'console/test.sh'
@@ -78,5 +82,29 @@ jobs:
         with:
           name: roku-channel
           path: ${{ runner.temp }}/pleazyng-roku.zip
+          retention-days: 14
+          if-no-files-found: error
+  hardware-kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/product
+            docs/maintainers
+      - name: Build and decode synthetic hardware test media
+        run: |
+          set -eu
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python3 -m unittest scripts.qa.test_hardware
+          python3 scripts/qa/hardware.py pack "$RUNNER_TEMP/hardware" --revision "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hardware-test-kit
+          path: ${{ runner.temp }}/hardware
           retention-days: 14
           if-no-files-found: error
