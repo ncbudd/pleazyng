@@ -71,6 +71,22 @@ struct Output {
     }
 };
 
+// Display eligibility can be tested even on a console without a display owner.
+inline State displayState(const Sink& live,const plz_output_sample& mode,bool stable){
+    const unsigned vic=plz_output_vic(&mode);
+    if(live.edid.empty())return State::NoEdid;
+    if(!videoOutUhd(vic))return State::Timing;
+    if(!stable)return State::Changed;
+    if(!live.allowsController(vic))return State::Sink;
+    if(mode.dynamicRange!=1 || (mode.flags&1))return State::Mode;
+    return State::Ready;
+}
+inline bool sameDisplay(const Observation& before,const Observation& after){
+    return before.stable && after.stable && !before.live.edid.empty() &&
+           before.live.edid==after.live.edid &&
+           plz_same_timing(&before.link.active,&after.link.active);
+}
+
 // A readiness sample expires immediately. The player must reserve again at
 // the first picture. An active lease deliberately has no spare offer.
 inline Output inspect(const Sink& live,const plz_output_sample& mode,const BridgeReport& session,bool stable){
@@ -78,11 +94,8 @@ inline Output inspect(const Sink& live,const plz_output_sample& mode,const Bridg
     const unsigned vic=plz_output_vic(&mode);
     auto result=[&](State state){return Output{state,vic,live.edid.size(),driver!=nullptr};};
     if(!driver)return result(State::NoTransport);
-    if(live.edid.empty())return result(State::NoEdid);
-    if(!videoOutUhd(vic))return result(State::Timing);
-    if(!stable)return result(State::Changed);
-    if(!live.allowsController(vic))return result(State::Sink);
-    if(mode.dynamicRange!=1 || (mode.flags&1))return result(State::Mode);
+    const auto display=displayState(live,mode,stable);
+    if(display!=State::Ready)return result(display);
     if(session.onboard && !session.rehearsal && session.active()){
         if(!driver->sessionMatches(session.generation,live,mode,session.signalAccepted))
             return result(State::Changed);

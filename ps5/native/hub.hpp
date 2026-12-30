@@ -194,6 +194,88 @@ struct Hub {
                !pleazyng_dv_bars_active() && !wire.waiting() && wire.state!=plzdv::WireState::Submitted &&
                state!=PLZ_DV_ARMED && state!=PLZ_DV_PROCESSING;
     }
+    struct DisplayCheck {
+        plzdv::sony::Observation start;
+        plzdv::BarRoute route;
+    };
+    std::optional<DisplayCheck> displayCheck;
+    void saveDisplayCheck(const plzdv::sony::Observation& sample,const char *status,
+                          const plzdv::BarReport *bars=nullptr){
+        Json root(cJSON_CreateObject(),cJSON_Delete);
+        if(!root){page.hint="Unable to prepare HDMI check";return;}
+        const auto controller=plzdv::sony::inspect(sample,plzdv::bridgeReport());
+        const auto& mode=sample.link.active;
+        const auto& access=hdmiControl.report();
+        auto number=[&](const char *key,double value){cJSON_AddNumberToObject(root.get(),key,value);};
+        auto flag=[&](const char *key,bool value){cJSON_AddItemToObject(root.get(),key,cJSON_CreateBool(value));};
+        number("schema",1);
+        cJSON_AddStringToObject(root.get(),"check",status);
+        cJSON_AddStringToObject(root.get(),"controller",controller.name());
+        number("firmware",access.firmware);
+        number("hdmiError",access.hdmiError);number("iccError",access.iccError);
+        number("edidRead",sample.read);number("edidBytes",sample.live.edid.size());
+        number("vic",controller.vic);number("refresh",mode.mode.refresh);
+        number("dynamicRange",mode.dynamicRange);flag("vrr",mode.flags&1);
+        flag("stable",sample.stable);flag("allm",sample.live.allm);
+        flag("tvLed",sample.live.allowsController(controller.vic));
+        flag("hdmi14b",sample.live.legacy());number("dmVersion",sample.live.dmVersion);
+        flag("controllerBound",controller.bound);
+        const bool onboard=bars && bars->route==plzdv::BarRoute::Onboard;
+        flag("dolbyVsifSubmitted",onboard && bars->revealed);
+        flag("hardwareVerified",false);
+        if(bars){
+            cJSON_AddStringToObject(root.get(),"route",onboard?"onboard":"rehearsal");
+            flag("managedQuery",bars->controller.managed);
+            number("driverCalls",bars->controller.driverCalls);
+            number("driverResult",bars->controller.driverResult);
+            number("testVic",bars->vic);
+            cJSON_AddStringToObject(root.get(),"result",plzdv::barName(bars->state));
+            number("retired",bars->retired);
+            number("initialCrc32",bars->crc[0]);number("steadyCrc32",bars->crc[1]);
+            number("requests",bars->controller.sent);number("replies",bars->controller.replies);
+            flag("revealed",bars->revealed);flag("restored",bars->restored);
+            cJSON_AddStringToObject(root.get(),"error",plzdv::icc::reason(bars->controller.error));
+        }
+        const char *file=onboard?"pleazyng-hdmi-onboard.json":"pleazyng-hdmi-check.json";
+        if(saveMeasurements(root.get(),file))page.hint=string(status)+". "+page.hint;
+    }
+    void checkDisplay(const plzdv::sony::Observation& menu){
+        using namespace plzdv;
+        if(!controlIdle() || displayCheck){page.hint="Stop the current test first.";return;}
+        auto sample=sony::observe();
+        const auto state=sony::displayState(sample.live,sample.link.active,sample.stable);
+        if(state!=sony::State::Ready){
+            const sony::Output why{state,0,0,false};
+            saveDisplayCheck(sample,why.name());
+            page.hint=string(why.detail())+" "+page.hint;
+            return;
+        }
+        if(!sony::sameDisplay(menu,sample)){saveDisplayCheck(sample,"changed");return;}
+        if(!startBars(sample.live,sample.link.active,BarRoute::Rehearsal)){
+            saveDisplayCheck(sample,"could-not-start");return;
+        }
+        barsPending=false;
+        displayCheck=DisplayCheck{std::move(sample),BarRoute::Rehearsal};
+        page.hint="Checking 4K video for three seconds. Controller simulated. Circle cancels.";
+    }
+    void finishDisplayCheck(){
+        if(!displayCheck || pleazyng_dv_bars_active())return;
+        const auto bars=plzdv::barReport();
+        const auto sample=plzdv::sony::observe();
+        const bool same=plzdv::sony::sameDisplay(displayCheck->start,sample);
+        const auto route=displayCheck->route;
+        displayCheck.reset();
+        if(bars.route!=route){page.hint="HDMI test replaced. No report saved.";return;}
+        const bool passed=bars.state==plzdv::BarState::Ended && bars.retired>=2 &&
+            bars.vic==plz_output_vic(&sample.link.active) && bars.revealed && bars.restored &&
+            bars.controller.sent==5 && bars.controller.replies==5 &&
+            bars.controller.error==plzdv::icc::Failure::None;
+        const bool onboard=route==plzdv::BarRoute::Onboard;
+        const char *status=!same?"changed":bars.state==plzdv::BarState::Cancelled?"cancelled":
+            onboard?(passed?"controller accepted, verify capture":"controller test failed"):
+                    (passed?"rehearsal passed":"rehearsal failed");
+        saveDisplayCheck(sample,status,&bars);
+    }
     void hdmiControlMenu(){
         auto previous=plzdv::bridgeReport();
         if(!(previous.onboard && previous.active()))hdmiControl.inspect();
@@ -214,12 +296,12 @@ struct Hub {
         std::snprintf(version,sizeof(version),"%x.%02x",unsigned(r.firmware>>24),unsigned((r.firmware>>16)&255));
         add("System version","Game mode can be tested on firmware 13.60 and 14.22.",
             r.firmware?version:"Unknown",[]{});
-        auto rehearse=[this](bool direct){
+        auto rehearse=[this,sample](bool direct){
             auto last=plzdv::bridgeReport();
             if(last.rehearsal && last.active()){plzdv::stopBridge();back();return;}
-            int result=0;
-            auto tv=liveSink(result);
-            bool started=plzdv::armRehearsal(tv,pleazyng_videoout_link().active,direct);
+            const auto now=plzdv::sony::observe();
+            bool started=plzdv::sony::sameDisplay(sample,now) && controlIdle() &&
+                plzdv::armRehearsal(now.live,now.link.active,direct);
             back();
             page.hint=started?"Play a 4K Dolby Vision movie within 60 seconds. Save measurements after playback.":
                 "Stop other tests. Use fixed 4K SDR at 23.976, 24, 29.97, 50 or 59.94 Hz with a Standard Dolby Vision display.";
@@ -237,25 +319,27 @@ struct Hub {
         if(active || output.ready()){
             add("Onboard Dolby Vision",active?"Stop output and restore the display.":
                 "Requires exclusive FLAVA3 output. Play a 4K Dolby Vision title within 60 seconds.",
-                active?"Stop":"Arm",[this]{
+                active?"Stop":"Arm",[this,sample]{
                     auto report=plzdv::bridgeReport();
                     if(report.onboard && report.active()){plzdv::stopBridge();back();return;}
-                    int result=0;
-                    auto tv=liveSink(result);
-                    bool armed=controlIdle() && plzdv::armTransmitter(tv,pleazyng_videoout_link().active);
+                    const auto now=plzdv::sony::observe();
+                    bool armed=controlIdle() && plzdv::sony::sameDisplay(sample,now) &&
+                        plzdv::armTransmitter(now.live,now.link.active);
                     back();
                     page.hint=armed?"Play a supported 4K title within 60 seconds.":
                         "Stop other tests. Check the display, 4K SDR timing and controller access.";
                 });
         }else add("Onboard Dolby Vision",output.detail(),"Unavailable",[]{});
-        auto pattern=[this](plzdv::BarRoute route){
-            int status=0;
-            auto sink=liveSink(status);
-            barsPending=controlIdle() && plzdv::startBars(sink,pleazyng_videoout_link().active,route);
+        auto pattern=[this,sample](plzdv::BarRoute route){
+            const auto now=plzdv::sony::observe();
+            barsPending=controlIdle() && plzdv::sony::sameDisplay(sample,now) &&
+                plzdv::startBars(now.live,now.link.active,route);
             if(!barsPending)page.hint="No test started. Check the 4K SDR mode, Dolby display and controller availability.";
-            else page.hint=route==plzdv::BarRoute::Rehearsal?
-                "Checking the simulated controller for three seconds. The menu stays visible.":
-                "Running onboard test bars. Press Circle to stop.";
+            else if(route==plzdv::BarRoute::Onboard){
+                barsPending=false;
+                displayCheck=DisplayCheck{now,route};
+                page.hint="Running onboard test bars. Circle stops and saves the report.";
+            }else page.hint="Checking the simulated controller for three seconds. The menu stays visible.";
         };
         const auto last=plzdv::barReport();
         auto badge=[&](plzdv::BarRoute route){
@@ -280,16 +364,18 @@ struct Hub {
             if(stats.error!=plzdv::icc::Failure::None)
                 add("Controller error",plzdv::icc::reason(stats.error),"",[]{});
         }
+        add("Check display and save","Check live HDMI and rehearse 4K bars for three seconds. Saves a local report. No Dolby signal is sent.",
+            "Start",[this,sample]{checkDisplay(sample);});
         bool ready=sample.stable && controlIdle() && hdmiControl.eligible(tv,liveMode);
         if(!ready){
             add("ALLM control unavailable","Use firmware 13.60 or 14.22, a Standard DV TV with ALLM, and fixed 4K60 SDR. Check driver access and stop other tests.","",[]{});
             return;
         }
         page.hint="Set ALLM and VRR off in system settings first. The test ends with ALLM off. Circle cancels.";
-        add("Test game mode for six seconds","Requests ALLM off, on and off again. The TV may switch picture mode.","Start",[this]{
-            int read=0;
-            auto live=liveSink(read);
-            if(!controlIdle() || !hdmiControl.start(live,pleazyng_videoout_link().active,hdmiClock())){
+        add("Test game mode for six seconds","Requests ALLM off, on and off again. The TV may switch picture mode.","Start",[this,sample]{
+            const auto now=plzdv::sony::observe();
+            if(!controlIdle() || !plzdv::sony::sameDisplay(sample,now) ||
+               !hdmiControl.start(now.live,now.link.active,hdmiClock())){
                 page.hint="HDMI test could not start. Check the display and save measurements.";
                 return;
             }
@@ -700,14 +786,17 @@ struct Hub {
             number(o,"directTextures",s.direct);
             number(o,"recovered",s.recovered);number(o,"longestGapMs",s.longestGap);number(o,"spanMs",s.span);number(o,"sourceSpanMs",s.sourceSpan);
         }
-        string path=evo_data_path("pleazyng-playback.json"),tmp=path+".tmp",data=asJson(root.get());
+        saveMeasurements(root.get(),"pleazyng-playback.json");
+    }
+    bool saveMeasurements(cJSON *root,const char *file){
+        string path=evo_data_path(file),tmp=path+".tmp",data=asJson(root);
         auto *out=data.empty()?nullptr:std::fopen(tmp.c_str(),"wb");
         bool ok=out && std::fwrite(data.data(),1,data.size(),out)==data.size();
         if(out)ok=std::fclose(out)==0 && ok;
         if(!ok || std::rename(tmp.c_str(),path.c_str())){
-            std::remove(tmp.c_str());page.hint="Could not write playback measurements";return;
+            std::remove(tmp.c_str());page.hint="Could not write playback measurements";return false;
         }
-        page.hint="Saved "+path;
+        page.hint="Saved "+path;return true;
     }
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
@@ -1269,13 +1358,14 @@ struct Hub {
         else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
+        finishDisplayCheck();
         if(hdmiControl.running()){
             auto now=hdmiClock();
             if(!visible){hdmiControl.cancel(now);return;}
             if(hdmiControl.due(now)){
-                int read=0;
-                auto live=liveSink(read);
-                hdmiControl.tick(hdmiClock(),live,pleazyng_videoout_link().active);
+                auto sample=plzdv::sony::observe();
+                if(!sample.stable)sample.live={};
+                hdmiControl.tick(hdmiClock(),sample.live,sample.link.active);
                 if(!hdmiControl.running())closeControl();
                 else page.hint=string(hdmiControl.report().status())+". Circle cancels.";
             }
@@ -1736,6 +1826,7 @@ struct Hub {
         page.pos=section;destinations=page;
     }
     bool input(uint32_t keys){
+        finishDisplayCheck();
         if(hdmiControl.running()){
             if(keys&PadButtons::Circle)closeControl();
             return true;

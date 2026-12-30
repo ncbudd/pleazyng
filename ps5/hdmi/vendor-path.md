@@ -82,6 +82,32 @@ offered by the compositor, a granted lease, validated EDID, full RGB and
 a successful atomic test are still required. The bridge property reports
 requested KMS state. It cannot attest to downstream TV reception.
 
+## Quick check on the console
+
+1. Connect the PS5 directly to the TV. Select fixed 4K SDR, full RGB and
+   disable VRR. Stop playback and any running diagnostics.
+2. Open **Playback → Playback diagnostics → Onboard HDMI → Check display and save**.
+   Leave the menu open for three seconds. No movie or external controller
+   is required. Circle cancels the check.
+3. Read the path shown on screen. The app writes `pleazyng-hdmi-check.json`
+   in its data directory, separately from `pleazyng-playback.json`. Copy
+   the file before repeating the check. The next check replaces it.
+
+The check reads the live display and timing and keeps normal video visible.
+It prepares tiled 4K bars and exercises controller setup, reveal and cleanup
+in simulation. A pass requires at least two retired flips, five matching
+replies, successful restoration and the same display and timing at the end.
+A blocked check records the reason without reusing results from earlier bars.
+If the display changes, reopen Onboard HDMI after the picture settles.
+
+`controller: no-transport` means this build has no registered display owner.
+A successful rehearsal is possible in that state. It sends no Dolby vendor
+packet. The separate **Onboard test bars** action appears only with a
+matching exclusive offer. Start the external capture before confirming that
+action. The app saves its result to `pleazyng-hdmi-onboard.json`, including
+the driver result and acknowledgement counts. Even a successful submission
+leaves `hardwareVerified` false until independently checked against the capture.
+
 ## Direct Sony OS experiment
 
 The public PS5 [device list](https://www.psdevwiki.com/ps5/Devices)

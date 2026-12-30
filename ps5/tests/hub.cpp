@@ -196,7 +196,8 @@ extern "C" int pleazyng_dv_tiled(){return 1;}
 extern "C" plz_flip_stats pleazyng_flip_stats(){return {17,16,2,3,2,1};}
 extern "C" int pleazyng_dv_observed(){return 0;}
 extern "C" uint64_t pleazyng_dv_observed_token(){return 0;}
-extern "C" plz_link_report pleazyng_videoout_link(){return {};}
+static plz_link_report liveLink{};
+extern "C" plz_link_report pleazyng_videoout_link(){return liveLink;}
 static plzdv::SequenceReport sequenceFixture;
 static plzdv::BridgeReport bridgeFixture;
 plzdv::BridgeReport plzdv::bridgeReport(){return bridgeFixture;}
@@ -1076,6 +1077,9 @@ int main(int argc,char** argv){
         int simulation=int(view.page.rows.size())-5;
         int analyzer=simulation-1;
         assert(view.page.rows[analyzer-3].label=="Onboard HDMI");
+        auto& mode=liveLink.active;
+        mode.width=3840;mode.height=2160;mode.mode.resolution=12;
+        mode.mode.size=sizeof(mode.mode);mode.mode.refresh=mode.portRefresh=3;mode.dynamicRange=1;
         view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
         assert(view.page.title=="Onboard HDMI" && view.page.rows[0].label=="Back");
         assert(view.page.rows.back().label=="ALLM control unavailable");
@@ -1084,6 +1088,55 @@ int main(int argc,char** argv){
         assert(view.page.rows[6].detail.find("No driver")!=std::string::npos);
         for(const auto& row:view.page.rows)assert(row.label!="Onboard test bars");
         assert(view.page.rows[7].label=="Rehearse test bars");
+        assert(view.page.rows[8].label=="Check display and save");
+        auto check=[&]{
+            auto data=plz::readSmall("pleazyng-hdmi-check.json",8192);
+            plz::Json json(cJSON_Parse(data.c_str()),cJSON_Delete);
+            assert(json && cJSON_IsFalse(plz::prop(json.get(),"hardwareVerified")));
+            assert(cJSON_IsFalse(plz::prop(json.get(),"dolbyVsifSubmitted")));
+            return std::string(plz::prop(json.get(),"check")->valuestring);
+        };
+        view.page.pos=8;
+        mode.mode.depth++;
+        view.input(evo::PadButtons::Cross);
+        assert(!pleazyng_dv_bars_active() && check()=="changed");
+        mode.mode.depth--;
+        liveEdidRead=PLZ_EDID_READ_FAILED;
+        view.input(evo::PadButtons::Cross);
+        assert(!pleazyng_dv_bars_active() && check()=="no-live-edid");
+        liveEdidRead=PLZ_EDID_READ;
+        view.input(evo::PadButtons::Cross);
+        assert(pleazyng_dv_bars_active() && barsFixture.route==plzdv::BarRoute::Rehearsal);
+        view.input(evo::PadButtons::Circle);
+        view.update();
+        assert(check()=="cancelled");
+        view.input(evo::PadButtons::Cross);
+        assert(pleazyng_dv_bars_active());
+        barsFixture.state=plzdv::BarState::Ended;
+        barsFixture.retired=120;barsFixture.vic=97;
+        barsFixture.revealed=barsFixture.restored=true;
+        barsFixture.controller.sent=barsFixture.controller.replies=5;
+        view.update();
+        assert(check()=="rehearsal passed");
+        view.input(evo::PadButtons::Cross);
+        barsFixture.state=plzdv::BarState::Ended;
+        barsFixture.controller.replies=4;
+        view.update();
+        assert(check()=="rehearsal failed");
+        // A separate driver report must never overwrite a rehearsal or
+        // equate successful controller replies with physical reception.
+        barsFixture.route=plzdv::BarRoute::Onboard;
+        barsFixture.controller.replies=5;
+        view.displayCheck=plz::Hub::DisplayCheck{plzdv::sony::observe(),barsFixture.route};
+        view.update();
+        auto onboardData=plz::readSmall("pleazyng-hdmi-onboard.json",8192);
+        plz::Json onboard(cJSON_Parse(onboardData.c_str()),cJSON_Delete);
+        assert(onboard && cJSON_IsTrue(plz::prop(onboard.get(),"dolbyVsifSubmitted")));
+        assert(cJSON_IsFalse(plz::prop(onboard.get(),"hardwareVerified")));
+        assert(check()=="rehearsal failed");
+        std::remove("pleazyng-hdmi-onboard.json");
+        std::remove("pleazyng-hdmi-check.json");
+        barsFixture={};
         view.page.pos=7;view.input(evo::PadButtons::Cross);
         assert(pleazyng_dv_bars_active() && barsFixture.route==plzdv::BarRoute::Rehearsal);
         view.input(evo::PadButtons::Circle);
@@ -1100,6 +1153,7 @@ int main(int argc,char** argv){
         view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
         view.page.pos=4;view.input(evo::PadButtons::Cross);
         assert(!bridgeFixture.active());
+        liveLink={};
         assert(view.page.rows[analyzer-2].label=="External Dolby Vision");
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         assert(!view.page.pos && view.page.rows[0].label=="Cancel");
