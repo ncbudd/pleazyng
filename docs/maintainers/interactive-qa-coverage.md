@@ -38,6 +38,14 @@ separate evidence and do not fill these interaction gaps by themselves.
 | Downloads | `.maestro/flows/06_downloads.yaml` and `.maestro/flows/09_download_offline_playback.yaml` | Exercise queued, active, paused, completed, failed, remove, retry, and offline actions. |
 | Games | `settings_deep_checks.yaml` opens game connection setup; no Games-tab journey exists | Visit the Games landing/library, computer discovery, controller mapping, launch, touch layout, and failures. |
 | Settings | `.maestro/flows/07_profiles_settings.yaml`, `settings_deep_checks.yaml`, and TV settings regression | Continue through every category and detail page, control type, dialog, import/export route, and profile-specific setting. |
+| Music and queue | `real_flows/02_music_browse.yaml` checks library grouping only | Play a seeded track; exercise queue, now-playing controls, output selection, and return paths. |
+| Podcasts | Feature-gallery player capture only; no interactive journey | Open a seeded episode, test playback, chapters, speed, queue, and resume state. |
+| Books, comics, and reading | Feature-gallery captures cover EPUB, reader settings, editions, and audiobook UI; no interactive journey | Add task-owned book/comic fixtures; exercise publication shelves, detail/edition selection, reader controls, settings, and Back. |
+| Files, cloud sources, and Open Media | Connector labels are checked in `settings_deep_checks.yaml`; no source journey exists | Exercise file-source setup, browsing, source-specific empty/error states, and Open Media selection. |
+| Discovery recommendations | Home shell is checked in `02_onboarding_home.yaml`; the Find Your Next deck has no journey | Exercise recommendation cards, actions, filter/menu controls, details, and return paths with deterministic catalog data. |
+| Subtitle tools | Playback starts in `05_playback.yaml`; AI subtitle sheet and generation controls have no journey | Use seeded media to test subtitle search, AI setup, conversion controls, progress, and recoverable provider failures. |
+| Multiview | Feature-gallery capture only; no interactive journey | Exercise workspace creation, source selection, tile layout, audio focus/gain, close, and recovery. |
+| Music visualizers | Feature-gallery capture only; no interactive journey | Open the visualizer browser, preview/select presets, change settings, and return to music playback. |
 
 The feature-gallery fixture catalog also identifies EPUB reading and reading
 settings, book editions, audiobook and podcast players, music queue, Steam
