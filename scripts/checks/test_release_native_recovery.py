@@ -39,17 +39,37 @@ def trusted_run():
 
 
 class NativeRecoveryTest(unittest.TestCase):
-    def test_native_auto_pool_uses_only_fresh_private_capacity(self):
+    def test_native_auto_pool_requires_fresh_mpv_workflow_admission(self):
         now = dt.datetime(2026, 12, 29, 5, 0, tzinfo=dt.timezone.utc)
-        receipt = {"observed_at": (now - dt.timedelta(seconds=30)).isoformat(),
+        receipt = {"repository": release.MPV_REPO,
+                   "admitted_workflows": [f".github/workflows/{release.MPV_WORKFLOW}"],
+                   "observed_at": (now - dt.timedelta(seconds=30)).isoformat(),
                    "platforms": {"macos_arm64": {"ready": True, "slots": 1}}}
-        with patch.object(release, "gh_json", return_value={"value": json.dumps(receipt)}):
+        capacity_api = f"repos/{release.MPV_REPO}/actions/variables/{release.MPV_RUNNER_CAPACITY_VARIABLE}"
+        with patch.object(release, "gh_json", return_value={"value": json.dumps(receipt)}) as read_capacity:
             self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "private")
+            read_capacity.assert_called_once_with("api", capacity_api)
 
         stale = {**receipt, "observed_at": (now - dt.timedelta(seconds=181)).isoformat()}
         with patch.object(release, "gh_json", return_value={"value": json.dumps(stale)}):
             self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "public")
-            with self.assertRaisesRegex(release.ReleaseError, "not fresh and ready"):
+            with self.assertRaisesRegex(release.ReleaseError, "not fresh, ready, and admitted"):
+                release.select_native_runner_pool("private", now_utc=now)
+
+        pleazyng_only = {**receipt, "repository": release.PLEZY_REPO,
+                         "admitted_workflows": [".github/workflows/build.yml"]}
+        with patch.object(release, "gh_json", return_value={"value": json.dumps(pleazyng_only)}):
+            self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "public")
+            with self.assertRaisesRegex(release.ReleaseError, "admitted for mpv-build/publish.yml"):
+                release.select_native_runner_pool("private", now_utc=now)
+
+        wrong_workflow = {**receipt, "admitted_workflows": [".github/workflows/build.yml"]}
+        with patch.object(release, "gh_json", return_value={"value": json.dumps(wrong_workflow)}):
+            self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "public")
+
+        with patch.object(release, "gh_json", side_effect=release.ReleaseError("missing MPV receipt")):
+            self.assertEqual(release.select_native_runner_pool("auto", now_utc=now), "public")
+            with self.assertRaisesRegex(release.ReleaseError, "admitted for mpv-build/publish.yml"):
                 release.select_native_runner_pool("private", now_utc=now)
 
     def test_native_hosted_override_does_not_read_capacity(self):

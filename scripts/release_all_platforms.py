@@ -69,6 +69,7 @@ HOSTED_RECOVERY_GRACE_SECONDS = 15 * 60
 HOSTED_RECOVERY_WORKFLOW_HEAD_START_SECONDS = 60
 NATIVE_FAILED_RUN_QUEUE_TIMEOUT_SECONDS = 15 * 60
 NATIVE_CAPACITY_MAX_AGE_SECONDS = 180
+MPV_RUNNER_CAPACITY_VARIABLE = "MPV_RUNNER_CAPACITY"
 DISCORD_DISPATCH_ATTEMPTS = 3
 DISCORD_DISPATCH_RETRY_DELAY_SECONDS = 2
 APPLE_JIT_EVIDENCE_ROOT: Path | None = None
@@ -960,15 +961,19 @@ def select_apple_runner_pool(requested: str) -> str:
 
 
 def private_native_apple_capacity_ready(*, now_utc: dt.datetime | None = None) -> bool:
-    """Use private native builders only when the broker published fresh capacity."""
+    """Use private MPV builders only with fresh capacity admitted for this workflow."""
     try:
         variable = gh_json(
             "api",
-            f"repos/{PLEZY_REPO}/actions/variables/PLEAZYNG_RUNNER_CAPACITY",
+            f"repos/{MPV_REPO}/actions/variables/{MPV_RUNNER_CAPACITY_VARIABLE}",
         )
         if not isinstance(variable, dict) or not isinstance(variable.get("value"), str):
             return False
         receipt = json.loads(variable["value"])
+        workflow = f".github/workflows/{MPV_WORKFLOW}"
+        if (receipt.get("repository") != MPV_REPO
+                or workflow not in receipt.get("admitted_workflows", [])):
+            return False
         observed = dt.datetime.fromisoformat(
             receipt["observed_at"].replace("Z", "+00:00")
         )
@@ -998,7 +1003,9 @@ def select_native_runner_pool(requested: str, *, now_utc: dt.datetime | None = N
     if private_native_apple_capacity_ready(now_utc=now_utc):
         return "private"
     if requested == "private":
-        raise ReleaseError("Private native Apple capacity is not fresh and ready.")
+        raise ReleaseError(
+            "Private native Apple capacity is not fresh, ready, and admitted for mpv-build/publish.yml."
+        )
     return "public"
 
 

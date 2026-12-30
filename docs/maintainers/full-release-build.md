@@ -86,6 +86,12 @@ stale private observations never establish JIT readiness. Explicit `public`,
 `private` and Apple pool choices retain their documented behavior in
 [Available runner capacity](runner-capacity.md).
 
+The native mpv-build producer is a separate repository workflow. Its private
+Apple route is eligible only when a fresh capacity receipt from
+`snapetech-org/mpv-build` admits `.github/workflows/publish.yml`; Pleazyng's
+runner receipt does not establish admission for that external workflow. When
+that exact receipt is absent or stale, the producer uses hosted Xcode 27.
+
 webOS still requires a verified Linux x64 JIT storage budget of at least 60 GiB
 until a suitable larger hosted class is configured. This exception also applies
 to a `public` request. Missing capacity fails the selection prerequisite instead
