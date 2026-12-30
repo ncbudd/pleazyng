@@ -3571,3 +3571,38 @@ older aggregate
 from `601ea6c46` still has Fold, Fire Tablet and Fire TV jobs active. These
 results are kept source-specific and neither aggregate establishes completion
 for every Android form, iOS, macOS, Automotive, or physical devices.
+
+### Linux native accessibility recheck — 2026-12-30 03:45 UTC
+
+Exact-source Linux run
+[`52670689928`](https://github.com/snapetech-org/pleazyng/actions/runs/52670689928)
+from `bed810d0a3c4843b6652da04388ca40d6bb2913e` failed on x64 and ARM64 at
+the movie-detail Back control. Both apps launched, signed in to the seeded
+Jellyfin service, searched, and opened the movie. The screenshot shows the
+visible arrow, while each AT-SPI tree contains an unnamed push button and no
+Back label. The widget-tree change in `bed810d0a` therefore did not qualify
+native Linux semantics. Evidence for both architectures, including screenshots,
+trees, app logs, event receipts, build identities and failed job logs, is
+retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52670689928/`.
+
+The NFS evidence mount was listed in `/proc/mounts` but stopped responding to
+capacity and write-access checks, so these small artifacts are temporarily on
+local task scratch. The captured app log also has NetworkManager D-Bus errors
+from the headless environment; the app continued through search and detail, so
+those errors are separate from this accessibility failure.
+
+Commit `fb909fab8` adds the localized label to the Back icon itself and updates
+the focused widget assertion. `scripts/format_dart.sh --check` passes. Fresh
+exact-source Linux requalification is running in
+[`52673450310`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450310).
+Exact-source Windows run
+[`52673450117`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450117),
+macOS run
+[`52673450032`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450032),
+and mobile aggregate
+[`52673450110`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450110)
+are also running or queued at `fb909fab8`. The prior Windows and mobile runs at
+`bed810d0a` are preserved separately. No platform or device-class pass is
+inferred until each source-specific interactive job completes and its evidence
+is inspected.
