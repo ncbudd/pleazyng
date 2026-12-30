@@ -27,7 +27,7 @@
         while(id==transfer&&copying&&!finishRecording) {
             if(std::chrono::steady_clock::now()>=deadline) {
                 stopRecordingRead();
-                return;
+                co_return;
             }
             co_await resume_after(std::chrono::milliseconds(500));
             co_await ui;

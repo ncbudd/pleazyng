@@ -9,6 +9,7 @@ import re
 import shutil
 import ssl
 import threading
+import time
 import subprocess
 import tempfile
 import sys
@@ -280,6 +281,9 @@ def reports(catalog):
                                    "with --expect toneMapped fel. Test Profile 5, 8.1 and untagged PQ separately.")
             cases["dvPlayback"] = "Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."
             cases["modeTest"] = "Test each advertised HDMI mode, then check timed restore and Back"
+        if platform in ("switch2", "xboxSeriesS", "xboxSeriesX", "ps5", "browser", "vega", "harmonyos", "roku"):
+            cases["localIptvRecording"] += (" Record /window.m3u8 and verify all 12 seconds without repeats. "
+                                             "Reject /gap.m3u8. Stop during /stall.m3u8 and verify a four-second clip.")
         yield platform, {"model": "", "firmware": "", "build": "", "distribution": "", "display": "",
                          "platform": platform, "catalog": catalog["revision"],
                          "cases": {k: {"test": v, "status": "untested", "evidence": ""} for k, v in cases.items()}}
@@ -363,6 +367,44 @@ def public_lists(origin, paths):
     }
 
 
+class RecordingFixtures:
+    """Use the six verified VOD segments to exercise live and interrupted capture."""
+
+    def __init__(self):
+        self.started = {}
+        self.lock = threading.Lock()
+
+    def playlist(self, path, body, now):
+        # A bounded set of independent slots avoids tracking addresses or
+        # merging tests from different devices behind one reverse proxy.
+        match = re.fullmatch(r"/(window|gap|stall)(?:-[1-8])?[.]m3u8", path)
+        if not match:
+            return None
+        mode = match[1]
+        first = 0
+        ended = mode == "stall"
+        if not ended:
+            with self.lock:
+                start = self.started.get(path)
+                if start is None or now - start >= 15:
+                    start = now
+                    if body:
+                        self.started[path] = start
+                age = max(0, int((now - start) // 2))
+            if mode == "gap":
+                first = 4 if age else 0
+                ended = age > 0
+            else:
+                first = min(3, age)
+                ended = first == 3
+        lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", f"#EXT-X-MEDIA-SEQUENCE:{first}"]
+        for index in range(first, min(first + 3, 6)):
+            lines.extend(["#EXTINF:2.000,", "delayed.ts" if mode == "stall" and index == 2 else f"sample{index}.ts"])
+        if ended:
+            lines.append("#EXT-X-ENDLIST")
+        return ("\n".join(lines) + "\n").encode()
+
+
 def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=None, grid_fixture=None):
     root = root.resolve()
     paths = {}
@@ -381,6 +423,7 @@ def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=
         paths.update(grid_media(grid_fixture[1], grid_fixture[0]))
     playlists = public_lists(origin, paths)
     slots = threading.BoundedSemaphore(2)
+    recordings = RecordingFixtures() if playlists and all(f"/sample{i}.ts" in paths for i in range(6)) else None
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_HEAD(self):
@@ -391,15 +434,43 @@ def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=
 
         def send_file(self, body):
             path = urlsplit(self.path).path
-            if path in playlists:
-                kind, data = playlists[path]
+            dynamic = recordings.playlist(path, body, time.monotonic()) if recordings else None
+            if dynamic is not None or path in playlists:
+                kind, data = (TYPES[".m3u8"], dynamic) if dynamic is not None else playlists[path]
                 self.send_response(200)
                 self.send_header("Content-Type", kind)
+                self.send_header("Cache-Control", "no-store")
                 self.send_header("Access-Control-Allow-Origin", "*")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 if body:
                     self.wfile.write(data)
+                return
+            if path == "/delayed.ts" and recordings:
+                # HEAD must return the full length for Roku. Pause after a
+                # partial packet so a manual stop cannot salvage this segment.
+                if not slots.acquire(blocking=False):
+                    return self.send_error(503)
+                try:
+                    segment = paths["/sample2.ts"]
+                    if segment.resolve() != segment or not segment.is_file():
+                        return self.send_error(404)
+                    self.send_response(200)
+                    self.send_header("Content-Type", TYPES[".ts"])
+                    self.send_header("Content-Length", str(segment.stat().st_size))
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    if body:
+                        self.connection.settimeout(10)
+                        with segment.open("rb") as stream:
+                            self.wfile.write(stream.read(4096))
+                            time.sleep(6)
+                            shutil.copyfileobj(stream, self.wfile)
+                except (ConnectionError, OSError):
+                    pass
+                finally:
+                    slots.release()
                 return
             if path == "/live.ts" and playlists:
                 if not slots.acquire(blocking=False):

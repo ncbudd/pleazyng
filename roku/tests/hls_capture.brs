@@ -22,7 +22,9 @@ sub Main()
     CheckHls(CaptureRemaining(100,160,160) = 0, "expired")
     CheckHls(live.first = 1700123457 and live.refresh = 3000, "sequence and refresh")
     CheckHls(live.paths[0] = origin + "/shows/one.ts" and live.paths[1] = origin + "/stream/two.ts" and live.paths[2] = origin + "/three.ts", "absolute and relative paths")
-    CheckHls(CaptureIndex(live,-1) = 2, "start live")
+    CheckHls(CaptureIndex(live,-1) = 0, "start live")
+    longer = CaptureList(url,body + segment + "four.ts" + nl + segment + "five.ts" + nl)
+    CheckHls(CaptureIndex(longer,-1) = 2, "start with three whole segments")
     CheckHls(CaptureIndex(live,1700123460) = 3, "wait")
     CheckHls(CaptureIndex(live,1700123455) = -1 and CaptureIndex(live,1700123461) = -1, "gap or rollback")
     vod = CaptureList(url,body + "#EXT-X-ENDLIST" + nl)
@@ -44,6 +46,11 @@ sub Main()
         end for
     end for
     CheckHls(CapturePackets(data), "transport packets")
+    data[191] = 48
+    data[192] = 183
+    CheckHls(not CapturePackets(data), "invalid adaptation length")
+    data[191] = 32
+    CheckHls(CapturePackets(data), "adaptation only")
     data[191] = 144
     CheckHls(not CapturePackets(data), "scrambled")
     data[191] = 16

@@ -43,6 +43,18 @@ HTTPS origin and omit the certificate and key flags on the loopback server.
 The host in generated links comes only from the supplied origin. The kit serves
 synthetic media, never device reports. Keep the server on the test network.
 
+Use these HTTPS fixtures for foreground recording on Switch 2, both Xbox models,
+PS5, Roku, Vega, HarmonyOS and the browser. Save the playlist as a public video
+source. The fixture clock begins with the first GET. Wait 15 seconds from that
+request before repeating a case, or use a separate slot per device, such as
+`/window-1.m3u8` through `/window-8.m3u8`. Each playlist accepts the same suffixes.
+
+| Playlist | Expected result |
+| --- | --- |
+| `/window.m3u8` | The three-segment window advances once every two seconds. The saved clip plays all six segments exactly once for 12 seconds. |
+| `/gap.m3u8` | The next update skips a sequence number. The player rejects the recording and removes the temporary copy. |
+| `/stall.m3u8` | The server pauses six seconds during the third segment. Stop and save during the pause. Only the first four seconds should play. Repeat with discard and verify no copy. |
+
 - On Vega and browser give a book a local name before opening it. Open an RSS feed, filter by title and download an episode using **Download this track**. Stop it halfway through. Disconnect, restart, verify both copies and their positions, then remove them. With multiple short episodes use **Play from here** and check the next item starts only after completion.
 - On each console, Roku, Vega, HarmonyOS and the browser, open the public HTTPS feed at `/atom.xml`. Verify one entry named **Atom pulse** plays the MP3. The alternate link points to video and must be ignored.
 - On Switch 2 open **Settings → Library → Audio and podcasts**. Press X to load `/feed.xml` over HTTPS, then A to download the relative M4A enclosure. Stop with B halfway through and check the saved position after disconnecting and reopening. Repeat with `/podcast.xml` for MP3. Try a longer episode to test seeking and cancelling a download. Check that cancellation leaves no partial file.
@@ -56,6 +68,7 @@ synthetic media, never device reports. Keep the server on the test network.
 - In the browser and Vega apps, save the origin followed by `/live.ts` as **Audio or video**. Select **Record selected stream** and **Stop and save** after 10 seconds. Check offline MP4 playback and repeat with **Discard recording**. Set **Start in minutes** to 1, choose the saved HTTPS URL for `/sample.m3u8` and cancel the timer. Check for zero requests. Repeat without cancelling and verify 12 seconds of offline AVC/AAC playback. Try **Watch Together** with the same shared title on two copies of sync.mp4. Check host controls and a mismatched title. For a local relay test run `python3 browser/test_rooms.py SITE_DIR KIT_DIR` with Python Playwright, Chromium and FFmpeg installed.
 - On each console delay a recording of `/live.ts` by one minute. Cancel before the countdown ends and verify no request or file. Repeat without cancelling, verify the first request occurs at the scheduled time, then save a sample. Test an expired timer by suspending past its end. A new recording must not start on resume.
 - On Switch 2, Xbox and PS5 record the HTTPS URL ending in `/sample.m3u8`. Verify all six segments play once, for 12 seconds in total. Repeat with a live media playlist and overlapping updates. Stop and save, then repeat and discard. Switch 2 uses X to save and Y to discard. A gap, truncated packet, invalid certificate or encrypted playlist must leave no new recording.
+- On Switch 2, Xbox and PS5 test a playlist whose last segment would cross the selected duration. Only the preceding whole segments should be present.
 - On PS5 open **Live TV → Record a live stream** and select a duration. Enter the origin followed by `/live.ts`. Stop after 25 seconds and replay the recording from Downloads. Repeat with Discard and with a dropped connection. Check that a failed recording leaves no new file. Use server DVR for a paired private connection.
 - The live fixture uses FFmpeg to repeat the sync pattern in real time. It allows two concurrent capture clients. The short `/channel.ts` file remains available for fixed-length tests.
 

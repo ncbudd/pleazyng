@@ -73,6 +73,8 @@ class Reports(unittest.TestCase):
             self.assertIn("/sample.m3u8", case)
             self.assertIn("one minute ahead", case)
             self.assertIn("cancel", case.lower())
+            for stream in ("window", "gap", "stall"):
+                self.assertIn(f"/{stream}.m3u8", case)
         self.assertIn("cache eviction", self.templates["roku"]["cases"]["downloads"]["test"])
         self.assertIn("Roku OS 16+", self.templates["roku"]["cases"]["watchTogether"]["test"])
         self.assertIn("sync.ass", self.templates["harmonyos"]["cases"]["captions"]["test"])
@@ -282,6 +284,59 @@ class Fixtures(unittest.TestCase):
                     self.assertEqual(request("/sync.mp4", region)[0], 416)
                 for path in ["/", "/../manifest.json", "/reports/linux.json", "/%2e%2e/hardware.py"]:
                     self.assertEqual(request(path)[0], 404)
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_live_windows_gaps_and_independent_slots(self):
+        fixtures = hardware.RecordingFixtures()
+        def window(now, name="window", body=True):
+            return fixtures.playlist(f"/{name}.m3u8", body, now).decode().splitlines()
+
+        window(0, body=False)
+        self.assertEqual(fixtures.started, {})
+        first = window(4)
+        self.assertEqual(first[5::2], ["sample0.ts", "sample1.ts", "sample2.ts"])
+        self.assertEqual(window(5), first)
+        self.assertEqual(window(6)[5::2], ["sample1.ts", "sample2.ts", "sample3.ts"])
+        self.assertEqual(window(6, "window-8"), first)
+        last = window(10)
+        self.assertIn("#EXT-X-MEDIA-SEQUENCE:3", last)
+        self.assertEqual(last[-1], "#EXT-X-ENDLIST")
+        self.assertEqual(window(19), first)
+        self.assertEqual(window(0, "gap"), first)
+        self.assertIn("#EXT-X-MEDIA-SEQUENCE:4", window(2, "gap"))
+        self.assertIn("delayed.ts", window(0, "stall"))
+        self.assertIsNone(fixtures.playlist("/window-9.m3u8", True, 0))
+
+    def test_recording_server_segment_size_and_cache_controls(self):
+        from unittest.mock import patch
+        for name in ["pulse.mp3"] + [f"sample{i}.ts" for i in range(6)]:
+            file = self.root / "media" / name
+            file.write_bytes(b"x" * 9000)
+            self.manifest["media"][name] = hardware.digest(file)
+        with hardware.serve_files(self.root, self.manifest, "127.0.0.1", 0, origin="https://lab.example") as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch.object(hardware.time, "sleep") as pause:
+                    for method, path in [("GET", "/stall.m3u8"), ("HEAD", "/delayed.ts"), ("GET", "/delayed.ts")]:
+                        client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                        try:
+                            client.request(method, path)
+                            reply = client.getresponse()
+                            self.assertEqual(reply.status, 200)
+                            self.assertEqual(reply.getheader("Cache-Control"), "no-store")
+                            self.assertEqual(reply.getheader("Access-Control-Allow-Origin"), "*")
+                            content = reply.read()
+                            if path.endswith(".ts"):
+                                self.assertEqual(reply.getheader("Content-Length"), "9000")
+                                self.assertEqual(content, b"" if method == "HEAD" else b"x" * 9000)
+                            else:
+                                self.assertIn(b"delayed.ts", content)
+                        finally:
+                            client.close()
+                    pause.assert_called_once_with(6)
             finally:
                 server.shutdown()
                 thread.join()

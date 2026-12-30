@@ -76,8 +76,8 @@ end function
 
 function CaptureIndex(playlist as object, wanted as integer) as integer
     if wanted < 0
-        if playlist.finished then return 0
-        return playlist.paths.Count() - 1
+        if playlist.finished or playlist.paths.Count() <= 3 then return 0
+        return playlist.paths.Count() - 3
     end if
     index = wanted - playlist.first
     if index < 0 or index > playlist.paths.Count() then return -1
@@ -87,7 +87,11 @@ end function
 function CapturePackets(data as object) as boolean
     if data.Count() = 0 or data.Count() mod 188 <> 0 then return false
     for i = 0 to data.Count() - 1 step 188
-        if data[i] <> 71 or data[i+1] >= 128 or data[i+3] >= 64 or (data[i+3] and 48) = 0 then return false
+        if data[i] <> 71 or data[i+1] >= 128 or data[i+3] >= 64 then return false
+        flags = data[i+3] and 48
+        if flags = 0 then return false
+        if flags = 32 and data[i+4] <> 183 then return false
+        if flags = 48 and data[i+4] > 182 then return false
     end for
     return true
 end function
