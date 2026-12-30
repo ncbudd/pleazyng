@@ -1083,6 +1083,7 @@ int main(int argc,char** argv){
         view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
         assert(view.page.title=="Onboard HDMI" && view.page.rows[0].label=="Back");
         assert(view.page.rows.back().label=="ALLM control unavailable");
+        assert(view.page.rows[3].detail.find("Firmware unknown")!=std::string::npos);
         assert(view.page.rows[4].label=="Rehearse onboard Dolby Vision");
         assert(view.page.rows[6].label=="Onboard Dolby Vision" && view.page.rows[6].badge=="Unavailable");
         assert(view.page.rows[6].detail.find("No driver")!=std::string::npos);
@@ -1094,6 +1095,7 @@ int main(int argc,char** argv){
             plz::Json json(cJSON_Parse(data.c_str()),cJSON_Delete);
             assert(json && cJSON_IsFalse(plz::prop(json.get(),"hardwareVerified")));
             assert(cJSON_IsFalse(plz::prop(json.get(),"dolbyVsifSubmitted")));
+            assert(!std::strcmp(plz::prop(json.get(),"dvDriverFirmwareStatus")->valuestring,"unknown"));
             return std::string(plz::prop(json.get(),"check")->valuestring);
         };
         view.page.pos=8;
@@ -1226,6 +1228,7 @@ int main(int argc,char** argv){
         assert(plz::prop(saved.get(),"dvBridgeMaxIntervalUs")->valueint==50000);
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeConsoleVsif")));
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvControllerBound")));
+        assert(!std::strcmp(plz::prop(saved.get(),"dvDriverFirmwareStatus")->valuestring,"unknown"));
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvControllerReady")));
         assert(!std::strcmp(plz::prop(saved.get(),"dvControllerStatus")->valuestring,"no-transport"));
         assert(plz::prop(saved.get(),"dvControllerEdidBytes")->valueint==int(capture.size()));
