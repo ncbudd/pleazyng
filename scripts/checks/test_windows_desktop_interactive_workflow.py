@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = ROOT / ".github/workflows/windows-desktop-interactive-qa.yml"
 INTERACTIVE_QA_PATH = ROOT / "scripts/qa/windows_desktop_interactive_qa.ps1"
 WINDOWS_RUNNER_CMAKE_PATH = ROOT / "windows/runner/CMakeLists.txt"
+WINDOWS_CMAKE_PATH = ROOT / "windows/CMakeLists.txt"
 
 
 class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
@@ -17,6 +18,14 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.interactive_qa = INTERACTIVE_QA_PATH.read_text(encoding="utf-8")
         self.windows_runner_cmake = WINDOWS_RUNNER_CMAKE_PATH.read_text(encoding="utf-8")
+        self.windows_cmake = WINDOWS_CMAKE_PATH.read_text(encoding="utf-8")
+
+    def test_windows_ffi_jni_delays_optional_jvm_until_used(self) -> None:
+        plugin_import = self.windows_cmake.index("include(flutter/generated_plugins.cmake)")
+        jni_delay_load = self.windows_cmake.index("if(MSVC AND TARGET jni)")
+        self.assertGreater(jni_delay_load, plugin_import)
+        self.assertIn('target_link_options(jni PRIVATE "/DELAYLOAD:jvm.dll")', self.windows_cmake)
+        self.assertIn("target_link_libraries(jni PRIVATE delayimp)", self.windows_cmake)
 
     def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
         self.assertEqual(

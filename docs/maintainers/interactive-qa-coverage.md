@@ -4665,3 +4665,21 @@ widget regression could not run locally: the available Flutter 3.47.1 SDK
 rejected the pinned 3.47.8 native asset hook with `Invalid SDK hash`; two older
 test processes in this worktree were left untouched. Exact-source Linux x64 and
 ARM64 requalification remains pending.
+
+### Windows optional JNI runtime — 2026-12-30 15:14 UTC
+
+The retained x64 Windows artifact from run
+[`52770447832`](https://github.com/snapetech-org/pleazyng/actions/runs/52770447832)
+records `dartjni.dll` importing `jvm.dll`; the installed Debug bundle contains
+no `jvm.dll`, and the application exits with `0xC0000135` before its first
+frame. Evidence remains under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52770447832/windows-x64/`.
+The exact-source Windows run for `6b393004b54fe6155a6d11071bbfc1e62308536f`
+was canceled before launch because it had the same unresolved startup code.
+
+The focused fix applies `/DELAYLOAD:jvm.dll` and links `delayimp` directly to
+the generated `jni` target after Flutter imports its plugin targets. This keeps
+the Android-only Java binding from becoming a Windows startup requirement.
+The Windows workflow regression checks that CMake target rule; all 10 tests in
+`scripts.checks.test_windows_desktop_interactive_workflow` pass. Exact-source
+Windows x64 and ARM64 launch and interaction qualification remains pending.

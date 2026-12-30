@@ -5,6 +5,7 @@
 - Keep the Back action and its focus wrapper in one labeled semantics node.
 - Keep Linux Movie Details Back outside the transparent AppBar.
 - Add explicit accessible button semantics to Linux Movie Details Back.
+- Keep the unused desktop JNI runtime from making Windows startup depend on a system JVM.
 - Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
