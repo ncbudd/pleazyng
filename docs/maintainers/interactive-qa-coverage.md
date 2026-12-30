@@ -4596,3 +4596,28 @@ Linux x64 and ARM64 run captures the native tree and completes the walkthrough.
 Formatting and targeted Dart analysis pass. The widget test was not run locally
 because two pre-existing task-scratch Flutter test processes remain active; they
 were left untouched.
+
+### Windows debug runtime install failure — 2026-12-30 14:29 UTC
+
+Windows run
+[`52763913342`](https://github.com/snapetech-org/pleazyng/actions/runs/52763913342)
+at `3b2ee5039` failed on both x64 and ARM64 during the QA runtime bundle
+reinstall. CMake parsed the native `C:\Program Files\...` manifest paths as
+escape sequences (`Invalid character escape '\\P'`). The run also recorded the
+native UI Automation probe failing to find the onboarding controls; Flutter's
+integration test was skipped after the install-step failure. Both artifacts and
+job logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52763913342/windows/`.
+
+Windows run
+[`52764514769`](https://github.com/snapetech-org/pleazyng/actions/runs/52764514769)
+at `779f5aa5e` repeated the same x64 CMake path failure. Its x64 artifact,
+including the onboarding screenshot, UIA snapshot, runtime report, and job log,
+is retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52764514769/windows-x64/`;
+the still-running ARM64 sibling was canceled under fail-fast. The d98 exact-head
+Windows run `52768805651` used the same known-bad installer and was canceled
+before its build/interaction acceptance steps. CMake now converts each manifest
+entry to CMake path syntax before generating the Debug-only install rules. A
+focused Windows workflow regression guards this conversion. Fresh exact-source
+x64 and ARM64 Windows UIA and integration runs are still required.

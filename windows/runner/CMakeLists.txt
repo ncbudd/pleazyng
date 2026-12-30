@@ -103,8 +103,15 @@ if(DEFINED ENV{PLEAZYNG_QA_DEBUG_CRT_MANIFEST})
     if(NOT _pleazyng_qa_debug_crt_files)
       message(FATAL_ERROR "Pleazyng QA debug CRT manifest is empty: ${_pleazyng_qa_debug_crt_manifest}")
     endif()
+    # The workflow writes native Windows paths; CMake install scripts require
+    # forward slashes or sequences such as `\\P` are parsed as invalid escapes.
+    set(_pleazyng_qa_debug_crt_cmake_files)
+    foreach(_pleazyng_qa_debug_crt_file IN LISTS _pleazyng_qa_debug_crt_files)
+      file(TO_CMAKE_PATH "${_pleazyng_qa_debug_crt_file}" _pleazyng_qa_debug_crt_cmake_file)
+      list(APPEND _pleazyng_qa_debug_crt_cmake_files "${_pleazyng_qa_debug_crt_cmake_file}")
+    endforeach()
     install(
-      FILES ${_pleazyng_qa_debug_crt_files}
+      FILES ${_pleazyng_qa_debug_crt_cmake_files}
       DESTINATION "$<TARGET_FILE_DIR:${BINARY_NAME}>"
       CONFIGURATIONS Debug
     )

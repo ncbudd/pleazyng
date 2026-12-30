@@ -4,6 +4,7 @@
 
 - Keep the Back action and its focus wrapper in one labeled semantics node.
 - Expose Linux Movie Details Back to AT-SPI from the screen body overlay.
+- Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
