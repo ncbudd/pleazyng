@@ -101,6 +101,7 @@ Xbox**. Select **Finish and save** to keep a shorter capture or B to discard.
 PS5, Switch 2 and Xbox also accept a clear HTTPS .m3u8 media playlist.
 The recorder starts with up to three segments near the live edge and
 follows the media sequence. A completed playlist starts at the beginning.
+Only whole segments that fit the remaining recording time are saved.
 Use same-origin .ts paths without query strings, percent escapes or parent
 traversal. Maximums are 256 KiB per playlist and 16 MiB per segment.
 Key tags, master playlists, discontinuities, gaps, redirects, byte ranges

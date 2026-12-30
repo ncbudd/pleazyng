@@ -185,6 +185,7 @@ class LiveRecording {
             }
             if(!plz_hls_parse(list.get(),body.data(),body.size(),&cursor))return false;
             for(unsigned i=list->first;i<list->count&&!finished();++i){
+                if(!plz_hls_fits(&cursor,list.get(),i,seconds))return total>=5*188&&!discard;
                 char url[PLZ_HLS_URL];
                 if(!plz_hls_path(base.c_str(),list->part[i].url,url))return false;
                 Text segment;

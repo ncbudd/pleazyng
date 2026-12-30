@@ -38,6 +38,8 @@ class Stream(BaseHTTPRequestHandler):
             payload = (f"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:{first}\n" +
                        prefix + "".join("#EXTINF:1.0,\n" + uri + "\n" for uri in entries) +
                        ("#EXT-X-ENDLIST\n" if ended else "")).encode()
+            if self.path == "/duration.m3u8":
+                payload = payload.replace(b"TARGETDURATION:1", b"TARGETDURATION:31").replace(b"EXTINF:1.0", b"EXTINF:30.5")
         if self.path == "/bad":
             payload = data[:1880] + b"\0" * 188
         if self.path in ("/partial", "/partial.ts"):
@@ -72,13 +74,13 @@ def main():
         thread.start()
         try:
             for mode in ("normal", "chunked", "redirect", "bad", "partial", "mismatch",
-                         "vod.m3u8", "live.m3u8", "gap.m3u8", "locked.m3u8", "incomplete.m3u8", "cross.m3u8"):
+                         "vod.m3u8", "live.m3u8", "gap.m3u8", "locked.m3u8", "incomplete.m3u8", "cross.m3u8", "duration.m3u8"):
                 host = "127.0.0.1" if mode == "mismatch" else "localhost"
                 output = directory / (mode + ".ts")
                 subprocess.run([binary, f"{host}:{server.server_port}", "/" + mode, output],
                                cwd=directory, timeout=12, check=True)
                 assert not Path(str(output) + ".part").exists()
-                if mode in ("normal", "chunked", "vod.m3u8", "live.m3u8"):
+                if mode in ("normal", "chunked", "vod.m3u8", "live.m3u8", "duration.m3u8"):
                     assert output.read_bytes() == data * {"vod.m3u8": 2, "live.m3u8": 3}.get(mode, 1)
                 else:
                     assert not output.exists(), mode
