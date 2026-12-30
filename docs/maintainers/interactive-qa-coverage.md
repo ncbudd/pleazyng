@@ -5107,3 +5107,47 @@ at `06757511`; Fire Tablet and iOS have not started. The aggregate Android/iOS
 run [`52829713337`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713337)
 at `5aa251d2` remains queued. All these active and queued lanes retain their
 own source identity and do not count as completed qualification.
+
+## Live execution checkpoint — 2026-12-30 20:48 UTC
+
+The QA branch is at `a7796797415a7af83d949788dbc66d18f9a79875`.
+
+Linux run
+[`52832597636`](https://github.com/snapetech-org/pleazyng/actions/runs/52832597636)
+at `017f62e0` failed on x64 and ARM64 after clicking the Downloads screen's
+contextual More action and then waiting for Watchlist. The failure screenshot
+shows the More action panel with its downloads commands still open. The old
+harness comment treated this panel as a navigation overflow. Commit
+`a77967974` now clicks the visible Watchlist bookmark in the collapsed rail at
+`(68, 188)` and verifies the destination heading and empty state. The focused
+Linux workflow tests pass 30/30 and Python compilation and diff checks pass.
+Exact-source Linux rerun
+[`52836639519`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639519)
+is active on both architectures.
+
+Android/iOS run
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+at `067575112` failed on phone and Fold when `emulator-5554` disappeared during
+“Manage profiles and open settings”; both logs show the device missing during
+failure diagnostics. Fire TV reached the Watchlist sort picker, where the
+visible and clickable “Title” option was exposed as `Title\nTitle`; the exact
+`^Title$` matcher failed. The phone, Fold and Fire TV artifacts and logs are
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52824263638/`.
+Commit `4562e51bb` changes the Watchlist sort matchers to accept the combined
+accessibility label and visible text; the Fire TV workflow guard passes 3/3.
+The remaining jobs in the failed matrix were canceled after preserving the
+failures. The updated-source Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` has phone, Fold and Fire TV interaction active, Fire Tablet
+queued, and iOS simulator and CocoaPods jobs queued. No mobile lane is yet
+qualified from this rerun.
+
+Windows run
+[`52833888425`](https://github.com/snapetech-org/pleazyng/actions/runs/52833888425)
+at `eec6a7f8` is active on x64 and ARM64. Its integration test opens More
+before Settings when Settings is hidden in the collapsed rail. macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued for the MilkRust receipt fix. Both retain their
+own exact source identities. No current Windows or macOS interaction pass is
+claimed.
