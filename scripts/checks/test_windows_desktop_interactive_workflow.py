@@ -108,6 +108,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("PLEAZYNG_QA_PROFILE", integration["run"])
         self.assertIn("APPDATA", integration["run"])
         self.assertIn("LOCALAPPDATA", integration["run"])
+        self.assertIn("PLEAZYNG_ARCH", integration["run"])
+        test_source = (ROOT / "integration_test/windows_desktop_interactive_qa_test.dart").read_text(encoding="utf-8")
+        self.assertIn("Platform.environment['PLEAZYNG_ARCH']", test_source)
         self.assertIn("flutter test --no-pub -d windows --reporter expanded", integration["run"])
         self.assertIn("integration_test/**", self.workflow["on"]["push"]["paths"])
 

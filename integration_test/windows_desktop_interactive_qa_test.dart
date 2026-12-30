@@ -18,7 +18,7 @@ void main() {
     final output = File('${directory.path}${Platform.pathSeparator}integration-events.json');
     final contents = const JsonEncoder.withIndent('  ').convert({
       'source': Platform.environment['GITHUB_SHA'],
-      'architecture': Platform.environment['PLEZYNG_ARCH'],
+      'architecture': Platform.environment['PLEAZYNG_ARCH'],
       'status': status,
       'events': events,
     });
