@@ -60,11 +60,11 @@ store packages or physical devices.
 
 | Platform or device class | Current evidence | Remaining qualification |
 | --- | --- | --- |
-| Android phone, Fold, Fire TV, Fire Tablet | Latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666) is queued. Previous-source [52799791957](https://github.com/snapetech-org/pleazyng/actions/runs/52799791957) is building phone, Fold and Fire TV interaction APKs; Fire Tablet is queued. | Complete each Android target's selected artifact and interaction flow; inspect results separately. |
-| Android universal Pixel Tablet | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source interaction job has started. | Run and inspect the tablet interaction evidence. |
-| Android Automotive universal and Amazon | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
-| Android API 28 and minified phone | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source legacy or minified lane has started. | Complete API 28 and minified instrumentation independently. |
-| iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
+| Android phone, Fold, Fire TV, Fire Tablet | Latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888) is building phone, Fold and Fire TV interaction APKs; Fire Tablet is queued. Older source [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666) was canceled after its Fold emulator went offline; evidence was preserved. | Complete each current-source target's selected artifact and interaction flow; inspect results separately. |
+| Android universal Pixel Tablet | Included in latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888); its interaction job has not started yet. | Run and inspect the tablet interaction evidence. |
+| Android Automotive universal and Amazon | Included in latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888); neither current-source Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
+| Android API 28 and minified phone | Included in latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888); legacy and minified lanes have not started. | Complete API 28 and minified instrumentation independently. |
+| iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
 | Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Each AT-SPI Movie Details tree now exposes a named Back button, the walkthrough activates it, returns to search, and finishes settings/theme/download checks. Artifacts are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/`. Previous source [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856) failed on both at Movie Details Back because the workflow used the NG detail route, while earlier changes touched the legacy detail screen. Commit `750c0b4cd` replaces the NG route's tooltip-only button with the localized app Back control. | Qualify every remaining interactive feature and screen on both architectures. |
 | Windows x64 and ARM64 desktop | Latest-source run [52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558) failed x64 before the first UI event: Pleazyng exited with `0xC0000135` even after architecture-matched debug CRT staging. Its ARM64 sibling was canceled after the x64 artifact was saved. | Capture loader snaps, identify and fix the missing dependency, then qualify both architectures from the corrected source. |
 | Universal macOS desktop | Latest-source Apple Silicon interaction run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) is queued. Prior-source [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137) is building bundled native dependencies. | Complete app launch and interaction; this is not physical Mac qualification. |
@@ -133,6 +133,33 @@ is building x64 and ARM64 apps before UI launch. Current macOS run
 is queued. Linux x64 and ARM64 passed the narrower walkthrough at source
 `750c0b4cd`; no Linux run includes the new Watchlist flow yet. No platform or
 feature completion claim follows from these pending lanes.
+
+## Live execution checkpoint — 2026-12-30 18:32 UTC
+
+Fold job `163450821459` in Android/iOS run
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+failed in the final `Android Back preserves route and root ownership` flow
+when the hosted emulator disconnected. Maestro reported
+`DeviceServerDiedException` and `device offline`; later diagnostic collection
+reported `device 'emulator-5554' not found`. No app exception was found in the
+captured flow log. The failed Fold artifact (1.6 MB, including flow logs,
+commands, APK hashes and emulator diagnostics) and complete job log (251,858
+bytes) are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611666/fold/`.
+Only after that evidence was available, the remaining jobs in run 52804611666
+were canceled. This is environmental evidence for source `750c0b4cd`, not a
+qualified app pass or a resolved retry.
+
+Current-source Android/iOS run
+[52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888)
+is building phone, Fold and Fire TV interaction APKs; Fire Tablet is queued,
+as are the iOS source and CocoaPods-lock jobs. The Watchlist flow is in this
+run. Windows run
+[52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139)
+is interacting on x64 while ARM64 builds; the failure-only loader diagnostic
+has not run yet. Universal macOS run
+[52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+remains queued.
 
 ## Historical live execution checkpoint — 2026-12-30 17:57 UTC
 
