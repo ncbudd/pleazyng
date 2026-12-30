@@ -540,7 +540,7 @@ class DesktopUiSession:
         if not self.wait_until_hidden("No items match the active filters"):
             raise TimeoutError("Watchlist filter empty state remained after clearing filters")
         self.click("Add to Watchlist")
-        self.wait("Search everything")
+        self.wait_any(("Search everything", "Recent searches · Edit"))
         self.capture("watchlist-add-opens-search")
 
     def return_from_movie_details(self, return_label: str) -> None:

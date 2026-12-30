@@ -150,6 +150,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_linux_watchlist_journey_exercises_sort_filter_clear_and_search(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
         session.wait = Mock()
+        session.wait_any = Mock(return_value="Recent searches · Edit")
         session.click = Mock()
         session.pointer_click = Mock()
         session.capture = Mock()
@@ -181,6 +182,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
             [call.args[0] for call in session.wait_until_hidden.call_args_list],
             ["Release Year", "Title", "TV Shows", "No items match the active filters"],
         )
+        session.wait_any.assert_called_once_with(("Search everything", "Recent searches · Edit"))
         self.assertEqual(
             [call.args[0] for call in session.capture.call_args_list],
             [
