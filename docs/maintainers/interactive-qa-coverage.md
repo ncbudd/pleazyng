@@ -3731,3 +3731,23 @@ aggregate is queued. Additional tablet, Automotive, legacy Android, and
 minified Android lanes from `537ec998b` remain active at that earlier
 source; their evidence will be kept distinct and those forms still need
 qualification at the current source.
+
+### Android Automotive startup result — 2026-12-30 05:02 UTC
+
+Universal Automotive run
+[`52679509112`](https://github.com/snapetech-org/pleazyng/actions/runs/52679509112)
+from `537ec998b219161a3cfd90c9206d136c771e8d97` passed emulator detection,
+APK installation, media-browser discovery, media-host launch, media-source
+selection, service binding, and service-before-activity checks. The subsequent
+`APPLICATION_PREFERENCES` activity launch returned `Status: timeout` after
+10.19 seconds even though its component was reported in the `am start -W`
+output. The failure screenshot shows Pleazyng's splash surface; the crash
+buffer is empty and no usable Flutter accessibility tree was captured. This
+does not establish whether app startup or emulator timing caused the timeout.
+The qualification JSON, screenshots, UIAutomator XML, source APK hash, emulator
+log, and full job log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52679509112/`.
+The separate Amazon Automotive run
+[`52679520383`](https://github.com/snapetech-org/pleazyng/actions/runs/52679520383)
+is still queued at the same earlier source. The exact `dade35c18` mobile matrix
+includes both Automotive variants and will supply fresh-source evidence.
