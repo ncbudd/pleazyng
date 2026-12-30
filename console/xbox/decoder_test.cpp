@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The fixture is one second of a white box on black, 96x64 SDR BT.709,
-// 24 fps H.264 with two keyframes and a silent stereo AAC track.
+// 24 fps H.264 with two keyframes, silent and tone AAC tracks, and SubRip.
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
@@ -91,6 +91,26 @@ int main() {
         auto first=d->next(false);
         require(first&&first.Timestamp().count()>=5000000);
         require(!d->pending);
+        require(d->choices.size()==2&&d->captions.size()==1&&source.ExternalTimedMetadataTracks().Size()==1);
+        require(d->captions.front().recent.size()==2);
+        require(d->captions.front().recent.front().cue.Lines().GetAt(0).Text()==L"First");
+        d->selectAudio(d->choices[1].descriptor);
+        require(d->audio.stream==d->choices[1].index);
+        auto alternate=d->next(true);
+        require(alternate&&alternate.Timestamp().count()>=5000000);
+        bool audible=false;
+        while(alternate) {
+            auto bytes=alternate.Buffer();
+            for(unsigned j=0;j<bytes.Length();j++)if(bytes.data()[j])audible=true;
+            alternate=d->next(true);
+        }
+        require(audible&&d->captions.front().recent.size()==2);
+        d->seek(0);d->selectAudio(d->choices[0].descriptor);
+        require(d->audio.stream==d->choices[0].index&&d->next(false));
+        auto silent=d->next(true);require(bool(silent));
+        auto silence=silent.Buffer();
+        for(unsigned j=0;j<silence.Length();j++)require(silence.data()[j]==0);
+        puts("Embedded audio selection, seek, timed subtitles and cue deduplication passed");
         d->input.stopped=true;
         require(Reader::read(&d->input,fixture.data(),1)==AVERROR_EXIT);
         source.Close();

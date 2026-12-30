@@ -23,6 +23,7 @@ constexpr AVRational ticks{1,10000000};
 inline void require(bool ok) {if(!ok)throw hresult_error(E_FAIL);}
 #include "Gpu.h"
 #include "Hardware.h"
+#include "Tracks.h"
 struct Packet {
     AVPacket *p=av_packet_alloc();
     Packet(){require(p!=nullptr);}
@@ -40,9 +41,9 @@ struct Track {
         queue.clear();draining=false;
         if(codec)avcodec_flush_buffers(codec);
     }
-    void init(AVFormatContext *fmt,AVMediaType type,bool accelerate=false) {
+    void init(AVFormatContext *fmt,AVMediaType type,bool accelerate=false,int preferred=-1) {
         const AVCodec *decoder=nullptr;
-        stream=av_find_best_stream(fmt,type,-1,-1,&decoder,0);
+        stream=av_find_best_stream(fmt,type,preferred,-1,&decoder,0);
         if(stream==AVERROR_STREAM_NOT_FOUND && type==AVMEDIA_TYPE_AUDIO)return;
         require(stream>=0&&decoder&&frame);
         auto st=fmt->streams[stream];
@@ -123,6 +124,9 @@ struct Decoder {
     AVIOContext *io{};
     PlzLayers layers{};
     Track video,audio;
+    std::vector<AudioChoice> choices;
+    std::vector<CaptionTrack> captions;
+    int64_t audioTarget{},audioEnd{},videoEnd{};
     SwrContext *mix{};
     unsigned queued{},width{},height{},late{};
     bool eof{},motion{},haveFrame{};
@@ -199,19 +203,53 @@ struct Decoder {
         }
         audio.init(fmt,AVMEDIA_TYPE_AUDIO);
         if(audio.codec) {
-            AVChannelLayout stereo=AV_CHANNEL_LAYOUT_STEREO;
-            require(audio.codec->sample_rate>0&&
-                swr_alloc_set_opts2(&mix,&stereo,AV_SAMPLE_FMT_S16,48000,&audio.codec->ch_layout,
-                    audio.codec->sample_fmt,audio.codec->sample_rate,0,nullptr)>=0&&swr_init(mix)>=0);
+            configureAudio();
+            choices.emplace_back(fmt->streams[audio.stream]);
         }
+        for(unsigned i=0;i<fmt->nb_streams;i++) {
+            auto stream=fmt->streams[i];
+            auto codec=stream->codecpar;
+            try {
+                if(audio.codec && codec->codec_type==AVMEDIA_TYPE_AUDIO && stream->index!=audio.stream &&
+                   choices.size()<8 && avcodec_find_decoder(codec->codec_id))choices.emplace_back(stream);
+                if(codec->codec_type==AVMEDIA_TYPE_SUBTITLE && captions.size()<8 &&
+                   CaptionTrack::supports(codec->codec_id))captions.emplace_back(stream);
+            }catch(hresult_error const&) {} // Skip malformed optional track labels.
+        }
+    }
+    void configureAudio() {
+        AVChannelLayout stereo=AV_CHANNEL_LAYOUT_STEREO;
+        swr_free(&mix);
+        require(audio.codec->sample_rate>0&&
+            swr_alloc_set_opts2(&mix,&stereo,AV_SAMPLE_FMT_S16,48000,&audio.codec->ch_layout,
+                audio.codec->sample_fmt,audio.codec->sample_rate,0,nullptr)>=0&&swr_init(mix)>=0);
+    }
+    void selectAudio(IMediaStreamDescriptor const& selected) {
+        for(auto const& choice:choices) {
+            if(choice.descriptor.as<IMediaStreamDescriptor>()!=selected)continue;
+            if(choice.index==audio.stream)return;
+            const auto resumeVideo=videoEnd,resumeAudio=audioEnd;
+            audio.reset();
+            avcodec_free_context(&audio.codec);
+            audio.init(fmt,AVMEDIA_TYPE_AUDIO,false,choice.index);
+            require(audio.stream==choice.index);
+            configureAudio();
+            // Refill from the preceding keyframe. Discard up to the end of
+            // each stream's own submitted buffers to avoid repeating video.
+            seek(std::min(resumeAudio,resumeVideo));
+            target=videoEnd=resumeVideo;
+            audioTarget=audioEnd=resumeAudio;
+            return;
+        }
+        throw hresult_invalid_argument();
     }
     void seek(int64_t at) {
         require(at>=0&&at<=duration);
-        if(!at&&!haveFrame)return;
+        if(!at&&!haveFrame&&!queued&&!eof)return;
         require(av_seek_frame(fmt,-1,(origin+at)/10,AVSEEK_FLAG_BACKWARD)>=0);
         audio.reset();video.reset();plz_layers_clear(&layers);layers.enabled=profile==7;
         if(mix){swr_close(mix);require(swr_init(mix)>=0);}
-        pending=nullptr;previous=nullptr;queued=0;target=at;eof=false;late=0;
+        pending=nullptr;previous=nullptr;queued=0;target=audioTarget=audioEnd=videoEnd=at;eof=false;late=0;
     }
     bool receive(Track &track) {
         for(;;) {
@@ -226,7 +264,14 @@ struct Decoder {
                 if(error==AVERROR_EOF){eof=true;break;}
                 require(error>=0 && !input.stopped);
                 int index=packet->p->stream_index;
-                if(index!=video.stream&&index!=audio.stream)continue;
+                if(index!=video.stream&&index!=audio.stream) {
+                    for(auto &caption:captions)if(index==caption.index) {
+                        try{caption.add(packet->p,fmt->streams[index]->time_base,origin,duration);}
+                        catch(hresult_error const&) {} // Invalid text must not stop playback.
+                        break;
+                    }
+                    continue;
+                }
                 auto &dest=index==video.stream?video:audio;
                 require(packet->p->size>=0&&unsigned(packet->p->size)<=(32u<<20)-queued&&dest.queue.size()<512);
                 queued+=packet->p->size;
@@ -254,7 +299,7 @@ struct Decoder {
             require(pts>=-86400LL*10000000&&pts<=2*86400LL*10000000);
             int64_t stamp=pts-origin;
             haveFrame=true;
-            if(stamp<target) {
+            if(stamp<(sound?audioTarget:target)) {
                 if(!sound&&profile==7) {
                     while(layers.count && layers.picture[0]->pts<=f->pts) {
                         av_frame_free(&layers.picture[0]);--layers.count;
@@ -271,7 +316,10 @@ struct Decoder {
                 Buffer buf(cap*4);auto ptr=buf.data();
                 int count=swr_convert(mix,&ptr,cap,(const uint8_t **)f->extended_data,f->nb_samples);
                 require(count>=0);if(!count)continue;
-                buf.Length(count*4);return sample(buf,stamp,int64_t(count)*10000000/48000);
+                buf.Length(count*4);
+                int64_t length=int64_t(count)*10000000/48000;
+                audioEnd=std::min(duration,stamp+length);
+                return sample(buf,stamp,length);
             }
             require(f->width==int(width)&&f->height==int(height)&&!f->decode_error_flags&&
                     !(f->flags&AV_FRAME_FLAG_CORRUPT));
@@ -322,6 +370,7 @@ struct Decoder {
             }
             if(motion){previous=buf;previousStamp=stamp;}
             auto elapsed=std::chrono::duration_cast<TimeSpan>(std::chrono::steady_clock::now()-start).count();
+            videoEnd=std::min(duration,stamp+period/2);
             ++delivered;
             if(elapsed>period)++missed;
             maximumUs=std::max(maximumUs.load(),unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX)));
@@ -342,6 +391,19 @@ struct Decoder {
             request.Sample(packet);
         } catch (...) {
             try {if(!d->input.stopped)source.NotifyError(MediaStreamSourceErrorStatus::Other);}catch(...){}
+        }
+        try{defer.Complete();}catch(...){}
+    }
+    static fire_and_forget changeAudio(std::shared_ptr<Decoder> d,MediaStreamSource source,
+                                         MediaStreamSourceSwitchStreamsRequest request) {
+        auto defer=request.GetDeferral();
+        try {
+            auto selected=request.NewStreamDescriptor();
+            co_await resume_background();
+            std::lock_guard lock(d->guard);
+            if(!d->input.stopped)d->selectAudio(selected);
+        }catch(...) {
+            try{if(!d->input.stopped)source.NotifyError(MediaStreamSourceErrorStatus::Other);}catch(...){}
         }
         try{defer.Complete();}catch(...){}
     }
@@ -369,13 +431,16 @@ struct Decoder {
         attrs.Insert(MF_MT_TRANSFER_FUNCTION,box_value(uint32_t(d->profile?MFVideoTransFunc_2084:MFVideoTransFunc_709)));
         attrs.Insert(MF_MT_YUV_MATRIX,box_value(uint32_t(d->profile?MFVideoTransferMatrix_BT2020_10:MFVideoTransferMatrix_BT709)));
         VideoStreamDescriptor v(props);
-        MediaStreamSource m=d->audio.codec?MediaStreamSource(v,AudioStreamDescriptor(AudioEncodingProperties::CreatePcm(48000,2,16))):
-                                             MediaStreamSource(v);
+        MediaStreamSource m=d->choices.empty()?MediaStreamSource(v):MediaStreamSource(v,d->choices.front().descriptor);
+        for(size_t i=1;i<d->choices.size();i++)m.AddStreamDescriptor(d->choices[i].descriptor);
+        if(d->choices.size()>1)m.SwitchStreamsRequested([d](auto const& s,auto const& e){changeAudio(d,s,e.Request());});
         m.Duration(TimeSpan{d->duration});m.CanSeek(true);m.BufferTime(std::chrono::milliseconds(150));
         m.Starting([d](auto const& s,auto const& e){if(e.Request().StartPosition())move(d,s,e.Request());});
         m.SampleRequested([d](auto const& s,auto const& e){pull(d,s,e.Request());});
         m.Closed([d](auto const&,auto const&){d->input.stopped=true;});
-        return MediaSource::CreateFromMediaStreamSource(m);
+        auto source=MediaSource::CreateFromMediaStreamSource(m);
+        for(auto const& caption:d->captions)source.ExternalTimedMetadataTracks().Append(caption.track);
+        return source;
     }
 };
 }
