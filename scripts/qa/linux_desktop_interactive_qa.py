@@ -470,7 +470,12 @@ class DesktopUiSession:
         self.click("Dark")
         self.capture("settings-appearance-theme-dark")
         self.click("Back")
-        self.wait("Theme")
+        # The Appearance screen includes a Theme settings tile, so waiting for
+        # "Theme" here matches the page we're leaving. Wait for the destination
+        # heading and its Back action to enter the accessibility tree before
+        # activating the second route-level Back button.
+        self.wait("Appearance")
+        self.wait("Back")
         self.click("Back")
         self.wait("Video Playback")
 
