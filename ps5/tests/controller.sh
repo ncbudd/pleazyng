@@ -194,6 +194,8 @@ gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/anvil.c "${media[@]}" -l
 "$tmp/anvil" "$player/assets/pleazyng/anvil-s.bin" "$player/assets/pleazyng/anvil-m.bin"
 gcc -O2 -std=c11 -I"$player/include/pleazyng" ps5/tests/motion.c "${media[@]}" -lm -o "$tmp/motion"
 "$tmp/motion" "$player/assets/pleazyng/anvil-s.bin" "$player/assets/pleazyng/anvil-m.bin"
+# Exercise adaptation under a real deadline as well as cold model correctness.
+PLEAZYNG_FAST_FRAMES=48 "$tmp/motion" "$player/assets/pleazyng/anvil-s.bin" "$player/assets/pleazyng/anvil-m.bin"
 gcc -O2 -std=c11 -I"$player/include/pleazyng" -I"$player/pp/include" -I"$player/media/include" ps5/tests/postprocess.c "${media[@]}" -lm -o "$tmp/postprocess"
 "$tmp/postprocess" "$player/assets/pleazyng/anvil-s.bin"
 # Fake RPU payload for transport only. The FEL tests exercise reconstruction.

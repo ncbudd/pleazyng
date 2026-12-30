@@ -271,4 +271,11 @@ static int plz_anvil_run(plz_anvil *a,int step,int64_t deadline){
     }
     return !plz_anvil_expired(deadline);
 }
-static int plz_reflect(int x,int n){return x<n?x:2*n-2-x;}
+static int plz_reflect(int x,int n){
+    if(x<n)return x;
+    if(n<=1)return 0;
+    // A dispatch tile can span several reflections in a narrow frame.
+    int period=2*n-2;
+    x%=period;
+    return x<n?x:period-x;
+}

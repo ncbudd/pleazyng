@@ -72,9 +72,51 @@ static void check_search(void){
     }
 }
 
+static int pixel(int x,int y,int ten){
+    return ten?4*pattern(x,y)+((x+y)&3):pattern(x,y);
+}
+
+static void check_adaptive_sampling(void){
+    for(int n=1;n<=16;n++)for(int x=0;x<64;x++){
+        int wanted=x;
+        if(n==1)wanted=0;
+        else while(wanted>=n)wanted=abs(2*n-2-wanted);
+        assert(plz_reflect(x,n)==wanted);
+    }
+    for(int ten=0;ten<=1;ten++)for(int edge=0;edge<2;edge++){
+        AVFrame f={.width=128-2*edge,.height=128-10*edge};
+        plz_flow field[64]={0};
+        for(int y=1;y<7;y++)for(int x=1;x<7;x++)
+            field[8*y+x]=(plz_flow){x&1?-3:4,y&1?-2:4,32+16*x+16*y};
+        for(int c=0;c<3;c++){
+            int d=c?2:1,w=f.width/d,h=f.height/d;
+            f.linesize[c]=w*(ten+1);
+            f.data[c]=malloc(h*f.linesize[c]);assert(f.data[c]);
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                if(ten)((uint16_t*)f.data[c])[y*w+x]=pixel(x,y,ten);
+                else f.data[c][y*w+x]=pixel(x,y,ten);
+            }
+            for(int factor=2;factor<=64;factor*=2)for(int side=-1;side<=1;side+=2)
+                for(int y=0;y<h;y+=factor/d)for(int x=0;x<w;x+=factor/d){
+                    int64_t sum=0;
+                    int area=0;
+                    for(int j=y;j<h && j<y+factor/d;j++)for(int i=x;i<w && i<x+factor/d;i++){
+                        plz_flow v=field[(j*d/16)*8+i*d/16];
+                        int warp=pixel(i+side*(v.dx/d),j+side*(v.dy/d),ten);
+                        sum+=pixel(i,j,ten)*(256-v.confidence)+warp*v.confidence;
+                        ++area;
+                    }
+                    int actual=plz_box_sample(&f,c,x*d,y*d,factor,side,field,ten);
+                    assert(actual==(sum+area/2)/area);
+                }
+            free(f.data[c]);
+        }
+    }
+}
+
 static void check_expansion(void){
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
-    for(int ten=0;ten<=1;ten++)for(int factor=2;factor<=16;factor*=2){
+    for(int ten=0;ten<=1;ten++)for(int factor=2;factor<=64;factor*=2){
         AVFrame *m=av_frame_alloc();assert(m);
         m->width=550;m->height=514;
         m->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
@@ -137,7 +179,9 @@ static void check_fast_prepare(void){
     // Quality 3 uses ANVIL-S at half resolution for this 300x250 source;
     // pad the resulting 150x126 inference extent to 16-pixel dispatch tiles.
     assert(prepared_width==160 && prepared_height==128);
-    assert(motion.anvil_deadline && !motion.anvil_used);
+    assert(motion.anvil_deadline && !motion.anvil_used && motion.fast.factor==4);
+    assert(!plz_interpolate(&motion,a,1000000,0));
+    assert(!motion.fast.factor && !motion.anvil_cooldown);
     plz_motion_reset(&motion);av_frame_free(&a);av_frame_free(&b);
 }
 
@@ -157,7 +201,7 @@ static void check_fast(int quality,int count){
         }
     }
     assert(!plz_interpolate(&m,f[0],0,0));
-    int used=0,aborted=0,late=0,skipped=0;
+    int used=0,aborted=0,late=0,skipped=0,timely[3]={0};
     int64_t peak=0,total=0;
     for(int i=1;i<=count;i++){
         int factor=plz_anvil_fast_factor(&m.fast,plz_anvil_factor(quality,3840,2160));
@@ -166,6 +210,8 @@ static void check_fast(int quality,int count){
         int64_t dt=av_gettime_relative()-t;
         if(m.anvil_used){
             ++used;total+=dt;
+            assert(factor==16 || factor==32 || factor==64);
+            if(dt<=41666)++timely[factor==16?0:factor==32?1:2];
             int width=(plz_anvil_extent(3840,factor)+15)&~15;
             int height=(plz_anvil_extent(2160,factor)+15)&~15;
             assert(m.refine->net.w==width && m.refine->net.h==height && m.refine->net.steps==1);
@@ -176,6 +222,8 @@ static void check_fast(int quality,int count){
     }
     printf("4K 10-bit ANVIL-%c Fast: %d/%d applied, %d stopped, %d skipped, %d late, %.2f ms applied mean, %.2f ms peak\n",
            quality==3?'S':'M',used,count,aborted,skipped,late,used?total/(1000.*used):0.,peak/1000.);
+    printf("ANVIL-%c on-time corrections by inference divisor: x16=%d x32=%d x64=%d of %d frames\n",
+           quality==3?'S':'M',timely[0],timely[1],timely[2],count);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     if(count==1)assert(used==((av_get_cpu_flags()&required)==required));
     plz_motion_reset(&m);av_frame_free(&f[0]);av_frame_free(&f[1]);
@@ -183,7 +231,13 @@ static void check_fast(int quality,int count){
 
 int main(int argc,char **argv){
     assert(argc==3);
-    check_search();check_expansion();check_fast_prepare();
+    check_search();check_adaptive_sampling();check_expansion();check_fast_prepare();
+    int flags=av_get_cpu_flags();
+    if(flags&AV_CPU_FLAG_AVX2){
+        av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);
+        check_expansion();
+        av_force_cpu_flags(flags);
+    }
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");
     int count=frames?atoi(frames):1;
     assert(count>=1 && count<=7200);

@@ -68,7 +68,7 @@ static int plz_box(const uint8_t *p,int stride,int w,int h,int ten){
     return sum;
 }
 
-static int plz_box_sample(const AVFrame *f,int c,int x,int y,int factor,int side,plz_flow v,int ten){
+static int plz_box_contribution(const AVFrame *f,int c,int x,int y,int factor,int side,plz_flow v,int ten){
     int sub=!!c,stride=f->linesize[c],size=factor>>sub;
     int dx=side*(v.dx/(1<<sub)),dy=side*(v.dy/(1<<sub));
     int w=(f->width-x)>>sub,h=(f->height-y)>>sub;
@@ -77,7 +77,25 @@ static int plz_box_sample(const AVFrame *f,int c,int x,int y,int factor,int side
     const uint8_t *row=f->data[c]+(y>>sub)*stride+(x>>sub)*(1+ten);
     int still=plz_box(row,stride,w,h,ten);
     int warp=v.confidence && (dx || dy)?plz_box(row+dy*stride+dx*(1+ten),stride,w,h,ten):still;
-    return (still*(256-v.confidence)+warp*v.confidence+w*h/2)/(w*h);
+    return still*(256-v.confidence)+warp*v.confidence;
+}
+
+// Adaptive retries can cover up to 4x4 motion tiles. A displacement is
+// safe only within the tile where it was measured. Accumulate the clipped
+// tile contributions in fixed point and round just once per model sample.
+static int plz_box_sample(const AVFrame *f,int c,int x,int y,int factor,int side,
+                          const plz_flow *field,int ten){
+    int w=f->width-x,h=f->height-y,pitch=(f->width+15)/16;
+    if(w>factor)w=factor;
+    if(h>factor)h=factor;
+    int area=(w>>!!c)*(h>>!!c);
+    const plz_flow *origin=field+(y/16)*pitch+x/16;
+    if(factor<=16)
+        return (plz_box_contribution(f,c,x,y,factor,side,*origin,ten)+area/2)/area;
+    int64_t sum=0;
+    for(int j=0;j<h;j+=16)for(int i=0;i<w;i+=16)
+        sum+=plz_box_contribution(f,c,x+i,y+j,16,side,origin[(j/16)*pitch+i/16],ten);
+    return (int)((sum+area/2)/area);
 }
 
 // D-nomv takes six channels from the two prealigned source images.
@@ -98,7 +116,7 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
             int value[3];
             for(int c=0;c<3;c++){
                 if(factor>1){
-                    value[c]=plz_box_sample(f,c,x,y,factor,side,v,ten);
+                    value[c]=plz_box_sample(f,c,x,y,factor,side,r->field,ten);
                     continue;
                 }
                 int sub=!!c,step=f->linesize[c];
@@ -186,7 +204,38 @@ static void plz_expand_row(int16_t *out,const int16_t *in,int width,int samples,
     }
 }
 
+// Keep interpolation in signed fixed point through the final saturating
+// add. The unpack and pack pairs preserve the two independent 128-bit lanes.
+__attribute__((target("avx2")))
+static int plz_fast_row_avx2(uint8_t *p,int width,const int16_t *a,const int16_t *b,
+                             int f,int weight,int shift,int scale){
+    __m256i weights=_mm256_set1_epi32((weight<<16)|(2*f-weight));
+    __m256i round=_mm256_set1_epi32(2*f*f);
+    __m128i bits=_mm_cvtsi32_si128(shift);
+    int x=0;
+    for(;x+16<=width;x+=16){
+        __m256i u=_mm256_loadu_si256((const __m256i*)(a+x));
+        __m256i v=_mm256_loadu_si256((const __m256i*)(b+x));
+        __m256i lo=_mm256_madd_epi16(_mm256_unpacklo_epi16(u,v),weights);
+        __m256i hi=_mm256_madd_epi16(_mm256_unpackhi_epi16(u,v),weights);
+        __m256i delta=_mm256_packs_epi32(_mm256_sra_epi32(_mm256_add_epi32(lo,round),bits),
+                                         _mm256_sra_epi32(_mm256_add_epi32(hi,round),bits));
+        if(scale==4){
+            __m256i z=_mm256_add_epi16(_mm256_loadu_si256((const __m256i*)(p+2*x)),delta);
+            z=_mm256_min_epi16(_mm256_max_epi16(z,_mm256_setzero_si256()),_mm256_set1_epi16(1023));
+            _mm256_storeu_si256((__m256i*)(p+2*x),z);
+        }else{
+            __m256i z=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p+x)));
+            z=_mm256_add_epi16(z,delta);
+            _mm_storeu_si128((__m128i*)(p+x),_mm_packus_epi16(_mm256_castsi256_si128(z),
+                                                              _mm256_extracti128_si256(z,1)));
+        }
+    }
+    return x;
+}
+
 static void plz_commit_fast(void *arg,int job,int jobs){
+    int avx2=av_get_cpu_flags()&AV_CPU_FLAG_AVX2;
     plz_refine_job *ctx=arg;
     AVFrame *m=ctx->m;
     int w=ctx->width,h=ctx->height,f=ctx->factor;
@@ -211,7 +260,7 @@ static void plz_commit_fast(void *arg,int job,int jobs){
             int shift=2+2*__builtin_ctz((unsigned)f);
             __m128i weights=_mm_set1_epi32((weight<<16)|(2*f-weight));
             __m128i round=_mm_set1_epi32(2*f*f),bits=_mm_cvtsi32_si128(shift);
-            int x=0;
+            int x=avx2?plz_fast_row_avx2(p,width,a,b,f,weight,shift,ctx->scale):0;
             for(;x+8<=width;x+=8){
                 __m128i u=_mm_loadu_si128((const __m128i*)(a+x)),v=_mm_loadu_si128((const __m128i*)(b+x));
                 __m128i lo=_mm_madd_epi16(_mm_unpacklo_epi16(u,v),weights);
@@ -283,7 +332,8 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     plz_refine_job job={.r=r,.a=a,.b=b,.m=m,.kr=kr,.kb=kb,.yscale=yscale,.cscale=cscale,
                         .black=full?0:16,.scale=scale,.gpu=gpu,.width=w,.height=h,.factor=factor};
     if(gpu){
-        if(!r->net.pool && ph>=480)
+        // Both input alignment and final correction touch the full frame.
+        if(!r->net.pool && m->height>=480)
             avpriv_slicethread_create(&r->net.pool,&r->net,plz_anvil_rows,NULL,8);
         job.count=ph;
         plz_anvil_phase(&r->net,plz_prepare_pair,&job,ph);
@@ -519,6 +569,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
        a->color_range!=b->color_range || a->colorspace!=b->colorspace || a->width!=b->width || a->height!=b->height || pts<=prev ||
        (uint64_t)pts-(uint64_t)prev<32000 || (uint64_t)pts-(uint64_t)prev>51000){
         s->anvil_cooldown=s->backoff=0;
+        s->fast=(plz_anvil_fast_policy){0};
         goto done;
     }
     const int64_t deadline=started?started+(pts-prev):0;
