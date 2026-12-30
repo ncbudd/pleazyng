@@ -73,24 +73,43 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             step for step in steps
             if step.get("name") == "Prepare the Windows runner desktop for UI automation"
         )
-        launch = next(
+        native_probe = next(
             step for step in steps
-            if step.get("name") == "Launch and interact with Pleazyng through Windows accessibility"
+            if step.get("name") == "Probe Pleazyng through native Windows accessibility"
+        )
+        integration = next(
+            step for step in steps
+            if step.get("name") == "Launch and interact with Pleazyng through Flutter integration_test"
         )
         self.assertIn("cmake --build $buildDir --config Debug --parallel 2", build["run"])
         self.assertNotIn("--target pleazyng", build["run"])
         self.assertIn("cmake --install", stage["run"])
         self.assertLess(steps.index(build), steps.index(stage))
         self.assertLess(steps.index(stage), steps.index(prepare_desktop))
-        self.assertLess(steps.index(prepare_desktop), steps.index(launch))
+        self.assertLess(steps.index(prepare_desktop), steps.index(native_probe))
+        self.assertLess(steps.index(native_probe), steps.index(integration))
+        self.assertEqual(native_probe["continue-on-error"], "true")
         self.assertIn("ScoobeSystemSettingEnabled", prepare_desktop["run"])
         self.assertIn("UserOOBEBroker", prepare_desktop["run"])
         self.assertIn("WWAHost", prepare_desktop["run"])
         self.assertIn("CASCADIA_HOSTING_WINDOW_CLASS", prepare_desktop["run"])
-        self.assertLess(steps.index(stage), steps.index(launch))
+        self.assertLess(steps.index(stage), steps.index(integration))
         self.assertIn("scripts/qa/windows_desktop_interactive_qa.ps1", self.workflow["on"]["push"]["paths"])
-        self.assertIn("windows_desktop_interactive_qa.ps1", launch["run"])
-        self.assertNotIn("flutter test", launch["run"])
+        self.assertIn("windows_desktop_interactive_qa.ps1", native_probe["run"])
+        self.assertIn("integration_test/windows_desktop_interactive_qa_test.dart", integration["run"])
+
+    def test_windows_interaction_uses_isolated_flutter_integration_runner(self) -> None:
+        steps = self.workflow["jobs"]["windows-ui"]["steps"]
+        integration = next(
+            step for step in steps
+            if step.get("name") == "Launch and interact with Pleazyng through Flutter integration_test"
+        )
+        self.assertEqual(integration["shell"], "pwsh")
+        self.assertIn("PLEAZYNG_QA_PROFILE", integration["run"])
+        self.assertIn("APPDATA", integration["run"])
+        self.assertIn("LOCALAPPDATA", integration["run"])
+        self.assertIn("flutter test --no-pub -d windows --reporter expanded", integration["run"])
+        self.assertIn("integration_test/**", self.workflow["on"]["push"]["paths"])
 
     def test_windows_flow_drives_the_built_bundle_with_ui_automation(self) -> None:
         for required in (

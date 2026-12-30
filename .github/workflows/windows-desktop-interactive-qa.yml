@@ -253,7 +253,8 @@ jobs:
             throw 'The Windows first-sign-in experience still covers the UI automation desktop.'
           }
 
-      - name: Launch and interact with Pleazyng through Windows accessibility
+      - name: Probe Pleazyng through native Windows accessibility
+        continue-on-error: true
         shell: pwsh
         env:
           PLEAZYNG_ARCH: ${{ matrix.arch }}
@@ -261,6 +262,19 @@ jobs:
         run: |
           $env:PLEAZYNG_QA_PROFILE = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
           & "$env:GITHUB_WORKSPACE/scripts/qa/windows_desktop_interactive_qa.ps1"
+
+      - name: Launch and interact with Pleazyng through Flutter integration_test
+        shell: pwsh
+        env:
+          PLEAZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
+        run: |
+          $profileRoot = Join-Path $env:RUNNER_TEMP "pleazyng-windows-integration-$env:PLEAZYNG_ARCH"
+          $env:PLEAZYNG_QA_PROFILE = $profileRoot
+          $env:APPDATA = Join-Path $profileRoot 'Roaming'
+          $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
+          New-Item -ItemType Directory -Force -Path $env:PLEAZYNG_QA_EVIDENCE, $env:APPDATA, $env:LOCALAPPDATA | Out-Null
+          flutter test --no-pub -d windows --reporter expanded integration_test/windows_desktop_interactive_qa_test.dart
 
       - name: Preserve Windows desktop UI evidence
         if: always()

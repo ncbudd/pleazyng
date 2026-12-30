@@ -4016,3 +4016,31 @@ has Android phone, Fold, and Fire TV jobs active; Amazon Fire Tablet is queued,
 and its iOS jobs remain queued. macOS run
 [`52694062892`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062892)
 is queued. No mobile, macOS, Linux, or Windows full-lane pass is claimed.
+
+### Windows integration-test path and new-source continuation — 2026-12-30 06:50 UTC
+
+The corrected stock Flutter Windows probe
+[`52696328396`](https://github.com/snapetech-org/pleazyng/actions/runs/52696328396)
+completed with a passed integration-test tap (`Probe clicked`) and a failed
+native UIA lookup of the same visible button. Its separate integration receipt
+and UIA failure evidence are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52696328396/`.
+
+The Windows app workflow now keeps the native UIA run as a recorded diagnostic
+and uses Flutter's Windows `integration_test` runner for the app walkthrough.
+The new same-source integration test covers first-use, local files, the Add
+source menu, Video Playback settings, Appearance/theme, and Downloads. It
+records tap and visibility evidence in an isolated Windows profile. The actual
+Windows app test has not yet run; source-pinned x64 and ARM64 validation is
+pending this workflow change. Native UIA accessibility remains a separate open
+finding.
+
+The Linux pointer-continuation correction was pushed as `442f4ec0f`. Its exact
+source run
+[`52697406858`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406858)
+is building x64 and ARM64; no interaction result is available yet. The same
+source aggregate
+[`52697406686`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406686)
+has Android phone, Fold, and Fire TV jobs active, with Fire Tablet and iOS
+jobs queued. The earlier `52694062971` and `52694062892` remain on source
+`a910fe4d8` and must not be used to claim qualification for later source.
