@@ -33,11 +33,16 @@
 #include <algorithm>
 #include <cwctype>
 #include <memory>
+#include <deque>
+#include <winrt/Windows.Gaming.Input.h>
+#include <xaudio2.h>
+#include "../common/game_wire.h"
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Storage.FileProperties.h>
 #include <winrt/Windows.Security.Credentials.h>
 #define STBI_NO_STDIO
-#define STBI_ONLY_ZLIB
+#define STBI_ONLY_PNG
+#define STBI_SUPPORT_ZLIB
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #define PLZ_INFLATE stbi_zlib_decode_noheader_buffer
@@ -266,6 +271,7 @@ struct App : ApplicationT<App> {
     }
     #include "Grid.h"
     #include "Library.h"
+    #include "Game.h"
     void home() {
         tiles.clear();picking=false;
         refreshHome();
@@ -274,6 +280,8 @@ struct App : ApplicationT<App> {
         ++generation; pairing=false; history.clear(); token.clear(); origin.clear(); user.clear();
         secret.Password(L""); search.Text(L""); url.Text(L"");
         clear(L"Connect a library or open a stream");
+        gatewayKey.Password(L"");
+        button(L"Game streaming  •  Moonlight and Steam",[this]{games();});
         button(L"Saved libraries",[this]{profiles();});
         button(L"Reading room  •  EPUB, CBZ, PDF and text",[this]{readBook();});
         append(provider); append(server); append(username); append(secret);
@@ -346,6 +354,7 @@ struct App : ApplicationT<App> {
         client=HttpClient(filter);
         client.DefaultRequestHeaders().UserAgent().ParseAdd(L"Pleazyng/1.0");
         SystemNavigationManager::GetForCurrentView().BackRequested([this](auto const&,BackRequestedEventArgs const& args){
+            if(game){args.Handled(true);return;}
             if (grid || book || playing || pairing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
         });
         timer.Interval(std::chrono::seconds(12));
