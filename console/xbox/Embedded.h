@@ -129,7 +129,7 @@ struct Decoder {
     int64_t audioTarget{},audioEnd{},videoEnd{};
     SwrContext *mix{};
     unsigned queued{},width{},height{},late{};
-    bool eof{},motion{},haveFrame{};
+    bool eof{},motion{},haveFrame{},toneMap{};
     unsigned profile{};
     Hardware hardware;
     std::atomic<unsigned> decodedOnDevice{};
@@ -146,7 +146,7 @@ struct Decoder {
         plz_layers_clear(&layers);swr_free(&mix);avformat_close_input(&fmt);
         if(io){av_freep(&io->buffer);avio_context_free(&io);}
     }
-    void open(bool autoFEL,bool neural,bool accelerate=true,bool pane=false) {
+    void open(bool autoFEL,bool neural,bool accelerate=true,bool pane=false,bool sdr=false) {
         if(input.file)input.size=input.file.Size();
         input.fetch();
         auto buffer=static_cast<uint8_t*>(av_malloc(65536));
@@ -178,7 +178,11 @@ struct Decoder {
             require(side->size>=sizeof(AVDOVIDecoderConfigurationRecord));
             profile=reinterpret_cast<const AVDOVIDecoderConfigurationRecord*>(side->data)->dv_profile;
         }
-        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && ((autoFEL && tagged) || ((neural||pane) && !tagged && params->format==AV_PIX_FMT_YUV420P)));
+        bool basePQ=autoFEL&&sdr&&!tagged&&params->codec_id==AV_CODEC_ID_HEVC&&
+            params->format==AV_PIX_FMT_YUV420P10LE&&params->color_trc==AVCOL_TRC_SMPTE2084&&
+            params->color_primaries==AVCOL_PRI_BT2020&&params->color_space==AVCOL_SPC_BT2020_NCL&&
+            params->color_range==AVCOL_RANGE_MPEG;
+        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && (basePQ || (autoFEL && tagged) || ((neural||pane) && !tagged && params->format==AV_PIX_FMT_YUV420P)));
         usedDevice=video.codec->hw_device_ctx!=nullptr;
         auto st=fmt->streams[video.stream];
         auto p=st->codecpar;
@@ -187,7 +191,7 @@ struct Decoder {
         auto fps=av_guess_frame_rate(fmt,st,nullptr);
         require(fps.num>0&&fps.den>0);
         period=av_rescale_q(1,av_inv_q(fps),ticks);
-        require(period>=(pane?160000:300000)&&period<=520000);
+        require(period>=((pane||tagged||basePQ)?160000:300000)&&period<=520000);
         auto sd=av_packet_side_data_get(p->coded_side_data,p->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
         if(sd) {
             require(sd->size>=sizeof(AVDOVIDecoderConfigurationRecord));
@@ -196,15 +200,20 @@ struct Decoder {
             require(autoFEL&&p->codec_id==AV_CODEC_ID_HEVC&&
                     (plz_profile5(dv)||plz_compatible_transfer(dv)==AVCOL_TRC_SMPTE2084) &&
                     (p->color_trc==AVCOL_TRC_UNSPECIFIED||p->color_trc==AVCOL_TRC_SMPTE2084));
+            toneMap=sdr;
             plz_layers_clear(&layers);layers.enabled=profile==7;
             tables=std::make_unique<plz_curve[]>(3);
             try{
-                gpu=std::make_unique<Compute>();gpu->init(width,height);
+                gpu=std::make_unique<Compute>();gpu->init(width,height,D3D_DRIVER_TYPE_HARDWARE,toneMap);
             }catch(...){gpu.reset();}
             if(p->extradata_size>=23&&p->extradata[0]==1)layers.lengths=1+(p->extradata[21]&3);
+        } else if(basePQ) {
+            toneMap=true;
         } else {
             require((neural||pane)&&p->format==AV_PIX_FMT_YUV420P&&p->color_trc==AVCOL_TRC_BT709&&
                     p->color_space==AVCOL_SPC_BT709 && p->color_range!=AVCOL_RANGE_JPEG);
+        }
+        if(!profile||toneMap) {
             motion=neural&&period>=300000;
             // Grid decoders already run concurrently. Never multiply their worker counts.
             if(motion && !pane && width*height>=1920*1080) {
@@ -338,7 +347,7 @@ struct Decoder {
             }
             require(f->width==int(width)&&f->height==int(height)&&!f->decode_error_flags&&
                     !(f->flags&AV_FRAME_FLAG_CORRUPT));
-            Buffer buf(width*height*(profile?6:3)/2);buf.Length(buf.Capacity());
+            Buffer buf(width*height*(profile&&!toneMap?6:3)/2);buf.Length(buf.Capacity());
             if(profile) {
                 if(f->format==AV_PIX_FMT_D3D11) {
                     f=hardware.download(f);
@@ -351,7 +360,7 @@ struct Decoder {
                 PQTransform color;
                 AVFrame *e=plz_layers_take(&layers,f);
                 int mode=color.read(f)?plz_frame_tables(f,e,profile,tables.get()):0;
-                auto out=reinterpret_cast<uint16_t*>(buf.data());
+                auto out=buf.data();
                 bool written=false;
                 if(gpu&&mode)try{
                     gpu->write(f,mode==1?e:nullptr,tables.get(),color,out);
@@ -360,10 +369,17 @@ struct Decoder {
                 if(!written && mode && !plz_map_picture(f,mode==1?e:nullptr,tables.get()))mode=0;
                 av_frame_free(&e);
                 require(mode||profile!=5);
-                if(!written)color.write(f,out,mode!=0);
+                if(!written)color.write(f,out,mode!=0,toneMap);
                 if(mode==1)++enhanced;
                 if(mode==2)++mapped;
                 require(profile!=7||layers.enabled||mode==2);
+            } else if(toneMap) {
+                if(f->format==AV_PIX_FMT_D3D11) {
+                    f=hardware.download(f);
+                    ++decodedOnDevice;
+                }
+                require(f->format==AV_PIX_FMT_YUV420P10LE);
+                PQTransform{}.write(f,buf.data(),false,true);
             } else if(f->format==AV_PIX_FMT_D3D11) {
                 Hardware::copyNV12(hardware.download(f,true),buf.data());
                 ++decodedOnDevice;
@@ -447,15 +463,16 @@ struct Decoder {
         try{defer.Complete();}catch(...){}
     }
     static MediaSource create(std::shared_ptr<Decoder> const& d) {
-        auto props=VideoEncodingProperties::CreateUncompressed(d->profile?L"P010":L"NV12",d->width,d->height);
+        bool pq=d->profile&&!d->toneMap;
+        auto props=VideoEncodingProperties::CreateUncompressed(pq?L"P010":L"NV12",d->width,d->height);
         auto fps=d->fmt->streams[d->video.stream]->avg_frame_rate;
         if(fps.num<=0||fps.den<=0)fps=av_guess_frame_rate(d->fmt,d->fmt->streams[d->video.stream],nullptr);
         props.FrameRate().Numerator(fps.num*(d->motion?2u:1u));props.FrameRate().Denominator(fps.den);
         auto attrs=props.Properties();
         attrs.Insert(MF_MT_VIDEO_NOMINAL_RANGE,box_value(uint32_t(MFNominalRange_16_235)));
-        attrs.Insert(MF_MT_VIDEO_PRIMARIES,box_value(uint32_t(d->profile?MFVideoPrimaries_BT2020:MFVideoPrimaries_BT709)));
-        attrs.Insert(MF_MT_TRANSFER_FUNCTION,box_value(uint32_t(d->profile?MFVideoTransFunc_2084:MFVideoTransFunc_709)));
-        attrs.Insert(MF_MT_YUV_MATRIX,box_value(uint32_t(d->profile?MFVideoTransferMatrix_BT2020_10:MFVideoTransferMatrix_BT709)));
+        attrs.Insert(MF_MT_VIDEO_PRIMARIES,box_value(uint32_t(pq?MFVideoPrimaries_BT2020:MFVideoPrimaries_BT709)));
+        attrs.Insert(MF_MT_TRANSFER_FUNCTION,box_value(uint32_t(pq?MFVideoTransFunc_2084:MFVideoTransFunc_709)));
+        attrs.Insert(MF_MT_YUV_MATRIX,box_value(uint32_t(pq?MFVideoTransferMatrix_BT2020_10:MFVideoTransferMatrix_BT709)));
         VideoStreamDescriptor v(props);
         MediaStreamSource m=d->choices.empty()?MediaStreamSource(v):MediaStreamSource(v,d->choices.front().descriptor);
         for(size_t i=1;i<d->choices.size();i++)m.AddStreamDescriptor(d->choices[i].descriptor);

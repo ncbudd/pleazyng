@@ -158,6 +158,11 @@ class Counters(unittest.TestCase):
                     sourceFrames=100, fel=100, rpuOnly=0, gpu=100, d3d11va=100,
                     midpoints=0, overBudget=0, peakUs=25123, error=0)
         self.assertEqual(hardware.counters(xbox, ["fel", "gpu", "d3d11va"]), [])
+        self.assertFalse(hardware.counters(dict(xbox, toneMapped=100), ["fel", "toneMapped"]))
+        self.assertTrue(hardware.counters(xbox, ["toneMapped"]))
+        self.assertTrue(hardware.counters(dict(xbox, toneMapped=97), ["toneMapped"]))
+        with self.assertRaises(ValueError):
+            hardware.counters(dict(xbox, toneMapped=101), [])
         xbox.update(fel=4, gpu=0, error=1, overBudget=9)
         issues = hardware.counters(xbox, ["fel", "gpu"])
         self.assertIn("gpu absent", issues)

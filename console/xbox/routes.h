@@ -11,7 +11,7 @@ constexpr bool nativeTrack(unsigned profile,std::wstring_view subtype,bool compl
            subtype==L"65687664-0000-0010-8000-00aa00389b71"||
            subtype==L"31687664-0000-0010-8000-00aa00389b71";
 }
-enum class Path { original, base, reshape, convert, unavailable };
+enum class Path { original, base, reshape, toneMap, convert, unavailable };
 enum class PanePath { embedded, original, convert, unavailable };
 // A failed P5 reshape can never fall through to the original IPT signal.
 constexpr PanePath paneRecovery(PanePath attempted, bool needsReshape, bool server) {
@@ -39,8 +39,8 @@ constexpr Path select(Source s, Capabilities c) {
         // The OS player never exposes a decoded enhancement plane. Only
         // negotiate bases identified by the container or server metadata.
         if (!c.automatic || !s.hevc || !s.rpu) return recover;
-        if (s.profile==5 && !s.el && !s.compatibility && c.hdr &&
-            (s.transfer==Transfer::unknown||s.transfer==Transfer::pq)) return Path::reshape;
+        if (s.profile==5 && !s.el && !s.compatibility &&
+            (s.transfer==Transfer::unknown||s.transfer==Transfer::pq)) return c.hdr ? Path::reshape : Path::toneMap;
         Transfer base = Transfer::unknown;
         if (s.profile == 7 && s.el && s.compatibility == 6) base = Transfer::pq;
         if (s.profile == 8 && !s.el) {
@@ -50,10 +50,13 @@ constexpr Path select(Source s, Capabilities c) {
         }
         if (base == Transfer::unknown || (s.transfer != Transfer::unknown && s.transfer != base))
             return recover;
-        if (base == Transfer::hlg || (base == Transfer::pq && !c.hdr)) return recover;
+        if (base == Transfer::hlg) return recover;
+        if (base == Transfer::pq && !c.hdr) return Path::toneMap;
         return Path::base;
     }
-    if (s.transfer == Transfer::hlg || (s.transfer == Transfer::pq && !c.hdr)) return recover;
+    if (s.transfer == Transfer::hlg) return recover;
+    if (s.transfer == Transfer::pq && !c.hdr)
+        return s.hevc && c.automatic ? Path::toneMap : recover;
     return Path::original;
 }
 }

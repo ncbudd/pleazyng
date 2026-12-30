@@ -34,7 +34,7 @@
             if(at>0)current.ticks=at;
         }
         timer.Stop();nativeAttempt=modeAccepted=false;
-        lastSignal=L"Native Dolby Vision unavailable • retrying internal PQ mapping";
+        lastSignal=decoder->toneMap?L"Native Dolby Vision unavailable • mapping to SDR":L"Native Dolby Vision unavailable • retrying internal PQ mapping";
         try {start(embedded::Decoder::create(decoder));}
         catch(...) {recoverDecoder(false);}
     }
@@ -74,10 +74,12 @@
                 count(L"midpoints",decoder->generated.load());count(L"gpu",decoder->onGpu.load());
                 count(L"d3d11va",decoder->decodedOnDevice.load());
                 count(L"overBudget",decoder->missed.load());count(L"peakUs",decoder->maximumUs.load());
-                count(L"sourceFrames",decoder->delivered.load());
+                auto frames=decoder->delivered.load();
+                count(L"sourceFrames",frames);
+                count(L"toneMapped",decoder->toneMap?frames:0);
                 report=data.Stringify();
             }catch(...) {report.clear();}
-            lastPath=L"Last embedded playback   •   "+std::to_wstring(decoder->delivered.load())+
+            lastPath=(decoder->toneMap?L"Last playback • SDR tone mapping   •   ":L"Last embedded playback   •   ")+std::to_wstring(decoder->delivered.load())+
                 L" source frames   •   "+std::to_wstring(decoder->missed.load())+L" over budget   •   "+
                 std::to_wstring(decoder->maximumUs.load()/1000)+L" ms peak\n"+
                 std::to_wstring(decoder->enhanced.load())+L" FEL   •   "+
@@ -88,21 +90,25 @@
             decoder.reset();
         }
     }
+    bool needsMapping{};
     void systemSource() {
         // A Profile 5 image has no independent HDR10 or SDR base.
-        if(links.info.profile==5&&!converted){
+        if((links.info.profile==5||needsMapping)&&!converted){
             if(links.fallback.empty()){stop(true);return;}
             converted=true;
         }
         if(local)start(Windows::Media::Core::MediaSource::CreateFromStorageFile(local));
         else start(Windows::Media::Core::MediaSource::CreateFromUri(Uri(converted?links.fallback:links.original)));
     }
-    fire_and_forget stream(bool accelerate=true) {
+    fire_and_forget stream(bool accelerate=true,bool forceSdr=false) {
         releaseDecoder();
         auto id=++generation;
-        bool automaticFel=automatic.IsOn()&&probe().hdr;
+        bool automaticFel=automatic.IsOn();
+        bool sdr=forceSdr||!probe().hdr;
         bool smooth=neural.IsOn();
         auto info=links.info;
+        needsMapping=forceSdr||(sdr&&automaticFel&&(info.transfer==Transfer::pq||
+            info.profile==7||(info.profile==8&&info.compatibility==1)));
         // Probe unclassified local files and direct URLs as well as server-tagged Profile 7.
         bool candidate=local||current.id.empty()||info.profile==5||info.profile==7||(info.profile==8&&info.compatibility==1)||(!info.profile&&info.hevc);
         if(!converted&&!info.audio&&current.type!=L"tvchannel"&&
@@ -120,13 +126,14 @@
                 co_await resume_background();
                 if(file)d->input.file=file.OpenAsync(FileAccessMode::Read).get();
                 else {d->input.client=net;d->input.url=address;}
-                d->open(automaticFel,smooth,accelerate);
-                opened=true;
+                d->open(automaticFel,smooth,accelerate,false,sdr);
+                opened=!info.profile||d->profile==info.profile;
             } catch (...) {}
             co_await ui;
             if(id!=generation){d->input.stopped=true;if(decoder==d)decoder.reset();co_return;}
             if(d->profile==5)links.info.profile=5;
-            if(opened)try {
+            needsMapping=needsMapping||d->toneMap;
+            if(opened&&(!needsMapping||d->toneMap))try {
 
                 if(d->profile) {
                     links.info.profile=d->profile;links.info.transfer=Transfer::pq;
@@ -135,7 +142,7 @@
                 // Preserve the original bitstream and RPU only for the
                 // supported single-layer profiles validated by Decoder::open.
                 // Hold the unopened frame queue for recovery. P7 stays on FEL.
-                if(accelerate&&(d->profile==5||d->profile==8)&&supportsNativeDisplay()) {
+                if(accelerate&&!forceSdr&&(d->profile==5||d->profile==8)&&supportsNativeDisplay()) {
                     try {
                         auto original=local?Windows::Media::Core::MediaSource::CreateFromStorageFile(local):
                             Windows::Media::Core::MediaSource::CreateFromUri(Uri(links.original));
@@ -153,10 +160,11 @@
         auto ticks=position();
         if(ticks>0)current.ticks=ticks;
         bool retry=trySoftware&&decoder&&decoder->usedDevice;
+        bool sdr=decoder&&decoder->toneMap;
         timer.Stop();releaseDecoder(true);
         if(retry) {
             status.Text(L"Retrying enhancement with software decode…");
-            stream(false);return;
+            stream(false,sdr);return;
         }
         try {systemSource();}catch(...){stop(true);}
     }

@@ -13,7 +13,8 @@ struct Compute {
     com_ptr<ID3D11Buffer> target,readback;
     com_ptr<ID3D11UnorderedAccessView> output;
     unsigned width{},height{};
-    static constexpr unsigned tableSize=32+3*3264;
+    bool sdr{};
+    static constexpr unsigned tableSize=32+3*3264+1;
     void allocate(Input &input,UINT count,DXGI_FORMAT format,const float *data=nullptr) {
         D3D11_BUFFER_DESC d{};
         d.ByteWidth=count*(format==DXGI_FORMAT_R16_UINT?2:4);
@@ -27,7 +28,8 @@ struct Compute {
         view.Buffer.NumElements=count;
         check_hresult(device->CreateShaderResourceView(input.buffer.get(),&view,input.view.put()));
     }
-    void init(unsigned w,unsigned h,D3D_DRIVER_TYPE driver=D3D_DRIVER_TYPE_HARDWARE) {
+    void init(unsigned w,unsigned h,D3D_DRIVER_TYPE driver=D3D_DRIVER_TYPE_HARDWARE,bool toneMap=false) {
+        sdr=toneMap;
         require(w&&h&&!(w&1)&&!(h&1)&&w<=3840&&h<=2160);
         width=w;height=h;
         D3D_FEATURE_LEVEL level=D3D_FEATURE_LEVEL_11_0;
@@ -41,13 +43,18 @@ struct Compute {
         auto const& tf=PQTransform::lookup();
         std::vector<float> table(tf.decode,tf.decode+4097);
         table.insert(table.end(),tf.encode,tf.encode+65537);
+        if(sdr) {
+            auto const& tone=PQTransform::sdrLookup();
+            table.insert(table.end(),tone.gain,tone.gain+65537);
+            table.insert(table.end(),tone.gamma,tone.gamma+65537);
+        }
         allocate(transfer,unsigned(table.size()),DXGI_FORMAT_R32_FLOAT,table.data());
         D3D11_BUFFER_DESC d{};
-        d.ByteWidth=samples*2;d.Usage=D3D11_USAGE_DEFAULT;
+        d.ByteWidth=samples*(sdr?1:2);d.Usage=D3D11_USAGE_DEFAULT;
         d.BindFlags=D3D11_BIND_UNORDERED_ACCESS;
         check_hresult(device->CreateBuffer(&d,nullptr,target.put()));
         D3D11_UNORDERED_ACCESS_VIEW_DESC view{};
-        view.Format=DXGI_FORMAT_R16_UINT;view.ViewDimension=D3D11_UAV_DIMENSION_BUFFER;
+        view.Format=sdr?DXGI_FORMAT_R8_UINT:DXGI_FORMAT_R16_UINT;view.ViewDimension=D3D11_UAV_DIMENSION_BUFFER;
         view.Buffer.NumElements=samples;
         check_hresult(device->CreateUnorderedAccessView(target.get(),&view,output.put()));
         d.BindFlags=0;d.Usage=D3D11_USAGE_STAGING;d.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
@@ -65,7 +72,7 @@ struct Compute {
         }
         context->Unmap(in.buffer.get(),0);
     }
-    void write(AVFrame *b,AVFrame *e,const plz_curve *map,const PQTransform& color,uint16_t *dest){
+    void write(AVFrame *b,AVFrame *e,const plz_curve *map,const PQTransform& color,void *dest){
         require(b&&b->width==int(width)&&b->height==int(height)&&plz_fel_pair_valid(b,e?e:b));
         upload(base,b);if(e)upload(extra,e);
         D3D11_MAPPED_SUBRESOURCE mem{};
@@ -74,6 +81,7 @@ struct Compute {
         memset(t,0,tableSize*sizeof(float));
         memcpy(t,color.input,sizeof color.input);memcpy(t+9,color.linear,sizeof color.linear);
         memcpy(t+18,color.offset,sizeof color.offset);
+        t[tableSize-1]=sdr?1.f:0.f;
         t[29]=float(width);t[30]=float(height);
         if(e) {
             t[27]=float(plz_site_x(b->chroma_location)-2*plz_site_x(e->chroma_location));
@@ -104,7 +112,7 @@ struct Compute {
         context->CSSetShaderResources(0,4,empty);
         context->CopyResource(readback.get(),target.get());
         check_hresult(context->Map(readback.get(),0,D3D11_MAP_READ,0,&mem));
-        memcpy(dest,mem.pData,size_t(width)*height*3);
+        memcpy(dest,mem.pData,size_t(width)*height*3/(sdr?2:1));
         context->Unmap(readback.get(),0);
         check_hresult(device->GetDeviceRemovedReason());
     }

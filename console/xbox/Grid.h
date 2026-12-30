@@ -173,7 +173,7 @@
             bool accelerate=!tiles[index].softwareRetry;
             caps.server=!src.fallback.empty();
             auto route=select(src.info,caps);
-            bool reshape=tiles[index].needsReshape||route==Path::reshape;
+            bool reshape=tiles[index].needsReshape||route==Path::reshape||route==Path::toneMap;
             tiles[index].needsReshape=reshape;
             if(route==Path::unavailable||route==Path::convert||(!file&&src.original.empty())) {
                 tiles[index].path=caps.server?PanePath::convert:PanePath::unavailable;
@@ -194,8 +194,8 @@
                 co_await resume_background();
                 if(file)d->input.file=file.OpenAsync(FileAccessMode::Read).get();
                 else {d->input.client=net;d->input.url=src.original;}
-                d->open(caps.automatic&&caps.hdr,smooth,accelerate,true);
-                ok=(!src.info.profile||d->profile==src.info.profile)&&
+                d->open(caps.automatic,smooth,accelerate,true,!caps.hdr);
+                ok=(route!=Path::toneMap||d->toneMap)&&(!src.info.profile||d->profile==src.info.profile)&&
                     (caps.uhd||(d->width<=1920&&d->height<=1080));
             }catch(...) {}
             co_await ui;
@@ -203,7 +203,7 @@
                 d->input.stopped=true;co_return;
             }
             auto &t=tiles[index];
-            t.needsReshape=reshape||d->profile==5;
+            t.needsReshape=reshape||d->profile==5||d->toneMap;
             if(!ok){retryTile(index,id);co_return;}
             t.active=std::move(t.opening);
             startTile(index,id);

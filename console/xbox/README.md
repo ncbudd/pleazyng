@@ -66,7 +66,14 @@ default after eight seconds or Back. Verify actual content on the display.
 
 Automatic processing can reconstruct compatible nested Profile 7 FEL into
 P010 and map supported Profile 5, 7 MEL and 8.1 pictures. D3D11 compute
-has a CPU fallback. Optional neural motion accepts compatible SDR video up
+has a CPU fallback. If HDR is unavailable or the PQ display request fails,
+the embedded player maps those pictures to limited-range BT.709 NV12.
+When HDR is unavailable, it can also map correctly tagged limited-range
+10-bit HEVC HDR10 bases. The SDR path keeps the source dimensions and
+uses a 203-nit target with a full-range PQ shoulder. Use
+`--expect toneMapped fel` on the single-player counter report for a
+continuous Profile 7 SDR test. Multiview panes choose SDR on non-HDR
+systems. Optional neural motion accepts compatible SDR video up
 to 3840 × 2160 and tries D3D11VA for supported 8-bit input. Single-layer
 Profile 5 and 8.1 originals can request low-latency Dolby Vision when both
 the selected OS track and HDMI mode qualify. Check the actual signal.

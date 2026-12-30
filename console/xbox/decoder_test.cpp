@@ -175,6 +175,13 @@ int main() {
         std::vector<uint16_t> p010(32*32*3/2);
         color.write(frame,p010.data(),false);
         require(p010[0]==(300<<6)&&p010.back()==(512<<6));
+        // The base path must decode limited-range PQ before SDR conversion.
+        std::vector<uint8_t> sdr(32*32*3/2),sdrGpu(sdr.size());
+        for(int i=0;i<32;++i)plz_row(frame,0,0)[i]=uint16_t(64+876*i/31);
+        color.write(frame,sdr.data(),false,true);
+        require(sdr[0]==16&&sdr[31]==235&&sdr.back()==128);
+        for(int i=1;i<32;++i)require(sdr[i]>=sdr[i-1]);
+        for(int i=0;i<32;++i)plz_row(frame,0,0)[i]=300;
         color.input[0]=color.input[3]=color.input[6]=1;
         color.linear[0]=color.linear[4]=color.linear[8]=1;
         color.write(frame,p010.data(),true);
@@ -182,6 +189,7 @@ int main() {
         // Run real bytecode on Microsoft's software D3D11 device, including
         // row padding, a nonuniform source and both enhancement scales.
         Compute warp;warp.init(32,32,D3D_DRIVER_TYPE_WARP);
+        Compute sdrWarp;sdrWarp.init(32,32,D3D_DRIVER_TYPE_WARP,true);
         auto maps=std::make_unique<plz_curve[]>(3);
         auto curves=std::make_unique<AVDOVIReshapingCurve[]>(3);
         for(int c=0;c<3;c++) {
@@ -219,9 +227,15 @@ int main() {
             }
             color.write(ref,p010.data(),true);
             for(size_t i=0;i<gpu.size();i++)require(!(gpu[i]&63)&&abs(int(gpu[i]>>6)-int(p010[i]>>6))<=2);
+            // Non-neutral light checks the gamut matrix and interleaved Cb/Cr.
+            auto warm=color;warm.linear[4]=.75f;warm.linear[8]=.45f;
+            warm.write(ref,sdr.data(),true,true);
+            sdrWarp.write(frame,el,maps.get(),warm,sdrGpu.data());
+            for(size_t i=0;i<sdr.size();++i)require(abs(int(sdrGpu[i])-int(sdr[i]))<=1);
+            require(sdr[1024]<128&&sdr[1025]>128);
             av_frame_free(&el);av_frame_free(&ref);
         }
-        puts("D3D11 WARP single-layer, half and full FEL P010 output matched CPU");
+        puts("D3D11 WARP single-layer, half and full FEL P010 and SDR NV12 output matched CPU");
         av_frame_free(&frame);
         puts("Xbox demux, neural playback, audio, seek, cancellation and P010 conversion passed");
         return 0;

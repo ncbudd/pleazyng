@@ -449,6 +449,8 @@ def counters(data, expect):
     elif device == "xbox":
         fields = common | {"width", "height", "profile", "sourceFrames", "overBudget",
                            "peakUs", "gpu", "d3d11va"}
+        if "toneMapped" in data:
+            fields.add("toneMapped")
     else:
         raise ValueError("Unknown playback counter source")
     if set(data) != fields | {"platform"} or data["schema"] != 1 or any(
@@ -461,6 +463,8 @@ def counters(data, expect):
         issues.append("no source frames")
     if data["fel"] + data["rpuOnly"] > frames or data["midpoints"] > frames:
         raise ValueError("Inconsistent picture counts")
+    if data.get("toneMapped", 0) > frames:
+        raise ValueError("Inconsistent SDR tone mapping count")
     if data.get("tenBit", 0) > data["fel"] + data["rpuOnly"]:
         raise ValueError("Inconsistent 10-bit picture count")
     if device == "switch2" and frames + data["dropped"] > data["decoded"]:
@@ -468,7 +472,7 @@ def counters(data, expect):
     for key in expect:
         if key not in fields or not data[key]:
             issues.append(f"{key} absent")
-        elif key in ("fel", "rpuOnly", "tenBit", "gpu", "d3d11va") and data[key] < frames:
+        elif key in ("fel", "rpuOnly", "tenBit", "toneMapped", "gpu", "d3d11va") and data[key] < frames:
             issues.append(f"{key} covered only {data[key]} of {frames} source frames")
     return issues
 
@@ -657,7 +661,7 @@ def main():
     generated.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
-    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "d3d11va", "gpu", "midpoints"), default=[])
+    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "toneMapped", "d3d11va", "gpu", "midpoints"), default=[])
     ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
     ps5.add_argument("file", type=Path)
     ps5.add_argument("--expect", choices=("fel", "neural", "grid"), required=True)

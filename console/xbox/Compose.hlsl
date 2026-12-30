@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One dispatch per picture, one thread per 2x2 tile. Source planes contain
-// unshifted 10-bit samples. The destination is limited-range BT.2020 PQ P010.
+// unshifted 10-bit samples. The destination is limited-range BT.2020 PQ P010 or BT.709 NV12.
 Buffer<uint> basePlane : register(t0);
 Buffer<uint> extraPlane : register(t1);
 Buffer<float> lut : register(t2);
@@ -60,18 +60,33 @@ void main(uint3 tid:SV_DispatchThreadID) {
     int scale=(int)lut[31];
     float u=mapped(1,cb,layer(1,tile,dim/2,scale),basis);
     float v=mapped(2,cr,layer(2,tile,dim/2,scale),basis);
+    bool sdr=lut[32+3*3264]!=0;
     float2 chroma=0;
     [unroll] for(int k=0;k<4;k++){
         int2 coord=tile*2+int2(k%2,k/2);
         basis.x=clamp((float)luma[k],low.x,high.x)/1024.0;
         float y=mapped(0,luma[k],layer(0,coord,dim,scale),basis);
         float3 light=curve(mat(0,float3(y,u,v)),4096,0);
-        float3 pq=curve(sqrt(saturate(mat(9,light))),65536,4097);
-        float l=dot(pq,float3(.2627,.6780,.0593));
-        pixels[coord.y*dim.x+coord.x]=((uint)(64.5+876*l))<<6;
-        chroma+=pq.zx-l;
+        float3 rgb=mat(9,light);
+        if(sdr) {
+            float3 lin=saturate(float3(dot(rgb,float3(1.660491,-.587641,-.072850)),
+                                       dot(rgb,float3(-.124550,1.132900,-.008350)),
+                                       dot(rgb,float3(-.018151,-.100579,1.118730))));
+            float peak=max(lin.r,max(lin.g,lin.b));
+            float gain=transfer[4097+65537+(int)(65536*sqrt(peak)+.5)];
+            float3 video=curve(sqrt(saturate(lin*gain)),65536,4097+2*65537);
+            float y709=dot(video,float3(.2126,.7152,.0722));
+            pixels[coord.y*dim.x+coord.x]=(uint)(16.5+219*y709);
+            chroma+=video.zx-y709;
+        } else {
+            float3 pq=curve(sqrt(saturate(rgb)),65536,4097);
+            float l=dot(pq,float3(.2627,.6780,.0593));
+            pixels[coord.y*dim.x+coord.x]=((uint)(64.5+876*l))<<6;
+            chroma+=pq.zx-l;
+        }
     }
-    uint2 codes=(uint2)clamp(512.5+224*chroma/float2(1.8814,1.4746),0.0,1023.0);
-    pixels[area+2*uv]=codes.x<<6;
-    pixels[area+2*uv+1]=codes.y<<6;
+    uint2 codes=sdr?(uint2)(128.5+56*chroma/float2(1.8556,1.5748)):
+        ((uint2)clamp(512.5+224*chroma/float2(1.8814,1.4746),0.0,1023.0))<<6;
+    pixels[area+2*uv]=codes.x;
+    pixels[area+2*uv+1]=codes.y;
 }

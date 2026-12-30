@@ -884,7 +884,7 @@ struct App : ApplicationT<App> {
             bool useDolby=nativeAttempt;
             displayBusy=true;
             auto info=links.info;
-            bool pq=!converted && (info.transfer==Transfer::pq || info.profile==7 ||
+            bool pq=!converted && !(decoder&&decoder->toneMap&&!useDolby) && (info.transfer==Transfer::pq || info.profile==7 ||
                                    (info.profile==8 && info.compatibility==1));
             bool uhd=!converted && (info.width>1920 || info.height>1080 ||
                                     engine.PlaybackSession().NaturalVideoWidth()>1920);
@@ -922,8 +922,12 @@ struct App : ApplicationT<App> {
                 screen.Visibility(Visibility::Visible);
                 screen.Focus(FocusState::Programmatic);
             }
-            // Keep system tone mapping available when the display cannot accept P010 PQ.
-            if(pq && !matched && decoder && decoder->profile) {recoverDecoder(false);co_return;}
+            // MediaStreamSource fixes its output type before MediaOpened.
+            // Reopen once as BT.709 NV12 when the advertised PQ mode fails.
+            if(pq && !matched && !useDolby && decoder && decoder->profile) {
+                timer.Stop();
+                stream(decoder->usedDevice,true);co_return;
+            }
             auto playback=engine.PlaybackSession();
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())
                 playback.Position(TimeSpan{current.ticks});
@@ -936,7 +940,7 @@ struct App : ApplicationT<App> {
         if(engine) {engine.Pause();screen.SetMediaPlayer(nullptr);engine.Close();}
         engine=MediaPlayer();
         auto dispatch=root.Dispatcher();
-        status.Text(nativeAttempt?L"Checking Dolby Vision decoder and display…":decoder?(decoder->profile?L"Dolby Vision conversion • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
+        status.Text(nativeAttempt?L"Checking Dolby Vision decoder and display…":decoder?(decoder->toneMap?L"Embedded SDR tone mapping • BT.709":decoder->profile?L"Dolby Vision conversion • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
         engine.MediaOpened([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation || !engine) return;
