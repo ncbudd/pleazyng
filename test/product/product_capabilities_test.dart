@@ -217,6 +217,10 @@ void main() {
     expect(copies.limits['maxFileMiB'], 8);
     expect(copies.limits['totalMiB'], 16);
     expect(copies.limits['maxFiles'], 4);
+    final recording = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
+    expect(recording.backend, 'roku-hls-clips');
+    expect(recording.limits['maxMiB'], 8);
+    expect(recording.limits['timeShift'], isFalse);
   });
 
   test('Roku rooms require the native socket API and normal playback speed', () {

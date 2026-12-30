@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.15`.
+Catalog revision: `2026-12-30.16`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -79,7 +79,7 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Steam Remote Play on xboxSeriesX | limited | xboxSeriesX | console-avc-direct / receiver | Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified. |
 | ↳ Steam Remote Play on ps5 | limited | ps5 | ps5-game / receiver | Native client and optional paired gateway. The receiver and host determine codec and stream quality. |
 | ↳ Steam Remote Play on vega | limited | vega | vega-game-invite / gateway | Open an HTTPS invitation in the dedicated game WebView. The gateway handles PC pairing. Playback and gamepad support depend on the web player. |
-| [Local IPTV recording and time shifting](../../lib/iptv/iptv_recording_scheduler.dart) | limited | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, switch2, xboxSeriesS, xboxSeriesX, ps5, browser, vega, harmonyos | local-recorder / awakeDevice | A local schedule belongs to this running app. Keep the app open and device awake. Local scheduling is not a guarantee of recording while the app is closed or the device is suspended. |
+| [Local IPTV recording and time shifting](../../lib/iptv/iptv_recording_scheduler.dart) | limited | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, switch2, xboxSeriesS, xboxSeriesX, ps5, browser, vega, harmonyos, roku | local-recorder / awakeDevice | A local schedule belongs to this running app. Keep the app open and device awake. Local scheduling is not a guarantee of recording while the app is closed or the device is suspended. |
 | ↳ Local IPTV recording and time shifting on switch2 | limited | switch2 | console-mpegts / awakeDevice | Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play. |
 | ↳ Local IPTV recording and time shifting on xboxSeriesS | limited | xboxSeriesS | console-mpegts / awakeDevice | Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play. |
 | ↳ Local IPTV recording and time shifting on xboxSeriesX | limited | xboxSeriesX | console-mpegts / awakeDevice | Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play. |
@@ -87,6 +87,7 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Local IPTV recording and time shifting on browser | limited | browser | web-mpegts / awakeDevice | Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required. |
 | ↳ Local IPTV recording and time shifting on vega | limited | vega | web-mpegts / awakeDevice | Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required. |
 | ↳ Local IPTV recording and time shifting on harmonyos | limited | harmonyos | harmony-transport-stream / awakeDevice | Foreground MPEG-TS recording from saved direct public HTTPS video sources. Stop and save or discard. Uses the offline library quota. No local scheduler or time shifting. |
+| ↳ Local IPTV recording and time shifting on roku | limited | roku | roku-hls-clips / awakeDevice | Record whole segments from one clear public HLS media playlist with same-origin MPEG-TS segments. Foreground only. The offline cache can evict clips. No local timer or time shifting. |
 | [Unattended IPTV recording](../../lib/iptv/iptv_source_repository.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, roku, harmonyos, browser, vega | dispatcharr / recordingServer | Requires a configured reachable Dispatcharr server and a server-confirmed schedule. That server owns recording and storage while the client is closed. |
 | ↳ Unattended IPTV recording on ps5 | limited | ps5 | ps5-provider-dvr / recordingServer | Supported live TV servers own recordings and schedules. |
 | ↳ Unattended IPTV recording on switch2 | limited | switch2 | jellyfin-dvr / recordingServer | Jellyfin owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server. |

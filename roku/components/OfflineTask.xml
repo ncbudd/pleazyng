@@ -3,8 +3,12 @@
     <interface>
         <field id="job" type="assocarray" />
         <field id="result" type="assocarray" alwaysNotify="true" />
+        <field id="progress" type="integer" />
+        <field id="saveClip" type="boolean" value="false" />
         <field id="cancel" type="boolean" value="false" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/OfflinePolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/components/OfflineHls.brs" />
+    <script type="text/brightscript" uri="pkg:/components/OfflineRecorder.brs" />
     <script type="text/brightscript" uri="pkg:/components/OfflineTask.brs" />
 </component>

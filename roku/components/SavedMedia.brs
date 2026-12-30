@@ -122,6 +122,8 @@ sub SelectSavedMedia(entry as object)
         entries = [{title:"Open", action:"saveOpen", slot:entry.slot}]
         if OfflineExtension(row.url) <> ""
             entries.Push({title:"Download to Roku cache", action:"cacheDownload", slot:entry.slot})
+        else if Right(LCase(row.url),5) = ".m3u8"
+            entries.Push({title:"Record HLS clip", action:"cacheRecord", slot:entry.slot})
         end if
         entries.Push({title:favorite, action:"saveStar", slot:entry.slot})
         entries.Push({title:"Remove from this Roku", action:"saveRemove", slot:entry.slot})

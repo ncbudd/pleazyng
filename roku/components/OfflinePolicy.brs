@@ -24,6 +24,7 @@ function OfflineLength(headers as dynamic, ext as string) as integer
     if separator > 0 then mime = Left(mime, separator - 1)
     mime = mime.Trim()
     if mime = "application/octet-stream" then return size
+    if ext = "ts" and (mime = "video/mp2t" or mime = "video/mpeg") then return size
     if ext = "mp4" and mime = "video/mp4" then return size
     if ext = "mp3" and (mime = "audio/mpeg" or mime = "audio/mp3") then return size
     if (ext = "m4a" or ext = "m4b") and (mime = "audio/mp4" or mime = "audio/x-m4a") then return size
@@ -32,6 +33,7 @@ end function
 
 function OfflineSignature(bytes as object, ext as string) as boolean
     if bytes.Count() < 12 then return false
+    if ext = "ts" then return bytes[0] = 71 and bytes[1] < 128 and bytes[3] < 64
     if ext = "mp3"
         if bytes[0] = 73 and bytes[1] = 68 and bytes[2] = 51 then return true
         return bytes[0] = 255 and (bytes[1] and 224) = 224 and (bytes[1] and 6) = 2
@@ -43,7 +45,7 @@ function OfflineMetadata(item as dynamic) as boolean
     if Type(item) <> "roAssociativeArray" then return false
     if GetInterface(item.title, "ifString") = invalid or GetInterface(item.ext, "ifString") = invalid then return false
     if Len(item.title) > 64 or item.title.Trim() = "" or Instr(1, item.title, "://") > 0 then return false
-    if item.ext <> "mp4" and item.ext <> "mp3" and item.ext <> "m4a" and item.ext <> "m4b" then return false
+    if item.ext <> "mp4" and item.ext <> "mp3" and item.ext <> "m4a" and item.ext <> "m4b" and item.ext <> "ts" then return false
     if Type(item.size) <> "Integer" and Type(item.size) <> "roInt" then return false
     if GetInterface(item.id, "ifString") = invalid then return false
     if not CreateObject("roRegex", "^[a-f0-9-]{36}$", "i").IsMatch(item.id) then return false

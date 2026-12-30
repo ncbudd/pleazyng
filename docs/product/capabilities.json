@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.15",
+  "revision": "2026-12-30.16",
   "platforms": [
     "android",
     "androidTv",
@@ -847,7 +847,8 @@
         "ps5",
         "browser",
         "vega",
-        "harmonyos"
+        "harmonyos",
+        "roku"
       ],
       "availability": "limited",
       "backend": "local-recorder",
@@ -972,6 +973,22 @@
             "harmonyos/entry/src/main/ets/pages/TransportStream.ets",
             "harmonyos/entry/src/main/ets/pages/OfflineFiles.ets",
             "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets"
+          ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "roku-hls-clips",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMiB": 8,
+            "persistent": false,
+            "timeShift": false
+          },
+          "note": "Record whole segments from one clear public HLS media playlist with same-origin MPEG-TS segments. Foreground only. The offline cache can evict clips. No local timer or time shifting.",
+          "evidence": [
+            "roku/components/OfflineHls.brs",
+            "roku/components/OfflineRecorder.brs",
+            "roku/components/OfflineTask.brs"
           ]
         }
       }

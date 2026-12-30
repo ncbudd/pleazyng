@@ -160,6 +160,8 @@ def reports(catalog):
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
         if platform == "roku":
+            cases["localIptvRecording"] = ("Save /sample.m3u8 over HTTPS. Record the HLS clip and verify offline replay. "
+                                           "On a live media playlist stop after two segments, then discard a second attempt.")
             cases["downloads"] = ("Cache /pulse.mp3 and /sync.mp4 from saved HTTPS sources. Remove the sources, disconnect "
                                   "and play each cached copy. Verify deletion, cancellation and graceful cache eviction.")
             cases["watchTogether"] = ("On Roku OS 16+ select Watch Together, host or join, then play /sync.mp4. "
