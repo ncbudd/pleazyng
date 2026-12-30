@@ -52,6 +52,7 @@
 #include "../common/novel.h"
 #include "routes.h"
 #include "Feeds.h"
+#include "DvrPlan.h"
 #include "xbox_probe.h"
 
 using namespace winrt;
@@ -285,6 +286,7 @@ struct App : ApplicationT<App> {
     #include "Game.h"
     #include "Channels.h"
     #include "Record.h"
+    #include "Dvr.h"
     void home() {
         tiles.clear();picking=false;
         refreshHome();
@@ -549,6 +551,11 @@ struct App : ApplicationT<App> {
             clear(L"Loading…");
             auto backButton=button(history.size()>1?L"‹  Back":L"Sign out",[this]{back();});
             backButton.Focus(FocusState::Programmatic);
+            if(!plex&&dvrPage(p.id)) {
+                if(p.id==L"@dvr")tvMenu();
+                else tvList(p,id);
+                co_return;
+            }
             S path;
             bool resume=p.id==L"@resume", favorites=p.id==L"@favorites";
             bool top=p.id.empty() && !p.live && p.query.empty();
@@ -578,6 +585,7 @@ struct App : ApplicationT<App> {
                 append(search);
                 button(L"Search",[this]{if(!search.Text().empty())browse({L"",L"Search results",S(search.Text())});});
                 if (!plex) button(L"Favorites",[this]{browse({L"@favorites",L"Favorites"});});
+                if (!plex) button(L"Guide and DVR",[this]{browse({L"@dvr",L"Guide and DVR"});});
                 if (!plex) button(L"Live TV",[this]{browse({L"",L"Live TV",L"",0,true});});
             }
             tileControls();

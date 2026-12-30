@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.2",
+  "revision": "2026-12-30.3",
   "platforms": [
     "android",
     "androidTv",
@@ -556,7 +556,10 @@
         "windows",
         "linux",
         "webos",
-        "tizen"
+        "tizen",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "limited",
       "backend": "local-recorder",
@@ -569,7 +572,54 @@
       "evidence": [
         "lib/iptv/iptv_recording_scheduler.dart",
         "lib/iptv/iptv_scheduled_stream_recorder.dart"
-      ]
+      ],
+      "platformOverrides": {
+        "switch2": {
+          "availability": "limited",
+          "backend": "console-mpegts",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMinutes": 240,
+            "maxMiB": 4095,
+            "timeShift": false
+          },
+          "note": "Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play.",
+          "evidence": [
+            "console/common/record_ts.h",
+            "console/switch2/record.c"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "console-mpegts",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMinutes": 240,
+            "maxMiB": 4095,
+            "timeShift": false
+          },
+          "note": "Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play.",
+          "evidence": [
+            "console/common/record_ts.h",
+            "console/xbox/Record.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "console-mpegts",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMinutes": 240,
+            "maxMiB": 4095,
+            "timeShift": false
+          },
+          "note": "Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play.",
+          "evidence": [
+            "console/common/record_ts.h",
+            "console/xbox/Record.h"
+          ]
+        }
+      }
     },
     "unattendedDvr": {
       "label": "Unattended IPTV recording",
@@ -584,7 +634,10 @@
         "linux",
         "webos",
         "tizen",
-        "ps5"
+        "ps5",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "included",
       "backend": "dispatcharr",
@@ -607,6 +660,37 @@
           "note": "Supported live TV servers own recordings and schedules.",
           "evidence": [
             "ps5/native/live.hpp"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "jellyfin-dvr",
+          "requirement": "recordingServer",
+          "limits": {},
+          "note": "Jellyfin owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server.",
+          "evidence": [
+            "console/switch2/lock.json",
+            "docs/maintainers/console-ports.md"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "jellyfin-emby-dvr",
+          "requirement": "recordingServer",
+          "limits": {},
+          "note": "Jellyfin or Emby owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server.",
+          "evidence": [
+            "console/xbox/Dvr.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "jellyfin-emby-dvr",
+          "requirement": "recordingServer",
+          "limits": {},
+          "note": "Jellyfin or Emby owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server.",
+          "evidence": [
+            "console/xbox/Dvr.h"
           ]
         }
       }

@@ -127,6 +127,20 @@ void main() {
     expect(server.requirement, 'recordingServer');
   });
 
+  test('console foreground capture and server schedules have distinct limits', () {
+    for (final platform in ['switch2', 'xboxSeriesS', 'xboxSeriesX']) {
+      final edition = ProductEdition(platform: platform, channel: 'direct');
+      final local = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
+      final server = ProductCapabilities.evaluate(ProductFeature.unattendedDvr, edition);
+      expect(local.requirement, 'awakeDevice');
+      expect(local.limits['maxMiB'], 4095);
+      expect(local.limits['timeShift'], isFalse);
+      expect(server.backend, platform == 'switch2' ? 'jellyfin-dvr' : 'jellyfin-emby-dvr');
+      expect(server.requirement, 'recordingServer');
+      expect(server.runtime, ProductRuntimeAvailability.unknown);
+    }
+  });
+
   test('unknown platforms fail closed and automotive restrictions preserve music', () {
     const unknown = ProductEdition(platform: 'unrecognized', channel: 'unknown');
     expect(ProductCapabilities.forEdition(unknown).every((capability) => !capability.canConfigure), isTrue);

@@ -24,6 +24,15 @@ the copies after library sign-out. Remove them under **On this Xbox**.
 - Enter a direct stream or HLS URL and choose **Play URL**. For UTF-8 M3U
   channel lists and RSS podcasts use **Browse an M3U playlist or RSS podcast**.
   The list limit is 4 MiB or 10,000 entries. HTTP links from HTTPS feeds are ignored.
+- Choose **Record direct MPEG-TS stream** or a channel's **Record** action
+  for 15–240 minutes of local capture. The file limit is 4095 MiB. Stay
+  on that screen. Choose **Finish and save** to end early or B to discard.
+  HLS and encrypted transport streams are excluded.
+- On Jellyfin or Emby choose **Guide and DVR** for current, upcoming and
+  sports programs, channel schedules, recordings and timers. Review the
+  server defaults before confirming a program or series. Reopen Scheduled
+  recordings or Series recordings to verify or cancel a timer. The server
+  needs a tuner, guide and recording permissions. It owns the schedule.
 - Select two to four compatible videos or channels in multiview. Start the
   grid, move focus for audio, press A to enlarge or restore and B to close.
 - Open EPUB, CBZ, PDF and plain text files in **Reading room**. The system

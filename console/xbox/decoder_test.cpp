@@ -15,6 +15,7 @@
 #include <deque>
 #include <fstream>
 #include "Feeds.h"
+#include "DvrPlan.h"
 #include <memory>
 #include <vector>
 
@@ -36,6 +37,13 @@ int main() {
         auto podcasts=feeds::parse(base,L"<rss><channel><item><title>Test</title><enclosure url='test.mp3'/></item></channel></rss>");
         require(podcasts.size()==1&&podcasts.front().audio&&podcasts.front().title==L"Test");
         puts("M3U, HLS separation, origin downgrade and RSS enclosure checks passed");
+        auto plan=Windows::Data::Json::JsonObject::Parse(LR"({"ProgramId":"p1","ChannelId":"c2","StartDate":"2026-12-30T00:00:00Z","EndDate":"2026-12-30T01:00:00Z","PrePaddingSeconds":180})");
+        require(dvr::matches(plan,L"p1",L"c2"));
+        require(!dvr::matches(plan,L"p1",L"c3")&&!dvr::matches(plan,L"p2",L"c2"));
+        require(!dvr::validId(L"../Timers")&&!dvr::validId(L""));
+        plan.Remove(L"EndDate");
+        require(!dvr::matches(plan,L"p1",L"c2"));
+        puts("DVR program, channel, period and path checks passed");
         std::ifstream file("fixture.mkv",std::ios::binary);
         std::vector<uint8_t> fixture((std::istreambuf_iterator<char>(file)),{});
         require(!fixture.empty());
