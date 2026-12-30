@@ -175,7 +175,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [call.args[0] for call in session.wait.call_args_list[:3]],
-            ["Watchlist", "Nothing here yet", "Sort by"],
+            ["Watchlist", "Nothing here yet", "Sort By"],
         )
         self.assertEqual(
             [call.args[0] for call in session.wait_until_hidden.call_args_list],

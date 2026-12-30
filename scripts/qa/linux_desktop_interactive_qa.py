@@ -509,7 +509,7 @@ class DesktopUiSession:
         # selection remains useful for the local watchlist and must not depend
         # on a remote account.
         self.click("Sort")
-        self.wait("Sort by")
+        self.wait("Sort By")
         self.wait("Title")
         self.wait("Release Year")
         self.capture("watchlist-sort-picker")
