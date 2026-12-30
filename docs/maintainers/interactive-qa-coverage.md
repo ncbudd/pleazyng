@@ -19,6 +19,38 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
+## Current build-form and device-class inventory — 2026-12-30 04:42 UTC
+
+This matrix tracks interactive evidence independently from package/build
+evidence. The latest app source is `49adfb945e5e6a44aa652474f9ad3098fbaa6816`.
+The active desktop/mobile workflows build debug or simulator apps; they do not
+qualify signed store packages or physical devices.
+
+| Platform or device class | Current evidence | Remaining qualification |
+| --- | --- | --- |
+| Android phone, Fold, Fire TV, Fire Tablet | Exact-source run [52680188483](https://github.com/snapetech-org/pleazyng/actions/runs/52680188483) is building phone, Fold and Fire TV APKs; Fire Tablet is queued. | Inspect each interaction result and rerun the lanes after any app source change. |
+| Android universal Pixel Tablet | Source-only emulator run [52679498259](https://github.com/snapetech-org/pleazyng/actions/runs/52679498259) is building from `537ec998b`. | Run exact current source `49adfb945`; inspect tablet interaction evidence. |
+| Android Automotive universal and Amazon | Universal source-only run [52679509112](https://github.com/snapetech-org/pleazyng/actions/runs/52679509112) is building; Amazon run [52679520383](https://github.com/snapetech-org/pleazyng/actions/runs/52679520383) is queued. Both use `537ec998b`. | Run both variants at `49adfb945`; emulator evidence does not qualify a physical car/head unit. |
+| Android API 28 and minified phone | API 28 run [52679531429](https://github.com/snapetech-org/pleazyng/actions/runs/52679531429) is building from `537ec998b`; minified phone run [52679542323](https://github.com/snapetech-org/pleazyng/actions/runs/52679542323) is queued. | Finish baseline, then rerun both at `49adfb945`; minified instrumentation must pass on its own. |
+| iOS iPhone and iPad simulators | Exact-source simulator build in [52680188483](https://github.com/snapetech-org/pleazyng/actions/runs/52680188483) is queued. | Inspect the full flow and codec/track-choice results; signed iOS package and physical-device qualification remain separate. |
+| Linux x64 and ARM64 desktop | Exact-source recheck [52680188385](https://github.com/snapetech-org/pleazyng/actions/runs/52680188385) is building `49adfb945`. Source `3906ac928` failed ARM64 native Back-name lookup; its x64 sibling was cancelled. | Verify the new gesture/semantics structure against packaged AT-SPI on both architectures. |
+| Windows x64 and ARM64 desktop | Exact-source recheck [52680188366](https://github.com/snapetech-org/pleazyng/actions/runs/52680188366) is building `49adfb945`. Source `3906ac928` failed before interaction because UIA/MSAA exposed no named Flutter controls. | Resolve the native-provider path and complete the interaction suite on both architectures. |
+| Universal macOS desktop | Exact-source run [52680188370](https://github.com/snapetech-org/pleazyng/actions/runs/52680188370) is queued. The current harness covers first-run and local-library UI. | Complete this lane, then extend it to the broader cross-platform workflows and verify other app build forms. |
+| tvOS | Native/build checks exist from earlier work. | No current tvOS simulator interaction run covers screens, menus or controls. |
+| Tizen | Earlier x64/ARM tester packages built successfully. | No emulator install or screen interaction has run. |
+| webOS | Earlier validation stopped before platform jobs because the native artifact pin was behind its producer. | Reconcile the pin, build/install the package, then exercise the app in a headless emulator. |
+| PS5 | Earlier package build evidence exists. | No console/emulator UI interaction is claimed. |
+| aerynOS | No app interaction run has started; its native install lane requires an exact-source attested Linux artifact. | Produce the required artifact, install it in the task-owned VM and qualify its UI. |
+| Vega OS | No current exact-source interactive run is recorded. | Establish an available supported emulator/runtime and qualify its app flows. |
+| Signed release packages and physical phones, tablets, cars, TVs or consoles | No evidence in this interactive task. | Keep signing, package provenance, store installation and physical hardware validation as separate open lanes. |
+
+The reusable Maestro journeys currently cover onboarding/authentication, home,
+library browse, search, playback, downloads/offline playback, profiles/settings,
+logout and Android Back, with additional media-codec, TV regression, music and
+Automotive parked-setup flows. They do not yet visit every screen or activate
+every control in the repository; feature-level coverage remains open even when
+a platform lane passes.
+
 ## Active cross-platform checkpoint — 2026-12-29
 
 The product baseline is `f673a72924981003088a2f289bbbb68e86c468be`. The QA
