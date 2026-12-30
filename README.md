@@ -126,6 +126,14 @@ UI test screenshots from the TV redesign by [ncbudd](https://github.com/ncbudd/p
   </tr>
 </table>
 
+<table>
+<tr>
+<td width="33%" align="center" valign="top"><a href="docs/readme/browser-player-watch-together.png"><img src="docs/readme/browser-player-watch-together.png" alt="Join or host a shared viewing session in the Pleazyng web player" width="100%" /></a><br /><sub>Browser player · Watch Together</sub></td>
+<td width="33%" align="center" valign="top"><a href="docs/readme/browser-player-multiview.png"><img src="docs/readme/browser-player-multiview.png" alt="Browser player controls for adding additional video streams and choosing audio" width="100%" /></a><br /><sub>Browser player · Multiview</sub></td>
+<td width="33%" align="center" valign="top"><a href="docs/readme/browser-player-jellyfin.png"><img src="docs/readme/browser-player-jellyfin.png" alt="Connect the browser player to a Jellyfin server" width="100%" /></a><br /><sub>Browser player · Jellyfin</sub></td>
+</tr>
+</table>
+
 ### Appearance · dark / OLED / light
 
 <table>
