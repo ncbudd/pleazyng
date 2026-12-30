@@ -284,29 +284,11 @@ class DesktopUiSession:
             json.dumps(diagnostic, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
-    def click(
-        self,
-        label: str,
-        *,
-        fallback_role: str | None = None,
-        form_anchors: tuple[str, ...] = (),
-    ) -> None:
+    def click(self, label: str) -> None:
         try:
             self.request("click-visible", label)
         except subprocess.CalledProcessError:
-            bounds_command = "bounds-visible"
-            if fallback_role is not None:
-                visible = self.visible_labels()
-                if visible is None or not set(form_anchors).issubset(visible):
-                    raise RuntimeError(f"Linux form field lacks its visible form anchors: {label}")
-                same_name = [
-                    node for node in self.nodes()
-                    if str(node.get("name") or "").split("\n", 1)[0] == label
-                ]
-                if len(same_name) != 1 or same_name[0].get("role") != fallback_role:
-                    raise RuntimeError(f"Linux form field is not unique with role {fallback_role}: {label}")
-                bounds_command = "bounds"
-            bounds = self.request(bounds_command, label)
+            bounds = self.request("bounds-visible", label)
             if not isinstance(bounds, dict) or bounds.get("width", 0) <= 0 or bounds.get("height", 0) <= 0:
                 raise RuntimeError(f"Linux accessibility control has no clickable bounds: {label}")
             x = int(bounds["x"] + bounds["width"] / 2)
@@ -320,13 +302,8 @@ class DesktopUiSession:
                 text=True,
                 timeout=10,
             )
-            method = (
-                "AT-SPI form-field bounds"
-                if bounds_command == "bounds"
-                else "accessible-bounds pointer fallback"
-            )
             self.events.append(
-                {"action": "click", "control": label, "method": method}
+                {"action": "click", "control": label, "method": "accessible-bounds pointer fallback"}
             )
         else:
             self.events.append({"action": "click", "control": label, "method": "AT-SPI action"})
@@ -408,10 +385,15 @@ class DesktopUiSession:
         label: str,
         value: str,
         *,
-        fallback_role: str | None = None,
-        form_anchors: tuple[str, ...] = (),
+        advance_focus: bool = False,
     ) -> None:
-        self.click(label, fallback_role=fallback_role, form_anchors=form_anchors)
+        if advance_focus:
+            # Use the native form order when a protected field has no usable
+            # AT-SPI component bounds. Its length check below proves that the
+            # password field, rather than a neighboring control, received text.
+            self.key("tab")
+        else:
+            self.click(label)
         self.key("ctrl+a")
         self.type_text(value)
         deadline = time.monotonic() + 5
@@ -456,12 +438,7 @@ class DesktopUiSession:
         self.wait("Username")
         self.wait("Sign in")
         self.fill("Username", "maestro")
-        self.fill_secret(
-            "Password",
-            "maestro",
-            fallback_role="password text",
-            form_anchors=("Username", "Sign in"),
-        )
+        self.fill_secret("Password", "maestro", advance_focus=True)
         self.click("Sign in")
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
