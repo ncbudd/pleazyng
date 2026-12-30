@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 
 data = (b"\x47\x01\x02\x10" + b"\0" * 184) * 222
@@ -33,6 +34,8 @@ class Stream(BaseHTTPRequestHandler):
                 entries = ["https://other.invalid/part.ts"]
             elif self.path == "/locked.m3u8":
                 prefix = '#EXT-X-KEY:METHOD=AES-128,URI="unavailable"\n'
+            elif self.path == "/stall.m3u8":
+                entries = ["one.ts", "wait.ts"]
             elif self.path == "/incomplete.m3u8":
                 entries = ["one.ts", "partial.ts"]
             payload = (f"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:{first}\n" +
@@ -56,6 +59,21 @@ class Stream(BaseHTTPRequestHandler):
         else:
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
+            if self.path == "/slow":
+                self.wfile.write(payload[:4096])
+                time.sleep(0.65)
+                self.wfile.write(payload[4096:])
+                return
+            if self.path == "/wait.ts":
+                self.wfile.write(payload[:4096])
+                self.server.paused.touch()
+                self.connection.settimeout(3)
+                try:
+                    self.connection.recv(1)
+                except OSError:
+                    pass
+                self.close_connection = True
+                return
             self.wfile.write(payload)
 
 
@@ -70,24 +88,25 @@ def main():
         context.load_cert_chain(directory / "cert.pem", directory / "key.pem")
         server.socket = context.wrap_socket(server.socket, server_side=True)
         server.seen = set()
+        server.paused = directory / "paused"
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for mode in ("normal", "chunked", "redirect", "bad", "partial", "mismatch",
-                         "vod.m3u8", "live.m3u8", "gap.m3u8", "locked.m3u8", "incomplete.m3u8", "cross.m3u8", "duration.m3u8"):
+            for mode in ("normal", "slow", "chunked", "redirect", "bad", "partial", "mismatch",
+                         "vod.m3u8", "live.m3u8", "gap.m3u8", "locked.m3u8", "incomplete.m3u8", "cross.m3u8", "duration.m3u8", "stall.m3u8"):
                 host = "127.0.0.1" if mode == "mismatch" else "localhost"
                 output = directory / (mode + ".ts")
                 subprocess.run([binary, f"{host}:{server.server_port}", "/" + mode, output],
                                cwd=directory, timeout=12, check=True)
                 assert not Path(str(output) + ".part").exists()
-                if mode in ("normal", "chunked", "vod.m3u8", "live.m3u8", "duration.m3u8"):
+                if mode in ("normal", "slow", "chunked", "vod.m3u8", "live.m3u8", "duration.m3u8", "stall.m3u8"):
                     assert output.read_bytes() == data * {"vod.m3u8": 2, "live.m3u8": 3}.get(mode, 1)
                 else:
                     assert not output.exists(), mode
         finally:
             server.shutdown()
             thread.join()
-        print("Local recording TLS, HLS VOD and live, sequence gaps, keys, chunked and fixed TS, invalid body, redirect and cleanup passed")
+        print("Local recording TLS, HLS VOD, live and stalled segment stop, sequence gaps, keys, chunked and fixed TS, invalid body, redirect and cleanup passed")
 
 
 if __name__ == "__main__":

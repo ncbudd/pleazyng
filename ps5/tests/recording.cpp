@@ -24,6 +24,17 @@ int main(int argc,char **argv){
     assert(!recording.active() && access(argv[3],F_OK)!=0);
     assert(access((std::string(argv[3])+".part").c_str(),F_OK)!=0);
     assert(recording.begin(argv[1],argv[2],argv[3],60,std::string(argv[2])=="/normal"?1:0));
+    if(std::string(argv[2])=="/stall.m3u8") {
+        for(int i=0;i<300 && access("paused",F_OK)!=0;++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(access("paused",F_OK)==0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        auto start=std::chrono::steady_clock::now();
+        recording.finish(false);
+        while(recording.active()&&std::chrono::steady_clock::now()-start<std::chrono::seconds(1))
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(!recording.active());
+    }
     for(int i=0;i<500&&recording.active();i++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     assert(!recording.active());
     recording.shutdown();

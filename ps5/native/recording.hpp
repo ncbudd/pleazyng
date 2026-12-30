@@ -10,6 +10,8 @@
 #include <openssl/x509v3.h>
 #include <arpa/inet.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <netdb.h>
 #include <unistd.h>
 #include <atomic>
@@ -143,6 +145,11 @@ class LiveRecording {
         Text req="GET "+path+" HTTP/1.1\r\nHost: "+authority+
             "\r\nAccept: video/mp2t, */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n";
         if(SSL_write(c.tls,req.data(),int(req.size()))!=int(req.size()))return false;
+        // Check for Stop between short socket waits, even if the peer
+        // pauses partway through a TLS record. Keep the engine's idle limit.
+        timeval slice{0,200000};
+        if(setsockopt(c.fd,SOL_SOCKET,SO_RCVTIMEO,&slice,sizeof(slice))!=0)return false;
+        auto idle=Clock::now()+std::chrono::seconds(6);
         auto body=std::make_unique<Body>();
         Text pending;
         bool header=false;
@@ -150,11 +157,15 @@ class LiveRecording {
         while(!stop&&!body->complete && Clock::now()<end){
             int got=SSL_read(c.tls,bytes,sizeof bytes);
             if(got<=0){
-                if(stop)break;
-                if(!header||body->chunked||body->finite||SSL_get_error(c.tls,got)!=SSL_ERROR_ZERO_RETURN)return false;
+                if(stop||Clock::now()>=end)break;
+                int error=SSL_get_error(c.tls,got);
+                if(error==SSL_ERROR_WANT_READ && Clock::now()<idle)continue;
+                if(!header||body->chunked||body->finite||error!=SSL_ERROR_ZERO_RETURN)return false;
                 body->complete=true;
                 break;
             }
+            if(stop||Clock::now()>=end)break;
+            idle=Clock::now()+std::chrono::seconds(6);
             pending.append(bytes,size_t(got));
             if(!header){
                 auto cut=pending.find("\r\n\r\n");
