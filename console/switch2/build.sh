@@ -44,14 +44,24 @@ convert assets/branding/pleazyng-approved.png -resize '144x144!' -strip "PNG32:$
 mkdir -p "$work/pleazyng/ps5/native"
 cp LICENSE "$work/pleazyng/"
 mkdir -p "$work/pleazyng/console"
-cp -r console/{common,switch2,video,tests} "$work/pleazyng/console/"
+cp -r console/{common,direct,switch2,video,tests} "$work/pleazyng/console/"
 cp ps5/native/{dv_base.h,fel.hpp,motion_weights.hpp,party.hpp,party_socket.hpp} "$work/pleazyng/ps5/native/"
+mkdir -p "$work/pleazyng/native/games" "$work/pleazyng/scripts/games"
+cp -r native/games/{moonlight,steam} "$work/pleazyng/native/games/"
+cp -r scripts/games/{patches,prepare_steam.py} "$work/pleazyng/scripts/games/"
+cp games-native.lock.json "$work/pleazyng/"
+python3 console/direct/prepare.py "$work/direct-deps"
+cp console/direct/client.h "$app/source/direct_client.h"
+sed -i '0,/^LIBS[[:space:]]*:=/s//LIBS := $(TOPDIR)\/libdirect.a /' "$app/Makefile"
 cp console/switch2/NOTICE "$app/NOTICE.pleazyng"
 # Include the exact modified player, attribution, build recipes, toolchain
 # references and the source of every Pleazyng component linked into the NRO.
 sed -i -E 's/^TARGET[[:space:]]*:=.*/TARGET := pleazyng-switch2/;s/^APP_TITLE[[:space:]]*:=.*/APP_TITLE := Pleazyng/;s/^APP_AUTHOR[[:space:]]*:=.*/APP_AUTHOR := Snape Technologies/;s/^APP_VERSION[[:space:]]*:=.*/APP_VERSION := '"$version"'/' "$app/Makefile"
-tar -C "$work" -czf "$out/pleazyng-switch2-source.tar.gz" player devkit pleazyng
+sed -i 's/glslang-tools curl ca-certificates/glslang-tools curl ca-certificates cmake python3/' "$work/devkit/Dockerfile"
+tar -C "$work" -czf "$out/pleazyng-switch2-source.tar.gz" player devkit pleazyng direct-deps
 docker build -t ounce-devkit:latest "$work/devkit"
+docker run --rm --user "$(id -u):$(id -g)" --network none -v "$work:/work" -w /work/pleazyng \
+  ounce-devkit:latest bash console/switch2/direct-build.sh
 docker build -t kaivideo-devkit:before-smb "$app/ffmpeg"
 docker build -t pleazyng-switch2:build "$app/smb"
 docker run --rm --user "$(id -u):$(id -g)" --network none -v "$app:/build/kaivideo" -w /build/kaivideo \
