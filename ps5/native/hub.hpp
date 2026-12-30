@@ -675,6 +675,12 @@ struct Hub {
             auto flag=[&](const char *key,bool value){cJSON_AddItemToObject(root.get(),key,cJSON_CreateBool(value));};
             flag("dvBridgeRehearsal",external.rehearsal);
             flag("dvBridgeAutomatic",external.automatic);
+            if(external.automatic){
+                cJSON_AddStringToObject(root.get(),"dvOfferGeneration",std::to_string(external.generation).c_str());
+                number(root.get(),"dvOfferEdidBytes",external.offerEdidBytes);
+                cJSON_AddStringToObject(root.get(),"dvFirstAcceptedMarker",std::to_string(external.firstAcceptedMarker).c_str());
+                number(root.get(),"dvFirstAcceptedReplies",external.firstReplies);
+            }
             if(external.rehearsal || external.onboard){
                 const auto& events=external.controller;
                 flag("dvIccManaged",events.managed);

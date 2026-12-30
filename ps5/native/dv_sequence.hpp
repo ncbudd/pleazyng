@@ -115,6 +115,9 @@ struct BridgeReport {
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
     icc::Report controller{};
+    // History survives handback but does not imply current readiness.
+    unsigned offerEdidBytes=0,firstReplies=0;
+    uint64_t firstAcceptedMarker=0;
     unsigned dmVersion=0;
     bool onboard=false,signalAccepted=false,rehearsal=false,automatic=false,legacy=false;
     bool modelEnabled=false,modelRevealed=false,modelRestored=false;

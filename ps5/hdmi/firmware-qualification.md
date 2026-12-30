@@ -26,3 +26,27 @@ python3 -B ps5/hdmi/vendor_path.py onboard stopped.json --windows windows.json -
 ```
 
 The three capture windows cover output before, during and after playback. The transition check alone does not verify a complete movie, sustained playback or accurate proprietary display management.
+
+## Check automatic playback after stopping
+
+Play a movie through automatic selection, stop it normally, then choose
+**Playback diagnostics → Save measurements** before starting another movie
+or rehearsal. Preserve the exported file before saving another report.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py session pleazyng-playback.json
+```
+
+The session check uses the display offer generation and EDID length saved
+at automatic selection. It checks the first accepted flip marker and three
+replies at reveal against the final picture count and five replies after
+handback. These measurements survive a normal stop until another session
+replaces them. The live controller can already be idle when the report is
+saved. An offer records a candidate display, not an independent observation
+of the television. No raw EDID is added to this history.
+
+This command requires a new report with managed driver accounting.
+Older reports remain usable with the readiness and onboard checks.
+A successful session check establishes consistency of the app's report.
+It leaves hardware verification, packet transition and raster verification
+false. Use the synchronized capture checks above to test actual HDMI output.
