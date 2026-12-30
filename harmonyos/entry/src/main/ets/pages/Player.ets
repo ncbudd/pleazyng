@@ -7,6 +7,7 @@ import { Pane, splitPanes } from './Pane';
 import { hdrCapability } from '@kit.ArkGraphics2D';
 import { Alternate, nextAlternate } from './Library';
 import { LibraryBrowser } from './LibraryBrowser';
+import { WatchRoom } from './WatchRoom';
 import { PodcastBrowser } from './PodcastBrowser';
 import { PrivateConnection } from './PrivateConnection';
 
@@ -44,6 +45,39 @@ struct Player {
   @State podcastTitle: string = '';
   @State superResolution: boolean = false;
   @State canPip: boolean = false;
+  private room?: WatchRoom;
+  @State private roomOpen: boolean = false;
+  @State private roomActive: boolean = false;
+  @State private roomNotice: string = '';
+  @State private roomName: string = '';
+  @State private roomTitle: string = '';
+  @State private roomCode: string = '';
+  @State private hostRegion: string = 'na';
+
+  private startRoom(): void {
+    const player = this.player;
+    if (!player || !['playing', 'paused'].includes(player.state) || this.duration <= 0 || this.room) {
+      this.roomNotice = 'Start a seekable video first.';
+      return;
+    }
+    const client: WatchRoom = new WatchRoom(player, this.roomName, this.roomTitle, this.roomCode, this.hostRegion,
+      (notice: string, left: boolean): void => {
+        if (this.room !== client) return;
+        if (left) this.room = undefined;
+        if (this.alive) {
+          this.roomNotice = notice;
+          this.roomActive = !left;
+        }
+      });
+    this.room = client;
+    try { client.open(); }
+    catch (_) {
+      client.leave();
+      this.room = undefined;
+      this.roomActive = false;
+      this.roomNotice = 'Check your display name, shared title, code and duration.';
+    }
+  }
 
   private contextForWindow(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -116,12 +150,14 @@ struct Player {
   }
 
   private backgroundChanged(): void {
+    if (this.inBackground && !this.insidePip) this.room?.leave();
     if (this.inBackground && !this.insidePip && this.player?.state === 'playing') {
       this.player.pause().catch(() => {});
     }
   }
 
   private async releasePlayer(): Promise<void> {
+    this.room?.leave();
     const old = this.player;
     const file = this.file;
     this.player = undefined;
@@ -213,6 +249,7 @@ struct Player {
             }
             if (!this.inBackground || this.insidePip) await player.play();
           } else if (state === 'completed' && generation === this.generation) {
+            this.room?.leave();
             if (finished) finished();
           } else if (state === 'playing' || state === 'paused') {
             if (!audioOnly && state === 'playing') this.rememberAudio(player);
@@ -235,6 +272,7 @@ struct Player {
         if (time > 0) position = time;
       });
       player.on('error', (error: BusinessError) => {
+        if (this.player === player) this.room?.leave();
         if (this.player === player && !retryFormat(error)) this.status = 'This source could not be played.';
       });
       if (local) {
@@ -265,6 +303,7 @@ struct Player {
   }
 
   private async openNativeGame(steam: boolean): Promise<void> {
+    this.room?.leave();
     try {
       if (this.player?.state === 'playing') await this.player.pause();
       if (this.alive) await this.getUIContext().getRouter().pushUrl({ url: 'pages/Moonlight', params: { steam: steam } });
@@ -272,6 +311,7 @@ struct Player {
   }
 
   private async openGamePlayer(steam: boolean): Promise<void> {
+    this.room?.leave();
     try {
       if (this.player?.state === 'playing') await this.player.pause();
       if (this.alive) await this.getUIContext().getRouter().pushUrl({ url: 'pages/MoonlightWeb', params: { steam: steam } });
@@ -303,6 +343,7 @@ struct Player {
   }
 
   private async toggle(): Promise<void> {
+    if (this.room) { this.room.control(); return; }
     const player = this.player;
     if (!player) return;
     try {
@@ -368,12 +409,14 @@ struct Player {
             Button('Open file').onClick(() => this.chooseFile())
             if (canIUse('SystemCapability.OfficeService.PDFService.Core')) {
               Button('Read PDF').onClick(() => {
+                this.room?.leave();
                 if (this.player?.state === 'playing') this.player.pause().catch(() => {});
                 this.getUIContext().getRouter().pushUrl({ url: 'pages/PublicationPreview' }).catch(() => {
                   this.status = 'PDF reader unavailable.';
                 });
               })
             }
+            Button(this.roomOpen ? 'Hide room' : 'Watch Together').onClick(() => this.roomOpen = !this.roomOpen)
             Button('Libraries').onClick(() => {
               this.showLibrary = !this.showLibrary;
               if (this.showLibrary) this.showPodcasts = false;
@@ -389,18 +432,50 @@ struct Player {
             Button(this.state === 'playing' ? 'Pause' : 'Play').onClick(() => this.toggle())
             if (this.canPip) { Button('Picture in picture').onClick(() => this.enterPip()) }
           }
+          if (this.roomOpen) {
+            if (!this.roomActive) {
+              Text('Use the same title and seekable video. The public relay sees your name and playback state. Hosting shares the title and duration.')
+                .fontColor(Color.White)
+              TextInput({ text: this.roomName, placeholder: 'Display name' }).maxLength(32)
+                .onChange((value: string) => this.roomName = value)
+              TextInput({ text: this.roomTitle, placeholder: 'Shared title' }).maxLength(512)
+                .onChange((value: string) => this.roomTitle = value)
+              TextInput({ text: this.roomCode, placeholder: 'Room code or blank to host' }).maxLength(12)
+                .onChange((value: string) => this.roomCode = value)
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(['na', 'eu', 'asia'], (region: string) => {
+                  Button((this.hostRegion === region ? '✓ ' : '') + (region === 'na' ? 'North America' :
+                    region === 'eu' ? 'Europe' : 'Asia')).onClick(() => this.hostRegion = region)
+                }, (region: string) => region + this.hostRegion)
+                Button(this.roomCode.trim() ? 'Join room' : 'Host room').onClick(() => this.startRoom())
+              }
+            }
+          }
+          if (this.roomActive || (this.roomOpen && this.roomNotice !== '')) {
+            Text(this.roomNotice).fontColor(Color.White)
+            if (this.roomActive) {
+              Button('Leave room').onClick(() => this.room?.leave())
+            }
+          }
           if (this.podcastTitle) {
             Text(this.podcastTitle).fontColor(Color.White).fontSize(20)
           }
           if (this.duration > 0) {
             Slider({ value: this.elapsedMs, min: 0, max: this.duration }).onChange((value: number, mode: SliderChangeMode) => {
-              if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.player?.seek(Math.floor(value));
+              if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+                if (this.room) this.room.control(value);
+                else this.player?.seek(Math.floor(value));
+              }
             })
           }
           LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: Alternate[]) => {
             this.open(url, false, headers, false, false, finished, fallback);
           } }).visibility(this.showLibrary ? Visibility.Visible : Visibility.None)
-          PodcastBrowser({ onPlay: (address: string, title: string, audio: boolean, finished: () => void) => {
+          PodcastBrowser({ onLocal: (path: string, title: string, audio: boolean) => {
+            this.podcastTitle = title;
+            this.showPodcasts = false;
+            this.open(path, true, {}, false, audio);
+          }, onPlay: (address: string, title: string, audio: boolean, finished: () => void) => {
             this.podcastTitle = title;
             this.showPodcasts = false;
             this.open(address, false, {}, false, audio, finished);

@@ -2,6 +2,7 @@ import { convertxml } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { PublicSource, publicSource, savedSources, publicAddress, playlistSources } from './SavedSources';
+import { extension, OfflineFile, OfflineFiles } from './OfflineFiles';
 import { http } from '@kit.NetworkKit';
 
 interface RssNode {
@@ -57,7 +58,13 @@ function episodesFromRss(text: string): Episode[] {
 @Component
 export struct PodcastBrowser {
   onPlay: (address: string, title: string, audio: boolean, finished: () => void) => void = () => {};
+  onLocal: (path: string, title: string, audio: boolean) => void = () => {};
   private active?: http.HttpRequest;
+  private files?: OfflineFiles;
+  @State private copies: OfflineFile[] = [];
+  @State private downloading: boolean = false;
+  @State private offlineReady: boolean = false;
+  private downloadId: number = 0;
   private store?: preferences.Preferences;
   private alive: boolean = false;
   @State private sources: PublicSource[] = [];
@@ -75,7 +82,47 @@ export struct PodcastBrowser {
 
   aboutToAppear(): void {
     this.alive = true;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const files = new OfflineFiles(ctx.filesDir);
+      this.copies = files.list();
+      this.files = files;
+      this.offlineReady = true;
+    } catch (_) { this.status = 'Offline storage unavailable.'; }
     this.restore();
+  }
+
+  private async download(entry: PublicSource): Promise<void> {
+    const files = this.files;
+    if (!files || this.downloading) return;
+    this.downloading = true;
+    const id = ++this.downloadId;
+    this.status = 'Downloading ' + entry.title + '…';
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await files.download(entry, ctx.cacheDir);
+      if (this.alive && this.downloadId === id) {
+        this.copies = files.list();
+        this.status = 'Saved for offline playback.';
+      }
+    } catch (_) {
+      if (this.alive && this.downloadId === id) this.status =
+        'Could not download. Check direct file access, storage and the 32 MiB file limit.';
+    } finally { if (this.alive && this.downloadId === id) this.downloading = false; }
+  }
+
+  private playOffline(row: OfflineFile): void {
+    if (this.files) this.onLocal(this.files.path(row.key), row.title, row.audio);
+  }
+
+  private deleteOffline(row: OfflineFile): void {
+    const files = this.files;
+    if (!files) return;
+    try {
+      files.remove(row.key);
+      this.copies = files.list();
+      this.status = 'Deleted the offline copy.';
+    } catch (_) { this.status = 'Could not delete this copy.'; }
   }
 
   private async restore(): Promise<void> {
@@ -154,6 +201,9 @@ export struct PodcastBrowser {
 
   aboutToDisappear(): void {
     this.alive = false;
+    this.downloadId++;
+    this.downloading = false;
+    this.files?.cancel();
     const request = this.active;
     this.active = undefined;
     request?.destroy();
@@ -236,6 +286,23 @@ export struct PodcastBrowser {
       if (this.status) {
         Text(this.status).fontColor(Color.White).width('100%')
       }
+      if (this.downloading) {
+        Button('Cancel download').onClick(() => {
+          this.downloadId++;
+          this.downloading = false;
+          this.status = 'Download stopped.';
+          this.files?.cancel();
+        })
+      }
+      if (this.offlineReady) {
+        Text('Offline copies · 32 MiB per file, 256 MiB total').fontColor(Color.White).width('100%')
+        ForEach(this.copies, (copy: OfflineFile) => {
+          Row({ space: 6 }) {
+            Button('Play ' + copy.title).layoutWeight(1).onClick(() => this.playOffline(copy))
+            Button('Delete copy').onClick(() => this.deleteOffline(copy))
+          }.width('100%')
+        }, (copy: OfflineFile) => copy.key)
+      }
       ForEach(this.episodes, (episode: Episode) => {
         Button(this.finished.includes(episode.address) ? '✓ ' + episode.title : episode.title).width('100%')
           .onClick(() => this.play(episode))
@@ -249,6 +316,9 @@ export struct PodcastBrowser {
         ForEach(this.matches(), (entry: PublicSource) => {
           Row({ space: 6 }) {
             Button(entry.title).layoutWeight(1).onClick(() => this.openSaved(entry))
+            if (this.offlineReady && extension(entry) !== '') {
+              Button('Download').enabled(!this.downloading).onClick(() => this.download(entry))
+            }
             Button(entry.favorite ? 'Unfavorite' : 'Favorite').onClick(() => this.favorite(entry))
             Button('Remove').onClick(() => this.commit(
               this.sources.filter((row: PublicSource): boolean => row.address !== entry.address)))

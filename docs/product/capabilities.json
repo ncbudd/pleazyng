@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.10",
+  "revision": "2026-12-30.11",
   "platforms": [
     "android",
     "androidTv",
@@ -193,7 +193,8 @@
         "xboxSeriesS",
         "xboxSeriesX",
         "browser",
-        "vega"
+        "vega",
+        "harmonyos"
       ],
       "availability": "included",
       "backend": "download-manager",
@@ -274,6 +275,22 @@
           "evidence": [
             "vega/web/offline.js",
             "vega/web/player.js"
+          ]
+        },
+        "harmonyos": {
+          "availability": "limited",
+          "backend": "harmony-offline-files",
+          "requirement": "storage",
+          "limits": {
+            "maxFiles": 32,
+            "maxFileMiB": 32,
+            "maxTotalMiB": 256
+          },
+          "note": "Download direct public audio and video files to app storage for local playback. No media account downloads or interrupted transfer resume.",
+          "evidence": [
+            "harmonyos/entry/src/main/ets/pages/OfflineFiles.ets",
+            "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets",
+            "harmonyos/entry/src/main/ets/pages/Player.ets"
           ]
         }
       }
@@ -1339,13 +1356,14 @@
         "xboxSeriesS",
         "xboxSeriesX",
         "browser",
-        "vega"
+        "vega",
+        "harmonyos"
       ],
       "availability": "included",
       "backend": "watch-together",
       "requirement": "source",
       "automotive": false,
-      "note": "Requires compatible media available to the participants and the selected connection/relay. The separate HarmonyOS and Roku clients do not inherit this Flutter feature.",
+      "note": "Requires compatible media available to the participants and the selected connection or relay.",
       "evidence": [
         "lib/watch_together/services/watch_party_relays.dart",
         "harmonyos/README.md"
@@ -1426,6 +1444,20 @@
             "vega/web/room.js",
             "vega/web/player.js",
             "browser/test_rooms.py"
+          ]
+        },
+        "harmonyos": {
+          "availability": "limited",
+          "backend": "harmony-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "maxDurationDifferenceMs": 1500,
+            "normalSpeedOnly": true
+          },
+          "note": "Host or join a relay with a shared title and a seekable copy. Host controls, normal speed and manual rejoin.",
+          "evidence": [
+            "harmonyos/entry/src/main/ets/pages/WatchRoom.ets",
+            "harmonyos/entry/src/main/ets/pages/Player.ets"
           ]
         }
       }

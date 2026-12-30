@@ -76,8 +76,12 @@ void main() {
 
   test('HarmonyOS source presence does not inherit Flutter client features', () {
     const edition = ProductEdition(platform: 'harmonyos', channel: 'harmonyStore');
-    expect(ProductCapabilities.evaluate(ProductFeature.downloads, edition).canConfigure, isFalse);
-    expect(ProductCapabilities.evaluate(ProductFeature.watchTogether, edition).canConfigure, isFalse);
+    final downloads = ProductCapabilities.evaluate(ProductFeature.downloads, edition);
+    expect(downloads.backend, 'harmony-offline-files');
+    expect(downloads.limits['maxFileMiB'], 32);
+    final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);
+    expect(room.backend, 'harmony-openwatchparty');
+    expect(room.limits['normalSpeedOnly'], isTrue);
     expect(ProductCapabilities.evaluate(ProductFeature.podcastBackground, edition).canConfigure, isFalse);
     expect(ProductCapabilities.evaluate(ProductFeature.motionSynthesis, edition).canConfigure, isFalse);
     final moonlight = ProductCapabilities.evaluate(ProductFeature.moonlight, edition);

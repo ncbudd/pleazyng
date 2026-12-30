@@ -159,6 +159,11 @@ def reports(catalog):
                                       "Schedule another, close the app, check the recording and cancel a future timer.")
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
+        if platform == "harmonyos":
+            cases["watchTogether"] = ("Try sync.mp4 and the same shared title on two devices. Check play, pause, seek, "
+                                      "rejection of a different copy, loss of connection, manual rejoin and leave.")
+            cases["downloads"] = ("Save /pulse.mp3 as Audio and download it. Remove its source, go offline and restart. "
+                                  "Play and delete the copy. Cancel another transfer and check for partial copies.")
         if platform in ("browser", "vega"):
             cases["localIptvRecording"] = ("Save /live.ts as Audio or video. Record, stop and play the clip offline. "
                                            "Discard the second attempt and verify that no copy appears.")

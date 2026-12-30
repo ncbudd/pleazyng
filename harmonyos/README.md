@@ -92,3 +92,19 @@ tests above.
 ### Guide and scheduled recordings
 
 On a connected Jellyfin or Emby server, open **TV guide** to review one program and confirm the recording with the server's padding settings. **Scheduled recordings** lets you review and cancel one timer. Leaving the guide discards an unconfirmed change. Recordings run on the server after the app closes. This requires guide data, a tuner and recording permission. The device never stores a recording token or creates a local timer.
+
+### Offline files and Watch Together
+
+Save a public HTTPS audio or video file under **Podcasts and saved media**,
+then choose **Download**. Offline copies are kept in the app's files
+directory until deleted. Removing the source leaves its copy intact. Use
+**Delete copy** to remove it. The limits are 32 MiB per file, 32 files and
+256 MiB total. Interrupted transfers need to be started again.
+
+For **Watch Together**, start the same seekable video on both devices, enter
+your display name and use the same shared title. Leave the code blank to
+host in a region or enter a six-character code to join. The host controls
+the player. This client accepts normal playback speed and durations within
+1.5 seconds of the host's. The public relay receives your display name and
+playback state. The host also shares the entered title and duration. Opening
+another video or leaving playback ends the connection. Rejoin manually.
