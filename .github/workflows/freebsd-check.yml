@@ -1,0 +1,39 @@
+name: FreeBSD archive verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/freebsd-check.yml
+      - scripts/package-freebsd.sh
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise the Linuxulator packager on the pinned portable bundle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v3.0.61 -p pleazyng-linux-x64.tar.gz
+          echo '5eb36296df3ceba96ab0f9efc7cfd2b23cb0fc4c110299846e39f5cb2f42c8f6  pleazyng-linux-x64.tar.gz' | sha256sum -c -
+          bash scripts/package-freebsd.sh pleazyng-linux-x64.tar.gz check
+          cd check
+          sha256sum -c pleazyng-freebsd-amd64-linuxulator.tar.gz.sha256
+          tar -xOzf pleazyng-freebsd-amd64-linuxulator.tar.gz pleazyng-freebsd | sh -n
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: freebsd-amd64-check
+          path: check/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
