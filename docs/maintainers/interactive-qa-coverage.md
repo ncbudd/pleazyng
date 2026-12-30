@@ -3751,3 +3751,20 @@ The separate Amazon Automotive run
 [`52679520383`](https://github.com/snapetech-org/pleazyng/actions/runs/52679520383)
 is still queued at the same earlier source. The exact `dade35c18` mobile matrix
 includes both Automotive variants and will supply fresh-source evidence.
+
+### Third Linux native semantics attempt — 2026-12-30 05:15 UTC
+
+Exact-source Linux run
+[`52682723723`](https://github.com/snapetech-org/pleazyng/actions/runs/52682723723)
+from `dade35c1858fa71337a6bbfee1f50e13a8f0a45f` built both architectures.
+ARM64 completed the seeded onboarding, search and movie-detail journey, but the
+native tree again reported the visible Back button with an empty name. Moving
+the explicit semantics node outside `SafeArea` did not correct the exported
+name. After saving ARM64's screenshot, tree, logs, source identity, and
+interaction receipt, the still-running x64 sibling was cancelled under
+fail-fast. Evidence is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52682723723/`, including
+`failed-job.log`. Detailed AT-SPI diagnostics timed out after navigation, so
+the exact native node bounds and parent chain still need inspection. This
+source does not pass Linux interactive qualification on ARM64; x64 was not
+qualified.
