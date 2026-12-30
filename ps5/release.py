@@ -96,6 +96,7 @@ def source_bundle(tree, target):
     files.update("projects/evoplayer/" + name for name in GPU_PATHS)
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
     files.add("projects/evoplayer/media/src/evo_anvil_agc_runtime.cpp")
+    files.add("projects/evoplayer/include/pleazyng/profile_credentials.cpp")
     files.update(player_headers(tree))
     for path in (tree / "projects/evoplayer/assets/licenses/pleazyng").iterdir():
         files.add(path.relative_to(tree).as_posix())
@@ -163,10 +164,13 @@ def verify_source(path, version):
                 "player/LICENSE", "player/projects/evoplayer/NOTICE", "player/Dockerfile",
                 "pleazyng/ps5/NOTICE", "pleazyng/ps5/build.sh", "pleazyng/ps5/player.patch"}
     required.add("pleazyng/ps5/localization_catalog.json")
+    required.add("pleazyng/ps5/profile_credentials.py")
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         required.update({"player/scripts/pleazyng-direct/" + file, "pleazyng/ps5/" + file})
-    for name in ("music.hpp", "auto_download.hpp", "party.hpp", "party_socket.hpp", "party_menu.hpp", "direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "plex_pairing.h", "connectors.hpp", "home_feed.hpp", "find_next.hpp", "find_next_state.hpp", "picks.hpp", "profile_menu.hpp", "profiles.hpp", "hub.hpp", "private_gateway.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "pane_decoder.h", "pane_demux.h", "pane_software.h", "dv_base.h", "hdr_preview.hpp", "rgba10.hpp", "pane_surface.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "anvil_spec.h", "winograd.hpp", "dv_carrier.hpp", "dv_hdmi.hpp", "dv_output.hpp", "dv_output.h", "videoout.h", "videoout_tiles.h", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
+    for name in ("music.hpp", "auto_download.hpp", "party.hpp", "party_socket.hpp", "party_menu.hpp", "direct.hpp", "direct_menu.hpp", "plex_catalog.h", "plex_identity.h", "plex_pairing.h", "connectors.hpp", "home_feed.hpp", "find_next.hpp", "find_next_state.hpp", "picks.hpp", "profile_menu.hpp", "profiles.hpp", "hub.hpp", "private_gateway.hpp", "profile_credentials.h", "profile_credentials.hpp", "library.hpp", "multiview.hpp", "video_textures.hpp", "audio.hpp", "account.hpp", "providers.hpp", "remote.hpp", "fel.hpp", "dual.hpp", "native_video.hpp", "pane_decoder.h", "pane_demux.h", "pane_software.h", "dv_base.h", "hdr_preview.hpp", "rgba10.hpp", "pane_surface.hpp", "motion.hpp", "postprocess.hpp", "motion_weights.hpp", "anvil.hpp", "anvil_spec.h", "winograd.hpp", "dv_carrier.hpp", "dv_hdmi.hpp", "dv_output.hpp", "dv_output.h", "videoout.h", "videoout_tiles.h", "discovery.hpp", "detail.hpp", "game.hpp", "console_video.hpp", "catalogs.hpp", "tv.hpp", "tv_draw.hpp", "tv_navigation.hpp", "workspace.hpp", "reader.hpp", "pdf.hpp", "gallery.hpp", "private_part.hpp"):
         required.update({"player/projects/evoplayer/include/pleazyng/" + name, "pleazyng/ps5/native/" + name})
+    required.update({"player/projects/evoplayer/include/pleazyng/profile_credentials.cpp",
+                     "pleazyng/ps5/native/profile_credentials.cpp"})
     required.update("pleazyng/scripts/" + name for name in HDMI_TOOLS)
     required.add("pleazyng/ps5/hdmi/vendor_path.py")
     for name in ("dv_bridge.hpp", "dv_bars.hpp", "dv_sequence.hpp", "videoout_mode.h", "videoout_report.hpp"):

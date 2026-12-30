@@ -245,6 +245,11 @@ def integrate(app):
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
     images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
+    if __package__:
+        from .profile_credentials import wire as wire_profile_credentials
+    else:
+        from profile_credentials import wire as wire_profile_credentials
+    wire_profile_credentials(app, replace)
     shutil.copyfile(Path(__file__).parent / "native/anvil_agc_runtime.cpp",
                     app / "media/src/evo_anvil_agc_runtime.cpp")
     makefile=app / "Makefile"
@@ -253,7 +258,7 @@ def integrate(app):
             openagc_makefile_fragment())
     replace(makefile,
             "CORE_OBJS := $(CORE_SRCS:.cpp=.o)",
-            "CORE_SRCS += media/src/evo_anvil_agc_runtime.cpp\n"
+            "CORE_SRCS += media/src/evo_anvil_agc_runtime.cpp include/pleazyng/profile_credentials.cpp\n"
             "CORE_OBJS := $(CORE_SRCS:.cpp=.o)")
     tabs(app / "include/pleazyng/tabs.hpp")
     if __package__:

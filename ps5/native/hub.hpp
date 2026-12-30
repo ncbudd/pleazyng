@@ -25,6 +25,7 @@
 #include <openssl/sha.h>
 #include "parental_controls.hpp"
 #include "profiles.hpp"
+#include "profile_credentials.h"
 #include "party_socket.hpp"
 #include "evo_boot_log.h"
 #include "evo_prev_run.h"
@@ -1125,6 +1126,9 @@ struct Hub {
         if(loaded)return;
         loaded=true;
         profileStoreReady=profileStore.load();
+        pleazyng_profile_credentials_set_active_profile(
+            profileStoreReady && profileStore.active()?profileStore.activeId().c_str():nullptr);
+        evo_provider_mgr_rebind();
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
         if(data.empty()){
             readDecisions(nullptr,true);

@@ -4,7 +4,7 @@
     void profileMenu(bool remember=true){
         const auto* active=profileStore.active();
         show("Profiles",active?"Active profile: "+active->name+
-             ". Saved picks and Watchlist stay with each local profile.":
+             ". Saved picks, Watchlist and server sign-ins stay with each local profile.":
              "Local profile storage could not be opened.",remember);
         if(!profileStoreReady){
             add("Profile storage unavailable","Saved profile data was preserved. Check console storage before retrying.","Error",[]{});
@@ -14,7 +14,15 @@
         for(const auto& profile:profileStore.profiles()){
             const auto id=profile.id;
             const bool selected=id==profileStore.activeId();
-            add(profile.name,selected?"Active on this console":"Select this local profile",
+            string connections;
+            for(const char* provider:{"plex","jellyfin","emby"})
+                if(pleazyng_profile_credentials_has(id.c_str(),provider)>0){
+                    if(!connections.empty())connections+=" · ";
+                    connections+=provider;
+                }
+            const string detail=connections.empty()?"No saved media server connections":
+                "Saved connections: "+connections;
+            add(profile.name,selected?"Active on this console · "+detail:detail,
                 selected?"Active":"Switch",[this,id]{activateProfile(id);});
         }
         add("Add profile","Create a local profile with its own saved picks and Watchlist","",
@@ -156,14 +164,26 @@
         if(!profileStore.setActive(id)){
             page.hint="Could not activate that profile.";return;
         }
+        if(pleazyng_profile_credentials_set_active_profile(id.c_str())!=0){
+            profileStore.setActive(previousId);
+            pleazyng_profile_credentials_set_active_profile(previousId.c_str());
+            page.hint="Could not activate that profile's server connections.";
+            profileMenu(false);return;
+        }
+        evo_provider_mgr_rebind();
         if(!restoreActiveProfilePreferences(false)){
             profileStore.setActive(previousId);
+            pleazyng_profile_credentials_set_active_profile(previousId.c_str());
+            evo_provider_mgr_rebind();
             restoreActiveProfilePreferences(false);
             page.hint="Could not restore that profile's saved settings. The previous profile remains active.";
             profileMenu(false);return;
         }
         const auto* profile=profileStore.active();
-        if(!profile){profileStore.setActive(previousId);restoreActiveProfilePreferences(false);
+        if(!profile){profileStore.setActive(previousId);
+            pleazyng_profile_credentials_set_active_profile(previousId.c_str());
+            evo_provider_mgr_rebind();
+            restoreActiveProfilePreferences(false);
             page.hint="That profile is no longer available.";return;}
         picks.clear();watchlist.clear();
         for(const auto& item:profile->picks)
@@ -175,6 +195,8 @@
         removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;deckDirty=true;dashboard.reset();history.clear();
         if(!save()){
             profileStore.setActive(previousId);
+            pleazyng_profile_credentials_set_active_profile(previousId.c_str());
+            evo_provider_mgr_rebind();
             picks=oldPicks;watchlist=oldWatchlist;
             decisions=oldDecisions;skips=oldSkips;family=oldFamily;familiar=oldFamiliar;
             deckKey=oldDeckKey;deckPos=oldDeckPos;deckDirty=oldDeckDirty;
@@ -218,7 +240,7 @@
             [this,id]{setProfilePin(id);});
         if(protectedProfile)add("Remove profile PIN","Allow profile switching without a PIN","",
             [this,id]{removeProfilePin(id);});
-        if(id!=profileStore.activeId())add("Remove profile","Remove this profile and its saved picks and Watchlist","",
+        if(id!=profileStore.activeId())add("Remove profile","Remove this profile, saved picks, Watchlist and server sign-ins","",
             [this,id]{removeProfile(id);});
         else add("Remove profile","Switch to another profile before removing this one","Unavailable",[]{});
         add("Manage profiles","Return to the profile list","",[this]{manageProfiles();});
@@ -288,9 +310,12 @@
             const auto* profile=profileStore.find(id);
             if(!profile || id==profileStore.activeId()){page.hint="Switch away from this profile before removing it.";return;}
             const auto name=profile->name;
-            confirmed("Remove "+name,"Its local saved picks and Watchlist will be deleted.",[this,id]{
+            confirmed("Remove "+name,"Its local saved picks, Watchlist and server sign-ins will be deleted.",[this,id]{
                 if(!profileStore.remove(id)){page.hint="Could not remove that profile.";return;}
+                const int credentialsRemoved=pleazyng_profile_credentials_purge_profile(id.c_str());
                 manageProfiles();
+                if(credentialsRemoved!=0)
+                    page.hint="Profile removed, but encrypted server sign-ins could not be cleared from console storage.";
             });
         });
     }

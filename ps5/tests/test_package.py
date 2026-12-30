@@ -258,6 +258,11 @@ typedef struct AgcKernelSwVersion {
             with self.assertRaises(ValueError):
                 list(release.player_headers(tree))
 
+    def test_profile_credential_transform_is_in_corresponding_source(self):
+        self.assertIn(release.HERE / "profile_credentials.py", set(release.ps5_source_files()))
+        self.assertIn("pleazyng/ps5/profile_credentials.py", (
+            release.HERE / "release.py").read_text())
+
     def test_tv_layout_does_not_take_focus_inset(self):
         sample = "class NgFocusStyle { this.cardGap = 0, } class NgTokens { const NgTokens({this.cardGap = 12,}); }"
         self.assertEqual(tv.extract_constructor(sample), "this.cardGap = 12,")

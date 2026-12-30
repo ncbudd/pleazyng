@@ -7,11 +7,13 @@
 #include "evo_provider.h"
 #include "evo_net.h"
 #include "evo_stremio_account.h"
+#include "pleazyng/profile_credentials.h"
 static evo_net_cb pending;
 static void *user;
 static char path[2048],payload[4096],fields[4096],method[20];
 static int result,count;
 static char message[256];
+static int item_callbacks;
 const char *evo_data_path(const char *name){return name;}
 int pleazyng_plex_pin_seconds(void);
 static int transport_error;
@@ -41,6 +43,9 @@ static void reply(int status,const char *bytes){
 static void finish(int ok,const char *msg,void *arg){
     ++count;result=ok;snprintf(message,sizeof message,"%s",msg?msg:"");
 }
+static void items(int ok,const evo_provider_item_t *items,int n,int more,void *arg){
+    (void)ok;(void)items;(void)n;(void)more;(void)arg;++item_callbacks;
+}
 static void plex(void){
     const evo_provider_t* p=evo_provider_find("plex");
     assert(p && p->needs_sign_in() && p->qc_start && p->qc_poll && p->qc_cancel);
@@ -50,6 +55,15 @@ static void plex(void){
     evo_net_cb old=pending;void *old_data=user;pending=NULL;
     p->qc_cancel();assert(!p->qc_start(finish,NULL));
     old(1,201,"{\"code\":\"ABCD\",\"id\":12}",23,old_data);assert(!count);
+    old=pending;old_data=user;pending=NULL;user=NULL;
+    const int beforeProfileSwitch=count;
+    assert(!pleazyng_profile_credentials_set_active_profile("11111111111111111111111111111111"));
+    evo_provider_mgr_rebind();
+    old(1,201,"{\"code\":\"ABCD\",\"id\":13}",23,old_data);
+    assert(count==beforeProfileSwitch);
+    assert(!pleazyng_profile_credentials_set_active_profile("default"));
+    evo_provider_mgr_rebind();
+    assert(!p->qc_start(finish,NULL));
     transport_error=EVO_NET_ERR_DNS;
     reply(0,"");assert(!result && strstr(message,"DNS"));
     transport_error=EVO_NET_ERR_SSL_CONN;
@@ -76,6 +90,26 @@ static void plex(void){
         if(i==2)reply(200,"{\"id\":900,\"code\":\"3G7R\",\"authToken\":\"test-token\"}");
         assert(result==(i==2?1:-1) && p->is_signed_in()==(i==2));
     }
+    assert(!p->init() && p->is_signed_in());
+    const int beforeStaleCatalog=item_callbacks;
+    assert(!p->list_catalog(NULL,0,items,NULL));
+    evo_net_cb staleCatalog=pending;
+    void *staleCatalogData=user;
+    assert(staleCatalog);
+    pending=NULL;user=NULL;
+    assert(!pleazyng_profile_credentials_set_active_profile("11111111111111111111111111111111"));
+    assert(!pleazyng_profile_credentials_write("plex","profile-B-token",15));
+    evo_provider_mgr_rebind();
+    const char *oldAccountServers=
+        "[{\"provides\":\"server\",\"name\":\"Old profile\",\"clientIdentifier\":\"old-profile-server\",\"accessToken\":\"old-server-token\",\"connections\":[{\"uri\":\"https://old.example\",\"local\":true}]}]";
+    staleCatalog(1,200,oldAccountServers,strlen(oldAccountServers),staleCatalogData);
+    assert(item_callbacks==beforeStaleCatalog && p->is_signed_in());
+    assert(!p->list_catalog("srv:old-profile-server",0,items,NULL) && pending);
+    assert(strstr(path,"https://plex.tv/api/v2/resources") && !strstr(path,"old.example"));
+    reply(200,"[]");
+    assert(!pending);
+    assert(!pleazyng_profile_credentials_set_active_profile("default"));
+    evo_provider_mgr_rebind();
     assert(!p->init() && p->is_signed_in());p->sign_out();assert(!p->is_signed_in());
 }
 static int tested_sources;
@@ -145,6 +179,17 @@ static void media(void){
         assert(tested_sources==3*(i+1));
         p->sign_out();assert(p->needs_sign_in());
     }
+    const int beforeProfileSwitch=count;
+    assert(!jf->sign_in("late-user","late-password",finish,NULL));
+    assert(!pleazyng_profile_credentials_set_active_profile("11111111111111111111111111111111"));
+    evo_provider_mgr_rebind();
+    reply(200,"{\"AccessToken\":\"must-not-cross-profile\",\"User\":{\"Id\":\"late-user\"}}");
+    assert(count==beforeProfileSwitch);
+    assert(!jf->is_signed_in());
+    char isolated[8193];
+    assert(pleazyng_profile_credentials_read("jellyfin","jellyfin.conf",NULL,isolated,sizeof isolated)==0);
+    assert(!pleazyng_profile_credentials_set_active_profile("default"));
+    evo_provider_mgr_rebind();
 }
 static void addons(void){
     const evo_provider_t *p=evo_provider_find("addons");

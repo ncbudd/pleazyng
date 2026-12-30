@@ -31,7 +31,7 @@ set has not been audited end to end against Flutter behavior.
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
-| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, profile-scoped Find Next filters and decision history, and profile-scoped portable Hub and embedded-player preferences are implemented and covered by controller tests. Existing installations migrate their portable preferences and legacy Find Next state to the active profile; new profiles start with native, player and discovery defaults. Skip undo survives profile switches, restart and reopening Find Next. | Plex Home and server-identity switching, profile-owned connections, episode notifications and personal media data, reconnect behavior, and device acceptance remain open. |
+| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, profile-scoped Find Next filters and decision history, portable Hub and embedded-player preferences, and Plex/Jellyfin/Emby connection snapshots are implemented. Provider records use console-local AES-GCM storage; legacy files are claimed by the first profile that loads them, provider state rebinds on profile changes, pending sign-ins are cancelled during rebind, and deleting a profile purges its encrypted records. Existing installations migrate portable preferences and legacy Find Next state to the active profile; new profiles start with native, player and discovery defaults. Skip undo survives profile switches, restart and reopening Find Next. | One connection per provider is supported for each profile. Plex Home member switching, multiple connections to the same provider, episode notifications and personal media data, broader reconnect behavior, and device acceptance remain open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. Saved picks, Watchlist, discovery filters and decision history are stored per local profile. A one-time migration moves legacy discovery state to the active profile. Skip undo is reconstructed from saved decisions after profile switches and restart, and remains available when Find Next is reopened. Failed history restore, skip undo, filter changes and clearing skipped titles roll back in-memory state. | Full Flutter workflow, provider actions and offline recovery comparison remain open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
@@ -49,16 +49,17 @@ tests. Keep device-only qualifications in the console acceptance section of
 
 ### Confirmed gaps from the first source audit
 
-- **Profiles:** The native Hub now has a console-local profile registry with
-  optional four-digit PIN verification, atomic private storage, and per-profile
-  saved picks, Watchlists, portable Hub preferences and embedded-player
-  preferences. Existing installations migrate their current portable
-  preferences to the active profile; new profiles start with native and player
-  defaults. Credentials, parental controls and provider identities remain
-  console-wide. It does not yet rebind Plex Home or other server identities,
-  assign connections to profiles, or scope episode notifications and personal
-  media data. The Flutter profile picker does those identity and
-  connection-binding steps, so local profile selection alone is not full
+- **Profiles:** The native Hub has a console-local profile registry with
+  optional four-digit PIN verification, private storage, and per-profile saved
+  picks, Watchlists, portable Hub preferences, embedded-player preferences and
+  one Plex, Jellyfin and Emby connection snapshot each. Provider tokens and
+  server settings are stored in console-local AES-GCM records. Legacy provider
+  files are claimed by the first profile that loads them and migrated; switching
+  profiles rebinds the provider registry and invalidates pending sign-ins;
+  deleting a profile removes its encrypted provider records and any claimed
+  legacy file. Parental controls remain console-wide. Multiple connections per
+  provider, Plex Home member switching, episode notifications and personal
+  media data are still open, so the native profile picker is not full Flutter
   profile parity.
 
 - **Settings:** Flutter TV has 16 settings categories in

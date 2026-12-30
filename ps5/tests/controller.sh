@@ -76,10 +76,18 @@ g++ -std=c++17 -pthread -I"$player/media/src" -I"$player/media/include" -I"$play
   ps5/tests/direct.cpp "${media[@]}" -o "$tmp/direct-test"
 (cd "$tmp" && ./direct-test)
 gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
+g++ -std=c++17 -Wall -Wextra -Werror -Ips5/native -I"$player/include" -I"$player/addons/include" \
+  -c ps5/native/profile_credentials.cpp -o "$tmp/profile-credentials-provider.o"
 g++ -std=c++17 -Wall -Wextra -Werror -I"$player/include" -I"$player/core/include" -I"$player/addons/include" \
   ps5/tests/private_gateway.cpp "$tmp/json.o" -lcrypto -pthread -o "$tmp/private-gateway"
 "$tmp/private-gateway"
-gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" ps5/tests/plex.c "$tmp/json.o" -lm -o "$tmp/plex"
+g++ -std=c++17 -Wall -Wextra -Werror -Ips5/native -I"$player/include" -I"$player/addons/include" \
+  ps5/tests/profile_credentials.cpp ps5/native/profile_credentials.cpp "$tmp/json.o" -lcrypto -pthread \
+  -o "$tmp/profile-credentials"
+mkdir "$tmp/profile-credentials-data"
+(cd "$tmp/profile-credentials-data" && ../profile-credentials)
+gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" -c ps5/tests/plex.c -o "$tmp/plex.o"
+g++ "$tmp/plex.o" "$tmp/json.o" "$tmp/profile-credentials-provider.o" -lm -lcrypto -pthread -o "$tmp/plex"
 "$tmp/plex"
 mkdir "$tmp/https"
 openssl req -new -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -addext subjectAltName=DNS:localhost \
@@ -87,7 +95,7 @@ openssl req -new -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -addext subje
 gcc -std=gnu11 -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -Wl,--gc-sections -DEVO_NET_CA_BUNDLE='"root.pem"' \
   -I"$player/include" -I"$player/addons/src" -I"$player/addons/include" ps5/tests/transport.c \
   ps5/tests/private_gateway_stub.c "$player/addons/src/evo_net.c" "$player/src/evo_error.c" "$tmp/json.o" \
-  -lpthread -lssl -lcrypto -lm -o "$tmp/https/transport"
+  "$tmp/profile-credentials-provider.o" -lstdc++ -pthread -lssl -lcrypto -lm -o "$tmp/https/transport"
 fixture=$(realpath ps5/tests/transport.py)
 (cd "$tmp/https" && python3 "$fixture")
 if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 || ${PLEAZYNG_LIVE_PLEX:-0} == native ]]; then
@@ -99,7 +107,8 @@ if [[ ${PLEAZYNG_LIVE_PLEX:-0} == 1 || ${PLEAZYNG_LIVE_PLEX:-0} == native ]]; th
       "$player/src/evo_error.c" -lpthread -lssl -lcrypto)
   fi
   gcc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$player/addons/src" "${flags[@]}" \
-    ps5/tests/plex_live.c "$tmp/json.o" "${transport[@]}" -lm -o "$tmp/live/plex-live"
+    ps5/tests/plex_live.c "$tmp/json.o" "$tmp/profile-credentials-provider.o" "${transport[@]}" \
+    -lm -lstdc++ -lcrypto -pthread -o "$tmp/live/plex-live"
   # Keep transport debug output, PINs and client identifiers out of build logs.
   (cd "$tmp/live" && ./plex-live >/dev/null 2>&1) || {
     echo "Anonymous Plex check failed using $PLEAZYNG_LIVE_PLEX transport" >&2
@@ -110,7 +119,7 @@ fi
 gcc -O1 -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections "${flags[@]}" \
   ps5/tests/connectors.c "$tmp/json.o" "$player/src/evo_error.c" \
   "$player/addons/src/"{evo_provider_mgr,provider_plex,provider_jellyfin,provider_emby,addon_emby,provider_stremio,evo_stremio_account,provider_nuvio,provider_iptv,provider_xtream,xtream_epg}.c \
-  -lm -pthread -o "$tmp/connectors"
+  "$tmp/profile-credentials-provider.o" -lm -lstdc++ -lcrypto -pthread -o "$tmp/connectors"
 (cd "$tmp" && ./connectors)
 # Keep the real TLS and bounded socket entry points. Hub fixtures supply
 # synthetic responses for all unrelated player HTTP calls.
@@ -132,7 +141,8 @@ g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$ui_root/src" -I"$player/inclu
 gcc -std=gnu11 -ffunction-sections -fdata-sections -I"$player/include" \
   -c "$player/src/evo_boot_log.c" -o "$tmp/boot-log.o"
 gcc -std=c11 -I"$player/include" -c "$player/src/evo_prev_run.c" -o "$tmp/prev-run.o"
-g++ -std=c++17 -pthread -I"$tmp/current" ps5/tests/hub.cpp "$tmp/json.o" "$tmp/room-net.o" "$tmp/qrcodegen.o" \
+g++ -std=c++17 -pthread -I"$tmp/current" ps5/tests/hub.cpp ps5/native/profile_credentials.cpp \
+  "$tmp/json.o" "$tmp/room-net.o" "$tmp/qrcodegen.o" \
   "$tmp/boot-log.o" "$tmp/prev-run.o" -Wl,--gc-sections -lssl -lcrypto "${flags[@]}" "${media[@]}" -o "$tmp/controller"
 room_fixture=$(realpath ps5/tests/party.py)
 (cd "$tmp/https" && python3 "$room_fixture" "$tmp/controller")

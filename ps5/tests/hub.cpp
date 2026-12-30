@@ -80,6 +80,8 @@ void evo_rmlui_update_image(const evo_rmlui_image_params_t*){}
 void evo_rmlui_render_image(uint32_t*,int,int){}
 static evo_provider_t server;
 void evo_provider_set_enabled(const char*,int){}
+static int providerRebinds=0;
+void evo_provider_mgr_rebind(){++providerRebinds;}
 static evo_provider_items_cb searchDone;
 static void *searchArg;
 static evo_provider_items_cb sourceProbeDone;
@@ -682,7 +684,9 @@ static void profilePreferenceMigrationChecks(){
             {"id":"browse"},{"id":"favorites","hidden":true},{"id":"resume"},
             {"id":"nextup"},{"id":"recent"},{"id":"latest"},{"id":"saved"},{"id":"libraries"}]})";
     }
+    const int providerRebindsBefore=providerRebinds;
     h.load();
+    assert(providerRebinds==providerRebindsBefore+1);
     const auto* active=h.profileStore.active();
     assert(active && !active->preferencesPresent && h.startup=="games" &&
            h.homeOrder.front()=="browse" &&
