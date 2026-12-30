@@ -113,24 +113,30 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       borderRadius: 20,
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: IconButton(
-          tooltip: semanticLabel,
-          onPressed: _handlePressed,
-          onHover: (hovered) {
-            if (_hovered != hovered) setState(() => _hovered = hovered);
-          },
-          style: IconButton.styleFrom(
-            fixedSize: const Size.square(40),
-            padding: EdgeInsets.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            shape: const CircleBorder(),
-            backgroundColor: _hovered ? hover : base,
-            overlayColor: Colors.transparent,
-            splashFactory: NoSplash.splashFactory,
+        child: Semantics(
+          container: true,
+          label: semanticLabel,
+          button: true,
+          enabled: true,
+          onTap: _handlePressed,
+          excludeSemantics: true,
+          child: IconButton(
+            tooltip: semanticLabel,
+            onPressed: _handlePressed,
+            onHover: (hovered) {
+              if (_hovered != hovered) setState(() => _hovered = hovered);
+            },
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(40),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: const CircleBorder(),
+              backgroundColor: _hovered ? hover : base,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
+            ),
+            icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
           ),
-          // Keep the native button semantics on IconButton. The wrapper owns
-          // keyboard and D-pad focus without replacing this child semantics.
-          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
         ),
       ),
     );
