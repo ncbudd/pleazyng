@@ -4188,7 +4188,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   left: 0,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: TextButton.icon(
+                    child: TextButton(
                       key: const ValueKey('linux_detail_back_button'),
                       focusNode: _backButtonFocusNode,
                       onPressed: _popMediaDetail,
@@ -4202,8 +4202,14 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                         overlayColor: Colors.black.withValues(alpha: 0.2),
                         splashFactory: NoSplash.splashFactory,
                       ),
-                      icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: Colors.white, size: 20),
-                      label: Text(t.common.back),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppIcon(Symbols.arrow_back_rounded, fill: 1, color: Colors.white, size: 20),
+                          const SizedBox(width: 8),
+                          Text(t.common.back),
+                        ],
+                      ),
                     ),
                   ),
                 ),
