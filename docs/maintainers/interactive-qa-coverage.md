@@ -19,12 +19,12 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Current build-form and device-class inventory — 2026-12-30 11:16 UTC
+## Current build-form and device-class inventory — 2026-12-30 11:22 UTC
 
 This matrix tracks interactive evidence independently from package/build
 evidence. The latest app source is `1fc141f79181f105ad37fe72f433dfd8bf6c3a8e`;
-the QA branch head is `ff74d3844672d21da9fac5afdfbd0a3652d9fa1b` (Windows
-startup diagnostics do not change app code).
+the QA branch head is `18cb44719` (Windows startup diagnostics and Linux
+evidence capture do not change app code).
 The active desktop/mobile workflows build debug or simulator apps; they do not
 qualify signed store packages or physical devices.
 
@@ -53,7 +53,7 @@ Automotive parked-setup flows. They do not yet visit every screen or activate
 every control in the repository; feature-level coverage remains open even when
 a platform lane passes.
 
-## Live execution checkpoint — 2026-12-30 11:16 UTC
+## Live execution checkpoint — 2026-12-30 11:22 UTC
 
 - Linux desktop run
   [`52733304191`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304191)
@@ -88,6 +88,12 @@ a platform lane passes.
   [`52733304214`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304214)
   remains queued at app source `1fc141f79`; the later Windows-only diagnostic
   change does not modify its app or workflow lane.
+- Commit `18cb44719` changes the Linux failure evidence to preserve the last
+  complete AT-SPI tree from the label-poll loop and report unnamed buttons from
+  that same snapshot. The prior separate button and diagnostic queries could
+  contradict the full tree. Its focused harness suite passes 28/28 tests; this
+  corrects the QA record, not the app-side Back accessible name. Requalify Linux
+  after a product fix.
 
 These results remain platform-specific. Build success, emulator interaction,
 native accessibility, signed package installation and physical-device results
