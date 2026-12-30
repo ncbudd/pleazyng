@@ -16,12 +16,18 @@ Pleazyng independently names and validates those wire fields in
 [`sony_hdmi.cpp`](../tests/sony_hdmi.cpp). It does not copy the
 GPL-2.0-only kernel header.
 
-For the Sony OS side, the
-[`client-ps5` `test/console-1225` branch at `fc4c935`](https://github.com/punktfunk/client-ps5/tree/fc4c935de41a7ec9857a2e7b0f71ba7e56d53573)
-contains app-side VideoOut capability and HDR10 scanout tests. Pleazyng's
-existing [`videoout_link.h`](../native/videoout_link.h) uses the measured
-VideoOut capability query as output evidence. That query identifies BT.2020
-PQ capability; it does not send Dolby VSIF or expose ICC command 0. The
+For Sony OS app-side evidence, [@enricobuehler's `client-ps5` capability
+check](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9)
+reads the VideoOut capability word, and [@KrisEnigma's HDR10
+scanout](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed)
+registers and flips PQ buffers. Both commits are in the
+[`test/console-1225` branch](https://github.com/punktfunk/client-ps5/tree/test/console-1225).
+Pleazyng's existing [`videoout_link.h`](../native/videoout_link.h) uses the
+measured VideoOut capability query as output evidence. The `0x80` bit
+identifies BT.2020 PQ capability; it does not send Dolby VSIF or expose ICC
+command 0. HDR10 buffer registration also depends on the package declaring
+`param.json.attribute & 0x20000000`; the pinned source has the bit and both
+title preparation and release verification now enforce it. The
 `plz_dv_owner` callback remains the app's boundary to an independently
 provided display owner.
 
@@ -889,3 +895,10 @@ trial. The host remuxes the short clip without transcoding and checks
 both layers' picture markers at every timestamp. Sequence failures stop
 the build. The summary reports late pictures separately. A deadline
 warning means real-time playback did not pass for that host.
+
+## Upstream sources
+
+- [@hexadecimal-2048's PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241) documents GameOS HDMI program operations; its KUnit suite passed, but it was not run on a console.
+- [@hexadecimal-2048's PR #315](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/315) refactors the Linux HDMI path as a DRM bridge and records matching FLAVA3 command sequences on an original PS5. It is Linux kernel work.
+- [@enricobuehler's VideoOut capability check](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9) and [@KrisEnigma's HDR10 scanout probe](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed) provide HDR10 capability and scanout evidence only.
+- Source authors and Pleazyng's independent adaptations are recorded in [UPSTREAM_ATTRIBUTION.md](../../UPSTREAM_ATTRIBUTION.md).

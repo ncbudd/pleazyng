@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOCK = json.loads((HERE / "lock.json").read_text())
 TITLE = LOCK["title"]
+HDR10_SCANOUT_ATTRIBUTE = 0x20000000
 PROJECT = "github.com/snapetech-org/pleazyng"
 REPORT_URL = r"""function reportURL() {
   const q = new URLSearchParams();
@@ -59,9 +60,16 @@ def content_version(version):
     return f"{major:02d}.{minor:03d}.{patch:03d}"
 
 
+def has_hdr10_scanout(params):
+    attribute = params.get("attribute")
+    return type(attribute) is int and attribute & HDR10_SCANOUT_ATTRIBUTE != 0
+
+
 def identity(params, version):
     if params["titleId"] != "PPSA99039" or params["applicationDrmType"] != "free":
         raise ValueError("Unexpected upstream application identity")
+    if not has_hdr10_scanout(params):
+        raise ValueError("PS5 title must declare HDR10 VideoOut scanout")
     params.update(titleId=TITLE, conceptId=TITLE[4:], contentId=f"UP9000-{TITLE}_00-PLEAZYNG00000000",
                   contentVersion=content_version(version), masterVersion="01.00")
     for entry in params["localizedParameters"].values():

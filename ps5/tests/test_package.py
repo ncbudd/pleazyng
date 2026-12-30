@@ -258,12 +258,39 @@ assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"]
 
     def test_identity(self):
         result = prepare.identity({"titleId": "PPSA99039", "applicationDrmType": "free",
+                                   "attribute": 0x62000000,
                                    "localizedParameters": {"defaultLanguage": "en-US", "en-US": {}}}, "3.0.62")
         self.assertEqual(result["titleId"], prepare.TITLE)
         self.assertRegex(result["contentId"], r"^UP9000-PPSA\d{5}_00-[A-Z0-9]{16}$")
         self.assertEqual(result["localizedParameters"]["en-US"]["titleName"], "Pleazyng")
         with self.assertRaises(ValueError):
             prepare.identity(result, "3.0.62")
+
+    def test_hdr10_scanout_title_attribute(self):
+        self.assertTrue(prepare.has_hdr10_scanout({"attribute": 0x62000000}))
+        for params in ({}, {"attribute": 0x42000000}, {"attribute": "0x62000000"},
+                       {"attribute": True}):
+            with self.subTest(params=params):
+                self.assertFalse(prepare.has_hdr10_scanout(params))
+                with self.assertRaisesRegex(ValueError, "HDR10 VideoOut scanout"):
+                    prepare.identity({"titleId": "PPSA99039", "applicationDrmType": "free",
+                                      "localizedParameters": {}, **params}, "3.0.62")
+
+        packaged = {
+            "titleId": prepare.TITLE,
+            "conceptId": prepare.TITLE[4:],
+            "contentId": f"UP9000-{prepare.TITLE}_00-PLEAZYNG00000000",
+            "contentVersion": "03.000.062",
+            "localizedParameters": {"en-US": {"titleName": "Pleazyng"}},
+            "applicationDrmType": "free",
+            "attribute": 0x62000000,
+            "attribute3": 0x400000,
+        }
+        release.verify_title_params(packaged, "3.0.62")
+        for attribute in (0x42000000, 0x02000000, 0x40000000):
+            with self.subTest(packaged_attribute=attribute), self.assertRaisesRegex(
+                    ValueError, "HDR10 scanout"):
+                release.verify_title_params({**packaged, "attribute": attribute}, "3.0.62")
 
     def test_shader_pair_and_model_binding(self):
         model_data = {"anvil-s.bin": b"model-s", "anvil-m.bin": b"model-m"}

@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 import zipfile
 
-from prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version
+from prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version, has_hdr10_scanout
 from localization import compact_catalog
 
 IMAGE = f"pleazyng-ps5-{TITLE}.ffpfsc"
@@ -229,6 +229,16 @@ def verify_gpu(read):
     return hashes
 
 
+def verify_title_params(params, version):
+    require(params["titleId"] == TITLE and params["conceptId"] == TITLE[4:] and
+            params["contentId"] == f"UP9000-{TITLE}_00-PLEAZYNG00000000" and
+            params["contentVersion"] == content_version(version) and
+            params["localizedParameters"]["en-US"]["titleName"] == "Pleazyng" and
+            params["applicationDrmType"] == "free" and has_hdr10_scanout(params) and
+            params["attribute3"] & 0x400000,
+            "PS5 title, HDR10 scanout, base/Pro, or version mismatch")
+
+
 def verify_folder(path, version):
     with zipfile.ZipFile(path) as archive:
         files = set()
@@ -257,12 +267,7 @@ def verify_folder(path, version):
             client = read(name)
             require(client.startswith(bytes.fromhex("4f153d1d")) and len(client) > 100000, f"Invalid {name}")
         params = json.loads(read("sce_sys/param.json"))
-        require(params["titleId"] == TITLE and params["conceptId"] == TITLE[4:] and
-                params["contentId"] == f"UP9000-{TITLE}_00-PLEAZYNG00000000" and
-                params["contentVersion"] == content_version(version) and
-                params["localizedParameters"]["en-US"]["titleName"] == "Pleazyng" and
-                params["applicationDrmType"] == "free" and params["attribute3"] & 0x400000,
-                "PS5 title, base/Pro, or version mismatch")
+        verify_title_params(params, version)
         require(json.loads(read("assets/licenses/pleazyng/components.json")) == LOCK, "Unexpected player revision")
         require(hashlib.sha256(read("assets/pleazyng/pdfium.wasm")).hexdigest() == LOCK["pdf"]["sha256"],
                 "Incorrect PDFium module")

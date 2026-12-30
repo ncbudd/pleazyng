@@ -5,7 +5,7 @@
 - Keep the TV Explore remote on rating, fact and crew rows before it reaches later actions.
 - Keep collapsed desktop and TV navigation destinations available to screen readers and assistive controls.
 - Keep command-driven Android HDR and desktop HDMI capture checks in their artifact-aware workflows, and format the current native sources.
-- Add source-backed PS5 ICC HDMI program framing checks for the Dolby packet encoder; Sony OS access to a Dolby packet sender remains unbound.
+- Add source-backed PS5 ICC framing tests and enforce the VideoOut HDR10 title flag required for PQ buffer registration. Pleazyng independently adapts the capability check from [@enricobuehler](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9) and scanout evidence from [@KrisEnigma](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed). Sony OS access to a Dolby packet sender remains unbound.
 - Keep the Android Dolby Vision helper signatures within native Detekt line limits while preserving Kotlin formatter compliance.
 
 - Keep the desktop HDMI capture smoke test in its artifact-driven workflow, guard HDR10+ test buffer sizes against overflow, and avoid platform-directory lookups when there are no staged subtitles to clean up.

@@ -547,10 +547,17 @@ sequence on an original FLAVA3 console, not Dolby output from a Sony OS app.
 Pleazyng did not copy the GPL-2.0-only kernel header. This credit does not
 imply direct contribution to or endorsement of Pleazyng.
 
-[@punktfunk](https://github.com/punktfunk) maintains
-[`client-ps5`](https://github.com/punktfunk/client-ps5), including its
-[`test/console-1225` VideoOut branch at `fc4c935`](https://github.com/punktfunk/client-ps5/tree/fc4c935de41a7ec9857a2e7b0f71ba7e56d53573)
-with app-side HDR capability and scanout tests. Pleazyng uses this work as
-Sony OS VideoOut evidence for its existing capability-query boundary; it does
-not provide a Dolby VSIF sender or an ICC writer. This credit does not imply
-direct contribution to or endorsement of Pleazyng.
+[@enricobuehler](https://github.com/enricobuehler) contributed the app-side
+VideoOut capability check in
+[`client-ps5` commit `2ebd132`](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9).
+[@KrisEnigma](https://github.com/KrisEnigma) contributed the HDR10 scanout
+probe in
+[`client-ps5` commit `2a56630`](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed).
+Both commits are present in the
+[`test/console-1225` branch](https://github.com/punktfunk/client-ps5/tree/test/console-1225).
+Pleazyng independently adapted the measured `0x80` capability bit to its
+existing VideoOut reporting code and added a package regression for the
+`0x20000000` `param.json` attribute required to register HDR10 scanout buffers.
+The pinned title already carries that bit. These sources provide HDR10
+capability and scanout evidence, not a Dolby VSIF sender or ICC writer. This
+credit does not imply direct contribution to or endorsement of Pleazyng.
