@@ -52,12 +52,16 @@ Open Settings → Playback → Playback diagnostics after each session, before c
 
 The normal package now binds the measured Sony OS display owner
 (`dv_sony_owner.hpp`) on the 14.22 firmware, so its diagnostics report
-`dvControllerBound=true`. The adapter inspects through the measured
-`/dev/hdmi` ioctl surface and submits the timing and `hdmi_data` records;
-it never reports a Dolby carrier without a verified wire capture. Host
-rehearsals and synthetic display grants do not establish an onboard HDMI
-signal. Confirm on hardware that a qualified 3840-wide SDR 8-bit full-range
-sample reaches the TV and that the controller claim and handback match the
+`dvControllerBound=true`. The adapter inspects the live VideoOut EDID and
+output sample, frames every command as an icc Request, and submits the
+measured timing and `hdmi_data` records over `/dev/hdmi`. Converter program
+frames are refused with the documented remote status `0x8037`, because no
+app-facing ioctl executes them; the adapter never reports a Dolby carrier
+without a verified wire capture. Host rehearsals and synthetic display
+grants do not establish an onboard HDMI signal. Confirm on hardware that a
+qualified 3840-wide SDR 8-bit full-range sample reaches the TV, that the
+controller claim and handback match the reported generation, and that the
+reported remote status matches the firmware's actual refusal.
 reported generation.
 
 - Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. The current renderer has SDR and HDR10 scanout modes.

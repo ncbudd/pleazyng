@@ -311,13 +311,17 @@ Dolby OUI and HDMI 1.4b packets. These tests do not grant hardware access.
 **The measured Sony OS provider is `dv_sony_owner.hpp`.** It binds the
 `plz_dv_owner` vtable over the `/dev/hdmi` ioctl surface (`0xc0088d0b`,
 `0xc01e8d02`, `0xc0028d29`) so the normal package reports
-`dvControllerBound=true` on the measured 14.22 firmware. It inspects through
-`/dev/hdmi` capability probes, claims the hotplug generation, submits the
-measured timing and `hdmi_data` records, and restores ALLM on handback. It
-never reports a Dolby carrier without a verified wire capture. The following
-names belong to Pleazyng. They are neither Sony exports nor device
-commands. Opening either HDMI device or receiving an ALLM acknowledgement
-conveys no Dolby grant.
+`dvControllerBound=true` on the measured 14.22 firmware. `inspect` returns
+a live snapshot (normalized VideoOut EDID, current VIC and the required
+properties) so the arbiter can publish a lease. `query` frames the raw
+HdmiCommand as an icc Request with a transaction id and checksum, submits
+the measured timing and `hdmi_data` records, and writes the reply envelope
+the arbiter validates. Converter program frames are refused with the
+documented remote status `0x8037` because no app-facing ioctl executes
+them; the Dolby carrier is never reported without a verified wire capture.
+The following names belong to Pleazyng. They are neither Sony exports nor
+device commands. Opening either HDMI device or receiving an ALLM
+acknowledgement conveys no Dolby grant.
 
 1. Use the driver query above when the owner can provide it. For the
    direct mailbox route the owner supplies two lifetime-pinned resources,
