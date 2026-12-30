@@ -19,11 +19,8 @@ on:
     branches: [main]
     paths:
       - 'consoles/xbox/**'
-      - 'consoles/video/**'
       - 'consoles/verify.py'
       - 'assets/branding/pleazyng-approved.png'
-      - 'ps5/native/fel.hpp'
-      - 'ps5/native/dv_base.h'
       - '.github/workflows/build-xbox.yml'
 
 permissions:

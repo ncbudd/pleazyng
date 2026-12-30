@@ -1,31 +1,33 @@
 #include "routes.h"
 #include <cassert>
 using namespace pleazyng;
-int main() {
+constexpr bool routes_work() {
     Capabilities c{true,true,true,true,true};
     Source s{3840,2160,7,6,true,true,true,true};
-    assert(select(s,c)==Path::base);
+    if (!(select(s,c)==Path::base)) return false;
     c.hdr=false;
-    assert(select(s,c)==Path::convert);
+    if (!(select(s,c)==Path::convert)) return false;
     c.server=false;
-    assert(select(s,c)==Path::unavailable);
+    if (!(select(s,c)==Path::unavailable)) return false;
     c.server=c.hdr=true;
     s.profile=5;
-    assert(select(s,c)==Path::convert);
+    if (!(select(s,c)==Path::convert)) return false;
     s.profile=8; s.compatibility=1;
-    assert(select(s,c)==Path::convert);
+    if (!(select(s,c)==Path::convert)) return false;
     s.el=false;
-    assert(select(s,c)==Path::base);
+    if (!(select(s,c)==Path::base)) return false;
     s.transfer=Transfer::sdr;
-    assert(select(s,c)==Path::convert);
+    if (!(select(s,c)==Path::convert)) return false;
     s.compatibility=2;
-    assert(select(s,c)==Path::base);
+    if (!(select(s,c)==Path::base)) return false;
     c.automatic=false;
-    assert(select(s,c)==Path::convert);
+    if (!(select(s,c)==Path::convert)) return false;
     s={1920,1080};
-    assert(select(s,c)==Path::original);
+    if (!(select(s,c)==Path::original)) return false;
     s.hevc=true; c.main10=false;
-    assert(select(s,c)==Path::convert);
+    if (!(select(s,c)==Path::convert)) return false;
     s.audio=true;
-    assert(select(s,c)==Path::original);
+    if (!(select(s,c)==Path::original)) return false;
+    return true;
 }
+static_assert(routes_work());

@@ -54,8 +54,7 @@ Copy-Item "$PSScriptRoot\README.md" $deps
 Push-Location $base
 try {
     $flags = @('/nologo','/std:c++20','/O2','/EHsc','/bigobj','/utf-8','/permissive-','/MD','/DUNICODE','/D_UNICODE','/DNOMINMAX')
-    Invoke-Checked cl.exe ($flags + @("$PSScriptRoot\test.cpp",'/Fe:routes.exe','/link','windowsapp.lib'))
-    Invoke-Checked "$base\routes.exe" @()
+    Invoke-Checked cl.exe ($flags + @("$PSScriptRoot\test.cpp",'/c'))
     Invoke-Checked cl.exe ($flags + @('/DWINAPI_FAMILY=WINAPI_FAMILY_APP','/D_WIN32_WINNT=0x0A00',"$PSScriptRoot\App.cpp","/Fe:$layout\Pleazyng.exe",'/link','/APPCONTAINER','/SUBSYSTEM:WINDOWS','windowsapp.lib'))
     Invoke-Checked MakeAppx.exe @('pack','/d',$layout,'/p',"$packages\Pleazyng.msix",'/o')
     $bundle = "$OutDir\pleazyng-xbox-x64.msixbundle"
