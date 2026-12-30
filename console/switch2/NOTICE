@@ -9,6 +9,7 @@ https://github.com/haasn/libplacebo/blob/master/src/shaders/colorspace.c
 
 To rebuild from the corresponding source archive on a Docker host, run from its root
   docker build -t ounce-devkit:latest devkit
+  docker run --rm --network none -v "$PWD:/work" -w /work/pleazyng ounce-devkit:latest bash console/switch2/direct-build.sh
   docker build -t kaivideo-devkit:before-smb player/ffmpeg
   docker build -t pleazyng-switch2:build player/smb
   docker run --rm -v "$PWD/player:/build/player" -w /build/player pleazyng-switch2:build make -j2
@@ -20,3 +21,9 @@ Watch Together uses Pleazyng's PS5 room protocol, adapted for libcurl and
 the Switch 2 player. Includes cJSON by Dave Gamble and contributors (MIT).
 https://github.com/DaveGamble/cJSON/tree/c859b25da02955fef659d658b8f324b5cde87be3
 See player/LICENSE.cJSON and the included player/source/cJSON.c and cJSON.h.
+
+
+Direct PC streaming uses moonlight-common-c, ENet, ihslib, Mbed TLS, Opus,
+protobuf-c and tinyxml2. See direct-deps/notices for source pins and licenses.
+The included Moonlight sockets source uses the already-initialized branch
+for Switch 2. The client initializes networking with the player before pairing.

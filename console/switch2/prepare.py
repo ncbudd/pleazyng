@@ -165,7 +165,23 @@ edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """     
                 if (++v->layers.late >= 4) { plz_layers_suspend(&v->layers); v->map_rpu=false; }
             } else {
                 v->layers.late = 0;
-                int mode = plzColor(&v->transform, f) ? plz_process_picture(&v->layers,f,v->dv_profile) : 0;
+                int mode=0;
+                if(plzColor(&v->transform,f)) {
+                    if(pts_ns>=v->skip_until_ns && f->width==v->width && f->height==v->height) {
+                        Slot *slot=waitForSlot(v);
+                        if(!slot){av_frame_unref(f);return false;}
+                        u64 began=armGetSystemTick();
+                        mode=plz_process_to(&v->layers,f,v->dv_profile,slot->y,slot->uv,v->width);
+                        if(mode) {
+                            v->preview_wanted=false;
+                            slot->plz=v->transform;slot->plz.used=true;slot->plz.residual=mode==1;
+                            slot->pts_ns=pts_ns;
+                            av_frame_unref(f);
+                            if(!commitSlot(v,armTicksToNs(armGetSystemTick()-began)/1e6))return false;
+                            continue;
+                        }
+                    } else mode=plz_process_picture(&v->layers,f,v->dv_profile);
+                }
                 v->transform.used = mode!=0;
                 v->transform.residual = mode==1;
                 if (!mode && v->dv_profile==5) {

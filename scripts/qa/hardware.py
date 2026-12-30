@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 import zipfile
 from pathlib import Path
@@ -74,6 +75,17 @@ def media(folder):
            "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709", "-g", "48", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-ac", "2",
            "-movflags", "+faststart", "sync.mp4")
+    # One closed GOP. A lab can repeat the compressed packets for a half-hour
+    # run without shipping a large file or stitching together player restarts.
+    for codec in ("h264", "hevc"):
+        encoder = (["-c:v", "libx264", "-x264-params", "threads=4:scenecut=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"] if codec == "h264" else
+                   ["-c:v", "libx265", "-tag:v", "hvc1", "-x265-params",
+                    "pools=2:frame-threads=2:log-level=error:scenecut=0:open-gop=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"])
+        ffmpeg(folder, "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=24:duration=4",
+               *encoder, "-g", "96", "-bf", "0", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
+               "-b:v", "6M", "-maxrate", "8M", "-bufsize", "8M", "-color_primaries", "bt709",
+               "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+               "-movflags", "+faststart", f"motion-{codec}.mp4")
     (folder / "sync.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nOne second\n\n"
                                     "2\n00:00:06,000 --> 00:00:08,000\nSix seconds\n", encoding="utf-8")
     ffmpeg(folder, "-i", "sync.mp4", "-i", "sync.srt", "-map", "0:v", "-map", "0:a", "-map", "0:a",
@@ -113,13 +125,15 @@ def media(folder):
             book.write(folder / "page.png", f"{i:02}.png")
     (folder / "page.png").unlink()
     for name, expected in [("sync.mp4", ("h264", 1280, 720, "bt709", "yuv420p", 288)),
+                           ("motion-h264.mp4", ("h264", 3840, 2160, "bt709", "yuv420p", 96)),
+                           ("motion-hevc.mp4", ("hevc", 3840, 2160, "bt709", "yuv420p", 96)),
                            ("pq.mp4", ("hevc", 3840, 2160, "smpte2084", "yuv420p10le", 192))]:
         v = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams",
                         "-select_streams", "v:0", "-of", "json", str(folder / name)]))["streams"][0]
         actual = v["codec_name"], v["width"], v["height"], v["color_transfer"], v["pix_fmt"], int(v["nb_frames"])
         if actual != expected:
             raise ValueError((name, expected, actual))
-    for name in ["sync.mp4", "tracks.mkv", "channel.ts", "sample.m3u8", "pulse.m4a", "pq.mp4"]:
+    for name in ["sync.mp4", "tracks.mkv", "channel.ts", "sample.m3u8", "pulse.m4a", "pq.mp4", "motion-h264.mp4", "motion-hevc.mp4"]:
         ffmpeg(folder, "-xerror", "-i", name, "-enc_time_base:v", "1:90000", "-f", "null", "-")
 
 
@@ -129,7 +143,15 @@ def reports(catalog):
         for key, feature in catalog["features"].items():
             if platform in feature["platforms"]:
                 cases[key] = FEATURES.get(key, feature["label"])
+        if platform in ("switch2", "xboxSeriesS", "xboxSeriesX"):
+            cases.update(
+                directMoonlight="No gateway. Pair by PIN, select an app, verify stereo audio and pad, cancel, reconnect.",
+                directSteam="No gateway. Discover the entered PC on the LAN, pair by PIN, launch Big Picture and reconnect.",
+                fel4k="Play a confirmed nested FEL source at 3840x2160 for 30 continuous minutes. Save both reports.",
+                neural4k="Enable neural processing on 4K24 BT.709 SDR motion. Check midpoint coverage for 30 minutes.",
+                grid4k="Run four independent UHD sources for 30 minutes. Verify each output visually and save timing.")
         if platform in ("xboxSeriesS", "xboxSeriesX"):
+            cases["dvPlayback"]="Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."
             cases["modeTest"] = "Test each advertised HDMI mode, then check timed restore and Back"
         yield platform, {"model": "", "firmware": "", "build": "", "distribution": "", "display": "",
                          "platform": platform, "catalog": catalog["revision"],
@@ -154,7 +176,18 @@ def validate(template, report):
     return blockers
 
 
-def serve_files(root, manifest, host, port):
+def extend_motion(source, directory):
+    destination = directory / "soak.mp4"
+    ffmpeg(directory, "-stream_loop", "464", "-i", str(source), "-map", "0:v:0", "-c", "copy",
+           "-movflags", "+faststart", destination.name)
+    info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                      "-show_streams", "-of", "json", str(destination)]))["streams"][0]
+    if int(info["nb_frames"]) != 44640 or abs(float(info["duration"])-1860) > 0.01:
+        raise ValueError("Unexpected duration of the repeated UHD fixture")
+    return destination.resolve()
+
+
+def serve_files(root, manifest, host, port, long_fixture=None):
     root = root.resolve()
     paths = {}
     for name, sha in manifest["media"].items():
@@ -163,6 +196,10 @@ def serve_files(root, manifest, host, port):
                 file.resolve() != root.resolve() / "media" / name or not file.is_file() or digest(file) != sha):
             raise ValueError(f"Invalid fixture {name}")
         paths["/" + name] = file
+
+    if long_fixture is not None:
+        codec, directory = long_fixture
+        paths["/soak.mp4"] = extend_motion(paths[f"/motion-{codec}.mp4"], directory)
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_HEAD(self):
@@ -246,6 +283,31 @@ def counters(data, expect):
     return issues
 
 
+RUNS = {"fel": "fel4kMs", "neural": "neural4kMs", "grid": "grid4kMs",
+        "grid-clock": "gridClock4kMs", "dv-clock": "dvClock4kMs"}
+
+
+def soak(data, route):
+    device = data["platform"]
+    fields = {"schema", "error", "intervals", "breaks", "observedMs", *RUNS.values()}
+    if device not in ("switch2", "xbox") or set(data) != fields | {"platform"} or data["schema"] != 1 or any(
+            type(data[k]) is not int or not 0 <= data[k] < 2**63 for k in fields):
+        raise ValueError("Invalid timed report")
+    elapsed = data["observedMs"]
+    if not 5000 * data["intervals"] <= elapsed <= 6500 * data["intervals"] or sum(
+            data[field] for field in RUNS.values()) > elapsed or data["error"] > 1:
+        raise ValueError("Inconsistent sample duration or result")
+    absent = ("grid",) if device == "xbox" else ("grid-clock", "dv-clock")
+    if route in absent or any(data[RUNS[field]] for field in absent):
+        raise ValueError("Unsupported measurement for this device")
+    issues = []
+    if data["error"]:
+        issues.append("playback ended with an error")
+    if data[RUNS[route]] < 1800000:
+        issues.append("no continuous 30-minute UHD interval on this path")
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -255,9 +317,13 @@ def main():
     server = commands.add_parser("serve")
     server.add_argument("--bind", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8068)
+    server.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
     stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "d3d11va", "gpu", "midpoints"), default=[])
+    timed = commands.add_parser("soak")
+    timed.add_argument("file", type=Path)
+    timed.add_argument("--expect", choices=RUNS, required=True)
     hdmi = commands.add_parser("hdmi")
     hdmi.add_argument("csv", type=Path)
     hdmi.add_argument("--seconds", type=int, required=True)
@@ -282,6 +348,13 @@ def main():
                    "media": {p.name: digest(p) for p in sorted((out / "media").iterdir())}})
         with serve_files(out.resolve(), json.loads((out / "manifest.json").read_text()), "127.0.0.1", 0):
             pass
+    elif args.action == "soak":
+        data = json.loads(args.file.read_text(encoding="utf-8-sig"))
+        issues = soak(data, args.expect)
+        print(json.dumps({"timing": data, "review": issues, "evidence":
+                          "Timeline only" if args.expect.endswith("-clock") else "Application frame counts and timeline",
+                          "physicalOutputVerified": False}, indent=2))
+        return 2 if issues else 0
     elif args.action == "counters":
         data = json.loads(args.file.read_text(encoding="utf-8-sig"))
         issues = counters(data, args.expect)
@@ -299,9 +372,13 @@ def main():
         print(json.dumps(result))
         return 0 if result["status"] == "dolby-vsif-observed" else 2
     elif args.action == "serve":
-        with serve_files(HERE, json.loads((HERE / "manifest.json").read_text()), args.bind, args.port) as http:
-            print(f"Serving fixtures at http://{args.bind}:{http.server_port}/sync.mp4", flush=True)
-            http.serve_forever()
+        with tempfile.TemporaryDirectory() as work:
+            extra = (args.long, Path(work)) if args.long else None
+            manifest = json.loads((HERE / "manifest.json").read_text())
+            with serve_files(HERE, manifest, args.bind, args.port, extra) as http:
+                first = "soak.mp4" if args.long else "sync.mp4"
+                print(f"Serving fixtures at http://{args.bind}:{http.server_port}/{first}", flush=True)
+                http.serve_forever()
     else:
         report = json.loads(args.report.read_text(encoding="utf-8"))
         platform = report["platform"]

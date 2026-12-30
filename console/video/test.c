@@ -70,6 +70,9 @@ static void test_single(void) {
             map->curves[c].poly_coef[0][1]=512;
         }
         AVFrame *ref=av_frame_clone(b);
+        uint8_t y[16*16],uv[16*8];
+        assert(plz_process_to(&layers,b,profile,y,uv,16)==2);
+        assert(y[0]==50 && uv[127]==50 && plz_row(b,0,0)[0]==400);
         assert(plz_process_picture(&layers,b,profile)==2);
         assert(plz_row(b,0,4)[7]==200 && plz_row(b,1,3)[4]==200 && !layers.composed);
         assert(plz_row(ref,0,4)[7]==400);
@@ -105,7 +108,25 @@ int main(void) {
         s.picture[s.count++]=frame(size,101,520);
         assert(!plz_layers_apply(&s,b) && s.count==1);
         b->best_effort_timestamp=b->pts=101;
-        assert(plz_layers_apply(&s,b) && s.composed==1);
+        // Compare the actual pitched Switch queue against the 10-bit path.
+        uint8_t y[19*16],uv[19*8];
+        memset(y,0xff,sizeof y);memset(uv,0xff,sizeof uv);
+        assert(av_frame_make_writable(b)==0);
+        for(int c=0;c<3;c++)for(int row=0;row<(16>>!!c);row++)
+            for(int x=0;x<(16>>!!c);x++)if(x!=15 && x!=7 && (x||row))
+                plz_row(b,c,row)[x]=(c*200+row*17+x*3)%1000;
+        assert(plz_process_to(&s,b,7,y,uv,19)==1 && !s.count && s.composed==1);
+        assert(plz_row(b,0,15)[15]==400);
+        s.picture[s.count++]=frame(size,101,520);
+        assert(plz_layers_apply(&s,b) && s.composed==2);
+        for(int row=0;row<16;row++) {
+            for(int x=0;x<16;x++){
+                assert(y[row*19+x]==(plz_row(b,0,row)[x]>>2));
+                if(row<8)assert(uv[row*19+x]==(plz_row(b,1+x%2,row)[x/2]>>2));
+            }
+            assert(y[row*19+16]==255);
+            if(row<8)assert(uv[row*19+16]==255);
+        }
         assert(plz_row(b,0,15)[15]==415 && plz_row(b,2,7)[7]==415);
         assert(plz_row(ref,0,0)[0]==400);
         s.picture[s.count++]=frame(size,102,511);
@@ -113,5 +134,6 @@ int main(void) {
         assert(!s.count && !s.composed && s.last==AV_NOPTS_VALUE);
         av_frame_free(&ref); av_frame_free(&b);
     }
+    puts("Pitched NV12 reconstruction and matching ten-bit FEL samples passed");
     puts("FEL residual, half-resolution expansion, PTS, seek and base fallback passed");
 }

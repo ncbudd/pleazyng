@@ -18,6 +18,7 @@ Unpack the entire kit. From its directory run `python3 hardware.py serve --bind 
 | --- | --- |
 | http://192.168.1.20:8068/sync.mp4 | 12 s of 720p24 AVC. Each second starts with a white flash and short pulse. Check pause, resume and seek. For latency measurements record both signals at the sink. |
 | tracks.mkv and sync.srt | First audio track pulses, second is silent. Embedded text appears at 1 and 6 seconds. Test the external subtitle with sync.mp4 separately. |
+| motion-h264.mp4 and motion-hevc.mp4 | 4 s of moving 4K24 SDR BT.709 video. Try each decoder separately with smoothing on and off. |
 | pq.mp4 | 8 s of 4K24 HEVC Main10. Neutral PQ stripes from left to right at 0, 1, 10, 100, 203, 400, 1000 and 0 nits. Check ordering, black floor, clipping and display mode. SDR tone mapping changes the levels. |
 | channels.m3u, channel.ts and sample.m3u8 | Four URL variants of one finite TS source and HLS VOD. Check parsing, focus, audio and clean end of stream. Use an actual sustained broadcast for recording, drift and DVR. |
 | feed.xml and pulse.m4a | Relative enclosure URL and standalone audio. Test interruptions and resume. |
@@ -39,6 +40,54 @@ The URL examples share one base address. The short patterns exercise routing. Th
 - **Xbox** — After an embedded session open **Playback capabilities → Save last embedded playback report**. Retrieve `LocalState/last-playback.json` from the app data in Device Portal. Save results separately on each console. The report covers the last embedded attempt. A retry can replace it. System playback has no embedded counters. The device decoder and compute shader have separate counters. Source-frame timing measures processing, including possible input waits, before display.
 - Run `python3 hardware.py counters last-playback.json --expect fel` for a known full enhancement clip. Add `gpu d3d11va` after `fel` to require both acceleration paths on Xbox. For another trial use `--expect rpuOnly` or `--expect midpoints`. Exit 2 highlights missing or partial processing, errors, buffering, conversion or missed budgets. Review the clip and timestamps before classifying an alert.
 - For a real Dolby Vision output trial export a dedicated HDMI vendor InfoFrame CSV with columns `seconds,infoframe_hex` from an independent analyzer. Start at playback time zero, include packet headers and checksums and sample at least twice per second. Run `python3 hardware.py hdmi capture.csv --seconds 1800` using the measured interval. Missing packets, invalid checksums and gaps fail the check. A matching vendor packet does not verify the pixel data or enhancement processing.
+
+## Direct game streaming and sustained playback
+
+Disconnect the gateway for the first pass. In **Game streaming** use the
+PC IPv4 address and approve the displayed PIN in Sunshine or Steam Remote
+Play. Cancel once, reconnect and exercise video, stereo, both sticks,
+triggers and disconnect. On Switch 2 press A for Moonlight or X for Steam.
+Restart the app and pair again. Test the gateway separately. See the
+[port guide](https://github.com/snapetech-org/pleazyng/blob/main/docs/maintainers/console-ports.md)
+for the controller shortcuts.
+
+For a repeatable synthetic test run `python3 hardware.py serve --long hevc --bind 192.168.1.20`.
+Use the lab host address and open `/soak.mp4`. Replace `hevc` with `h264`
+to compare decoder paths. FFmpeg and ffprobe must be on PATH with about
+2 GB of temporary space. This remuxes 44,640 moving test frames into a
+single 31-minute silent timeline. It exercises SDR cadence only. Use
+independent titles for multiview, and real layered media for FEL.
+
+Run separate sessions with at least 31 minutes of representative material.
+Keep all four panes visible during the grid test. Use a known nested
+Profile 7 FEL title, then a moving 3840 × 2160 SDR BT.709 clip with
+smoothing on, then four independent UHD sources. Switch 2 saves
+`last-soak.json` alongside `last-playback.json`. On Xbox choose **Playback
+capabilities → Save last timed playback report** and collect
+`LocalState/last-soak.json`. Save both files after each trial.
+
+```sh
+python3 hardware.py soak last-soak.json --expect fel
+python3 hardware.py soak last-soak.json --expect neural
+python3 hardware.py soak last-soak.json --expect grid
+python3 hardware.py soak last-soak.json --expect grid-clock
+python3 hardware.py soak last-soak.json --expect dv-clock
+```
+
+Use `grid` on Switch 2 for four advancing presenter counts. Use
+`grid-clock` on Xbox for four advancing player timelines. Xbox
+`dv-clock` measures playback time after an accepted mode request.
+Neither clock establishes displayed frame rate or actual HDMI signaling.
+Correlate with independent receiver capture and the frame counters above.
+
+The timing check requires one continuous 30-minute interval at 3840 × 2160.
+Each 5–6.5 second sample checks position against monotonic time, allowing
+250 ms between samples and 500 ms plus 0.5% drift over a run. Measured
+frame paths require 19–61 source pictures per second, FEL on every source
+picture or neural midpoints on at least 95% of pictures as applicable.
+Reported misses, stalls, invalid timing or path changes break the interval.
+Review breaks even if a later interval passes. A pass only covers that
+interval. Verify cadence, heat, colors and audio sync separately.
 
 ## Record observations
 

@@ -53,6 +53,12 @@ cp native/video/video_viewport.h "$work/pleazyng/native/video/"
 cp -r scripts/games/{patches,prepare_steam.py} "$work/pleazyng/scripts/games/"
 cp games-native.lock.json "$work/pleazyng/"
 python3 console/direct/prepare.py "$work/direct-deps"
+# libounce owns network initialization and has no POSIX sigaction. Use
+# Moonlight's already-initialized path on this target only.
+sockets="$work/direct-deps/moonlight-common/src/PlatformSockets.c"
+grep -Fq 'return 0; // already initialized' "$sockets"
+sed -i '/^#elif defined(__vita__) || defined(__WIIU__) || defined(__3DS__)$/s/$/ || defined(__SWITCH2__)/' "$sockets"
+grep -Fq 'defined(__3DS__) || defined(__SWITCH2__)' "$sockets"
 cp console/direct/client.h "$app/source/direct_client.h"
 sed -i '0,/^LIBS[[:space:]]*:=/s//LIBS := $(TOPDIR)\/libdirect.a /' "$app/Makefile"
 cp console/switch2/NOTICE "$app/NOTICE.pleazyng"

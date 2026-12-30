@@ -46,6 +46,22 @@ class Reports(unittest.TestCase):
 
 
 class Counters(unittest.TestCase):
+    def test_timed_reports(self):
+        data = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+                    fel4kMs=0, neural4kMs=0, grid4kMs=0, gridClock4kMs=1800000, dvClock4kMs=0)
+        self.assertEqual(hardware.soak(data, "grid-clock"), [])
+        self.assertTrue(hardware.soak(data, "fel"))
+        self.assertTrue(hardware.soak(dict(data, error=1), "grid-clock"))
+        self.assertTrue(hardware.soak(dict(data, gridClock4kMs=900000, breaks=1), "grid-clock"))
+        for key, value in [("intervals", 42), ("platform", "switch2"), ("schema", True),
+                           ("url", "private"), ("fel4kMs", 1800000)]:
+            with self.assertRaises(ValueError):
+                hardware.soak(dict(data, **{key: value}), "grid-clock")
+        with self.assertRaises(ValueError):
+            hardware.soak(data, "grid")
+        data.update(platform="switch2", gridClock4kMs=0, grid4kMs=1800000)
+        self.assertEqual(hardware.soak(data, "grid"), [])
+
     def test_mixed_layers_and_fallback(self):
         xbox = dict(schema=1, platform="xbox", width=3840, height=2160, profile=7,
                     sourceFrames=100, fel=100, rpuOnly=0, gpu=100, d3d11va=100,
