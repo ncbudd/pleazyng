@@ -24,6 +24,7 @@ class WindowsUiaProviderProbeTests(unittest.TestCase):
     def test_probe_exposes_one_semantic_button_then_asserts_its_action(self):
         build = next(step for step in self.workflow["jobs"]["probe"]["steps"] if step.get("name") == "Create and build a minimal Flutter semantics probe")
         self.assertIn("TextButton(", build["run"])
+        self.assertIn("ensureInitialized().ensureSemantics()", build["run"])
         self.assertIn("Probe button", build["run"])
         self.assertIn("Probe clicked", build["run"])
         self.assertIn("InvokePattern", self.script)

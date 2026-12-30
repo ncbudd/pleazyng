@@ -3880,3 +3880,21 @@ A small stock-Flutter Windows probe is being added to determine whether this
 hosted Windows UIA provider can expose and invoke a semantic button at all.
 Its result will distinguish runner/provider behavior from Pleazyng's semantics
 setup; neither Windows architecture is qualified yet.
+
+### Windows semantics probe correction — 2026-12-30 06:15 UTC
+
+The first probe run
+[`52691861196`](https://github.com/snapetech-org/pleazyng/actions/runs/52691861196)
+from `1f551c49d027c91eecbd6c124292bf258dd1de57` built and launched the stock
+Flutter sample, but the sample did not call `ensureSemantics()`. Its UIA tree
+contained only `FLUTTERVIEW`, and it failed to find `Probe button`. Because the
+probe had not enabled semantics, that result does not establish a Windows
+runner or Flutter-provider defect. The run's screenshot, source, UIA dump and
+receipt are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52691861196/`.
+
+The corrected sample now explicitly enables semantics before `runApp`, and a
+focused regression test requires that setup. The focused tests and
+PowerShell/YAML checks pass locally. A fresh stock-Flutter x64 run is pending
+the push of this correction; Windows app interaction qualification remains
+open.

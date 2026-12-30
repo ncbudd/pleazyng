@@ -45,7 +45,10 @@ jobs:
           @'
           import 'package:flutter/material.dart';
 
-          void main() => runApp(const UiAutomationProbe());
+          void main() {
+            WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
+            runApp(const UiAutomationProbe());
+          }
 
           class UiAutomationProbe extends StatefulWidget {
             const UiAutomationProbe({super.key});
