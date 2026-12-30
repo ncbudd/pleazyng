@@ -28,6 +28,10 @@ BRANCH_SCOPED_QA_WORKFLOWS = {
         "branches": ["qa/headless-build-qualification-20261218"],
         "permissions": {"contents": "read"},
     },
+    "windows-uia-provider-probe.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
 }
 
 
