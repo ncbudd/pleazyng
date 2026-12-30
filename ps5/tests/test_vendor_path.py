@@ -214,11 +214,13 @@ class VendorPath(unittest.TestCase):
         rows = [dict(avi=self.avi.hex(), vsifs=[], elapsedMs=t) for t in (1000, 3000, 5000)]
         self.assertFalse(vp.sony_control(probe, rows)["allmObserved"])
         rows[1]["vsifs"] = [self.forum]
-        result = vp.sony_control(probe, rows)
-        self.assertTrue(result["driverAcknowledged"] and result["allmObserved"])
-        self.assertFalse(result["hardwareVerified"] or result["dolbyVsifSubmitted"])
+        for firmware in (0x13600000, 0x14220000):
+            result = vp.sony_control(dict(probe, sonyHdmi=dict(control, firmware=firmware)), rows)
+            self.assertTrue(result["driverAcknowledged"] and result["allmObserved"])
+            self.assertFalse(result["hardwareVerified"] or result["dolbyVsifSubmitted"])
         for change in (dict(complete=False), dict(controlError=13), dict(offError=5), dict(vic=93),
-                       dict(firmware=0x13600000), dict(onMs=250), dict(acknowledged=2)):
+                       dict(firmware=0x13600001), dict(firmware=0x14220001), dict(firmware=0x14230000),
+                       dict(onMs=250), dict(acknowledged=2)):
             with self.assertRaises(ValueError):
                 vp.sony_control(dict(probe, sonyHdmi=dict(control, **change)), rows)
         for change in (dict(elapsedMs=2010), dict(vsifs=[self.vsif.hex()]), dict(elapsedMs=5000)):

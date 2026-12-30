@@ -496,7 +496,8 @@ def sony_control(probe, rows):
     control = probe["sonyHdmi"]
     require(control.get("complete") is True and control.get("dolbyVsifSubmitted") is False and
             control.get("hardwareVerified") is False, "expected a completed ALLM test")
-    number(control, "firmware", 0x14220000, 0x1422ffff)
+    require(number(control, "firmware") in (0x13600000, 0x14220000),
+            "unsupported game mode firmware")
     number(control, "vic", 97, 97)
     for field in ("hdmiError", "controlError", "offError"):
         number(control, field, 0, 0)

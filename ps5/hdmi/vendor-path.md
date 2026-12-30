@@ -103,9 +103,10 @@ commands, arbitrary request numbers or raw register writes are tried here.
    Stop playback and other tests. Keep the system version unmodified.
 2. In **Playback diagnostics → Onboard HDMI**, check the reported version
    and access. This opens the two character devices read-only and closes
-   them. Only a reported 14.22 allows the single-byte ICC query. Other
-   versions get the access report only. If denied, save the measurements.
-3. On 14.22 only, **Test game mode for six seconds** requests ALLM off,
+   them. Only 14.22 allows the separate single-byte ICC query. On 13.60
+   the ICC access check stops after opening the device. Save the measurements
+   if either device denies access.
+3. On 13.60 and 14.22, **Test game mode for six seconds** requests ALLM off,
    on, then off in two-second windows. The app opens the HDMI node under its
    normal permissions. Circle cancels. No previous setting can be read back.
    If cleanup fails or the app exits abruptly, reselect ALLM off in system
@@ -473,7 +474,7 @@ prefix or prove that the TV displayed the intended image.
 
 1. Connect a Standard Dolby Vision TV. Use fixed 3840 × 2160 SDR at 24 or
    60 Hz. Open **Playback diagnostics → Onboard HDMI**. Only the separate
-   game mode experiment requires 14.22 and ALLM.
+   game mode experiment requires ALLM and firmware 13.60 or 14.22.
 2. Select **Rehearse onboard Dolby Vision** and play a supported 4K source
    within 60 seconds. Use an uninterrupted 2,880-picture segment. The player
    continues showing the normal picture. To finish early, stop playback or
@@ -623,7 +624,7 @@ Sony OS allows an app to submit a custom vendor packet. Absence of a Dolby
 name or literal OUI cannot establish runtime support either.
 
 The base ioctl surface is present in both firmware lines. The 13.60 text
-contains the same four cases the adapter uses: `0xc0088d0b` (hdmi_data at
+report describes four cases shared with 14.22: `0xc0088d0b` (hdmi_data at
 0x8b517c54), `0xc01e8d02` (timing at 0x8b517e56) with the same gate
 structure as 14.22 (secmem flag at 0x8b56ed60, then two state checks,
 before the shared 30-byte handler at 0x8ae773c0), `0xc0028d29` (ALLM at

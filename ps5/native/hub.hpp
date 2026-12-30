@@ -209,7 +209,7 @@ struct Hub {
         add("HDMI controller","/dev/icc_hdmi",access(r.iccError),[]{});
         char version[16];
         std::snprintf(version,sizeof(version),"%x.%02x",unsigned(r.firmware>>24),unsigned((r.firmware>>16)&255));
-        add("System version","The test uses the HDMI command layout reported for 14.22.",
+        add("System version","Game mode can be tested on firmware 13.60 and 14.22.",
             r.firmware?version:"Unknown",[]{});
         auto rehearse=[this](bool direct){
             auto last=plzdv::bridgeReport();
@@ -279,7 +279,7 @@ struct Hub {
         }
         bool ready=sample.stable && controlIdle() && hdmiControl.eligible(tv,liveMode);
         if(!ready){
-            add("ALLM control unavailable","Requires driver access, firmware 14.22, a Standard DV TV with ALLM and fixed 4K60 SDR. Stop other tests.","",[]{});
+            add("ALLM control unavailable","Use firmware 13.60 or 14.22, a Standard DV TV with ALLM, and fixed 4K60 SDR. Check driver access and stop other tests.","",[]{});
             return;
         }
         page.hint="Set ALLM and VRR off in system settings first. The test ends with ALLM off. Circle cancels.";

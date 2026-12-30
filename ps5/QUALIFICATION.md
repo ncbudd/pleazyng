@@ -244,7 +244,7 @@ No capture is produced by the console. See
 [checking HDMI analyzer traces](../docs/maintainers/hdmi-capture.md).
 
 The [onboard HDMI experiment](hdmi/vendor-path.md#direct-sony-os-experiment)
-checks access on the console. Firmware 14.22 also has an opt-in off/on/off
+checks access on the console. Firmware 13.60 and 14.22 support the opt-in off/on/off
 ALLM test. The results distinguish a driver acknowledgement from a captured
 Forum vendor packet. Neither enables Dolby output.
 

@@ -187,7 +187,7 @@ int main(){
     using Test=SonyControl<Io>;
     Test t;
     assert(!t.start(tv,active,1));
-    for(auto fw:{0u,0x14230000u}){
+    for(auto fw:{0u,0x13600001u,0x14220001u,0x14230000u}){
         Io::fw=fw;
         t.inspect();
         assert(t.report().iccByte==-1 && !t.start(tv,active,1));
@@ -198,9 +198,13 @@ int main(){
         Io::fw=fw;
         t.inspect();
         assert(t.report().known() && !t.start(plain,active,1));
+        assert(t.report().iccByte==(fw==0x14220000u?3:-1));
         assert(t.start(tv,active,1));
-        t.cancel(1);
-        assert(!Io::handles && Io::log.back()==false);
+        t.tick(2001,tv,active);
+        t.tick(4001,tv,active);
+        t.tick(6001,tv,active);
+        assert(t.report().state==ControlState::Complete && !t.running() && !Io::handles);
+        assert((Io::log==std::vector<bool>{false,true,false}));
         Io::log.clear();
     }
     Io::fw=0x14220000;

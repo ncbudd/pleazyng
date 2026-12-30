@@ -16,14 +16,12 @@
 
 namespace plzdv {
 struct SonyDevices {
-    // Measured /dev/hdmi ioctl surface (type 0x8d, INOUT) is present and
-    // identical in base 13.60 and 14.22 kernel text: hdmi_data 0xc0088d0b,
-    // timing 0xc01e8d02, ALLM 0xc0028d29, content type 0xc0028d32, link
-    // config 0xc0108d2a (14.22 only, unused here). The 13.60 dispatch gates
-    // timing exactly like 14.22 (secmem flag then two state checks).
+    // The ALLM control and the read-only ICC diagnostic use different
+    // device interfaces. Support for one does not imply the other.
     static constexpr uint32_t supported13=0x13600000;
     static constexpr uint32_t supported22=0x14220000;
-    static bool supported(uint32_t sdk){return sdk==supported13 || sdk==supported22;}
+    static constexpr bool supportsAllm(uint32_t sdk){return sdk==supported13 || sdk==supported22;}
+    static constexpr bool supportsIccRead(uint32_t sdk){return sdk==supported22;}
     static uint32_t version(){
 #if defined(EVO_TARGET_PS5) && __has_include(<sys/sysctl.h>)
         uint32_t sdk=0;
@@ -58,7 +56,7 @@ struct SonyDevices {
         return rc;
     }
     static int allm(int fd,bool on){
-        // PS5 14.22: direction INOUT, exactly one unsigned 16-bit field.
+        // PS5 13.60 and 14.22, direction INOUT, exactly one unsigned 16-bit field.
         uint16_t arg=on?1:0;
         errno=0;
         int rc=::ioctl(fd,0xc0028d29UL,&arg);
@@ -84,7 +82,7 @@ struct SonyReport {
     unsigned vic=0,acknowledged=0;
     std::array<int64_t,3> atMs{};
     int64_t endedMs=0;
-    bool known()const{return SonyDevices::supported(firmware);}
+    bool known()const{return SonyDevices::supportsAllm(firmware);}
     const char *status()const{
         switch(state){
             case ControlState::Inspected:return hdmiError?"HDMI unavailable":known()?"Ready to check":"Access only";
@@ -141,7 +139,7 @@ public:
         int h=Io::hdmi(false);
         if(h<0)result.hdmiError=-h;
         else Io::done(h);
-        result.iccError=Io::inspectIcc(result.known(),result.iccByte);
+        result.iccError=Io::inspectIcc(SonyDevices::supportsIccRead(result.firmware),result.iccByte);
     }
     bool eligible(const Sink& tv,const plz_output_sample& active)const{
         return result.state==ControlState::Inspected && result.known() && !result.hdmiError &&
