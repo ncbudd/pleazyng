@@ -387,6 +387,11 @@ jobs:
         run: |
           $buildDir = "build/windows/$env:PLEZYNG_ARCH"
           cmake -S windows -B $buildDir
+          cmake --build $buildDir --config Debug --target opus --parallel 2
+          $opusRuntime = Join-Path $buildDir 'runner/steam/opus/Debug/opus.dll'
+          if (-not (Test-Path -LiteralPath $opusRuntime -PathType Leaf)) {
+            throw "The reconfigured Windows Opus target did not produce its runtime DLL: $opusRuntime"
+          }
           cmake --install $buildDir --config Debug
 
       - name: Verify the installed Windows QA runtime bundle

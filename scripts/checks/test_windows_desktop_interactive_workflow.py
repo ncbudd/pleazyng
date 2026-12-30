@@ -144,7 +144,13 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("DebugOpenMP", all_debug_runtimes["run"])
         self.assertIn("PLEAZYNG_QA_DEBUG_CRT_MANIFEST", all_debug_runtimes["run"])
         self.assertIn("cmake -S windows -B $buildDir", reconfigure_runtime["run"])
+        self.assertIn("cmake --build $buildDir --config Debug --target opus --parallel 2", reconfigure_runtime["run"])
+        self.assertIn("runner/steam/opus/Debug/opus.dll", reconfigure_runtime["run"])
         self.assertIn("cmake --install $buildDir --config Debug", reconfigure_runtime["run"])
+        self.assertLess(
+            reconfigure_runtime["run"].index("cmake --build $buildDir --config Debug --target opus --parallel 2"),
+            reconfigure_runtime["run"].index("cmake --install $buildDir --config Debug"),
+        )
         self.assertIn("Get-Content -LiteralPath $manifest", verify_runtime["run"])
         self.assertIn("runtime-bundle-files.txt", verify_runtime["run"])
         self.assertIn("PLEAZYNG_QA_DEBUG_CRT_MANIFEST", self.windows_runner_cmake)
