@@ -200,6 +200,25 @@ class DesktopUiSession:
             )
         except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             button_details_error = str(error)
+        fresh_tree_path = self.evidence / "startup-timeout-fresh-client-accessibility.json"
+        fresh_tree_error = None
+        try:
+            fresh_dump = subprocess.run(
+                (sys.executable, str(GUEST_UI), "dump"),
+                env=self.environment,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            fresh_nodes = json.loads(fresh_dump.stdout)
+            if not isinstance(fresh_nodes, list):
+                raise RuntimeError("Fresh AT-SPI client returned a malformed tree")
+            fresh_tree_path.write_text(
+                json.dumps(fresh_nodes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+        except (OSError, RuntimeError, json.JSONDecodeError, subprocess.SubprocessError) as error:
+            fresh_tree_error = str(error)
         detailed_tree_path = self.evidence / "startup-timeout-accessibility-details.json"
         detailed_tree_error = None
         try:
@@ -235,6 +254,8 @@ class DesktopUiSession:
             "tree_file": tree_path.name,
             "button_details_file": button_details_path.name if button_details_path.is_file() else None,
             "button_details_error": button_details_error,
+            "fresh_client_tree_file": fresh_tree_path.name if fresh_tree_path.is_file() else None,
+            "fresh_client_tree_error": fresh_tree_error,
             "detailed_tree_file": detailed_tree_path.name if detailed_tree_path.is_file() else None,
             "detailed_tree_error": detailed_tree_error,
             "screenshot_file": screenshot_path.name if screenshot_path.is_file() else None,

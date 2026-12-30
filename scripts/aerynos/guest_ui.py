@@ -55,7 +55,7 @@ def walk(node, depth=0):
         return
 
 
-def diagnostic_node(node):
+def diagnostic_node(node, tree_index=None):
     def read(call, fallback=None):
         try:
             return call()
@@ -95,6 +95,7 @@ def diagnostic_node(node):
             bounds = {'x': extents.x, 'y': extents.y, 'width': extents.width, 'height': extents.height}
 
     return {
+        'tree_index': tree_index,
         'name': read(node.get_name, ''),
         'description': read(node.get_description, ''),
         'role': read(node.get_role_name, ''),
@@ -116,11 +117,11 @@ def main():
         print(json.dumps([{'active': n.get_state_set().contains(Atspi.StateType.ACTIVE), 'focused': n.get_state_set().contains(Atspi.StateType.FOCUSED)} for n in frames]))
         return
     if command == 'dump-buttons':
-        buttons = [n for n in nodes if n.get_role_name() == 'push button']
-        print(json.dumps([diagnostic_node(node) for node in buttons]))
+        buttons = [(index, node) for index, node in enumerate(nodes) if node.get_role_name() == 'push button']
+        print(json.dumps([diagnostic_node(node, index) for index, node in buttons]))
         return
     if command == 'dump-diagnostics':
-        print(json.dumps([diagnostic_node(n) for n in nodes]))
+        print(json.dumps([diagnostic_node(node, index) for index, node in enumerate(nodes)]))
         return
     if command in ('dump', 'dump-all'):
         print(json.dumps([{'name': n.get_name(), 'role': n.get_role_name()} for n in nodes]))
