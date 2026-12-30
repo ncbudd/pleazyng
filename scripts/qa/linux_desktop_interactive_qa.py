@@ -478,6 +478,11 @@ class DesktopUiSession:
         self.wait("Back")
         self.click("Back")
         self.wait("Video Playback")
+        # Leave the Settings category list before selecting the top-level
+        # Downloads destination. That list has its own Downloads settings
+        # category, which does not show the queue's empty state.
+        self.click("Back")
+        self.wait('1 result · “Maestro Movie”')
 
         self.click("Downloads")
         empty_label = self.wait_any(("No downloads yet", "No downloads", "Nothing is downloading"))

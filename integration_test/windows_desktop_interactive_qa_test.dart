@@ -93,6 +93,12 @@ void main() {
       await tap(tester, find.text('Dark'), 'Dark');
       await tester.pageBack();
       await tester.pump(const Duration(milliseconds: 500));
+      await tester.pageBack();
+      await tester.pump(const Duration(milliseconds: 500));
+      await waitFor(tester, find.text('Video Playback'), 'Settings categories after Appearance');
+      await tester.pageBack();
+      await tester.pump(const Duration(milliseconds: 500));
+      await waitFor(tester, find.textContaining('Add a source or import a book'), 'local files after Settings');
 
       await tap(tester, find.text('Downloads'), 'Downloads');
       await waitForAny(tester, [

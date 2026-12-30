@@ -555,6 +555,9 @@ try {
   Save-Screenshot 'settings-appearance-dark'
   Go-Back
   Go-Back
+  $null = Wait-ForName @('Appearance', 'Video Playback')
+  Go-Back
+  $null = Wait-ForName @('Add a source or import a book')
 
   Invoke-NamedControl 'Downloads'
   $emptyState = Wait-ForName @('No downloads yet', 'No downloads', 'Nothing is downloading')
