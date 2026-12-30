@@ -1,0 +1,78 @@
+#!/bin/sh
+# Runs only on a fresh FreeBSD guest in the packaging check.
+set -eu
+[ "$(uname -sm)" = "FreeBSD amd64" ]
+[ "$(id -u)" = 0 ]
+[ ! -e /compat/ubuntu ] && [ -f /tmp/noble.tgz ] || exit 1
+uname -a
+mkdir -p /compat/ubuntu
+tar xzf /tmp/noble.tgz -C /compat/ubuntu --no-same-owner
+# Resolve the ELF interpreter from the FreeBSD side as well as inside Linux.
+cd /compat/ubuntu
+ln -sf ../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 usr/lib64/ld-linux-x86-64.so.2
+kldload -n linux64
+sysctl compat.linux.emul_path=/compat/ubuntu
+service linux onestart
+mount
+export ASSUME_ALWAYS_YES=yes
+pkg bootstrap -fy
+pkg install -y sway grim dbus
+pw useradd -n desktop -m -s /bin/sh
+cd /home/desktop
+mkdir 'Pleazyng test'
+tar xzf /tmp/app.tgz -C 'Pleazyng test'
+chown -R desktop:desktop 'Pleazyng test'
+cat > smoke.sh <<'USER'
+set -eu
+cd "$HOME/Pleazyng test"
+ulimit -c 0
+./pleazyng-freebsd --check-runtime
+unset WAYLAND_DISPLAY XDG_RUNTIME_DIR DISPLAY
+if ./pleazyng-freebsd --check; then echo "Incorrectly accepted a missing display"; exit 1; fi
+export XDG_RUNTIME_DIR="$HOME/run"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+export XDG_CURRENT_DESKTOP=sway NO_AT_BRIDGE=1 LIBGL_ALWAYS_SOFTWARE=1
+echo 'output * resolution 1280x720' > "$HOME/sway.conf"
+echo 'default_border none' >> "$HOME/sway.conf"
+sway -c "$HOME/sway.conf" > "$HOME/sway.log" 2>&1 &
+wm=$!
+cleanup() {
+    if [ -n "${app:-}" ]; then kill "$app" 2>/dev/null || :; fi
+    kill "$wm" 2>/dev/null || :
+    tail -n 25 "$HOME/sway.log"
+    if [ -f "$HOME/app.log" ]; then tail -n 90 "$HOME/app.log"; fi
+}
+trap cleanup EXIT
+for i in $(jot 40); do
+    kill -0 "$wm" || exit 1
+    set -- "$XDG_RUNTIME_DIR"/wayland-*
+    if [ -S "$1" ]; then break; fi
+    sleep 1
+done
+[ -S "$1" ]
+export WAYLAND_DISPLAY="${1##*/}"
+set -- "$XDG_RUNTIME_DIR"/sway-ipc.*.sock
+export SWAYSOCK="$1"
+./pleazyng-freebsd --check
+./pleazyng-freebsd --software > "$HOME/app.log" 2>&1 &
+app=$!
+for i in $(jot 75); do
+    kill -0 "$app" || exit 1
+    swaymsg -r -t get_tree > "$HOME/tree.json"
+    if grep -iq 'pleazyng' "$HOME/tree.json"; then
+        sleep 12
+        kill -0 "$app"
+        swaymsg -r -t get_tree > "$HOME/tree.json"
+        grep -iq 'pleazyng' "$HOME/tree.json"
+        grim "$HOME/frame.png"
+        test -s "$HOME/frame.png"
+        echo "Pleazyng mapped a Wayland window on FreeBSD."
+        exit 0
+    fi
+    sleep 1
+done
+echo 'No Pleazyng window appeared' >&2
+exit 1
+USER
+su -l desktop -c 'dbus-run-session -- sh "$HOME/smoke.sh"'

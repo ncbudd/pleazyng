@@ -1,0 +1,56 @@
+Pleazyng for FreeBSD amd64
+===========================
+
+This build runs the packaged Flutter desktop client and its embedded mpv
+under FreeBSD's Linux ABI. Use a Wayland desktop. X11 cannot display this
+client's video plane. The program does not install packages, mount filesystems
+or change system settings. The compatibility environment is a host prerequisite.
+
+Quick start
+-----------
+
+Extract all files into one directory on an executable filesystem that
+preserves links. Start in a terminal in your Wayland session as your normal
+user. Do not run the application as root.
+
+    ./pleazyng-freebsd --check-runtime
+    ./pleazyng-freebsd --check
+    ./pleazyng-freebsd
+
+If the graphics driver cannot create a context, try Mesa software rendering.
+
+    ./pleazyng-freebsd --software
+
+This affects the desktop renderer. It does not guarantee hardware decoding,
+HDR, direct display access or support for a particular sound device.
+
+Runtime setup for administrators
+--------------------------------
+
+Use a recent amd64 Linux userland with Bash and coreutils. The CI reference
+environment is FreeBSD 15.2 with Ubuntu 24.04 (noble). Follow the handbook
+to enable Linux compatibility and provision a separate Ubuntu root with
+debootstrap. Use /compat/ubuntu and keep the existing FreeBSD packages
+under /compat/linux intact.
+
+https://docs.freebsd.org/en/books/handbook/linuxemu/
+
+Check which userland is active with sysctl -n compat.linux.emul_path.
+Changing this setting affects all Linux programs on the system. Use the
+existing compatible root if available. On a dedicated system, select the
+Ubuntu root as documented in the handbook, then start the linux service
+with Linux mounts enabled. Check linprocfs, linsysfs, devfs and /dev/shm.
+Ensure the Linux chroot has working DNS and apt sources. To install the
+runtime packages into an already provisioned Ubuntu 24.04 root as root,
+review ubuntu-24.04.txt, then run from this directory
+
+    chroot /compat/ubuntu /usr/bin/apt-get update
+    xargs chroot /compat/ubuntu /usr/bin/apt-get install -y --no-install-recommends < ubuntu-24.04.txt
+
+The Wayland compositor and its socket belong to the FreeBSD user session.
+Start Pleazyng outside chroot. If the session or application directory is
+shadowed in the Linux root, make that directory visible there via nullfs.
+Preserve the user's runtime directory permissions. The first check tests
+the Linux loader and libraries. The second also checks the Wayland socket.
+For sound use a PulseAudio-compatible server with its socket accessible
+to Linuxulator. Hardware acceleration requires a compatible graphics driver.

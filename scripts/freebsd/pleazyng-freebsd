@@ -1,0 +1,66 @@
+#!/bin/sh
+# Native FreeBSD entry point. Leave Flutter and the embedded mpv in one Linux process.
+set -eu
+fail() { printf 'Pleazyng: %s\n' "$*" >&2; exit 1; }
+[ "$(uname -s)" = FreeBSD ] && [ "$(uname -m)" = amd64 ] || fail 'FreeBSD amd64 is required.'
+base=$(dirname "$(realpath "$0")")
+bundle=$base/runtime
+case "$base" in *:*) fail 'Extract to a path without a colon.' ;; esac
+root=$(sysctl -n compat.linux.emul_path 2>/dev/null) || fail 'Enable Linuxulator with service linux onestart. See FREEBSD.txt.'
+case "$root" in ''|/|[!/]*) fail 'Invalid compat.linux.emul_path.' ;; esac
+loader=
+for entry in lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2 usr/lib64/ld-linux-x86-64.so.2; do
+  if [ -x "$root/$entry" ]; then
+    loader=$root/$entry
+    break
+  fi
+done
+[ -n "$loader" ] || fail "Missing Linux x86_64 loader under $root. See FREEBSD.txt."
+[ -x "$root/bin/bash" ] || fail "Missing Linux Bash under $root."
+[ -r "$root/proc/self/status" ] || fail "Mount linprocfs under $root/proc. See FREEBSD.txt."
+[ -d "$root/sys/class" ] || fail "Mount linsysfs under $root/sys. See FREEBSD.txt."
+[ -d "$root/dev/shm" ] && [ -w "$root/dev/shm" ] || fail "Missing writable $root/dev/shm."
+[ -x "$bundle/pleazyng" ] && [ -x "$bundle/pleazyng.sh" ] &&
+  [ -s "$bundle/lib/libflutter_linux_gtk.so" ] && [ -s "$bundle/lib/libmpv.so.2" ] ||
+  fail 'Incomplete runtime. Extract the entire tarball with symlinks intact.'
+
+# Native BSD library search paths and preload modules cannot be used by glibc.
+unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GTK_PATH GTK_MODULES GIO_MODULE_DIR GDK_PIXBUF_MODULE_FILE GTK_IM_MODULE_FILE
+unset BASH_ENV ENV
+export PATH=/usr/bin:/bin:/usr/local/bin
+# GTK's X11 backend cannot present Pleazyng's Wayland video subsurface.
+export GDK_BACKEND=wayland XDG_SESSION_TYPE=wayland
+if [ "${1:-}" = --software ]; then
+  export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
+  shift
+fi
+check_runtime() {
+  printf 'Linux ABI root: %s\n' "$root"
+  "$root/bin/bash" -c 'set -eu; for c in readlink dirname sha256sum mkdir mktemp mv rm; do command -v "$c" >/dev/null || exit 1; done; uname -sr' ||
+    fail 'Linux Bash or coreutils failed. Check the Linux base installation.'
+  for target in "$bundle/pleazyng" "$bundle/lib/libmpv.so.2" "$bundle/lib/libflutter_linux_gtk.so"; do
+    "$loader" --library-path "$bundle/lib" --list "$target" >/dev/null ||
+      fail "Linux library check failed for $target. Install the packages in ubuntu-24.04.txt."
+  done
+  echo 'Pleazyng, Flutter and embedded mpv dependencies loaded.'
+}
+case "${1:-}" in
+  --check-runtime) check_runtime; exit 0 ;;
+  --check) check_runtime ;;
+esac
+display=${WAYLAND_DISPLAY:-wayland-0}
+case "$display" in
+  /*) socket=$display ;;
+  *) [ -n "${XDG_RUNTIME_DIR:-}" ] || fail 'Open a Wayland session with XDG_RUNTIME_DIR set.'
+     socket=$XDG_RUNTIME_DIR/$display ;;
+esac
+[ -S "$socket" ] || fail "Missing Wayland socket $socket. Start Pleazyng from a Wayland session."
+export WAYLAND_DISPLAY="$display"
+"$root/bin/bash" -c 'test -S "$1" && test -w "$1" && test -x "$2"' sh "$socket" "$bundle/pleazyng" ||
+  fail 'Linuxulator cannot access the desktop socket or runtime. Check the path mounts described in FREEBSD.txt.'
+if [ "${1:-}" = --check ]; then
+  printf 'Wayland socket visible to Linuxulator: %s\n' "$socket"
+  exit 0
+fi
+# Preserve command line arguments and the upstream portable GTK/GStreamer setup.
+exec "$root/bin/bash" "$bundle/pleazyng.sh" "$@"
