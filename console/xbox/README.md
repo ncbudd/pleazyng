@@ -33,6 +33,12 @@ the copies after library sign-out. Remove them under **On this Xbox**.
   server defaults before confirming a program or series. Reopen Scheduled
   recordings or Series recordings to verify or cancel a timer. The server
   needs a tuner, guide and recording permissions. It owns the schedule.
+- Open a movie, episode or video context menu and choose **Watch Together**.
+  Enter a display name. Host on a public Open Watch Party relay or join
+  with its six-character code. The host shares the title and duration.
+  Each guest selects their own matching copy first. The title must match
+  exactly and durations must agree within 1.5 seconds. The host's playback
+  controls drive the room. B leaves. Rejoin manually after a disconnect.
 - Select two to four compatible videos or channels in multiview. Start the
   grid, move focus for audio, press A to enlarge or restore and B to close.
 - Open EPUB, CBZ, PDF and plain text files in **Reading room**. The system

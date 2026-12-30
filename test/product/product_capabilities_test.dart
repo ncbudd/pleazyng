@@ -141,6 +141,16 @@ void main() {
     }
   });
 
+  test('Xbox rooms require a matching library source on both models', () {
+    for (final platform in ['xboxSeriesS', 'xboxSeriesX']) {
+      final edition = ProductEdition(platform: platform, channel: 'direct');
+      final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);
+      expect(room.backend, 'xbox-openwatchparty');
+      expect(room.availability, ProductAvailability.limited);
+      expect(room.limits['maxDurationDifferenceMs'], 1500);
+    }
+  });
+
   test('unknown platforms fail closed and automotive restrictions preserve music', () {
     const unknown = ProductEdition(platform: 'unrecognized', channel: 'unknown');
     expect(ProductCapabilities.forEdition(unknown).every((capability) => !capability.canConfigure), isTrue);

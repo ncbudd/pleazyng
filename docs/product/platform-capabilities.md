@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.3`.
+Catalog revision: `2026-12-30.4`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -88,8 +88,10 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Motion smoothing on switch2 | limited | switch2 | console-neural-cpu / motionProvider | Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation. |
 | ↳ Motion smoothing on xboxSeriesS | limited | xboxSeriesS | console-neural-cpu / motionProvider | Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation. |
 | ↳ Motion smoothing on xboxSeriesX | limited | xboxSeriesX | console-neural-cpu / motionProvider | Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation. |
-| [Watch Together](../../lib/watch_together/services/watch_party_relays.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5 | watch-together / source | Requires compatible media available to the participants and the selected connection/relay. The separate HarmonyOS and Roku clients do not inherit this Flutter feature. |
+| [Watch Together](../../lib/watch_together/services/watch_party_relays.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, xboxSeriesS, xboxSeriesX | watch-together / source | Requires compatible media available to the participants and the selected connection/relay. The separate HarmonyOS and Roku clients do not inherit this Flutter feature. |
 | ↳ Watch Together on ps5 | limited | ps5 | ps5-party / source | Native room and relay workflows depend on a compatible session and reachable media. |
+| ↳ Watch Together on xboxSeriesS | limited | xboxSeriesS | xbox-openwatchparty / source | Host or join using the public relays and matching seekable library videos. Host controls, exact title match, manual rejoin. |
+| ↳ Watch Together on xboxSeriesX | limited | xboxSeriesX | xbox-openwatchparty / source | Host or join using the public relays and matching seekable library videos. Host controls, exact title match, manual rejoin. |
 
 ## Evidence boundaries
 

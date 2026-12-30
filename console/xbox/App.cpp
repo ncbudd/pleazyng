@@ -53,6 +53,8 @@
 #include "routes.h"
 #include "Feeds.h"
 #include "DvrPlan.h"
+#include <winrt/Windows.Networking.Sockets.h>
+#include "Room.h"
 #include "xbox_probe.h"
 
 using namespace winrt;
@@ -287,6 +289,7 @@ struct App : ApplicationT<App> {
     #include "Channels.h"
     #include "Record.h"
     #include "Dvr.h"
+    #include "Party.h"
     void home() {
         tiles.clear();picking=false;
         refreshHome();
@@ -347,6 +350,15 @@ struct App : ApplicationT<App> {
         shell.Children().Append(scroll);
         root.Children().Append(shell);
         root.Children().Append(screen);
+        roomLabel=label(L"",18);roomLabel.IsHitTestVisible(false);
+        roomLabel.Visibility(Visibility::Collapsed);
+        roomLabel.Margin({64,32,64,0});
+        roomLabel.HorizontalAlignment(HorizontalAlignment::Left);
+        roomLabel.VerticalAlignment(VerticalAlignment::Top);
+        roomLabel.Foreground(Media::SolidColorBrush(Windows::UI::Color{255,119,245,213}));
+        root.Children().Append(roomLabel);
+        heartbeat.Interval(std::chrono::milliseconds(250));
+        heartbeat.Tick([this](auto const&,auto const&){tickRoom();});
         screen.Visibility(Visibility::Collapsed);
         screen.AreTransportControlsEnabled(true);
         screen.AutoPlay(false);
@@ -397,6 +409,11 @@ struct App : ApplicationT<App> {
     void back() {
         if(copying){cancelCopy();return;}
         if(grid){closeGrid();return;}
+        if(choosingRoom&&!playing) {
+            ++generation;leaveRoom();releaseDecoder();choosingRoom=false;
+            if(history.empty())home();else browse(history.back(),false);
+            return;
+        }
         if(decoder&&!playing){++generation;releaseDecoder();local=nullptr;status.Text(L"Opening cancelled.");return;}
         if(book){closeBook();return;}
         if (playing) { stop(false); return; }
@@ -589,7 +606,7 @@ struct App : ApplicationT<App> {
                 if (!plex) button(L"Live TV",[this]{browse({L"",L"Live TV",L"",0,true});});
             }
             tileControls();
-            if(!picking&&!top)append(label(L"Use the controller menu on a title to change watched status or favorites.",16));
+            if(!picking&&!top)append(label(L"Use the controller menu on a title to change watched status, manage favorites or start Watch Together.",16));
             if (p.offset) button(L"Previous page",[this,p]() mutable {p.offset-=limit;history.back()=p;browse(p,false);});
             std::vector<Artwork> artwork[2];
             unsigned shown=0;
@@ -657,6 +674,12 @@ struct App : ApplicationT<App> {
                     if(!plex) {
                         auto saved=flag(state,L"IsFavorite");
                         command(saved?L"Remove from favorites":L"Add to favorites",true,!saved);
+                    }
+                    if(e.type==L"movie"||e.type==L"episode"||e.type==L"video") {
+                        MenuFlyoutItem watch;
+                        watch.Text(L"Watch Together");
+                        watch.Click([this,e](auto const&,auto const&){roomSetup(e);});
+                        menu.Items().Append(watch);
                     }
                     action.ContextFlyout(menu);
                 }
@@ -804,7 +827,8 @@ struct App : ApplicationT<App> {
             auto playback=engine.PlaybackSession();
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())
                 playback.Position(TimeSpan{current.ticks});
-            engine.Play(); progress(L"Start"); timer.Start();
+            if(party)connectRoom(party);else engine.Play();
+            if(id==generation && engine){progress(L"Start");timer.Start();}
         }catch(...){displayBusy=false;if(id==generation)stop(true);}
     }
     void start(Windows::Media::Core::MediaSource const& source) {
@@ -834,6 +858,7 @@ struct App : ApplicationT<App> {
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{if(id==generation) stop(false);});
         });
         engine.AutoPlay(false);
+        if(party)party->prepared=false;
         playing=true;
         screen.SetMediaPlayer(engine);
         screen.Visibility(Visibility::Visible);
@@ -869,6 +894,7 @@ struct App : ApplicationT<App> {
         } catch (...) {} // A lost progress report must not stop playback.
     }
     void stop(bool failed) {
+        leaveRoom();
         ++generation; timer.Stop();
         if(!failed)progress(L"Stopped");
         releaseDecoder();local=nullptr;playing=false;
@@ -877,6 +903,10 @@ struct App : ApplicationT<App> {
         page.IsHitTestVisible(true); scroll.Visibility(Visibility::Visible);
         try { screen.SetMediaPlayer(nullptr); if(engine)engine.Close(); } catch (...) {}
         engine=nullptr; links={};
+        if(choosingRoom){
+            choosingRoom=false;
+            if(history.empty())home();else browse(history.back(),false);
+        }
         status.Text(failed?L"Playback failed. Check available codecs and server transcoding.":L"Playback finished.");
         if (page.Children().Size()) {
             auto first=page.Children().GetAt(0).try_as<Control>();

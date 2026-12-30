@@ -16,6 +16,7 @@
 #include <fstream>
 #include "Feeds.h"
 #include "DvrPlan.h"
+#include "Room.h"
 #include <memory>
 #include <vector>
 
@@ -44,6 +45,25 @@ int main() {
         plan.Remove(L"EndDate");
         require(!dvr::matches(plan,L"p1",L"c2"));
         puts("DVR program, channel, period and path checks passed");
+        require(together::normalize(L"a2c-3P4")==L"A2C3P4");
+        require(together::endpoint(L"A2C3P4")==L"wss://eu.relay.openwatch.party/v1/ws");
+        together::Room room;
+        auto joined=Windows::Data::Json::JsonObject::Parse(LR"({"code":"A2C3P4","you":{"peerId":"guest"},"media":{"title":"Title","durationMs":60000},"room":{"rev":1,"epoch":1,"code":"A2C3P4","participants":[{"host":true,"connected":true,"peerId":"host"},{"host":false,"connected":true,"peerId":"guest"}],"phase":"playing","positionMs":2000,"atMs":5000,"rate":1.25}})");
+        require(room.accept(joined,true,L"Title",60001)&&room.matched&&!room.host&&room.count==2);
+        require(room.target(3000)==2000&&room.target(6000)==3250&&room.target(100000)==60000);
+        auto update=joined.GetNamedObject(L"room");
+        require(!room.accept(update,false,L"Title",60001));
+        together::put(update,L"rev",2);
+        update.SetNamedValue(L"phase",Windows::Data::Json::JsonValue::CreateStringValue(L"paused"));
+        require(room.accept(update,false,L"Title",60001)&&room.target(10000)==2000);
+        require(room.status(L"ready",60001).GetNamedObject(L"match").GetNamedNumber(L"deltaMs")==1);
+        bool reject=false;
+        try{together::Room{}.accept(joined,true,L"Other",60000);}catch(hresult_invalid_argument const&){reject=true;}
+        require(reject);
+        reject=false;
+        try{together::describe(L"https://example.org/?token=test",5000,0);}catch(hresult_invalid_argument const&){reject=true;}
+        require(reject);
+        puts("Watch Together room matching, relay regions, drift, pause, stale revision and privacy checks passed");
         std::ifstream file("fixture.mkv",std::ios::binary);
         std::vector<uint8_t> fixture((std::istreambuf_iterator<char>(file)),{});
         require(!fixture.empty());

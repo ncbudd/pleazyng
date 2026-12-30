@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.3",
+  "revision": "2026-12-30.4",
   "platforms": [
     "android",
     "androidTv",
@@ -966,7 +966,9 @@
         "linux",
         "webos",
         "tizen",
-        "ps5"
+        "ps5",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "included",
       "backend": "watch-together",
@@ -986,6 +988,32 @@
           "note": "Native room and relay workflows depend on a compatible session and reachable media.",
           "evidence": [
             "ps5/native/party.hpp"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "xbox-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "maxDurationDifferenceMs": 1500
+          },
+          "note": "Host or join using the public relays and matching seekable library videos. Host controls, exact title match, manual rejoin.",
+          "evidence": [
+            "console/xbox/Room.h",
+            "console/xbox/Party.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "xbox-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "maxDurationDifferenceMs": 1500
+          },
+          "note": "Host or join using the public relays and matching seekable library videos. Host controls, exact title match, manual rejoin.",
+          "evidence": [
+            "console/xbox/Room.h",
+            "console/xbox/Party.h"
           ]
         }
       }
