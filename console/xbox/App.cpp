@@ -142,6 +142,7 @@ Source inspect(JsonObject const& media, bool plex) {
 }
 struct LibraryPage { S id, title, query; unsigned offset{}; bool live{}; };
 struct Entry { S id, title, type; int64_t ticks{}; bool folder{}; };
+struct Artwork { S path; Image image{nullptr}; };
 struct SourceLink { S original, fallback; Source info; };
 
 constexpr int64_t second=10000000;
@@ -186,6 +187,35 @@ struct App : ApplicationT<App> {
         });
         append(b);
         return b;
+    }
+    // Two sequential queues per page. Fetch through the same no-redirect
+    // connection as the catalog and keep credentials out of image URLs.
+    fire_and_forget covers(uint64_t id, std::vector<Artwork> queue) {
+        using namespace Windows::Storage::Streams;
+        while(!queue.empty() && id==generation) {
+            auto art=queue.back();queue.pop_back();
+            try {
+                HttpRequestMessage req(HttpMethod::Get(),Uri(origin+art.path));
+                req.Headers().Insert(plex?L"X-Plex-Token":L"X-Emby-Token",token);
+                auto res=co_await client.SendRequestAsync(req,HttpCompletionOption::ResponseHeadersRead);
+                if(id!=generation)co_return;
+                if(!res.IsSuccessStatusCode())continue;
+                auto input=co_await res.Content().ReadAsInputStreamAsync();
+                InMemoryRandomAccessStream data;
+                while(data.Size()<=2*1024*1024) {
+                    auto chunk=co_await input.ReadAsync(Buffer(32768),32768,InputStreamOptions::Partial);
+                    if(id!=generation)co_return;
+                    if(!chunk.Length())break;
+                    co_await data.WriteAsync(chunk);
+                }
+                if(data.Size()==0 || data.Size()>2*1024*1024)continue;
+                data.Seek(0);
+                Media::Imaging::BitmapImage bitmap;
+                bitmap.DecodePixelWidth(144);
+                co_await bitmap.SetSourceAsync(data);
+                if(id==generation)art.image.Source(bitmap);
+            } catch (...) {} // A missing poster must not hide its title.
+        }
     }
     void clear(S const& text) {
         page.Children().Clear();
@@ -455,16 +485,19 @@ struct App : ApplicationT<App> {
             auto backButton=button(history.size()>1?L"‹  Back":L"Sign out",[this]{back();});
             backButton.Focus(FocusState::Programmatic);
             S path;
+            bool resume=p.id==L"@resume";
             bool top=p.id.empty() && !p.live && p.query.empty();
             if (plex) {
                 if(top) path=L"/library/sections";
+                else if(resume) path=L"/library/onDeck";
                 else if(!p.query.empty()) path=L"/search?query="+encode(p.query);
                 else if(p.id.starts_with(L"section:")) path=L"/library/sections/"+encode(p.id.substr(8))+L"/all";
                 else path=L"/library/metadata/"+encode(p.id)+L"/children";
                 path+=(path.find(L'?')==S::npos?L"?X-Plex-Container-Start=":L"&X-Plex-Container-Start=")+std::to_wstring(p.offset)+L"&X-Plex-Container-Size=36";
             } else {
                 path=p.live?L"/LiveTv/Channels?UserId="+encode(user):L"/Users/"+encode(user)+(top?L"/Views?":L"/Items?Fields=MediaSources,UserData,Overview&SortBy=SortName");
-                if (!p.id.empty()) path+=L"&ParentId="+encode(p.id);
+                if (resume) path=L"/Users/"+encode(user)+L"/Items/Resume?MediaTypes=Video&Fields=MediaSources,UserData";
+                else if (!p.id.empty()) path+=L"&ParentId="+encode(p.id);
                 if (!p.query.empty()) path+=L"&Recursive=true&SearchTerm="+encode(p.query);
                 path+=L"&StartIndex="+std::to_wstring(p.offset)+L"&Limit=36";
             }
@@ -474,11 +507,13 @@ struct App : ApplicationT<App> {
             auto items=array(container,plex?(top?L"Directory":L"Metadata"):L"Items");
             status.Text(p.title);
             if (top) {
+                button(L"Continue watching",[this]{browse({L"@resume",L"Continue watching"});});
                 append(search);
                 button(L"Search",[this]{if(!search.Text().empty())browse({L"",L"Search results",S(search.Text())});});
                 if (!plex) button(L"Live TV",[this]{browse({L"",L"Live TV",L"",0,true});});
             }
             if (p.offset) button(L"Previous page",[this,p]() mutable {p.offset-=limit;history.back()=p;browse(p,false);});
+            std::vector<Artwork> artwork[2];
             unsigned shown=0;
             for(auto const& item:items) {
                 if(shown++>=limit) break;
@@ -493,11 +528,42 @@ struct App : ApplicationT<App> {
                 auto state=row.GetNamedObject(L"UserData",nullptr);
                 e.ticks=plex?integer(row,L"viewOffset")*10000:integer(state,L"PlaybackPositionTicks");
                 bool watched=plex?integer(row,L"viewCount")>0:flag(state,L"Played");
-                button((e.folder?L"›  ":watched?L"✓  ":L"▶  ")+e.title+(e.ticks>0?L"   •   Resume "+std::to_wstring(e.ticks/second/60)+L" min":L""),
-                    [this,e]{if(e.folder) browse({e.id,e.title});else open(e);});
+                S parent=str(row,plex?L"grandparentTitle":L"SeriesName");
+                if(!parent.empty() && e.type==L"episode")e.title=parent+L"   /   "+e.title;
+                auto action=button(e.title,[this,e]{if(e.folder) browse({e.id,e.title});else open(e);});
+                StackPanel tile;
+                tile.Orientation(Orientation::Horizontal);
+                S thumb=str(row,L"thumb");
+                if(!plex || thumb.starts_with(L"/library/metadata/")) {
+                    S path=plex?L"/photo/:/transcode?width=144&height=216&minSize=1&url="+encode(thumb)
+                               :L"/Items/"+encode(e.id)+L"/Images/Primary?maxWidth=144&maxHeight=216&quality=86";
+                    Image poster;
+                    poster.Width(68);poster.Height(96);poster.Stretch(Media::Stretch::UniformToFill);
+                    poster.Margin({0,0,16,0});
+                    tile.Children().Append(poster);
+                    artwork[shown%2].insert(artwork[shown%2].begin(),Artwork{path,poster});
+                }
+                StackPanel description;
+                description.VerticalAlignment(VerticalAlignment::Center);
+                auto title=label(e.title,23);
+                title.MaxLines(2); title.MaxWidth(std::max(300.,root.ActualWidth()-350));
+                title.TextTrimming(TextTrimming::CharacterEllipsis);
+                description.Children().Append(title);
+                S meta=e.type;
+                auto year=integer(row,plex?L"year":L"ProductionYear");
+                if(year>0)meta+=L"   •   "+std::to_wstring(year);
+                if(e.ticks>0)meta+=L"   •   Resume at "+std::to_wstring(e.ticks/second/60)+L" min";
+                else if(watched)meta+=L"   •   Watched";
+                else if(e.folder)meta+=L"   •   Browse";
+                auto subtitle=label(meta,17);
+                subtitle.Foreground(Media::SolidColorBrush(Windows::UI::Color{255,143,227,207}));
+                description.Children().Append(subtitle);
+                tile.Children().Append(description);
+                action.Content(tile);
             }
+            for(auto& lane:artwork)covers(id,std::move(lane));
             if(!items.Size()) append(label(L"No titles found."));
-            if(items.Size()>=limit && p.query.empty()) button(L"Next page",[this,p]() mutable {p.offset+=limit;history.back()=p;browse(p,false);});
+            if(items.Size()>=limit && (p.query.empty() || !plex)) button(L"Next page",[this,p]() mutable {p.offset+=limit;history.back()=p;browse(p,false);});
         } catch (...) { if(id==generation) status.Text(L"Library unavailable. Go back and check your connection."); }
     }
     fire_and_forget open(Entry e) {
