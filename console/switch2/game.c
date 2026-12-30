@@ -11,12 +11,13 @@
 #include "image_config.h"
 #include "stb_image.h"
 #include "game_wire.h"
+#include "game_avc.h"
 
 static struct {
     char base[272],auth[80],queue[12][160],last[160];
     unsigned count,threads;
     int w,h;
-    bool connected,analog;
+    bool connected,analog,avc;
     atomic_bool quit,error;
     pthread_t workers[3];
     uint32_t *ready,*shown;
@@ -29,7 +30,7 @@ static bool post(NetClient *client,const char *op,const char *json,uint64_t *seq
     snprintf(url,sizeof url,"%s/roku/%s",game.base,op);
     NetRequest r={.url=url,.authorization=game.auth,.post_json=json,.timeout_s=3,
                   .gateway=true,.game_sequence=seq};
-    return netFetchText(client,&r,seq?512*1024:4096,response);
+    return netFetchText(client,&r,seq?(game.avc?PLZ_BATCH_MAX:512*1024):4096,response);
 }
 // Static, page-aligned buffers outlive the device queue, including a cancelled session.
 static void sound(const char *pcm) {
@@ -47,6 +48,7 @@ static void sound(const char *pcm) {
 static void *worker(void *arg) {
     int kind=(int)(intptr_t)arg;
     NetClient *client=netClientOpen();
+    PlzAVC decoder={0};
     uint64_t last=0;
     while(client&&!game.quit) {
         char body[160]={0};
@@ -68,12 +70,18 @@ static void *worker(void *arg) {
         if(!post(client,kind?"audio":"frame",body,&seq,&response))break;
         if(response.status==204){netResponseFree(&response);continue;}
         uint8_t *bytes=(uint8_t*)response.data;
-        int valid=plz_media(bytes,response.size,seq,last,kind);
+        int avc=!kind && game.avc;
+        int valid=avc ? seq>last && plz_avc_decode(&decoder,bytes,response.size,seq-last) :
+                        plz_media(bytes,response.size,seq,last,kind);
         if(valid && kind)sound(response.data+44);
         if(valid && !kind) {
             int w,h,c;
             uint32_t *image=NULL;
-            if(stbi_info_from_memory(bytes,response.size,&w,&h,&c)&&w>0&&h>0&&w<=1280&&h<=720)
+            if(avc) {
+                w=decoder.latest->width;h=decoder.latest->height;
+                image=malloc((size_t)w*h*4);
+                if(image)plz_game_pixels(decoder.latest,(uint8_t*)image,0);
+            } else if(stbi_info_from_memory(bytes,response.size,&w,&h,&c)&&w>0&&h>0&&w<=1280&&h<=720)
                 image=(uint32_t*)stbi_load_from_memory(bytes,response.size,&w,&h,&c,4);
             if(!image)valid=0;
             else {
@@ -87,6 +95,7 @@ static void *worker(void *arg) {
         if(!valid)break;
         last=seq;
     }
+    plz_avc_close(&decoder);
     if(!game.quit)game.error=true;
     if(client)netClientClose(client);
     return NULL;
@@ -122,6 +131,7 @@ static void launch(int moon) {
         if(plz_key(session)) {
             snprintf(game.auth,sizeof game.auth,"Bearer %s",session);
             game.connected=true;
+            game.avc=json_is_true(json_object_get(root,"h264"));
             game.analog=json_is_true(json_object_get(root,"gamepad"));
             stereo=json_is_true(json_object_get(root,"audio"));
         }

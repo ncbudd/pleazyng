@@ -33,7 +33,9 @@
         Image picture;
         DispatcherTimer tick;
         std::unique_ptr<SoundQueue> sound;
-        bool analog{},sending{};
+        bool analog{},sending{},avc{};
+        PlzAVC decoder{};
+        ~RemoteGame(){plz_avc_close(&decoder);}
         std::string last;
         std::deque<std::string> events;
     };
@@ -55,6 +57,7 @@
         HttpRequestMessage req(HttpMethod::Post(),Uri(host+L"/roku/"+op));
         req.Headers().Authorization(Headers::HttpCredentialsHeaderValue(L"Bearer",key));
         req.Headers().Insert(L"X-Pleazyng-Video",L"720p");
+        if(op==L"start")req.Headers().Insert(L"X-Pleazyng-Codec",L"h264");
         req.Content(HttpStringContent(json,Windows::Storage::Streams::UnicodeEncoding::Utf8,L"application/json"));
         auto res=co_await client.SendRequestAsync(req,HttpCompletionOption::ResponseHeadersRead);
         res.EnsureSuccessStatusCode();co_return res;
@@ -95,8 +98,32 @@
                 if(reply.StatusCode()==HttpStatusCode::NoContent)continue;
                 auto raw=to_string(reply.Headers().Lookup(sound?L"X-Audio-Sequence":L"X-Frame-Sequence"));
                 auto seq=plz_sequence(raw.data(),raw.size());
-                auto bytes=co_await bounded(reply,sound?19244:524288);
+                auto bytes=co_await bounded(reply,sound?19244:g->avc?PLZ_BATCH_MAX:524288);
                 if(game!=g)co_return;
+                if(!sound&&g->avc) {
+                    apartment_context ui;
+                    co_await resume_background();
+                    std::vector<uint8_t> pixels;
+                    int w=0,h=0;
+                    try {
+                        if(seq>last&&plz_avc_decode(&g->decoder,bytes.data(),bytes.Length(),seq-last)) {
+                            auto f=g->decoder.latest;
+                            w=f->width;h=f->height;pixels.resize(size_t(w)*h*4);
+                            plz_game_pixels(f,pixels.data(),1);
+                        }
+                    }catch(...){pixels.clear();}
+                    co_await ui;
+                    if(game!=g)co_return;
+                    if(pixels.empty())throw hresult_invalid_argument();
+                    auto bitmap=g->picture.Source().try_as<Media::Imaging::WriteableBitmap>();
+                    if(!bitmap||bitmap.PixelWidth()!=w||bitmap.PixelHeight()!=h) {
+                        bitmap=Media::Imaging::WriteableBitmap(w,h);g->picture.Source(bitmap);
+                    }
+                    auto buffer=bitmap.PixelBuffer();
+                    if(buffer.Capacity()<pixels.size())throw hresult_invalid_argument();
+                    memcpy(buffer.data(),pixels.data(),pixels.size());bitmap.Invalidate();
+                    last=seq;continue;
+                }
                 if(!plz_media(bytes.data(),bytes.Length(),seq,last,sound))throw hresult_invalid_argument();
                 if(sound)g->sound->play(bytes.data()+44);
                 else {
@@ -161,6 +188,7 @@
             if(!plz_key(to_string(hstring(session)).c_str()))throw hresult_invalid_argument();
             if(id!=generation){releaseGame(host,session);co_return;}
             game=std::make_shared<RemoteGame>();game->host=host;game->key=session;game->analog=flag(json,L"gamepad");
+            game->avc=flag(json,L"h264");
             if(flag(json,L"audio")) {
                 game->sound=std::make_unique<SoundQueue>();
                 if(!game->sound->open())game->sound.reset();

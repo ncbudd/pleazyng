@@ -82,9 +82,13 @@ void main() {
       for (final feature in [ProductFeature.steamRemotePlay, ProductFeature.moonlight]) {
         final receiver = ProductCapabilities.evaluate(feature, edition);
         expect(receiver.availability, ProductAvailability.limited);
-        expect(receiver.backend, 'jpeg-wav-gateway');
+        expect(receiver.backend, platform == 'roku' ? 'jpeg-wav-gateway' : 'console-avc-gateway');
         expect(receiver.requirement, 'gateway');
-        expect(receiver.limits, {'maxWidth': 1280, 'maxHeight': 720, 'maxFps': 20, 'controllers': 1, 'hdr': false});
+        expect(receiver.limits['maxWidth'], platform == 'roku' ? 1280 : 4096);
+        expect(receiver.limits['maxHeight'], platform == 'roku' ? 720 : 2160);
+        expect(receiver.limits['controllers'], 1);
+        expect(receiver.limits['hdr'], isFalse);
+        expect(receiver.limits[platform == 'roku' ? 'maxFps' : 'jpegMaxHeight'], platform == 'roku' ? 20 : 720);
         expect(receiver.runtime, ProductRuntimeAvailability.unknown);
       }
     }

@@ -34,7 +34,10 @@ def switch(nro, archive, version):
     with tarfile.open(archive) as sources:
         for name in ("player/LICENSE", "player/NOTICE.pleazyng", "player/source/portable_fel.h",
                      "player/source/fel.h", "player/source/video.c", "devkit/Dockerfile",
-                     "pleazyng/LICENSE", "player/Makefile"):
+                     "pleazyng/LICENSE", "player/Makefile",
+                     "player/source/midpoint.h", "player/source/motion_weights.hpp",
+                     "player/source/game_avc.h", "player/source/game.c",
+                     "player/source/extras.c", "player/source/novel.h"):
             require(sources.getmember(name).size > 0, name)
         require("player/source/updatefetch.c" not in sources.getnames(), "foreign updater")
 
@@ -54,6 +57,12 @@ def xbox(bundle, deps, version):
             exe = pkg.read(app.find(".//{*}Application").attrib["Executable"])
             require(exe[:2] == b"MZ" and exe[struct.unpack_from("<I", exe, 60)[0]:][:6] == b"PE\0\0d\x86",
                     "missing AMD64 executable")
+            names = {name.lower() for name in pkg.namelist()}
+            for dll in ("avcodec-62.dll", "avformat-62.dll", "avutil-60.dll", "swresample-6.dll"):
+                require(dll in names and pkg.getinfo(dll).file_size > 0, f"missing UWP decoder library {dll}")
+            require("ffmpeg-version.txt" in names and any(name.startswith("ffmpeg-licenses/") for name in names),
+                    "missing FFmpeg attribution")
+            require("stb-license.txt" in names, "missing reader attribution")
             require(pkg.testzip() is None, "corrupt inner MSIX")
     with ZipFile(deps) as z:
         require(z.testzip() is None and "Pleazyng.cer" in z.namelist(), "missing Dev Mode certificate")

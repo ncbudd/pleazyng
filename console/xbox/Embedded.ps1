@@ -6,7 +6,7 @@ Invoke-Checked nuget.exe @('install','FFmpegInteropX.UWP.FFmpeg','-Version',$ffv
     '-NonInteractive','-DirectDownload','-NoCache')
 Move-Item "$base\FFmpegInteropX.UWP.FFmpeg" $ffroot
 $native = "$ffroot\runtimes\win-x64\native"
-$ffincludes = @("/I$ffroot\include","/I$base","/I$PSScriptRoot\..\video","/I$PSScriptRoot\..\..\ps5\native")
+$ffincludes = @("/I$PSScriptRoot\..\common","/I$ffroot\include","/I$base","/I$PSScriptRoot\..\video","/I$PSScriptRoot\..\..\ps5\native")
 $fflibs = @()
 foreach ($part in 'avcodec','avformat','avutil','swresample') {
     $lib = @(Get-ChildItem "$native\$part*.lib")

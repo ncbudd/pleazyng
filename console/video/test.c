@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "fel.h"
+#include "avc_test.h"
 
 static AVFrame *frame(int width, int64_t stamp, int code) {
     AVFrame *f = av_frame_alloc();
@@ -44,6 +45,7 @@ static void attach_rpu(AVFrame *b) {
 }
 
 int main(void) {
+    game_test();
     AVDOVIDecoderConfigurationRecord cfg = {
         .dv_profile=7, .bl_present_flag=1, .el_present_flag=1,
         .rpu_present_flag=1, .dv_bl_signal_compatibility_id=6

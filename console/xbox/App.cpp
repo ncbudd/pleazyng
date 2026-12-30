@@ -167,6 +167,9 @@ constexpr unsigned limit=36;
 }
 
 #include "Embedded.h"
+extern "C" {
+#include "../common/game_avc.h"
+}
 
 struct App : ApplicationT<App> {
     Grid root;

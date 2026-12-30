@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.1",
+  "revision": "2026-12-30.2",
   "platforms": [
     "android",
     "androidTv",
@@ -324,53 +324,59 @@
         },
         "switch2": {
           "availability": "limited",
-          "backend": "jpeg-wav-gateway",
+          "backend": "console-avc-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 1280,
-            "maxHeight": 720,
-            "maxFps": 20,
+            "maxWidth": 4096,
+            "maxHeight": 2160,
             "controllers": 1,
-            "hdr": false
+            "hdr": false,
+            "jpegMaxHeight": 720
           },
-          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
           "evidence": [
             "console/switch2/game.c",
-            "server/cmd/steam-player/roku.go"
+            "server/cmd/steam-player/roku.go",
+            "console/common/game_avc.h",
+            "server/cmd/steam-player/console_video.go"
           ]
         },
         "xboxSeriesS": {
           "availability": "limited",
-          "backend": "jpeg-wav-gateway",
+          "backend": "console-avc-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 1280,
-            "maxHeight": 720,
-            "maxFps": 20,
+            "maxWidth": 4096,
+            "maxHeight": 2160,
             "controllers": 1,
-            "hdr": false
+            "hdr": false,
+            "jpegMaxHeight": 720
           },
-          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
           "evidence": [
             "console/xbox/Game.h",
-            "server/cmd/steam-player/roku.go"
+            "server/cmd/steam-player/roku.go",
+            "console/common/game_avc.h",
+            "server/cmd/steam-player/console_video.go"
           ]
         },
         "xboxSeriesX": {
           "availability": "limited",
-          "backend": "jpeg-wav-gateway",
+          "backend": "console-avc-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 1280,
-            "maxHeight": 720,
-            "maxFps": 20,
+            "maxWidth": 4096,
+            "maxHeight": 2160,
             "controllers": 1,
-            "hdr": false
+            "hdr": false,
+            "jpegMaxHeight": 720
           },
-          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
           "evidence": [
             "console/xbox/Game.h",
-            "server/cmd/steam-player/roku.go"
+            "server/cmd/steam-player/roku.go",
+            "console/common/game_avc.h",
+            "server/cmd/steam-player/console_video.go"
           ]
         },
         "ps5": {
@@ -470,53 +476,59 @@
         },
         "switch2": {
           "availability": "limited",
-          "backend": "jpeg-wav-gateway",
+          "backend": "console-avc-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 1280,
-            "maxHeight": 720,
-            "maxFps": 20,
+            "maxWidth": 4096,
+            "maxHeight": 2160,
             "controllers": 1,
-            "hdr": false
+            "hdr": false,
+            "jpegMaxHeight": 720
           },
-          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
           "evidence": [
             "console/switch2/game.c",
-            "server/cmd/steam-player/roku.go"
+            "server/cmd/steam-player/roku.go",
+            "console/common/game_avc.h",
+            "server/cmd/steam-player/console_video.go"
           ]
         },
         "xboxSeriesS": {
           "availability": "limited",
-          "backend": "jpeg-wav-gateway",
+          "backend": "console-avc-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 1280,
-            "maxHeight": 720,
-            "maxFps": 20,
+            "maxWidth": 4096,
+            "maxHeight": 2160,
             "controllers": 1,
-            "hdr": false
+            "hdr": false,
+            "jpegMaxHeight": 720
           },
-          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
           "evidence": [
             "console/xbox/Game.h",
-            "server/cmd/steam-player/roku.go"
+            "server/cmd/steam-player/roku.go",
+            "console/common/game_avc.h",
+            "server/cmd/steam-player/console_video.go"
           ]
         },
         "xboxSeriesX": {
           "availability": "limited",
-          "backend": "jpeg-wav-gateway",
+          "backend": "console-avc-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 1280,
-            "maxHeight": 720,
-            "maxFps": 20,
+            "maxWidth": 4096,
+            "maxHeight": 2160,
             "controllers": 1,
-            "hdr": false
+            "hdr": false,
+            "jpegMaxHeight": 720
           },
-          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
           "evidence": [
             "console/xbox/Game.h",
-            "server/cmd/steam-player/roku.go"
+            "server/cmd/steam-player/roku.go",
+            "console/common/game_avc.h",
+            "server/cmd/steam-player/console_video.go"
           ]
         },
         "ps5": {

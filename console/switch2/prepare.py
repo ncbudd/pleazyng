@@ -200,14 +200,14 @@ edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || 
     v->width = par->width & ~1;""")
 
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "game_wire.h"):
+for name in ("novel.h", "midpoint.h", "game_wire.h", "game_avc.h"):
     shutil.copy(ROOT / "console/common" / name, src)
 for name in ("extras.h", "extras.c", "game.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
 edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")
 edit("net.c", "    if (r->post_json)\n        headers", """    if (r->gateway)
-        headers = curl_slist_append(headers, "X-Pleazyng-Video: 720p");
+        { headers = curl_slist_append(headers, "X-Pleazyng-Video: 720p"); headers = curl_slist_append(headers, "X-Pleazyng-Codec: h264"); }
     if (r->post_json)
         headers""")
 edit("net.c", "if (unchecked &&", "if (!r->gateway && unchecked &&")
