@@ -28,6 +28,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("target_link_libraries(jni delayimp)", self.windows_cmake)
 
     def test_steam_opus_runtime_is_installed_beside_the_windows_app(self) -> None:
+        self.assertIn("add_dependencies(${BINARY_NAME} opus)", self.windows_runner_cmake)
         self.assertIn(
             'install(TARGETS opus\n    RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"\n    COMPONENT Runtime)',
             self.windows_cmake,

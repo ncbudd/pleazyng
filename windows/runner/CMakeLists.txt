@@ -142,6 +142,12 @@ if(PLEZY_STEAM_RECEIVER)
   set_source_files_properties("games/steam_plugin.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
   target_compile_definitions(${BINARY_NAME} PRIVATE PLEZY_STEAM_RECEIVER=1 _WIN32_WINNT=0x0602)
   target_link_libraries(${BINARY_NAME} PRIVATE plezy_steam_windows bcrypt dxgi)
+  # The Opus target is excluded from the default build inside the bundled
+  # Steam project. Build it explicitly so the Windows runtime install rule can
+  # stage opus.dll beside the app.
+  if(TARGET opus)
+    add_dependencies(${BINARY_NAME} opus)
+  endif()
 endif()
 
 option(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS
