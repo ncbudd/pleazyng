@@ -1,6 +1,8 @@
+import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -260,19 +262,39 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertNotIn('self.wait("Player")', harness)
         self.assertNotIn('self.wait("Overview")', harness)
 
+    def test_appearance_back_waits_for_destination_semantics(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        theme_capture = harness.index('self.capture("settings-appearance-theme-dark")')
+        theme_back = harness.index('self.click("Back")', theme_capture)
+        appearance_heading = harness.index('self.wait("Appearance")', theme_back)
+        appearance_back = harness.index('self.wait("Back")', appearance_heading)
+        parent_back = harness.index('self.click("Back")', appearance_back)
+
+        self.assertLess(theme_back, appearance_heading)
+        self.assertLess(appearance_heading, appearance_back)
+        self.assertLess(appearance_back, parent_back)
+
     def test_missing_linux_back_semantics_is_recorded_before_pointer_fallback(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(
             linux_desktop_interactive_qa.DesktopUiSession
         )
         session.findings = []
         session.events = []
+        session.request = Mock(return_value=[{"tree_index": 10, "name": "", "role": "push button"}])
         session.capture = Mock()
         session.wait_until_visible = Mock(return_value=False)
         session.pointer_click = Mock()
         session.wait = Mock()
         session.click = Mock()
+        with tempfile.TemporaryDirectory() as evidence_root:
+            session.evidence = Path(evidence_root)
 
-        session.return_from_movie_details("Maestro Movie")
+            session.return_from_movie_details("Maestro Movie")
+
+            self.assertEqual(
+                json.loads((session.evidence / "movie-details-native-buttons.json").read_text(encoding="utf-8")),
+                [{"tree_index": 10, "name": "", "role": "push button"}],
+            )
 
         self.assertEqual(
             session.findings,
@@ -291,6 +313,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
                 unittest.mock.call("movie-details-back-missing-accessibility"),
             ]
         )
+        session.request.assert_called_once_with("dump-buttons")
         session.pointer_click.assert_called_once_with(
             26,
             34,
