@@ -41,6 +41,9 @@ the copies after library sign-out. Remove them under **On this Xbox**.
   controls drive the room. B leaves. Rejoin manually after a disconnect.
 - Select two to four compatible videos or channels in multiview. Start the
   grid, move focus for audio, press A to enlarge or restore and B to close.
+  Eligible files use the same automatic FEL processing and optional SDR
+  motion smoothing as single playback. Live channels use the system player.
+  Save the multiview report in Playback capabilities for per-pane diagnostics.
 - Open EPUB, CBZ, PDF and plain text files in **Reading room**. The system
   picker depends on storage providers available on the device.
 - **Game streaming** connects directly to a Moonlight or Steam PC on your

@@ -145,7 +145,7 @@ struct Decoder {
         plz_layers_clear(&layers);swr_free(&mix);avformat_close_input(&fmt);
         if(io){av_freep(&io->buffer);avio_context_free(&io);}
     }
-    void open(bool autoFEL,bool neural,bool accelerate=true) {
+    void open(bool autoFEL,bool neural,bool accelerate=true,bool pane=false) {
         if(input.file)input.size=input.file.Size();
         input.fetch();
         auto buffer=static_cast<uint8_t*>(av_malloc(65536));
@@ -172,7 +172,12 @@ struct Decoder {
         auto params=fmt->streams[selected]->codecpar;
         bool tagged=av_packet_side_data_get(params->coded_side_data,params->nb_coded_side_data,
                                             AV_PKT_DATA_DOVI_CONF)!=nullptr;
-        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && ((autoFEL && tagged) || (neural && !tagged && params->format==AV_PIX_FMT_YUV420P)));
+        if(tagged) {
+            auto side=av_packet_side_data_get(params->coded_side_data,params->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
+            require(side->size>=sizeof(AVDOVIDecoderConfigurationRecord));
+            profile=reinterpret_cast<const AVDOVIDecoderConfigurationRecord*>(side->data)->dv_profile;
+        }
+        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && ((autoFEL && tagged) || ((neural||pane) && !tagged && params->format==AV_PIX_FMT_YUV420P)));
         usedDevice=video.codec->hw_device_ctx!=nullptr;
         auto st=fmt->streams[video.stream];
         auto p=st->codecpar;
@@ -181,7 +186,7 @@ struct Decoder {
         auto fps=av_guess_frame_rate(fmt,st,nullptr);
         require(fps.num>0&&fps.den>0);
         period=av_rescale_q(1,av_inv_q(fps),ticks);
-        require(period>=300000&&period<=520000);
+        require(period>=(pane?160000:300000)&&period<=520000);
         auto sd=av_packet_side_data_get(p->coded_side_data,p->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
         if(sd) {
             require(sd->size>=sizeof(AVDOVIDecoderConfigurationRecord));
@@ -197,9 +202,9 @@ struct Decoder {
             }catch(...){gpu.reset();}
             if(p->extradata_size>=23&&p->extradata[0]==1)layers.lengths=1+(p->extradata[21]&3);
         } else {
-            require(neural&&p->color_trc==AVCOL_TRC_BT709&&
+            require((neural||pane)&&p->format==AV_PIX_FMT_YUV420P&&p->color_trc==AVCOL_TRC_BT709&&
                     p->color_space==AVCOL_SPC_BT709 && p->color_range!=AVCOL_RANGE_JPEG);
-            motion=true;
+            motion=neural&&period>=300000;
         }
         audio.init(fmt,AVMEDIA_TYPE_AUDIO);
         if(audio.codec) {
@@ -382,11 +387,11 @@ struct Decoder {
             // midpoint with its source frame still pending. A nominal period
             // would skip that picture or duplicate it on VFR material.
             videoEnd=std::min(duration,frame.Timestamp().count()+1);
-            ++delivered;
             if(elapsed>period)++missed;
             maximumUs=std::max(maximumUs.load(),unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX)));
             late=elapsed>period?late+1:0;
             require(late<4);
+            ++delivered;
             return frame;
         }
         return nullptr;

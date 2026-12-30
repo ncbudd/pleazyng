@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Five-second playback samples. Never infer HDMI signaling or scanout from
-// decoder throughput. Xbox grid samples expose timeline progress only.
+// decoder throughput. System-only Xbox panes expose timeline progress only.
 #pragma once
 #include <stdint.h>
 #include <stdio.h>

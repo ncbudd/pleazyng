@@ -317,9 +317,11 @@ struct App : ApplicationT<App> {
             append(label(lastPath,17));
             button(L"Save last embedded playback report",[this]{saveReport();});
         }
+        if(!gridReport.empty())button(L"Save last multiview report",[this]{saveReport(false,true);});
         if(!timedReport.empty()) {
             append(label(L"Longest 4K runs in seconds • FEL "+std::to_wstring(soak.best[PLZ_FEL]/1000)+
                 L" • Neural "+std::to_wstring(soak.best[PLZ_NEURAL]/1000)+
+                L" • Four decoded streams "+std::to_wstring(soak.best[PLZ_GRID]/1000)+
                 L" • Four clocks "+std::to_wstring(soak.best[PLZ_GRID_CLOCK]/1000)+
                 L" • DV request "+std::to_wstring(soak.best[PLZ_DV_CLOCK]/1000),17));
             button(L"Save last timed playback report",[this]{saveReport(true);});
@@ -821,7 +823,7 @@ struct App : ApplicationT<App> {
                 if(e.type==L"tvchannel") src.original.clear();
             }
             src.info.audio=e.type==L"track" || e.type==L"audio";
-            if(add)addTile(e.title,src);else play(e,src);
+            if(add)addTile(e.title,src,e.type==L"tvchannel");else play(e,src);
         } catch (...) {if(id==generation)status.Text(L"No playable source. Check the server and access permissions.");}
     }
     fire_and_forget pick() {

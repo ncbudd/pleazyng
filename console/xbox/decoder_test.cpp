@@ -71,6 +71,19 @@ int main() {
         auto d=std::make_shared<Decoder>();
         InMemoryRandomAccessStream input; DataWriter writer;
         writer.WriteBytes(fixture);input.WriteAsync(writer.DetachBuffer()).get();
+        {
+            auto pane=std::make_shared<Decoder>();
+            pane->input.file=input.CloneStream();
+            pane->open(false,false,false,true);
+            require(!pane->motion&&!pane->profile);
+            unsigned frames=0;
+            while(auto s=pane->next(false)) {
+                require(s.Buffer().Length()==96*64*3/2);
+                ++frames;
+            }
+            require(frames==24&&pane->delivered==24&&pane->generated==0);
+            puts("Grid SDR playback counted all source pictures without interpolation");
+        }
         d->input.file=input;
         puts("Opening H.264 + AAC via the packaged UWP libraries");
         d->open(true,true);

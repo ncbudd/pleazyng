@@ -67,8 +67,12 @@ grid. ZL + B closes a pane. Release ZL alone to rewind where supported.
 The main player owns audio, progress, subtitles and server recovery.
 On Xbox enable multiview before choosing sources. Select **Start multiview**,
 move focus with the D-pad, press A to enlarge or restore and B to close.
-Single-player enhancement settings do not apply to Xbox panes. Decoder
-resources can limit concurrent streams on every device.
+Xbox opens independent decoders for seekable, supported sources. Automatic
+processing includes Profile 5 reshaping and Profile 7 FEL. Optional motion
+applies to eligible SDR streams. A pane can recover to system playback or
+server conversion without restarting its neighbours. A known Profile 5
+input requires reshaping or conversion. Live channels use system playback.
+Decoder resources can limit concurrent streams on every device.
 
 ### Live TV, recording and podcasts
 

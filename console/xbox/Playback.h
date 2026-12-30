@@ -38,10 +38,10 @@
         try {start(embedded::Decoder::create(decoder));}
         catch(...) {recoverDecoder(false);}
     }
-    fire_and_forget saveReport(bool timed=false) {
-        auto data=timed?timedReport:report;
+    fire_and_forget saveReport(bool timed=false,bool panes=false) {
+        auto data=panes?gridReport:timed?timedReport:report;
         if(data.empty())co_return;
-        S name=timed?L"last-soak.json":L"last-playback.json";
+        S name=panes?L"last-grid.json":timed?L"last-soak.json":L"last-playback.json";
         auto id=generation;
         try {
             auto folder=ApplicationData::Current().LocalFolder();

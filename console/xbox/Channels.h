@@ -23,7 +23,7 @@
                 SourceLink source{channel.url,{},{}};
                 source.info.audio=channel.audio;
                 if(picking&&!channel.audio) {
-                    addTile(channel.title,source);
+                    addTile(channel.title,source,true);
                     if(tiles.size()==2)button(L"Start multiview",[this]{openGrid();});
                 } else play({L"",channel.title,channel.audio?L"audio":L"tvchannel"},source);
             });

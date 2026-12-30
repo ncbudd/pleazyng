@@ -432,7 +432,7 @@ def soak(data, route):
     if not 5000 * data["intervals"] <= elapsed <= 6500 * data["intervals"] or sum(
             data[field] for field in RUNS.values()) > elapsed or data["error"] > 1:
         raise ValueError("Inconsistent sample duration or result")
-    absent = ("grid",) if device == "xbox" else ("grid-clock", "dv-clock")
+    absent = () if device == "xbox" else ("grid-clock", "dv-clock")
     if route in absent or any(data[RUNS[field]] for field in absent):
         raise ValueError("Unsupported measurement for this device")
     issues = []

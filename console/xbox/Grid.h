@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Inside App. The system player owns a separate session for each pane.
+// Inside App. Each pane owns its player, input and recovery state.
     struct Tile {
         S title;
         SourceLink src;
-        bool converted{};
+        bool live{},needsReshape{};
+        PanePath path{PanePath::unavailable};
+        std::shared_ptr<embedded::Decoder> opening,active;
+        JsonObject counters{nullptr};
+        int64_t resume{};
         MediaPlayer player{nullptr};
         MediaPlayerElement view{nullptr};
         Button button{nullptr};
     };
     std::vector<Tile> tiles;
+    hstring gridReport;
     Grid grid{nullptr};
     bool picking{};
     int zoom{-1}, audible{-1};
-    void addTile(S title, SourceLink src) {
+    void addTile(S title, SourceLink src,bool live=false) {
         if(tiles.size()>=4){status.Text(L"Four panes selected. Open multiview or clear the selection.");return;}
         auto c=probe();c.automatic=automatic.IsOn();c.server=!src.fallback.empty();
         auto route=select(src.info,c);
-        bool convert=route==Path::convert||route==Path::reshape||src.original.empty();
+        bool convert=route==Path::convert||src.original.empty();
         if(route==Path::unavailable || (convert&&!c.server)||src.info.audio) {
             status.Text(L"Select a compatible video source.");return;
         }
-        tiles.push_back({title,src,convert});
+        Tile t;t.title=title;t.src=src;t.live=live;
+        tiles.push_back(std::move(t));
         status.Text(title+L" added   •   "+std::to_wstring(tiles.size())+L" of 4");
 
     }
@@ -32,16 +38,50 @@
         button(L"Start multiview",[this]{openGrid();});
         button(L"Clear panes",[this]{tiles.clear();status.Text(L"Selection cleared.");});
     }
-    void closeGrid() {
-        endTiming(false);
-        ++generation;
-        for(auto &pane:tiles) {
+    static void detachTile(Tile &t) {
+        if(t.opening){t.opening->input.stopped=true;t.opening.reset();}
+        if(t.active) {
+            auto d=std::move(t.active);
+            d->input.stopped=true;
             try {
-                if(pane.view)pane.view.SetMediaPlayer(nullptr);
-                if(pane.player)pane.player.Close();
+                JsonObject data;
+                auto count=[&](const wchar_t *key,unsigned n){data.Insert(key,JsonValue::CreateNumberValue(n));};
+                count(L"width",d->width);count(L"height",d->height);count(L"profile",d->profile);
+                count(L"sourceFrames",d->delivered.load());count(L"fel",d->enhanced.load());
+                count(L"rpuOnly",d->mapped.load());count(L"midpoints",d->generated.load());
+                count(L"d3d11va",d->decodedOnDevice.load());count(L"gpu",d->onGpu.load());
+                count(L"overBudget",d->missed.load());count(L"peakUs",d->maximumUs.load());
+                t.counters=data;
             }catch(...) {}
-            pane.view=nullptr;pane.player=nullptr;pane.button=nullptr;
         }
+        try {if(t.view)t.view.SetMediaPlayer(nullptr);}catch(...) {}
+        try {if(t.player)t.player.Close();}catch(...) {}
+        t.player=nullptr;
+    }
+    void closeGrid() {
+        ++generation;
+        bool failed=false;
+        for(auto &t:tiles) {
+            failed|=t.path==PanePath::unavailable;
+            detachTile(t);
+            t.view=nullptr;t.button=nullptr;
+        }
+        endTiming(failed);
+        try {
+            JsonArray panes;
+            for(auto &t:tiles) {
+                JsonObject row;
+                auto route=t.path==PanePath::embedded?(t.counters?L"embedded":L"opening"):
+                           t.path==PanePath::convert?L"server":t.path==PanePath::original?L"system":L"failed";
+                row.Insert(L"route",JsonValue::CreateStringValue(route));
+                if(t.counters)row.Insert(L"decoder",t.counters);
+                panes.Append(row);
+            }
+            JsonObject data;
+            data.Insert(L"schema",JsonValue::CreateNumberValue(1));
+            data.Insert(L"platform",JsonValue::CreateStringValue(L"xbox"));
+            data.Insert(L"panes",panes);gridReport=data.Stringify();
+        }catch(...){gridReport.clear();}
         if(grid) {
             uint32_t i;
             if(root.Children().IndexOf(grid,i))root.Children().RemoveAt(i);
@@ -64,30 +104,88 @@
             btn.BorderBrush(Media::SolidColorBrush(int(i)==index?Windows::UI::Color{255,91,223,187}:Windows::UI::Color{255,20,26,34}));
         }
     }
+    void retryTile(unsigned index,uint64_t id) {
+        auto &t=tiles.at(index);
+        try {
+            if(t.player&&!t.live)t.resume=std::max(t.resume,t.player.PlaybackSession().Position().count());
+        }catch(...) {}
+        detachTile(t);
+        t.path=paneRecovery(t.path,t.needsReshape,!t.src.fallback.empty());
+        startTile(index,id);
+    }
     void startTile(unsigned index,uint64_t id) {
-        auto &tile=tiles.at(index);
-        if(tile.player){tile.view.SetMediaPlayer(nullptr);tile.player.Close();}
-        tile.player=MediaPlayer();
-        tile.player.AutoPlay(false);
-        tile.player.IsMuted(int(index)!=audible);
-        tile.player.CommandManager().IsEnabled(false);
-        auto dispatch=root.Dispatcher();
-        tile.player.MediaFailed([this,dispatch,index,id](MediaPlayer const& sender,auto const&){
-            dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,index,id,sender]{
-                if(id!=generation||!grid||index>=tiles.size()||tiles[index].player!=sender)return;
-                auto &t=tiles[index];
+        auto &t=tiles.at(index);
+        if(t.path==PanePath::unavailable) {
+            try {t.button.Content(label(t.title+L"   •   Playback unavailable",18));}catch(...) {}
+            return;
+        }
+        try {
+            t.player=MediaPlayer();
+            t.player.AutoPlay(false);
+            t.player.IsMuted(int(index)!=audible);
+            t.player.CommandManager().IsEnabled(false);
+            auto dispatch=root.Dispatcher();
+            t.player.MediaFailed([this,dispatch,index,id](MediaPlayer const& sender,auto const&){
+                dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,index,id,sender]{
+                    if(id!=generation||!grid||index>=tiles.size()||tiles[index].player!=sender)return;
+                    retryTile(index,id);
+                });
+            });
+            if(t.resume>0)t.player.MediaOpened([pos=t.resume](MediaPlayer const& sender,auto const&){
                 try {
-                    if(!t.converted&&!t.src.fallback.empty()) {
-                        t.converted=true;startTile(index,id);return;
-                    }
-                    t.button.Content(label(t.title+L"   •   Playback unavailable",18));
+                    auto session=sender.PlaybackSession();
+                    if(session.CanSeek())session.Position(TimeSpan{pos});
                 }catch(...) {}
             });
-        });
-        tile.view.SetMediaPlayer(tile.player);
-        tile.player.Source(MediaPlaybackItem(Windows::Media::Core::MediaSource::CreateFromUri(
-            Uri(tile.converted?tile.src.fallback:tile.src.original))));
-        tile.player.Play();
+            t.view.SetMediaPlayer(t.player);
+            auto source=t.active?embedded::Decoder::create(t.active):
+                Windows::Media::Core::MediaSource::CreateFromUri(
+                    Uri(t.path==PanePath::convert?t.src.fallback:t.src.original));
+            t.player.Source(MediaPlaybackItem(source));
+            t.player.Play();
+        }catch(...){retryTile(index,id);}
+    }
+    fire_and_forget openTile(unsigned index,uint64_t id,Capabilities caps,bool smooth) {
+        try {
+            auto src=tiles[index].src;
+            caps.server=!src.fallback.empty();
+            auto route=select(src.info,caps);
+            bool reshape=route==Path::reshape;
+            tiles[index].needsReshape=reshape;
+            if(route==Path::unavailable||route==Path::convert||src.original.empty()) {
+                tiles[index].path=caps.server?PanePath::convert:PanePath::unavailable;
+                startTile(index,id);co_return;
+            }
+            auto path=lower(S(Uri(src.original).Path()));
+            if(tiles[index].live||path.ends_with(L".m3u8")||path.ends_with(L".ts")||path.ends_with(L".mpd")) {
+                tiles[index].path=reshape?paneRecovery(PanePath::embedded,true,caps.server):PanePath::original;
+                startTile(index,id);co_return;
+            }
+            auto d=std::make_shared<embedded::Decoder>();
+            tiles[index].path=PanePath::embedded;
+            tiles[index].opening=d;
+            auto net=client;
+            apartment_context ui;
+            bool ok=false;
+            try {
+                co_await resume_background();
+                d->input.client=net;d->input.url=src.original;
+                d->open(caps.automatic&&caps.hdr,smooth,true,true);
+                ok=(!src.info.profile||d->profile==src.info.profile)&&
+                    (caps.uhd||(d->width<=1920&&d->height<=1080));
+            }catch(...) {}
+            co_await ui;
+            if(id!=generation||!grid||index>=tiles.size()||tiles[index].opening!=d) {
+                d->input.stopped=true;co_return;
+            }
+            auto &t=tiles[index];
+            t.needsReshape=reshape||d->profile==5;
+            if(!ok){retryTile(index,id);co_return;}
+            t.active=std::move(t.opening);
+            startTile(index,id);
+        }catch(...) {
+            if(id==generation&&grid&&index<tiles.size())retryTile(index,id);
+        }
     }
     void openGrid() {
         if(tiles.size()<2){status.Text(L"Select at least two videos or channels first.");return;}
@@ -113,7 +211,11 @@
             layoutTiles(0,false);
             scroll.Visibility(Visibility::Collapsed);page.IsHitTestVisible(false);
             root.Children().Append(grid);tiles.front().button.Focus(FocusState::Programmatic);
-            for(unsigned i=0;i<tiles.size();++i)startTile(i,id);
+            auto caps=probe();caps.automatic=automatic.IsOn();
             beginTiming();
+            for(unsigned i=0;i<tiles.size();++i) {
+                tiles[i].resume=0;tiles[i].counters=nullptr;tiles[i].path=PanePath::unavailable;
+                openTile(i,id,caps,neural.IsOn());
+            }
         } catch (...) {closeGrid();status.Text(L"Cannot allocate the video panes. Try fewer streams.");}
     }

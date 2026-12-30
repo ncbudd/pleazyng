@@ -25,10 +25,15 @@
                        plz_uhd(session.NaturalVideoWidth(),session.NaturalVideoHeight());
             };
             if(grid && tiles.size()==4 && zoom<0) {
-                bool all=true;
-                for(int i=0;i<4;i++)
-                    if(tiles[i].converted||!read(tiles[i].player,i))all=false;
-                if(all)p.kind=PLZ_GRID_CLOCK;
+                bool all=true,counted=true;
+                for(int i=0;i<4;i++) {
+                    auto &t=tiles[i];
+                    if(t.path==PanePath::convert||!read(t.player,i))all=false;
+                    if(!t.active) {counted=false;continue;}
+                    p.frames[i]=t.active->delivered.load();
+                    p.faults+=t.active->missed.load();
+                }
+                if(all)p.kind=counted?PLZ_GRID:PLZ_GRID_CLOCK;
             } else if(!grid&&decoder&&!converted&&read(engine,0)) {
                 if(nativeAttempt&&modeAccepted)p.kind=PLZ_DV_CLOCK;
                 else if(!nativeAttempt) {

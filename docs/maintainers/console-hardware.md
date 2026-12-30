@@ -111,8 +111,14 @@ python3 hardware.py soak last-soak.json --expect grid-clock
 python3 hardware.py soak last-soak.json --expect dv-clock
 ```
 
-Use `grid` on Switch 2 for four advancing presenter counts. Use
-`grid-clock` on Xbox for four advancing player timelines. Xbox
+Use `grid` for four advancing presenter counts on Switch 2 or four Xbox
+embedded decoders with advancing source counts and timelines. Use
+`grid-clock` on Xbox when any pane uses the system decoder. Server
+conversion disqualifies either grid measurement. Save `last-grid.json`
+from Playback capabilities to inspect each Xbox pane's final route and
+any embedded counters collected before fallback. Induce a single stream
+failure, check the other three panes continue and verify that closing and
+reopening the grid resets the counters. Xbox
 `dv-clock` measures playback time after an accepted mode request.
 Neither clock establishes displayed frame rate or actual HDMI signaling.
 Correlate with independent receiver capture and the frame counters above.

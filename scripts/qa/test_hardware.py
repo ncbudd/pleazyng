@@ -94,8 +94,10 @@ class Counters(unittest.TestCase):
                            ("url", "private"), ("fel4kMs", 1800000)]:
             with self.assertRaises(ValueError):
                 hardware.soak(dict(data, **{key: value}), "grid-clock")
-        with self.assertRaises(ValueError):
-            hardware.soak(data, "grid")
+        self.assertTrue(hardware.soak(data, "grid"))
+        counted = dict(data, gridClock4kMs=0, grid4kMs=1800000)
+        self.assertEqual(hardware.soak(counted, "grid"), [])
+        self.assertTrue(hardware.soak(counted, "grid-clock"))
         data.update(platform="switch2", gridClock4kMs=0, grid4kMs=1800000)
         self.assertEqual(hardware.soak(data, "grid"), [])
 

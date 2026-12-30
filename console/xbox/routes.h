@@ -12,6 +12,13 @@ constexpr bool nativeTrack(unsigned profile,std::wstring_view subtype,bool compl
            subtype==L"31687664-0000-0010-8000-00aa00389b71";
 }
 enum class Path { original, base, reshape, convert, unavailable };
+enum class PanePath { embedded, original, convert, unavailable };
+// A failed P5 reshape can never fall through to the original IPT signal.
+constexpr PanePath paneRecovery(PanePath attempted, bool needsReshape, bool server) {
+    if(attempted==PanePath::embedded && !needsReshape)return PanePath::original;
+    if(server&&(attempted==PanePath::embedded||attempted==PanePath::original))return PanePath::convert;
+    return PanePath::unavailable;
+}
 enum class Transfer { unknown, sdr, pq, hlg };
 struct Source {
     unsigned width{}, height{}, profile{}, compatibility{};

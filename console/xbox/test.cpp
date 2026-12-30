@@ -36,6 +36,11 @@ constexpr bool routes_work() {
     return true;
 }
 static_assert(routes_work());
+static_assert(paneRecovery(PanePath::embedded,false,true)==PanePath::original);
+static_assert(paneRecovery(PanePath::embedded,true,true)==PanePath::convert);
+static_assert(paneRecovery(PanePath::embedded,true,false)==PanePath::unavailable);
+static_assert(paneRecovery(PanePath::original,false,true)==PanePath::convert);
+static_assert(paneRecovery(PanePath::convert,false,true)==PanePath::unavailable);
 static_assert(nativeTrack(5,L"dvhe",true)&&nativeTrack(8,L"dvh1",true));
 static_assert(!nativeTrack(5,L"hevc",true)&&!nativeTrack(8,L"p010",true));
 static_assert(!nativeTrack(7,L"dvhe",true)&&!nativeTrack(5,L"dvhe",false));
