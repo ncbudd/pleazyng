@@ -19,31 +19,72 @@ This is a tracked multi-platform goal. Each platform and device-class lane is
 tracked separately; a completed lane does not claim every screen, menu or
 control is covered.
 
-## Current build-form and device-class inventory — 2026-12-30 16:13 UTC
+## Current build-form and device-class inventory — 2026-12-30 16:53 UTC
 
 This matrix tracks interactive evidence independently from package/build
 evidence. The latest app/product source is
-`6b34850bd5a5183cc87ef0b3507890725b4d8944`. Hosted desktop/mobile workflows
+`3f88ea5982b5cfb58cf54c60e78c5b166fda70f0`. Hosted desktop/mobile workflows
 build and interact with debug or simulator apps; they do not qualify signed
 store packages or physical devices.
 
 | Platform or device class | Current evidence | Remaining qualification |
 | --- | --- | --- |
-| Android phone, Fold, Fire TV, Fire Tablet | Exact-source aggregate [52787217208](https://github.com/snapetech-org/pleazyng/actions/runs/52787217208) has phone, Fold and Fire TV builders active; Fire Tablet is queued. | Complete the eight-target Android matrix, then inspect each interaction artifact and flow result. |
-| Android universal Pixel Tablet | Included in [52787217208](https://github.com/snapetech-org/pleazyng/actions/runs/52787217208), queued behind the active builders. | Complete and inspect the tablet interaction evidence. |
-| Android Automotive universal and Amazon | Both targets are included in [52787217208](https://github.com/snapetech-org/pleazyng/actions/runs/52787217208), queued behind the active builders. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
-| Android API 28 and minified phone | Included in [52787217208](https://github.com/snapetech-org/pleazyng/actions/runs/52787217208); legacy and minified lanes have not started. | Complete API 28 and minified instrumentation independently. |
-| iOS iPhone and iPad simulators | Simulator build and CocoaPods-lock jobs are queued in [52787217208](https://github.com/snapetech-org/pleazyng/actions/runs/52787217208). | Complete the simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
-| Linux x64 and ARM64 desktop | Exact-source run [52787217141](https://github.com/snapetech-org/pleazyng/actions/runs/52787217141) is building both architectures after the visible localized Back-label correction. | Confirm the packaged app exposes Back through AT-SPI and finishes the walkthrough on both architectures. |
-| Windows x64 and ARM64 desktop | Exact-source run [52787217118](https://github.com/snapetech-org/pleazyng/actions/runs/52787217118) is building both architectures with the corrected delay-import link signature. | Complete native UI Automation and first-run/settings/downloads walkthroughs on both architectures. |
-| Universal macOS desktop | Exact-source Apple Silicon interaction run [52787217201](https://github.com/snapetech-org/pleazyng/actions/runs/52787217201) is queued. | Complete the app launch and interaction flow; this is not physical Mac qualification. |
+| Android phone, Fold, Fire TV, Fire Tablet | Exact-source aggregate [52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309) is building phone x86_64 and Fold interaction APKs; Fire Tablet is queued. Fire TV and other skipped matrix jobs have no current-source interaction result. | Complete each Android target's selected artifact and interaction flow; inspect results separately. |
+| Android universal Pixel Tablet | Included in [52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309); no current-source interaction job is active. | Run and inspect the tablet interaction evidence. |
+| Android Automotive universal and Amazon | Included in the aggregate matrix [52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309), but no current-source Automotive interaction job is active. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
+| Android API 28 and minified phone | Included in the aggregate matrix [52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309), but no current-source legacy or minified lane is active. | Complete API 28 and minified instrumentation independently. |
+| iOS iPhone and iPad simulators | Simulator source build and CocoaPods-lock jobs are queued in [52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
+| Linux x64 and ARM64 desktop | Exact-source run [52795260575](https://github.com/snapetech-org/pleazyng/actions/runs/52795260575) is compiling both architectures after the explicit Back-row layout fix. Prior run [52792305714](https://github.com/snapetech-org/pleazyng/actions/runs/52792305714) still found the Back control unnamed on ARM64. | Confirm both current-source apps expose Back through AT-SPI and finish the walkthrough. |
+| Windows x64 and ARM64 desktop | Exact-source run [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147) is building x64 and setting up ARM64. Earlier x64 launch failed with `0xC0000135` in [52787217118](https://github.com/snapetech-org/pleazyng/actions/runs/52787217118); a corrected delay-import build is also active in [52792305458](https://github.com/snapetech-org/pleazyng/actions/runs/52792305458). | Complete native UI Automation and the walkthrough on both architectures; resolve any startup failure from retained evidence. |
+| Universal macOS desktop | Exact-source Apple Silicon interaction run [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137) is queued. | Complete app launch and interaction; this is not physical Mac qualification. |
 | tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
-| Tizen ARM TV tester and x64 emulator tester packages | Current-source runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) are active on public runners. | Inspect both packages; neither package build proves install or screen interaction on Tizen. |
+| Tizen ARM TV tester and x64 emulator tester packages | Package runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) succeeded at older source `6b34850bd5`; no current-source interactive run. | Inspect retained package outputs; neither package build proves install or screen interaction on Tizen. |
 | webOS TV | No branch run was started. The fresh capacity receipt at 2026-12-30 16:11:55 UTC reports Linux x64 private capacity as unavailable; the selector requires an admitted private worker with at least 60 GiB. QA branches are not admitted to that private route. | Requires an authorized supported storage lane and native app interaction; the current branch cannot claim this target. |
-| PS5 | Current-source package run [52788504997](https://github.com/snapetech-org/pleazyng/actions/runs/52788504997) is active. | Inspect the required package artifact; no console/emulator UI lane is available in this run. |
+| PS5 | Package run [52788504997](https://github.com/snapetech-org/pleazyng/actions/runs/52788504997) succeeded at older source `6b34850bd5`. | Inspect the required package artifact; no console/emulator UI lane is available in this run. |
 | aerynOS | No app interaction run has started; its native install lane requires an exact-source attested Linux release artifact. | Produce the permitted source artifact, then install and qualify in a disposable aerynOS guest. |
-| Vega OS | Current-source package run [52788522246](https://github.com/snapetech-org/pleazyng/actions/runs/52788522246) is active; no supported emulator runtime is currently scheduled. | Inspect package outputs and find a supported runtime for interactive app qualification. |
+| Vega OS | Package run [52788522246](https://github.com/snapetech-org/pleazyng/actions/runs/52788522246) succeeded at older source `6b34850bd5`; no supported emulator runtime is currently scheduled. | Inspect package output and find a supported runtime for interactive app qualification. |
 | Signed release packages and physical phones, tablets, cars, TVs or consoles | No evidence in this interactive task. | Keep signing, package provenance, store installation and physical hardware validation as separate open lanes. |
+
+## Live execution checkpoint — 2026-12-30 16:53 UTC
+
+The current branch head is `3f88ea5982b5cfb58cf54c60e78c5b166fda70f0`.
+Commits `9190d94bb6f15475831ffe696f9bbb87c39a0955` and
+`3f88ea5982b5cfb58cf54c60e78c5b166fda70f0` target Linux Movie Details Back.
+The first run, [52792305714](https://github.com/snapetech-org/pleazyng/actions/runs/52792305714),
+still reported an unnamed AT-SPI button on ARM64; its x64 sibling was stopped
+after the failure evidence was retained. The explicit Row layout in the second
+commit is being rebuilt on both architectures in
+[52795260575](https://github.com/snapetech-org/pleazyng/actions/runs/52795260575).
+
+Current-source Windows run
+[52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147)
+is building both architectures. Source `9190d94bb6` is also still building in
+[52792305458](https://github.com/snapetech-org/pleazyng/actions/runs/52792305458),
+so its delay-import correction has not yet received a native-launch result.
+An earlier-source x64 run failed to launch with `0xC0000135`; evidence is
+retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52787217118/windows-x64/`.
+
+Current-source aggregate
+[52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309)
+is building Android phone x86_64 and Fold interaction APKs. Fire Tablet plus
+iOS app-source and CocoaPods-lock jobs are queued. Its source-resolution jobs
+passed but do not count as app interaction; other skipped matrix targets have
+no current-source interaction result. The current-source Apple Silicon macOS
+run [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137)
+is queued.
+
+PS5, Vega and Tizen package runs `52788504997`, `52788522246`, `52788544849`
+and `52788563407` completed successfully at older source `6b34850bd5`. They
+are package evidence only, and their success does not qualify current-source
+interactive behavior. The separate tvOS compile remains queued at
+`6b393004b5`, not this branch head. webOS remains blocked by the unavailable
+admitted runner with the required 60 GiB scratch; no physical-device, signed
+store or automotive-in-car lane is complete.
+
+All retained failure artifacts and older-run outputs remain under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/`. No desktop/browser window
+was opened on `kspld0`.
 
 ## Live execution checkpoint — 2026-12-30 16:13 UTC
 
