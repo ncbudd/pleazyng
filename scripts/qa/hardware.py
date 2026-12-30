@@ -194,6 +194,10 @@ def reports(catalog):
             cases["gameLibrary"] = ("Save two gateway invitations with the same game name on different services. Search, "
                                     "favorite and relaunch both. After restarting, verify the names remain, each needs "
                                     "a fresh invitation and saved data contains no links or keys. Remove both games.")
+        if platform == "switch2":
+            cases["feeds"] = ("In Audio and podcasts use X to open HTTPS /feed.xml and /podcast.xml separately. "
+                              "Download both episodes. Stop, restart offline and play from the saved position. "
+                              "Cancel a third transfer and check for partial files.")
         if platform == "ps5":
             cases["grid4k"] = ("Open /grid-1.mp4 through /grid-4.mp4 for 31 minutes. Save Playback diagnostics "
                                "and review the four pane submissions and gaps with the ps5 command.")

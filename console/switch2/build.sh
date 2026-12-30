@@ -20,6 +20,9 @@ fetch_source ouncebrew/ounce-devkit devkit
 fetch_source DaveGamble/cJSON cjson
 app=$work/player
 python3 -B console/switch2/prepare.py "$app" "$work/cjson"
+cc -std=c11 -Wall -Wextra -Werror -DPLZ_POD_TEST -I"$app/source" console/tests/podcast_test.c \
+  "$app/source/xmlread.c" -lcurl -pthread -o "$work/test-podcast"
+python3 console/tests/podcast.py "$work/test-podcast"
 # Exercise the same protocol, timing and WebSocket implementation over loopback TLS.
 # The fixture's custom CA and relay are available only in this host test executable.
 cc -c "$app/source/cJSON.c" -o "$work/cjson.o"

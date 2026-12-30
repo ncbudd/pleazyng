@@ -24,7 +24,7 @@
 #define NIGHT GFX_RGB(12,17,23)
 #define DIM GFX_RGB(158,170,188)
 static struct {
-    enum { CLOSED, SHELF, READING, GAMES, RECORDING } view;
+    enum { CLOSED, SHELF, READING, GAMES, RECORDING, PODCASTS } view;
     char (*titles)[256],folder[640],mark[640],notice[100];
     int count,index,width,height;
     PlzBook *book;
@@ -149,11 +149,16 @@ static void turnPage(int direction,int chapter) {
     } else if(!loadPart(library.leaf+direction))return;
     remember();
 }
+void plzPodcasts(void){library.view=PODCASTS;plzAudioLibrary();}
 void plzRecord(void){library.view=RECORDING;plzInitRecorder();}
 void plzGames(void){library.view=GAMES;library.index=0;library.notice[0]=0;}
 bool plzOverlay(uint64_t keys,uint64_t held,PadState *pad) {
     if(library.view==CLOSED)return false;
     gfxClear(NIGHT);
+    if(library.view==PODCASTS) {
+        if(!plzAudioFrame(keys))library.view=CLOSED;
+        return true;
+    }
     if(library.view==RECORDING) {
         if(!plzRecorder(keys))library.view=CLOSED;
         return true;
@@ -268,7 +273,7 @@ static bool pendingZL;
 void plzResetChord(void){pendingZL=false;}
 void plzClosePanes(void){pendingZL=false;for(int i=0;i<3;++i)closePane(i);}
 void plzExit(void) {
-    plzClosePanes();plzEndGame();plzFinishRecording();
+    plzClosePanes();plzEndGame();plzFinishRecording();plzAudioExit();
     if(library.view==READING)closeBook();
     free(library.titles);library.titles=NULL;
 }

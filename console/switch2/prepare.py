@@ -233,7 +233,7 @@ prepare(src, Path(sys.argv[2]))
 # Ship the same book, controller and motion code used by the Xbox client.
 for name in ("novel.h", "midpoint.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h"):
     shutil.copy(ROOT / "console/common" / name, src)
-for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "record.c", "watch.c"):
+for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
 edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")
@@ -257,9 +257,16 @@ edit("net.c", "    if (r->total_size) {", """    if (r->game_sequence) {
     } else if (r->total_size) {""")
 for name in ("main.c","app_settings.c"):
     edit(name, '#include "app.h"', '#include "app.h"\n#include "extras.h"')
-edit("settings.h","    SETTING_FEL,", "    SETTING_FEL, SETTING_NEURAL, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES,")
+edit("settings.h","    SETTING_FEL,", "    SETTING_FEL, SETTING_NEURAL, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES, SETTING_PODCASTS,")
 edit("settings.h","bool fel_auto;","bool fel_auto, neural;")
-edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Record live TV"), N_("Multiview and Watch Together"),')
+edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Record live TV"), N_("Multiview and Watch Together"), N_("Audio and podcasts"),')
+edit("settings.c","SETTING_THUMBNAILS, SETTING_COUNT","SETTING_THUMBNAILS, SETTING_PODCASTS, SETTING_COUNT")
+# Audio-only files need input demuxers as well as the decoders used by video.
+edit("mediafile.h",'"mov,matroska,mpegts"','"mov,matroska,mpegts,mp3,ogg,flac,aac,wav"')
+edit("audio.c",'"aac,mp3float,mp3,','"aac,mp3float,mp3,pcm_s16le,pcm_s24le,')
+edit("../ffmpeg/Dockerfile","--enable-demuxer=mov,matroska,hls,mpegts,webvtt,aac ",
+     "--enable-demuxer=mov,matroska,hls,mpegts,webvtt,aac,mp3,ogg,flac,wav ")
+edit("../ffmpeg/Dockerfile","--enable-decoder=hevc,h264,vp9,", "--enable-decoder=hevc,h264,vp9,pcm_s16le,pcm_s24le,")
 edit("settings.c","SETTING_FEL, SETTING_JF_QUALITY, SETTING_COUNT","SETTING_FEL, SETTING_NEURAL, SETTING_JF_QUALITY, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES")
 edit("settings.c","c->fel_auto = true;","c->fel_auto = true;\n    c->neural = false;")
 edit("settings.c",'else if (isKey(line, length, "fel_auto"))','else if (isKey(line, length, "neural"))\n        c->neural = !strcmp(value, "1");\n    else if (isKey(line, length, "fel_auto"))')
@@ -267,7 +274,8 @@ edit("settings.c",'fprintf(f, "fel_auto=', 'fprintf(f, "neural=%d\\n", c->neural
 edit("settings.c","row == SETTING_FEL;", "row == SETTING_FEL || row == SETTING_NEURAL;")
 edit("settings.c","case SETTING_FEL: c->","case SETTING_NEURAL: c->neural = !c->neural; break;\n    case SETTING_FEL: c->")
 edit("settings.c","case SETTING_FEL: snprintf",'case SETTING_NEURAL: snprintf(out, size, "%s", c->neural ? "Neural (CPU)" : T("Off")); break;\n    case SETTING_FEL: snprintf')
-edit("app_settings.c","    case SETTING_LIBRARY:",'''    case SETTING_BOOKS: plzShelf(); break;
+edit("app_settings.c","    case SETTING_LIBRARY:",'''    case SETTING_PODCASTS: plzPodcasts(); break;
+    case SETTING_BOOKS: plzShelf(); break;
     case SETTING_GAMES: plzGames(); break;
     case SETTING_RECORDER: plzRecord(); break;
     case SETTING_PANES: appShowMessage(app,"In playback: ZL + ZR adds a pane. ZL + A changes sound. ZL + Y opens Watch Together.",now); break;
