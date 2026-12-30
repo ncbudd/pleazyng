@@ -88,7 +88,11 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(steps.index(stage), steps.index(prepare_desktop))
         self.assertLess(steps.index(prepare_desktop), steps.index(integration))
         self.assertLess(steps.index(integration), steps.index(native_probe))
-        self.assertEqual(native_probe["continue-on-error"], "true")
+        self.assertEqual(integration["id"], "flutter_integration")
+        self.assertEqual(integration["continue-on-error"], "true")
+        self.assertEqual(native_probe["id"], "native_accessibility")
+        self.assertEqual(native_probe["if"], "always()")
+        self.assertNotIn("continue-on-error", native_probe)
         self.assertIn("ScoobeSystemSettingEnabled", prepare_desktop["run"])
         self.assertIn("UserOOBEBroker", prepare_desktop["run"])
         self.assertIn("WWAHost", prepare_desktop["run"])
@@ -97,6 +101,14 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("scripts/qa/windows_desktop_interactive_qa.ps1", self.workflow["on"]["push"]["paths"])
         self.assertIn("windows_desktop_interactive_qa.ps1", native_probe["run"])
         self.assertIn("integration_test/windows_desktop_interactive_qa_test.dart", integration["run"])
+
+        outcomes = next(
+            step for step in steps if step.get("name") == "Record Windows interaction driver outcomes"
+        )
+        self.assertEqual(outcomes["if"], "always()")
+        self.assertIn("steps.flutter_integration.outcome", outcomes["run"])
+        self.assertIn("steps.native_accessibility.outcome", outcomes["run"])
+        self.assertLess(steps.index(native_probe), steps.index(outcomes))
 
     def test_windows_interaction_uses_isolated_flutter_integration_runner(self) -> None:
         steps = self.workflow["jobs"]["windows-ui"]["steps"]

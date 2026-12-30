@@ -254,6 +254,8 @@ jobs:
           }
 
       - name: Launch and interact with Pleazyng through Flutter integration_test
+        id: flutter_integration
+        continue-on-error: true
         shell: pwsh
         env:
           PLEAZYNG_ARCH: ${{ matrix.arch }}
@@ -267,7 +269,8 @@ jobs:
           flutter test --verbose --no-pub -d windows --reporter expanded integration_test/windows_desktop_interactive_qa_test.dart
 
       - name: Probe Pleazyng through native Windows accessibility
-        continue-on-error: true
+        id: native_accessibility
+        if: always()
         shell: pwsh
         env:
           PLEAZYNG_ARCH: ${{ matrix.arch }}
@@ -275,6 +278,21 @@ jobs:
         run: |
           $env:PLEAZYNG_QA_PROFILE = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
           & "$env:GITHUB_WORKSPACE/scripts/qa/windows_desktop_interactive_qa.ps1"
+
+      - name: Record Windows interaction driver outcomes
+        if: always()
+        shell: pwsh
+        run: |
+          $report = [ordered]@{
+            source = $env:GITHUB_SHA
+            architecture = '${{ matrix.arch }}'
+            flutter_integration = '${{ steps.flutter_integration.outcome }}'
+            native_accessibility = '${{ steps.native_accessibility.outcome }}'
+          }
+          $path = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui/interaction-driver-outcomes.json'
+          $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding utf8
+          Write-Host "Flutter integration outcome: $($report.flutter_integration)"
+          Write-Host "Native accessibility outcome: $($report.native_accessibility)"
 
       - name: Preserve Windows desktop UI evidence
         if: always()
