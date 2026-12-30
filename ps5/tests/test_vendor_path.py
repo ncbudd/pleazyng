@@ -60,6 +60,47 @@ class VendorPath(unittest.TestCase):
         active = dict(off, vsifs=[self.vsif.hex()], bits=8, drm=None)
         return run, [off, active, off]
 
+    def test_automatic_history_survives_handback_without_claiming_current_readiness(self):
+        run, windows = self.onboard_measurements()
+        self.assertIsNone(vp.onboard(run, windows)["automaticHistory"])
+        history = dict(dvOfferGeneration="9007199254740997", dvOfferEdidBytes=256,
+                       dvFirstAcceptedMarker="280", dvFirstAcceptedReplies=3)
+        stopped = dict(run, **history, dvControllerReady=False)
+        result = vp.onboard(stopped, windows, automatic=True)
+        self.assertEqual(result["automaticHistory"], dict(generation="9007199254740997",
+                         edidBytes=256, firstMarker="280", firstReplies=3))
+        self.assertFalse(result["rasterVerified"])
+        for key in history:
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                vp.onboard({k: v for k, v in stopped.items() if k != key}, windows)
+        for change in (dict(dvBridgeAutomatic=False), dict(dvOfferGeneration="0"),
+                       dict(dvOfferGeneration=str(1 << 64)), dict(dvOfferGeneration=7),
+                       dict(dvOfferEdidBytes=255), dict(dvFirstAcceptedMarker="281"),
+                       dict(dvFirstAcceptedMarker="0"), dict(dvFirstAcceptedReplies=5)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                vp.onboard(dict(stopped, **change), windows)
+
+    def test_session_requires_complete_automatic_telemetry_without_wire_claims(self):
+        run, _ = self.onboard_measurements()
+        run.update(dvOfferGeneration="19", dvOfferEdidBytes=256, dvFirstAcceptedMarker="10",
+                   dvFirstAcceptedReplies=3, dvDriverStartupFirmware=0x13600007,
+                   dvDriverFirmwareStatus="eligible", dvIccManaged=True, dvIccDriverCalls=5,
+                   dvIccDriverResult=0, dvIccNotifications=0, dvControllerReady=False)
+        report = vp.session(run, "p8-10s")
+        self.assertTrue(report["automatic"] and report["consoleVsifSubmitted"])
+        for field in ("hardwareVerified", "packetTransition", "rasterVerified"):
+            self.assertFalse(report[field])
+        for changes in (dict(dvBridgeRehearsal=True), dict(dvBridgeAutomatic=False),
+                        dict(dvIccReplies=4), dict(dvIccDriverResult=1), dict(simulated=True),
+                        dict(dvBridgeStatus="Playing"), dict(dvFirstAcceptedReplies=0)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                vp.session(dict(run, **changes))
+        for keys in (("dvIccDriverCalls", "dvIccDriverResult"),
+                     ("dvDriverStartupFirmware", "dvDriverFirmwareStatus"),
+                     ("dvOfferGeneration", "dvOfferEdidBytes", "dvFirstAcceptedMarker", "dvFirstAcceptedReplies")):
+            with self.assertRaises(ValueError):
+                vp.session({k: v for k, v in run.items() if k not in keys})
+
     def test_continuous_capture_matches_retired_metadata_through_rollover(self):
         from test_hdmi_capture import AVI, VENDOR, capture, samples
         run, windows = self.onboard_measurements()
@@ -124,6 +165,11 @@ class VendorPath(unittest.TestCase):
                         dict(during, bits=10), dict(during, vsifIsland=None)):
                 with self.assertRaises(ValueError):
                     vp.onboard(legacy, [before, bad, before])
+        current = dict(run, dvDriverStartupFirmware=0x13600007, dvDriverFirmwareStatus="eligible")
+        self.assertEqual(vp.onboard(current, windows)["driverFirmwareStatus"], "eligible")
+        with self.assertRaises(ValueError):
+            vp.onboard(dict(run, dvDriverStartupFirmware=0x14220000,
+                            dvDriverFirmwareStatus="unsupported"), windows)
         manual = dict(run, dvBridgeAutomatic=False)
         self.assertFalse(vp.onboard(manual, windows)["automatic"])
         for changes in (dict(simulated=True), dict(dvBridgeOnboard=False), dict(dvBridgeAutomatic=False),
@@ -434,6 +480,15 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
                       dvEdidLive=6, dvEdidLiveRead=2, sonyHdmi=dict(complete=True, acknowledged=3),
                       videoOutLink=dict(active=dict(vic=97, dynamicRange=1, flags="0")))
         self.assertFalse(vp.readiness(sample)["ready"])
+        self.assertEqual(vp.readiness(sample)["driverFirmwareStatus"], "unreported")
+        for sdk, status in ((0, "unknown"), (0x13600007, "eligible"), (0x14220000, "unsupported")):
+            report = dict(sample, dvDriverStartupFirmware=sdk, dvDriverFirmwareStatus=status)
+            self.assertEqual(vp.readiness(report)["driverFirmwareStatus"], status)
+        for bad in (dict(dvDriverStartupFirmware=0), dict(dvDriverFirmwareStatus="eligible"),
+                    dict(dvDriverStartupFirmware=False, dvDriverFirmwareStatus="unknown"),
+                    dict(dvDriverStartupFirmware=0x14220000, dvDriverFirmwareStatus="eligible")):
+            with self.assertRaises(ValueError):
+                vp.readiness(dict(sample, **bad))
         offer = dict(sample, dvControllerBound=True, dvControllerReady=True, dvControllerStatus="ready")
         self.assertTrue(vp.readiness(offer)["ready"])
         self.assertFalse(vp.readiness(offer)["hardwareVerified"])
@@ -445,5 +500,12 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
         active = dict(sample, dvControllerBound=True, dvControllerStatus="submitted", dvBridgeOnboard=True,
                       dvBridgeRehearsal=False, dvBridgeConsoleVsif=True)
         self.assertFalse(vp.readiness(active)["hardwareVerified"])
+        for state in ("armed", "submitted"):
+            session = dict(active, dvControllerStatus=state, dvBridgeConsoleVsif=state == "submitted")
+            for bad in (dict(dvControllerEdidBytes=0), dict(dvEdidLive=2),
+                        dict(videoOutLink=dict(active=dict(vic=97, dynamicRange=2, flags="0"))),
+                        dict(videoOutLink=dict(active=dict(vic=97, dynamicRange=1, flags="1")))):
+                with self.assertRaises(ValueError):
+                    vp.readiness(dict(session, **bad))
         with self.assertRaises(ValueError):
             vp.readiness(dict(active, dvBridgeRehearsal=True))

@@ -99,6 +99,15 @@ static bool waitsClear(const std::vector<ProgramOp>& operations,uint16_t address
 
 int main(){
     using namespace plzdv;
+    static_assert(!SonyDevices::dolbyFirmwareEligible(0));
+    static_assert(SonyDevices::dolbyFirmwareEligible(0x13600007));
+    static_assert(!SonyDevices::dolbyFirmwareEligible(0x13610000));
+    static_assert(SonyDevices::supportsAllm(0x14220000));
+    for(uint32_t minor=0;minor<256;++minor){
+        const auto fw=0x14000000u | (minor<<16);
+        assert(!SonyDevices::dolbyFirmwareEligible(fw));
+        assert(!SonyDevices::dolbyFirmwareEligible(fw|0xffffu));
+    }
     // 3:2 cadence regularly exceeds a single source interval without
     // missing a picture. A later catch-up must not erase a real stall.
     BridgeReport timing;

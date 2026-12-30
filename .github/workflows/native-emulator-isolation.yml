@@ -1,5 +1,8 @@
+# ng-runner-policy: private-jit-only-v1
+# packer-windows-jit-v1
 name: Native emulator isolation
 
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('action:{0}:pool:{1}', inputs.action_tag, inputs.runner_pool_tag) || github.workflow }}
 on:
   push:
     branches: [main]
@@ -23,6 +26,19 @@ on:
         type: boolean
         default: false
   workflow_dispatch:
+    inputs:
+      action_tag:
+        description: Validate this workflow on the reviewed main revision
+        required: true
+        type: choice
+        options: [ci]
+        default: ci
+      runner_pool_tag:
+        description: Private ephemeral JIT runners only
+        required: true
+        type: choice
+        options: [private]
+        default: private
   schedule:
     - cron: '41 6 * * 1'
 
@@ -46,8 +62,8 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        os: ${{ fromJSON(inputs.separate_intel_check && '["ubuntu-24.04","windows-2025"]' || '["ubuntu-24.04","windows-2025","macos-26"]') }}
-    runs-on: ${{ matrix.os }}
+        os: ${{ fromJSON(inputs.separate_intel_check && '["linux-x64","windows-x64"]' || '["linux-x64","windows-x64","macos-arm64"]') }}
+    runs-on: ${{ matrix.os == 'windows-x64' && fromJSON(format('{{"group":"packer-windows","labels":["self-hosted","Windows","X64","on-demand","packer-windows","PlezyNG","gha-{0}-{1}-containment"]}}', github.run_id, strategy.job-index)) || matrix.os == 'macos-arm64' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-containment"]}}', github.run_id, strategy.job-index)) || fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-containment"]}}', github.run_id, strategy.job-index)) }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -94,7 +110,7 @@ jobs:
     concurrency:
       group: native-emulator-isolation-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-android
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-android"]}}', github.run_id)) }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

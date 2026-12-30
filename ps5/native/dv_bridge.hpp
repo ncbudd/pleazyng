@@ -163,6 +163,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     bridgeStats={};
     bridgeStats.generation=generation;
     bridgeStats.automatic=automatic;
+    if(automatic)bridgeStats.offerEdidBytes=unsigned(sink.edid.size());
     bridgeStats.legacy=sink.legacy();
     bridgeStats.dmVersion=sink.dmVersion;
     bridgeStats.directRequested=direct;
@@ -421,7 +422,13 @@ extern "C" void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sampl
     if(s.output){
         if(!s.output->retire()){endBridgeLocked(BridgeState::SignalFailed);return;}
         if(s.model)bridgeStats.modelRevealed=s.model->revealed;
-        else bridgeStats.signalAccepted=true;
+        else{
+            if(bridgeStats.automatic && !bridgeStats.signalAccepted){
+                bridgeStats.firstAcceptedMarker=marker;
+                bridgeStats.firstReplies=s.transactions().replies;
+            }
+            bridgeStats.signalAccepted=true;
+        }
     }
     s.pending=0;
     bridgeStats.marker=marker;

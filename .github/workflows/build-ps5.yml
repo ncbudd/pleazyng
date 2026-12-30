@@ -1,6 +1,7 @@
-# ng-runner-policy: available-capacity-v1
+# ng-runner-policy: private-jit-only-v1
 name: Build Pleazyng for PS5
 
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('action:{0}:pool:{1}', inputs.action_tag, inputs.runner_pool_tag) || github.workflow }}
 on:
   workflow_call:
     inputs:
@@ -15,6 +16,19 @@ on:
       recovery_source:
         type: string
   workflow_dispatch:
+    inputs:
+      action_tag:
+        description: Validate this workflow on the reviewed main revision
+        required: true
+        type: choice
+        options: [ci]
+        default: ci
+      runner_pool_tag:
+        description: Private ephemeral JIT runners only
+        required: true
+        type: choice
+        options: [private]
+        default: private
   push:
     branches: [main]
     paths:
@@ -50,7 +64,7 @@ jobs:
           && github.actor == 'snapetech'
           && startsWith(github.ref, 'refs/heads/qa/'))
       )
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-package"]}}', github.run_id)) }}
     timeout-minutes: 90
     env:
       PRODUCT_SHA: ${{ inputs.source || github.sha }}

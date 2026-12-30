@@ -1088,6 +1088,7 @@ int main(int argc,char** argv){
         view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);
         assert(view.page.title=="Onboard HDMI" && view.page.rows[0].label=="Back");
         assert(view.page.rows.back().label=="ALLM control unavailable");
+        assert(view.page.rows[3].detail.find("Firmware unknown")!=std::string::npos);
         assert(view.page.rows[4].label=="Rehearse onboard Dolby Vision");
         assert(view.page.rows[6].label=="Onboard Dolby Vision" && view.page.rows[6].badge=="Unavailable");
         assert(view.page.rows[6].detail.find("No driver")!=std::string::npos);
@@ -1099,6 +1100,7 @@ int main(int argc,char** argv){
             plz::Json json(cJSON_Parse(data.c_str()),cJSON_Delete);
             assert(json && cJSON_IsFalse(plz::prop(json.get(),"hardwareVerified")));
             assert(cJSON_IsFalse(plz::prop(json.get(),"dolbyVsifSubmitted")));
+            assert(!std::strcmp(plz::prop(json.get(),"dvDriverFirmwareStatus")->valuestring,"unknown"));
             return std::string(plz::prop(json.get(),"check")->valuestring);
         };
         view.page.pos=8;
@@ -1231,6 +1233,7 @@ int main(int argc,char** argv){
         assert(plz::prop(saved.get(),"dvBridgeMaxIntervalUs")->valueint==50000);
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeConsoleVsif")));
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvControllerBound")));
+        assert(!std::strcmp(plz::prop(saved.get(),"dvDriverFirmwareStatus")->valuestring,"unknown"));
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvControllerReady")));
         assert(!std::strcmp(plz::prop(saved.get(),"dvControllerStatus")->valuestring,"no-transport"));
         assert(plz::prop(saved.get(),"dvControllerEdidBytes")->valueint==int(capture.size()));
@@ -1274,6 +1277,22 @@ int main(int argc,char** argv){
         auto frame=cJSON_GetArrayItem(signals,0);
         assert(cJSON_GetArraySize(plz::prop(frame,"vendor"))==31);
         assert(cJSON_GetArraySize(plz::prop(frame,"avi"))==17);
+        assert(!plz::prop(saved.get(),"dvOfferGeneration"));
+        auto prior=bridgeFixture;
+        bridgeFixture.automatic=bridgeFixture.signalAccepted=bridgeFixture.onboard=true;
+        bridgeFixture.generation=9007199254740997ULL;
+        bridgeFixture.offerEdidBytes=256;
+        bridgeFixture.firstAcceptedMarker=9007199254740993ULL;
+        bridgeFixture.firstReplies=3;
+        view.exportPlayback();
+        auto stopped=plz::readSmall("pleazyng-playback.json",32768);
+        plz::Json history(cJSON_Parse(stopped.c_str()),cJSON_Delete);
+        assert(history && cJSON_IsFalse(plz::prop(history.get(),"dvControllerReady")));
+        assert(!std::strcmp(plz::prop(history.get(),"dvOfferGeneration")->valuestring,"9007199254740997"));
+        assert(!std::strcmp(plz::prop(history.get(),"dvFirstAcceptedMarker")->valuestring,"9007199254740993"));
+        assert(plz::prop(history.get(),"dvOfferEdidBytes")->valueint==256);
+        assert(plz::prop(history.get(),"dvFirstAcceptedReplies")->valueint==3);
+        bridgeFixture=prior;
         std::remove("hdmi-edid.bin");
         liveEdidRead=PLZ_EDID_READ_FAILED;
         view.page.pos=0;displayMode=2;view.input(evo::PadButtons::Cross);

@@ -402,17 +402,26 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(!armTransmitter(live,altered) && !startBars(live,altered,BarRoute::Onboard));
         assert(!pleazyng_dv_auto_start(1920,1080) && !pleazyng_dv_auto_start(3840,2159));
         assert(pleazyng_dv_auto_start(3840,2160) && bridgeReport().automatic);
+        auto offer=bridgeReport();
+        assert(offer.generation && offer.offerEdidBytes==live.edid.size());
+        assert(!offer.firstAcceptedMarker && !offer.firstReplies);
+        uint64_t firstMarker=0;
         auto pid=host.start();
         for(int i=0;i<2;i++){
             wire_analyzer(queue(i),i,edid.data(),0,capture.data());
             auto shown=bridgeReport();
             assert(shown.onboard && shown.signalAccepted && !shown.rehearsal && shown.controller.sent==3);
             assert(!pleazyng_dv_allow_modeset());
+            if(!i)firstMarker=shown.marker;
+            assert(firstMarker && shown.firstAcceptedMarker==firstMarker && shown.firstReplies==3);
             assert(shown.directFrames==unsigned(i) && shown.shown==unsigned(i+1));
             assert(rgbCrc(capture.data(),capture.size())==expected.samples[i].rasterCrc);
         }
         stopBridge();
         host.expectHandback(pid,bridgeReport().controller);
+        auto stopped=bridgeReport();
+        assert(stopped.firstAcceptedMarker==firstMarker && stopped.firstReplies==3);
+        assert(stopped.controller.replies==5 && stopped.generation==offer.generation);
         wire_compatibility(0,0,edid.data(),0);
         wire_compatibility(0,0,edid.data(),0);
         puts("Two-process ICC loopback passed registered display, five correlated replies and both 4K paths");

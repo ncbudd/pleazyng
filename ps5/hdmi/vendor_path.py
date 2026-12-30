@@ -337,12 +337,43 @@ def rehearsal(probe, realtime=None):
             "hdmi14b": legacy, "driverManaged": False}
 
 
-def onboard(probe, rows, realtime=None, automatic=False):
-    """Correlate a stopped controller session with independent HDMI observations."""
+def driver_firmware(probe):
+    """Check the bundled driver's startup decision independently of ALLM."""
+    version, status = "dvDriverStartupFirmware", "dvDriverFirmwareStatus"
+    if version not in probe and status not in probe:
+        return {"driverFirmwareStatus": "unreported"}
+    sdk = number(probe, version, 0, 0xffffffff)
+    expected = "unknown" if not sdk else "eligible" if sdk >> 16 == 0x1360 else "unsupported"
+    require(probe.get(status) == expected, "inconsistent driver firmware status")
+    require(expected == "eligible" or probe.get("dvControllerBound") is False,
+            "bundled driver bound on unknown or unsupported firmware")
+    return {"driverStartupFirmware": sdk, "driverFirmwareStatus": expected}
+
+
+def automatic_history(probe):
+    """Read the first accepted flip from a completed automatic session."""
+    fields = ("dvOfferGeneration", "dvOfferEdidBytes", "dvFirstAcceptedMarker", "dvFirstAcceptedReplies")
+    if not any(key in probe for key in fields):
+        return None  # Older reports only contain the final counters.
+    require(probe.get("dvBridgeAutomatic") is True, "unexpected automatic history on a manual run")
+    generation, first = probe.get(fields[0]), probe.get(fields[2])
+    for value in (generation, first):
+        require(isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value)
+                and int(value) < 1 << 64, "invalid automatic display generation or flip marker")
+    edid = number(probe, fields[1], 128, 512)
+    require(edid % 128 == 0, "incomplete display offer")
+    replies = number(probe, fields[3], 3, 3)
+    require(int(first) + probe["dvBridgeShown"] - 1 <= int(probe["dvBridgeMarker"]),
+            "first accepted marker conflicts with retired picture count")
+    return {"generation": generation, "edidBytes": edid, "firstMarker": first, "firstReplies": replies}
+
+
+def _stopped_controller(probe, realtime, automatic):
     require(isinstance(probe, dict) and type(probe.get("schema")) is int and probe["schema"] == 1 and
             probe.get("simulated", False) is False and probe.get("dvControllerBound") is True and
             probe.get("dvBridgeRehearsal") is False and probe.get("dvBridgeOnboard") is True and
             probe.get("dvBridgeConsoleVsif") is True, "expected onboard controller submission")
+    firmware = driver_firmware(probe)
     selected = probe.get("dvBridgeAutomatic")
     require(type(selected) is bool and (selected or not automatic), "automatic selection not confirmed")
     for key in ("ModelEnabled", "ModelRevealed", "ModelRestored"):
@@ -368,6 +399,25 @@ def onboard(probe, rows, realtime=None, automatic=False):
         require(managed, "driver counters on a direct mailbox session")
         number(probe, "dvIccDriverCalls", 5, 5)
         number(probe, "dvIccDriverResult", 0, 0)
+    return {**result, **firmware, "automaticHistory": automatic_history(probe),
+            "automatic": selected, "vic": probe["dvBridgeVic"], "packetTransition": False,
+            "hdmi14b": legacy, "driverManaged": managed, "rasterVerified": False}
+
+
+def session(probe, realtime=None):
+    """Validate automatic playback telemetry without asserting a wire measurement."""
+    result = _stopped_controller(probe, realtime, True)
+    require(result["driverFirmwareStatus"] == "eligible" and result["automaticHistory"],
+            "missing startup firmware or first accepted flip history")
+    require(result["driverManaged"] and "dvIccDriverCalls" in probe,
+            "missing managed controller call accounting")
+    return result
+
+
+def onboard(probe, rows, realtime=None, automatic=False):
+    """Correlate a stopped controller session with independent HDMI observations."""
+    result = _stopped_controller(probe, realtime, automatic)
+    legacy = result["hdmi14b"]
     samples = compare(rows)
     mid = samples["observations"][1]
     require(mid["vic"] == probe["dvBridgeVic"] and samples["dolbyControl"] and
@@ -382,9 +432,7 @@ def onboard(probe, rows, realtime=None, automatic=False):
     # Check every provided representation of the actual transmitted signal.
     capture = dict(rows[1], vsif=rows[1]["vsifs"][0])
     check_mode(capture, HDMI14_DV if legacy else "standard-dv")
-    return {**result, "automatic": selected, "vic": mid["vic"], "packetTransition": True,
-            "hdmi14b": legacy, "driverManaged": managed,
-            "rasterVerified": False, "path": samples["path"]}
+    return {**result, "packetTransition": True, "path": samples["path"]}
 
 
 def onboard_trace(probe, rows, realtime, trace, prefixes, refresh, automatic=False):
@@ -482,17 +530,17 @@ def readiness(probe):
     edid = number(probe, "dvControllerEdidBytes", 0, 512)
     require(edid % 128 == 0 and (not edid or number(probe, "dvEdidLiveRead", 0, 2) == 2),
             "invalid live EDID size or read status")
-    if ready:
+    if ready or state in ("armed", "submitted"):
         require(vic in (93, 95, 96, 97) and edid and number(probe, "dvEdidLive", 0, 6) in (3, 6)
                 and number(active, "dynamicRange") == 1 and isinstance(active.get("flags"), str)
                 and active["flags"].isdecimal() and not int(active["flags"]) & 1,
-                "ineligible display or timing marked ready")
+                "ineligible display or timing for controller state")
     if state in ("armed", "submitted"):
         require(probe.get("dvBridgeOnboard") is True and probe.get("dvBridgeRehearsal") is False
                 and probe.get("simulated", False) is False
                 and probe.get("dvBridgeConsoleVsif") is (state == "submitted"),
                 "active session must match the onboard player")
-    return {"controller": state, "bound": bound, "ready": ready, "vic": vic,
+    return {**driver_firmware(probe), "controller": state, "bound": bound, "ready": ready, "vic": vic,
             "liveEdidBytes": edid, "hardwareVerified": False}
 
 
@@ -731,7 +779,7 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "kernel", "readiness", "scanout", "burst", "record"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "session", "onboard", "catalogue", "kernel", "readiness", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
     parser.add_argument("--mailbox", type=Path, help="compare reference.cpp --mailbox output with ICC HDMI")
     capture = parser.add_mutually_exclusive_group()
@@ -752,8 +800,8 @@ if __name__ == "__main__":
     if any(item is not None for item in continuous) and not (
             all(continuous) and args.operation == "onboard" and args.require_realtime):
         parser.error("use --trace, --carrier-prefixes and --refresh together with onboard --require-realtime")
-    if args.require_realtime and args.operation not in ("rehearsal", "onboard"):
-        parser.error("--require-realtime needs rehearsal or onboard")
+    if args.require_realtime and args.operation not in ("rehearsal", "session", "onboard"):
+        parser.error("--require-realtime needs rehearsal, session or onboard")
     if args.require_automatic and args.operation != "onboard":
         parser.error("--require-automatic needs onboard")
     if bool(args.windows) != (args.operation in ("sony-control", "onboard")):
@@ -773,6 +821,8 @@ if __name__ == "__main__":
             raw = json.loads(args.input.read_text(encoding="utf-8"))
             if args.operation == "readiness":
                 report = readiness(raw)
+            elif args.operation == "session":
+                report = session(raw, args.require_realtime)
             elif args.operation == "sony-control":
                 report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
             elif args.operation == "onboard":
