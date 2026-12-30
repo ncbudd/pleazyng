@@ -101,33 +101,15 @@ class NgBrandMark extends StatelessWidget {
 
   final double size;
 
-  // The app icon has a margin around the mark: the mark spans x 119 to 963 and y 52 to 953 of 1024. The mark
-  // is drawn [size] tall and centred, like the boards' cropped mark.
   @override
-  Widget build(BuildContext context) {
-    final k = size / 901;
-    return SizedBox.square(
-      dimension: size,
-      child: ClipRect(
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: size / 2 - 541 * k,
-              top: -52 * k,
-              width: 1024 * k,
-              height: 1024 * k,
-              child: Image.asset(
-                'assets/pleazyng.webp',
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (context, error, stack) => const SizedBox.shrink(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Image.asset(
+    'assets/branding/pleazyng-compact.webp',
+    width: size,
+    height: size,
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
+  );
 }
 
 /// The brand line on onboarding pages: mark 24 + "Pleazyng" 16/700, 9 apart, at (48, 27).

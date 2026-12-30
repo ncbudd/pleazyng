@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import '../../../utils/platform_detector.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -187,7 +188,7 @@ class NgRail extends StatelessWidget {
                               )
                             else
                               Image.asset(
-                                'assets/pleazyng.webp',
+                                'assets/branding/pleazyng-compact.webp',
                                 width: open ? 22 : tokens.railMarkSize,
                                 height: open ? 22 : tokens.railMarkSize,
                                 fit: BoxFit.contain,

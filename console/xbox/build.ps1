@@ -24,18 +24,21 @@ function Invoke-Checked {
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $icon = [Drawing.Image]::FromFile((Resolve-Path "$PSScriptRoot\..\..\assets\branding\pleazyng-approved.png").Path)
+$compact = [Drawing.Image]::FromFile((Resolve-Path "$PSScriptRoot\..\..\assets\branding\pleazyng-compact.png").Path)
 foreach ($item in @(@('StoreLogo',50,50),@('Tile',150,150),@('Small',44,44),@('Splash',620,300))) {
     $w = [int]$item[1]
     $h = [int]$item[2]
     $bitmap = [Drawing.Bitmap]::new($w,$h)
     $g = [Drawing.Graphics]::FromImage($bitmap)
     $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $g.DrawImage($icon,[int](($w-$h)/2),0,$h,$h)
+    $mark = if ($h -lt 48) { $compact } else { $icon }
+    $g.DrawImage($mark,[int](($w-$h)/2),0,$h,$h)
     $bitmap.Save("$layout\Assets\$($item[0]).png", [Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose()
     $bitmap.Dispose()
 }
 $icon.Dispose()
+$compact.Dispose()
 $runtimeName = 'Microsoft.VCLibs.x64.14.00.appx'
 $crt = Get-ChildItem -Path "$pf\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs","$vs\VC\Redist" -Recurse -Filter $runtimeName -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match '\\Retail\\' } | Select-Object -First 1

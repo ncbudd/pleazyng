@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/widgets/app_brand.dart';
 
 void main() {
-  testWidgets('wordmarks follow the surface while colored marks share their asset', (tester) async {
+  testWidgets('wordmark and app tile both follow the surface', (tester) async {
     for (final brightness in Brightness.values) {
       await tester.pumpWidget(
         MaterialApp(
@@ -13,7 +13,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final assets = tester.widgetList<Image>(find.byType(Image)).map((image) => (image.image as AssetImage).assetName);
-      expect(assets, contains('assets/pleazyng.webp'));
+      expect(assets, contains('assets/branding/pleazyng-panel-${brightness.name}.webp'));
       expect(assets, contains('assets/branding/pleazyng-wordmark-${brightness.name}.webp'));
       expect(tester.takeException(), isNull);
     }
@@ -25,13 +25,17 @@ void main() {
         theme: ThemeData(
           colorScheme: const ColorScheme.light(surface: Color(0xFF071527), onSurface: Color(0x1AFFFFFF)),
         ),
-        home: const Scaffold(body: Column(children: [AppBrandMark(size: 32), AppBrandWordmark()])),
+        home: const Scaffold(
+          body: Column(children: [AppBrandMark(size: 32), AppBrandMark(monochrome: true), AppBrandWordmark()]),
+        ),
       ),
     );
     final assets = tester.widgetList<Image>(find.byType(Image)).map((image) => (image.image as AssetImage).assetName);
+    expect(assets, contains('assets/branding/pleazyng-compact.webp'));
     expect(assets, contains('assets/branding/pleazyng-monochrome.webp'));
     expect(assets, contains('assets/branding/pleazyng-wordmark-dark.webp'));
-    expect(tester.widgetList<Image>(find.byType(Image)).first.color, Colors.white);
+    expect(tester.widgetList<Image>(find.byType(Image)).first.color, isNull);
+    expect(tester.widgetList<Image>(find.byType(Image)).elementAt(1).color, Colors.white);
     expect(tester.takeException(), isNull);
   });
 

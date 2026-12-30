@@ -16,11 +16,23 @@ def build(out):
     html = (VEGA / "web/index.html").read_text(encoding="utf-8")
     html = html.replace('<html lang="en">', '<html lang="en" data-edition="browser">')
     css = (ROOT / "browser/player.css").read_text(encoding="utf-8")
-    icon = ROOT / "assets/branding/web/app-icon-192.png"
-    if icon.is_file():
-        data = b64encode(icon.read_bytes()).decode()
-        css += f'header::before {{content:"";width:2.5rem;height:2.5rem;background:url(data:image/png;base64,{data}) center/contain no-repeat}}'
-        html = html.replace("</head>", f'<link rel="icon" href="data:image/png;base64,{data}"></head>')
+    art = ROOT / "assets/branding/web"
+
+    def png_url(filename):
+        return "data:image/png;base64," + b64encode((art / filename).read_bytes()).decode()
+
+    # Embed the header and tab icons so the offline shell keeps them and its
+    # revision changes with the artwork. Use the compact ribbon for small tabs.
+    css += ('header::before {content:"";width:2.5rem;height:2.5rem;flex:none;'
+            f'background:url({png_url("app-icon-dark-192.png")}) center/contain no-repeat}}')
+    links = [f'<link rel="apple-touch-icon" sizes="180x180" href="{png_url("app-icon-180.png")}">']
+    for appearance in ("light", "dark"):
+        for edge in (16, 32, 48):
+            url = png_url(f"favicon-{appearance}-{edge}.png")
+            links.append(f'<link rel="icon" type="image/png" sizes="{edge}x{edge}" '
+                         f'media="(prefers-color-scheme: {appearance})" href="{url}">')
+    html = html.replace("</head>", "\n    ".join(links) + "\n  </head>")
+    (out / "favicon.ico").write_bytes((art / "favicon.ico").read_bytes())
     html = html.replace("</style>", css + "</style>")
     policy = ("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
               "img-src 'self' data:; media-src https: blob:; connect-src 'self' https: blob: "

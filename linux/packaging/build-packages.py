@@ -173,9 +173,8 @@ def get_version() -> str:
 def generate_icons():
     """Generate icons at multiple sizes using ImageMagick."""
     print("Generating icons...")
-    source = PROJECT_ROOT / "assets/pleazyng.png"
-
     for size in ICON_SIZES:
+        source = PROJECT_ROOT / ("assets/branding/pleazyng-compact.png" if size < 48 else "assets/pleazyng.png")
         dest_dir = SCRIPT_DIR / f"icons/{size}x{size}"
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / "pleazyng.png"

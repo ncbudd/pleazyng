@@ -207,7 +207,7 @@ class _AppIconTile extends StatelessWidget {
                   if (isCurrent || isLocked)
                     Positioned(
                       right: 4,
-                      bottom: 4,
+                      top: 4,
                       child: _Badge(icon: isCurrent ? Symbols.check_rounded : Symbols.lock_rounded, filled: isCurrent),
                     ),
                 ],
@@ -245,20 +245,10 @@ class _AppIconPreview extends StatelessWidget {
   }
 }
 
-/// The shipping icon as this device's launcher draws it, so picking Default
-/// looks like what comes back on the home screen:
-/// * tvOS and Android TV: dark plates, from the thumbnails
-///   scripts/codegen/generate_app_icons.py renders from the shipping image
-///   stack and banner.
-/// * Android phones: the adaptive foreground on the Pleazyng navy launcher
-///   background (res/values/colors.xml).
-/// * iOS: ios/plezy.icon's one light fill, which its dark appearance inherits.
+/// Launchers use system appearance even when the player has a custom theme.
+/// Android crops the central 72 dp of the 108 dp adaptive foreground.
 class _DefaultIconPreview extends StatelessWidget {
   const _DefaultIconPreview();
-
-  static const _iosFill = Color(0xFFF1F1F1);
-  static const _androidDayFill = Color(0xFF071527);
-  static const _androidNightFill = Color(0xFF071527);
 
   @override
   Widget build(BuildContext context) {
@@ -268,14 +258,21 @@ class _DefaultIconPreview extends StatelessWidget {
         ? defaultAppIconAndroidTvPreview
         : null;
     if (tvPreview != null) return Image.asset(tvPreview, fit: BoxFit.cover, filterQuality: FilterQuality.medium);
-    final fill = defaultTargetPlatform != TargetPlatform.android
-        ? _iosFill
-        : MediaQuery.platformBrightnessOf(context) == Brightness.dark
-        ? _androidNightFill
-        : _androidDayFill;
-    return ColoredBox(
-      color: fill,
-      child: Image.asset('assets/pleazyng_adaptive_foreground.webp', fit: BoxFit.contain),
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return Image.asset(dark ? 'assets/pleazyng.webp' : 'assets/branding/pleazyng-square-light.webp');
+    }
+    return ClipOval(
+      child: ColoredBox(
+        color: dark ? const Color(0xFF1C1740) : const Color(0xFFEEF0FA),
+        child: Transform.scale(
+          scale: 108 / 72,
+          child: Image.asset(
+            dark ? 'assets/pleazyng_adaptive_foreground.webp' : 'assets/branding/pleazyng-adaptive-light.webp',
+            fit: BoxFit.contain,
+          ),
+        ),
+      ),
     );
   }
 }

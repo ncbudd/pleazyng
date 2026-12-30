@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Replace Pleazyng’s app icons, launcher previews and browser favicons with the violet and cyan Lumen / Drift ribbon. Existing alternate icon selections are preserved.
 - Add a [Switch 2 homebrew player](docs/maintainers/console-ports.md) based on [KaiVideo by @mizuiroame](https://github.com/mizuiroame/kaivideo/commit/e68c4e016a50e3eb0ca37251271dced4f11440ec). It includes Plex, Jellyfin, Emby, IPTV, offline media, HDR-to-SDR tone mapping and experimental Profile 7 FEL processing.
 - Add a native Xbox Series S/X Developer Mode player with Plex and Jellyfin code pairing, Emby, direct streams, library browsing, resume, server conversion and HDMI mode requests. Both console families still need physical playback tests. Native Dolby Vision output remains unverified.
 

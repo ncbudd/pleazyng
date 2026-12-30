@@ -66,13 +66,12 @@ The next signed archive and processed download remain unmeasured.
 
 ## Changes and preserved behavior
 
-- Colored Flutter brand marks share `assets/pleazyng.webp`. The adaptive preview
-  shares `assets/pleazyng_adaptive_foreground.webp`. The equivalent source
-  exports remain available to native branding generators but are not bundled
-  repeatedly. Monochrome and light/dark wordmarks retain their distinct assets.
-- Runtime logos, the adaptive preview and both wordmarks use smaller lossless
-  WebP exports generated from the same approved artwork. Native PNG exports
-  remain byte-for-byte unchanged; every decoded runtime RGBA pixel matches.
+- Flutter uses light and dark 384-pixel tiles for in-app branding and a
+  256-pixel open ribbon in compact views. The launcher picker loads the
+  platform artwork for the current system appearance. The nine original
+  source WebPs stay outside the Flutter bundle.
+- Runtime logo, adaptive preview, monochrome and wordmark WebPs are
+  lossless. Tests compare the decoded pixels with their matching PNGs.
 - Sign-in uses the 1536 × 1024 illustration with high-quality scaling. The
   pre-upscaled 3840 × 2560 marketing export stays outside the Flutter bundle.
   Compare large displays visually because the scaling filters may differ.

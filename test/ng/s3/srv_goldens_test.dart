@@ -45,7 +45,7 @@ Future<void> _board(
     await pumpBoard(tester, page, canvas: canvas ?? const Size(960, 540));
     final context = tester.element(find.byKey(ngBoardKey));
     await tester.runAsync(() async {
-      await precacheImage(const AssetImage('assets/pleazyng.webp'), context);
+      await precacheImage(const AssetImage('assets/branding/pleazyng-compact.webp'), context);
     });
     await tester.pumpAndSettle();
     await expectBoard(canvas == null ? name : '$name-1200');

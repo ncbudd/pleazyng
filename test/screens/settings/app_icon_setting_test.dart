@@ -346,50 +346,47 @@ void main() {
         await pumpPicker(tester, supporter: supporter, appIcons: await appIconsFor(supporter));
       }
 
-      Finder defaultLogo() => find.descendant(
-        of: tile(defaultAppIconId),
-        matching: find.image(const AssetImage('assets/pleazyng_adaptive_foreground.webp')),
-      );
+      Finder defaultLogo() => find.descendant(of: tile(defaultAppIconId), matching: find.byType(Image));
+
+      String preview(WidgetTester tester) => (tester.widget<Image>(defaultLogo()).image as AssetImage).assetName;
 
       Color plate(WidgetTester tester) =>
           tester.widget<ColoredBox>(find.ancestor(of: defaultLogo(), matching: find.byType(ColoredBox)).first).color;
 
-      testWidgets('on TV: the dark TV artwork', (tester) async {
+      testWidgets('on TV the system appearance leaves the dark stack in place', (tester) async {
         TvDetectionService.debugSetAppleTVOverride(true);
         addTearDown(() => TvDetectionService.debugSetAppleTVOverride(null));
         await pumpDefault(tester);
-
-        final image = tester.widget<Image>(find.descendant(of: tile(defaultAppIconId), matching: find.byType(Image)));
-        expect((image.image as AssetImage).assetName, defaultAppIconTvosPreview);
-        expect(defaultLogo(), findsNothing);
+        expect(preview(tester), defaultAppIconTvosPreview);
       });
 
-      testWidgets('on Android phones: the navy plate in both brightness modes', (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        try {
-          await pumpDefault(tester);
-          expect(plate(tester), const Color(0xFF071527));
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        testWidgets('the $platform icon follows system appearance', (tester) async {
+          debugDefaultTargetPlatformOverride = platform;
+          try {
+            tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+            addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+            await pumpDefault(tester);
+            if (platform == TargetPlatform.android) {
+              expect(plate(tester), const Color(0xFFEEF0FA));
+              expect(preview(tester), 'assets/branding/pleazyng-adaptive-light.webp');
+            } else {
+              expect(preview(tester), 'assets/branding/pleazyng-square-light.webp');
+            }
 
-          tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-          addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-          await tester.pump();
-          expect(plate(tester), const Color(0xFF071527));
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
-        }
-      });
-
-      testWidgets('on iOS: the light plate, also in dark mode', (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-        try {
-          tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-          addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-          await pumpDefault(tester);
-          expect(plate(tester), const Color(0xFFF1F1F1));
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
-        }
-      });
+            tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+            await tester.pump();
+            if (platform == TargetPlatform.android) {
+              expect(plate(tester), const Color(0xFF1C1740));
+              expect(preview(tester), 'assets/pleazyng_adaptive_foreground.webp');
+            } else {
+              expect(preview(tester), 'assets/pleazyng.webp');
+            }
+          } finally {
+            debugDefaultTargetPlatformOverride = null;
+          }
+        });
+      }
     });
 
     testWidgets('D-pad moves through the grid by row and column and Select applies the icon', (tester) async {

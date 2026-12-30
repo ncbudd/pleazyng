@@ -74,7 +74,8 @@ class AlternateIconAssetsTests(unittest.TestCase):
                   for p in catalogs.glob("AppIcon-*.appiconset")}
         self.assertEqual(actual, set(ICONS))
         self.assertEqual(len(actual), 23)
-        sources = {}
+        compact = "assets/branding/pleazyng-compact.png"
+        sources = {compact: (root / compact).read_bytes()}
         for theme in ICONS:
             path = f"ios/Runner/AlternateAppIcons.xcassets/AppIcon-{theme}.appiconset/icon.png"
             sources[path] = (root / path).read_bytes()

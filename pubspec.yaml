@@ -303,6 +303,12 @@ flutter:
     - assets/licenses/ANVIL_MIT_LICENSE.txt
     - assets/licenses/Inter_OFL.txt
     - assets/pleazyng.webp
+    - assets/branding/pleazyng-square-light.webp
+    - assets/branding/pleazyng-panel-light.webp
+    - assets/branding/pleazyng-panel-dark.webp
+    - assets/branding/pleazyng-compact.webp
+    - assets/branding/web/favicon-dark-32.png
+    - assets/branding/pleazyng-adaptive-light.webp
     - assets/branding/pleazyng-monochrome.webp
     - assets/branding/pleazyng-wordmark-light.webp
     - assets/branding/pleazyng-wordmark-dark.webp

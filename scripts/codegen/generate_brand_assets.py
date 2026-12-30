@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export all Pleazyng branding from the approved raster, without redrawing it.
+"""Export Pleazyng branding from the Lumen / Drift masters.
 
 Install scripts/codegen/requirements-branding.txt, then run this script from
 any directory. --check renders in memory and reports stale / missing exports.
@@ -71,9 +71,10 @@ class BrandRenderer:
                 raise ValueError(f"Approved source checksum changed: {name}")
             self.sources[name] = self.load_image(data)
         self.mono = self.monochrome()
+        self.mono_fit = self.safe_fit(self.mono)
         self.adaptive_fit = min(self.safe_fit(image) for image in
                                 (self.source, self.sources["mark_light"], self.sources["compact"]))
-        self.cache: dict[str, bytes] = {}
+        self.cache: dict[tuple, bytes] = {}
 
     @staticmethod
     def load_image(data: bytes) -> Image.Image:
@@ -110,7 +111,7 @@ class BrandRenderer:
               compact: bool | None = None) -> Image.Image:
         canvas = Image.new("RGBA", size, background or (0, 0, 0, 0))
         edge = max(1, round(min(size) * fit))
-        use_compact = min(size) <= 64 if compact is None else compact
+        use_compact = min(size) < 48 if compact is None else compact
         source = self.mono if mono else self.sources["compact" if use_compact else f"mark_{appearance}"]
         logo = ImageOps.contain(source, (edge, edge), Image.Resampling.LANCZOS)
         canvas.alpha_composite(logo, ((size[0] - logo.width) // 2, (size[1] - logo.height) // 2))
@@ -120,20 +121,28 @@ class BrandRenderer:
         size = tuple(target["size"])
         role = target["role"]
         background = self.config["themes"].get(target.get("theme"), self.config["default_background"])
-        key = json.dumps({**target, "path": Path(target["path"]).suffix}, sort_keys=True)
-        if key in self.cache:
-            return self.cache[key]
         fit = target.get("fit", .76)
         rgb = tuple(int(background.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
         appearance = target.get("appearance", "light" if sum(c * w for c, w in zip(rgb, (.2126, .7152, .0722))) > 160 else "dark")
+        if "theme" not in target and appearance == "light":
+            background = self.config["light_background"]
+        # Transparent foregrounds are shared by themes with the same appearance.
+        # Include the decoded background colour only when it is actually drawn.
+        fill = background if role in ("plate", "banner", "background") else None
+        key = (role, size, fit, appearance, fill, target.get("compact"), Path(target["path"]).suffix)
+        if key in self.cache:
+            return self.cache[key]
         if role == "empty":
             image = Image.new("RGBA", size)
+        elif role in ("square", "circle", "panel", "web", "tv"):
+            image = self.sources[f"{role}_{appearance}"].resize(size, Image.Resampling.LANCZOS)
         elif role == "background":
             image = Image.new("RGB", size, background)
         elif role in ("plate", "banner"):
             image = self.frame(size, fit, background=background, appearance=appearance).convert("RGB")
         elif role in ("adaptive", "adaptive_mono"):
-            image = self.frame(size, self.adaptive_fit, mono=role == "adaptive_mono", appearance=appearance)
+            mono = role == "adaptive_mono"
+            image = self.frame(size, self.mono_fit if mono else self.adaptive_fit, mono=mono, appearance=appearance)
         elif role in ("logo", "monochrome", "ico"):
             image = self.frame(size, fit, mono=role == "monochrome", appearance=appearance, compact=target.get("compact"))
         elif role == "wordmark":
@@ -196,20 +205,30 @@ class BrandRenderer:
             href = "../../../branding/source/mark-light.png" if light else "../../../branding/pleazyng-approved.png"
             result[f"{prefix}/icon.svg"] = self.svg(href, fit=.76, background=color)
             result[f"{prefix}/foreground.svg"] = self.svg(href, fit=self.adaptive_fit)
-            result[f"{prefix}/monochrome.svg"] = self.svg("../../../branding/pleazyng-monochrome.png", fit=self.adaptive_fit)
+            result[f"{prefix}/monochrome.svg"] = self.svg("../../../branding/pleazyng-monochrome.png", fit=self.mono_fit)
             for filename in ("background.svg", "tv_background.svg"):
                 if filename == "tv_background.svg" and not (ROOT / prefix / filename).exists():
                     continue
                 result[f"{prefix}/{filename}"] = (
                     '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
                     f'<rect width="1024" height="1024" fill="{color}"/></svg>\n').encode()
+        def apple_fill(hex_color: str) -> dict:
+            rgb = ",".join(f"{value / 255:.5f}" for value in bytes.fromhex(hex_color[1:]))
+            return {"solid": f"srgb:{rgb},1.00000"}
+
         for platform in ("ios", "macos"):
             path = f"{platform}/plezy.icon/icon.json"
             definition = json.loads((ROOT / path).read_text())
+            definition.pop("fill", None)
+            definition["fill-specializations"] = [
+                {"value": apple_fill(self.config["light_background"])},
+                {"appearance": "dark", "value": apple_fill(self.config["default_background"])},
+            ]
             group = definition["groups"][0]
             layer = group["layers"][0]
             layer["image-name"] = "pleazyng-app-icon.png"
-            layer["position"]["scale"] = .75
+            layer["name"] = "Lumen / Drift"
+            layer["position"]["scale"] = .82
             layer["glass"] = False
             group["specular"] = False
             group["shadow"]["opacity"] = 0

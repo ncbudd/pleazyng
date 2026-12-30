@@ -32,6 +32,15 @@ def check(root: Path = ROOT) -> list[str]:
             errors.append(f'Brand source or generator changed: {path.relative_to(root)}')
     if manifest['source_sha256'] != config['source_sha256']:
         errors.append('Manifest does not describe the approved master')
+    receipt = json.loads((root / 'assets/branding/source/pleazyng-provenance.json').read_text())
+    if (receipt['output_sha256'] != config['source_sha256']
+            or digest(root / receipt['output']) != receipt['output_sha256']
+            or digest(root / receipt['renderer']) != receipt['renderer_sha256']):
+        errors.append('Lumen / Drift renderer or symbol differs from the approved masters')
+    originals = {path.relative_to(root).as_posix(): digest(path)
+                 for path in (root / 'assets/branding/source/originals').glob('*.webp')}
+    if len(originals) != 9 or originals != receipt['inputs']:
+        errors.append('Missing or changed original Lumen / Drift WebP icons')
     required_helpers = {'scripts/codegen/ios_app_icon_assets.py',
                         'scripts/codegen/lossless_assets.py'}
     helpers = manifest.get('generator_dependencies', {})
@@ -49,6 +58,11 @@ def check(root: Path = ROOT) -> list[str]:
         if target['path'] not in manifest['exports']:
             errors.append(f'Untracked runtime artwork export: {target["path"]}')
     exports = manifest['exports']
+    for path in ('harmonyos/AppScope/resources/base/media/app_icon.png',
+                 'roku/images/store-fhd.png', 'roku/images/store-hd.png', 'roku/images/store-sd.png',
+                 'assets/branding/web/favicon.ico', 'windows/runner/resources/app_icon.ico'):
+        if path not in exports:
+            errors.append(f'Platform icon missing from manifest: {path}')
     if manifest.get('sources') != config['sources']:
         errors.append('Manifest does not describe every approved theme master')
     for name, source in config['sources'].items():

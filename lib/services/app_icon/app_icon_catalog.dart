@@ -20,11 +20,7 @@ class AppIconOption {
   String? get previewAsset => isDefault ? null : 'assets/app_icons/previews/$id.webp';
 }
 
-/// The default icon as the TV launchers draw it, rendered from the shipping
-/// tvOS image stack and Android TV banner by
-/// scripts/codegen/generate_app_icons.py: both are dark plates, unlike the
-/// phone icons. Phone launchers draw the shipping logo on a flat plate, which
-/// the picker paints itself.
+/// TV launchers use dark artwork. Phone previews follow system appearance.
 const defaultAppIconTvosPreview = 'assets/app_icons/previews/default-tvos.webp';
 const defaultAppIconAndroidTvPreview = 'assets/app_icons/previews/default-androidtv.webp';
 

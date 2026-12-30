@@ -1,46 +1,67 @@
 # Pleazyng identity
 
 Pleazyng (pronounced “pleasing”) is published and maintained by SnapeTech.
-Use the whole word, with only the initial P capitalized. The symbol is the
-fork's coral folded ribbon without NG lettering. Upstream attribution remains
-in the project credits and GPL notices.
+Use the whole product name with only the initial P capitalized. The Lumen / Drift
+symbol is a violet and cyan folded ribbon with a lower-right NG badge.
+Keep provider, player and rating marks, attribution and GPL notices intact.
 
-The canonical master is `assets/branding/source/pleazyng-symbol-master.png`.
-Its image-generation provenance is recorded alongside it. Derived mark masters
-suppress alpha residue at 16/255 or below. Wordmarks are typeset in DejaVu Sans
-Bold Oblique, with navy #071527 on light surfaces and ivory #FFF4E8 on dark.
-The font licence is retained in assets/licenses. No upstream logo was supplied
-as input to the new symbol. This records provenance, not trademark clearance.
+## Artwork
 
-`assets/branding/brand.json` pins every source and export. Use
-`AppBrandMark` and `AppBrandWordmark` for in-app surfaces. Keep at least 12%
-clear space, a minimum 24-pixel symbol and a 120-pixel wordmark. Do not add
-suffix lettering, stretch the artwork or use ivory text on pale backgrounds.
-The same symbol works on both surfaces; wordmarks switch for contrast.
+The nine owner-supplied WebPs live in `assets/branding/source/originals/`.
+The source checksums are in `assets/branding/source/pleazyng-provenance.json`.
+Keep these source files out of the app bundle.
 
-All 23 alternate launcher preference IDs remain stable. The exporter covers
-Android adaptive/monochrome/notification/TV assets, Apple Icon Composer,
-iOS alternates, tvOS layered stacks and shelf formats, Windows ICO/MSIX,
-Linux, webOS and web/social exports. Tizen copies assets/pleazyng.png.
-SVG wrappers contain raster artwork; they are not vector originals.
+| Use | Dark original | Light original |
+| --- | --- | --- |
+| Square launchers and desktop | PleazyNG_8.webp | PleazyNG_1.webp |
+| Flutter panels | PleazyNG_2.webp | PleazyNG_4.webp |
+| Standalone circular launchers | PleazyNG_5.webp | PleazyNG_6.webp |
+| Browser app icons | PleazyNG_3.webp | PleazyNG_7.webp |
+| webOS | Pleazyng.webp | Shared |
+
+The two square launcher originals share the same ribbon placement. Comparing
+their light and dark pixels isolates the transparent foreground for adaptive
+launchers, TV layers, banners and alternate themes. It also supplies the small
+ribbon used in tabs and monochrome masks.
+
+The existing DejaVu Sans Bold Oblique wordmark and its font licence are unchanged.
+
+- Use `AppBrandMark` and `AppBrandWordmark` in Flutter. The surrounding
+  surface controls the appearance. The launcher picker follows the device.
+- Use the compact open ribbon for small tabs and rail icons. Use its alpha
+  mask for monochrome notifications and system-tinted Android icons.
+- The badge can extend past a standalone circle. Keep the entire Android
+  adaptive foreground within the 66 dp safe circle on the 108 dp canvas.
+- Apple Icon Composer applies the system mask. Keep the primary foreground
+  transparent and alternate iOS icon files opaque. Preserve all 23 alternate IDs.
+- Keep launcher art separate from screenshots. Use actual device captures
+  for store screenshot slots.
+
+## Regeneration
+
+After replacing the approved originals, run
+`node scripts/codegen/render_lumen_drift.mjs` with ImageMagick 7.
+It updates the masters, records their checksums and preserves the wordmark
+and publisher text in the social artwork. Review the masters before exporting.
+The README hero is separate editorial artwork.
+
+Normal exports use the pinned PNGs and the dependencies in
+`scripts/codegen/requirements-branding.txt`. From the repository root run
 
 ```sh
 python3 scripts/codegen/generate_brand_assets.py
 python3 scripts/codegen/generate_brand_assets.py --check
 python3 scripts/checks/check_rebrand.py
 python3 -m unittest discover -s scripts/codegen/tests -p 'test_brand_assets.py'
-flutter test test/widgets/app_brand_test.dart
+python3 -m unittest discover -s scripts/codegen -p 'test_ios_app_icon_assets.py'
+flutter test test/widgets/app_brand_test.dart test/screens/settings/app_icon_setting_test.dart
 ```
 
-The inherited README showcase and old-name store screenshot bases have been
-removed. Store screenshot slots need fresh captures of the actual branded
-build; brand artwork and labelled interface concepts are not store captures.
-Third-party provider/player/rating marks and transparent launch placeholders
-remain subject to their existing licences and purposes.
+The manifest covers launcher and notification resources, TV stacks and banners,
+Windows ICO and MSIX, webOS, HarmonyOS, Roku, browser favicons and store artwork.
+Linux, Tizen and console builds consume the shared files during packaging.
+The compatibility SVG wrappers reference raster artwork.
 
-The website imports verified bytes using its scripts/sync_branding.py, then
-runs npm run build and npm run check. Its repository and currently controlled
-domain remain unchanged until explicit cutover. Native compilation, installed
-launcher review, signing and actual-device checks remain separate from these
-source/export checks. See pleazyng-rebrand-status.json and
-pleazyng-rebrand-handoff.md for the remaining gates.
+The separate website imports verified bytes via its own `scripts/sync_branding.py`.
+Check installed launchers on devices before release, especially adaptive masks,
+themed icons and tvOS parallax.

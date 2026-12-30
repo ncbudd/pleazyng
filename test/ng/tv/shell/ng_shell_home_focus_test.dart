@@ -375,7 +375,10 @@ void main() {
         expect((actual - spec).abs() <= 2, isTrue, reason: '$what: $actual, S3 says $spec');
     final mark = tester.getRect(
       find.byWidgetPredicate(
-        (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pleazyng.webp',
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == 'assets/branding/pleazyng-compact.webp',
       ),
     );
     near(mark.left, 52, 'mark left');
@@ -413,7 +416,10 @@ void main() {
     near(rail.right, 244, 'sheet right (208 wide, x 36 to 244, S2 rail-open)');
     final mark = tester.getRect(
       find.byWidgetPredicate(
-        (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pleazyng.webp',
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == 'assets/branding/pleazyng-compact.webp',
       ),
     );
     near(mark.left, 52, 'mark left');

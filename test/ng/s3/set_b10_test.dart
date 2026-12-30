@@ -53,7 +53,7 @@ Future<BuildContext> _openPane(WidgetTester tester, NgSettingsCategory category,
   if (board) {
     await pumpBoard(tester, settingsPage(category), canvas: ngWideCanvas);
     final context = tester.element(find.byKey(ngBoardKey));
-    await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/branding/pleazyng-compact.webp'), context));
   } else {
     await pumpNgTv(tester, settingsPage(category));
   }

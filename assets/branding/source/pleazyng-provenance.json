@@ -1,13 +1,23 @@
 {
-  "schema": 1,
+  "schema": 3,
   "product": "Pleazyng",
   "owner": "SnapeTech",
-  "created": "2026-11-05",
-  "method": "Built-in image generation edit of the independently redesigned fork ribbon master",
-  "source": "historical fork master assets/branding/plezyng-approved.png at 601a9dc79",
+  "design": "Lumen / Drift",
+  "source": "Nine owner-supplied WebP icons",
+  "inputs": {
+    "assets/branding/source/originals/PleazyNG_8.webp": "1cd304b9ab17b4d7e59ed573455bbf3e46428f23246d978371a7c22acb87b2e9",
+    "assets/branding/source/originals/PleazyNG_1.webp": "2784f79a611fa5d83549bd0b2adb16c42cb99a470c4ee2c16469fd6c402b7863",
+    "assets/branding/source/originals/PleazyNG_2.webp": "af31a494e6b922d5a0c0d849b8872d02764bc291ed26a8e33707dc8bb00cea6a",
+    "assets/branding/source/originals/PleazyNG_4.webp": "db9286fab141b7a1b4b54fea7c2d823cd2a718978560ff739fe2d9c7e70d9c49",
+    "assets/branding/source/originals/PleazyNG_5.webp": "9319dae0e01b1c1a1c2723a1b0e59cf0842d15a70ca033936658b4bffd00330b",
+    "assets/branding/source/originals/PleazyNG_6.webp": "99c891826524a7a728f69058c4590acca58b7a968d612ecabfcba76844409255",
+    "assets/branding/source/originals/PleazyNG_3.webp": "74076564300e84cc9292894f087382025c3a1f11534994652450d6a2f773331c",
+    "assets/branding/source/originals/PleazyNG_7.webp": "2805b8c2a3f501abab1927e15033f2293a856dd2c307d08121c61a5dfb2a8924",
+    "assets/branding/source/originals/Pleazyng.webp": "0aea5405231a00fc1e44d55cc0e8ae8dd390926e38bc9d7ec154efa22f052aa3"
+  },
+  "method": "Trimmed original plates and derived registered foreground alpha from light and dark originals.",
+  "renderer": "scripts/codegen/render_lumen_drift.mjs",
   "output": "assets/branding/source/pleazyng-symbol-master.png",
-  "output_sha256": "58e2dbdb630866b1d61fa751b462c0afd4a7b5769106cc3d997a134fec7475e1",
-  "prompt": "Preserve the coral folded-ribbon mark, material, silhouette and lighting; remove the NG lettering and outline from the lower-right opening; use real transparency and no new text.",
-  "upstream_logo_used_as_input": false,
-  "verification": "Symbol visually inspected; NG removed. Canonical derivatives and complete platform exports regenerated; native/device verification pending."
+  "output_sha256": "49a2b42429d56a2330b7095e73afc8ca8e9a75ceede562ff7b88358a11d776a2",
+  "renderer_sha256": "007f408e42c2c88f884e79e2c5e3af265669b15d4b8e54f73c464c04d8de0b78"
 }

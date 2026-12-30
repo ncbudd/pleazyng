@@ -1,8 +1,8 @@
 {
   "schema": 2,
   "source": "assets/branding/pleazyng-approved.png",
-  "source_sha256": "51413382785511220cc80834258eb66c4aedccc17f2f3aba389497670a828e96",
-  "default_background": "#071527",
+  "source_sha256": "49a2b42429d56a2330b7095e73afc8ca8e9a75ceede562ff7b88358a11d776a2",
+  "default_background": "#1c1740",
   "themes": {
     "crt": "#f1e7d3",
     "ember": "#ec714d",
@@ -35,7 +35,7 @@
         1254,
         1254
       ],
-      "role": "logo",
+      "role": "square",
       "fit": 1
     },
     {
@@ -44,7 +44,7 @@
         1024,
         1024
       ],
-      "role": "logo",
+      "role": "square",
       "fit": 1
     },
     {
@@ -53,7 +53,7 @@
         1024,
         1024
       ],
-      "role": "logo",
+      "role": "square",
       "fit": 1
     },
     {
@@ -62,7 +62,7 @@
         1024,
         1024
       ],
-      "role": "logo",
+      "role": "tv",
       "fit": 1
     },
     {
@@ -2290,8 +2290,8 @@
         72,
         72
       ],
-      "role": "plate",
-      "fit": 0.76
+      "role": "circle",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
@@ -2299,8 +2299,8 @@
         48,
         48
       ],
-      "role": "plate",
-      "fit": 0.76
+      "role": "circle",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
@@ -2308,8 +2308,8 @@
         96,
         96
       ],
-      "role": "plate",
-      "fit": 0.76
+      "role": "circle",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
@@ -2317,8 +2317,8 @@
         144,
         144
       ],
-      "role": "plate",
-      "fit": 0.76
+      "role": "circle",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
@@ -2326,8 +2326,8 @@
         192,
         192
       ],
-      "role": "plate",
-      "fit": 0.76
+      "role": "circle",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_crt.webp",
@@ -2565,7 +2565,8 @@
         108,
         108
       ],
-      "role": "adaptive"
+      "role": "adaptive",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/drawable-mdpi/plezyng_launcher_monochrome.png",
@@ -2581,7 +2582,8 @@
         162,
         162
       ],
-      "role": "adaptive"
+      "role": "adaptive",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/drawable-hdpi/plezyng_launcher_monochrome.png",
@@ -2597,7 +2599,8 @@
         216,
         216
       ],
-      "role": "adaptive"
+      "role": "adaptive",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/drawable-xhdpi/plezyng_launcher_monochrome.png",
@@ -2613,7 +2616,8 @@
         324,
         324
       ],
-      "role": "adaptive"
+      "role": "adaptive",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/drawable-xxhdpi/plezyng_launcher_monochrome.png",
@@ -2629,7 +2633,8 @@
         432,
         432
       ],
-      "role": "adaptive"
+      "role": "adaptive",
+      "appearance": "light"
     },
     {
       "path": "android/app/src/main/res/drawable-xxxhdpi/plezyng_launcher_monochrome.png",
@@ -3871,7 +3876,7 @@
         216
       ],
       "role": "plate",
-      "fit": 0.6
+      "fit": 0.66
     },
     {
       "path": "assets/app_icons/previews/ember.webp",
@@ -4108,8 +4113,7 @@
         150,
         150
       ],
-      "role": "logo",
-      "fit": 0.76
+      "role": "square"
     },
     {
       "path": "windows/msix/assets/Square150x150Logo.scale-200.png",
@@ -4117,8 +4121,7 @@
         300,
         300
       ],
-      "role": "logo",
-      "fit": 0.76
+      "role": "square"
     },
     {
       "path": "windows/msix/assets/Square310x310Logo.png",
@@ -4126,8 +4129,7 @@
         310,
         310
       ],
-      "role": "logo",
-      "fit": 0.76
+      "role": "square"
     },
     {
       "path": "windows/msix/assets/Square44x44Logo.png",
@@ -4144,8 +4146,7 @@
         88,
         88
       ],
-      "role": "logo",
-      "fit": 0.76
+      "role": "square"
     },
     {
       "path": "windows/msix/assets/Square44x44Logo.targetsize-16.png",
@@ -4209,8 +4210,7 @@
         256,
         256
       ],
-      "role": "logo",
-      "fit": 0.88
+      "role": "square"
     },
     {
       "path": "windows/msix/assets/Square44x44Logo.targetsize-256_altform-lightunplated.png",
@@ -4397,8 +4397,7 @@
         16
       ],
       "fit": 1,
-      "appearance": "light",
-      "compact": true
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/favicon-light-32.png",
@@ -4408,8 +4407,7 @@
         32
       ],
       "fit": 1,
-      "appearance": "light",
-      "compact": true
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/favicon-light-48.png",
@@ -4419,8 +4417,7 @@
         48
       ],
       "fit": 1,
-      "appearance": "light",
-      "compact": true
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/favicon-light-64.png",
@@ -4430,8 +4427,7 @@
         64
       ],
       "fit": 1,
-      "appearance": "light",
-      "compact": true
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/favicon-light-128.png",
@@ -4441,8 +4437,7 @@
         128
       ],
       "fit": 1,
-      "appearance": "light",
-      "compact": true
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/favicon-light-256.png",
@@ -4452,8 +4447,7 @@
         256
       ],
       "fit": 1,
-      "appearance": "light",
-      "compact": true
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/social-light.png",
@@ -4512,8 +4506,7 @@
         16
       ],
       "fit": 1,
-      "appearance": "dark",
-      "compact": true
+      "appearance": "dark"
     },
     {
       "path": "assets/branding/web/favicon-dark-32.png",
@@ -4523,8 +4516,7 @@
         32
       ],
       "fit": 1,
-      "appearance": "dark",
-      "compact": true
+      "appearance": "dark"
     },
     {
       "path": "assets/branding/web/favicon-dark-48.png",
@@ -4534,8 +4526,7 @@
         48
       ],
       "fit": 1,
-      "appearance": "dark",
-      "compact": true
+      "appearance": "dark"
     },
     {
       "path": "assets/branding/web/favicon-dark-64.png",
@@ -4545,8 +4536,7 @@
         64
       ],
       "fit": 1,
-      "appearance": "dark",
-      "compact": true
+      "appearance": "dark"
     },
     {
       "path": "assets/branding/web/favicon-dark-128.png",
@@ -4556,8 +4546,7 @@
         128
       ],
       "fit": 1,
-      "appearance": "dark",
-      "compact": true
+      "appearance": "dark"
     },
     {
       "path": "assets/branding/web/favicon-dark-256.png",
@@ -4567,8 +4556,7 @@
         256
       ],
       "fit": 1,
-      "appearance": "dark",
-      "compact": true
+      "appearance": "dark"
     },
     {
       "path": "assets/branding/web/social-dark.png",
@@ -4586,11 +4574,12 @@
         180,
         180
       ],
-      "fit": 0.9
+      "fit": 0.82,
+      "appearance": "light"
     },
     {
       "path": "assets/branding/web/app-icon-192.png",
-      "role": "plate",
+      "role": "web",
       "size": [
         192,
         192
@@ -4599,7 +4588,7 @@
     },
     {
       "path": "assets/branding/web/app-icon-512.png",
-      "role": "plate",
+      "role": "web",
       "size": [
         512,
         512
@@ -4623,8 +4612,7 @@
         256,
         256
       ],
-      "fit": 1,
-      "compact": true
+      "fit": 1
     },
     {
       "path": "assets/branding/pleazyng-adaptive-light.png",
@@ -4686,16 +4674,224 @@
       ],
       "role": "artwork",
       "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-night-hdpi/ic_launcher.png",
+      "size": [
+        72,
+        72
+      ],
+      "role": "circle",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-night-mdpi/ic_launcher.png",
+      "size": [
+        48,
+        48
+      ],
+      "role": "circle",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-night-xhdpi/ic_launcher.png",
+      "size": [
+        96,
+        96
+      ],
+      "role": "circle",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-night-xxhdpi/ic_launcher.png",
+      "size": [
+        144,
+        144
+      ],
+      "role": "circle",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-night-xxxhdpi/ic_launcher.png",
+      "size": [
+        192,
+        192
+      ],
+      "role": "circle",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-night-mdpi/plezyng_launcher_foreground.png",
+      "size": [
+        108,
+        108
+      ],
+      "role": "adaptive",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-night-hdpi/plezyng_launcher_foreground.png",
+      "size": [
+        162,
+        162
+      ],
+      "role": "adaptive",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-night-xhdpi/plezyng_launcher_foreground.png",
+      "size": [
+        216,
+        216
+      ],
+      "role": "adaptive",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-night-xxhdpi/plezyng_launcher_foreground.png",
+      "size": [
+        324,
+        324
+      ],
+      "role": "adaptive",
+      "appearance": "dark"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-night-xxxhdpi/plezyng_launcher_foreground.png",
+      "size": [
+        432,
+        432
+      ],
+      "role": "adaptive",
+      "appearance": "dark"
+    },
+    {
+      "path": "roku/images/store-sd.png",
+      "size": [
+        214,
+        144
+      ],
+      "role": "banner",
+      "fit": 0.73
+    },
+    {
+      "path": "roku/images/store-hd.png",
+      "size": [
+        290,
+        218
+      ],
+      "role": "banner",
+      "fit": 0.73
+    },
+    {
+      "path": "roku/images/store-fhd.png",
+      "size": [
+        540,
+        405
+      ],
+      "role": "banner",
+      "fit": 0.73
+    },
+    {
+      "path": "harmonyos/AppScope/resources/base/media/app_icon.png",
+      "size": [
+        192,
+        192
+      ],
+      "role": "plate",
+      "fit": 0.82
+    },
+    {
+      "path": "assets/branding/pleazyng-compact.webp",
+      "size": [
+        256,
+        256
+      ],
+      "role": "logo",
+      "fit": 1,
+      "compact": true
+    },
+    {
+      "path": "assets/branding/pleazyng-square-light.webp",
+      "size": [
+        512,
+        512
+      ],
+      "role": "square",
+      "appearance": "light"
+    },
+    {
+      "path": "assets/branding/pleazyng-adaptive-light.webp",
+      "size": [
+        1024,
+        1024
+      ],
+      "role": "adaptive",
+      "appearance": "light"
+    },
+    {
+      "path": "assets/branding/web/app-icon-light-192.png",
+      "size": [
+        192,
+        192
+      ],
+      "role": "web",
+      "appearance": "light"
+    },
+    {
+      "path": "assets/branding/web/app-icon-light-512.png",
+      "size": [
+        512,
+        512
+      ],
+      "role": "web",
+      "appearance": "light"
+    },
+    {
+      "path": "assets/branding/web/app-icon-dark-192.png",
+      "size": [
+        192,
+        192
+      ],
+      "role": "web",
+      "appearance": "dark"
+    },
+    {
+      "path": "assets/branding/web/app-icon-dark-512.png",
+      "size": [
+        512,
+        512
+      ],
+      "role": "web",
+      "appearance": "dark"
+    },
+    {
+      "path": "assets/branding/pleazyng-panel-dark.webp",
+      "size": [
+        384,
+        384
+      ],
+      "role": "panel",
+      "appearance": "dark"
+    },
+    {
+      "path": "assets/branding/pleazyng-panel-light.webp",
+      "size": [
+        384,
+        384
+      ],
+      "role": "panel",
+      "appearance": "light"
     }
   ],
   "sources": {
     "mark_light": {
       "path": "assets/branding/source/mark-light.png",
-      "sha256": "51413382785511220cc80834258eb66c4aedccc17f2f3aba389497670a828e96"
+      "sha256": "92e5f7f02294679a8cd009319b3306c7646993b1cc5d050341f56842b636294c"
     },
     "compact": {
       "path": "assets/branding/source/compact.png",
-      "sha256": "51413382785511220cc80834258eb66c4aedccc17f2f3aba389497670a828e96"
+      "sha256": "7484ab1f0087443fa2a17b129c532574abb06a0e0958f8e64bb5536740dd23b8"
     },
     "wordmark_dark": {
       "path": "assets/branding/source/wordmark-dark.png",
@@ -4707,11 +4903,47 @@
     },
     "artwork_dark": {
       "path": "assets/branding/source/artwork-dark.png",
-      "sha256": "dadafee99df344cb2c4be294ce4f820857deeef8ce753ddcc58559816f564786"
+      "sha256": "8007cfa646f6dae28a7c43ad38e2eebf4360beca6402bb307ad9b3b8aea9a498"
     },
     "artwork_light": {
       "path": "assets/branding/source/artwork-light.png",
-      "sha256": "09fbc48657b7d46d251054b1cdcdefa88115711253c4ff5ed2d92dcd9244bbd9"
+      "sha256": "5857e3465679e933e8be8422a4ec05b31b8657e96109a08767293ebda0148f5e"
+    },
+    "square_dark": {
+      "path": "assets/branding/source/square-dark.png",
+      "sha256": "bc1cbbddfb440c001fb8b24735952273bf1a4278a6b50719eb3e35bd76d6b112"
+    },
+    "circle_dark": {
+      "path": "assets/branding/source/circle-dark.png",
+      "sha256": "8532d0da191e294d2cb6a5026b16755a233f5f3ea6dc9c37065b06597e51e882"
+    },
+    "square_light": {
+      "path": "assets/branding/source/square-light.png",
+      "sha256": "8cd95dd12bcf6bf9d8ea0a4f0050b922bcee1fda08c5ea4c905db041d6f27507"
+    },
+    "circle_light": {
+      "path": "assets/branding/source/circle-light.png",
+      "sha256": "fd6b80e9b21790760947b0351dbfcc515853cf1e23db837778760344366f79ce"
+    },
+    "panel_dark": {
+      "path": "assets/branding/source/panel-dark.png",
+      "sha256": "c3f13044f536c0d7216286b824988270518892d85761f4ef28e4b67932041ca4"
+    },
+    "panel_light": {
+      "path": "assets/branding/source/panel-light.png",
+      "sha256": "f2a46cc6e77956ad4043c48bf79e20c21f0b303273675d850651efbb3f4301f0"
+    },
+    "web_dark": {
+      "path": "assets/branding/source/web-dark.png",
+      "sha256": "b51abd38e975cb8939f66c462b470acb261178a9e135a17fc72d9ab241e9f6b5"
+    },
+    "web_light": {
+      "path": "assets/branding/source/web-light.png",
+      "sha256": "0c84311e252825e873e2ef2dc40b7133c92d6c1801caf7782ec3e6625edd9859"
+    },
+    "tv_dark": {
+      "path": "assets/branding/source/tv-dark.png",
+      "sha256": "49839649308b6d0136e3dfd5a9815e16568b286601dffb50d3938e9b197158fe"
     }
   },
   "product": "Pleazyng",
@@ -4721,5 +4953,6 @@
       "source_sha256": "81da22ca1cfd56867765b677df60f32f9dfd2dd932581d703c0e5244cf5eef3b",
       "path": "assets/branding/pleazyng-product-illustration-4k.webp"
     }
-  ]
+  ],
+  "light_background": "#eef0fa"
 }

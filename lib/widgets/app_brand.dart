@@ -17,7 +17,11 @@ class AppBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final flat = monochrome || size <= 32;
+    final asset = monochrome
+        ? 'assets/branding/pleazyng-monochrome.webp'
+        : size < 48
+        ? 'assets/branding/pleazyng-compact.webp'
+        : 'assets/branding/pleazyng-panel-${_appearance(context)}.webp';
     final scheme = Theme.of(context).colorScheme;
     final paintedInk = Color.alphaBlend(scheme.onSurface, scheme.surface);
     final ink = MonoPalette.contrastRatio(paintedInk, scheme.surface) >= 4.5
@@ -28,11 +32,9 @@ class AppBrandMark extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(size <= 32 ? 0 : size * 0.04),
         child: Image.asset(
-          // The colored compact/light/dark exports are identical. Share the
-          // bundled image while retaining surface-aware monochrome rendering.
-          flat ? 'assets/branding/pleazyng-monochrome.webp' : 'assets/pleazyng.webp',
-          color: flat ? ink : null,
-          colorBlendMode: flat ? BlendMode.srcIn : null,
+          asset,
+          color: monochrome ? ink : null,
+          colorBlendMode: monochrome ? BlendMode.srcIn : null,
           fit: BoxFit.contain,
           filterQuality: FilterQuality.high,
           semanticLabel: decorative ? null : 'Pleazyng',

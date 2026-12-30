@@ -31,7 +31,7 @@ Future<void> _board(
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpBoard(tester, settingsPage(category, onSearch: onSearch), canvas: canvas ?? const Size(960, 540));
     final context = tester.element(find.byKey(ngBoardKey));
-    await tester.runAsync(() => precacheImage(const AssetImage('assets/pleazyng.webp'), context));
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/branding/pleazyng-compact.webp'), context));
     final state = tester.state<NgSettingsState>(find.byType(NgSettings));
     state.focusList();
     await tester.pumpAndSettle();

@@ -80,7 +80,7 @@ Future<void> _board(
     // The brand mark is an asset image: decode it for real, then draw again.
     final context = tester.element(find.byKey(ngBoardKey));
     await tester.runAsync(() async {
-      await precacheImage(const AssetImage('assets/pleazyng.webp'), context);
+      await precacheImage(const AssetImage('assets/branding/pleazyng-compact.webp'), context);
     });
     await tester.pumpAndSettle();
     await expectBoard(canvas == null ? name : '$name-1200');

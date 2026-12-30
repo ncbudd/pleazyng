@@ -42,6 +42,11 @@ def ios_app_icon_exports(
     """
     result: dict[str, bytes] = {}
     seen: set[str] = set()
+    compact_path = "assets/branding/pleazyng-compact.png"
+    compact = None
+    if compact_path in exports:
+        with Image.open(io.BytesIO(exports[compact_path])) as ribbon:
+            compact = ribbon.convert("RGBA")
     for theme in themes:
         if not theme or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in theme):
             raise ValueError(f"Invalid alternate icon id: {theme!r}")
@@ -68,9 +73,16 @@ def ios_app_icon_exports(
             if pixels not in rendered:
                 rendered.add(pixels)
                 buffer = io.BytesIO()
-                image.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
-                    buffer, format="PNG", compress_level=9, optimize=False,
-                )
+                if pixels < 48 and compact is not None:
+                    # Retain the theme plate but omit lettering at notification sizes.
+                    edge = round(.76 * pixels)
+                    inset = (pixels - edge) // 2
+                    tile = Image.new("RGB", (pixels, pixels), image.getpixel((0, 0)))
+                    mark = compact.resize((edge, edge), Image.Resampling.LANCZOS)
+                    tile.paste(mark, (inset, inset), mark)
+                else:
+                    tile = image.resize((pixels, pixels), Image.Resampling.LANCZOS)
+                tile.save(buffer, format="PNG", compress_level=9, optimize=False)
                 result[str(directory / filename)] = buffer.getvalue()
             records.append({
                 "filename": filename, "idiom": idiom,

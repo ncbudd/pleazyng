@@ -234,7 +234,7 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> with WidgetsBin
       ..set('Referrer-Policy', 'no-referrer')
       ..set(
         'Content-Security-Policy',
-        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       );
   }
 
@@ -473,7 +473,9 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> with WidgetsBin
       'uploadComplete': t.universalMedia.uploadComplete,
     });
     final template = await rootBundle.loadString('assets/wifi_transfer/upload_page.html');
+    final icon = await rootBundle.load('assets/branding/web/favicon-dark-32.png');
     return template
+        .replaceAll('@@ICON@@', base64Encode(Uint8List.sublistView(icon)))
         .replaceAll('@@LANG@@', _languageTag)
         .replaceAll('@@DIR@@', _textDirection)
         .replaceAll('@@TITLE@@', escapeHtml(t.universalMedia.wifiBrowserTitle))
