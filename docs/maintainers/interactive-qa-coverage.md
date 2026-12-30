@@ -3921,3 +3921,22 @@ the standard Material `IconButton` tooltip semantics while retaining the
 shared focus and Back handling. Focused widget coverage now checks the standard
 button's label, role and tap action. The source-pinned Linux rerun will decide
 whether the native label is restored; Linux qualification remains open.
+
+### Stock Windows UIA probe with forced semantics — 2026-12-30 06:17 UTC
+
+Corrected stock-Flutter probe
+[`52692858880`](https://github.com/snapetech-org/pleazyng/actions/runs/52692858880)
+from `2a2f0e651105dea8e706b8bff6634653abb55bf5` used Flutter 3.47.8, called
+`ensureSemantics()` before `runApp`, and rendered a visible `TextButton`. The
+Windows screenshot shows the button, but UI Automation still returns only the
+generic `FLUTTERVIEW` pane; the probe could not find or invoke its named
+control. This supersedes the first probe's invalid no-semantics result and
+shows the same symptom in a minimal stock Flutter app. It does not yet isolate
+whether provider activation, the hosted runner, or Flutter's Windows export is
+responsible. The screenshot, probe source, UIA dump and receipt are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52692858880/`.
+
+Windows interaction qualification stays open. The current patched-engine app
+run is still useful because its provider differs from the stock probe; if the
+native tree remains unavailable, continue with an in-app integration or
+coordinate-based headless input path and keep UIA export as a separate finding.
