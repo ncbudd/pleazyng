@@ -452,9 +452,13 @@ class DesktopUiSession:
         self.click("Maestro Movie")
         self.wait_any(("Play", "Resume"))
         self.return_from_movie_details('1 result · “Maestro Movie”')
+        self.capture("search-results-after-movie-details-back")
         self.open_settings()
         self.click("Video Playback")
-        self.wait("Player")
+        # The Player section is initially scrolled out of view when desktop
+        # focus lands on the first interactive playback setting. Audio is the
+        # first section that remains visible in the viewport.
+        self.wait("Audio")
         self.capture("settings-video-playback")
         self.click("Back")
         self.wait("Appearance")

@@ -242,14 +242,22 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         accessible_back = harness.index('self.click("Back")', back_method)
         pointer_back = harness.index('self.pointer_click(\n                26,\n                34,', accessible_back)
         search_return = harness.index("self.wait(return_label)", back_method)
+        returned_search_capture = harness.index('self.capture("search-results-after-movie-details-back")', back_flow)
         settings = harness.index("self.open_settings()", back_flow)
+        playback_wait = harness.index('self.wait("Audio")', settings)
+        playback_capture = harness.index('self.capture("settings-video-playback")', playback_wait)
 
         self.assertLess(click_result, play_action)
         self.assertLess(play_action, back_flow)
         self.assertLess(back_flow, back_method)
         self.assertLess(accessible_back, pointer_back)
         self.assertLess(pointer_back, search_return)
+        self.assertLess(back_flow, returned_search_capture)
+        self.assertLess(returned_search_capture, settings)
         self.assertGreater(settings, back_flow)
+        self.assertLess(settings, playback_wait)
+        self.assertLess(playback_wait, playback_capture)
+        self.assertNotIn('self.wait("Player")', harness)
         self.assertNotIn('self.wait("Overview")', harness)
 
     def test_missing_linux_back_semantics_is_recorded_before_pointer_fallback(self):

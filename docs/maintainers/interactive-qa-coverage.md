@@ -4154,9 +4154,10 @@ was cancelled after saving its snapshot because the newer exact-source macOS
 run is queued. The `d29aac61b` Windows run
 [`52701604432`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604432)
 later failed at x64 app launch and had its still-building ARM64 job cancelled;
-the new Linux harness source `f1425f496` is active in run
-[`52704753544`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753544).
-Its headless aggregate
+the exact-source Linux run
+[`52704753544`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753544)
+later failed its ARM64 interaction lane and had x64 cancelled under fail-fast;
+its harness expectation is corrected below. Its headless aggregate
 [`52704753689`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753689)
 has phone, Fold and Fire TV interaction jobs active, with Fire Tablet and iOS
 queued; the older macOS run
@@ -4185,3 +4186,22 @@ Flutter-engine x64 control run
 from `f1425f496` is active to separate the patched-engine launch path from the
 app and integration harness. It is diagnostic and does not qualify the patched
 Windows build. Linux, Android and other platform results remain separate.
+
+
+### Linux desktop settings wait correction — 2026-12-30 07:53 UTC
+
+ARM64 in exact-source Linux run
+[`52704753544`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753544)
+built and launched the app, signed in, searched, opened the movie, and reached
+Video Playback. It failed because the harness waited for the `Player` section
+heading, which was outside the viewport after initial focus moved to the first
+interactive setting. The captured timeout screenshot shows the Video Playback
+page with Audio as its first visible group. This is a harness expectation
+failure, not evidence of a product failure. The sibling x64 lane was cancelled
+when ARM64 failed; it never reached app interaction.
+
+The ARM64 artifact, run snapshot and failed-job excerpt are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52704753544/`. This harness
+revision waits for visible `Audio` and captures the Search results
+screen immediately after Back so the route transition is reviewable. Exact
+Linux x64 and ARM64 requalification is pending; no Linux pass is claimed.
