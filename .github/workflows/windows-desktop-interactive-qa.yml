@@ -215,6 +215,36 @@ jobs:
         shell: pwsh
         run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
 
+      - name: Capture staged Windows runtime dependency report
+        shell: pwsh
+        run: |
+          $bundle = Join-Path (Get-Location) "build/windows/${{ matrix.arch }}/runner/Debug"
+          $app = Join-Path $bundle 'pleazyng.exe'
+          $evidenceRoot = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui'
+          New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
+          $files = @(Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName)
+          $files | ForEach-Object {
+            "{0}`t{1}" -f [System.IO.Path]::GetRelativePath($bundle, $_.FullName), $_.Length
+          } | Set-Content -LiteralPath (Join-Path $evidenceRoot 'runtime-bundle-files.txt') -Encoding utf8
+
+          $dumpbin = Get-ChildItem (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/18') `
+            -Filter dumpbin.exe -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName.EndsWith('\Hostx64\x64', [StringComparison]::OrdinalIgnoreCase) } |
+            Select-Object -First 1
+          $dependencyReport = Join-Path $evidenceRoot 'runtime-dependents.txt'
+          if ($null -eq $dumpbin) {
+            'dumpbin.exe was not found in the Visual Studio installation.' |
+              Set-Content -LiteralPath $dependencyReport -Encoding utf8
+          } else {
+            $targets = @($app) + @($files | Where-Object { $_.Extension -ieq '.dll' } | ForEach-Object FullName)
+            foreach ($target in $targets) {
+              "=== $([System.IO.Path]::GetRelativePath($bundle, $target)) ===" |
+                Add-Content -LiteralPath $dependencyReport -Encoding utf8
+              & $dumpbin.FullName /nologo /dependents $target 2>&1 |
+                Add-Content -LiteralPath $dependencyReport -Encoding utf8
+            }
+          }
+
       - name: Prepare the Windows runner desktop for UI automation
         shell: pwsh
         timeout-minutes: 5

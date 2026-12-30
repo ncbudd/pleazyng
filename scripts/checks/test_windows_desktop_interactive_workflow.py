@@ -69,6 +69,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         steps = self.workflow["jobs"]["windows-ui"]["steps"]
         build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
         stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
+        runtime_audit = next(
+            step for step in steps if step.get("name") == "Capture staged Windows runtime dependency report"
+        )
         prepare_desktop = next(
             step for step in steps
             if step.get("name") == "Prepare the Windows runner desktop for UI automation"
@@ -85,7 +88,10 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertNotIn("--target pleazyng", build["run"])
         self.assertIn("cmake --install", stage["run"])
         self.assertLess(steps.index(build), steps.index(stage))
-        self.assertLess(steps.index(stage), steps.index(prepare_desktop))
+        self.assertLess(steps.index(stage), steps.index(runtime_audit))
+        self.assertIn("runtime-bundle-files.txt", runtime_audit["run"])
+        self.assertIn("runtime-dependents.txt", runtime_audit["run"])
+        self.assertLess(steps.index(runtime_audit), steps.index(prepare_desktop))
         self.assertLess(steps.index(prepare_desktop), steps.index(integration))
         self.assertLess(steps.index(integration), steps.index(native_probe))
         self.assertEqual(integration["id"], "flutter_integration")
@@ -166,6 +172,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             "interaction-events.json",
             "startup-stdout.log",
             "startup-stderr.log",
+            "Save-StartupFailureEvents",
+            "Get-WinEvent",
+            "startup-application-events.json",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, self.interactive_qa)

@@ -27,6 +27,7 @@ $script:msaaRoot = $null
 $script:msaaWindowHandle = [IntPtr]::Zero
 $script:msaaVisited = 0
 $script:msaaProbe = [System.Collections.Generic.List[object]]::new()
+$script:launchStartedAt = $null
 
 if (-not ('PleazyngMsaaNative' -as [type])) {
   Add-Type -TypeDefinition @'
@@ -373,10 +374,32 @@ function Wait-ForWindow([int]$seconds = 30) {
       return
     }
     $script:process.Refresh()
-    if ($script:process.HasExited) { throw "Pleazyng exited during startup with code $($script:process.ExitCode)." }
+    if ($script:process.HasExited) {
+      Save-StartupFailureEvents
+      throw "Pleazyng exited during startup with code $($script:process.ExitCode)."
+    }
     Start-Sleep -Milliseconds 250
   }
   throw "Pleazyng did not expose a Windows UI Automation window within $seconds seconds."
+}
+
+function Save-StartupFailureEvents {
+  $path = Join-Path $script:evidenceRoot 'startup-application-events.json'
+  try {
+    Start-Sleep -Milliseconds 350
+    $events = @(Get-WinEvent -FilterHashtable @{
+      LogName = 'Application'
+      StartTime = $script:launchStartedAt.AddSeconds(-2)
+      Id = @(1000, 1001)
+    } -MaxEvents 50 -ErrorAction SilentlyContinue |
+      Where-Object { $_.Message -match 'pleazyng(\.exe)?' } |
+      Select-Object TimeCreated, Id, ProviderName, Message)
+    ConvertTo-Json -InputObject @($events) -Depth 5 |
+      Set-Content -LiteralPath $path -Encoding utf8
+  } catch {
+    $_.Exception.Message |
+      Set-Content -LiteralPath (Join-Path $script:evidenceRoot 'startup-application-events-error.txt') -Encoding utf8
+  }
 }
 
 function Wait-ForName([string[]]$names, [int]$seconds = 30) {
@@ -517,6 +540,7 @@ function Go-Back {
 }
 
 try {
+  $script:launchStartedAt = Get-Date
   $process = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru `
     -RedirectStandardOutput (Join-Path $evidenceRoot 'startup-stdout.log') `
     -RedirectStandardError (Join-Path $evidenceRoot 'startup-stderr.log')
