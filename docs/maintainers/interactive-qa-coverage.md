@@ -34,8 +34,8 @@ store packages or physical devices.
 | Android Automotive universal and Amazon | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
 | Android API 28 and minified phone | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source legacy or minified lane has started. | Complete API 28 and minified instrumentation independently. |
 | iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
-| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed ARM64 through the full current walkthrough; x64 is still building the seeded Jellyfin fixture. The ARM64 artifact is retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/arm64/`. Previous source [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856) failed on both at Movie Details Back because the workflow used the NG detail route, while earlier changes touched the legacy detail screen. Commit `750c0b4cd` replaces the NG route's tooltip-only button with the localized app Back control. | Finish the current x64 walkthrough; qualify every other interactive feature and screen on both architectures. |
-| Windows x64 and ARM64 desktop | Latest-source run [52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558) is building both architectures. Source `b13ab0ebc` failed x64 startup with `0xC0000135` in [52799791813](https://github.com/snapetech-org/pleazyng/actions/runs/52799791813); its ARM64 sibling was canceled after preserving x64 evidence. On [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147), x64 failed the native accessibility probe and ARM64 was also canceled. | Complete native UI Automation and the walkthrough on both architectures; resolve the startup failure from retained evidence. |
+| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Each AT-SPI Movie Details tree now exposes a named Back button, the walkthrough activates it, returns to search, and finishes settings/theme/download checks. Artifacts are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/`. Previous source [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856) failed on both at Movie Details Back because the workflow used the NG detail route, while earlier changes touched the legacy detail screen. Commit `750c0b4cd` replaces the NG route's tooltip-only button with the localized app Back control. | Qualify every remaining interactive feature and screen on both architectures. |
+| Windows x64 and ARM64 desktop | Latest-source run [52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558) has x64 at Flutter integration launch and ARM64 still building. Source `b13ab0ebc` failed x64 startup with `0xC0000135` in [52799791813](https://github.com/snapetech-org/pleazyng/actions/runs/52799791813); its ARM64 sibling was canceled after preserving x64 evidence. On [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147), x64 failed the native accessibility probe and ARM64 was also canceled. | Complete native UI Automation and the walkthrough on both architectures; resolve the startup failure from retained evidence. |
 | Universal macOS desktop | Latest-source Apple Silicon interaction run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) is queued. Prior-source [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137) is building bundled native dependencies. | Complete app launch and interaction; this is not physical Mac qualification. |
 | tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
 | Tizen ARM TV tester and x64 emulator tester packages | Package runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) succeeded at older source `6b34850bd5`; no current-source interactive run. | Inspect retained package outputs; neither package build proves install or screen interaction on Tizen. |
@@ -45,7 +45,7 @@ store packages or physical devices.
 | Vega OS | Package run [52788522246](https://github.com/snapetech-org/pleazyng/actions/runs/52788522246) succeeded at older source `6b34850bd5`; no supported emulator runtime is currently scheduled. | Inspect package output and find a supported runtime for interactive app qualification. |
 | Signed release packages and physical phones, tablets, cars, TVs or consoles | No evidence in this interactive task. | Keep signing, package provenance, store installation and physical hardware validation as separate open lanes. |
 
-## Live execution checkpoint — 2026-12-30 17:53 UTC
+## Live execution checkpoint — 2026-12-30 17:57 UTC
 
 The branch head is `750c0b4cd`. Exact-source Linux run
 [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856)
@@ -56,12 +56,12 @@ previous iterations edited the legacy `MediaDetailScreen`, which the NG route
 does not use. Commit `750c0b4cd` now uses `AppBarBackButton` in the NG frame and
 adds a semantics regression test. Targeted Dart analysis and format checks pass.
 Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613)
-passed the full ARM64 walkthrough: AT-SPI found and activated Back and returned
-to search; its x64 sibling is still building the seeded Jellyfin fixture. The
-ARM64 artifact is retained at
-`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/arm64/`.
-Existing local Flutter test processes are still stuck, so no additional local
-Flutter test was started.
+passed both Linux architectures. Each Movie Details AT-SPI tree contains the
+named `Back` push button; both walkthroughs activated Back, returned to search,
+and finished settings, theme, and empty-download checks. Artifacts are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/`.
+Targeted Dart analysis and format checks pass. Existing local Flutter test
+processes are still stuck, so no additional local Flutter test was started.
 
 Windows run [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147)
 failed its x64 native accessibility probe and its ARM64 sibling was canceled
@@ -73,7 +73,8 @@ with exit `-1073741515` (`0xC0000135`); ARM64 was canceled under fail-fast.
 Its x64 evidence is retained at
 `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52799791813/windows-x64/`.
 Latest source `750c0b4cd` is building both architectures in
-[52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558).
+[52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558);
+x64 is at Flutter integration launch and ARM64 is still building.
 
 The latest-source Android/iOS aggregate
 [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
@@ -85,6 +86,12 @@ is running phone, Fold and Fire TV interaction flows. The latest-source
 Apple Silicon macOS run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
 is queued; prior-source run [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137)
 is still building native dependencies.
+
+## Historical execution checkpoint — 2026-12-30 17:53 UTC
+
+The exact-source Linux run had passed ARM64 and x64 was still preparing the
+seeded Jellyfin fixture. It subsequently passed x64 too; see the 17:57 UTC
+checkpoint above.
 
 ## Historical execution checkpoint — 2026-12-30 17:40 UTC
 
