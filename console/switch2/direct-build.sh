@@ -3,7 +3,7 @@
 set -eo pipefail
 . /opt/devkitpro/switch2vars.sh
 cd /work/pleazyng
-export CFLAGS="-I/work/direct-deps/moonlight-common/enet/include -I/work/direct-deps/steam/mbedtls/include -I/work/direct-deps/steam/opus/include $CPPFLAGS $CFLAGS -D_GNU_SOURCE -D__SWITCH__ -D__SWITCH2__ -I/opt/devkitpro/libounce/include -ffunction-sections -fdata-sections"
+export CFLAGS="-I/work/direct-deps/moonlight-common/enet/include -I/work/direct-deps/steam/mbedtls/include -I/work/direct-deps/steam/opus/include $CPPFLAGS $CFLAGS -D_GNU_SOURCE -DMBEDTLS_PLATFORM_MS_TIME_ALT -D__SWITCH__ -D__SWITCH2__ -I/opt/devkitpro/libounce/include -ffunction-sections -fdata-sections"
 export CXXFLAGS="$CFLAGS -fexceptions"
 cmake -S console/direct -B /work/direct-build -DCMAKE_SYSTEM_NAME=Generic \
     -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \

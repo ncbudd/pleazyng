@@ -11,3 +11,8 @@ int mbedtls_hardware_poll(void *ctx,unsigned char *out,size_t length,size_t *wri
     *written=length;
     return 0;
 }
+
+#include <mbedtls/platform_time.h>
+mbedtls_ms_time_t mbedtls_ms_time(void) {
+    return (mbedtls_ms_time_t)(armTicksToNs(armGetSystemTick())/1000000);
+}
