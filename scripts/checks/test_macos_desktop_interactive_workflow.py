@@ -26,7 +26,10 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
         setup = next(step for step in self.steps if step.get("name") == "Set up pinned Flutter and Xcode on the hosted Mac")
         self.assertEqual(setup["with"]["hosted-xcode-version"], "26.5")
         build = next(step for step in self.steps if step.get("name") == "Build the same-source universal macOS desktop app")
-        self.assertIn("flutter build macos --debug --no-codesign", build["run"])
+        self.assertIn("flutter build macos --debug --no-pub", build["run"])
+        self.assertNotIn("--no-codesign", build["run"])
+        self.assertEqual(build["env"]["FLUTTER_XCODE_CODE_SIGNING_ALLOWED"], "NO")
+        self.assertEqual(build["env"]["FLUTTER_XCODE_CODE_SIGNING_REQUIRED"], "NO")
         self.assertIn('for architecture in arm64 x86_64', build["run"])
 
     def test_interaction_launches_the_real_app_and_retains_evidence(self) -> None:

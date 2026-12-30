@@ -103,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          flutter build macos --debug --no-codesign --no-pub \
+          flutter build macos --debug --no-pub \
             --dart-define=ENABLE_UPDATE_CHECK=false \
             --dart-define=GIT_COMMIT="$GITHUB_SHA" \
             --dart-define=PLEAZYNG_DISCORD_APPLICATION_ID=
