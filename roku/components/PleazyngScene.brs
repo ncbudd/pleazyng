@@ -126,7 +126,7 @@ sub ShowHome(message as string)
     else
         entries.Push({title:"Cancel Watch Together for next video", action:"roomCancel"})
     end if
-    entries.Push({title:"Browse an RSS podcast feed", action:"podcast"})
+    entries.Push({title:"Browse an RSS or Atom podcast feed", action:"podcast"})
     entries.Push({title:"Listen to an HTTPS audio file", action:"audio"})
     entries.Push({title:"Saved games",action:"gamesHome"})
     entries.Push({title:"Play Steam Remote Play", action:"steam"})
@@ -261,7 +261,7 @@ sub OnMenuSelection(event as object)
             Prompt("plexToken", "Plex server access token")
         end if
     else if action = "podcast"
-        Prompt("podcast", "Public HTTPS RSS feed URL")
+        Prompt("podcast", "Public HTTPS RSS or Atom feed URL")
     else if action = "audio"
         Prompt("audio", "HTTPS MP3, M4A or M4B URL")
     else if action = "episodes"
@@ -385,7 +385,7 @@ sub OnPrompt(event as object)
     else if field = "podcast"
         url = input.Trim()
         if not IsPublicAudioURL(url)
-            ShowHome("Enter a valid public HTTPS RSS feed URL.")
+            ShowHome("Enter a valid public HTTPS RSS or Atom feed URL.")
             return
         end if
         SendRequest("podcast", url, invalid, {})

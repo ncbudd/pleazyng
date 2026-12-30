@@ -65,11 +65,16 @@ export function parseItems(item, body, parser) {
   } else if (item.kind === "feed" && !/<!\s*(?:doctype|entity)/i.test(body)) {
     const xml = (parser ?? new DOMParser()).parseFromString(body, "application/xml");
     if (xml.querySelector("parsererror")) return [];
-    for (const episode of xml.querySelectorAll("rss > channel > item")) {
-      const enclosure = episode.querySelector("enclosure[url]");
-      const type = enclosure?.getAttribute("type");
-      if (enclosure && (!type || /^(audio|video)\//i.test(type)))
-        add(enclosure.getAttribute("url"), episode.querySelector("title")?.textContent);
+    const atom = xml.documentElement.localName === "feed";
+    for (const entry of xml.querySelectorAll(atom ? "feed > entry" : "rss > channel > item")) {
+      const links = entry.querySelectorAll(atom ? ':scope > link[rel="enclosure"][href]' : ":scope > enclosure[url]");
+      for (const enclosure of links) {
+        const type = enclosure.getAttribute("type");
+        if (type && !/^(audio|video)\//i.test(type)) continue;
+        const count = rows.length;
+        add(enclosure.getAttribute(atom ? "href" : "url"), entry.querySelector(":scope > title")?.textContent);
+        if (rows.length !== count) break;
+      }
       if (rows.length >= maxEntries) break;
     }
   }

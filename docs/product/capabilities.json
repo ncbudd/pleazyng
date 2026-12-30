@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.20",
+  "revision": "2026-12-30.21",
   "platforms": [
     "android",
     "androidTv",
@@ -82,7 +82,7 @@
           "backend": "switch2-sd",
           "requirement": "source",
           "limits": {},
-          "note": "Browse local and network media. Read EPUB text, CBZ and plain text from Books. Play local audio, browse HTTPS RSS and save listening positions.",
+          "note": "Browse local and network media. Read EPUB text, CBZ and plain text from Books. Play local audio, browse HTTPS RSS or Atom and save listening positions.",
           "evidence": [
             "console/switch2/extras.c",
             "console/switch2/prepare.py"
@@ -93,9 +93,11 @@
           "backend": "xbox-files",
           "requirement": "source",
           "limits": {},
-          "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text.",
+          "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text. Browse RSS or Atom podcast enclosures. The embedded video player supports plain ASS and SSA dialogue.",
           "evidence": [
-            "console/xbox/Library.h"
+            "console/xbox/Library.h",
+            "console/xbox/Feeds.h",
+            "console/xbox/Tracks.h"
           ]
         },
         "xboxSeriesX": {
@@ -103,9 +105,11 @@
           "backend": "xbox-files",
           "requirement": "source",
           "limits": {},
-          "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text.",
+          "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text. Browse RSS or Atom podcast enclosures. The embedded video player supports plain ASS and SSA dialogue.",
           "evidence": [
-            "console/xbox/Library.h"
+            "console/xbox/Library.h",
+            "console/xbox/Feeds.h",
+            "console/xbox/Tracks.h"
           ]
         },
         "roku": {
@@ -117,7 +121,7 @@
             "maxPlaylistItems": 200,
             "maxEpisodes": 100
           },
-          "note": "Named public HTTPS streams, M3U playlists with absolute URLs and RSS podcasts. Search and favorite saved sources. Read HTTPS plain text up to 2 MiB with page memory. Add a public HTTPS SRT, TTML or DFXP track to the next public video.",
+          "note": "Named public HTTPS streams, M3U playlists with absolute URLs and RSS or Atom podcasts. Search and favorite saved sources. Read HTTPS plain text up to 2 MiB with page memory. Add a public HTTPS SRT, TTML or DFXP track to the next public video.",
           "evidence": [
             "roku/components/Reading.brs",
             "roku/components/BookPages.brs",
@@ -135,13 +139,14 @@
             "maxPlaylistItems": 500,
             "maxEpisodes": 500
           },
-          "note": "Save named public HTTPS sources on device, search, favorite and play media, RSS enclosures and M3U entries. Open HTTPS text, EPUB text and CBZ with position memory. Load HTTPS SRT and WebVTT. Servers must allow WebView requests.",
+          "note": "Save named public HTTPS sources on device, search, favorite and play media, RSS or Atom enclosures and M3U entries. Open HTTPS text, EPUB text and CBZ with position memory. Load HTTPS SRT, WebVTT and plain ASS or SSA dialogue. Servers must allow WebView requests.",
           "evidence": [
             "browser/reader.js",
             "browser/captions.js",
             "vega/web/sources.js",
             "vega/web/player.js",
-            "vega/App.tsx"
+            "vega/App.tsx",
+            "harmonyos/entry/src/main/ets/pages/SubtitleText.ts"
           ]
         },
         "harmonyos": {
@@ -153,12 +158,13 @@
             "maxPlaylistItems": 300,
             "maxEpisodes": 100
           },
-          "note": "Open local files or PDFs where supported. Save public HTTPS media, M3U playlists and RSS feeds by name. Search and favorite saved sources.",
+          "note": "Open local files or PDFs where supported. Save public HTTPS media, M3U playlists and RSS or Atom feeds by name. Search and favorite saved sources. Load local SRT, WebVTT, ASS or SSA subtitles as plain text and adjust timing.",
           "evidence": [
             "harmonyos/entry/src/main/ets/pages/Player.ets",
             "harmonyos/entry/src/main/ets/pages/PublicationPreview.ets",
             "harmonyos/entry/src/main/ets/pages/SavedSources.ets",
-            "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets"
+            "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets",
+            "harmonyos/entry/src/main/ets/pages/SubtitleText.ts"
           ]
         },
         "browser": {
@@ -172,13 +178,14 @@
             "maxBookMiB": 512,
             "maxTextMiB": 8
           },
-          "note": "Local audio and video, SRT and WebVTT, UTF-8 text, text chapters from EPUB and CBZ image pages with position memory. Save public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access.",
+          "note": "Local audio and video, SRT, WebVTT and plain ASS or SSA dialogue, UTF-8 text, text chapters from EPUB and CBZ image pages with position memory. Save public HTTPS media, M3U playlists and RSS or Atom feeds. Server browsing needs cross-origin access.",
           "evidence": [
             "browser/entry.js",
             "vega/web/sources.js",
             "vega/web/player.js",
             "browser/reader.js",
-            "browser/captions.js"
+            "browser/captions.js",
+            "harmonyos/entry/src/main/ets/pages/SubtitleText.ts"
           ]
         }
       }
@@ -265,7 +272,7 @@
             "maxFileMiB": 64,
             "maxTotalMiB": 256
           },
-          "note": "Save named books, public media files and direct RSS or playlist entries. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
+          "note": "Save named books, public media files and direct entries from RSS, Atom or M3U playlists. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
           "evidence": [
             "vega/web/offline.js",
             "vega/web/player.js",
@@ -281,7 +288,7 @@
             "maxFileMiB": 64,
             "maxTotalMiB": 256
           },
-          "note": "Save named books, public media files and direct RSS or playlist entries. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
+          "note": "Save named books, public media files and direct entries from RSS, Atom or M3U playlists. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
           "evidence": [
             "vega/web/offline.js",
             "vega/web/player.js"
@@ -1212,7 +1219,7 @@
             "attemptsPerShowPerUtcDay": 1,
             "sameOrigin": true
           },
-          "note": "Opt in separately for each saved public RSS feed. Checks while open and requests periodic background sync when the browser permits it. No automatic deletion, profile credentials or notifications.",
+          "note": "Opt in separately for each saved public RSS or Atom feed. Checks while open and requests periodic background sync when the browser permits it. No automatic deletion, profile credentials or notifications.",
           "evidence": [
             "vega/web/podcasts.js",
             "browser/worker.js",

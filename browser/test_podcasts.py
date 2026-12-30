@@ -67,7 +67,9 @@ def exercise_podcasts(browser, site, kit):
         if (url.endsWith('/feed.xml')) return new Response(xml);
         return new Response(new Uint8Array(5), {headers:{'Content-Length':'5','Content-Type':'audio/mpeg'}});
       };
-    }""", xml.replace("first.mp3", "next.mp3").replace(str(len(audio)), "5").replace("First &amp; only", "New episode"))
+    }""", """<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>New episode</title>
+        <link href="skip.mp3" rel="alternate"/><link rel="enclosure" href="next.mp3" type="audio/mpeg" length="5"/>
+        </entry></feed>""")
     assert worker.evaluate(run) == [base+"feed.xml", base+"next.mp3"]
     page.locator("#offline-list option:nth-child(2)").wait_for(state="attached")
     assert "New episode" in page.locator("#offline-list").text_content()
@@ -77,6 +79,18 @@ def exercise_podcasts(browser, site, kit):
     worker.evaluate("Date.now = () => Number.MAX_SAFE_INTEGER/2")
     assert len(worker.evaluate(run)) == 2
     assert page.locator("#offline-list option").count() == 2
+    def atom(route):
+        route.fulfill(body='''<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+            <title>Atom clip</title><link rel="alternate" href="skip.mp3"/>
+            <link rel="enclosure" href="song.mp3" type="audio/mpeg"/></entry></feed>''',
+            content_type="application/atom+xml", headers={"Access-Control-Allow-Origin":"*"})
+    page.route(base + "atom.xml", atom)
+    page.select_option("#sources-kind", "feed")
+    page.fill("#sources-name", "Atom")
+    page.fill("#sources-url", base + "atom.xml")
+    page.locator("#sources-form button").first.click()
+    page.locator("#sources-tracks option").first.wait_for(state="attached")
+    assert page.locator("#sources-tracks option").all_text_contents() == ["Atom clip"]
     assert not errors, errors
     page.close()
     print("Podcast opt-in, reload, scheduled worker, duplicate suppression and revocation passed")

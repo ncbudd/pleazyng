@@ -15,6 +15,8 @@ interface RssNode {
 
 interface RssAttributes {
   url?: string;
+  href?: string;
+  rel?: string;
   type?: string;
 }
 
@@ -31,19 +33,21 @@ function episodesFromRss(text: string): Episode[] {
     throw new Error('Unsupported feed');
   }
   const document = new convertxml.ConvertXML().convertToJSObject(text) as RssNode;
-  const rss = document._elements?.find((node: RssNode): boolean => node._name === 'rss');
-  const channel = rss?._elements?.find((node: RssNode): boolean => node._name === 'channel');
-  if (!channel) throw new Error('Feed has no RSS channel');
+  const root = document._elements?.find((node: RssNode): boolean => node._name === 'rss' || node._name === 'feed');
+  const atom = root?._name === 'feed';
+  const channel = atom ? root : root?._elements?.find((node: RssNode): boolean => node._name === 'channel');
+  if (!channel) throw new Error('Feed has no channel');
   const result: Episode[] = [];
   const seen = new Set<string>();
   for (const item of channel._elements ?? []) {
-    if (item._name !== 'item' || !item._elements) continue;
+    if (item._name !== (atom ? 'entry' : 'item') || !item._elements) continue;
     const enclosure = item._elements.find((node: RssNode): boolean => {
-      const address = node._attributes?.url ?? '';
-      return node._name === 'enclosure' && publicAddress(address) &&
+      if (atom && node._attributes?.rel !== 'enclosure') return false;
+      const address = (atom ? node._attributes?.href : node._attributes?.url) ?? '';
+      return node._name === (atom ? 'link' : 'enclosure') && publicAddress(address) &&
         (node._attributes?.type ?? '').toLowerCase().startsWith('audio/');
     });
-    const address = enclosure?._attributes?.url ?? '';
+    const address = (atom ? enclosure?._attributes?.href : enclosure?._attributes?.url) ?? '';
     if (!address || seen.has(address)) continue;
     const title = item._elements.find((node: RssNode): boolean => node._name === 'title');
     let label = '';
@@ -283,7 +287,7 @@ export struct PodcastBrowser {
     try {
       const response = await request.request(link, {
         method: http.RequestMethod.GET,
-        header: { 'Accept': kind === 'feed' ? 'application/rss+xml, application/xml, text/xml' : 'audio/x-mpegurl, text/plain, */*' },
+        header: { 'Accept': kind === 'feed' ? 'application/rss+xml, application/atom+xml, application/xml, text/xml' : 'audio/x-mpegurl, text/plain, */*' },
         expectDataType: http.HttpDataType.STRING,
         connectTimeout: 10000,
         readTimeout: 15000,
@@ -316,7 +320,7 @@ export struct PodcastBrowser {
       Text('Podcasts, playlists and saved media').fontSize(20).fontColor(Color.White).width('100%')
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(['feed', 'playlist', 'audio', 'video'], (type: string) => {
-          Button((this.kind === type ? '✓ ' : '') + (type === 'feed' ? 'RSS podcast' :
+          Button((this.kind === type ? '✓ ' : '') + (type === 'feed' ? 'RSS or Atom podcast' :
             type === 'playlist' ? 'M3U playlist' : type === 'audio' ? 'Audio' : 'Video'))
             .enabled(!this.loading).onClick(() => {
               this.kind = type;

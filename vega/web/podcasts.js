@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Device subscriptions are only for explicitly saved, public RSS sources.
+// Device subscriptions are only for explicitly saved, public RSS and Atom sources.
 // Server accounts, temporary links and media session headers are never used.
 import { browse, source } from "./sources.js";
 import { fetchFile, publicKey } from "./offline.js";
@@ -30,11 +30,12 @@ export function episode(feed, item) {
 function parseLatest(feed, body) {
   if (/<!\s*(doctype|entity)/i.test(body)) return null;
   const xml = new DOMParser().parseFromString(body, "application/xml");
-  const first = xml.querySelector("rss > channel > item");
-  const file = first?.querySelector(":scope > enclosure");
+  const atom = xml.documentElement.localName === "feed";
+  const first = xml.querySelector(atom ? "feed > entry" : "rss > channel > item");
+  const file = first?.querySelector(atom ? ':scope > link[rel="enclosure"]' : ":scope > enclosure");
   if (!file || xml.querySelector("parsererror")) return null;
   return episode(feed, {name:first.querySelector(":scope > title")?.textContent.trim(),
-    url:file.getAttribute("url"), type:file.getAttribute("type"), length:file.getAttribute("length")});
+    url:file.getAttribute(atom ? "href" : "url"), type:file.getAttribute("type"), length:file.getAttribute("length")});
 }
 
 // Serialize claims and budget reservations across tabs and the service worker.

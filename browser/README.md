@@ -7,7 +7,7 @@ The player does not install a media server or a game gateway.
 Connect to Plex, Jellyfin or Emby over HTTPS. Allow this site's origin in the
 server's cross-origin settings. Sign-in credentials stay in the page session.
 Alternatively open a local audio or video file, a direct HTTPS stream or a
-public RSS or M3U source. Codec and HDR output depend on the browser.
+public RSS, Atom or M3U source. Codec and HDR output depend on the browser.
 
 In **Saved media, playlists and podcasts**, give a public URL a name to
 keep it on this device. Use **Open once** for a temporary address.
@@ -20,7 +20,7 @@ Browsers can reclaim local storage under pressure.
 
 For public podcasts, save a feed and select **Automatically save the latest
 episode**. Up to five feeds can be active. Each check considers the first
-RSS item. It must link to a same-origin HTTPS audio file with no query string
+RSS item or Atom entry. It must link to a same-origin HTTPS audio file with no query string
 and a declared length matching the download. One download attempt per show
 per UTC day can use up to 64 MiB on the current connection. Files stay
 until removed or evicted. Unchecking the option or removing the feed
@@ -30,7 +30,7 @@ The browser stores the feed address in this site's data. Checks run on
 startup, on return and every 30 minutes while open, with a 30-minute
 minimum interval. The service worker also requests a daily check when
 Periodic Background Sync is permitted. The browser decides when to run it.
-The worker uses [sax](https://www.npmjs.com/package/sax) for RSS parsing.
+The worker uses [sax](https://www.npmjs.com/package/sax) for RSS and Atom parsing.
 The bundle includes its Blue Oak license.
 
 **Play a game** opens a validated Moonlight or Steam invitation in a new tab.
@@ -111,7 +111,7 @@ to return to a copy, or **Delete book** to remove it. A blank name opens
 the book without saving a copy. Books and media share the same allowance
 of 32 files, 64 MiB per file and 256 MiB total where IndexedDB is available.
 
-Open an RSS feed or M3U playlist and filter the titles. **Play from here**
+Open an RSS or Atom feed, or an M3U playlist and filter the titles. **Play from here**
 continues through the filtered list. **Download this track** saves one
 direct public audio or video file without query parameters. The player
 remembers the last position of offline media on pause and resets it when

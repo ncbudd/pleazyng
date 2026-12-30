@@ -12,14 +12,14 @@ The video element owns audio and playback time. For clear on-demand video, a sec
 
 Open **Saved media, playlists and podcasts** to save named public HTTPS sources.
 Use **Open once** for links with query parameters. Search and favorite up to
-50 sources. M3U and RSS results are limited to 500 entries and 2 MiB per list.
+50 sources. M3U, RSS and Atom results are limited to 500 entries and 2 MiB per list.
 The source server must permit the WebView to read the response directly.
 Only the saved sources list goes through the device keystore. Where IndexedDB
 is available, **Download selected file** keeps public audio and video blobs
 in WebView storage, up to 64 MiB apiece, 256 MiB total and 32 files. Delete
 the copy separately from the source. Clearing app data removes both.
 
-For a saved public RSS feed choose **Automatically save the latest episode**
+For a saved public RSS or Atom feed choose **Automatically save the latest episode**
 on devices with IndexedDB and Web Crypto. While the player is open it checks
 up to five opted-in shows every 30 minutes. The first item must have an
 audio file on the same HTTPS origin with a matching declared length. Each show
@@ -134,7 +134,7 @@ to return to a copy, or **Delete book** to remove it. A blank name opens
 the book without saving a copy. Books and media share the same allowance
 of 32 files, 64 MiB per file and 256 MiB total where IndexedDB is available.
 
-Open an RSS feed or M3U playlist and filter the titles. **Play from here**
+Open an RSS or Atom feed, or an M3U playlist and filter the titles. **Play from here**
 continues through the filtered list. **Download this track** saves one
 direct public audio or video file without query parameters. The player
 remembers the last position of offline media on pause and resets it when

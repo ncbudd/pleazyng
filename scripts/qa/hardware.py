@@ -200,6 +200,9 @@ def reports(catalog):
             cases["gameLibrary"] = ("Save two gateway invitations with the same game name on different services. Search, "
                                     "favorite and relaunch both. After restarting, verify the names remain, each needs "
                                     "a fresh invitation and saved data contains no links or keys. Remove both games.")
+        if platform in ("ps5", "switch2", "xboxSeriesS", "xboxSeriesX", "harmonyos", "vega", "browser", "roku"):
+            cases["atomFeed"] = ("Open the public HTTPS /atom.xml. Verify one episode named Atom pulse, MP3 audio "
+                                 "and no playback of the alternate video link.")
         if platform == "switch2":
             cases["p7fel"] += " Run counters with --expect fel tenBit. Check SDR gradients through a seek."
             cases["feeds"] = ("In Audio and podcasts use X to open HTTPS /feed.xml and /podcast.xml separately. "
@@ -337,6 +340,14 @@ def public_lists(origin, paths):
         "/public.m3u": ("audio/x-mpegurl", (
             f"#EXTM3U\n#EXTINF:-1,Sync\n{origin}/sync.mp4\n#EXTINF:-1,Pulse\n{origin}/pulse.mp3\n"
             f"#EXTINF:-1,HLS\n{origin}/sample.m3u8\n").encode()),
+        "/atom.xml": ("application/atom+xml", (
+            '<feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture</title><id>urn:pleazyng:fixture</id>'
+            '<updated>2026-12-30T00:00:00Z</updated><author><name>Pleazyng</name></author>'
+            '<entry><title>Atom pulse</title><id>urn:pleazyng:pulse</id><updated>2026-12-30T00:00:00Z</updated>'
+            '<summary>Audio fixture</summary>'
+            f'<link rel="alternate" href="{origin}/sync.mp4"/>'
+            f'<link rel="enclosure" href="{origin}/pulse.mp3" type="audio/mpeg" length="{length}"/>'
+            '</entry></feed>').encode()),
         "/podcast.xml": ("application/rss+xml", (
             '<rss version="2.0"><channel><title>Fixture</title><item><title>Pulse</title>'
             f'<enclosure url="{origin}/pulse.mp3" type="audio/mpeg" length="{length}"/>'

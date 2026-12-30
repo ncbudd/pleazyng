@@ -237,6 +237,8 @@ class Fixtures(unittest.TestCase):
         paths = {"/pulse.mp3": self.file}
         sources = hardware.public_lists("https://lab.example:8068", paths)
         self.assertIn(b"https://lab.example:8068/sync.mp4", sources["/public.m3u"][1])
+        self.assertEqual(sources["/atom.xml"][0], "application/atom+xml")
+        self.assertIn(b'rel="enclosure" href="https://lab.example:8068/pulse.mp3"', sources["/atom.xml"][1])
         self.assertIn(b'https://lab.example:8068/pulse.mp3" type="audio/mpeg" length="10"', sources["/podcast.xml"][1])
         for origin in ["http://lab", "https://lab/extra", "https://user@lab", "https://lab:99999", "https://lab?a=b"]:
             with self.assertRaises(ValueError):

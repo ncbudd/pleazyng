@@ -70,7 +70,7 @@ sub ShowSavedMedia(message as string)
                 entries.Push({title:label, action:"saveDetails", slot:i})
             end if
         end for
-        if message = "" then message = "Add public RSS feeds, M3U playlists, HLS, MP4, MP3, M4A or M4B. Saved addresses stay on this Roku."
+        if message = "" then message = "Add public RSS or Atom feeds, M3U playlists, HLS, MP4, MP3, M4A or M4B. Saved addresses stay on this Roku."
     end if
     entries.Push({title:"Back to Pleazyng", action:"home"})
     ShowMenu("Saved media", message, entries, "saved")
