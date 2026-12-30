@@ -309,7 +309,12 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         session.findings = []
         session.events = []
-        session.request = Mock(return_value=[{"tree_index": 10, "name": "", "role": "push button"}])
+        session.request = Mock(
+            side_effect=(
+                [{"tree_index": 10, "name": "", "role": "push button"}],
+                [{"tree_index": 0, "name": "", "role": "panel", "bounds": None}],
+            )
+        )
         session.capture = Mock()
         session.wait_until_visible = Mock(return_value=False)
         session.pointer_click = Mock()
@@ -323,6 +328,10 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
             self.assertEqual(
                 json.loads((session.evidence / "movie-details-native-buttons.json").read_text(encoding="utf-8")),
                 [{"tree_index": 10, "name": "", "role": "push button"}],
+            )
+            self.assertEqual(
+                json.loads((session.evidence / "movie-details-native-diagnostics.json").read_text(encoding="utf-8")),
+                [{"tree_index": 0, "name": "", "role": "panel", "bounds": None}],
             )
 
         self.assertEqual(
@@ -342,7 +351,10 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
                 unittest.mock.call("movie-details-back-missing-accessibility"),
             ]
         )
-        session.request.assert_called_once_with("dump-buttons")
+        self.assertEqual(
+            session.request.call_args_list,
+            [unittest.mock.call("dump-buttons"), unittest.mock.call("dump-diagnostics")],
+        )
         session.pointer_click.assert_called_once_with(
             26,
             34,

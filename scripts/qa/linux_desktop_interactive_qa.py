@@ -503,6 +503,18 @@ class DesktopUiSession:
                 (self.evidence / "movie-details-native-buttons-error.txt").write_text(
                     str(error) + "\n", encoding="utf-8"
                 )
+            try:
+                detailed_nodes = self.request("dump-diagnostics")
+                if not isinstance(detailed_nodes, list):
+                    raise RuntimeError("AT-SPI diagnostic dump returned a malformed tree")
+                (self.evidence / "movie-details-native-diagnostics.json").write_text(
+                    json.dumps(detailed_nodes, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+            except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                (self.evidence / "movie-details-native-diagnostics-error.txt").write_text(
+                    str(error) + "\n", encoding="utf-8"
+                )
             # Preserve the app-level accessibility defect while using the
             # visible control to continue qualifying independent destinations.
             # The arrow is at the stable top-left position in this workflow's
