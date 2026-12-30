@@ -7,6 +7,7 @@
 #include <zlib.h>
 #include "game_wire.h"
 #include "midpoint.h"
+#include "soak.h"
 static int raw(char *dest,int cap,const char *bytes,int n) {
     z_stream z={0};
     z.next_in=(Bytef*)bytes;z.avail_in=n;z.next_out=(Bytef*)dest;z.avail_out=cap;
@@ -58,7 +59,32 @@ static void test_ts(void) {
     assert(plz_ts_feed(&t,input,sizeof input,out)<0);
     puts("MPEG-TS recording packet splits, limit and damaged inputs passed");
 }
+static void test_soak(void) {
+    assert(plz_uhd(3840,2160)&&!plz_uhd(1920,1080));
+    for(unsigned kind=PLZ_FEL;kind<=PLZ_DV_CLOCK;kind++) {
+        PlzSoak s={0};PlzSample p={0};p.kind=kind;
+        for(int i=0;i<=360;i++) {
+            p.at=i*5000;p.fel=p.midpoints=i*120;
+            for(int j=0;j<4;j++){p.position[j]=p.at+j*1000;p.frames[j]=i*120;}
+            plz_observe(&s,&p);
+        }
+        assert(s.best[kind]==1800000 && s.observed==1800000 && s.intervals==360 && !s.breaks);
+        char report[512];assert(plz_soak_json(&s,report,sizeof report,1,0));
+        assert(strstr(report,"1800000") && !plz_soak_json(&s,report,16,0,0));
+        p.at+=5000;
+        for(int j=0;j<4;j++){p.position[j]+=5000;p.frames[j]+=120;}
+        p.fel+=119;p.midpoints+=100;p.position[3]-=5000;
+        if(kind==PLZ_DV_CLOCK)p.position[0]+=30000;
+        plz_observe(&s,&p);
+        assert(s.breaks==1 && s.best[kind]==1800000);
+        p.at+=9000;plz_observe(&s,&p);
+        assert(s.breaks==2 && s.intervals==361);
+        p.kind=0;plz_observe(&s,&p);assert(!s.prev.kind && s.breaks==3);
+    }
+    puts("Simulated UHD coverage, failed intervals, inactive panes and seek resets passed");
+}
 int main(int argc,char **argv) {
+    test_soak();
     test_ts();
     assert(argc==3);books(argv[1]);books(argv[2]);
     assert(plz_gateway("https://host.local:8443")&&!plz_gateway("https://x@foo")&&!plz_gateway("https://a:65536"));

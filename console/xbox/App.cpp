@@ -41,6 +41,7 @@
 #include <charconv>
 #include "../direct/client.h"
 #include "../common/game_wire.h"
+#include "../common/soak.h"
 #include "../common/record_ts.h"
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Storage.FileProperties.h>
@@ -314,6 +315,13 @@ struct App : ApplicationT<App> {
             append(label(lastPath,17));
             button(L"Save last embedded playback report",[this]{saveReport();});
         }
+        if(!timedReport.empty()) {
+            append(label(L"Longest 4K runs in seconds • FEL "+std::to_wstring(soak.best[PLZ_FEL]/1000)+
+                L" • Neural "+std::to_wstring(soak.best[PLZ_NEURAL]/1000)+
+                L" • Four clocks "+std::to_wstring(soak.best[PLZ_GRID_CLOCK]/1000)+
+                L" • DV request "+std::to_wstring(soak.best[PLZ_DV_CLOCK]/1000),17));
+            button(L"Save last timed playback report",[this]{saveReport(true);});
+        }
         ProtectionCapabilities support;
         for(auto const& q:xboxprobe::probePlan()) {
             auto query=XboxMedia::playreadyFeature(q.codec,q.dims,q.hdr,q.display,q.displayBpc);
@@ -348,6 +356,7 @@ struct App : ApplicationT<App> {
     #include "Playback.h"
     #include "Downloads.h"
     #include "Grid.h"
+    #include "Soak.h"
     #include "Library.h"
     #include "Game.h"
     #include "Channels.h"
@@ -467,6 +476,8 @@ struct App : ApplicationT<App> {
             if(game){args.Handled(true);return;}
             if (decoder || grid || book || playing || pairing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
         });
+        sampleTimer.Interval(std::chrono::seconds(1));
+        sampleTimer.Tick([this](auto const&,auto const&){samplePlayback();});
         timer.Interval(std::chrono::seconds(12));
         timer.Tick([this](auto const&,auto const&){progress(L"Progress");});
         auto w=Window::Current(); w.Content(root); w.Activate();
@@ -905,7 +916,7 @@ struct App : ApplicationT<App> {
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())
                 playback.Position(TimeSpan{current.ticks});
             if(party)connectRoom(party);else engine.Play();
-            if(id==generation && engine){progress(L"Start");timer.Start();}
+            if(id==generation && engine){progress(L"Start");timer.Start();beginTiming();}
         }catch(...){displayBusy=false;if(id==generation)stop(true);}
     }
     void start(Windows::Media::Core::MediaSource const& source) {

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Inside App. Only the UI thread reads playback sessions.
+    DispatcherTimer sampleTimer;
+    PlzSoak soak{};
+    hstring timedReport;
+    void beginTiming() {
+        soak={};timedReport.clear();sampleTimer.Start();
+    }
+    void endTiming(bool failed) {
+        if(!sampleTimer.IsEnabled())return;
+        sampleTimer.Stop();
+        char json[512];
+        if(plz_soak_json(&soak,json,sizeof json,1,failed))timedReport=to_hstring(json);
+    }
+    void samplePlayback() {
+        PlzSample p{};
+        p.at=std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        try {
+            auto read=[&](MediaPlayer const& player,int index) {
+                if(!player)return false;
+                auto session=player.PlaybackSession();
+                p.position[index]=session.Position().count()/10000;
+                return session.PlaybackState()==MediaPlaybackState::Playing &&
+                       plz_uhd(session.NaturalVideoWidth(),session.NaturalVideoHeight());
+            };
+            if(grid && tiles.size()==4 && zoom<0) {
+                bool all=true;
+                for(int i=0;i<4;i++)
+                    if(tiles[i].converted||!read(tiles[i].player,i))all=false;
+                if(all)p.kind=PLZ_GRID_CLOCK;
+            } else if(!grid&&decoder&&!converted&&read(engine,0)) {
+                if(nativeAttempt&&modeAccepted)p.kind=PLZ_DV_CLOCK;
+                else if(!nativeAttempt) {
+                    p.frames[0]=decoder->delivered.load();
+                    p.fel=decoder->enhanced.load();
+                    p.midpoints=decoder->generated.load();
+                    p.faults=decoder->missed.load();
+                    if(decoder->motion)p.kind=PLZ_NEURAL;
+                    else if(decoder->profile==7)p.kind=PLZ_FEL;
+                }
+            }
+        }catch(...) {p.kind=0;}
+        plz_observe(&soak,&p);
+    }

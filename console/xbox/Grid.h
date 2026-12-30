@@ -33,6 +33,7 @@
         button(L"Clear panes",[this]{tiles.clear();status.Text(L"Selection cleared.");});
     }
     void closeGrid() {
+        endTiming(false);
         ++generation;
         for(auto &pane:tiles) {
             try {
@@ -113,5 +114,6 @@
             scroll.Visibility(Visibility::Collapsed);page.IsHitTestVisible(false);
             root.Children().Append(grid);tiles.front().button.Focus(FocusState::Programmatic);
             for(unsigned i=0;i<tiles.size();++i)startTile(i,id);
+            beginTiming();
         } catch (...) {closeGrid();status.Text(L"Cannot allocate the video panes. Try fewer streams.");}
     }

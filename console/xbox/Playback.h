@@ -38,20 +38,22 @@
         try {start(embedded::Decoder::create(decoder));}
         catch(...) {recoverDecoder(false);}
     }
-    fire_and_forget saveReport() {
-        if(report.empty())co_return;
-        auto data=report;
+    fire_and_forget saveReport(bool timed=false) {
+        auto data=timed?timedReport:report;
+        if(data.empty())co_return;
+        S name=timed?L"last-soak.json":L"last-playback.json";
         auto id=generation;
         try {
             auto folder=ApplicationData::Current().LocalFolder();
-            auto file=co_await folder.CreateFileAsync(L"last-playback.json",CreationCollisionOption::ReplaceExisting);
+            auto file=co_await folder.CreateFileAsync(name,CreationCollisionOption::ReplaceExisting);
             co_await FileIO::WriteTextAsync(file,data);
-            if(id==generation)status.Text(L"Saved LocalState / last-playback.json");
+            if(id==generation)status.Text(L"Saved LocalState / "+name);
         }catch(...) {
             if(id==generation)status.Text(L"Could not save playback report.");
         }
     }
     void releaseDecoder(bool failed=false) {
+        endTiming(failed);
         if(decoder) {
             decoder->input.stopped=true;
             if(nativeAttempt) {

@@ -209,6 +209,36 @@ bool plzOverlay(uint64_t keys,uint64_t held,PadState *pad) {
 // Video-only decoders keep independent clocks. A failing pane never closes the title.
 static struct {Video *v;uint64_t clock,last;bool started;} panes[3];
 static int focus=-1;
+PlzSoak plzSoak;
+void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural) {
+    PlzSample sample={0};
+    sample.at=(int64_t)(now/1000000);
+    bool grid=panes[0].v||panes[1].v||panes[2].v;
+    if(!p||converted||playerPaused(p)||focus>=0)goto record;
+    if(grid&&(!panes[0].started||!panes[1].started||!panes[2].started))goto record;
+    if(plzSoak.prev.kind && sample.at-plzSoak.prev.at<5000)return;
+    int w,h;double aspect;
+    playerSize(p,&w,&h,&aspect);
+    if(!plz_uhd(w,h))goto record;
+    VideoStats s=playerStats(p);
+    sample.frames[0]=s.shown;sample.fel=s.fel;sample.midpoints=s.midpoints;
+    sample.position[0]=playerPosition(p)/1000000;
+    sample.faults=s.dropped+s.budget_misses+seeks+playerRebuffers(p);
+    if(grid) {
+        for(int i=0;i<3;i++) {
+            videoSize(panes[i].v,&w,&h,&aspect);
+            if(!plz_uhd(w,h))goto record;
+            VideoStats tile=videoStats(panes[i].v);
+            sample.frames[i+1]=tile.shown;
+            sample.position[i+1]=(int64_t)(panes[i].clock/1000000);
+            sample.faults+=tile.dropped;
+        }
+        sample.kind=PLZ_GRID;
+    } else if(s.fel)sample.kind=PLZ_FEL;
+    else if(neural&&s.midpoints)sample.kind=PLZ_NEURAL;
+record:
+    plz_observe(&plzSoak,&sample);
+}
 static const char *paneNote;
 static uint64_t noteUntil;
 static void closePane(int i) {

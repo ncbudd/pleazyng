@@ -214,7 +214,7 @@ edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || 
 
 prepare(src, Path(sys.argv[2]))
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "game_wire.h", "game_avc.h", "record_ts.h"):
+for name in ("novel.h", "midpoint.h", "soak.h", "game_wire.h", "game_avc.h", "record_ts.h"):
     shutil.copy(ROOT / "console/common" / name, src)
 for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
@@ -266,9 +266,11 @@ edit("main.c","            bool keep = playerInput(",'''            bool modal=p
             if(modal)plzResetChord();
             else pressed=plzPaneButtons(pressed,padGetButtonsDown(&pad),padGetButtons(&pad),now);
             bool keep = modal || playerInput(''')
-edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    if (plzGrid(app->player,frame,now)) return;
+edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    plzMeasure(app->player,now,app->seeks,app->playing_converted,app->config.neural);
+    if (plzGrid(app->player,frame,now)) return;
     if (frame)
         gfxDrawVideo(frame,''')
+edit("main.c","    app->seeks = 0;", "    app->seeks = 0; memset(&plzSoak,0,sizeof(plzSoak));")
 edit("main.c","    // Remember where it was left", "    plzLeaveWatch(); plzClosePanes();\n    // Remember where it was left")
 edit("main.c","    uint64_t step_at = nowNs();","    plzExit();\n    uint64_t step_at = nowNs();")
 # Per-player frame IDs start at one. Cache identity must include the plane.
@@ -345,6 +347,12 @@ edit("video.c","    VideoStats s = v->stats;", """    pthread_mutex_t *lock = (p
 edit("video.c","v->copy_total_ms / s.decoded : 0.0;",
      "v->copy_total_ms / s.decoded : 0.0;\n    pthread_mutex_unlock(lock);")
 edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats s = playerStats(app->player);
+    char summary[512];
+    if(plz_soak_json(&plzSoak,summary,sizeof(summary),0,error && error[0])) {
+        appConfigPath(path, sizeof(path), "last-soak.json");
+        FILE *timing=fopen(path,"w");
+        if(timing){fputs(summary,timing);fclose(timing);}
+    }
     appConfigPath(path, sizeof(path), "last-playback.json");
     FILE *stats_file=fopen(path,"w");
     if(stats_file) {

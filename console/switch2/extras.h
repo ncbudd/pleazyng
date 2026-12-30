@@ -2,6 +2,9 @@
 #pragma once
 #include <switch.h>
 #include "player.h"
+#include "soak.h"
+extern PlzSoak plzSoak;
+void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural);
 void plzLeaveWatch(void);
 bool plzWatchInput(Player *p,bool allowed,uint64_t down,uint64_t held,uint64_t now);
 void plzWatchTick(Player *p,uint64_t now,bool controls);
