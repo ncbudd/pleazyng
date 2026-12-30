@@ -51,17 +51,19 @@ concurrency:
 jobs:
   windows-ui:
     name: Windows desktop UI (${{ matrix.arch }})
-    if: github.event_name != 'workflow_dispatch' || inputs.arch == 'both' || inputs.arch == matrix.arch
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            runner: windows-2025
-            flutter_setup: action
-          - arch: arm64
-            runner: windows-11-vs2026-arm
-            flutter_setup: git
+        include: >-
+          ${{ fromJSON(
+            github.event_name != 'workflow_dispatch'
+              && '[{"arch":"x64","runner":"windows-2025","flutter_setup":"action"},{"arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]'
+              || inputs.arch == 'both'
+              && '[{"arch":"x64","runner":"windows-2025","flutter_setup":"action"},{"arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]'
+              || inputs.arch == 'arm64'
+              && '[{"arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]'
+              || '[{"arch":"x64","runner":"windows-2025","flutter_setup":"action"}]'
+          ) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:

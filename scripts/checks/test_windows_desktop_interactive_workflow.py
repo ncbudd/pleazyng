@@ -1,4 +1,6 @@
 from pathlib import Path
+import json
+import re
 import unittest
 
 import yaml
@@ -31,9 +33,25 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(dispatch["arch"]["options"], ["x64", "arm64", "both"])
         self.assertEqual(dispatch["arch"]["default"], "x64")
         job = self.workflow["jobs"]["windows-ui"]
+        matrix_include = job["strategy"]["matrix"]["include"]
+        self.assertIn("fromJSON", matrix_include)
+        self.assertIn("inputs.arch == 'both'", matrix_include)
+        self.assertIn("inputs.arch == 'arm64'", matrix_include)
+        self.assertNotIn("if", job)
+        matrix_variants = [json.loads(value) for value in re.findall(r"'(\[.*?\])'", matrix_include)]
         self.assertEqual(
-            job["if"],
-            "github.event_name != 'workflow_dispatch' || inputs.arch == 'both' || inputs.arch == matrix.arch",
+            {
+                tuple(sorted((entry["arch"], entry["runner"], entry["flutter_setup"]) for entry in variant))
+                for variant in matrix_variants
+            },
+            {
+                (
+                    ("arm64", "windows-11-vs2026-arm", "git"),
+                    ("x64", "windows-2025", "action"),
+                ),
+                (("arm64", "windows-11-vs2026-arm", "git"),),
+                (("x64", "windows-2025", "action"),),
+            },
         )
         steps = job["steps"]
         identity = next(step for step in steps if step.get("name") == "Record source and app identity")
@@ -45,8 +63,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(steps.index(precache), steps.index(install))
 
     def test_both_windows_build_architectures_launch_the_actual_app(self) -> None:
-        targets = self.workflow["jobs"]["windows-ui"]["strategy"]["matrix"]["include"]
-        self.assertEqual({target["arch"] for target in targets}, {"x64", "arm64"})
+        matrix_include = self.workflow["jobs"]["windows-ui"]["strategy"]["matrix"]["include"]
+        self.assertIn('"arch":"x64"', matrix_include)
+        self.assertIn('"arch":"arm64"', matrix_include)
         steps = self.workflow["jobs"]["windows-ui"]["steps"]
         build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
         stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
