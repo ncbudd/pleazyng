@@ -3,7 +3,9 @@
 #include <winsock2.h>
 #endif
 #include "client.h"
+#include "audio.h"
 #include "control.h"
+#include "steam_av1.h"
 #include "http.h"
 #include <algorithm>
 #include <charconv>
@@ -32,37 +34,47 @@ bool validIP(const char *p) {
     }
     return false;
 }
-struct Packet { std::vector<uint8_t> data; uint32_t id; };
+struct Packet { std::vector<uint8_t> data; uint32_t id; int codec; };
 struct Receiver final : steam::Sink {
     steam::H26xParser parser;
-    std::mutex videoLock,audioLock;
+    int offer=0,active=-1;
+    DirectAudio sound;
+    std::vector<uint8_t> av1Config;
+    std::mutex videoLock;
     std::deque<Packet> frames;
     size_t queued=0;
-    std::deque<int16_t> audioQueue;
     bool video(int codec,int w,int h,const uint8_t *extra,size_t size) override {
         std::lock_guard guard(videoLock);
-        return codec==IHS_StreamVideoCodecH264&&w>0&&h>0&&w<=3840&&h<=2160&&
-               size<=65536&&(!size||extra)&&parser.configure(codec,extra,size);
+        active=-1;
+        if(w<1||h<1||w>3840||h>2160||size>65536||(size&&!extra))return false;
+        if(codec==IHS_StreamVideoCodecAV1&&offer==2) {
+            av1Config.clear();
+            if(size)av1Config.assign(extra,extra+size);
+            active=2;
+        } else {
+            if(codec!=IHS_StreamVideoCodecH264&&!(offer==1&&codec==IHS_StreamVideoCodecHEVC))return false;
+            if(!parser.configure(codec,extra,size))return false;
+            active=codec==IHS_StreamVideoCodecHEVC?1:0;
+        }
+        return true;
     }
-    bool frame(const uint8_t *data,size_t size,uint32_t id,bool) override {
+    bool frame(const uint8_t *data,size_t size,uint32_t id,bool key) override {
         if(!data||!size||size>(8u<<20))return false;
         std::lock_guard guard(videoLock);
-        if(frames.size()>=6)return false;
+        if(active<0||frames.size()>=6)return false;
         std::vector<uint8_t> unit;
-        if(!parser.annexB(data,size,unit)||unit.empty()||unit.size()>(8u<<20)||queued+unit.size()>(16u<<20))return false;
+        if(active==2)unit=steam::av1TemporalUnit({data,data+size},av1Config,key);
+        else if(!parser.annexB(data,size,unit))return false;
+        if(unit.empty()||unit.size()>(8u<<20)||queued+unit.size()>(16u<<20))return false;
         auto n=uint32_t(unit.size());
-        Packet p{{uint8_t(n),uint8_t(n>>8),uint8_t(n>>16),uint8_t(n>>24)},id};
+        Packet p{{uint8_t(n),uint8_t(n>>8),uint8_t(n>>16),uint8_t(n>>24)},id,active};
         p.data.insert(p.data.end(),unit.begin(),unit.end());
         frames.push_back(std::move(p));queued+=n;
         return true;
     }
-    bool audio(int channels,int rate) override { return channels==2 && rate==48000; }
-    void samples(const int16_t *pcm,size_t count) override {
-        if(!pcm||!count||count>11520||count%2)return;
-        std::lock_guard guard(audioLock);
-        while(audioQueue.size()+count>19200)audioQueue.pop_front();
-        audioQueue.insert(audioQueue.end(),pcm,pcm+count);
-    }
+    bool audio(int count,int rate) override {return sound.start(count,rate);}
+    void audioUnavailable() override {sound.start(0,0);}
+    void samples(const int16_t *pcm,size_t count) override {sound.push(pcm,count);}
 };
 struct Approval {
     std::mutex guard;
@@ -82,7 +94,8 @@ struct PlzDirect {
     steam::Credentials credentials;
     std::atomic<bool> stopped{};
     std::atomic<bool> started{};
-    bool ready=false;
+    bool ready=false,feedback=false;
+    unsigned seats=1;
     Packet current{};
     explicit PlzDirect(const char* address,bool isMoon):ip(address),pin(direct::pin()),moon(isMoon),
         runtime(std::make_shared<steam::Runtime>(moon?std::make_shared<moonlight::Transport>():nullptr)) {}
@@ -181,29 +194,56 @@ int plz_direct_pair(PlzDirect *s,PlzApp *apps,int capacity) {
         return s->ready?1:-1;
     }catch(...) {return -1;}
 }
+int plz_direct_configure(PlzDirect *s,int codec,unsigned seats,unsigned channels,int feedback) {
+    if(!s||s->started||s->stopped||!s->ready||codec<0||codec>2||seats<1||seats>4||
+       (channels!=2&&channels!=4&&channels!=6&&channels!=8))return 0;
+    s->receiver->offer=codec;
+    s->receiver->sound.output=channels;
+    s->seats=seats;s->feedback=feedback!=0;
+    return 1;
+}
 int plz_direct_run(PlzDirect *s,uint64_t app,int w,int h,int fps) {
     if(!s||!s->ready||s->stopped||s->started.exchange(true))return -1;
     try {
         steam::StreamOptions options{w,h,fps,w>1920?60000:30000};
         options.microphone=false;
+        options.controllerCount=int(s->seats);
+        options.audioChannels=int(s->receiver->sound.output);
+        options.av1=s->receiver->offer==2;
+        bool hevc=s->receiver->offer==1;
+        if(s->feedback)s->runtime->controllerFeedbackEnabled(true);
         if(!options.valid())return -1;
         if(s->moon) {
             direct::RequestScope scope(s->stopped);
-            auto launch=direct::launch({s->ip},"/session",s->host,std::to_string(app),options,false);
+            auto launch=direct::launch({s->ip},"/session",s->host,std::to_string(app),options,hevc);
             if(s->stopped)return -1;
             return s->runtime->runMoonlight(launch,s->receiver);
         }
-        return s->runtime->run(s->target,s->credentials,app,false,false,s->receiver,options);
+        return s->runtime->run(s->target,s->credentials,app,hevc,false,s->receiver,options);
     }catch(...) {return -1;}
 }
 void plz_direct_cancel(PlzDirect *s) {
     if(s&&!s->stopped.exchange(true)){s->authorization.cancel();s->runtime->cancel();}
 }
-void plz_direct_pad(PlzDirect *s,unsigned buttons,const int16_t axes[6]) {
-    if(!s||s->stopped||!axes||!s->started)return;
+void plz_direct_seat(PlzDirect *s,unsigned seat,unsigned buttons,const int16_t axes[6]) {
+    if(!s||s->stopped||!axes||!s->started||seat>=s->seats)return;
     std::array<int16_t,6> pad;
     std::copy_n(axes,6,pad.begin());
-    s->runtime->pad(pad,buttons&0x7fff);
+    s->runtime->padSeat(seat,pad,buttons&0x7fff);
+}
+void plz_direct_detach(PlzDirect *s,unsigned seat) {
+    if(!s||s->stopped||!s->started||seat>=s->seats)return;
+    s->runtime->padSeat(seat,{},0);
+    s->runtime->resetControllerFeedback(seat);
+}
+int plz_direct_feedback(PlzDirect *s,unsigned seat,int64_t values[8]) {
+    if(!s||!values||!s->feedback||!s->started||s->stopped||seat>=s->seats)return 0;
+    auto state=s->runtime->controllerFeedback(seat);
+    std::copy(state.begin(),state.end(),values);
+    return int(state[0]&3);
+}
+int plz_direct_codec(PlzDirect *s) {
+    return !s||s->current.data.empty()?-1:s->current.codec;
 }
 size_t plz_direct_video(PlzDirect *s,const uint8_t **data,uint32_t *id) {
     if(!s||!data||!id||s->stopped)return 0;
@@ -217,14 +257,5 @@ void plz_direct_complete(PlzDirect *s,uint32_t id,int shown) {
     if(s&&!s->stopped)s->runtime->frameComplete(id,shown!=0);
 }
 int plz_direct_audio(PlzDirect *s,void *pcm,size_t bytes) {
-    if(!s||!pcm||!bytes||bytes%4||bytes>38400||s->stopped)return 0;
-    auto &r=*s->receiver;
-    std::lock_guard guard(r.audioLock);
-    if(r.audioQueue.size()<bytes/2)return 0;
-    auto out=static_cast<uint8_t*>(pcm);
-    for(size_t i=0;i<bytes;i+=2) {
-        uint16_t value=uint16_t(r.audioQueue.front());r.audioQueue.pop_front();
-        out[i]=uint8_t(value);out[i+1]=uint8_t(value>>8);
-    }
-    return 1;
+    return s&&!s->stopped&&s->receiver->sound.read(pcm,bytes);
 }

@@ -126,11 +126,23 @@ match the address you entered. Pairing keys stay in memory until app exit.
 Cancel with B and retry if a prompt expires.
 
 Select a Moonlight app or Steam Big Picture. Both consoles accept a
-numeric Steam game ID from Saved games. Choose 720p60, 1080p30, 1080p60 or 4K30. On Switch 2 use X to
-cycle resolutions and A to play. These are requests for SDR H.264 with
-one controller and stereo audio. Host negotiation and decoding speed
-determine the result. Hold Plus and Minus on Switch 2 or View and Menu on
-Xbox to end a session.
+numeric Steam game ID from Saved games. Choose 720p60, 1080p30, 1080p60 or 4K30.
+On Switch 2 use X to cycle resolutions, L to toggle H.264 or software HEVC,
+R to select one to four controllers and A to play. Audio is stereo. Hold
+Plus and Minus to end a game.
+
+On Xbox choose the format, number of controllers and speaker layout before
+connecting. The Xbox can also request 4K60 and AV1 when dav1d is available.
+H.264 and HEVC try D3D11VA and can fall back to CPU decoding. Quad, 5.1
+and 7.1 use the selected PCM layout. If the host supplies stereo, the
+remaining channels stay silent. Players keep their seats on a partial
+disconnect. Main and trigger motors respond to host effects. Hold View
+and Menu to end a session.
+
+Direct game video is SDR. The initial request uses H.264, stereo and one
+controller. A host may select AVC even when HEVC or AV1 is preferred.
+The gateway has its own format and one controller. Check the negotiated
+stream, performance and physical controller behavior on each target.
 
 ### Saved games
 

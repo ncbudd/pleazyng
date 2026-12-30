@@ -96,7 +96,17 @@ Disconnect the gateway for the first pass. In **Game streaming** use the
 PC IPv4 address and approve the displayed PIN in Sunshine or Steam Remote
 Play. Cancel once, reconnect and exercise video, stereo, both sticks,
 triggers and disconnect. On Switch 2 press A for Moonlight or X for Steam.
-Restart the app and pair again. Test the gateway separately. See the
+Restart the app and pair again. Test the gateway separately.
+
+For each direct service try H.264, HEVC and a host restricted to H.264.
+On Switch 2 use L for codec, R for controller count and X for resolution.
+On Xbox also test AV1 if listed, select 4K60 and compare with 4K30. Record
+host codec, resolution, rate and latency independently. Request four seats
+and check each stick and trigger, unplug controller two and verify three
+and four stay assigned. Reconnect two. On Xbox test both rumble pairs,
+stop effects by closing the session and repeat after leaving the foreground.
+For each Xbox speaker layout run a channel-identification signal and
+verify stereo-only sources keep the extra channels silent. See the
 [port guide](https://github.com/snapetech-org/pleazyng/blob/main/docs/maintainers/console-ports.md)
 for the controller shortcuts.
 

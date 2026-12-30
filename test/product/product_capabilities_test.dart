@@ -130,15 +130,18 @@ void main() {
       for (final feature in [ProductFeature.steamRemotePlay, ProductFeature.moonlight]) {
         final receiver = ProductCapabilities.evaluate(feature, edition);
         expect(receiver.availability, ProductAvailability.limited);
-        expect(receiver.backend, platform == 'roku' ? 'jpeg-wav-gateway' : 'console-avc-direct');
+        expect(receiver.backend, platform == 'roku' ? 'jpeg-wav-gateway' : 'console-sdr-direct');
         expect(receiver.requirement, platform == 'roku' ? 'gateway' : 'receiver');
         if (platform != 'roku') {
           expect(receiver.limits['directMaxWidth'], 3840);
-          expect(receiver.limits['directMaxUhdFps'], 30);
+          expect(receiver.limits['directMaxUhdFps'], platform == 'switch2' ? 30 : 60);
+          expect(receiver.limits['directMaxAudioChannels'], platform == 'switch2' ? 2 : 8);
+          expect(receiver.limits['directHevc'], isTrue);
+          expect(receiver.limits['gatewayControllers'], 1);
         }
         expect(receiver.limits['maxWidth'], platform == 'roku' ? 1280 : 4096);
         expect(receiver.limits['maxHeight'], platform == 'roku' ? 720 : 2160);
-        expect(receiver.limits['controllers'], 1);
+        expect(receiver.limits['controllers'], platform == 'roku' ? 1 : 4);
         expect(receiver.limits['hdr'], isFalse);
         expect(receiver.limits[platform == 'roku' ? 'maxFps' : 'jpegMaxHeight'], platform == 'roku' ? 20 : 720);
         expect(receiver.runtime, ProductRuntimeAvailability.unknown);

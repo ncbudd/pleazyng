@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.21",
+  "revision": "2026-12-30.22",
   "platforms": [
     "android",
     "androidTv",
@@ -598,74 +598,86 @@
         },
         "switch2": {
           "availability": "limited",
-          "backend": "console-avc-direct",
+          "backend": "console-sdr-direct",
           "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
-            "controllers": 1,
+            "controllers": 4,
             "hdr": false,
             "jpegMaxHeight": 720,
             "directMaxWidth": 3840,
             "directMaxHeight": 2160,
-            "directMaxUhdFps": 30
+            "directMaxUhdFps": 30,
+            "directMaxAudioChannels": 2,
+            "directHevc": true,
+            "gatewayControllers": 1
           },
-          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
+          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Up to four direct controllers. SDR H.264 or optional software HEVC up to 1080p60 or 3840 × 2160 at 30 fps with stereo. The optional one-controller HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
             "console/switch2/direct_game.h",
             "console/direct/client.cpp",
             "console/switch2/game.c",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
-            "server/cmd/steam-player/console_video.go"
+            "server/cmd/steam-player/console_video.go",
+            "console/direct/audio.h"
           ]
         },
         "xboxSeriesS": {
           "availability": "limited",
-          "backend": "console-avc-direct",
+          "backend": "console-sdr-direct",
           "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
-            "controllers": 1,
+            "controllers": 4,
             "hdr": false,
             "jpegMaxHeight": 720,
             "directMaxWidth": 3840,
             "directMaxHeight": 2160,
-            "directMaxUhdFps": 30
+            "directMaxUhdFps": 60,
+            "directMaxAudioChannels": 8,
+            "directHevc": true,
+            "gatewayControllers": 1
           },
-          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
+          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Up to four direct controllers. SDR H.264, HEVC or AV1 when dav1d is present. Requests up to 3840 × 2160 at 60 fps with up to 7.1 audio. The optional one-controller HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
             "console/xbox/Direct.h",
             "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
-            "server/cmd/steam-player/console_video.go"
+            "server/cmd/steam-player/console_video.go",
+            "console/direct/audio.h"
           ]
         },
         "xboxSeriesX": {
           "availability": "limited",
-          "backend": "console-avc-direct",
+          "backend": "console-sdr-direct",
           "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
-            "controllers": 1,
+            "controllers": 4,
             "hdr": false,
             "jpegMaxHeight": 720,
             "directMaxWidth": 3840,
             "directMaxHeight": 2160,
-            "directMaxUhdFps": 30
+            "directMaxUhdFps": 60,
+            "directMaxAudioChannels": 8,
+            "directHevc": true,
+            "gatewayControllers": 1
           },
-          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
+          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Up to four direct controllers. SDR H.264, HEVC or AV1 when dav1d is present. Requests up to 3840 × 2160 at 60 fps with up to 7.1 audio. The optional one-controller HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
             "console/xbox/Direct.h",
             "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
-            "server/cmd/steam-player/console_video.go"
+            "server/cmd/steam-player/console_video.go",
+            "console/direct/audio.h"
           ]
         },
         "ps5": {
@@ -793,74 +805,86 @@
         },
         "switch2": {
           "availability": "limited",
-          "backend": "console-avc-direct",
+          "backend": "console-sdr-direct",
           "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
-            "controllers": 1,
+            "controllers": 4,
             "hdr": false,
             "jpegMaxHeight": 720,
             "directMaxWidth": 3840,
             "directMaxHeight": 2160,
-            "directMaxUhdFps": 30
+            "directMaxUhdFps": 30,
+            "directMaxAudioChannels": 2,
+            "directHevc": true,
+            "gatewayControllers": 1
           },
-          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
+          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Up to four direct controllers. SDR H.264 or optional software HEVC up to 1080p60 or 3840 × 2160 at 30 fps with stereo. The optional one-controller HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
             "console/switch2/direct_game.h",
             "console/direct/client.cpp",
             "console/switch2/game.c",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
-            "server/cmd/steam-player/console_video.go"
+            "server/cmd/steam-player/console_video.go",
+            "console/direct/audio.h"
           ]
         },
         "xboxSeriesS": {
           "availability": "limited",
-          "backend": "console-avc-direct",
+          "backend": "console-sdr-direct",
           "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
-            "controllers": 1,
+            "controllers": 4,
             "hdr": false,
             "jpegMaxHeight": 720,
             "directMaxWidth": 3840,
             "directMaxHeight": 2160,
-            "directMaxUhdFps": 30
+            "directMaxUhdFps": 60,
+            "directMaxAudioChannels": 8,
+            "directHevc": true,
+            "gatewayControllers": 1
           },
-          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
+          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Up to four direct controllers. SDR H.264, HEVC or AV1 when dav1d is present. Requests up to 3840 × 2160 at 60 fps with up to 7.1 audio. The optional one-controller HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
             "console/xbox/Direct.h",
             "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
-            "server/cmd/steam-player/console_video.go"
+            "server/cmd/steam-player/console_video.go",
+            "console/direct/audio.h"
           ]
         },
         "xboxSeriesX": {
           "availability": "limited",
-          "backend": "console-avc-direct",
+          "backend": "console-sdr-direct",
           "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
-            "controllers": 1,
+            "controllers": 4,
             "hdr": false,
             "jpegMaxHeight": 720,
             "directMaxWidth": 3840,
             "directMaxHeight": 2160,
-            "directMaxUhdFps": 30
+            "directMaxUhdFps": 60,
+            "directMaxAudioChannels": 8,
+            "directHevc": true,
+            "gatewayControllers": 1
           },
-          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
+          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Up to four direct controllers. SDR H.264, HEVC or AV1 when dav1d is present. Requests up to 3840 × 2160 at 60 fps with up to 7.1 audio. The optional one-controller HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
             "console/xbox/Direct.h",
             "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
-            "server/cmd/steam-player/console_video.go"
+            "server/cmd/steam-player/console_video.go",
+            "console/direct/audio.h"
           ]
         },
         "ps5": {

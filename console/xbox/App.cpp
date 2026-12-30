@@ -178,6 +178,7 @@ constexpr unsigned limit=36;
 
 #include "Embedded.h"
 extern "C" {
+#define PLZ_GAME_D3D 1
 #include "../common/game_avc.h"
 }
 
@@ -484,7 +485,11 @@ struct App : ApplicationT<App> {
         sampleTimer.Tick([this](auto const&,auto const&){samplePlayback();});
         timer.Interval(std::chrono::seconds(12));
         timer.Tick([this](auto const&,auto const&){progress(L"Progress");});
-        auto w=Window::Current(); w.Content(root); w.Activate();
+        auto w=Window::Current();
+        w.VisibilityChanged([this](auto const&,auto const& args){
+            if(!args.Visible()&&game)endGame(L"Game closed when the app left the foreground.");
+        });
+        w.Content(root); w.Activate();
         home();
     }
     void back() {

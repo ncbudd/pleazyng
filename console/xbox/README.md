@@ -52,8 +52,12 @@ the copies after library sign-out. Remove them under **On this Xbox**.
   picker depends on storage providers available on the device.
 - **Game streaming** connects directly to a Moonlight or Steam PC on your
   LAN. Enter its IPv4 address and approve the PIN. Pairing lasts until exit.
-  Choose an app, Steam Big Picture or enter a Steam game ID. One controller
-  is forwarded. Hold View and Menu to exit. The separate HTTPS gateway
+  Choose an app, Steam Big Picture or enter a Steam game ID. Direct sessions
+  can request up to four controllers with rumble, stereo, quad, 5.1 or 7.1
+  audio and SDR up to 4K60. Choose H.264 or prefer HEVC or AV1 (dav1d
+  builds). HEVC and H.264 try D3D11VA and recover to software decoding.
+  A request does not guarantee that rate or hardware decoding.
+  Hold View and Menu to exit. The separate one-controller HTTPS gateway
   option accepts a paired gateway address and a 64-character hexadecimal key.
 
 ## Playback

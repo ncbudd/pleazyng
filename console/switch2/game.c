@@ -185,10 +185,24 @@ bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
     HidAnalogStickState a=padGetStickPos(pad,0),b=padGetStickPos(pad,1);
     char body[160];
     plz_pad(body,mask,game.analog,a.x,-a.y,b.x,-b.y,(held&HidNpadButton_ZL)?32767:0,(held&HidNpadButton_ZR)?32767:0);
+    bool submit=false;
+    uint32_t ticket=0;
     if(pc.client) {
-        int16_t axes[]={plz_axis(a.x),plz_axis(-a.y),plz_axis(b.x),plz_axis(-b.y),
-            (held&HidNpadButton_ZL)?32767:0,(held&HidNpadButton_ZR)?32767:0};
-        plz_direct_pad(pc.client,mask,axes);
+        for(unsigned seat=0;seat<pc.seats;++seat) {
+            PadState *player=seat?&pc.other[seat-1]:pad;
+            if(seat)padUpdate(player);
+            if(!padIsConnected(player)) {
+                plz_direct_detach(pc.client,seat);
+                continue;
+            }
+            uint64_t buttons=padGetButtons(player);
+            unsigned bits=0;
+            for(unsigned i=0;i<15;++i)if(map[i]&buttons)bits|=1u<<i;
+            HidAnalogStickState left=padGetStickPos(player,0),right=padGetStickPos(player,1);
+            int16_t axes[]={plz_axis(left.x),plz_axis(-left.y),plz_axis(right.x),plz_axis(-right.y),
+                (buttons&HidNpadButton_ZL)?32767:0,(buttons&HidNpadButton_ZR)?32767:0};
+            plz_direct_seat(pc.client,seat,bits,axes);
+        }
     }
     pthread_mutex_lock(&guard);
     if(!pc.client&&strcmp(body,game.last)) {
@@ -198,6 +212,7 @@ bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
     if(game.ready) {
         if(game.shown)gfxImageChanged(game.shown);
         stbi_image_free(game.shown);
+        if(pc.client&&pc.pending){submit=true;ticket=pc.ticket;pc.pending=false;}
         game.shown=game.ready;game.ready=NULL;game.shownW=game.w;game.shownH=game.h;
     }
     pthread_mutex_unlock(&guard);
@@ -215,6 +230,7 @@ bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
         if(s*game.shownH>1080)s=1080.f/game.shownH;
         float w=s*game.shownW,h=s*game.shownH;
         gfxDrawImageScaledFb((1920-w)/2,(1080-h)/2,w,h,game.shownW,game.shownH,game.shown);
+        if(submit)plz_direct_complete(pc.client,ticket,1);
     } else fontDraw(FONT_REGULAR,24,76,150,"Waiting for the host…   + and − to close",text);
     return true;
 }
