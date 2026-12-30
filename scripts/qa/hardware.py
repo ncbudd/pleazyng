@@ -164,6 +164,8 @@ def reports(catalog):
                                       "Verify pause, seek, title mismatch, network loss, manual rejoin and Back to leave. "
                                       "Check ordinary playback still works on older firmware.")
         if platform == "harmonyos":
+            cases["localIptvRecording"] = ("Save /live.ts over HTTPS as Video. Record, stop and save, then reopen offline. "
+                                           "Verify playback and deletion. Discard another recording and check for partial files.")
             cases["watchTogether"] = ("Try sync.mp4 and the same shared title on two devices. Check play, pause, seek, "
                                       "rejection of a different copy, loss of connection, manual rejoin and leave.")
             cases["downloads"] = ("Save /pulse.mp3 as Audio and download it. Remove its source, go offline and restart. "

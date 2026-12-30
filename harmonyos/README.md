@@ -101,6 +101,14 @@ directory until deleted. Removing the source leaves its copy intact. Use
 **Delete copy** to remove it. The limits are 32 MiB per file, 32 files and
 256 MiB total. Interrupted transfers need to be started again.
 
+To capture live video, save a direct public HTTPS `.ts` address as **Video**
+and select **Record**. Keep the page open and the device awake. Select
+**Stop and save** to keep the whole transport packets or **Discard recording**
+to cancel. A recording stops at the smaller of the remaining library space
+and 32 MiB. The app checks for a program table, map and video packet before
+saving. Encrypted streams, HLS playlists and time shifting are unsupported.
+Playback uses the device decoder. Use the server DVR for unattended recording.
+
 For **Watch Together**, start the same seekable video on both devices, enter
 your display name and use the same shared title. Leave the code blank to
 host in a region or enter a six-character code to join. The host controls

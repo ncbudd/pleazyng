@@ -2,7 +2,7 @@ import { convertxml } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { PublicSource, publicSource, savedSources, publicAddress, playlistSources } from './SavedSources';
-import { extension, OfflineFile, OfflineFiles } from './OfflineFiles';
+import { canRecord, extension, OfflineFile, OfflineFiles } from './OfflineFiles';
 import { http } from '@kit.NetworkKit';
 
 interface RssNode {
@@ -63,6 +63,8 @@ export struct PodcastBrowser {
   private files?: OfflineFiles;
   @State private copies: OfflineFile[] = [];
   @State private downloading: boolean = false;
+  @State private recording: boolean = false;
+  @State private stopping: boolean = false;
   @State private offlineReady: boolean = false;
   private downloadId: number = 0;
   private store?: preferences.Preferences;
@@ -92,9 +94,41 @@ export struct PodcastBrowser {
     this.restore();
   }
 
+  private async record(entry: PublicSource): Promise<void> {
+    const files = this.files;
+    if (!files || this.downloading || this.recording) return;
+    this.recording = true;
+    this.stopping = false;
+    const id = ++this.downloadId;
+    this.status = 'Connecting to ' + entry.title + '…';
+    let last = -1;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await files.record(entry, ctx.cacheDir, (bytes: number): void => {
+        const mb = Math.floor(bytes / 1048576);
+        if (this.alive && this.downloadId === id && mb !== last && !this.stopping) {
+          last = mb;
+          this.status = 'Recording ' + entry.title + ' · ' + (bytes / 1048576).toFixed(1) + ' MiB. Keep this page open.';
+        }
+      });
+      if (this.alive && this.downloadId === id) {
+        this.copies = files.list();
+        this.status = 'Recording saved for offline playback.';
+      }
+    } catch (_) {
+      if (this.alive && this.downloadId === id) this.status =
+        'Recording failed. Check storage and the public MPEG-TS video stream.';
+    } finally {
+      if (this.alive) {
+        this.stopping = false;
+        this.recording = false;
+      }
+    }
+  }
+
   private async download(entry: PublicSource): Promise<void> {
     const files = this.files;
-    if (!files || this.downloading) return;
+    if (!files || this.downloading || this.recording) return;
     this.downloading = true;
     const id = ++this.downloadId;
     this.status = 'Downloading ' + entry.title + '…';
@@ -286,6 +320,21 @@ export struct PodcastBrowser {
       if (this.status) {
         Text(this.status).fontColor(Color.White).width('100%')
       }
+      if (this.recording) {
+        Row({ space: 8 }) {
+          Button('Stop and save').onClick(() => {
+            this.stopping = true;
+            this.status = 'Saving recording…';
+            this.files?.stopRecording();
+          })
+          Button('Discard recording').onClick(() => {
+            this.downloadId++;
+            this.stopping = true;
+            this.status = 'Recording discarded.';
+            this.files?.cancel();
+          })
+        }.enabled(!this.stopping)
+      }
       if (this.downloading) {
         Button('Cancel download').onClick(() => {
           this.downloadId++;
@@ -316,8 +365,10 @@ export struct PodcastBrowser {
         ForEach(this.matches(), (entry: PublicSource) => {
           Row({ space: 6 }) {
             Button(entry.title).layoutWeight(1).onClick(() => this.openSaved(entry))
-            if (this.offlineReady && extension(entry) !== '') {
-              Button('Download').enabled(!this.downloading).onClick(() => this.download(entry))
+            if (this.offlineReady && canRecord(entry)) {
+              Button('Record').enabled(!this.downloading && !this.recording).onClick(() => this.record(entry))
+            } else if (this.offlineReady && extension(entry) !== '') {
+              Button('Download').enabled(!this.downloading && !this.recording).onClick(() => this.download(entry))
             }
             Button(entry.favorite ? 'Unfavorite' : 'Favorite').onClick(() => this.favorite(entry))
             Button('Remove').onClick(() => this.commit(

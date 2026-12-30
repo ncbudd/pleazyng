@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.13",
+  "revision": "2026-12-30.14",
   "platforms": [
     "android",
     "androidTv",
@@ -828,7 +828,8 @@
         "xboxSeriesX",
         "ps5",
         "browser",
-        "vega"
+        "vega",
+        "harmonyos"
       ],
       "availability": "limited",
       "backend": "local-recorder",
@@ -937,6 +938,22 @@
             "vega/web/record.js",
             "vega/web/remux.js",
             "vega/web/offline.js"
+          ]
+        },
+        "harmonyos": {
+          "availability": "limited",
+          "backend": "harmony-transport-stream",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMiB": 32,
+            "totalMiB": 256,
+            "timeShift": false
+          },
+          "note": "Foreground MPEG-TS recording from saved direct public HTTPS video sources. Stop and save or discard. Uses the offline library quota. No local scheduler or time shifting.",
+          "evidence": [
+            "harmonyos/entry/src/main/ets/pages/TransportStream.ets",
+            "harmonyos/entry/src/main/ets/pages/OfflineFiles.ets",
+            "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets"
           ]
         }
       }

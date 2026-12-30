@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
+import { TransportStream } from './TransportStream';
 import { util } from '@kit.ArkTS';
 import { PublicSource, publicSource } from './SavedSources';
 
@@ -13,7 +14,16 @@ export interface OfflineFile {
 
 const fileLimit: number = 32 * 1024 * 1024;
 const maxTotal: number = 256 * 1024 * 1024;
-const filePattern = /^([0-9a-f-]{36})-(audio|video)-([^/\\\x00-\x1f]{1,48})\.(mp3|m4a|m4b|mp4|webm|ogg|flac|wav|opus|aac)$/;
+const filePattern = /^([0-9a-f-]{36})-(audio|video)-([^/\\\x00-\x1f]{1,48})\.(mp3|m4a|m4b|mp4|webm|ogg|flac|wav|opus|aac|ts)$/;
+
+export function canRecord(entry: PublicSource): boolean {
+  const safe = publicSource(entry.title, entry.address, entry.kind, false);
+  return safe.kind === 'video' && /\.ts$/i.test(safe.address);
+}
+
+function localTitle(entry: PublicSource): string {
+  return entry.title.trim().replace(/[/\\:*?"<>|]/g, '_').slice(0, 48).replace(/[\ud800-\udbff]$/, '');
+}
 
 export function extension(entry: PublicSource): string {
   const safe = publicSource(entry.title, entry.address, entry.kind, false);
@@ -27,6 +37,7 @@ export function extension(entry: PublicSource): string {
 export class OfflineFiles {
   private directory: string;
   private active?: http.HttpRequest;
+  private capture?: TransportStream;
 
   constructor(files: string) {
     this.directory = files + '/public-downloads';
@@ -55,16 +66,47 @@ export class OfflineFiles {
   }
 
   cancel(): void {
+    this.capture?.stop(false);
     const old = this.active;
     this.active = undefined;
     old?.destroy();
   }
 
+  stopRecording(): void {
+    this.capture?.stop(true);
+  }
+
+  async record(entry: PublicSource, cache: string, progress: (size: number) => void): Promise<void> {
+    if (this.active || this.capture || !canRecord(entry)) throw new Error('Choose a direct video transport stream');
+    const copies = this.list();
+    if (copies.length >= 32) throw new Error('Library full');
+    let remaining = maxTotal;
+    for (const row of copies) remaining -= row.size;
+    const id = util.generateRandomUUID().toLowerCase();
+    const target = this.path(id + '-video-' + localTitle(entry) + '.ts');
+    const stage = cache + '/capture-' + id + '.part';
+    const file = fs.openSync(stage, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+    const capture = new TransportStream(file.fd, Math.min(fileLimit, remaining), progress);
+    this.capture = capture;
+    try {
+      let size: number = 0;
+      try {
+        size = await capture.capture(entry.address);
+        await fs.fsync(file.fd);
+      } finally { fs.closeSync(file); }
+      if (capture.cancelled() || fs.statSync(stage).size !== size) throw new Error('Incomplete recording');
+      fs.renameSync(stage, target);
+    } finally {
+      this.capture = undefined;
+      try { fs.unlinkSync(stage); } catch (_) {}
+    }
+  }
+
   async download(entry: PublicSource, cache: string): Promise<void> {
     const ext = extension(entry);
-    if (this.active || !ext) throw new Error('Choose a direct audio or video file');
+    if (this.active || this.capture || !ext) throw new Error('Choose a direct audio or video file');
     const id = util.generateRandomUUID().toLowerCase();
-    const title = entry.title.trim().replace(/[/\\:*?"<>|]/g, '_').slice(0, 48).replace(/[\ud800-\udbff]$/, '');
+    const title = localTitle(entry);
     const target = this.path(id + '-' + entry.kind + '-' + title + '.' + ext);
     const stage = cache + '/media-' + id + '.part';
     const request = http.createHttp();
