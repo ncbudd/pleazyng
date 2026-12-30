@@ -6326,6 +6326,10 @@ jobs:
             --version "${{ steps.version.outputs.version }}" --build-number "${{ steps.version.outputs.build_number }}" \
             --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG"
 
+      - name: Package the FreeBSD amd64 Linuxulator edition
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        run: bash scripts/package-freebsd.sh artifacts/linux-x64/pleazyng-linux-x64.tar.gz artifacts/freebsd
+
       - name: Generate release SHA-256 checksums
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         env:
@@ -6375,10 +6379,6 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: artifacts/homebrew/snapetech-pleazyng.rb
-
-      - name: Package the FreeBSD amd64 Linuxulator edition
-        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
-        run: bash scripts/package-freebsd.sh artifacts/linux-x64/pleazyng-linux-x64.tar.gz artifacts/freebsd
 
       - name: Collect release files
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}

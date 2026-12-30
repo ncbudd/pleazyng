@@ -6,7 +6,8 @@ set -eu
 [ ! -e /compat/ubuntu ] && [ -f /tmp/noble.tgz ] || exit 1
 uname -a
 mkdir -p /compat/ubuntu
-tar xzf /tmp/noble.tgz -C /compat/ubuntu --no-same-owner
+# Linux capability attributes have no FreeBSD equivalent.
+tar --no-xattrs --no-acls --no-same-owner -xzf /tmp/noble.tgz -C /compat/ubuntu
 # Resolve the ELF interpreter from the FreeBSD side as well as inside Linux.
 cd /compat/ubuntu
 ln -sf ../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 usr/lib64/ld-linux-x86-64.so.2
@@ -17,16 +18,22 @@ mount
 export ASSUME_ALWAYS_YES=yes
 pkg bootstrap -fy
 pkg install -y sway grim dbus
+dbus-uuidgen --ensure
 pw useradd -n desktop -m -s /bin/sh
 cd /home/desktop
 mkdir 'Pleazyng test'
 tar xzf /tmp/app.tgz -C 'Pleazyng test'
 chown -R desktop:desktop 'Pleazyng test'
+install -m 755 /tmp/test-mpv ./test-mpv
 cat > smoke.sh <<'USER'
 set -eu
+export PATH=/bin:/usr/bin:/usr/local/bin
 cd "$HOME/Pleazyng test"
 ulimit -c 0
 ./pleazyng-freebsd --check-runtime
+# Test only the in-bundle decoder. No FreeBSD mpv package is installed.
+probe=0
+timeout 40 /compat/ubuntu/usr/bin/env LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
 unset WAYLAND_DISPLAY XDG_RUNTIME_DIR DISPLAY
 if ./pleazyng-freebsd --check; then echo "Incorrectly accepted a missing display"; exit 1; fi
 export XDG_RUNTIME_DIR="$HOME/run"
@@ -68,7 +75,7 @@ for i in $(jot 75); do
         grim "$HOME/frame.png"
         test -s "$HOME/frame.png"
         echo "Pleazyng mapped a Wayland window on FreeBSD."
-        exit 0
+        exit "$probe"
     fi
     sleep 1
 done

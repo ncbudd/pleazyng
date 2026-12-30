@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          sparse-checkout: scripts
           persist-credentials: false
       - name: Exercise the Linuxulator packager on the pinned portable bundle
         shell: bash
@@ -29,7 +30,9 @@ jobs:
           gh release download v3.0.61 -p pleazyng-linux-x64.tar.gz
           echo '5eb36296df3ceba96ab0f9efc7cfd2b23cb0fc4c110299846e39f5cb2f42c8f6  pleazyng-linux-x64.tar.gz' | sha256sum -c -
           bash scripts/package-freebsd.sh pleazyng-linux-x64.tar.gz check
+          python3 scripts/create_release_checksums.py check --enforce-size-policy
           cd check
+          sha256sum -c SHA256SUMS.txt
           sha256sum -c pleazyng-freebsd-amd64-linuxulator.tar.gz.sha256
           tar -xOzf pleazyng-freebsd-amd64-linuxulator.tar.gz pleazyng-freebsd | sh -n
       - name: Prepare a clean Ubuntu 24.04 Linuxulator userland
@@ -50,6 +53,13 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage seabios acl python3-pil
+          # Link the probe against the shipped library, using public API headers only.
+          mkdir -p "$RUNNER_TEMP"/{mpv,include}
+          (cd "$RUNNER_TEMP/include" && apt-get download libmpv-dev && dpkg-deb -x libmpv-dev*.deb .)
+          tar -xzf pleazyng-linux-x64.tar.gz -C "$RUNNER_TEMP/mpv" --wildcards 'lib/libmpv.so*'
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/include/usr/include" \
+            scripts/freebsd/test-mpv.c -L"$RUNNER_TEMP/mpv/lib" -Wl,--allow-shlib-undefined \
+            -l:libmpv.so.2 -o "$RUNNER_TEMP/test-mpv"
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           mkdir -m 700 "$RUNNER_TEMP/freebsd"
           cd "$RUNNER_TEMP/freebsd"
@@ -59,7 +69,7 @@ jobs:
           curl --retry 4 -fsSLO "$base/CHECKSUM.SHA256"
           awk -v f="($disk.xz)" '$2 == f {print $4}' CHECKSUM.SHA256 > digest
           printf '%s  %s\n' "$(cat digest)" "$disk.xz" | sha256sum --check --strict
-          xz -d "$disk.xz"
+          xz -T0 -d "$disk.xz"
           qemu-img resize -f qcow2 "$disk" 36G
           ssh-keygen -q -t ed25519 -N '' -f key
           printf 'instance-id: freebsd-%s\nlocal-hostname: freebsd-ci\n' "$GITHUB_RUN_ID" > meta-data
@@ -102,6 +112,7 @@ jobs:
           config="$RUNNER_TEMP/freebsd/ssh-config"
           trap 'kill "$(cat "$RUNNER_TEMP/freebsd/vm.pid")" || true' EXIT
           scp -F "$config" "$RUNNER_TEMP/noble.tgz" bsd:/tmp/noble.tgz
+          scp -F "$config" "$RUNNER_TEMP/test-mpv" bsd:/tmp/test-mpv
           scp -F "$config" check/pleazyng-freebsd-amd64-linuxulator.tar.gz bsd:/tmp/app.tgz
           ssh -F "$config" bsd 'sh -s' < scripts/freebsd/test-guest.sh
           scp -F "$config" bsd:/home/desktop/frame.png freebsd-wayland.png
