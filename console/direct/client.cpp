@@ -143,6 +143,7 @@ int plz_direct_pair(PlzDirect *s,PlzApp *apps,int capacity) {
     if(!s||!apps||capacity<1||s->ready||s->stopped)return -1;
     try {
         if(s->moon) {
+            direct::RequestScope scope(s->stopped);
             direct::Computer pc{s->ip};
             auto host=direct::inspect(pc,"/session");
             s->host=host.id;
@@ -186,6 +187,7 @@ int plz_direct_run(PlzDirect *s,uint64_t app,int w,int h,int fps) {
         options.microphone=false;
         if(!options.valid())return -1;
         if(s->moon) {
+            direct::RequestScope scope(s->stopped);
             auto launch=direct::launch({s->ip},"/session",s->host,std::to_string(app),options,false);
             if(s->stopped)return -1;
             return s->runtime->runMoonlight(launch,s->receiver);

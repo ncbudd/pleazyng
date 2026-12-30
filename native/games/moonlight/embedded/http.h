@@ -4,8 +4,21 @@
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #include <map>
+#ifdef PLZ_CONSOLE_DIRECT
+#include <atomic>
+#endif
 
 namespace plezy::moonlight::direct {
+#ifdef PLZ_CONSOLE_DIRECT
+// The console worker owns the request sequence. A cancelled PIN prompt
+// must not delay user navigation for the entire host timeout.
+struct RequestScope {
+  inline static thread_local const std::atomic<bool>* stopped = nullptr;
+  const std::atomic<bool>* saved;
+  explicit RequestScope(const std::atomic<bool>& flag) : saved(stopped) { stopped=&flag; }
+  ~RequestScope(){stopped=saved;}
+};
+#endif
 class Random {
  public:
   Random();

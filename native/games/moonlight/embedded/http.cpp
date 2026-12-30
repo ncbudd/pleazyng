@@ -15,6 +15,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #ifndef _WIN32
+#include <sys/socket.h>
 #include <netdb.h>
 #include <poll.h>
 #include <unistd.h>
@@ -50,6 +51,21 @@ using PollEvent = pollfd;
 int pollSocket(PollEvent* event, int timeout) { return poll(event, 1, timeout); }
 bool retrySocket() { return errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK; }
 #endif
+int waitSocket(PollEvent* event, int timeout) {
+#ifdef PLZ_CONSOLE_DIRECT
+  const auto deadline = Clock::now()+std::chrono::milliseconds(timeout);
+  do {
+    if (RequestScope::stopped && RequestScope::stopped->load())
+      throw std::runtime_error("GameStream request cancelled");
+    int ready = pollSocket(event, std::min(200,timeout));
+    if (ready) return ready;
+    timeout = int(std::chrono::duration_cast<std::chrono::milliseconds>(deadline-Clock::now()).count());
+  } while (timeout > 0);
+  return 0;
+#else
+  return pollSocket(event,timeout);
+#endif
+}
 int transmit(int fd, const unsigned char* data, size_t size) {
 #ifdef MSG_NOSIGNAL
   constexpr int flags = MSG_NOSIGNAL;
@@ -91,7 +107,7 @@ struct Socket {
 #endif
         PollEvent p{decltype(PollEvent::fd)(net.fd), POLLOUT, 0};
         int remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
-        if (pollSocket(&p, std::max(0, remaining)) > 0) {
+        if (waitSocket(&p, std::max(0, remaining)) > 0) {
           socklen_t size = sizeof(error);
           if (getsockopt(net.fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &size) != 0) error = -1;
         }
@@ -198,7 +214,7 @@ std::string request(const Computer& pc, int port, const std::string& path,
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
     if (remaining <= 0) throw std::runtime_error("GameStream request timed out");
     PollEvent poller{decltype(PollEvent::fd)(socket.net.fd), short(code == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT), 0};
-    const auto rc = pollSocket(&poller, static_cast<int>(remaining));
+    const auto rc = waitSocket(&poller, static_cast<int>(remaining));
     if (rc == 0 || (rc < 0 && !retrySocket())) throw std::runtime_error("GameStream request timed out");
   };
   if (trust) {
