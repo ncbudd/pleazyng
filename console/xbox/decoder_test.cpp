@@ -7,6 +7,7 @@
 #include <winrt/Windows.Web.Http.h>
 #include <winrt/Windows.Web.Http.Headers.h>
 #include <winrt/Windows.Media.Core.h>
+#include <d3d11.h>
 #include <mfapi.h>
 #include <mfobjects.h>
 #include <algorithm>

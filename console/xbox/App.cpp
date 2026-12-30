@@ -249,6 +249,57 @@ struct App : ApplicationT<App> {
         status.Text(text);
         scroll.ChangeView(nullptr,box_value(0.0).as<IReference<double>>(),nullptr,true);
     }
+    // This diagnostic uses an idle view. Never send PQ frames in an LLDV mode.
+    fire_and_forget testDisplay(bool dv) {
+        if(displayBusy || playing || grid || game || decoder) co_return;
+        auto lifetime=get_strong();
+        auto id=generation;
+        displayBusy=true;
+        bool accepted=false;
+        S result=L"No compatible display mode found.";
+        HdmiDisplayInformation hdmi{nullptr};
+        try {
+            hdmi=HdmiDisplayInformation::GetForCurrentView();
+            HdmiDisplayMode best{nullptr};
+            double score=1e12;
+            if(hdmi) {
+                auto currentMode=hdmi.GetCurrentDisplayMode();
+                for(auto const& m:hdmi.GetSupportedDisplayModes()) {
+                    if(m.StereoEnabled() || m.RefreshRate()>60.01 ||
+                       !(dv?m.IsDolbyVisionLowLatencySupported():m.IsSmpte2084Supported()))continue;
+                    double distance=std::abs(m.RefreshRate()-(currentMode?currentMode.RefreshRate():60.0));
+                    if(currentMode && (m.ResolutionWidthInRawPixels()!=currentMode.ResolutionWidthInRawPixels() ||
+                        m.ResolutionHeightInRawPixels()!=currentMode.ResolutionHeightInRawPixels()))distance+=1000;
+                    if(distance<score){score=distance;best=m;}
+                }
+            }
+            if(best) {
+                status.Text(L"Requesting display mode…");
+                accepted=co_await hdmi.RequestSetCurrentDisplayModeAsync(best,
+                    dv?HdmiDisplayHdrOption::DolbyVisionLowLatency:HdmiDisplayHdrOption::Eotf2084);
+                changedDisplay|=accepted;
+                result=accepted?L"Mode accepted. Confirm the signal on the display separately.":L"Display mode request declined.";
+                if(accepted) {
+                    S name=dv?L"Low-latency Dolby Vision":L"HDR10";
+                    apartment_context ui;
+                    for(int i=8;i>0 && id==generation && Window::Current().Visible();--i) {
+                        status.Text(name+L" requested • Check the TV • Restoring in "+std::to_wstring(i)+L" s");
+                        co_await resume_after(std::chrono::seconds(1));
+                        co_await ui;
+                    }
+                }
+            }
+        } catch (...) { result=L"Display test interrupted or unavailable."; }
+        if(changedDisplay && hdmi) {
+            try {
+                co_await hdmi.SetDefaultDisplayModeAsync();
+                changedDisplay=false;
+            } catch (...) {}
+        }
+        displayBusy=false;
+        if(id==generation)status.Text(changedDisplay?S(L"Could not restore the default mode. Select Back to retry."):result);
+        if(id!=generation && changedDisplay)restoreDisplay();
+    }
     void playbackInfo() {
         using namespace plz::console;
         clear(L"Playback capabilities");
@@ -275,8 +326,14 @@ struct App : ApplicationT<App> {
             if(mode) append(label(L"Current HDMI mode    "+std::to_wstring(mode.ResolutionWidthInRawPixels())+
                 L" × "+std::to_wstring(mode.ResolutionHeightInRawPixels())+L"   "+
                 std::to_wstring(int(mode.RefreshRate()+0.5))+L" Hz"));
-            bool dv=false;
-            for(auto const& m:hdmi.GetSupportedDisplayModes())dv|=m.IsDolbyVisionLowLatencySupported();
+            bool dv=false,hdr=false;
+            for(auto const& m:hdmi.GetSupportedDisplayModes()) {
+                dv|=m.IsDolbyVisionLowLatencySupported();
+                hdr|=m.IsSmpte2084Supported();
+            }
+            if(hdr || dv)append(label(L"Mode test only. The screen may go black briefly. Back ends the test.",17));
+            if(hdr)button(L"Test HDR10 • 8 seconds",[this]{testDisplay(false);});
+            if(dv)button(L"Test low-latency Dolby Vision • 8 seconds",[this]{testDisplay(true);});
             append(label(dv?L"Display advertises low-latency Dolby Vision. Output is unverified.":
                             L"No low-latency Dolby Vision mode reported.",17));
         } catch (...) {append(label(L"HDMI mode information unavailable."));}
@@ -291,6 +348,7 @@ struct App : ApplicationT<App> {
     #include "Dvr.h"
     #include "Party.h"
     void home() {
+        restoreDisplay();
         tiles.clear();picking=false;
         refreshHome();
     }
@@ -775,8 +833,10 @@ struct App : ApplicationT<App> {
         displayBusy=true;
         try {
             auto hdmi=HdmiDisplayInformation::GetForCurrentView();
-            if(hdmi) co_await hdmi.SetDefaultDisplayModeAsync();
-            changedDisplay=false;
+            if(hdmi) {
+                co_await hdmi.SetDefaultDisplayModeAsync();
+                changedDisplay=false;
+            }
         } catch (...) {}
         displayBusy=false;
     }
