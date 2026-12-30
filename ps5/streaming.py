@@ -9,7 +9,11 @@ import tarfile
 import tempfile
 import zipfile
 
-from prepare import LOCK
+if __package__:
+    from .prepare import LOCK
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from ps5.prepare import LOCK
 
 CLIENTS = LOCK["streaming"]
 SELF = bytes.fromhex("4f153d1d")

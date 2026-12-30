@@ -3,8 +3,14 @@ import json
 import re
 import subprocess
 import tempfile
+import sys
+from pathlib import Path
 
-from prepare import PROJECT, TITLE
+if __package__:
+    from .prepare import PROJECT, TITLE
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from ps5.prepare import PROJECT, TITLE
 
 
 CATALOG = "darkxex/ps5-homebrew-catalog"

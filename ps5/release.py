@@ -10,9 +10,15 @@ import stat
 import subprocess
 import tarfile
 import zipfile
+import sys
 
-from prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version, has_hdr10_scanout
-from localization import compact_catalog
+if __package__:
+    from .prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version, has_hdr10_scanout
+    from .localization import compact_catalog
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from ps5.prepare import HERE, ROOT, LOCK, PROJECT, REPORT_URL, TITLE, content_version, has_hdr10_scanout
+    from ps5.localization import compact_catalog
 
 IMAGE = f"pleazyng-ps5-{TITLE}.ffpfsc"
 FOLDER = f"pleazyng-ps5-{TITLE}.zip"

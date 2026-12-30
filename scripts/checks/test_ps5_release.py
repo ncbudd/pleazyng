@@ -19,6 +19,27 @@ from release_sizes import policy_for, POLICY_PATH
 
 
 class PS5Release(unittest.TestCase):
+    def test_ps5_tools_ignore_scripts_localization_namespace(self):
+        probe = r"""
+import sys
+from pathlib import Path
+root = Path.cwd()
+stdlib_and_packages = [entry for entry in sys.path if entry]
+sys.path[:] = [str(root / "scripts"), *stdlib_and_packages]
+import localization
+assert not hasattr(localization, "generate")
+sys.path.insert(1, str(root / "ps5"))
+import prepare
+import release
+import streaming
+import check_title
+import integrate
+assert release.TITLE == "PPSA98637"
+assert callable(release.compact_catalog)
+assert prepare.LOCK["title"] == "PPSA98637"
+"""
+        subprocess.run([sys.executable, "-c", probe], cwd=ROOT, check=True)
+
     def test_ps5_linux_requires_bundled_wayland_dv_engine(self):
         check = runpy.run_path(str(ROOT / "linux/packaging/package-ps5-linux.py"))["check_dv_engine"]
         with tempfile.TemporaryDirectory() as tmp:

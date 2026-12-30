@@ -2,6 +2,10 @@
 from pathlib import Path
 import shutil
 import re
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 OPENAGC_APP_SOURCE_NAMES = (
@@ -248,7 +252,7 @@ def integrate(app):
     if __package__:
         from .profile_credentials import wire as wire_profile_credentials
     else:
-        from profile_credentials import wire as wire_profile_credentials
+        from ps5.profile_credentials import wire as wire_profile_credentials
     wire_profile_credentials(app, replace)
     shutil.copyfile(Path(__file__).parent / "native/anvil_agc_runtime.cpp",
                     app / "media/src/evo_anvil_agc_runtime.cpp")
@@ -265,8 +269,8 @@ def integrate(app):
         from .tv import generate
         from .localization import generate as generate_localization
     else:
-        from tv import generate
-        from localization import generate as generate_localization
+        from ps5.tv import generate
+        from ps5.localization import generate as generate_localization
     generate(app / "include/pleazyng/tv_tokens.hpp")
     generate_localization(
         Path(__file__).resolve().parents[1],

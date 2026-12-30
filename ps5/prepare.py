@@ -9,7 +9,10 @@ import subprocess
 if __package__:
     from .localization import generate as generate_localization
 else:
-    from localization import generate as generate_localization
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from ps5.localization import generate as generate_localization
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
