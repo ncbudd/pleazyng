@@ -80,8 +80,17 @@ int main(int argc,char **argv) {
         memset(b,249,len);assert(!plz_midpoint(a,b,m,w,h,rgb));
         for(int i=0;i<len;i++){a[i]=(i*151+i/7)&255;b[i]=a[i>=4?i-4:0];}
         assert(plz_midpoint(a,b,m,w,h,rgb));
-        assert(!plz_midpoint(a,b,m,3840,2160,rgb));
+        assert(!plz_midpoint(a,b,m,3842,2160,rgb));
         free(a);free(b);free(m);
     }
+    size_t pixels=3840u*2160, bytes=pixels*3/2;
+    uint8_t *a=malloc(bytes),*b=malloc(bytes),*out=malloc(bytes);
+    assert(a&&b&&out);
+    memset(a,21,bytes);memset(b,22,pixels);memset(b+pixels,207,pixels/2);
+    assert(plz_midpoint(a,b,out,3840,2160,0));
+    for(size_t i=0;i<bytes;i++)assert(out[i]==(i<pixels?22:114));
+    assert(plz_midpoint_planes(a,b+pixels,b,b+pixels,out,3840,2160,0));
+    assert(out[bytes-1]==207);
+    free(a);free(b);free(out);
     puts("EPUB spine, CBZ, deflate, CRC, controller, sequence, PCM and neural midpoint checks passed");
 }

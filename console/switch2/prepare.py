@@ -291,19 +291,21 @@ edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
         v->fresh=taken;v->between=v->tried=false;
         if(v->backoff)--v->backoff;
     }
-    int64_t gap=0; size_t pixels=(size_t)v->width*v->height;
+    int64_t gap=0,start=0; size_t pixels=(size_t)v->width*v->height;
     if (!taken && !previewed && v->fresh && !v->tried && !v->max_threads &&
-        !v->backoff && v->count && !v->hdr && !v->dv_profile && v->width<=1920 &&
-        v->height<=1080 && __atomic_load_n(&motionEnabled,__ATOMIC_RELAXED)) {
+        !v->backoff && v->count && !v->hdr && !v->dv_profile && v->width<=3840 &&
+        v->height<=2160 && __atomic_load_n(&motionEnabled,__ATOMIC_RELAXED)) {
         Slot *next=&v->slots[v->head];
         int64_t delta=next->pts_ns-v->shown.pts_ns;
         if(delta>=30000000 && delta<=52000000 && media_ns>=v->shown.pts_ns+delta/2 &&
            next->pts_ns-media_ns>=5000000) {
             v->tried=true;
-            if(!v->motion)v->motion=malloc(pixels*9/2);
+            start=av_gettime_relative();
+            if(!v->motion)v->motion=malloc(pixels*3);
             if(v->motion) {
-                uint8_t *a=v->motion,*b=a+pixels*3/2;
-                memcpy(a,v->shown.y,pixels);memcpy(a+pixels,v->shown.uv,pixels/2);
+                // The presenter owns shown until its next call. Only snapshot
+                // the queue slot that can be recycled on a concurrent seek.
+                uint8_t *b=v->motion;
                 memcpy(b,next->y,pixels);memcpy(b+pixels,next->uv,pixels/2);
                 gap=next->pts_ns-media_ns;
             }
@@ -311,9 +313,8 @@ edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
     }
     int hdr = v->hdr_convert ?''')
 edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
-        int64_t start=av_gettime_relative();
-        uint8_t *out=v->motion+3*pixels;
-        bool ready=plz_midpoint(v->motion,v->motion+pixels*3/2,out,v->width,v->height,0);
+        uint8_t *out=v->motion+pixels*3/2;
+        bool ready=plz_midpoint_planes(v->shown.y,v->shown.uv,v->motion,v->motion+pixels,out,v->width,v->height,0);
         if((av_gettime_relative()-start)*1000+2000000>=gap)v->backoff=120;
         else if(ready) {
             v->mid=v->frame;v->mid.y=out;v->mid.uv=out+pixels;

@@ -7,7 +7,7 @@ struct Hardware {
     AVFrame *planar=av_frame_alloc();
     ~Hardware(){av_frame_free(&surface);av_frame_free(&planar);}
     static bool supported(const AVCodec *decoder) {
-        if(!decoder || decoder->id!=AV_CODEC_ID_HEVC)return false;
+        if(!decoder || (decoder->id!=AV_CODEC_ID_HEVC && decoder->id!=AV_CODEC_ID_H264 && decoder->id!=AV_CODEC_ID_VP9))return false;
         for(int i=0;;i++) {
             auto cfg=avcodec_get_hw_config(decoder,i);
             if(!cfg)return false;
@@ -19,7 +19,7 @@ struct Hardware {
         AVPixelFormat fallback=AV_PIX_FMT_NONE;
         for(;*list!=AV_PIX_FMT_NONE;list++) {
             if(*list==AV_PIX_FMT_D3D11)return *list;
-            if(*list==AV_PIX_FMT_YUV420P10LE)fallback=*list;
+            if(*list==AV_PIX_FMT_YUV420P10LE||*list==AV_PIX_FMT_YUV420P)fallback=*list;
         }
         return fallback;
     }
@@ -60,12 +60,22 @@ struct Hardware {
             for(;x<w/2;x++){u[x]=row[2*x]>>6;v[x]=row[2*x+1]>>6;}
         }
     }
-    AVFrame *download(AVFrame *frame) {
+    static void copyNV12(const AVFrame *src,uint8_t *out) {
+        int w=src->width,h=src->height;
+        require(src->format==AV_PIX_FMT_NV12 && w>=2 && h>=2 && !((w|h)&1) &&
+                w<=3840 && h<=2160 && src->data[0] && src->data[1] &&
+                src->linesize[0]>=w && src->linesize[1]>=w);
+        for(int p=0;p<2;p++)for(int y=0;y<(h>>p);y++) {
+            memcpy(out,src->data[p]+ptrdiff_t(y)*src->linesize[p],w);out+=w;
+        }
+    }
+    AVFrame *download(AVFrame *frame,bool motion=false) {
         require(surface&&planar&&frame->format==AV_PIX_FMT_D3D11);
         av_frame_unref(surface);
-        surface->format=AV_PIX_FMT_P010LE;
+        surface->format=motion?AV_PIX_FMT_NV12:AV_PIX_FMT_P010LE;
         require(av_hwframe_transfer_data(surface,frame,0)>=0 &&
                 surface->width==frame->width && surface->height==frame->height);
+        if(motion)return surface;
         av_frame_unref(planar);
         planar->width=frame->width;planar->height=frame->height;
         planar->format=AV_PIX_FMT_YUV420P10LE;

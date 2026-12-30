@@ -451,7 +451,7 @@ struct App : ApplicationT<App> {
             prefs.Insert(L"clientId",box_value(to_hstring(Windows::Foundation::GuidHelper::CreateNewGuid())));
         agent=L"Pleazyng-"+S(unbox_value<hstring>(prefs.Lookup(L"clientId"))).substr(1,36);
         neural.Header(box_value(L"Motion smoothing"));
-        neural.OnContent(box_value(L"Neural • SDR up to 1080p"));neural.OffContent(box_value(L"Off"));
+        neural.OnContent(box_value(L"Neural • SDR up to 4K, subject to frame time"));neural.OffContent(box_value(L"Off"));
         neural.IsOn(prefs.HasKey(L"neural")&&unbox_value_or<bool>(prefs.Lookup(L"neural"),false));
         neural.Toggled([this,prefs](auto const&,auto const&){prefs.Insert(L"neural",box_value(neural.IsOn()));});
         automatic.IsOn(!prefs.HasKey(L"dvAuto") || unbox_value_or<bool>(prefs.Lookup(L"dvAuto"),true));

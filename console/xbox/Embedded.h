@@ -172,7 +172,7 @@ struct Decoder {
         auto params=fmt->streams[selected]->codecpar;
         bool tagged=av_packet_side_data_get(params->coded_side_data,params->nb_coded_side_data,
                                             AV_PKT_DATA_DOVI_CONF)!=nullptr;
-        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && autoFEL && tagged);
+        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && ((autoFEL && tagged) || (neural && !tagged && params->format==AV_PIX_FMT_YUV420P)));
         usedDevice=video.codec->hw_device_ctx!=nullptr;
         auto st=fmt->streams[video.stream];
         auto p=st->codecpar;
@@ -197,7 +197,7 @@ struct Decoder {
             }catch(...){gpu.reset();}
             if(p->extradata_size>=23&&p->extradata[0]==1)layers.lengths=1+(p->extradata[21]&3);
         } else {
-            require(neural&&width<=1920&&height<=1080&&p->color_trc==AVCOL_TRC_BT709&&
+            require(neural&&p->color_trc==AVCOL_TRC_BT709&&
                     p->color_space==AVCOL_SPC_BT709 && p->color_range!=AVCOL_RANGE_JPEG);
             motion=true;
         }
@@ -354,6 +354,9 @@ struct Decoder {
                 if(mode==1)++enhanced;
                 if(mode==2)++mapped;
                 require(profile!=7||layers.enabled||mode==2);
+            } else if(f->format==AV_PIX_FMT_D3D11) {
+                Hardware::copyNV12(hardware.download(f,true),buf.data());
+                ++decodedOnDevice;
             } else {
                 require(f->format==AV_PIX_FMT_YUV420P);
                 for(unsigned i=0;i<height;i++)memcpy(buf.data()+width*i,f->data[0]+i*ptrdiff_t(f->linesize[0]),width);

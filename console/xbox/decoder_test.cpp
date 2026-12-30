@@ -142,6 +142,15 @@ int main() {
         }
         printf("P010 D3D11VA transfer layout passed. FFmpeg HEVC D3D11VA config: %s\n",
                Hardware::supported(avcodec_find_decoder(AV_CODEC_ID_HEVC))?"present":"absent");
+        av_frame_unref(test.surface);
+        test.surface->width=34;test.surface->height=18;test.surface->format=AV_PIX_FMT_NV12;
+        require(av_frame_get_buffer(test.surface,64)==0);
+        for(int i=0;i<2;i++)for(int y=0;y<(18>>i);y++)
+            memset(test.surface->data[i]+test.surface->linesize[i]*y,90*i+y,34);
+        std::vector<uint8_t> nv(34*27);
+        Hardware::copyNV12(test.surface,nv.data());
+        require(nv[0]==0&&nv[34*18-1]==17&&nv[34*18]==90&&nv.back()==98);
+        puts("NV12 D3D11VA neural input with padded strides passed");
         // Base frames retain every code and only shift to P010 packing.
         AVFrame *frame=av_frame_alloc();
         require(frame!=nullptr);

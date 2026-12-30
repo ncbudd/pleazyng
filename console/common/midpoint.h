@@ -24,9 +24,10 @@ static int plz_score(const uint8_t *a,const uint8_t *b,int pitch,int step,int de
     }
     return sad;
 }
-static int plz_midpoint(const uint8_t *a,const uint8_t *b,uint8_t *out,
+static int plz_midpoint_planes(const uint8_t *a,const uint8_t *au,
+                        const uint8_t *b,const uint8_t *bu,uint8_t *out,
                         int w,int h,int bgra) {
-    if(!a||!b||!out||w<32||h<32||w>1920||h>1080||(w|h)&1)return 0;
+    if(!a||!b||!out||(!bgra&&(!au||!bu))||w<32||h<32||w>3840||h>2160||(w|h)&1)return 0;
     int step=bgra?4:1,pitch=w*step,poor=0,tiles=0;
     for(int y=0;y<h;y+=16)for(int x=0;x<w;x+=16) {
         int dx=0,dy=0;
@@ -47,18 +48,29 @@ static int plz_midpoint(const uint8_t *a,const uint8_t *b,uint8_t *out,
             if(best>448)++poor;
         }
         for(int plane=0;plane<(bgra?1:2);plane++) {
-            int offset=plane?w*h:0;
+            const uint8_t *lhs=plane?au:a,*rhs=plane?bu:b;
+            uint8_t *dst=out+(plane?w*h:0);
             int shift=plane?(dy/2)*w+(dx/2)*2:dy*pitch+dx*step;
             int bottom=(y+16<h?y+16:h)>>plane;
             int right=(x+16<w?x+16:w)*step;
             for(int row=y>>plane;row<bottom;row++) {
-                int start=offset+row*pitch;
+                int start=row*pitch;
+                if(!weight || !shift) {
+                    for(int i=start+x*step;i<start+right;i++)
+                        dst[i]=(uint8_t)((lhs[i]+rhs[i]+1)>>1);
+                    continue;
+                }
                 for(int i=start+x*step;i<start+right;i++) {
-                    unsigned still=a[i]+b[i], warped=a[i-shift]+b[i+shift];
-                    out[i]=(uint8_t)((still*(256-weight)+warped*weight+256)>>9);
+                    unsigned still=lhs[i]+rhs[i], warped=lhs[i-shift]+rhs[i+shift];
+                    dst[i]=(uint8_t)((still*(256-weight)+warped*weight+256)>>9);
                 }
             }
         }
     }
     return tiles && poor*2<tiles;
+}
+static inline int plz_midpoint(const uint8_t *a,const uint8_t *b,uint8_t *out,
+                               int w,int h,int bgra) {
+    if(!a||!b||w<32||h<32||w>3840||h>2160)return 0;
+    return plz_midpoint_planes(a,a+w*h,b,b+w*h,out,w,h,bgra);
 }
