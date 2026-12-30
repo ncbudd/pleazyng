@@ -3768,3 +3768,19 @@ fail-fast. Evidence is retained at
 the exact native node bounds and parent chain still need inspection. This
 source does not pass Linux interactive qualification on ARM64; x64 was not
 qualified.
+
+### Windows UIA/MSAA provider recheck — 2026-12-30 05:15 UTC
+
+Windows run
+[`52680188366`](https://github.com/snapetech-org/pleazyng/actions/runs/52680188366)
+from `49adfb945e5e6a44aa652474f9ad3098fbaa6816` failed on x64 and ARM64
+before its first app interaction. Both screenshots show Pleazyng's first-run
+import dialog unobstructed. UI Automation exposes only the generic `FLUTTERVIEW`
+pane; the native MSAA probe returns one unnamed child from the window root and
+zero children from the Flutter view. Both interaction receipts contain only
+window focus. Screenshots, UIA/MSAA snapshots, source identities, launch logs,
+receipts and the failed job log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52680188366/`. This repeats
+the Windows native-provider blocker without evidence of an obstructing prompt.
+Neither Windows architecture is qualified; source `dade35c18` is still running
+its separate Windows recheck.
