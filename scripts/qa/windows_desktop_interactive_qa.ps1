@@ -47,9 +47,33 @@ public static class PleazyngMsaaNative {
 if (-not ('PleazyngWindowNative' -as [type])) {
   Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class PleazyngWindowNative {
+  public delegate bool ChildWindowCallback(IntPtr hwnd, IntPtr lParam);
+
+  [DllImport("user32.dll")]
+  public static extern bool EnumChildWindows(IntPtr parent, ChildWindowCallback callback, IntPtr lParam);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  private static extern int GetClassName(IntPtr hwnd, StringBuilder className, int maxCount);
+
+  public static IntPtr[] EnumerateChildWindows(IntPtr parent) {
+    var handles = new List<IntPtr>();
+    ChildWindowCallback callback = (hwnd, _) => { handles.Add(hwnd); return true; };
+    EnumChildWindows(parent, callback, IntPtr.Zero);
+    GC.KeepAlive(callback);
+    return handles.ToArray();
+  }
+
+  public static string WindowClassName(IntPtr hwnd) {
+    var className = new StringBuilder(256);
+    int length = GetClassName(hwnd, className, className.Capacity);
+    return length > 0 ? className.ToString() : string.Empty;
+  }
+
   [DllImport("user32.dll", SetLastError = true)]
   public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
 
@@ -188,11 +212,20 @@ function Get-MsaaRoot {
   $script:process.Refresh()
   $mainHandle = $script:process.MainWindowHandle
   Add-MsaaWindowCandidate $handles $mainHandle 'process main window'
+  if ($mainHandle -ne [IntPtr]::Zero) {
+    foreach ($childHandle in [PleazyngWindowNative]::EnumerateChildWindows($mainHandle)) {
+      $className = [PleazyngWindowNative]::WindowClassName($childHandle)
+      Add-MsaaWindowCandidate $handles $childHandle "native child window class $className"
+    }
+  }
   if ($handles.Count -eq 0 -and $script:msaaProbe.Count -lt 20) {
     $script:msaaProbe.Add([ordered]@{ source = 'no candidate HWND'; process_main_window = $mainHandle.ToInt64() })
   }
 
   $interfaceId = [Guid]'618736E0-3C3D-11CF-810C-00AA00389B71'
+  $bestAccessible = $null
+  $bestHandle = [IntPtr]::Zero
+  $bestScore = -1
   foreach ($candidate in $handles) {
     $handle = $candidate.Handle
     $accessible = $null
@@ -220,9 +253,17 @@ function Get-MsaaRoot {
         $probe.root_type = $accessible.GetType().FullName
         try { $probe.root_name = [string]$accessible.get_accName([object]0) } catch { }
         try { $probe.child_count = [int]$accessible.accChildCount } catch { }
+        $namedChildren = 0
         if ($probe.child_count -gt 0) {
           $child = [ordered]@{ name = $null; role = $null; state = $null; default_action = $null; type = $null }
-          try { $child.name = [string]$accessible.get_accName([object]1) } catch { }
+          $childLimit = [Math]::Min($probe.child_count, 20)
+          for ($childId = 1; $childId -le $childLimit; $childId++) {
+            try {
+              $childName = [string]$accessible.get_accName([object]$childId)
+              if (-not [string]::IsNullOrWhiteSpace($childName)) { $namedChildren++ }
+              if ($childId -eq 1) { $child.name = $childName }
+            } catch { }
+          }
           try { $child.role = $accessible.get_accRole([object]1) } catch { }
           try { $child.state = $accessible.get_accState([object]1) } catch { }
           try { $child.default_action = [string]$accessible.get_accDefaultAction([object]1) } catch { }
@@ -232,17 +273,25 @@ function Get-MsaaRoot {
           } catch { }
           $probe.first_child = $child
         }
+        $score = $probe.child_count + ($namedChildren * 1000)
+        if (-not [string]::IsNullOrWhiteSpace($probe.root_name)) { $score += 100000 }
+        $probe.named_child_count = $namedChildren
+        $probe.score = $score
         if ($script:msaaProbe.Count -lt 20) { $script:msaaProbe.Add($probe) }
-        $script:msaaRoot = $accessible
-        $script:msaaWindowHandle = $handle
-        return $script:msaaRoot
+        if ($score -gt $bestScore) {
+          $bestAccessible = $accessible
+          $bestHandle = $handle
+          $bestScore = $score
+        }
       }
     } catch {
       $probe.error = $_.Exception.ToString()
     }
     if ($script:msaaProbe.Count -lt 20) { $script:msaaProbe.Add($probe) }
   }
-  return $null
+  $script:msaaRoot = $bestAccessible
+  $script:msaaWindowHandle = $bestHandle
+  return $script:msaaRoot
 }
 
 function Find-MsaaChild([object]$accessible, [string]$name, [int]$depth = 0) {
