@@ -164,6 +164,8 @@ constexpr int64_t second=10000000;
 constexpr unsigned limit=36;
 }
 
+#include "Embedded.h"
+
 struct App : ApplicationT<App> {
     Grid root;
     StackPanel page;
@@ -269,6 +271,7 @@ struct App : ApplicationT<App> {
                             L"No low-latency Dolby Vision mode reported.",17));
         } catch (...) {append(label(L"HDMI mode information unavailable."));}
     }
+    #include "Playback.h"
     #include "Grid.h"
     #include "Library.h"
     #include "Game.h"
@@ -296,11 +299,12 @@ struct App : ApplicationT<App> {
         });
         button(L"Browse local files",[this]{pick();});
         tileControls();
-        append(automatic);
+        append(automatic);append(neural);
         auto c=probe();
         append(label(S(L"System reports   HEVC Main10 ")+(c.main10?L"available":L"unknown")+
             (c.uhd?L"   •   4K":L"   •   4K unconfirmed")+(c.hdr?L"   •   HDR10":L"   •   HDR unconfirmed")+
-            L"\nFEL reconstruction and native Dolby Vision output unavailable in the system player.",17));
+            L"\nProfile 7 FEL uses embedded software processing when compatible. Native Dolby Vision output is unavailable.",17));
+        if(!lastPath.empty())append(label(lastPath,17));
         button(L"Playback capabilities",[this]{playbackInfo();});
         provider.Focus(FocusState::Programmatic);
     }
@@ -340,10 +344,15 @@ struct App : ApplicationT<App> {
         search.PlaceholderText(L"Search this library");
         automatic.Header(box_value(L"Dolby Vision compatibility"));
         automatic.OnContent(box_value(L"Automatic")); automatic.OffContent(box_value(L"Off"));
+        av_log_set_level(AV_LOG_QUIET);
         auto prefs=ApplicationData::Current().LocalSettings().Values();
         if(!prefs.HasKey(L"clientId"))
             prefs.Insert(L"clientId",box_value(to_hstring(Windows::Foundation::GuidHelper::CreateNewGuid())));
         agent=L"Pleazyng-"+S(unbox_value<hstring>(prefs.Lookup(L"clientId"))).substr(1,36);
+        neural.Header(box_value(L"Motion smoothing"));
+        neural.OnContent(box_value(L"Neural • SDR up to 1080p"));neural.OffContent(box_value(L"Off"));
+        neural.IsOn(prefs.HasKey(L"neural")&&unbox_value_or<bool>(prefs.Lookup(L"neural"),false));
+        neural.Toggled([this,prefs](auto const&,auto const&){prefs.Insert(L"neural",box_value(neural.IsOn()));});
         automatic.IsOn(!prefs.HasKey(L"dvAuto") || unbox_value_or<bool>(prefs.Lookup(L"dvAuto"),true));
         automatic.Toggled([this,prefs](auto const&,auto const&){prefs.Insert(L"dvAuto",box_value(automatic.IsOn()));});
         auto filter=Filters::HttpBaseProtocolFilter();
@@ -355,7 +364,7 @@ struct App : ApplicationT<App> {
         client.DefaultRequestHeaders().UserAgent().ParseAdd(L"Pleazyng/1.0");
         SystemNavigationManager::GetForCurrentView().BackRequested([this](auto const&,BackRequestedEventArgs const& args){
             if(game){args.Handled(true);return;}
-            if (grid || book || playing || pairing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
+            if (decoder || grid || book || playing || pairing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
         });
         timer.Interval(std::chrono::seconds(12));
         timer.Tick([this](auto const&,auto const&){progress(L"Progress");});
@@ -364,6 +373,7 @@ struct App : ApplicationT<App> {
     }
     void back() {
         if(grid){closeGrid();return;}
+        if(decoder&&!playing){++generation;releaseDecoder();local=nullptr;status.Text(L"Opening cancelled.");return;}
         if(book){closeBook();return;}
         if (playing) { stop(false); return; }
         if (history.size()<2) { home(); return; }
@@ -655,11 +665,11 @@ struct App : ApplicationT<App> {
             auto file=co_await picker.PickSingleFileAsync();
             if(!file || id!=generation) co_return;
             current={L"",S(file.DisplayName()),L""}; links={}; converted=false;
-            start(Windows::Media::Core::MediaSource::CreateFromStorageFile(file));
+            local=file;stream();
         } catch (...) {if(id==generation)status.Text(L"Local files unavailable. Connect a library or enter a stream URL.");}
     }
     void play(Entry e, SourceLink src) {
-        current=e; links=src;
+        local=nullptr;current=e; links=src;
         auto c=probe();
         c.server=!src.fallback.empty(); c.automatic=automatic.IsOn();
         auto route=select(src.info,c);
@@ -729,18 +739,12 @@ struct App : ApplicationT<App> {
             engine.Play(); progress(L"Start"); timer.Start();
         }catch(...){displayBusy=false;if(id==generation)stop(true);}
     }
-    void stream() {
-        try {
-            auto uri=Uri(converted?links.fallback:links.original);
-            start(Windows::Media::Core::MediaSource::CreateFromUri(uri));
-        } catch (...) {stop(true);}
-    }
     void start(Windows::Media::Core::MediaSource const& source) {
         auto id=++generation;
         if(engine) {engine.Pause();screen.SetMediaPlayer(nullptr);engine.Close();}
         engine=MediaPlayer();
         auto dispatch=root.Dispatcher();
-        status.Text(converted ? L"Server conversion" : L"System player");
+        status.Text(decoder?(decoder->fel?L"Profile 7 • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
         engine.MediaOpened([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation || !engine) return;
@@ -750,6 +754,7 @@ struct App : ApplicationT<App> {
         engine.MediaFailed([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation) return;
+                if(decoder){recoverDecoder();return;}
                 if(!converted && !links.fallback.empty()) {
                     auto ticks=position();
                     if(ticks>0) current.ticks=ticks;
@@ -798,7 +803,7 @@ struct App : ApplicationT<App> {
     void stop(bool failed) {
         ++generation; timer.Stop();
         if(!failed)progress(L"Stopped");
-        playing=false;
+        releaseDecoder();local=nullptr;playing=false;
         restoreDisplay();
         screen.Visibility(Visibility::Collapsed);
         page.IsHitTestVisible(true); scroll.Visibility(Visibility::Visible);

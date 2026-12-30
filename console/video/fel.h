@@ -106,9 +106,9 @@ static int plz_layers_apply(PlzLayers *s, AVFrame *b) {
     uint16_t *rows = NULL;
     int applied = 0;
     if (!side || !plz_fel_pair_valid(b, e)) goto done;
-    t = av_malloc(3 * sizeof(*t));
+    t = (plz_curve *)av_malloc(3 * sizeof(*t));
     if (!t || !plz_fel_tables((const AVDOVIMetadata *)side->data, t)) goto done;
-    if (b->width != e->width && !(rows = av_malloc(3 * b->width * sizeof(*rows)))) goto done;
+    if (b->width != e->width && !(rows = (uint16_t *)av_malloc(3 * b->width * sizeof(*rows)))) goto done;
     // Never modify reference pictures in the HEVC decoder.
     if (av_frame_make_writable(b) < 0) goto done;
     for (int y = 0; y < b->height; y += 2) {
