@@ -39,6 +39,8 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include <xaudio2.h>
 #include <charconv>
+#include <ctime>
+#include "../common/game_shelf.h"
 #include "../direct/client.h"
 #include "../common/game_wire.h"
 #include "../common/soak.h"

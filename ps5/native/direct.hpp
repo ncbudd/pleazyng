@@ -55,6 +55,7 @@ private:
     std::thread worker;
     std::atomic<bool> quit{false},done{true};
     std::atomic<int> selected{-1};
+    std::atomic<uint64_t> requestedGame{0};
     std::atomic<bool> nativeVideo{false};
     std::vector<uint32_t> image;
     int width=0,height=0;
@@ -69,7 +70,7 @@ public:
     // Empty host selects Steam discovery. Sunshine is always an explicit host.
     bool start(std::string directory,std::string host,int port,int audioSlot,Quality quality);
     bool changed(unsigned version,State& value);
-    void choose(int id){selected=id;}
+    void choose(int id,uint64_t app=0){requestedGame=app;selected=id;}
     bool picture(std::vector<uint32_t>& dst,int& w,int& h);
     void input(Pad next);
     void stop();

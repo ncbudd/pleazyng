@@ -16,7 +16,8 @@
         req.streamingEnable.video=req.streamingEnable.audio=req.streamingEnable.input=true;
         req.maxResolution.x=width;req.maxResolution.y=height;
         req.audioChannelCount=2;req.streamingInterface=IHS_StreamInterfaceBigPicture;
-        pc.publish(Waiting,"Requesting Steam Big Picture");
+        req.gameId=pc.requestedGame.load();
+        pc.publish(Waiting,req.gameId?"Starting the Steam game":"Requesting Steam Big Picture");
         if(!IHS_ClientStreamingRequest(client,&host,&req))reply=true;
     }
     void discovered(const IHS_HostInfo *source){

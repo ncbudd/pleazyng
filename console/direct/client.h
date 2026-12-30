@@ -9,6 +9,7 @@ typedef struct PlzDirect PlzDirect;
 typedef struct { uint64_t id; char name[256]; } PlzApp;
 // One pairing followed by one streaming operation. Call both off the UI thread.
 // Keep the handle alive until all consumers and the streaming worker exit.
+int plz_direct_address(const char *ip);
 PlzDirect *plz_direct_new(const char *ip,int moon);
 void plz_direct_free(PlzDirect *);
 const char *plz_direct_pin(PlzDirect *);

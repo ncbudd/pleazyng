@@ -37,3 +37,7 @@ with zipfile.ZipFile(root/"test.cbz","w") as z:
 PY
 cc -std=c11 -O2 -pedantic -Wall -Wextra -Werror -Iconsole/common -Ips5/native console/tests/clients.c -lz -o "$tmp/clients"
 "$tmp/clients" "$tmp/test.epub" "$tmp/test.cbz"
+cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/game_shelf.c -o "$tmp/shelf"
+"$tmp/shelf" "$tmp/saved.games"
+g++ -x c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/game_shelf.c -o "$tmp/shelf-cpp"
+"$tmp/shelf-cpp" "$tmp/cpp.games"

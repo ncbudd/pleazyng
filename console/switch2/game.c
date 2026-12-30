@@ -101,6 +101,7 @@ static void *worker(void *arg) {
     if(client)netClientClose(client);
     return NULL;
 }
+#include "game_library.h"
 #include "direct_game.h"
 void plzEndGame(void) {
     if(!game.connected)return;
@@ -155,12 +156,18 @@ static void launch(int moon) {
 bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
     Color text=GFX_RGB(238,244,247),accent=GFX_RGB(91,223,187);
     if(!game.connected) {
+        if(libraryOpen){gameLibrary(keys,text,accent);return true;}
         fontDraw(FONT_BOLD,36,76,54,"Game streaming",text);
+        fontDraw(FONT_REGULAR,24,76,196,"L   Saved games, favorites and recent games",accent);
+        if(keys&HidNpadButton_L){
+            gameIndex=gameFilter=0;gameSearch[0]=gameNotice[0]=0;
+            readGames();libraryOpen=true;return true;
+        }
         fontDraw(FONT_REGULAR,24,76,146,"Direct on LAN    •    A   Moonlight       X   Steam",text);
         fontDraw(FONT_BOLD,27,76,248,"Gateway    •    Y   Moonlight       R   Steam        B   Back",accent);
         if(message)fontDrawClipped(FONT_REGULAR,20,76,394,1120,message,text);
         if(keys&HidNpadButton_B){message=NULL;return false;}
-        if(keys&(HidNpadButton_A|HidNpadButton_X))pcLaunch((keys&HidNpadButton_A)!=0);
+        if(keys&(HidNpadButton_A|HidNpadButton_X))pcLaunch((keys&HidNpadButton_A)!=0,NULL);
         else if(keys&(HidNpadButton_Y|HidNpadButton_R))launch((keys&HidNpadButton_Y)!=0);
         return true;
     }
@@ -194,6 +201,15 @@ bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
     }
     pthread_mutex_unlock(&guard);
     if(game.shown) {
+        if(pc.client&&pc.played.title[0]) {
+            if(readGames()){
+                int i=plz_game_find(&games,&pc.played);
+                if(i>=0 && !strcmp(games.rows[i].title,pc.played.title)){
+                    games.rows[i].opened=(uint64_t)time(NULL);saveGames();
+                }
+            }
+            pc.played.title[0]=0;
+        }
         float s=1920.f/game.shownW;
         if(s*game.shownH>1080)s=1080.f/game.shownH;
         float w=s*game.shownW,h=s*game.shownH;

@@ -7,7 +7,9 @@
         if(pendingPair)plz_direct_cancel(pendingPair.get());
         pendingPair.reset();
     }
+    #include "GameLibrary.h"
     void directOptions() {
+        button(L"Saved games   •   Favorites and recent games",[this]{gameFilter=0;gameQuery.Text(L"");savedGames();});
         append(label(L"Connect directly to a PC on your network",21));
         computer.PlaceholderText(L"PC IPv4 address");
         steamApp.PlaceholderText(L"Steam game ID (optional)");
@@ -21,21 +23,24 @@
         button(L"Moonlight • Connect to Sunshine or GameStream",[this]{pairPC(true);});
         append(steamApp);
         button(L"Steam • Connect to Remote Play",[this]{pairPC(false);});
+        steamLabel.PlaceholderText(L"Steam game title for your library");append(steamLabel);
+        button(L"Save Steam game on this Xbox",[this]{saveSteamTitle();});
         append(label(L"Direct pairing is kept until you close Pleazyng. Hold View and Menu to exit a game.",17));
     }
-    fire_and_forget pairPC(bool moon) {
+    fire_and_forget pairPC(bool moon,PlzGame shortcut={}) {
         if(game||pendingPair)co_return;
         auto id=++generation;
         try {
-            uint64_t app=0;
-            if(!moon&&!steamApp.Text().empty()) {
+            openingGame=shortcut;
+            uint64_t app=shortcut.app;
+            if(!moon&&!shortcut.title[0]&&!steamApp.Text().empty()) {
                 auto value=to_string(steamApp.Text());
                 auto parsed=std::from_chars(value.data(),value.data()+value.size(),app);
                 if(parsed.ec!=std::errc{}||parsed.ptr!=value.data()+value.size()||!app) {
                     status.Text(L"Enter a numeric Steam game ID or leave it empty.");co_return;
                 }
             }
-            auto address=to_string(computer.Text());
+            std::string address=shortcut.title[0]?std::string(shortcut.host):to_string(computer.Text());
             auto pc=std::shared_ptr<PlzDirect>(plz_direct_new(address.c_str(),moon),plz_direct_free);
             if(!pc){status.Text(L"Check the PC's IPv4 address.");co_return;}
             pendingPair=pc;
@@ -56,12 +61,26 @@
                     count==-3?L"No apps are available on this host.":L"Pairing failed or expired. Verify the host and try again.");
                 co_return;
             }
-            clear(L"Select a game");
+            apps.resize(size_t(count));
+            if(shortcut.title[0]) {
+                if(!moon||std::any_of(apps.begin(),apps.end(),[&](auto const& a){
+                        return a.id==app && !strcmp(a.name,shortcut.title);})){
+                    startPC(pc,app);co_return;
+                }
+                openingGame={};
+            }
+            clear(shortcut.title[0]?L"Saved game changed. Select a current app.":L"Select a game");
             button(L"‹  Back",[this]{games();}).Focus(FocusState::Programmatic);
-            if(!moon&&app)button(L"Play Steam game "+std::to_wstring(app),[this,pc,app]{startPC(pc,app);});
+            if(moon)button(L"Save this PC’s app list",[this,address,apps]{importApps(address,apps);});
+            if(!moon&&app)button(L"Play Steam game "+std::to_wstring(app),[this,pc,app,address]{
+                plz_game_make(&openingGame,address.c_str(),0,app,"Steam");startPC(pc,app);});
             for(int i=0;i<count;++i) {
                 auto number=apps[i].id;
-                button(S(to_hstring(apps[i].name)),[this,pc,number]{startPC(pc,number);});
+                button(S(to_hstring(apps[i].name)),[this,pc,number,moon,address,a=apps[i]]{
+                    openingGame={};
+                    if(moon)plz_game_make(&openingGame,address.c_str(),1,number,a.name);
+                    startPC(pc,number);
+                });
             }
         } catch(...) {if(generation==id){games();status.Text(L"Cannot connect to this PC.");}}
     }
@@ -108,7 +127,7 @@
                 }catch(...){}
                 co_await ui;
                 if(game!=g)co_return;
-                if(ok)presentGame(g,w,h,pixels);
+                if(ok){presentGame(g,w,h,pixels);if(openingGame.title[0])rememberGame();}
                 if(n)plz_direct_complete(g->direct.get(),id,ok);
             }
         }catch(...) {if(game==g)endGame(L"Could not present the game video.");}

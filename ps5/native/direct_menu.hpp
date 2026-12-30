@@ -17,7 +17,8 @@
         port=std::atoi(digits.c_str());
         return port>0 && port<=65530;
     }
-    void connectPc(const string& target,bool together){
+#include "game_library.hpp"
+    void connectPc(const string& target,bool together,PlzGame shortcut={}){
         string host;int port=0;
         if(!target.empty() && !pcAddress(target,host,port)){
             page.hint="Enter a hostname or IPv4 address and an optional port";return;
@@ -31,6 +32,7 @@
         if(!computer.start(dir,host,port,together?int(panes.size()):0,pcQuality)){
             page.hint="Previous connection is still closing. Try again shortly.";return;
         }
+        pcShortcut=shortcut;pcTarget=target;
         pcMenu=true;pcAlongside=together;pcRevision=0;
         show(host.empty()?"Steam Remote Play":"Moonlight","Connecting");
         updatePc();
@@ -47,6 +49,7 @@
             }
             if(state.phase==PcStream::Playing && pcMenu){
                 pcMenu=false;back();
+                markGamePlayed();
                 game={};game.direct=true;game.alongside=pcAlongside;game.large=!pcAlongside;
                 picture.clear();pw=ph=0;page.hint=state.message;
                 if(game.alongside){++generation;abandonResolution();busy=true;resolvePane(0);}
@@ -55,10 +58,23 @@
                 int pos=page.pos;
                 page.rows.clear();page.hint=state.message;
                 if(state.phase==PcStream::Choose){
+                    if(!pcTarget.empty()){
+                        if(pcShortcut.moon){
+                            for(auto& choice:state.choices)if(choice.first>0 && uint64_t(choice.first)==pcShortcut.app &&
+                               appLabel(choice.second)==pcShortcut.title){
+                                computer.choose(choice.first);page.pos=0;page.hint="Connecting";
+                                add("Cancel","Return to Games","",[this]{back();});return;
+                            }
+                            pcShortcut={};page.hint="The saved app changed. Select a current app.";
+                        }
+                        add("Save apps to library","Keep this PC’s titles for the current profile.","Save",
+                            [this,apps=state.choices]{cacheSunshine(apps);});
+                    }
                     for(auto& choice:state.choices){
                         int id=choice.first;
-                        add(choice.second,state.message,"Connect",[this,id]{
-                            computer.choose(id);page.rows.clear();page.pos=0;
+                        add(choice.second,state.message,"Connect",[this,id,name=choice.second]{
+                            if(!pcTarget.empty())plz_game_make(&pcShortcut,pcTarget.c_str(),1,id,appLabel(name).c_str());
+                            computer.choose(id,pcTarget.empty()?pcShortcut.app:0);page.rows.clear();page.pos=0;
                             page.hint="Connecting";add("Cancel","Return to Games","",[this]{back();});
                         });
                     }
@@ -75,6 +91,7 @@
         }
     }
     void directChoices(){
+        add("Saved games","Search this profile's Steam and Moonlight games.","Library",[this]{savedGames();});
         auto edit=[this]{
             prompt("Sunshine host or IPv4 address, optional :port",[this](string address){
                 string host;int port;

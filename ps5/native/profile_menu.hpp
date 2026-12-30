@@ -316,10 +316,12 @@
             const auto* profile=profileStore.find(id);
             if(!profile || id==profileStore.activeId()){page.hint="Switch away from this profile before removing it.";return;}
             const auto name=profile->name;
-            confirmed("Remove "+name,"Its local saved picks, Watchlist and server sign-ins will be deleted.",[this,id]{
+            confirmed("Remove "+name,"Its saved games, picks, Watchlist and server sign-ins will be deleted.",[this,id]{
                 if(!profileStore.remove(id)){page.hint="Could not remove that profile.";return;}
+                const bool gameError=std::remove(gameFile(id).c_str())!=0&&errno!=ENOENT;
                 const int credentialsRemoved=pleazyng_profile_credentials_purge_profile(id.c_str());
                 manageProfiles();
+                if(gameError)page.hint="Profile removed, but the saved game list could not be cleared.";
                 if(credentialsRemoved!=0)
                     page.hint="Profile removed, but encrypted server sign-ins could not be cleared from console storage.";
             });

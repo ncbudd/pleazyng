@@ -116,6 +116,7 @@ struct PlzDirect {
     }
 };
 
+int plz_direct_address(const char *ip){return validIP(ip)?1:0;}
 PlzDirect *plz_direct_new(const char *ip,int moon) {
     if(!validIP(ip))return nullptr;
     try {

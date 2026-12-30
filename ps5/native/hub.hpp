@@ -14,6 +14,7 @@
 #include "multiview.hpp"
 #include "console_video.hpp"
 #include "direct.hpp"
+#include "game_shelf.h"
 #include "settings_backup.hpp"
 #include <fcntl.h>
 #include <cerrno>
