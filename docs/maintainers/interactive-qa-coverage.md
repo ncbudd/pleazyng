@@ -4044,3 +4044,31 @@ source aggregate
 has Android phone, Fold, and Fire TV jobs active, with Fire Tablet and iOS
 jobs queued. The earlier `52694062971` and `52694062892` remain on source
 `a910fe4d8` and must not be used to claim qualification for later source.
+
+### Corrected run inventory — 2026-12-30 07:00 UTC
+
+Commit `665d982f3` fixes the Windows integration receipt's architecture field
+to read the same `PLEAZYNG_ARCH` value supplied by the workflow. The focused
+Windows workflow contract tests (9) and Dart format check pass. The earlier
+Windows run [`52698029382`](https://github.com/snapetech-org/pleazyng/actions/runs/52698029382)
+was canceled after preserving its run snapshot because its integration receipt
+would have omitted the architecture. The corrected source run
+[`52698516647`](https://github.com/snapetech-org/pleazyng/actions/runs/52698516647)
+is building x64 and ARM64.
+
+The older aggregate
+[`52694062971`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062971)
+from `a910fe4d8` was canceled at 06:58 UTC. Although the aggregate status said
+`queued`, its Fold, phone, and Fire TV jobs were active. This was a mistaken
+cancellation of active task-owned jobs; the run/job snapshot is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52694062971/`. Use the
+newer-source replacements in `52697406686` for those lanes.
+
+At 07:00 UTC, Linux run
+[`52697406858`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406858)
+from `442f4ec0f` has ARM64 in interactive launch and x64 building its seeded
+Jellyfin fixture. Its Android aggregate
+[`52697406686`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406686)
+has Fold, phone, and Fire TV active; Amazon Fire Tablet and iOS are queued, and
+Automotive awaits the four-job Android concurrency slots. No newer-source
+interaction result is complete yet.
