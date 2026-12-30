@@ -43,9 +43,11 @@ the copies after library sign-out. Remove them under **On this Xbox**.
   grid, move focus for audio, press A to enlarge or restore and B to close.
 - Open EPUB, CBZ, PDF and plain text files in **Reading room**. The system
   picker depends on storage providers available on the device.
-- **Game streaming** requires an already paired Pleazyng HTTPS gateway and
-  its 64-character hexadecimal key. Choose Moonlight or Steam. Hold View
-  and Menu to end the session. One controller is forwarded.
+- **Game streaming** connects directly to a Moonlight or Steam PC on your
+  LAN. Enter its IPv4 address and approve the PIN. Pairing lasts until exit.
+  Choose an app, Steam Big Picture or enter a Steam game ID. One controller
+  is forwarded. Hold View and Menu to exit. The separate HTTPS gateway
+  option accepts a paired gateway address and a 64-character hexadecimal key.
 
 ## Playback
 
@@ -58,15 +60,19 @@ default after eight seconds or Back. Verify actual content on the display.
 
 Automatic processing can reconstruct compatible nested Profile 7 FEL into
 P010 and map supported Profile 5, 7 MEL and 8.1 pictures. D3D11 compute
-has a CPU fallback. Optional neural motion handles compatible SDR video.
+has a CPU fallback. Optional neural motion accepts compatible SDR video up
+to 3840 × 2160 and tries D3D11VA for supported 8-bit input. Single-layer
+Profile 5 and 8.1 originals can request low-latency Dolby Vision when both
+the selected OS track and HDMI mode qualify. Check the actual signal.
 In enhanced playback use the transport controls to change audio or select
 embedded text subtitles. Audio is mixed to 48 kHz stereo. Up to eight audio
 and eight plain-text subtitle tracks are offered. After playback, open
 **Playback capabilities** to save counters to LocalState/last-playback.json.
+Save the timed report separately for continuous 4K intervals.
 Check D3D11VA decoded frames separately from GPU conversions.
 
 Compatible bases can retry with the system player. Profile 5
-requires mapping or server conversion. Local and direct sources have no
+requires native playback, mapping or server conversion. Local and direct sources have no
 server fallback. Dolby Vision HDMI playback remains unqualified.
 
 Use the [hardware kit](../../docs/maintainers/console-hardware.md) and

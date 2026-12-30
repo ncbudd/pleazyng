@@ -41,13 +41,13 @@ Select a library and a title. Use A to select and B to return.
 | Multiview | One main source with audio and up to three silent direct sources | Two to four system players for library video, live channels and direct URLs. Audio follows focus |
 | Server DVR | Jellyfin guide and recording controls in the pinned player | Jellyfin and Emby programs, sports, recordings and timers |
 | Local recording | Enter a direct stream under **Record live TV** | Enter a direct stream or choose **Record** beside a playlist channel |
-| Game streaming | Moonlight or Steam through a paired gateway | Moonlight or Steam through a paired gateway |
+| Game streaming | Direct Moonlight and Steam LAN pairing, optional gateway | Direct Moonlight and Steam LAN pairing, optional gateway |
 | Watch Together | ZL + Y to host, join or leave a room on a public relay | Host or join a room on a public Open Watch Party relay. Match title and duration, rejoin manually |
 | HDR | PQ and HLG mapped to SDR | Query Main10 and HDR. Request a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restore the default on exit |
 | Profile 5 | Eligible HEVC with RPU mapping and SDR output or refusal | Eligible HEVC with RPU conversion to PQ. Request server conversion or stop on failure |
 | Profile 7 | Compatible base with optional nested FEL reconstruction before tone mapping | Compatible base with optional nested FEL reconstruction to 10-bit PQ, then system or server recovery |
 | Profile 8 | RPU processing on compatible 8.1, compatible PQ, SDR or HLG base otherwise | Eligible 8.1 RPU processing or identified compatible PQ or SDR base. Request conversion for incompatible library items |
-| Dolby Vision HDMI | No native signaling | Diagnostic mode request only. Playback output unqualified |
+| Dolby Vision HDMI | No native signaling | Guarded P5 and P8.1 playback requests on supported tracks. HDMI output unverified |
 
 ### Reading and multiview
 
@@ -94,15 +94,25 @@ entities and HLS fragment lists. Limits are 4 MiB and 10,000 entries.
 
 ### Games and group viewing
 
-Use **Game streaming** with an already paired Pleazyng HTTPS gateway and
-its 64-character hexadecimal key. This path forwards one controller.
-A capable gateway sends SDR H.264 access units at the source dimensions.
-The decoder accepts up to 4096 × 2160. Older gateways can supply JPEG up
-to 720p. Stereo PCM is optional. The limits describe accepted inputs.
-They establish neither sustained frame rate nor end-to-end latency. On
-Switch 2 select A for Moonlight or X for Steam and hold Plus and Minus to
-exit. On Xbox hold View and Menu to exit. Neither client pairs directly
-with a PC or supplies the entire desktop games and emulator library.
+In **Game streaming** enter the PC’s IPv4 address. Start Sunshine or
+GameStream for Moonlight, or enable Steam Remote Play on the same LAN.
+On Switch 2 press A for Moonlight or X for Steam. On Xbox choose the direct
+connection button. Approve the displayed PIN on the host. In Steam use
+**Settings → Remote Play → Pair Steam Link**. A Steam discovery reply must
+match the address you entered. Pairing keys stay in memory until app exit.
+Cancel with B and retry if a prompt expires.
+
+Select a Moonlight app or Steam Big Picture. Xbox also accepts a numeric
+Steam game ID. Choose 720p60, 1080p30, 1080p60 or 4K30. On Switch 2 use X to
+cycle resolutions and A to play. These are requests for SDR H.264 with
+one controller and stereo audio. Host negotiation and decoding speed
+determine the result. Hold Plus and Minus on Switch 2 or View and Menu on
+Xbox to end a session.
+
+The optional HTTPS gateway accepts a 64-character hexadecimal key.
+On Switch 2 use Y for Moonlight or R for Steam. Gateway H.264 input
+accepts up to 4096 × 2160. Older gateways can supply JPEG up to 720p.
+The consoles do not include the desktop emulator library.
 
 On Switch 2 hold ZL and press Y in a seekable video. Choose A for North
 America, X for Europe or Y for Asia. R joins a room. Set a display name
@@ -120,7 +130,7 @@ play, pause and seek. On Xbox B leaves and a drop requires manual rejoin.
 ### Motion smoothing
 
 Choose **Motion smoothing → Neural** for compatible SDR material up to
-1920 × 1080 with source frame intervals of 30–52 ms. Default is Off.
+3840 × 2160 with source frame intervals of 30–52 ms. Default is Off.
 Both clients run the learned confidence model from the PS5 path on CPU.
 The model gates block motion estimates and rejects scene cuts. Switch 2
 backs off when time is short. Xbox requires limited-range BT.709 and
@@ -190,6 +200,13 @@ deny it. Open **Playback capabilities** to record the actual memory budget,
 HDMI mode and decoder queries. A D3D11 P010 format check only describes the
 device. Media Foundation selects the system player decoder. For embedded
 video, check the D3D11VA frame count separately from GPU conversions.
+During automatic playback the Xbox client can open a validated single-layer
+Profile 5 or 8.1 source through Media Foundation. It checks the selected
+compressed DV subtype, full decoder support and the matching HDMI mode.
+A generic HEVC track cannot request low-latency Dolby Vision. Rejection
+returns playback to the internal PQ path. Profile 7 stays on the nested
+enhancement path. Inspect receiver output independently.
+
 The eight-second HDR10 and low-latency Dolby Vision diagnostics request
 advertised modes in an idle view and restore the default at the end or
 on Back. Check actual playback separately with a receiver or analyzer. The automatic setting uses server metadata to

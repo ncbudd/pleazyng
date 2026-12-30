@@ -76,14 +76,18 @@ void main() {
     }
   });
 
-  test('gateway players never inherit native streaming claims', () {
+  test('direct console pairing stays separate from the Roku gateway', () {
     for (final platform in ['roku', 'switch2', 'xboxSeriesS', 'xboxSeriesX']) {
       final edition = ProductEdition(platform: platform, channel: platform == 'roku' ? 'rokuStore' : 'direct');
       for (final feature in [ProductFeature.steamRemotePlay, ProductFeature.moonlight]) {
         final receiver = ProductCapabilities.evaluate(feature, edition);
         expect(receiver.availability, ProductAvailability.limited);
-        expect(receiver.backend, platform == 'roku' ? 'jpeg-wav-gateway' : 'console-avc-gateway');
-        expect(receiver.requirement, 'gateway');
+        expect(receiver.backend, platform == 'roku' ? 'jpeg-wav-gateway' : 'console-avc-direct');
+        expect(receiver.requirement, platform == 'roku' ? 'gateway' : 'receiver');
+        if (platform != 'roku') {
+          expect(receiver.limits['directMaxWidth'], 3840);
+          expect(receiver.limits['directMaxUhdFps'], 30);
+        }
         expect(receiver.limits['maxWidth'], platform == 'roku' ? 1280 : 4096);
         expect(receiver.limits['maxHeight'], platform == 'roku' ? 720 : 2160);
         expect(receiver.limits['controllers'], 1);

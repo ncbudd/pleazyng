@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.5",
+  "revision": "2026-12-30.6",
   "platforms": [
     "android",
     "androidTv",
@@ -324,17 +324,22 @@
         },
         "switch2": {
           "availability": "limited",
-          "backend": "console-avc-gateway",
-          "requirement": "gateway",
+          "backend": "console-avc-direct",
+          "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
             "controllers": 1,
             "hdr": false,
-            "jpegMaxHeight": 720
+            "jpegMaxHeight": 720,
+            "directMaxWidth": 3840,
+            "directMaxHeight": 2160,
+            "directMaxUhdFps": 30
           },
-          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
+          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
+            "console/switch2/direct_game.h",
+            "console/direct/client.cpp",
             "console/switch2/game.c",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
@@ -343,17 +348,22 @@
         },
         "xboxSeriesS": {
           "availability": "limited",
-          "backend": "console-avc-gateway",
-          "requirement": "gateway",
+          "backend": "console-avc-direct",
+          "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
             "controllers": 1,
             "hdr": false,
-            "jpegMaxHeight": 720
+            "jpegMaxHeight": 720,
+            "directMaxWidth": 3840,
+            "directMaxHeight": 2160,
+            "directMaxUhdFps": 30
           },
-          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
+          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
+            "console/xbox/Direct.h",
+            "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
@@ -362,17 +372,22 @@
         },
         "xboxSeriesX": {
           "availability": "limited",
-          "backend": "console-avc-gateway",
-          "requirement": "gateway",
+          "backend": "console-avc-direct",
+          "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
             "controllers": 1,
             "hdr": false,
-            "jpegMaxHeight": 720
+            "jpegMaxHeight": 720,
+            "directMaxWidth": 3840,
+            "directMaxHeight": 2160,
+            "directMaxUhdFps": 30
           },
-          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
+          "note": "Pair directly by LAN IPv4 and PIN, then select a host app. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
+            "console/xbox/Direct.h",
+            "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
@@ -476,17 +491,22 @@
         },
         "switch2": {
           "availability": "limited",
-          "backend": "console-avc-gateway",
-          "requirement": "gateway",
+          "backend": "console-avc-direct",
+          "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
             "controllers": 1,
             "hdr": false,
-            "jpegMaxHeight": 720
+            "jpegMaxHeight": 720,
+            "directMaxWidth": 3840,
+            "directMaxHeight": 2160,
+            "directMaxUhdFps": 30
           },
-          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
+          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
+            "console/switch2/direct_game.h",
+            "console/direct/client.cpp",
             "console/switch2/game.c",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
@@ -495,17 +515,22 @@
         },
         "xboxSeriesS": {
           "availability": "limited",
-          "backend": "console-avc-gateway",
-          "requirement": "gateway",
+          "backend": "console-avc-direct",
+          "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
             "controllers": 1,
             "hdr": false,
-            "jpegMaxHeight": 720
+            "jpegMaxHeight": 720,
+            "directMaxWidth": 3840,
+            "directMaxHeight": 2160,
+            "directMaxUhdFps": 30
           },
-          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
+          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
+            "console/xbox/Direct.h",
+            "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
@@ -514,17 +539,22 @@
         },
         "xboxSeriesX": {
           "availability": "limited",
-          "backend": "console-avc-gateway",
-          "requirement": "gateway",
+          "backend": "console-avc-direct",
+          "requirement": "receiver",
           "limits": {
             "maxWidth": 4096,
             "maxHeight": 2160,
             "controllers": 1,
             "hdr": false,
-            "jpegMaxHeight": 720
+            "jpegMaxHeight": 720,
+            "directMaxWidth": 3840,
+            "directMaxHeight": 2160,
+            "directMaxUhdFps": 30
           },
-          "note": "A paired gateway sends original SDR H.264 access units with stereo audio when available. Older gateways can return JPEG up to 720p. The decoder accepts up to 4096 × 2160. Actual resolution, throughput and latency depend on the host, network and console.",
+          "note": "Pair by PIN with the specified Steam PC discovered on the LAN and open Big Picture. Pairing lasts for this app session. Direct SDR H.264 requests up to 1080p60 or 3840 × 2160 at 30 fps, stereo and one controller. Optional HTTPS gateway supports AVC up to 4096 × 2160 or JPEG up to 720p. Hardware performance unverified.",
           "evidence": [
+            "console/xbox/Direct.h",
+            "console/direct/client.cpp",
             "console/xbox/Game.h",
             "server/cmd/steam-player/roku.go",
             "console/common/game_avc.h",
@@ -911,8 +941,8 @@
           "backend": "console-neural-cpu",
           "requirement": "motionProvider",
           "limits": {
-            "maxWidth": 1920,
-            "maxHeight": 1080,
+            "maxWidth": 3840,
+            "maxHeight": 2160,
             "hdr": false
           },
           "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
@@ -926,8 +956,8 @@
           "backend": "console-neural-cpu",
           "requirement": "motionProvider",
           "limits": {
-            "maxWidth": 1920,
-            "maxHeight": 1080,
+            "maxWidth": 3840,
+            "maxHeight": 2160,
             "hdr": false
           },
           "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
@@ -941,8 +971,8 @@
           "backend": "console-neural-cpu",
           "requirement": "motionProvider",
           "limits": {
-            "maxWidth": 1920,
-            "maxHeight": 1080,
+            "maxWidth": 3840,
+            "maxHeight": 2160,
             "hdr": false
           },
           "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
