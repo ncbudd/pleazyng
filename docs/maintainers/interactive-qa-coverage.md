@@ -5038,3 +5038,37 @@ the reconfigured `opus` target before installing. Exact-source Windows rerun
 [`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
 is building x64 and ARM64. Android phone, Fold and Fire TV jobs remain active
 in [`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638).
+
+## Live execution checkpoint — 2026-12-30 20:05 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`5aa251d20f76778f7f92531237f2cc1740799464`. Focused workflow guards for the
+Linux desktop harness pass 30/30; Python compilation and `git diff --check`
+pass. The Linux harness now visits Watchlist through its accessible desktop
+rail action, opens and changes both sort choices, opens and applies the movie
+filter, clears the empty result, and follows “Add to Watchlist” to Search. It
+captures the page, picker and result states. This is harness-source coverage;
+the new real-app interaction remains pending.
+
+Exact-source Linux run
+[`52829713241`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713241)
+is active on x64 and ARM64 at `5aa251d20`. The results will determine whether
+the new AT-SPI actions work on both desktop architectures. The aggregate
+Android/iOS run
+[`52829713337`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713337)
+at the same source is queued. Earlier aggregate
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+has Android phone, Fold and Fire TV active, Fire Tablet queued, and iOS
+simulator/CocoaPods jobs queued; those lanes use `067575112` and do not include
+the Linux-only harness update.
+
+Windows x64 and ARM64 remain active in exact-source run
+[`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
+at `29b877b04`, including the Opus rebuild after CMake reconfiguration.
+Hosted macOS run
+[`52792305359`](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359)
+at `9190d94b` has completed native dependency preparation and is building the
+universal app before its UI walkthrough; run
+[`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+at `750c0b4c` remains queued. None of these active or queued runs count as a
+platform interaction pass.
