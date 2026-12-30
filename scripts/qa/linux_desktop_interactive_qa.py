@@ -189,6 +189,17 @@ class DesktopUiSession:
     def _capture_startup_timeout(self, expected: tuple[str, ...]) -> None:
         tree_path = self.evidence / "startup-timeout-accessibility.json"
         tree_path.write_text(json.dumps(self.last_nodes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        button_details_path = self.evidence / "startup-timeout-button-details.json"
+        button_details_error = None
+        try:
+            button_details = self.request("dump-buttons")
+            if not isinstance(button_details, list):
+                raise RuntimeError("AT-SPI button diagnostic dump returned a malformed tree")
+            button_details_path.write_text(
+                json.dumps(button_details, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+        except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            button_details_error = str(error)
         detailed_tree_path = self.evidence / "startup-timeout-accessibility-details.json"
         detailed_tree_error = None
         try:
@@ -222,6 +233,8 @@ class DesktopUiSession:
             "accessibility_service_exit": None if self.service is None else self.service.poll(),
             "last_accessible_labels": sorted(self.labels(self.last_nodes)),
             "tree_file": tree_path.name,
+            "button_details_file": button_details_path.name if button_details_path.is_file() else None,
+            "button_details_error": button_details_error,
             "detailed_tree_file": detailed_tree_path.name if detailed_tree_path.is_file() else None,
             "detailed_tree_error": detailed_tree_error,
             "screenshot_file": screenshot_path.name if screenshot_path.is_file() else None,

@@ -115,6 +115,10 @@ def main():
         frames = [n for n in nodes if n.get_role_name() == 'frame']
         print(json.dumps([{'active': n.get_state_set().contains(Atspi.StateType.ACTIVE), 'focused': n.get_state_set().contains(Atspi.StateType.FOCUSED)} for n in frames]))
         return
+    if command == 'dump-buttons':
+        buttons = [n for n in nodes if n.get_role_name() == 'push button']
+        print(json.dumps([diagnostic_node(node) for node in buttons]))
+        return
     if command == 'dump-diagnostics':
         print(json.dumps([diagnostic_node(n) for n in nodes]))
         return

@@ -283,13 +283,19 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn("startup-timeout-accessibility.json", harness)
+        self.assertIn("startup-timeout-button-details.json", harness)
+        button_details = harness.index('self.request("dump-buttons")')
+        full_diagnostics = harness.index('self.request("dump-diagnostics")')
+        self.assertLess(button_details, full_diagnostics)
+        self.assertIn('"button_details_error": button_details_error', harness)
         self.assertIn("startup-timeout-accessibility-details.json", harness)
-        self.assertIn('self.request("dump-diagnostics")', harness)
         self.assertIn("startup-timeout-diagnostics.json", harness)
         self.assertIn("startup-timeout.png", harness)
         self.assertIn("last_accessible_labels", harness)
         helper = (ROOT / "scripts/aerynos/guest_ui.py").read_text(encoding="utf-8")
         self.assertIn("def diagnostic_node(node):", helper)
+        self.assertIn("if command == 'dump-buttons':", helper)
+        self.assertIn("buttons = [n for n in nodes if n.get_role_name() == 'push button']", helper)
         for field in ("description", "actions", "states", "bounds", "parents"):
             self.assertIn(f"'{field}':", helper)
 
