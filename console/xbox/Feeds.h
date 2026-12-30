@@ -9,10 +9,10 @@
 namespace feeds {
 using namespace winrt;
 using namespace Windows::Foundation;
-struct Item {std::wstring title, url;bool audio;};
+struct Item {std::wstring title, url;bool audio,episode;};
 inline std::vector<Item> parse(Uri const& origin,std::wstring const& text) {
     std::vector<Item> list;
-    auto add=[&](std::wstring title,std::wstring url,bool audio) {
+    auto add=[&](std::wstring title,std::wstring url,bool audio,bool episode=false) {
         if(list.size()>=10000||url.empty()||url.size()>8192)return;
         try {
             auto resolved=origin.CombineUri(url);
@@ -20,7 +20,7 @@ inline std::vector<Item> parse(Uri const& origin,std::wstring const& text) {
             if((scheme!=L"https"&&scheme!=L"http")||(origin.SchemeName()==L"https"&&scheme!=L"https")||
                resolved.Host().empty()||!resolved.UserName().empty()||!resolved.Password().empty())return;
             if(title.empty())title=std::wstring(resolved.Host())+L"   •   "+std::to_wstring(list.size()+1);
-            list.push_back({title.substr(0,320),std::wstring(resolved.AbsoluteUri()),audio});
+            list.push_back({title.substr(0,320),std::wstring(resolved.AbsoluteUri()),audio,episode});
         }catch(hresult_error const&) {}
     };
     if(text.empty()||text.size()>(4u<<20))return list;
@@ -31,11 +31,25 @@ inline std::vector<Item> parse(Uri const& origin,std::wstring const& text) {
         XmlDocument xml;
         XmlLoadSettings settings;settings.ProhibitDtd(true);settings.ResolveExternals(false);settings.MaxElementDepth(48);
         xml.LoadXml(text.substr(start),settings);
-        for(auto const& element:xml.SelectNodes(L"/rss/channel/item")) {
+        // Atom typically declares a default namespace. Match the children
+        // of each entry, never the feed's own link or a web alternate.
+        auto entries=xml.SelectNodes(L"/rss/channel/item");
+        bool atom=entries.Size()==0;
+        if(atom)entries=xml.SelectNodes(L"/*[local-name()='feed']/*[local-name()='entry']");
+        for(auto const& element:entries) {
             if(list.size()>=10000)break;
-            auto link=element.SelectSingleNode(L"enclosure/@url");
-            auto title=element.SelectSingleNode(L"title");
-            if(link)add(title?std::wstring(title.InnerText()):L"",std::wstring(link.InnerText()),true);
+            auto title=element.SelectSingleNode(L"*[local-name()='title']");
+            auto links=element.SelectNodes(atom?L"*[local-name()='link' and @rel='enclosure' and @href]":L"enclosure[@url]");
+            for(auto const& enclosure:links) {
+                auto link=enclosure.SelectSingleNode(atom?L"@href":L"@url");
+                auto type=enclosure.SelectSingleNode(L"@type");
+                std::wstring mime=type?std::wstring(type.InnerText()):L"";
+                bool video=mime.starts_with(L"video/");
+                if(!link || (!mime.empty()&&!video&&!mime.starts_with(L"audio/")))continue;
+                auto count=list.size();
+                add(title?std::wstring(title.InnerText()):L"",std::wstring(link.InnerText()),!video,true);
+                if(count!=list.size())break;
+            }
         }
     } else {
         // Segmented HLS belongs in the media player. Never list fragments as channels.

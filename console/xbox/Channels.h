@@ -23,19 +23,19 @@
                 SourceLink source{channel.url,{},{}};
                 source.info.audio=channel.audio;
                 if(picking&&!channel.audio) {
-                    addTile(channel.title,source,true);
+                    addTile(channel.title,source,!channel.episode);
                     if(tiles.size()==2)button(L"Start multiview",[this]{openGrid();});
-                } else play({L"",channel.title,channel.audio?L"audio":L"tvchannel"},source);
+                } else play({L"",channel.title,channel.audio?L"audio":channel.episode?L"video":L"tvchannel"},source);
             });
-            if(!channel.audio&&!picking)button(L"Record   •   "+channel.title,[this,channel]{
+            if(!channel.episode&&!channel.audio&&!picking)button(L"Record   •   "+channel.title,[this,channel]{
                 recordOptions(channel.title,channel.url);
             });
-            if(channel.audio) {
+            if(channel.episode||channel.audio) {
                 S path=Uri(channel.url).Path().c_str();
                 auto dot=path.rfind(L'.');
                 S ext=dot==S::npos?L"":lower(path.substr(dot));
                 if(offlineType(ext))button(L"Download episode",[this,channel,ext]{
-                    confirmCopy({L"",channel.title,L"audio",0,false,ext},channel.url);
+                    confirmCopy({L"",channel.title,channel.audio?L"audio":L"video",0,false,ext},channel.url);
                 });
             }
         }
@@ -62,5 +62,5 @@
             if(id!=generation)co_return;
             if(result.empty())throw hresult_invalid_argument();
             channels=std::move(result);filterText.Text(L"");listChannels(0);
-        }catch(...){if(id==generation)status.Text(L"Enter a UTF-8 M3U list or RSS feed. For HLS, use Play URL.");}
+        }catch(...){if(id==generation)status.Text(L"Enter an M3U list, RSS or Atom feed. For HLS, use Play URL.");}
     }

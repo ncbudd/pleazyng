@@ -393,7 +393,7 @@ struct App : ApplicationT<App> {
             if(picking){addTile(L"Direct stream",{value,{},{}});url.Text(L"");}
             else play({L"",L"Direct stream",L""},{value,{},{}});
         });
-        button(L"Browse an M3U playlist or RSS podcast",[this]{loadChannels();});
+        button(L"Browse M3U, RSS or Atom",[this]{loadChannels();});
         button(L"Record direct MPEG-TS stream",[this]{
             recordOptions(L"Direct stream",address(S(url.Text())));
         });

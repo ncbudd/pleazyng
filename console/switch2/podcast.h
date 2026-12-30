@@ -46,20 +46,28 @@ static int podParse(const char *base,const char *body,size_t size,PodEntry *out)
     XmlToken token;
     xmlBegin(&r,body,size);
     int count=0,depth=0;
-    bool item=false,title=false;
+    bool item=false,title=false,atom=false,channel=false;
+    int item_depth=3;
     while(count<POD_CAP && (token=xmlNext(&r))!=XML_END) {
         PodEntry *e=&out[count];
         if(token==XML_OPEN) {
-            if(++depth>40 || (depth==1 && strcmp(r.name,"rss")))return 0;
-            if(depth==3 && !strcmp(r.name,"item")) {
+            if(++depth>40)return 0;
+            if(depth==1) {
+                atom=!strcmp(r.name,"feed");
+                if(!atom && strcmp(r.name,"rss"))return 0;
+                item_depth=atom?2:3;
+            }
+            if(depth==2&&!atom)channel=!strcmp(r.name,"channel");
+            if(depth==item_depth && (atom||channel) && !strcmp(r.name,atom?"entry":"item")) {
                 item=true;
                 *e=(PodEntry){0};
             }
-            if(!item || depth!=4)continue;
+            if(!item || depth!=item_depth+1)continue;
             title=!strcmp(r.name,"title");
-            if(!strcmp(r.name,"enclosure") && !e->extension) {
-                char ref[2049],type[96];
-                if(!xmlAttr(&r,"url",ref,sizeof ref) || strlen(ref)>=2048 ||
+            if(!strcmp(r.name,atom?"link":"enclosure") && !e->extension) {
+                char ref[2049],type[96],rel[32];
+                if(atom && (!xmlAttr(&r,"rel",rel,sizeof rel) || strcmp(rel,"enclosure")))continue;
+                if(!xmlAttr(&r,atom?"href":"url",ref,sizeof ref) || strlen(ref)>=2048 ||
                    (xmlAttr(&r,"type",type,sizeof type) && strncasecmp(type,"audio/",6)) ||
                    !podUrl(base,ref,e->url))continue;
                 e->extension=podExtension(e->url);
@@ -71,9 +79,9 @@ static int podParse(const char *base,const char *body,size_t size,PodEntry *out)
         } else if(token==XML_TEXT && title) {
             xmlTextAppend(&r,e->title,sizeof e->title,strlen(e->title));
         } else if(token==XML_CLOSE) {
-            if(depth==4)title=false;
-            if(depth==3 && item) {
-                if(e->extension && !strcmp(r.name,"item")) {
+            if(depth==item_depth+1)title=false;
+            if(depth==item_depth && item) {
+                if(e->extension && !strcmp(r.name,atom?"entry":"item")) {
                     for(char *p=e->title;*p;++p)if((unsigned char)*p<32)*p=' ';
                     if(!*e->title)snprintf(e->title,sizeof e->title,"Episode %d",count+1);
                     ++count;

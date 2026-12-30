@@ -67,6 +67,13 @@ int main(int argc,char **argv) {
     assert(podUrl(feedAddress,"../a.m4a",url) && strstr(url,"/a.m4a"));
     assert(!strcmp(podExtension("test.M4B?t=1"),".m4b"));
     assert(podExtension("test.exe?track=x.mp3")==NULL);
+    const char atom[]="<feed xmlns='http://www.w3.org/2005/Atom'><entry><title>A &amp; B</title>"
+        "<link href='index.mp3'/><link rel='alternate' href='ignore.mp3'/>"
+        "<link rel='enclosure' type='audio/mpeg' href='../episode.mp3'/></entry>"
+        "<entry><link rel='enclosure' href='http://host/wrong.mp3'/></entry></feed>";
+    PodEntry entries[2]={0};
+    assert(podParse(feedAddress,atom,strlen(atom),entries)==1);
+    assert(!strcmp(entries[0].title,"A & B") && strstr(entries[0].url,"/episode.mp3"));
     PodTransfer t={.limit=4,.body=url};
     assert(podWrite("123",1,3,&t)==3 && podWrite("45",1,2,&t)==0 && t.bytes==3);
     assert(podWrite("123",SIZE_MAX,2,&t)==0);
@@ -101,5 +108,5 @@ int main(int argc,char **argv) {
     assert(pod.audio && !sink.paused && sink.pts==15000000000LL);
     plzAudioExit();
     curl_global_cleanup();
-    puts("Switch 2 RSS, TLS, SD download, cancellation, playback and resume passed");
+    puts("Switch 2 RSS, Atom, TLS, SD download, cancellation, playback and resume passed");
 }

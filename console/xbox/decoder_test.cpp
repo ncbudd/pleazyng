@@ -38,7 +38,14 @@ int main() {
         require(feeds::parse(base,L"#EXTM3U\n#EXT-X-TARGETDURATION:4\npart.ts").empty());
         auto podcasts=feeds::parse(base,L"<rss><channel><item><title>Test</title><enclosure url='test.mp3'/></item></channel></rss>");
         require(podcasts.size()==1&&podcasts.front().audio&&podcasts.front().title==L"Test");
-        puts("M3U, HLS separation, origin downgrade and RSS enclosure checks passed");
+        auto atom=feeds::parse(base,LR"(<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><title>News</title><link rel="alternate" href="index.html"/>
+              <link rel="enclosure" type="audio/mpeg" href="audio.mp3"/></entry>
+            <entry><link rel="enclosure" type="video/mp4" href="/video.mp4"/></entry>
+            <entry><link rel="enclosure" href="http://example.org/insecure.mp3"/></entry></feed>)");
+        require(atom.size()==2 && atom[0].audio && !atom[1].audio && atom[1].episode && atom[0].title==L"News");
+        require(atom[0].url==L"https://example.org/stream/audio.mp3"&&atom[1].url==L"https://example.org/video.mp4");
+        puts("M3U, HLS separation, origin downgrade, RSS and Atom enclosure checks passed");
         auto plan=Windows::Data::Json::JsonObject::Parse(LR"({"ProgramId":"p1","ChannelId":"c2","StartDate":"2026-12-30T00:00:00Z","EndDate":"2026-12-30T01:00:00Z","PrePaddingSeconds":180})");
         require(dvr::matches(plan,L"p1",L"c2"));
         require(!dvr::matches(plan,L"p1",L"c3")&&!dvr::matches(plan,L"p2",L"c2"));

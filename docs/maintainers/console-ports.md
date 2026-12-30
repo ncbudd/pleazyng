@@ -34,7 +34,7 @@ Select a library and a title. Use A to select and B to return.
 
 | Area | Switch 2 | Xbox Series S and Series X |
 | --- | --- | --- |
-| Sources | Plex, Jellyfin, Emby, SD, SMB, WebDAV, FTP, SFTP, IPTV, Xtream, SD audio and podcast RSS | Plex, Jellyfin, Emby, HTTP(S) streams, M3U channels, podcast RSS and the system file picker where available |
+| Sources | Plex, Jellyfin, Emby, SD, SMB, WebDAV, FTP, SFTP, IPTV, Xtream, SD audio and RSS or Atom podcasts | Plex, Jellyfin, Emby, HTTP(S) streams, M3U channels, RSS and Atom podcasts and the system file picker where available |
 | Library | Server profiles and offline downloads from the pinned player | Search, continue watching, progress reports, watched state and Jellyfin/Emby favorites. Save a connection explicitly to use Credential Locker |
 | Offline | Downloads on the SD card including podcast episodes | Foreground downloads of eligible direct files, podcast enclosures and downloadable Jellyfin/Emby titles with a known size. Sign-out leaves copies under **On this Xbox** |
 | Reader | EPUB text, CBZ and UTF-8 text on SD | Same formats plus PDF. Open from the system picker or a downloadable Jellyfin/Emby book |
@@ -102,7 +102,7 @@ No local unattended timer, chase play or HLS recording is implemented.
 
 On Switch 2 open **Settings → Library → Audio and podcasts**. Copy MP3,
 M4A, M4B, FLAC, Ogg, Opus, AAC or PCM WAV files to the displayed
-`config/Audio` folder, or press X to enter a direct HTTPS RSS feed.
+`config/Audio` folder, or press X to enter a direct HTTPS RSS or Atom feed.
 The list shows up to 200 items. Use Left and Right to skip eight and A
 to save an episode to SD and start playback. B cancels a transfer.
 During playback press A to pause, Left to go back 15 seconds, Right to
@@ -110,7 +110,7 @@ skip 30 seconds and B to stop and save your place. Feed addresses stay
 in memory. Use the SD folder to manage copies. A feed can be up to
 2 MiB and each episode up to 512 MiB. The app must stay open.
 
-On Xbox use **Play URL** for HLS. **Browse an M3U playlist or RSS podcast**
+On Xbox use **Play URL** for HLS. **Browse M3U, RSS or Atom**
 resolves relative URLs and filters the channel or episode list. The client
 rejects HTTP links in HTTPS feeds, credentials in URLs, external XML
 entities and HLS fragment lists. Limits are 4 MiB and 10,000 entries.

@@ -22,7 +22,8 @@ until complete. Anyone using this app on the same Xbox account can access
 the copies after library sign-out. Remove them under **On this Xbox**.
 
 - Enter a direct stream or HLS URL and choose **Play URL**. For UTF-8 M3U
-  channel lists and RSS podcasts use **Browse an M3U playlist or RSS podcast**.
+  channel lists and RSS or Atom podcasts use **Browse M3U, RSS or Atom**.
+  Audio and video enclosures can be downloaded when the file type is supported.
   The list limit is 4 MiB or 10,000 entries. HTTP links from HTTPS feeds are ignored.
 - Choose **Record direct MPEG-TS stream** or a channel's **Record** action
   for 15–240 minutes of local capture. The file limit is 4095 MiB. Stay

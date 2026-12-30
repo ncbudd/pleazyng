@@ -124,7 +124,7 @@ static void startTransfer(bool feed) {
     pod.message=NULL;
     if(feed) {
         char input[2048]={0};
-        if(systemKeyboardInput("Public HTTPS podcast RSS feed","",input,sizeof input,1500)!=SYSTEM_KEYBOARD_OK)return;
+        if(systemKeyboardInput("Public HTTPS RSS or Atom feed","",input,sizeof input,1500)!=SYSTEM_KEYBOARD_OK)return;
         if(!podUrl(NULL,input,pod.url)){pod.message="Enter a direct HTTPS RSS URL without login details.";return;}
         pod.index=pod.count=0;
     } else {
@@ -248,7 +248,7 @@ bool plzAudioFrame(uint64_t keys) {
         } else fontDrawClipped(FONT_REGULAR,23,74,162,1100,pod.folder,POD_FOCUS);
     }
     if(pod.message)fontDraw(FONT_REGULAR,19,74,597,pod.message,POD_TEXT);
-    fontDraw(FONT_REGULAR,20,74,650,pod.feed?"A  Save and play     X  Another RSS feed     B  On this device":
-             "A  Play     X  Open RSS feed     Left / Right  Skip eight     B  Back",POD_FOCUS);
+    fontDraw(FONT_REGULAR,20,74,650,pod.feed?"A  Save and play     X  Another feed     B  On this device":
+             "A  Play     X  Open RSS or Atom     Left / Right  Skip eight     B  Back",POD_FOCUS);
     return true;
 }
