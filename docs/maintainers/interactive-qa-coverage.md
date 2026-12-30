@@ -5319,3 +5319,52 @@ Universal macOS run
 at `1f238935` remains queued. The current platform runs use hosted runners and
 headless emulators; this checkpoint does not establish physical-device,
 automotive, Apple-signing, or hardware-display qualification.
+
+## Live execution checkpoint — 2026-12-30 22:27 UTC
+
+The app and QA harness source under test is `90f1656b0`; this checkpoint is a
+documentation-only follow-up.
+Commit `90f1656b0` adds a guarded Linux password-field interaction fallback:
+after the visible Username and Sign in anchors are confirmed, the harness
+accepts one unique AT-SPI `password text` node and uses its accessible bounds.
+The interaction event record omits the entered value. Linux harness tests pass
+31/31, native AT-SPI helper tests pass 4/4, Python compilation passes, and
+`git diff --check` passes. Current-source Linux run
+[`52851440268`](https://github.com/snapetech-org/pleazyng/actions/runs/52851440268)
+is active on x64 and ARM64.
+
+Prior Linux run
+[`52849085082`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085082)
+at `0af4ea21` failed on ARM64 at the stale Password visibility wait. The
+full-tree artifact contains the unique password-role node while the persistent
+snapshot omits it. Its artifact and job log are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52849085082/`;
+the remaining x64 job was canceled after the failure evidence was saved.
+
+Windows run
+[`52849286443`](https://github.com/snapetech-org/pleazyng/actions/runs/52849286443)
+at `b4b98fdd` is active on x64 and ARM64. Current-source Android/iOS run
+[`52851440262`](https://github.com/snapetech-org/pleazyng/actions/runs/52851440262)
+at `90f1656b` is active on Android phone, Fold and Fire TV; Fire Tablet and the
+iOS simulator lanes are queued. Earlier Android runs
+[`52849085081`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085081)
+and
+[`52845675123`](https://github.com/snapetech-org/pleazyng/actions/runs/52845675123)
+remain active on older sources. No Android device class or iOS simulator lane
+is qualified by these in-progress jobs.
+
+The older macOS run
+[`52799791968`](https://github.com/snapetech-org/pleazyng/actions/runs/52799791968)
+at `b13ab0eb` failed during the Xcode build because MilkRust receipt identity
+was not preserved across the prebuild and Xcode phase. Commit `1f2389352`
+fixed that and is an ancestor of `90f1656b0`; the current-source receipt tests
+pass 17/17. The stale queued run at `1f238935`
+([`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943))
+was replaced by current-source macOS dispatch
+[`52852624348`](https://github.com/snapetech-org/pleazyng/actions/runs/52852624348),
+which is pending. No macOS UI result is claimed yet. The old failure log is
+retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52799791968/failure-logs/macos-job.log`.
+
+All app launches and pointer/keyboard interaction continue on hosted CI or
+emulators; no window was opened on `kspld0`.
