@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.25",
+  "revision": "2026-12-30.26",
   "platforms": [
     "android",
     "androidTv",
@@ -1074,10 +1074,14 @@
           "limits": {
             "maxMiB": 32,
             "totalMiB": 256,
-            "timeShift": false
+            "timeShift": false,
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440,
+            "maxMinutes": 30
           },
-          "note": "Foreground MPEG-TS recording from saved direct public HTTPS video sources. Stop and save or discard. Uses the offline library quota. No local scheduler or time shifting.",
+          "note": "Record a saved public HTTPS TS stream or clear HLS media playlist with same-origin TS segments now or within 24 hours. Keep the page open and awake. Uses the offline library quota. No time shifting.",
           "evidence": [
+            "harmonyos/entry/src/main/ets/pages/RecordingPlaylist.ets",
             "harmonyos/entry/src/main/ets/pages/TransportStream.ets",
             "harmonyos/entry/src/main/ets/pages/OfflineFiles.ets",
             "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets"
@@ -1090,10 +1094,14 @@
           "limits": {
             "maxMiB": 8,
             "persistent": false,
-            "timeShift": false
+            "timeShift": false,
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440,
+            "maxMinutes": 30
           },
-          "note": "Record whole segments from one clear public HLS media playlist with same-origin MPEG-TS segments. Foreground only. The offline cache can evict clips. No local timer or time shifting.",
+          "note": "Capture whole segments from a clear public HTTPS HLS media playlist with same-origin TS segments. Set a 1–30 minute timer up to 24 hours ahead or record manually. Keep the screen open and awake. Roku can evict clips. No time shifting.",
           "evidence": [
+            "roku/components/OfflineMenu.brs",
             "roku/components/OfflineHls.brs",
             "roku/components/OfflineRecorder.brs",
             "roku/components/OfflineTask.brs"

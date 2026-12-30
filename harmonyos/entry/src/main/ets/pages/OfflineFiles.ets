@@ -18,7 +18,7 @@ const filePattern = /^([0-9a-f-]{36})-(audio|video)-([^/\\\x00-\x1f]{1,48})\.(mp
 
 export function canRecord(entry: PublicSource): boolean {
   const safe = publicSource(entry.title, entry.address, entry.kind, false);
-  return safe.kind === 'video' && /\.ts$/i.test(safe.address);
+  return safe.kind === 'video' && /\.(ts|m3u8)$/i.test(safe.address);
 }
 
 function localTitle(entry: PublicSource): string {
@@ -76,7 +76,7 @@ export class OfflineFiles {
     this.capture?.stop(true);
   }
 
-  async record(entry: PublicSource, cache: string, progress: (size: number) => void): Promise<void> {
+  async record(entry: PublicSource, cache: string, progress: (size: number) => void, milliseconds: number = 1800000): Promise<void> {
     if (this.active || this.capture || !canRecord(entry)) throw new Error('Choose a direct video transport stream');
     const copies = this.list();
     if (copies.length >= 32) throw new Error('Library full');
@@ -91,7 +91,7 @@ export class OfflineFiles {
     try {
       let size: number = 0;
       try {
-        size = await capture.capture(entry.address);
+        size = await capture.capture(entry.address, milliseconds);
         await fs.fsync(file.fd);
       } finally { fs.closeSync(file); }
       if (capture.cancelled() || fs.statSync(stage).size !== size) throw new Error('Incomplete recording');

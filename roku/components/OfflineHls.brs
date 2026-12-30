@@ -12,7 +12,9 @@ function CaptureList(url as string, body as string) as dynamic
     sequence = CreateObject("roRegex", "^#EXT-X-MEDIA-SEQUENCE:([0-9]{1,10})$", "")
     header = false
     number = -1
-    duration = false
+    duration = 0
+    durations = []
+    extinf = CreateObject("roRegex", "^#EXTINF:([0-9]{1,2}([.][0-9]+)?),", "")
     finished = false
     paths = []
     refresh = 2000
@@ -25,8 +27,10 @@ function CaptureList(url as string, body as string) as dynamic
             else if finished
                 return invalid
             else if Left(line, 8) = "#EXTINF:"
-                if duration or Val(Mid(line,9)) <= 0 then return invalid
-                duration = true
+                matchTime = extinf.Match(line)
+                if duration <> 0 or matchTime.Count() < 2 then return invalid
+                duration = Int(Val(matchTime[1]) * 1000 + 0.5)
+                if duration < 1 or duration > 60000 then return invalid
             else if line = "#EXT-X-ENDLIST"
                 finished = true
             else if Left(line, 22) = "#EXT-X-MEDIA-SEQUENCE:"
@@ -49,18 +53,25 @@ function CaptureList(url as string, body as string) as dynamic
                 ' discontinuities, maps, byte ranges and master playlists.
                 if Left(line, 15) <> "#EXT-X-VERSION:" and Left(line, 21) <> "#EXT-X-PLAYLIST-TYPE:" and line <> "#EXT-X-INDEPENDENT-SEGMENTS" and Left(line, 25) <> "#EXT-X-PROGRAM-DATE-TIME:" then return invalid
             else if Left(line, 1) <> "#"
-                if not duration or paths.Count() >= 256 or Len(line) > 480 then return invalid
+                if duration = 0 or paths.Count() >= 256 or Len(line) > 480 then return invalid
                 if Left(line, Len(origin)+1) = origin + "/" then line = Mid(line,Len(origin)+1)
                 if not safe.IsMatch(line) or Instr(1,line,"/../") <> 0 or Instr(1,line,"/./") <> 0 then return invalid
                 if Left(line,1) = "/" then line = origin + line else line = base + line
                 paths.Push(line)
-                duration = false
+                durations.Push(duration)
+                duration = 0
             end if
         end if
     end for
     if number < 0 and finished then number = 0
-    if number < 0 or duration or paths.Count() = 0 then return invalid
-    return {first:number, paths:paths, finished:finished, refresh:refresh}
+    if number < 0 or duration <> 0 or paths.Count() = 0 then return invalid
+    return {first:number, paths:paths, durations:durations, finished:finished, refresh:refresh}
+end function
+
+function CaptureRemaining(startAt as integer, endAt as integer, now as integer) as integer
+    if now < startAt then return -1
+    if now >= endAt then return 0
+    return (endAt - now) * 1000
 end function
 
 function CaptureIndex(playlist as object, wanted as integer) as integer

@@ -334,7 +334,9 @@ sub OnPrompt(event as object)
         return
     end if
     field = m.promptField
-    if Left(field, 5) = "games"
+    if field = "clipDelay" or field = "clipDuration"
+        OfflinePrompt(field, input.Trim())
+    else if Left(field, 5) = "games"
         GamePrompt(field,input.Trim())
     else if Left(field, 4) = "room"
         RoomPrompt(field, input.Trim())

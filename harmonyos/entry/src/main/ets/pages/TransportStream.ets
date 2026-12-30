@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
+import { recordingList } from './RecordingPlaylist';
 import { http } from '@kit.NetworkKit';
 
 // A network event need not start or end at a packet boundary. Keep the
@@ -14,9 +16,12 @@ export class TransportStream {
   private accepted: number = 0;
   private pending: number = 0;
   private skipped: number = 0;
+  private playlist: boolean = false;
+  private hasAssociation: boolean = false;
   private hasMap: boolean = false;
   private hasVideo: boolean = false;
   private failed: boolean = false;
+  private stopped: boolean = false;
   private discarded: boolean = false;
   private finish?: (save: boolean) => void;
   private writes: Promise<void> = Promise.resolve();
@@ -35,6 +40,7 @@ export class TransportStream {
   }
 
   stop(save: boolean): void {
+    this.stopped = true;
     if (!save) this.discarded = true;
     this.finish?.(save);
   }
@@ -51,18 +57,19 @@ export class TransportStream {
     const pid = ((b[offset + 1] & 31) << 8) | b[offset + 2];
     let cursor = offset + 4;
     if (flags & 0x20) cursor += 1 + b[cursor];
-    if (cursor > end || (cursor === end && (flags & 0x10))) throw new Error('Invalid adaptation field');
+    if (((flags & 0x30) === 0x20 && cursor !== end) || cursor > end || (cursor === end && (flags & 0x10))) throw new Error('Invalid adaptation field');
     let association = false;
     if ((flags & 0x10) && (b[offset + 1] & 0x40) && cursor + 4 <= end) {
       const table = cursor + 1 + b[cursor];
       if (table + 8 <= end && (b[table + 1] & 0x80)) {
         association = pid === 0 && b[table] === 0;
-        if (this.accepted > 0 && pid !== 0 && b[table] === 2) this.hasMap = true;
+        if (association) this.hasAssociation = true;
+        if (this.hasAssociation && pid !== 0 && b[table] === 2) this.hasMap = true;
       }
       if (this.hasMap && pid !== 0 && b[cursor] === 0 && b[cursor + 1] === 0 &&
         b[cursor + 2] === 1 && (b[cursor + 3] & 0xf0) === 0xe0) this.hasVideo = true;
     }
-    if (this.accepted === 0 && !association) {
+    if (!this.playlist && this.accepted === 0 && !association) {
       this.skipped += packetBytes;
       if (this.skipped > queueLimit) throw new Error('No program association');
       return false;
@@ -111,8 +118,101 @@ export class TransportStream {
     }
   }
 
-  async capture(address: string): Promise<number> {
+  private async hlsObject(address: string, limit: number): Promise<ArrayBuffer> {
+    const request = http.createHttp();
+    try {
+      return await new Promise<ArrayBuffer>((resolve: (value: ArrayBuffer) => void, reject: (error: Error) => void) => {
+        this.finish = (save: boolean): void => {
+          if (save) resolve(new ArrayBuffer(0));
+          else reject(new Error('Capture discarded'));
+        };
+        let received = false;
+        request.on('headersReceive', (raw: Object): void => {
+          const fields = raw as Record<string, string>;
+          if (received || fields['location'] || fields['Location']) reject(new Error('Unexpected redirect'));
+          received = true;
+        });
+        request.request(address, {
+          method: http.RequestMethod.GET, usingCache: false, maxLimit: limit,
+          header: { 'Accept-Encoding': 'identity' },
+          expectDataType: http.HttpDataType.ARRAY_BUFFER, connectTimeout: 10000, readTimeout: 20000
+        }).then((response: http.HttpResponse): void => {
+          const fields = response.header as Record<string, string>;
+          const length = fields['content-length'] ?? fields['Content-Length'];
+          const bytes = response.result;
+          if (response.responseCode !== 200 || !(bytes instanceof ArrayBuffer) || !bytes.byteLength ||
+            bytes.byteLength > limit || (length !== undefined && Number(length) !== bytes.byteLength)) {
+            reject(new Error('Incomplete HLS response'));
+            return;
+          }
+          resolve(bytes);
+        }).catch(() => reject(new Error('Stream unavailable')));
+      });
+    } finally {
+      this.finish = undefined;
+      request.destroy();
+    }
+  }
+
+  private async capturePlaylist(address: string, remaining: number): Promise<number> {
+    this.playlist = true;
+    let next = -1;
+    let stale = 0;
+    const deadline = setTimeout(() => this.stop(true), remaining);
+    try {
+      while (!this.stopped && remaining > 0 && this.accepted < this.limit) {
+        const raw = await this.hlsObject(address, 256 * 1024);
+        if (this.stopped) break;
+        const text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(raw));
+        const list = recordingList(address, text, next);
+        stale = list.segments.length ? 0 : stale + 1;
+        if (stale > 8) throw new Error('Stalled playlist');
+        next = list.next;
+        for (const segment of list.segments) {
+          if (this.stopped || segment.milliseconds > remaining) {
+            remaining = 0;
+            break;
+          }
+          const data = await this.hlsObject(segment.address, 16 * 1024 * 1024);
+          if (this.stopped) break;
+          if (data.byteLength % packetBytes) throw new Error('Partial segment');
+          if (this.accepted + data.byteLength > this.limit) {
+            remaining = 0;
+            break;
+          }
+          // A complete segment has arrived. Drain the existing bounded TS
+          // writer between batches, including on a manual stop during a write.
+          for (let offset = 0; offset < data.byteLength; offset += batchBytes) {
+            this.receive(data.slice(offset, Math.min(offset + batchBytes, data.byteLength)));
+            this.flush();
+            await this.writes;
+            if (this.failed || this.discarded) throw new Error('Write cancelled');
+          }
+          remaining -= segment.milliseconds;
+        }
+        if (list.ended || this.stopped || !remaining || this.accepted >= this.limit) break;
+        await new Promise<void>((resolve: () => void) => {
+          const timer = setTimeout(resolve, list.refresh);
+          this.finish = (save: boolean): void => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        this.finish = undefined;
+      }
+    } finally {
+      clearTimeout(deadline);
+      this.finish = undefined;
+      await this.writes;
+    }
+    if (!this.hasVideo || this.discarded || this.failed) throw new Error('No complete recording');
+    return this.accepted;
+  }
+
+  async capture(address: string, milliseconds: number = 1800000): Promise<number> {
+    if (!(milliseconds > 0 && milliseconds <= 1800000)) throw new Error('Invalid recording window');
     if (this.limit < 3 * packetBytes) throw new Error('No room for recording');
+    if (/\.m3u8$/i.test(address)) return this.capturePlaylist(address, milliseconds);
     const request = http.createHttp();
     let headers = false;
     let end = false;
@@ -126,7 +226,7 @@ export class TransportStream {
           closed = true;
           resolve(save && headers && this.hasVideo && !this.failed);
         };
-        timer = setTimeout(() => this.stop(true), 30 * 60 * 1000);
+        timer = setTimeout(() => this.stop(true), milliseconds);
         request.on('headersReceive', (raw: Object): void => {
           if (closed) return;
           const fields = raw as Record<string, string>;

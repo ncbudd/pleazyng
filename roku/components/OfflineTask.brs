@@ -70,7 +70,7 @@ function OfflineFetch(url as string, path as string, expected as integer) as dyn
         started = request.AsyncGetToFile(path)
     end if
     if not started then return invalid
-    while not m.top.cancel and not m.top.saveClip and clock.TotalMilliseconds() < 120000
+    while not m.top.cancel and not CaptureFinished() and clock.TotalMilliseconds() < 120000
         event = Wait(50, port)
         if Type(event) = "roUrlEvent"
             if event.GetResponseCode() <> 200 then return invalid
@@ -133,7 +133,7 @@ sub RunOffline()
         if job.action = "download"
             message = OfflineSave(job.source, rows)
         else if job.action = "record"
-            message = CaptureRun(job.source, rows)
+            message = CaptureTimed(job, rows)
         else if job.action = "delete" or job.action = "play"
             message = "That copy is no longer in the Roku cache."
             for each row in rows
@@ -158,7 +158,10 @@ sub RunOffline()
         message = "Roku storage is unavailable. Stream the original or try again."
         choice = invalid
     end try
-    if m.top.cancel and job.action = "record" and Left(message, 5) <> "Saved" then message = "Recording discarded."
+    if m.top.cancel and job.action = "record" and Left(message, 5) <> "Saved"
+        message = "Recording discarded."
+        if m.top.countdown > 0 then message = "Timer cancelled."
+    end if
     if m.top.cancel and job.action = "download" and Left(message, 5) <> "Saved" then message = "Download cancelled."
     m.top.result = {rows:rows, message:message, choice:choice}
 end sub

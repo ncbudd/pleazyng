@@ -8,8 +8,11 @@ sub OfflineStart(job as object)
         end if
     end if
     if job.action = "record"
-        entries = [{title:"Stop and save", action:"cacheFinish"}, {title:"Discard recording", action:"cacheCancel"}]
-        ShowMenu("Record HLS clip", "Waiting for a complete segment. Keep this screen open. Back discards the clip.", entries, "cacheBusy")
+        if job.startAt <> invalid and job.startAt > CreateObject("roDateTime").AsSeconds()
+            ShowMenu("Record HLS clip", "Keep this screen open and the device awake.", [{title:"Cancel timer", action:"cacheCancel"}], "cacheBusy")
+        else
+            OfflineRecordingMenu()
+        end if
     else if job.action = "download"
         ShowMenu("Offline copies", "Downloading " + job.source.title + "…", [{title:"Cancel download", action:"cacheCancel"}], "cacheBusy")
     else
@@ -17,9 +20,44 @@ sub OfflineStart(job as object)
     end if
     m.offlineTask = CreateObject("roSGNode", "OfflineTask")
     m.offlineTask.job = job
+    m.offlineTask.ObserveField("countdown", "OfflineCountdown")
     m.offlineTask.ObserveField("progress", "OfflineProgress")
     m.offlineTask.ObserveField("result", "OfflineResult")
     m.offlineTask.control = "run"
+end sub
+
+sub OfflineRecordingMenu()
+    entries = [{title:"Stop and save", action:"cacheFinish"}, {title:"Discard recording", action:"cacheCancel"}]
+    ShowMenu("Record HLS clip", "Waiting for a complete segment. Keep this screen open. Back discards the clip.", entries, "cacheBusy")
+end sub
+
+sub OfflineCountdown(event as object)
+    if m.offlineTask = invalid or m.offlineTask.cancel then return
+    seconds = event.GetData()
+    if seconds = 0
+        OfflineRecordingMenu()
+    else
+        m.status.text = "Recording in " + seconds.ToStr() + " seconds. Keep this screen open. Back cancels."
+    end if
+end sub
+
+sub OfflinePrompt(field as string, value as string)
+    if field = "clipDelay"
+        m.clipDelay = OfflineMinutes(value, 0, 1440)
+        if m.clipDelay < 0
+            m.status.text = "Choose a delay between 0 and 1440 minutes."
+            return
+        end if
+        Prompt("clipDuration", "Recording length in minutes (1 to 30)")
+    else
+        minutes = OfflineMinutes(value, 1, 30)
+        if minutes < 1
+            m.status.text = "Choose a duration between 1 and 30 minutes."
+            return
+        end if
+        startAt = CreateObject("roDateTime").AsSeconds() + m.clipDelay * 60
+        OfflineStart({action:"record", source:m.sources[m.clipSlot], startAt:startAt, endAt:startAt + minutes * 60})
+    end if
 end sub
 
 sub OfflineProgress(event as object)
@@ -38,6 +76,9 @@ sub SelectOffline(entry as object)
         OfflineCancel()
     else if entry.action = "cacheFinish"
         if m.offlineTask <> invalid then m.offlineTask.saveClip = true
+    else if entry.action = "cacheTimer"
+        m.clipSlot = entry.slot
+        Prompt("clipDelay", "Start in minutes (0 for now, up to 1440)")
     else if entry.action = "cacheRecord"
         OfflineStart({action:"record", source:m.sources[entry.slot]})
     else if entry.action = "cacheDownload"
@@ -53,6 +94,7 @@ end sub
 
 sub OfflineResult(event as object)
     result = event.GetData()
+    m.offlineTask.UnobserveField("countdown")
     m.offlineTask.UnobserveField("progress")
     m.offlineTask.UnobserveField("result")
     m.offlineTask = invalid

@@ -1,6 +1,13 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later
 ' Only explicit public media is eligible. Do not copy playback sessions,
 ' authenticated resources, podcast enclosures, HLS fragments or playlists.
+function OfflineMinutes(value as string, minimum as integer, maximum as integer) as integer
+    if not CreateObject("roRegex", "^[0-9]{1,4}$", "").IsMatch(value) then return -1
+    minutes = Int(Val(value))
+    if minutes < minimum or minutes > maximum then return -1
+    return minutes
+end function
+
 function OfflineExtension(url as dynamic) as string
     if GetInterface(url, "ifString") = invalid then return ""
     if Len(url) > 340 then return ""

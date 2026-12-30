@@ -69,6 +69,10 @@ export struct PodcastBrowser {
   @State private copies: OfflineFile[] = [];
   @State private downloading: boolean = false;
   @State private recording: boolean = false;
+  @State private waiting: boolean = false;
+  @State private delayMinutes: string = '0';
+  @State private clipMinutes: string = '30';
+  private cancelWait?: () => void;
   @State private stopping: boolean = false;
   @State private offlineReady: boolean = false;
   private downloadId: number = 0;
@@ -108,6 +112,7 @@ export struct PodcastBrowser {
       this.downloadId++;
       this.downloading = false;
       this.stopping = this.recording;
+      this.cancelWait?.();
       this.files?.cancel();
     }
     const request = this.active;
@@ -116,15 +121,65 @@ export struct PodcastBrowser {
     request?.destroy();
   }
 
+  private waitForStart(start: number, title: string): Promise<void> {
+    return new Promise<void>((resolve: () => void) => {
+      let timer: number = -1;
+      const done = (): void => {
+        if (timer !== -1) clearTimeout(timer);
+        this.cancelWait = undefined;
+        resolve();
+      };
+      this.cancelWait = done;
+      const tick = (): void => {
+        const ms = start - Date.now();
+        if (ms <= 0) {
+          done();
+          return;
+        }
+        this.status = 'Recording ' + title + ' in ' + Math.ceil(ms / 1000) + ' seconds. Keep this page open.';
+        timer = setTimeout(tick, Math.min(ms, 1000));
+      };
+      tick();
+    });
+  }
+
+  private discardRecording(): void {
+    this.downloadId++;
+    this.stopping = true;
+    this.status = this.waiting ? 'Timer cancelled.' : 'Recording discarded.';
+    this.cancelWait?.();
+    this.files?.cancel();
+  }
+
   private async record(entry: PublicSource): Promise<void> {
     const files = this.files;
     if (!this.pageActive || !files || this.downloading || this.recording) return;
+    const delay = Number(this.delayMinutes);
+    const length = Number(this.clipMinutes);
+    if (!/^\d{1,4}$/.test(this.delayMinutes) || delay > 1440 ||
+      !/^\d{1,2}$/.test(this.clipMinutes) || length < 1 || length > 30) {
+      this.status = 'Set start in minutes from 0 to 1440 and length from 1 to 30.';
+      return;
+    }
+    const start = Date.now() + delay * 60000;
+    const end = start + length * 60000;
     this.recording = true;
     this.stopping = false;
     const id = ++this.downloadId;
-    this.status = 'Connecting to ' + entry.title + '…';
     let last = -1;
     try {
+      if (delay > 0) {
+        this.waiting = true;
+        await this.waitForStart(start, entry.title);
+        if (!this.alive || !this.pageActive || this.downloadId !== id) return;
+        this.waiting = false;
+      }
+      const remaining = end - Date.now();
+      if (remaining <= 0) {
+        this.status = 'The recording window has passed.';
+        return;
+      }
+      this.status = 'Connecting to ' + entry.title + '…';
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await files.record(entry, ctx.cacheDir, (bytes: number): void => {
         const mb = Math.floor(bytes / 1048576);
@@ -132,17 +187,18 @@ export struct PodcastBrowser {
           last = mb;
           this.status = 'Recording ' + entry.title + ' · ' + (bytes / 1048576).toFixed(1) + ' MiB. Keep this page open.';
         }
-      });
+      }, Math.min(length * 60000, remaining));
       if (this.alive && this.downloadId === id) {
         this.copies = files.list();
         this.status = 'Recording saved for offline playback.';
       }
     } catch (_) {
       if (this.alive && this.downloadId === id) this.status =
-        'Recording failed. Check storage and the public MPEG-TS video stream.';
+        'Recording failed. Check storage and the public TS stream or clear HLS media playlist.';
     } finally {
       if (this.alive && this.files === files) {
         this.stopping = false;
+        this.waiting = false;
         this.recording = false;
       }
     }
@@ -257,6 +313,8 @@ export struct PodcastBrowser {
 
   aboutToDisappear(): void {
     this.alive = false;
+    this.cancelWait?.();
+    this.waiting = false;
     this.recording = false;
     this.stopping = false;
     this.downloadId++;
@@ -346,17 +404,14 @@ export struct PodcastBrowser {
       }
       if (this.recording) {
         Row({ space: 8 }) {
-          Button('Stop and save').onClick(() => {
-            this.stopping = true;
-            this.status = 'Saving recording…';
-            this.files?.stopRecording();
-          })
-          Button('Discard recording').onClick(() => {
-            this.downloadId++;
-            this.stopping = true;
-            this.status = 'Recording discarded.';
-            this.files?.cancel();
-          })
+          if (!this.waiting) {
+            Button('Stop and save').onClick(() => {
+              this.stopping = true;
+              this.status = 'Saving recording…';
+              this.files?.stopRecording();
+            })
+          }
+          Button(this.waiting ? 'Cancel timer' : 'Discard recording').onClick(() => this.discardRecording())
         }.enabled(!this.stopping)
       }
       if (this.downloading) {
@@ -386,6 +441,17 @@ export struct PodcastBrowser {
             .layoutWeight(1).onChange((value: string) => this.query = value)
           Button(this.starred ? 'Show all' : 'Favorites').onClick(() => this.starred = !this.starred)
         }.width('100%')
+        if (this.offlineReady && !this.recording && this.sources.some((row: PublicSource): boolean => canRecord(row))) {
+          Text('TS or clear HLS · Keep this page open').fontColor(Color.White)
+          Row({ space: 8 }) {
+            Text('Start in minutes').fontColor(Color.White)
+            TextInput({ text: this.delayMinutes }).type(InputType.Number).maxLength(4).layoutWeight(1)
+              .onChange((value: string) => this.delayMinutes = value)
+            Text('Length in minutes').fontColor(Color.White)
+            TextInput({ text: this.clipMinutes }).type(InputType.Number).maxLength(2).layoutWeight(1)
+              .onChange((value: string) => this.clipMinutes = value)
+          }.width('100%')
+        }
         ForEach(this.matches(), (entry: PublicSource) => {
           Row({ space: 6 }) {
             Button(entry.title).layoutWeight(1).onClick(() => this.openSaved(entry))

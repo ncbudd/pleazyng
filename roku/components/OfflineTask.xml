@@ -3,6 +3,7 @@
     <interface>
         <field id="job" type="assocarray" />
         <field id="result" type="assocarray" alwaysNotify="true" />
+        <field id="countdown" type="integer" value="-1" />
         <field id="progress" type="integer" />
         <field id="saveClip" type="boolean" value="false" />
         <field id="cancel" type="boolean" value="false" />

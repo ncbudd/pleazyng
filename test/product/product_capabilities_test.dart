@@ -83,6 +83,8 @@ void main() {
     expect(recording.backend, 'harmony-transport-stream');
     expect(recording.requirement, 'awakeDevice');
     expect(recording.limits['maxMiB'], 32);
+    expect(recording.limits['clearHlsTs'], isTrue);
+    expect(recording.limits['maxStartDelayMinutes'], 1440);
     expect(recording.limits['timeShift'], isFalse);
     expect(downloads.backend, 'harmony-offline-files');
     expect(downloads.limits['maxFileMiB'], 32);
@@ -236,6 +238,8 @@ void main() {
     final recording = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
     expect(recording.backend, 'roku-hls-clips');
     expect(recording.limits['maxMiB'], 8);
+    expect(recording.limits['clearHlsTs'], isTrue);
+    expect(recording.limits['maxStartDelayMinutes'], 1440);
     expect(recording.limits['timeShift'], isFalse);
   });
 

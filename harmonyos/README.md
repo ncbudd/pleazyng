@@ -109,13 +109,18 @@ directory until deleted. Removing the source leaves its copy intact. Use
 **Delete copy** to remove it. The limits are 32 MiB per file, 32 files and
 256 MiB total. Interrupted transfers need to be started again.
 
-To capture live video, save a direct public HTTPS `.ts` address as **Video**
-and select **Record**. Keep the page open and the device awake. Select
-**Stop and save** to keep the whole transport packets or **Discard recording**
-to cancel. A recording stops at the smaller of the remaining library space
-and 32 MiB. The app checks for a program table, map and video packet before
-saving. Encrypted streams, HLS playlists and time shifting are unsupported.
-Playback uses the device decoder. Use the server DVR for unattended recording.
+Save a public HTTPS `.ts` or `.m3u8` address as **Video**. Choose a delay of
+0–1,440 minutes and a length of 1–30 minutes, then select **Record**. Keep
+this page open and the device awake. **Cancel timer** cancels before the
+stream opens. Leaving the page also cancels an active recording.
+**Stop and save** keeps complete packets or HLS segments. **Discard recording**
+removes the temporary copy. The limit is 32 MiB or the remaining library space.
+
+For HLS, use a single clear media playlist with whole, same-origin MPEG-TS
+segments no larger than 16 MiB. Live capture begins with the latest three
+segments. The app checks for a program table, map and video packet before
+saving. Playback uses the device decoder. Master playlists, encrypted streams,
+discontinuities and time shifting are unsupported. Use server DVR for unattended recording.
 
 For **Watch Together**, start the same seekable video on both devices, enter
 your display name and use the same shared title. Leave the code blank to

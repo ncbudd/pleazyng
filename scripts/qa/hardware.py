@@ -229,7 +229,8 @@ def reports(catalog):
             cases["captions"] = ("Add HTTPS /sync.srt, then open public HTTPS /sync.mp4. Choose external subtitles "
                                  "with the star key. Check timing and verify the track is absent from the next video.")
             cases["localIptvRecording"] = ("Save /sample.m3u8 over HTTPS. Record the HLS clip and verify offline replay. "
-                                           "On a live media playlist stop after two segments, then discard a second attempt.")
+                                           "On a live media playlist stop after two segments, then discard a second attempt. "
+                                           "Set a timer one minute ahead. Cancel with Back, then retry and verify the start.")
             cases["downloads"] = ("Cache /pulse.mp3 and /sync.mp4 from saved HTTPS sources. Remove the sources, disconnect "
                                   "and play each cached copy. Verify deletion, cancellation and graceful cache eviction.")
             cases["watchTogether"] = ("On Roku OS 16+ select Watch Together, host or join, then play /sync.mp4. "
@@ -239,7 +240,9 @@ def reports(catalog):
             cases["captions"] = ("While playing sync.mp4, pick sync.srt and sync.ass separately. Test delay, "
                                  "backward seek, overlapping lines, removal and changing the video.")
             cases["localIptvRecording"] = ("Save /live.ts over HTTPS as Video. Record, stop and save, then reopen offline. "
-                                           "Verify playback and deletion. Discard another recording and check for partial files.")
+                                           "Verify playback and deletion. Discard another recording and check for partial files. "
+                                           "Schedule /sample.m3u8 one minute ahead. Cancel before start, retry, and play "
+                                           "all six segments offline. Leave the page during another timer and verify cancellation.")
             cases["watchTogether"] = ("Try sync.mp4 and the same shared title on two devices. Check play, pause, seek, "
                                       "rejection of a different copy, loss of connection, manual rejoin and leave.")
             cases["downloads"] = ("Save /pulse.mp3 as Audio and download it. Remove its source, go offline and restart. "

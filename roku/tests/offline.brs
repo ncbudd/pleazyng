@@ -7,6 +7,11 @@ sub CheckCopy(ok as boolean, label as string)
 end sub
 
 sub Main()
+    CheckCopy(OfflineMinutes("0",0,1440) = 0 and OfflineMinutes("1440",0,1440) = 1440, "timer range")
+    for each value in ["-1","1.5","1e2","1441",""]
+        CheckCopy(OfflineMinutes(value,0,1440) = -1, "invalid timer")
+    end for
+    CheckCopy(OfflineMinutes("0",1,30) = -1 and OfflineMinutes("31",1,30) = -1, "clip length")
     CheckCopy(OfflineExtension("https://m.example:443/file.M4B") = "m4b", "M4B")
     for each url in ["https://a:b@media.org/m.mp4","http://media.org/m.mp4","https://media.org/a.m3u8","https://media.org/file.mp3?k=x","https://media.org/stream.ts","https://media.org/m.mp4#x",invalid,{}]
         CheckCopy(OfflineExtension(url) = "", "unsafe source")

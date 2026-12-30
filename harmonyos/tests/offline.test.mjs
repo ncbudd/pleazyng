@@ -8,13 +8,13 @@ import {stripTypeScriptTypes} from "node:module";
 import test from "node:test";
 
 // Run the actual ArkTS download logic with real temporary files and fake NetworkKit.
-const source = ["SavedSources","TransportStream","OfflineFiles"].map(name => stripTypeScriptTypes(
+const source = ["SavedSources","RecordingPlaylist","TransportStream","OfflineFiles"].map(name => stripTypeScriptTypes(
   native.readFileSync(new URL("../entry/src/main/ets/pages/" + name + ".ets", import.meta.url),"utf8")
     .replace(/^import .*$/gm,""))).join("\n");
 const harness = [
   'import * as native from "node:fs";',
   'import {randomUUID} from "node:crypto";',
-  'const util = {generateRandomUUID:randomUUID};',
+  'const util = {generateRandomUUID:randomUUID, TextDecoder:{create:(type,options)=>({decodeToString:bytes=>new TextDecoder(type,options).decode(bytes)})}};',
   'export const http = {RequestMethod:{GET:"GET"},HttpDataType:{ARRAY_BUFFER:"bytes"}};',
   'export const fs = {...native,OpenMode:{CREATE:1,WRITE_ONLY:2,TRUNC:4},',
   '  accessSync:native.existsSync,listFileSync:native.readdirSync,',
@@ -119,7 +119,7 @@ function sequence() {
 test("only saved public HTTPS video TS sources enable recording", () => {
   assert.ok(canRecord(channel));
   assert.ok(!canRecord({...channel,kind:"audio"}));
-  assert.ok(!canRecord({...channel,address:"https://example.org/list.m3u8"}));
+  assert.ok(canRecord({...channel,address:"https://example.org/list.m3u8"}));
   assert.throws(() => canRecord({...channel,address:channel.address+"?key=secret"}));
   assert.equal(extension(channel),"");
 });
@@ -254,4 +254,131 @@ test("hiding the mounted page aborts capture and invalidates a pending feed with
   downloads.stopRecording();
   await saving;
   assert.equal(view.copies.length,1);
+});
+
+const hls = {...channel,address:"https://example.org/live/list.m3u8"};
+function manifest(sequence, names, ended=true) {
+  return ["#EXTM3U","#EXT-X-VERSION:3","#EXT-X-TARGETDURATION:1","#EXT-X-MEDIA-SEQUENCE:"+sequence,
+    ...names.flatMap(name=>["#EXTINF:1.0,",name]),ended?"#EXT-X-ENDLIST":""].join("\n");
+}
+function hlsNetwork(serve) {
+  const calls = [];
+  http.createHttp = () => {
+    let header;
+    return {
+      on:(name,handler)=>{assert.equal(name,"headersReceive");header=handler;},
+      request:async (url, opts) => {
+        calls.push(url);
+        assert.equal(opts.usingCache,false);
+        assert.equal(opts.maxLimit,url.endsWith(".m3u8") ? 256*1024 : 16*1024*1024);
+        assert.deepEqual(opts.header,{"Accept-Encoding":"identity"});
+        const content = await serve(url,header);
+        if (content?.responseCode) return content;
+        const bytes = typeof content === "string" ? new TextEncoder().encode(content) : Uint8Array.from(content);
+        const fields = {"content-length":String(bytes.byteLength)};
+        header(fields);
+        return {responseCode:200,header:fields,result:bytes.buffer};
+      },
+      destroy:()=>{},
+    };
+  };
+  return calls;
+}
+
+test("record and decode every frame of a real multi-segment HLS fixture", async t => {
+  const {cache,dir,downloads} = fixture(t);
+  execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=s=192x108:r=24","-t","2",
+    "-c:v","mpeg2video","-g","12","-f","hls","-hls_time","1","-hls_playlist_type","vod",join(dir,"list.m3u8")]);
+  const calls = hlsNetwork(url=>native.readFileSync(join(dir,url.split("/").pop())));
+  await downloads.record(hls,cache,()=>{});
+  assert.deepEqual(calls,[hls.address,"https://example.org/live/list0.ts","https://example.org/live/list1.ts"]);
+  const [copy] = downloads.list();
+  const saved = downloads.path(copy.key);
+  assert.deepEqual(native.readFileSync(saved), Buffer.concat(["list0.ts","list1.ts"].map(n=>native.readFileSync(join(dir,n)))));
+  const frames = execFileSync("ffmpeg",["-v","error","-xerror","-i",saved,"-f","framemd5","-"],
+    {encoding:"utf8"}).split("\n").filter(line=>line.startsWith("0,"));
+  assert.equal(frames.length,48);
+  assert.deepEqual(native.readdirSync(cache),[]);
+});
+
+test("HLS skips overlap at the live edge and respects the remaining time", async t => {
+  const {cache,downloads} = fixture(t);
+  const lists = [manifest(1,["old.ts","a.ts","b.ts","c.ts"],false),
+    manifest(3,["b.ts","c.ts","/d.ts","e.ts"])];
+  const calls = hlsNetwork(url=>url===hls.address?lists.shift():sequence());
+  await downloads.record(hls,cache,()=>{},4500);
+  assert.deepEqual(calls.map(url=>url.split("/").pop()),["list.m3u8","a.ts","b.ts","c.ts","list.m3u8","d.ts"]);
+  assert.equal(downloads.list()[0].size,4*sequence().byteLength);
+});
+
+test("unsafe HLS requests, redirects, invalid TS, partial bodies and short writes leave no copy",async t => {
+  const {cache,downloads} = fixture(t);
+  for (const name of ["../a.ts","http://example.org/a.ts","//other.org/b.ts","https://other.org/a.ts",
+    "https://example.org.evil.test/a.ts","a.ts?key=secret","b%2fpath.ts","video.mp4","a.ts#f","a\\b.ts",
+    "#EXT-X-KEY:METHOD=AES-128\nx.ts","#EXT-X-MAP:URI=i\nx.ts","#EXT-X-GAP\nx.ts","#EXT-X-BYTERANGE:512\nx.ts"]) {
+    const calls = hlsNetwork(()=>manifest(0,["x.ts",name]));
+    await assert.rejects(downloads.record(hls,cache,()=>{}));
+    assert.deepEqual(calls,[hls.address]);
+  }
+  const corrupt = sequence();
+  corrupt[3] = 0xd0;
+  for (const bad of [corrupt,sequence().slice(0,-1),{...response,responseCode:206},
+    {responseCode:200,header:{"Content-Length":"1"},result:sequence().buffer}]) {
+    hlsNetwork(url=>url===hls.address?manifest(0,["a.ts","b.ts"]):url.endsWith("a.ts")?sequence():bad);
+    await assert.rejects(downloads.record(hls,cache,()=>{}));
+  }
+  hlsNetwork((url,header)=>{header({location:"https://other.org"});return manifest(0,["a.ts"]);});
+  await assert.rejects(downloads.record(hls,cache,()=>{}));
+  hlsNetwork(url=>url===hls.address?manifest(0,["a.ts"]):sequence());
+  t.mock.method(fs,"write",async()=>1);
+  await assert.rejects(downloads.record(hls,cache,()=>{}));
+  assert.deepEqual(downloads.list(),[]);
+  assert.deepEqual(native.readdirSync(cache),[]);
+});
+
+test("stop saves the last whole HLS segment, discard removes the temporary file",async t=>{
+  const {cache,downloads} = fixture(t);
+  for (const save of [false,true]) {
+    hlsNetwork(url=>{
+      if (url===hls.address) return manifest(0,["first.ts","second.ts"]);
+      if (url.endsWith("first.ts")) return sequence();
+      if (save) downloads.stopRecording();
+      else downloads.cancel();
+      return new Promise(()=>{});
+    });
+    const active = downloads.record(hls,cache,()=>{});
+    if (save) await active;
+    else await assert.rejects(active);
+    assert.equal(downloads.list().length,save?1:0);
+    assert.deepEqual(native.readdirSync(cache),[]);
+  }
+  assert.equal(downloads.list()[0].size,sequence().length);
+});
+
+test("foreground timer cancels on discard or hide, skips expiry and shortens late starts", async t => {
+  const {cache,downloads} = fixture(t);
+  const view = new PodcastBrowser();
+  view.files = downloads;
+  view.alive = view.pageActive = true;
+  view.delayMinutes = "1";
+  view.clipMinutes = "1";
+  view.getUIContext = () => ({getHostContext:() => ({cacheDir:cache})});
+  t.mock.timers.enable({apis:["Date","setTimeout"]});
+  const calls = hlsNetwork(url=>url===hls.address ? manifest(0,["a.ts","b.ts"]) : sequence());
+  for (const action of ["discard","hide","expire","start"]) {
+    view.pageActive = true;
+    const task = view.record(hls);
+    assert.ok(view.waiting);
+    assert.deepEqual(native.readdirSync(cache),[]);
+    assert.deepEqual(calls,[]);
+    if (action==="discard") view.discardRecording();
+    if (action==="hide") {view.pageActive=false;view.pageVisibilityChanged();}
+    if (action==="expire") t.mock.timers.tick(120000);
+    if (action==="start") t.mock.timers.tick(119000);
+    await task;
+    assert.ok(!view.recording && !view.waiting);
+    if (action!=="start") assert.deepEqual(downloads.list(),[]);
+  }
+  assert.deepEqual(calls,[hls.address,"https://example.org/live/a.ts"]);
+  assert.equal(downloads.list()[0].size,sequence().length);
 });

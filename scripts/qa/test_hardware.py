@@ -68,7 +68,11 @@ class Reports(unittest.TestCase):
         self.assertIn("tenBit", self.templates["switch2"]["cases"]["p7fel"]["test"])
         for key in ("xboxSeriesS", "xboxSeriesX"):
             self.assertIn("toneMapped", self.templates[key]["cases"]["sdrMapping"]["test"])
-        self.assertIn("/sample.m3u8", self.templates["roku"]["cases"]["localIptvRecording"]["test"])
+        for key in ("browser", "vega", "harmonyos", "roku", "switch2", "xboxSeriesS", "xboxSeriesX", "ps5"):
+            case = self.templates[key]["cases"]["localIptvRecording"]["test"]
+            self.assertIn("/sample.m3u8", case)
+            self.assertIn("one minute ahead", case)
+            self.assertIn("cancel", case.lower())
         self.assertIn("cache eviction", self.templates["roku"]["cases"]["downloads"]["test"])
         self.assertIn("Roku OS 16+", self.templates["roku"]["cases"]["watchTogether"]["test"])
         self.assertIn("sync.ass", self.templates["harmonyos"]["cases"]["captions"]["test"])
