@@ -13,6 +13,8 @@
 #include <cmath>
 #include <d3d11_1.h>
 #include <dxva.h>
+#include <mfapi.h>
+#include <mfobjects.h>
 #include <winrt/Windows.Media.Playback.h>
 #include <winrt/Windows.Media.Protection.h>
 #include <winrt/Windows.UI.h>

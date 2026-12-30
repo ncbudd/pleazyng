@@ -3,8 +3,6 @@
 #include <atomic>
 #include <mutex>
 #include <winrt/Windows.Media.MediaProperties.h>
-#include <mfapi.h>
-#include <mfobjects.h>
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libswresample/swresample.h>

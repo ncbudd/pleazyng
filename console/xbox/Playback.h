@@ -17,6 +17,7 @@
         else start(Windows::Media::Core::MediaSource::CreateFromUri(Uri(converted?links.fallback:links.original)));
     }
     fire_and_forget stream() {
+        releaseDecoder();
         auto id=++generation;
         bool automaticFel=automatic.IsOn()&&probe().hdr;
         bool smooth=neural.IsOn();
@@ -42,7 +43,7 @@
                 opened=true;
             } catch (...) {}
             co_await ui;
-            if(id!=generation){d->input.stopped=true;co_return;}
+            if(id!=generation){d->input.stopped=true;if(decoder==d)decoder.reset();co_return;}
             if(opened)try {
                 auto source=embedded::Decoder::create(d);
                 if(d->fel) {
