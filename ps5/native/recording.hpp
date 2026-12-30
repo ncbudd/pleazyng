@@ -31,7 +31,7 @@ class LiveRecording {
         int fd=-1;
         SSL *tls=nullptr;
         ~Connection(){if(tls)SSL_free(tls);if(fd>=0)::close(fd);}
-        bool connect(const Text& authority){
+        bool openTls(const Text& authority){
             auto colon=authority.find(':');
             Text host=authority.substr(0,colon);
             Text port=colon==Text::npos?"443":authority.substr(colon+1);
@@ -131,7 +131,7 @@ class LiveRecording {
     };
     bool stream(const Text& authority,const Text& path,unsigned seconds,FILE *file){
         Connection c;
-        if(!c.connect(authority)||stop)return false;
+        if(!c.openTls(authority)||stop)return false;
         Text req="GET "+path+" HTTP/1.1\r\nHost: "+authority+
             "\r\nAccept: video/mp2t, */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n";
         if(SSL_write(c.tls,req.data(),int(req.size()))!=int(req.size()))return false;
