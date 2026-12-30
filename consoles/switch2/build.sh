@@ -19,6 +19,17 @@ fetch_source mizuiroame/kaivideo player
 fetch_source ouncebrew/ounce-devkit devkit
 app=$work/player
 python3 -B consoles/switch2/prepare.py "$app"
+cc -std=c11 -Wall -Wextra -I"$app/source" consoles/video/test.c -o "$work/fel-test" \
+  $(pkg-config --cflags --libs libavcodec libavutil) -lm
+"$work/fel-test"
+python3 - "$app/source/gfx_gl.c" "$work/hdr.frag" <<'PY'
+import ast, pathlib, sys
+source = pathlib.Path(sys.argv[1]).read_text()
+literals = source.split('const char *const VIDEO_HDR_FRAGMENT_SHADER =', 1)[1].split('// A video program',1)[0]
+shader = ''.join(ast.literal_eval(line.split('//')[0].strip().rstrip(';')) for line in literals.splitlines() if line.strip().startswith('"'))
+pathlib.Path(sys.argv[2]).write_text(shader)
+PY
+glslangValidator "$work/hdr.frag"
 convert assets/branding/pleazyng-approved.png -background '#101218' -alpha remove -alpha off \
   -resize '256x256!' -strip -interlace none -quality 94 "$app/icon.jpg"
 convert assets/branding/pleazyng-approved.png -resize '144x144!' -strip "PNG32:$app/data/about_icon.png"

@@ -180,3 +180,19 @@ edit("gfx_gl.c", "    if (frame->full_range) {", """    if (hdr && frame->plz.us
         glUniform3f(vp->offset, frame->plz.offset[0]*256/255, frame->plz.offset[1]*256/255, frame->plz.offset[2]*256/255);
         glUniform3f(vp->scale, 255.f/256, 255.f/256, 255.f/256);
     } else if (frame->full_range) {""")
+
+# viddec's service-wide pixel limit is separate from the per-decoder fps cap.
+# Reject impossible configurations before requesting the 4K work allocation.
+edit("video.c", "    Result rc = videoDecoderCreate(", """    if (fps > VIDEO_DECODER_MAX_FRAME_RATE ||
+        (fps > 0 && (double)config.width * config.height * fps > 248832000.0)) {
+        snprintf(error, error_size, "Video exceeds the Switch 2 hardware limit. Select server conversion.");
+        return false;
+    }
+    Result rc = videoDecoderCreate(""")
+edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || par->height < 2 || par->width > 4096 || par->height > 2304 ||
+        (int64_t)par->width * par->height > 4096LL * 2160) {
+        snprintf(error, error_size, "Unsupported frame size. Select server conversion.");
+        videoClose(v);
+        return NULL;
+    }
+    v->width = par->width & ~1;""")

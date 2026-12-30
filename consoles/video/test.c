@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Exercise real FFmpeg ownership, PTS pairing and residual application.
+#include <assert.h>
+#include <stdio.h>
+#include "fel.h"
+
+static AVFrame *frame(int width, int64_t stamp, int code) {
+    AVFrame *f = av_frame_alloc();
+    assert(f);
+    f->format = AV_PIX_FMT_YUV420P10LE;
+    f->width = f->height = width;
+    f->pts = f->best_effort_timestamp = stamp;
+    assert(av_frame_get_buffer(f, 32) == 0);
+    for (int c = 0; c < 3; c++)
+        for (int y = 0; y < (width >> !!c); y++)
+            for (int x = 0; x < (width >> !!c); x++)
+                plz_row(f,c,y)[x] = code;
+    return f;
+}
+
+static void attach_rpu(AVFrame *b) {
+    size_t size;
+    AVDOVIMetadata *m = av_dovi_metadata_alloc(&size);
+    assert(m);
+    AVDOVIRpuDataHeader *h = av_dovi_get_header(m);
+    h->bl_bit_depth = h->el_bit_depth = 10;
+    h->coef_log2_denom = 10;
+    AVDOVIDataMapping *map = av_dovi_get_mapping(m);
+    map->nlq_method_idc = AV_DOVI_NLQ_LINEAR_DZ;
+    for (int c = 0; c < 3; c++) {
+        map->curves[c].num_pivots = 2;
+        map->curves[c].pivots[1] = 1023;
+        map->curves[c].mapping_idc[0] = AV_DOVI_MAPPING_POLYNOMIAL;
+        map->curves[c].poly_order[0] = 1;
+        map->curves[c].poly_coef[0][1] = 1024;
+        map->nlq[c].nlq_offset = 512;
+        map->nlq[c].linear_deadzone_slope = 2;
+        map->nlq[c].vdr_in_max = 100;
+    }
+    AVFrameSideData *sd = av_frame_new_side_data(b, AV_FRAME_DATA_DOVI_METADATA, size);
+    assert(sd);
+    memcpy(sd->data, m, size);
+    av_free(m);
+}
+
+int main(void) {
+    AVDOVIDecoderConfigurationRecord cfg = {
+        .dv_profile=7, .bl_present_flag=1, .el_present_flag=1,
+        .rpu_present_flag=1, .dv_bl_signal_compatibility_id=6
+    };
+    assert(plz_compatible_transfer(&cfg)==AVCOL_TRC_SMPTE2084);
+    cfg.dv_profile=5;
+    assert(plz_compatible_transfer(&cfg)==AVCOL_TRC_UNSPECIFIED);
+    cfg.dv_profile=8; cfg.el_present_flag=0; cfg.dv_bl_signal_compatibility_id=4;
+    assert(plz_compatible_transfer(&cfg)==AVCOL_TRC_ARIB_STD_B67);
+    uint8_t nested[] = {0,0,0,5,126,1,2,1,9};
+    AVPacket *p = plz_el_packet(nested,sizeof(nested),4);
+    assert(p && p->size==7 && p->data[4]==2);
+    av_packet_free(&p);
+    nested[3]=9;
+    assert(!plz_el_packet(nested,sizeof(nested),4));
+    for (int size=8; size<=16; size+=8) {
+        PlzLayers s = {.enabled=1};
+        AVFrame *b=frame(16,100,400);
+        attach_rpu(b);
+        AVFrame *ref=av_frame_clone(b);
+        s.picture[s.count++]=frame(size,99,600);
+        s.picture[s.count++]=frame(size,101,520);
+        assert(!plz_layers_apply(&s,b) && s.count==1);
+        b->best_effort_timestamp=b->pts=101;
+        assert(plz_layers_apply(&s,b) && s.composed==1);
+        assert(plz_row(b,0,15)[15]==415 && plz_row(b,2,7)[7]==415);
+        assert(plz_row(ref,0,0)[0]==400);
+        s.picture[s.count++]=frame(size,102,511);
+        plz_layers_clear(&s);
+        assert(!s.count && !s.composed && s.last==AV_NOPTS_VALUE);
+        av_frame_free(&ref); av_frame_free(&b);
+    }
+    puts("FEL residual, half-resolution expansion, PTS, seek and base fallback passed");
+}
