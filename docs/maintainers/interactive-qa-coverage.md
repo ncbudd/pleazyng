@@ -34,7 +34,7 @@ store packages or physical devices.
 | Android Automotive universal and Amazon | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
 | Android API 28 and minified phone | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source legacy or minified lane has started. | Complete API 28 and minified instrumentation independently. |
 | iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
-| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) is building both architectures. Previous source [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856) failed on both at Movie Details Back: the workflow used the NG detail route, while the earlier changes touched the legacy detail screen. Commit `750c0b4cd` replaces the NG route's tooltip-only button with the localized app Back control; exact-source requalification is pending. | Confirm the corrected NG Back control is named in AT-SPI and finish the walkthrough on both architectures. |
+| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed ARM64 through the full current walkthrough; x64 is still building the seeded Jellyfin fixture. The ARM64 artifact is retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/arm64/`. Previous source [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856) failed on both at Movie Details Back because the workflow used the NG detail route, while earlier changes touched the legacy detail screen. Commit `750c0b4cd` replaces the NG route's tooltip-only button with the localized app Back control. | Finish the current x64 walkthrough; qualify every other interactive feature and screen on both architectures. |
 | Windows x64 and ARM64 desktop | Latest-source run [52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558) is building both architectures. Source `b13ab0ebc` failed x64 startup with `0xC0000135` in [52799791813](https://github.com/snapetech-org/pleazyng/actions/runs/52799791813); its ARM64 sibling was canceled after preserving x64 evidence. On [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147), x64 failed the native accessibility probe and ARM64 was also canceled. | Complete native UI Automation and the walkthrough on both architectures; resolve the startup failure from retained evidence. |
 | Universal macOS desktop | Latest-source Apple Silicon interaction run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) is queued. Prior-source [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137) is building bundled native dependencies. | Complete app launch and interaction; this is not physical Mac qualification. |
 | tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
@@ -45,7 +45,7 @@ store packages or physical devices.
 | Vega OS | Package run [52788522246](https://github.com/snapetech-org/pleazyng/actions/runs/52788522246) succeeded at older source `6b34850bd5`; no supported emulator runtime is currently scheduled. | Inspect package output and find a supported runtime for interactive app qualification. |
 | Signed release packages and physical phones, tablets, cars, TVs or consoles | No evidence in this interactive task. | Keep signing, package provenance, store installation and physical hardware validation as separate open lanes. |
 
-## Live execution checkpoint — 2026-12-30 17:49 UTC
+## Live execution checkpoint — 2026-12-30 17:53 UTC
 
 The branch head is `750c0b4cd`. Exact-source Linux run
 [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856)
@@ -54,10 +54,14 @@ only the circular arrow, and the AT-SPI button had an empty name. The running
 screen was `NgDetailFrame` in `lib/ng/tv/detail/ng_detail_route.dart`; the
 previous iterations edited the legacy `MediaDetailScreen`, which the NG route
 does not use. Commit `750c0b4cd` now uses `AppBarBackButton` in the NG frame and
-adds a semantics regression test. Targeted Dart analysis and format checks pass;
-the new native run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613)
-is building both Linux architectures. Existing local Flutter test processes
-are still stuck, so no additional local Flutter test was started.
+adds a semantics regression test. Targeted Dart analysis and format checks pass.
+Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613)
+passed the full ARM64 walkthrough: AT-SPI found and activated Back and returned
+to search; its x64 sibling is still building the seeded Jellyfin fixture. The
+ARM64 artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/arm64/`.
+Existing local Flutter test processes are still stuck, so no additional local
+Flutter test was started.
 
 Windows run [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147)
 failed its x64 native accessibility probe and its ARM64 sibling was canceled
