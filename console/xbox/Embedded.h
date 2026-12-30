@@ -14,6 +14,7 @@ extern "C" {
 }
 #include "../common/motion_pool.h"
 #include "Pictures.h"
+#include "PictureStats.h"
 
 namespace embedded {
 using namespace Windows::Media::Core;
@@ -132,13 +133,11 @@ struct Decoder {
     bool eof{},motion{},haveFrame{},toneMap{};
     unsigned profile{};
     Hardware hardware;
-    std::atomic<unsigned> decodedOnDevice{};
+    PictureProgress pictures;
     bool usedDevice{};
     std::unique_ptr<Compute> gpu;
     std::unique_ptr<plz_curve[]> tables;
-    std::atomic<unsigned> mapped{},onGpu{},delivered{},missed{},maximumUs{};
     int64_t origin{},duration{},target{},period{},previousStamp{};
-    std::atomic<unsigned> enhanced{},generated{};
     std::unique_ptr<PlzMotionPool> motionWorkers;
     IBuffer previous{nullptr};
     MediaStreamSample pending{nullptr};
@@ -349,11 +348,12 @@ struct Decoder {
             }
             require(f->width==int(width)&&f->height==int(height)&&!f->decode_error_flags&&
                     !(f->flags&AV_FRAME_FLAG_CORRUPT));
+            PictureStats picture;
             Buffer buf(width*height*(profile&&!toneMap?6:3)/2);buf.Length(buf.Capacity());
             if(profile) {
                 if(f->format==AV_PIX_FMT_D3D11) {
                     f=hardware.download(f);
-                    ++decodedOnDevice;
+                    ++picture.decodedOnDevice;
                     // A driver may decode the image but drop dynamic metadata.
                     // Retry software once before giving up the enhancement.
                     require(plz_metadata(f)!=nullptr);
@@ -366,30 +366,30 @@ struct Decoder {
                 bool written=false;
                 if(gpu&&mode)try{
                     gpu->write(f,mode==1?e:nullptr,tables.get(),color,out);
-                    written=true;++onGpu;
+                    written=true;++picture.onGpu;
                 }catch(...){gpu.reset();}
                 if(!written && mode && !plz_map_picture(f,mode==1?e:nullptr,tables.get()))mode=0;
                 av_frame_free(&e);
                 require(mode||profile!=5);
                 if(!written)color.write(f,out,mode!=0,toneMap);
-                if(mode==1)++enhanced;
-                if(mode==2)++mapped;
+                if(mode==1)++picture.enhanced;
+                if(mode==2)++picture.mapped;
                 require(profile!=7||layers.enabled||mode==2);
             } else if(toneMap) {
                 if(f->format==AV_PIX_FMT_D3D11) {
                     f=hardware.download(f);
-                    ++decodedOnDevice;
+                    ++picture.decodedOnDevice;
                 }
                 require(f->format==AV_PIX_FMT_YUV420P10LE);
                 bool written=false;
                 if(gpu)try {
                     gpu->write(f,nullptr,nullptr,PQTransform{},buf.data());
-                    written=true;++onGpu;
+                    written=true;++picture.onGpu;
                 } catch(...) {gpu.reset();}
                 if(!written)PQTransform{}.write(f,buf.data(),false,true);
             } else if(f->format==AV_PIX_FMT_D3D11) {
                 Hardware::copyNV12(hardware.download(f,true),buf.data());
-                ++decodedOnDevice;
+                ++picture.decodedOnDevice;
             } else {
                 require(f->format==AV_PIX_FMT_YUV420P);
                 for(unsigned i=0;i<height;i++)memcpy(buf.data()+width*i,f->data[0]+i*ptrdiff_t(f->linesize[0]),width);
@@ -411,7 +411,7 @@ struct Decoder {
                 if(accepted) {
                     pending=frame;
                     frame=sample(middle,previousStamp+dt/2,dt/2);
-                    ++generated;
+                    ++picture.generated;
                 }
             }
             if(motion){previous=buf;previousStamp=stamp;}
@@ -420,11 +420,11 @@ struct Decoder {
             // midpoint with its source frame still pending. A nominal period
             // would skip that picture or duplicate it on VFR material.
             videoEnd=std::min(duration,frame.Timestamp().count()+1);
-            if(elapsed>period)++missed;
-            maximumUs=std::max(maximumUs.load(),unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX)));
+            if(elapsed>period)++picture.missed;
+            picture.maximumUs=unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX));
             late=elapsed>period?late+1:0;
             require(late<4);
-            ++delivered;
+            pictures.publish(picture);
             return frame;
         }
         return nullptr;

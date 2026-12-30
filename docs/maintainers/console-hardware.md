@@ -103,7 +103,7 @@ python3 hardware.py ps5 pleazyng-playback.json --expect fel
 python3 hardware.py ps5 pleazyng-playback.json --expect neural
 ```
 
-The grid check compares source timing with pane uploads, flags gaps and checks submitted frames against decode counts. FEL reports reconstructed and base-only frames. ANVIL reports source and inference dimensions, timing and skipped work. Only the grid export includes elapsed time. Record the actual duration and output separately for every run. These checks cannot establish sustained FEL or neural throughput or HDMI output by themselves.
+The grid check compares source timing with pane uploads, flags gaps and checks submitted frames against decode counts. For FEL and ANVIL, use a continuous 31-minute UHD clip and specify its source rate with `--fps` (default 24). The checker requires 30 minutes of foreground decode time and matching source timestamps. Seek and flush start a new interval. A source gap over 250 ms, a resolution change or a cadence mismatch fails the check. FEL requires reconstruction on every original picture. Neural requires full-size ANVIL corrections on at least 95% of adjacent pictures with no reported deadline misses. Application-wide totals include earlier titles and previews. Only foreground pictures count toward the sustained trial. Verify visible cadence, audio sync and HDMI output separately.
 
 ## Direct game streaming and sustained playback
 
@@ -174,8 +174,7 @@ To check a particular decoder, add `--require d3d11va` on Xbox. For four
 known FEL files, add `--require fel` or `--require fel gpu d3d11va` on Xbox
 to require every named path on every source frame in every pane. The
 synthetic streams have no FEL. Exit 2 flags issues for review. A system-only clock,
-conversion or a missing pane cannot satisfy the combined check. Reports
-do not identify the recording session, so store each pair together.
+conversion or a missing pane cannot satisfy the combined check. The checker requires matching playback session identifiers.
 The counts cannot verify audio, screen scanout or the HDMI signal.
 
 Run separate sessions with at least 31 minutes of representative material.
@@ -187,8 +186,9 @@ capabilities → Save last timed playback report** and collect
 `LocalState/last-soak.json`. Save both files after each trial.
 
 For a single-player test, take both reports from the same uninterrupted
-session on one device. Keep each pair in its own folder. The files have
-no shared session identifier, so the checker cannot authenticate a pairing.
+session on one device. Keep each pair in its own folder. Combined checks require matching session identifiers. These catch accidental
+mix-ups on one device. Keep reports from different devices separate.
+Use standalone checks for older reports without an identifier.
 Use the measured source rate, such as 23.976 or 24. Choose the matching command.
 
 ~~~sh

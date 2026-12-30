@@ -62,7 +62,7 @@ static void test_ts(void) {
 static void test_soak(void) {
     assert(plz_uhd(3840,2160)&&!plz_uhd(1920,1080));
     for(unsigned kind=PLZ_FEL;kind<=PLZ_DV_CLOCK;kind++) {
-        PlzSoak s={0};PlzSample p={0};p.kind=kind;
+        PlzSoak s={0};s.session=12345;PlzSample p={0};p.kind=kind;
         for(int i=0;i<=360;i++) {
             p.at=i*5000;p.fel=p.midpoints=i*120;
             for(int j=0;j<4;j++){p.position[j]=p.at+j*1000;p.frames[j]=i*120;}
@@ -70,7 +70,7 @@ static void test_soak(void) {
         }
         assert(s.best[kind]==1800000 && s.observed==1800000 && s.intervals==360 && !s.breaks);
         char report[512];assert(plz_soak_json(&s,report,sizeof report,1,0));
-        assert(strstr(report,"1800000"));
+        assert(strstr(report,"1800000") && strstr(report,"\"session\":12345"));
         size_t need=strlen(report)+1;
         assert(plz_soak_json(&s,report,need,1,0));
         assert(!plz_soak_json(&s,report,need-1,1,0));

@@ -13,7 +13,7 @@ typedef struct {
 } PlzSample;
 typedef struct {
     PlzSample prev, base;
-    int64_t best[6], observed;
+    int64_t best[6], observed, session;
     unsigned intervals, breaks;
 } PlzSoak;
 
@@ -55,10 +55,10 @@ static inline void plz_observe(PlzSoak *s,const PlzSample *p) {
 
 static inline int plz_soak_json(const PlzSoak *s,char *dst,size_t len,int xbox,int failed) {
     int n=snprintf(dst,len,
-        "{\"schema\":1,\"platform\":\"%s\",\"error\":%d,\"intervals\":%u,\"breaks\":%u,"
+        "{\"schema\":1,\"platform\":\"%s\",\"session\":%lld,\"error\":%d,\"intervals\":%u,\"breaks\":%u,"
         "\"observedMs\":%lld,\"fel4kMs\":%lld,\"neural4kMs\":%lld,\"grid4kMs\":%lld,"
         "\"gridClock4kMs\":%lld,\"dvClock4kMs\":%lld}\n",
-        xbox?"xbox":"switch2",!!failed,s->intervals,s->breaks,(long long)s->observed,
+        xbox?"xbox":"switch2",(long long)s->session,!!failed,s->intervals,s->breaks,(long long)s->observed,
         (long long)s->best[PLZ_FEL],(long long)s->best[PLZ_NEURAL],(long long)s->best[PLZ_GRID],
         (long long)s->best[PLZ_GRID_CLOCK],(long long)s->best[PLZ_DV_CLOCK]);
     return n>0 && (size_t)n<len;

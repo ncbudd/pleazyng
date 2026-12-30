@@ -15,5 +15,5 @@ int main(void) {
     Player mainVideo={3840,2160,{90,90,0,89,1,0,0}};
     Player side={1920,1080,{104,100,4,0,0,99,2}};
     panes[2].v=&side;
-    plzWriteGrid(stdout,2,&mainVideo);
+    plzWriteGrid(stdout,2,&mainVideo,12345);
 }

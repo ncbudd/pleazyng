@@ -374,7 +374,7 @@ typedef struct {
 typedef struct {
     plz_flow_job work;
     plz_compute *compute;
-    int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped;
+    int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped, anvil_factor;
     plz_anvil_fast_policy fast;
     AVSliceThread *workers;
     plz_refinement *refine;
@@ -554,7 +554,7 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
 }
 
 static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t started){
-    s->anvil_skipped=s->anvil_used=s->anvil_deadline=0;
+    s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_factor=0;
     if(!s->enabled)return 0;
     if(pts==AV_NOPTS_VALUE || (b->format!=AV_PIX_FMT_YUV420P && b->format!=AV_PIX_FMT_YUV420P10LE) ||
        b->width>4096 || b->height>2160 || b->width<32 || b->height<32 ||
@@ -608,6 +608,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         int modelQuality=medium?2:1;
         int baseFactor=plz_anvil_factor(s->quality,m->width,m->height);
         int factor=s->quality>=3?plz_anvil_fast_factor(&s->fast,baseFactor):baseFactor;
+        s->anvil_factor=factor;
         plz_refinement *r=s->refine;
         if(plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
         else if(r){

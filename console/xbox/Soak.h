@@ -4,7 +4,10 @@
     PlzSoak soak{};
     hstring timedReport;
     void beginTiming() {
-        soak={};timedReport.clear();sampleTimer.Start();
+        soak={};
+        soak.session=std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        timedReport.clear();sampleTimer.Start();
     }
     void endTiming(bool failed) {
         if(!sampleTimer.IsEnabled())return;
@@ -30,17 +33,19 @@
                     auto &t=tiles[i];
                     if(t.path==PanePath::convert||!read(t.player,i))all=false;
                     if(!t.active) {counted=false;continue;}
-                    p.frames[i]=t.active->delivered.load();
-                    p.faults+=t.active->missed.load();
+                    const auto stats=t.active->pictures.snapshot();
+                    p.frames[i]=stats.delivered;
+                    p.faults+=stats.missed;
                 }
                 if(all)p.kind=counted?PLZ_GRID:PLZ_GRID_CLOCK;
             } else if(!grid&&decoder&&!converted&&read(engine,0)) {
                 if(nativeAttempt&&modeAccepted)p.kind=PLZ_DV_CLOCK;
                 else if(!nativeAttempt) {
-                    p.frames[0]=decoder->delivered.load();
-                    p.fel=decoder->enhanced.load();
-                    p.midpoints=decoder->generated.load();
-                    p.faults=decoder->missed.load();
+                    const auto stats=decoder->pictures.snapshot();
+                    p.frames[0]=stats.delivered;
+                    p.fel=stats.enhanced;
+                    p.midpoints=stats.generated;
+                    p.faults=stats.missed;
                     if(decoder->motion)p.kind=PLZ_NEURAL;
                     else if(decoder->profile==7)p.kind=PLZ_FEL;
                 }

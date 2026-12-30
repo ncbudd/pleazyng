@@ -546,6 +546,24 @@ def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=
     return server
 
 
+def session_fields(data):
+    # Legacy standalone reports are useful for diagnosis. A combined
+    # qualification requires a run identifier from both writers.
+    if "session" not in data:
+        return set()
+    if type(data["session"]) is not int or not 0 < data["session"] < 2**53:
+        raise ValueError("Invalid playback session")
+    return {"session"}
+
+
+def check_pair(data, timing):
+    if not session_fields(data) or not session_fields(timing):
+        return ["missing playback session identifier"]
+    if data["session"] != timing["session"]:
+        return ["reports from different playback sessions"]
+    return []
+
+
 def counters(data, expect):
     device = data["platform"]
     common = {"schema", "error", "fel", "rpuOnly", "midpoints"}
@@ -561,7 +579,7 @@ def counters(data, expect):
             fields.add("toneMapped")
     else:
         raise ValueError("Unknown playback counter source")
-    if set(data) != fields | {"platform"} or data["schema"] != 1 or any(
+    if set(data) != fields | {"platform"} | session_fields(data) or data["schema"] != 1 or any(
             type(data[k]) is not int or not 0 <= data[k] < 2**63 for k in fields):
         raise ValueError("Invalid counter schema or unexpected fields")
     frames = data["shown"] if device == "switch2" else data["sourceFrames"]
@@ -603,7 +621,7 @@ RUNS = {"fel": "fel4kMs", "neural": "neural4kMs", "grid": "grid4kMs",
 def soak(data, route):
     device = data["platform"]
     fields = {"schema", "error", "intervals", "breaks", "observedMs", *RUNS.values()}
-    if device not in ("switch2", "xbox") or set(data) != fields | {"platform"} or data["schema"] != 1 or any(
+    if device not in ("switch2", "xbox") or set(data) != fields | {"platform"} | session_fields(data) or data["schema"] != 1 or any(
             type(data[k]) is not int or not 0 <= data[k] < 2**63 for k in fields):
         raise ValueError("Invalid timed report")
     elapsed = data["observedMs"]
@@ -628,7 +646,7 @@ def check_single(data, timing, route, fps=24, require=()):
     if data["platform"] != timing["platform"]:
         raise ValueError("Different counter and timing platforms")
     device = data["platform"]
-    issues = soak(timing, route)
+    issues = soak(timing, route) + check_pair(data, timing)
     features = ["fel" if route == "fel" else "midpoints"]
     for key in require:
         if key not in ("tenBit", "toneMapped", "gpu", "d3d11va", "fel"):
@@ -666,7 +684,7 @@ def check_single(data, timing, route, fps=24, require=()):
 
 
 def ps5_counters(data, route, fps=24):
-    """Check the native Playback diagnostics export. Only pane uploads have timestamps."""
+    """Check foreground source throughput or the four independent pane uploads."""
     def integers(obj, fields):
         if not isinstance(obj, dict) or any(type(obj.get(k)) is not int or not 0 <= obj[k] < 2**53 for k in fields):
             raise ValueError("Missing or invalid PS5 counters")
@@ -675,16 +693,34 @@ def ps5_counters(data, route, fps=24):
     if data["schema"] != 1 or not 19 <= fps <= 61 or route not in ("grid", "neural", "fel"):
         raise ValueError("Invalid PS5 measurement request")
     issues = []
-    if route == "fel":
-        if not data["felReconstructed"]:
-            issues.append("no reconstructed FEL pictures")
-        if data["felBase"]:
-            issues.append("base-only pictures present")
-        return issues
+    if route != "grid":
+        source = data.get("source")
+        if source is None:
+            return ["missing foreground decoder timing"]
+        integers(source, ("width", "height", "frames", "fel", "midpoints", "corrections",
+                          "breaks", "longestGapUs", "spanUs", "sourceSpanUs"))
+        frames, span, media = source["frames"], source["spanUs"], source["sourceSpanUs"]
+        if (source["fel"] > frames or source["corrections"] > source["midpoints"]
+                or source["midpoints"] > max(0, frames-1) or source["longestGapUs"] > span):
+            raise ValueError("Inconsistent foreground picture counts or timing")
+        if (source["width"], source["height"]) != (3840, 2160):
+            issues.append("foreground source is not UHD")
+        if min(span, media) < 1800000000 or abs(span-media) > 500000 + span/200:
+            issues.append("short foreground run or excessive drift")
+        if source["breaks"] or not 0 < source["longestGapUs"] <= 250000:
+            issues.append("interrupted foreground playback")
+        if abs((frames-1) - fps*media/1000000) > 2:
+            issues.append("foreground cadence mismatch")
+        if route == "fel":
+            if not frames or source["fel"] != frames or data["felReconstructed"] < frames:
+                issues.append("incomplete foreground FEL reconstruction")
+            return issues
+        if source["corrections"] * 100 < max(0, frames-1) * 95:
+            issues.append("less than 95 percent ANVIL coverage")
     if route == "neural":
         model = data.get("anvil")
         if model is None:
-            return ["no ANVIL attempts"]
+            return issues + ["no ANVIL attempts"]
         integers(model, ("quality", "width", "height", "graphWidth", "graphHeight", "frames",
                          "aborted", "skipped", "late", "slowestUs", "totalUs", "budgetUs"))
         if (model["late"] > model["frames"] or model["aborted"] > model["frames"] or
@@ -694,11 +730,13 @@ def ps5_counters(data, route, fps=24):
             issues.append("source is not UHD")
         if model["graphWidth"] < 3840 or model["graphHeight"] < 2160:
             issues.append("full-size inference not measured")
+        if model["frames"] - model["aborted"] != source["corrections"]:
+            issues.append("inconsistent ANVIL and foreground counts")
         if model["frames"] <= model["aborted"]:
             issues.append("no applied corrections")
         if model["aborted"] or model["skipped"] or model["late"]:
             issues.append("aborted, skipped or late corrections")
-        if not model["budgetUs"] or not model["slowestUs"] or model["slowestUs"] > model["budgetUs"]:
+        if not model["budgetUs"] or not model["slowestUs"] or model["slowestUs"] > min(model["budgetUs"], 1000000/fps + 1):
             issues.append("ANVIL timing missing or over budget")
         return issues
     panes = data["panes"]
@@ -738,7 +776,7 @@ def check_grid(data, timing, fps=24, require=()):
     device = data["platform"]
     if device != timing["platform"] or type(data["schema"]) is not int or data["schema"] != 1:
         raise ValueError("Mismatched reports or invalid schema")
-    issues = soak(timing, "grid")
+    issues = soak(timing, "grid") + check_pair(data, timing)
     if type(fps) not in (int, float) or not 19 <= fps <= 61:
         raise ValueError("Invalid frame rate")
     if any(key not in ("gpu", "d3d11va", "fel") for key in require):
@@ -746,7 +784,7 @@ def check_grid(data, timing, fps=24, require=()):
     if timing["breaks"] or timing["observedMs"] != timing["grid4kMs"]:
         issues.append("timing interrupted or mixed playback paths during this session")
     counts = []
-    expected = {"schema", "platform", "panes"}
+    expected = {"schema", "platform", "panes"} | session_fields(data)
     if device == "switch2":
         expected.add("audioPane")
     panes = data["panes"]

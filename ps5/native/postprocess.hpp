@@ -23,10 +23,11 @@ static void plz_measure(plz_post *s,int w,int h){
     plz_anvil_stats *m=&s->metrics;
     if(m->quality!=s->motion.quality || m->width!=w || m->height!=h)
         *m=(plz_anvil_stats){.width=w,.height=h,.quality=s->motion.quality};
-    int factor=plz_anvil_factor(m->quality,w,h);
+    if(s->motion.anvil_skipped){++m->skipped;return;}
+    // The adaptive policy may already have changed for the next frame.
+    int factor=s->motion.anvil_factor?s->motion.anvil_factor:plz_anvil_factor(m->quality,w,h);
     m->graph_width=(plz_anvil_extent(w,factor)+15)&~15;
     m->graph_height=(plz_anvil_extent(h,factor)+15)&~15;
-    if(s->motion.anvil_skipped){++m->skipped;return;}
     m->latest=s->midpoint_us;m->interval=s->interval_us;
     ++m->frames;
     if(s->motion.anvil_deadline)++m->aborted;
@@ -144,9 +145,10 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
     }
     plz_export_frame(s,out,m->middle,m->middle->pts);
     // A synthesized midpoint can reuse the transform, never a source scanout ticket.
-    if(s->has_dovi && s->metadata.plz_probe_token){
+    if(s->has_dovi && (s->metadata.plz_probe_token || s->metadata.plz_reconstructed)){
         s->midpoint_metadata=s->metadata;
         s->midpoint_metadata.plz_probe_token=0;
+        s->midpoint_metadata.plz_reconstructed=0;
         out->dovi=&s->midpoint_metadata;
     }
     m->queued=1;

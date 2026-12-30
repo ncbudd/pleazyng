@@ -175,6 +175,11 @@ extern "C" int pleazyng_last_display(int* range,int* w,int* h){
     if(displayMode){*range=2;*w=3840;*h=2160;}
     return displayMode;
 }
+extern "C" int pleazyng_source_sample(plz_source_stats* s,plz_anvil_stats* a){
+    s->width=3840;s->height=2160;s->frames=43201;s->fel=43201;
+    s->last=s->last_pts=1800000000;s->longest=41667;
+    pleazyng_anvil_sample(a);return 1;
+}
 extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
     if(!displayMode)return 0;
     *v={3840,2160,4,5000000,41666,3,1,5000000,5080000,124998,1,240,144,2};return 1;
@@ -1237,6 +1242,9 @@ int main(int argc,char** argv){
         assert(cJSON_IsTrue(plz::prop(sequence,"simulation")) && cJSON_IsFalse(plz::prop(sequence,"dolbyVsifSubmitted")));
         auto example=cJSON_GetArrayItem(plz::prop(sequence,"samples"),0);
         assert(std::string(plz::prop(example,"compatibilityMarker")->valuestring)=="9007199254740995");
+        auto foreground=plz::prop(saved.get(),"source");
+        assert(plz::prop(foreground,"frames")->valueint==43201);
+        assert(plz::prop(foreground,"sourceSpanUs")->valueint==1800000000);
         auto anvil=plz::prop(saved.get(),"anvil");
         assert(plz::prop(anvil,"quality")->valueint==4);
         assert(plz::prop(anvil,"graphWidth")->valueint==240 && plz::prop(anvil,"graphHeight")->valueint==144);

@@ -120,20 +120,29 @@ class Counters(unittest.TestCase):
         self.assertEqual(hardware.soak(data, "grid"), [])
 
     def test_ps5_playback_diagnostics(self):
-        data = dict(schema=1, displayWidth=3840, displayHeight=2160, felReconstructed=12, felBase=0, panes=[
+        data = dict(schema=1, displayWidth=3840, displayHeight=2160, felReconstructed=43201, felBase=0,
+                    source=dict(width=3840, height=2160, frames=43201, fel=43201, midpoints=43200,
+                                corrections=43200, breaks=0, longestGapUs=41667, spanUs=1800000000,
+                                sourceSpanUs=1800000000), panes=[
             dict(pane=i, width=3840, height=2160, decoded=44640, submitted=44640, native=0,
                  directTextures=0, recovered=0, longestGapMs=45, spanMs=1859917, sourceSpanMs=1859917)
             for i in range(1, 5)])
         self.assertFalse(hardware.ps5_counters(data, "grid"))
         self.assertTrue(hardware.ps5_counters(data, "grid", 30))
         self.assertFalse(hardware.ps5_counters(data, "fel"))
-        self.assertTrue(hardware.ps5_counters(dict(data, felBase=1), "fel"))
+        # Aggregate counts may include previews or other titles.
+        self.assertFalse(hardware.ps5_counters(dict(data, felBase=1), "fel"))
+        self.assertTrue(hardware.ps5_counters(dict(data, source=None), "fel"))
+        for field, value in (("frames", 50000), ("fel", 43200), ("breaks", 1), ("width", 1920),
+                             ("spanUs", 1799999999), ("longestGapUs", 250001)):
+            short = dict(data["source"], **{field: value})
+            self.assertTrue(hardware.ps5_counters(dict(data, source=short), "fel"))
         self.assertTrue(hardware.ps5_counters(data, "neural"))
         data["anvil"] = dict(quality=2, width=3840, height=2160, graphWidth=3840, graphHeight=2176,
-                             frames=50, aborted=0, late=0, skipped=0, slowestUs=34000, totalUs=1200000, budgetUs=41000)
+                             frames=43200, aborted=0, late=0, skipped=0, slowestUs=34000, totalUs=1200000000, budgetUs=1800000000)
         self.assertFalse(hardware.ps5_counters(data, "neural"))
         data["anvil"].update(graphWidth=1920, aborted=1, slowestUs=47000)
-        self.assertEqual(len(hardware.ps5_counters(data, "neural")), 3)
+        self.assertEqual(len(hardware.ps5_counters(data, "neural")), 4)
         data["panes"][0].update(longestGapMs=320, submitted=44000)
         self.assertEqual(len(hardware.ps5_counters(data, "grid")), 3)
         data["panes"][2]["pane"] = 2
@@ -141,13 +150,20 @@ class Counters(unittest.TestCase):
             hardware.ps5_counters(data, "grid")
 
     def test_single_player_throughput(self):
-        timing = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+        timing = dict(schema=1, session=12345, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
-        stats = dict(schema=1, platform="xbox", error=0, width=3840, height=2160, profile=7, sourceFrames=43200,
+        stats = dict(schema=1, session=12345, platform="xbox", error=0, width=3840, height=2160, profile=7, sourceFrames=43200,
                      fel=43200, rpuOnly=0, midpoints=0, d3d11va=43200, gpu=43200, overBudget=0,
                      toneMapped=43200, peakUs=35000)
         flags = ["toneMapped", "gpu", "d3d11va"]
         self.assertFalse(hardware.check_single(stats, timing, "fel", 24, flags))
+        self.assertTrue(hardware.check_single(stats, dict(timing, session=67890), "fel"))
+        legacy = stats.copy()
+        del legacy["session"]
+        self.assertTrue(hardware.check_single(legacy, timing, "fel"))
+        for invalid in (True, 0, 2**53, "12345"):
+            with self.assertRaises(ValueError):
+                hardware.check_single(dict(stats, session=invalid), timing, "fel")
         for key, value in [("width", 1920), ("toneMapped", 1), ("gpu", 43201), ("profile", 8),
                            ("peakUs", 42100), ("overBudget", 1), ("fel", 43199)]:
             self.assertTrue(hardware.check_single(dict(stats, **{key: value}), timing, "fel", 24, flags))
@@ -161,9 +177,9 @@ class Counters(unittest.TestCase):
             hardware.check_single(stats, dict(timing, platform="switch2"), "fel")
 
     def test_switch_continuous_routes(self):
-        timing = dict(schema=1, platform="switch2", error=0, intervals=360, breaks=0, observedMs=1800000,
+        timing = dict(schema=1, session=12345, platform="switch2", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
-        stats = dict(schema=1, platform="switch2", error=0, decoded=43161, shown=43157, dropped=0,
+        stats = dict(schema=1, session=12345, platform="switch2", error=0, decoded=43161, shown=43157, dropped=0,
                      fel=43157, rpuOnly=0, midpoints=0, midpointMisses=0, seeks=0, rebuffers=0,
                      serverConverted=0, elapsedMs=1805000, tenBit=43157)
         self.assertFalse(hardware.check_single(stats, timing, "fel", 24000/1001, ["tenBit"]))
@@ -175,13 +191,14 @@ class Counters(unittest.TestCase):
             self.assertTrue(hardware.check_single(dict(stats, **{key: value}), timing, "neural", 24000/1001))
 
     def test_four_independent_panes(self):
-        timing = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+        timing = dict(schema=1, session=12345, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=0, neural4kMs=0, grid4kMs=1800000, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(width=3840, height=2160, profile=0, sourceFrames=43200, fel=0, rpuOnly=0,
                      midpoints=0, d3d11va=43200, gpu=0, overBudget=0, peakUs=30000)
-        xbox = dict(schema=1, platform="xbox", panes=[
+        xbox = dict(schema=1, session=12345, platform="xbox", panes=[
             dict(route="embedded", decoder=stats.copy(), softwareRetry=False) for _ in range(4)])
         self.assertEqual(hardware.check_grid(xbox, timing), [])
+        self.assertTrue(hardware.check_grid(xbox, dict(timing, session=67890)))
         self.assertTrue(hardware.check_grid(xbox, timing, 30))
         self.assertTrue(hardware.check_grid(xbox, timing, 20))
         self.assertTrue(hardware.check_grid(xbox, dict(timing, breaks=1)))
@@ -199,7 +216,7 @@ class Counters(unittest.TestCase):
         xbox["panes"][1]["decoder"]["url"] = "invalid"
         with self.assertRaises(ValueError):
             hardware.check_grid(xbox, timing)
-        switch = dict(schema=1, platform="switch2", audioPane=3, panes=[
+        switch = dict(schema=1, session=12345, platform="switch2", audioPane=3, panes=[
             dict(index=i, width=3840, height=2160, decoded=43205, shown=43200, dropped=0,
                  fel=0, rpuOnly=0, midpoints=0, midpointMisses=0) for i in range(4)])
         with self.assertRaises(ValueError):

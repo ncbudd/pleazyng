@@ -64,29 +64,31 @@
             }
             // While open is running the worker still owns the decoder fields.
             if (!playing) {decoder.reset();return;}
+            const auto stats=decoder->pictures.snapshot();
             try {
                 JsonObject data;
                 data.Insert(L"platform",JsonValue::CreateStringValue(L"xbox"));
+                data.Insert(L"session",JsonValue::CreateNumberValue(static_cast<double>(soak.session)));
                 auto count=[&](const wchar_t *name,unsigned n){data.Insert(name,JsonValue::CreateNumberValue(n));};
                 count(L"schema",1);count(L"width",decoder->width);count(L"height",decoder->height);
                 count(L"profile",decoder->profile);count(L"error",failed?1u:0u);
-                count(L"fel",decoder->enhanced.load());count(L"rpuOnly",decoder->mapped.load());
-                count(L"midpoints",decoder->generated.load());count(L"gpu",decoder->onGpu.load());
-                count(L"d3d11va",decoder->decodedOnDevice.load());
-                count(L"overBudget",decoder->missed.load());count(L"peakUs",decoder->maximumUs.load());
-                auto frames=decoder->delivered.load();
+                count(L"fel",stats.enhanced);count(L"rpuOnly",stats.mapped);
+                count(L"midpoints",stats.generated);count(L"gpu",stats.onGpu);
+                count(L"d3d11va",stats.decodedOnDevice);
+                count(L"overBudget",stats.missed);count(L"peakUs",stats.maximumUs);
+                auto frames=stats.delivered;
                 count(L"sourceFrames",frames);
                 count(L"toneMapped",decoder->toneMap?frames:0);
                 report=data.Stringify();
             }catch(...) {report.clear();}
-            lastPath=(decoder->toneMap?L"Last playback • SDR tone mapping   •   ":L"Last embedded playback   •   ")+std::to_wstring(decoder->delivered.load())+
-                L" source frames   •   "+std::to_wstring(decoder->missed.load())+L" over budget   •   "+
-                std::to_wstring(decoder->maximumUs.load()/1000)+L" ms peak\n"+
-                std::to_wstring(decoder->enhanced.load())+L" FEL   •   "+
-                std::to_wstring(decoder->mapped.load())+L" RPU only   •   "+
-                std::to_wstring(decoder->decodedOnDevice.load())+L" D3D11VA frames   •   "+
-                std::to_wstring(decoder->onGpu.load())+L" GPU conversions   •   "+
-                std::to_wstring(decoder->generated.load())+L" neural midpoints";
+            lastPath=(decoder->toneMap?L"Last playback • SDR tone mapping   •   ":L"Last embedded playback   •   ")+std::to_wstring(stats.delivered)+
+                L" source frames   •   "+std::to_wstring(stats.missed)+L" over budget   •   "+
+                std::to_wstring(stats.maximumUs/1000)+L" ms peak\n"+
+                std::to_wstring(stats.enhanced)+L" FEL   •   "+
+                std::to_wstring(stats.mapped)+L" RPU only   •   "+
+                std::to_wstring(stats.decodedOnDevice)+L" D3D11VA frames   •   "+
+                std::to_wstring(stats.onGpu)+L" GPU conversions   •   "+
+                std::to_wstring(stats.generated)+L" neural midpoints";
             decoder.reset();
         }
     }

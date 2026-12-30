@@ -28,6 +28,7 @@ def wire_videoout(app, replace):
     # Its GPU uniform block ends before the CPU-only correlation token.
     replace(app / "media/include/evo_dovi.h", "} evo_dovi_params;",
             "    uint64_t plz_probe_token; /* CPU only */\n"
+            "    int plz_reconstructed; /* source picture used a FEL residual */\n"
             "    int plz_base_trc; /* nonzero only for a compatible, unmodified base */\n} evo_dovi_params;")
     # Publish and read the timing and CPU-only ticket under the same lock.
     # Otherwise a second frame can replace display_pts_us after the snapshot.
