@@ -303,18 +303,18 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertNotIn('self.click("Downloads")', harness[downloads:empty_state])
         self.assertLess(downloads, empty_state)
 
-    def test_missing_linux_back_semantics_is_recorded_before_pointer_fallback(self):
+    def test_unnamed_linux_back_semantics_is_recorded_before_pointer_fallback(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(
             linux_desktop_interactive_qa.DesktopUiSession
         )
         session.findings = []
         session.events = []
-        session.request = Mock(
-            side_effect=(
-                [{"tree_index": 10, "name": "", "role": "push button"}],
-                [{"tree_index": 0, "name": "", "role": "panel", "bounds": None}],
-            )
-        )
+        session.last_nodes = [
+            {"name": "org.snapetech.pleazyng", "role": "application"},
+            {"name": "", "role": "push button"},
+            {"name": "More", "role": "push button"},
+        ]
+        session.request = Mock()
         session.capture = Mock()
         session.wait_until_visible = Mock(return_value=False)
         session.pointer_click = Mock()
@@ -326,12 +326,8 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
             session.return_from_movie_details("Maestro Movie")
 
             self.assertEqual(
-                json.loads((session.evidence / "movie-details-native-buttons.json").read_text(encoding="utf-8")),
-                [{"tree_index": 10, "name": "", "role": "push button"}],
-            )
-            self.assertEqual(
-                json.loads((session.evidence / "movie-details-native-diagnostics.json").read_text(encoding="utf-8")),
-                [{"tree_index": 0, "name": "", "role": "panel", "bounds": None}],
+                json.loads((session.evidence / "movie-details-atspi-snapshot.json").read_text(encoding="utf-8")),
+                session.last_nodes,
             )
 
         self.assertEqual(
@@ -340,8 +336,9 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
                 {
                     "screen": "movie details",
                     "control": "Back",
-                    "issue": "visible button is absent from the AT-SPI tree",
+                    "issue": "visible Back control has no accessible name in the AT-SPI tree",
                     "position": {"x": 26, "y": 34},
+                    "unnamed_button_nodes": [{"tree_index": 1, "name": "", "role": "push button"}],
                 }
             ],
         )
@@ -351,14 +348,11 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
                 unittest.mock.call("movie-details-back-missing-accessibility"),
             ]
         )
-        self.assertEqual(
-            session.request.call_args_list,
-            [unittest.mock.call("dump-buttons"), unittest.mock.call("dump-diagnostics")],
-        )
+        session.request.assert_not_called()
         session.pointer_click.assert_called_once_with(
             26,
             34,
-            purpose="return from movie details after recording the missing Back accessibility node",
+            purpose="return from movie details after recording the unnamed Back control",
         )
         session.click.assert_not_called()
         session.wait.assert_called_once_with("Maestro Movie")

@@ -491,39 +491,35 @@ class DesktopUiSession:
         if self.wait_until_visible("Back", timeout=3):
             self.click("Back")
         else:
-            # Keep the full native button metadata with the finding so a
-            # missing name can be distinguished from a missing AT-SPI node.
-            try:
-                button_details = self.request("dump-buttons")
-                (self.evidence / "movie-details-native-buttons.json").write_text(
-                    json.dumps(button_details, indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8",
-                )
-            except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-                (self.evidence / "movie-details-native-buttons-error.txt").write_text(
-                    str(error) + "\n", encoding="utf-8"
-                )
-            try:
-                detailed_nodes = self.request("dump-diagnostics")
-                if not isinstance(detailed_nodes, list):
-                    raise RuntimeError("AT-SPI diagnostic dump returned a malformed tree")
-                (self.evidence / "movie-details-native-diagnostics.json").write_text(
-                    json.dumps(detailed_nodes, indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8",
-                )
-            except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-                (self.evidence / "movie-details-native-diagnostics-error.txt").write_text(
-                    str(error) + "\n", encoding="utf-8"
-                )
-            # Preserve the app-level accessibility defect while using the
+            # Reuse the tree from the final label poll. Separate AT-SPI
+            # subprocesses can see different/transient trees, which made prior
+            # button-detail dumps contradict the full tree. Keep one stable
+            # snapshot and identify unnamed buttons from that observation.
+            snapshot = list(self.last_nodes)
+            (self.evidence / "movie-details-atspi-snapshot.json").write_text(
+                json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            unnamed_buttons = [
+                {
+                    "tree_index": index,
+                    "name": str(node.get("name") or ""),
+                    "role": str(node.get("role") or ""),
+                }
+                for index, node in enumerate(snapshot)
+                if str(node.get("role") or "").lower() in ("button", "push button")
+                and not str(node.get("name") or "").strip()
+            ]
+            # Preserve the app-level accessible-name defect while using the
             # visible control to continue qualifying independent destinations.
             # The arrow is at the stable top-left position in this workflow's
             # 1600x1200 Xvfb desktop, as captured in movie-details.png.
             finding = {
                 "screen": "movie details",
                 "control": "Back",
-                "issue": "visible button is absent from the AT-SPI tree",
+                "issue": "visible Back control has no accessible name in the AT-SPI tree",
                 "position": {"x": 26, "y": 34},
+                "unnamed_button_nodes": unnamed_buttons,
             }
             self.findings.append(finding)
             self.events.append({"action": "accessibility-finding", **finding})
@@ -531,7 +527,7 @@ class DesktopUiSession:
             self.pointer_click(
                 26,
                 34,
-                purpose="return from movie details after recording the missing Back accessibility node",
+                purpose="return from movie details after recording the unnamed Back control",
             )
         self.wait(return_label)
 
