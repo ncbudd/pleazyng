@@ -37,6 +37,7 @@ def switch(nro, archive, version):
                      "pleazyng/LICENSE", "player/Makefile",
                      "player/source/midpoint.h", "player/source/motion_weights.hpp",
                      "player/source/game_avc.h", "player/source/game.c",
+                     "player/source/record_ts.h", "player/source/record.c",
                      "player/source/extras.c", "player/source/novel.h"):
             require(sources.getmember(name).size > 0, name)
         require("player/source/updatefetch.c" not in sources.getnames(), "foreign updater")

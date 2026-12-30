@@ -39,6 +39,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include <xaudio2.h>
 #include "../common/game_wire.h"
+#include "../common/record_ts.h"
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Storage.FileProperties.h>
 #include <winrt/Windows.Security.Credentials.h>
@@ -283,6 +284,7 @@ struct App : ApplicationT<App> {
     #include "Library.h"
     #include "Game.h"
     #include "Channels.h"
+    #include "Record.h"
     void home() {
         tiles.clear();picking=false;
         refreshHome();
@@ -308,6 +310,9 @@ struct App : ApplicationT<App> {
             else play({L"",L"Direct stream",L""},{value,{},{}});
         });
         button(L"Browse an M3U playlist or RSS podcast",[this]{loadChannels();});
+        button(L"Record direct MPEG-TS stream",[this]{
+            recordOptions(L"Direct stream",address(S(url.Text())));
+        });
         button(L"Download URL for offline playback",[this]{
             auto value=address(S(url.Text()));S path=Uri(value).Path().c_str();
             auto dot=path.rfind(L'.');

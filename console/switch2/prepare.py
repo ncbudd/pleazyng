@@ -200,9 +200,9 @@ edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || 
     v->width = par->width & ~1;""")
 
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "game_wire.h", "game_avc.h"):
+for name in ("novel.h", "midpoint.h", "game_wire.h", "game_avc.h", "record_ts.h"):
     shutil.copy(ROOT / "console/common" / name, src)
-for name in ("extras.h", "extras.c", "game.c"):
+for name in ("extras.h", "extras.c", "game.c", "record.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
 edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")
@@ -226,10 +226,10 @@ edit("net.c", "    if (r->total_size) {", """    if (r->game_sequence) {
     } else if (r->total_size) {""")
 for name in ("main.c","app_settings.c"):
     edit(name, '#include "app.h"', '#include "app.h"\n#include "extras.h"')
-edit("settings.h","    SETTING_FEL,", "    SETTING_FEL, SETTING_NEURAL, SETTING_BOOKS, SETTING_GAMES, SETTING_PANES,")
+edit("settings.h","    SETTING_FEL,", "    SETTING_FEL, SETTING_NEURAL, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES,")
 edit("settings.h","bool fel_auto;","bool fel_auto, neural;")
-edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Multiview controls"),')
-edit("settings.c","SETTING_FEL, SETTING_JF_QUALITY","SETTING_FEL, SETTING_NEURAL, SETTING_JF_QUALITY, SETTING_BOOKS, SETTING_GAMES, SETTING_PANES")
+edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Record live TV"), N_("Multiview controls"),')
+edit("settings.c","SETTING_FEL, SETTING_JF_QUALITY, SETTING_COUNT","SETTING_FEL, SETTING_NEURAL, SETTING_JF_QUALITY, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES")
 edit("settings.c","c->fel_auto = true;","c->fel_auto = true;\n    c->neural = false;")
 edit("settings.c",'else if (isKey(line, length, "fel_auto"))','else if (isKey(line, length, "neural"))\n        c->neural = !strcmp(value, "1");\n    else if (isKey(line, length, "fel_auto"))')
 edit("settings.c",'fprintf(f, "fel_auto=', 'fprintf(f, "neural=%d\\n", c->neural);\n    fprintf(f, "fel_auto=')
@@ -238,6 +238,7 @@ edit("settings.c","case SETTING_FEL: c->","case SETTING_NEURAL: c->neural = !c->
 edit("settings.c","case SETTING_FEL: snprintf",'case SETTING_NEURAL: snprintf(out, size, "%s", c->neural ? "Neural (CPU)" : T("Off")); break;\n    case SETTING_FEL: snprintf')
 edit("app_settings.c","    case SETTING_LIBRARY:",'''    case SETTING_BOOKS: plzShelf(); break;
     case SETTING_GAMES: plzGames(); break;
+    case SETTING_RECORDER: plzRecord(); break;
     case SETTING_PANES: appShowMessage(app,"Play a video, then press ZL + ZR to add a pane.",now); break;
     case SETTING_LIBRARY:''')
 edit("app_settings.c","        settingStep(&app->config, row, delta);","        settingStep(&app->config, row, delta);\n        plzSetMotion(app->config.neural);")
@@ -246,7 +247,7 @@ edit("main.c","        appUpdatesTick(&app, now);","""        if (!app.player &&
             gfxEnd();continue;
         }
         appUpdatesTick(&app, now);""")
-edit("main.c","            bool keep = playerInput(",'''            if (plzPaneInput(padGetButtonsDown(&pad),padGetButtons(&pad),now)) pressed=0;
+edit("main.c","            bool keep = playerInput(",'''            pressed=plzPaneButtons(pressed,padGetButtonsDown(&pad),padGetButtons(&pad),now);
             bool keep = playerInput(''')
 edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    if (plzGrid(app->player,frame,now)) return;
     if (frame)

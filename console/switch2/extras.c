@@ -23,7 +23,7 @@
 #define NIGHT GFX_RGB(12,17,23)
 #define DIM GFX_RGB(158,170,188)
 static struct {
-    enum { CLOSED, SHELF, READING, GAMES } view;
+    enum { CLOSED, SHELF, READING, GAMES, RECORDING } view;
     char (*titles)[256],folder[640],mark[640],notice[100];
     int count,index,width,height;
     PlzBook *book;
@@ -148,10 +148,15 @@ static void turnPage(int direction,int chapter) {
     } else if(!loadPart(library.leaf+direction))return;
     remember();
 }
+void plzRecord(void){library.view=RECORDING;plzInitRecorder();}
 void plzGames(void){library.view=GAMES;library.index=0;library.notice[0]=0;}
 bool plzOverlay(uint64_t keys,uint64_t held,PadState *pad) {
     if(library.view==CLOSED)return false;
     gfxClear(NIGHT);
+    if(library.view==RECORDING) {
+        if(!plzRecorder(keys))library.view=CLOSED;
+        return true;
+    }
     if(library.view==GAMES) {
         if(!plzGameFrame(keys,held,pad))library.view=CLOSED;
         return true;
@@ -210,13 +215,14 @@ static void closePane(int i) {
     if(panes[i].v)videoClose(panes[i].v);
     memset(&panes[i],0,sizeof panes[i]);focus=-1;
 }
-void plzClosePanes(void){for(int i=0;i<3;++i)closePane(i);}
+static bool pendingZL;
+void plzClosePanes(void){pendingZL=false;for(int i=0;i<3;++i)closePane(i);}
 void plzExit(void) {
-    plzClosePanes();plzEndGame();
+    plzClosePanes();plzEndGame();plzFinishRecording();
     if(library.view==READING)closeBook();
     free(library.titles);library.titles=NULL;
 }
-bool plzPaneInput(uint64_t down,uint64_t held,uint64_t now) {
+static bool plzPaneInput(uint64_t down,uint64_t held,uint64_t now) {
     if(!(held&HidNpadButton_ZL))return false;
     if(down&HidNpadButton_ZR) {
         int i=0;
@@ -242,6 +248,14 @@ bool plzPaneInput(uint64_t down,uint64_t held,uint64_t now) {
         return true;
     }
     return false;
+}
+// ZL alone rewinds. Wait for release to distinguish it from a grid chord.
+uint64_t plzPaneButtons(uint64_t pressed,uint64_t down,uint64_t held,uint64_t now) {
+    if(down&HidNpadButton_ZL)pendingZL=true;
+    if(plzPaneInput(down,held,now)){pendingZL=false;return 0;}
+    if(held&HidNpadButton_ZL)return pressed&~(uint64_t)HidNpadButton_ZL;
+    if(pendingZL){pendingZL=false;pressed|=HidNpadButton_ZL;}
+    return pressed;
 }
 static void fit(const GfxVideoFrame *f,int i,int solo,double aspect) {
     if(!f || aspect<=0)return;

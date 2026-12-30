@@ -36,7 +36,30 @@ static void books(const char *path) {
     data[book->leaf[0].start]^=4;
     assert(!plz_unzip(book,book->leaf));free(book);free(data);
 }
+#include "record_ts.h"
+static void test_ts(void) {
+    uint8_t input[188*8]={0},out[PLZ_TS_CHUNK+187];
+    for(size_t i=0;i<sizeof input;i+=188){input[i]=0x47;input[i+3]=0x10;input[i+9]=(uint8_t)i;}
+    for(size_t split=1;split<sizeof input;++split){
+        PlzTs t={0};
+        int n=plz_ts_feed(&t,input,split,out);
+        assert(n==(int)(split/188*188)&&!memcmp(out,input,(size_t)n));
+        int m=plz_ts_feed(&t,input+split,sizeof input-split,out);
+        assert(n+m==(int)sizeof input && !memcmp(out,input+n,(size_t)m));
+        assert(plz_ts_ready(&t)&&!t.pending);
+    }
+    PlzTs t={0};t.bytes=PLZ_TS_LIMIT-188;
+    assert(plz_ts_feed(&t,input,sizeof input,out)==188&&t.bytes==PLZ_TS_LIMIT&&!t.pending);
+    t.bytes=0;input[188]=0;
+    assert(plz_ts_feed(&t,input,sizeof input,out)<0&&!plz_ts_ready(&t));
+    input[188]=0x47;input[3]=0x90;
+    assert(plz_ts_feed(&t,input,sizeof input,out)<0);
+    input[3]=0x30;input[4]=183;
+    assert(plz_ts_feed(&t,input,sizeof input,out)<0);
+    puts("MPEG-TS recording packet splits, limit and damaged inputs passed");
+}
 int main(int argc,char **argv) {
+    test_ts();
     assert(argc==3);books(argv[1]);books(argv[2]);
     assert(plz_gateway("https://host.local:8443")&&!plz_gateway("https://x@foo")&&!plz_gateway("https://a:65536"));
     assert(!plz_key("invalid")&&plz_key("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"));

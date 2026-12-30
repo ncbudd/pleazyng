@@ -27,6 +27,9 @@
                     if(tiles.size()==2)button(L"Start multiview",[this]{openGrid();});
                 } else play({L"",channel.title,channel.audio?L"audio":L"tvchannel"},source);
             });
+            if(!channel.audio&&!picking)button(L"Record   •   "+channel.title,[this,channel]{
+                recordOptions(channel.title,channel.url);
+            });
             if(channel.audio) {
                 S path=Uri(channel.url).Path().c_str();
                 auto dot=path.rfind(L'.');
