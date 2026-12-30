@@ -6,7 +6,8 @@ fail() { printf 'Pleazyng: %s\n' "$*" >&2; exit 1; }
 base=$(dirname "$(realpath "$0")")
 bundle=$base/runtime
 case "$base" in *:*) fail 'Extract to a path without a colon.' ;; esac
-root=$(sysctl -n compat.linux.emul_path 2>/dev/null) || fail 'Enable Linuxulator with service linux onestart. See FREEBSD.txt.'
+# FreeBSD desktops and dbus-run-session may omit the system sbin directory.
+root=$(/sbin/sysctl -n compat.linux.emul_path) || fail 'Enable Linuxulator with service linux onestart. See FREEBSD.txt.'
 case "$root" in ''|/|[!/]*) fail 'Invalid compat.linux.emul_path.' ;; esac
 loader=
 for entry in lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2 usr/lib64/ld-linux-x86-64.so.2; do

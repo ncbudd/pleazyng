@@ -28,9 +28,15 @@ install -m 755 /tmp/test-mpv ./test-mpv
 cat > smoke.sh <<'USER'
 set -eu
 export PATH=/bin:/usr/bin:/usr/local/bin
+/sbin/sysctl compat.linux.emul_path
+ls -ld /compat/ubuntu/bin /compat/ubuntu/lib /compat/ubuntu/proc/self/status /compat/ubuntu/sys/class /compat/ubuntu/dev/shm 2>/dev/null || :
 cd "$HOME/Pleazyng test"
 ulimit -c 0
-./pleazyng-freebsd --check-runtime
+if ! ./pleazyng-freebsd --check-runtime; then
+    /compat/ubuntu/bin/bash -c 'id; uname -a; ls -la "$HOME"; cat /etc/os-release' || :
+    /compat/ubuntu/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 --library-path "$PWD/runtime/lib" --list "$PWD/runtime/pleazyng" || :
+    exit 1
+fi
 # Test only the in-bundle decoder. No FreeBSD mpv package is installed.
 probe=0
 timeout 40 /compat/ubuntu/usr/bin/env LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
@@ -48,6 +54,7 @@ cleanup() {
     if [ -n "${app:-}" ]; then kill "$app" 2>/dev/null || :; fi
     kill "$wm" 2>/dev/null || :
     tail -n 25 "$HOME/sway.log"
+    ls -l "$XDG_RUNTIME_DIR"
     if [ -f "$HOME/app.log" ]; then tail -n 90 "$HOME/app.log"; fi
 }
 trap cleanup EXIT
@@ -82,4 +89,7 @@ done
 echo 'No Pleazyng window appeared' >&2
 exit 1
 USER
-su -l desktop -c 'dbus-run-session -- sh "$HOME/smoke.sh"'
+su -l desktop -c 'dbus-run-session -- sh "$HOME/smoke.sh"' || {
+    dmesg | tail -n 30
+    exit 1
+}
