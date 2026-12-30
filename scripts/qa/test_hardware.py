@@ -54,6 +54,9 @@ class Reports(unittest.TestCase):
         for key in ("vega", "roku", "harmonyos", "browser"):
             self.assertIn("Jellyfin or Emby", self.templates[key]["cases"]["unattendedDvr"]["test"])
             self.assertIn("/public.m3u", self.templates[key]["cases"]["independentLibraries"]["test"])
+        for key in ("browser", "vega"):
+            self.assertIn("/live.ts", self.templates[key]["cases"]["localIptvRecording"]["test"])
+            self.assertIn("manual rejoin", self.templates[key]["cases"]["watchTogether"]["test"])
         self.assertIn("/live.ts", self.templates["ps5"]["cases"]["localIptvRecording"]["test"])
 
     def test_missing_evidence_and_unsupported_cases(self):

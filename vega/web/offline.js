@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Save direct public files only. The object store has no addresses, auth
 // headers, cookies or persistent file handles. Blob URLs last one playback.
+import { capture } from "./record.js";
+
 const fileLimit = 64 * 1024 * 1024;
 const totalLimit = fileLimit * 4;
 const direct = /\.(?:mp4|webm|m4a|m4b|ogg|mp3|flac|wav|opus|aac)$/i;
@@ -85,7 +87,7 @@ export async function setupOffline(selected, play) {
   const get = id => document.getElementById("offline-" + id);
   const list = get("list"), status = get("status");
   const tell = message => { status.textContent = message; };
-  let db, items = [], active = null;
+  let db, items = [], active = null, recording = false;
   try {
     db = await openFiles();
     await refresh();
@@ -96,7 +98,9 @@ export async function setupOffline(selected, play) {
   function buttons() {
     get("play").disabled = get("remove").disabled = !items.length;
     get("save").disabled = !!active;
-    get("cancel").hidden = !active;
+    get("cancel").hidden = !active || recording;
+    get("record").disabled = get("minutes").disabled = !!active;
+    get("stop").hidden = get("discard").hidden = !recording;
   }
   async function refresh() {
     items = await db.list();
@@ -116,6 +120,50 @@ export async function setupOffline(selected, play) {
       await refresh();
       tell("Removed the offline copy.");
     } catch { tell("Could not remove the copy."); }
+  };
+  get("stop").onclick = () => { if (recording) active.abort("save"); };
+  get("discard").onclick = () => { if (recording) active.abort("discard"); };
+  get("record").onclick = async () => {
+    if (active) return;
+    const item = selected(), minutes = Number(get("minutes").value);
+    if (!item || item.kind !== "media" || !/\.ts$/i.test(item.url) || ![1,5,15,30].includes(minutes))
+      return tell("Save and select a public .ts stream as Audio or video first.");
+    const controller = active = new AbortController();
+    const timer = setTimeout(() => controller.abort("save"), minutes * 60000);
+    let idle;
+    const arm = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => controller.abort("timeout"), 20000);
+    };
+    recording = true;
+    buttons();
+    arm();
+    tell("Opening " + item.name + "…");
+    try {
+      const stream = await capture(item, controller, size => {
+        arm();
+        tell("Recording " + item.name + " · " + (size / 1048576).toFixed(1) + " MiB");
+      });
+      clearTimeout(timer);
+      clearTimeout(idle);
+      get("stop").hidden = get("discard").hidden = true;
+      tell("Preparing your recording…");
+      const {remux} = await import("./remux.js");
+      const blob = await remux(stream);
+      await db.save(item.name + " · " + new Date().toLocaleString(), blob);
+      await refresh();
+      list.selectedIndex = items.length - 1;
+      tell("Saved this recording for offline playback.");
+    } catch {
+      tell(controller.signal.reason === "discard" ? "Recording discarded." :
+        "No recording saved. Check the HTTPS stream, AVC/AAC tracks and device storage.");
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(idle);
+      active = null;
+      recording = false;
+      buttons();
+    }
   };
   get("cancel").onclick = () => active?.abort();
   get("save").onclick = async () => {

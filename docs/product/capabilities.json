@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.9",
+  "revision": "2026-12-30.10",
   "platforms": [
     "android",
     "androidTv",
@@ -805,7 +805,9 @@
         "switch2",
         "xboxSeriesS",
         "xboxSeriesX",
-        "ps5"
+        "ps5",
+        "browser",
+        "vega"
       ],
       "availability": "limited",
       "backend": "local-recorder",
@@ -880,6 +882,40 @@
             "ps5/native/live.hpp",
             "ps5/native/recording.hpp",
             "console/common/record_ts.h"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "web-mpegts",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMinutes": 30,
+            "maxMiB": 32,
+            "timeShift": false,
+            "httpsOnly": true
+          },
+          "note": "Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required.",
+          "evidence": [
+            "vega/web/record.js",
+            "vega/web/remux.js",
+            "vega/web/offline.js"
+          ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "web-mpegts",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMinutes": 30,
+            "maxMiB": 32,
+            "timeShift": false,
+            "httpsOnly": true
+          },
+          "note": "Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required.",
+          "evidence": [
+            "vega/web/record.js",
+            "vega/web/remux.js",
+            "vega/web/offline.js"
           ]
         }
       }
@@ -1301,7 +1337,9 @@
         "ps5",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "browser",
+        "vega"
       ],
       "availability": "included",
       "backend": "watch-together",
@@ -1360,6 +1398,34 @@
           "evidence": [
             "console/switch2/watch.c",
             "console/switch2/party_port.cpp"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "web-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "maxDurationDifferenceMs": 1500
+          },
+          "note": "Host or join using a public relay and matching seekable copies. Enter a shared title. The host controls playback. Rejoin manually after disconnecting.",
+          "evidence": [
+            "vega/web/room.js",
+            "vega/web/player.js",
+            "browser/test_rooms.py"
+          ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "web-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "maxDurationDifferenceMs": 1500
+          },
+          "note": "Host or join using a public relay and matching seekable copies. Enter a shared title. The host controls playback. Rejoin manually after disconnecting.",
+          "evidence": [
+            "vega/web/room.js",
+            "vega/web/player.js",
+            "browser/test_rooms.py"
           ]
         }
       }

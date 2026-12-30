@@ -160,6 +160,10 @@ def reports(catalog):
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
         if platform in ("browser", "vega"):
+            cases["localIptvRecording"] = ("Save /live.ts as Audio or video. Record, stop and play the clip offline. "
+                                           "Discard the second attempt and verify that no copy appears.")
+            cases["watchTogether"] = ("Host with a shared title on sync.mp4. Join from another client. Verify guest playback, "
+                                      "pause, seek, title mismatch, disconnect and manual rejoin.")
             cases["downloads"] = ("Save /pulse.mp3 as an audio file and download it. Remove the URL, go offline, "
                                   "restart, play the copy and delete it. Check cancellation separately.")
         if platform in ("switch2", "xboxSeriesS", "xboxSeriesX"):
@@ -289,6 +293,7 @@ def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "video/mp2t")
+                    self.send_header("Access-Control-Allow-Origin", "*")
                     self.send_header("Connection", "close")
                     self.end_headers()
                     if not body:

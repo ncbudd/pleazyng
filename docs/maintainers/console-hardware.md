@@ -44,6 +44,7 @@ The host in generated links comes only from the supplied origin. The kit serves
 synthetic media, never device reports. Keep the server on the test network.
 
 - On Roku use **Saved media and playlists**, on Vega use **Saved media, playlists and podcasts** and on HarmonyOS use **Podcasts and saved media**. Save the origin followed by `/public.m3u` and `/podcast.xml`. Test search, favorites, cold start, playback and removal without signing in to a media server. Confirm a link with a query string cannot be saved.
+- In the browser and Vega apps, save the origin followed by `/live.ts` as **Audio or video**. Select **Record selected TS** and **Stop and save** after 10 seconds. Check offline MP4 playback and repeat with **Discard recording**. Try **Watch Together** with the same shared title on two copies of sync.mp4. Check host controls and a mismatched title. For a local relay test run `python3 browser/test_rooms.py SITE_DIR KIT_DIR` with Python Playwright, Chromium and FFmpeg installed.
 - On PS5 open **Live TV → Record a live stream** and select a duration. Enter the origin followed by `/live.ts`. Stop after 25 seconds and replay the recording from Downloads. Repeat with Discard and with a dropped connection. Check that a failed recording leaves no new file. Use server DVR for a paired private connection.
 - The live fixture uses FFmpeg to repeat the sync pattern in real time. It allows two concurrent capture clients. The short `/channel.ts` file remains available for fixed-length tests.
 

@@ -1,3 +1,5 @@
+import { setupPanes } from "./panes.js";
+import { setupRoom } from "./room.js";
 import { playWithRecovery } from "./recovery.js";
 import { setupOffline } from "./offline.js";
 import { setupSources } from "./sources.js";
@@ -6,6 +8,7 @@ import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
 import { createSmoothingController } from "./smoothing.js";
 
 const video = document.querySelector("video");
+setupRoom(video);
 const output = document.querySelector("#output");
 const status = document.querySelector("#status");
 const strength = document.querySelector("#strength");
@@ -17,6 +20,7 @@ function retireFile() {
 }
 const browserEdition = document.documentElement.dataset.edition === "browser";
 
+setupPanes(video, browserEdition);
 const smoothing = createSmoothingController({
   video, output, status, strength,
   createInput: (url) => new Input({

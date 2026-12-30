@@ -32,8 +32,14 @@
       #videos, input { flex: 1; min-width: 0; }
       #offline-controls { flex-wrap: wrap; }
       #offline-list { max-width: 100%; }
-      #sources-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
-      #sources-controls form { flex-wrap: wrap; }
+      #room-fields, #sources-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
+      #sources-controls form, #panes-form, #panes-actions { flex-wrap: wrap; }
+      #room-fields { display: flex; gap: .5rem; flex-wrap: wrap; }
+      #room-fields input { flex-basis: 10rem; }
+      #screen.grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+      #screen.grid video { position: relative; min-width: 0; min-height: 0; }
+      #screen.grid #output { width: calc(50% - 1px); height: calc(50% - 1px); top: 0; left: 0; }
+      #panes-list { max-width: 100%; }
       #sources-controls input:not([type=checkbox]) { min-width: 12em; }
       #sources-controls select { max-width: 100%; }
       #sources-results, #sources-message { margin: 0.5em 0; }
@@ -194,11 +200,43 @@
           <button id="offline-save">Download selected file</button>
           <button id="offline-cancel" hidden>Cancel download</button>
           <small>Public files up to 64 MiB each, 256 MiB total. Removing a source keeps its downloaded copy.</small>
+          <select id="offline-minutes" aria-label="Recording duration">
+            <option value="1">1 minute</option>
+            <option value="5">5 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+          </select>
+          <button id="offline-record">Record selected TS</button>
+          <button id="offline-stop" hidden>Stop and save</button>
+          <button id="offline-discard" hidden>Discard recording</button>
+          <small>Select a public .ts stream with AVC video and optional AAC audio. Keep this screen open. Recording stops at 32 MiB or the time limit.</small>
           <select id="offline-list" aria-label="Downloads"></select>
           <button id="offline-play">Play offline</button>
           <button id="offline-remove">Delete copy</button>
         </div>
         <div id="offline-status" role="status"></div>
+      </details>
+      <details>
+        <summary>Watch Together</summary>
+        <p>Start a seekable video on each device. Use the same shared title and copies within 1.5 seconds of each other in length.</p>
+        <form id="room-form" autocomplete="off">
+          <fieldset id="room-fields">
+            <input id="room-name" required maxlength="32" aria-label="Display name" placeholder="Display name" />
+            <input id="room-title" required maxlength="512" aria-label="Shared title" placeholder="Shared title" />
+            <input id="room-code" maxlength="12" aria-label="Room code, leave blank to host" placeholder="Code or blank to host" />
+            <select id="room-region" aria-label="Host region">
+              <option value="na">North America</option>
+              <option value="eu">Europe</option>
+              <option value="asia">Asia</option>
+            </select>
+            <button>Host or join</button>
+          </fieldset>
+        </form>
+        <small>The public Open Watch Party relay receives your display name and playback state. Hosting shares the title and duration. The host controls playback.</small>
+        <div class="actions">
+          <span id="room-status" role="status"></span>
+          <button id="room-leave" hidden>Leave room</button>
+        </div>
       </details>
       <details class="extras">
         <summary>Play a game</summary>
@@ -227,6 +265,22 @@
       <label class="extras" id="file-label" hidden>Open a local file
         <input type="file" id="local-file" accept="video/*,audio/*" />
       </label>
+      <details>
+        <summary>Multiview</summary>
+        <small>Start the main video first. Add up to three more videos. Playback depends on the available decoders.</small>
+        <form id="panes-form" autocomplete="off">
+          <input id="panes-url" type="url" aria-label="Additional stream URL" placeholder="https://" required />
+          <button id="panes-add">Add stream</button>
+        </form>
+        <label id="panes-local" hidden>Add a local video<input type="file" id="panes-file" accept="video/*" /></label>
+        <div class="actions" id="panes-actions">
+          <select id="panes-list" aria-label="Video to control"></select>
+          <button id="panes-audio">Listen to this video</button>
+          <button id="panes-remove">Remove</button>
+          <button id="panes-clear">Main video only</button>
+        </div>
+        <span id="panes-status" role="status"></span>
+      </details>
       <div id="screen">
         <video playsinline></video>
         <div id="output"></div>

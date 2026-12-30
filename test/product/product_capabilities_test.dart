@@ -184,6 +184,21 @@ void main() {
     }
   });
 
+  test('Web players use foreground clips and shared titles', () {
+    for (final edition in const [
+      ProductEdition(platform: 'browser', channel: 'web'),
+      ProductEdition(platform: 'vega', channel: 'amazon'),
+    ]) {
+      final capture = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
+      expect(capture.requirement, 'awakeDevice');
+      expect(capture.limits['maxMiB'], 32);
+      expect(capture.limits['timeShift'], isFalse);
+      final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);
+      expect(room.backend, 'web-openwatchparty');
+      expect(room.limits['maxDurationDifferenceMs'], 1500);
+    }
+  });
+
   test('Console rooms require matching seekable media', () {
     for (final platform in ['switch2', 'xboxSeriesS', 'xboxSeriesX']) {
       final edition = ProductEdition(platform: platform, channel: 'direct');

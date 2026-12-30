@@ -23,7 +23,8 @@ def build(out):
         html = html.replace("</head>", f'<link rel="icon" href="data:image/png;base64,{data}"></head>')
     html = html.replace("</style>", css + "</style>")
     policy = ("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-              "img-src 'self' data:; media-src https: blob:; connect-src 'self' https: blob:; "
+              "img-src 'self' data:; media-src https: blob:; connect-src 'self' https: blob: "
+              "wss://na.relay.openwatch.party wss://eu.relay.openwatch.party wss://asia.relay.openwatch.party; "
               "worker-src 'self' blob:; base-uri 'none'; form-action 'none'")
     html = html.replace("<title>Pleazyng</title>",
                         f'<meta http-equiv="Content-Security-Policy" content="{policy}" />\n    <title>Pleazyng</title>')

@@ -36,3 +36,28 @@ review the channel and airtime before confirming. The server applies its
 own recording defaults and continues after the player closes. Open
 **Scheduled recordings** to check the result or cancel a timer. The
 server needs a configured guide, tuner and recording permission.
+
+## Watch Together and short recordings
+
+Start a seekable copy on each device. Open **Watch Together**, enter a display
+name and the same shared title. Leave the code blank to host or enter the
+host's six-character code. Both copies must be within 1.5 seconds of each
+other in length. The host controls play, pause and seeking. Rejoin manually
+after a disconnect. The public relay receives the name and playback status.
+Hosting also sends the shared title and duration.
+
+To save a short live clip, save a public HTTPS .ts link as **Audio or video**.
+Choose a duration and **Record selected TS**. Keep the app open. Use **Stop
+and save** to finish early or **Discard recording** to cancel. Clips stop at
+32 MiB or the selected duration, whichever comes first. Playback uses the
+offline list and shares its storage quota. The stream must allow cross-origin
+access and carry AVC video with optional AAC audio.
+
+## Multiview
+
+Play a main video, then open **Multiview**. Add up to three additional
+direct HTTPS videos. The browser edition can also open local videos.
+Select a pane and choose **Listen to this video** to switch the audio.
+Choose **Main video only** to release the extra decoders. The main video
+owns Watch Together and video processing. Test simultaneous decoder capacity
+on each device.
