@@ -3947,3 +3947,22 @@ integration test determines whether Flutter's desktop test runner can launch
 and tap a Windows widget on this hosted runner. A passing sample will only
 qualify that automation mechanism; the actual Pleazyng Windows app still needs
 its own interactive run.
+
+### Android fold emulator loss and fail-fast cancellation — 2026-12-30 06:35 UTC
+
+The older exact-source mobile matrix
+[`52688765057`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765057)
+from `ee09d9c3e91363f982561f660853e196a8b5f4b5` passed Fold onboarding,
+Jellyfin Home, library/detail browsing, search, playback, and empty Downloads.
+During `Manage profiles and open settings`, Maestro lost its connection to
+`emulator-5554`; subsequent ADB calls reported the fold emulator offline or not
+found. The following Android Back flow failed only after that device loss. The
+host emulator log contains no guest OOM or crash record, so this is an emulator
+or ADB infrastructure failure, not a confirmed app defect. The artifact and
+failure note are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52688765057/`.
+
+Following fail-fast, the remaining phone, Fire TV, Pixel Tablet, Fire Tablet,
+and iOS jobs in that older-source matrix were canceled. The queued newer-source
+matrix remains the path for corrected-source qualification; no unchanged-code
+rerun was started.
