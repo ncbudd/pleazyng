@@ -245,6 +245,42 @@ jobs:
             }
           }
 
+      - name: Expose the matching Visual Studio debug CRT to UI tests
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $architecture = if ($env:PLEZYNG_ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "vswhere.exe was not found: $vswhere"
+          }
+          $vsInstall = (& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1).Trim()
+          if (-not $vsInstall) { throw 'vswhere.exe did not return a Visual Studio installation.' }
+
+          $vsRedist = Join-Path $vsInstall 'VC/Redist/MSVC'
+          $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $names = @('msvcp140d.dll', 'vcruntime140d.dll', 'vcruntime140_1d.dll', 'ucrtbased.dll')
+          $directories = [System.Collections.Generic.List[string]]::new()
+          $report = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui/debug-crt-paths.txt'
+          foreach ($name in $names) {
+            $root = if ($name -eq 'ucrtbased.dll') { $kitsBin } else { $vsRedist }
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+              throw "Debug CRT search root is missing for $name`: $root"
+            }
+            $matches = @(Get-ChildItem -LiteralPath $root -Filter $name -File -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "(?i)[\\/]$architecture[\\/]" } |
+              Sort-Object FullName)
+            if ($matches.Count -eq 0) {
+              throw "Could not locate architecture-matched test runtime $name for $architecture under $root"
+            }
+            $directory = $matches[0].DirectoryName
+            if (-not $directories.Contains($directory)) { $directories.Add($directory) }
+            "$name=$($matches[0].FullName)" | Add-Content -LiteralPath $report -Encoding utf8
+          }
+          $directories | ForEach-Object { $_ | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 }
+          Write-Host "Added $($directories.Count) architecture-matched Visual Studio debug CRT directories to later test steps."
+
       - name: Prepare the Windows runner desktop for UI automation
         shell: pwsh
         timeout-minutes: 5
