@@ -17,9 +17,9 @@ import threading
 import zlib
 
 if __package__:
-    from .check_hdmi_capture import PREFIX_BYTES, decode_carrier
+    from .check_hdmi_capture import PREFIX_BYTES, decode_carrier, legacy_vic
 else:
-    from check_hdmi_capture import PREFIX_BYTES, decode_carrier
+    from check_hdmi_capture import PREFIX_BYTES, decode_carrier, legacy_vic
 
 # Independent renderer readbacks. Each hash covers all active RGB24 bytes,
 # including the three embedded metadata copies. No alpha or row padding.
@@ -35,13 +35,17 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def avi_vic(avi):
+def avi_vic(avi, vendor=None):
     require(len(avi) == 17 and avi[0] == 0x82 and avi[1] in (2, 3, 4) and
             avi[2] == 13 and not sum(avi) % 256, "Bad AVI length, header or checksum")
+    vic = avi[7]
+    if vendor is not None and vendor != VSIF:
+        require(len(vendor) == 28, "Invalid Dolby VSIF")
+        vic = legacy_vic(avi, vendor)
     require(not avi[4] & 0xe0 and not avi[5] & 0xc0 and avi[6] & 12 == 8 and
-            avi[7] in (93, 97) and not avi[8] & 15,
-            "Expected full-range RGB, default colorimetry, no repetition and 2160p24/60")
-    return avi[7]
+            vic in (93, 95, 96, 97) and not avi[8] & 15,
+            "Expected full-range RGB, default colorimetry, no repetition and supported UHD timing")
+    return vic
 
 
 def inspect_rgb(src):
@@ -73,17 +77,33 @@ def inspect_rgb(src):
 
 def check_report(report, capture):
     require(isinstance(report, dict) and type(report.get("schema")) is int and report["schema"] == 1
-            and report.get("dvBarsConsoleVsif") is False, "Expected Sony OS test bars report")
+            and report.get("simulated", False) is False, "Expected Sony OS test bars report")
+    route = report.get("dvBarsRoute", "external")
+    onboard = route == "onboard"
+    require(route in ("external", "onboard") and report.get("dvBarsConsoleVsif") is onboard,
+            "A simulation or inconsistent report cannot verify a capture")
+    if onboard:
+        require(report.get("dvControllerBound") is True and report.get("dvBarsRevealed") is True and
+                report.get("dvBarsRestored") is True and report.get("dvBarsError") == "None" and
+                all(type(report.get(k)) is int and report[k] == 5 for k in ("dvBarsRequests", "dvBarsReplies")),
+                "Incomplete onboard controller transaction")
+        require(capture.get("sampledPacketsMatch") is True and
+                type(report.get("dvBarsHdmi14b")) is bool and
+                report["dvBarsHdmi14b"] is capture.get("hdmi14b") and "vic" in capture,
+                "Onboard bars require matching measured AVI and Dolby VSIF")
+    else:
+        require(not capture.get("hdmi14b"), "External bars use the Dolby OUI packet")
     retired = report.get("dvBarsRetired")
     require(report.get("dvBarsStatus") == "Timer ended" and type(retired) is int and retired >= 2,
             "Incomplete console test")
     vic = report.get("dvBarsVic")
-    require(type(vic) is int and vic in (93, 97) and vic == capture.get("vic", vic), "Console timing mismatch")
+    require(type(vic) is int and vic in (93, 95, 96, 97) and vic == capture.get("vic", vic), "Console timing mismatch")
     require(capture.get("initialCrc32") is not None, "Include the initial picture to compare with the console")
     for key in ("initialCrc32", "steadyCrc32"):
         measured = report.get("dvBars" + key[0].upper() + key[1:])
         require(type(measured) is int and measured == capture[key], "Console CRC mismatch for " + key)
-    return {"consoleReportMatches": True, "consoleVic": vic, "retiredFlips": retired}
+    return {"consoleReportMatches": True, "consoleVic": vic, "retiredFlips": retired,
+            "consoleVsifSubmitted": onboard}
 
 
 def parse_reply(key, raw):
@@ -373,7 +393,10 @@ def main():
     try:
         require(not args.sample_rows or args.run_video, "--sample-rows requires --run-video")
         if args.avi:
-            out["vic"] = avi_vic(bytes.fromhex(args.avi.replace(":", "")))
+            vendor = bytes.fromhex(args.vsif.replace(":", "")) if args.vsif else None
+            out["vic"] = avi_vic(bytes.fromhex(args.avi.replace(":", "")), vendor)
+            if vendor is not None:
+                out.update(sampledPacketsMatch=True, hdmi14b=vendor != VSIF)
         if args.capture:
             require(not args.port and (not args.vsif or args.avi),
                     "Use --capture without a port and supply --avi with --vsif")
@@ -382,9 +405,6 @@ def main():
                 out.update(inspect_rgb(src))
             if args.report:
                 out.update(check_report(json.loads(args.report.read_text(encoding="utf-8")), out))
-            if args.vsif:
-                require(bytes.fromhex(args.vsif.replace(":", "")) == VSIF, "Wrong VSIF")
-                out["sampledPacketsMatch"] = True
         else:
             require(args.port and not args.vsif and not args.report, "Use --port, without --vsif or --report")
             if args.run_bars or args.run_video:

@@ -465,15 +465,17 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     assert(!bridgeReport().active() && !surfaces.front && !surfaces.pending);
     wire_compatibility(0,0,edid.data(),0);
     puts("Initial direct picture matched reference and survived revocation during preroll");
-    for(int deny=0;deny<=3;deny++){
+    for(int deny=0;deny<=4;deny++){
         wire_deny(deny);
         assert(armDirect(live,mode));
         for(int i=0;i<5;i++){
             wire_analyzer(queue(i),i,edid.data(),0,capture.data());
             auto r=bridgeReport();
             assert(r.active() && r.directOffered && r.shown==unsigned(i+1));
-            assert(r.directRc==(deny?-100-deny:0));
-            assert(r.directFrames==(deny?0u:unsigned(i)));
+            const bool fallback=deny>0 && deny<4;
+            assert(r.directRc==(fallback?-100-deny:0));
+            assert(r.surfaces==(fallback?0u:deny==4?unsigned(PLZ_DV_BASE_SURFACES):unsigned(PLZ_DV_SURFACES)));
+            assert(r.directFrames==(fallback?0u:unsigned(i)));
             assert(expected.samples[i].rasterCrc==rgbCrc(capture.data(),capture.size()));
         }
         if(!deny){
@@ -649,8 +651,72 @@ static void check_bars(std::vector<uint32_t>& captured){
     assert(!bars && barReport().state==BarState::Cancelled);
     puts("4K bars: matching first and steady flips, timeout, cancellation, refusal, player entry, unplug and HDR passed");
 }
+static void controller_bars(){
+    const auto mode=pleazyng_videoout_link().active;
+    const auto edid=fixture::standard();
+    const auto tv=parseEdid(edid.data(),edid.size());
+    assert(!startBars(tv,mode,BarRoute::Onboard) && !pleazyng_dv_bars_active());
+    for(auto raw:{edid,fixture::legacy()}){
+        auto screen=parseEdid(raw.data(),raw.size());
+        assert(startBars(screen,mode,BarRoute::Rehearsal));
+        assert(!bars->model->enabled && !bars->model->revealed);
+        for(int i=1;i<=3;i++){
+            wire_bars(raw.data(),0,nullptr,2);
+            assert(bars->model->enabled && bars->model->revealed);
+            auto r=barReport();
+            assert(r.route==BarRoute::Rehearsal && r.retired==unsigned(i) && r.controller.replies==3);
+        }
+        bars->deadline=WireClock::now();
+        wire_bars(raw.data(),0,nullptr,0);
+        auto r=barReport();
+        assert(r.state==BarState::Ended && r.revealed && r.restored && r.legacy==screen.legacy());
+        assert(r.controller.sent==5 && r.controller.replies==5);
+    }
+    for(int fault=1;fault<=5;fault++){
+        assert(startBars(tv,mode,BarRoute::Rehearsal));
+        wire_bars(fault==5?nullptr:edid.data(),fault,nullptr,fault<=3?2:0);
+        auto r=barReport();
+        assert(!r.retired && !r.revealed && !bars && r.state==BarState::Interrupted);
+        assert(r.controller.sent==(fault<=3?3u:0u));
+    }
+    assert(startBars(tv,mode,BarRoute::Rehearsal));
+    wire_bars(edid.data(),0,nullptr,2);
+    pleazyng_dv_close_videoout();
+    assert(!bars && barReport().state==BarState::Cancelled && barReport().restored);
+#ifdef __linux__
+    static fixture::Loopback host;
+    assert(icc::install(host.port));
+    icc::Link link{1,Converter::Flava3,97,8,true,true,true,true};
+    assert(host.port.publish(link,tv,&mode) && startBars(tv,mode,BarRoute::Onboard));
+    host.port.invalidate(1);
+    link.generation=2;
+    assert(host.port.publish(link,tv,&mode));
+    wire_bars(edid.data(),0,nullptr,0);
+    assert(!bars && barReport().state==BarState::Refused && !barReport().controller.sent);
+    assert(startBars(tv,mode,BarRoute::Onboard));
+    auto pid=host.start();
+    std::vector<uint32_t> rgb(3840*2160);
+    for(int i=0;i<3;i++){
+        wire_bars(edid.data(),0,rgb.data(),1);
+        auto r=barReport();
+        assert(r.route==BarRoute::Onboard && r.revealed && !r.restored && r.controller.sent==3);
+        assert(rgbCrc(rgb.data(),rgb.size())==r.crc[i>0]);
+    }
+    bars->deadline=WireClock::now();
+    wire_bars(edid.data(),0,nullptr,0);
+    auto r=barReport();
+    host.expectHandback(pid,r.controller);
+    assert(r.state==BarState::Ended && r.retired==3 && r.restored && !bars);
+    puts("Onboard test bars passed real renderer and two-process ICC simulation");
+#endif
+}
 int main(){
     wire_open();
+    if(std::getenv("PS5_TEST_CONTROLLER_BARS")){
+        controller_bars();
+        wire_close();
+        return 0;
+    }
     auto report=pleazyng_videoout_link();
     check_report(report);
     unsigned vic=plz_output_vic(&report.active);

@@ -16,6 +16,7 @@ from unittest.mock import patch
 import zlib
 
 import ps5_hdmi_capture as bench
+from check_hdmi_capture import hdmi14
 
 SAVED = bytes(32).hex(":")
 STATE = {"model": "vertex fw 1.13", "original": SAVED}
@@ -59,7 +60,7 @@ class BenchTest(unittest.TestCase):
         self.assertEqual(bench.avi_vic(bytes.fromhex("82020de600200861000000000000000000")), 97)
         for offset in (0, 2, 4, 5, 6, 7, 8):
             bad = bytearray.fromhex("82020de600200861000000000000000000")
-            bad[offset] ^= {4: 32, 5: 128, 6: 4}.get(offset, 1)
+            bad[offset] ^= {4: 32, 5: 128, 6: 4, 7: 4}.get(offset, 1)
             bad[3] = (bad[3] - sum(bad)) % 256
             with self.assertRaises(ValueError):
                 bench.avi_vic(bad)
@@ -98,6 +99,30 @@ class BenchTest(unittest.TestCase):
         for bad in (steady_only, dict(capture, vic=93)):
             with self.assertRaises(ValueError):
                 bench.check_report(report, bad)
+
+    def test_onboard_requires_retirement_restore_and_matching_hdmi(self):
+        for vic in (93, 95, 96, 97):
+            for legacy in (True, False):
+                avi = bytearray.fromhex("82020de600200861000000000000000000")
+                avi[7] = 0 if legacy and vic < 96 else vic
+                avi[3] = (avi[3] - sum(avi)) % 256
+                packet = hdmi14(vic) if legacy else bench.VSIF
+                self.assertEqual(bench.avi_vic(avi, packet), vic)
+                with self.assertRaises(ValueError):
+                    bench.avi_vic(avi, packet[:-1])
+                capture = dict(vic=vic, hdmi14b=legacy, sampledPacketsMatch=True, initialCrc32=1, steadyCrc32=2)
+                report = dict(schema=1, dvBarsRoute="onboard", dvBarsConsoleVsif=True, dvControllerBound=True,
+                              dvBarsStatus="Timer ended", dvBarsRetired=3, dvBarsVic=vic, dvBarsHdmi14b=legacy,
+                              dvBarsRevealed=True, dvBarsRestored=True, dvBarsInitialCrc32=1, dvBarsSteadyCrc32=2,
+                              dvBarsRequests=5, dvBarsReplies=5, dvBarsError="None")
+                self.assertTrue(bench.check_report(report, capture)["consoleVsifSubmitted"])
+                for key, value in dict(dvBarsRoute="rehearsal", dvBarsHdmi14b=not legacy, dvBarsReplies=4,
+                                       dvBarsRestored=False, dvBarsRevealed=False, dvControllerBound=False,
+                                       dvBarsError="Timeout", simulated=True).items():
+                    with self.assertRaises(ValueError):
+                        bench.check_report({**report, key: value}, capture)
+                with self.assertRaises(ValueError):
+                    bench.check_report(report, dict(capture, sampledPacketsMatch=False))
 
     def test_no_overwrite(self):
         for key in bench.TOGGLES:

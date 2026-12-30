@@ -17,7 +17,7 @@ gcc -std=gnu11 "${flags[@]}" -c ps5/tests/videoout_wire.c -o "$tmp/port.o"
 gcc -std=gnu11 "${flags[@]}" -c "$player/addons/src/cJSON.c" -o "$tmp/json.o"
 g++ -std=c++17 "${flags[@]}" -pthread ps5/tests/videoout_wire.cpp "$tmp/port.o" "$tmp/json.o" \
     "$ff/libavutil/libavutil.a" -Wl,--gc-sections -lm -o "$tmp/wire"
-(cd "$tmp" && ./wire)
+(cd "$tmp" && PS5_TEST_CONTROLLER_BARS=1 ./wire && ./wire)
 # Cross-check actual RGB from both PS5 framebuffers against the independently
 # captured Linux KMS diagnostic. Include the whole raster, not just metadata.
 (cd "$tmp" && sha256sum -c - <<'BARS'

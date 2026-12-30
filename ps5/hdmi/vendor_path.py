@@ -136,7 +136,7 @@ def sequence(probe, *, analyzer=False):
     require(not stable or run["sink"] == "live-edid", "virtual timing marked as measured")
     if analyzer:
         require(number(probe, "schema", 1, 1) and not probe.get("simulated") and
-                vic in (93, 97) and stable == len(frames), "expected 24 stable live UHD flips")
+                vic in (93, 95, 96, 97) and stable == len(frames), "expected 24 stable live UHD flips")
     last_pts, last_marker, last_id = -(1 << 63), 0, None
     key = "carrierMarker" if analyzer else "compatibilityMarker"
     for frame in frames:
@@ -405,7 +405,7 @@ def _presentation(probe, realtime, framed, simulated):
     shown = number(probe, "dvBridgeShown", 2, 2880 if simulated else (1 << 32)-1)
     expected_status = "Complete" if simulated and shown == 2880 else "Stopped"
     require(status == expected_status, "run incomplete or failed")
-    require(number(probe, "dvBridgeVic") in (93, 97), "invalid 4K timing")
+    require(number(probe, "dvBridgeVic") in (93, 95, 96, 97), "invalid 4K timing")
     profile = number(probe, "dvBridgeProfile")
     require(profile in (5, 7, 8), "unknown Dolby Vision profile")
     number(probe, "dvBridgeQueued", shown)

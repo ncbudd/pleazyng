@@ -5,10 +5,11 @@
 // decoder, selected picture, pending flip and displayed front all let go.
 struct DirectSurfaces {
     uint8_t *base=nullptr;
+    unsigned count=0;
     std::array<std::weak_ptr<uint32_t>,PLZ_DV_SURFACES> users{};
     std::shared_ptr<uint32_t> pending,front;
     std::shared_ptr<uint32_t> take(){
-        if(base)for(size_t i=0;i<users.size();i++)if(users[i].expired()){
+        if(base)for(size_t i=0;i<count;i++)if(users[i].expired()){
             auto ptr=reinterpret_cast<uint32_t*>(base+i*PLZ_DV_STRIDE);
             std::shared_ptr<uint32_t> slot(ptr,[](uint32_t*){});
             users[i]=slot;
@@ -39,7 +40,8 @@ struct BridgeSession {
     const plz_tile_row *map=nullptr;
     WireClock::time_point deadline;
     std::shared_ptr<Transport::Recycle> cache;
-    std::array<Slot,3> slots{};
+    std::array<Slot,PLZ_DV_READY> slots{};
+    unsigned capacity=PLZ_DV_BASE_READY;
     Slot current{};
     std::array<std::pair<uint64_t,int64_t>,8> omitted{};
     unsigned count=0,omit=0;
@@ -139,7 +141,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
     auto vic=plz_output_vic(&mode);
     if(bridge || !map || sequence || barsRunning.load() || wire.waiting() ||
        wire.state==WireState::Submitted || report.load()==PLZ_DV_ARMED || report.load()==PLZ_DV_PROCESSING ||
-       (vic!=93 && vic!=97) || !bridgeEligible(sink,mode,rehearsal || owner || driver))return false;
+       !videoOutUhd(vic) || !bridgeEligible(sink,mode,rehearsal || owner || driver))return false;
     for(unsigned y=0;y<128;++y)for(unsigned x=0;x<512;x+=4)
         for(int i=1;i<4;++i)if(map[y][x+i]!=map[y][x]+i)return false;
 #ifndef __SSE2__
@@ -206,7 +208,7 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
         {
             std::lock_guard<std::mutex> guard(probeLock);
             if(run!=bridge){report.store(PLZ_DV_IDLE);return 0;}
-            full=run->count==run->slots.size();
+            full=run->count>=run->capacity;
             if(!full && bridgeStats.directRequested && bridgeStats.directOffered && !bridgeStats.directRc)
                 target=surfaces.take();
         }
@@ -270,13 +272,17 @@ extern "C" int pleazyng_dv_direct_requested(){
     if(!bridge || !bridgeStats.directRequested)return PLZ_DV_DIRECT_OFF;
     return bridgeStats.directOffered?PLZ_DV_DIRECT_ATTEMPTED:PLZ_DV_DIRECT_NEW;
 }
-extern "C" void pleazyng_dv_direct_offer(void *base,int rc){
+extern "C" void pleazyng_dv_direct_offer(void *base,int rc,unsigned count){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
-    surfaces.base=static_cast<uint8_t*>(base);
+    if(!rc && (!base || (count!=PLZ_DV_SURFACES && count!=PLZ_DV_BASE_SURFACES)))rc=-5;
+    surfaces.base=rc?nullptr:static_cast<uint8_t*>(base);
+    surfaces.count=rc?0:count;
     if(bridge && bridgeStats.directRequested){
         bridgeStats.directOffered=true;
         bridgeStats.directRc=rc;
+        bridgeStats.surfaces=surfaces.count;
+        if(!rc)bridge->capacity=count-1;
     }
 }
 // The decoder may have packed the first picture before the render thread
@@ -332,7 +338,7 @@ extern "C" int pleazyng_dv_bridge_active(){return plzdv::bridgeActive.load();}
 extern "C" int pleazyng_dv_bridge_room(){
     using namespace plzdv;
     std::lock_guard<std::mutex> guard(probeLock);
-    return bridge && bridge->count<bridge->slots.size();
+    return bridge && bridge->count<bridge->capacity;
 }
 extern "C" int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,
         const plz_output_sample *mode,int player,int w,int h,size_t bytes,

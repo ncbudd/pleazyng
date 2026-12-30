@@ -213,7 +213,7 @@ struct Hub {
             bool started=plzdv::armRehearsal(tv,pleazyng_videoout_link().active,direct);
             back();
             page.hint=started?"Play a 4K Dolby Vision movie within 60 seconds. Save measurements after playback.":
-                "Stop other tests. Use fixed 4K SDR at 24 or 60 Hz with a Standard Dolby Vision display.";
+                "Stop other tests. Use fixed 4K SDR at 23.976, 24, 29.97, 50 or 59.94 Hz with a Standard Dolby Vision display.";
         };
         bool running=previous.rehearsal && previous.active();
         add("Rehearse onboard Dolby Vision",previous.rehearsal && previous.shown?
@@ -221,7 +221,7 @@ struct Hub {
             "Test up to 2,880 decoded frames with normal video. No Dolby signal leaves the console.",
             running?"Stop":previous.rehearsal?plzdv::bridgeName(previous.state):"Arm",[rehearse]{rehearse(false);});
         if(!running)add("Rehearse with direct buffers",
-            "Also pack into a separate 128 MiB VideoOut allocation if available. The TV keeps showing normal video.",
+            "Also pack into a separate 192 or 128 MiB VideoOut allocation if available. The TV keeps showing normal video.",
             "Arm",[rehearse]{rehearse(true);});
         int read=0;
         auto tv=liveSink(read);
@@ -245,6 +245,30 @@ struct Hub {
                 });
         }else add("Onboard Dolby Vision","The system has not granted control of the transmitter. Rehearsals remain available.",
                   "Unavailable",[]{});
+        auto pattern=[this](plzdv::BarRoute route){
+            int status=0;
+            auto sink=liveSink(status);
+            barsPending=controlIdle() && plzdv::startBars(sink,pleazyng_videoout_link().active,route);
+            if(!barsPending)page.hint="No test started. Check the 4K SDR mode, Dolby display and controller availability.";
+            else page.hint=route==plzdv::BarRoute::Rehearsal?
+                "Checking the simulated controller for three seconds. The menu stays visible.":
+                "Running onboard test bars. Press Circle to stop.";
+        };
+        const auto last=plzdv::barReport();
+        auto badge=[&](plzdv::BarRoute route){
+            return last.route==route?plzdv::barName(last.state):"Start";
+        };
+        add("Rehearse test bars","Test the controller and 4K carrier without a movie. No Dolby signal is sent.",
+            badge(plzdv::BarRoute::Rehearsal),[pattern]{pattern(plzdv::BarRoute::Rehearsal);});
+        if(driver && !active && driver->available(tv,plz_output_vic(&liveMode))){
+            add("Onboard test bars","Send a Dolby signal and 4K test pattern for 30 seconds. No movie needed.",
+                badge(plzdv::BarRoute::Onboard),[this,pattern]{
+                    show("Onboard test bars","Start the HDMI capture first. Circle stops the test.");
+                    add("Cancel","Keep the current display.","",[this]{back();});
+                    add("Send for 30 seconds","Use the onboard transmitter with exclusive control.","Start",
+                        [this,pattern]{back();pattern(plzdv::BarRoute::Onboard);});
+                });
+        }
         if(previous.rehearsal || previous.onboard){
             auto& stats=previous.controller;
             add("Controller replies",previous.rehearsal?"Simulated HDMI controller":
@@ -381,15 +405,15 @@ struct Hub {
                     auto active=pleazyng_videoout_link().active;
                     bool ok=direct?plzdv::armDirect(sink,active):plzdv::armBridge(sink,active);
                     back();refresh();
-                    if(!ok)page.hint="Stop other tests. Check the live Standard Dolby Vision EDID and fixed 4K SDR at 24 or 60 Hz.";
+                    if(!ok)page.hint="Stop other tests. Check the live Standard Dolby Vision EDID and fixed 4K SDR at 23.976, 24, 29.97, 50 or 59.94 Hz.";
                     else page.hint="Play within 60 seconds. Stop the controller before closing playback.";
                 };
                 add("Arm for next movie","Play a 4K Dolby Vision title within 60 seconds. Use fixed 4K SDR and full RGB.","Arm",[arm]{arm(false);});
-                add("Try direct video buffers","Experimental. Requests 128 MiB for VideoOut. Uses normal copies if declined.","Arm",[arm]{arm(true);});
+                add("Try direct video buffers","Experimental. Requests 192 MiB, then 128 MiB. Uses normal copies if declined.","Arm",[arm]{arm(true);});
             });
         auto bars=plzdv::barReport();
         add("4K HDMI test bars","30 seconds of packed RGB for an analyzer or an inline Dolby packet inserter.",
-            plzdv::barName(bars.state),[this,refresh]{
+            bars.route==plzdv::BarRoute::External?plzdv::barName(bars.state):"Review",[this,refresh]{
                 show("4K HDMI test bars","The picture may look distorted. Circle stops the test. No Dolby packet is sent by the console.");
                 add("Cancel","Keep the current display.","",[this]{back();});
                 add("Show for 30 seconds","Use fixed 4K SDR and full RGB. Start capture first.","Start",[this,refresh]{
@@ -398,7 +422,7 @@ struct Hub {
                     bool ok=plzdv::startBars(sink,pleazyng_videoout_link().active);
                     barsPending=ok;
                     back();refresh();
-                    if(!ok)page.hint="Check the live Standard Dolby Vision EDID and fixed 4K SDR at 24 or 60 Hz. Stop other tests.";
+                    if(!ok)page.hint="Check the live Standard Dolby Vision EDID and fixed 4K SDR at 23.976, 24, 29.97, 50 or 59.94 Hz. Stop other tests.";
                 });
             });
         auto wire=plzdv::wireReport();
@@ -431,7 +455,7 @@ struct Hub {
                         auto sink=liveSink(status);
                         bool armed=plzdv::armAnalyzerSequence(sink,pleazyng_videoout_link().active);
                         back();refresh();
-                        if(!armed)page.hint="Stop other tests and check for Standard Dolby Vision and fixed 4K SDR at 24 or 60 Hz.";
+                        if(!armed)page.hint="Stop other tests and check for Standard Dolby Vision and fixed 4K SDR at 23.976, 24, 29.97, 50 or 59.94 Hz.";
                     });
             });
         if(run.analyzer)run={};
@@ -533,6 +557,7 @@ struct Hub {
                 external.rehearsal && external.state==plzdv::BridgeState::Playing?"Rehearsing":plzdv::bridgeName(external.state));
             number(root.get(),"dvBridgeVic",external.vic);
             number(root.get(),"dvBridgeProfile",external.profile);
+            number(root.get(),"dvBridgeSurfaces",external.surfaces);
             number(root.get(),"dvBridgeQueued",external.queued);
             number(root.get(),"dvBridgeShown",external.shown);
             number(root.get(),"dvBridgeHeld",external.held);
@@ -584,7 +609,18 @@ struct Hub {
             number(root.get(),"dvBarsRetired",bars.retired);
             number(root.get(),"dvBarsInitialCrc32",bars.crc[0]);
             number(root.get(),"dvBarsSteadyCrc32",bars.crc[1]);
-            cJSON_AddItemToObject(root.get(),"dvBarsConsoleVsif",cJSON_CreateFalse());
+            const bool onboard=bars.route==plzdv::BarRoute::Onboard;
+            const bool simulated=bars.route==plzdv::BarRoute::Rehearsal;
+            cJSON_AddStringToObject(root.get(),"dvBarsRoute",onboard?"onboard":simulated?"rehearsal":"external");
+            cJSON_AddItemToObject(root.get(),"dvBarsConsoleVsif",cJSON_CreateBool(onboard && bars.revealed));
+            if(onboard || simulated){
+                cJSON_AddItemToObject(root.get(),"dvBarsRevealed",cJSON_CreateBool(bars.revealed));
+                cJSON_AddItemToObject(root.get(),"dvBarsRestored",cJSON_CreateBool(bars.restored));
+                cJSON_AddItemToObject(root.get(),"dvBarsHdmi14b",cJSON_CreateBool(bars.legacy));
+                number(root.get(),"dvBarsRequests",bars.controller.sent);
+                number(root.get(),"dvBarsReplies",bars.controller.replies);
+                cJSON_AddStringToObject(root.get(),"dvBarsError",plzdv::icc::reason(bars.controller.error));
+            }
         }
         number(root.get(),"dvCarrierState",dv.state);
         number(root.get(),"dvProbeVic",dv.probeVic);
@@ -1756,10 +1792,12 @@ struct Hub {
         if(barsPending && !pleazyng_dv_bars_active()){
             barsPending=false;
             auto result=plzdv::barReport();
-            for(auto& row:page.rows)if(row.label=="4K HDMI test bars"){
-                row.badge=plzdv::barName(result.state);
-                page.hint=std::to_string(result.retired)+" test flips completed. Confirm Dolby Vision on the TV separately.";
-            }
+            bool simulated=result.route==plzdv::BarRoute::Rehearsal;
+            const char *label=simulated?"Rehearse test bars":
+                result.route==plzdv::BarRoute::Onboard?"Onboard test bars":"4K HDMI test bars";
+            for(auto& row:page.rows)if(row.label==label)row.badge=plzdv::barName(result.state);
+            page.hint=string(plzdv::barName(result.state))+". "+std::to_string(result.retired)+
+                (simulated?" normal flips. Controller simulated.":" test flips. Check the captured signal separately.");
         }
         string where=std::to_string(part+1)+" / "+std::to_string(parts.size());
         if(game.live() && !busy && (game.large || mosaic.active)){

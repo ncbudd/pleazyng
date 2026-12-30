@@ -21,6 +21,7 @@ typedef struct {
     uint32_t version,bytes;
     void *context;
     // Zero on success. Inspect must not change the mode or acquire a lease.
+    // Return -EAGAIN or -EBUSY while settling for bounded renderer retries.
     int (*inspect)(void *,int32_t video_handle,plz_dv_snapshot *);
     // Nonblocking. Atomically check the generation and exclude other users.
     int (*claim)(void *,uint64_t generation);
@@ -36,6 +37,7 @@ int pleazyng_dv_bind_videoout(const plz_dv_owner *);
 void pleazyng_dv_invalidate_videoout(uint64_t generation);
 void pleazyng_dv_refresh_videoout(void);
 // Renderer only. The samples below come from the application's open port.
+// Tick once per render boundary. True stays latched until poll.
 int pleazyng_dv_owner_requested(void);
 void pleazyng_dv_poll_owner(int32_t handle,const plz_output_sample *,int (*read_edid)(uint8_t *));
 int pleazyng_dv_allow_modeset(void);

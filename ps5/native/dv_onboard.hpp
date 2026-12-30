@@ -130,7 +130,7 @@ public:
                      sink.edid==edid && owner.current();
             return accepted;
         }
-        if(!sink.allowsController(timing) || sink.edid.empty() || (timing!=93 && timing!=97))return false;
+        if(!sink.allowsController(timing) || sink.edid.empty() || !videoOutUhd(timing))return false;
         edid=sink.edid;
         legacy=sink.legacy();
         chip=owner.claimMuted(sink,timing);

@@ -62,11 +62,20 @@ int main(){
     auto data=fixture::standard();
     auto tv=parseEdid(data.data(),data.size());
     for(unsigned fault=0;fault<=11;++fault)session(tv,97,fault);
+    for(unsigned vic:{93u,95u,96u,97u}){
+        data[133]=uint8_t(vic);
+        fixture::fix(data);
+        session(parseEdid(data.data(),data.size()),vic,0);
+    }
+    assert(!videoOutUhd(94));
     for(auto length:{11u,14u,25u}){
         data=fixture::legacy(length);
         tv=parseEdid(data.data(),data.size());
         assert(tv.legacy() && !tv.allows(93));
-        for(unsigned vic:{93u,97u}){
+        for(unsigned vic:{93u,95u,96u,97u}){
+            data[133]=uint8_t(vic);
+            fixture::fix(data);
+            tv=parseEdid(data.data(),data.size());
             assert(tv.allowsController(vic));
             session(tv,vic,0);
             FlavaRehearsal sim;
@@ -78,7 +87,10 @@ int main(){
         fixture::fix(data);
         assert(!parseEdid(data.data(),data.size()).allowsController(93));
         data=fixture::legacy(length,false);
-        assert(!parseEdid(data.data(),data.size()).allowsController(97));
+        data[133]=96;
+        fixture::fix(data);
+        tv=parseEdid(data.data(),data.size());
+        assert(!tv.allowsController(96) && !tv.allowsController(97));
     }
     assert(!HdmiCommand::make(Converter::Flava3,16,true,true));
     for(unsigned vic:{93u,94u,95u,96u,97u}){

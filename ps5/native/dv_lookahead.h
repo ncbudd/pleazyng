@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "pp_frame.h"
+#include "dv_output.h"
 #include "evo_dovi.h"
 
 // Only the foreground decoder owns this FIFO. A frame can enter it only
 // after reconstruction and carrier packing. The clock, seek and drop
 // decisions still run on the original playback thread, in PTS order.
-enum { PLZ_DV_READY=3, PLZ_DV_PLANES=PLZ_DV_READY+2, PLZ_DV_FILL=3, PLZ_DV_BORROWED=3 };
+enum { PLZ_DV_PLANES=PLZ_DV_READY+2, PLZ_DV_FILL=3, PLZ_DV_BORROWED=3 };
 typedef struct {
     pp_frame picture;
     evo_dovi_params metadata;

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included after the PS5 carrier and probe implementation. This is a
-// diagnostic source for a lossless analyzer or an inline packet generator.
-// No Sony OS vendor packet is implied or submitted by this test.
+// Fixed test source independent of movie playback. External mode only
+// supplies RGB, rehearsal never replaces visible pixels, and onboard mode
+// requires the same exclusive controller lease as the player.
 #pragma once
 namespace plzdv {
 struct BarSource {
     Buffer first{nullptr,std::free},steady{nullptr,std::free};
+    std::optional<FlavaRehearsal> model;
+    std::optional<RehearsalController> simulator;
+    std::optional<icc::Hardware> hardware;
+    // Destroy output before either controller, including on allocation failure.
+    std::optional<OnboardOutput> output;
     Sink sink;
     plz_output_sample mode{};
     uint64_t pending=0,last=0;
@@ -31,7 +36,7 @@ static bool buildBars(BarSource& test,const plz_tile_row *map,BarReport& result)
     Transport tx;
     for(int index=0;index<2;index++){
         if(tx.prepare(m,yuv.data(),yuv.size(),w,h,index)!=PLZ_DV_PACKED || !verify(tx))return false;
-        auto frame=tx.scanout(test.sink,result.vic);
+        auto frame=tx.scanout(test.sink,result.vic,test.output.has_value());
         if(!frame)return false;
         auto& dest=index?test.steady:test.first;
         dest.reset(static_cast<uint32_t*>(std::calloc(words,sizeof(uint32_t))));
@@ -44,20 +49,30 @@ static bool buildBars(BarSource& test,const plz_tile_row *map,BarReport& result)
     }
     return true;
 }
-bool startBars(const Sink& sink,const plz_output_sample& mode){
+bool startBars(const Sink& sink,const plz_output_sample& mode,BarRoute route){
     std::lock_guard<std::mutex> guard(probeLock);
     auto map=tileMap.load();
     unsigned vic=plz_output_vic(&mode);
     if(!map || bars || bridge || sequence || wire.waiting() || wire.state==WireState::Submitted ||
        report.load()==PLZ_DV_ARMED || report.load()==PLZ_DV_PROCESSING ||
-       (vic!=93 && vic!=97) || !wireEligible(sink,mode))return false;
+       !videoOutUhd(vic) || !bridgeEligible(sink,mode,route!=BarRoute::External))return false;
     try{
         auto candidate=std::make_unique<BarSource>();
         candidate->sink=sink;candidate->mode=mode;
         BarReport result{};
         result.vic=vic;
+        result.route=route;
+        result.legacy=sink.legacy();
+        if(route==BarRoute::Onboard){
+            auto *driver=icc::platform.load();
+            const uint64_t generation=driver?driver->available(sink,vic):0;
+            if(!generation)return false;
+            candidate->output.emplace(candidate->hardware.emplace(*driver,generation));
+        }else if(route==BarRoute::Rehearsal){
+            candidate->output.emplace(candidate->simulator.emplace(candidate->model.emplace()));
+        }else if(route!=BarRoute::External)return false;
         if(!buildBars(*candidate,map,result))return false;
-        candidate->deadline=WireClock::now()+std::chrono::seconds(30);
+        candidate->deadline=WireClock::now()+std::chrono::seconds(route==BarRoute::Rehearsal?3:30);
         bars=std::move(candidate);
         barResult=result;
         barResult.state=BarState::Running;
@@ -66,6 +81,12 @@ bool startBars(const Sink& sink,const plz_output_sample& mode){
     }catch(const std::bad_alloc&){return false;}
 }
 static void finishBars(BarState state){
+    if(bars->output){
+        const bool ok=bars->output->stop();
+        barResult.controller=bars->hardware?bars->hardware->stats:bars->simulator->stats;
+        barResult.restored=ok && barResult.revealed && (!bars->model || bars->model->restored);
+        if(!ok || (barResult.revealed && !barResult.restored))state=BarState::Recovery;
+    }
     bars.reset();
     barResult.state=state;
     barsRunning.store(false);
@@ -100,7 +121,15 @@ extern "C" int pleazyng_dv_bars_copy(uint64_t marker,const plz_output_sample *mo
         finishBars(BarState::Interrupted);
         return 0;
     }
-    copy((barResult.retired?bars->steady:bars->first).get(),bytes);
+    // Claim only after the first live pre-flip checks. The controller
+    // stays muted through submission and until that exact flip retires.
+    if(bars->output){
+        bool ready=false;
+        try{ready=bars->output->prepare(bars->sink,barResult.vic);}
+        catch(const std::bad_alloc&){}
+        if(!ready){finishBars(BarState::Refused);return 0;}
+    }
+    if(!bars->model)copy((barResult.retired?bars->steady:bars->first).get(),bytes);
     bars->pending=marker;
     return 1;
 }
@@ -111,6 +140,11 @@ extern "C" void pleazyng_dv_bars_retire(uint64_t marker,const plz_output_sample 
     if(!marker || marker!=bars->pending || !barLink(after,readEdid)){
         finishBars(BarState::Interrupted);
         return;
+    }
+    if(bars->output){
+        if(!bars->output->retire()){finishBars(BarState::Refused);return;}
+        barResult.revealed=true;
+        barResult.controller=bars->hardware?bars->hardware->stats:bars->simulator->stats;
     }
     bars->pending=0;bars->last=marker;
     bars->first.reset();

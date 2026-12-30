@@ -218,7 +218,8 @@ bool plzdv::armRehearsal(const Sink& sink,const plz_output_sample& mode,bool dir
 void plzdv::stopBridge(){bridgeFixture.state=BridgeState::Stopped;}
 static plzdv::BarReport barsFixture;
 plzdv::BarReport plzdv::barReport(){return barsFixture;}
-bool plzdv::startBars(const Sink& sink,const plz_output_sample&){
+bool plzdv::startBars(const Sink& sink,const plz_output_sample&,BarRoute route){
+    barsFixture.route=route;
     barsFixture.state=BarState::Running;
     return !sink.edid.empty();
 }
@@ -983,6 +984,11 @@ int main(int argc,char** argv){
         assert(view.page.rows.back().label=="ALLM control unavailable");
         assert(view.page.rows[4].label=="Rehearse onboard Dolby Vision");
         assert(view.page.rows[6].label=="Onboard Dolby Vision" && view.page.rows[6].badge=="Unavailable");
+        assert(view.page.rows[7].label=="Rehearse test bars");
+        view.page.pos=7;view.input(evo::PadButtons::Cross);
+        assert(pleazyng_dv_bars_active() && barsFixture.route==plzdv::BarRoute::Rehearsal);
+        view.input(evo::PadButtons::Circle);
+        assert(!pleazyng_dv_bars_active());
         view.page.pos=4;view.input(evo::PadButtons::Cross);
         assert(bridgeFixture.active() && bridgeFixture.rehearsal);
         view.page.pos=analyzer-3;view.input(evo::PadButtons::Cross);

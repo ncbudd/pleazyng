@@ -108,6 +108,7 @@ inline bool bridgeEligible(const Sink& sink,const plz_output_sample& mode,bool c
 enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory, SignalFailed, Recovery, Complete };
 struct BridgeReport {
     BridgeState state=BridgeState::Idle;
+    unsigned surfaces=0;
     unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;
     uint32_t metadataCrc=0;
     uint64_t marker=0;
@@ -163,14 +164,20 @@ bool armTransmitter(const Sink&,const plz_output_sample&);
 bool armDirect(const Sink&,const plz_output_sample&);
 bool armRehearsal(const Sink&,const plz_output_sample&,bool direct=false);
 void stopBridge();
-enum class BarState { Idle, Running, Ended, Interrupted, Cancelled };
+enum class BarState { Idle, Running, Ended, Interrupted, Cancelled, Refused, Recovery };
+enum class BarRoute { External, Rehearsal, Onboard };
 struct BarReport {
     BarState state=BarState::Idle;
     unsigned vic=0,retired=0;
     uint32_t crc[2]={};
+    BarRoute route=BarRoute::External;
+    bool revealed=false,restored=false,legacy=false;
+    icc::Report controller{};
 };
 inline const char *barName(BarState state){
     switch(state){
+        case BarState::Refused:return "Controller refused";
+        case BarState::Recovery:return "Display recovery needed";
         case BarState::Running:return "Running";
         case BarState::Ended:return "Timer ended";
         case BarState::Interrupted:return "Interrupted";
@@ -178,7 +185,7 @@ inline const char *barName(BarState state){
         default:return "Review";
     }
 }
-bool startBars(const Sink&,const plz_output_sample&);
+bool startBars(const Sink&,const plz_output_sample&,BarRoute route=BarRoute::External);
 void cancelBars();
 BarReport barReport();
 bool armWire(const Sink&,const plz_output_sample&);

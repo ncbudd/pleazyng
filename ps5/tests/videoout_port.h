@@ -66,9 +66,12 @@ int32_t sceVideoOutGetResolutionStatus(int32_t handle,evo_vo_resolution_status *
     return failPort;
 }
 static int directDenied,allocated,mapped,directLive;
+static size_t allocationBytes;
 int32_t sceKernelAllocateDirectMemory(int64_t low,int64_t high,size_t bytes,size_t alignment,int type,int64_t *offset){
-    assert(!allocated && !low && high>0 && type==12 && bytes==PLZ_DV_POOL_SIZE && alignment==2097152);
+    assert(!allocated && !low && high>0 && type==12 && (bytes==PLZ_DV_POOL_BYTES(PLZ_DV_SURFACES) ||
+            bytes==PLZ_DV_POOL_BYTES(PLZ_DV_BASE_SURFACES)) && alignment==2097152);
     if(directDenied==1)return -101;
+    allocationBytes=bytes;
     *offset=4194304;allocated=1;return 0;
 }
 int32_t sceKernelMapDirectMemory(void **addr,size_t bytes,int protection,int flags,int64_t offset,size_t alignment){
@@ -79,13 +82,13 @@ int32_t sceKernelMapDirectMemory(void **addr,size_t bytes,int protection,int fla
     mapped=1;return 0;
 }
 int32_t sceKernelMunmap(void *base,size_t size){
-    assert(mapped && !directLive && base && size==PLZ_DV_POOL_SIZE);
+    assert(mapped && !directLive && base && size==allocationBytes);
     free(base);
     mapped=0;
     return 0;
 }
 int32_t sceKernelReleaseDirectMemory(int64_t offset,size_t bytes){
-    assert(!mapped && allocated && offset==4194304 && bytes==PLZ_DV_POOL_SIZE);
+    assert(!mapped && allocated && offset==4194304 && bytes==allocationBytes);
     allocated=0;return 0;
 }
 int32_t sceVideoOutSubmitFlip(int32_t handle,int32_t index,int32_t mode,int64_t marker){
@@ -124,14 +127,15 @@ int32_t sceVideoOutUnregisterBuffers(int32_t handle,int32_t set){
 }
 int32_t sceVideoOutRegisterBuffers2(int32_t handle,int32_t set,int32_t start,void *buffers,int32_t count,
                                     void *attr,int32_t opt,void *reserved){
-    assert(handle==42 && set==1 && start==2 && count==4 && attr && !opt && !reserved);
+    assert(handle==42 && set==1 && start==2 && (count==PLZ_DV_SURFACES || count==PLZ_DV_BASE_SURFACES) &&
+           PLZ_DV_POOL_BYTES(count)==allocationBytes && attr && !opt && !reserved);
     assert(mapped && !directLive && attributeFormat==EVO_AGC_VIDEO_FORMAT_SDR);
     for(int i=0;i<count;i++){
         void *at;
         memcpy(&at,(uint8_t*)buffers+i*sizeof(evo_video_buffer_t),sizeof(at));
         assert(at==plz_surface.base+i*PLZ_DV_STRIDE);
     }
-    if(directDenied==3)return -103;
+    if(directDenied==3 || (directDenied==4 && count==PLZ_DV_SURFACES))return -103;
     directLive=1;return 0;
 }
 

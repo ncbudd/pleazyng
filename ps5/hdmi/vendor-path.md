@@ -217,6 +217,47 @@ a new sample on the render thread. Increment the generation even when the
 same TV reconnects. Calls from controller callbacks must never wait on
 the player.
 
+Repeated inspections of an unused generation temporarily block claims.
+The same generation can resume only with identical EDID and active timing.
+A different link, a modeset, a denied reservation, a hotplug or a handback
+requires a fresh generation. The renderer retries an unsettled timing, a
+temporary EDID read failure or an inspect result of `-EAGAIN` or `-EBUSY`
+after 1, 2, 4, 8, 16 and 32 flips. A driver refresh supersedes the delay.
+No timer retries an ICC command.
+
+### Test the controller without a movie
+
+Use **Playback diagnostics → Onboard HDMI → Rehearse test bars** on a
+supported display. This runs a three-second simulation on real menu flips.
+The menu stays visible. Check the saved report for `dvBarsRoute=rehearsal`,
+five controller replies and a successful reveal and restoration. A rehearsal
+cannot provide evidence of HDMI output.
+
+With a live controller offer, **Onboard test bars** starts a separate
+30-second test. The player claims the generation, mutes and programs the
+packet banks before replacing the first frame. Only a matching retirement
+can unmute. Circle, losing the port or a failed flip stops the session.
+The player requests display restoration on release. The separate external
+test continues to send RGB only. No mode silently changes routes.
+
+Use fixed 3840 × 2160 SDR and full RGB. VideoOut supports measured refresh
+tokens for 23.976, 24, 29.97, 50 and 59.94 Hz in this test. The EDID must
+advertise the exact timing and UHD high-rate support for 50 or 59.94 Hz.
+The packet generator supports 25 Hz, but VideoOut has no verified token for
+that timing. Capture the first and steady RGB24 frames plus the full AVI
+and VSIF including checksums. For HDMI 1.4b, supply the 28-byte VSIF without
+the extra three bytes of transmitter bank padding.
+
+```sh
+python3 scripts/ps5_hdmi_capture.py --capture bars.rgb --report pleazyng-playback.json \
+    --avi "$AVI_HEX" --vsif "$VSIF_HEX"
+```
+
+The check requires an onboard report to have a completed timer, five
+acknowledged commands, matching packet type and timing, and matching RGB
+checksums. Sampled packets do not establish continuous signal integrity.
+Use a separate receiver or trace to confirm continuous output.
+
 The host tests exercise this interface with the generated VideoOut runtime,
 a simulated port and a separately compiled reference query. They cover the
 Dolby OUI and HDMI 1.4b packets. These tests do not grant hardware access.
@@ -418,7 +459,9 @@ timing. A display capture is still needed to check the HDMI signal.
 
 With an analyzer or the inline transmitter connected, **External Dolby
 Vision → Try direct video buffers** also submits those packed surfaces.
-The experimental set has four 32 MiB slots. The decoder packs groups of
+VideoOut tries six 32 MiB slots, then four if registration or allocation
+fails. If both fail, it retains the copy path. The saved report records
+the accepted count in `dvBridgeSurfaces`. One slot protects the front. The decoder packs groups of
 four rows into complete 64-byte cache lines. Each worker drains streaming
 stores before the renderer embeds metadata, flushes the modified prefix and
 requests a flip. If registration follows the first decode during preroll,
@@ -614,9 +657,10 @@ no evidence of physical HDMI signalling.
 Set `PS5_DV_PACED=1` with `PS5_DV_KIT` for all six ten-second inputs or
 with both `PS5_FEL_CLIP` and `PS5_FEL_LONG_CLIP` for the continuous 2,880-picture test. This
 adds a separate run. The producer decodes and packs each picture into
-the bridge. A display thread starts after three pictures and consumes
+the bridge. A display thread starts after five pictures with the large pool or
+three with the small or late pool. It consumes
 the matching tokens on a monotonic clock at the stream's exact PTS.
-The producer waits for a slot when all three are occupied. A render
+The producer waits for a slot when all slots are occupied. A render
 tick after the first picture offers the direct buffers during queue fill.
 The direct count includes a first picture copied into a registered slot
 during that tick. Startup time includes that transfer. The default paced
@@ -626,16 +670,15 @@ Set `PS5_LATE_OFFER=1` to reproduce a delayed render thread, where the
 first flip registers the pool and three rasters use staging. The short
 test exercises both timings.
 
-The console decoder can now prepare up to two additional planar pictures
+The console decoder can now prepare up to four additional planar pictures
 or one borrowed Main10 picture before entering the existing clock wait.
 It drains when the next picture is due, the carrier queue fills, input
 runs out, or the output path changes. Seek discards the queue. Only
 packed pictures participate. Preview panes keep their own buffers.
 The native decoder keeps displayed and queued Main10 surfaces out of
 the target set for both Decode and Flush. Reconstructed FEL frames use
-a separate, lazily allocated display ring. No hardware pool growth is
-required. The host timing test measures decode through simulated flip
-with three tokens. It omits the console's audio clock and GPU upload.
+a separate, lazily allocated display ring. The Main10 hardware decoder still uses eight slots. The host timing test measures decode through simulated flip
+with the reported `prerollPictures` depth. It omits the console's audio clock and GPU upload.
 
 - `firstFlipUs` includes the initial queue fill, surface registration and
   startup commands. The final deadline excludes controller teardown.
@@ -657,7 +700,7 @@ throughput and gaps between adjacent flips.
 ## Capture 24 decoded pictures on Sony OS
 
 Use the same lossless RGB setup as the single-picture check. Choose fixed
-3840 × 2160 SDR at 24 or 60 Hz, full RGB and a live Standard DV display.
+3840 × 2160 SDR at 23.976, 24, 29.97, 50 or 59.94 Hz, full RGB and a live Standard DV display.
 **Keep external packet overrides off.** The app samples one picture at a
 time. Ordinary playback may appear between samples. This is a pixel test
 and the console sends no Dolby vendor packet.
@@ -693,7 +736,7 @@ This check cannot certify HDMI signalling, display processing or frame rate.
 The **4K HDMI test bars** option in **Settings → Playback → Playback
 diagnostics** works without a clip or a server. Use it with a lossless
 analyzer or an inline HDMI test instrument. Start with inline overrides
-off, fixed 2160p24 or 2160p60, SDR and full-range RGB8. The live EDID
+off, fixed 2160p at a supported refresh rate, SDR and full-range RGB8. The live EDID
 must advertise Standard Dolby Vision and the selected timing. The port
 bytes for encoding and depth are checked for stability. Their numeric
 meaning is unverified, so measure RGB and bit depth independently.
@@ -724,7 +767,7 @@ does not send a vendor packet from Sony OS, implement low-latency DV or
 replace display management on the television.
 
 1. Start with the fixed bars above. Use a TV that advertises Standard
-   Dolby Vision in the live EDID. Set fixed 2160p24 or 2160p60, SDR,
+   Dolby Vision in the live EDID. Set fixed 2160p at a supported refresh rate, SDR,
    full RGB8, no refresh matching and no VRR. Measure the actual input
    AVI, pixel depth and absence of static HDR. Keep scaling, colour
    conversion, overlays and other packet overrides disabled throughout.

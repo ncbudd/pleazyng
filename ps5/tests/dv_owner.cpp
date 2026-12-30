@@ -6,12 +6,16 @@
 
 using namespace plzdv;
 static auto edid=fixture::standard();
-static unsigned claims,returns;
+static unsigned claims,returns,inspections;
+static int inspectRc;
+static bool readFailed;
 static bool reject,disconnect;
 static plz_dv_snapshot offer{};
 
 static int inspect(void*,int32_t handle,plz_dv_snapshot *out){
     assert(handle==42);
+    ++inspections;
+    if(inspectRc)return inspectRc;
     *out=offer;
     return 0;
 }
@@ -30,6 +34,7 @@ static void restore(void*,uint64_t generation,int clean){
     ++returns;
 }
 static int readSink(uint8_t *reply){
+    if(readFailed)return PLZ_EDID_READ_FAILED;
     *reply=2;
     std::copy(edid.begin(),edid.end(),reply+1);
     return PLZ_EDID_READ;
@@ -72,15 +77,52 @@ int main(){
     mode.dynamicRange=2;
     assert(!poll());
     mode.dynamicRange=1;
-    assert(poll() && pleazyng_dv_allow_modeset() && !port.autoReady());
+    auto boundary=[&]{
+        if(pleazyng_dv_owner_requested())pleazyng_dv_poll_owner(42,&mode,readSink);
+        return port.autoReady();
+    };
+    auto repeat=[&]{pleazyng_dv_refresh_videoout();return boundary();};
+    assert(poll() && repeat() && repeat());
+    inspectRc=-EAGAIN;
+    assert(!repeat());
+    inspectRc=-EBUSY;
+    assert(!boundary());
+    inspectRc=0;
+    readFailed=true;
+    assert(!boundary() && !boundary());
+    readFailed=false;
+    for(int i=0;i<3;i++)assert(!boundary());
+    assert(boundary() && port.available(tv,97)==offer.generation);
+    mode.portRefresh=4;
+    assert(!repeat());
+    mode.portRefresh=3;
+    assert(boundary());
+    // Backoff stops on persistent failure. An identical generation must
+    // never revive after an explicit withdrawal or changed HDMI state.
+    const auto before=inspections;
+    inspectRc=-EBUSY;
+    assert(!repeat());
+    for(int i=0;i<128;i++)assert(!boundary());
+    assert(inspections==before+7);
+    inspectRc=0;
+    assert(!repeat() && poll());
+    mode.mode.depth++;
+    assert(!repeat());
+    mode.mode.depth--;
+    assert(!repeat() && poll());
+    offer.edid[32]^=1;
+    assert(!repeat());
+    offer.edid[32]^=1;
+    assert(!repeat() && poll());
+    assert(pleazyng_dv_allow_modeset() && !port.autoReady() && !repeat());
     assert(poll());
     pleazyng_dv_invalidate_videoout(offer.generation);
-    assert(!port.autoReady() && !claims);
+    assert(!port.autoReady() && !claims && !repeat());
     reject=true;
     assert(poll());
     icc::Hardware denied(port,offer.generation);
     assert(denied.claimMuted(tv,97)==Converter::Unknown);
-    assert(claims==1 && !returns && !port.autoReady());
+    assert(claims==1 && !returns && !port.autoReady() && !repeat());
     reject=false;disconnect=true;
     assert(poll());
     icc::Hardware lost(port,offer.generation);
@@ -90,7 +132,17 @@ int main(){
     assert(poll());
     auto lease=port.reserve(tv,97,offer.generation);
     assert(lease.eligible() && !pleazyng_dv_allow_modeset());
+    assert(!repeat() && port.current(lease.generation));
     port.restore(lease.generation,false);
+    assert(!boundary());
     assert(returns==2 && pleazyng_dv_allow_modeset());
+    for(unsigned token:{1u,4u,6u,2u,3u}){
+        mode.mode.refresh=mode.portRefresh=token;
+        offer.vic=plz_output_vic(&mode);
+        edid[133]=uint8_t(offer.vic);
+        fixture::fix(edid);
+        std::copy(edid.begin(),edid.end(),offer.edid);
+        assert(poll() && repeat());
+    }
     puts("VideoOut owner checked live sink, mode, claim, withdrawal, revocation and handback");
 }

@@ -252,7 +252,7 @@ public:
     ~Controller(){if(lease.generation)release(false);}
     Converter claimMuted(const Sink& tv,unsigned vic)override{
         if(lease.generation || !synchronized || !tv.allowsController(vic) || tv.edid.empty() ||
-           (vic!=93 && vic!=97))return Converter::Unknown;
+           !videoOutUhd(vic))return Converter::Unknown;
         timing=vic;
         legacy=tv.legacy();
         lease=host.reserve(tv,vic,expectedGeneration);

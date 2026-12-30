@@ -3,6 +3,7 @@
 #include "dv_display_port.hpp"
 #include "dv_owner.h"
 #include "dv_output.h"
+#include <cerrno>
 #include <new>
 
 namespace plzdv::icc {
@@ -11,6 +12,14 @@ class VideoOutOwner {
     std::optional<DisplayArbiter> service;
     std::mutex binding;
     std::atomic<bool> ready{false},requested{false};
+    // Renderer-only. Do not read the hardware on every flip while a mode
+    // settles. Explicit driver events take priority over delayed retries.
+    unsigned attempts=0,waitFrames=0;
+    bool retryDue=false;
+    void retry(){
+        if(attempts<6)waitFrames=1u<<attempts++;
+        else service->withdraw();
+    }
 
     static void restore(void *self,uint64_t generation,bool clean){
         auto& owner=*static_cast<VideoOutOwner*>(self);
@@ -42,27 +51,45 @@ public:
         if(ready.load() && generation)service->invalidate(generation);
     }
     void refresh(){if(ready.load())requested.store(true);}
-    bool pending()const{return requested.load();}
+    bool pending(){
+        if(requested.load())return true;
+        if(waitFrames && !--waitFrames)retryDue=true;
+        return retryDue;
+    }
     // Called only at a renderer boundary. A fresh driver offer alone cannot
     // establish what the existing VideoOut port is actually scanning out.
     void poll(int32_t handle,const plz_output_sample *mode,int (*readEdid)(uint8_t *)){
-        if(!requested.exchange(false))return;
-        if(!service->withdraw()){refresh();return;}
-        if(handle<0 || !mode || !readEdid || mode->dynamicRange!=1 || (mode->flags&1))return;
+        if(requested.exchange(false)){attempts=0;waitFrames=0;}
+        else if(!retryDue)return;
+        retryDue=false;
+        // A held lease schedules a fresh inspection at handback.
+        if(!service->withdraw(true))return;
+        if(handle<0 || !mode || !readEdid){service->withdraw();return;}
         const unsigned vic=plz_output_vic(mode);
-        if(vic!=93 && vic!=97)return;
+        if(!vic){retry();return;}
+        if(!videoOutUhd(vic) || mode->dynamicRange!=1 || (mode->flags&1)){
+            service->withdraw();return;
+        }
         plz_dv_snapshot fresh{};
-        if(api.inspect(api.context,handle,&fresh) || !fresh.generation ||
+        int rc=api.inspect(api.context,handle,&fresh);
+        if(rc==-EAGAIN || rc==-EBUSY){retry();return;}
+        if(rc || !fresh.generation ||
            fresh.properties!=PLZ_OWNER_REQUIRED || fresh.vic!=vic ||
-           !fresh.edid_bytes || fresh.edid_bytes>sizeof(fresh.edid))return;
+           !fresh.edid_bytes || fresh.edid_bytes>sizeof(fresh.edid)){
+            service->withdraw();return;
+        }
         uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]{};
-        if(readEdid(reply)!=PLZ_EDID_READ)return;
+        rc=readEdid(reply);
+        if(rc==PLZ_EDID_READ_FAILED){retry();return;}
+        if(rc!=PLZ_EDID_READ){service->withdraw();return;}
         try{
             const Sink tv=parseVideoOutEdid(reply,sizeof(reply));
             if(!tv.allowsController(vic) || tv.edid.size()!=fresh.edid_bytes ||
-               !std::equal(tv.edid.begin(),tv.edid.end(),fresh.edid))return;
+               !std::equal(tv.edid.begin(),tv.edid.end(),fresh.edid)){
+                service->withdraw();return;
+            }
             service->publish({fresh.generation,Converter::Flava3,vic,8,true,true,true,true},tv,mode);
-        }catch(const std::bad_alloc&){return;}
+        }catch(const std::bad_alloc&){service->withdraw();}
     }
     bool modeset(){
         if(!ready.load())return true;

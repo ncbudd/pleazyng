@@ -12,6 +12,11 @@
 
 namespace plzdv {
 enum class SinkStatus { Unknown, Invalid, NoDolby, Legacy, LowLatencyOnly, NoFullRange, Standard };
+// Only rates with a measured Prospero refresh token and an exact UHD VIC.
+// 25 Hz (VIC 94) is valid in a packet, but has no confirmed VideoOut token.
+inline bool videoOutUhd(unsigned vic){
+    return vic==93 || vic==95 || vic==96 || vic==97;
+}
 struct Sink {
     SinkStatus status=SinkStatus::Unknown;
     std::array<bool,128> modes{};
@@ -28,7 +33,8 @@ struct Sink {
     // a route that only knows the 27-byte Dolby OUI or an external injector.
     bool legacy()const{return status==SinkStatus::Legacy;}
     bool allowsController(unsigned vic)const{
-        return allows(vic) || (legacy() && !edid.empty() && (vic==93 || (vic==97 && uhd60)) && modes[vic]);
+        return allows(vic) || (legacy() && !edid.empty() && videoOutUhd(vic) &&
+                               (vic<96 || uhd60) && modes[vic]);
     }
     bool allows(unsigned vic)const{
         return status==SinkStatus::Standard && vic<modes.size() && modes[vic] &&

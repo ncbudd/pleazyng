@@ -26,7 +26,7 @@ static void pump(int native){
         int r=plz_stage_picture(&q,&out,1,1);
         scratch.plz_probe_token=0;
         if(r==1)check(&out,delivered++);
-        else assert(r==PLZ_DV_FILL && seq<(native?1:2));
+        else assert(r==PLZ_DV_FILL && seq<(native?1u:PLZ_DV_READY-1u));
         assert(q.count<PLZ_DV_READY && !q.draining);
         assert(!plz_picture_due(&q,INT64_MIN,0));
         int64_t due=delivered*41708LL;

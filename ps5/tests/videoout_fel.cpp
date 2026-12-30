@@ -145,7 +145,7 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         ++pictures;
         // A render tick after the first decode can register the pool
         // while the remaining pictures are still being prepared.
-        const unsigned staged=paced?(lateOffer?3u:0u):1u;
+        const unsigned staged=paced?(lateOffer?unsigned(PLZ_DV_BASE_READY):0u):1u;
         if(report.controller.managed!=managed || report.legacy!=display.legacy() ||
            report.dmVersion!=display.dmVersion)return 0;
         if(onboard && (report.controller.sent!=3 || report.controller.replies!=3 ||
@@ -228,7 +228,7 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
     return wireReport().state==WireState::Retired && !pleazyng_dv_observed();
 }
 
-// Only tokens cross this queue. The real bridge retains the three
+// Only tokens cross this queue. The real bridge retains the
 // decoded pictures. Keep one producer slot reserved until the display
 // retires a picture, so the next decode can never silently overflow it.
 class PacedDisplay {
@@ -241,7 +241,8 @@ class PacedDisplay {
         unsigned profile;
         Clock::time_point ready;
     };
-    std::array<Frame,3> slots{};
+    std::array<Frame,PLZ_DV_READY> slots{};
+    unsigned depth=PLZ_DV_BASE_READY;
     std::thread consumer;
     std::mutex lock;
     std::condition_variable changed;
@@ -257,7 +258,7 @@ class PacedDisplay {
         while(shown<total){
             changed.wait(guard,[&]{return stopped || sent>shown;});
             if(stopped)return;
-            const Frame frame=slots[shown%slots.size()];
+            const Frame frame=slots[shown%depth];
             guard.unlock();
             const auto due=origin+Us(frame.pts);
             const auto deadline=origin+Us(av_rescale_q(shown+1,
@@ -289,21 +290,24 @@ class PacedDisplay {
             changed.notify_one();
             if(stopped)return;
         }
-        std::printf("{\"pacedPictures\":%u,\"prerollPictures\":3,\"notReadyAtPts\":%u,"
+        std::printf("{\"pacedPictures\":%u,\"prerollPictures\":%u,\"notReadyAtPts\":%u,"
                     "\"producerMisses\":%u,\"wakeMisses\":%u,\"flipMisses\":%u,"
                     "\"maxWakeUs\":%lld,\"maxFlipUs\":%lld,\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"firstFlipUs\":%lld,\"hardwareVerified\":false}\n",
-                    shown,starved,decodeMisses,wakeMisses,flipMisses,(long long)maxWake,
+                    shown,depth,starved,decodeMisses,wakeMisses,flipMisses,(long long)maxWake,
                     (long long)maxFlip,(long long)maxWait,missed,(long long)firstFlip);
     }
 public:
     int submit(uint64_t token,int64_t pts,int index,unsigned profile){
         std::unique_lock<std::mutex> guard(lock);
-        if(stopped || !token || sent>=total || sent-shown>=slots.size())return 0;
-        if(!sent && !lateOffer)pleazyng_dv_prepare_surfaces();
-        slots[sent%slots.size()]={token,pts,index,profile,Clock::now()};
-        if(++sent==slots.size())consumer=std::thread(&PacedDisplay::present,this);
+        if(stopped || !token || sent>=total || sent-shown>=depth)return 0;
+        if(!sent && !lateOffer){
+            pleazyng_dv_prepare_surfaces();
+            if(plzdv::bridgeReport().surfaces==PLZ_DV_SURFACES && total>=PLZ_DV_READY)depth=PLZ_DV_READY;
+        }
+        slots[sent%depth]={token,pts,index,profile,Clock::now()};
+        if(++sent==depth)consumer=std::thread(&PacedDisplay::present,this);
         changed.notify_one();
-        changed.wait(guard,[&]{return stopped || (sent==total?shown==total:sent-shown<slots.size());});
+        changed.wait(guard,[&]{return stopped || (sent==total?shown==total:sent-shown<depth);});
         return !stopped;
     }
     ~PacedDisplay(){

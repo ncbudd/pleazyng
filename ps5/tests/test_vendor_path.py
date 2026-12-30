@@ -69,14 +69,14 @@ class VendorPath(unittest.TestCase):
         result = vp.onboard(run, windows, "p8-10s", automatic=True)
         self.assertTrue(result["automatic"] and result["packetTransition"] and result["consoleVsifSubmitted"])
         self.assertFalse(result["hardwareVerified"] or result["rasterVerified"] or result["simulatedController"])
-        for vic in (93, 97):
+        for vic in (93, 95, 96, 97):
             legacy = dict(run, dvBridgeVic=vic, dvHdmi14b=True, dvIccManaged=True, dvIccNotifications=0)
             signal = vp.hdmi14(vic)
             # Ordinary 4K24 HDMI VIC signaling must not be mistaken for
             # the extended HDMI 1.4b Dolby packet with the same prefix.
             short = vp.checked_frame(bytes.fromhex("810105"), signal[4:9])
-            avi = bytes.fromhex("82020d4700200800")+bytes(9) if vic==93 else self.avi
-            before = dict(avi=avi.hex(), vsifs=[short.hex()] if vic==93 else [])
+            avi = vp.checked_frame(bytes.fromhex("82020d"), bytes([0, 32, 8, 0 if vic <= 95 else vic])+bytes(9))
+            before = dict(avi=avi.hex(), vsifs=[short.hex()] if vic <= 95 else [])
             during = dict(active, avi=avi.hex(), vsifs=[signal.hex()])
             capture = [before, during, before]
             checked = vp.onboard(legacy, capture, automatic=True)

@@ -34,7 +34,7 @@ int pleazyng_dv_tiled(void);
 void pleazyng_dv_request(void);
 plz_dv_report pleazyng_dv_status(void);
 int pleazyng_dv_claim(void);
-// Timed fixed-pattern source for the external HDMI bench only.
+// Timed fixed-pattern source. A rehearsal tracks flips without replacing visible pixels.
 int pleazyng_dv_bars_active(void);
 // Shared carrier for the inline device and the display-owner path.
 // The Sony build needs a platform grant for the ICC and display resources.
@@ -43,13 +43,16 @@ int pleazyng_dv_bridge_room(void);
 int pleazyng_dv_auto_ready(void);
 int pleazyng_dv_auto_start(int width,int height);
 // CPU-packed 3840 x 2176 tiled BGRA, rounded to the 2 MiB display alignment.
-enum { PLZ_DV_SURFACES=4, PLZ_DV_STRIDE=32*1024*1024 };
+// Keep one surface for the retired front. A smaller registration also
+// limits decode-ahead, so memory pressure never forces two heap carriers.
+enum { PLZ_DV_BASE_READY=3, PLZ_DV_READY=5, PLZ_DV_SURFACES=PLZ_DV_READY+1,
+       PLZ_DV_BASE_SURFACES=PLZ_DV_BASE_READY+1, PLZ_DV_STRIDE=32*1024*1024 };
 enum { PLZ_DV_DIRECT_OFF, PLZ_DV_DIRECT_NEW, PLZ_DV_DIRECT_ATTEMPTED };
 void pleazyng_dv_prepare_surfaces(void);
 typedef void (*plz_prime_copy)(uint32_t*,const uint32_t*,size_t);
 void pleazyng_dv_prime_surface(plz_prime_copy transfer);
 int pleazyng_dv_direct_requested(void);
-void pleazyng_dv_direct_offer(void *base,int result);
+void pleazyng_dv_direct_offer(void *base,int result,unsigned count);
 int pleazyng_dv_direct_idle(void);
 void pleazyng_dv_direct_flip(int retired);
 int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,const plz_output_sample *mode,

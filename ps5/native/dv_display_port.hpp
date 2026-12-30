@@ -16,7 +16,7 @@ struct Link {
     bool rgb=false,fullRange=false,sdr=false,tmds=false;
     bool vrr=false,dither=false,scaled=false,colourProcessing=false,overlays=false;
     bool eligible()const{
-        return generation && chip==Converter::Flava3 && (vic==93 || vic==97) &&
+        return generation && chip==Converter::Flava3 && videoOutUhd(vic) &&
                depth==8 && rgb && fullRange && sdr && tmds &&
                !vrr && !dither && !scaled && !colourProcessing && !overlays;
     }
@@ -78,6 +78,7 @@ private:
     std::array<uint8_t,512> edid{};
     size_t length=0;
     uint64_t held=0;
+    bool rechecking=false;
     std::atomic<uint64_t> online{0},retiredThrough{0};
 public:
     DisplayArbiter(Arbiter& controller,void *cookie,Notify enqueue,Return restore):
@@ -97,7 +98,19 @@ private:
 public:
     bool publish(const Link& fresh,const Sink& sink,const plz_output_sample *active=nullptr){
         std::lock_guard<std::mutex> lock(policy);
-        if(!fresh.generation || fresh.generation<=link.generation)return false;
+        // Only a redundant inspection may resume an unused offer. Never
+        // recycle a generation on a modeset, failed claim or handback.
+        const bool resume=rechecking;
+        rechecking=false;
+        if(!fresh.generation || fresh.generation<link.generation)return false;
+        if(fresh.generation==link.generation){
+            if(!resume || held || !mode || !active || !plz_same_timing(&*mode,active) ||
+               !fresh.eligible() || fresh.vic!=link.vic || !sink.allowsController(fresh.vic) ||
+               legacy!=sink.legacy() || dmVersion!=sink.dmVersion || length!=sink.edid.size() ||
+               !std::equal(sink.edid.begin(),sink.edid.end(),edid.begin()))return false;
+            online.store(fresh.generation);
+            return current(fresh.generation);
+        }
         online.store(0);
         if(held)return false;
         link=fresh;
@@ -129,9 +142,10 @@ public:
     }
     // Atomic withdraw before an ordinary modeset. False means the owner
     // must wait for handback. Hotplug never waits for the player lock.
-    bool withdraw(){
+    bool withdraw(bool inspectOnly=false){
         std::lock_guard<std::mutex> lock(policy);
         if(held)return false;
+        rechecking=inspectOnly && (rechecking || current(link.generation));
         online.store(0);
         return true;
     }

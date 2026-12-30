@@ -96,7 +96,7 @@ void pleazyng_dv_prime_surface(void (*copy)(uint32_t*,const uint32_t*,size_t)){
     (void)copy;abort();
 }
 int pleazyng_dv_direct_idle(void){return 1;}
-void pleazyng_dv_direct_offer(void *base,int rc){(void)base;(void)rc;abort();}
+void pleazyng_dv_direct_offer(void *base,int rc,unsigned count){(void)count;(void)base;(void)rc;abort();}
 void pleazyng_dv_direct_flip(int retired){(void)retired;abort();}
 int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pts,const plz_output_sample *s,
     int player,int w,int h,size_t bytes,int (*readEdid)(uint8_t*),void (*copy)(const uint32_t*,size_t)){

@@ -214,9 +214,11 @@ public:
     }
     // The backend retains this snapshot until it releases the flip.
     // Cancelling the ticket invalidates completion but leaves its pixels alive.
-    std::optional<Scanout> scanout(const Sink& sink,unsigned vic)const{
+    std::optional<Scanout> scanout(const Sink& sink,unsigned vic,bool controller=false)const{
         std::lock_guard<std::mutex> guard(state);
         auto info=framesLocked(sink,vic);
+        if(controller && sink.legacy() && sink.allowsController(vic) && pending && raster &&
+           width==3840 && height==2160)info=HdmiFrames::hdmi14(uint8_t(vic));
         if(!info)return {};
         return Scanout{*info,encodeIsland(info->avi),encodeIsland(info->vendor),raster,width,height,pts,ticket,pending->count,pending->next_state.metadata_id};
     }
@@ -814,7 +816,7 @@ static bool startSequenceLocked(const Sink& connected,unsigned hz,unsigned activ
     expireAnalyzerLocked();
     if(barsRunning.load() || report.load()==PLZ_DV_PROCESSING || sequence || wire.state==WireState::Submitted)return false;
     if(mode && (wire.waiting() || !tileMap.load() || !wireEligible(connected,*mode) ||
-                connected.status!=SinkStatus::Standard || (activeVic!=93 && activeVic!=97)))return false;
+                connected.status!=SinkStatus::Standard || !videoOutUhd(activeVic)))return false;
     clearWireLocked(WireState::Idle);
     measurements={};
     try {
@@ -1162,6 +1164,7 @@ extern "C" uint64_t pleazyng_dv_finish_sliced(const void *raw,const uint16_t *yu
 #include "dv_bars.hpp"
 
 extern "C" void pleazyng_dv_close_videoout(){
+    plzdv::cancelBars();
     plzdv::stopBridge();
     plzdv::icc::videoOwner.modeset();
 }

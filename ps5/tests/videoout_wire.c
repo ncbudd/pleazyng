@@ -153,8 +153,9 @@ void wire_bars(const uint8_t *edid,int fault,uint32_t *capture,int expect){
     ++g_agc_dev.flip_arg;
     flipRc=fault==1?-1:0;
     int rc=plz_submit_video_flip();
-    assert(plz_bar_pending==expect);
-    assert((*pixels!=0x12345678)==expect);
+    // 2 is a rehearsal. Track the actual flip without changing the UI.
+    assert(plz_bar_pending==(expect!=0));
+    assert((*pixels!=0x12345678)==(expect==1));
     if(rc){
         assert(fault==1);
         plz_drop_frame();

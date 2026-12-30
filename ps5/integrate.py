@@ -812,7 +812,11 @@ static atomic_int plz_fel_auto=1;''')
     replace(decoder, '#define FFMPEG_FRAME_RING 4', '''#include "pleazyng/dv_lookahead.h"
 #define FFMPEG_FRAME_RING PLZ_DV_PLANES''')
     replace(decoder, '    plz_post post;', '    plz_post post;\n    plz_lookahead ahead;')
-    replace(decoder, ' || !v->frames[3]) {', ' || !v->frames[3] || !v->frames[4]) {')
+    replace(decoder, '        v->frames[i] = av_frame_alloc();', '''        v->frames[i] = av_frame_alloc();
+        if (!v->frames[i]) {
+            evo_vdec_close(v);
+            return NULL;
+        }''')
     replace(decoder, '    int next_idx = (v->frame_idx + 1) % FFMPEG_FRAME_RING;', '''    int ring=(v->ahead.count || pleazyng_dv_bridge_active())?FFMPEG_FRAME_RING:4;
     int next_idx = (v->frame_idx + 1) % ring;''')
     replace(decoder, 'int evo_vdec_receive(evo_vdec *v, pp_frame *out)\n{', '''int plz_movie_receive(evo_vdec *v,pp_frame *out,int more,int64_t now,int64_t margin){
