@@ -4,6 +4,8 @@ sub Init()
     m.status = m.top.FindNode("status")
     m.player = m.top.FindNode("player")
     m.highBitrate = false
+    m.gameSettings = CreateObject("roRegistrySection", "GameSettings")
+    m.gameHD = m.gameSettings.Read("video") = "720p"
     m.steamFrame = m.top.FindNode("steamFrame")
     m.steamFrame.ObserveField("loadStatus", "OnSteamPictureLoaded")
     m.steamGame = invalid
@@ -110,6 +112,9 @@ sub ShowHome(message as string)
     entries.Push({title:"Listen to an HTTPS audio file", action:"audio"})
     entries.Push({title:"Play Steam Remote Play", action:"steam"})
     entries.Push({title:"Play Moonlight", action:"moonlight"})
+    gameQuality = "360p"
+    if m.gameHD then gameQuality = "720p"
+    entries.Push({title:"Game streaming quality  •  " + gameQuality, action:"gameQuality"})
     if m.privateProfile = invalid
         entries.Push({title:"Pair a private connection from your phone", action:"privatePair"})
     else if m.privateProfile.locked = true
@@ -176,6 +181,15 @@ sub OnMenuSelection(event as object)
         PlayVideo(m.server + entry.part, entry.format, m.mediaToken, index, entry.backup)
     else if action = "stream"
         Prompt("stream", "HTTPS MP4 or HLS URL")
+    else if action = "gameQuality"
+        m.gameHD = not m.gameHD
+        quality = "360p"
+        if m.gameHD then quality = "720p"
+        if m.gameSettings.Write("video", quality) and m.gameSettings.Flush()
+            ShowHome("Applies to the next Steam or Moonlight game. Choose 360p if video stutters.")
+        else
+            ShowHome("Quality changed for this session only.")
+        end if
     else if action = "steam"
         Prompt("steam", "HTTPS Steam gateway invitation")
     else if action = "moonlight"
@@ -1085,7 +1099,7 @@ sub StartSteamGame(invitation as string, mode as string)
     m.steamGame.ObserveField("result", "OnSteamFinished")
     m.steamGame.sound1 = m.top.FindNode("steamSound1")
     m.steamGame.sound2 = m.top.FindNode("steamSound2")
-    m.steamGame.invite = {origin:match[1], key:match[4], mode:mode}
+    m.steamGame.invite = {origin:match[1], key:match[4], mode:mode, hd:m.gameHD}
     m.screen = "steam"
     m.spotlight.visible = false
     m.menu.visible = false

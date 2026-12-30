@@ -14,6 +14,14 @@ on:
       - 'scripts/create_release_checksums.py'
       - 'console/verify.py'
       - 'console/common/**'
+      - 'console/tests/**'
+      - 'console/test.sh'
+      - 'roku/**'
+      - 'docs/product/capabilities.json'
+      - 'docs/product/platform-capabilities.md'
+      - 'lib/product/product_capabilities*.dart'
+      - 'test/product/product_capabilities_test.dart'
+      - 'scripts/codegen/generate_product_capabilities.py'
 permissions:
   contents: read
 jobs:
@@ -35,3 +43,40 @@ jobs:
           sudo apt-get install -y python3-yaml
           bash console/test.sh
           /usr/bin/python3 -m unittest scripts/checks/test_console_packages.py scripts/checks/test_release_platform_coverage.py scripts/checks/test_create_release_checksums.py
+  editions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check platform evidence and the Roku channel
+        run: |
+          python3 scripts/codegen/generate_product_capabilities.py --check
+          python3 -m unittest discover -s roku/tests
+          python3 roku/package.py "$RUNNER_TEMP/pleazyng-roku.zip"
+      - name: Load pinned Flutter SDK
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: false
+      - name: Exercise the installed edition rules without unrelated player dependencies
+        run: |
+          set -eu
+          bash scripts/format_dart.sh --check test/product/product_capabilities_test.dart
+          sample=$(mktemp -d)
+          mkdir -p "$sample/lib/product" "$sample/test"
+          cp lib/product/product_capabilities{,.g}.dart "$sample/lib/product/"
+          cp test/product/product_capabilities_test.dart "$sample/test/"
+          cd "$sample"
+          printf '%s\n' 'name: plezy' 'environment:' '  sdk: ^3.9.0' 'dev_dependencies:' '  flutter_test:' '    sdk: flutter' > pubspec.yaml
+          flutter test test/product_capabilities_test.dart
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: roku-channel
+          path: ${{ runner.temp }}/pleazyng-roku.zip
+          retention-days: 14
+          if-no-files-found: error

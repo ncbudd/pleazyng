@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-10.3",
+  "revision": "2026-12-30.1",
   "platforms": [
     "android",
     "androidTv",
@@ -15,7 +15,11 @@
     "harmonyos",
     "roku",
     "browser",
-    "vega"
+    "vega",
+    "ps5",
+    "switch2",
+    "xboxSeriesS",
+    "xboxSeriesX"
   ],
   "channels": [
     "direct",
@@ -43,7 +47,11 @@
         "windows",
         "linux",
         "webos",
-        "tizen"
+        "tizen",
+        "ps5",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "included",
       "backend": "source-controller",
@@ -53,7 +61,50 @@
         "lib/navigation/navigation_tabs.dart",
         "lib/screens/libraries/libraries_screen.dart",
         "lib/sources/source_controller.dart"
-      ]
+      ],
+      "platformOverrides": {
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-hub",
+          "requirement": "source",
+          "limits": {},
+          "note": "The native Hub provides local and remote browsing and a controller reader.",
+          "evidence": [
+            "ps5/native/reader.hpp"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "switch2-sd",
+          "requirement": "source",
+          "limits": {},
+          "note": "Browse local and network media. Read EPUB text, CBZ and plain text from the Books folder.",
+          "evidence": [
+            "console/switch2/extras.c",
+            "console/switch2/prepare.py"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "xbox-files",
+          "requirement": "source",
+          "limits": {},
+          "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text.",
+          "evidence": [
+            "console/xbox/Library.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "xbox-files",
+          "requirement": "source",
+          "limits": {},
+          "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text.",
+          "evidence": [
+            "console/xbox/Library.h"
+          ]
+        }
+      }
     },
     "downloads": {
       "label": "Offline downloads",
@@ -67,7 +118,11 @@
         "windows",
         "linux",
         "webos",
-        "tizen"
+        "tizen",
+        "ps5",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "included",
       "backend": "download-manager",
@@ -76,7 +131,50 @@
       "evidence": [
         "lib/providers/download_provider.dart",
         "lib/screens/downloads/downloads_screen.dart"
-      ]
+      ],
+      "platformOverrides": {
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-downloads",
+          "requirement": "storage",
+          "limits": {},
+          "note": "Manual and automatic downloads depend on the source and available local storage.",
+          "evidence": [
+            "ps5/native/download.hpp"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "switch2-sd",
+          "requirement": "storage",
+          "limits": {},
+          "note": "The pinned player supports offline server downloads to the card.",
+          "evidence": [
+            "console/switch2/lock.json",
+            "docs/maintainers/console-ports.md"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "xbox-local",
+          "requirement": "storage",
+          "limits": {},
+          "note": "Foreground downloads of supported direct URLs and downloadable Jellyfin or Emby titles need a known length and local storage.",
+          "evidence": [
+            "console/xbox/Downloads.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "xbox-local",
+          "requirement": "storage",
+          "limits": {},
+          "note": "Foreground downloads of supported direct URLs and downloadable Jellyfin or Emby titles need a known length and local storage.",
+          "evidence": [
+            "console/xbox/Downloads.h"
+          ]
+        }
+      }
     },
     "gameLibrary": {
       "label": "Games library",
@@ -129,7 +227,12 @@
         "linux",
         "webos",
         "tizen",
-        "harmonyos"
+        "harmonyos",
+        "roku",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX",
+        "ps5"
       ],
       "availability": "included",
       "backend": "native-gamestream",
@@ -201,6 +304,85 @@
             "harmonyos/entry/src/main/cpp/moonlight_addon.cpp",
             "harmonyos/docs/native-games-review.md"
           ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. Choose 360p or 720p in the home menu. Input uses the Roku remote.",
+          "evidence": [
+            "roku/components/SteamGameTask.brs",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "evidence": [
+            "console/switch2/game.c",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "evidence": [
+            "console/xbox/Game.h",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "evidence": [
+            "console/xbox/Game.h",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-game",
+          "requirement": "receiver",
+          "limits": {},
+          "note": "Native client and optional paired gateway. The receiver and host determine codec and stream quality.",
+          "evidence": [
+            "ps5/native/game.hpp",
+            "ps5/native/direct.hpp"
+          ]
         }
       }
     },
@@ -219,7 +401,11 @@
         "tizen",
         "harmonyos",
         "roku",
-        "browser"
+        "browser",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX",
+        "ps5"
       ],
       "availability": "included",
       "backend": "native-steam",
@@ -261,16 +447,16 @@
           "backend": "jpeg-wav-gateway",
           "requirement": "gateway",
           "limits": {
-            "maxWidth": 640,
-            "maxHeight": 360,
+            "maxWidth": 1280,
+            "maxHeight": 720,
             "maxFps": 20,
             "controllers": 1,
             "hdr": false
           },
-          "note": "Experimental gateway uses SDR JPEG frames and short WAV audio clips. This is not a native low-latency video receiver and is not equivalent to desktop or Android streaming.",
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. Choose 360p or 720p in the home menu. Input uses the Roku remote.",
           "evidence": [
-            "server/cmd/steam-player/roku.go",
-            "roku/components/SteamGameTask.brs"
+            "roku/components/SteamGameTask.brs",
+            "server/cmd/steam-player/roku.go"
           ]
         },
         "browser": {
@@ -280,6 +466,68 @@
           "note": "Uses the configured web streaming gateway. Browser codec, controller and latency constraints apply.",
           "evidence": [
             "docs/games/ARCHITECTURE.md"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "evidence": [
+            "console/switch2/game.c",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "evidence": [
+            "console/xbox/Game.h",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "jpeg-wav-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "maxWidth": 1280,
+            "maxHeight": 720,
+            "maxFps": 20,
+            "controllers": 1,
+            "hdr": false
+          },
+          "note": "Steam and Moonlight use a paired HTTPS gateway with SDR JPEG frames, stereo WAV when offered, and one controller. The gateway must already be running and paired with the host.",
+          "evidence": [
+            "console/xbox/Game.h",
+            "server/cmd/steam-player/roku.go"
+          ]
+        },
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-game",
+          "requirement": "receiver",
+          "limits": {},
+          "note": "Native client and optional paired gateway. The receiver and host determine codec and stream quality.",
+          "evidence": [
+            "ps5/native/game.hpp",
+            "ps5/native/direct.hpp"
           ]
         }
       }
@@ -323,7 +571,8 @@
         "windows",
         "linux",
         "webos",
-        "tizen"
+        "tizen",
+        "ps5"
       ],
       "availability": "included",
       "backend": "dispatcharr",
@@ -336,7 +585,19 @@
       "evidence": [
         "lib/iptv/iptv_source_repository.dart",
         "lib/screens/livetv/live_tv_actions_mixin.dart"
-      ]
+      ],
+      "platformOverrides": {
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-provider-dvr",
+          "requirement": "recordingServer",
+          "limits": {},
+          "note": "Supported live TV servers own recordings and schedules.",
+          "evidence": [
+            "ps5/native/live.hpp"
+          ]
+        }
+      }
     },
     "podcastBackground": {
       "label": "Podcast background automation",
@@ -426,7 +687,11 @@
         "webos",
         "tizen",
         "harmonyos",
-        "vega"
+        "vega",
+        "ps5",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "limited",
       "backend": "selected-motion-provider",
@@ -534,6 +799,61 @@
           "evidence": [
             "harmonyos/README.md"
           ]
+        },
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-anvil",
+          "requirement": "motionProvider",
+          "limits": {},
+          "note": "Source-level CPU and GPU modes require a playback deadline check on the console.",
+          "evidence": [
+            "ps5/native/motion.hpp"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "console-neural-cpu",
+          "requirement": "motionProvider",
+          "limits": {
+            "maxWidth": 1920,
+            "maxHeight": 1080,
+            "hdr": false
+          },
+          "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
+          "evidence": [
+            "console/common/midpoint.h",
+            "console/switch2/prepare.py"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "console-neural-cpu",
+          "requirement": "motionProvider",
+          "limits": {
+            "maxWidth": 1920,
+            "maxHeight": 1080,
+            "hdr": false
+          },
+          "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
+          "evidence": [
+            "console/common/midpoint.h",
+            "console/xbox/Embedded.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "console-neural-cpu",
+          "requirement": "motionProvider",
+          "limits": {
+            "maxWidth": 1920,
+            "maxHeight": 1080,
+            "hdr": false
+          },
+          "note": "Opt-in learned motion confidence and midpoint synthesis for compatible SDR streams. Runtime timing and scene cuts can suppress interpolation.",
+          "evidence": [
+            "console/common/midpoint.h",
+            "console/xbox/Embedded.h"
+          ]
         }
       }
     },
@@ -549,7 +869,8 @@
         "windows",
         "linux",
         "webos",
-        "tizen"
+        "tizen",
+        "ps5"
       ],
       "availability": "included",
       "backend": "watch-together",
@@ -559,7 +880,19 @@
       "evidence": [
         "lib/watch_together/services/watch_party_relays.dart",
         "harmonyos/README.md"
-      ]
+      ],
+      "platformOverrides": {
+        "ps5": {
+          "availability": "limited",
+          "backend": "ps5-party",
+          "requirement": "source",
+          "limits": {},
+          "note": "Native room and relay workflows depend on a compatible session and reachable media.",
+          "evidence": [
+            "ps5/native/party.hpp"
+          ]
+        }
+      }
     }
   },
   "editions": {
@@ -614,6 +947,18 @@
     ],
     "vega": [
       "amazon",
+      "direct"
+    ],
+    "ps5": [
+      "direct"
+    ],
+    "switch2": [
+      "direct"
+    ],
+    "xboxSeriesS": [
+      "direct"
+    ],
+    "xboxSeriesX": [
       "direct"
     ]
   }

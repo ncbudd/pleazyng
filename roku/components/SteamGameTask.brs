@@ -165,6 +165,7 @@ sub RunSteamSession()
     m.audioPlaying = invalid
     m.audioNext = invalid
     start = SteamTransfer(port, invite.origin + "/roku/start", invite.key)
+    if invite.hd = true then start.AddHeader("X-Pleazyng-Video", "720p")
     invite.key = ""
     requestBody = {audio:true}
     if invite.mode = "moonlight" then requestBody.mode = invite.mode

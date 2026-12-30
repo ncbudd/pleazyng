@@ -76,13 +76,32 @@ void main() {
     }
   });
 
-  test('Roku gateway retains exact limits and cannot advertise native Moonlight', () {
-    const edition = ProductEdition(platform: 'roku', channel: 'rokuStore');
-    final steam = ProductCapabilities.evaluate(ProductFeature.steamRemotePlay, edition);
-    expect(steam.availability, ProductAvailability.limited);
-    expect(steam.backend, 'jpeg-wav-gateway');
-    expect(steam.limits, {'maxWidth': 640, 'maxHeight': 360, 'maxFps': 20, 'controllers': 1, 'hdr': false});
-    expect(ProductCapabilities.evaluate(ProductFeature.moonlight, edition).canConfigure, isFalse);
+  test('gateway players never inherit native streaming claims', () {
+    for (final platform in ['roku', 'switch2', 'xboxSeriesS', 'xboxSeriesX']) {
+      final edition = ProductEdition(platform: platform, channel: platform == 'roku' ? 'rokuStore' : 'direct');
+      for (final feature in [ProductFeature.steamRemotePlay, ProductFeature.moonlight]) {
+        final receiver = ProductCapabilities.evaluate(feature, edition);
+        expect(receiver.availability, ProductAvailability.limited);
+        expect(receiver.backend, 'jpeg-wav-gateway');
+        expect(receiver.requirement, 'gateway');
+        expect(receiver.limits, {'maxWidth': 1280, 'maxHeight': 720, 'maxFps': 20, 'controllers': 1, 'hdr': false});
+        expect(receiver.runtime, ProductRuntimeAvailability.unknown);
+      }
+    }
+  });
+
+  test('console reading, downloads and motion never imply native Dolby Vision', () {
+    for (final platform in ['ps5', 'switch2', 'xboxSeriesS', 'xboxSeriesX']) {
+      final edition = ProductEdition(platform: platform, channel: 'direct');
+      for (final feature in [
+        ProductFeature.independentLibraries,
+        ProductFeature.downloads,
+        ProductFeature.motionSynthesis,
+      ]) {
+        expect(ProductCapabilities.evaluate(feature, edition).availability, ProductAvailability.limited);
+      }
+      expect(ProductCapabilities.evaluate(ProductFeature.nativeDolbyVisionHdmi, edition).canConfigure, isFalse);
+    }
   });
 
   test('a source-level native quality ceiling is not a runtime output claim', () {
