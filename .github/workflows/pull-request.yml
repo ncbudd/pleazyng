@@ -158,6 +158,7 @@ jobs:
     name: Flutter unit and widget tests (${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3]
     runs-on: ubuntu-24.04
@@ -211,6 +212,7 @@ jobs:
     name: Flutter checks and tests
     needs: [change-scope, analysis, flutter-tests, relay]
     if: always()
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions: {}
     steps:

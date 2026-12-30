@@ -8,11 +8,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: check-native-lint-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+
 jobs:
   lint:
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         language: [kotlin, swift, clang]
     steps:
@@ -93,6 +99,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         engine: [romm, steam]
     steps:

@@ -38,6 +38,7 @@ jobs:
       cancel-in-progress: false
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         os: ${{ fromJSON(inputs.separate_intel_check && '["ubuntu-24.04","windows-2025"]' || '["ubuntu-24.04","windows-2025","macos-26"]') }}
     runs-on: ${{ matrix.os }}

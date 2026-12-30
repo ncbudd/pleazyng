@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: publish-flutter-security-3.47.8
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   publish:
     if: >-
@@ -58,6 +63,7 @@ jobs:
     needs: publish
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - arch: x64

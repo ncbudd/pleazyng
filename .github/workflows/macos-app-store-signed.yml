@@ -392,6 +392,7 @@ jobs:
       github.ref == 'refs/heads/main' && inputs.preflight_only != true &&
       inputs.profile_inspection_only != true && inputs.keychain_migration_only != true &&
       (needs.build-upload.result == 'success' || inputs.signed_checkpoint_run_id != '')
+    timeout-minutes: 180
     runs-on: macos-26-intel
     permissions:
       contents: read
@@ -473,6 +474,7 @@ jobs:
   inspect-profiles:
     name: Inspect App Store profiles (read-only)
     if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' && inputs.profile_inspection_only == true
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       actions: read

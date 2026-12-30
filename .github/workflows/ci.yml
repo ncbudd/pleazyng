@@ -261,6 +261,7 @@ jobs:
     name: Flutter unit and widget tests (${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3]
     if: ${{ (inputs.action != 'ios-motion' && inputs.execution_profile == 'hybrid' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (inputs.runner_pool == 'public' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) && (inputs.runner_pool == 'public' || inputs.runner_pool == 'private' || inputs.runner_pool == 'hybrid') && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
@@ -489,6 +490,7 @@ jobs:
     name: Unit Tests
     needs: [test-shards, test-extras, reader-browser]
     if: ${{ inputs.action != 'ios-motion' && always() }}
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
@@ -985,6 +987,7 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - platform: macOS
@@ -1227,6 +1230,7 @@ jobs:
       - apple-native-suite
       - apple-native-ios-suite
       - apple-native-ios-compatibility
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -1259,6 +1263,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - arch: x64

@@ -197,6 +197,34 @@ class HostedCapacityTests(unittest.TestCase):
             self.recover()
         self.mutate.assert_not_called()
 
+    def test_allocation_warning_does_not_override_account_or_policy_failure(self):
+        for message in ("Spending limit exceeded", "Payment failed", "Blocked by policy"):
+            with self.subTest(message=message):
+                self.annotations[101] = [[{"message": NOT_ACQUIRED}, {"message": message}]]
+                self.assertIn("intervention", self.recover())
+                self.mutate.assert_not_called()
+
+    def test_automatic_recovery_has_attempt_age_and_sweep_limits(self):
+        now = capacity.datetime.now(capacity.UTC).isoformat()
+        runs = [dict(id=i, display_title=str(i), conclusion="failure", run_attempt=1)
+                for i in range(8)]
+        runs[0]["run_attempt"] = 4
+        runs[1]["updated_at"] = now
+        runs[2]["run_attempt"] = 3
+        runs[2]["updated_at"] = (
+            capacity.datetime.now(capacity.UTC) - capacity.timedelta(minutes=50)
+        ).isoformat()
+
+        def listing(path, *, pages=False):
+            return [{"workflow_runs": runs}] if "/workflows/build.yml/" in path else []
+
+        with patch.object(capacity, "api", side_effect=listing), patch.object(
+            capacity, "recover", return_value="Requested retry for job"
+        ) as recover:
+            capacity.recover_recent(self.repository, retry=True)
+            self.assertEqual(recover.call_args_list, [call(self.repository, i, 1, True)
+                                                      for i in (3, 4, 5)])
+
     def test_recent_scan_only_recovers_latest_failed_run_per_title(self):
         def list_runs(path, *, pages=False):
             self.assertTrue(pages)

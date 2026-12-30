@@ -250,6 +250,7 @@ jobs:
   capture-candidate:
     name: Validate captured source
     if: ${{ inputs.action == 'release' && inputs.candidate_ref != '' && inputs.mode != 'ios-store' && github.ref == 'refs/heads/main' }}
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -392,6 +393,7 @@ jobs:
     name: Record qualified source
     needs: [capture-candidate, release-ci, build-linux, candidate-isolation, candidate-intel, candidate-security]
     if: ${{ needs.capture-candidate.result == 'success' && needs.release-ci.result == 'success' && needs.build-linux.result == 'success' && needs.candidate-isolation.result == 'success' && needs.candidate-intel.result == 'success' && needs.candidate-security.result == 'success' }}
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -420,6 +422,7 @@ jobs:
     name: Freeze qualified source
     needs: record-qualified-source
     if: ${{ needs.record-qualified-source.result == 'success' }}
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -1202,6 +1205,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         variant: ${{ fromJSON(needs.validate-trusted-ref.outputs.mode == 'play-billing-sandbox' && '["play"]' || needs.validate-trusted-ref.outputs.mode == 'android-validation' && '["firetv","tablet","automotive"]' || '["developer","play","firetv","tablet","automotive"]') }}
     steps:
@@ -1857,6 +1861,7 @@ jobs:
     if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && (needs.validate-trusted-ref.outputs.mode == 'webos-validation' || (needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.outputs.include_webos_build == 'true')) && inputs.reuse_webos_run_id == '' && inputs.reuse_macos_package_run_id == '' }}
     needs: validate-trusted-ref
     name: Prepare checksum-pinned WebOS dav1d source
+    timeout-minutes: 180
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -2257,6 +2262,7 @@ jobs:
     name: Apple signed builds unavailable (private Mac JIT)
     if: ${{ needs.validate-trusted-ref.outputs.private_apple_signing_unavailable == 'true' }}
     needs: validate-trusted-ref
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     continue-on-error: true
     permissions:
@@ -4365,6 +4371,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.validate-trusted-ref.outputs.execution_profile == 'hybrid' && '{"include":[{"arch":"x64","flutter_setup":"action","native_cache_path":"build/windows/x64/_deps"},{"arch":"arm64","flutter_setup":"git","native_cache_path":"build/windows/arm64/_deps"}]}' || '{"include":[{"arch":"x64","flutter_setup":"action","native_cache_path":"build/windows/x64/_deps"}]}') }}
     steps: &windows-build-steps
       - name: Require available runner capacity
@@ -4763,6 +4770,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.validate-trusted-ref.outputs.execution_profile == 'hybrid' && '{"include":[{"arch":"x64","flutter_setup":"action","native_cache_path":"build/windows/x64/_deps"},{"arch":"arm64","flutter_setup":"git","native_cache_path":"build/windows/arm64/_deps"}]}' || '{"include":[{"arch":"x64","flutter_setup":"action","native_cache_path":"build/windows/x64/_deps"}]}') }}
     steps: *windows-build-steps
 
@@ -5478,6 +5486,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         arch: [x64]
         format: [distro, flatpak, snap, portable]
@@ -5718,6 +5727,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         arch: [arm64]
         format: [distro, flatpak, snap, portable]

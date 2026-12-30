@@ -1,7 +1,7 @@
 name: Recover hosted runner capacity
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
       run_id:

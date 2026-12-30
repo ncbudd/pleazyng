@@ -8,6 +8,7 @@ env:
   FLUTTER_SUPPRESS_ANALYTICS: 'true'
 jobs:
   revisions:
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}

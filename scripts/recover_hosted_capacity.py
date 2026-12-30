@@ -9,7 +9,14 @@ import time
 from datetime import UTC, datetime, timedelta
 
 
-MAX_ATTEMPTS = 8
+MAX_ATTEMPTS = 8  # Explicit single-run requests only.
+MAX_AUTOMATIC_ATTEMPTS = 4
+MAX_RETRIES_PER_SWEEP = 3
+NON_CAPACITY = re.compile(
+    r"billing|payment|spending|budget|quota|insufficient (?:minutes|funds)|"
+    r"permissions?|not authorized|access denied|disabled by|blocked by|policy violation",
+    re.IGNORECASE,
+)
 MAX_WORKER_DISK_ATTEMPTS = 3
 APPLE_QUALIFICATION_WORKFLOW = "apple-candidate-qualification.yml"
 APPLE_QUALIFICATION_TITLE = re.compile(
@@ -140,6 +147,8 @@ def classify_attempt(repository, run_id, attempt):
         if not (unassigned or interrupted):
             return [], f"Requires investigation: {job['name']}"
         annotations = api(f"{base}/check-runs/{job['id']}/annotations?per_page=100", pages=True)
+        if any(NON_CAPACITY.search(item.get("message", "")) for page in annotations for item in page):
+            return [], f"Billing or policy intervention required for {job['name']}"
         if interrupted:
             failures = [item["message"] for page in annotations for item in page
                         if item.get("annotation_level") == "failure"]
@@ -205,7 +214,9 @@ def recover(repository, run_id, attempt, retry):
 
 def recover_recent(repository, retry):
     """Consider recent failures only, with the same per-attempt checks as manual recovery."""
-    cutoff = datetime.now(UTC) - timedelta(hours=12)
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(hours=12)
+    remaining = MAX_RETRIES_PER_SWEEP
     query = f"branch=main&event=workflow_dispatch&created=%3E{cutoff:%Y-%m-%dT%H:%M:%SZ}"
     supplemental_candidates = set()
     for workflow in WORKFLOWS:
@@ -227,12 +238,24 @@ def recover_recent(repository, retry):
                 continue
             recoverable = (run["conclusion"] == "failure"
                            or candidate is not None and run["conclusion"] == "cancelled")
-            if recoverable and run["run_attempt"] < MAX_ATTEMPTS:
+            if recoverable and run["run_attempt"] < MAX_AUTOMATIC_ATTEMPTS:
+                # Keep the latest run per title even during cooldown. Never fall
+                # back to a superseded head while waiting for its replacement.
+                if retry and run.get("updated_at"):
+                    finished = datetime.fromisoformat(run["updated_at"].replace("Z", "+00:00"))
+                    delay = timedelta(minutes=15 * 2 ** (run["run_attempt"] - 1))
+                    if now - finished < delay:
+                        continue
                 result = recover(repository, run["id"], run["run_attempt"], retry)
                 if candidate is not None and (result.startswith("Requested retry")
                                               or result == "Run has already advanced"):
                     supplemental_candidates.add((int(candidate[1]), candidate[2]))
                 print(f'{run["id"]}: {result}')
+                if retry and result.startswith("Requested retry"):
+                    remaining -= 1
+                    if remaining <= 0:
+                        print("Recovery sweep limit reached")
+                        return
 
 
 if __name__ == "__main__":

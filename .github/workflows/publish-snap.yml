@@ -45,6 +45,7 @@ concurrency:
 jobs:
   resolve-release:
     name: Resolve published release
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -106,9 +107,11 @@ jobs:
     name: Refresh ${{ matrix.arch }} Snap dependencies
     needs: resolve-release
     if: inputs.action == 'refresh-snap'
+    timeout-minutes: 180
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - arch: x64
@@ -171,9 +174,11 @@ jobs:
       ${{ !cancelled() && needs.resolve-release.result == 'success' &&
           ((inputs.action == 'publish-snap' && needs.refresh.result == 'skipped') ||
            (inputs.action == 'refresh-snap' && needs.refresh.result == 'success')) }}
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         arch: [x64, arm64]
     steps:

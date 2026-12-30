@@ -72,6 +72,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         display_target: >-
           ${{ fromJSON(

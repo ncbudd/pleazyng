@@ -31,6 +31,7 @@ concurrency:
 
 jobs:
   resolve-release:
+    timeout-minutes: 180
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -188,6 +189,7 @@ jobs:
     needs: resolve-release
     if: needs.resolve-release.outputs.homebrew_enabled == 'true'
     # This job verifies the universal app's signature and notarization without running it.
+    timeout-minutes: 180
     runs-on: macos-26-intel
     permissions:
       contents: read
