@@ -96,7 +96,8 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_server_result_click_has_an_accessible_bounds_fallback_and_capture(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         helper = (ROOT / "scripts/aerynos/guest_ui.py").read_text(encoding="utf-8")
-        self.assertIn('self.request("bounds-visible", label)', harness)
+        self.assertIn('bounds_command = "bounds-visible"', harness)
+        self.assertIn("bounds = self.request(bounds_command, label)", harness)
         self.assertIn('self.request("click-visible", label)', harness)
         self.assertIn('self.request("dump-visible")', harness)
         self.assertIn('"mousemove", "--sync"', harness)
@@ -507,18 +508,67 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_protected_field_readback_waits_for_slow_accessibility(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
         session.events = []
-        session.click = lambda _label: None
+        session.click = Mock()
         session.key = lambda _value: None
         session.type_text = lambda _value: None
         values = iter((0, len("maestro")))
         session.request = lambda _action, _label: next(values)
         with patch.object(linux_desktop_interactive_qa.time, "sleep", return_value=None):
             session.fill_secret("Password", "maestro")
+        session.click.assert_called_once_with(
+            "Password", fallback_role=None, form_anchors=()
+        )
         self.assertEqual(
             session.events,
             [{"action": "fill-protected-field", "control": "Password", "characters": 7}],
         )
         self.assertNotIn("maestro", str(session.events))
+
+    def test_protected_field_uses_unique_password_bounds_when_atspi_omits_visibility(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.environment = {}
+        session.events = []
+        session.key = Mock()
+        session.type_text = Mock()
+        session.request = Mock(
+            side_effect=(
+                subprocess.CalledProcessError(1, ("guest_ui.py", "click-visible", "Password")),
+                [
+                    {"name": "Username", "role": "text"},
+                    {"name": "Sign in", "role": "push button"},
+                ],
+                [
+                    {"name": "Username", "role": "text"},
+                    {"name": "Password", "role": "password text"},
+                    {"name": "Sign in", "role": "push button"},
+                ],
+                {"x": 20, "y": 40, "width": 60, "height": 20},
+                len("maestro"),
+            )
+        )
+
+        with patch.object(linux_desktop_interactive_qa.subprocess, "run") as run:
+            session.fill_secret(
+                "Password",
+                "maestro",
+                fallback_role="password text",
+                form_anchors=("Username", "Sign in"),
+            )
+
+        self.assertEqual(
+            session.events,
+            [
+                {"action": "click", "control": "Password", "method": "AT-SPI form-field bounds"},
+                {"action": "fill-protected-field", "control": "Password", "characters": 7},
+            ],
+        )
+        self.assertNotIn("maestro", str(session.events))
+        session.key.assert_has_calls([unittest.mock.call("ctrl+a")])
+        session.type_text.assert_called_once_with("maestro")
+        self.assertEqual(
+            run.call_args.args[0],
+            ("xdotool", "mousemove", "--sync", "50", "50", "click", "1"),
+        )
 
     def test_failed_interaction_captures_the_last_screen(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")

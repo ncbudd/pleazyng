@@ -284,11 +284,29 @@ class DesktopUiSession:
             json.dumps(diagnostic, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
-    def click(self, label: str) -> None:
+    def click(
+        self,
+        label: str,
+        *,
+        fallback_role: str | None = None,
+        form_anchors: tuple[str, ...] = (),
+    ) -> None:
         try:
             self.request("click-visible", label)
         except subprocess.CalledProcessError:
-            bounds = self.request("bounds-visible", label)
+            bounds_command = "bounds-visible"
+            if fallback_role is not None:
+                visible = self.visible_labels()
+                if visible is None or not set(form_anchors).issubset(visible):
+                    raise RuntimeError(f"Linux form field lacks its visible form anchors: {label}")
+                same_name = [
+                    node for node in self.nodes()
+                    if str(node.get("name") or "").split("\n", 1)[0] == label
+                ]
+                if len(same_name) != 1 or same_name[0].get("role") != fallback_role:
+                    raise RuntimeError(f"Linux form field is not unique with role {fallback_role}: {label}")
+                bounds_command = "bounds"
+            bounds = self.request(bounds_command, label)
             if not isinstance(bounds, dict) or bounds.get("width", 0) <= 0 or bounds.get("height", 0) <= 0:
                 raise RuntimeError(f"Linux accessibility control has no clickable bounds: {label}")
             x = int(bounds["x"] + bounds["width"] / 2)
@@ -302,8 +320,13 @@ class DesktopUiSession:
                 text=True,
                 timeout=10,
             )
+            method = (
+                "AT-SPI form-field bounds"
+                if bounds_command == "bounds"
+                else "accessible-bounds pointer fallback"
+            )
             self.events.append(
-                {"action": "click", "control": label, "method": "accessible-bounds pointer fallback"}
+                {"action": "click", "control": label, "method": method}
             )
         else:
             self.events.append({"action": "click", "control": label, "method": "AT-SPI action"})
@@ -380,8 +403,15 @@ class DesktopUiSession:
             time.sleep(0.1)
         raise RuntimeError(f"Linux form field did not retain the entered value: {label}")
 
-    def fill_secret(self, label: str, value: str) -> None:
-        self.click(label)
+    def fill_secret(
+        self,
+        label: str,
+        value: str,
+        *,
+        fallback_role: str | None = None,
+        form_anchors: tuple[str, ...] = (),
+    ) -> None:
+        self.click(label, fallback_role=fallback_role, form_anchors=form_anchors)
         self.key("ctrl+a")
         self.type_text(value)
         deadline = time.monotonic() + 5
@@ -424,10 +454,14 @@ class DesktopUiSession:
         if "Username" not in self.labels(self.nodes()):
             self.click("Maestro Jellyfin")
         self.wait("Username")
-        self.wait("Password")
         self.wait("Sign in")
         self.fill("Username", "maestro")
-        self.fill_secret("Password", "maestro")
+        self.fill_secret(
+            "Password",
+            "maestro",
+            fallback_role="password text",
+            form_anchors=("Username", "Sign in"),
+        )
         self.click("Sign in")
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
