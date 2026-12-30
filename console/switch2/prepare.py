@@ -277,7 +277,13 @@ for name in ("novel.h", "midpoint.h", "motion_pool.h", "soak.h", "game_shelf.h",
 for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "motion_pool.cpp", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
-edit("net.h", "    const char *authorization;", "    bool gateway, hls_segment;\n    uint64_t *game_sequence;\n    const char *authorization;")
+edit("net.h", "    const char *authorization;", "    bool gateway, hls_segment;\n    bool (*interrupted)(void);\n    uint64_t *game_sequence;\n    const char *authorization;")
+# Keep the upstream cancel flag for existing requests. The recorder also
+# needs to read an atomic stop flag and its deadline while the socket is idle.
+edit("net.c", "    const volatile bool *cancel = user;", """    const NetRequest *request = user;
+    if (request->interrupted && request->interrupted()) return 1;
+    const volatile bool *cancel = request->cancel;""")
+edit("net.c", "CURLOPT_XFERINFODATA, (void *)r->cancel", "CURLOPT_XFERINFODATA, (void *)r")
 edit("net.c", "    if (r->post_json)\n        headers", """    if (r->gateway)
         { headers = curl_slist_append(headers, "X-Pleazyng-Video: 720p"); headers = curl_slist_append(headers, "X-Pleazyng-Codec: h264"); }
     if (r->post_json)

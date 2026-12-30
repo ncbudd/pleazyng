@@ -115,6 +115,12 @@ static inline int plz_hls_segment(const uint8_t *data,size_t size) {
     for(size_t i=0;i<size;i+=188)if(!plz_ts_valid(data+i))return 0;
     return 1;
 }
+// A finite playlist may download much faster than playback. Do not fetch a
+// segment that would carry the saved media beyond the requested window.
+static inline int plz_hls_fits(const PlzHlsCursor *c,const PlzPlaylist *list,unsigned i,unsigned seconds) {
+    uint64_t budget=(uint64_t)seconds*1000;
+    return i<list->count && c->duration<budget && list->part[i].ms<=budget-c->duration;
+}
 static inline void plz_hls_advance(PlzHlsCursor *c,const PlzPlaylist *list,unsigned i) {
     c->started=1;c->next=list->sequence+i+1;c->duration+=list->part[i].ms;
 }

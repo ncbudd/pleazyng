@@ -108,12 +108,12 @@
         auto res=co_await client.SendRequestAsync(req,HttpCompletionOption::ResponseHeadersRead);
         res.EnsureSuccessStatusCode();co_return res;
     }
-    IAsyncOperation<Windows::Storage::Streams::IBuffer> bounded(HttpResponseMessage response,unsigned limit) {
+    IAsyncOperation<Windows::Storage::Streams::IBuffer> bounded(HttpResponseMessage response,unsigned limit,uint64_t recordingId=0) {
         using namespace Windows::Storage::Streams;
-        auto input=co_await response.Content().ReadAsInputStreamAsync();
+        auto input=co_await recordingRead(recordingId,response.Content().ReadAsInputStreamAsync());
         DataWriter output;
         for(;;) {
-            auto chunk=co_await input.ReadAsync(Buffer(32768),32768,InputStreamOptions::Partial);
+            auto chunk=co_await recordingRead(recordingId,input.ReadAsync(Buffer(32768),32768,InputStreamOptions::Partial));
             if(!chunk.Length())break;
             if(chunk.Length()>limit-output.UnstoredBufferLength())throw hresult_invalid_argument();
             output.WriteBuffer(chunk);

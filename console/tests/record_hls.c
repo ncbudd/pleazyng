@@ -35,6 +35,10 @@ int main(void) {
     char slide[]=HEAD "#EXT-X-MEDIA-SEQUENCE:13\n" ITEM ITEM END;
     assert(plz_hls_parse(&list,slide,sizeof slide-1,&cursor));
     assert(list.first==1&&list.ended);
+    assert(plz_hls_fits(&cursor,&list,1,9));
+    assert(!plz_hls_fits(&cursor,&list,1,8));
+    assert(!plz_hls_fits(&cursor,&list,1,6));
+    assert(!plz_hls_fits(&cursor,&list,2,9));
     const char *bad[]={
         HEAD "#EXT-X-MEDIA-SEQUENCE:16\n" ITEM,
         HEAD "#EXT-X-MEDIA-SEQUENCE:18446744073709551615\n" ITEM,

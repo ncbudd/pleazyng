@@ -5,6 +5,7 @@
     uint64_t transfer{};
     void cancelCopy() {
         ++transfer;copying=false;
+        stopRecordingRead();
         if(!channels.empty())listChannels(0);else if(history.empty())home();else browse(history.back(),false);
     }
     void playCopy(StorageFile file) {

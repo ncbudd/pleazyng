@@ -15,6 +15,8 @@ cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/recor
 "$tmp/hls"
 $cpp -x c++ -Iconsole/common console/tests/record_hls.c -o "$tmp/hls-cpp"
 "$tmp/hls-cpp"
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/switch_record.c -o "$tmp/switch-record"
+(cd "$tmp" && ./switch-record)
 # Host builds of the two probe programs themselves.
 $cpp -Iconsole/common -Iconsole/switch2 console/switch2/switch2_probe.cpp \
     console/common/console_caps.cpp -o "$tmp/switch2-probe"

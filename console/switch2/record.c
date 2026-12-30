@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#ifndef PLZ_RECORD_HOST_TEST
 #include "app.h"
 #include "extras.h"
 #include "approot.h"
@@ -13,6 +14,7 @@
 #include "font.h"
 #include "keyboard_system.h"
 #include "net.h"
+#endif
 #include "record_hls.h"
 #include "record_window.h"
 #include <time.h>
@@ -34,12 +36,14 @@ static struct {
 } rec;
 
 static uint64_t clockNs(void){return armTicksToNs(armGetSystemTick());}
+static bool recordStopped(void) {
+    return rec.stop||(clockNs()-rec.start)/1000000000ULL>=rec.budget;
+}
 static bool writeData(const void *data,size_t size,void *unused) {
     (void)unused;
     const uint8_t *src=data;
     while(size) {
-        if(rec.stop || rec.ts.bytes>=PLZ_TS_LIMIT ||
-            (clockNs()-rec.start)/1000000000ULL>=rec.budget)return false;
+        if(recordStopped()||rec.ts.bytes>=PLZ_TS_LIMIT)return false;
         if(rec.ts.bytes>=rec.check) {
             struct statvfs stats;
             if(!statvfs(rec.folder,&stats) && (uint64_t)stats.f_bavail*stats.f_bsize<(128u<<20)) {
@@ -63,12 +67,15 @@ typedef struct {
 } RecBuffer;
 static bool collectPart(const void *data,size_t size,void *opaque) {
     RecBuffer *b=opaque;
-    if(rec.stop||size>b->limit-b->size){b->rejected=true;return false;}
+    if(recordStopped()||size>b->limit-b->size){b->rejected=true;return false;}
     memcpy(b->data+b->size,data,size);b->size+=size;
     return true;
 }
 static size_t readPart(NetClient *client,const char *url,uint8_t *data,size_t limit) {
-    NetRequest req={.url=url,.hls_segment=true,.timeout_s=20,.stall_s=8};
+    uint64_t elapsed=(clockNs()-rec.start)/1000000000ULL;
+    if(elapsed>=rec.budget||rec.stop)return 0;
+    unsigned remaining=rec.budget-(unsigned)elapsed;
+    NetRequest req={.url=url,.hls_segment=true,.interrupted=recordStopped,.timeout_s=remaining<20?remaining:20,.stall_s=8};
     RecBuffer b={data,0,limit,false};
     char error[NET_ERROR_MAX];long status=0;
     return netFetch(client,&req,collectPart,&b,&status,error,sizeof error)&&!b.rejected&&status==200?b.size:0;
@@ -76,16 +83,17 @@ static size_t readPart(NetClient *client,const char *url,uint8_t *data,size_t li
 static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segment) {
     PlzHlsCursor cursor={0};
     unsigned stale=0;
-    while(!rec.stop&&(clockNs()-rec.start)/1000000000ULL<rec.budget) {
+    while(!recordStopped()) {
         size_t length=readPart(c,rec.url,body,PLZ_HLS_LIST);
-        if(rec.stop)break;
+        if(recordStopped())break;
         body[length]=0;
         if(!plz_hls_parse(list,(char*)body,length,&cursor))return false;
         for(unsigned i=list->first;i<list->count&&!rec.stop;++i) {
+            if(!plz_hls_fits(&cursor,list,i,rec.budget))return true;
             char url[PLZ_HLS_URL];
             if(!plz_hls_path(rec.url,list->part[i].url,url))return false;
             size_t n=readPart(c,url,segment,PLZ_HLS_PART);
-            if(rec.stop||(clockNs()-rec.start)/1000000000ULL>=rec.budget)return true;
+            if(recordStopped())return true;
             if(!plz_hls_segment(segment,n))return false;
             if(n>PLZ_TS_LIMIT-rec.ts.bytes){rec.message="Stopped at the file limit.";return true;}
             struct statvfs stats;
@@ -100,7 +108,7 @@ static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segm
         if(list->ended)break;
         stale=list->first==list->count?stale+1:0;
         if(stale>=8)return false;
-        for(unsigned j=0;j<list->target*5&&!rec.stop;++j)svcSleepThread(100000000);
+        for(unsigned j=0;j<list->target*5&&!recordStopped();++j)svcSleepThread(100000000);
     }
     return true;
 }
@@ -116,8 +124,10 @@ static void *recordStream(void *unused) {
             if(list&&body&&segment&&recordHls(c,list,body,segment))status=200;
             free(segment);free(body);free(list);
         } else {
-            NetRequest req={.url=rec.url,.stall_s=8};
-            netFetch(c,&req,writeData,NULL,&status,error,sizeof error);
+            NetRequest req={.url=rec.url,.interrupted=recordStopped,.timeout_s=rec.budget,.stall_s=8};
+            bool ok=netFetch(c,&req,writeData,NULL,&status,error,sizeof error);
+            if((!ok||rec.ts.pending)&&!recordStopped()&&!rec.message&&rec.ts.bytes<PLZ_TS_LIMIT)
+                rec.error=true;
         }
         netClientClose(c);
     }
@@ -133,6 +143,7 @@ static void *recordStream(void *unused) {
     rec.done=true;
     return NULL;
 }
+#ifndef PLZ_RECORD_HOST_TEST
 void plzFinishRecording(void) {
     if(rec.waiting) {
         rec.waiting=false;
@@ -212,3 +223,4 @@ bool plzRecorder(uint64_t keys) {
     fontDraw(FONT_REGULAR,20,74,629,rec.active?"X or B   Finish and save     Y   Discard":rec.message?rec.message:"HLS requires a clear .m3u8 media playlist with same-origin TS segments.",GFX_RGB(233,238,244));
     return true;
 }
+#endif
