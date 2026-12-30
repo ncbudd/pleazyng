@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Preserve the Back action's accessible name in the same semantics node used by its focus wrapper.
+- Keep the Back action and its focus wrapper in one labeled semantics node.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.

@@ -3535,3 +3535,39 @@ simulator/Podfile-lock lanes are queued. Earlier source runs remain separate
 evidence and do not qualify `601ea6c46`. macOS interactive qualification is
 still queued at source `084de11c0`. Desktop, mobile, Apple, TV-device and
 physical-device coverage remain open; no platform-wide completion is claimed.
+
+### Exact-source requalification results — 2026-12-30 02:52 UTC
+
+Linux run
+[`52662618432`](https://github.com/snapetech-org/pleazyng/actions/runs/52662618432)
+from `675915dbb` completed with failure on both x64 and ARM64. Both runs
+launched the app, signed in to the seeded Jellyfin service, searched, and opened
+the movie detail screen. AT-SPI still exposed the visible Back control as an
+unnamed push button. The native trees, screenshots, interaction receipts, and
+application logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52662618432/`.
+The latest shared focus-wrapper semantics change passes widget tests but has
+not corrected the packaged Linux accessibility tree; Linux remains unqualified.
+
+Windows run
+[`52662618360`](https://github.com/snapetech-org/pleazyng/actions/runs/52662618360)
+from the same source built and launched the ARM64 app, then failed its first-run
+control lookup. UIA exposed only the generic `FLUTTERVIEW` pane; the native
+probe returned a top-level MSAA root with one unnamed child and an empty child
+tree for `FLUTTERVIEW`. Its screenshot also shows a Windows Terminal/WSL setup
+prompt covering the app. After saving the ARM64 screenshot, UIA/MSAA probes,
+interaction receipt and source identity under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52662618360/arm64/`,
+the still-building x64 job was canceled under fail-fast. Windows interactive
+qualification remains open; the app provider and runner overlay need separate
+diagnosis.
+
+At this checkpoint, aggregate run
+[`52662618316`](https://github.com/snapetech-org/pleazyng/actions/runs/52662618316)
+from `675915dbb` has Android phone and Fold interaction jobs active, the Fire
+Tablet job queued, and the iOS simulator, iOS lock and macOS jobs queued. The
+older aggregate
+[`52659233177`](https://github.com/snapetech-org/pleazyng/actions/runs/52659233177)
+from `601ea6c46` still has Fold, Fire Tablet and Fire TV jobs active. These
+results are kept source-specific and neither aggregate establishes completion
+for every Android form, iOS, macOS, Automotive, or physical devices.
