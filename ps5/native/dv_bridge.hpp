@@ -161,6 +161,7 @@ static bool startBridge(const Sink& sink,const plz_output_sample& mode,DisplayOw
         bridge=std::move(test);
     }catch(const std::bad_alloc&){return false;}
     bridgeStats={};
+    bridgeStats.generation=generation;
     bridgeStats.automatic=automatic;
     bridgeStats.legacy=sink.legacy();
     bridgeStats.dmVersion=sink.dmVersion;

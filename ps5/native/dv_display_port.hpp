@@ -88,8 +88,8 @@ public:
         query(submit),context(cookie),forward(nullptr),handback(restore),claim(take){}
     bool managed()const{return query!=nullptr;}
 private:
-    bool matches(const Sink& tv,unsigned vic){
-        return !held && current(link.generation) && link.eligible() && tv.allowsController(vic) &&
+    bool matches(const Sink& tv,unsigned vic,bool inUse=false){
+        return (!held || inUse) && current(link.generation) && link.eligible() && tv.allowsController(vic) &&
                legacy==tv.legacy() && dmVersion==tv.dmVersion && vic==link.vic &&
                tv.edid.size()==length && std::equal(tv.edid.begin(),tv.edid.end(),edid.begin());
     }
@@ -156,6 +156,14 @@ public:
         if(!lock || active.dynamicRange!=1 || (active.flags&1) ||
            (mode && !plz_same_timing(&*mode,&active)))return 0;
         return matches(tv,plz_output_vic(&active))?link.generation:0;
+    }
+    // A session may be armed before claim. Submission additionally
+    // requires that the same display is still held by that generation.
+    bool sessionMatches(uint64_t generation,const Sink& tv,const plz_output_sample& active,bool submitted){
+        std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
+        return lock && generation && generation==link.generation &&
+               (!submitted || held==generation) && (!mode || plz_same_timing(&*mode,&active)) &&
+               matches(tv,plz_output_vic(&active),true);
     }
     bool autoReady(){
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);

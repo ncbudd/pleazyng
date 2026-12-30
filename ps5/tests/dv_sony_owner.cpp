@@ -196,13 +196,23 @@ int main(){
         if(accepted){
             BridgeReport session{};
             session.onboard=true;session.state=BridgeState::Armed;
+            session.generation=snapshot.generation;
             assert(sony::inspect(tv,mode,session,true).state==State::Armed);
             assert(output.retire());
             session.state=BridgeState::Playing;session.signalAccepted=true;
             assert(sony::inspect(tv,mode,session,true).state==State::Submitted);
+            assert(sony::inspect(tv,mode,session,false).state==State::Changed);
+            assert(sony::inspect({},mode,session,true).state==State::NoEdid);
+            assert(sony::inspect(other,mode,session,true).state==State::Changed);
+            assert(sony::inspect(tv,changed,session,true).state==State::Changed);
+            --session.generation;
+            assert(sony::inspect(tv,mode,session,true).state==State::Changed);
+            ++session.generation;
             session.rehearsal=true;
             assert(sony::inspect(tv,mode,session,true).state!=State::Submitted);
             assert(output.stop() && clean && queries==5);
+            session.rehearsal=false;
+            assert(sony::inspect(tv,mode,session,true).state==State::Changed);
             assert(controller.stats.sent==5 && controller.stats.replies==5);
         }else{
             assert(!output.retire());

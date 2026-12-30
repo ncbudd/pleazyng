@@ -83,6 +83,16 @@ int main(){
         return port.autoReady();
     };
     auto repeat=[&]{pleazyng_dv_refresh_videoout();return boundary();};
+    // A first inspection can reject a newer generation before publish().
+    // Corrected properties or EDID must carry a new generation too.
+    offer.edid[32]^=1;
+    assert(!poll());
+    offer.edid[32]^=1;
+    assert(!repeat());
+    offer.properties^=PLZ_OWNER_NO_CSC;
+    assert(!poll());
+    offer.properties=PLZ_OWNER_REQUIRED;
+    assert(!repeat());
     assert(poll() && repeat() && repeat());
     changedDuringRead=true;
     assert(!poll());

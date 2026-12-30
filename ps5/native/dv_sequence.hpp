@@ -107,6 +107,7 @@ inline bool bridgeEligible(const Sink& sink,const plz_output_sample& mode,bool c
 }
 enum class BridgeState { Idle, Armed, Playing, Stopped, Expired, Changed, Missed, Unsupported, NoMemory, SignalFailed, Recovery, Complete };
 struct BridgeReport {
+    uint64_t generation=0;
     BridgeState state=BridgeState::Idle;
     unsigned surfaces=0;
     unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;

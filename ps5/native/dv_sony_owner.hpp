@@ -78,13 +78,16 @@ inline Output inspect(const Sink& live,const plz_output_sample& mode,const Bridg
     const unsigned vic=plz_output_vic(&mode);
     auto result=[&](State state){return Output{state,vic,live.edid.size(),driver!=nullptr};};
     if(!driver)return result(State::NoTransport);
-    if(session.onboard && !session.rehearsal && session.active())
-        return result(session.signalAccepted?State::Submitted:State::Armed);
     if(live.edid.empty())return result(State::NoEdid);
     if(!videoOutUhd(vic))return result(State::Timing);
     if(!stable)return result(State::Changed);
     if(!live.allowsController(vic))return result(State::Sink);
     if(mode.dynamicRange!=1 || (mode.flags&1))return result(State::Mode);
+    if(session.onboard && !session.rehearsal && session.active()){
+        if(!driver->sessionMatches(session.generation,live,mode,session.signalAccepted))
+            return result(State::Changed);
+        return result(session.signalAccepted?State::Submitted:State::Armed);
+    }
     return result(driver->available(live,mode)?State::Ready:State::NoOffer);
 }
 inline Output inspect(const Observation& sample,const BridgeReport& session){

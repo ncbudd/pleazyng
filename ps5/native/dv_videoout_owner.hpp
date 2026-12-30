@@ -76,27 +76,26 @@ public:
         plz_dv_snapshot fresh{};
         int rc=api.inspect(api.context,handle,&fresh);
         if(rc==-EAGAIN || rc==-EBUSY){retry();return;}
-        if(rc || !fresh.generation ||
-           fresh.properties!=PLZ_OWNER_REQUIRED || fresh.vic!=vic ||
+        if(rc || !fresh.generation){service->withdraw();return;}
+        // A rejected snapshot can be newer than the last published link.
+        // Retire it too, so corrected data cannot reuse a stale generation.
+        auto reject=[&]{
+            service->invalidate(fresh.generation);
+            service->withdraw();
+        };
+        if(fresh.properties!=PLZ_OWNER_REQUIRED || fresh.vic!=vic ||
            !fresh.edid_bytes || fresh.edid_bytes>sizeof(fresh.edid)){
-            service->withdraw();return;
+            reject();return;
         }
         uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]{};
         rc=readEdid(reply);
-        if(rc==PLZ_EDID_LINK_CHANGED){
-            // The driver may have inspected a new generation that has
-            // never been published here. Retire that offer too.
-            service->invalidate(fresh.generation);
-            service->withdraw();
-            return;
-        }
         if(rc==PLZ_EDID_READ_FAILED){retry();return;}
-        if(rc!=PLZ_EDID_READ){service->withdraw();return;}
+        if(rc!=PLZ_EDID_READ){reject();return;}
         try{
             const Sink tv=parseVideoOutEdid(reply,sizeof(reply));
             if(!tv.allowsController(vic) || tv.edid.size()!=fresh.edid_bytes ||
                !std::equal(tv.edid.begin(),tv.edid.end(),fresh.edid)){
-                service->withdraw();return;
+                reject();return;
             }
             service->publish({fresh.generation,Converter::Flava3,vic,8,true,true,true,true},tv,mode);
         }catch(const std::bad_alloc&){service->withdraw();}
