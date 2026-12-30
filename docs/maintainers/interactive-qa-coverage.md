@@ -3948,6 +3948,15 @@ and tap a Windows widget on this hosted runner. A passing sample will only
 qualify that automation mechanism; the actual Pleazyng Windows app still needs
 its own interactive run.
 
+The first follow-up run
+[`52695163979`](https://github.com/snapetech-org/pleazyng/actions/runs/52695163979)
+did not reach the integration runner. Its setup resolved `integration_test` as
+a hosted package rather than Flutter's SDK package, so dependency solving
+failed before the test launched. The corrected probe now adds the explicit
+Flutter SDK dependency and needs a fresh run before any integration-runner
+conclusion can be drawn. The failed setup artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52695163979/`.
+
 ### Android fold emulator loss and fail-fast cancellation — 2026-12-30 06:35 UTC
 
 The older exact-source mobile matrix

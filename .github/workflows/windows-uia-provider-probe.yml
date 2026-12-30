@@ -101,7 +101,7 @@ jobs:
             -Destination (Join-Path $project 'integration_test/windows_uia_provider_integration_probe_test.dart')
           Push-Location $project
           try {
-            flutter pub add --dev integration_test
+            flutter pub add "dev:integration_test@{sdk: flutter}"
             flutter test --no-pub -d windows --reporter expanded `
               integration_test/windows_uia_provider_integration_probe_test.dart
           } finally {

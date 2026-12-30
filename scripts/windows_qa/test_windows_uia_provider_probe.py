@@ -43,7 +43,7 @@ class WindowsUiaProviderProbeTests(unittest.TestCase):
         ui_automation = next(step for step in steps if step.get("name") == "Launch the probe and verify UI Automation activation")
         integration = next(step for step in steps if step.get("name") == "Test Flutter's Windows integration runner")
         self.assertEqual(ui_automation.get("continue-on-error"), "true")
-        self.assertIn("flutter pub add --dev integration_test", integration["run"])
+        self.assertIn('flutter pub add "dev:integration_test@{sdk: flutter}"', integration["run"])
         self.assertIn("flutter test --no-pub -d windows", integration["run"])
         self.assertIn("IntegrationTestWidgetsFlutterBinding.ensureInitialized()", self.integration_probe)
         self.assertIn("await tester.tap(find.text('Probe button'))", self.integration_probe)
