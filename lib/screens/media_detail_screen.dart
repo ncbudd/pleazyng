@@ -4176,30 +4176,37 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
               ),
               // The transparent AppBar leading loses its accessible name in
               // Linux's AT-SPI tree on this extended-body screen. Keeping the
-              // control in the body avoids that AppBar path. A direct
-              // IconButton keeps its tooltip in GTK's exported button node;
-              // the custom FocusableWrapper's replacement semantics were
-              // omitted by AT-SPI here even though Flutter's test tree saw it.
+              // control in the body avoids that AppBar path. Provide the
+              // button label and action outside IconButton's generated
+              // semantics so GTK exports the same accessible name that the
+              // Flutter semantics tree exposes.
               if (isLinuxDesktop)
                 Positioned(
                   top: 0,
                   left: 0,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: IconButton(
-                      focusNode: _backButtonFocusNode,
-                      tooltip: t.common.back,
-                      onPressed: _popMediaDetail,
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size.square(40),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: const CircleBorder(),
-                        backgroundColor: Colors.black.withValues(alpha: 0.3),
-                        overlayColor: Colors.black.withValues(alpha: 0.2),
-                        splashFactory: NoSplash.splashFactory,
+                    child: Semantics(
+                      button: true,
+                      label: t.common.back,
+                      onTap: _popMediaDetail,
+                      child: ExcludeSemantics(
+                        child: IconButton(
+                          focusNode: _backButtonFocusNode,
+                          tooltip: t.common.back,
+                          onPressed: _popMediaDetail,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(40),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const CircleBorder(),
+                            backgroundColor: Colors.black.withValues(alpha: 0.3),
+                            overlayColor: Colors.black.withValues(alpha: 0.2),
+                            splashFactory: NoSplash.splashFactory,
+                          ),
+                          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: Colors.white, size: 20),
+                        ),
                       ),
-                      icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: Colors.white, size: 20),
                     ),
                   ),
                 ),

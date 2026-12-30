@@ -4645,3 +4645,23 @@ exact-source Linux x64 and ARM64 walkthrough exposes `Back` through AT-SPI and
 completes without findings. Dart formatting and targeted analysis pass. The
 focused widget test was not run locally because existing Flutter test sessions
 remain stalled; those sessions were left untouched.
+
+### Linux Movie Details explicit Back semantics — 2026-12-30 15:10 UTC
+
+Exact-source Linux run
+[`52772440977`](https://github.com/snapetech-org/pleazyng/actions/runs/52772440977)
+used commit `6b393004b54fe6155a6d11071bbfc1e62308536f`. Both x64 and ARM64
+launched Pleazyng and completed the destination walkthrough, then failed because
+the visible Movie Details Back control still appeared as an unnamed AT-SPI push
+button. The direct `IconButton` tooltip therefore did not fix the native
+accessibility name. Both architecture artifacts and job logs remain available
+on the workflow run.
+
+The next focused app change wraps the control in explicit button semantics with
+the localized Back label and tap action, and excludes the child button's
+generated semantics. The widget regression now asserts a button role and tap
+action. `scripts/format_dart.sh --check` and targeted Dart analysis pass. The
+widget regression could not run locally: the available Flutter 3.47.1 SDK
+rejected the pinned 3.47.8 native asset hook with `Invalid SDK hash`; two older
+test processes in this worktree were left untouched. Exact-source Linux x64 and
+ARM64 requalification remains pending.
