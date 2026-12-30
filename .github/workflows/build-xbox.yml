@@ -19,6 +19,9 @@ on:
     branches: [main]
     paths:
       - 'console/xbox/**'
+      - 'console/video/**'
+      - 'ps5/native/fel.hpp'
+      - 'ps5/native/dv_base.h'
       - 'shared/visualization/third_party/stb/**'
       - 'ps5/native/motion_weights.hpp'
       - 'console/verify.py'
