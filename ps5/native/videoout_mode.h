@@ -10,7 +10,12 @@ typedef struct {
     uint64_t refresh, resolution, reserved;
 } plz_output_mode;
 
-enum { PLZ_VO_ABSENT=1, PLZ_VO_LAYOUT=2, PLZ_VO_NO_PORT=3 };
+enum {
+    PLZ_VO_ABSENT=1,
+    PLZ_VO_LAYOUT=2,
+    PLZ_VO_NO_PORT=3,
+    PLZ_VO_CAPABILITY_BT2020_PQ=0x80
+};
 typedef struct {
     plz_output_mode mode;
     uint64_t capabilities, outputRefresh, portRefresh, flags;

@@ -1,5 +1,30 @@
 # Tracing the PS5 Dolby vendor packet
 
+## Reusable bridge and VideoOut work
+
+The PS5 Bazzite
+[`ps5-hdmi-bridge` branch and PR #315](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/315)
+are useful transport evidence: the Linux DRM-bridge change recorded the same
+HDMI-controller program sequence before and after on an original CFI-1002A
+with FLAVA3 through mode changes, a replug, and sleep/wake. It does not test
+Dolby signaling from a Sony OS app. The earlier
+[PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241) decodes
+the GameOS program format and register names from a 13.60 capture; its own
+report says its 42 KUnit tests passed and that it was not run on a console.
+Pleazyng independently names and validates those wire fields in
+[`sony_hdmi_protocol.hpp`](../native/sony_hdmi_protocol.hpp) and
+[`sony_hdmi.cpp`](../tests/sony_hdmi.cpp). It does not copy the
+GPL-2.0-only kernel header.
+
+For the Sony OS side, the
+[`client-ps5` `test/console-1225` branch at `fc4c935`](https://github.com/punktfunk/client-ps5/tree/fc4c935de41a7ec9857a2e7b0f71ba7e56d53573)
+contains app-side VideoOut capability and HDR10 scanout tests. Pleazyng's
+existing [`videoout_link.h`](../native/videoout_link.h) uses the measured
+VideoOut capability query as output evidence. That query identifies BT.2020
+PQ capability; it does not send Dolby VSIF or expose ICC command 0. The
+`plz_dv_owner` callback remains the app's boundary to an independently
+provided display owner.
+
 ## What worked on another PS5
 
 On October 24, 2026, Bryan Hoban published the
@@ -17,7 +42,8 @@ that Linux commit. Finding the name there establishes no Sony OS export.
 
 | Path | Observed or proposed packet layout | Confidence |
 | --- | --- | --- |
-| FLAVA3 under the tested PS5 Linux port | One contiguous 31-byte transfer at 0x72c0, including header and checksum. Slot enable and resend use bit 2. AVI uses bit 6 for resend. | High for the source and slot selection. Independent hardware report for PS5 Pro. |
+| FLAVA3 under the tested PS5 Linux port | One contiguous 31-byte transfer at 0x72c0, including header and checksum. The Dolby carrier uses bit 2 and AVI uses bit 6 for resend. | High for the source and slot selection. Independent hardware report for PS5 Pro. |
+| GameOS HDMI bridge program format | ICC service 0x10, command 0, followed by typed bridge program operations. GameOS names 0x72c0 as the Forum VSIF bank and its enable bit as bit 7; the Dolby carrier's bit 2 use is a separate Linux-tested path. | High for the decoded GameOS capture and Linux tests. It does not authorize app-side ICC writes. |
 | FLAVA3 HDMI Forum ALLM | Header and payload split around the checksum byte. Slot enable and resend use bit 7. | High for the [pinned Linux driver](https://github.com/ps5-linux/ps5-linux-patches/blob/309a293991c1c619513d827a2cb5ac4dd685c2c0/linux.patch). |
 | VERDE | The reported Sony OS ALLM sequence contains eight bytes starting at the version field. The experimental implementation needs 30 bytes there. | Unknown whether the additional 22 bytes are usable or the Dolby packet survives. |
 | GPU packet translation | BC-250 patch 0048 places Dolby in GSP3 and AVI in GSP6. | High for the layout in that source. Unknown whether either PS5 converter forwards it. |

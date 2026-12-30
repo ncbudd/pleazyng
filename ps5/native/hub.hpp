@@ -375,7 +375,8 @@ struct Hub {
         auto link=pleazyng_videoout_link();
         const auto& active=link.active;
         add("Main HDMI output",plzdv::outputTiming(active),
-            active.capsRc?"PQ unknown":(active.capabilities&0x80)?"PQ supported":"PQ unavailable",refresh);
+            active.capsRc?"PQ unknown":(active.capabilities&PLZ_VO_CAPABILITY_BT2020_PQ)?
+                "PQ supported":"PQ unavailable",refresh);
         if(link.requested)add("Refresh request",link.configureRc?"VideoOut declined the request":
             link.flips?plzdv::outputTiming(link.settled):"Waiting for the first frame",plzdv::rateStatus(link),refresh);
         if(auto token=pleazyng_dv_observed_token();token && link.probe.token==token){

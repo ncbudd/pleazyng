@@ -54,7 +54,8 @@ flutter::EncodableValue MediaFoundationDecoderInventory() {
     if (accelerated || mf.hasDecoder(codec.subtype, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_ASYNCMFT))
       video.emplace_back(codec.name);
   }
-  return flutter::EncodableValue(flutter::EncodableMap{
-      {flutter::EncodableValue("video"), flutter::EncodableValue(std::move(video))},
-      {flutter::EncodableValue("hardware"), flutter::EncodableValue(std::move(hardware))}});
+  return flutter::EncodableValue(
+      flutter::EncodableMap{
+          {flutter::EncodableValue("video"), flutter::EncodableValue(std::move(video))},
+          {flutter::EncodableValue("hardware"), flutter::EncodableValue(std::move(hardware))}});
 }

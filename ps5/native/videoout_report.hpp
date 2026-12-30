@@ -127,7 +127,7 @@ inline void writeLink(cJSON *root,const plz_link_report& r,uint64_t observed,uns
         }
         if(!s.capsRc){
             exact("capabilities",s.capabilities);
-            number("bt2020Pq",(s.capabilities&0x80)!=0);
+            number("bt2020Pq",(s.capabilities&PLZ_VO_CAPABILITY_BT2020_PQ)!=0);
         }
         if(!s.outputRc){
             exact("flags",s.flags);exact("outputRefresh",s.outputRefresh);

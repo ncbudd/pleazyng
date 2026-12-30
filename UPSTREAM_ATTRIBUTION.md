@@ -535,3 +535,22 @@ from [@van-i0](https://github.com/van-i0). The
 [@xdCloudy name catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/0b164967603b541b1c7f7d9679bc35f58659a407)
 and [AnyPS5 model](https://github.com/boykopovar/AnyPS5/blob/d4f5734a1c79b588a0b0a5b7f9fe2edc2ba21376/core/libs/prx/libSceVideoOut/InventoryExports.cpp)
 informed the investigation of Sony OS. The DP packet model is offline only.
+
+[@hexadecimal-2048](https://github.com/hexadecimal-2048) contributed the
+[GameOS HDMI program/register decode in PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241)
+and the
+[DRM bridge work in PR #315](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/315)
+to PS5 Bazzite. Pleazyng independently encoded the reviewed ICC command and
+bridge-operation fields and added regression checks against the documented
+format. The PR #315 console run validates the Linux bridge's captured program
+sequence on an original FLAVA3 console, not Dolby output from a Sony OS app.
+Pleazyng did not copy the GPL-2.0-only kernel header. This credit does not
+imply direct contribution to or endorsement of Pleazyng.
+
+[@punktfunk](https://github.com/punktfunk) maintains
+[`client-ps5`](https://github.com/punktfunk/client-ps5), including its
+[`test/console-1225` VideoOut branch at `fc4c935`](https://github.com/punktfunk/client-ps5/tree/fc4c935de41a7ec9857a2e7b0f71ba7e56d53573)
+with app-side HDR capability and scanout tests. Pleazyng uses this work as
+Sony OS VideoOut evidence for its existing capability-query boundary; it does
+not provide a Dolby VSIF sender or an ICC writer. This credit does not imply
+direct contribution to or endorsement of Pleazyng.

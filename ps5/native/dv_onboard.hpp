@@ -4,6 +4,7 @@
 // ioctl arguments. See ps5/hdmi/vendor-path.md for protocol sources.
 #pragma once
 #include "dv_hdmi.hpp"
+#include "sony_hdmi_protocol.hpp"
 
 namespace plzdv {
 enum class Converter : uint8_t { Unknown=0, Flava3=2, Verde=3 };
@@ -16,45 +17,60 @@ class HdmiCommand {
         ++data[15];
         put(major);put(bytes);put(minor);put(count);
     }
+    void finish(){
+        data[1]=sony_hdmi::kIccHdmiService;
+        data[2]=uint8_t(sony_hdmi::kIccHdmiI2cExec);
+        data[3]=uint8_t(sony_hdmi::kIccHdmiI2cExec>>8);
+        data[8]=uint8_t(used);
+        data[13]=uint8_t(used-12);
+    }
     void reg(uint16_t address,uint8_t length){
         put(length);put(address>>8);put(uint8_t(address));
     }
     void mask(uint16_t address,uint8_t value,uint8_t bits){
-        op(2,3,9);reg(address,1);put(value);put(bits);
+        op(sony_hdmi::kGroupRegister,sony_hdmi::kOpMask,9);reg(address,1);put(value);put(bits);
     }
     void pulse(uint8_t bit){
-        op(2,2,8);reg(0x7204,1);put(bit);
-        op(3,3,8);reg(0x7204,0);put(bit);
+        op(sony_hdmi::kGroupRegister,sony_hdmi::kOpWrite,8);
+        reg(sony_hdmi::kFlavaPacketSend,1);put(bit);
+        op(sony_hdmi::kGroupWait,sony_hdmi::kOpWaitClear,8);
+        reg(sony_hdmi::kFlavaPacketSend,0);put(bit);
     }
     void flava(const HdmiFrames& frames,bool enable){
         data[12]=1;
         if(enable){
             // Clear competing VSIF/DRM and the ALLM override, preserve audio.
-            mask(0x7203,0,0x85);mask(0x7214,0,0x10);
-            op(2,2,38);reg(0x72c0,31);
+            mask(sony_hdmi::kFlavaPacketEnable,0,
+                 sony_hdmi::kPacketDolbyVendor|sony_hdmi::kPacketDrm|sony_hdmi::kPacketForumVsif);
+            mask(sony_hdmi::kFlavaVrrPacket,0,0x10);
+            op(sony_hdmi::kGroupRegister,sony_hdmi::kOpWrite,38);
+            reg(sony_hdmi::kFlavaVendorPacketBank,31);
             for(auto b:frames.vendor)put(b);
-            mask(0x7203,4,4);
-        }else mask(0x7203,0,4);
-        pulse(4);
+            mask(sony_hdmi::kFlavaPacketEnable,sony_hdmi::kPacketDolbyVendor,
+                 sony_hdmi::kPacketDolbyVendor);
+        }else mask(sony_hdmi::kFlavaPacketEnable,0,sony_hdmi::kPacketDolbyVendor);
+        pulse(sony_hdmi::kPacketDolbyVendor);
         if(enable){
-            op(2,2,11);reg(0x7225,4);
+            op(sony_hdmi::kGroupRegister,sony_hdmi::kOpWrite,11);
+            reg(sony_hdmi::kFlavaAvi,4);
             for(int i=5;i<=8;i++)put(frames.avi[i]);
-        }else mask(0x7226,0,12);
-        pulse(64);
+        }else mask(sony_hdmi::kFlavaAviFlags,0,0x0c);
+        pulse(sony_hdmi::kPacketAvi);
     }
     void verde(const HdmiFrames& frames,bool enable){
         data[12]=2;
         if(enable){
             // VERDE takes two transfers in a single group. The slot omits
             // HB0. Its checksum still covers HB0. Pad AVI out to 18 bytes.
-            op(2,2,58,2);reg(0x3058,18);
+            op(sony_hdmi::kGroupRegister,sony_hdmi::kOpWrite,58,2);reg(0x3058,18);
             for(size_t i=1;i<frames.avi.size();i++)put(frames.avi[i]);
             put(0);put(0);
             reg(0x30e0,30);
             for(size_t i=1;i<frames.vendor.size();i++)put(frames.vendor[i]);
             mask(0x3001,0x90,0xf0);mask(0x3006,0x20,0xb0);
         }else mask(0x3001,0x20,0x30);
-        op(2,1,8);reg(0x300a,1);put(1);
+        op(sony_hdmi::kGroupRegister,sony_hdmi::kOpWriteBlock,8);
+        reg(0x300a,1);put(1);
     }
     HdmiCommand()=default;
 public:
@@ -62,13 +78,11 @@ public:
     size_t size()const{return used;}
     static HdmiCommand muteFlava(bool quiet){
         HdmiCommand command;
-        command.data[1]=0x10;
         command.data[12]=4;
-        command.op(2,2,8);
+        command.op(sony_hdmi::kGroupRegister,sony_hdmi::kOpWrite,8);
         command.reg(0x705f,1);
         command.put(quiet?0x80:0);
-        command.data[8]=uint8_t(command.used);
-        command.data[13]=uint8_t(command.used-12);
+        command.finish();
         return command;
     }
     static std::optional<HdmiCommand> make(Converter chip,unsigned vic,bool enable,bool legacy=false){
@@ -78,9 +92,7 @@ public:
         if(chip==Converter::Flava3)c.flava(frames,enable);
         else if(chip==Converter::Verde)c.verde(frames,enable);
         else return {};
-        c.data[1]=0x10;
-        c.data[8]=uint8_t(c.used);
-        c.data[13]=uint8_t(c.used-12);
+        c.finish();
         return c;
     }
     // Only for an already correlated, checksum-verified reply.

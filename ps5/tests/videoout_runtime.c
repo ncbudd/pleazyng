@@ -11,14 +11,16 @@ static void check_output(void){
     assert(sample.modeRc==PLZ_VO_ABSENT && sample.capsRc==PLZ_VO_ABSENT && sample.dynamicRange==2);
     missing=0;plz_queries.loaded=0;
     sample=pleazyng_videoout_link().active;
-    assert(sample.capabilities==0x181 && plz_output_vic(&sample)==97);
+    assert(sample.capabilities==0x181 &&
+           (sample.capabilities&PLZ_VO_CAPABILITY_BT2020_PQ) && plz_output_vic(&sample)==97);
     assert(sample.mode.encoding==17 && sample.mode.range==34 && sample.mode.colorimetry==51 && sample.mode.depth==68);
     uint8_t edid[513];
     assert(pleazyng_read_videoout_edid(edid)==PLZ_EDID_READ && edid[0]==2 && loads==4);
     assert(modeCalls==1 && capsCalls==1);
     range=1;
     sample=plz_read_output();
-    assert(sample.capabilities==0x101 && sample.dynamicRange==1 && loads==4);
+    assert(sample.capabilities==0x101 && !(sample.capabilities&PLZ_VO_CAPABILITY_BT2020_PQ) &&
+           sample.dynamicRange==1 && loads==4);
     failMode=failCaps=failPort=-17;
     sample=plz_read_output();
     assert(!sample.capabilities && !sample.dynamicRange && !sample.mode.refresh && !plz_output_vic(&sample));

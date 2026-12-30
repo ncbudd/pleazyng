@@ -31,6 +31,72 @@ struct Io {
     }
 };
 
+struct ProgramOp {
+    uint8_t group,length,operation,count;
+    const uint8_t *items;
+};
+
+static std::vector<ProgramOp> decodeProgram(const plzdv::HdmiCommand& command){
+    using namespace plzdv;
+    using namespace sony_hdmi;
+    const auto *bytes=command.bytes();
+    const auto length=command.size();
+    assert(length>=kProgramOffset && bytes[1]==kIccHdmiService);
+    assert(bytes[2]==uint8_t(kIccHdmiI2cExec) && bytes[3]==uint8_t(kIccHdmiI2cExec>>8));
+    assert(size_t(bytes[8]|unsigned(bytes[9])<<8)==length && bytes[13]==length-12);
+    std::vector<ProgramOp> operations;
+    size_t offset=kProgramOffset;
+    while(offset<length){
+        assert(length-offset>=kOperationHeaderBytes);
+        const uint8_t group=bytes[offset],size=bytes[offset+1],operation=bytes[offset+2];
+        const uint8_t count=bytes[offset+3];
+        assert(size>=kOperationHeaderBytes && size<=length-offset && count);
+        assert((group==kGroupRead && operation==kOpRead) ||
+               (group==kGroupRegister && (operation==kOpWriteBlock || operation==kOpWrite ||
+                                          operation==kOpMask)) ||
+               (group==kGroupWait && (operation==kOpDelayMs || operation==kOpWaitSet ||
+                                      operation==kOpWaitClear)));
+        operations.push_back({group,size,operation,count,bytes+offset+kOperationHeaderBytes});
+        offset+=size;
+    }
+    assert(offset==length && operations.size()==bytes[15]);
+    return operations;
+}
+
+static bool hasWrite(const std::vector<ProgramOp>& operations,uint16_t address,
+                     const uint8_t *value,size_t length){
+    using namespace plzdv::sony_hdmi;
+    for(const auto& op:operations){
+        if(op.group!=kGroupRegister ||
+           (op.operation!=kOpWrite && op.operation!=kOpWriteBlock) || op.length<7)continue;
+        const uint16_t at=uint16_t(unsigned(op.items[1])<<8|op.items[2]);
+        if(at==address && op.items[0]==length && op.length==length+7 &&
+           std::equal(value,value+length,op.items+3))return true;
+    }
+    return false;
+}
+
+static bool hasMask(const std::vector<ProgramOp>& operations,uint16_t address,
+                    uint8_t value,uint8_t mask){
+    using namespace plzdv::sony_hdmi;
+    for(const auto& op:operations){
+        if(op.group!=kGroupRegister || op.operation!=kOpMask || op.length!=9)continue;
+        const uint16_t at=uint16_t(unsigned(op.items[1])<<8|op.items[2]);
+        if(op.items[0]==1 && at==address && op.items[3]==value && op.items[4]==mask)return true;
+    }
+    return false;
+}
+
+static bool waitsClear(const std::vector<ProgramOp>& operations,uint16_t address,uint8_t bits){
+    using namespace plzdv::sony_hdmi;
+    for(const auto& op:operations){
+        if(op.group==kGroupWait && op.operation==kOpWaitClear && op.length==8 &&
+           op.items[0]==0 && uint16_t(unsigned(op.items[1])<<8|op.items[2])==address &&
+           op.items[3]==bits)return true;
+    }
+    return false;
+}
+
 int main(){
     using namespace plzdv;
     // 3:2 cadence regularly exceeds a single source interval without
@@ -64,6 +130,25 @@ int main(){
         assert(tv.allows(vic));
         auto start=HdmiCommand::make(Converter::Flava3,vic,true);
         auto stop=HdmiCommand::make(Converter::Flava3,vic,false);
+        const auto startOps=decodeProgram(*start);
+        const auto stopOps=decodeProgram(*stop);
+        const HdmiFrames expected{uint8_t(vic)};
+        uint8_t aviFields[4];
+        std::copy_n(expected.avi.data()+5,4,aviFields);
+        assert(hasWrite(startOps,sony_hdmi::kFlavaVendorPacketBank,
+                        expected.vendor.data(),expected.vendor.size()));
+        assert(hasWrite(startOps,sony_hdmi::kFlavaAvi,aviFields,sizeof(aviFields)));
+        assert(hasMask(startOps,sony_hdmi::kFlavaPacketEnable,0,
+                       sony_hdmi::kPacketDolbyVendor|sony_hdmi::kPacketDrm|
+                           sony_hdmi::kPacketForumVsif));
+        assert(hasMask(startOps,sony_hdmi::kFlavaPacketEnable,sony_hdmi::kPacketDolbyVendor,
+                       sony_hdmi::kPacketDolbyVendor));
+        assert(hasMask(stopOps,sony_hdmi::kFlavaPacketEnable,0,sony_hdmi::kPacketDolbyVendor));
+        assert(waitsClear(startOps,sony_hdmi::kFlavaPacketSend,sony_hdmi::kPacketDolbyVendor));
+        assert(waitsClear(startOps,sony_hdmi::kFlavaPacketSend,sony_hdmi::kPacketAvi));
+        assert(sony_hdmi::kPacketDolbyVendor!=sony_hdmi::kPacketForumVsif &&
+               sony_hdmi::kFlavaAviFlags==sony_hdmi::kFlavaAvi+1 &&
+               sony_hdmi::kFlavaAviContentType==sony_hdmi::kFlavaAvi+3);
         for(bool clear:{false,true}){
             auto& cmd=clear?*stop:*start;
             for(size_t i=0;i<cmd.size();++i){
@@ -153,6 +238,17 @@ int main(){
     }
     assert(!HdmiCommand::make(Converter::Unknown,97,true));
     assert(!HdmiCommand::make(Converter::Flava3,98,true));
+    const auto mute=HdmiCommand::muteFlava(true);
+    const auto muteOps=decodeProgram(mute);
+    const uint8_t muted=0x80;
+    assert(hasWrite(muteOps,0x705f,&muted,1));
+    const auto verde=HdmiCommand::make(Converter::Verde,97,true);
+    assert(verde);
+    const auto verdeOps=decodeProgram(*verde);
+    assert(std::any_of(verdeOps.begin(),verdeOps.end(),[](const ProgramOp& op){
+        return op.group==sony_hdmi::kGroupRegister && op.operation==sony_hdmi::kOpWrite &&
+               op.length==58 && op.count==2;
+    }));
     uint8_t response[14]={0,16,0,64,0,0,0,0,14};
     assert(HdmiCommand::accepted(response,14));
     for(auto i:{1,2,3,8,9,12,13}){
