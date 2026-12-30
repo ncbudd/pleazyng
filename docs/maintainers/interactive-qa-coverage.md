@@ -4205,3 +4205,41 @@ The ARM64 artifact, run snapshot and failed-job excerpt are retained under
 revision waits for visible `Audio` and captures the Search results
 screen immediately after Back so the route transition is reviewable. Exact
 Linux x64 and ARM64 requalification is pending; no Linux pass is claimed.
+
+### Current-source headless matrix — 2026-12-30 08:05 UTC
+
+The in-progress app and workflow runs below use source
+`6cee943447c26ddae161538d07da82bded39cc4d`; this documentation update does
+not change the source they test.
+The exact-source Linux rerun
+[`52707390806`](https://github.com/snapetech-org/pleazyng/actions/runs/52707390806)
+has both x64 and ARM64 through app build and preparing the seeded Jellyfin
+fixture. Neither architecture has reached app interaction yet. The exact-source
+Android/iOS aggregate
+[`52707390914`](https://github.com/snapetech-org/pleazyng/actions/runs/52707390914)
+has phone, Fold and Fire TV interaction-test APK builds active, with Fire
+Tablet queued. Universal Pixel Tablet, both Automotive targets and API 28 are
+later matrix entries behind the four-target parallel limit. The iOS simulator
+app build and CocoaPods lock qualification are queued. No result in this
+aggregate is a pass yet.
+
+The macOS interaction run
+[`52701604486`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604486)
+is queued at `d29aac61b`. The app code, macOS workflow and macOS capture script
+are unchanged between that revision and `6cee94344`; only the QA document and
+Linux-specific harness/tests changed. It is still a `d29aac61b` run rather
+than exact-current-commit evidence, and will be recorded under its actual SHA.
+The Windows stock
+Flutter-engine diagnostic
+[`52705640600`](https://github.com/snapetech-org/pleazyng/actions/runs/52705640600)
+is in the integration-test launch step at `f1425f496`; it is diagnostic only
+and does not qualify the patched Windows engine or current-source Windows UI.
+
+Superseded task-owned queued runs were canceled after their queued-state
+snapshots were saved under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/superseded-queued-runs/`:
+Android/iOS aggregates `52701604416` and `52704753689`, and macOS runs
+`52680188370` and `52682723826`. The current-source Android/iOS aggregate
+replaces the first two; `52701604486` remains the macOS app-code match.
+These cancellations are not test results. The platform and feature goal
+remains open.
