@@ -309,6 +309,7 @@ struct App : ApplicationT<App> {
         pairing=true;
         append(label(L"These are runtime queries. The TV still needs to confirm the actual signal.",18));
         append(label(surfaceInfo()));
+        if(!lastSignal.empty())append(label(lastSignal,17));
         if(!report.empty()) {
             append(label(lastPath,17));
             button(L"Save last embedded playback report",[this]{saveReport();});
@@ -856,6 +857,8 @@ struct App : ApplicationT<App> {
                 if(id!=generation)co_return;
             }
             if(id!=generation || !engine)co_return;
+            if(nativeAttempt&&!nativeTrackReady()){recoverNative();co_return;}
+            bool useDolby=nativeAttempt;
             displayBusy=true;
             auto info=links.info;
             bool pq=!converted && (info.transfer==Transfer::pq || info.profile==7 ||
@@ -865,20 +868,20 @@ struct App : ApplicationT<App> {
             bool matched=false;
             try {
                 auto hdmi=HdmiDisplayInformation::GetForCurrentView();
-                if(hdmi && (pq || uhd)) {
+                if(hdmi && (useDolby || pq || uhd)) {
                     HdmiDisplayMode best{nullptr};
                     double distance=100;
                     for(auto const& mode:hdmi.GetSupportedDisplayModes()) {
                         if(mode.StereoEnabled() || mode.RefreshRate()>60.01 ||
                            mode.ResolutionWidthInRawPixels()!=(uhd?3840u:1920u) ||
                            mode.ResolutionHeightInRawPixels()!=(uhd?2160u:1080u) ||
-                           (pq?!mode.IsSmpte2084Supported():!mode.IsSdrLuminanceSupported()))continue;
+                           (useDolby?!mode.IsDolbyVisionLowLatencySupported():pq?!mode.IsSmpte2084Supported():!mode.IsSdrLuminanceSupported()))continue;
                         double delta=std::abs(mode.RefreshRate()-60.0);
                         if(delta<distance){distance=delta;best=mode;}
                     }
                     if(best) {
                         matched=co_await hdmi.RequestSetCurrentDisplayModeAsync(best,
-                            pq?HdmiDisplayHdrOption::Eotf2084:HdmiDisplayHdrOption::EotfSdr);
+                            useDolby?HdmiDisplayHdrOption::DolbyVisionLowLatency:pq?HdmiDisplayHdrOption::Eotf2084:HdmiDisplayHdrOption::EotfSdr);
                         changedDisplay=matched || changedDisplay;
                     }
                 }
@@ -889,6 +892,13 @@ struct App : ApplicationT<App> {
             } catch (...) {} // A rejected mode leaves Media Foundation's conversion in place.
             displayBusy=false;
             if(id!=generation || !engine){restoreDisplay();co_return;}
+            if(useDolby) {
+                if(!matched || !nativeTrackReady()){recoverNative();co_return;}
+                modeAccepted=true;
+                lastSignal=L"OS Dolby Vision track • low-latency HDMI request accepted. Verify the TV signal.";
+                screen.Visibility(Visibility::Visible);
+                screen.Focus(FocusState::Programmatic);
+            }
             // Keep system tone mapping available when the display cannot accept P010 PQ.
             if(pq && !matched && decoder && decoder->profile) {recoverDecoder(false);co_return;}
             auto playback=engine.PlaybackSession();
@@ -903,7 +913,7 @@ struct App : ApplicationT<App> {
         if(engine) {engine.Pause();screen.SetMediaPlayer(nullptr);engine.Close();}
         engine=MediaPlayer();
         auto dispatch=root.Dispatcher();
-        status.Text(decoder?(decoder->profile?L"Dolby Vision conversion • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
+        status.Text(nativeAttempt?L"Checking Dolby Vision decoder and display…":decoder?(decoder->profile?L"Dolby Vision conversion • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
         engine.MediaOpened([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation || !engine) return;
@@ -913,6 +923,7 @@ struct App : ApplicationT<App> {
         engine.MediaFailed([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation) return;
+                if(nativeAttempt){recoverNative();return;}
                 if(decoder){recoverDecoder();return;}
                 if(!converted && !links.fallback.empty()) {
                     auto ticks=position();
@@ -928,7 +939,7 @@ struct App : ApplicationT<App> {
         if(party)party->prepared=false;
         playing=true;
         screen.SetMediaPlayer(engine);
-        screen.Visibility(Visibility::Visible);
+        screen.Visibility(nativeAttempt?Visibility::Collapsed:Visibility::Visible);
         page.IsHitTestVisible(false); scroll.Visibility(Visibility::Collapsed);
         screen.Focus(FocusState::Programmatic);
         engine.Source(MediaPlaybackItem(source));

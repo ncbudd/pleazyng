@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <string_view>
 
 namespace pleazyng {
+// Lowercase subtype of the selected, fully supported compressed video
+// track. HEVC and P010 alone must never select a Dolby Vision HDMI mode.
+constexpr bool nativeTrack(unsigned profile,std::wstring_view subtype,bool complete) {
+    if(!complete || (profile!=5 && profile!=8))return false;
+    return subtype==L"dvhe"||subtype==L"dvh1"||subtype==L"dolbyvision"||
+           subtype==L"65687664-0000-0010-8000-00aa00389b71"||
+           subtype==L"31687664-0000-0010-8000-00aa00389b71";
+}
 enum class Path { original, base, reshape, convert, unavailable };
 enum class Transfer { unknown, sdr, pq, hlg };
 struct Source {

@@ -4,6 +4,40 @@
     std::shared_ptr<embedded::Decoder> decoder;
     S lastPath;
     hstring report;
+    bool nativeAttempt=false,modeAccepted=false;
+    S lastSignal;
+    bool nativeTrackReady() {
+        try {
+            auto item=engine.Source().as<MediaPlaybackItem>();
+            auto tracks=item.VideoTracks();
+            auto index=tracks.SelectedIndex();
+            if(index<0 || uint32_t(index)>=tracks.Size())return false;
+            auto selected=tracks.GetAt(index);
+            auto type=lower(S(selected.GetEncodingProperties().Subtype()));
+            if(type.size()==38&&type.front()==L'{'&&type.back()==L'}')type=type.substr(1,36);
+            return decoder && nativeTrack(decoder->profile,type,selected.SupportInfo().DecoderStatus()==
+                                              Windows::Media::Core::MediaDecoderStatus::FullySupported);
+        }catch(...){return false;}
+    }
+    bool supportsNativeDisplay() {
+        try {
+            auto display=HdmiDisplayInformation::GetForCurrentView();
+            if(display)for(auto const& mode:display.GetSupportedDisplayModes())
+                if(!mode.StereoEnabled() && mode.IsDolbyVisionLowLatencySupported())return true;
+        }catch(...){}
+        return false;
+    }
+    void recoverNative() {
+        if(!nativeAttempt||!decoder)return;
+        if(modeAccepted) {
+            auto at=position();
+            if(at>0)current.ticks=at;
+        }
+        timer.Stop();nativeAttempt=modeAccepted=false;
+        lastSignal=L"Native Dolby Vision unavailable • retrying internal PQ mapping";
+        try {start(embedded::Decoder::create(decoder));}
+        catch(...) {recoverDecoder(false);}
+    }
     fire_and_forget saveReport() {
         if(report.empty())co_return;
         auto data=report;
@@ -20,6 +54,12 @@
     void releaseDecoder(bool failed=false) {
         if(decoder) {
             decoder->input.stopped=true;
+            if(nativeAttempt) {
+                lastPath=modeAccepted?L"Last playback • OS Dolby Vision track and HDMI request accepted. Check the receiver.":
+                                      L"Last Dolby Vision attempt ended before playback.";
+                nativeAttempt=modeAccepted=false;
+                report.clear();decoder.reset();return;
+            }
             // While open is running the worker still owns the decoder fields.
             if (!playing) {decoder.reset();return;}
             try {
@@ -85,12 +125,23 @@
             if(id!=generation){d->input.stopped=true;if(decoder==d)decoder.reset();co_return;}
             if(d->profile==5)links.info.profile=5;
             if(opened)try {
-                auto source=embedded::Decoder::create(d);
+
                 if(d->profile) {
                     links.info.profile=d->profile;links.info.transfer=Transfer::pq;
                     links.info.width=d->width;links.info.height=d->height;
                 }
-                start(source);co_return;
+                // Preserve the original bitstream and RPU only for the
+                // supported single-layer profiles validated by Decoder::open.
+                // Hold the unopened frame queue for recovery. P7 stays on FEL.
+                if(accelerate&&(d->profile==5||d->profile==8)&&supportsNativeDisplay()) {
+                    try {
+                        auto original=local?Windows::Media::Core::MediaSource::CreateFromStorageFile(local):
+                            Windows::Media::Core::MediaSource::CreateFromUri(Uri(links.original));
+                        nativeAttempt=true;modeAccepted=false;
+                        start(original);co_return;
+                    }catch(...){nativeAttempt=false;}
+                }
+                start(embedded::Decoder::create(d));co_return;
             }catch(...) {}
             decoder.reset();
         }

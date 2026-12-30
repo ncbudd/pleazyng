@@ -22,6 +22,7 @@ on:
       - 'console/direct/**'
       - 'games-native.lock.json'
       - 'native/games/steam/**'
+      - 'native/video/video_viewport.h'
       - 'native/games/moonlight/**'
       - 'scripts/games/patches/**'
       - 'console/video/**'
@@ -63,6 +64,7 @@ jobs:
           sparse-checkout: |
             console
             native/games
+            native/video
             ps5/native
             assets/branding
             scripts
