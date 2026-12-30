@@ -26,6 +26,13 @@ if [[ "$target_platform" == macos && -n "${PLEAZYNG_MACOS_MILKRUST_BUNDLE:-}" ]]
     echo 'The macOS MilkRust prebuild must provide a verified build receipt' >&2
     exit 1
   fi
+  # Xcode does not guarantee that custom CI context variables reach Run Script
+  # phases. Restore the trusted workflow identity explicitly before validating
+  # the prebuilt receipt a second time.
+  export GITHUB_ACTIONS=true
+  export GITHUB_RUN_ID="${PLEAZYNG_MACOS_MILKRUST_RUN_ID:?Mac MilkRust run ID required}"
+  export GITHUB_REPOSITORY="${PLEAZYNG_MACOS_MILKRUST_REPOSITORY:?Mac MilkRust repository required}"
+  export RUNNER_ENVIRONMENT="${PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT:?Mac MilkRust runner environment required}"
   # Xcode's universal architecture list may have the opposite ordering.
   if [[ "$architectures" == x64,arm64 ]]; then architectures=arm64,x64; fi
 fi

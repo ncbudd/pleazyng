@@ -160,13 +160,26 @@ def build(args):
     receipt = output / "milkrust-build.json"
     if receipt.is_file():
         old = json.loads(receipt.read_text())
-        if (old.get("sourceRevision") == lock["commit"] and old.get("platform") == args.platform
-                and old.get("architectures") == architectures and old.get("rustToolchain") == RUST
-                and old.get("runId") == run_id and old.get("runnerPolicy") == runner_policy
-                and old.get("repository") == repository and old.get("recipeSha256") == recipe_sha
-                and valid_files(output, old.get("files"))):
+        expected = {
+            "sourceRevision": lock["commit"],
+            "platform": args.platform,
+            "architectures": architectures,
+            "rustToolchain": RUST,
+            "runId": run_id,
+            "runnerPolicy": runner_policy,
+            "repository": repository,
+            "recipeSha256": recipe_sha,
+        }
+        mismatches = [field for field, value in expected.items() if old.get(field) != value]
+        if not valid_files(output, old.get("files")):
+            mismatches.append("files")
+        if not mismatches:
             return
-        raise ValueError("Existing MilkRust artifact differs from this build; use a new output directory")
+        raise ValueError(
+            "Existing MilkRust artifact differs from this build ("
+            + ", ".join(mismatches)
+            + "); use a new output directory"
+        )
     if output.exists():
         # Xcode creates parents of declared output files before script phases.
         # Accept only that empty directory, never unreceipted contents. rmdir

@@ -196,21 +196,38 @@ class RuntimeOutputTests(unittest.TestCase):
                              ('recipeSha256', '0' * 64)]:
             with self.subTest(field=field), mock.patch.object(build_runtime, 'run') as run:
                 path.write_text(json.dumps(receipt | {field: value}))
-                with self.assertRaisesRegex(ValueError, 'differs from this build'):
+                with self.assertRaisesRegex(ValueError, 'differs from this build') as error:
                     build_runtime.build(self.args)
+                self.assertIn(field, str(error.exception))
                 run.assert_not_called()
                 self.assertTrue(path.is_file())
         path.write_text(json.dumps(receipt))
         library = self.output / 'libmilkrust_native.a'
         library.write_bytes(b'modified artifact')
         with mock.patch.object(build_runtime, 'run') as run:
-            with self.assertRaisesRegex(ValueError, 'differs from this build'):
+            with self.assertRaisesRegex(ValueError, 'differs from this build') as error:
                 build_runtime.build(self.args)
+            self.assertIn('files', str(error.exception))
             run.assert_not_called()
         self.assertEqual(library.read_bytes(), b'modified artifact')
 
 
 class RuntimeReceiptTests(unittest.TestCase):
+    def test_macos_xcode_reuses_the_workflow_run_identity_for_receipt_validation(self):
+        script = (build_runtime.ROOT / 'scripts/visualizer/build_apple_runtime.sh').read_text()
+        workflow = (build_runtime.ROOT / '.github/workflows/macos-desktop-interactive-qa.yml').read_text()
+
+        for value in (
+            'PLEAZYNG_MACOS_MILKRUST_RUN_ID',
+            'PLEAZYNG_MACOS_MILKRUST_REPOSITORY',
+            'PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT',
+        ):
+            self.assertIn(value, script)
+            self.assertIn(value, workflow)
+        self.assertIn('export GITHUB_ACTIONS=true', script)
+        self.assertIn('export RUNNER_ENVIRONMENT=', script)
+        self.assertIn('PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT: github-hosted', workflow)
+
     def test_checkout_includes_runtime_source_without_unrelated_long_presets(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

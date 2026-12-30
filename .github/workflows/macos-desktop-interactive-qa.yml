@@ -101,6 +101,9 @@ jobs:
           FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
           FLUTTER_XCODE_CODE_SIGNING_IDENTITY: ""
           GH_TOKEN: ${{ github.token }}
+          PLEAZYNG_MACOS_MILKRUST_RUN_ID: ${{ github.run_id }}
+          PLEAZYNG_MACOS_MILKRUST_REPOSITORY: ${{ github.repository }}
+          PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT: github-hosted
         run: |
           set -euo pipefail
           flutter build macos --debug --no-pub \
