@@ -4713,3 +4713,24 @@ so the Linux accessibility bridge receives a distinct named button node. The
 focused widget regression now asserts that boundary in addition to the label,
 button role and tap action. Exact-source Linux x64 and ARM64 requalification
 must still confirm the native AT-SPI name and clean walkthrough.
+
+### Linux Movie Details visible Back label — 2026-12-30 16:02 UTC
+
+Exact-source Linux run
+[`52782411700`](https://github.com/snapetech-org/pleazyng/actions/runs/52782411700)
+used `216dea618a8dd62baac0bee40571845988d3cfc7`. Both x64 and ARM64 launched
+the app and completed the seeded Jellyfin walkthrough, but each native AT-SPI
+tree still reported Movie Details Back as an unnamed push button. The same
+trees exposed Settings Back as the named `Back` button. Evidence and failed
+logs remain under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52782411700/linux-failure/`.
+
+Flutter issue [#196369](https://github.com/flutter/flutter/issues/196369)
+documents that Linux Flutter 3.47.8 does not map an IconButton tooltip to the
+AT-SPI name. This app also failed native name lookup after adding explicit
+button semantics, so the next Linux-only UI change gives the control a visible
+localized `Back` text label and uses the Material text button's child text as
+its native name. Formatting and targeted Dart analysis pass. The two pinned
+Flutter test processes were still active, so the focused widget test was not
+started locally. The new source remains unqualified until exact-source Linux
+x64 and ARM64 runs expose `Back` and complete the walkthrough.

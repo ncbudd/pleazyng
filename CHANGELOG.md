@@ -2,10 +2,8 @@
 
 ## [Unreleased]
 
+- Show a labeled Back button on Linux movie details so AT-SPI exposes its name.
 - Keep the Back action and its focus wrapper in one labeled semantics node.
-- Keep Linux Movie Details Back outside the transparent AppBar.
-- Add explicit accessible button semantics to Linux Movie Details Back.
-- Export Linux Movie Details Back as an isolated AT-SPI semantics node.
 - Keep the unused desktop JNI runtime from making Windows startup depend on a system JVM.
 - Use the JNI target's existing plain CMake link signature for its delay import library.
 - Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.

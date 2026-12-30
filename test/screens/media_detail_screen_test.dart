@@ -2027,7 +2027,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('Linux desktop detail exposes Back through the native IconButton semantics', (tester) async {
+    testWidgets('Linux desktop detail exposes visible Back text to native accessibility', (tester) async {
       final semantics = tester.ensureSemantics();
       addTearDown(semantics.dispose);
       final show = buildShow();
@@ -2038,15 +2038,12 @@ void main() {
 
       final back = find.bySemanticsLabel(t.common.back);
       expect(back, findsOneWidget);
-      final boundary = find.byWidgetPredicate(
-        (widget) => widget is Semantics && widget.container && widget.properties.label == t.common.back,
-      );
-      expect(boundary, findsOneWidget);
       final backSemantics = tester.getSemantics(back).getSemanticsData();
       expect(backSemantics.flagsCollection.isButton, isTrue);
       expect(backSemantics.hasAction(SemanticsAction.tap), isTrue);
-      final backButton = find.byWidgetPredicate((widget) => widget is IconButton && widget.tooltip == t.common.back);
+      final backButton = find.byKey(const ValueKey('linux_detail_back_button'));
       expect(backButton, findsOneWidget);
+      expect(find.descendant(of: backButton, matching: find.text(t.common.back)), findsOneWidget);
       expect(
         find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
         findsNothing,
