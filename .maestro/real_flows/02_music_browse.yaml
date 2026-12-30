@@ -77,35 +77,19 @@ env:
     visible: "(?s)^Maestro Artist.*"
     timeout: 15000
 - assertNotVisible: "(?i).*connection timeout.*"
-- runFlow:
-    when:
-      visible: "Options"
-    commands:
-      - tapOn: "Options"
-- tapOn: "Library options"
-- tapOn: "(?s)^Grouping.*Artists$"
+# The selected grouping is a direct chip on the current Browse page; it opens
+# the grouping choices without a separate Options or Library options menu.
+- tapOn: "(?s)^Artists.*"
 - tapOn: "Albums"
 - extendedWaitUntil:
     visible: "(?s)^Regression Album.*"
     timeout: 15000
-- runFlow:
-    when:
-      visible: "Options"
-    commands:
-      - tapOn: "Options"
-- tapOn: "Library options"
-- tapOn: "(?s)^Grouping.*Albums$"
+- tapOn: "(?s)^Albums.*"
 - tapOn: "Tracks"
 - extendedWaitUntil:
     visible: "(?s)^Resilient Track.*"
     timeout: 15000
-- runFlow:
-    when:
-      visible: "Options"
-    commands:
-      - tapOn: "Options"
-- tapOn: "Library options"
-- tapOn: "(?s)^Grouping.*Tracks$"
+- tapOn: "(?s)^Tracks.*"
 - tapOn: "Folders"
 - extendedWaitUntil:
     visible: "(?s)^Maestro Artist.*"

@@ -23,16 +23,14 @@ appId: org.snapetech.pleazyng
     visible: "(?s)^${SAMPLE_TITLE}, movie, (?:watched|unwatched|[0-9]+ percent watched)$"
     timeout: 15000
 - tapOn: "(?s)^${SAMPLE_TITLE}, movie, (?:watched|unwatched|[0-9]+ percent watched)$"
+# The current detail page shows the synopsis directly and has no separate
+# "Overview" heading, including on the TV layout.
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "${SAMPLE_OVERVIEW}"
     timeout: 15000
-- assertVisible: "${SAMPLE_OVERVIEW}"
 - tapOn:
     text: "Play"
     waitToSettleTimeoutMs: 0
-- extendedWaitUntil:
-    notVisible: "Overview"
-    timeout: 15000
 # Codec fixtures are intentionally short, while track discovery and switching
 # can take longer on hosted emulators. UHD Dolby Vision with PGS may need a
 # server-side CPU transcode before the first frame is ready, so allow the full

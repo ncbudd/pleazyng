@@ -22,7 +22,7 @@ class MaestroFlowContractTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertRegex(label, tv_shows)
 
-    def test_real_music_browse_handles_tv_and_compact_library_options(self) -> None:
+    def test_real_music_browse_opens_grouping_from_the_visible_chip(self) -> None:
         flow = (ROOT / ".maestro/real_flows/02_music_browse.yaml").read_text()
 
         mobile_start = flow.index('true: ${!output.useTvRemoteNavigation}')
@@ -47,16 +47,11 @@ class MaestroFlowContractTests(unittest.TestCase):
         positions = [tv_flow.index(step) for step in tv_route]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('visible: "(?s)^Open the music library.*"', tv_flow)
-        self.assertEqual(
-            flow.count(
-                '    when:\n'
-                '      visible: "Options"\n'
-                '    commands:\n'
-                '      - tapOn: "Options"\n'
-                '- tapOn: "Library options"'
-            ),
-            3,
-        )
+        self.assertEqual(flow.count('- tapOn: "(?s)^Artists.*"'), 1)
+        self.assertEqual(flow.count('- tapOn: "(?s)^Albums.*"'), 1)
+        self.assertEqual(flow.count('- tapOn: "(?s)^Tracks.*"'), 1)
+        self.assertNotIn('tapOn: "(?s)^Grouping.*', flow)
+        self.assertNotIn('tapOn: "Library options"', flow)
 
     def test_real_media_catalog_uses_the_tv_remote_for_the_collapsed_search_rail(self) -> None:
         flow = (ROOT / ".maestro/real_flows/01_media_catalog.yaml").read_text()
@@ -703,11 +698,16 @@ class MaestroFlowContractTests(unittest.TestCase):
     def test_codec_sample_reveals_controls_and_confirms_play_after_pause(self) -> None:
         flow = (ROOT / ".maestro/subflows/open_codec_sample.yaml").read_text()
 
+        synopsis = flow.index('visible: "${SAMPLE_OVERVIEW}"')
+        play = flow.index('text: "Play"')
         pause_tap = flow.index('text: "Pause"')
         reveal_controls = flow.index("file: reveal_playback_controls.yaml")
         play_action = flow.index('visible: "Play"')
         track_button = flow.index('visible: "(?s)^.*Audio & Subtitles$"')
 
+        self.assertLess(synopsis, play)
+        self.assertNotIn('visible: "Overview"', flow)
+        self.assertNotIn('notVisible: "Overview"', flow)
         self.assertLess(pause_tap, reveal_controls)
         self.assertLess(reveal_controls, play_action)
         self.assertLess(reveal_controls, track_button)
