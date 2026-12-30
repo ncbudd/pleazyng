@@ -96,10 +96,14 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_server_result_click_has_an_accessible_bounds_fallback_and_capture(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         helper = (ROOT / "scripts/aerynos/guest_ui.py").read_text(encoding="utf-8")
-        self.assertIn('self.request("bounds", label)', harness)
+        self.assertIn('self.request("bounds-visible", label)', harness)
+        self.assertIn('self.request("click-visible", label)', harness)
+        self.assertIn('self.request("dump-visible")', harness)
         self.assertIn('"mousemove", "--sync"', harness)
         self.assertIn('self.capture("server-discovery")', harness)
-        self.assertIn("elif command == 'bounds':", helper)
+        self.assertIn("elif command in ('bounds', 'bounds-visible'):", helper)
+        self.assertIn("elif command in ('click', 'click-visible'):", helper)
+        self.assertIn("if command == 'dump-visible':", helper)
         self.assertIn("component.get_extents(Atspi.CoordType.SCREEN)", helper)
 
     def test_search_fallback_accepts_a_pointer_click_that_opens_search_directly(self):
@@ -427,10 +431,10 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
             nonlocal calls
             calls += 1
             if calls == 1:
-                raise subprocess.CalledProcessError(1, ("guest_ui.py", "dump"), stderr="temporary AT-SPI error")
+                raise subprocess.CalledProcessError(1, ("guest_ui.py", "dump-visible"), stderr="temporary AT-SPI error")
             return [{"name": "Search"}]
 
-        session.nodes = dump_nodes
+        session.request = Mock(side_effect=lambda action: dump_nodes() if action == "dump-visible" else None)
         with patch.object(linux_desktop_interactive_qa.time, "sleep", return_value=None):
             session.wait("Search", timeout=1)
 

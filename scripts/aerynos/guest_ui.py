@@ -107,6 +107,17 @@ def diagnostic_node(node, tree_index=None):
     }
 
 
+def is_showing(node):
+    try:
+        states = node.get_state_set()
+        return (
+            states.contains(Atspi.StateType.VISIBLE)
+            and states.contains(Atspi.StateType.SHOWING)
+        )
+    except Exception:
+        return False
+
+
 def desktop_apps(desktop, command, timeout=15):
     """Wait for Flutter's AT-SPI registration before taking a one-shot dump.
 
@@ -147,7 +158,9 @@ def main():
     if command == 'dump-diagnostics':
         print(json.dumps([diagnostic_node(node, index) for index, node in enumerate(nodes)]))
         return
-    if command in ('dump', 'dump-all'):
+    if command in ('dump', 'dump-all', 'dump-visible'):
+        if command == 'dump-visible':
+            nodes = [node for node in nodes if is_showing(node)]
         print(json.dumps([{'name': n.get_name(), 'role': n.get_role_name()} for n in nodes]))
         return
     label = sys.argv[2]
@@ -159,6 +172,10 @@ def main():
         found = [n for n in nodes if n.get_role_name() == 'text']
     if command == 'fill-role' and len(found) != 1:
         raise RuntimeError('Expected one editable field with role ' + label)
+    if command in ('click-visible', 'bounds-visible'):
+        found = [node for node in found if is_showing(node)]
+    if command in ('click-visible', 'bounds-visible') and not found:
+        raise RuntimeError('Control is not showing: ' + label)
     if not found:
         raise RuntimeError(f'Control not found: {label}')
     node = found[0]
@@ -172,7 +189,7 @@ def main():
     elif command == 'actions':
         action = node.get_action_iface()
         result = [action.get_action_name(i) for i in range(action.get_n_actions())] if action else []
-    elif command == 'bounds':
+    elif command in ('bounds', 'bounds-visible'):
         component = node.get_component_iface()
         if component is None:
             raise RuntimeError('Control has no accessible screen bounds: ' + label)
@@ -182,7 +199,7 @@ def main():
         action = node.get_action_iface()
         index = next(i for i in range(action.get_n_actions()) if action.get_action_name(i) == 'Tap')
         result = action.do_action(index)
-    elif command == 'click':
+    elif command in ('click', 'click-visible'):
         result = False
         for _ in range(10):
             action = node.get_action_iface()

@@ -135,7 +135,11 @@ class DesktopUiSession:
     def visible_labels(self) -> set[str] | None:
         try:
             self.last_accessibility_error = None
-            return self.labels(self.nodes())
+            nodes = self.request("dump-visible")
+            if not isinstance(nodes, list):
+                raise RuntimeError("Linux accessibility service returned a malformed visible tree")
+            self.last_nodes = nodes
+            return self.labels(nodes)
         except subprocess.CalledProcessError as error:
             detail = (error.stderr or "").strip()
             self.last_accessibility_error = f"accessibility dump exited {error.returncode}: {detail[-1000:]}"
@@ -282,9 +286,9 @@ class DesktopUiSession:
 
     def click(self, label: str) -> None:
         try:
-            self.request("click", label)
+            self.request("click-visible", label)
         except subprocess.CalledProcessError:
-            bounds = self.request("bounds", label)
+            bounds = self.request("bounds-visible", label)
             if not isinstance(bounds, dict) or bounds.get("width", 0) <= 0 or bounds.get("height", 0) <= 0:
                 raise RuntimeError(f"Linux accessibility control has no clickable bounds: {label}")
             x = int(bounds["x"] + bounds["width"] / 2)

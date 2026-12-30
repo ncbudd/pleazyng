@@ -64,5 +64,29 @@ class DesktopAppsTests(unittest.TestCase):
         sleep.assert_not_called()
 
 
+class ShowingStateTests(unittest.TestCase):
+    class StateSet:
+        def __init__(self, states):
+            self.states = states
+
+        def contains(self, state):
+            return state in self.states
+
+    class Node:
+        def __init__(self, states):
+            self.states = states
+
+        def get_state_set(self):
+            return ShowingStateTests.StateSet(self.states)
+
+    def test_only_visible_and_showing_nodes_qualify_for_interaction(self):
+        visible = self.Node({guest_ui.Atspi.StateType.VISIBLE, guest_ui.Atspi.StateType.SHOWING})
+        hidden = self.Node({guest_ui.Atspi.StateType.VISIBLE})
+        obscured = self.Node({guest_ui.Atspi.StateType.SHOWING})
+
+        self.assertTrue(guest_ui.is_showing(visible))
+        self.assertFalse(guest_ui.is_showing(hidden))
+        self.assertFalse(guest_ui.is_showing(obscured))
+
 if __name__ == '__main__':
     unittest.main()
