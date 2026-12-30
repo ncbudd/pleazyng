@@ -622,6 +622,15 @@ that binary. It cannot reproduce the builder address or establish whether
 Sony OS allows an app to submit a custom vendor packet. Absence of a Dolby
 name or literal OUI cannot establish runtime support either.
 
+The base ioctl surface is present in both firmware lines. The 13.60 text
+contains the same four cases the adapter uses: `0xc0088d0b` (hdmi_data at
+0x8b517c54), `0xc01e8d02` (timing at 0x8b517e56) with the same gate
+structure as 14.22 (secmem flag at 0x8b56ed60, then two state checks,
+before the shared 30-byte handler at 0x8ae773c0), `0xc0028d29` (ALLM at
+0x8b517ec8) and `0xc0028d32` (content type). Only the unused link-config
+case `0xc0108d2a` is 14.22-only. Presence in text does not establish that
+an app open is accepted or that a record has a packet meaning.
+
 The 14.22 HDMI dispatcher reads an eight-byte argument for the `hdmi_data`
 case. A reported 940-byte internal record does not establish an inline
 packet layout. A 30-byte timing record and a 30-byte vendor payload also

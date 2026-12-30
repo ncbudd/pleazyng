@@ -187,10 +187,21 @@ int main(){
     using Test=SonyControl<Io>;
     Test t;
     assert(!t.start(tv,active,1));
-    for(auto fw:{0u,0x13600000u,0x14230000u}){
+    for(auto fw:{0u,0x14230000u}){
         Io::fw=fw;
         t.inspect();
         assert(t.report().iccByte==-1 && !t.start(tv,active,1));
+    }
+    // 13.60 shares the measured ioctl surface; the ALLM experiment is
+    // eligible on both lines when a sink and qualified mode are present.
+    for(auto fw:{0x13600000u,0x14220000u}){
+        Io::fw=fw;
+        t.inspect();
+        assert(t.report().known() && !t.start(plain,active,1));
+        assert(t.start(tv,active,1));
+        t.cancel(1);
+        assert(!Io::handles && Io::log.back()==false);
+        Io::log.clear();
     }
     Io::fw=0x14220000;
     for(int deny:{1,2}){

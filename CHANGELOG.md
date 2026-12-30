@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Support both 13.60 and 14.22 firmware on the measured PS5 `/dev/hdmi` ioctl surface. The base 13.60 kernel text contains the same `hdmi_data`, timing, ALLM and content-type cases as 14.22, with an identical gate structure before the shared 30-byte timing handler; only the unused link-config case is 14.22-only. The Sony OS diagnostics and ALLM experiment now report `known` on both lines.
+
 - PS5 playback diagnostics now distinguish a readable HDMI display, an available Dolby Vision controller and an accepted packet. The player keeps compatible playback when no transmitter driver is available. The separate game-mode test remains optional.
 - Correct the offline PS5 HDMI inventory using [@ZigZagBoi1’s 14.22 display research](https://github.com/ZigZagBoi1/V14.00-v14.23-Research/tree/e19f11a96b68455773ddaad1f6eb6a9827a22cee/details/kernel-decomp/decomp_ioctl). The inventory now reports its source versions and missing inputs.
 
