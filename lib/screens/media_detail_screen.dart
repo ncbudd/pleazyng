@@ -16,6 +16,7 @@ import '../services/remote_streams/remote_streaming_provider.dart';
 import 'remote_streams/remote_stream_picker_screen.dart';
 import 'settings/remote_streaming_settings_screen.dart';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../navigation/profile_navigation_scope.dart';
@@ -3862,7 +3863,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final isMobile = PlatformDetector.isMobile(context);
     final isTv = PlatformDetector.isTV();
     final theme = Theme.of(context);
-    final isLinuxDesktop = theme.platform == TargetPlatform.linux;
+    // Theme packages can carry a platform style that differs from the actual
+    // Flutter target. This control is a Linux desktop interaction, so select
+    // it from the engine target and exclude Linux-based TV shells.
+    final isLinuxDesktop = PlatformDetector.isDesktopOS() && defaultTargetPlatform == TargetPlatform.linux;
     final sectionTitleStyle = theme.textTheme.titleLarge?.copyWith(fontWeight: .bold, fontSize: isTv ? 28 : null);
 
     // Show loading state while fetching full metadata

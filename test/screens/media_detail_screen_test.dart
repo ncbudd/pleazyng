@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:plezy/media/ids.dart';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -2030,8 +2031,10 @@ void main() {
     testWidgets('Linux desktop detail exposes visible Back text to native accessibility', (tester) async {
       final semantics = tester.ensureSemantics();
       addTearDown(semantics.dispose);
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final show = buildShow();
-      final linuxTheme = monoTheme(MonoPalette.dark).copyWith(platform: TargetPlatform.linux);
+      final linuxTheme = monoTheme(MonoPalette.dark);
       await pumpPhoneDetail(tester, singleSeasonClient(show), show, theme: linuxTheme);
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pump();
