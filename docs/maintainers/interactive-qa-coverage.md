@@ -4276,3 +4276,19 @@ The screenshot, UIA/MSAA data, events, startup logs and failed job log are
 retained under
 `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52705640600/`. Windows
 interactive qualification remains open.
+
+### Exact-source Linux Back semantics recheck — 2026-12-30 10:05 UTC
+
+Linux run
+[`52725127595`](https://github.com/snapetech-org/pleazyng/actions/runs/52725127595)
+from `4e396749f` built both architectures. ARM64 completed the full seeded
+Jellyfin walkthrough but still failed at movie details: the visible Back
+control remained unnamed in AT-SPI after `AppBarBackButton` was changed to
+form an explicit semantics container. The captured native button list still
+has empty names for the relevant controls, so that change did not resolve the
+product defect. Its 790,766-byte artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52725127595/`, including
+the movie-details screenshot, tree, native button diagnostics, and interaction
+events. The x64 sibling was canceled after preserving the ARM64 failure; it
+has no result. Linux Back accessibility remains unresolved and requires a
+route-specific diagnosis before another exact-source run.
