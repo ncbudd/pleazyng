@@ -41,3 +41,10 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/g
 "$tmp/shelf" "$tmp/saved.games"
 g++ -x c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/game_shelf.c -o "$tmp/shelf-cpp"
 "$tmp/shelf-cpp" "$tmp/cpp.games"
+# Compile the reference separately to compare the dispatched C and C++ paths.
+midpoint=(-O3 -Wall -Wextra -Werror -pedantic -Iconsole/common -Ips5/native console/tests/midpoint.c)
+cc -std=c11 "${midpoint[@]}" -DPLZ_MIDPOINT_SCALAR -c -o "$tmp/reference.o"
+cc -std=c11 "${midpoint[@]}" "$tmp/reference.o" -o "$tmp/midpoint"
+"$tmp/midpoint"
+g++ -x c++ -std=c++17 "${midpoint[@]}" -x none "$tmp/reference.o" -o "$tmp/midpoint-cpp"
+"$tmp/midpoint-cpp"
