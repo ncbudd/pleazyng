@@ -53,6 +53,11 @@ abstract class NgMusicHomeActions extends NgMusicCardActions {
 
   Future<void> openTool(BuildContext context, NgMusicTool tool);
 
+  /// Open the selected media library when Music offers its dedicated library action.
+  /// Fakes may keep recording the generic tool action; the app supplies the key so
+  /// the library screen does not restore an unrelated persisted video library.
+  Future<void> openLibrary(BuildContext context, String? libraryGlobalKey) => openTool(context, NgMusicTool.library);
+
   /// Whether Hold OK on a card with an item opens the item menu (false for items the menu cannot act on).
   bool hasItemMenu(NgMusicCard card) => card.item != null;
 
@@ -105,17 +110,20 @@ class AppNgMusicHomeActions extends NgMusicHomeActions {
       case NgMusicTool.nfc:
         await _readNfc(context);
       case NgMusicTool.library:
-        await _push(
-          context,
-          const NgLegacy(
-            name: 'LibrariesScreen',
-            child: Scaffold(body: LibrariesScreen()),
-          ),
-        );
+        await openLibrary(context, null);
       case NgMusicTool.classic:
         await _push(context, const MusicHomeScreen());
     }
   }
+
+  @override
+  Future<void> openLibrary(BuildContext context, String? libraryGlobalKey) => _push(
+    context,
+    NgLegacy(
+      name: 'LibrariesScreen',
+      child: Scaffold(body: LibrariesScreen(initialLibraryGlobalKey: libraryGlobalKey)),
+    ),
+  );
 
   Future<void> _readNfc(BuildContext context) async {
     const nfc = MusicNfcWriter();

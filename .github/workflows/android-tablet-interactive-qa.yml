@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: Amazon Fire Tablet APK on ARM64 Android tablet emulator
 
 on:
@@ -6,12 +7,18 @@ on:
       release_run:
         description: Successful release run containing the signed Fire Tablet APK.
         type: string
-        required: true
+        required: false
+        default: ''
       source_sha:
         description: Build the interaction-test APK from this exact source commit.
         type: string
         required: false
         default: ''
+      source_only:
+        description: Build and interact with the exact source commit without requiring a signed release APK.
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   actions: read
@@ -19,7 +26,7 @@ permissions:
 
 jobs:
   tablet:
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-tablet"]}}', github.run_id)) }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -28,6 +35,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify the selected successful release run
+        if: ${{ !inputs.source_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN_ID: ${{ inputs.release_run }}
@@ -88,12 +96,12 @@ jobs:
           verify-signature: true
           force-download: true
 
-      - name: Require the hosted ARM64 tablet emulator lane
+      - name: Require the private ARM64 tablet emulator lane
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_ENVIRONMENT" = self-hosted
           test "$(uname -m)" = arm64
 
       - name: Load the pinned Flutter version
@@ -133,6 +141,7 @@ jobs:
           cache: false
 
       - name: Download the signed Amazon tablet APK
+        if: ${{ !inputs.source_only }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-variant-tablet
@@ -141,6 +150,7 @@ jobs:
           run-id: ${{ inputs.release_run }}
 
       - name: Verify the signed tablet APK and receipt
+        if: ${{ !inputs.source_only }}
         env:
           ARTIFACT_DIR: ${{ runner.temp }}/tablet-release
           RELEASE_RUN: ${{ inputs.release_run }}
@@ -222,6 +232,7 @@ jobs:
       - name: Install and interact with the tablet builds
         env:
           TABLET_APK: ${{ runner.temp }}/tablet-release/pleazyng-amazon-tablet.apk
+          SOURCE_ONLY: ${{ inputs.source_only }}
           MAESTRO_APK_PATH: ${{ runner.temp }}/pleazyng-maestro-tablet.apk
           MAESTRO_SKIP_BUILD: "true"
           MAESTRO_SKIP_JELLYFIN_BUILD: "true"
@@ -277,11 +288,13 @@ jobs:
             echo 'ARM64 Pixel Tablet emulator failed to boot.' >&2
             exit 1
           fi
-          adb -s emulator-5554 install -r --no-streaming "$TABLET_APK"
-          export MAESTRO_DEVICE_ID=emulator-5554
-          maestro --device emulator-5554 test \
-            --test-output-dir "$RUNNER_TEMP/maestro-tablet-release" \
-            .maestro/flows/01_auth.yaml
+          if [[ "$SOURCE_ONLY" != true ]]; then
+            adb -s emulator-5554 install -r --no-streaming "$TABLET_APK"
+            export MAESTRO_DEVICE_ID=emulator-5554
+            maestro --device emulator-5554 test \
+              --test-output-dir "$RUNNER_TEMP/maestro-tablet-release" \
+              .maestro/flows/01_auth.yaml
+          fi
           if [[ -f "$RUNNER_TEMP/pleazyng-maestro-tablet.apk" ]]; then
             adb -s emulator-5554 uninstall org.snapetech.pleazyng
           fi

@@ -7,6 +7,32 @@ import yaml
 
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
+BRANCH_SCOPED_QA_WORKFLOWS = {
+    "headless-interactive-qa.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"actions": "read", "contents": "read"},
+    },
+    "desktop-workspace-views.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
+    "linux-desktop-interactive-qa.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
+    "windows-desktop-interactive-qa.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
+    "macos-desktop-interactive-qa.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
+    "windows-uia-provider-probe.yml": {
+        "branches": ["qa/headless-build-qualification-20261218"],
+        "permissions": {"contents": "read"},
+    },
+}
 
 
 def triggers(path):
@@ -24,7 +50,17 @@ class IntegrationWorkflowConcurrencyTests(unittest.TestCase):
                 for event in events:
                     self.assertNotIn(event, {"merge_group", "issue_comment", "check_run", "check_suite"})
                 if "push" in events:
-                    self.assertEqual(events["push"].get("branches"), ["main"])
+                    branch_scoped_qa = BRANCH_SCOPED_QA_WORKFLOWS.get(path.name)
+                    if branch_scoped_qa is None:
+                        expected_branches = ["main"]
+                    else:
+                        # These task workflows are constrained to the exact QA
+                        # branch and retain their small, read-only permissions.
+                        expected_branches = branch_scoped_qa["branches"]
+                        permissions = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["permissions"]
+                        self.assertEqual(permissions, branch_scoped_qa["permissions"])
+                        self.assertTrue(events["push"].get("paths"))
+                    self.assertEqual(events["push"].get("branches"), expected_branches)
 
     def test_review_suite_runs_for_main_pull_requests_and_manually(self):
         events = triggers(WORKFLOWS / "pull-request.yml")

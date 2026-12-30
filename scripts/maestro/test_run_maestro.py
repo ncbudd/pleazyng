@@ -143,15 +143,17 @@ class ParseConfigTests(unittest.TestCase):
     def test_codec_sample_reveals_controls_after_pause_and_checks_play_action(self) -> None:
         flow = (ROOT_DIR / '.maestro/subflows/open_codec_sample.yaml').read_text()
         play = flow.index('text: "Play"')
-        wait_for_player = flow.index('notVisible: "Overview"')
-        pause = flow.index('visible: "Pause"', wait_for_player)
+        wait_for_player = flow.index('visible: "Pause"', play)
+        pause = wait_for_player
         stop = flow.index('text: "Pause"', pause)
         reveal_controls = flow.index('file: reveal_playback_controls.yaml', stop)
         confirm_play = flow.index('visible: "Play"', reveal_controls)
         open_tracks = flow.index('- tapOn:\n    text: "(?s)^.*Audio & Subtitles$"')
+        synopsis = flow.index('visible: "${SAMPLE_OVERVIEW}"')
+        self.assertLess(synopsis, play)
         self.assertLess(play, wait_for_player)
-        self.assertLess(wait_for_player, pause)
         self.assertLess(pause, stop)
+        self.assertNotIn('notVisible: "Overview"', flow)
         self.assertLess(stop, reveal_controls)
         self.assertLess(reveal_controls, confirm_play)
         self.assertLess(confirm_play, open_tracks)
@@ -178,10 +180,10 @@ class ParseConfigTests(unittest.TestCase):
         workflow = (ROOT_DIR / '.github/workflows/foldable-android.yml').read_text()
         self.assertIn('source_sha:', workflow)
         self.assertIn(
-            'ref: ${{ inputs.build_source && needs.source.outputs.source_sha || github.sha }}',
+            'ref: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || github.sha }}',
             workflow,
         )
-        self.assertIn("source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}", workflow)
+        self.assertIn("source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}", workflow)
         self.assertIn('[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]', workflow)
         self.assertIn('--dart-define=PLEZY_MAESTRO_E2E=true', workflow)
         self.assertIn('pleazyng-maestro.apk', workflow)
@@ -201,7 +203,9 @@ class ParseConfigTests(unittest.TestCase):
         )
         self.assertIn("include: ${{ fromJSON(inputs.variant == 'universal'", workflow)
         self.assertNotIn("inputs.variant == matrix.variant", workflow)
-        self.assertIn("runs-on: ${{ matrix.runner }}", workflow)
+        self.assertIn("runs-on: ${{ matrix.runner == 'macos-26' && fromJSON(format(", workflow)
+        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"group":"ng-shared-main-jit"', workflow)
         self.assertIn('"variant":"universal","runner":"ubuntu-24.04"', workflow)
         self.assertIn('"variant":"amazon","runner":"macos-26"', workflow)
         self.assertIn('system-images;android-36.1;android-automotive;x86_64', workflow)
@@ -702,6 +706,29 @@ class LifecycleTests(unittest.TestCase):
 
 
 class CiGroupTests(unittest.TestCase):
+    def test_onboarding_home_uses_the_platform_navigation_layout(self) -> None:
+        flow = (ROOT_DIR / ".maestro/flows/02_onboarding_home.yaml").read_text()
+
+        tv_start = flow.index("true: ${output.useTvRemoteNavigation}")
+        mobile_start = flow.index("true: ${!output.useTvRemoteNavigation}", tv_start)
+        tv_branch = flow[tv_start:mobile_start]
+        mobile_branch = flow[mobile_start:]
+
+        search_repeat = tv_branch.index("- repeat:")
+        search_assertion = tv_branch.index('- assertVisible: "(?s)^Search.*"', search_repeat)
+        downloads_repeat = tv_branch.index("- repeat:", search_assertion)
+        downloads_assertion = tv_branch.index('- assertVisible: "(?s)^Downloads.*"', downloads_repeat)
+
+        self.assertIn('times: 24', tv_branch[search_repeat:search_assertion])
+        self.assertIn('notVisible: "(?s)^Search.*"', tv_branch[search_repeat:search_assertion])
+        self.assertIn('pressKey: "Remote Dpad Down"', tv_branch[search_repeat:search_assertion])
+        self.assertIn('times: 24', tv_branch[downloads_repeat:downloads_assertion])
+        self.assertIn('notVisible: "(?s)^Downloads.*"', tv_branch[downloads_repeat:downloads_assertion])
+        self.assertIn('pressKey: "Remote Dpad Down"', tv_branch[downloads_repeat:downloads_assertion])
+        self.assertIn('visible: "(?s)^More.*"', mobile_branch)
+        self.assertIn('tapOn: "(?s)^More.*"', mobile_branch)
+        self.assertIn('tapOn: "(?s)^Downloads.*"', mobile_branch)
+
     def test_android_9_group_covers_core_catalog_media_and_recovery_flows(self) -> None:
         recipes = run_maestro_ci.GROUPS["android-9"]
 

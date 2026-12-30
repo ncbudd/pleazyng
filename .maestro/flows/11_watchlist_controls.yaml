@@ -1,0 +1,64 @@
+appId: org.snapetech.pleazyng
+name: Watchlist filters and empty-state actions
+tags:
+  - e2e
+  - watchlist
+env:
+  TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}
+---
+- evalScript: ${output.useTvRemoteNavigation = TV_REMOTE_NAV === "true"}
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    file: ../subflows/onboard_jellyfin_tv_device.yaml
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    file: ../subflows/ensure_onboarded.yaml
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - pressKey: "Remote Dpad Left"
+      - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Watchlist.*"
+          focused: true
+      - pressKey: "Remote Dpad Center"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - tapOn: "(?s)^Watchlist.*"
+- extendedWaitUntil:
+    visible: "(?s)^Watchlist.*"
+    timeout: 15000
+
+# Sorting is available even when the seeded account has no catalog watchlist
+# provider. Exercise both title and year ordering through the visible picker.
+- tapOn: "(?s)^Sort$"
+- assertVisible: "(?s)^Sort by$"
+- assertVisible: "(?s)^Title.*"
+- assertVisible: "(?s)^Release Year.*"
+- tapOn: "(?s)^Title.*"
+- assertVisible: "(?s)^Title.*"
+- tapOn: "(?s)^Title.*"
+- assertVisible: "(?s)^Sort by$"
+- tapOn: "(?s)^Release Year.*"
+- assertVisible: "(?s)^Release Year.*"
+
+# Apply a type filter, confirm its empty result state, then clear it again.
+- tapOn: "(?s)^All$"
+- assertVisible: "(?s)^Movies.*"
+- assertVisible: "(?s)^TV Shows.*"
+- tapOn: "(?s)^Movies.*"
+- assertVisible: "No items match the active filters"
+- tapOn: "(?s)^Clear$"
+- assertVisible: "Nothing here yet"
+- assertVisible: "Add to Watchlist"
+
+# The empty-state action must take the user to Search so a title can be found.
+- tapOn: "(?s)^Add to Watchlist$"
+- extendedWaitUntil:
+    visible: "(?s)^Search.*"
+    timeout: 10000

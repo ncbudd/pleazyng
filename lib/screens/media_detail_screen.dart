@@ -16,6 +16,7 @@ import '../services/remote_streams/remote_streaming_provider.dart';
 import 'remote_streams/remote_stream_picker_screen.dart';
 import 'settings/remote_streaming_settings_screen.dart';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../navigation/profile_navigation_scope.dart';
@@ -3845,6 +3846,30 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     }
   }
 
+  Widget _buildLinuxDetailBackButton() => TextButton(
+    key: const ValueKey('linux_detail_back_button'),
+    focusNode: _backButtonFocusNode,
+    onPressed: _popMediaDetail,
+    style: TextButton.styleFrom(
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const StadiumBorder(),
+      foregroundColor: Colors.white,
+      backgroundColor: Colors.black.withValues(alpha: 0.3),
+      overlayColor: Colors.black.withValues(alpha: 0.2),
+      splashFactory: NoSplash.splashFactory,
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(Symbols.arrow_back_rounded, fill: 1, color: Colors.white, size: 20),
+        const SizedBox(width: 8),
+        Text(t.common.back),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (_isDeleted) {
@@ -3862,6 +3887,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final isMobile = PlatformDetector.isMobile(context);
     final isTv = PlatformDetector.isTV();
     final theme = Theme.of(context);
+    // Theme packages can carry a platform style that differs from the actual
+    // Flutter target. This control is a Linux desktop interaction, so select
+    // it from the engine target and exclude Linux-based TV shells.
+    final isLinuxDesktop = PlatformDetector.isDesktopOS() && defaultTargetPlatform == TargetPlatform.linux;
     final sectionTitleStyle = theme.textTheme.titleLarge?.copyWith(fontWeight: .bold, fontSize: isTv ? 28 : null);
 
     // Show loading state while fetching full metadata
@@ -3873,16 +3902,17 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         onPressed: _popMediaDetail,
         focusNode: _backButtonFocusNode,
       );
+      final leading = isLinuxDesktop
+          ? _buildLinuxDetailBackButton()
+          : DesktopAppBarHelper.buildAdjustedLeading(backButton, includeGestureDetector: true, context: context);
       final loading = ListenableBuilder(
         listenable: FullscreenStateManager(),
         builder: (context, _) => Scaffold(
           appBar: AppBar(
-            leading: DesktopAppBarHelper.buildAdjustedLeading(
-              backButton,
-              includeGestureDetector: true,
-              context: context,
-            ),
-            leadingWidth: DesktopAppBarHelper.calculateLeadingWidth(backButton, context: context),
+            leading: leading,
+            leadingWidth: isLinuxDesktop
+                ? 120
+                : DesktopAppBarHelper.calculateLeadingWidth(backButton, context: context),
           ),
           body: const Center(child: CircularProgressIndicator()),
         ),
@@ -3940,6 +3970,26 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         canPop: PlatformDetector.isHandheldIOS(context),
         onBack: _popMediaDetail,
         child: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            toolbarHeight: 58,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            leading: isLinuxDesktop
+                ? _buildLinuxDetailBackButton()
+                : DesktopAppBarHelper.buildAdjustedLeading(
+                    AppBarBackButton(
+                      style: BackButtonStyle.circular,
+                      onPressed: _popMediaDetail,
+                      focusNode: _backButtonFocusNode,
+                    ),
+                    context: context,
+                  ),
+            leadingWidth: isLinuxDesktop ? 120 : null,
+          ),
           body: Stack(
             children: [
               // Background art sits behind the scroll view so it can be
@@ -4153,19 +4203,6 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     ),
                   ),
                 ),
-              ),
-              // Back button (always visible)
-              Positioned(
-                top: 0,
-                left: 0,
-                child: DesktopAppBarHelper.buildAdjustedLeading(
-                  AppBarBackButton(
-                    style: BackButtonStyle.circular,
-                    onPressed: _popMediaDetail,
-                    focusNode: _backButtonFocusNode,
-                  ),
-                  context: context,
-                )!,
               ),
             ],
           ),

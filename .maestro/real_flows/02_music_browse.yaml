@@ -16,12 +16,22 @@ env:
     when:
       true: ${output.useTvRemoteNavigation}
     commands:
-      # The TV shell keeps its library rail icon-only; open the Music page,
-      # then use its More menu to reach the legacy library browser and grouping.
+      # Follow the same tested remote path as the TV library-browse flow.
+      # The Libraries header expands the section; the Music row opens the page.
       - pressKey: "Remote Dpad Left"
       - pressKey: "Remote Dpad Down"
       - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Libraries.*"
+          focused: true
       - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Maestro Movies.*"
+          focused: true
+      - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Maestro Music.*"
+          focused: true
       - pressKey: "Remote Dpad Center"
       - extendedWaitUntil:
           visible: "(?s)^Regression Album.*"
@@ -33,10 +43,9 @@ env:
           visible: "(?s)^Open the music library.*"
           timeout: 15000
       - tapOn: "(?s)^Open the music library.*"
-      - extendedWaitUntil:
-          visible: "Maestro Music"
-          timeout: 15000
-      - tapOn: "Maestro Music"
+      # The action opens the music page directly. Its Browse tab is the
+      # visible navigation target on TV; the main library rail is no longer
+      # part of this route's accessibility tree.
       - extendedWaitUntil:
           visible: "Browse"
           timeout: 15000
@@ -68,35 +77,19 @@ env:
     visible: "(?s)^Maestro Artist.*"
     timeout: 15000
 - assertNotVisible: "(?i).*connection timeout.*"
-- runFlow:
-    when:
-      visible: "Options"
-    commands:
-      - tapOn: "Options"
-- tapOn: "Library options"
-- tapOn: "(?s)^Grouping.*Artists$"
+# The selected grouping is a direct chip on the current Browse page; it opens
+# the grouping choices without a separate Options or Library options menu.
+- tapOn: "(?s)^Artists.*"
 - tapOn: "Albums"
 - extendedWaitUntil:
     visible: "(?s)^Regression Album.*"
     timeout: 15000
-- runFlow:
-    when:
-      visible: "Options"
-    commands:
-      - tapOn: "Options"
-- tapOn: "Library options"
-- tapOn: "(?s)^Grouping.*Albums$"
+- tapOn: "(?s)^Albums.*"
 - tapOn: "Tracks"
 - extendedWaitUntil:
     visible: "(?s)^Resilient Track.*"
     timeout: 15000
-- runFlow:
-    when:
-      visible: "Options"
-    commands:
-      - tapOn: "Options"
-- tapOn: "Library options"
-- tapOn: "(?s)^Grouping.*Tracks$"
+- tapOn: "(?s)^Tracks.*"
 - tapOn: "Folders"
 - extendedWaitUntil:
     visible: "(?s)^Maestro Artist.*"

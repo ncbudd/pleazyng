@@ -416,6 +416,15 @@ set(ENV{SENTRY_NATIVE_BACKEND} "inproc")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# sentry_flutter ships jni as a transitive FFI plugin on desktop even though
+# Pleazyng uses its Java bindings only on Android. Keep Windows startup
+# independent of a system JVM; the plugin can load jvm.dll later if JNI is
+# explicitly used. Set the delay-load option directly on the named jni target.
+if(MSVC AND TARGET jni)
+  target_link_options(jni PRIVATE "/DELAYLOAD:jvm.dll")
+  target_link_libraries(jni delayimp)
+endif()
+
 if(TARGET flutter_inappwebview_windows_plugin)
   # The webview plugin restores NuGet packages in an unrelated ALL target.
   # Targeted native builds skip that target, and Visual Studio evaluates the
@@ -512,6 +521,14 @@ install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 if(PLUGIN_BUNDLED_LIBRARIES)
   install(FILES "${PLUGIN_BUNDLED_LIBRARIES}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
+# The Windows Steam receiver links Opus as a shared target. It is not a Flutter
+# plugin bundle dependency, so install its runtime DLL beside the app explicitly.
+if(TARGET opus)
+  install(TARGETS opus
+    RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
 

@@ -48,6 +48,16 @@
 - Add experimental player-led Linux Dolby Vision output in the embedded player, with display mapping and connector-state readback. Physical HDMI output remains unqualified. [@hadesdevls](https://github.com/hadesdevls) contributed an upstream Hades report on player-led Dolby Vision and rendering performance ([commit `b1ebf10`](https://github.com/hadesdevls/LibreELEC-Hades/commit/b1ebf1043c057ebb3871b1a677d1c36816b64aec0)); Pleazyng independently implemented its embedded path.
 - Add experimental Windows TV-led Dolby Vision output on compatible NVIDIA HDMI paths, with rollback to the normal route. Physical output still requires hardware verification.
 - Match title-copy action icons to the app's rounded icon style.
+- Keep the Linux desktop Movie Details Back label visible and native-accessible inside its AppBar slot.
+- Keep the Back action and its focus wrapper in one labeled semantics node.
+- Keep the unused desktop JNI runtime from making Windows startup depend on a system JVM.
+- Use the JNI target's existing plain CMake link signature for its delay import library.
+- Bundle the Windows Steam receiver's Opus runtime so startup does not fail when `opus.dll` is absent from the system.
+- Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.
+- Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
+- Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
+- Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.
+- Prevent player teardown from stalling when no temporary subtitle files are retained.
 - Sort Plex video libraries by the last time you played an item, even when the server omits that choice. Active filters and the selected sort stand out, and direction controls have translated labels. [@edde746](https://github.com/edde746) contributed the upstream Plezy implementations for [Date Played](https://github.com/edde746/plezy/commit/3fa6deb0b5fdea4493d2582fe51a9439233336bd), [active filters](https://github.com/edde746/plezy/commit/dd0c1dce68ee5ad59633b471e454cc5d92f90075) and [sort direction](https://github.com/edde746/plezy/commit/a353419e81444389f590929c188f84eaf0b90671). Pleazyng independently adapted these changes for Flutter.
 - Keep a late server response from marking a newer login offline. Pleazyng independently adapted the [probe ordering](https://github.com/edde746/plezy/commit/5718fc8bc911abfd379e36749f65d2dc0a9e011a) and [client replacement](https://github.com/edde746/plezy/commit/88bc7250200882cb3b36db3b2cd1c700da3c91fd) fixes that [@edde746](https://github.com/edde746) contributed to upstream Plezy.
 - Respect the volume ceiling mpv accepts, including a lower custom limit. On Android, redraw resized video and release mpv's display rate when clearing playback. Pleazyng independently adapted the upstream implementations for [mpv volume limits](https://github.com/edde746/plezy/commit/1defa421c89e16bb82ca8ac709fff6b78d949b91), [surface redraw](https://github.com/edde746/plezy/commit/9410fa48e4ae8eaa1ca1b72d5429db5f8403f2f4) and [frame-rate reset](https://github.com/edde746/plezy/commit/6937f31d39666ee7b7a688cda4d9f7e358d67c79) contributed by [@edde746](https://github.com/edde746) to Plezy.
@@ -135,7 +145,7 @@
 - Clarify that empty Ed25519 key configuration disables only schema-v1 visualizer catalogs; the pinned canonical schema-v2 Sigstore route still supports signed remote updates.
 - Expose the profile picker with an accessible name and submit new profiles with D-pad navigation on Android TV.
 - Keep the Discover profile switch button as a separate, correctly bounded accessibility target after changing profiles.
-- Expose the media-detail Back control as a labeled AT-SPI button in Linux release builds.
+- Resolve the Windows app working directory from its executable so the Flutter data bundle loads from any launcher.
 - Add owner-scoped, nonpublishing QA routes for public platforms, Linux Snap, Tizen tester packages, and private high-storage webOS; provision Go for same-source Automotive interaction APKs; and align profile flow coverage with current wizard controls.
 - Wait for the source database before the navigation shell reads configured destinations on the first Files and books launch.
 - Credit the upstream genres feature request and implementation: [@D0NF4l3](https://github.com/D0NF4l3) proposed [Plezy issue #2871](https://github.com/edde746/plezy/issues/2871), and [@edde746](https://github.com/edde746) contributed the [Genres tab implementation](https://github.com/edde746/plezy/commit/ffe7d792d865750880e6fc3369c7ec2ff08b37dc) to upstream Plezy. Pleazyng independently adapted and integrated the genre tab and single-genre Browse behavior.

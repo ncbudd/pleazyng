@@ -36,7 +36,7 @@ JELLYFIN_PID=$!
 
 python3 "${SEED_ROOT}/maestro_real_jellyfin.py" bootstrap \
   --url http://127.0.0.1:8096 \
-  --timeout 180 \
+  --timeout 600 \
   --include-codecs
 
 stop_jellyfin

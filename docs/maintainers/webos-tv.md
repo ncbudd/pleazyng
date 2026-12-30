@@ -246,6 +246,12 @@ space, and the hash-locked Python/Ninja toolchain. Volatile capacity belongs in
 the Packer owner runbook. Do not rewrite historical qualification evidence to
 make a build appear device-qualified.
 
+The focused webOS validation mode builds its engine from the webOS-specific
+checksum-pinned source tree. When `mpv-build/main` advances, validation may use
+the existing Pleazyng native pin only after the workflow verifies all
+published Apple, Android, Linux and Windows package groups. Full releases still
+require the current verified `mpv-build` revision.
+
 
 Do not claim broad model support or publish this candidate until LG runtime redistribution terms are reviewed, this exact package passes captured visible-frame and media smoke tests on the C6 through a reproducible install path, and additional supported model/firmware combinations are exercised.
 

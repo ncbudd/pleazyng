@@ -2542,7 +2542,12 @@ native_freshness = named_step(trusted_ref, "Require current verified fork native
 require(
     "if: steps.frozen-repair.outputs.approved != 'true'" in native_freshness
     and trusted_ref.index('Verify approved frozen packaging checkout') < trusted_ref.index('Require current verified fork native dependency'),
-    "only independently approved frozen packaging may preserve pins instead of checking moving native HEAD",
+    "explicit verified pin exceptions must run after frozen-repair approval and leave every other mode on the moving-native-HEAD gate",
+)
+require(
+    "ALLOW_PINNED: ${{ inputs.mode == 'ios-store' || inputs.mode == 'tvos-store' || inputs.mode == 'webos-validation' }}" in native_freshness
+    and "python3 scripts/sync_native_revision.py --check --allow-pinned" in native_freshness,
+    "focused webOS validation may use only an existing pin whose Apple, Android, Linux, and Windows package groups verify",
 )
 recovery_gate = named_step(trusted_ref, "Verify reusable platform source")
 recovery_download = named_step(release, "Recover verified platform artifacts")
@@ -2644,7 +2649,6 @@ require(
     and '"$RUNNER_POOL" == "public"' in request_resolver
     and '"$INCLUDE_WEBOS_BUILD" == "false"' in request_resolver
     and '"$MODE" == "release"' in request_resolver
-    and '"$MODE" == "webos-validation" && "$RUNNER_POOL" == "private"' not in request_resolver
     and '"$INCLUDE_APPLE_STORE_BUILD" == "false"' in request_resolver
     and '"$PREPARE_HOMEBREW_CASK" == "false"' in request_resolver
     and 'qa_build_allowed=$QA_BUILD_ALLOWED' in request_resolver
@@ -2659,6 +2663,19 @@ require(
     and 'python3 scripts/verify_webos_link_patch.py "$release_commit" "$GITHUB_SHA"' in trusted_ref
     and 'printf \'commit=%s\\n\' "$release_commit" >> "$GITHUB_OUTPUT"' in trusted_ref,
     "release tags must be immutable ancestors of trusted main; branch builds must use owner-only QA build paths",
+)
+require(
+    '"$MODE" == "webos-validation" && "$RUNNER_POOL" == "hybrid"' in request_resolver
+    and '"$INCLUDE_WEBOS_BUILD_INPUT" == "true"' in request_resolver
+    and '"$EVENT_NAME" == "workflow_dispatch"' in request_resolver
+    and '"$ACTOR" == "snapetech"' in request_resolver
+    and '"$REF_NAME" == qa/*' in request_resolver
+    and '"$PRIVATE_APPLE_SIGNING_UNAVAILABLE" == "false"' in request_resolver
+    and '-z "$APPLE_STORE_IDENTITY_INPUT"' in request_resolver
+    and '"$APPLE_STORE_CONFLICTING_INPUTS" == "false"' in request_resolver
+    and '-z "$CANDIDATE_REF$REUSE_PLATFORMS$REUSE_ANDROID$REUSE_WEBOS$MACOS_COMPILATION_JOB$MACOS_PACKAGE_RUN"' in request_resolver
+    and '-z "$RECOVERY_SOURCE_SHA$RECOVERY_PRODUCT_SHA$REUSE_REPAIRED_RUN$RUNNER_ACQUISITION_RETRY_OF"' in request_resolver,
+    "webOS validation on QA branches must be owner-dispatched, hybrid-only, nonpublishing, and free of reuse or recovery inputs",
 )
 require(
     '"$GITHUB_REF" != "refs/heads/main" && "$QA_BUILD_ALLOWED" != "true"' in named_step(

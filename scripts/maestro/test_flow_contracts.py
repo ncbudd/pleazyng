@@ -7,7 +7,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class MaestroFlowContractTests(unittest.TestCase):
-    def test_real_music_browse_handles_tv_and_compact_library_options(self) -> None:
+    def test_watchlist_filter_selectors_accept_platform_accessibility_duplication(self) -> None:
+        flow = (ROOT / ".maestro/flows/11_watchlist_controls.yaml").read_text()
+        movies = r"(?s)^Movies.*"
+        tv_shows = r"(?s)^TV Shows.*"
+
+        self.assertIn(f'assertVisible: "{movies}"', flow)
+        self.assertIn(f'assertVisible: "{tv_shows}"', flow)
+        self.assertIn(f'tapOn: "{movies}"', flow)
+        for label in ("Movies", "Movies\nMovies"):
+            with self.subTest(label=label):
+                self.assertRegex(label, movies)
+        for label in ("TV Shows", "TV Shows\nTV Shows"):
+            with self.subTest(label=label):
+                self.assertRegex(label, tv_shows)
+
+    def test_real_music_browse_opens_grouping_from_the_visible_chip(self) -> None:
         flow = (ROOT / ".maestro/real_flows/02_music_browse.yaml").read_text()
 
         mobile_start = flow.index('true: ${!output.useTvRemoteNavigation}')
@@ -19,38 +34,45 @@ class MaestroFlowContractTests(unittest.TestCase):
         tv_start = flow.index('true: ${output.useTvRemoteNavigation}')
         tv_end = flow.index('true: ${!output.useTvRemoteNavigation}', tv_start)
         tv_flow = flow[tv_start:tv_end]
-        self.assertEqual(tv_flow.count('pressKey: "Remote Dpad Down"'), 3)
         tv_route = (
+            'text: "(?s)^Libraries.*"\n          focused: true',
+            'text: "(?s)^Maestro Movies.*"\n          focused: true',
+            'text: "(?s)^Maestro Music.*"\n          focused: true',
+            'pressKey: "Remote Dpad Center"',
             'tapOn: "(?s)^More.*"',
             'tapOn: "(?s)^Open the music library.*"',
-            'tapOn: "Maestro Music"',
+            'visible: "Browse"',
             'tapOn: "Browse"',
         )
         positions = [tv_flow.index(step) for step in tv_route]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('visible: "(?s)^Open the music library.*"', tv_flow)
-        self.assertEqual(
-            flow.count(
-                '    when:\n'
-                '      visible: "Options"\n'
-                '    commands:\n'
-                '      - tapOn: "Options"\n'
-                '- tapOn: "Library options"'
-            ),
-            3,
-        )
+        self.assertEqual(flow.count('- tapOn: "(?s)^Artists.*"'), 1)
+        self.assertEqual(flow.count('- tapOn: "(?s)^Albums.*"'), 1)
+        self.assertEqual(flow.count('- tapOn: "(?s)^Tracks.*"'), 1)
+        self.assertNotIn('tapOn: "(?s)^Grouping.*', flow)
+        self.assertNotIn('tapOn: "Library options"', flow)
 
     def test_real_media_catalog_uses_the_tv_remote_for_the_collapsed_search_rail(self) -> None:
         flow = (ROOT / ".maestro/real_flows/01_media_catalog.yaml").read_text()
         self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
         self.assertIn('file: ../subflows/onboard_jellyfin_tv_device.yaml', flow)
-        self.assertIn('text: "(?s)^Search.*"', flow)
-        self.assertIn('focused: true', flow)
-        self.assertIn('pressKey: "Remote Dpad Center"', flow)
+        tv_start = flow.index('# Re-enter the collapsed rail')
+        tv_end = flow.index('true: ${!output.useTvRemoteNavigation}', tv_start)
+        tv_navigation = flow[tv_start:tv_end]
+        self.assertIn('pressKey: "Remote Dpad Left"', tv_navigation)
+        self.assertIn('notVisible: "Search"', tv_navigation)
+        self.assertIn('assertVisible: "Search"', tv_navigation)
+        self.assertIn('tapOn: "Search"', tv_navigation)
+        self.assertNotIn('pressKey: "Remote Dpad Down"', tv_navigation)
+        self.assertNotIn('pressKey: "Remote Dpad Up"', tv_navigation)
         self.assertLess(
-            flow.index('pressKey: "Remote Dpad Center"'),
-            flow.index('visible: "Search movies, shows, music..."'),
+            flow.index('tapOn: "Search"'),
+            flow.index('visible: "Search everything"'),
         )
+        self.assertIn('tapOn: "Search everything"', flow)
+        self.assertIn('tapOn: "Search movies, shows, music..."', flow)
+        self.assertIn('tapOn: "Search"', flow[flow.index('inputText: "Codec DV UHD"'):])
 
     def test_profile_and_settings_flows_use_the_current_menu_accessibility_labels(self) -> None:
         paths = (
@@ -152,11 +174,26 @@ class MaestroFlowContractTests(unittest.TestCase):
     def test_tv_home_onboarding_reveals_the_focused_hero_before_checking_catalog(self) -> None:
         flow = (ROOT / ".maestro/flows/02_onboarding_home.yaml").read_text()
 
-        self.assertRegex(flow, r'(?m)^- pressKey: "Remote Dpad Right"$')
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
+        self.assertIn('evalScript: ${output.useTvRemoteNavigation = TV_REMOTE_NAV === "true"}', flow)
+        tv_start = flow.index("true: ${output.useTvRemoteNavigation}")
+        mobile_start = flow.index("true: ${!output.useTvRemoteNavigation}", tv_start)
+        tv_branch = flow[tv_start:mobile_start]
+        mobile_branch = flow[mobile_start:]
+        self.assertIn('pressKey: "Remote Dpad Right"', tv_branch)
         self.assertNotIn('visible:\n        id: "tv_browse_rail_selection"', flow)
-        self.assertLess(flow.index('pressKey: "Remote Dpad Right"'), flow.index("Alpha Archive"))
-        self.assertIn('notVisible: "Libraries"', flow)
-        self.assertLess(flow.index('pressKey: "Remote Dpad Left"'), flow.index('assertVisible: "(?s)^Libraries.*"'))
+        self.assertLess(tv_branch.index('pressKey: "Remote Dpad Right"'), tv_branch.index("Alpha Archive"))
+        self.assertIn('notVisible: "Libraries"', tv_branch)
+        self.assertLess(
+            tv_branch.index('pressKey: "Remote Dpad Left"'),
+            tv_branch.index('assertVisible: "(?s)^Libraries.*"'),
+        )
+        self.assertLess(
+            mobile_branch.index('visible: "(?s)^More.*"'),
+            mobile_branch.index('tapOn: "(?s)^More.*"'),
+        )
+        self.assertLess(mobile_branch.index('tapOn: "(?s)^More.*"'), mobile_branch.index('tapOn: "(?s)^Downloads.*"'))
+        self.assertNotIn('Remote Dpad', mobile_branch)
 
     def test_library_browse_waits_for_tv_focus_before_selecting_the_device_form(self) -> None:
         flow = (ROOT / ".maestro/flows/03_library_browse.yaml").read_text()
@@ -165,6 +202,9 @@ class MaestroFlowContractTests(unittest.TestCase):
         flag = flow.index('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}')
         tv_onboarding = flow.index("file: ../subflows/onboard_jellyfin_tv_device.yaml")
         tv_branch = flow.index('true: ${output.useTvRemoteNavigation}', tv_onboarding)
+        library_header_focus = flow.index('text: "(?s)^Libraries.*"\n          focused: true', tv_branch)
+        library_item_focus = flow.index('text: "(?s)^Maestro Movies.*"\n          focused: true', library_header_focus)
+        open_library = flow.index('pressKey: "Remote Dpad Center"', library_item_focus)
         recommended = flow.index('visible: "Recommended"', tv_branch)
         loaded_row = flow.index('visible: "Recently added in maestro"', recommended)
         loaded_item = flow.index('visible: "(?s).*Zulu Zone 4.*"', loaded_row)
@@ -179,9 +219,17 @@ class MaestroFlowContractTests(unittest.TestCase):
         details_synopsis = flow.index('assertVisible: "A deterministic title for TV alphabet focus coverage."', details_tap)
         details_play = flow.index('assertVisible: "(?s).*Play.*"', details_tap)
         tv_focus = (ROOT / ".maestro/regression_flows/03_tv_library_focus.yaml").read_text()
+        self.assertIn('text: "(?s)^Libraries.*"\n    focused: true', tv_focus)
+        self.assertIn('text: "(?s)^Maestro Movies.*"\n    focused: true', tv_focus)
+        self.assertLess(tv_focus.index('(?s)^Maestro Movies.*'), tv_focus.index('pressKey: "Remote Dpad Center"'))
         self.assertIn('visible: "(?s).*Play.*"', tv_focus)
         self.assertLess(flag, tv_onboarding)
         self.assertLess(tv_onboarding, recommended)
+        self.assertLess(library_header_focus, library_item_focus)
+        self.assertLess(library_item_focus, open_library)
+        self.assertLess(open_library, recommended)
+        self.assertEqual(flow[tv_branch:library_header_focus].count('pressKey: "Remote Dpad Down"'), 2)
+        self.assertEqual(flow[library_header_focus:library_item_focus].count('pressKey: "Remote Dpad Down"'), 1)
         self.assertLess(recommended, enter_grid)
         self.assertIn('pressKey: "Remote Dpad Left"', flow[tv_onboarding:recommended])
         self.assertIn('pressKey: "Remote Dpad Down"', flow[tv_onboarding:recommended])
@@ -206,7 +254,6 @@ class MaestroFlowContractTests(unittest.TestCase):
         self.assertLess(details_tap, details_synopsis)
         self.assertLess(details_synopsis, details_play)
         self.assertNotIn('visible: "Overview"', flow)
-        self.assertNotIn("Maestro Movies", flow)
         self.assertIn('assertVisible: "(?s).*Alpha Archive.*"', flow)
         self.assertIn('MAESTRO_TV_REMOTE_NAV: "true"', fire_tv_workflow)
 
@@ -230,6 +277,20 @@ class MaestroFlowContractTests(unittest.TestCase):
     def test_downloads_empty_state_matches_tree_empty_copy(self) -> None:
         flow = (ROOT / ".maestro/flows/06_downloads.yaml").read_text()
 
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
+        tv_branch = flow.index('true: ${output.useTvRemoteNavigation}')
+        mobile_branch = flow.index('true: ${!output.useTvRemoteNavigation}')
+        self.assertLess(tv_branch, mobile_branch)
+        self.assertLess(flow.index('pressKey: "Remote Dpad Left"'), mobile_branch)
+        mobile_flow = flow[mobile_branch:]
+        more_condition = mobile_flow.index('visible: "(?s)^More.*"')
+        more_tap = mobile_flow.index('tapOn: "(?s)^More.*"')
+        downloads_assertion = mobile_flow.index('assertVisible: "(?s)^Downloads.*"')
+        downloads_tap = mobile_flow.index('tapOn: "(?s)^Downloads.*"')
+        self.assertLess(more_condition, more_tap)
+        self.assertLess(more_tap, downloads_assertion)
+        self.assertLess(downloads_assertion, downloads_tap)
+        self.assertNotIn('pressKey: "Remote Dpad Left"', mobile_flow)
         self.assertIn('visible: "(?s)^(?:Nothing is downloading.*|No downloads.*)$"', flow)
 
     def test_profile_flows_match_legacy_and_tv_picker_copy(self) -> None:
@@ -538,7 +599,7 @@ class MaestroFlowContractTests(unittest.TestCase):
         self.assertIn("timeout: 10000", flow[detail_visible:detail_visible + 80])
         self.assertNotIn('notVisible: "Pause"', flow[back:])
 
-    def test_tv_profile_settings_checks_tv_categories_without_mobile_deep_checks(self) -> None:
+    def test_profile_settings_runs_mobile_deep_checks_but_keeps_tv_categories(self) -> None:
         flow = (ROOT / ".maestro/flows/07_profiles_settings.yaml").read_text()
         appearance = flow.index('visible: "(?s)^Appearance.*"')
         tv_start = flow.index('true: ${output.useTvRemoteNavigation}', appearance)
@@ -553,7 +614,10 @@ class MaestroFlowContractTests(unittest.TestCase):
             with self.subTest(category=category):
                 self.assertIn(f'assertVisible: "(?s)^{category}.*"', tv_branch)
         self.assertIn('assertVisible: "(?s)^Video Playback.*"', mobile_branch)
-        self.assertIn('true: ${!output.useTvRemoteNavigation}', flow[deep_checks - 120:deep_checks])
+        deep_check_branch = flow[deep_checks - 140:deep_checks]
+        self.assertIn('true: ${!output.useTvRemoteNavigation}', deep_check_branch)
+        self.assertNotIn('platform: Android', deep_check_branch)
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
 
     def test_playback_flow_reveals_icon_only_tv_search_before_opening_search(self) -> None:
         flow = (ROOT / ".maestro/flows/05_playback.yaml").read_text()
@@ -634,11 +698,16 @@ class MaestroFlowContractTests(unittest.TestCase):
     def test_codec_sample_reveals_controls_and_confirms_play_after_pause(self) -> None:
         flow = (ROOT / ".maestro/subflows/open_codec_sample.yaml").read_text()
 
+        synopsis = flow.index('visible: "${SAMPLE_OVERVIEW}"')
+        play = flow.index('text: "Play"')
         pause_tap = flow.index('text: "Pause"')
         reveal_controls = flow.index("file: reveal_playback_controls.yaml")
         play_action = flow.index('visible: "Play"')
         track_button = flow.index('visible: "(?s)^.*Audio & Subtitles$"')
 
+        self.assertLess(synopsis, play)
+        self.assertNotIn('visible: "Overview"', flow)
+        self.assertNotIn('notVisible: "Overview"', flow)
         self.assertLess(pause_tap, reveal_controls)
         self.assertLess(reveal_controls, play_action)
         self.assertLess(reveal_controls, track_button)
@@ -794,6 +863,28 @@ class MaestroFlowContractTests(unittest.TestCase):
         self.assertLess(linked_catalog, empty_catalog)
         self.assertLess(empty_catalog, service_settings_restored)
         self.assertLess(service_settings_restored, connectors_restored)
+
+    def test_watchlist_flow_uses_remote_focus_on_tv_and_tap_on_touch_layouts(self) -> None:
+        flow = (ROOT / ".maestro/flows/11_watchlist_controls.yaml").read_text()
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
+        self.assertIn("file: ../subflows/onboard_jellyfin_tv_device.yaml", flow)
+        self.assertIn("file: ../subflows/ensure_onboarded.yaml", flow)
+
+        tv_start = flow.index("true: ${output.useTvRemoteNavigation}", flow.index("onboard_jellyfin_tv_device"))
+        tv_end = flow.index("true: ${!output.useTvRemoteNavigation}", tv_start)
+        tv_navigation = flow[tv_start:tv_end]
+        tv_steps = (
+            'pressKey: "Remote Dpad Left"',
+            'pressKey: "Remote Dpad Down"',
+            'text: "(?s)^Watchlist.*"\n          focused: true',
+            'pressKey: "Remote Dpad Center"',
+        )
+        positions = [tv_navigation.index(step) for step in tv_steps]
+        self.assertEqual(positions, sorted(positions))
+
+        touch_start = flow.index("true: ${!output.useTvRemoteNavigation}", tv_end)
+        touch_end = flow.index("- extendedWaitUntil:", touch_start)
+        self.assertIn('- tapOn: "(?s)^Watchlist.*"', flow[touch_start:touch_end])
 
 
 if __name__ == "__main__":

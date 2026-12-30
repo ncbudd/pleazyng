@@ -21,6 +21,18 @@ import 'package:plezy/utils/media_server_http_client.dart';
 import 'package:plezy/utils/platform_detector.dart';
 import 'package:plezy/widgets/app_bar_back_button.dart';
 
+FocusNode _appBarBackButtonFocusNode(Finder backButton) {
+  final nodes = find
+      .descendant(of: backButton, matching: find.byType(Focus))
+      .evaluate()
+      .map((element) => (element.widget as Focus).focusNode)
+      .whereType<FocusNode>()
+      .where((node) => node.canRequestFocus)
+      .toList();
+  expect(nodes, hasLength(1));
+  return nodes.single;
+}
+
 void main() {
   setUpAll(() {
     LocaleSettings.setLocaleSync(AppLocale.en);
@@ -538,7 +550,7 @@ void main() {
 
       final backButton = find.byType(AppBarBackButton);
       expect(backButton, findsOneWidget);
-      final backNode = Focus.of(tester.element(find.descendant(of: backButton, matching: find.byType(Tooltip))));
+      final backNode = _appBarBackButtonFocusNode(backButton);
       backNode.requestFocus();
       await tester.pumpAndSettle();
       expect(backNode.hasPrimaryFocus, isTrue);
@@ -573,7 +585,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final backButton = find.byType(AppBarBackButton);
-      final backNode = Focus.of(tester.element(find.descendant(of: backButton, matching: find.byType(Tooltip))));
+      final backNode = _appBarBackButtonFocusNode(backButton);
       backNode.requestFocus();
       await tester.pumpAndSettle();
       expect(backNode.hasPrimaryFocus, isTrue);

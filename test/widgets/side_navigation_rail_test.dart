@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 import 'package:plezy/media/ids.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -354,6 +355,11 @@ void main() {
       expect(search, findsOneWidget);
       final node = tester.getSemantics(search);
       expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      final item = find.ancestor(of: search, matching: find.byType(NavigationRailItem));
+      expect(item, findsOneWidget);
+      final pointerBlocker = find.descendant(of: item, matching: find.byType(IgnorePointer));
+      expect(pointerBlocker, findsOneWidget);
+      expect(tester.widget<IgnorePointer>(pointerBlocker).ignoring, isTrue);
 
       node.owner!.performAction(node.id, SemanticsAction.tap);
       await tester.pump();
@@ -361,6 +367,20 @@ void main() {
     } finally {
       semantics.dispose();
     }
+  });
+
+  testWidgets('touching a collapsed destination expands the rail before navigation', (tester) async {
+    final selectedTabs = <NavigationTabId>[];
+    await _pumpBasicRail(tester, onDestinationSelected: selectedTabs.add);
+
+    final rail = find.descendant(of: find.byType(SideNavigationRail), matching: find.byType(AnimatedContainer)).first;
+    expect(tester.getSize(rail).width, SideNavigationRailState.collapsedWidth);
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel(t.common.search)));
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(rail).width, SideNavigationRailState.expandedWidth);
+    expect(selectedTabs, isEmpty);
   });
 
   testWidgets('expanded rail destination uses the shared rounded indicator', (tester) async {

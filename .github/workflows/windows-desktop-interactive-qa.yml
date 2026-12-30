@@ -1,0 +1,578 @@
+name: Windows desktop interactive QA
+run-name: windows-ui-qa:${{ github.sha }}:${{ inputs.engine || 'patched' }}:${{ inputs.arch || 'both' }}
+
+on:
+  push:
+    branches:
+      - qa/headless-build-qualification-20261218
+    paths:
+      - "assets/**"
+      - "lib/**"
+      - "native/**"
+      - "packages/**"
+      - "pubspec.*"
+      - "integration_test/**"
+      - "scripts/checks/test_windows_desktop_interactive_workflow.py"
+      - "scripts/qa/windows_desktop_interactive_qa.ps1"
+      - "test/utils/pointer_scroll_axis_test.dart"
+      - "scripts/visualizer/**"
+      - "windows/**"
+      - "lib/utils/pointer_scroll_axis.dart"
+      - ".github/actions/setup-flutter-git/**"
+      - ".github/actions/setup-flutter-windows/**"
+      - ".github/workflows/windows-desktop-interactive-qa.yml"
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Windows Flutter engine used by this QA run
+        required: true
+        type: choice
+        options:
+          - patched
+          - stock
+        default: patched
+      arch:
+        description: Windows architecture to qualify
+        required: true
+        type: choice
+        options:
+          - x64
+          - arm64
+          - both
+        default: x64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-interactive-qa-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows-ui:
+    name: Windows desktop UI (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(
+            github.event_name != 'workflow_dispatch'
+              && '[{"arch":"x64","runner":"windows-2025","flutter_setup":"action"},{"arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]'
+              || inputs.arch == 'both'
+              && '[{"arch":"x64","runner":"windows-2025","flutter_setup":"action"},{"arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]'
+              || inputs.arch == 'arm64'
+              && '[{"arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]'
+              || '[{"arch":"x64","runner":"windows-2025","flutter_setup":"action"}]'
+          ) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Record source and app identity
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/pleazyng-windows-ui" | Out-Null
+          "source=$env:GITHUB_SHA`narch=${{ matrix.arch }}`nengine=${{ inputs.engine || 'patched' }}`nform=windows-desktop-debug`napp=build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe" |
+            Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/pleazyng-windows-ui/build-identity.txt"
+
+      - name: Set up private-network Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
+      - name: Set up Windows ARM64 C compiler
+        id: arm64_msys
+        if: matrix.arch == 'arm64'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
+        with:
+          msystem: CLANGARM64
+          install: ""
+
+      - name: Refresh MSYS2 signing keys
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: msys2 -c 'timeout 90 pacman-key --refresh-keys'
+
+      - name: Install Windows ARM64 C compiler
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: msys2 -c "pacman --noconfirm -S --needed --overwrite '*' mingw-w64-clang-aarch64-clang"
+
+      - name: Expose ARM64 MinGW Clang to the Go asset hook
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.arm64_msys.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS_ROOT 'clangarm64\bin'
+          $target = & (Join-Path $bin 'clang.exe') -dumpmachine
+          if ($LASTEXITCODE -ne 0 -or $target -notmatch '^aarch64-.*(mingw|windows-gnu)') {
+            throw "Expected ARM64 MinGW Clang, got $target"
+          }
+          $bin >> $env:GITHUB_PATH
+
+      - name: Provision and verify pinned Windows build tools
+        shell: pwsh
+        run: |
+          .\windows\tool\prepare-build-toolchain.ps1
+          .\windows\tool\prepare-build-toolchain.ps1 -VerifyOnly
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: microsoft
+          java-version: "21"
+          verify-signature: true
+          force-download: true
+          architecture: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
+
+      - name: Verify provisioned ARM64 7-Zip
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $sevenZip = Get-Command 7z -CommandType Application -ErrorAction Stop
+          & $sevenZip.Source i
+          if ($LASTEXITCODE -ne 0) { throw 'The public Windows runner 7-Zip is not usable' }
+
+      - name: Load pinned Flutter SDK
+        shell: pwsh
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+
+      - name: Set up pinned Flutter for Windows x64
+        id: setup_flutter_windows
+        if: matrix.flutter_setup == 'action'
+        uses: ./.github/actions/setup-flutter-windows
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      - name: Set up Flutter from its pinned commit
+        if: matrix.flutter_setup == 'git'
+        uses: ./.github/actions/setup-flutter-git
+
+      - name: Select Visual Studio 2026 generator for Windows ARM64
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: '"CMAKE_GENERATOR=Visual Studio 18 2026" >> $env:GITHUB_ENV'
+
+      - name: Install locked Dart dependencies
+        shell: pwsh
+        run: flutter pub get --enforce-lockfile --no-example
+
+      - name: Precache Flutter Windows engine
+        shell: pwsh
+        run: flutter precache --windows
+
+      - name: Build the pinned Whisper ARM64 backend with Clang
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: python scripts/prepare_windows_arm64_whisper.py
+
+      - name: Install patched Flutter engine
+        if: github.event_name != 'workflow_dispatch' || inputs.engine == 'patched'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .\windows\tool\install-patched-engine.ps1
+
+      - name: Download and verify pinned Windows native dependencies
+        shell: pwsh
+        env:
+          PLEZYNG_WINDOWS_CURL_PATH: ${{ steps.setup_flutter_windows.outputs.windows_curl_path }}
+          PLEZYNG_ALLOW_DIRECT_DOWNLOADS: "1"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .\windows\tool\download-pinned-mpv.ps1 -Architecture '${{ matrix.arch }}'
+          .\windows\tool\download-pinned-simdutf.ps1
+          .\windows\tool\download-pinned-winsparkle.ps1
+          .\windows\tool\download-pinned-sdl3.ps1
+          .\windows\tool\download-pinned-torrent-dependencies.ps1
+
+      - name: Build bundled MilkRust for Windows
+        shell: pwsh
+        run: python scripts/visualizer/build_runtime.py --platform windows --architectures "${{ matrix.arch }}" --output build/visualizer-native
+
+      - name: Prepare and build the Windows desktop app
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLEZYNG_ALLOW_DIRECT_DOWNLOADS: "1"
+        run: |
+          flutter build windows --debug --config-only --no-pub
+          $buildDir = "build/windows/${{ matrix.arch }}"
+          # FFI plugins are bundled by install rules but are not linked into
+          # the pleazyng target, so build the full CMake graph before staging.
+          cmake --build $buildDir --config Debug --parallel 2
+          $app = Join-Path $buildDir 'runner/Debug/pleazyng.exe'
+          if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Windows app was not built: $app" }
+
+      - name: Stage the Windows debug runtime bundle
+        shell: pwsh
+        run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
+
+      - name: Capture initial Windows runtime dependency report
+        shell: pwsh
+        run: |
+          $bundle = Join-Path (Get-Location) "build/windows/${{ matrix.arch }}/runner/Debug"
+          $app = Join-Path $bundle 'pleazyng.exe'
+          $evidenceRoot = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui'
+          New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
+          $files = @(Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName)
+          $files | ForEach-Object {
+            "{0}`t{1}" -f [System.IO.Path]::GetRelativePath($bundle, $_.FullName), $_.Length
+          } | Set-Content -LiteralPath (Join-Path $evidenceRoot 'runtime-bundle-files.txt') -Encoding utf8
+
+          $dumpbin = Get-ChildItem (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/18') `
+            -Filter dumpbin.exe -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName.EndsWith('\Hostx64\x64', [StringComparison]::OrdinalIgnoreCase) } |
+            Select-Object -First 1
+          $dependencyReport = Join-Path $evidenceRoot 'runtime-dependents.txt'
+          if ($null -eq $dumpbin) {
+            'dumpbin.exe was not found in the Visual Studio installation.' |
+              Set-Content -LiteralPath $dependencyReport -Encoding utf8
+          } else {
+            $targets = @($app) + @($files | Where-Object { $_.Extension -ieq '.dll' } | ForEach-Object FullName)
+            foreach ($target in $targets) {
+              "=== $([System.IO.Path]::GetRelativePath($bundle, $target)) ===" |
+                Add-Content -LiteralPath $dependencyReport -Encoding utf8
+              & $dumpbin.FullName /nologo /dependents $target 2>&1 |
+                Add-Content -LiteralPath $dependencyReport -Encoding utf8
+            }
+          }
+
+      - name: Stage the architecture-matched debug CRT beside the Windows UI app
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $architecture = if ($env:PLEZYNG_ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "vswhere.exe was not found: $vswhere"
+          }
+          $vsInstall = (& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1).Trim()
+          if (-not $vsInstall) { throw 'vswhere.exe did not return a Visual Studio installation.' }
+
+          $vsRedist = Join-Path $vsInstall 'VC/Redist/MSVC'
+          $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $bundle = Join-Path (Get-Location) "build/windows/$architecture/runner/Debug"
+          if (-not (Test-Path -LiteralPath $bundle -PathType Container)) {
+            throw "Windows Debug app bundle is missing: $bundle"
+          }
+          $names = @('msvcp140d.dll', 'vcruntime140d.dll', 'vcruntime140_1d.dll', 'vcomp140d.dll', 'ucrtbased.dll')
+          $directories = [System.Collections.Generic.List[string]]::new()
+          $report = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui/debug-crt-paths.txt'
+          foreach ($name in $names) {
+            $root = if ($name -eq 'ucrtbased.dll') { $kitsBin } else { $vsRedist }
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+              throw "Debug CRT search root is missing for $name`: $root"
+            }
+            $matches = @(Get-ChildItem -LiteralPath $root -Filter $name -File -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "(?i)[\\/]$architecture[\\/]" } |
+              Sort-Object FullName)
+            if ($matches.Count -eq 0) {
+              throw "Could not locate architecture-matched test runtime $name for $architecture under $root"
+            }
+            $directory = $matches[0].DirectoryName
+            if (-not $directories.Contains($directory)) { $directories.Add($directory) }
+            $destination = Join-Path $bundle $name
+            Copy-Item -LiteralPath $matches[0].FullName -Destination $destination -Force
+            if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+              throw "Failed to stage architecture-matched debug runtime $name beside the UI app."
+            }
+            "$name=$($matches[0].FullName)" | Add-Content -LiteralPath $report -Encoding utf8
+            "staged_$name=$destination" | Add-Content -LiteralPath $report -Encoding utf8
+          }
+          $directories | ForEach-Object { $_ | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 }
+          Write-Host "Staged $($names.Count) architecture-matched debug CRT files beside the UI app."
+
+      - name: Stage all architecture-matched Windows debug runtimes
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $architecture = if ($env:PLEZYNG_ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsInstall = (& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1).Trim()
+          if (-not $vsInstall) { throw 'vswhere.exe did not return a Visual Studio installation.' }
+
+          $toolsetRoot = Join-Path $vsInstall 'VC/Tools/MSVC'
+          $toolset = Get-ChildItem -LiteralPath $toolsetRoot -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if ($null -eq $toolset) { throw "No installed MSVC toolset was found under $toolsetRoot" }
+
+          $redistRoot = Join-Path $vsInstall 'VC/Redist/MSVC'
+          $redistCandidates = @(Get-ChildItem -LiteralPath $redistRoot -Directory |
+            Where-Object {
+              $_.Name -match '^\d+\.\d+\.\d+$' -and
+              (Test-Path -LiteralPath (Join-Path $_.FullName "debug_nonredist/$architecture") -PathType Container)
+            })
+          $redist = $redistCandidates |
+            Where-Object { $_.Name -eq $toolset.Name } |
+            Select-Object -First 1
+          if ($null -eq $redist) {
+            $redist = $redistCandidates |
+              Sort-Object { [version]$_.Name } -Descending |
+              Select-Object -First 1
+          }
+          if ($null -eq $redist) {
+            throw "No architecture-matched MSVC debug runtime exists for $architecture under $redistRoot"
+          }
+
+          $debugRoot = Join-Path $redist.FullName "debug_nonredist/$architecture"
+          $debugDirectories = @(Get-ChildItem -LiteralPath $debugRoot -Directory |
+            Where-Object { $_.Name -match '^Microsoft\.VC.*\.Debug(CRT|OpenMP)$' })
+          if (-not ($debugDirectories | Where-Object { $_.Name -match '\.DebugCRT$' })) {
+            throw "MSVC DebugCRT directory is missing under $debugRoot"
+          }
+          if (-not ($debugDirectories | Where-Object { $_.Name -match '\.DebugOpenMP$' })) {
+            throw "MSVC DebugOpenMP directory is missing under $debugRoot"
+          }
+          $runtimeFiles = @($debugDirectories | ForEach-Object {
+            Get-ChildItem -LiteralPath $_.FullName -Filter '*.dll' -File -Recurse
+          })
+          if ($runtimeFiles.Count -eq 0) { throw "No MSVC debug runtime DLLs were found under $debugRoot" }
+
+          $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $kit = Get-ChildItem -LiteralPath $kitsBin -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if ($null -eq $kit) { throw "No Windows SDK bin directory was found under $kitsBin" }
+          $ucrt = Join-Path $kit.FullName "$architecture/ucrt/ucrtbased.dll"
+          if (-not (Test-Path -LiteralPath $ucrt -PathType Leaf)) {
+            throw "Architecture-matched UCRT debug runtime is missing: $ucrt"
+          }
+          $runtimeFiles = @($runtimeFiles + (Get-Item -LiteralPath $ucrt)) |
+            Sort-Object FullName -Unique
+
+          $bundle = Join-Path (Get-Location) "build/windows/$architecture/runner/Debug"
+          $evidenceRoot = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui'
+          New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
+          $manifest = Join-Path $evidenceRoot 'debug-crt-source-paths.txt'
+          $report = Join-Path $evidenceRoot 'debug-crt-paths.txt'
+          $sourcePaths = [System.Collections.Generic.List[string]]::new()
+          $reportLines = [System.Collections.Generic.List[string]]::new()
+          $directories = [System.Collections.Generic.List[string]]::new()
+          foreach ($runtimeFile in $runtimeFiles) {
+            $destination = Join-Path $bundle $runtimeFile.Name
+            Copy-Item -LiteralPath $runtimeFile.FullName -Destination $destination -Force
+            if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+              throw "Failed to stage architecture-matched debug runtime $($runtimeFile.Name) beside the UI app."
+            }
+            $sourcePaths.Add($runtimeFile.FullName)
+            $reportLines.Add("$($runtimeFile.Name)=$($runtimeFile.FullName)")
+            $reportLines.Add("staged_$($runtimeFile.Name)=$destination")
+            if (-not $directories.Contains($runtimeFile.DirectoryName)) {
+              $directories.Add($runtimeFile.DirectoryName)
+            }
+          }
+          [System.IO.File]::WriteAllLines($manifest, $sourcePaths.ToArray(), [System.Text.UTF8Encoding]::new($false))
+          [System.IO.File]::WriteAllLines($report, $reportLines.ToArray(), [System.Text.UTF8Encoding]::new($false))
+          "PLEAZYNG_QA_DEBUG_CRT_MANIFEST=$manifest" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $directories | ForEach-Object { $_ | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 }
+          Write-Host "Selected MSVC $($toolset.Name), redist $($redist.Name); staged $($runtimeFiles.Count) $architecture debug runtime DLLs."
+
+      - name: Reconfigure and reinstall the Windows QA runtime bundle
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $buildDir = "build/windows/$env:PLEZYNG_ARCH"
+          cmake -S windows -B $buildDir
+          cmake --build $buildDir --config Debug --target opus --parallel 2
+          $opusRuntime = Join-Path $buildDir 'runner/steam/opus/Debug/opus.dll'
+          if (-not (Test-Path -LiteralPath $opusRuntime -PathType Leaf)) {
+            throw "The reconfigured Windows Opus target did not produce its runtime DLL: $opusRuntime"
+          }
+          cmake --install $buildDir --config Debug
+
+      - name: Verify the installed Windows QA runtime bundle
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $bundle = Join-Path (Get-Location) "build/windows/$env:PLEZYNG_ARCH/runner/Debug"
+          $evidenceRoot = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui'
+          $manifest = $env:PLEAZYNG_QA_DEBUG_CRT_MANIFEST
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+            throw "Windows QA runtime manifest is missing: $manifest"
+          }
+          $runtimePaths = @(Get-Content -LiteralPath $manifest)
+          foreach ($runtimePath in $runtimePaths) {
+            $runtime = Join-Path $bundle (Split-Path -Leaf $runtimePath)
+            if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
+              throw "Windows QA runtime was not installed beside the app: $runtime"
+            }
+          }
+          $opusRuntime = Join-Path $bundle 'opus.dll'
+          if (-not (Test-Path -LiteralPath $opusRuntime -PathType Leaf)) {
+            throw "Windows Steam Opus runtime was not installed beside the app: $opusRuntime"
+          }
+          $files = @(Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName)
+          $files | ForEach-Object {
+            "{0}{1}{2}" -f [System.IO.Path]::GetRelativePath($bundle, $_.FullName), [char]9, $_.Length
+          } | Set-Content -LiteralPath (Join-Path $evidenceRoot 'runtime-bundle-files.txt') -Encoding utf8
+          Write-Host "Verified $($runtimePaths.Count) architecture-matched debug runtime DLLs beside the app."
+
+      - name: Prepare the Windows runner desktop for UI automation
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          # Fresh Windows 11 hosted VMs can leave the first-sign-in privacy
+          # experience above the application desktop. This runner is disposable.
+          $engagement = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+          New-Item -Path $engagement -Force | Out-Null
+          New-ItemProperty -Path $engagement -Name ScoobeSystemSettingEnabled -PropertyType DWord -Value 0 -Force | Out-Null
+          foreach ($name in 'UserOOBEBroker', 'WWAHost') {
+            Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host "Closing first-sign-in process $($_.ProcessName) ($($_.Id))."
+              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Add-Type -Namespace PleazyngQa -Name RunnerWindow -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+          [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+          [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+          [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+          '@
+          foreach ($className in 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS') {
+            $handle = [IntPtr]::Zero
+            while (($handle = [PleazyngQa.RunnerWindow]::FindWindowEx([IntPtr]::Zero, $handle, $className, [NullString]::Value)) -ne [IntPtr]::Zero) {
+              if ([PleazyngQa.RunnerWindow]::IsWindowVisible($handle) -and -not [PleazyngQa.RunnerWindow]::IsIconic($handle)) {
+                [void][PleazyngQa.RunnerWindow]::ShowWindow($handle, 6)
+                Write-Host "Minimized runner terminal window ($className)."
+              }
+            }
+          }
+          Start-Sleep -Seconds 2
+          $blocked = @(Get-Process -Name 'UserOOBEBroker', 'WWAHost' -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowHandle -ne 0 })
+          if ($blocked.Count -gt 0) {
+            $blocked | ForEach-Object { Write-Host "Still open: $($_.ProcessName) ($($_.Id))" }
+            throw 'The Windows first-sign-in experience still covers the UI automation desktop.'
+          }
+
+      - name: Launch and interact with Pleazyng through Flutter integration_test
+        id: flutter_integration
+        continue-on-error: true
+        shell: pwsh
+        env:
+          PLEAZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
+        run: |
+          $profileRoot = Join-Path $env:RUNNER_TEMP "pleazyng-windows-integration-$env:PLEAZYNG_ARCH"
+          $env:PLEAZYNG_QA_PROFILE = $profileRoot
+          $env:APPDATA = Join-Path $profileRoot 'Roaming'
+          $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
+          New-Item -ItemType Directory -Force -Path $env:PLEAZYNG_QA_EVIDENCE, $env:APPDATA, $env:LOCALAPPDATA | Out-Null
+          flutter test --verbose --no-pub -d windows --reporter expanded integration_test/windows_desktop_interactive_qa_test.dart
+
+      - name: Probe Pleazyng through native Windows accessibility
+        id: native_accessibility
+        if: always()
+        shell: pwsh
+        env:
+          PLEAZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
+        run: |
+          $env:PLEAZYNG_QA_PROFILE = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
+          & "$env:GITHUB_WORKSPACE/scripts/qa/windows_desktop_interactive_qa.ps1"
+
+      - name: Capture Windows loader snaps after startup failure
+        if: always() && steps.native_accessibility.outcome == 'failure'
+        shell: pwsh
+        env:
+          PLEAZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
+        run: |
+          $evidenceRoot = $env:PLEAZYNG_QA_EVIDENCE
+          $receiptPath = Join-Path $evidenceRoot 'interaction-events.json'
+          if (Test-Path -LiteralPath $receiptPath) {
+            $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+            if ($receipt.status -ne 'failed' -or @($receipt.events).Count -gt 0) {
+              Write-Host 'The app reached an interactive UI state; loader-startup diagnostics are not needed.'
+              return
+            }
+          }
+
+          $debuggerArch = if ($env:PLEAZYNG_ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          $debuggerRoot = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits/10/Debuggers'
+          $gflags = Join-Path $debuggerRoot "$debuggerArch/gflags.exe"
+          $cdb = Join-Path $debuggerRoot "$debuggerArch/cdb.exe"
+          $app = Join-Path $env:GITHUB_WORKSPACE "build/windows/$env:PLEAZYNG_ARCH/runner/Debug/pleazyng.exe"
+          $profileRoot = Join-Path $env:RUNNER_TEMP "pleazyng-windows-loader-$env:PLEAZYNG_ARCH"
+          $env:APPDATA = Join-Path $profileRoot 'Roaming'
+          $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
+          New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA | Out-Null
+          $loaderLog = Join-Path $evidenceRoot 'loader-snaps.txt'
+          $statusPath = Join-Path $evidenceRoot 'loader-snaps-status.txt'
+          if (-not (Test-Path -LiteralPath $gflags -PathType Leaf) -or -not (Test-Path -LiteralPath $cdb -PathType Leaf)) {
+            "Loader snap tools unavailable: gflags=$gflags cdb=$cdb" | Set-Content -LiteralPath $statusPath -Encoding utf8
+            Write-Warning "Loader snap tools unavailable for $debuggerArch; preserved the startup failure evidence."
+            return
+          }
+
+          $loaderSnapsEnabled = $false
+          try {
+            $enableOutput = & $gflags /i 'pleazyng.exe' +sls 2>&1
+            $enableExitCode = $LASTEXITCODE
+            @("exit_code=$enableExitCode") + @($enableOutput | ForEach-Object { [string]$_ }) |
+              Set-Content -LiteralPath (Join-Path $evidenceRoot 'loader-snaps-gflags-enable.txt') -Encoding utf8
+            if ($enableExitCode -ne 0) {
+              "gflags failed to enable loader snaps with exit code $enableExitCode" | Set-Content -LiteralPath $statusPath -Encoding utf8
+              return
+            }
+            $loaderSnapsEnabled = $true
+
+            $arguments = '-logo "{0}" -g -G "{1}"' -f $loaderLog, $app
+            $debugger = Start-Process -FilePath $cdb -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $app) -PassThru -NoNewWindow
+            if ($debugger.WaitForExit(30000)) {
+              "cdb_exit_code=$($debugger.ExitCode)" | Set-Content -LiteralPath $statusPath -Encoding utf8
+            } else {
+              Stop-Process -Id $debugger.Id -Force
+              $debugger.WaitForExit() | Out-Null
+              'cdb timed out after 30 seconds and was stopped.' | Set-Content -LiteralPath $statusPath -Encoding utf8
+            }
+          } catch {
+            $_.Exception.ToString() | Set-Content -LiteralPath $statusPath -Encoding utf8
+            Write-Warning "Loader snap capture failed: $($_.Exception.Message)"
+          } finally {
+            if ($loaderSnapsEnabled) {
+              $clearOutput = & $gflags /i 'pleazyng.exe' -sls 2>&1
+              $clearExitCode = $LASTEXITCODE
+              @("exit_code=$clearExitCode") + @($clearOutput | ForEach-Object { [string]$_ }) |
+                Set-Content -LiteralPath (Join-Path $evidenceRoot 'loader-snaps-gflags-clear.txt') -Encoding utf8
+            }
+          }
+
+      - name: Record Windows interaction driver outcomes
+        if: always()
+        shell: pwsh
+        run: |
+          $report = [ordered]@{
+            source = $env:GITHUB_SHA
+            architecture = '${{ matrix.arch }}'
+            flutter_integration = '${{ steps.flutter_integration.outcome }}'
+            native_accessibility = '${{ steps.native_accessibility.outcome }}'
+          }
+          $path = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui/interaction-driver-outcomes.json'
+          $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding utf8
+          Write-Host "Flutter integration outcome: $($report.flutter_integration)"
+          Write-Host "Native accessibility outcome: $($report.native_accessibility)"
+
+      - name: Preserve Windows desktop UI evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-desktop-ui-${{ matrix.arch }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pleazyng-windows-ui
+          if-no-files-found: warn
+          retention-days: 14
