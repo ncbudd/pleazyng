@@ -154,8 +154,8 @@ def exercise_reader(browser, site, kit, tmp, clip):
     until(page, "document.querySelector('#captions').textContent === 'One second'")
     page.locator("video").evaluate("v => { v.currentTime = 6.5; }")
     until(page, "document.querySelector('#captions').textContent === 'Six seconds'")
-    page.locator("input[type=number]").fill("2")
-    page.locator("input[type=number]").blur()
+    page.get_by_role("spinbutton", name="Delay in seconds").fill("2")
+    page.get_by_role("spinbutton", name="Delay in seconds").blur()
     until(page, "document.querySelector('#captions').textContent === ''")
     page.locator("video").evaluate("v => { v.currentTime = 8.5; }")
     until(page, "document.querySelector('#captions').textContent === 'Six seconds'")
@@ -298,6 +298,74 @@ def exercise_remote_files(browser, site, kit, clip, vega=False):
     print("HTTPS reader, captions, RSS, offline storage, resume and credential isolation passed")
 
 
+def exercise_recording(browser, site, kit, tmp):
+    from base64 import b64decode
+    page = browser.new_page()
+    page.set_default_timeout(10000)
+    base = "https://media.example/"
+    expected = ["sample.m3u8"] + [f"sample{i}.ts" for i in range(6)]
+    requests = []
+
+    def serve(route):
+        request = route.request
+        assert not set(request.all_headers()) & {"cookie", "authorization", "referer"}
+        name = request.url[len(base):]
+        assert name in expected
+        requests.append(name)
+        route.fulfill(path=Path(kit)/"media"/name, headers={"Access-Control-Allow-Origin": "*"})
+
+    page.route(base + "**", serve)
+    page.goto(site)
+    page.get_by_text("Saved media, playlists and podcasts", exact=True).click()
+    page.select_option("#sources-kind", "media")
+    page.fill("#sources-name", "Pattern")
+    page.fill("#sources-url", base + "sample.m3u8")
+    page.click("#sources-save")
+    page.locator("#sources-list option").first.wait_for(state="attached")
+    page.fill("#offline-delay", "1")
+    page.click("#offline-record")
+    page.get_by_role("button", name="Cancel timer").click()
+    page.get_by_text("Timer cancelled.", exact=True).wait_for()
+    assert not requests and not page.locator("#offline-list option").count()
+    page.fill("#offline-delay", "0")
+    page.click("#offline-record")
+    page.locator("#offline-list option").first.wait_for(state="attached")
+    assert requests == expected
+    page.route(base + "**", lambda route: route.abort())
+    # Check the actual offline blob even on Chromium builds without AVC decoding.
+    data = page.evaluate("""async () => {
+      const request = indexedDB.open("pleazyng.offline");
+      return new Promise((resolve, reject) => {
+        request.onsuccess = () => {
+          const read = request.result.transaction("media").objectStore("media").getAll();
+          read.onsuccess = () => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(read.result[0].blob);
+            request.result.close();
+          };
+          read.onerror = reject;
+        };
+        request.onerror = reject;
+      });
+    }""")
+    assert data.startswith("data:video/mp4;base64,")
+    output = Path(tmp)/"recording.mp4"
+    output.write_bytes(b64decode(data.split(",", 1)[1]))
+    probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
+                       "stream=codec_name:format=duration", "-of", "json", output]))
+    assert {track["codec_name"] for track in probe["streams"]} == {"h264", "aac"}, probe
+    assert abs(float(probe["format"]["duration"]) - 12) < 0.15, probe
+    if page.evaluate("""!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')"""):
+        page.click("#offline-play")
+        until(page, "document.querySelector('video').currentTime > 0.1 && document.querySelector('video').src.startsWith('blob:')")
+    page.click("#offline-remove")
+    until(page, "document.querySelector('#offline-list').length === 0")
+    page.close()
+    print("Recording timer cancellation, HLS capture, offline AVC/AAC MP4 and deletion passed")
+
+
 def exercise_games(browser, site):
     page = browser.new_page()
     page.add_init_script("window.open = (...args) => window.opened = args")
@@ -348,6 +416,7 @@ def main(site, kit):
                 exercise(browser, f"http://127.0.0.1:{server.server_port}/", clip)
                 exercise_podcasts(browser, f"http://127.0.0.1:{server.server_port}/", kit)
                 exercise_games(browser, f"http://127.0.0.1:{server.server_port}/")
+                exercise_recording(browser, f"http://127.0.0.1:{server.server_port}/", kit, tmp)
                 exercise_reader(browser, f"http://127.0.0.1:{server.server_port}/", kit, tmp, clip)
                 exercise_remote_files(browser, f"http://127.0.0.1:{server.server_port}/", kit, clip)
                 browser.close()

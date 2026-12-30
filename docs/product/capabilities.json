@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.24",
+  "revision": "2026-12-30.25",
   "platforms": [
     "android",
     "androidTv",
@@ -1035,11 +1035,14 @@
             "maxMinutes": 30,
             "maxMiB": 32,
             "timeShift": false,
-            "httpsOnly": true
+            "httpsOnly": true,
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440
           },
-          "note": "Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required.",
+          "note": "Record a public HTTPS TS stream or clear HLS playlist with same-origin TS segments, AVC and optional AAC. Start now or within 24 hours. Keep the app open and awake. Offline MP4 clips require device storage and cross-origin permission.",
           "evidence": [
             "vega/web/record.js",
+            "vega/web/hls.js",
             "vega/web/remux.js",
             "vega/web/offline.js"
           ]
@@ -1052,11 +1055,14 @@
             "maxMinutes": 30,
             "maxMiB": 32,
             "timeShift": false,
-            "httpsOnly": true
+            "httpsOnly": true,
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440
           },
-          "note": "Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required.",
+          "note": "Record a public HTTPS TS stream or clear HLS playlist with same-origin TS segments, AVC and optional AAC. Start now or within 24 hours. Keep the app open and awake. Offline MP4 clips require device storage and cross-origin permission.",
           "evidence": [
             "vega/web/record.js",
+            "vega/web/hls.js",
             "vega/web/remux.js",
             "vega/web/offline.js"
           ]

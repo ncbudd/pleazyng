@@ -256,7 +256,9 @@ def reports(catalog):
             cases["captions"] = ("Play /sync.mp4 and load HTTPS /sync.srt and /sync.ass separately. Seek, apply a two-second delay, "
                                  "remove captions and check that cues do not leak into the next video.")
             cases["localIptvRecording"] = ("Save /live.ts as Audio or video. Record, stop and play the clip offline. "
-                                           "Discard the second attempt and verify that no copy appears.")
+                                           "Discard the second attempt and verify that no copy appears. "
+                                           "Schedule /sample.m3u8 one minute ahead. Cancel before start, then retry. "
+                                           "Verify all six TS segments play once in the 12-second offline MP4.")
             cases["watchTogether"] = ("Host with a shared title on sync.mp4. Join from another client. Verify guest playback, "
                                       "pause, seek, title mismatch, disconnect and manual rejoin.")
             cases["downloads"] = ("Save /pulse.mp3 as an audio file and download it. Remove the URL, go offline, "

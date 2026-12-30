@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The media store contains user-selected downloads and has no addresses, auth
 // headers, cookies or persistent file handles. Blob URLs last one playback.
-import { capture } from "./record.js";
+import { capture, recordingWindow } from "./record.js";
 
 const fileLimit = 64 * 1024 * 1024;
 const totalLimit = fileLimit * 4;
@@ -144,7 +144,7 @@ export async function setupOffline({selected, track}, play) {
   const get = id => document.getElementById("offline-" + id);
   const list = get("list"), status = get("status");
   const tell = message => { status.textContent = message; };
-  let db, items = [], active = null, recording = false;
+  let db, items = [], active = null, recording = false, pending = false;
   try {
     db = await openFiles();
     await refresh();
@@ -157,8 +157,10 @@ export async function setupOffline({selected, track}, play) {
     get("play").disabled = get("remove").disabled = !items.length;
     get("save").disabled = download.disabled = !!active;
     get("cancel").hidden = !active || recording;
-    get("record").disabled = get("minutes").disabled = !!active;
-    get("stop").hidden = get("discard").hidden = !recording;
+    get("record").disabled = get("minutes").disabled = get("delay").disabled = !!active;
+    get("stop").hidden = !recording || pending;
+    get("discard").hidden = !recording;
+    get("discard").textContent = pending ? "Cancel timer" : "Discard recording";
   }
   async function refresh() {
     const current = list.value;
@@ -203,47 +205,61 @@ export async function setupOffline({selected, track}, play) {
       tell("Removed the offline copy.");
     } catch { tell("Could not remove the copy."); }
   };
-  get("stop").onclick = () => { if (recording) active.abort("save"); };
+  get("stop").onclick = () => { if (recording && !pending) active.abort("save"); };
   get("discard").onclick = () => { if (recording) active.abort("discard"); };
   get("record").onclick = async () => {
     if (active) return;
     const item = selected(), minutes = Number(get("minutes").value);
-    if (!item || item.kind !== "media" || !/\.ts$/i.test(item.url) || ![1,5,15,30].includes(minutes))
-      return tell("Save and select a public .ts stream as Audio or video first.");
+    if (!item || item.kind !== "media" || !/\.(ts|m3u8)$/i.test(item.url) || ![1,5,15,30].includes(minutes))
+      return tell("Save and select a public .ts or .m3u8 stream as Audio or video first.");
+    const delay = get("delay").valueAsNumber;
+    if (!Number.isInteger(delay) || delay < 0 || delay > 1440)
+      return tell("Choose a whole number of minutes from 0 to 1440.");
     const controller = active = new AbortController();
-    const timer = setTimeout(() => controller.abort("save"), minutes * 60000);
-    let idle;
+    const discard = () => controller.abort("discard");
+    window.addEventListener("pagehide", discard);
+    let timer, idle;
     const arm = () => {
       clearTimeout(idle);
       idle = setTimeout(() => controller.abort("timeout"), 20000);
     };
     recording = true;
+    pending = true;
     buttons();
-    arm();
-    tell("Opening " + item.name + "…");
     try {
+      const remaining = await recordingWindow(delay, minutes, controller.signal, seconds =>
+        tell("Recording " + item.name + " in " + seconds + " seconds. Keep this screen open."));
+      if (controller.signal.aborted) throw new Error("Cancelled");
+      pending = false;
+      buttons();
+      timer = setTimeout(() => controller.abort("save"), remaining);
+      arm();
+      tell("Opening " + item.name + "…");
       const stream = await capture(item, controller, size => {
         arm();
         tell("Recording " + item.name + " · " + (size / 1048576).toFixed(1) + " MiB");
-      });
+      }, remaining);
       clearTimeout(timer);
       clearTimeout(idle);
       get("stop").hidden = get("discard").hidden = true;
       tell("Preparing your recording…");
       const {remux} = await import("./remux.js");
       const blob = await remux(stream);
+      if (controller.signal.reason === "discard") throw new Error("Cancelled");
       await db.save(item.name + " · " + new Date().toLocaleString(), blob);
       await refresh();
       list.selectedIndex = items.length - 1;
       tell("Saved this recording for offline playback.");
     } catch {
-      tell(controller.signal.reason === "discard" ? "Recording discarded." :
+      tell(controller.signal.reason === "discard" ? (pending ? "Timer cancelled." : "Recording discarded.") :
+        pending ? "The recording window has passed." :
         "No recording saved. Check the HTTPS stream, AVC/AAC tracks and device storage.");
     } finally {
       clearTimeout(timer);
       clearTimeout(idle);
+      window.removeEventListener("pagehide", discard);
       active = null;
-      recording = false;
+      pending = recording = false;
       buttons();
     }
   };

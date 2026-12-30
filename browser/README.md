@@ -65,12 +65,16 @@ other in length. The host controls play, pause and seeking. Rejoin manually
 after a disconnect. The public relay receives the name and playback status.
 Hosting also sends the shared title and duration.
 
-To save a short live clip, save a public HTTPS .ts link as **Audio or video**.
-Choose a duration and **Record selected TS**. Keep the app open. Use **Stop
-and save** to finish early or **Discard recording** to cancel. Clips stop at
-32 MiB or the selected duration, whichever comes first. Playback uses the
-offline list and shares its storage quota. The stream must allow cross-origin
-access and carry AVC video with optional AAC audio.
+Save a public HTTPS .ts or .m3u8 link as **Audio or video**. Choose the duration
+and **Start in minutes** (0 for now, up to 1,440), then **Record selected stream**.
+Keep the screen open and awake. **Cancel timer** prevents a pending capture.
+**Stop and save** finishes early and **Discard recording** drops the clip.
+Clips stop at 32 MiB or the time limit and share the offline library quota.
+
+Use AVC video with optional AAC audio and allow cross-origin access. For HLS,
+choose a clear media playlist with whole, same-origin TS segments up to 16 MiB
+each. Live capture begins with the last three available segments. Only complete
+segments are saved. Master playlists, keys, gaps and discontinuities are unsupported.
 
 ## Multiview
 

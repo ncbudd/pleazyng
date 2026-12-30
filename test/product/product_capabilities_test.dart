@@ -206,6 +206,8 @@ void main() {
       final capture = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
       expect(capture.requirement, 'awakeDevice');
       expect(capture.limits['maxMiB'], 32);
+      expect(capture.limits['clearHlsTs'], isTrue);
+      expect(capture.limits['maxStartDelayMinutes'], 1440);
       final podcasts = ProductCapabilities.evaluate(ProductFeature.podcastBackground, edition);
       if (edition.platform == 'browser') {
         expect(podcasts.backend, 'browser-periodic-sync');

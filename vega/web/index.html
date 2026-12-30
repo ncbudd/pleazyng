@@ -223,10 +223,11 @@
             <option value="15">15 minutes</option>
             <option value="30">30 minutes</option>
           </select>
-          <button id="offline-record">Record selected TS</button>
+          <label>Start in minutes <input id="offline-delay" type="number" min="0" max="1440" step="1" value="0" /></label>
+          <button id="offline-record">Record selected stream</button>
           <button id="offline-stop" hidden>Stop and save</button>
           <button id="offline-discard" hidden>Discard recording</button>
-          <small>Select a public .ts stream with AVC video and optional AAC audio. Keep this screen open. Recording stops at 32 MiB or the time limit.</small>
+          <small>Select a public .ts stream or a clear .m3u8 media playlist with same-origin TS segments, AVC video and optional AAC audio. Start now (0) or within 24 hours. Keep this screen awake and open. Recording stops at 32 MiB or the time limit.</small>
           <select id="offline-list" aria-label="Downloads"></select>
           <button id="offline-play">Play offline</button>
           <button id="offline-remove">Delete copy</button>

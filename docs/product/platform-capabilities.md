@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.24`.
+Catalog revision: `2026-12-30.25`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -87,8 +87,8 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Local IPTV recording and time shifting on xboxSeriesS | limited | xboxSeriesS | console-mpegts / awakeDevice | Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play. |
 | ↳ Local IPTV recording and time shifting on xboxSeriesX | limited | xboxSeriesX | console-mpegts / awakeDevice | Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play. |
 | ↳ Local IPTV recording and time shifting on ps5 | limited | ps5 | console-mpegts / awakeDevice | Use Downloads for direct HTTPS TS or clear HTTPS HLS media playlists. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play. |
-| ↳ Local IPTV recording and time shifting on browser | limited | browser | web-mpegts / awakeDevice | Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required. |
-| ↳ Local IPTV recording and time shifting on vega | limited | vega | web-mpegts / awakeDevice | Record a short public HTTPS .ts clip with AVC and optional AAC. Keep the app open. Remux to MP4 for offline playback. Device storage and cross-origin permissions required. |
+| ↳ Local IPTV recording and time shifting on browser | limited | browser | web-mpegts / awakeDevice | Record a public HTTPS TS stream or clear HLS playlist with same-origin TS segments, AVC and optional AAC. Start now or within 24 hours. Keep the app open and awake. Offline MP4 clips require device storage and cross-origin permission. |
+| ↳ Local IPTV recording and time shifting on vega | limited | vega | web-mpegts / awakeDevice | Record a public HTTPS TS stream or clear HLS playlist with same-origin TS segments, AVC and optional AAC. Start now or within 24 hours. Keep the app open and awake. Offline MP4 clips require device storage and cross-origin permission. |
 | ↳ Local IPTV recording and time shifting on harmonyos | limited | harmonyos | harmony-transport-stream / awakeDevice | Foreground MPEG-TS recording from saved direct public HTTPS video sources. Stop and save or discard. Uses the offline library quota. No local scheduler or time shifting. |
 | ↳ Local IPTV recording and time shifting on roku | limited | roku | roku-hls-clips / awakeDevice | Record whole segments from one clear public HLS media playlist with same-origin MPEG-TS segments. Foreground only. The offline cache can evict clips. No local timer or time shifting. |
 | [Unattended IPTV recording](../../lib/iptv/iptv_source_repository.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, roku, harmonyos, browser, vega | dispatcharr / recordingServer | Requires a configured reachable Dispatcharr server and a server-confirmed schedule. That server owns recording and storage while the client is closed. |
