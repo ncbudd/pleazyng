@@ -3,8 +3,9 @@
 These are experimental, controller-operated native clients. The Switch 2
 build adapts [KaiVideo](https://github.com/mizuiroame/kaivideo/tree/e68c4e016a50e3eb0ca37251271dced4f11440ec)
 by [@mizuiroame](https://github.com/mizuiroame) under MIT. The Xbox client uses
-C++/WinRT, XAML and MediaPlayer. Neither package requires a separate Pleazyng
-service. Physical console qualification is pending.
+C++/WinRT, XAML and MediaPlayer. Library playback works independently of a game streaming gateway. Both
+clients need physical console qualification. The [edition catalog](../product/platform-capabilities.md)
+records feature limits separately from device results.
 
 ## Install and play
 
@@ -27,22 +28,96 @@ the public certificate is distributed. See [Xbox setup](../../console/xbox/READM
 Select Link Plex with a code, Jellyfin Quick Connect, or sign in manually.
 Select a library and a title. Use A to select and B to return.
 
-## What to test
+## Media and controller guide
 
 | Area | Switch 2 | Xbox Series S and Series X |
 | --- | --- | --- |
-| Libraries | Plex, Jellyfin, Emby, local card, SMB, WebDAV, FTP and SFTP | Plex, Jellyfin and Emby, system file picker where available, direct URLs |
-| Playback | Built-in libounce and FFmpeg, subtitles, audio selection, offline downloads, IPTV and server live TV | Native media controls, direct streams, audio, server HLS recovery, Jellyfin/Emby live channels and progress reporting |
-| HDR | PQ and HLG tone mapping to an SDR surface | Queries Main10 and HDR, requests a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restores the default afterward |
-| Profile 7 | Experimental nested enhancement processing on compatible direct HEVC files | Compatible base or server conversion for identified library sources. The system player does not expose enhancement pictures |
-| Profile 8 | Validated compatible PQ, SDR or HLG base | Identified compatible PQ or SDR base when supported, otherwise server conversion |
-| Native Dolby Vision HDMI | Unverified and not requested | Unverified and not requested |
+| Sources | Plex, Jellyfin, Emby, SD, SMB, WebDAV, FTP, SFTP, IPTV and Xtream | Plex, Jellyfin, Emby, HTTP(S) streams, M3U channels, podcast RSS and the system file picker where available |
+| Library | Server profiles and offline downloads from the pinned player | Search, continue watching, progress reports, watched state and Jellyfin/Emby favorites. Save a connection explicitly to use Credential Locker |
+| Offline | Downloads on the SD card | Foreground downloads of eligible direct files, podcast enclosures and downloadable Jellyfin/Emby titles with a known size. Sign-out leaves copies under **On this Xbox** |
+| Reader | EPUB text, CBZ and UTF-8 text on SD | Same formats plus PDF. Open from the system picker or a downloadable Jellyfin/Emby book |
+| Multiview | One main source with audio and up to three silent direct sources | Two to four system players for library video, live channels and direct URLs. Audio follows focus |
+| Server DVR | Jellyfin guide and recording controls in the pinned player | Jellyfin and Emby programs, sports, recordings and timers |
+| Local recording | Enter a direct stream under **Record live TV** | Enter a direct stream or choose **Record** beside a playlist channel |
+| Game streaming | Moonlight or Steam through a paired gateway | Moonlight or Steam through a paired gateway |
+| Watch Together | No room client | Host or join a room on a public Open Watch Party relay. Match title and duration, rejoin manually |
+| HDR | PQ and HLG mapped to SDR | Query Main10 and HDR. Request a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restore the default on exit |
+| Profile 7 | Compatible base with optional nested FEL reconstruction before tone mapping | Compatible base with optional nested FEL reconstruction to 10-bit PQ, then system or server recovery |
+| Profile 8 | Validated compatible PQ, SDR or HLG base | Identified compatible PQ or SDR base when supported. Request conversion for incompatible library items |
+| Dolby Vision HDMI | No native signaling | No native signaling |
 
-Neither client has PS5 or desktop parity for multiview, embedded game
-streaming, neural interpolation or the full books and account workspace.
-A direct URL or local file on Xbox goes through the OS parser and has no
-server fallback. A failed conversion also needs a working transcoder and
-permission to transcode on the server.
+### Reading and multiview
+
+On Switch 2 open **Settings → Playback → Reading room**. Copy books to the
+displayed folder, normally `sdmc:/switch/pleazyng/config/Books`. A opens a
+title or advances. Use the arrows to turn pages, L/R for chapters, X for
+type size, Y for reading direction and B to save and return. Both readers
+use EPUB spine order and natural CBZ page ordering. The shared reader
+accepts files up to 128 MiB and individual uncompressed entries up to
+16 MiB. Positions are local. EPUB support is text extraction, with no
+script execution, font emulation or fixed-layout reproduction.
+
+During Switch 2 playback hold ZL and press ZR to add a direct HTTP(S)
+stream or `sdmc:/` path. ZL + X cycles enlarged secondary panes and the
+grid. ZL + B closes a pane. Release ZL alone to rewind where supported.
+The main player owns audio, progress, subtitles and server recovery.
+On Xbox enable multiview before choosing sources. Select **Start multiview**,
+move focus with the D-pad, press A to enlarge or restore and B to close.
+Single-player enhancement settings do not apply to Xbox panes. Decoder
+resources can limit concurrent streams on every device.
+
+### Live TV, recording and podcasts
+
+On Switch 2 the Jellyfin Live guide uses R for program actions and L for
+recordings. ZR alone accesses recording while watching a Jellyfin channel.
+On Xbox **Guide and DVR** reads Jellyfin or Emby schedules. Select a
+program, verify the channel and time, then confirm recording or cancellation.
+Refresh the appropriate timer list to check server acceptance. The server
+must have guide data, tuner access and permission to record. These server
+jobs can outlive the app.
+
+The local recorder accepts unencrypted, aligned 188-byte MPEG-TS over
+HTTP(S). It checks framing across read boundaries and saves only complete
+packets. Keep the recording screen open and the device awake. Select
+15–240 minutes, with a 4095 MiB file cap. Switch 2 saves to the displayed
+`config/Recordings` directory. X finishes early. Xbox saves to **On this
+Xbox**. Select **Finish and save** to keep a shorter capture or B to discard.
+No local unattended timer, chase play or HLS recording is implemented.
+
+On Xbox use **Play URL** for HLS. **Browse an M3U playlist or RSS podcast**
+resolves relative URLs and filters the channel or episode list. The client
+rejects HTTP links in HTTPS feeds, credentials in URLs, external XML
+entities and HLS fragment lists. Limits are 4 MiB and 10,000 entries.
+
+### Games and group viewing
+
+Use **Game streaming** with an already paired Pleazyng HTTPS gateway and
+its 64-character hexadecimal key. This path forwards one controller.
+A capable gateway sends SDR H.264 access units at the source dimensions.
+The decoder accepts up to 4096 × 2160. Older gateways can supply JPEG up
+to 720p. Stereo PCM is optional. The limits describe accepted inputs.
+They establish neither sustained frame rate nor end-to-end latency. On
+Switch 2 select A for Moonlight or X for Steam and hold Plus and Minus to
+exit. On Xbox hold View and Menu to exit. Neither client pairs directly
+with a PC or supplies the entire desktop games and emulator library.
+
+On Xbox use the context menu of a library movie, episode or video to open
+**Watch Together**. Each participant needs their own seekable source.
+The host chooses a region and shares a six-character code. Guests enter
+the code against the same title. Durations must match within 1.5 seconds.
+The public relay receives a display name, playback state, shared title and
+duration. No video, library token or media URL is shared. The host controls
+play, pause and seek. B leaves. A network drop requires a manual rejoin.
+
+### Motion smoothing
+
+Choose **Motion smoothing → Neural** for compatible SDR material up to
+1920 × 1080 with source frame intervals of 30–52 ms. Default is Off.
+Both clients run the learned confidence model from the PS5 path on CPU.
+The model gates block motion estimates and rejects scene cuts. Switch 2
+backs off when time is short. Xbox requires limited-range BT.709 and
+returns to system playback after four consecutive late frames. There is
+no console NPU or sustained 4K interpolation claim.
 
 ### Switch 2 processing
 
@@ -68,6 +143,23 @@ usually has no enhancement layer. Test a direct file for FEL.
 
 ### Xbox processing
 
+Xbox uses a UWP MediaStreamSource and the shipped
+[FFmpegInteropX.UWP.FFmpeg 8.1.2](https://www.nuget.org/packages/FFmpegInteropX.UWP.FFmpeg/8.1.2)
+libraries for enhanced playback. The package contains their notices. An
+eligible seekable Matroska or MP4 source needs either the selected file
+or HTTP range access. The embedded Profile 7 path requires compatible
+HDR metadata, an HDR-capable display and HEVC with a nested enhancement
+layer. It matches layer timestamps and RPU metadata, reconstructs valid
+pictures and converts the result to BT.2020 PQ P010. The ordinary system
+path can recover from open, mode selection or playback failure. Library
+sources may then fall back to server conversion. Direct and local files
+have no server conversion. Verify actual processed frame counts in the app.
+
+Embedded paths support one selected audio stream mixed to stereo PCM.
+Use system playback for alternate audio tracks and captions. Neither
+console implements disc navigation or a separate elementary-stream
+pair as a Profile 7 input.
+
 The package declares the restricted `hevcPlayback` capability. Xbox can
 deny it. Open **Playback capabilities** to record the actual memory budget,
 HDMI mode and decoder queries. A D3D11 P010 format check only describes the
@@ -79,15 +171,17 @@ it off requests conversion for identified DV library sources.
 
 ## Verification and release
 
-- Run `bash console/test.sh` on Linux for the shared model and route checks.
+- Run `bash console/test.sh` on Linux for route, reader, capture, gateway and motion checks.
 - Run `bash console/release.sh switch2` with Docker, ImageMagick, glslang,
   a C compiler, pkg-config and FFmpeg development headers. The build executes
   synthetic pixel, timestamp, ownership, seek and fallback checks and compiles
   the HDR shader before cross-compilation.
 - Use `console/xbox/build.ps1` on Windows with Visual Studio C++, UWP support
   and the Windows SDK. Supply `-Version` and an absolute `-OutDir`.
-  The native compile includes policy assertions. The script checks the
-  bundle signature and exports the matching public certificate.
+  Windows tests use the packaged decoder libraries for synthetic FEL
+  pixels and H.264/AAC demux, seek, cancellation, P010 and neural frames.
+  They also exercise M3U, RSS, guide matching and room snapshots. The script
+  checks the bundle signature and exports the matching public certificate.
 - Both Actions builds inspect the executable packages and record SHA-256
   digests and the exact source revision. Fresh release assembly checks
   the receipts again before attaching and attesting the assets. Historical
@@ -98,11 +192,17 @@ it off requests conversion for identified DV library sources.
   automatic and Off on the same title. Record negotiated output, frame loss
   and A/V sync. Verify the display during playback and after exit. A decoded
   test picture or a service query does not prove HDMI signalling.
+- Check offline access after disconnect, a network interruption during
+  recording, a rejected timer change and a full disk. Verify two to four
+  panes and decoder exhaustion. Test each game protocol with a paired
+  host, controller and audio. Check Watch Together with two devices,
+  mismatched media, buffering and a disconnected relay.
 
 ## Reference source research
 
 The following notes describe the reference implementations reviewed for
-these ports. See [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).
+these ports. Their results belong to those projects. The packaged builds
+still require direct measurements. See [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).
 
 Reference checkouts (pinned commits):
 
@@ -252,11 +352,13 @@ declare the capability and plan decoder/swapchain buffers inside the grant.
   covers HDR10, not DV. **Native Dolby Vision signaling on Xbox is
   unestablished**, and DV licensing (as with other consoles) is separate
   from any codec capability.
-- **FEL**: no evidence; the profile-7 enhancement layer remains a Pleazyng
-  FFmpeg/mpv-side processing feature, and would run before any Xbox
-  presentation.
+- **FEL** — The reviewed Xbox players provided no enhancement processing
+  evidence. Pleazyng performs its own processing before presentation.
 
-## Cross-check against Pleazyng
+## Reference projects compared with Pleazyng
+
+The hardware examples below come from other players. The current Pleazyng
+paths and their qualification status are described above.
 
 | Capability | Switch 2 | Xbox Series S/X |
 | --- | --- | --- |
