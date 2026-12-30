@@ -18,6 +18,7 @@ typedef int (*plz_mode_fn)(uint64_t,void *);
 typedef int (*plz_caps_fn)(int32_t,uint64_t *,size_t);
 static struct {
     int loaded;
+    int module;
     plz_edid_fn edid;
     plz_mode_fn mode;
     plz_caps_fn caps;
@@ -30,10 +31,14 @@ static void *plz_find_query(int module,const char *name,const char *nid){
 }
 static void plz_load_queries(void){
     if(plz_queries.loaded)return;
-    int result=0;
-    int m=sceKernelLoadStartModule("libSceVideoOut.sprx",0,NULL,0,NULL,&result);
-    if(m<=0)m=sceKernelLoadStartModule("/system/common/lib/libSceVideoOut.sprx",0,NULL,0,NULL,&result);
-    if(m<=0)return;
+    if(!plz_queries.module){
+        int result=0;
+        int m=sceKernelLoadStartModule("libSceVideoOut.sprx",0,NULL,0,NULL,&result);
+        if(m<=0)m=sceKernelLoadStartModule("/system/common/lib/libSceVideoOut.sprx",0,NULL,0,NULL,&result);
+        if(m<=0)return;
+        plz_queries.module=m;
+    }
+    const int m=plz_queries.module;
     plz_queries.edid=(plz_edid_fn)plz_find_query(m,"sceVideoOutGetHdmiRawEdid_","+sXvR1JH9Aw");
     plz_queries.mode=(plz_mode_fn)plz_find_query(m,"sceVideoOutGetCurrentOutputMode_","W0iQAbGaTBg");
     plz_queries.caps=(plz_caps_fn)plz_find_query(m,"sceVideoOutGetDeviceCapabilityInfo_","kGVLc3htQE8");

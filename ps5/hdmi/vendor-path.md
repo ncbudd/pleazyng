@@ -458,8 +458,15 @@ wait for the driver busy flag clear with SOW=0 and SOR!=0, write the request
 in 32-byte chunks with the `0x3600` status read, set SOW, ring the send
 doorbell, and poll mailbox `+0x800` for a reply with the same service,
 type|`0x4000` and transaction ID. The kernel interrupt handler performs the
-completion acknowledgement. Firmware 14.22 is rejected and the normal
-compatibility path remains.
+completion acknowledgement. It reads SOW/SOR in one transfer, reserves the
+query buffer with SOR=0 as the kernel sender does, and retries one timed-out
+attempt when the kernel's fan polling raced the mailbox. That narrows the
+window but does not replace a shared kernel arbiter; simultaneous traffic
+from an unrelated kernel client remains a residual race. Firmware 14.22 is
+rejected and the normal compatibility path remains. The app-side driver logs
+state transitions (`dv owner:` lines for bind, helper connection, inspect
+reason, offer, claim, query id/length/status and release) to the normal
+Evo log so a later captured run can show why an offer did or did not form.
 
 Observed on the test console (FW 13.60 build `0x13600007`, LG C6 on HDMI 3):
 
@@ -468,21 +475,24 @@ Observed on the test console (FW 13.60 build `0x13600007`, LG C6 on HDMI 3):
   window with no tunneled picture made the operator see the TV's Dolby Vision
   badge and a black picture; disable restored the picture.
 - The kernel's own fan service (service 0x0a) polls the same mailbox. The
-  helper uses the kernel idle checks, but it does not share the kernel's
-  transaction ID sequence or arbiter; a simultaneous request from an
-  unrelated kernel client remains a race. A kernel-side owner should reserve
-  the channel.
+  helper uses the kernel idle checks plus SOR=0 reservation and a single
+  timeout retry, but it does not share the kernel's transaction ID sequence
+  or arbiter; a simultaneous request from an unrelated kernel client remains
+  a race. A kernel-side owner should reserve the channel.
 - The app driver bound (`dvControllerBound:true`) and the helper started from
   the app. A jailed start reported `dvControllerStatus:"no-live-edid"`:
   VideoOut query module loading failed before the app's promotion and was
-  cached. `videoout_link.h` now retries that load after promotion. After
-  promotion, the operator reported seeing the synthetic Profile 7 FEL test
-  pattern with the TV in Dolby Vision when the app played
-  `/av_contents/video/dv-test.mp4`. The last captured telemetry before that
-  report still showed HDR10 scanout and no helper query rows, so the in-app
-  automatic route still needs one captured `dvControllerReady:true` with
-  matching helper queries and TV confirmation before it is called formally
-  qualified.
+  cached. `videoout_link.h` now retries that load after promotion and caches
+  only the module handle. On a clean ShadowMount launch with `/data` mapped,
+  the app's self-elevation completed (`uid=0`, `captures=ok`) and its helper
+  listened. After promotion, the operator reported seeing the synthetic
+  Profile 7 FEL test pattern while the TV was in Dolby Vision when the app
+  played `/av_contents/video/dv-test.mp4`. The last captured telemetry
+  before that report still showed HDR10 scanout and no helper query rows, and
+  a fresh run was not captured, so the in-app automatic route still needs one
+  captured `dvControllerReady:true` with matching helper queries (`dv owner:`
+  and `query id=...` log lines) and TV confirmation before it is called
+  formally qualified.
 
 ### Evidence and provenance
 
