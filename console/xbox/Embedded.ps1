@@ -19,7 +19,14 @@ Copy-Item "$ffroot\licenses" "$layout\FFmpeg-licenses" -Recurse
     Set-Content -Encoding utf8 "$layout\FFmpeg-version.txt"
 Invoke-Checked python.exe @("$PSScriptRoot\..\video\extract.py","$base\portable_fel.h")
 # Execute the same reference pixel, frame lifetime, and PTS tests with the shipped DLLs.
-$env:PATH = "$native;$env:PATH"
+[IO.Compression.ZipFile]::ExtractToDirectory($crt.FullName,"$base\vclibs")
+$env:PATH = "$native;$base\vclibs;$env:PATH"
 Invoke-Checked cl.exe (@('/nologo','/std:c11','/O2','/MD','/D_CRT_SECURE_NO_WARNINGS') + $ffincludes +
     @("$PSScriptRoot\..\video\test.c","/Fe:$base\test-fel.exe",'/link','windowsapp.lib') + $fflibs)
-Invoke-Checked "$base\test-fel.exe" @()
+function Test-EmbeddedRuntime {
+    Get-ChildItem "$native\*.dll","$base\test-fel.exe" | ForEach-Object {
+        Write-Host $_.Name
+        & dumpbin.exe /dependents $_.FullName | Select-String '\.dll$'
+    }
+    Invoke-Checked "$base\test-fel.exe" @()
+}
