@@ -5072,3 +5072,38 @@ universal app before its UI walkthrough; run
 [`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
 at `750c0b4c` remains queued. None of these active or queued runs count as a
 platform interaction pass.
+
+## Live execution checkpoint — 2026-12-30 20:10 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`1f2389352b9f878b171ccd7f8230b976dfab2954`. Mac run
+[`52792305359`](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359)
+at `9190d94b` failed in “Build the same-source universal macOS desktop app”
+before UI interaction. Xcode's MilkRust build phase rejected its existing
+prebuilt runtime receipt. The failed job log and uploaded build identity are
+retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52792305359/mac-universal/`.
+The builder now reports mismatching receipt fields/files; the Mac Xcode phase
+also restores the run ID, repository, and hosted-runner identity explicitly
+from the workflow environment before revalidating the exact bundle. The
+MilkRust receipt suite passes 17/17, and shell syntax, workflow YAML, Python
+compilation, and diff checks pass. Corrected-source Mac run
+[`52831573039`](https://github.com/snapetech-org/pleazyng/actions/runs/52831573039)
+at `1f238935` is pending; runtime qualification is not yet proven.
+
+Older Mac run
+[`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+at `750c0b4c` was still queued. Its MilkRust builder, Xcode wrapper, tests and
+workflow were byte-identical to the failed `9190d94b` source, so it was
+canceled before runner execution to avoid repeating the known failure.
+
+The new Linux Watchlist journey is still under exact-source x64 and ARM64 run
+[`52829713241`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713241)
+at `5aa251d2`. Windows x64 and ARM64 are active in
+[`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
+at `29b877b0`. Android phone, Fold and Fire TV remain active in
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+at `06757511`; Fire Tablet and iOS have not started. The aggregate Android/iOS
+run [`52829713337`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713337)
+at `5aa251d2` remains queued. All these active and queued lanes retain their
+own source identity and do not count as completed qualification.
