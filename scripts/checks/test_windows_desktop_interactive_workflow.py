@@ -25,7 +25,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         jni_delay_load = self.windows_cmake.index("if(MSVC AND TARGET jni)")
         self.assertGreater(jni_delay_load, plugin_import)
         self.assertIn('target_link_options(jni PRIVATE "/DELAYLOAD:jvm.dll")', self.windows_cmake)
-        self.assertIn("target_link_libraries(jni PRIVATE delayimp)", self.windows_cmake)
+        self.assertIn("target_link_libraries(jni delayimp)", self.windows_cmake)
 
     def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
         self.assertEqual(

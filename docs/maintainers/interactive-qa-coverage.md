@@ -4684,6 +4684,18 @@ The Windows workflow regression checks that CMake target rule; all 10 tests in
 `scripts.checks.test_windows_desktop_interactive_workflow` pass. Exact-source
 Windows x64 and ARM64 launch and interaction qualification remains pending.
 
+Run [`52779124098`](https://github.com/snapetech-org/pleazyng/actions/runs/52779124098)
+on commit `223c5d1fc` failed on both Windows architectures during CMake
+generation: the `jni` target already uses the plain `target_link_libraries`
+signature, while the fix used the keyword signature. The native app and
+accessibility probe did not run. Both logs and small artifacts are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52779124098/windows-failure/`.
+The subsequent run on `216dea618` was canceled after saving its pre-build job
+state because it carried the same known CMake rule. The follow-up uses the
+existing plain signature for `delayimp`; it remains unqualified until fresh
+exact-source Windows x64 and ARM64 app launches and UI Automation walkthroughs
+pass.
+
 ### Linux Movie Details Back semantics boundary — 2026-12-30 15:28 UTC
 
 Exact-source Linux run

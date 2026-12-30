@@ -7,6 +7,7 @@
 - Add explicit accessible button semantics to Linux Movie Details Back.
 - Export Linux Movie Details Back as an isolated AT-SPI semantics node.
 - Keep the unused desktop JNI runtime from making Windows startup depend on a system JVM.
+- Use the JNI target's existing plain CMake link signature for its delay import library.
 - Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.

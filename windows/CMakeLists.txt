@@ -422,7 +422,7 @@ include(flutter/generated_plugins.cmake)
 # explicitly used. Set the delay-load option directly on the named jni target.
 if(MSVC AND TARGET jni)
   target_link_options(jni PRIVATE "/DELAYLOAD:jvm.dll")
-  target_link_libraries(jni PRIVATE delayimp)
+  target_link_libraries(jni delayimp)
 endif()
 
 if(TARGET flutter_inappwebview_windows_plugin)
