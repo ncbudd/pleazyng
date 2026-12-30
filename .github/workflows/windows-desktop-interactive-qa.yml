@@ -215,7 +215,7 @@ jobs:
         shell: pwsh
         run: cmake --install "build/windows/${{ matrix.arch }}" --config Debug
 
-      - name: Capture staged Windows runtime dependency report
+      - name: Capture initial Windows runtime dependency report
         shell: pwsh
         run: |
           $bundle = Join-Path (Get-Location) "build/windows/${{ matrix.arch }}/runner/Debug"
@@ -290,6 +290,128 @@ jobs:
           }
           $directories | ForEach-Object { $_ | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 }
           Write-Host "Staged $($names.Count) architecture-matched debug CRT files beside the UI app."
+
+      - name: Stage all architecture-matched Windows debug runtimes
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $architecture = if ($env:PLEZYNG_ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsInstall = (& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1).Trim()
+          if (-not $vsInstall) { throw 'vswhere.exe did not return a Visual Studio installation.' }
+
+          $toolsetRoot = Join-Path $vsInstall 'VC/Tools/MSVC'
+          $toolset = Get-ChildItem -LiteralPath $toolsetRoot -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if ($null -eq $toolset) { throw "No installed MSVC toolset was found under $toolsetRoot" }
+
+          $redistRoot = Join-Path $vsInstall 'VC/Redist/MSVC'
+          $redistCandidates = @(Get-ChildItem -LiteralPath $redistRoot -Directory |
+            Where-Object {
+              $_.Name -match '^\d+\.\d+\.\d+$' -and
+              (Test-Path -LiteralPath (Join-Path $_.FullName "debug_nonredist/$architecture") -PathType Container)
+            })
+          $redist = $redistCandidates |
+            Where-Object { $_.Name -eq $toolset.Name } |
+            Select-Object -First 1
+          if ($null -eq $redist) {
+            $redist = $redistCandidates |
+              Sort-Object { [version]$_.Name } -Descending |
+              Select-Object -First 1
+          }
+          if ($null -eq $redist) {
+            throw "No architecture-matched MSVC debug runtime exists for $architecture under $redistRoot"
+          }
+
+          $debugRoot = Join-Path $redist.FullName "debug_nonredist/$architecture"
+          $debugDirectories = @(Get-ChildItem -LiteralPath $debugRoot -Directory |
+            Where-Object { $_.Name -match '^Microsoft\.VC.*\.Debug(CRT|OpenMP)$' })
+          if (-not ($debugDirectories | Where-Object { $_.Name -match '\.DebugCRT$' })) {
+            throw "MSVC DebugCRT directory is missing under $debugRoot"
+          }
+          if (-not ($debugDirectories | Where-Object { $_.Name -match '\.DebugOpenMP$' })) {
+            throw "MSVC DebugOpenMP directory is missing under $debugRoot"
+          }
+          $runtimeFiles = @($debugDirectories | ForEach-Object {
+            Get-ChildItem -LiteralPath $_.FullName -Filter '*.dll' -File -Recurse
+          })
+          if ($runtimeFiles.Count -eq 0) { throw "No MSVC debug runtime DLLs were found under $debugRoot" }
+
+          $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $kit = Get-ChildItem -LiteralPath $kitsBin -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if ($null -eq $kit) { throw "No Windows SDK bin directory was found under $kitsBin" }
+          $ucrt = Join-Path $kit.FullName "$architecture/ucrt/ucrtbased.dll"
+          if (-not (Test-Path -LiteralPath $ucrt -PathType Leaf)) {
+            throw "Architecture-matched UCRT debug runtime is missing: $ucrt"
+          }
+          $runtimeFiles = @($runtimeFiles + (Get-Item -LiteralPath $ucrt)) |
+            Sort-Object FullName -Unique
+
+          $bundle = Join-Path (Get-Location) "build/windows/$architecture/runner/Debug"
+          $evidenceRoot = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui'
+          New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
+          $manifest = Join-Path $evidenceRoot 'debug-crt-source-paths.txt'
+          $report = Join-Path $evidenceRoot 'debug-crt-paths.txt'
+          $sourcePaths = [System.Collections.Generic.List[string]]::new()
+          $reportLines = [System.Collections.Generic.List[string]]::new()
+          $directories = [System.Collections.Generic.List[string]]::new()
+          foreach ($runtimeFile in $runtimeFiles) {
+            $destination = Join-Path $bundle $runtimeFile.Name
+            Copy-Item -LiteralPath $runtimeFile.FullName -Destination $destination -Force
+            if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+              throw "Failed to stage architecture-matched debug runtime $($runtimeFile.Name) beside the UI app."
+            }
+            $sourcePaths.Add($runtimeFile.FullName)
+            $reportLines.Add("$($runtimeFile.Name)=$($runtimeFile.FullName)")
+            $reportLines.Add("staged_$($runtimeFile.Name)=$destination")
+            if (-not $directories.Contains($runtimeFile.DirectoryName)) {
+              $directories.Add($runtimeFile.DirectoryName)
+            }
+          }
+          [System.IO.File]::WriteAllLines($manifest, $sourcePaths.ToArray(), [System.Text.UTF8Encoding]::new($false))
+          [System.IO.File]::WriteAllLines($report, $reportLines.ToArray(), [System.Text.UTF8Encoding]::new($false))
+          "PLEAZYNG_QA_DEBUG_CRT_MANIFEST=$manifest" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $directories | ForEach-Object { $_ | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 }
+          Write-Host "Selected MSVC $($toolset.Name), redist $($redist.Name); staged $($runtimeFiles.Count) $architecture debug runtime DLLs."
+
+      - name: Reconfigure and reinstall the Windows QA runtime bundle
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $buildDir = "build/windows/$env:PLEZYNG_ARCH"
+          cmake -S windows -B $buildDir
+          cmake --install $buildDir --config Debug
+
+      - name: Verify the installed Windows QA runtime bundle
+        shell: pwsh
+        env:
+          PLEZYNG_ARCH: ${{ matrix.arch }}
+        run: |
+          $bundle = Join-Path (Get-Location) "build/windows/$env:PLEZYNG_ARCH/runner/Debug"
+          $evidenceRoot = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui'
+          $manifest = $env:PLEAZYNG_QA_DEBUG_CRT_MANIFEST
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+            throw "Windows QA runtime manifest is missing: $manifest"
+          }
+          $runtimePaths = @(Get-Content -LiteralPath $manifest)
+          foreach ($runtimePath in $runtimePaths) {
+            $runtime = Join-Path $bundle (Split-Path -Leaf $runtimePath)
+            if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
+              throw "Windows QA runtime was not installed beside the app: $runtime"
+            }
+          }
+          $files = @(Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName)
+          $files | ForEach-Object {
+            "{0}{1}{2}" -f [System.IO.Path]::GetRelativePath($bundle, $_.FullName), [char]9, $_.Length
+          } | Set-Content -LiteralPath (Join-Path $evidenceRoot 'runtime-bundle-files.txt') -Encoding utf8
+          Write-Host "Verified $($runtimePaths.Count) architecture-matched debug runtime DLLs beside the app."
 
       - name: Prepare the Windows runner desktop for UI automation
         shell: pwsh

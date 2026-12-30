@@ -4525,3 +4525,21 @@ Android and Windows workers; no user desktop UI was opened. The focused suites
 passed, but repository hooks were skipped with `SKIP_HOOKS=1` because the
 existing local Flutter sessions remain stalled. The overall platform and
 feature goal remains open.
+
+### Windows debug runtime follow-up — 2026-12-30 13:51 UTC
+
+Windows interactive run
+[`52754090002`](https://github.com/snapetech-org/pleazyng/actions/runs/52754090002)
+used exact workflow source `e93fd8ef446d5b8420bfe8bacfc1cedd45fb5fd7` and
+completed cancelled after x64 failed to start with `-1073741515`
+(`0xC0000135`); its ARM64 sibling was cancelled under fail-fast. The x64
+failure artifact and full log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52754090002/windows-x64/`.
+No Windows interaction result is qualified from this run.
+
+The current Windows correction enumerates the architecture-matched MSVC
+DebugCRT and DebugOpenMP runtimes plus the Windows SDK debug UCRT, makes their
+source directories available to the test process, and includes the manifest in
+the disposable Debug bundle. The workflow contract suite passed 9/9 after this
+change. A fresh exact-source Windows run is required before calling startup or
+interaction qualified.

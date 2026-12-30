@@ -9,12 +9,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = ROOT / ".github/workflows/windows-desktop-interactive-qa.yml"
 INTERACTIVE_QA_PATH = ROOT / "scripts/qa/windows_desktop_interactive_qa.ps1"
+WINDOWS_RUNNER_CMAKE_PATH = ROOT / "windows/runner/CMakeLists.txt"
 
 
 class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.interactive_qa = INTERACTIVE_QA_PATH.read_text(encoding="utf-8")
+        self.windows_runner_cmake = WINDOWS_RUNNER_CMAKE_PATH.read_text(encoding="utf-8")
 
     def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
         self.assertEqual(
@@ -70,11 +72,20 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         build = next(step for step in steps if step.get("name") == "Prepare and build the Windows desktop app")
         stage = next(step for step in steps if step.get("name") == "Stage the Windows debug runtime bundle")
         runtime_audit = next(
-            step for step in steps if step.get("name") == "Capture staged Windows runtime dependency report"
+            step for step in steps if step.get("name") == "Capture initial Windows runtime dependency report"
         )
         debug_runtime = next(
             step for step in steps
             if step.get("name") == "Stage the architecture-matched debug CRT beside the Windows UI app"
+        )
+        all_debug_runtimes = next(
+            step for step in steps if step.get("name") == "Stage all architecture-matched Windows debug runtimes"
+        )
+        reconfigure_runtime = next(
+            step for step in steps if step.get("name") == "Reconfigure and reinstall the Windows QA runtime bundle"
+        )
+        verify_runtime = next(
+            step for step in steps if step.get("name") == "Verify the installed Windows QA runtime bundle"
         )
         prepare_desktop = next(
             step for step in steps
@@ -101,7 +112,21 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("staged_$name", debug_runtime["run"])
         self.assertIn("$env:GITHUB_PATH", debug_runtime["run"])
         self.assertIn("$architecture", debug_runtime["run"])
+        self.assertIn("DebugCRT", all_debug_runtimes["run"])
+        self.assertIn("DebugOpenMP", all_debug_runtimes["run"])
+        self.assertIn("PLEAZYNG_QA_DEBUG_CRT_MANIFEST", all_debug_runtimes["run"])
+        self.assertIn("cmake -S windows -B $buildDir", reconfigure_runtime["run"])
+        self.assertIn("cmake --install $buildDir --config Debug", reconfigure_runtime["run"])
+        self.assertIn("Get-Content -LiteralPath $manifest", verify_runtime["run"])
+        self.assertIn("runtime-bundle-files.txt", verify_runtime["run"])
+        self.assertIn("PLEAZYNG_QA_DEBUG_CRT_MANIFEST", self.windows_runner_cmake)
+        self.assertIn("TARGET_FILE_DIR", self.windows_runner_cmake)
+        self.assertIn("CONFIGURATIONS Debug", self.windows_runner_cmake)
         self.assertLess(steps.index(runtime_audit), steps.index(prepare_desktop))
+        self.assertLess(steps.index(debug_runtime), steps.index(all_debug_runtimes))
+        self.assertLess(steps.index(all_debug_runtimes), steps.index(reconfigure_runtime))
+        self.assertLess(steps.index(reconfigure_runtime), steps.index(verify_runtime))
+        self.assertLess(steps.index(verify_runtime), steps.index(prepare_desktop))
         self.assertLess(steps.index(prepare_desktop), steps.index(integration))
         self.assertLess(steps.index(integration), steps.index(native_probe))
         self.assertEqual(integration["id"], "flutter_integration")

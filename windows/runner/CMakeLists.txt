@@ -89,6 +89,28 @@ add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
   VERBATIM
 )
 
+# Flutter rebuilds the Windows app when it starts an integration_test. Keep
+# test-only debug CRTs in the installed Debug bundle after every such rebuild.
+# The workflow opts in by providing a manifest from its disposable runner;
+# ordinary Debug and all release bundles never see these files.
+if(DEFINED ENV{PLEAZYNG_QA_DEBUG_CRT_MANIFEST})
+  set(_pleazyng_qa_debug_crt_manifest "$ENV{PLEAZYNG_QA_DEBUG_CRT_MANIFEST}")
+  if(NOT _pleazyng_qa_debug_crt_manifest STREQUAL "")
+    if(NOT EXISTS "${_pleazyng_qa_debug_crt_manifest}")
+      message(FATAL_ERROR "Pleazyng QA debug CRT manifest is missing: ${_pleazyng_qa_debug_crt_manifest}")
+    endif()
+    file(STRINGS "${_pleazyng_qa_debug_crt_manifest}" _pleazyng_qa_debug_crt_files)
+    if(NOT _pleazyng_qa_debug_crt_files)
+      message(FATAL_ERROR "Pleazyng QA debug CRT manifest is empty: ${_pleazyng_qa_debug_crt_manifest}")
+    endif()
+    install(
+      FILES ${_pleazyng_qa_debug_crt_files}
+      DESTINATION "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+      CONFIGURATIONS Debug
+    )
+  endif()
+endif()
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
 
