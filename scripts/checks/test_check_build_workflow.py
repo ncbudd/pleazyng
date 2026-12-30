@@ -68,6 +68,14 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             },
         )
 
+    def test_standalone_containment_uses_private_native_runners(self):
+        path = ROOT / ".github/workflows/native-emulator-isolation.yml"
+        job = yaml.safe_load(path.read_text())["jobs"]["containment"]
+        self.assertIn('["linux-x64","windows-x64","macos-arm64"]', job["strategy"]["matrix"]["os"])
+        for group in ("packer-windows", "private-apple-builds", "ng-shared-main-jit"):
+            self.assertIn(f'"group":"{group}"', job["runs-on"])
+        self.assertEqual(job["runs-on"].count("gha-{0}-{1}-containment"), 3)
+
     def test_rosetta_candidate_serializes_with_hosted_apple_jobs(self):
         job = yaml.safe_load(self._workflow())['jobs']['candidate-intel']
 

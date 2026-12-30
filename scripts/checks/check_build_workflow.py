@@ -1577,9 +1577,22 @@ require(
     "|| 'macos-26' }}" in candidate_intel
     and "|| 'xcode-27' }}" not in candidate_intel
     and "group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.intel_rosetta == 'private' && 'intel-rosetta' || 'hosted' }}" in candidate_intel
-    and "queue: max" in candidate_intel
-    and "[\"ubuntu-24.04\",\"windows-2025\",\"macos-26\"]" in native_isolation,
-    "Rosetta containment must use the available hosted Apple Silicon class and serialize with hosted Apple jobs",
+    and "queue: max" in candidate_intel,
+    "The Rosetta candidate must serialize with hosted Apple jobs when using hosted capacity",
+)
+containment = job_block(native_isolation, "containment")
+apple_runner = json.dumps({
+    "group": "private-apple-builds",
+    "labels": ["self-hosted", "macOS", "ARM64", "private-apple", "ng-shared-main-pleazyng",
+               "ng-main-run-{0}", "gha-{0}-{1}-containment"],
+}, separators=(",", ":"))
+apple_route = (
+    "matrix.os == 'macos-arm64' && fromJSON(format('{"
+    + apple_runner + "}', github.run_id, strategy.job-index))"
+)
+require(
+    '["linux-x64","windows-x64","macos-arm64"]' in containment and apple_route in containment,
+    "Standalone containment must include the private Apple Silicon JIT job with run and matrix labels",
 )
 require(
     "uses: ./.github/workflows/ci.yml" in captured_ci
