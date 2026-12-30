@@ -2649,7 +2649,6 @@ require(
     and '"$RUNNER_POOL" == "public"' in request_resolver
     and '"$INCLUDE_WEBOS_BUILD" == "false"' in request_resolver
     and '"$MODE" == "release"' in request_resolver
-    and '"$MODE" == "webos-validation" && "$RUNNER_POOL" == "private"' not in request_resolver
     and '"$INCLUDE_APPLE_STORE_BUILD" == "false"' in request_resolver
     and '"$PREPARE_HOMEBREW_CASK" == "false"' in request_resolver
     and 'qa_build_allowed=$QA_BUILD_ALLOWED' in request_resolver
@@ -2664,6 +2663,19 @@ require(
     and 'python3 scripts/verify_webos_link_patch.py "$release_commit" "$GITHUB_SHA"' in trusted_ref
     and 'printf \'commit=%s\\n\' "$release_commit" >> "$GITHUB_OUTPUT"' in trusted_ref,
     "release tags must be immutable ancestors of trusted main; branch builds must use owner-only QA build paths",
+)
+require(
+    '"$MODE" == "webos-validation" && "$RUNNER_POOL" == "hybrid"' in request_resolver
+    and '"$INCLUDE_WEBOS_BUILD_INPUT" == "true"' in request_resolver
+    and '"$EVENT_NAME" == "workflow_dispatch"' in request_resolver
+    and '"$ACTOR" == "snapetech"' in request_resolver
+    and '"$REF_NAME" == qa/*' in request_resolver
+    and '"$PRIVATE_APPLE_SIGNING_UNAVAILABLE" == "false"' in request_resolver
+    and '-z "$APPLE_STORE_IDENTITY_INPUT"' in request_resolver
+    and '"$APPLE_STORE_CONFLICTING_INPUTS" == "false"' in request_resolver
+    and '-z "$CANDIDATE_REF$REUSE_PLATFORMS$REUSE_ANDROID$REUSE_WEBOS$MACOS_COMPILATION_JOB$MACOS_PACKAGE_RUN"' in request_resolver
+    and '-z "$RECOVERY_SOURCE_SHA$RECOVERY_PRODUCT_SHA$REUSE_REPAIRED_RUN$RUNNER_ACQUISITION_RETRY_OF"' in request_resolver,
+    "webOS validation on QA branches must be owner-dispatched, hybrid-only, nonpublishing, and free of reuse or recovery inputs",
 )
 require(
     '"$GITHUB_REF" != "refs/heads/main" && "$QA_BUILD_ALLOWED" != "true"' in named_step(

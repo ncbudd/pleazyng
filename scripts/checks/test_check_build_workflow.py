@@ -1617,10 +1617,10 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
                     self.assertIn("A public webOS release requires building the webOS candidate.", result.stderr)
 
         mutations = (
-            workflow.replace('"$ACTOR" == "snapetech"', '"$ACTOR" != ""', 1),
-            workflow.replace('"$RUNNER_POOL" == "public"', '"$RUNNER_POOL" != "private"', 1),
-            workflow.replace('"$ACTION" == "build"', '"$ACTION" == "release"', 1),
-            workflow.replace('"$INCLUDE_WEBOS_BUILD" == "false"', '"$INCLUDE_WEBOS_BUILD" == "true"', 1),
+            workflow.replace('"$ACTOR" == "snapetech"', '"$ACTOR" != ""'),
+            workflow.replace('"$RUNNER_POOL" == "public"', '"$RUNNER_POOL" != "private"'),
+            workflow.replace('"$ACTION" == "build"', '"$ACTION" == "release"'),
+            workflow.replace('"$INCLUDE_WEBOS_BUILD" == "false"', '"$INCLUDE_WEBOS_BUILD" == "true"'),
         )
         for changed in mutations:
             with self.subTest(changed=changed[:80]):
@@ -1629,7 +1629,7 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("owner-only QA build paths", result.stderr)
 
-    def test_qa_branch_cannot_dispatch_private_webos_validation(self) -> None:
+    def test_qa_branch_private_webos_validation_is_owner_scoped(self) -> None:
         workflow = self._workflow()
         request = workflow.split("      - name: Resolve release request\n", 1)[1].split(
             "      - name: Verify hosted tvOS runner-acquisition retry source\\n", 1
@@ -1639,15 +1639,78 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
             '"$ACTOR" == "snapetech"',
             '"$REF_NAME" == qa/*',
             '"$ACTION" == "build"',
-            '"$MODE" == "release"',
-            '"$RUNNER_POOL" == "public"',
-            '"$INCLUDE_WEBOS_BUILD" == "false"',
+            '"$MODE" == "webos-validation" && "$RUNNER_POOL" == "hybrid"',
+            '"$INCLUDE_WEBOS_BUILD_INPUT" == "true"',
             '"$INCLUDE_APPLE_STORE_BUILD" == "false"',
             '"$PREPARE_HOMEBREW_CASK" == "false"',
+            '"$PRIVATE_APPLE_SIGNING_UNAVAILABLE" == "false"',
+            '-z "$APPLE_STORE_IDENTITY_INPUT"',
+            '"$APPLE_STORE_CONFLICTING_INPUTS" == "false"',
+            '-z "$CANDIDATE_REF$REUSE_PLATFORMS$REUSE_ANDROID$REUSE_WEBOS$MACOS_COMPILATION_JOB$MACOS_PACKAGE_RUN"',
+            '-z "$RECOVERY_SOURCE_SHA$RECOVERY_PRODUCT_SHA$REUSE_REPAIRED_RUN$RUNNER_ACQUISITION_RETRY_OF"',
         ):
             with self.subTest(required=required):
                 self.assertIn(required, request)
-        self.assertNotIn('"$MODE" == "webos-validation" && "$RUNNER_POOL" == "private"', request)
+        guard_start = request.index("          QA_BUILD_ALLOWED=false")
+        guard_end = request.index('\n          if [[ ( "$REF_TYPE" != "branch"', guard_start)
+        guard = request[guard_start:guard_end]
+        base_env = {
+            "EVENT_NAME": "workflow_dispatch",
+            "ACTOR": "snapetech",
+            "REF_TYPE": "branch",
+            "REF_NAME": "qa/headless-build-qualification-20261218",
+            "ACTION": "build",
+            "MODE": "webos-validation",
+            "RUNNER_POOL": "hybrid",
+            "INCLUDE_WEBOS_BUILD_INPUT": "true",
+            "INCLUDE_APPLE_STORE_BUILD": "false",
+            "PREPARE_HOMEBREW_CASK": "false",
+            "PRIVATE_APPLE_SIGNING_UNAVAILABLE": "false",
+            "APPLE_STORE_IDENTITY_INPUT": "",
+            "APPLE_STORE_CONFLICTING_INPUTS": "false",
+            "CANDIDATE_REF": "",
+            "REUSE_PLATFORMS": "",
+            "REUSE_ANDROID": "",
+            "REUSE_WEBOS": "",
+            "MACOS_COMPILATION_JOB": "",
+            "MACOS_PACKAGE_RUN": "",
+            "RECOVERY_SOURCE_SHA": "",
+            "RECOVERY_PRODUCT_SHA": "",
+            "REUSE_REPAIRED_RUN": "",
+            "RUNNER_ACQUISITION_RETRY_OF": "",
+            "REBUILD_MACOS": "false",
+            "REBUILD_IOS": "false",
+            "REBUILD_TVOS": "false",
+            "REBUILD_LINUX": "false",
+        }
+
+        def allowed(overrides: dict[str, str] | None = None) -> bool:
+            result = subprocess.run(
+                ["bash", "-e", "-u", "-o", "pipefail", "-c",
+                 guard + '\nprintf "qa_build_allowed=%s\\n" "$QA_BUILD_ALLOWED"'],
+                env={**os.environ, **base_env, **(overrides or {})},
+                text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return "qa_build_allowed=true" in result.stdout
+
+        self.assertTrue(allowed())
+        for override in (
+            {"ACTOR": "other-writer"},
+            {"EVENT_NAME": "push"},
+            {"REF_NAME": "main"},
+            {"RUNNER_POOL": "public"},
+            {"RUNNER_POOL": "private"},
+            {"MODE": "release"},
+            {"INCLUDE_WEBOS_BUILD_INPUT": "false"},
+            {"INCLUDE_APPLE_STORE_BUILD": "true"},
+            {"PRIVATE_APPLE_SIGNING_UNAVAILABLE": "true"},
+            {"CANDIDATE_REF": "v3.0.64"},
+            {"RECOVERY_SOURCE_SHA": "0123456789abcdef"},
+            {"RUNNER_ACQUISITION_RETRY_OF": "12345"},
+        ):
+            with self.subTest(override=override):
+                self.assertFalse(allowed(override))
         self.assertIn("needs.select-runners.outputs.webos == 'private'", workflow)
 
     def test_tizen_qa_tester_package_is_owner_scoped_and_nonpublishing(self) -> None:
