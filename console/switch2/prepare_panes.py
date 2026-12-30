@@ -22,6 +22,25 @@ Video *videoOpen(const char *path,""")
 
     copy(Path(__file__).with_name("pane_output.h"), src)
     copy(Path(__file__).with_name("grid_stats.h"), src)
+    copy(Path(__file__).with_name("pane_audio.h"), src)
+    copy(Path(__file__).with_name("video_budget.h"), src)
+    edit("video.c", '#include "fel_policy.h"', '#include "fel_policy.h"\n#include "video_budget.h"')
+    edit("video.c", "    VideoStats stats;", "    uint64_t budget;\n    VideoStats stats;")
+    edit("video.c", "    if (!openDecoder(v, st, error, error_size)) {", """    v->budget = plz_video_estimate_shared(v->width, v->height, v->pane);
+    if (v->budget && !plz_video_reserve(v->budget)) {
+        snprintf(error, error_size, "%s", T("Decoder memory budget reached. Close a pane or choose a smaller source."));
+        videoClose(v);
+        return NULL;
+    }
+    if (!openDecoder(v, st, error, error_size)) {""")
+    edit("video.c", """void videoClose(Video *v)
+{
+    if (!v)
+        return;""", """void videoClose(Video *v)
+{
+    if (!v)
+        return;
+    if (v->budget) { plz_video_release(v->budget); v->budget = 0; }""")
     edit("audio.h", "void audioClose(Audio *a);", """void audioClose(Audio *a);
 Audio *audioOpenPane(const char *path, int64_t position, int volume, bool paused);""")
     edit("audio.c", "    bool queued[BUFFER_COUNT];", """    bool queued[BUFFER_COUNT];

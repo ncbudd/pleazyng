@@ -25,9 +25,9 @@ static void svcSleepThread(uint64_t delay){ticks+=delay;}
 
 #include "../switch2/record.c"
 
-enum Mode { RAW, TRUNCATED, INTERRUPTED, DEADLINE, VOD, STOP, DISCARD, SHORT_WINDOW };
+enum Mode { RAW, TRUNCATED, INTERRUPTED, DEADLINE, VOD, STOP, DISCARD, SHORT_WINDOW, LIVE, GAP, STATUS };
 static enum Mode mode;
-static unsigned requests;
+static unsigned requests, playlist_calls;
 static uint8_t packets[188*10];
 static bool netFetch(NetClient *c,const NetRequest *req,Sink sink,void *user,long *code,char *err,size_t n) {
     (void)err;(void)n;
@@ -35,9 +35,24 @@ static bool netFetch(NetClient *c,const NetRequest *req,Sink sink,void *user,lon
     ++requests;
     *code=200;
     if(plz_hls_url(req->url)) {
+        if(mode==LIVE) {
+            ++playlist_calls;
+            const char *first="#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:10\n#EXTINF:1.5,\na.ts\n#EXTINF:1.5,\nb.ts\n#EXTINF:1.5,\nc.ts\n";
+            const char *second="#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:12\n#EXTINF:1.5,\nc.ts\n#EXTINF:1.5,\nd.ts\n#EXT-X-ENDLIST\n";
+            const char *list=playlist_calls==1?first:second;
+            return sink(list,strlen(list),user);
+        }
+        if(mode==GAP) {
+            ++playlist_calls;
+            const char *list=playlist_calls==1?
+                "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:10\n#EXTINF:1.5,\na.ts\n":
+                "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:13\n#EXTINF:1.5,\nd.ts\n#EXT-X-ENDLIST\n";
+            return sink(list,strlen(list),user);
+        }
         const char *list="#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1.5,\na.ts\n#EXTINF:1.5,\nb.ts\n#EXT-X-ENDLIST\n";
         return sink(list,strlen(list),user);
     }
+    if(mode==STATUS && strstr(req->url,"/b.ts")) {*code=302;return true;}
     if(strstr(req->url,"/b.ts")&&(mode==STOP||mode==DISCARD)) {
         assert(sink(packets,17,user));
         rec.discard=mode==DISCARD;
@@ -56,7 +71,7 @@ static bool netFetch(NetClient *c,const NetRequest *req,Sink sink,void *user,lon
     return mode!=INTERRUPTED;
 }
 static void check(enum Mode test,unsigned calls,unsigned copies) {
-    mode=test;requests=0;
+    mode=test;requests=0;playlist_calls=0;
     rec.stop=rec.discard=rec.error=rec.done=false;
     rec.ts=(PlzTs){0};rec.start=ticks;rec.check=0;rec.message=NULL;
     rec.budget=mode==SHORT_WINDOW?2:60;
@@ -89,6 +104,9 @@ int main(void) {
     check(STOP,3,1);
     check(DISCARD,3,0);
     check(SHORT_WINDOW,2,1);
-    puts("Switch recorder deadlines, duration, transport failures, save and discard passed");
+    check(LIVE,6,4);
+    check(GAP,3,0);
+    check(STATUS,3,0);
+    puts("Switch recorder deadlines, duration, live sliding, gaps, status failures, save and discard passed");
     return 0;
 }

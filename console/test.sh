@@ -27,6 +27,12 @@ $cpp -Iconsole/common -Iconsole/xbox console/xbox/xbox_probe.cpp \
 # The Switch 2 Makefile's host target must stay intact for a devkit build.
 make -n -C console/switch2 host >/dev/null
 bash -n console/switch2/build.sh
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/switch2 console/tests/fel_policy.c -o "$tmp/fel-policy"
+"$tmp/fel-policy"
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/motion_pacing.c -o "$tmp/motion-pacing"
+"$tmp/motion-pacing"
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/switch2 console/tests/pane_budget.c -o "$tmp/pane-budget"
+"$tmp/pane-budget"
 cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/pane_output.c -o "$tmp/pane-output"
 "$tmp/pane-output"
 cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/grid_stats.c -o "$tmp/grid-stats"

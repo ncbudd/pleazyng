@@ -18,6 +18,8 @@
 #define PLZ_INFLATE stbi_zlib_decode_noheader_buffer
 #include "novel.h"
 #include "extras.h"
+#include "pane_audio.h"
+#include "video_budget.h"
 
 #define PAPER GFX_RGB(233,238,244)
 #define MINT GFX_RGB(107,230,199)
@@ -218,6 +220,21 @@ static struct {Video *v;uint64_t clock,last;bool started;char path[1024];} panes
 static int focus=-1,audible=-1;
 static Audio *paneAudio;
 static uint64_t audioStart;
+static PlzVideoBudget videoBudget = {0, PLZ_VIDEO_BUDGET};
+int plz_video_reserve(uint64_t bytes) {
+    uint64_t used = __atomic_load_n(&videoBudget.used, __ATOMIC_RELAXED);
+    for (;;) {
+        if (bytes > videoBudget.limit - used) return 0;
+        if (__atomic_compare_exchange_n(&videoBudget.used, &used, used + bytes, 0,
+                                        __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return 1;
+    }
+}
+void plz_video_release(uint64_t bytes) {
+    __atomic_sub_fetch(&videoBudget.used, bytes, __ATOMIC_RELAXED);
+}
+uint64_t plz_video_estimate_shared(int w, int h, int pane) {
+    return plz_video_estimate(w, h, pane);
+}
 static void mainAudio(void) {
     if(paneAudio)audioClose(paneAudio);
     paneAudio=NULL;audible=-1;
@@ -360,12 +377,15 @@ bool plzGrid(Player *player,const GfxVideoFrame *primary,uint64_t now) {
                 mainAudio();
                 paneNote="Pane audio ended. Main sound restored.";noteUntil=now+4000000000ULL;
             } else if(!paused&&audioClock(paneAudio,&heard)&&heard>=0) {
-                int64_t drift=heard-(int64_t)panes[i].clock;
-                if(drift>=-400000000LL&&drift<=400000000LL) {
-                    panes[i].clock=(uint64_t)heard;audioStart=now;
+                uint64_t syncedClock=panes[i].clock,syncedStart=audioStart;
+                int sync=plz_pane_audio_sync(heard,panes[i].clock,now,audioStart,&syncedClock,&syncedStart);
+                if(sync>0){panes[i].clock=syncedClock;audioStart=syncedStart;}
+                else if(sync<0) {
+                    mainAudio();
+                    paneNote="Pane audio could not sync. Main sound restored.";noteUntil=now+4000000000ULL;
                 }
             }
-            if(paneAudio&&!paused&&now>audioStart+5000000000ULL) {
+            if(paneAudio&&!paused&&now>audioStart+PLZ_AUDIO_SYNC_TIMEOUT_NS) {
                 mainAudio();
                 paneNote="Pane audio could not sync. Main sound restored.";noteUntil=now+4000000000ULL;
             }

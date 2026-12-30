@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT / "console/video"))
 from extract import generate
 from prepare_party import prepare
 from prepare_panes import prepare_panes
+from prepare_gl import prepare_gl
 
 tree = Path(sys.argv[1])
 src = tree / "source"
@@ -87,13 +88,14 @@ edit("gfx.h", "// A decoded video frame: NV12", """typedef struct {
 bool plzHdrShaderReady(void);
 // A decoded video frame: NV12""")
 edit("gfx.h", "float hdr_peak;", "PlzColor plz;\n    float hdr_peak;")
-edit("video.c", '#include "video.h"', '#include "video.h"\n#include "fel.h"')
+edit("video.c", '#include "video.h"', '#include "video.h"\n#include "fel.h"\n#include "fel_policy.h"')
 edit("video.c", "} Slot;", "    PlzColor plz;\n    bool tried_wide, wide_room;\n} Slot;")
 edit("video.c", "char description[96];", """char description[96], enhanced[128], mapped[128];
     PlzLayers layers;
     PlzColor transform;
     int dv_profile;
-    bool map_rpu;""")
+    bool map_rpu, fel_available;
+    PlzFelPacer fel_policy;""")
 edit("video.c", "s->pts_ns = pts_ns;\n    *copy_ms", "s->plz = v->transform;\n    s->pts_ns = pts_ns;\n    *copy_ms")
 edit("video.c", ".hdr = hdr, .hdr_peak = hdr_peak,", ".hdr = hdr, .hdr_peak = hdr_peak, .plz = v->shown.plz,")
 edit("video.c", "return v->description;", "return v->shown.plz.used ? (v->shown.plz.residual ? v->enhanced : v->mapped) : v->description;")
@@ -115,6 +117,9 @@ edit("video.c", "    openHdr(v, par);", r"""
         v->dv_profile = r->dv_profile;
         plz_layers_clear(&v->layers);
         v->map_rpu = can_map && transfer == AVCOL_TRC_SMPTE2084;
+        v->fel_available = v->map_rpu;
+        v->layers.threads = max_threads ? 2 : (cpuCores() >= 8 ? 4 : 2);
+        plz_fel_pacer_reset(&v->fel_policy);
         v->layers.enabled = v->map_rpu && r->dv_profile == 7;
         if (par->extradata_size >= 23 && par->extradata[0] == 1)
             v->layers.lengths = 1 + (par->extradata[21] & 3);
@@ -132,7 +137,13 @@ edit("video.c", "    if (last)\n        avcodec_send_packet(v->software, NULL);"
     if (last) plz_layers_send(&v->layers, NULL, v->time_base);
     if (last)
         avcodec_send_packet(v->software, NULL);""")
-edit("video.c", "avcodec_flush_buffers(v->software);", "plz_layers_clear(&v->layers);\n        avcodec_flush_buffers(v->software);")
+edit("video.c", "avcodec_flush_buffers(v->software);", """plz_layers_clear(&v->layers);
+        if (v->fel_available) {
+            v->map_rpu = true;
+            v->layers.enabled = v->dv_profile == 7;
+        }
+        plz_fel_pacer_reset(&v->fel_policy);
+        avcodec_flush_buffers(v->software);""")
 edit("video.c", "avcodec_free_context(&v->software);", "plz_layers_clear(&v->layers);\n    avcodec_free_context(&v->software);")
 edit("video.c", "static bool takeSoftwareFrames(Video *v)", r"""
 static bool plzColor(PlzColor *out, const AVFrame *f) {
@@ -162,10 +173,16 @@ edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """     
             pthread_mutex_lock(&v->lock);
             int64_t clock = v->clock_ns;
             pthread_mutex_unlock(&v->lock);
-            if (v->dv_profile != 5 && clock != SWFRAME_NO_CLOCK && clock > pts_ns && clock - pts_ns > 2 * v->frame_ns) {
-                if (++v->layers.late >= 4) { plz_layers_suspend(&v->layers); v->map_rpu=false; }
+            int decision = plz_fel_decide(&v->fel_policy, v->dv_profile, clock, pts_ns,
+                                          v->frame_ns, SWFRAME_NO_CLOCK);
+            if (decision == PLZ_FEL_SKIP) {
+                // Keep the enhancement timestamp pairing intact while the
+                // compatible base picture takes this late frame.
+                plz_layers_skip(&v->layers, f);
+            } else if (decision == PLZ_FEL_SUSPEND) {
+                plz_layers_suspend(&v->layers);
+                v->map_rpu = false;
             } else {
-                v->layers.late = 0;
                 int mode=0;
                 if(plzColor(&v->transform,f)) {
                     if(pts_ns>=v->skip_until_ns && f->width==v->width && f->height==v->height) {
@@ -272,8 +289,9 @@ prepare(src, Path(sys.argv[2]))
 # Keep the default menu pad on player one. Read players 2-4 independently during direct play.
 edit("main.c","padConfigureInput(1, HidNpadStyleSet_NpadStandard);","padConfigureInput(4, HidNpadStyleSet_NpadStandard);")
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "motion_pool.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h", "record_hls.h", "record_window.h"):
+for name in ("novel.h", "midpoint.h", "motion_pool.h", "motion_pacing.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h", "record_hls.h", "record_window.h"):
     shutil.copy(ROOT / "console/common" / name, src)
+shutil.copy(ROOT / "console/switch2/fel_policy.h", src)
 for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "motion_pool.cpp", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
@@ -352,49 +370,50 @@ edit("gfx_gl.c","g_video_id = f->id;","g_video_id = f->id; g_last_plane = f->y;"
 edit("gfx_gl.c","frame->id != g_video_id","frame->y != g_last_plane || frame->id != g_video_id")
 edit("video.c",'#include "fel.h"', '''#include "fel.h"
 #include "motion_pool.h"
+#include "motion_pacing.h"
 #include <libavutil/time.h>
 static int motionEnabled;
 void plzSetMotion(bool enabled) { __atomic_store_n(&motionEnabled,enabled,__ATOMIC_RELAXED); }''')
 edit("video.c","    unsigned frame_id;","""    unsigned frame_id;
     uint8_t *motion;
     PlzMotionPool *motion_workers;
-    unsigned backoff;
+    PlzMotionPacer motion_pacer;
     bool tried, between, fresh;
     GfxVideoFrame mid;""")
 edit("video.c","    free(v);","    plzMotionFree(v->motion_workers); free(v->motion);\n    free(v);")
-edit("video.c","    v->seek_requested = true;", "    v->fresh = v->between = false;\n    v->seek_requested = true;")
+edit("video.c","    v->seek_requested = true;", "    v->fresh = v->between = false;\n    plz_motion_reset(&v->motion_pacer);\n    v->seek_requested = true;")
 edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
         v->fresh=taken;v->between=v->tried=false;
-        if(v->backoff)--v->backoff;
+        plz_motion_frame(&v->motion_pacer);
     }
     int64_t gap=0,start=0; size_t pixels=(size_t)v->width*v->height;
     if (!taken && !previewed && v->fresh && !v->tried && !v->max_threads &&
-        !v->backoff && v->count && !v->hdr && !v->dv_profile && v->width<=3840 &&
+        !v->motion_pacer.backoff && v->count && !v->hdr && !v->dv_profile && v->width<=3840 &&
         v->height<=2160 && __atomic_load_n(&motionEnabled,__ATOMIC_RELAXED)) {
         Slot *next=&v->slots[v->head];
-        int64_t delta=next->pts_ns-v->shown.pts_ns;
-        if(delta>=30000000 && delta<=52000000 && media_ns>=v->shown.pts_ns+delta/2 &&
-           next->pts_ns-media_ns>=5000000) {
+        gap=plz_motion_window(v->shown.pts_ns,next->pts_ns,media_ns);
+        if(gap) {
             v->tried=true;
             start=av_gettime_relative();
             if(!v->motion) {
                 v->motion=malloc(pixels*3);
-                if(v->motion && !v->pane && pixels>=1920u*1080u)v->motion_workers=plzMotionCreate();
+                if(v->motion && pixels>=1920u*1080u)
+                    v->motion_workers=plzMotionCreateWith(v->pane?1:3);
             }
             if(v->motion) {
                 // The presenter owns shown until its next call. Only snapshot
                 // the queue slot that can be recycled on a concurrent seek.
                 uint8_t *b=v->motion;
                 memcpy(b,next->y,pixels);memcpy(b+pixels,next->uv,pixels/2);
-                gap=next->pts_ns-media_ns;
-            }
+            } else gap=0;
         }
     }
     int hdr = v->hdr_convert ?''')
 edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
         uint8_t *out=v->motion+pixels*3/2;
         bool ready=plzMotionFrame(v->motion_workers,v->shown.y,v->shown.uv,v->motion,v->motion+pixels,out,v->width,v->height);
-        if((av_gettime_relative()-start)*1000+2000000>=gap)v->backoff=120;
+        int64_t elapsed=(av_gettime_relative()-start)*1000;
+        if(!plz_motion_complete(&v->motion_pacer,gap,elapsed)) ++v->stats.budget_misses;
         else if(ready) {
             v->mid=v->frame;v->mid.y=out;v->mid.uv=out+pixels;
             v->mid.id=++v->frame_id;v->between=true;
@@ -416,8 +435,7 @@ edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
             if (v->shown.plz.residual) ++v->stats.fel;
             else ++v->stats.rpu;
         }""")
-edit("video.c","if((av_gettime_relative()-start)*1000+2000000>=gap)v->backoff=120;",
-     "if((av_gettime_relative()-start)*1000+2000000>=gap){v->backoff=120;++v->stats.budget_misses;}")
+
 edit("video.c","v->mid.id=++v->frame_id;","v->mid.id=++v->frame_id;++v->stats.midpoints;")
 edit("video.c","    VideoStats s = v->stats;", """    pthread_mutex_t *lock = (pthread_mutex_t *)&v->lock;
     pthread_mutex_lock(lock);
@@ -446,3 +464,4 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
     }''')
 
 prepare_panes(src, edit)
+prepare_gl(src, edit)

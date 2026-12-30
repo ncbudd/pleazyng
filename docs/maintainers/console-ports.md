@@ -70,9 +70,15 @@ error or five seconds without audio sync returns sound to the main title.
 Only one pane writes to audout. The muted main player uses a paced queue
 to keep its provider session, clock and progress. Secondary players keep
 a two-thread limit for base video decoding, with automatic FEL and optional
-SDR motion processing available independently. End playback with the grid
-open to save active pane counts in `last-grid.json`. Verify audio focus,
-pause, volume, loss of a stream and recovery with real hardware.
+SDR motion processing available independently. Pane admission accounts for
+queue, wide-frame, motion and decoder memory against a shared 2.5 GiB
+budget and rejects a new source before allocating when it would exceed the
+budget. Playback follows a plausible audible clock within 1.5 seconds
+instead of requiring the old 400 ms window. The GPU keeps one texture pair
+per source, so unchanged panes are not uploaded again every frame. End
+playback with the grid open to save active pane counts in `last-grid.json`.
+Verify audio focus, pause, volume, a slow sync jump, decoded-stream
+exhaustion and recovery with real hardware.
 On Xbox enable multiview before choosing sources. Select **Start multiview**,
 move focus with the D-pad, press A to enlarge or restore and B to close.
 Xbox opens independent decoders for seekable, supported sources. Automatic
@@ -200,9 +206,11 @@ Both clients run the learned confidence model from the PS5 path on CPU.
 The model gates block motion estimates and rejects scene cuts. For primary
 video of 1920 × 1080 pixels or larger, up to three persistent workers share
 the work with the presenter in groups of four tile rows. All rows vote on
-the same scene cut before the player can display a midpoint. Secondary
-panes and smaller video keep their existing single-caller path. Switch 2
-backs off when time is short. Xbox requires limited-range BT.709 and
+the same scene cut before the player can display a midpoint. On Switch 2,
+1080p and larger secondary panes get one helper worker each and smaller
+video stays single-caller. Switch 2 backs off when time is short: a miss
+starts with four frames, doubles up to the 120-frame pause and resets after
+a timely midpoint or a seek. Xbox requires limited-range BT.709 and
 returns to system playback after four consecutive late frames. There is
 no console NPU or sustained 4K interpolation claim.
 
@@ -215,12 +223,15 @@ presentation, thermal behavior and all HDMI processing.
 ### Switch 2 processing
 
 The Switch 2 build uses a checked source overlay, the pinned ounce-devkit
-recipe, and GPU rendering. The toolchain still resolves packages from its
-package repositories. The corresponding source archive contains the prepared
-player, license notices, FFmpeg and libsmb2 recipes and the portable decoder.
-The app rejects excessive frame sizes before allocating its NV12 queue. The
-shared rate limit applies to viddec only. Software HEVC has a separate CPU and
-battery budget.
+recipe, and GPU rendering. The pinned devkitPro base image already contains
+devkitA64 r29.2 and every dependency of the [ounce] packages, so the recipe
+does not contact pkg.devkitpro.org; only the pinned ounce package repository
+is used. The corresponding source archive contains the prepared player,
+license notices, FFmpeg and libsmb2 recipes and the portable decoder. The
+app rejects excessive frame sizes before allocating its NV12 queue and
+reserves its queue, wide-frame, motion and decoder estimate from a shared
+video budget. The shared rate limit applies to viddec only. Software HEVC
+has a separate CPU and battery budget.
 
 The enhanced HEVC path validates each picture and its Dolby metadata.
 Supported Profile 5, 7 MEL and 8.1 pictures can use the RPU without an
@@ -233,13 +244,20 @@ and only applies a valid residual with matching timestamps and RPU metadata.
 The portable code reuses Pleazyng's scalar mapping tables, validates the
 picture format, expands half-resolution enhancement samples and applies
 the per-picture colour matrices around PQ in the GPU shader. Enhanced pictures keep 10-bit samples
-through texture sampling. Each slot tries to grow once to P010, which costs
-about 11.9 MiB extra at UHD. If allocation fails, that slot keeps the NV12
-path. The shader combines both bytes before applying the matrices and
-tone mapping to SDR. Check the tenBit count against displayed frames. A seek clears pending enhancement frames.
-Excessive delay, missing or ambiguous pictures and unsupported metadata keep
-the compatible base. Explicit Off disables FEL. Server-converted playback
-usually has no enhancement layer. Test a direct file for FEL.
+through texture sampling. Mapping tables and the expanded-row scratch are
+reused per video instead of allocated per picture; secondary panes get up
+to four enhancement rows at the corrected base-width scratch size. Each slot
+tries once to grow to P010, which costs some 11.9 MiB extra at UHD. If
+allocation fails, that slot keeps the NV12 path. The shader combines both
+bytes before applying the matrices and tone mapping to SDR. Check the tenBit
+count against displayed frames. A seek clears pending enhancement frames and
+re-arms the enhanced path. A frame more than one frame interval late uses its
+compatible base and keeps enhancement timestamp pairing intact; a later
+on-time frame resumes FEL, and sixteen consecutive late frames suspend the
+enhancement decoder until the next seek. Missing or ambiguous pictures and
+unsupported metadata also keep the compatible base. Explicit Off disables
+FEL. Server-converted playback usually has no enhancement layer. Test a
+direct file for FEL.
 
 ### Xbox processing
 
@@ -294,11 +312,13 @@ it off requests conversion for identified DV library sources.
 
 ## Verification and release
 
-- Run `bash console/test.sh` on Linux for route, reader, capture, gateway and motion checks.
+- Run `bash console/test.sh` on Linux for route, reader, capture, gateway,
+  FEL pacing, motion pacing, video-budget, audio-sync and motion checks.
 - Run `bash console/release.sh switch2` with Docker, ImageMagick, glslang,
   a C compiler, pkg-config and FFmpeg development headers. The build executes
   synthetic pixel, timestamp, ownership, seek and fallback checks and compiles
-  the HDR shader before cross-compilation.
+  the HDR shader before cross-compilation. It does not require live access to
+  pkg.devkitpro.org.
 - Use `console/xbox/build.ps1` on Windows with Visual Studio C++, UWP support
   and the Windows SDK. Supply `-Version` and an absolute `-OutDir`.
   Windows tests use the packaged decoder libraries for synthetic FEL

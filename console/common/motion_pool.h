@@ -26,11 +26,12 @@ class PlzMotionPool {
     unsigned count=0,pending=0,epoch=0;
     int votes=0;
     bool stop=false;
-    static constexpr unsigned limit=3;
+    static constexpr unsigned max_workers=3;
+    unsigned helpers=0;
 #ifdef PLZ_POSIX_MOTION
-    pthread_t threads[limit]{};
+    pthread_t threads[max_workers]{};
 #else
-    std::thread threads[limit];
+    std::thread threads[max_workers];
 #endif
     int work() {
         int total=0;
@@ -60,8 +61,9 @@ class PlzMotionPool {
         }
     }
 public:
-    PlzMotionPool() {
-        for(;count<limit;++count) {
+    explicit PlzMotionPool(unsigned requested=3) {
+        helpers=requested<max_workers?requested:max_workers;
+        for(;count<helpers;++count) {
 #ifdef PLZ_POSIX_MOTION
             if(pthread_create(&threads[count],nullptr,[](void *p)->void* {
                 static_cast<PlzMotionPool*>(p)->loop();
@@ -86,7 +88,7 @@ public:
     }
     int compose(const uint8_t *a,const uint8_t *au,const uint8_t *b,const uint8_t *bu,
                 uint8_t *out,int w,int h) {
-        if(!count || !a || !au || !b || !bu || !out || w<32 || h<32 || w>3840 ||
+        if(!helpers || !a || !au || !b || !bu || !out || w<32 || h<32 || w>3840 ||
            h>2160 || ((w|h)&1) || w*h<1920*1080)
             return plz_midpoint_planes(a,au,b,bu,out,w,h,0);
         std::unique_lock<std::mutex> lock(guard);
@@ -108,6 +110,7 @@ extern "C" {
 typedef struct PlzMotionPool PlzMotionPool;
 #endif
 PlzMotionPool *plzMotionCreate(void);
+PlzMotionPool *plzMotionCreateWith(unsigned helpers);
 void plzMotionFree(PlzMotionPool *pool);
 int plzMotionFrame(PlzMotionPool *pool,const uint8_t *a,const uint8_t *au,
                    const uint8_t *b,const uint8_t *bu,uint8_t *out,int w,int h);

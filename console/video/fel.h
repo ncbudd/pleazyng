@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Portable nested HEVC decoder. No PS5 services, HDMI metadata or x86 intrinsics.
 #pragma once
+#include <stdbool.h>
 #include "portable_fel.h"
 #include "dv_base.h"
 
 typedef struct {
     AVCodecContext *decoder;
     AVFrame *picture[16];
-    int count, enabled, lengths;
+    int count, enabled, lengths, threads;
     int64_t last;
     unsigned late;
     unsigned long long composed;
+    plz_curve tables[3];
+    uint16_t *scratch;
+    size_t scratch_count;
 } PlzLayers;
 
 static void plz_layers_clear(PlzLayers *s) {
     avcodec_free_context(&s->decoder);
     while (s->count) av_frame_free(&s->picture[--s->count]);
+    av_freep(&s->scratch);
+    s->scratch_count = 0;
     s->last = AV_NOPTS_VALUE;
     s->late = 0;
     s->composed = 0;
@@ -43,7 +49,7 @@ static void plz_layers_send(PlzLayers *s, const AVPacket *base, AVRational timeb
             s->decoder->max_pixels = 4096 * 2160;
             s->decoder->pkt_timebase = timebase;
             s->decoder->thread_type = FF_THREAD_SLICE;
-            s->decoder->thread_count = 2;
+            s->decoder->thread_count = s->threads > 0 ? (s->threads > 4 ? 4 : s->threads) : 2;
             if (avcodec_open2(s->decoder, codec, NULL) < 0) goto fail;
         }
     }
@@ -143,11 +149,29 @@ static inline void plz_store_code(uint8_t *dst,ptrdiff_t i,uint16_t v,int wide) 
 }
 
 static inline int plz_render_picture(AVFrame *b,AVFrame *e,plz_curve *t,
-                                     uint8_t *luma,uint8_t *chroma,int pitch,int wide) {
+                                     uint8_t *luma,uint8_t *chroma,int pitch,int wide,
+                                     uint16_t **reuse,size_t *reuse_count) {
     if (luma && (!chroma || pitch<b->width))return 0;
     uint16_t *rows=NULL;
     int applied=0;
-    if(e && b->width!=e->width && !(rows=(uint16_t *)av_malloc(3*b->width*sizeof(*rows))))return 0;
+    bool owned_rows=false;
+    if(e && b->width!=e->width) {
+        // Four expanded rows: two luma rows at base width and two chroma rows
+        // at half base width, one row beyond the old 3*width allocation.
+        size_t need=(size_t)b->width*7/2;
+        if(reuse && reuse_count) {
+            if(*reuse_count<need) {
+                uint16_t *grown=(uint16_t *)av_realloc(*reuse,need*sizeof(*grown));
+                if(!grown)return 0;
+                *reuse=grown;*reuse_count=need;
+            }
+            rows=*reuse;
+        } else {
+            rows=(uint16_t *)av_malloc(need*sizeof(*rows));
+            if(!rows)return 0;
+            owned_rows=true;
+        }
+    }
     const AVDOVIMetadata *md=NULL;
     uint16_t simple[3][1024];
     int polynomial=!e && t[0].plain && t[1].plain && t[2].plain;
@@ -216,23 +240,31 @@ static inline int plz_render_picture(AVFrame *b,AVFrame *e,plz_curve *t,
     }
     applied = 1;
 done:
-    av_free(rows);
+    if(owned_rows)av_free(rows);
     return applied;
 }
 
 static inline int plz_map_picture(AVFrame *b,AVFrame *e,plz_curve *t) {
-    return plz_render_picture(b,e,t,NULL,NULL,0,0);
+    return plz_render_picture(b,e,t,NULL,NULL,0,0,NULL,NULL);
 }
 
 static inline int plz_process_packed(PlzLayers *s,AVFrame *b,int profile,
                                  uint8_t *luma,uint8_t *chroma,int pitch,int wide) {
     AVFrame *e=plz_layers_take(s,b);
-    plz_curve *tables=(plz_curve *)av_malloc(3*sizeof(*tables));
-    int mode=tables?plz_frame_tables(b,e,profile,tables):0;
-    if(mode && !plz_render_picture(b,mode==1?e:NULL,tables,luma,chroma,pitch,wide))mode=0;
+    int mode=plz_frame_tables(b,e,profile,s->tables);
+    if(mode && !plz_render_picture(b,mode==1?e:NULL,s->tables,luma,chroma,pitch,wide,
+                                   &s->scratch,&s->scratch_count))mode=0;
     if(mode==1)++s->composed;
-    av_frame_free(&e);av_free(tables);
+    av_frame_free(&e);
     return mode;
+}
+
+// Drop the matching enhancement picture without reconstructing this base
+// frame. Keeping the timestamp pairing intact lets a later frame recover.
+static inline void plz_layers_skip(PlzLayers *s,AVFrame *b) {
+    if(!s->enabled)return;
+    AVFrame *e=plz_layers_take(s,b);
+    av_frame_free(&e);
 }
 static inline int plz_process_to(PlzLayers *s,AVFrame *b,int profile,
                                  uint8_t *luma,uint8_t *chroma,int pitch) {

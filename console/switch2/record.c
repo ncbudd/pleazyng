@@ -54,7 +54,7 @@ static bool writeData(const void *data,size_t size,void *unused) {
         size_t len=size>PLZ_TS_CHUNK?PLZ_TS_CHUNK:size;
         int n=plz_ts_feed(&rec.ts,src,len,rec.out);
         if(n<0 || (n && fwrite(rec.out,1,(size_t)n,rec.file)!=(size_t)n)) {
-            rec.error=true;return false;
+            rec.error=true;rec.message="Storage write failed. Capture stopped.";return false;
         }
         src+=len;size-=len;rec.mib=(unsigned)(rec.ts.bytes>>20);
     }
@@ -67,7 +67,11 @@ typedef struct {
 } RecBuffer;
 static bool collectPart(const void *data,size_t size,void *opaque) {
     RecBuffer *b=opaque;
-    if(recordStopped()||size>b->limit-b->size){b->rejected=true;return false;}
+    if(recordStopped()||size>b->limit-b->size){
+        b->rejected=true;
+        if(!recordStopped())rec.message="HLS playlist or segment exceeds the size limit.";
+        return false;
+    }
     memcpy(b->data+b->size,data,size);b->size+=size;
     return true;
 }
@@ -100,7 +104,7 @@ static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segm
             if(!statvfs(rec.folder,&stats)&&(uint64_t)stats.f_bavail*stats.f_bsize<(128u<<20)){
                 rec.message="Storage low. Capture stopped.";return true;
             }
-            if(fwrite(segment,1,n,rec.file)!=n)return false;
+            if(fwrite(segment,1,n,rec.file)!=n){rec.error=true;rec.message="Storage write failed. Capture stopped.";return false;}
             rec.ts.bytes+=n;rec.mib=(unsigned)(rec.ts.bytes>>20);
             plz_hls_advance(&cursor,list,i);
             if(cursor.duration>=rec.budget*1000u)return true;
@@ -133,8 +137,9 @@ static void *recordStream(void *unused) {
     }
     bool saved=!fclose(rec.file) && !rec.discard && !rec.error && status==200 && plz_ts_ready(&rec.ts);
     if(!saved || rename(rec.temp,rec.path)) {
+        const char *kept=rec.message;
         remove(rec.temp);
-        rec.message=rec.discard?"Recording discarded.":"Check storage and use direct TS or a clear HTTPS HLS media playlist.";
+        rec.message=rec.discard?"Recording discarded.":kept?kept:"Check storage and use direct TS or a clear HTTPS HLS media playlist.";
     } else if(!rec.message) {
         rec.message=rec.ts.bytes==PLZ_TS_LIMIT?"Saved at the 4095 MiB file limit.":
             rec.stop || (clockNs()-rec.start)/1000000000ULL>=rec.budget?

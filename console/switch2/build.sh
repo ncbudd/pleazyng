@@ -33,6 +33,11 @@ g++ -std=c++17 -Wall -Wextra -Werror -fno-rtti -fno-exceptions -DPLZ_RELAY_TEST 
 cc -std=c11 -Wall -Wextra -I"$app/source" console/video/test.c -o "$work/fel-test" \
   $(pkg-config --cflags --libs libavcodec libavutil) -lm
 "$work/fel-test"
+if cc -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -I"$app/source" \
+    console/video/test.c $(pkg-config --cflags --libs libavcodec libavutil) -lm \
+    -o "$work/fel-test-sanitize" 2>/dev/null; then
+  ASAN_OPTIONS=detect_leaks=0 "$work/fel-test-sanitize"
+fi
 python3 - "$app/source/gfx_gl.c" "$work/hdr.frag" <<'PY'
 import ast, pathlib, sys
 source = pathlib.Path(sys.argv[1]).read_text()
@@ -69,6 +74,29 @@ cp console/switch2/NOTICE "$app/NOTICE.pleazyng"
 # references and the source of every Pleazyng component linked into the NRO.
 sed -i -E 's/^TARGET[[:space:]]*:=.*/TARGET := pleazyng-switch2/;s/^APP_TITLE[[:space:]]*:=.*/APP_TITLE := Pleazyng/;s/^APP_AUTHOR[[:space:]]*:=.*/APP_AUTHOR := Snape Technologies/;s/^APP_VERSION[[:space:]]*:=.*/APP_VERSION := '"$version"'/' "$app/Makefile"
 sed -i 's/glslang-tools curl ca-certificates/glslang-tools curl ca-certificates cmake python3/' "$work/devkit/Dockerfile"
+# The pinned base image already contains devkitA64 r29.2 (GCC 15.2) and every
+# devkitPro dependency of the [ounce] packages. Do not sync pkg.devkitpro.org
+# during the build: it is unnecessary and makes an otherwise reproducible
+# build depend on that service being reachable.
+python3 - "$work/devkit/Dockerfile" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+old = """RUN dkp-pacman -Sy --noconfirm devkitA64 && \\
+    /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc --version | head -n 1
+"""
+new = """RUN set -eu; \\
+    gccver=$(/opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpfullversion); \\
+    echo "devkitA64 GCC $gccver"; \\
+    awk -F. -v v="$gccver" 'BEGIN { split(v,p,"."); exit !(p[1]+0>15 || (p[1]+0==15 && p[2]+0>=2)) }'; \\
+    sed -i -E -e 's@^(Server = https://pkg\\.devkitpro\\.org.*)@# disabled for the pinned image: \\1@' \\
+        -e '/^\\[dkp-libs\\]/d' -e '/^\\[dkp-linux\\]/d' /opt/devkitpro/pacman/etc/pacman.conf; \\
+    ! grep -Eq '^(Server = https://pkg\\.devkitpro\\.org|\\[dkp-)' /opt/devkitpro/pacman/etc/pacman.conf
+"""
+if old not in text:
+    raise SystemExit("pinned devkit Dockerfile changed; review the toolchain update step")
+path.write_text(text.replace(old, new, 1))
+PY
 tar -C "$work" -czf "$out/pleazyng-switch2-source.tar.gz" player devkit pleazyng direct-deps
 docker build -t ounce-devkit:latest "$work/devkit"
 docker run --rm --user "$(id -u):$(id -g)" --network none -v "$work:/work" -w /work/pleazyng \
