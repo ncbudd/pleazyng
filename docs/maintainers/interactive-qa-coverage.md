@@ -5151,3 +5151,29 @@ before Settings when Settings is hidden in the collapsed rail. macOS run
 at `1f238935` remains queued for the MilkRust receipt fix. Both retain their
 own exact source identities. No current Windows or macOS interaction pass is
 claimed.
+
+## Live execution checkpoint — 2026-12-30 20:53 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`eae7eacceb5489f443b0a1b2009a52b4d3ad069a`.
+
+Windows integration run
+[`52833888425`](https://github.com/snapetech-org/pleazyng/actions/runs/52833888425)
+at `eec6a7f8` has a cancellation request outstanding; its x64 job was still
+running when checked. That source opened More from the collapsed rail, which
+is a screen action menu. Commit `eae7eacce` now selects the rail's collapsed
+Settings control with `find.bySemanticsLabel('Settings')`; Dart formatting and
+diff checks pass. The exact-source Windows x64 and ARM64 rerun
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+is active.
+
+Linux run
+[`52836639519`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639519)
+at `a7796797` remains active on x64 and ARM64. Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at the same source has phone, Fold and Fire TV interaction active, Fire Tablet
+queued, and iOS simulator and CocoaPods jobs queued. Commit `eae7eacce` only
+changed the Windows integration test; these mobile/Linux source runs still
+cover the same app and platform-specific QA files. macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. None of these lanes has a current pass result.
