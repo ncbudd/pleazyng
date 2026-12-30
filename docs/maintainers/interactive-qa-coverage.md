@@ -3816,5 +3816,24 @@ referenced the matrix context. Commit `988ac0e9c` moves architecture selection
 into a dynamic matrix. Its eight focused workflow tests and YAML parsing pass.
 The automatic patched-engine recheck
 [`52687809114`](https://github.com/snapetech-org/pleazyng/actions/runs/52687809114)
-is active on x64 and ARM64. The stock-engine probe has not yet been dispatched;
-neither Windows architecture is qualified.
+is active on x64 and ARM64. The separate stock-engine x64 comparison
+[`52688180085`](https://github.com/snapetech-org/pleazyng/actions/runs/52688180085)
+was dispatched at the `c1d77992a` workflow revision and is still building the
+Windows app at the 05:50 UTC checkpoint. Neither Windows architecture is
+qualified while the patched and stock probes are incomplete.
+
+### Fresh-client Linux and current mobile matrix — 2026-12-30 05:50 UTC
+
+Linux run
+[`52688765001`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765001)
+from `ee09d9c3e91363f982561f660853e196a8b5f4b5` is building x64 and ARM64.
+This run includes a separate fresh-process AT-SPI snapshot after the detail
+Back timeout so the exported tree can be compared with the in-session client.
+No result is available yet; Linux interaction qualification remains open.
+
+The exact-source mobile matrix
+[`52688765057`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765057)
+from the same source has phone, foldable, and Fire TV jobs active. Tablet,
+Amazon Fire Tablet, Automotive, iOS simulator, and iOS CocoaPods-lock lanes are
+queued or waiting for matrix capacity. These lanes have not yet qualified the
+current source.
