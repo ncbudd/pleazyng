@@ -7,6 +7,7 @@ This archive contains generated patterns, a Python 3.11+ fixture server, device 
 
 - **Switch 2** — In the [Switch build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-switch2.yml) unpack switch2-native. On a system already prepared for compatible homebrew, place pleazyng-switch2.nro at `sdmc:/switch/pleazyng/pleazyng-switch2.nro`. Copy media to an SD folder. Test handheld and docked separately.
 - **Xbox Series S and Series X** — Unpack xbox-native from the [Xbox build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-xbox.yml). Use Device Portal in Developer Mode with pleazyng-xbox-x64.msixbundle and its matching dependencies from pleazyng-xbox-dependencies.zip. Record deployment errors and the package version. Use separate reports on the two models.
+- **Browser** — Extract browser-player from Console release contracts. Serve the inner ZIP contents as a static site on HTTPS or localhost. Open the directory URL ending in a slash and allow its origin on the test server. Save and download /pulse.mp3, take the browser offline, reload and play the copy. Delete the copy after testing.
 - **Roku** — Use the channel ZIP inside roku-channel from Console release contracts with the development installer. Record Roku OS version and play via a supported source.
 - **PS5 and PS5 Pro** — Use the native image from the [PS5 build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-ps5.yml). Check saved games in two local profiles. The Downloads folder is shared on the device.
 - **Other editions** — Use the platform's actual test build. Record store or direct distribution and connected accessories. Use a local file, test library or network source supported by that edition. A report template does not establish that an installer or a particular feature exists.
@@ -45,6 +46,10 @@ synthetic media, never device reports. Keep the server on the test network.
 - On Roku use **Saved media and playlists**, on Vega use **Saved media, playlists and podcasts** and on HarmonyOS use **Podcasts and saved media**. Save the origin followed by `/public.m3u` and `/podcast.xml`. Test search, favorites, cold start, playback and removal without signing in to a media server. Confirm a link with a query string cannot be saved.
 - On PS5 open **Live TV → Record a live stream** and select a duration. Enter the origin followed by `/live.ts`. Stop after 25 seconds and replay the recording from Downloads. Repeat with Discard and with a dropped connection. Check that a failed recording leaves no new file. Use server DVR for a paired private connection.
 - The live fixture uses FFmpeg to repeat the sync pattern in real time. It allows two concurrent capture clients. The short `/channel.ts` file remains available for fixed-length tests.
+
+## Server recordings
+
+On Roku, HarmonyOS, Vega and the standalone browser player, connect to a test Jellyfin or Emby server with guide data, a tuner and permission to record. Open **TV guide**. Review an airing and go back. Verify on the server that no timer was created. Select another airing, confirm it, then check **Scheduled recordings**. Close the app and verify that the server records it. Test cancellation on a separate future timer. Confirm the other timers survive and that a disconnected session cannot complete an outstanding confirmation. The local fixture server does not provide a tuner.
 
 ## Focused checks
 

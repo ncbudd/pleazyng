@@ -155,6 +155,8 @@ def reports(catalog):
             cases["localIptvRecording"] = ("Open Live TV, record /live.ts over HTTPS, stop early and replay from Downloads. "
                                            "Discard a second recording and confirm no partial file remains.")
         if platform in ("roku", "vega", "harmonyos", "browser"):
+            cases["unattendedDvr"] = ("Use a Jellyfin or Emby tuner. Back out of one confirmation and check no timer exists. "
+                                      "Schedule another, close the app, check the recording and cancel a future timer.")
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
         if platform in ("browser", "vega"):

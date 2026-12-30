@@ -51,7 +51,8 @@ class Reports(unittest.TestCase):
     def test_source_paths_match_editions(self):
         for key in ("ps5", "switch2", "xboxSeriesX", "xboxSeriesS"):
             self.assertIn("Sunshine", self.templates[key]["cases"]["gameLibrary"]["test"])
-        for key in ("vega", "roku", "harmonyos"):
+        for key in ("vega", "roku", "harmonyos", "browser"):
+            self.assertIn("Jellyfin or Emby", self.templates[key]["cases"]["unattendedDvr"]["test"])
             self.assertIn("/public.m3u", self.templates[key]["cases"]["independentLibraries"]["test"])
         self.assertIn("/live.ts", self.templates["ps5"]["cases"]["localIptvRecording"]["test"])
 

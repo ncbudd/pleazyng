@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
-import { Alternate, Entry, Library } from './Library';
+import { Alternate, Entry, Library, TimerChange, TvRow } from './Library';
 import { PrivateConnection, PrivateProfile, PrivateRoute } from './PrivateConnection';
 
 @Component
@@ -25,6 +25,13 @@ export struct LibraryBrowser {
   @State private hasMore: boolean = false;
   @State private depth: number = 0;
   @State private message: string = '';
+  @State private tvOpen: boolean = false;
+  @State private tvTimers: boolean = false;
+  @State private tvRows: TvRow[] = [];
+  @State private tvStart: number = 0;
+  @State private tvMore: boolean = false;
+  @State private tvQuestion: string = '';
+  private confirmation?: TimerChange;
   private server?: Library;
   private generation: number = 0;
   private parents: string[] = [];
@@ -62,6 +69,7 @@ export struct LibraryBrowser {
 
   aboutToDisappear(): void {
     this.generation++;
+    this.closeGuide();
     this.server = undefined;
     this.cancelPairing();
   }
@@ -72,6 +80,7 @@ export struct LibraryBrowser {
     this.routeToken = '';
     this.route = undefined;
     this.routeKey = '';
+    this.closeGuide();
     this.server = undefined;
     this.busy = false;
     this.connected = false;
@@ -160,6 +169,71 @@ export struct LibraryBrowser {
       await this.context.openLink(url.href);
     } catch (_) {
       this.privateStatus = 'Could not open the Tailscale approval page. Copy the HTTPS address and open it in a browser.';
+    }
+  }
+
+  private closeGuide(): void {
+    this.server?.invalidateDvr();
+    this.tvOpen = false;
+    this.tvQuestion = '';
+    this.tvRows = [];
+    this.confirmation = undefined;
+    this.message = '';
+  }
+
+  private async guide(timers: boolean, offset: number): Promise<void> {
+    const server = this.server;
+    if (!server || this.busy) return;
+    this.closeGuide();
+    this.busy = true;
+    this.tvOpen = true;
+    this.tvStart = offset;
+    this.tvMore = false;
+    this.tvTimers = timers;
+    try {
+      const page = await server.tvPage(timers, offset);
+      if (server !== this.server) return;
+      this.tvRows = page.rows;
+      this.tvMore = page.more;
+      if (!this.tvRows.length) this.message = 'No programs on this page.';
+    } catch (_) {
+      if (server === this.server) this.message = 'Check the guide, tuner and server permissions.';
+    } finally { if (server === this.server) this.busy = false; }
+  }
+
+  private async reviewTimer(row: TvRow): Promise<void> {
+    const server = this.server;
+    if (!server || this.busy) return;
+    this.busy = true;
+    this.message = '';
+    try {
+      const change = await server.timerChange(row, this.tvTimers);
+      if (server !== this.server) return;
+      this.confirmation = change;
+      this.tvQuestion = change.title;
+    } catch (_) {
+      if (server === this.server) this.message = 'Refresh the guide before scheduling this program.';
+    } finally { if (server === this.server) this.busy = false; }
+  }
+
+  private async confirmTimer(): Promise<void> {
+    const server = this.server;
+    const plan = this.confirmation;
+    if (!server || !plan || this.busy) return;
+    this.confirmation = undefined;
+    this.tvQuestion = '';
+    this.busy = true;
+    try {
+      await plan.commit();
+      if (server !== this.server) return;
+      this.busy = false;
+      await this.guide(true, 0);
+    } catch (_) {
+      if (server === this.server) {
+        this.closeGuide();
+        this.message = 'Check scheduled recordings before trying again.';
+        this.busy = false;
+      }
     }
   }
 
@@ -327,7 +401,13 @@ export struct LibraryBrowser {
         Button('Connect').enabled(!this.busy).onClick(() => this.connect())
       } else {
         Flex({ wrap: FlexWrap.Wrap }) {
-          if (this.depth > 0) {
+          if (this.provider !== 'Plex') {
+            Button('TV guide').enabled(!this.busy).onClick(() => this.guide(false, 0))
+            Button('Scheduled recordings').enabled(!this.busy).onClick(() => this.guide(true, 0))
+          }
+          if (this.tvOpen) {
+            Button('Library').enabled(!this.busy).onClick(() => this.closeGuide())
+          } else if (this.depth > 0) {
             Button('Back').enabled(!this.busy).onClick(() => {
               const next = this.parents.slice(0, -1);
               this.load(next[next.length - 1] ?? '', 0, next);
@@ -335,14 +415,39 @@ export struct LibraryBrowser {
           }
           Button('Disconnect').onClick(() => this.disconnect())
         }
-        ForEach(this.entries, (item: Entry) => {
-          Button(item.watched ? '✓ ' + item.title : item.title).enabled(!this.busy).onClick(() => {
-            if (item.playable && this.server) this.play(this.server, item);
-            else this.load(item.id, 0, this.parents.concat([item.id]));
-          })
-        }, (item: Entry) => item.id + (item.watched ? ':played' : ':new'))
-        if (this.hasMore) {
-          Button('More').enabled(!this.busy).onClick(() => this.load(this.parents[this.depth - 1] ?? '', this.start + 60, this.parents))
+        if (this.tvOpen) {
+          if (this.tvQuestion) {
+            Text(this.tvQuestion).fontColor(Color.White)
+            Button('Go back').onClick(() => {
+              this.confirmation = undefined;
+              this.tvQuestion = '';
+              this.server?.invalidateDvr();
+            })
+            Button('Confirm change').enabled(!this.busy).onClick(() => this.confirmTimer())
+          } else {
+            ForEach(this.tvRows, (row: TvRow) => {
+              Button((this.tvTimers ? 'Cancel recording · ' : row.TimerId || row.SeriesTimerId ? 'Scheduled · ' : 'Record · ') +
+                row.Name + ' · ' + new Date(row.StartDate).toLocaleString())
+                .enabled(!this.busy && (this.tvTimers || (!row.TimerId && !row.SeriesTimerId)))
+                .onClick(() => this.reviewTimer(row))
+            }, (row: TvRow) => JSON.stringify(row))
+            if (this.tvStart > 0) {
+              Button('Previous').enabled(!this.busy).onClick(() => this.guide(this.tvTimers, this.tvStart - 40))
+            }
+            if (this.tvMore) {
+              Button('Next').enabled(!this.busy).onClick(() => this.guide(this.tvTimers, this.tvStart + 40))
+            }
+          }
+        } else {
+          ForEach(this.entries, (item: Entry) => {
+            Button(item.watched ? '✓ ' + item.title : item.title).enabled(!this.busy).onClick(() => {
+              if (item.playable && this.server) this.play(this.server, item);
+              else this.load(item.id, 0, this.parents.concat([item.id]));
+            })
+          }, (item: Entry) => item.id + (item.watched ? ':played' : ':new'))
+          if (this.hasMore) {
+            Button('More').enabled(!this.busy).onClick(() => this.load(this.parents[this.depth - 1] ?? '', this.start + 60, this.parents))
+          }
         }
       }
       if (this.message) { Text(this.message).fontColor(Color.White) }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.8",
+  "revision": "2026-12-30.9",
   "platforms": [
     "android",
     "androidTv",
@@ -900,7 +900,11 @@
         "ps5",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "roku",
+        "harmonyos",
+        "browser",
+        "vega"
       ],
       "availability": "included",
       "backend": "dispatcharr",
@@ -954,6 +958,58 @@
           "note": "Jellyfin or Emby owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server.",
           "evidence": [
             "console/xbox/Dvr.h"
+          ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "jellyfin-emby-dvr",
+          "requirement": "recordingServer",
+          "limits": {
+            "series": false
+          },
+          "note": "Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission.",
+          "evidence": [
+            "roku/components/Dvr.brs",
+            "roku/components/ApiTask.brs"
+          ]
+        },
+        "harmonyos": {
+          "availability": "limited",
+          "backend": "jellyfin-emby-dvr",
+          "requirement": "recordingServer",
+          "limits": {
+            "series": false
+          },
+          "note": "Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission.",
+          "evidence": [
+            "harmonyos/entry/src/main/ets/pages/Library.ets",
+            "harmonyos/entry/src/main/ets/pages/LibraryBrowser.ets"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "jellyfin-emby-dvr",
+          "requirement": "recordingServer",
+          "limits": {
+            "series": false
+          },
+          "note": "Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission.",
+          "evidence": [
+            "vega/web/dvr.js",
+            "browser/entry.js"
+          ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "jellyfin-emby-dvr",
+          "requirement": "recordingServer",
+          "limits": {
+            "series": false
+          },
+          "note": "Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission.",
+          "evidence": [
+            "vega/web/dvr.js",
+            "vega/web/library.js"
           ]
         }
       }

@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.8`.
+Catalog revision: `2026-12-30.9`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -82,11 +82,15 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Local IPTV recording and time shifting on xboxSeriesS | limited | xboxSeriesS | console-mpegts / awakeDevice | Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play. |
 | ↳ Local IPTV recording and time shifting on xboxSeriesX | limited | xboxSeriesX | console-mpegts / awakeDevice | Foreground recording of direct MPEG-TS for 15 to 240 minutes. Keep the capture screen open. No local schedule or chase play. |
 | ↳ Local IPTV recording and time shifting on ps5 | limited | ps5 | console-mpegts / awakeDevice | Keep the app running. Record direct HTTPS transport streams in Downloads. Stop and save or discard. No local schedule, HLS recording or chase playback. |
-| [Unattended IPTV recording](../../lib/iptv/iptv_source_repository.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX | dispatcharr / recordingServer | Requires a configured reachable Dispatcharr server and a server-confirmed schedule. That server owns recording and storage while the client is closed. |
+| [Unattended IPTV recording](../../lib/iptv/iptv_source_repository.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, roku, harmonyos, browser, vega | dispatcharr / recordingServer | Requires a configured reachable Dispatcharr server and a server-confirmed schedule. That server owns recording and storage while the client is closed. |
 | ↳ Unattended IPTV recording on ps5 | limited | ps5 | ps5-provider-dvr / recordingServer | Supported live TV servers own recordings and schedules. |
 | ↳ Unattended IPTV recording on switch2 | limited | switch2 | jellyfin-dvr / recordingServer | Jellyfin owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server. |
 | ↳ Unattended IPTV recording on xboxSeriesS | limited | xboxSeriesS | jellyfin-emby-dvr / recordingServer | Jellyfin or Emby owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server. |
 | ↳ Unattended IPTV recording on xboxSeriesX | limited | xboxSeriesX | jellyfin-emby-dvr / recordingServer | Jellyfin or Emby owns the schedule and recordings. Requires guide data, a configured tuner and permission from the server. |
+| ↳ Unattended IPTV recording on roku | limited | roku | jellyfin-emby-dvr / recordingServer | Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission. |
+| ↳ Unattended IPTV recording on harmonyos | limited | harmonyos | jellyfin-emby-dvr / recordingServer | Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission. |
+| ↳ Unattended IPTV recording on browser | limited | browser | jellyfin-emby-dvr / recordingServer | Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission. |
+| ↳ Unattended IPTV recording on vega | limited | vega | jellyfin-emby-dvr / recordingServer | Schedule and cancel individual recordings with Jellyfin or Emby. The server needs guide data, a tuner and recording permission. |
 | [Podcast background automation](../../lib/sources/podcast_background_refresh.dart) | limited | android, androidTv, fireTv, ios, macos, windows, linux | podcast-worker / profileAuthorization | Explicit consent for the last active profile and exact feed rules authorizes refreshing, bounded downloads, notifications and retention in supported OS workers. Includes consenting PIN-protected and Plex Home profiles. Shared leases protect manual files and cancellation; OS policy determines execution timing. tvOS/webOS/Tizen have foreground automation only. |
 | [Apple Music](../../lib/services/music/apple_music_kit_client.dart) | included | ios | music-kit / subscription | Requires Apple Music authorization and a compatible subscription. Uses a shared playback owner and common mini player; Apple owns the underlying playback engine. |
 | [Native Dolby Vision HDMI output](../../docs/plezyng/dolby-vision-platform-research.md) | limited | androidTv, fireTv, tvos, webos, tizen, linux | platform-video-output / display | Requires a supported decoder, profile and actual DV output chain. Embedded FEL processing or HDR10 recovery alone does not prove native Dolby Vision HDMI signaling. |

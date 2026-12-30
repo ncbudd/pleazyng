@@ -108,6 +108,7 @@ sub UpdateSpotlight(index as integer)
 end sub
 
 sub ShowHome(message as string)
+    m.dvr = invalid
     entries = [{title:"Connect to Jellyfin", action:"jellyfin"}, {title:"Connect to Emby", action:"emby"}, {title:"Connect a Plex server", action:"plex"}, {title:"Play an HTTPS MP4 or HLS stream", action:"stream"}]
     entries.Push({title:"Saved media and playlists", action:"saved"})
     entries.Push({title:"Browse an RSS podcast feed", action:"podcast"})
@@ -133,6 +134,8 @@ sub ShowHome(message as string)
     if m.mediaToken <> ""
         entries.Push({title:"Browse connected library", action:"library"})
         if m.mediaSource <> "plex"
+            entries.Push({title:"TV guide", action:"dvrGuide"})
+            entries.Push({title:"Scheduled recordings", action:"dvrTimers"})
             quality = "8 Mbps"
             if m.highBitrate then quality = "24 Mbps"
             entries.Push({title:"Video bitrate limit: " + quality, action:"quality"})
@@ -158,7 +161,9 @@ sub OnMenuSelection(event as object)
     if m.request <> invalid or m.storeBusy or index < 0 or index >= m.entries.Count() then return
     entry = m.entries[index]
     action = entry.action
-    if Left(action, 4) = "save"
+    if Left(action, 3) = "dvr"
+        SelectDvr(entry)
+    else if Left(action, 4) = "save"
         SelectSavedMedia(entry)
     else if action = "channelVideo"
         PlayVideo(entry.url, entry.format, "")
@@ -453,6 +458,10 @@ sub OnResponse(event as object)
     m.request = invalid
     data = result.data
     operation = result.operation
+    if Left(operation, 3) = "dvr"
+        DvrResponse(result)
+        return
+    end if
     if result.status <> 200 and result.status <> 204
         if operation = "plexLogin" then m.pendingToken = ""
         if operation = "podcast" or operation = "playlist"

@@ -22,6 +22,7 @@ sub RunRequest()
         transfer.AddHeader("Content-Type", "application/json")
         started = transfer.AsyncPostFromString(FormatJson(args.body))
     else
+        if args.operation = "dvrCancel" then transfer.SetRequest("DELETE")
         started = transfer.AsyncGetToString()
     end if
     if not started
@@ -35,7 +36,7 @@ sub RunRequest()
         return
     end if
     response = { operation: args.operation, status: event.GetResponseCode() }
-    if response.status = 200 and Len(event.GetString()) <= 2097152
+    if response.status = 200 and Len(event.GetString()) > 0 and Len(event.GetString()) <= 2097152
         if args.operation = "podcast"
             response.data = PodcastEpisodes(event.GetString())
         else if args.operation = "playlist"

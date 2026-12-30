@@ -52,6 +52,7 @@ void main() {
   test('Separate clients can save sources without a server connection', () {
     for (final edition in const [
       ProductEdition(platform: 'vega', channel: 'amazon'),
+      ProductEdition(platform: 'browser', channel: 'web'),
       ProductEdition(platform: 'roku', channel: 'rokuStore'),
       ProductEdition(platform: 'harmonyos', channel: 'harmonyStore'),
     ]) {
@@ -59,6 +60,11 @@ void main() {
       expect(media.availability, ProductAvailability.limited);
       expect(media.limits['maxSources'], greaterThan(0));
       expect(media.runtime, ProductRuntimeAvailability.unknown);
+      final dvr = ProductCapabilities.evaluate(ProductFeature.unattendedDvr, edition);
+      expect(dvr.backend, 'jellyfin-emby-dvr');
+      expect(dvr.limits['series'], isFalse);
+      expect(dvr.requirement, 'recordingServer');
+      expect(dvr.runtime, ProductRuntimeAvailability.unknown);
     }
     const vega = ProductEdition(platform: 'vega', channel: 'direct');
     for (final feature in [ProductFeature.moonlight, ProductFeature.steamRemotePlay]) {

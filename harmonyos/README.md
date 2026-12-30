@@ -88,3 +88,7 @@ They validate controller ownership/late callbacks, seat limits/disconnects,
 surround layout selection, renderer format mismatch, normal-latency fallback,
 startup errors and resource cleanup. They do not replace the signed-device
 tests above.
+
+### Guide and scheduled recordings
+
+On a connected Jellyfin or Emby server, open **TV guide** to review one program and confirm the recording with the server's padding settings. **Scheduled recordings** lets you review and cancel one timer. Leaving the guide discards an unconfirmed change. Recordings run on the server after the app closes. This requires guide data, a tuner and recording permission. The device never stores a recording token or creates a local timer.

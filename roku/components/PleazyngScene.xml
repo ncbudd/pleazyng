@@ -3,6 +3,7 @@
     <script type="text/brightscript" uri="pkg:/source/config.brs" />
     <script type="text/brightscript" uri="pkg:/source/private_network.brs" />
     <script type="text/brightscript" uri="pkg:/components/SavedMedia.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Dvr.brs" />
     <script type="text/brightscript" uri="pkg:/components/PleazyngScene.brs" />
     <children>
         <!-- One FHD design plane. Roku scales it for the active output mode.

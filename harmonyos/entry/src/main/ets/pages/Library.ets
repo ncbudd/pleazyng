@@ -2,6 +2,26 @@ import { connection, http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { PrivateRoute } from './PrivateConnection';
 
+export interface TvRow {
+  Id: string;
+  ChannelId: string;
+  Name: string;
+  ChannelName?: string;
+  StartDate: string;
+  TimerId?: string;
+  SeriesTimerId?: string;
+}
+interface TvList { Items: TvRow[]; TotalRecordCount?: number; }
+interface TvDefaults { ProgramId: string; ChannelId: string; StartDate: string; EndDate: string; }
+export interface TvPage { rows: TvRow[]; more: boolean; }
+export interface TimerChange { title: string; commit: () => Promise<void>; }
+
+function validTvRow(row: TvRow): boolean {
+  return !!row && typeof row.Id === 'string' && /^[\w-]{1,120}$/.test(row.Id) &&
+    typeof row.ChannelId === 'string' && /^[\w-]{1,120}$/.test(row.ChannelId) &&
+    typeof row.Name === 'string' && typeof row.StartDate === 'string' && Number.isFinite(Date.parse(row.StartDate));
+}
+
 interface Playback { Played?: boolean; PlayCount?: number; PlaybackPositionTicks?: number; UnplayedItemCount?: number; }
 interface Stream {
   streamType?: number; codec?: string; videoRangeType?: string; colorTrc?: string;
@@ -147,25 +167,74 @@ export class Library {
     return header;
   }
 
-  private async request(path: string, body?: string): Promise<string> {
+  private dvrVersion: number = 0;
+  private async request(path: string, body?: string, remove: boolean = false): Promise<string> {
     const request = http.createHttp();
     try {
       const headers = this.headers();
       if (body) headers['Content-Type'] = 'application/json';
       const result = await request.request(this.base + path, {
-        method: body ? http.RequestMethod.POST : http.RequestMethod.GET, header: headers,
+        method: remove ? http.RequestMethod.DELETE : body ? http.RequestMethod.POST : http.RequestMethod.GET, header: headers,
         extraData: body, expectDataType: http.HttpDataType.STRING, readTimeout: 15000, connectTimeout: 10000,
         usingCache: false, maxLimit: 4194304,
         ...(this.privateRoute ? {
           usingProxy: { host: this.privateRoute.httpHost, port: this.privateRoute.httpPort } as connection.HttpProxy
         } : {})
       });
+      if (path.startsWith('/LiveTv/') && (remove || body !== undefined) &&
+        (result.responseCode === 204 || result.responseCode === 201)) return '';
       if (result.responseCode !== 200 || typeof result.result !== 'string') throw new Error('Server request failed');
       return result.result;
     } finally { request.destroy(); }
   }
 
+  invalidateDvr(): void {
+    this.dvrVersion++;
+  }
+
+  async tvPage(timers: boolean, start: number): Promise<TvPage> {
+    if (this.plex || !this.secret || !this.userId || !Number.isInteger(start) || start < 0 || start > 1000000) {
+      throw new Error('DVR unavailable');
+    }
+    const generation = ++this.dvrVersion;
+    const path = timers ? 'Timers' : 'Programs?UserId=' + this.userId +
+      '&HasAired=false&SortBy=StartDate&SortOrder=Ascending&Limit=40&StartIndex=' + start.toString();
+    const result = JSON.parse(await this.request('/LiveTv/' + path)) as TvList;
+    if (generation !== this.dvrVersion || !Array.isArray(result.Items)) throw new Error('No guide');
+    const from = timers ? start : 0;
+    const rows = result.Items.slice(from, from + 40).filter((row: TvRow): boolean => validTvRow(row));
+    const more = timers ? result.Items.length > start + 40 :
+      result.TotalRecordCount === undefined ? result.Items.length >= 40 : result.TotalRecordCount > start + 40;
+    return { rows: rows, more: more };
+  }
+
+  async timerChange(row: TvRow, cancel: boolean): Promise<TimerChange> {
+    if (this.plex || !this.secret || !validTvRow(row) || (!cancel && (row.TimerId || row.SeriesTimerId))) {
+      throw new Error('Invalid recording');
+    }
+    const generation = ++this.dvrVersion;
+    const id = row.Id;
+    let plan = '';
+    let title = (cancel ? 'Cancel recording of ' : 'Record ') + row.Name + ' on ' +
+      (row.ChannelName || row.ChannelId) + ' at ' + new Date(row.StartDate).toLocaleString();
+    if (!cancel) {
+      plan = await this.request('/LiveTv/Timers/Defaults?ProgramId=' + id);
+      const timer = JSON.parse(plan) as TvDefaults;
+      if (generation !== this.dvrVersion || timer.ProgramId !== id || timer.ChannelId !== row.ChannelId ||
+        Date.parse(timer.StartDate) !== Date.parse(row.StartDate) ||
+        !(Date.parse(timer.EndDate) > Date.parse(timer.StartDate))) throw new Error('Guide changed');
+      title += ' until ' + new Date(timer.EndDate).toLocaleString();
+    }
+    return { title: title + '?', commit: async (): Promise<void> => {
+      if (generation !== this.dvrVersion) throw new Error('Stale confirmation');
+      this.invalidateDvr();
+      if (cancel) await this.request('/LiveTv/Timers/' + id, undefined, true);
+      else await this.request('/LiveTv/Timers', plan);
+    } };
+  }
+
   async login(user: string, credential: string): Promise<void> {
+    this.invalidateDvr();
     if (this.plex) { this.secret = credential; return; }
     const data = JSON.parse(await this.request('/Users/AuthenticateByName',
       JSON.stringify({ Username: user, Pw: credential }))) as Login;

@@ -92,3 +92,64 @@ test("Plex can convert one Dolby movie and keeps credentials out of HLS paths", 
   movie.Media[0].Part.push(original);
   assert.deepEqual(client.fallbackUrls(await browse()), []);
 });
+
+const airing = { Id:"prog", ChannelId:"ch", Name:"News", StartDate:"2027-01-01T12:00:00Z" };
+const defaults = { ProgramId:"prog", ChannelId:"ch", StartDate:airing.StartDate,
+  EndDate:"2027-01-01T13:00:00Z", PrePaddingSeconds:120 };
+
+function dvrClient() {
+  const client = new Library("https://host/base", false);
+  client.secret = "x";
+  client.userId = "user";
+  return client;
+}
+
+test("guide changes preserve the server plan, require confirmation and cannot be repeated", async () => {
+  const client = dvrClient(), calls = [];
+  client.request = async (...args) => {
+    calls.push(args);
+    return JSON.stringify(args[0].includes("/Defaults") ? defaults :
+      { Items:[airing, {...airing, Id:"../timer"}], TotalRecordCount:81 });
+  };
+  const page = await client.tvPage(false, 40);
+  assert.match(calls[0][0], /StartIndex=40/);
+  assert.deepEqual(page, {rows:[airing], more:true});
+  const change = await client.timerChange(page.rows[0], false);
+  assert.match(change.title, /Record News/);
+  assert.deepEqual(calls[1], ["/LiveTv/Timers/Defaults?ProgramId=prog"]);
+  assert.equal(calls.length, 2);
+  await change.commit();
+  assert.deepEqual(calls[2], ["/LiveTv/Timers", JSON.stringify(defaults)]);
+  await assert.rejects(change.commit());
+  assert.equal(calls.length, 3);
+});
+
+test("scheduled timers paginate locally and cancellation expires on leaving the screen", async () => {
+  const client = dvrClient(), calls = [];
+  client.request = async (...args) => {
+    calls.push(args);
+    return JSON.stringify({Items:Array.from({length:41}, (_, i) => ({...airing, Id:"t" + i}))});
+  };
+  const {rows, more} = await client.tvPage(true, 40);
+  assert.equal(more, false);
+  assert.equal(rows.length, 1);
+  const stale = await client.timerChange(rows[0], true);
+  client.invalidateDvr();
+  await assert.rejects(stale.commit());
+  const confirm = await client.timerChange(rows[0], true);
+  assert.equal(calls.length, 1);
+  await confirm.commit();
+  assert.deepEqual(calls[1], ["/LiveTv/Timers/t40", undefined, true]);
+});
+
+test("a mismatched channel, program, airtime or existing timer cannot create a recording", async () => {
+  const client = dvrClient();
+  for (const mismatch of [{ProgramId:"other"}, {ChannelId:"other"}, {StartDate:defaults.EndDate},
+                           {EndDate:defaults.StartDate}]) {
+    client.request = async () => JSON.stringify({...defaults, ...mismatch});
+    await assert.rejects(client.timerChange(airing, false));
+  }
+  await assert.rejects(client.timerChange({...airing, TimerId:"t"}, false));
+  await assert.rejects(client.timerChange({...airing, Id:"../timer"}, true));
+  await assert.rejects(client.tvPage(false, -40));
+});
