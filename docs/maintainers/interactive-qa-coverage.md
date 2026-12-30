@@ -29,7 +29,7 @@ separate evidence and do not fill these interaction gaps by themselves.
 | Primary surface | Existing interactive journey | Open interaction work |
 | --- | --- | --- |
 | Home / Discover | `.maestro/flows/02_onboarding_home.yaml` | Traverse Home cards, row actions, and their destinations. |
-| Watchlist | No matching route flow in `.maestro/` | Open the destination, exercise its PIN/empty/content states, and activate item actions. |
+| Watchlist | `.maestro/flows/11_watchlist_controls.yaml` | The new flow exercises sort and type pickers, filter clearing, the empty state, and its Search action. Exact-source Android execution is pending in [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888) for the Android basic-suite lanes (phone, Fold, Fire TV, Fire Tablet, universal tablet and API 28). Current Android Automotive and iOS workflows do not invoke this flow. Populated provider-backed cards, removal confirmation, and PIN-gated profiles remain open. |
 | Libraries | `.maestro/flows/03_library_browse.yaml` and `.maestro/real_flows/02_music_browse.yaml` | Visit each configured media/source library and its overflow, filter, sort, and detail actions. |
 | Requests | Settings exposes Seerr account setup, but no request-tab journey exists | Exercise request discovery, filters, detail, submit, and request-state actions with a seeded service. |
 | Live TV | No Live TV guide journey in `.maestro/` | Exercise guide, channel, schedule, playback, and empty/unavailable states with a controlled tuner fixture. |
@@ -107,8 +107,32 @@ not inventory or visit every app feature, control, and menu.
 The current workflow revision adds failure-only Windows loader tracing for a
 startup failure with no UI events. It records the GFlags setup and CDB loader
 log, clears the image-specific loader-snap flag afterward, and skips the trace
-when the app already produced UI events. This harness change is not yet pushed
-or qualified.
+when the app already produced UI events. It was pushed in `fc6450d411`; exact-
+source Windows rerun [52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139)
+is still building both architectures, and the diagnostic has not yet run.
+
+## Live execution checkpoint — 2026-12-30 18:28 UTC
+
+Focused Watchlist coverage was committed and pushed as `a73ebb17c`. Python
+flow-contract checks passed (45 tests), and the new YAML parsed into 23
+interaction steps. Android/iOS run
+[52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888)
+contains that source and is queued; no app interaction has run from this SHA
+yet. The new flow is present in the Android basic flow set for phone, Fold,
+Fire TV, Fire Tablet, universal tablet and API 28. The aggregate also includes
+Android Automotive and iOS jobs, but those workflows do not invoke this flow.
+Device-input behavior is unqualified until the applicable jobs finish.
+
+Older exact-source Android/iOS run
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+still has phone, Fold and Fire TV interaction jobs active, Fire Tablet queued,
+and iOS simulator and CocoaPods-lock jobs queued. Current Windows run
+[52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139)
+is building x64 and ARM64 apps before UI launch. Current macOS run
+[52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+is queued. Linux x64 and ARM64 passed the narrower walkthrough at source
+`750c0b4cd`; no Linux run includes the new Watchlist flow yet. No platform or
+feature completion claim follows from these pending lanes.
 
 ## Historical live execution checkpoint — 2026-12-30 17:57 UTC
 
