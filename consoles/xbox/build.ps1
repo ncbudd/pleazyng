@@ -64,8 +64,19 @@ try {
     try {
         Invoke-Checked SignTool.exe @('sign','/fd','SHA256','/s','My','/sha1',$cert.Thumbprint,$bundle)
         Export-Certificate -Cert $cert -FilePath "$deps\Pleazyng.cer" | Out-Null
-        $signature = Get-AuthenticodeSignature $bundle
-        if ($signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $signature.Status -eq 'HashMismatch') { throw 'Signer mismatch' }
+        $signed = [IO.Compression.ZipFile]::OpenRead($bundle)
+        $stream = $signed.GetEntry('AppxSignature.p7x').Open()
+        $bytes = [IO.MemoryStream]::new()
+        $stream.CopyTo($bytes)
+        $stream.Dispose()
+        $signed.Dispose()
+        $content = $bytes.ToArray()
+        $bytes.Dispose()
+        if ([Text.Encoding]::ASCII.GetString($content,0,4) -ne 'PKCX') { throw 'Not an AppX signature' }
+        $signature = [System.Security.Cryptography.Pkcs.SignedCms]::new()
+        $signature.Decode([byte[]]$content[4..($content.Length-1)])
+        $signature.CheckSignature($true)
+        if ($signature.SignerInfos[0].Certificate.Thumbprint -ne $cert.Thumbprint) { throw 'Signer mismatch' }
     } finally {
         Remove-Item -Path "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
     }

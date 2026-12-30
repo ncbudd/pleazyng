@@ -126,7 +126,7 @@ constexpr int64_t second=10000000;
 constexpr unsigned limit=36;
 }
 
-struct App final : ApplicationT<App> {
+struct App : ApplicationT<App> {
     Grid root;
     StackPanel page;
     TextBlock status;
@@ -167,7 +167,7 @@ struct App final : ApplicationT<App> {
     void clear(S const& text) {
         page.Children().Clear();
         status.Text(text);
-        scroll.ChangeView(nullptr,box_value(0.0),nullptr,true);
+        scroll.ChangeView(nullptr,box_value(0.0).as<IReference<double>>(),nullptr,true);
     }
     void home() {
         ++generation; history.clear(); token.clear(); origin.clear(); user.clear();
@@ -230,6 +230,7 @@ struct App final : ApplicationT<App> {
         filter.AllowAutoRedirect(false); filter.UseProxy(false);
         filter.AutomaticDecompression(true); filter.CookieUsageBehavior(Filters::HttpCookieUsageBehavior::NoCookies);
         client=HttpClient(filter);
+        client.DefaultRequestHeaders().UserAgent().ParseAdd(L"Pleazyng/1.0");
         SystemNavigationManager::GetForCurrentView().BackRequested([this](auto const&,BackRequestedEventArgs const& args){
             if (playing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
         });
@@ -420,6 +421,7 @@ struct App final : ApplicationT<App> {
         if(engine) {engine.Pause();screen.SetMediaPlayer(nullptr);engine.Close();}
         engine=MediaPlayer();
         auto dispatch=root.Dispatcher();
+        status.Text(converted ? L"Server conversion" : L"System player");
         engine.MediaOpened([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation || !engine) return;
@@ -448,6 +450,7 @@ struct App final : ApplicationT<App> {
         playing=true;
         screen.SetMediaPlayer(engine);
         screen.Visibility(Visibility::Visible);
+        page.IsHitTestVisible(false); scroll.Visibility(Visibility::Collapsed);
         screen.Focus(FocusState::Programmatic);
         engine.Source(MediaPlaybackItem(source));
     }
@@ -483,6 +486,7 @@ struct App final : ApplicationT<App> {
         if(!failed)progress(L"Stopped");
         playing=false;
         screen.Visibility(Visibility::Collapsed);
+        page.IsHitTestVisible(true); scroll.Visibility(Visibility::Visible);
         try { screen.SetMediaPlayer(nullptr); if(engine)engine.Close(); } catch (...) {}
         engine=nullptr; links={};
         status.Text(failed?L"Playback failed. Check available codecs and server transcoding.":L"Playback finished.");
