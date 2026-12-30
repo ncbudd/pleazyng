@@ -15,5 +15,8 @@ cmake --build /work/direct-build --target pleazyng_direct --parallel 4 -- -k
 # mbedTLS ABI independently. Keep libstdc++ and platform imports unresolved.
 mapfile -t libs < <(find /work/direct-build -type f -name '*.a' ! -path '*/CMakeFiles/*')
 aarch64-none-elf-ld -r -o /work/direct.o --whole-archive "${libs[@]}" --no-whole-archive
-aarch64-none-elf-objcopy --wildcard --keep-global-symbol='plz_direct_*' /work/direct.o /work/direct-local.o
+# Keep C++ COMDAT definitions externally visible. The final linker coalesces
+# template instantiations shared with Watch Together and libstdc++.
+aarch64-none-elf-objcopy --wildcard --keep-global-symbol='plz_direct_*' \
+    --keep-global-symbol='_Z*' /work/direct.o /work/direct-local.o
 aarch64-none-elf-ar rcs /work/player/libdirect.a /work/direct-local.o
