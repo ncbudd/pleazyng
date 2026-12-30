@@ -19,6 +19,37 @@ This is a tracked multi-platform goal. Each platform and device-class lane is
 tracked separately; a completed lane does not claim every screen, menu or
 control is covered.
 
+## Initial user-surface inventory — 2026-12-30 18:15 UTC
+
+This is a source and flow-file inventory, not an interaction pass. It records
+which primary user surfaces have a current Maestro journey in the source used
+by the running `750c0b4cd` Android/iOS lanes. Flutter widget/native tests remain
+separate evidence and do not fill these interaction gaps by themselves.
+
+| Primary surface | Existing interactive journey | Open interaction work |
+| --- | --- | --- |
+| Home / Discover | `.maestro/flows/02_onboarding_home.yaml` | Traverse Home cards, row actions, and their destinations. |
+| Watchlist | No matching route flow in `.maestro/` | Open the destination, exercise its PIN/empty/content states, and activate item actions. |
+| Libraries | `.maestro/flows/03_library_browse.yaml` and `.maestro/real_flows/02_music_browse.yaml` | Visit each configured media/source library and its overflow, filter, sort, and detail actions. |
+| Requests | Settings exposes Seerr account setup, but no request-tab journey exists | Exercise request discovery, filters, detail, submit, and request-state actions with a seeded service. |
+| Live TV | No Live TV guide journey in `.maestro/` | Exercise guide, channel, schedule, playback, and empty/unavailable states with a controlled tuner fixture. |
+| Explore | No Explore destination journey in `.maestro/` | Exercise Explore categories, item details, watchlist actions, PIN gates, and Back paths. |
+| Search | `.maestro/flows/04_search.yaml` and media-search codec flows | Cover each search scope, filters, history, empty/error states, and result actions. |
+| Downloads | `.maestro/flows/06_downloads.yaml` and `.maestro/flows/09_download_offline_playback.yaml` | Exercise queued, active, paused, completed, failed, remove, retry, and offline actions. |
+| Games | `settings_deep_checks.yaml` opens game connection setup; no Games-tab journey exists | Visit the Games landing/library, computer discovery, controller mapping, launch, touch layout, and failures. |
+| Settings | `.maestro/flows/07_profiles_settings.yaml`, `settings_deep_checks.yaml`, and TV settings regression | Continue through every category and detail page, control type, dialog, import/export route, and profile-specific setting. |
+
+The feature-gallery fixture catalog also identifies EPUB reading and reading
+settings, book editions, audiobook and podcast players, music queue, Steam
+library/controller/touch controls, local and cloud sources, Open Media,
+discovery recommendations, AI subtitles, Multiview, Live TV guide, and
+visualizer presets. The current Maestro journey set has no dedicated end-to-end
+route for most of these surfaces. They remain open even where gallery captures
+or widget tests exist. Each new route should use a deterministic task-owned
+fixture and retain screenshots, accessibility trees, actions, and artifact
+identity; provider/account-dependent controls must be recorded separately when
+their service is unavailable.
+
 ## Current build-form and device-class inventory — 2026-12-30 17:40 UTC
 
 This matrix tracks interactive evidence independently from package/build
