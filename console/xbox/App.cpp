@@ -38,6 +38,8 @@
 #include <deque>
 #include <winrt/Windows.Gaming.Input.h>
 #include <xaudio2.h>
+#include <charconv>
+#include "../direct/client.h"
 #include "../common/game_wire.h"
 #include "../common/record_ts.h"
 #include <winrt/Windows.Data.Pdf.h>
@@ -352,6 +354,7 @@ struct App : ApplicationT<App> {
     #include "Dvr.h"
     #include "Party.h"
     void home() {
+        cancelPair();
         restoreDisplay();
         tiles.clear();picking=false;
         refreshHome();

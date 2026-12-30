@@ -14,13 +14,13 @@
                    SUCCEEDED(xa->CreateSourceVoice(&input,&format)) &&
                    SUCCEEDED(input->Start());
         }
-        void play(uint8_t const *pcm) {
+        void play(uint8_t const *pcm,unsigned size=19200) {
             XAUDIO2_VOICE_STATE state{};
             input->GetState(&state,XAUDIO2_VOICE_NOSAMPLESPLAYED);
             if(state.BuffersQueued>=3)return;
-            memcpy(clips[slot],pcm,19200);
+            memcpy(clips[slot],pcm,size);
             XAUDIO2_BUFFER buffer{};
-            buffer.AudioBytes=19200;buffer.pAudioData=clips[slot];
+            buffer.AudioBytes=size;buffer.pAudioData=clips[slot];
             if(SUCCEEDED(input->SubmitSourceBuffer(&buffer)))slot=(slot+1)%3;
         }
         ~SoundQueue() {
@@ -30,6 +30,7 @@
     };
     struct RemoteGame {
         S host,key;
+        std::shared_ptr<PlzDirect> direct;
         Image picture;
         DispatcherTimer tick;
         std::unique_ptr<SoundQueue> sound;
@@ -42,10 +43,13 @@
     std::shared_ptr<RemoteGame> game;
     TextBox gateway;
     PasswordBox gatewayKey;
+    #include "Direct.h"
     void games() {
+        cancelPair();
         ++generation;pairing=true;
         clear(L"Game streaming");
         button(L"‹  Back",[this]{home();}).Focus(FocusState::Programmatic);
+        directOptions();
         append(label(L"Use the HTTPS address of your paired Pleazyng gateway. Hold View and Menu to end a game.",19));
         gateway.PlaceholderText(L"https://host:port");
         gatewayKey.PlaceholderText(L"Gateway key");
@@ -81,6 +85,7 @@
         if(!game)return;
         auto previous=std::move(game);
         ++generation;
+        if(previous->direct)plz_direct_cancel(previous->direct.get());
         previous->tick.Stop();previous->sound.reset();
         uint32_t index;
         if(root.Children().IndexOf(previous->picture,index))root.Children().RemoveAt(index);
@@ -115,13 +120,7 @@
                     co_await ui;
                     if(game!=g)co_return;
                     if(pixels.empty())throw hresult_invalid_argument();
-                    auto bitmap=g->picture.Source().try_as<Media::Imaging::WriteableBitmap>();
-                    if(!bitmap||bitmap.PixelWidth()!=w||bitmap.PixelHeight()!=h) {
-                        bitmap=Media::Imaging::WriteableBitmap(w,h);g->picture.Source(bitmap);
-                    }
-                    auto buffer=bitmap.PixelBuffer();
-                    if(buffer.Capacity()<pixels.size())throw hresult_invalid_argument();
-                    memcpy(buffer.data(),pixels.data(),pixels.size());bitmap.Invalidate();
+                    presentGame(g,w,h,pixels);
                     last=seq;continue;
                 }
                 if(!plz_media(bytes.data(),bytes.Length(),seq,last,sound))throw hresult_invalid_argument();
@@ -148,6 +147,24 @@
             g->sending=false;
         }catch(...){if(game==g)endGame(L"Game controller connection failed.");}
     }
+    void presentGame(const std::shared_ptr<RemoteGame>& g,int w,int h,const std::vector<uint8_t>& pixels) {
+        auto bitmap=g->picture.Source().try_as<Media::Imaging::WriteableBitmap>();
+        if(!bitmap||bitmap.PixelWidth()!=w||bitmap.PixelHeight()!=h) {
+            bitmap=Media::Imaging::WriteableBitmap(w,h);g->picture.Source(bitmap);
+        }
+        auto buffer=bitmap.PixelBuffer();
+        if(buffer.Capacity()<pixels.size())throw hresult_invalid_argument();
+        memcpy(buffer.data(),pixels.data(),pixels.size());bitmap.Invalidate();
+    }
+    void showGame(const std::shared_ptr<RemoteGame>& g,uint64_t id) {
+        g->picture.Stretch(Media::Stretch::Uniform);
+        page.IsHitTestVisible(false);scroll.Visibility(Visibility::Collapsed);root.Children().Append(g->picture);
+        g->tick.Interval(std::chrono::milliseconds(16));
+        g->tick.Tick([this,id](auto const&,auto const&){
+            if(id==generation)try {readPad();}catch(...){endGame(L"Game controller unavailable.");}
+        });
+        g->tick.Start();
+    }
     void readPad() {
         auto g=game;
         if(!g)return;
@@ -162,6 +179,15 @@
             B::LeftShoulder,B::RightShoulder,B::DPadUp,B::DPadDown,B::DPadLeft,B::DPadRight};
         unsigned mask=0;
         for(unsigned i=0;i<15;++i)if(down(buttons[i]))mask|=1u<<i;
+        if(g->direct) {
+            auto axis=[](double value){return int16_t(plz_axis(int(32767*value)));};
+            int16_t axes[]={axis(pad.LeftThumbstickX),axis(-pad.LeftThumbstickY),axis(pad.RightThumbstickX),
+                axis(-pad.RightThumbstickY),axis(pad.LeftTrigger),axis(pad.RightTrigger)};
+            plz_direct_pad(g->direct.get(),mask,axes);
+            uint8_t samples[3840];
+            if(g->sound&&plz_direct_audio(g->direct.get(),samples,sizeof samples))g->sound->play(samples,sizeof samples);
+            return;
+        }
         char state[160];
         plz_pad(state,mask,g->analog,int(32767*pad.LeftThumbstickX),int(-32767*pad.LeftThumbstickY),
                 int(32767*pad.RightThumbstickX),int(-32767*pad.RightThumbstickY),
@@ -193,13 +219,7 @@
                 game->sound=std::make_unique<SoundQueue>();
                 if(!game->sound->open())game->sound.reset();
             }
-            game->picture.Stretch(Media::Stretch::Uniform);
-            page.IsHitTestVisible(false);scroll.Visibility(Visibility::Collapsed);root.Children().Append(game->picture);
-            game->tick.Interval(std::chrono::milliseconds(16));
-            game->tick.Tick([this,id](auto const&,auto const&){
-                if(id==generation)try {readPad();}catch(...){endGame(L"Game controller unavailable.");}
-            });
-            game->tick.Start();
+            showGame(game,id);
             if(game->sound)receiveGame(game,true);
             if(game)receiveGame(game,false);
         }catch(...) {

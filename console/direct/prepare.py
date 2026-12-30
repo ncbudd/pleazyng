@@ -2,11 +2,20 @@
 from pathlib import Path
 import json
 import shutil
+import os
+import stat
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/games"))
 from prepare_steam import checkout, apply_patches
+
+
+def clear_readonly(function, name, error):
+    if not isinstance(error[1], PermissionError):
+        raise error[1]
+    os.chmod(name, stat.S_IWRITE | stat.S_IREAD)
+    function(name)
 
 
 def prepare(out):
@@ -35,7 +44,7 @@ def prepare(out):
     (notices / "sources.json").write_text(json.dumps(sources, indent=2))
     for path in list(out.rglob(".git")):
         if path.is_dir():
-            shutil.rmtree(path)
+            shutil.rmtree(path, onerror=clear_readonly)
         elif path.is_file():
             path.unlink()
     for folder in sources:
