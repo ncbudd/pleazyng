@@ -5207,3 +5207,31 @@ at `eae7eacc` remains active on x64 and ARM64. The superseded Windows run
 is canceled. Universal macOS run
 [`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
 at `1f238935` remains queued. No pass is claimed for those lanes yet.
+
+## Live execution checkpoint — 2026-12-30 21:19 UTC
+
+Linux run
+[`52839295214`](https://github.com/snapetech-org/pleazyng/actions/runs/52839295214)
+at `2c28b62c` completed with failures on both architectures after the
+Watchlist sort and filter steps passed. The empty-state `Add to Watchlist`
+action opened Search with its earlier `Maestro Movie` query retained. The
+accessibility tree showed `Recent searches · Edit`; it did not show the empty
+field label `Search everything` that the harness required. This run's
+screenshots, accessibility trees, event logs and Actions log are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52839295214/`.
+Commit `4f7164a8a` accepts either the empty-field label or the observed recent
+searches control and adds a regression assertion. The focused Linux suite
+passes 30/30; Python compilation and `git diff --check` pass. Fresh Linux run
+[`52842066402`](https://github.com/snapetech-org/pleazyng/actions/runs/52842066402)
+is active on the updated harness.
+
+Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` remains active: phone, Fold, and Fire TV are building
+interaction APKs, the Fire Tablet job is queued, and iOS simulator and
+CocoaPods jobs are queued. Windows run
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+at `eae7eacc` has x64 in interaction and ARM64 in app build. Universal macOS
+run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. No pass is claimed for those lanes yet.
