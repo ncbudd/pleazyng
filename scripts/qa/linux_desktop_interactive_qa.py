@@ -451,10 +451,8 @@ class DesktopUiSession:
         self.capture("search-results")
         self.click("Maestro Movie")
         self.wait_any(("Play", "Resume"))
-        self.return_from_movie_details("Maestro Movie")
-
-        self.click("Settings")
-        self.wait("Video Playback")
+        self.return_from_movie_details('1 result · “Maestro Movie”')
+        self.open_settings()
         self.click("Video Playback")
         self.wait("Player")
         self.capture("settings-video-playback")
@@ -501,6 +499,16 @@ class DesktopUiSession:
                 purpose="return from movie details after recording the missing Back accessibility node",
             )
         self.wait(return_label)
+
+    def open_settings(self) -> None:
+        if self.wait_until_visible("Settings", timeout=2):
+            self.click("Settings")
+        else:
+            # The desktop rail hides labels while collapsed. Its Settings gear
+            # remains visible at this fixed Xvfb size even when AT-SPI has no
+            # Settings node to activate by name.
+            self.pointer_click(68, 674, purpose="open Settings from the collapsed navigation rail")
+        self.wait("Video Playback")
 
     def open_search(self) -> str:
         search_field = "Search everything"

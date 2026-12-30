@@ -122,6 +122,34 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         session.click.assert_called_once_with("Search")
 
+    def test_settings_uses_the_visible_gear_when_collapsed_rail_hides_its_label(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.wait_until_visible = Mock(return_value=False)
+        session.pointer_click = Mock()
+        session.click = Mock()
+        session.wait = Mock()
+
+        session.open_settings()
+
+        session.pointer_click.assert_called_once_with(
+            68, 674, purpose="open Settings from the collapsed navigation rail"
+        )
+        session.click.assert_not_called()
+        session.wait.assert_called_once_with("Video Playback")
+
+    def test_settings_uses_its_accessible_label_when_the_rail_is_expanded(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.wait_until_visible = Mock(return_value=True)
+        session.pointer_click = Mock()
+        session.click = Mock()
+        session.wait = Mock()
+
+        session.open_settings()
+
+        session.click.assert_called_once_with("Settings")
+        session.pointer_click.assert_not_called()
+        session.wait.assert_called_once_with("Video Playback")
+
     def test_search_navigation_waits_for_the_page_field_not_the_rail_label(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         leave = harness.index("self.hover(300, 118)")
@@ -209,12 +237,12 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         click_result = harness.index('self.click("Maestro Movie")')
         play_action = harness.index('self.wait_any(("Play", "Resume"))', click_result)
-        back_flow = harness.index('self.return_from_movie_details("Maestro Movie")', play_action)
+        back_flow = harness.index('self.return_from_movie_details(\'1 result · “Maestro Movie”\')', play_action)
         back_method = harness.index("def return_from_movie_details(", back_flow)
         accessible_back = harness.index('self.click("Back")', back_method)
         pointer_back = harness.index('self.pointer_click(\n                26,\n                34,', accessible_back)
         search_return = harness.index("self.wait(return_label)", back_method)
-        settings = harness.index('self.click("Settings")', back_flow)
+        settings = harness.index("self.open_settings()", back_flow)
 
         self.assertLess(click_result, play_action)
         self.assertLess(play_action, back_flow)

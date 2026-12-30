@@ -4103,3 +4103,59 @@ experiment keeps the standard Material `IconButton` and passes the localized
 Back label to its icon child without that outer wrapper. The focused widget
 assertion now checks that label. This does not yet establish native Linux
 success; exact-source packaged x64 and ARM64 runs must inspect the AT-SPI tree.
+
+### Exact-source lane results and Linux navigation correction — 2026-12-30 07:31 UTC
+
+Linux run
+[`52701604334`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604334)
+from `d29aac61b` built and launched x64 and ARM64, signed into the seeded
+Jellyfin service, searched, and opened Maestro Movie. Both AT-SPI trees still
+show the visible Back control as an unnamed push button; adding the localized
+label to the icon did not restore its native name. After the pointer fallback,
+the x64 tree contained the Search result heading while its captured failure
+screenshot still showed details; ARM64's failure tree still showed details.
+The artifacts and failed-job logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52701604334/`.
+
+The earlier Linux run
+[`52699956798`](https://github.com/snapetech-org/pleazyng/actions/runs/52699956798)
+from `c44b37202` failed both architectures after the same pointer return. The
+harness waited for the ambiguous title `Maestro Movie`, which also exists on
+the detail screen, and then tried to click a `Settings` label hidden by the
+collapsed navigation rail. Its full logs and x64/ARM64 artifacts are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52699956798/`.
+The harness correction now waits for the unique `1 result · “Maestro Movie”`
+heading and clicks the visible Settings gear at `(68, 674)` when its label is
+hidden. Regression coverage for the collapsed and expanded rail paths passes
+with the focused Linux workflow suite (25 tests). Pinned Dart formatting and
+analysis pass. The local Flutter widget-test attempt has no verdict: its
+3.47.8 tool process stopped producing output during native-asset setup and
+remained in an uninterruptible filesystem RPC wait; the command and captured
+state are recorded in
+`/tmp/pleazyng-interactive-qa-20261218/evidence/local-widget-test-3.47.8.txt`.
+
+Windows run
+[`52698516647`](https://github.com/snapetech-org/pleazyng/actions/runs/52698516647)
+from `665d982f3` built both architectures and launched the app to its first-run
+import dialog, but the Flutter integration runner failed with `The log reader
+stopped unexpectedly, or never started.` UIA exposed only `FLUTTERVIEW`; the
+MSAA probe had no named app controls. Artifacts and failed-job logs are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52698516647/`.
+
+The stale-source aggregate runs
+[`52699956753`](https://github.com/snapetech-org/pleazyng/actions/runs/52699956753)
+and
+[`52697406686`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406686)
+were cancelled after their corresponding Linux lanes failed; their pre-cancel
+run/job snapshots are retained under their `evidence/run-*` directories. The
+older queued macOS run
+[`52694062892`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062892)
+was cancelled after saving its snapshot because the newer exact-source macOS
+run is queued. Current `d29aac61b` Windows run
+[`52701604432`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604432)
+is active; its Android phone, Fold, and Fire TV jobs in
+[`52701604416`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604416)
+are active, with tablet and iOS queued; macOS run
+[`52701604486`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604486)
+is queued. The Linux navigation correction still needs exact-source native
+requalification, and no platform-wide pass is claimed.
