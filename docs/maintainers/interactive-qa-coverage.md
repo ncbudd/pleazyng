@@ -4421,3 +4421,48 @@ verified native dependency pin is current and the exact-source app is built.
 All runs above are bound to the QA branch source shown in their receipts and
 remain separate from release, signing, physical-device, and live-provider
 qualification. The full platform and feature goal remains open.
+
+### WebOS capacity gate and Windows debug runtime fix — 2026-12-30 12:32 UTC
+
+Root build run
+[`52749434350`](https://github.com/snapetech-org/pleazyng/actions/runs/52749434350)
+used the owner-dispatched hybrid `webos-validation` request from source
+`86dcc94a77652dad48fdb1dc76659c35c75d90d6`. Request validation and checksum-
+pinned dav1d source preparation passed. The WebOS ARMv7 job then stopped before
+checkout or compilation because runner selection returned `webos=unavailable`.
+The retained selection report at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52749434350/runner-selection/runner-selection.json`
+records `trusted=false` for this QA branch and
+`webos_requires_60_gib_available_capacity`. A fresh capacity receipt observed
+at 12:31:05 UTC also reports Linux x64 `ready=false`, `slots=0`, and
+`free_disk_gib=0`; there was no admitted 60 GiB private route. No WebOS package
+or interaction evidence was produced, and this lane must not be retried until
+both admission and measured capacity allow it.
+
+Windows run
+[`52742902406`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902406)
+at `b081d52ad72a785e2b4d69ff5c5da6ee6548bb95` failed x64 startup with
+`-1073741515` (`0xC0000135`). Its staged dependency report shows
+`ggml-base.dll` imports `VCOMP140D.DLL`, which the test PATH did not include.
+The canceled ARM64 sibling reached the first Flutter frame, but its native
+accessibility probe found no named children and the integration test was
+skipped; that is not an ARM64 interaction qualification. Evidence is retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52742902406/`.
+
+Commit `6650625a2` adds the architecture-matched Visual Studio debug OpenMP
+runtime to the Windows test-only PATH. Its focused workflow suite passed all
+9 tests. The exact-source x64/ARM64 rerun
+[`52749477352`](https://github.com/snapetech-org/pleazyng/actions/runs/52749477352)
+is active.
+
+Android phone, Fold, Fire TV, and Fire Tablet are still queued or running in
+aggregate
+[`52742902853`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902853);
+the iOS simulator lane in that aggregate is queued. Universal macOS run
+[`52742902423`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902423)
+is also queued. Tizen tester-package run
+[`52743761874`](https://github.com/snapetech-org/pleazyng/actions/runs/52743761874)
+and PS5 package run
+[`52744346175`](https://github.com/snapetech-org/pleazyng/actions/runs/52744346175)
+completed successfully; neither result qualifies interactive UI behavior or a
+physical device. The overall platform and feature goal remains open.
