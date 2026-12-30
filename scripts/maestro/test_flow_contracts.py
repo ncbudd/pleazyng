@@ -7,6 +7,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class MaestroFlowContractTests(unittest.TestCase):
+    def test_watchlist_filter_selectors_accept_platform_accessibility_duplication(self) -> None:
+        flow = (ROOT / ".maestro/flows/11_watchlist_controls.yaml").read_text()
+        movies = r"(?s)^Movies.*"
+        tv_shows = r"(?s)^TV Shows.*"
+
+        self.assertIn(f'assertVisible: "{movies}"', flow)
+        self.assertIn(f'assertVisible: "{tv_shows}"', flow)
+        self.assertIn(f'tapOn: "{movies}"', flow)
+        for label in ("Movies", "Movies\nMovies"):
+            with self.subTest(label=label):
+                self.assertRegex(label, movies)
+        for label in ("TV Shows", "TV Shows\nTV Shows"):
+            with self.subTest(label=label):
+                self.assertRegex(label, tv_shows)
+
     def test_real_music_browse_handles_tv_and_compact_library_options(self) -> None:
         flow = (ROOT / ".maestro/real_flows/02_music_browse.yaml").read_text()
 

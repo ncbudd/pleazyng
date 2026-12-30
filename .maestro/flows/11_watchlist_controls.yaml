@@ -49,9 +49,9 @@ env:
 
 # Apply a type filter, confirm its empty result state, then clear it again.
 - tapOn: "(?s)^All$"
-- assertVisible: "(?s)^Movies$"
-- assertVisible: "(?s)^TV Shows$"
-- tapOn: "(?s)^Movies$"
+- assertVisible: "(?s)^Movies.*"
+- assertVisible: "(?s)^TV Shows.*"
+- tapOn: "(?s)^Movies.*"
 - assertVisible: "No items match the active filters"
 - tapOn: "(?s)^Clear$"
 - assertVisible: "Nothing here yet"
