@@ -48,3 +48,13 @@ summary::marker { color: var(--accent); }
   nav label { display: none; }
   #strength { max-width: 100%; min-width: 0; }
 }
+#reader { width: min(1000px, 98vw); height: 96dvh; padding: .6rem 1rem 1rem; background: #161d26; color: #eef3fa; border: 1px solid var(--line); border-radius: .8rem; }
+#reader[open] { display: flex; flex-direction: column; }
+#reader::backdrop { background: #05070de8; }
+#reader nav { justify-content: center; margin: 0; }
+#reader article { flex: 1; overflow-y: auto; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font: 1.2rem/1.72 Georgia, serif; padding: .75rem min(5vw,4rem); }
+#reader canvas { position: static; width: auto; max-width: 100%; height: auto; margin: auto; display: block; }
+#captions { position: absolute; inset: auto 4% 10%; text-align: center; color: white; background: #000b; white-space: pre-line; font-size: clamp(1rem,2.1vw,2.25rem); font-weight: 550; line-height: 1.35; padding: .2em; pointer-events: none; max-height: 80%; overflow: hidden; z-index: 1; }
+#captions:empty { display: none; }
+#screen.grid #captions { inset: auto 52% 55% 2%; font-size: clamp(.7rem,1vw,1.3rem); max-height: 40%; }
+aside input[type=number] { width: 6rem; margin: .5rem; }

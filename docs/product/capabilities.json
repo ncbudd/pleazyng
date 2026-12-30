@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.11",
+  "revision": "2026-12-30.12",
   "platforms": [
     "android",
     "androidTv",
@@ -164,13 +164,17 @@
           "limits": {
             "maxSources": 50,
             "maxPlaylistItems": 500,
-            "maxEpisodes": 500
+            "maxEpisodes": 500,
+            "maxBookMiB": 512,
+            "maxTextMiB": 8
           },
-          "note": "Local audio and video files, saved public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access. No document reader.",
+          "note": "Local audio and video, SRT and WebVTT, UTF-8 text, text chapters from EPUB and CBZ image pages with position memory. Save public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access.",
           "evidence": [
             "browser/entry.js",
             "vega/web/sources.js",
-            "vega/web/player.js"
+            "vega/web/player.js",
+            "browser/reader.js",
+            "browser/captions.js"
           ]
         }
       }

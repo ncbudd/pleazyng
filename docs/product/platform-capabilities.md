@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.11`.
+Catalog revision: `2026-12-30.12`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -41,7 +41,7 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Independent files, books and music on roku | limited | roku | roku-saved-media / source | Named public HTTPS streams, M3U playlists with absolute URLs and RSS podcasts. Search and favorite sources in channel storage. No document reader. |
 | ↳ Independent files, books and music on vega | limited | vega | vega-saved-media / source | Save named public HTTPS sources on device, search, favorite and play media, RSS enclosures and M3U entries. Feed and playlist servers must allow WebView requests. No document reader. |
 | ↳ Independent files, books and music on harmonyos | limited | harmonyos | harmony-saved-media / source | Open local files or PDFs where supported. Save public HTTPS media, M3U playlists and RSS feeds by name. Search and favorite saved sources. |
-| ↳ Independent files, books and music on browser | limited | browser | browser-saved-media / source | Local audio and video files, saved public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access. No document reader. |
+| ↳ Independent files, books and music on browser | limited | browser | browser-saved-media / source | Local audio and video, SRT and WebVTT, UTF-8 text, text chapters from EPUB and CBZ image pages with position memory. Save public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access. |
 | [Offline downloads](../../lib/providers/download_provider.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, harmonyos | download-manager / storage | Requires a writable download location and a downloadable source. Device suspension and OS background limits remain platform dependent. |
 | ↳ Offline downloads on ps5 | limited | ps5 | ps5-downloads / storage | Manual and automatic downloads depend on the source and available local storage. |
 | ↳ Offline downloads on switch2 | limited | switch2 | switch2-sd / storage | The pinned player supports offline server downloads to the card. |

@@ -61,3 +61,21 @@ Select a pane and choose **Listen to this video** to switch the audio.
 Choose **Main video only** to release the extra decoders. The main video
 owns Watch Together and video processing. Test simultaneous decoder capacity
 on each device.
+
+## Reading and subtitles
+
+Choose **Read on this device** for UTF-8 text (8 MiB maximum), CBZ comics
+with JPEG, PNG or WebP pages, and EPUB text chapters. Book archives must
+be unencrypted, up to 512 MiB, with at most 5,000 entries. ZIP64, fixed
+layout and scripted EPUBs are unsupported. Reopen the file to resume.
+Only a fingerprint and the last page stay in site storage for up to
+100 books. Use **Previous**, **Next** or the left and right arrow keys.
+
+With a video open, choose **Subtitles** for a UTF-8 SRT or WebVTT file
+up to 2 MiB. Use a positive delay for later captions or a negative delay
+for earlier ones. Text appears over the main video. Use the player's
+**Full screen** control to keep the overlay visible.
+
+Run `python3 browser/test_rooms.py SITE_DIR KIT_DIR` with Playwright
+Chromium and FFmpeg for local room, multiview, caption and reading tests.
+The room relay is simulated inside Playwright.

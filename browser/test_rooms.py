@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 
 
 def now():
@@ -133,6 +134,68 @@ def exercise(browser, site, clip):
     print("Two-browser host, join, play, pause, seek and leave passed")
 
 
+def exercise_reader(browser, site, kit, tmp, clip):
+    page = browser.new_page()
+    page.set_default_timeout(6000)
+    page.goto(site)
+    page.set_input_files("#local-file", clip)
+    until(page, "document.querySelector('video').currentTime > 0.05")
+    page.click("#toggle")
+    page.get_by_text("Subtitles", exact=True).click()
+    page.set_input_files("#caption-file", Path(kit)/"media/sync.srt")
+    page.get_by_text("2 captions loaded").wait_for()
+    page.locator("video").evaluate("v => { v.currentTime = 1.5; }")
+    until(page, "document.querySelector('#captions').textContent === 'One second'")
+    page.locator("video").evaluate("v => { v.currentTime = 6.5; }")
+    until(page, "document.querySelector('#captions').textContent === 'Six seconds'")
+    page.locator("input[type=number]").fill("2")
+    page.locator("input[type=number]").blur()
+    until(page, "document.querySelector('#captions').textContent === ''")
+    page.locator("video").evaluate("v => { v.currentTime = 8.5; }")
+    until(page, "document.querySelector('#captions').textContent === 'Six seconds'")
+    page.get_by_text("Remove subtitles").click()
+    assert not page.locator("#captions").text_content()
+    print("SRT captions, seeking, delay and removal passed")
+    page.get_by_text("Read on this device").click()
+    def select(file):
+        page.set_input_files("#book-file", file)
+        page.wait_for_selector("#reader[open]")
+    def close():
+        page.click("#reader button:last-child")
+        page.wait_for_selector("#reader[open]", state="hidden")
+    for book in ["text.txt","pages.cbz"]:
+        path = Path(kit) / "media" / book
+        select(path)
+        until(page, "document.querySelector('#reader span').textContent.startsWith('1 /')")
+        page.get_by_role("button",name="Next",exact=True).last.click()
+        until(page, "document.querySelector('#reader span').textContent.startsWith('2 /')")
+        close()
+        select(path)
+        until(page, "document.querySelector('#reader span').textContent.startsWith('2 /')")
+        if book == "pages.cbz":
+            page.wait_for_selector("#reader canvas")
+            pixel = page.locator("#reader canvas").evaluate("c => [...c.getContext('2d').getImageData(20,20,1,1).data]")
+            assert pixel[1] > pixel[0]+50 and pixel[1] > pixel[2]+50
+        else:
+            assert "Paragraph" in page.locator("#reader article").text_content()
+        close()
+    epub = Path(tmp) / "sample.epub"
+    with zipfile.ZipFile(epub,"w",zipfile.ZIP_DEFLATED) as z:
+        z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="OPS/test.opf"/></rootfiles></container>')
+        z.writestr("OPS/test.opf", '<package><manifest><item id="chapter" media-type="application/xhtml+xml" href="1.xhtml"/>'
+                   '</manifest><spine><itemref idref="chapter"/></spine></package>')
+        z.writestr("OPS/1.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Chapter one</p>'
+                   '<script>document.title="unsafe"</script></body></html>')
+    select(epub)
+    until(page, "document.querySelector('#reader article').textContent === 'Chapter one'")
+    close()
+    page.set_input_files("#book-file", {"name":"bad.cbz","mimeType":"application/zip","buffer":b"bad archive"})
+    page.get_by_text("Try a UTF-8", exact=False).wait_for()
+    assert not page.locator("#reader").is_visible()
+    page.close()
+    print("Book pagination, resume, CBZ pixels, EPUB text and invalid archives passed")
+
+
 def main(site, kit):
     from playwright.sync_api import sync_playwright
     static = functools.partial(http.server.SimpleHTTPRequestHandler, directory=site)
@@ -147,6 +210,7 @@ def main(site, kit):
                 browser = p.chromium.launch(executable_path=os.environ.get("CHROME"),
                                             args=["--autoplay-policy=no-user-gesture-required"])
                 exercise(browser, f"http://127.0.0.1:{server.server_port}/", clip)
+                exercise_reader(browser, f"http://127.0.0.1:{server.server_port}/", kit, tmp, clip)
                 browser.close()
         finally:
             server.shutdown()
