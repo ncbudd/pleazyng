@@ -62,7 +62,7 @@ void main() {
     expect(tester.widget<AppIcon>(find.byType(AppIcon)).semanticLabel, isNull);
     final wrapper = find.byWidgetPredicate((widget) => widget is FocusableWrapper);
     expect(wrapper, findsOneWidget);
-    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, t.common.back);
+    expect(tester.widget<FocusableWrapper>(wrapper).semanticLabel, isNull);
     expect(tester.widget<FocusableWrapper>(wrapper).includeFocusSemantics, isFalse);
     semantics.dispose();
   });
@@ -90,8 +90,7 @@ void main() {
     final back = find.bySemanticsLabel(RegExp('Back'));
     expect(back, findsOneWidget);
     final data = tester.getSemantics(back).getSemanticsData();
-    expect(data.label, contains('Media details'));
-    expect(data.label, contains(t.common.back));
+    expect(data.label, t.common.back);
     expect(data.flagsCollection.isButton, isTrue);
     expect(data.hasAction(SemanticsAction.tap), isTrue);
     semantics.dispose();
