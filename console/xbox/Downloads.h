@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included inside App. Publish only complete files. No URL, token or provider
 // authorization is kept with a download. The user chooses each file explicitly.
-    bool copying{};
+    bool copying{},pickingDownloads{};
     uint64_t transfer{};
     void cancelCopy() {
         ++transfer;copying=false;
@@ -13,7 +13,15 @@
     fire_and_forget downloads() {
         auto id=++generation;
         pairing=true;clear(L"On this Xbox");
-        button(L"‹  Back",[this]{home();}).Focus(FocusState::Programmatic);
+        pickingDownloads=picking;
+        button(L"‹  Back",[this]{if(picking)refreshHome();else home();}).Focus(FocusState::Programmatic);
+        button(picking?L"Return to single playback":L"Select downloads for multiview",[this]{
+            picking=!picking;downloads();
+        });
+        if(picking) {
+            button(L"Start multiview",[this]{openGrid();});
+            button(L"Clear panes",[this]{tiles.clear();status.Text(L"Selection cleared.");});
+        }
         append(label(L"Downloads are available to anyone using this app on this Xbox account, even after disconnecting a library.",18));
         try {
             auto folder=co_await ApplicationData::Current().LocalFolder().CreateFolderAsync(L"Offline",CreationCollisionOption::OpenIfExists);
@@ -21,6 +29,11 @@
             if(id!=generation)co_return;
             if(!files.Size())append(label(L"Choose Download from an eligible library title or save a direct media URL.",20));
             for(auto const& file:files) {
+                if(picking) {
+                    if(tileFile(lower(S(file.FileType()))))
+                        button(L"Add   •   "+S(file.DisplayName()),[this,file]{addFileTile(file);});
+                    continue;
+                }
                 button(L"Play   •   "+S(file.DisplayName()),[this,file]{playCopy(file);});
                 button(L"Remove   •   "+S(file.DisplayName()),[this,file]{
                     clear(L"Remove "+S(file.DisplayName())+L" from this Xbox?");

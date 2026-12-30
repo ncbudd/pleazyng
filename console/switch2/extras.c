@@ -217,25 +217,15 @@ static void mainAudio(void) {
     if(paneAudio)audioClose(paneAudio);
     paneAudio=NULL;audible=-1;
 }
+#include "grid_stats.h"
 void plzReportPanes(Player *player) {
     if(!player||(!panes[0].v&&!panes[1].v&&!panes[2].v))return;
     char path[1024];
     appConfigPath(path,sizeof path,"last-grid.json");
     FILE *out=fopen(path,"w");
     if(!out)return;
-    fprintf(out,"{"schema":1,"platform":"switch2","audioPane":%d,"panes":[",audible+1);
-    for(int i=-1;i<3;i++) {
-        if(i>=0&&!panes[i].v)continue;
-        int w,h;double aspect;
-        if(i<0)playerSize(player,&w,&h,&aspect);
-        else videoSize(panes[i].v,&w,&h,&aspect);
-        VideoStats st=i<0?playerStats(player):videoStats(panes[i].v);
-        fprintf(out,"%s{"index":%d,"width":%d,"height":%d,"decoded":%u,"shown":%u,"
-            ""dropped":%u,"fel":%u,"rpuOnly":%u,"midpoints":%u,"midpointMisses":%u}",
-            i<0?"":",",i+1,w,h,st.decoded,st.shown,st.dropped,st.fel,st.rpu,st.midpoints,st.budget_misses);
-    }
-    fputs("]}
-",out);fclose(out);
+    plzWriteGrid(out,audible,player);
+    fclose(out);
 }
 PlzSoak plzSoak;
 void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural) {

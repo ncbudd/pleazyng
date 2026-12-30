@@ -21,6 +21,7 @@ Video *videoOpen(const char *path,""")
     edit("video.c", "!v->tried && !v->max_threads", "!v->tried && (!v->max_threads || v->pane)")
 
     copy(Path(__file__).with_name("pane_output.h"), src)
+    copy(Path(__file__).with_name("grid_stats.h"), src)
     edit("audio.h", "void audioClose(Audio *a);", """void audioClose(Audio *a);
 Audio *audioOpenPane(const char *path, int64_t position, int volume, bool paused);""")
     edit("audio.c", "    bool queued[BUFFER_COUNT];", """    bool queued[BUFFER_COUNT];

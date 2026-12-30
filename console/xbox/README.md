@@ -41,6 +41,9 @@ the copies after library sign-out. Remove them under **On this Xbox**.
   controls drive the room. B leaves. Rejoin manually after a disconnect.
 - Select two to four compatible videos or channels in multiview. Start the
   grid, move focus for audio, press A to enlarge or restore and B to close.
+  Select several videos in the file picker or select **Add** next to
+  downloads. Back keeps the selection so you can mix offline copies and
+  network streams. Use **Undo last pane** to remove a selection.
   Eligible files use the same automatic FEL processing and optional SDR
   motion smoothing as single playback. Live channels use the system player.
   Save the multiview report in Playback capabilities for per-pane diagnostics.

@@ -374,7 +374,7 @@ struct App : ApplicationT<App> {
         refreshHome();
     }
     void refreshHome() {
-        channels.clear();
+        channels.clear();pickingDownloads=false;
         ++generation; pairing=false; history.clear(); token.clear(); origin.clear(); user.clear();
         secret.Password(L""); search.Text(L""); url.Text(L"");
         clear(L"Connect a library or open a stream");
@@ -402,13 +402,13 @@ struct App : ApplicationT<App> {
             auto dot=path.rfind(L'.');
             confirmCopy({L"",L"Offline media",L"",0,false,dot==S::npos?L"":lower(path.substr(dot))},value);
         });
-        button(L"Browse local files",[this]{pick();});
+        button(picking?L"Add local videos to multiview":L"Browse local files",[this]{pick();});
         tileControls();
         append(automatic);append(neural);
         auto c=probe();
         append(label(S(L"System reports   HEVC Main10 ")+(c.main10?L"available":L"unknown")+
             (c.uhd?L"   •   4K":L"   •   4K unconfirmed")+(c.hdr?L"   •   HDR10":L"   •   HDR unconfirmed")+
-            L"\nDolby Vision conversion uses Direct3D or CPU when compatible. Native Dolby Vision output is unavailable.",17));
+            L"\nDolby Vision conversion uses Direct3D or CPU when compatible. Check Playback capabilities for Dolby Vision track and display support.",17));
         if(!lastPath.empty())append(label(lastPath,17));
         button(L"Playback capabilities",[this]{playbackInfo();});
         provider.Focus(FocusState::Programmatic);
@@ -498,7 +498,7 @@ struct App : ApplicationT<App> {
         if(decoder&&!playing){++generation;releaseDecoder();local=nullptr;status.Text(L"Opening cancelled.");return;}
         if(book){closeBook();return;}
         if (playing) { stop(false); return; }
-        if(!channels.empty()){refreshHome();return;}
+        if(!channels.empty()||pickingDownloads){pickingDownloads=false;refreshHome();return;}
         if (history.size()<2) { home(); return; }
         history.pop_back(); browse(history.back(),false);
     }
@@ -831,7 +831,15 @@ struct App : ApplicationT<App> {
         try {
             Pickers::FileOpenPicker picker;
             for(auto ext:{L".mkv",L".mp4",L".mov",L".webm",L".m4v",L".ts",L".mp3",L".flac",L".wav",L".m4a"})
-                picker.FileTypeFilter().Append(ext);
+                if(!picking||tileFile(ext))picker.FileTypeFilter().Append(ext);
+            if(picking) {
+                auto files=co_await picker.PickMultipleFilesAsync();
+                if(id==generation&&files)for(auto const& file:files) {
+                    if(tiles.size()>=4){status.Text(L"Four panes selected. Additional files were skipped.");break;}
+                    addFileTile(file);
+                }
+                co_return;
+            }
             auto file=co_await picker.PickSingleFileAsync();
             if(!file || id!=generation) co_return;
             current={L"",S(file.DisplayName()),L""}; links={}; converted=false;

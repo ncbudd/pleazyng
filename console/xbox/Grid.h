@@ -3,7 +3,8 @@
     struct Tile {
         S title;
         SourceLink src;
-        bool live{},needsReshape{};
+        StorageFile file{nullptr};
+        bool live{},needsReshape{},softwareRetry{};
         PanePath path{PanePath::unavailable};
         std::shared_ptr<embedded::Decoder> opening,active;
         JsonObject counters{nullptr};
@@ -17,18 +18,25 @@
     Grid grid{nullptr};
     bool picking{};
     int zoom{-1}, audible{-1};
-    void addTile(S title, SourceLink src,bool live=false) {
+    void addTile(S title, SourceLink src,bool live=false,StorageFile file=nullptr) {
         if(tiles.size()>=4){status.Text(L"Four panes selected. Open multiview or clear the selection.");return;}
         auto c=probe();c.automatic=automatic.IsOn();c.server=!src.fallback.empty();
         auto route=select(src.info,c);
-        bool convert=route==Path::convert||src.original.empty();
+        bool convert=route==Path::convert||(!file&&src.original.empty());
         if(route==Path::unavailable || (convert&&!c.server)||src.info.audio) {
             status.Text(L"Select a compatible video source.");return;
         }
-        Tile t;t.title=title;t.src=src;t.live=live;
+        Tile t;t.title=title;t.src=src;t.live=live;t.file=file;
         tiles.push_back(std::move(t));
         status.Text(title+L" added   •   "+std::to_wstring(tiles.size())+L" of 4");
 
+    }
+    static bool tileFile(S const& ext) {
+        return ext==L".mp4"||ext==L".mkv"||ext==L".mov"||ext==L".webm"||ext==L".m4v"||ext==L".ts";
+    }
+    void addFileTile(StorageFile file) {
+        if(!tileFile(lower(S(file.FileType())))){status.Text(L"Select a video file for multiview.");return;}
+        addTile(S(file.DisplayName()),{},false,file);
     }
     void tileControls() {
         button(picking?L"Selecting panes  •  Return to single playback":L"Multiview  •  Select titles for up to four panes",[this]{
@@ -36,6 +44,10 @@
             if(history.empty())refreshHome();else browse(history.back(),false);
         });
         button(L"Start multiview",[this]{openGrid();});
+        button(L"Undo last pane",[this]{
+            if(!tiles.empty())tiles.pop_back();
+            status.Text(std::to_wstring(tiles.size())+L" of 4 panes selected.");
+        });
         button(L"Clear panes",[this]{tiles.clear();status.Text(L"Selection cleared.");});
     }
     static void detachTile(Tile &t) {
@@ -73,6 +85,7 @@
                 JsonObject row;
                 auto route=t.path==PanePath::embedded?(t.counters?L"embedded":L"opening"):
                            t.path==PanePath::convert?L"server":t.path==PanePath::original?L"system":L"failed";
+                row.Insert(L"softwareRetry",JsonValue::CreateBooleanValue(t.softwareRetry));
                 row.Insert(L"route",JsonValue::CreateStringValue(route));
                 if(t.counters)row.Insert(L"decoder",t.counters);
                 panes.Append(row);
@@ -109,7 +122,14 @@
         try {
             if(t.player&&!t.live)t.resume=std::max(t.resume,t.player.PlaybackSession().Position().count());
         }catch(...) {}
+        bool retry=t.active&&t.active->usedDevice&&!t.softwareRetry&&
+                   !t.active->delivered.load()&&!t.active->missed.load();
         detachTile(t);
+        if(retry) {
+            t.softwareRetry=true;
+            auto caps=probe();caps.automatic=automatic.IsOn();
+            openTile(index,id,caps,neural.IsOn());return;
+        }
         t.path=paneRecovery(t.path,t.needsReshape,!t.src.fallback.empty());
         startTile(index,id);
     }
@@ -139,6 +159,7 @@
             });
             t.view.SetMediaPlayer(t.player);
             auto source=t.active?embedded::Decoder::create(t.active):
+                t.file?Windows::Media::Core::MediaSource::CreateFromStorageFile(t.file):
                 Windows::Media::Core::MediaSource::CreateFromUri(
                     Uri(t.path==PanePath::convert?t.src.fallback:t.src.original));
             t.player.Source(MediaPlaybackItem(source));
@@ -148,15 +169,17 @@
     fire_and_forget openTile(unsigned index,uint64_t id,Capabilities caps,bool smooth) {
         try {
             auto src=tiles[index].src;
+            auto file=tiles[index].file;
+            bool accelerate=!tiles[index].softwareRetry;
             caps.server=!src.fallback.empty();
             auto route=select(src.info,caps);
-            bool reshape=route==Path::reshape;
+            bool reshape=tiles[index].needsReshape||route==Path::reshape;
             tiles[index].needsReshape=reshape;
-            if(route==Path::unavailable||route==Path::convert||src.original.empty()) {
+            if(route==Path::unavailable||route==Path::convert||(!file&&src.original.empty())) {
                 tiles[index].path=caps.server?PanePath::convert:PanePath::unavailable;
                 startTile(index,id);co_return;
             }
-            auto path=lower(S(Uri(src.original).Path()));
+            auto path=file?lower(S(file.Name())):lower(S(Uri(src.original).Path()));
             if(tiles[index].live||path.ends_with(L".m3u8")||path.ends_with(L".ts")||path.ends_with(L".mpd")) {
                 tiles[index].path=reshape?paneRecovery(PanePath::embedded,true,caps.server):PanePath::original;
                 startTile(index,id);co_return;
@@ -169,8 +192,9 @@
             bool ok=false;
             try {
                 co_await resume_background();
-                d->input.client=net;d->input.url=src.original;
-                d->open(caps.automatic&&caps.hdr,smooth,true,true);
+                if(file)d->input.file=file.OpenAsync(FileAccessMode::Read).get();
+                else {d->input.client=net;d->input.url=src.original;}
+                d->open(caps.automatic&&caps.hdr,smooth,accelerate,true);
                 ok=(!src.info.profile||d->profile==src.info.profile)&&
                     (caps.uhd||(d->width<=1920&&d->height<=1080));
             }catch(...) {}
@@ -214,6 +238,7 @@
             auto caps=probe();caps.automatic=automatic.IsOn();
             beginTiming();
             for(unsigned i=0;i<tiles.size();++i) {
+                tiles[i].softwareRetry=false;tiles[i].needsReshape=false;
                 tiles[i].resume=0;tiles[i].counters=nullptr;tiles[i].path=PanePath::unavailable;
                 openTile(i,id,caps,neural.IsOn());
             }
