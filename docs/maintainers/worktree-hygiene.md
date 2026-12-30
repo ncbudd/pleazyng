@@ -48,6 +48,34 @@ Run it weekly and before each release. The workstation runs it as a weekly
 systemd user timer, `pleazyng-worktree-report.timer`, which logs to
 `~/.local/state/pleazyng/worktree-report.log`.
 
+### NFS-backed worktree registry stalls
+
+On 2026-12-30, `git worktree list --porcelain` and the read-only hygiene
+report did not return for more than nine minutes in the canonical checkout.
+The Git process was waiting in an NFS RPC wait while the registry included
+worktrees on the shared task storage. Treat this as an inventory stall, not
+permission to clean up or re-register anything:
+
+1. Do not start repeated full reports or `git worktree list` calls. Preserve
+   the first command and its diagnostics; a process in uninterruptible NFS
+   wait may not stop promptly.
+2. Do not remove, move, prune or rewrite any registered worktree based on a
+   partial listing. Leave task-owned and unclear-ownership data intact until
+   the share responds and each consumer is known to have exited.
+3. For a quick read-only count or recovery note, inspect the local metadata
+   under `$GIT_COMMON_DIR/worktrees/*` (`gitdir`, `HEAD` and `locked`) without
+   resolving each worktree path on the share. That metadata is not a
+   replacement for the full classification report.
+4. If independent source work must continue while the registry is blocked,
+   use a task-scoped local clone with `git clone --shared --no-checkout`,
+   fetch the canonical remote and check out a detached immutable source. Do
+   not create a second worktree registration or copy/clean another task's
+   files as a workaround.
+
+Resume the full report only after the NFS wait clears. Never restart the
+shared host, broker or storage service to unblock inventory without the
+owner's explicit authorization.
+
 ## Cleanup procedure
 
 1. **Freeze.** Make sure no agent, build or test is using the worktrees. The
