@@ -60,14 +60,14 @@ store packages or physical devices.
 
 | Platform or device class | Current evidence | Remaining qualification |
 | --- | --- | --- |
-| Android phone, Fold, Fire TV, Fire Tablet | Latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888) is building phone, Fold and Fire TV interaction APKs; Fire Tablet is queued. Older source [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666) was canceled after its Fold emulator went offline; evidence was preserved. | Complete each current-source target's selected artifact and interaction flow; inspect results separately. |
-| Android universal Pixel Tablet | Included in latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888); its interaction job has not started yet. | Run and inspect the tablet interaction evidence. |
-| Android Automotive universal and Amazon | Included in latest-source aggregate [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888); neither current-source Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
+| Android phone, Fold, Fire TV, Fire Tablet | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112` has phone, Fold, and Fire TV jobs in progress; Fire Tablet has not started. The earlier Watchlist TV failure and evidence are recorded above. | Complete each target's selected artifact and interaction flow; inspect results separately. |
+| Android universal Pixel Tablet | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112`; its interaction job has not started. | Run and inspect the tablet interaction evidence. |
+| Android Automotive universal and Amazon | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112`; neither Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
 | Android API 28 and minified phone | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) is active; these lanes have not started yet. | Complete API 28 and minified instrumentation independently. |
 | iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
 | Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Each AT-SPI Movie Details tree exposed named Back, the walkthrough activated it, returned to search, and finished settings/theme/download checks. Current-source flow rerun [52824263570](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570) is in setup; the new Watchlist flow has not run on Linux yet. | Qualify every remaining interactive feature and screen on both architectures. |
 | Windows x64 and ARM64 desktop | Loader run [52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139) reported missing `opus.dll` and `whisper.dll`. Install-only run [52817958779](https://github.com/snapetech-org/pleazyng/actions/runs/52817958779) then showed CMake could not find `runner/steam/opus/Debug/opus.dll`; its x64 artifact and canceled ARM64 evidence are retained. Commits `4d3b5089c` and `96749f4f9` add the runtime install and explicit build dependency. Current-source x64/ARM64 run [52822218417](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417) is building both apps. | Verify that `opus.dll` is staged, then complete both desktop interaction lanes. |
-| Universal macOS desktop | Latest-source Apple Silicon interaction run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) is queued. Prior-source [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137) is building bundled native dependencies. | Complete app launch and interaction; this is not physical Mac qualification. |
+| Universal macOS desktop | Run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) at `750c0b4c` is queued. Older-source run [52792305359](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359) at `9190d94b` is building native dependencies. | Complete app launch and interaction on current source; this is not physical Mac qualification. |
 | tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
 | Tizen ARM TV tester and x64 emulator tester packages | Package runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) succeeded at older source `6b34850bd5`; no current-source interactive run. | Inspect retained package outputs; neither package build proves install or screen interaction on Tizen. |
 | webOS TV | No branch run was started. The fresh capacity receipt at 2026-12-30 16:11:55 UTC reports Linux x64 private capacity as unavailable; the selector requires an admitted private worker with at least 60 GiB. QA branches are not admitted to that private route. | Requires an authorized supported storage lane and native app interaction; the current branch cannot claim this target. |
@@ -4983,3 +4983,26 @@ its native name. Formatting and targeted Dart analysis pass. The two pinned
 Flutter test processes were still active, so the focused widget test was not
 started locally. The new source remains unqualified until exact-source Linux
 x64 and ARM64 runs expose `Back` and complete the walkthrough.
+
+## Live execution checkpoint — 2026-12-30 19:36 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at `fd6e3b0d6`. That
+commit records the latest Android, Linux, Windows and macOS run states; the
+prior app-source runs remain pinned to their own immutable commits.
+
+Android/iOS aggregate
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+uses `067575112`. Phone, Fold and Fire TV jobs are running; the phone and Fold
+jobs are building same-source interaction APKs and Fire TV is building its
+Jellyfin fixture. The new TV Watchlist journey has not reached app interaction
+yet. Tablet, Automotive, API 28 and iOS lanes have not started. Linux run
+[`52824263570`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570)
+at `067575112` is building the debug app on x64 and ARM64. Windows run
+[`52822218417`](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417)
+at `96749f4f` is building the app on x64 and ARM64 before staging and checking
+the Opus runtime bundle. macOS run
+[`52792305359`](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359)
+at `9190d94b` is building native dependencies; run
+[`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+at `750c0b4c` remains queued. None of these in-progress or queued lanes count
+as a current-source pass.
