@@ -29,12 +29,18 @@ on:
 permissions:
   contents: read
 
+# Supersede the entire push before a delayed matrix child can queue stale work.
+# Release callers, scheduled checks and manual runs have separate identities.
+concurrency:
+  group: isolation-run-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
 jobs:
   containment:
     # Queue each platform independently. An unavailable runner must not hold
     # up validation on every other operating system, including revised routes.
     concurrency:
-      group: native-emulator-isolation-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ matrix.os }}
+      group: native-emulator-isolation-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ matrix.os }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
@@ -86,7 +92,7 @@ jobs:
 
   android:
     concurrency:
-      group: native-emulator-isolation-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-android
+      group: native-emulator-isolation-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-android
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -138,7 +144,7 @@ jobs:
           $booted || { cat "$RUNNER_TEMP/romm-emulator.log"; exit 1; }
           android/gradlew -p test/android/romm connectedDebugAndroidTest --stacktrace
       - name: Preserve Android containment evidence
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-emulator-containment

@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-native-checks-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-native-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   android:
     name: Android native (${{ matrix.check }})

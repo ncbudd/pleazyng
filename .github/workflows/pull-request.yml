@@ -211,8 +211,8 @@ jobs:
   checks:
     name: Flutter checks and tests
     needs: [change-scope, analysis, flutter-tests, relay]
-    if: always()
-    timeout-minutes: 180
+    if: ${{ !cancelled() }}
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
