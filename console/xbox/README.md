@@ -59,8 +59,13 @@ default after eight seconds or Back. Verify actual content on the display.
 Automatic processing can reconstruct compatible nested Profile 7 FEL into
 P010 and map supported Profile 5, 7 MEL and 8.1 pictures. D3D11 compute
 has a CPU fallback. Optional neural motion handles compatible SDR video.
-These embedded paths use the default stereo mix without alternate tracks
-or subtitles. Compatible bases can retry with the system player. Profile 5
+In enhanced playback use the transport controls to change audio or select
+embedded text subtitles. Audio is mixed to 48 kHz stereo. Up to eight audio
+and eight plain-text subtitle tracks are offered. After playback, open
+**Playback capabilities** to save counters to LocalState/last-playback.json.
+Check D3D11VA decoded frames separately from GPU conversions.
+
+Compatible bases can retry with the system player. Profile 5
 requires mapping or server conversion. Local and direct sources have no
 server fallback. Dolby Vision HDMI playback remains unqualified.
 

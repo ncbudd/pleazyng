@@ -94,8 +94,13 @@ int main() {
         require(d->choices.size()==2&&d->captions.size()==1&&source.ExternalTimedMetadataTracks().Size()==1);
         require(d->captions.front().recent.size()==2);
         require(d->captions.front().recent.front().cue.Lines().GetAt(0).Text()==L"First");
+        auto midpoint=d->next(false);
+        require(midpoint&&d->pending);
+        auto realTimestamp=d->pending.Timestamp();
         d->selectAudio(d->choices[1].descriptor);
         require(d->audio.stream==d->choices[1].index);
+        auto resumed=d->next(false);
+        require(resumed&&resumed.Timestamp()==realTimestamp);
         auto alternate=d->next(true);
         require(alternate&&alternate.Timestamp().count()>=5000000);
         bool audible=false;

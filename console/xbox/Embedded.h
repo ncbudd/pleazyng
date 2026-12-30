@@ -288,7 +288,12 @@ struct Decoder {
         auto s=MediaStreamSample::CreateFromBuffer(data,TimeSpan{stamp});s.Duration(TimeSpan{length});return s;
     }
     MediaStreamSample next(bool sound) {
-        if(!sound&&pending){auto frame=pending;pending=nullptr;return frame;}
+        if(!sound&&pending) {
+            auto frame=pending;
+            pending=nullptr;
+            videoEnd=std::min(duration,frame.Timestamp().count()+1);
+            return frame;
+        }
         auto &track=sound?audio:video;
         require(track.codec!=nullptr);
         auto start=std::chrono::steady_clock::now();
@@ -370,7 +375,10 @@ struct Decoder {
             }
             if(motion){previous=buf;previousStamp=stamp;}
             auto elapsed=std::chrono::duration_cast<TimeSpan>(std::chrono::steady_clock::now()-start).count();
-            videoEnd=std::min(duration,stamp+period/2);
+            // Resume strictly after the delivered sample, which can be a
+            // midpoint with its source frame still pending. A nominal period
+            // would skip that picture or duplicate it on VFR material.
+            videoEnd=std::min(duration,frame.Timestamp().count()+1);
             ++delivered;
             if(elapsed>period)++missed;
             maximumUs=std::max(maximumUs.load(),unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX)));
@@ -401,7 +409,7 @@ struct Decoder {
             auto selected=request.NewStreamDescriptor();
             co_await resume_background();
             std::lock_guard lock(d->guard);
-            if(!d->input.stopped)d->selectAudio(selected);
+            if(!d->input.stopped&&selected)d->selectAudio(selected);
         }catch(...) {
             try{if(!d->input.stopped)source.NotifyError(MediaStreamSourceErrorStatus::Other);}catch(...){}
         }

@@ -165,20 +165,25 @@ and 8.1 metadata. Profile 5 needs successful processing or conversion.
 The embedded Profile 7 FEL path requires compatible
 HDR metadata, an HDR-capable display and HEVC with a nested enhancement
 layer. It matches layer timestamps and RPU metadata, reconstructs valid
-pictures and converts the result to BT.2020 PQ P010. For tagged HEVC, the embedded player requests D3D11VA base decoding
+pictures and converts the result to BT.2020 PQ P010. For tagged HEVC, the embedded
+player requests D3D11VA base decoding
 when the bundled decoder and device expose it. Hardware pictures are
 transferred as P010 and unpacked to planar samples with frame properties
 preserved. A failed transfer or missing RPU triggers one software retry.
-The embedded player attempts a D3D11 compute pass with a CPU fallback. It uploads decoded pictures
-and per-frame tables and reads back P010 for MediaStreamSource. The
+The embedded player attempts a D3D11 compute pass with a CPU fallback. It uploads
+decoded pictures and per-frame tables and reads back P010 for MediaStreamSource. The
 ordinary system path for compatible bases can recover from open, mode selection or playback failure. Library
 sources may then fall back to server conversion. Direct and local files
 have no server conversion. Verify actual processed frame counts in the app.
 
-Embedded paths support one selected audio stream mixed to stereo PCM.
-Use system playback for alternate audio tracks and captions. Neither
-console implements disc navigation or a separate elementary-stream
-pair as a Profile 7 input.
+On Xbox, the enhanced player offers up to eight audio options and eight
+embedded text tracks in the system transport controls. The selected audio
+is mixed to 48 kHz stereo PCM. Switching tracks reseeks to refill the
+decoder while preserving the timeline of each stream. Captions support
+plain UTF-8 SubRip, WebVTT, text and MP4 timed text. Only the latest 128
+cues per track are retained. Image subtitles and styled ASS rendering
+are outside that path. Neither console implements disc navigation or
+a separate elementary-stream pair as a Profile 7 input.
 
 The package declares the restricted `hevcPlayback` capability. Xbox can
 deny it. Open **Playback capabilities** to record the actual memory budget,
@@ -202,7 +207,7 @@ it off requests conversion for identified DV library sources.
   and the Windows SDK. Supply `-Version` and an absolute `-OutDir`.
   Windows tests use the packaged decoder libraries for synthetic FEL
   pixels and H.264/AAC demux, seek, cancellation, P010 and neural frames.
-  They also exercise M3U, RSS, guide matching and room snapshots. The script
+  They also switch audio, validate text cues, and exercise M3U, RSS, guide matching and room snapshots. The script
   checks the bundle signature and exports the matching public certificate.
 - Both Actions builds inspect the executable packages and record SHA-256
   digests and the exact source revision. Fresh release assembly checks
