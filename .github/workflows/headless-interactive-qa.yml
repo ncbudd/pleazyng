@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: Headless interactive QA
 run-name: headless-ui-qa:${{ github.sha }}
 
@@ -29,15 +30,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: headless-interactive-qa-${{ github.sha }}
-  cancel-in-progress: false
+  group: headless-interactive-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   android:
     name: Android ${{ matrix.target }}
     strategy:
-      fail-fast: false
-      max-parallel: 4
+      fail-fast: true
+      # Reused source jobs share the run label. Keep one Android target eligible at a time.
+      max-parallel: 1
       matrix:
         target:
           - fold

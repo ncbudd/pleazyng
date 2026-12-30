@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: Legacy Android API 28 interaction qualification
 run-name: android-ui-qa:${{ inputs.release_run }}:android-9:${{ inputs.source_sha || 'missing-source' }}
 on:
@@ -25,7 +26,7 @@ permissions:
 
 jobs:
   android-9:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-android-9"]}}', github.run_id)) }}
     timeout-minutes: 150
     permissions:
       actions: read

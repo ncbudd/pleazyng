@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: macOS desktop interactive QA
 run-name: macos-ui-qa:${{ github.sha }}
 
@@ -26,13 +27,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-desktop-interactive-qa-${{ github.sha }}
-  cancel-in-progress: false
+  group: macos-desktop-interactive-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   macos-ui:
     name: Universal macOS app interaction (Apple Silicon host)
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-macos-ui"]}}', github.run_id)) }}
     timeout-minutes: 210
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

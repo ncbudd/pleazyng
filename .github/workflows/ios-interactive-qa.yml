@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: iOS simulator interaction qualification
 run-name: ios-ui-qa:${{ inputs.release_run }}:${{ inputs.build_source && 'source-build' || 'release-apk' }}
 on:
@@ -41,7 +42,7 @@ jobs:
   ios-source-build:
     name: iOS source app build
     if: ${{ inputs.build_source && inputs.source_app_run_id == '' }}
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-ios-source-build"]}}', github.run_id)) }}
     timeout-minutes: 180
     permissions:
       contents: read
@@ -109,7 +110,7 @@ jobs:
   ios:
     needs: ios-source-build
     if: ${{ always() && !cancelled() && (!inputs.build_source || inputs.source_app_run_id != '' || needs.ios-source-build.result == 'success') }}
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-ios"]}}', github.run_id)) }}
     timeout-minutes: 180
     permissions:
       actions: read

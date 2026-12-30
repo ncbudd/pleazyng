@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: Universal Android form-factor interactive qualification
 run-name: android-ui-qa:${{ inputs.release_run }}:${{ inputs.device_class || 'tablet' }}-universal:${{ inputs.source_sha || 'release-apk' }}
 
@@ -42,7 +43,7 @@ permissions:
 jobs:
   tablet:
     name: Android ${{ inputs.device_class }} x86_64
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-tablet"]}}', github.run_id)) }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

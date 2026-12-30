@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: Android Automotive media interaction qualification
 
 on:
@@ -31,7 +32,7 @@ permissions:
 jobs:
   automotive:
     name: Android Automotive / ${{ matrix.variant }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner == 'macos-26' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-automotive"]}}', github.run_id, strategy.job-index)) || fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-automotive"]}}', github.run_id, strategy.job-index)) }}
     timeout-minutes: 150
     strategy:
       fail-fast: false

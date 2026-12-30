@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: Android foldable qualification
 run-name: android-ui-qa:${{ inputs.release_run || 'source-only' }}:${{ inputs.target || 'all' }}:${{ (inputs.build_source || inputs.source_only) && github.sha || 'release-apk' }}
 on:
@@ -104,7 +105,7 @@ permissions:
 jobs:
   source:
     name: Resolve the canonical release source
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-source"]}}', github.run_id)) }}
     permissions:
       actions: read
       contents: read
@@ -159,7 +160,7 @@ jobs:
   fold:
     needs: source
     if: ${{ inputs.target == 'all' || inputs.target == 'fold' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-fold"]}}', github.run_id)) }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
