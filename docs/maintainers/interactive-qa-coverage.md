@@ -3975,3 +3975,44 @@ Following fail-fast, the remaining phone, Fire TV, Pixel Tablet, Fire Tablet,
 and iOS jobs in that older-source matrix were canceled. The queued newer-source
 matrix remains the path for corrected-source qualification; no unchanged-code
 rerun was started.
+
+### Back accessibility finding and Windows integration probe — 2026-12-30 06:45 UTC
+
+Linux run
+[`52694062904`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062904)
+from `a910fe4d8a8a7cfa506efb6063856a7fdff0d667` built and launched the app on
+x64 and ARM64 and completed onboarding, Jellyfin sign-in, and search. Both
+architectures then failed because the visible movie-detail Back arrow was
+absent from AT-SPI. The screenshots show the arrow at the top-left, while the
+accessible tree has no named Back node. Artifacts are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52694062904/`.
+
+The harness now captures the detail screen, records this accessibility finding,
+uses the visible arrow to return to search, and continues through Video
+Playback settings, Appearance/theme, and empty Downloads. It still returns a
+failed qualification result when the finding remains. The 23 focused Linux
+harness tests and Python compilation pass. This continuation has not yet run
+on the hosted Linux architectures.
+
+Windows run
+[`52694062969`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062969)
+from the same source built and launched x64, then failed before the first app
+action because UI Automation and MSAA exposed no named controls. The x64
+artifact shows only a generic `FLUTTERVIEW` pane. Its ARM64 sibling was canceled
+after preserving the x64 failure. Evidence is retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52694062969/`.
+
+The corrected stock Flutter probe
+[`52696328396`](https://github.com/snapetech-org/pleazyng/actions/runs/52696328396)
+passed its Windows integration-test tap and observed `Probe clicked`. The same
+run's native UIA probe still failed to expose the visible button. This proves
+the hosted Windows runner can launch and tap a Flutter desktop test through
+`integration_test`; it does not qualify Pleazyng yet. Its artifact is retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52696328396/`.
+
+At this checkpoint, newer-source mobile run
+[`52694062971`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062971)
+has Android phone, Fold, and Fire TV jobs active; Amazon Fire Tablet is queued,
+and its iOS jobs remain queued. macOS run
+[`52694062892`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062892)
+is queued. No mobile, macOS, Linux, or Windows full-lane pass is claimed.

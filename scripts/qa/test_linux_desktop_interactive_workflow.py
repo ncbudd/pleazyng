@@ -209,17 +209,59 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         click_result = harness.index('self.click("Maestro Movie")')
         play_action = harness.index('self.wait_any(("Play", "Resume"))', click_result)
-        back_assertion = harness.index('self.wait("Back")', play_action)
-        click_back = harness.index('self.click("Back")', back_assertion)
-        search_return = harness.index("self.wait(search_field)", click_back)
-        result_return = harness.index('self.wait("Maestro Movie")', search_return)
+        back_flow = harness.index("self.return_from_movie_details(search_field)", play_action)
+        back_method = harness.index("def return_from_movie_details(", back_flow)
+        accessible_back = harness.index('self.click("Back")', back_method)
+        pointer_back = harness.index('self.pointer_click(\n                26,\n                34,', accessible_back)
+        search_return = harness.index("self.wait(return_label)", back_method)
+        result_return = harness.index('self.wait("Maestro Movie")', back_flow)
 
         self.assertLess(click_result, play_action)
-        self.assertLess(play_action, back_assertion)
-        self.assertLess(back_assertion, click_back)
-        self.assertLess(click_back, search_return)
-        self.assertLess(search_return, result_return)
+        self.assertLess(play_action, back_flow)
+        self.assertLess(back_flow, back_method)
+        self.assertLess(accessible_back, pointer_back)
+        self.assertLess(pointer_back, search_return)
+        self.assertGreater(result_return, back_flow)
         self.assertNotIn('self.wait("Overview")', harness)
+
+    def test_missing_linux_back_semantics_is_recorded_before_pointer_fallback(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(
+            linux_desktop_interactive_qa.DesktopUiSession
+        )
+        session.findings = []
+        session.events = []
+        session.capture = Mock()
+        session.wait_until_visible = Mock(return_value=False)
+        session.pointer_click = Mock()
+        session.wait = Mock()
+        session.click = Mock()
+
+        session.return_from_movie_details("Search everything")
+
+        self.assertEqual(
+            session.findings,
+            [
+                {
+                    "screen": "movie details",
+                    "control": "Back",
+                    "issue": "visible button is absent from the AT-SPI tree",
+                    "position": {"x": 26, "y": 34},
+                }
+            ],
+        )
+        session.capture.assert_has_calls(
+            [
+                unittest.mock.call("movie-details"),
+                unittest.mock.call("movie-details-back-missing-accessibility"),
+            ]
+        )
+        session.pointer_click.assert_called_once_with(
+            26,
+            34,
+            purpose="return from movie details after recording the missing Back accessibility node",
+        )
+        session.click.assert_not_called()
+        session.wait.assert_called_once_with("Search everything")
 
     def test_wait_retries_a_transient_accessibility_dump_error(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)

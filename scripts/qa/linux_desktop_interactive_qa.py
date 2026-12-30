@@ -26,6 +26,7 @@ class DesktopUiSession:
         self.evidence = evidence.resolve()
         self.evidence.mkdir(parents=True, exist_ok=True)
         self.events: list[dict[str, object]] = []
+        self.findings: list[dict[str, object]] = []
         self.temp_root = Path(tempfile.mkdtemp(prefix="pleazyng-linux-ui-"))
         self.runtime = self.temp_root / "runtime"
         self.runtime.mkdir(mode=0o700)
@@ -450,10 +451,7 @@ class DesktopUiSession:
         self.capture("search-results")
         self.click("Maestro Movie")
         self.wait_any(("Play", "Resume"))
-        self.wait("Back")
-        self.capture("movie-details")
-        self.click("Back")
-        self.wait(search_field)
+        self.return_from_movie_details(search_field)
         self.wait("Maestro Movie")
 
         self.click("Settings")
@@ -479,6 +477,31 @@ class DesktopUiSession:
         empty_label = self.wait_any(("No downloads yet", "No downloads", "Nothing is downloading"))
         self.capture("downloads-empty")
         self.events.append({"action": "assert-empty-downloads", "control": empty_label})
+
+    def return_from_movie_details(self, return_label: str) -> None:
+        self.capture("movie-details")
+        if self.wait_until_visible("Back", timeout=3):
+            self.click("Back")
+        else:
+            # Preserve the app-level accessibility defect while using the
+            # visible control to continue qualifying independent destinations.
+            # The arrow is at the stable top-left position in this workflow's
+            # 1600x1200 Xvfb desktop, as captured in movie-details.png.
+            finding = {
+                "screen": "movie details",
+                "control": "Back",
+                "issue": "visible button is absent from the AT-SPI tree",
+                "position": {"x": 26, "y": 34},
+            }
+            self.findings.append(finding)
+            self.events.append({"action": "accessibility-finding", **finding})
+            self.capture("movie-details-back-missing-accessibility")
+            self.pointer_click(
+                26,
+                34,
+                purpose="return from movie details after recording the missing Back accessibility node",
+            )
+        self.wait(return_label)
 
     def open_search(self) -> str:
         search_field = "Search everything"
@@ -538,6 +561,11 @@ def main() -> int:
         session.start()
         session.sign_in()
         session.browse_search_and_settings()
+        if session.findings:
+            raise AssertionError(
+                "Linux UI walkthrough reached its final destinations with unresolved accessibility findings: "
+                + json.dumps(session.findings, ensure_ascii=False)
+            )
         print(f"Linux desktop UI qualification passed; evidence: {session.evidence}", flush=True)
         return 0
     except Exception as error:
