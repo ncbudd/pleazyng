@@ -4091,3 +4091,15 @@ continues into Settings and Downloads. The unresolved Back accessibility
 finding remains in the run result, so this change advances coverage but does
 not turn Linux into a pass. The focused Linux harness tests and source
 compilation pass; exact-source x64 and ARM64 requalification is pending.
+
+### Native Back label experiment — 2026-12-30 07:11 UTC
+
+Flutter issue
+[#196369](https://github.com/flutter/flutter/issues/196369) reports that
+Flutter 3.47.8's Linux ATK bridge ignores `FlutterSemanticsNode2.tooltip` and
+exports `label` as the AT-SPI name. The earlier localized-icon-label experiment
+ran inside an outer `Semantics(excludeSemantics: true)` wrapper. The current
+experiment keeps the standard Material `IconButton` and passes the localized
+Back label to its icon child without that outer wrapper. The focused widget
+assertion now checks that label. This does not yet establish native Linux
+success; exact-source packaged x64 and ARM64 runs must inspect the AT-SPI tree.

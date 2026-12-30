@@ -128,7 +128,7 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
             overlayColor: Colors.transparent,
             splashFactory: NoSplash.splashFactory,
           ),
-          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
+          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
         ),
       ),
     );
