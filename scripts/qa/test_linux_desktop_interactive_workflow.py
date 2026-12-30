@@ -151,16 +151,18 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
         session.wait = Mock()
         session.click = Mock()
+        session.pointer_click = Mock()
         session.capture = Mock()
         session.wait_until_hidden = Mock(return_value=True)
 
         session.browse_watchlist_controls()
 
+        session.pointer_click.assert_called_once_with(
+            68, 188, purpose="open Watchlist from the collapsed navigation rail"
+        )
         self.assertEqual(
             [call.args[0] for call in session.click.call_args_list],
             [
-                "More",
-                "Watchlist",
                 "Sort",
                 "Title",
                 "Title",
@@ -173,7 +175,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [call.args[0] for call in session.wait.call_args_list[:3]],
-            ["More", "Watchlist", "Nothing here yet"],
+            ["Watchlist", "Nothing here yet", "Sort by"],
         )
         self.assertEqual(
             [call.args[0] for call in session.wait_until_hidden.call_args_list],

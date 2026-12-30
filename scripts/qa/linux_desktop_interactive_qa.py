@@ -498,12 +498,10 @@ class DesktopUiSession:
         self.events.append({"action": "assert-empty-downloads", "control": empty_label})
 
     def browse_watchlist_controls(self) -> None:
-        # The app's compact window puts the Watchlist destination behind More.
-        # Exercise the actual overflow sheet before selecting its named row.
-        self.wait("More")
-        self.click("More")
+        # More opens the current screen's action sheet. Use the visible
+        # bookmark destination in the collapsed rail to open Watchlist.
+        self.pointer_click(68, 188, purpose="open Watchlist from the collapsed navigation rail")
         self.wait("Watchlist")
-        self.click("Watchlist")
         self.wait("Nothing here yet")
         self.capture("watchlist-empty")
 
