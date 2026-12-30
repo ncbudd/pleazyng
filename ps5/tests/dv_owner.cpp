@@ -8,7 +8,7 @@ using namespace plzdv;
 static auto edid=fixture::standard();
 static unsigned claims,returns,inspections;
 static int inspectRc;
-static bool readFailed;
+static bool readFailed,changedDuringRead;
 static bool reject,disconnect;
 static plz_dv_snapshot offer{};
 
@@ -35,6 +35,7 @@ static void restore(void*,uint64_t generation,int clean){
 }
 static int readSink(uint8_t *reply){
     if(readFailed)return PLZ_EDID_READ_FAILED;
+    if(changedDuringRead)return PLZ_EDID_LINK_CHANGED;
     *reply=2;
     std::copy(edid.begin(),edid.end(),reply+1);
     return PLZ_EDID_READ;
@@ -83,6 +84,12 @@ int main(){
     };
     auto repeat=[&]{pleazyng_dv_refresh_videoout();return boundary();};
     assert(poll() && repeat() && repeat());
+    changedDuringRead=true;
+    assert(!poll());
+    changedDuringRead=false;
+    // A clean read of the same generation must not revive the offer,
+    // even if the change was seen on its first inspection.
+    assert(!repeat() && !port.autoReady() && !claims && poll());
     inspectRc=-EAGAIN;
     assert(!repeat());
     inspectRc=-EBUSY;

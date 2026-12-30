@@ -135,6 +135,13 @@ class Controller final : public DisplayOwner {
     Lease lease{};
     bool synchronized=true,quiet=false,legacy=false;
     unsigned timing=0;
+    // Mute, setup and reveal have identical success replies apart from
+    // the transaction ID. Never accept an earlier ACK in this transition.
+    // Shutdown starts a separate transition after potentially hours of
+    // bus traffic, so its IDs may legitimately wrap onto the startup IDs.
+    // A refused reveal can require two more commands for rollback.
+    std::array<uint16_t,5> managedIds{};
+    unsigned managedCount=0;
     bool fail(Failure f){
         if(stats.error==Failure::None)stats.error=f;
         return false;
@@ -157,6 +164,7 @@ class Controller final : public DisplayOwner {
     size_t managed(Channel& c,const HdmiCommand& cmd,uint8_t *out,size_t capacity){
         // Never redirect an uncertain exchange to another transport.
         stats.managed=true;
+        if(managedCount==managedIds.size()){fail(Failure::Invalid);return 0;}
         alignas(8) uint8_t tx[maxBytes]{},rx[maxBytes]{};
         std::copy_n(cmd.bytes(),cmd.size(),tx);
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(budgetMs);
@@ -183,7 +191,12 @@ class Controller final : public DisplayOwner {
             fail(Failure::Invalid);return 0;
         }
         stats.lastId=read16(tx+6);
-        if(read16(rx+6)!=stats.lastId){++stats.stale;fail(Failure::Invalid);return 0;}
+        const auto end=managedIds.begin()+managedCount;
+        if(read16(rx+6)!=stats.lastId ||
+           std::find(managedIds.begin(),end,stats.lastId)!=end){
+            ++stats.stale;fail(Failure::Invalid);return 0;
+        }
+        managedIds[managedCount++]=stats.lastId;
         return complete(rx,read16(rx+8),out,capacity);
     }
     size_t transact(const HdmiCommand& cmd,uint8_t *out,size_t capacity){
@@ -276,6 +289,7 @@ public:
         uint8_t reply[maxBytes]{};
         if(!transact(HdmiCommand::muteFlava(hide),reply,sizeof(reply)))return false;
         quiet=hide;
+        if(!hide)managedCount=0;
         return true;
     }
     size_t exchange(const HdmiCommand& cmd,uint8_t *out,size_t capacity)override{
@@ -292,6 +306,7 @@ public:
         if(lease.generation)host.restore(lease.generation,clean && current());
         lease={};
         timing=0;
+        managedCount=0;
         quiet=false;
     }
 };

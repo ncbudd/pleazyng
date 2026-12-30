@@ -178,7 +178,11 @@ of zero means the host has applied framing, validated the reply checksum
 and consumed that checksum as in the public Linux `icc_query` interface.
 The adapter must leave the submitted bytes, including their checksum and
 ID, in the request buffer. Pleazyng verifies the request, length, ID,
-service, type and remote status before proceeding. The host must enforce
+service, type and remote status before proceeding. Mute, packet setup and
+reveal can have identical success replies except for their IDs. Reusing
+an ID within that sequence or its rollback invalidates the channel. A
+successful reveal starts a fresh ID window for shutdown because the
+shared counter can wrap during a movie. The host must enforce
 the budget including lock acquisition. The caller can reject a late
 return but cannot interrupt a blocking driver. The reference Linux
 timeout is 12 seconds, so a port must provide a bounded implementation.
@@ -237,8 +241,14 @@ EDID. A receiver's advertised capabilities alone cannot establish those
 properties.
 
 The renderer independently checks VideoOut timing, SDR status and the
-entire live EDID before publishing the offer. The first selected picture
-claims the generation before mute. A denial sends zero commands. HDR and
+entire live EDID before publishing the offer. It samples the mode on both
+sides of the EDID read. A change during inspection retires even an offer
+that the player has never seen before. The first selected picture claims
+the generation before mute. A denial sends zero commands. After the first
+packet setup the renderer rechecks the link before it copies or selects
+a packed surface. It checks again before reveal. Movies and test bars
+compare every EDID byte with the validated copy from startup without
+allocating memory per refresh. HDR and
 refresh changes withdraw an unclaimed offer and defer while the controller
 is held. Closing the port stops the session before closing VideoOut. The
 restore callback queues the ordinary surface and display policy. A dirty

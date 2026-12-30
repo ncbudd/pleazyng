@@ -100,10 +100,7 @@ BarReport barReport(){
     return barResult;
 }
 static bool barLink(const plz_output_sample *mode,int (*readEdid)(uint8_t*)){
-    uint8_t raw[PLZ_VIDEOOUT_EDID_BYTES]={};
-    if(!mode || !plz_same_timing(&bars->mode,mode) || !readEdid || readEdid(raw)!=PLZ_EDID_READ)return false;
-    try{return parseVideoOutEdid(raw,sizeof(raw)).edid==bars->sink.edid;}
-    catch(const std::bad_alloc&){return false;}
+    return mode && plz_same_timing(&bars->mode,mode) && wireSinkLocked(readEdid,bars->sink);
 }
 }
 extern "C" int pleazyng_dv_bars_active(){return plzdv::barsRunning.load();}
@@ -124,10 +121,9 @@ extern "C" int pleazyng_dv_bars_copy(uint64_t marker,const plz_output_sample *mo
     // Claim only after the first live pre-flip checks. The controller
     // stays muted through submission and until that exact flip retires.
     if(bars->output){
-        bool ready=false;
-        try{ready=bars->output->prepare(bars->sink,barResult.vic);}
-        catch(const std::bad_alloc&){}
-        if(!ready){finishBars(BarState::Refused);return 0;}
+        if(!bars->output->prepare(bars->sink,barResult.vic)){finishBars(BarState::Refused);return 0;}
+        // The first mute and packet exchanges may have waited for replies.
+        if(!bars->last && !barLink(mode,readEdid)){finishBars(BarState::Interrupted);return 0;}
     }
     if(!bars->model)copy((barResult.retired?bars->steady:bars->first).get(),bytes);
     bars->pending=marker;

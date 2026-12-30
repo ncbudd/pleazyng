@@ -15,7 +15,7 @@ auto edid=fixture::standard();
 plz_dv_snapshot snapshot{};
 unsigned queries=0,claims=0,returns=0;
 bool clean=false;
-enum class Response { Unsupported, Empty, RejectPacket, Accept };
+enum class Response { Unsupported, Empty, RejectPacket, ReplayMute, ReplayReveal, RefuseReveal, WrapAtStop, ReplayClear, Accept };
 Response response=Response::Unsupported;
 
 int readSink(uint8_t *out){
@@ -46,12 +46,20 @@ int query(void*,uint64_t generation,uint8_t *tx,uint8_t *rx,unsigned budget){
         return -ENOTSUP;
     if(response==Response::Empty)return 0; // No reply despite apparent ioctl success.
     // Test-only managed transport, using the same envelope as the mailbox test.
-    const uint16_t id=uint16_t(0xfffe + index);
+    // A driver with a stuck transaction counter can give the packet
+    // command a checksum-valid request but return the previous mute ACK.
+    unsigned step=index;
+    if((index==1 && response==Response::ReplayMute) ||
+       (index==2 && response==Response::ReplayReveal))step=0;
+    if(index>=3 && response==Response::WrapAtStop)step-=3;
+    if(index==4 && response==Response::ReplayClear)step=3;
+    const uint16_t id=uint16_t(0xfffe + step);
     const icc::Request request(expected,id);
     std::copy_n(request.bytes.data(),request.size,tx);
     rx[0]=0x42;rx[1]=0x10;rx[3]=0x40;rx[4]=3;
     icc::write16(rx+6,id);
     icc::write16(rx+8,32);
+    if(index==2 && response==Response::RefuseReveal)rx[12]=7;
     return 0;
 }
 void restore(void*,uint64_t generation,int ok){
@@ -136,7 +144,7 @@ int main(){
     assert(sony::inspect(tv,changed,{},true).state==State::NoOffer);
     pleazyng_dv_invalidate_videoout(snapshot.generation);
     assert(!refresh().ready() && !claims && !queries);
-    for(auto test:{Response::Unsupported,Response::Empty,Response::RejectPacket,Response::Accept}){
+    for(auto test:{Response::Unsupported,Response::Empty,Response::RejectPacket,Response::ReplayMute,Response::Accept}){
         queries=claims=returns=0;
         response=test;
         ++snapshot.generation;
@@ -161,13 +169,31 @@ int main(){
             assert(!output.retire());
             output.stop();
             const bool empty=test==Response::Empty;
-            const bool muted=test==Response::RejectPacket;
+            const bool repeated=test==Response::ReplayMute;
+            const bool muted=test==Response::RejectPacket || repeated;
             assert(!clean && queries==(muted?2u:1u));
-            assert(controller.stats.error==(empty?icc::Failure::Invalid:icc::Failure::Unsupported));
-            assert(controller.stats.sent==unsigned(muted || empty));
+            assert(controller.stats.error==((empty || repeated)?icc::Failure::Invalid:icc::Failure::Unsupported));
+            assert(controller.stats.sent==unsigned(muted || empty)+unsigned(repeated));
+            assert(controller.stats.stale==unsigned(repeated));
             assert(controller.stats.replies==unsigned(muted));
         }
         assert(returns==1 && !refresh().ready() && pleazyng_dv_allow_modeset());
+    }
+    for(auto test:{Response::ReplayReveal,Response::RefuseReveal,Response::WrapAtStop,Response::ReplayClear}){
+        queries=claims=returns=0;
+        response=test;
+        ++snapshot.generation;
+        assert(refresh().ready());
+        icc::Hardware controller(port,snapshot.generation);
+        OnboardOutput output(controller);
+        assert(output.prepare(tv,97));
+        assert(output.retire()==(test==Response::WrapAtStop || test==Response::ReplayClear));
+        const bool replay=test==Response::ReplayReveal || test==Response::ReplayClear;
+        assert(output.stop()==!replay && clean==!replay);
+        assert(claims==1 && returns==1 && queries==(test==Response::ReplayReveal?3u:5u));
+        assert(controller.stats.stale==unsigned(replay) && controller.stats.replies==queries-unsigned(replay));
+        assert(controller.stats.error==(replay?icc::Failure::Invalid:
+            test==Response::RefuseReveal?icc::Failure::Remote:icc::Failure::None));
     }
     puts("VideoOut diagnostics, refusal, simulated Dolby submission and handback passed");
 }

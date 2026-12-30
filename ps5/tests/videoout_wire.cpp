@@ -339,6 +339,17 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(owner.starts==(fault==3 || fault==4?0u:1u));
         assert(owner.stops==(fault==3 || fault==4 || fault==7?0u:1u));
     }
+    // Same EDID, changed mode during initial read, between packet setup
+    // and the first flip, or during the final read before unmute.
+    for(int fault:{11,12,13}){
+        owner=Owner{};
+        assert(armOnboard(live,mode,owner));
+        wire_analyzer(queue(0),0,edid.data(),fault,nullptr);
+        const auto r=bridgeReport();
+        assert(r.state==BridgeState::Changed && !r.signalAccepted && !r.shown);
+        assert(!owner.leased && !owner.shows && owner.starts==unsigned(fault!=11));
+        assert(owner.stops==owner.starts && owner.restored==(fault!=11));
+    }
     puts("Onboard HDMI owner: deferred reveal, one VSIF per session, partial writes, lost flips and hotplug passed");
     assert(!armTransmitter(live,mode) && !bridgeReport().active());
     // Run the production MMIO specialization with a passive RAM peripheral.
@@ -676,12 +687,12 @@ static void controller_bars(){
         assert(r.state==BarState::Ended && r.revealed && r.restored && r.legacy==screen.legacy());
         assert(r.controller.sent==5 && r.controller.replies==5);
     }
-    for(int fault=1;fault<=5;fault++){
+    for(int fault=1;fault<=8;fault++){
         assert(startBars(tv,mode,BarRoute::Rehearsal));
-        wire_bars(fault==5?nullptr:edid.data(),fault,nullptr,fault<=3?2:0);
+        wire_bars(fault==5?nullptr:edid.data(),fault,nullptr,(fault<=3 || fault==8)?2:0);
         auto r=barReport();
         assert(!r.retired && !r.revealed && !bars && r.state==BarState::Interrupted);
-        assert(r.controller.sent==(fault<=3?3u:0u));
+        assert(r.controller.sent==((fault<=3 || fault>=7)?3u:0u));
     }
     assert(startBars(tv,mode,BarRoute::Rehearsal));
     wire_bars(edid.data(),0,nullptr,2);

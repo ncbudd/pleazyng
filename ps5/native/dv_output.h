@@ -15,7 +15,7 @@ enum {
 typedef struct { int state,width,height,packets,probeVic; } plz_dv_report;
 // VideoOut replies with a block count followed by up to four EDID blocks.
 enum { PLZ_VIDEOOUT_EDID_BYTES=513 };
-enum { PLZ_EDID_UNAVAILABLE, PLZ_EDID_READ_FAILED, PLZ_EDID_READ };
+enum { PLZ_EDID_UNAVAILABLE, PLZ_EDID_READ_FAILED, PLZ_EDID_READ, PLZ_EDID_LINK_CHANGED };
 int pleazyng_read_videoout_edid(uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]);
 // The embedded presenter owns the channel through decoder shutdown.
 // Queue consumes the av_malloc allocation even when it declines a frame.

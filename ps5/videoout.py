@@ -106,13 +106,13 @@ static int plz_poll_flip(void){
     if(!plz_flip_retire(&plz_vo,rc,status[3]))return 0;
     plz_surface_retired();
     if(plz_bar_pending){
-        plz_output_sample after=plz_read_output();
-        pleazyng_dv_bars_retire(status[3],&after,pleazyng_read_videoout_edid);
+        plz_output_sample after=plz_begin_link_read();
+        pleazyng_dv_bars_retire(status[3],&after,plz_read_matched_edid);
         plz_bar_pending=0;
     }
     if(plz_bridge_pending){
-        plz_output_sample after=plz_read_output();
-        pleazyng_dv_bridge_retire(status[3],&after,pleazyng_read_videoout_edid);
+        plz_output_sample after=plz_begin_link_read();
+        pleazyng_dv_bridge_retire(status[3],&after,plz_read_matched_edid);
         plz_bridge_pending=0;
         token=0;
     }
@@ -141,28 +141,28 @@ static int plz_submit_video_flip(void){
     if(plz_vo.marker || !g_agc_dev.flip_arg)return -1;
     plz_refresh_owner();
     plz_update_surfaces();
-    if(plz_frame_probe)plz_before=plz_read_output();
     int index=g_agc_dev.active_backbuffer;
     const int64_t pts=g_agc_dev.video_pts[index];
     // The GPU fence has completed. The menu's timed bench test and
     // the analyzer's decoded samples are mutually exclusive.
     if(pleazyng_dv_bars_active()){
-        plz_output_sample mode=plz_read_output();
+        plz_output_sample mode=plz_begin_link_read();
         int available=!plz_frame_probe && !g_agc_dev.is_player_mode && g_agc_dev.initialized &&
             !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         plz_bar_pending=pleazyng_dv_bars_copy(g_agc_dev.flip_arg,&mode,g_agc_dev.width,g_agc_dev.height,
-            scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+            scanout_tiled_bytes(),plz_read_matched_edid,available?plz_write_analyzer_frame:NULL);
     }
-    if(pleazyng_dv_bridge_active()){
-        if(!plz_frame_probe)plz_before=plz_read_output();
+    const int bridgeActive=pleazyng_dv_bridge_active();
+    if(plz_frame_probe || bridgeActive)plz_before=plz_begin_link_read();
+    if(bridgeActive){
         int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         plz_bridge_pending=pleazyng_dv_bridge_copy(g_agc_dev.flip_arg,plz_frame_probe,pts,&plz_before,
             g_agc_dev.is_player_mode,g_agc_dev.width,g_agc_dev.height,scanout_tiled_bytes(),
-            pleazyng_read_videoout_edid,available?plz_select_surface:NULL);
+            plz_read_matched_edid,available?plz_select_surface:NULL);
     }else if(plz_frame_probe){
         int available=g_agc_dev.initialized && !g_agc_dev.is_hdr && g_agc_dev.scanout_buffers[index];
         pleazyng_dv_wire_copy(plz_frame_probe,pts,&plz_before,g_agc_dev.width,g_agc_dev.height,
-            scanout_tiled_bytes(),pleazyng_read_videoout_edid,available?plz_write_analyzer_frame:NULL);
+            scanout_tiled_bytes(),plz_read_matched_edid,available?plz_write_analyzer_frame:NULL);
     }
     if(plz_surface.candidate)index=plz_surface.candidate;
     int rc=sceVideoOutSubmitFlip(g_agc_dev.video_handle,index,1,(int64_t)g_agc_dev.flip_arg);

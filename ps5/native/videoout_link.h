@@ -47,7 +47,7 @@ int pleazyng_read_videoout_edid(uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]){
     return plz_queries.edid(reply,PLZ_VIDEOOUT_EDID_BYTES)==0?PLZ_EDID_READ:PLZ_EDID_READ_FAILED;
 }
 
-static plz_output_sample plz_read_output(void){
+static plz_output_sample plz_sample_output(int withCaps){
     plz_output_sample s={0};
     int handle=g_agc_dev.video_handle;
     if(!g_agc_dev.initialized || handle<0){
@@ -61,9 +61,12 @@ static plz_output_sample plz_read_output(void){
     s.modeRc=plz_queries.mode?plz_queries.mode(UINT64_C(0x7000),&reply.value):PLZ_VO_ABSENT;
     if(!s.modeRc && reply.value.size!=sizeof(reply.value))s.modeRc=PLZ_VO_LAYOUT;
     if(!s.modeRc)s.mode=reply.value;
-    uint64_t caps=0;
-    s.capsRc=plz_queries.caps?plz_queries.caps(handle,&caps,sizeof(caps)):PLZ_VO_ABSENT;
-    if(!s.capsRc)s.capabilities=caps;
+    s.capsRc=PLZ_VO_ABSENT;
+    if(withCaps && plz_queries.caps){
+        uint64_t caps=0;
+        s.capsRc=plz_queries.caps(handle,&caps,sizeof(caps));
+        if(!s.capsRc)s.capabilities=caps;
+    }
     evo_vo_output_status out={0};
     s.outputRc=sceVideoOutGetOutputStatus(handle,&out);
     if(!s.outputRc){
@@ -78,6 +81,28 @@ static plz_output_sample plz_read_output(void){
         s.portRefresh=size.refresh_rate;
     }
     return s;
+}
+
+static plz_output_sample plz_read_output(void){return plz_sample_output(1);}
+
+// The renderer calls the reader synchronously on this same thread. Keep
+// the exact starting sample separate from the flip history. A successful
+// EDID read alone cannot authorize a different mode on the same display.
+static plz_output_sample plz_edid_start;
+static plz_output_sample plz_begin_link_read(void){
+    plz_edid_start=plz_read_output();
+    return plz_edid_start;
+}
+static int plz_read_matched_edid(uint8_t *reply){
+    const plz_output_sample before=plz_edid_start;
+    int rc=pleazyng_read_videoout_edid(reply);
+    if(rc!=PLZ_EDID_READ)return rc;
+    const plz_output_sample after=plz_sample_output(0);
+    if(plz_same_timing(&before,&after))return PLZ_EDID_READ;
+    memset(reply,0,PLZ_VIDEOOUT_EDID_BYTES);
+    // A temporarily unavailable sample gets the existing bounded retry.
+    // A confirmed change retires the offer, even for two rates on VIC 93.
+    return plz_output_vic(&after)?PLZ_EDID_LINK_CHANGED:PLZ_EDID_READ_FAILED;
 }
 
 static plz_link_report plz_link;
@@ -103,12 +128,12 @@ static void plz_output_retired(uint64_t token,uint64_t marker,int64_t pts){
     int fresh=token && token!=plz_link.probe.token;
     if(!fresh)pleazyng_dv_sequence_flip(0,pts,marker,NULL,NULL,NULL);
     if(!fresh && !observe)return;
-    plz_output_sample after=plz_read_output();
+    plz_output_sample after=plz_begin_link_read();
     // Pausing or redrawing the UI may resubmit a source picture. Keep
     // the readings from its original flip, including a one-shot carrier.
     if(fresh){
         plz_link.probe=(plz_probe_link){plz_before,after,token,marker};
-        pleazyng_dv_sequence_flip(token,pts,marker,&plz_before,&after,pleazyng_read_videoout_edid);
+        pleazyng_dv_sequence_flip(token,pts,marker,&plz_before,&after,plz_read_matched_edid);
     }
     if(observe){
         plz_link.settled=after;
@@ -127,6 +152,6 @@ plz_link_report pleazyng_videoout_link(void){
 
 static void plz_refresh_owner(void){
     if(!pleazyng_dv_owner_requested())return;
-    plz_output_sample active=plz_read_output();
-    pleazyng_dv_poll_owner(g_agc_dev.video_handle,&active,pleazyng_read_videoout_edid);
+    plz_output_sample active=plz_begin_link_read();
+    pleazyng_dv_poll_owner(g_agc_dev.video_handle,&active,plz_read_matched_edid);
 }

@@ -120,7 +120,8 @@ class OnboardOutput {
     DisplayOwner& owner;
     Converter chip=Converter::Unknown;
     unsigned vic=0;
-    std::vector<uint8_t> edid;
+    VideoOutEdid edid{};
+    size_t edidBytes=0;
     bool hidden=false,accepted=false,legacy=false;
     bool send(bool enable){
         auto cmd=HdmiCommand::make(chip,vic,enable,legacy);
@@ -139,11 +140,14 @@ public:
         // exchange, reveal or link check requires stop and a fresh claim.
         if(chip!=Converter::Unknown){
             accepted=accepted && vic==timing && legacy==sink.legacy() && sink.allowsController(timing) &&
-                     sink.edid==edid && owner.current();
+                     sink.edid.size()==edidBytes &&
+                     std::equal(sink.edid.begin(),sink.edid.end(),edid.begin()) && owner.current();
             return accepted;
         }
         if(!sink.allowsController(timing) || sink.edid.empty() || !videoOutUhd(timing))return false;
-        edid=sink.edid;
+        if(sink.edid.size()>edid.size())return false;
+        edidBytes=sink.edid.size();
+        std::copy(sink.edid.begin(),sink.edid.end(),edid.begin());
         legacy=sink.legacy();
         chip=owner.claimMuted(sink,timing);
         if(chip==Converter::Unknown)return false;
@@ -170,7 +174,7 @@ public:
     }
     bool stop(){
         accepted=false;
-        edid.clear();
+        edidBytes=0;
         if(chip==Converter::Unknown)return true;
         bool ok=owner.current() && (hidden || owner.mute(true)) && send(false);
         owner.release(ok);

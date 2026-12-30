@@ -30,8 +30,17 @@ static int get_caps(int32_t port,uint64_t *info,size_t bytes){
     return failCaps;
 }
 static const uint8_t *live_edid;
+static unsigned changeDuringEdid,stableReads;
 static int get_edid(void *out,size_t bytes){
     assert(bytes==513);
+    // Script a transition after the first mode sample and before the
+    // EDID reply, including a transition which preserves the 4K VIC.
+    if(stableReads)--stableReads;
+    else switch(changeDuringEdid){
+        case 1:refresh=portRate=4;break;
+        case 2:range=2;break;
+        case 3:failMode=-17;break;
+    }
     ((uint8_t*)out)[0]=2;
     if(live_edid)memcpy((uint8_t*)out+1,live_edid,256);
     return 0;

@@ -394,6 +394,12 @@ extern "C" int pleazyng_dv_bridge_copy(uint64_t marker,uint64_t token,int64_t pt
         endBridgeLocked(BridgeState::SignalFailed);
         return 0;
     }
+    // A successful first mute and packet setup may take two driver
+    // round trips. Recheck before exposing a packed surface to VideoOut.
+    if(s.output && !bridgeStats.shown && !s.link(mode,readEdid)){
+        endBridgeLocked(BridgeState::Changed);
+        return 0;
+    }
     // Require the usual fence, PTS, sink and timing in rehearsal mode.
     // Leave the GPU-rendered compatibility picture entirely untouched.
     if(s.model)bridgeStats.modelEnabled=s.model->enabled;

@@ -77,10 +77,15 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
     g_agc_dev.is_hdr=fault==2;
     range=fault==3?2:1;
     if(fault==4)refresh=portRate=1;
+    if(fault==11 || fault==12){
+        changeDuringEdid=2;
+        stableReads=fault==12;
+    }
     int rc=plz_submit_video_flip();
+    changeDuringEdid=stableReads=0;
     if(plz_surface.candidate || fault==9){
         assert(*pixels==0x12345678u && g_agc_dev.video_pts[i]==pts && !g_agc_dev.ui_dirty[i]);
-    }else if(captured || fault==1 || fault==5 || (bridge && !fault)){
+    }else if(captured || fault==1 || fault==5 || fault==13 || (bridge && !fault)){
         assert(*pixels!=0x12345678u && g_agc_dev.video_pts[i]==INT64_MIN && g_agc_dev.ui_dirty[i]);
     }else assert(*pixels==0x12345678u);
     if(rc){
@@ -96,11 +101,13 @@ void wire_analyzer(uint64_t token,int64_t pts,const uint8_t *edid,int fault,uint
             return;
         }
         if(fault==5)live_edid=NULL;
+        if(fault==13)changeDuringEdid=2;
         completed=g_agc_dev.flip_arg;
         assert(plz_poll_flip());
         g_agc_dev.active_backbuffer=1-i;
         if(captured)evo_agc_runtime_read_scanout(captured,3840,2160);
     }
+    changeDuringEdid=0;
     g_agc_dev.is_hdr=0;g_agc_dev.is_player_mode=0;
     range=1;refresh=portRate=3;
     live_edid=NULL;
@@ -152,7 +159,12 @@ void wire_bars(const uint8_t *edid,int fault,uint32_t *capture,int expect){
     g_agc_dev.is_player_mode=fault==4;
     ++g_agc_dev.flip_arg;
     flipRc=fault==1?-1:0;
+    if(fault==6 || fault==7){
+        changeDuringEdid=2;
+        stableReads=fault==7;
+    }
     int rc=plz_submit_video_flip();
+    changeDuringEdid=stableReads=0;
     // 2 is a rehearsal. Track the actual flip without changing the UI.
     assert(plz_bar_pending==(expect!=0));
     assert((*pixels!=0x12345678)==(expect==1));
@@ -163,11 +175,13 @@ void wire_bars(const uint8_t *edid,int fault,uint32_t *capture,int expect){
         assert(!plz_poll_flip());
         if(fault==2)live_edid=NULL;
         if(fault==3)range=2;
+        if(fault==8)changeDuringEdid=2;
         completed=g_agc_dev.flip_arg;
         assert(plz_poll_flip());
         g_agc_dev.active_backbuffer=1-i;
         if(capture)evo_agc_runtime_read_scanout(capture,3840,2160);
     }
+    changeDuringEdid=0;
     assert(!plz_bar_pending);
     g_agc_dev.is_player_mode=0;live_edid=NULL;range=1;flipRc=0;
 }

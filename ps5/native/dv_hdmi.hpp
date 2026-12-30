@@ -149,27 +149,36 @@ inline Sink parseEdid(const uint8_t* data,size_t bytes){
 
 // VideoOut prefixes the EDID with a block count. Ignore only bytes after
 // those blocks. The base header, extension count and checksums still apply.
-inline Sink parseVideoOutEdid(const uint8_t* reply,size_t bytes){
-    if(!reply || bytes<1 || !reply[0] || reply[0]>4 || size_t(reply[0])*128>bytes-1)
-        return {SinkStatus::Invalid};
-    const size_t blocks=size_t(reply[0]);
-    const size_t length=blocks*128;
-    const uint8_t* edid=reply+1;
-    constexpr uint8_t magic[]={0,255,255,255,255,255,255,0};
-    constexpr uint8_t videoOutHeader[]={9,255,255,255,255,255,255,0};
-    if(std::equal(magic,magic+8,edid))return parseEdid(edid,length);
-    // The documented VideoOut raw probe returned 09 FF FF FF FF FF FF 00.
-    // Accept only that exact transport quirk, after validating the original
-    // extension count and every original block checksum. Saved EDIDs stay strict.
-    if(!std::equal(videoOutHeader,videoOutHeader+8,edid) || size_t(edid[126])+1!=blocks)
-        return {SinkStatus::Invalid};
-    std::array<uint8_t,512> normalized{};
+using VideoOutEdid=std::array<uint8_t,512>;
+inline size_t normalizeVideoOutEdid(const uint8_t* reply,size_t bytes,VideoOutEdid& normalized){
+    if(!reply || !bytes || !reply[0] || reply[0]>4 || size_t(reply[0])*128>bytes-1)return 0;
+    const size_t length=size_t(reply[0])*128;
+    const uint8_t *edid=reply+1;
+    if(size_t(edid[126])+1!=reply[0])return 0;
+    // VideoOut has returned 09 FF FF FF FF FF FF 00. Only repair this
+    // transport quirk. The base checksum must include the original 09.
+    // The parser or exact match below validates all remaining bytes.
+    if(edid[0]!=0 && (edid[0]!=9 || checksum(edid,128)))return 0;
     std::copy_n(edid,length,normalized.begin());
-    for(size_t i=0;i<length;i+=128)
-        if(checksum(normalized.data()+i,128))return {SinkStatus::Invalid};
     normalized[0]=0;
-    normalized[127]=uint8_t(normalized[127]+9);
+    normalized[127]=uint8_t(normalized[127]+edid[0]);
+    return length;
+}
+inline Sink parseVideoOutEdid(const uint8_t* reply,size_t bytes){
+    VideoOutEdid normalized;
+    const auto length=normalizeVideoOutEdid(reply,bytes,normalized);
+    if(!length)return {SinkStatus::Invalid};
     return parseEdid(normalized.data(),length);
+}
+
+// Use only with the validated EDID pinned at arm time. Full byte equality
+// covers all checksums, extensions and receiver identity without allocating
+// or walking the CTA blocks twice per video refresh.
+inline bool sameVideoOutEdid(const uint8_t* reply,size_t bytes,const Sink& pinned){
+    VideoOutEdid normalized;
+    const auto length=normalizeVideoOutEdid(reply,bytes,normalized);
+    return length && length==pinned.edid.size() &&
+           std::equal(pinned.edid.begin(),pinned.edid.end(),normalized.begin());
 }
 
 // HDMI data island, before sync insertion and TERC4 coding. Each pixel

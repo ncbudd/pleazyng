@@ -763,10 +763,8 @@ void cancelWire(){
 }
 static bool wireSinkLocked(int (*readEdid)(uint8_t*),const Sink& expected){
     uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]={};
-    try {
-        return readEdid && readEdid(reply)==PLZ_EDID_READ &&
-               parseVideoOutEdid(reply,sizeof(reply)).edid==expected.edid;
-    }catch(const std::bad_alloc&){return false;}
+    return readEdid && readEdid(reply)==PLZ_EDID_READ &&
+           sameVideoOutEdid(reply,sizeof(reply),expected);
 }
 
 // The test borrows one decoded picture synchronously and keeps at most one
@@ -1000,13 +998,9 @@ extern "C" void pleazyng_dv_sequence_flip(uint64_t token,int64_t pts,uint64_t ma
         endSequence(SequenceState::MissedFlip);return;
     }
     if(!measurements.virtualSink){
-        uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]={};
-        try {
-            if(!readEdid || readEdid(reply)!=PLZ_EDID_READ ||
-               parseVideoOutEdid(reply,sizeof(reply)).edid!=run.sink.edid){
-                endSequence(SequenceState::DisplayChanged);return;
-            }
-        } catch(const std::bad_alloc&){endSequence(SequenceState::NoMemory);return;}
+        if(!wireSinkLocked(readEdid,run.sink)){
+            endSequence(SequenceState::DisplayChanged);return;
+        }
         // Two individually stable flips can straddle a link change, even
         // when VIC and EDID stay identical (e.g. 23.976 to 24 Hz).
         if(before && after && plz_same_timing(before,after) && plz_output_vic(after)==measurements.vic &&

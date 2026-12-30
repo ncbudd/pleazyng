@@ -204,18 +204,32 @@ int main(){
         reply[0]=2;
         std::copy(edid.begin(),edid.end(),reply.begin()+1);
         assert(parseVideoOutEdid(reply.data(),reply.size()).allows(93));
+        const auto pinned=read();
+        assert(sameVideoOutEdid(reply.data(),reply.size(),pinned));
+        assert(!sameVideoOutEdid(reply.data(),reply.size(),{}));
+        assert(!sameVideoOutEdid(reply.data(),256,pinned));
+        // Include the length, every data byte and both checksums.
+        for(size_t i=0;i<=edid.size();i++){
+            reply[i]^=1;
+            assert(!sameVideoOutEdid(reply.data(),reply.size(),pinned));
+            reply[i]^=1;
+        }
+        reply.back()=17;
+        assert(sameVideoOutEdid(reply.data(),reply.size(),pinned));
         assert(parseVideoOutEdid(reply.data(),256).status==SinkStatus::Invalid);
         auto quirk=edid;
         quirk[0]=9;
         quirk[127]=uint8_t(quirk[127]-9);
         std::copy(quirk.begin(),quirk.end(),reply.begin()+1);
         assert(parseVideoOutEdid(reply.data(),reply.size()).allows(93));
+        assert(sameVideoOutEdid(reply.data(),reply.size(),pinned));
         assert(parseEdid(quirk.data(),quirk.size()).status==SinkStatus::Invalid);
         reply[1]=8;
         reply[128]=uint8_t(reply[128]+1);
         assert(parseVideoOutEdid(reply.data(),reply.size()).status==SinkStatus::Invalid);
         reply[1]=9;reply[128]=uint8_t(reply[128]-1);
         reply[128]^=1;
+        assert(!sameVideoOutEdid(reply.data(),reply.size(),pinned));
         assert(parseVideoOutEdid(reply.data(),reply.size()).status==SinkStatus::Invalid);
         reply[1]=0;reply[0]=1;
         assert(parseVideoOutEdid(reply.data(),reply.size()).status==SinkStatus::Invalid);

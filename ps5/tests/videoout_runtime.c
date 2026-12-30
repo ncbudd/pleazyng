@@ -87,9 +87,29 @@ static void modes(void){
 // This fixture covers ordinary rendering only. The wire test links the live
 // bridge and checks its packed submissions separately.
 int pleazyng_dv_bridge_active(void){return 0;}
-int pleazyng_dv_owner_requested(void){return 0;}
+static int pollOwner;
+int pleazyng_dv_owner_requested(void){return pollOwner;}
 void pleazyng_dv_poll_owner(int32_t h,const plz_output_sample *s,int (*read)(uint8_t*)){
-    (void)h;(void)s;(void)read;abort();
+    assert(pollOwner && h==42 && plz_output_vic(s)==93 && s->mode.refresh==1);
+    uint8_t edid[PLZ_VIDEOOUT_EDID_BYTES];
+    int rc=read(edid);
+    assert((rc==PLZ_EDID_READ)==!changeDuringEdid);
+    if(!changeDuringEdid)assert(edid[0]==2);
+    else for(size_t i=0;i<sizeof(edid);i++)assert(edid[i]==0);
+    pollOwner=0;
+}
+static void check_owner_sampling(void){
+    for(changeDuringEdid=3;;--changeDuringEdid){
+        refresh=portRate=1;
+        range=1;
+        failMode=0;
+        pollOwner=1;
+        plz_refresh_owner();
+        assert(!pollOwner);
+        if(!changeDuringEdid)break;
+    }
+    range=2;
+    refresh=portRate=3;
 }
 int pleazyng_dv_allow_modeset(void){return 1;}
 void pleazyng_dv_close_videoout(void){}
@@ -186,6 +206,7 @@ int main(void){
     readback(1920,1080);
     readback(3840,2160);
     check_output();
+    check_owner_sampling();
     g_agc_dev.mode_switch_what="test";
     g_agc_dev.flip_arg=INT64_C(0x100000037);
     plz_frame_probe=27;

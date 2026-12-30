@@ -83,6 +83,13 @@ public:
         }
         uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]{};
         rc=readEdid(reply);
+        if(rc==PLZ_EDID_LINK_CHANGED){
+            // The driver may have inspected a new generation that has
+            // never been published here. Retire that offer too.
+            service->invalidate(fresh.generation);
+            service->withdraw();
+            return;
+        }
         if(rc==PLZ_EDID_READ_FAILED){retry();return;}
         if(rc!=PLZ_EDID_READ){service->withdraw();return;}
         try{
