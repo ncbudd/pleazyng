@@ -174,6 +174,11 @@ class Counters(unittest.TestCase):
                       fel=0, rpuOnly=157, midpoints=0, midpointMisses=0, seeks=1,
                       rebuffers=0, serverConverted=0, elapsedMs=6500, error=0)
         self.assertEqual(hardware.counters(switch, ["rpuOnly"]), [])
+        self.assertEqual(hardware.counters(switch, ["tenBit"]), ["tenBit absent"])
+        self.assertFalse(hardware.counters(dict(switch, tenBit=157), ["tenBit"]))
+        self.assertTrue(hardware.counters(dict(switch, tenBit=156), ["tenBit"]))
+        with self.assertRaises(ValueError):
+            hardware.counters(dict(switch, tenBit=157, rpuOnly=156), [])
         self.assertEqual(hardware.counters(switch, ["fel"]), ["fel absent"])
         with self.assertRaises(ValueError):
             hardware.counters(dict(switch, dropped=17), [])

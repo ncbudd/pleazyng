@@ -133,9 +133,17 @@ static int plz_frame_tables(AVFrame *b,AVFrame *e,int profile,plz_curve *t) {
 
 // A packed destination lets the SDR presenter consume reconstructed samples
 // without making an extra writable 10-bit reference or a second packing pass.
-// Reduce to NV12 only after residual application, exactly as swframeToNv12.
+// Pitch is in samples for both formats. Store P010 explicitly little-endian
+// so GLES can interpolate both bytes in normalized, filterable textures.
+static inline void plz_store_code(uint8_t *dst,ptrdiff_t i,uint16_t v,int wide) {
+    if(wide) {
+        dst[2*i]=(uint8_t)(v<<6);
+        dst[2*i+1]=(uint8_t)(v>>2);
+    } else dst[i]=(uint8_t)(v>>2);
+}
+
 static inline int plz_render_picture(AVFrame *b,AVFrame *e,plz_curve *t,
-                                     uint8_t *luma,uint8_t *chroma,int pitch) {
+                                     uint8_t *luma,uint8_t *chroma,int pitch,int wide) {
     if (luma && (!chroma || pitch<b->width))return 0;
     uint16_t *rows=NULL;
     int applied=0;
@@ -161,9 +169,9 @@ static inline int plz_render_picture(AVFrame *b,AVFrame *e,plz_curve *t,
         for(int c=0;c<3;c++)for(int y=0;y<(c?b->height/2:b->height);y++) {
             uint16_t *row=plz_row(b,c,y);
             if(luma) {
-                uint8_t *dst=(c?chroma+c-1:luma)+(ptrdiff_t)y*pitch;
+                uint8_t *dst=(c?chroma:luma)+(ptrdiff_t)y*pitch*(wide?2:1);
                 for(int x=0;x<(c?b->width/2:b->width);x++)
-                    dst[c?2*x:x]=(uint8_t)(simple[c][row[x]&1023]>>2);
+                    plz_store_code(dst,c?2*x+c-1:x,simple[c][row[x]&1023],wide);
             } else {
                 for(int x=0;x<(c?b->width/2:b->width);x++)row[x]=simple[c][row[x]&1023];
             }
@@ -192,15 +200,17 @@ static inline int plz_render_picture(AVFrame *b,AVFrame *e,plz_curve *t,
                 uint16_t top=plz_sample(t,a[k],e?ea[k]:0,a[k],p,q);
                 uint16_t bottom=plz_sample(t,d[k],e?ed[k]:0,d[k],p,q);
                 if(luma) {
-                    uint8_t *dst=luma+(ptrdiff_t)y*pitch+k;
-                    *dst=(uint8_t)(top>>2);dst[pitch]=(uint8_t)(bottom>>2);
+                    ptrdiff_t idx=(ptrdiff_t)y*pitch+k;
+                    plz_store_code(luma,idx,top,wide);
+                    plz_store_code(luma,idx+pitch,bottom,wide);
                 } else {a[k]=top;d[k]=bottom;}
             }
             uint16_t cb=plz_sample(t+1,p,e?eu[i]:0,l,p,q);
             uint16_t cr=plz_sample(t+2,q,e?ev[i]:0,l,p,q);
             if(luma) {
-                uint8_t *dst=chroma+(ptrdiff_t)(y/2)*pitch+x;
-                dst[0]=(uint8_t)(cb>>2);dst[1]=(uint8_t)(cr>>2);
+                ptrdiff_t idx=(ptrdiff_t)(y/2)*pitch+x;
+                plz_store_code(chroma,idx,cb,wide);
+                plz_store_code(chroma,idx+1,cr,wide);
             } else {u[i]=cb;v[i]=cr;}
         }
     }
@@ -211,18 +221,22 @@ done:
 }
 
 static inline int plz_map_picture(AVFrame *b,AVFrame *e,plz_curve *t) {
-    return plz_render_picture(b,e,t,NULL,NULL,0);
+    return plz_render_picture(b,e,t,NULL,NULL,0,0);
 }
 
-static inline int plz_process_to(PlzLayers *s,AVFrame *b,int profile,
-                                 uint8_t *luma,uint8_t *chroma,int pitch) {
+static inline int plz_process_packed(PlzLayers *s,AVFrame *b,int profile,
+                                 uint8_t *luma,uint8_t *chroma,int pitch,int wide) {
     AVFrame *e=plz_layers_take(s,b);
     plz_curve *tables=(plz_curve *)av_malloc(3*sizeof(*tables));
     int mode=tables?plz_frame_tables(b,e,profile,tables):0;
-    if(mode && !plz_render_picture(b,mode==1?e:NULL,tables,luma,chroma,pitch))mode=0;
+    if(mode && !plz_render_picture(b,mode==1?e:NULL,tables,luma,chroma,pitch,wide))mode=0;
     if(mode==1)++s->composed;
     av_frame_free(&e);av_free(tables);
     return mode;
+}
+static inline int plz_process_to(PlzLayers *s,AVFrame *b,int profile,
+                                 uint8_t *luma,uint8_t *chroma,int pitch) {
+    return plz_process_packed(s,b,profile,luma,chroma,pitch,0);
 }
 static inline int plz_process_picture(PlzLayers *s,AVFrame *b,int profile) {
     return plz_process_to(s,b,profile,NULL,NULL,0);

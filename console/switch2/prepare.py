@@ -81,14 +81,14 @@ edit("video.c", "g_hdr_convert = hdr_to_sdr;", "g_hdr_convert = hdr_to_sdr;\n   
 
 # Store the RPU colour transform in the matching queue slot, never globally.
 edit("gfx.h", "// A decoded video frame: NV12", """typedef struct {
-    bool used, residual;
+    bool used, residual, wide;
     float input[9], linear[9], offset[3];
 } PlzColor;
 bool plzHdrShaderReady(void);
 // A decoded video frame: NV12""")
 edit("gfx.h", "float hdr_peak;", "PlzColor plz;\n    float hdr_peak;")
 edit("video.c", '#include "video.h"', '#include "video.h"\n#include "fel.h"')
-edit("video.c", "} Slot;", "    PlzColor plz;\n} Slot;")
+edit("video.c", "} Slot;", "    PlzColor plz;\n    bool tried_wide, wide_room;\n} Slot;")
 edit("video.c", "char description[96];", """char description[96], enhanced[128], mapped[128];
     PlzLayers layers;
     PlzColor transform;
@@ -172,10 +172,23 @@ edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """     
                         Slot *slot=waitForSlot(v);
                         if(!slot){av_frame_unref(f);return false;}
                         u64 began=armGetSystemTick();
-                        mode=plz_process_to(&v->layers,f,v->dv_profile,slot->y,slot->uv,v->width);
+                        // This producer owns the slot until commit. Capacity
+                        // follows the buffers through display and preview swaps.
+                        if(!slot->tried_wide) {
+                            slot->tried_wide=true;
+                            size_t pixels=(size_t)v->width*v->height;
+                            uint8_t *y=realloc(slot->y,2*pixels);
+                            if(y) {
+                                slot->y=y;
+                                uint8_t *uv=realloc(slot->uv,pixels);
+                                if(uv) { slot->uv=uv;slot->wide_room=true; }
+                            }
+                        }
+                        mode=plz_process_packed(&v->layers,f,v->dv_profile,slot->y,slot->uv,v->width,slot->wide_room);
                         if(mode) {
                             v->preview_wanted=false;
                             slot->plz=v->transform;slot->plz.used=true;slot->plz.residual=mode==1;
+                            slot->plz.wide=slot->wide_room;
                             slot->pts_ns=pts_ns;
                             av_frame_unref(f);
                             if(!commitSlot(v,armTicksToNs(armGetSystemTick()-began)/1e6))return false;
@@ -195,12 +208,38 @@ edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """     
         bool ok = handleSoftwareFrame(v, f, pts_ns);""")
 edit("gfx_gl.c", "static VideoProgram g_video_sdr, g_video_hdr;", """static VideoProgram g_video_sdr, g_video_hdr;
 bool plzHdrShaderReady(void) { return g_video_hdr.program != 0; }""")
-edit("gfx_gl.c", '    "uniform int hlg;', r'''    "uniform int enhanced;\n"
+edit("gfx_gl.c", '    "uniform int hlg;', r'''    "uniform int enhanced, wide;\n"
     "uniform mat3 opponent, linearRGB;\n"
     "uniform int hlg;''')
+# Sample the two bytes independently. Linear filtering commutes with
+# reconstructing hi + lo/256, including at a carry between adjacent pixels.
+edit("gfx_gl.c", r"""    "precision highp float;\n"
+    "uniform sampler2D plane_y;""", r"""    "precision highp float;\n"
+    "precision highp sampler2D;\n"
+    "uniform sampler2D plane_y;""")
+edit("gfx_gl.c", r"""    "    vec3 yuv = (vec3(texture(plane_y, uv).r, texture(plane_uv, uv).rg) - offset) * scale;\n"
+    "    vec3 rgb = clamp(YUV_2020""", r"""    "    vec2 y = texture(plane_y, uv).rg;\n"
+    "    vec4 c = texture(plane_uv, uv);\n"
+    "    const vec2 unpack10 = vec2(1.0/256.0, 1.0);\n"
+    "    vec3 codes = wide == 1 ? vec3(dot(y,unpack10),dot(c.rg,unpack10),dot(c.ba,unpack10)) : vec3(y.r,c.rg);\n"
+    "    vec3 yuv = (codes - offset) * scale;\n"
+    "    vec3 rgb = clamp(YUV_2020""")
+edit("gfx_gl.c", "    bool resize = f->width != g_video_w || f->height != g_video_h;", """
+    static bool previous_wide;
+    bool wide = f->plz.wide;
+    bool resize = f->width != g_video_w || f->height != g_video_h || previous_wide != wide;
+    previous_wide = wide;""")
+for plane, internal, external, wide_internal, wide_external in (
+        ("y", "GL_R8", "GL_RED", "GL_RG8", "GL_RG"),
+        ("uv", "GL_RG8", "GL_RG", "GL_RGBA8", "GL_RGBA")):
+    edit("gfx_gl.c", f"0, {internal}, f->width", f"0, wide ? {wide_internal} : {internal}, f->width")
+    for height in ("f->height", "f->height, 0") if plane == "y" else ("f->height / 2", "f->height / 2, 0"):
+        tail = f"{external}, GL_UNSIGNED_BYTE, f->{plane});"
+        edit("gfx_gl.c", f"{height}, {tail}", f"{height}, wide ? {wide_external} : {tail}")
 edit("gfx_gl.c", "clamp(YUV_2020 * yuv", "clamp(enhanced == 1 ? opponent * yuv : YUV_2020 * yuv")
 edit("gfx_gl.c", "max(TO_709 * nits", "max(TO_709 * (enhanced == 1 ? linearRGB * nits : nits)")
 edit("gfx_gl.c", "        HdrParams p = hdrParams(", """        glUniform1i(glGetUniformLocation(vp->program, "enhanced"), frame->plz.used);
+        glUniform1i(glGetUniformLocation(vp->program, "wide"), frame->plz.wide);
         if (frame->plz.used) {
             glUniformMatrix3fv(glGetUniformLocation(vp->program, "opponent"), 1, GL_FALSE, frame->plz.input);
             glUniformMatrix3fv(glGetUniformLocation(vp->program, "linearRGB"), 1, GL_FALSE, frame->plz.linear);
@@ -360,10 +399,11 @@ edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)
 
 # Count what reached the presenter, excluding previews, stale queue entries
 # and skipped midpoints. The standalone JSON never includes source paths.
-edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, midpoints, budget_misses;
+edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, midpoints, budget_misses;
     unsigned shown;""")
 edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
         if (v->shown.plz.used) {
+            if (v->shown.plz.wide) ++v->stats.ten_bit;
             if (v->shown.plz.residual) ++v->stats.fel;
             else ++v->stats.rpu;
         }""")
@@ -387,10 +427,10 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
     if(stats_file) {
         fprintf(stats_file,
             "{\"schema\":1,\"platform\":\"switch2\",\"decoded\":%u,\"shown\":%u,"
-            "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"midpoints\":%u,"
+            "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"tenBit\":%u,\"midpoints\":%u,"
             "\"midpointMisses\":%u,\"seeks\":%u,\"rebuffers\":%u,\"serverConverted\":%d,"
             "\"elapsedMs\":%llu,\"error\":%d}\n",
-            s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.midpoints,s.budget_misses,
+            s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.midpoints,s.budget_misses,
             app->seeks,playerRebuffers(app->player),!!app->playing_converted,
             (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
         fclose(stats_file);

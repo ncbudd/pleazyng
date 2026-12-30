@@ -73,6 +73,10 @@ static void test_single(void) {
         uint8_t y[16*16],uv[16*8];
         assert(plz_process_to(&layers,b,profile,y,uv,16)==2);
         assert(y[0]==50 && uv[127]==50 && plz_row(b,0,0)[0]==400);
+        uint8_t y10[16*16*2],uv10[16*8*2];
+        assert(plz_process_packed(&layers,b,profile,y10,uv10,15,1)==0);
+        assert(plz_process_packed(&layers,b,profile,y10,uv10,16,1)==2);
+        assert(y10[0]==0 && y10[1]==50 && uv10[255]==50);
         assert(plz_process_picture(&layers,b,profile)==2);
         assert(plz_row(b,0,4)[7]==200 && plz_row(b,1,3)[4]==200 && !layers.composed);
         assert(plz_row(ref,0,4)[7]==400);
@@ -118,12 +122,21 @@ int main(void) {
         assert(plz_process_to(&s,b,7,y,uv,19)==1 && !s.count && s.composed==1);
         assert(plz_row(b,0,15)[15]==400);
         s.picture[s.count++]=frame(size,101,520);
-        assert(plz_layers_apply(&s,b) && s.composed==2);
+        uint8_t y10[19*16*2],uv10[19*8*2];
+        memset(y10,0xff,sizeof y10);memset(uv10,0xff,sizeof uv10);
+        assert(plz_process_packed(&s,b,7,y10,uv10,19,1)==1 && !s.count && s.composed==2);
+        s.picture[s.count++]=frame(size,101,520);
+        assert(plz_layers_apply(&s,b) && s.composed==3);
         for(int row=0;row<16;row++) {
             for(int x=0;x<16;x++){
+                int i=2*(row*19+x);
+                assert((y10[i]+256*y10[i+1])==64*plz_row(b,0,row)[x]);
+                if(row<8)assert((uv10[i]+256*uv10[i+1])==64*plz_row(b,1+x%2,row)[x/2]);
                 assert(y[row*19+x]==(plz_row(b,0,row)[x]>>2));
                 if(row<8)assert(uv[row*19+x]==(plz_row(b,1+x%2,row)[x/2]>>2));
             }
+            assert(y10[2*(row*19+16)]==255);
+            if(row<8)assert(uv10[2*(row*19+16)]==255);
             assert(y[row*19+16]==255);
             if(row<8)assert(uv[row*19+16]==255);
         }
