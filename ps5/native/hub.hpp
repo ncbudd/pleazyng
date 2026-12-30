@@ -7,6 +7,7 @@
 #include "videoout_report.hpp"
 #include "sony_hdmi.hpp"
 #include "dv_sony_owner.hpp"
+#include "dv_sony_driver.hpp"
 #include "pdf.hpp"
 #include "tabs.hpp"
 #include "localization.hpp"
@@ -142,7 +143,11 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
 };
+struct SonyDriverBootstrap {
+    SonyDriverBootstrap(){plzdv::sony::driver::installDriver();}
+};
 struct Hub {
+    SonyDriverBootstrap sonyDriverBootstrap;
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
     unsigned generation=0;

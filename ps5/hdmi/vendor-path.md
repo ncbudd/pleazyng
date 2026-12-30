@@ -49,7 +49,7 @@ that Linux commit. Finding the name there establishes no Sony OS export.
 | Path | Observed or proposed packet layout | Confidence |
 | --- | --- | --- |
 | FLAVA3 under the tested PS5 Linux port | One contiguous 31-byte transfer at 0x72c0, including header and checksum. The Dolby carrier uses bit 2 and AVI uses bit 6 for resend. | High for the source and slot selection. Independent hardware report for PS5 Pro. |
-| GameOS HDMI bridge program format | ICC service 0x10, command 0, followed by typed bridge program operations. GameOS names 0x72c0 as the Forum VSIF bank and its enable bit as bit 7; the Dolby carrier's bit 2 use is a separate Linux-tested path. | High for the decoded GameOS capture and Linux tests. It does not authorize app-side ICC writes. |
+| GameOS HDMI bridge program format | ICC service 0x10, command 0, followed by typed bridge program operations. GameOS names 0x72c0 as the Forum VSIF bank and its enable bit as bit 7; the Dolby carrier's bit 2 use is a separate Linux-tested path. | High for the decoded GameOS capture and Linux tests. The 13.60 helper transport below now uses this program sequence for app-side Dolby carrier writes. |
 | FLAVA3 HDMI Forum ALLM | Header and payload split around the checksum byte. Slot enable and resend use bit 7. | High for the [pinned Linux driver](https://github.com/ps5-linux/ps5-linux-patches/blob/309a293991c1c619513d827a2cb5ac4dd685c2c0/linux.patch). |
 | VERDE | The reported Sony OS ALLM sequence contains eight bytes starting at the version field. The experimental implementation needs 30 bytes there. | Unknown whether the additional 22 bytes are usable or the Dolby packet survives. |
 | GPU packet translation | BC-250 patch 0048 places Dolby in GSP3 and AVI in GSP6. | High for the layout in that source. Unknown whether either PS5 converter forwards it. |
@@ -438,6 +438,52 @@ status `0x8037` locally. It was never an observed firmware response.
    independent video capture. Acknowledgement alone cannot establish the
    packet on the wire or reception by a TV.
 
+### Sony OS ICC helper transport (13.60)
+
+The packaged app carries an embedded helper payload and, when the hub starts,
+registers a process-lifetime `plz_dv_owner` with `pleazyng_dv_bind_videoout`.
+The owner offers a live 4K SDR Standard DV link through the measured VideoOut
+queries and proxies each validated service-0x10, type-0 controller request to
+the helper over loopback TCP 19124. The app's worker launches `dv_helper.elf`
+through the console's loopback ELF loader (TCP 9021); the game process itself
+does not import payload-CRT kernel helpers. Only framed HDMI commands reach
+the mailbox: the helper rejects another service or type and verifies the
+request checksum before touching the device.
+
+The helper is firmware-scoped to 13.60. It reads the kernel ICC state pointer
+at link offset `0x3bef3c0` and the doorbell offset global at `0x3bef3c8`,
+then uses the driver's mapped ICC page and doorbell window (doorbell offset
+observed as `0x108000` on the test console). It mirrors the kernel send path:
+wait for the driver busy flag clear with SOW=0 and SOR!=0, write the request
+in 32-byte chunks with the `0x3600` status read, set SOW, ring the send
+doorbell, and poll mailbox `+0x800` for a reply with the same service,
+type|`0x4000` and transaction ID. The kernel interrupt handler performs the
+completion acknowledgement. Firmware 14.22 is rejected and the normal
+compatibility path remains.
+
+Observed on the test console (FW 13.60 build `0x13600007`, LG C6 on HDMI 3):
+
+- The FLAVA3 controller accepted framed mute-on/mute-off and VIC 97 Standard
+  Dolby Vision enable/disable programs with zero status. A 20-second enable
+  window with no tunneled picture made the operator see the TV's Dolby Vision
+  badge and a black picture; disable restored the picture.
+- The kernel's own fan service (service 0x0a) polls the same mailbox. The
+  helper uses the kernel idle checks, but it does not share the kernel's
+  transaction ID sequence or arbiter; a simultaneous request from an
+  unrelated kernel client remains a race. A kernel-side owner should reserve
+  the channel.
+- The app driver bound (`dvControllerBound:true`) and the helper started from
+  the app. A jailed start reported `dvControllerStatus:"no-live-edid"`:
+  VideoOut query module loading failed before the app's promotion and was
+  cached. `videoout_link.h` now retries that load after promotion. After
+  promotion, the operator reported seeing the synthetic Profile 7 FEL test
+  pattern with the TV in Dolby Vision when the app played
+  `/av_contents/video/dv-test.mp4`. The last captured telemetry before that
+  report still showed HDR10 scanout and no helper query rows, so the in-app
+  automatic route still needs one captured `dvControllerReady:true` with
+  matching helper queries and TV confirmation before it is called formally
+  qualified.
+
 ### Evidence and provenance
 
 This is an independent implementation informed by the published
@@ -731,9 +777,11 @@ argument is labelled `sceKernelCopyout`, but the listing only shows one
 argument. The direction of any indirect copy remains unknown. A reported
 940-byte internal record does not establish an inline
 packet layout. A 30-byte timing record and a 30-byte vendor payload also
-have different purposes. None of these observations establishes an ICC
-program transport. The player never substitutes these records for a Dolby
-command. Keep HDMI timing, game mode and vendor packet observations separate.
+have different purposes. None of these ioctl records establishes an inline
+ICC program transport. The separate 13.60 helper transport above reaches the
+kernel ICC driver's mailbox directly; the player never substitutes HDMI
+timing or game-mode records for a Dolby command. Keep HDMI timing, game mode
+and vendor packet observations separate.
 
 ## Offline capture comparison
 

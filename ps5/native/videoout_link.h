@@ -30,7 +30,6 @@ static void *plz_find_query(int module,const char *name,const char *nid){
 }
 static void plz_load_queries(void){
     if(plz_queries.loaded)return;
-    plz_queries.loaded=1;
     int result=0;
     int m=sceKernelLoadStartModule("libSceVideoOut.sprx",0,NULL,0,NULL,&result);
     if(m<=0)m=sceKernelLoadStartModule("/system/common/lib/libSceVideoOut.sprx",0,NULL,0,NULL,&result);
@@ -38,6 +37,9 @@ static void plz_load_queries(void){
     plz_queries.edid=(plz_edid_fn)plz_find_query(m,"sceVideoOutGetHdmiRawEdid_","+sXvR1JH9Aw");
     plz_queries.mode=(plz_mode_fn)plz_find_query(m,"sceVideoOutGetCurrentOutputMode_","W0iQAbGaTBg");
     plz_queries.caps=(plz_caps_fn)plz_find_query(m,"sceVideoOutGetDeviceCapabilityInfo_","kGVLc3htQE8");
+    // A jailed app may be denied the module load or dlsym until its
+    // promotion lands. Retry on a later call instead of caching a failure.
+    if(plz_queries.edid && plz_queries.mode)plz_queries.loaded=1;
 }
 
 int pleazyng_read_videoout_edid(uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]){
