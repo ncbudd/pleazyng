@@ -216,7 +216,7 @@ prepare(src, Path(sys.argv[2]))
 # Ship the same book, controller and motion code used by the Xbox client.
 for name in ("novel.h", "midpoint.h", "game_wire.h", "game_avc.h", "record_ts.h"):
     shutil.copy(ROOT / "console/common" / name, src)
-for name in ("extras.h", "extras.c", "game.c", "record.c", "watch.c"):
+for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
 edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")

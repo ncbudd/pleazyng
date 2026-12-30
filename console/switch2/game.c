@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "extras.h"
+#include "direct_client.h"
 #include "font.h"
 #include "net.h"
 #include "keyboard_system.h"
@@ -33,15 +34,15 @@ static bool post(NetClient *client,const char *op,const char *json,uint64_t *seq
     return netFetchText(client,&r,seq?(game.avc?PLZ_BATCH_MAX:512*1024):4096,response);
 }
 // Static, page-aligned buffers outlive the device queue, including a cancelled session.
-static void sound(const char *pcm) {
+static void sound(const char *pcm,size_t size) {
     static AudioOutBuffer b[3];
     static _Alignas(4096) uint8_t samples[3][20480];
     if(audoutGetSampleRate()!=48000)return;
     for(int i=0;i<3;i++) {
         bool busy=true;
         if(b[i].buffer && (R_FAILED(audoutContainsAudioOutBuffer(&b[i],&busy))||busy))continue;
-        b[i]=(AudioOutBuffer){.buffer=samples[i],.buffer_size=20480,.data_size=19200};
-        memcpy(samples[i],pcm,19200);
+        b[i]=(AudioOutBuffer){.buffer=samples[i],.buffer_size=20480,.data_size=size};
+        memcpy(samples[i],pcm,size);
         audoutAppendAudioOutBuffer(&b[i]);return;
     }
 }
@@ -73,7 +74,7 @@ static void *worker(void *arg) {
         int avc=!kind && game.avc;
         int valid=avc ? seq>last && plz_avc_decode(&decoder,bytes,response.size,seq-last) :
                         plz_media(bytes,response.size,seq,last,kind);
-        if(valid && kind)sound(response.data+44);
+        if(valid && kind)sound(response.data+44,19200);
         if(valid && !kind) {
             int w,h,c;
             uint32_t *image=NULL;
@@ -100,11 +101,14 @@ static void *worker(void *arg) {
     if(client)netClientClose(client);
     return NULL;
 }
+#include "direct_game.h"
 void plzEndGame(void) {
     if(!game.connected)return;
     game.quit=true;
+    if(pc.client)plz_direct_cancel(pc.client);
     for(unsigned i=0;i<game.threads;++i)pthread_join(game.workers[i],NULL);
-    NetClient *c=netClientOpen();
+    NetClient *c=pc.client?NULL:netClientOpen();
+    if(pc.client){plz_direct_free(pc.client);pc.client=NULL;}
     NetResponse response;
     if(c) {
         if(post(c,"end","{}",NULL,&response))netResponseFree(&response);
@@ -152,13 +156,15 @@ bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
     Color text=GFX_RGB(238,244,247),accent=GFX_RGB(91,223,187);
     if(!game.connected) {
         fontDraw(FONT_BOLD,36,76,54,"Game streaming",text);
-        fontDraw(FONT_REGULAR,24,76,146,"Use your paired Pleazyng gateway. Hold + and − to end a game.",text);
-        fontDraw(FONT_BOLD,27,76,248,"A    Moonlight                  X    Steam                  B    Back",accent);
+        fontDraw(FONT_REGULAR,24,76,146,"Direct on LAN    •    A   Moonlight       X   Steam",text);
+        fontDraw(FONT_BOLD,27,76,248,"Gateway    •    Y   Moonlight       R   Steam        B   Back",accent);
         if(message)fontDrawClipped(FONT_REGULAR,20,76,394,1120,message,text);
         if(keys&HidNpadButton_B){message=NULL;return false;}
-        if(keys&(HidNpadButton_A|HidNpadButton_X))launch((keys&HidNpadButton_A)!=0);
+        if(keys&(HidNpadButton_A|HidNpadButton_X))pcLaunch((keys&HidNpadButton_A)!=0);
+        else if(keys&(HidNpadButton_Y|HidNpadButton_R))launch((keys&HidNpadButton_Y)!=0);
         return true;
     }
+    if(pcMenu(keys,held,text,accent))return true;
     if(game.error || ((held&HidNpadButton_Plus)&&(held&HidNpadButton_Minus))) {
         message=game.error?"Session ended. Check the connection to your gateway.":"Game closed.";
         plzEndGame();return true;
@@ -171,8 +177,13 @@ bool plzGameFrame(uint64_t keys,uint64_t held,PadState *pad) {
     HidAnalogStickState a=padGetStickPos(pad,0),b=padGetStickPos(pad,1);
     char body[160];
     plz_pad(body,mask,game.analog,a.x,-a.y,b.x,-b.y,(held&HidNpadButton_ZL)?32767:0,(held&HidNpadButton_ZR)?32767:0);
+    if(pc.client) {
+        int16_t axes[]={plz_axis(a.x),plz_axis(-a.y),plz_axis(b.x),plz_axis(-b.y),
+            (held&HidNpadButton_ZL)?32767:0,(held&HidNpadButton_ZR)?32767:0};
+        plz_direct_pad(pc.client,mask,axes);
+    }
     pthread_mutex_lock(&guard);
-    if(strcmp(body,game.last)) {
+    if(!pc.client&&strcmp(body,game.last)) {
         if(game.count==12)game.error=true;
         else {strcpy(game.queue[game.count++],body);strcpy(game.last,body);}
     }
