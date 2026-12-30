@@ -14,6 +14,19 @@ sub RunRequest()
     transfer.EnablePeerVerification(true)
     transfer.EnableHostVerification(true)
     transfer.SetUrl(args.url)
+    if args.operation="textBook"
+        transfer.AddHeader("Accept","text/plain")
+        transfer.AddHeader("Accept-Encoding","identity")
+        path="tmp:/pleazyng-text.txt"
+        fs=CreateObject("roFileSystem")
+        if fs.Exists(path) then fs.Delete(path)
+        result=FetchText(transfer,port,fs,path)
+        if fs.Exists(path) then fs.Delete(path)
+        status=0
+        if result<>invalid then status=200
+        m.top.result={operation:args.operation,status:status,data:result}
+        return
+    end if
     if args.operation <> "playlist" and args.operation <> "podcast" then transfer.AddHeader("Accept", "application/json")
     if args.headers <> invalid then transfer.SetHeaders(args.headers)
     if args.operation = "podcast" then transfer.AddHeader("Accept", "application/rss+xml,application/xml,text/xml")
@@ -115,4 +128,38 @@ function MediaPlaylist(body as string) as object
         end if
     end for
     return rows
+end function
+
+' Stream to temporary storage. Enforce the limit while receiving and
+' before reading any file into memory. Never write the address to registry.
+function FetchText(transfer as object, port as object, fs as object, path as string) as dynamic
+    timeout=CreateObject("roTimespan")
+    timeout.Mark()
+    if not transfer.AsyncGetToFile(path) then return invalid
+    while timeout.TotalMilliseconds()<20000
+        event=Wait(50,port)
+        size=0
+        if fs.Exists(path)
+            info=fs.Stat(path)
+            if Type(info)<>"roAssociativeArray" then exit while
+            size=info.size
+            if size>2097152 then exit while
+        end if
+        if Type(event)="roUrlEvent"
+            if event.GetResponseCode()<>200 or size<1 then return invalid
+            headers=event.GetResponseHeaders()
+            mime=headers["content-type"]
+            if GetInterface(mime,"ifString")=invalid then return invalid
+            if LCase(mime.Split(";")[0].Trim())<>"text/plain" then return invalid
+            bytes=CreateObject("roByteArray")
+            if not bytes.ReadFile(path) then return invalid
+            digest=CreateObject("roEVPDigest")
+            if digest.Setup("sha256")<>0 then return invalid
+            hash=RokuSha256Hex(digest.Process(bytes))
+            if hash="" then return invalid
+            return {pages:BookPages(bytes.ToAsciiString()),id:hash}
+        end if
+    end while
+    transfer.AsyncCancel()
+    return invalid
 end function

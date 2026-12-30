@@ -163,9 +163,8 @@ function RokuPrivatePairCode() as object
     if protected = invalid then return invalid
     digest = CreateObject("roEVPDigest")
     if digest.Setup("sha256") <> 0 then return invalid
-    material = digest.Process(protected)
-    if material = invalid or material.Count() <> 32 then return invalid
-    key = LCase(material.ToHexString())
+    key = RokuSha256Hex(digest.Process(protected))
+    if key = "" then return invalid
     identifier = Left(key, 16)
     port = 40000 + Int(Rnd(20000))
     payload = FormatJson({v:1,host:host,port:port,id:identifier,key:key})

@@ -4,5 +4,7 @@
         <field id="request" type="assocarray" />
         <field id="result" type="assocarray" alwaysNotify="true" />
     </interface>
+    <script type="text/brightscript" uri="pkg:/source/digest.brs" />
+    <script type="text/brightscript" uri="pkg:/components/BookPages.brs" />
     <script type="text/brightscript" uri="pkg:/components/ApiTask.brs" />
 </component>

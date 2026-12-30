@@ -195,6 +195,10 @@ def reports(catalog):
                                     "favorite and relaunch both. After restarting, verify the names remain, each needs "
                                     "a fresh invitation and saved data contains no links or keys. Remove both games.")
         if platform == "ps5":
+            cases["grid4k"] = ("Open /grid-1.mp4 through /grid-4.mp4 for 31 minutes. Save Playback diagnostics "
+                               "and review the four pane submissions and gaps with the ps5 command.")
+            cases["fel4k"] = "Use an isolated Profile 7 FEL session. Export Playback diagnostics and compare against the base."
+            cases["neural4k"] = "Test 4K ANVIL. Export Playback diagnostics and record the inference size and missed budgets."
             cases["localIptvRecording"] = ("Open Live TV, record /live.ts over HTTPS, stop early and replay from Downloads. "
                                            "Discard a second recording and confirm no partial file remains.")
         if platform in ("roku", "vega", "harmonyos", "browser"):
@@ -203,6 +207,10 @@ def reports(catalog):
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
         if platform == "roku":
+            cases["read"] = ("Open HTTPS /text.txt. Change pages, scroll, press Back and reopen. "
+                             "Check page memory after a restart and reject files above 2 MiB.")
+            cases["captions"] = ("Add HTTPS /sync.srt, then open public HTTPS /sync.mp4. Choose external subtitles "
+                                 "with the star key. Check timing and verify the track is absent from the next video.")
             cases["localIptvRecording"] = ("Save /sample.m3u8 over HTTPS. Record the HLS clip and verify offline replay. "
                                            "On a live media playlist stop after two segments, then discard a second attempt.")
             cases["downloads"] = ("Cache /pulse.mp3 and /sync.mp4 from saved HTTPS sources. Remove the sources, disconnect "
@@ -493,6 +501,74 @@ def soak(data, route):
     return issues
 
 
+def ps5_counters(data, route, fps=24):
+    """Check the native Playback diagnostics export. Only pane uploads have timestamps."""
+    def integers(obj, fields):
+        if not isinstance(obj, dict) or any(type(obj.get(k)) is not int or not 0 <= obj[k] < 2**53 for k in fields):
+            raise ValueError("Missing or invalid PS5 counters")
+
+    integers(data, ("schema", "felReconstructed", "felBase", "displayWidth", "displayHeight"))
+    if data["schema"] != 1 or not 19 <= fps <= 61 or route not in ("grid", "neural", "fel"):
+        raise ValueError("Invalid PS5 measurement request")
+    issues = []
+    if route == "fel":
+        if not data["felReconstructed"]:
+            issues.append("no reconstructed FEL pictures")
+        if data["felBase"]:
+            issues.append("base-only pictures present")
+        return issues
+    if route == "neural":
+        model = data.get("anvil")
+        if model is None:
+            return ["no ANVIL attempts"]
+        integers(model, ("quality", "width", "height", "graphWidth", "graphHeight", "frames",
+                         "aborted", "skipped", "late", "slowestUs", "totalUs", "budgetUs"))
+        if (model["late"] > model["frames"] or model["aborted"] > model["frames"] or
+                model["slowestUs"] > model["totalUs"] or model["totalUs"] > model["frames"] * model["slowestUs"]):
+            raise ValueError("Inconsistent ANVIL statistics")
+        if (model["width"], model["height"]) != (3840, 2160):
+            issues.append("source is not UHD")
+        if model["graphWidth"] < 3840 or model["graphHeight"] < 2160:
+            issues.append("full-size inference not measured")
+        if model["frames"] <= model["aborted"]:
+            issues.append("no applied corrections")
+        if model["aborted"] or model["skipped"] or model["late"]:
+            issues.append("aborted, skipped or late corrections")
+        if not model["budgetUs"] or not model["slowestUs"] or model["slowestUs"] > model["budgetUs"]:
+            issues.append("ANVIL timing missing or over budget")
+        return issues
+    panes = data["panes"]
+    if not isinstance(panes, list) or len(panes) > 4:
+        raise ValueError("Invalid PS5 pane list")
+    if len(panes) != 4:
+        issues.append("four measured panes required")
+    seen = set()
+    for pane in panes:
+        integers(pane, ("pane", "width", "height", "decoded", "submitted", "native", "directTextures",
+                        "recovered", "longestGapMs", "spanMs", "sourceSpanMs"))
+        index = pane["pane"]
+        sent = pane["submitted"]
+        span, source = pane["spanMs"], pane["sourceSpanMs"]
+        if (not 1 <= index <= 4 or index in seen or pane["recovered"] > 1
+                or pane["directTextures"] > sent or pane["native"] > pane["decoded"]
+                or sent > pane["decoded"] or pane["longestGapMs"] > span):
+            raise ValueError("Inconsistent PS5 pane counters")
+        seen.add(index)
+        if (pane["width"], pane["height"]) != (3840, 2160):
+            issues.append(f"pane {index} is not UHD")
+        if pane["recovered"] or sent != pane["decoded"]:
+            issues.append(f"pane {index} decoder recovery or incomplete submissions")
+        # The native clock excludes the first texture allocation and starts
+        # at the second upload, giving submitted - 2 intervals.
+        if min(span, source) < 1800000 or abs(source-span) > 500 + span/200:
+            issues.append(f"pane {index} short run or excessive drift")
+        if abs((sent-2) - fps*source/1000) > 2:
+            issues.append(f"pane {index} cadence mismatch")
+        if not pane["longestGapMs"] or pane["longestGapMs"] > 250:
+            issues.append(f"pane {index} missing timing or long upload gap")
+    return issues
+
+
 def check_grid(data, timing, fps=24):
     """Review all active panes alongside the timed run. Never count system clocks as decoded frames."""
     device = data["platform"]
@@ -574,6 +650,10 @@ def main():
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
     stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "d3d11va", "gpu", "midpoints"), default=[])
+    ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
+    ps5.add_argument("file", type=Path)
+    ps5.add_argument("--expect", choices=("fel", "neural", "grid"), required=True)
+    ps5.add_argument("--fps", type=float, default=24, help="Common source frame rate for a grid run")
     grid_check = commands.add_parser("grid", help="Review a four-pane UHD run against its timed report")
     grid_check.add_argument("panes", type=Path)
     grid_check.add_argument("timing", type=Path)
@@ -616,6 +696,12 @@ def main():
         results = edition_matrix(manifest["editions"], (json.loads(p.read_text(encoding="utf-8-sig")) for p in args.reports))
         print(json.dumps(results, indent=2))
         return 2 if any(value["status"] != "recorded" for value in results.values()) else 0
+    elif args.action == "ps5":
+        data = json.loads(args.file.read_text(encoding="utf-8-sig"))
+        issues = ps5_counters(data, args.expect, args.fps)
+        evidence = "Pane submissions and timing" if args.expect == "grid" else "Session counters only"
+        print(json.dumps({"review": issues, "evidence": evidence, "physicalOutputVerified": False}, indent=2))
+        return 2 if issues else 0
     elif args.action == "grid":
         panes = json.loads(args.panes.read_text(encoding="utf-8-sig"))
         timing = json.loads(args.timing.read_text(encoding="utf-8-sig"))

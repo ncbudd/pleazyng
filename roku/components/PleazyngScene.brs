@@ -7,6 +7,7 @@ sub Init()
     m.highBitrate = false
     m.gameSettings = CreateObject("roRegistrySection", "GameSettings")
     InitGames()
+    m.nextCaption=""
     m.gameHD = m.gameSettings.Read("video") = "720p"
     m.steamFrame = m.top.FindNode("steamFrame")
     m.steamFrame.ObserveField("loadStatus", "OnSteamPictureLoaded")
@@ -114,6 +115,12 @@ sub ShowHome(message as string)
     m.dvr = invalid
     entries = [{title:"Connect to Jellyfin", action:"jellyfin"}, {title:"Connect to Emby", action:"emby"}, {title:"Connect a Plex server", action:"plex"}, {title:"Play an HTTPS MP4 or HLS stream", action:"stream"}]
     entries.Push({title:"Saved media and playlists", action:"saved"})
+    entries.Push({title:"Read an HTTPS text file", action:"textBook"})
+    if m.nextCaption=""
+        entries.Push({title:"Add subtitles to next public video",action:"setCaption"})
+    else
+        entries.Push({title:"Cancel external subtitles",action:"clearCaption"})
+    end if
     if m.roomPlan = invalid
         entries.Push({title:"Watch Together", action:"roomMenu"})
     else
@@ -205,6 +212,13 @@ sub OnMenuSelection(event as object)
         LoadLibrary(0)
     else if action = "plexPlay"
         PlayVideo(m.server + entry.part, entry.format, m.mediaToken, index, entry.backup)
+    else if action = "textBook"
+        Prompt("textBook","Public HTTPS .txt file up to 2 MiB")
+    else if action = "setCaption"
+        Prompt("setCaption","Public HTTPS .srt, .ttml or .dfxp file")
+    else if action = "clearCaption"
+        m.nextCaption=""
+        ShowHome("External subtitles cleared.")
     else if action = "stream"
         Prompt("stream", "HTTPS MP4 or HLS URL")
     else if action = "gameQuality"
@@ -389,6 +403,25 @@ sub OnPrompt(event as object)
         format = "mp3"
         if Right(extension, 4) <> ".mp3" then format = "mp4"
         PlayAudio({title:"Audio stream", url:url, format:format})
+    else if field="textBook" or field="setCaption"
+        url=input.Trim()
+        caption=field="setCaption"
+        if not PublicDocument(url,caption)
+            ShowHome("Use a direct public HTTPS file without a query or credentials.")
+            return
+        end if
+        route=RokuPrivateMapURL(m.privateProfile,url)
+        if route.matched
+            ShowHome("Choose a public file outside the private connection.")
+            return
+        end if
+        if caption
+            m.nextCaption=url
+            ShowHome("Open a public video and press * to choose External subtitles.")
+        else
+            m.status.text="Opening book…"
+            SendRequest("textBook",url,invalid,{})
+        end if
     else if field = "stream"
         url = input.Trim()
         if not IsStreamURL(url)
@@ -477,6 +510,10 @@ sub OnResponse(event as object)
     m.request = invalid
     data = result.data
     operation = result.operation
+    if operation="textBook"
+        BookOpen(data)
+        return
+    end if
     if Left(operation, 3) = "dvr"
         DvrResponse(result)
         return
@@ -862,6 +899,14 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
     item = CreateObject("roSGNode", "ContentNode")
     item.url = url
     item.streamFormat = format
+    if m.nextCaption<>"" and Left(LCase(originalUrl),8)="https://"
+        tracks=CaptionList(m.nextCaption,token,mapped.matched,rowIndex)
+        if tracks<>invalid
+            item.SubtitleTracks=tracks
+            m.nextCaption=""
+            if m.screen="home" then ShowHome("Press * to choose External subtitles.")
+        end if
+    end if
     if resume > 0 then item.playStart = Int(resume)
     m.videoBackup = backup
     m.videoResume = resume
@@ -1081,6 +1126,7 @@ sub ClearGift()
 end sub
 
 function OnKeyEvent(key as string, press as boolean) as boolean
+    if m.readingPages<>invalid then return BookKey(key,press)
     if m.privatePairOverlay.visible
         if press and key = "back"
             StopPrivatePairing()

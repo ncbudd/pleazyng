@@ -21,3 +21,4 @@ run_suite saved_media roku/components/{SavedMedia,ApiTask,OfflinePolicy}.brs
 run_suite dvr roku/components/{PleazyngScene,Dvr}.brs
 run_suite video_fallback roku/components/PleazyngScene.brs
 run_suite games roku/components/{GameLibrary,PleazyngScene}.brs
+run_suite reading roku/components/{Reading,BookPages}.brs roku/source/digest.brs

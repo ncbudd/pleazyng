@@ -43,6 +43,8 @@ HTTPS origin and omit the certificate and key flags on the loopback server.
 The host in generated links comes only from the supplied origin. The kit serves
 synthetic media, never device reports. Keep the server on the test network.
 
+- On Roku choose **Read an HTTPS text file** and open `/text.txt` over HTTPS. Turn pages with Left and Right, scroll with Up and Down, then press Back. Reopen after a restart and check the page number. Only the last eight positions are saved. Try a file larger than 2 MiB and check that you can still navigate the menu.
+- On Roku select **Add subtitles to next public video**. Enter the HTTPS address of `/sync.srt`, open the public HTTPS `/sync.mp4` and use the star key to select the external track. Check cues at 1 and 6 seconds. Reopen the video without adding the track and check that it is gone.
 - On Roku use **Saved media and playlists**, on Vega use **Saved media, playlists and podcasts** and on HarmonyOS use **Podcasts and saved media**. Save the origin followed by `/public.m3u` and `/podcast.xml`. Test search, favorites, cold start, playback and removal without signing in to a media server. Confirm a link with a query string cannot be saved.
 - On HarmonyOS save the HTTPS origin followed by `/live.ts` as **Video** under **Podcasts and saved media**. Select **Record**, wait 10 seconds, then **Stop and save**. Close the app and play the offline copy in airplane mode. Reconnect, repeat with **Discard recording**, then leave the page during a third capture. Confirm that only the first copy exists and that deleting it releases the space.
 - On Roku save the HTTPS URLs for `/pulse.mp3` and `/sync.mp4` in **Saved media and playlists**. Choose **Download to Roku cache** on each. Remove the sources, disconnect networking and open **Offline copies**. Verify audio, video, seeking and deletion. Cancel a third transfer with Back. Try a file over 8 MiB. Check that missing copies disappear after eviction or a reboot. Cache retention across a reboot is optional.
@@ -70,6 +72,18 @@ On Roku, HarmonyOS, Vega and the standalone browser player, connect to a test Je
 - **Xbox** — After an embedded session open **Playback capabilities → Save last embedded playback report**. Retrieve `LocalState/last-playback.json` from the app data in Device Portal. Save results separately on each console. The report covers the last embedded attempt. A retry can replace it. System playback has no embedded counters. The device decoder and compute shader have separate counters. Source-frame timing measures processing, including possible input waits, before display.
 - Run `python3 hardware.py counters last-playback.json --expect fel` for a known full enhancement clip. Add `gpu d3d11va` after `fel` to require both acceleration paths on Xbox. For another trial use `--expect rpuOnly` or `--expect midpoints`. Exit 2 highlights missing or partial processing, errors, buffering, conversion or missed budgets. Review the clip and timestamps before classifying an alert.
 - For a real Dolby Vision output trial export a dedicated HDMI vendor InfoFrame CSV with columns `seconds,infoframe_hex` from an independent analyzer. Start at playback time zero, include packet headers and checksums and sample at least twice per second. Run `python3 hardware.py hdmi capture.csv --seconds 1800` using the measured interval. Missing packets, invalid checksums and gaps fail the check. A matching vendor packet does not verify the pixel data or enhancement processing.
+
+### PS5 playback diagnostics
+
+Save **Playback diagnostics** after each separate trial. Keep each export with the source and package version. For the grid use four different UHD files at the same frame rate for at least 30 minutes. For FEL and ANVIL use one title per session. Run the matching command on the test computer with the saved file name.
+
+```sh
+python3 hardware.py ps5 pleazyng-playback.json --expect grid --fps 24
+python3 hardware.py ps5 pleazyng-playback.json --expect fel
+python3 hardware.py ps5 pleazyng-playback.json --expect neural
+```
+
+The grid check compares source timing with pane uploads, flags gaps and checks submitted frames against decode counts. FEL reports reconstructed and base-only frames. ANVIL reports source and inference dimensions, timing and skipped work. Only the grid export includes elapsed time. Record the actual duration and output separately for every run. These checks cannot establish sustained FEL or neural throughput or HDMI output by themselves.
 
 ## Direct game streaming and sustained playback
 

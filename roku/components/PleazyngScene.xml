@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component name="PleazyngScene" extends="Scene">
+    <script type="text/brightscript" uri="pkg:/source/digest.brs" />
     <script type="text/brightscript" uri="pkg:/source/config.brs" />
     <script type="text/brightscript" uri="pkg:/source/private_network.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Reading.brs" />
     <script type="text/brightscript" uri="pkg:/components/GameLibrary.brs" />
     <script type="text/brightscript" uri="pkg:/components/SavedMedia.brs" />
     <script type="text/brightscript" uri="pkg:/components/OfflinePolicy.brs" />
@@ -41,6 +43,10 @@
         <SoundEffect id="steamSound1" />
         <SoundEffect id="steamSound2" />
         <Poster id="steamFrame" width="1920" height="1080" visible="false" loadDisplayMode="scaleToFit" />
+        <Group id="bookPanel" visible="false">
+            <Rectangle width="1920" height="1080" color="0x111820FF" />
+            <Label id="bookPage" translation="[156,930]" width="1610" height="68" color="0xBECCDFFF" font="font:MediumSystemFont" />
+        </Group>
         <Audio id="audio" />
         <ChannelStore id="store" />
         <PrivatePairTask id="privatePairTask" />

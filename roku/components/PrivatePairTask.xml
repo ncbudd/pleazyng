@@ -7,6 +7,7 @@
         <field id="result" type="assocarray" alwaysNotify="true" />
         <field id="cancel" type="boolean" value="false" />
     </interface>
+    <script type="text/brightscript" uri="pkg:/source/digest.brs" />
     <script type="text/brightscript" uri="pkg:/source/private_network.brs" />
     <script type="text/brightscript" uri="pkg:/components/PrivatePairTask.brs" />
 </component>

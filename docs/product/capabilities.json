@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.17",
+  "revision": "2026-12-30.18",
   "platforms": [
     "android",
     "androidTv",
@@ -117,8 +117,10 @@
             "maxPlaylistItems": 200,
             "maxEpisodes": 100
           },
-          "note": "Named public HTTPS streams, M3U playlists with absolute URLs and RSS podcasts. Search and favorite sources in channel storage. No document reader.",
+          "note": "Named public HTTPS streams, M3U playlists with absolute URLs and RSS podcasts. Search and favorite saved sources. Read HTTPS plain text up to 2 MiB with page memory. Add a public HTTPS SRT, TTML or DFXP track to the next public video.",
           "evidence": [
+            "roku/components/Reading.brs",
+            "roku/components/BookPages.brs",
             "roku/components/SavedMedia.brs",
             "roku/components/ApiTask.brs",
             "roku/components/PleazyngScene.brs"
@@ -133,8 +135,10 @@
             "maxPlaylistItems": 500,
             "maxEpisodes": 500
           },
-          "note": "Save named public HTTPS sources on device, search, favorite and play media, RSS enclosures and M3U entries. Feed and playlist servers must allow WebView requests. No document reader.",
+          "note": "Save named public HTTPS sources on device, search, favorite and play media, RSS enclosures and M3U entries. Open HTTPS text, EPUB text and CBZ with position memory. Load HTTPS SRT and WebVTT. Servers must allow WebView requests.",
           "evidence": [
+            "browser/reader.js",
+            "browser/captions.js",
             "vega/web/sources.js",
             "vega/web/player.js",
             "vega/App.tsx"

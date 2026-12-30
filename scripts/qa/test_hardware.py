@@ -105,6 +105,27 @@ class Counters(unittest.TestCase):
         data.update(platform="switch2", gridClock4kMs=0, grid4kMs=1800000)
         self.assertEqual(hardware.soak(data, "grid"), [])
 
+    def test_ps5_playback_diagnostics(self):
+        data = dict(schema=1, displayWidth=3840, displayHeight=2160, felReconstructed=12, felBase=0, panes=[
+            dict(pane=i, width=3840, height=2160, decoded=44640, submitted=44640, native=0,
+                 directTextures=0, recovered=0, longestGapMs=45, spanMs=1859917, sourceSpanMs=1859917)
+            for i in range(1, 5)])
+        self.assertFalse(hardware.ps5_counters(data, "grid"))
+        self.assertTrue(hardware.ps5_counters(data, "grid", 30))
+        self.assertFalse(hardware.ps5_counters(data, "fel"))
+        self.assertTrue(hardware.ps5_counters(dict(data, felBase=1), "fel"))
+        self.assertTrue(hardware.ps5_counters(data, "neural"))
+        data["anvil"] = dict(quality=2, width=3840, height=2160, graphWidth=3840, graphHeight=2176,
+                             frames=50, aborted=0, late=0, skipped=0, slowestUs=34000, totalUs=1200000, budgetUs=41000)
+        self.assertFalse(hardware.ps5_counters(data, "neural"))
+        data["anvil"].update(graphWidth=1920, aborted=1, slowestUs=47000)
+        self.assertEqual(len(hardware.ps5_counters(data, "neural")), 3)
+        data["panes"][0].update(longestGapMs=320, submitted=44000)
+        self.assertEqual(len(hardware.ps5_counters(data, "grid")), 3)
+        data["panes"][2]["pane"] = 2
+        with self.assertRaises(ValueError):
+            hardware.ps5_counters(data, "grid")
+
     def test_four_independent_panes(self):
         timing = dict(schema=1, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=0, neural4kMs=0, grid4kMs=1800000, gridClock4kMs=0, dvClock4kMs=0)
