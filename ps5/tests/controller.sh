@@ -4,6 +4,9 @@ cd "$(dirname "$0")/../.."
 player=$(realpath "$1")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I"$player/addons/include" -Iconsole/common \
+    ps5/tests/recording.cpp -lssl -lcrypto -o "$tmp/recording"
+python3 ps5/tests/recording.py "$tmp/recording"
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
 g++ -std=c++17 -O2 ps5/tests/rgba10.cpp "${media[@]}" -o "$tmp/rgba10"
 "$tmp/rgba10"
@@ -132,7 +135,7 @@ gcc -std=c11 -I"$player/ui/include" -c "$player/ui/src/qrcodegen.c" -o "$tmp/qrc
 # prepared player fixture.
 mkdir -p "$tmp/current"
 cp -a ps5/native "$tmp/current/pleazyng"
-cp console/common/game_shelf.h "$tmp/current/pleazyng/"
+cp console/common/{game_shelf,record_ts}.h "$tmp/current/pleazyng/"
 cp "$player/include/pleazyng/tabs.hpp" "$player/include/pleazyng/tv_tokens.hpp" \
    "$player/include/pleazyng/localization.hpp" "$tmp/current/pleazyng/"
 ui_root="$player/../../third_party/ps5-homebrew-ui"

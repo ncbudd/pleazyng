@@ -1237,6 +1237,15 @@ int main(int argc,char** argv){
     auto enter=[&](const char* value){
         assert(kb);kb(value,context);kb=nullptr;h.update();
     };
+    h.home();click("Live TV");click("Record a live stream");
+    assert(h.page.recordingPage && !h.recorder.active());
+    h.recordAddress("http://host.invalid/unsafe.ts",15);
+    assert(!h.recorder.active() && h.page.hint.find("HTTPS")!=std::string::npos);
+    h.home();click("Games");click("Saved games");click("Add a Steam game");enter("1234");enter("Controller game");
+    click("Controller game");click("Favorite");click("Show games");
+    click("Controller game");click("Unfavorite");click("Show games");click("Show games");
+    click("Search games");enter("cOnTroLLer");click("Controller game");click("Remove from library");
+    assert(h.page.title=="Saved games" && h.page.hint.find("No matching games")!=std::string::npos);
     // Exercise the actual rail, provider references, server DVR defaults and
     // confirmation screens. Both server families must preserve proxy paths.
     for(bool emby:{false,true}){

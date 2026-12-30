@@ -187,6 +187,7 @@
             evo_provider_mgr_rebind();
             restoreActiveProfilePreferences(false);
             page.hint="That profile is no longer available.";return;}
+        if(recorder.active())recorder.finish(false);
         picks.clear();watchlist.clear();
         for(const auto& item:profile->picks)
             if(validPick(item.ref,item.title))picks.push_back({item.ref,item.title});

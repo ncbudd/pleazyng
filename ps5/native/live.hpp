@@ -22,10 +22,62 @@
         if(time.size()<16 || time[10]!='T')return time;
         return time.substr(0,10)+"  "+time.substr(11,5)+(time.back()=='Z'?" UTC":"");
     }
+    LiveRecording recorder;
+    bool recordingWasActive=false;
+    void recordAddress(string url,unsigned minutes){
+        string host;
+        if(!privateOrigin(url,host)||host.compare(0,8,"https://")||url.size()<=host.size()||
+           url[host.size()]!='/'){
+            page.hint="Enter a direct HTTPS MPEG-TS stream.";return;
+        }
+        char mapped[2048]{},key[129]{},ca[8193]{};
+        if(privateGateway().route(url.c_str(),mapped,sizeof mapped,key,sizeof key,ca,sizeof ca)!=0){
+            page.hint="Use the media server DVR for a paired private connection.";return;
+        }
+        string root=evo_data_path("Downloads");
+        mkdir(root.c_str(),0700);
+        struct stat st{};
+        if(lstat(root.c_str(),&st)||!S_ISDIR(st.st_mode)){page.hint="Downloads unavailable.";return;}
+        auto dest=root+"/Live-"+std::to_string(std::time(nullptr))+".ts";
+        if(!recorder.begin(host.substr(8),url.substr(host.size()),dest,minutes*60)){
+            page.hint="Check the stream address and active recording.";return;
+        }
+        recordingMenu(false);
+    }
+    void recordingMenu(bool remember=true){
+        recordingWasActive=recorder.active();
+        show("Record a live stream",recorder.status(),remember);
+        page.recordingPage=true;
+        if(recordingWasActive){
+            add("Stop and save","Keep complete transport packets in Downloads","",[this]{recorder.finish(false);});
+            add("Discard recording","Delete the unfinished recording","",[this]{
+                confirmed("Discard recording","Delete the current recording?",[this]{
+                    recorder.finish(true);recordingMenu(false);
+                });
+            });
+        }else{
+            for(unsigned minutes:{15u,30u,60u,120u,240u}){
+                add("Record "+std::to_string(minutes)+" minutes","Direct HTTPS MPEG-TS, up to 4095 MiB","",[this,minutes]{
+                    Action request=[this,minutes]{
+                        prompt("Direct HTTPS MPEG-TS stream",[this,minutes](string url){
+                            recordAddress(std::move(url),minutes);
+                        },true);
+                    };
+                    if(parentalEnabled)parentalRequest(request);else request();
+                });
+            }
+        }
+        add("Open Downloads","Recordings are available to users of this console","",[this]{
+            folder(evo_data_path("Downloads"),false,true);
+        });
+    }
     void liveSources(){
         show("Live TV","Choose a source to browse channels and schedules");
         add("IPTV","M3U playlists and XMLTV guide","",[this]{openSource("iptv");});
         add("Xtream","Live channels, guide and video on demand","",[this]{openSource("xtream");});
+        add("Record a live stream","Save a direct HTTPS stream in Downloads",recorder.active()?"Recording":"Local",[this]{
+            recordingMenu();
+        });
         for(string id:{"jellyfin","emby"}){
             TvAccount a{id,{},{}};
             string auth;

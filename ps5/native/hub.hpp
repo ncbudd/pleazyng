@@ -28,6 +28,7 @@
 #include "profiles.hpp"
 #include "profile_credentials.h"
 #include "party_socket.hpp"
+#include "recording.hpp"
 #include "evo_boot_log.h"
 #include "evo_prev_run.h"
 #include "evo_data_path.h"
@@ -137,7 +138,7 @@ struct Browse {
     bool errors=false;
 };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
-    bool queryHistory=false,partyMenu=false;
+    bool queryHistory=false,partyMenu=false,recordingPage=false;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
 };
@@ -1279,6 +1280,10 @@ struct Hub {
                 else page.hint=string(hdmiControl.report().status())+". Circle cancels.";
             }
             return;
+        }
+        if(page.recordingPage && recordingWasActive && !submit){
+            if(recorder.active())page.hint=recorder.status();
+            else recordingMenu(false);
         }
         pollPairing();
         if(party.dirty && page.partyMenu && !submit && !evo_keyboard_is_open())partyMenu(false);

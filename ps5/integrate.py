@@ -249,7 +249,8 @@ def integrate(app):
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
     images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
-    shutil.copyfile(Path(__file__).resolve().parents[1] / "console/common/game_shelf.h", app / "include/pleazyng/game_shelf.h")
+    for shared in ("game_shelf.h", "record_ts.h"):
+        shutil.copyfile(Path(__file__).resolve().parents[1] / "console/common" / shared, app / "include/pleazyng" / shared)
     if __package__:
         from .profile_credentials import wire as wire_profile_credentials
     else:
@@ -749,7 +750,7 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController *player,double targ
     return plz::hub().partyInput(player,target);
 }
 extern "C" void pleazyng_stop_background(){
-    auto &h=plz::hub();h.cancelDownloads();h.party.leave();h.party.socket.shutdown();
+    auto &h=plz::hub();h.cancelDownloads();h.recorder.shutdown();h.party.leave();h.party.socket.shutdown();
 }''')
     controller=app / 'core/src/services/PlaybackController.cpp'
     replace(controller,'#include "evo/services/PlaybackController.hpp"','''#include "evo/services/PlaybackController.hpp"
