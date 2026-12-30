@@ -180,6 +180,15 @@ static void check_fast_prepare(void){
     // pad the resulting 150x126 inference extent to 16-pixel dispatch tiles.
     assert(prepared_width==160 && prepared_height==128);
     assert(motion.anvil_deadline && !motion.anvil_used && motion.fast.factor==4);
+    assert(!motion.anvil_cooldown);
+    assert(plz_interpolate(&motion,a,83332,0));
+    assert(prepare_calls==2 && prepared_width==80 && prepared_height==64);
+    assert(motion.fast.factor==8 && !motion.anvil_cooldown);
+    assert(plz_interpolate(&motion,b,124998,0));
+    assert(prepare_calls==3 && prepared_width==48 && prepared_height==32);
+    assert(motion.fast.factor==8 && motion.anvil_cooldown==1);
+    assert(plz_interpolate(&motion,a,166664,0));
+    assert(prepare_calls==3 && motion.anvil_skipped);
     assert(!plz_interpolate(&motion,a,1000000,0));
     assert(!motion.fast.factor && !motion.anvil_cooldown);
     plz_motion_reset(&motion);av_frame_free(&a);av_frame_free(&b);

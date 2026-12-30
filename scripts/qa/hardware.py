@@ -700,7 +700,7 @@ def ps5_counters(data, route, fps=24):
             raise ValueError("Missing or invalid PS5 counters")
 
     integers(data, ("schema", "felReconstructed", "felBase", "displayWidth", "displayHeight"))
-    if data["schema"] != 1 or not 19 <= fps <= 61 or route not in ("grid", "neural", "fel"):
+    if data["schema"] != 1 or not 19 <= fps <= 61 or route not in ("grid", "neural", "neural-fast", "fel"):
         raise ValueError("Invalid PS5 measurement request")
     issues = []
     if route != "grid":
@@ -727,7 +727,7 @@ def ps5_counters(data, route, fps=24):
             return issues
         if source["corrections"] * 100 < max(0, frames-1) * 95:
             issues.append("less than 95 percent ANVIL coverage")
-    if route == "neural":
+    if route in ("neural", "neural-fast"):
         model = data.get("anvil")
         if model is None:
             return issues + ["no ANVIL attempts"]
@@ -738,7 +738,12 @@ def ps5_counters(data, route, fps=24):
             raise ValueError("Inconsistent ANVIL statistics")
         if (model["width"], model["height"]) != (3840, 2160):
             issues.append("source is not UHD")
-        if model["graphWidth"] < 3840 or model["graphHeight"] < 2160:
+        graph = model["graphWidth"], model["graphHeight"]
+        if route == "neural-fast":
+            # Round each scaled input up to a whole 16-pixel dispatch tile.
+            if model["quality"] not in (3, 4) or graph not in ((240, 144), (128, 80), (64, 48)):
+                issues.append("expected a UHD ANVIL Fast graph")
+        elif model["quality"] not in (1, 2) or graph != (3840, 2160):
             issues.append("full-size inference not measured")
         if model["frames"] - model["aborted"] != source["corrections"]:
             issues.append("inconsistent ANVIL and foreground counts")
@@ -886,7 +891,7 @@ def main():
     stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "toneMapped", "d3d11va", "gpu", "midpoints"), default=[])
     ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
     ps5.add_argument("file", type=Path)
-    ps5.add_argument("--expect", choices=("fel", "neural", "grid"), required=True)
+    ps5.add_argument("--expect", choices=("fel", "neural", "neural-fast", "grid"), required=True)
     ps5.add_argument("--fps", type=float, default=24, help="Source frame rate for the foreground title or all four panes")
     single = commands.add_parser("single", help="Compare single-player processing counters with a continuous UHD run")
     single.add_argument("counters", type=Path)
@@ -942,7 +947,7 @@ def main():
         data = json.loads(args.file.read_text(encoding="utf-8-sig"))
         issues = ps5_counters(data, args.expect, args.fps)
         evidence = "Pane submissions and timing" if args.expect == "grid" else "Foreground decoder timing and source picture counts"
-        print(json.dumps({"review": issues, "evidence": evidence, "physicalOutputVerified": False}, indent=2))
+        print(json.dumps({"review": issues, "route": args.expect, "evidence": evidence, "physicalOutputVerified": False}, indent=2))
         return 2 if issues else 0
     elif args.action == "single":
         data = json.loads(args.counters.read_text(encoding="utf-8-sig"))

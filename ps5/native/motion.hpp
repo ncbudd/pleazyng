@@ -430,15 +430,18 @@ static inline int plz_sad(const AVFrame *a,const AVFrame *b,int x,int y,int dx,i
 static inline void plz_sad_row(const AVFrame *a,const AVFrame *b,int x,int y,int dy,uint16_t costs[9]){
     int ten=b->format==AV_PIX_FMT_YUV420P10LE;
     __m128i sum=_mm_setzero_si128();
+    int edge=0;
     for(int j=2;j<16;j+=4){
         const uint8_t *p=a->data[0]+(y+j-dy)*a->linesize[0];
         const uint8_t *q=b->data[0]+(y+j+dy)*b->linesize[0];
         for(int i=x+2;i<x+16;i+=4){
             __m128i left,right;
             if(ten){
+                edge+=abs(((const uint16_t*)p)[i-4]-((const uint16_t*)q)[i+4]);
                 left=_mm_loadu_si128((const __m128i*)(p+2*(i-3)));
                 right=_mm_loadu_si128((const __m128i*)(q+2*(i-4)));
             }else{
+                edge+=abs(p[i-4]-q[i+4]);
                 left=_mm_unpacklo_epi8(_mm_loadl_epi64((const __m128i*)(p+i-3)),_mm_setzero_si128());
                 right=_mm_unpacklo_epi8(_mm_loadl_epi64((const __m128i*)(q+i-4)),_mm_setzero_si128());
             }
@@ -452,7 +455,7 @@ static inline void plz_sad_row(const AVFrame *a,const AVFrame *b,int x,int y,int
     // Sixteen differences of at most 1023 fit in each lane.
     if(ten)sum=_mm_srli_epi16(_mm_add_epi16(sum,_mm_set1_epi16(2)),2);
     _mm_storeu_si128((__m128i*)costs,sum);
-    costs[8]=plz_sad(a,b,x,y,4,dy);
+    costs[8]=(uint16_t)(ten?(edge+2)>>2:edge);
 }
 
 // Pair the two predictions for each pixel and accumulate in 32 bits.
@@ -591,7 +594,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     // Both ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL};
-    if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,4);
+    if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,b->height>=2160?6:4);
     if(s->workers)avpriv_slicethread_execute(s->workers,8,0);
     else plz_motion_rows(&s->work,0,0,1,1);
     int tiles=0,poor=0;
@@ -610,7 +613,8 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         int factor=s->quality>=3?plz_anvil_fast_factor(&s->fast,baseFactor):baseFactor;
         s->anvil_factor=factor;
         plz_refinement *r=s->refine;
-        if(plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
+        int motion_late=plz_anvil_expired(deadline);
+        if(motion_late)result=PLZ_REFINE_DEADLINE;
         else if(r){
             if(s->compute)
                 result=plz_refine(r,a,b,m,deadline,s->compute,modelQuality,factor);
@@ -622,15 +626,19 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         s->anvil_deadline=result==PLZ_REFINE_DEADLINE;
         int missed=s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline));
         if(missed){
-            // Model loading can consume the first interval. Retry Fast
-            // promptly, then back off on consecutive overruns. Fast also
-            // halves its inference dimensions until the model fits the budget.
+            // Retry the smaller graph on the next pair. Only throttle when
+            // there is no cheaper graph left or motion alone ran out of time.
+            int reduced=s->quality>=3 && factor<baseFactor*4 && r &&
+                        !motion_late;
             if(s->quality>=3)plz_anvil_fast_miss(&s->fast,baseFactor);
-            s->backoff=s->quality<3 || s->backoff>=12?24:s->backoff?2*s->backoff:1;
+            s->backoff=reduced?0:s->quality<3 || s->backoff>=12?24:s->backoff?2*s->backoff:1;
             s->anvil_cooldown=s->backoff;
         }else if(s->anvil_used){
             s->backoff=0;
-            if(s->quality>=3)plz_anvil_fast_applied(&s->fast,baseFactor);
+            if(s->quality>=3){
+                int64_t elapsed=started?av_gettime_relative()-started:0;
+                plz_anvil_fast_applied(&s->fast,baseFactor,elapsed,pts-prev);
+            }
         }
     }
 done:

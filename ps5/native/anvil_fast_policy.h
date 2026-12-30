@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <stdint.h>
 
 enum {PLZ_ANVIL_FAST_RECOVERY_FRAMES=120};
 
@@ -24,11 +25,17 @@ static inline void plz_anvil_fast_miss(plz_anvil_fast_policy *policy,int base){
 
 // Restore one resolution step only after five seconds of timely corrections
 // at 24 fps. A new miss immediately returns to the lower-cost step.
-static inline void plz_anvil_fast_applied(plz_anvil_fast_policy *policy,int base){
+static inline void plz_anvil_fast_applied(plz_anvil_fast_policy *policy,int base,int64_t elapsed,int64_t budget){
     if(!policy || base<1)return;
     int current=plz_anvil_fast_factor(policy,base);
     if(current<=base){
         policy->factor=base;
+        policy->on_time=0;
+        return;
+    }
+    // Do not promote a graph that barely meets its deadline. A resolution
+    // increase quadruples the model pixel count.
+    if(elapsed>budget-budget/4){
         policy->on_time=0;
         return;
     }

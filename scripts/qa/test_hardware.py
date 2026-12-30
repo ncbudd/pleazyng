@@ -138,9 +138,17 @@ class Counters(unittest.TestCase):
             short = dict(data["source"], **{field: value})
             self.assertTrue(hardware.ps5_counters(dict(data, source=short), "fel"))
         self.assertTrue(hardware.ps5_counters(data, "neural"))
-        data["anvil"] = dict(quality=2, width=3840, height=2160, graphWidth=3840, graphHeight=2176,
+        data["anvil"] = dict(quality=2, width=3840, height=2160, graphWidth=3840, graphHeight=2160,
                              frames=43200, aborted=0, late=0, skipped=0, slowestUs=34000, totalUs=1200000000, budgetUs=1800000000)
         self.assertFalse(hardware.ps5_counters(data, "neural"))
+        self.assertTrue(hardware.ps5_counters(data, "neural-fast"))
+        for width, height in ((240, 144), (128, 80), (64, 48)):
+            fast = dict(data, anvil=dict(data["anvil"], quality=4, graphWidth=width, graphHeight=height))
+            self.assertFalse(hardware.ps5_counters(fast, "neural-fast"))
+            self.assertTrue(hardware.ps5_counters(fast, "neural"))
+        for change in (dict(late=1), dict(quality=2), dict(graphHeight=80), dict(skipped=3)):
+            self.assertTrue(hardware.ps5_counters(dict(fast, anvil=dict(fast["anvil"], **change)), "neural-fast"))
+        self.assertTrue(hardware.ps5_counters(dict(data, anvil=dict(data["anvil"], quality=4)), "neural"))
         data["anvil"].update(graphWidth=1920, aborted=1, slowestUs=47000)
         self.assertEqual(len(hardware.ps5_counters(data, "neural")), 4)
         data["panes"][0].update(longestGapMs=320, submitted=44000)

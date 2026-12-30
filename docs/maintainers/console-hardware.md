@@ -101,9 +101,10 @@ Save **Playback diagnostics** after each separate trial. Keep each export with t
 python3 hardware.py ps5 pleazyng-playback.json --expect grid --fps 24
 python3 hardware.py ps5 pleazyng-playback.json --expect fel
 python3 hardware.py ps5 pleazyng-playback.json --expect neural
+python3 hardware.py ps5 pleazyng-playback.json --expect neural-fast
 ```
 
-The grid check compares source timing with pane uploads, flags gaps and checks submitted frames against decode counts. For FEL and ANVIL, use a continuous 31-minute UHD clip and specify its source rate with `--fps` (default 24). The checker requires 30 minutes of foreground decode time and matching source timestamps. Seek and flush start a new interval. A source gap over 250 ms, a resolution change or a cadence mismatch fails the check. FEL requires reconstruction on every original picture. Neural requires full-size ANVIL corrections on at least 95% of adjacent pictures with no reported deadline misses. Application-wide totals include earlier titles and previews. Only foreground pictures count toward the sustained trial. Verify visible cadence, audio sync and HDMI output separately.
+The grid check compares source timing with pane uploads, flags gaps and checks submitted frames against decode counts. For FEL and ANVIL, use a continuous 31-minute UHD clip and specify its source rate with `--fps` (default 24). The checker requires 30 minutes of foreground decode time and matching source timestamps. Seek and flush start a new interval. A source gap over 250 ms, a resolution change or a cadence mismatch fails the check. FEL requires reconstruction on every original picture. Neural requires full-size ANVIL corrections on at least 95% of adjacent pictures with no reported deadline misses. Use `neural-fast` for a separate trial of the reduced-resolution ANVIL-S or ANVIL-M Fast modes. The same timing and coverage requirements apply. Only `neural` qualifies full-size inference. Application-wide totals include earlier titles and previews. Only foreground pictures count toward the sustained trial. Verify visible cadence, audio sync and HDMI output separately.
 
 ## Direct game streaming and sustained playback
 
