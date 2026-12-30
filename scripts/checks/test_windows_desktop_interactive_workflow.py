@@ -74,7 +74,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         )
         debug_runtime = next(
             step for step in steps
-            if step.get("name") == "Expose the matching Visual Studio debug CRT and OpenMP runtime to UI tests"
+            if step.get("name") == "Stage the architecture-matched debug CRT beside the Windows UI app"
         )
         prepare_desktop = next(
             step for step in steps
@@ -96,6 +96,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("runtime-bundle-files.txt", runtime_audit["run"])
         self.assertIn("runtime-dependents.txt", runtime_audit["run"])
         self.assertIn("vcomp140d.dll", debug_runtime["run"])
+        self.assertIn("Copy-Item", debug_runtime["run"])
+        self.assertIn("$bundle $name", debug_runtime["run"])
+        self.assertIn("staged_$name", debug_runtime["run"])
         self.assertIn("$env:GITHUB_PATH", debug_runtime["run"])
         self.assertIn("$architecture", debug_runtime["run"])
         self.assertLess(steps.index(runtime_audit), steps.index(prepare_desktop))

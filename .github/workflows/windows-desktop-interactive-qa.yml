@@ -245,7 +245,7 @@ jobs:
             }
           }
 
-      - name: Expose the matching Visual Studio debug CRT and OpenMP runtime to UI tests
+      - name: Stage the architecture-matched debug CRT beside the Windows UI app
         shell: pwsh
         env:
           PLEZYNG_ARCH: ${{ matrix.arch }}
@@ -260,6 +260,10 @@ jobs:
 
           $vsRedist = Join-Path $vsInstall 'VC/Redist/MSVC'
           $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $bundle = Join-Path (Get-Location) "build/windows/$architecture/runner/Debug"
+          if (-not (Test-Path -LiteralPath $bundle -PathType Container)) {
+            throw "Windows Debug app bundle is missing: $bundle"
+          }
           $names = @('msvcp140d.dll', 'vcruntime140d.dll', 'vcruntime140_1d.dll', 'vcomp140d.dll', 'ucrtbased.dll')
           $directories = [System.Collections.Generic.List[string]]::new()
           $report = Join-Path $env:RUNNER_TEMP 'pleazyng-windows-ui/debug-crt-paths.txt'
@@ -276,10 +280,16 @@ jobs:
             }
             $directory = $matches[0].DirectoryName
             if (-not $directories.Contains($directory)) { $directories.Add($directory) }
+            $destination = Join-Path $bundle $name
+            Copy-Item -LiteralPath $matches[0].FullName -Destination $destination -Force
+            if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+              throw "Failed to stage architecture-matched debug runtime $name beside the UI app."
+            }
             "$name=$($matches[0].FullName)" | Add-Content -LiteralPath $report -Encoding utf8
+            "staged_$name=$destination" | Add-Content -LiteralPath $report -Encoding utf8
           }
           $directories | ForEach-Object { $_ | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 }
-          Write-Host "Added $($directories.Count) architecture-matched Visual Studio debug CRT directories to later test steps."
+          Write-Host "Staged $($names.Count) architecture-matched debug CRT files beside the UI app."
 
       - name: Prepare the Windows runner desktop for UI automation
         shell: pwsh
