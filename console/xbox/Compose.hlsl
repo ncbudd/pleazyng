@@ -58,16 +58,26 @@ void main(uint3 tid:SV_DispatchThreadID) {
     float3 low=float3(lut[21],lut[22],lut[23]),high=float3(lut[24],lut[25],lut[26]);
     float3 basis=clamp(float3(avg,cb,cr),low,high)/1024.0;
     int scale=(int)lut[31];
-    float u=mapped(1,cb,layer(1,tile,dim/2,scale),basis);
-    float v=mapped(2,cr,layer(2,tile,dim/2,scale),basis);
-    bool sdr=lut[32+3*3264]!=0;
+    int route=(int)lut[32+3*3264];
+    bool sdr=route!=0;
+    float u=(cb-512)/896.0, v=(cr-512)/896.0;
+    [branch] if(route!=2) {
+        u=mapped(1,cb,layer(1,tile,dim/2,scale),basis);
+        v=mapped(2,cr,layer(2,tile,dim/2,scale),basis);
+    }
     float2 chroma=0;
     [unroll] for(int k=0;k<4;k++){
         int2 coord=tile*2+int2(k%2,k/2);
-        basis.x=clamp((float)luma[k],low.x,high.x)/1024.0;
-        float y=mapped(0,luma[k],layer(0,coord,dim,scale),basis);
-        float3 light=curve(mat(0,float3(y,u,v)),4096,0);
-        float3 rgb=mat(9,light);
+        float3 rgb;
+        [branch] if(route==2) {
+            float y=(luma[k]-64)/876.0;
+            rgb=curve(float3(y+1.4746*v,y-.164553*u-.571353*v,y+1.8814*u),4096,0);
+        } else {
+            basis.x=clamp((float)luma[k],low.x,high.x)/1024.0;
+            float y=mapped(0,luma[k],layer(0,coord,dim,scale),basis);
+            float3 light=curve(mat(0,float3(y,u,v)),4096,0);
+            rgb=mat(9,light);
+        }
         if(sdr) {
             float3 lin=saturate(float3(dot(rgb,float3(1.660491,-.587641,-.072850)),
                                        dot(rgb,float3(-.124550,1.132900,-.008350)),

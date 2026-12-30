@@ -128,7 +128,24 @@ int main() {
         auto silent=d->next(true);require(bool(silent));
         auto silence=silent.Buffer();
         for(unsigned j=0;j<silence.Length();j++)require(silence.data()[j]==0);
-        puts("Embedded audio selection, seek, timed subtitles and cue deduplication passed");
+        require(CaptionTrack::supports(AV_CODEC_ID_ASS)&&CaptionTrack::supports(AV_CODEC_ID_SSA));
+        require(CaptionTrack::dialogue(R"(Dialogue: Marked=0,0:00:01.00,0:00:03.50,Default,,0,0,0,,A\hB)")=="A B");
+        require(CaptionTrack::dialogue(R"(2,0,Style,,0,0,0,,{\p1}m 0 0 l 100 50)").empty());
+        require(CaptionTrack::dialogue("2,0,Style").empty());
+        {
+            auto &sub=d->captions.front();
+            auto original=sub.format;
+            sub.format=AV_CODEC_ID_ASS;
+            std::string line=R"(2,0,Style,,0,0,0,,{\i1}First,\Nsecond)";
+            AVPacket pkt{};
+            pkt.data=reinterpret_cast<uint8_t*>(line.data());
+            pkt.size=int(line.size());pkt.pts=1;pkt.duration=1;pkt.pos=100000;
+            sub.add(&pkt,AVRational{1,1},0,50000000);
+            auto lines=sub.recent.back().cue.Lines();
+            require(lines.Size()==2&&lines.GetAt(0).Text()==L"First,"&&lines.GetAt(1).Text()==L"second");
+            sub.format=original;
+        }
+        puts("Embedded audio selection, seek, SRT, ASS and SSA dialogue and cue deduplication passed");
         d->input.stopped=true;
         require(Reader::read(&d->input,fixture.data(),1)==AVERROR_EXIT);
         source.Close();
@@ -202,6 +219,17 @@ int main() {
             }
         }
         for(int y=0;y<32;y++)for(int x=0;x<32;x++)plz_row(frame,0,y)[x]=200+7*x+9*y;
+        // The HDR10 base conversion bypasses both RPU matrices.
+        for(int y=0;y<16;++y)for(int x=0;x<16;++x) {
+            plz_row(frame,1,y)[x]=uint16_t(400+x*13);
+            plz_row(frame,2,y)[x]=uint16_t(410+y*11);
+        }
+        color.write(frame,sdr.data(),false,true);
+        sdrWarp.write(frame,nullptr,nullptr,color,sdrGpu.data());
+        for(size_t i=0;i<sdr.size();++i)require(abs(int(sdrGpu[i])-int(sdr[i]))<=1);
+        for(int y=0;y<16;++y)for(int x=0;x<16;++x)
+            plz_row(frame,1,y)[x]=plz_row(frame,2,y)[x]=512;
+        puts("D3D11 WARP HDR10 to SDR conversion matched CPU");
         std::vector<uint16_t> gpu(p010.size());
         for(int side:{0,16,32}) {
             AVFrame *el=nullptr;

@@ -37,7 +37,37 @@ struct CaptionTrack {
     std::deque<Entry> recent;
     static bool supports(AVCodecID format) {
         return format==AV_CODEC_ID_SUBRIP || format==AV_CODEC_ID_WEBVTT ||
-               format==AV_CODEC_ID_MOV_TEXT || format==AV_CODEC_ID_TEXT;
+               format==AV_CODEC_ID_MOV_TEXT || format==AV_CODEC_ID_TEXT ||
+               format==AV_CODEC_ID_ASS || format==AV_CODEC_ID_SSA;
+    }
+    static std::string dialogue(std::string const& raw) {
+        // Matroska ASS starts with ReadOrder,Layer. Legacy SSA has a
+        // Dialogue prefix and the start and end fields instead of ReadOrder.
+        size_t from=0;
+        int fields=raw.starts_with("Dialogue:")?9:8;
+        for(int i=0;i<fields;i++) {
+            auto comma=raw.find(',',from);
+            if(comma==std::string::npos)return {};
+            from=comma+1;
+        }
+        std::string text;
+        text.reserve(raw.size()-from);
+        for(size_t i=from;i<raw.size();++i) {
+            if(raw[i]=='{') {
+                auto end=raw.find('}',i+1);
+                if(end==std::string::npos)return {};
+                for(size_t j=i+1;j+2<end;++j) {
+                    if(raw[j]!='\\'||raw[j+1]!='p')continue;
+                    size_t n=j+2;
+                    while(n<end && raw[n]==' ')++n;
+                    if(n<end && raw[n]>='1' && raw[n]<='9')return {};
+                }
+                i=end;
+            } else if(raw[i]=='\\' && i+1<raw.size() && (raw[i+1]=='N'||raw[i+1]=='n'||raw[i+1]=='h')) {
+                text.push_back(raw[++i]=='h'?' ':'\n');
+            } else text.push_back(raw[i]);
+        }
+        return text;
     }
     explicit CaptionTrack(AVStream *st):index(st->index),format(st->codecpar->codec_id),
         track(L"embedded-"+to_hstring(st->index),TrackLabel::language(st),TimedMetadataKind::Subtitle) {
@@ -63,6 +93,7 @@ struct CaptionTrack {
         TimedTextCue cue;
         cue.StartTime(TimeSpan{start});cue.Duration(TimeSpan{length});
         std::string text(reinterpret_cast<const char*>(p),n);
+        if(format==AV_CODEC_ID_ASS||format==AV_CODEC_ID_SSA)text=dialogue(text);
         // Display plain UTF-8 only. Never interpret markup or execute links.
         size_t at=0;
         while(at<text.size() && cue.Lines().Size()<12) {

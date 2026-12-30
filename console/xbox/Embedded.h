@@ -203,15 +203,17 @@ struct Decoder {
             toneMap=sdr;
             plz_layers_clear(&layers);layers.enabled=profile==7;
             tables=std::make_unique<plz_curve[]>(3);
-            try{
-                gpu=std::make_unique<Compute>();gpu->init(width,height,D3D_DRIVER_TYPE_HARDWARE,toneMap);
-            }catch(...){gpu.reset();}
             if(p->extradata_size>=23&&p->extradata[0]==1)layers.lengths=1+(p->extradata[21]&3);
         } else if(basePQ) {
             toneMap=true;
         } else {
             require((neural||pane)&&p->format==AV_PIX_FMT_YUV420P&&p->color_trc==AVCOL_TRC_BT709&&
                     p->color_space==AVCOL_SPC_BT709 && p->color_range!=AVCOL_RANGE_JPEG);
+        }
+        if(profile||toneMap) {
+            try{
+                gpu=std::make_unique<Compute>();gpu->init(width,height,D3D_DRIVER_TYPE_HARDWARE,toneMap);
+            }catch(...){gpu.reset();}
         }
         if(!profile||toneMap) {
             motion=neural&&period>=300000;
@@ -379,7 +381,12 @@ struct Decoder {
                     ++decodedOnDevice;
                 }
                 require(f->format==AV_PIX_FMT_YUV420P10LE);
-                PQTransform{}.write(f,buf.data(),false,true);
+                bool written=false;
+                if(gpu)try {
+                    gpu->write(f,nullptr,nullptr,PQTransform{},buf.data());
+                    written=true;++onGpu;
+                } catch(...) {gpu.reset();}
+                if(!written)PQTransform{}.write(f,buf.data(),false,true);
             } else if(f->format==AV_PIX_FMT_D3D11) {
                 Hardware::copyNV12(hardware.download(f,true),buf.data());
                 ++decodedOnDevice;

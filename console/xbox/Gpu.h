@@ -74,6 +74,7 @@ struct Compute {
     }
     void write(AVFrame *b,AVFrame *e,const plz_curve *map,const PQTransform& color,void *dest){
         require(b&&b->width==int(width)&&b->height==int(height)&&plz_fel_pair_valid(b,e?e:b));
+        require(map || (sdr && !e));
         upload(base,b);if(e)upload(extra,e);
         D3D11_MAPPED_SUBRESOURCE mem{};
         check_hresult(context->Map(parameters.buffer.get(),0,D3D11_MAP_WRITE_DISCARD,0,&mem));
@@ -81,14 +82,14 @@ struct Compute {
         memset(t,0,tableSize*sizeof(float));
         memcpy(t,color.input,sizeof color.input);memcpy(t+9,color.linear,sizeof color.linear);
         memcpy(t+18,color.offset,sizeof color.offset);
-        t[tableSize-1]=sdr?1.f:0.f;
+        t[tableSize-1]=!map?2.f:sdr?1.f:0.f;
         t[29]=float(width);t[30]=float(height);
         if(e) {
             t[27]=float(plz_site_x(b->chroma_location)-2*plz_site_x(e->chroma_location));
             t[28]=float(plz_site_y(b->chroma_location)-2*plz_site_y(e->chroma_location)-1);
             t[31]=width==unsigned(e->width)?1.f:2.f;
         }
-        for(int c=0;c<3;c++) {
+        for(int c=0;map && c<3;c++) {
             auto &v=map[c];
             auto row=t+32+3264*c;
             t[21+c]=float(v.low[c]);t[24+c]=float(v.high[c]);

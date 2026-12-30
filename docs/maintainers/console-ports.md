@@ -241,7 +241,7 @@ On Xbox, the enhanced player offers up to eight audio options and eight
 embedded text tracks in the system transport controls. The selected audio
 is mixed to 48 kHz stereo PCM. Switching tracks reseeks to refill the
 decoder while preserving the timeline of each stream. Captions support
-plain UTF-8 SubRip, WebVTT, text and MP4 timed text. Only the latest 128
+plain UTF-8 SubRip, WebVTT, text, MP4 timed text and ASS or SSA dialogue. Only the latest 128
 cues per track are retained. Image subtitles and styled ASS rendering
 are outside that path. Neither console implements disc navigation or
 a separate elementary-stream pair as a Profile 7 input.

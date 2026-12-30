@@ -924,9 +924,10 @@ struct App : ApplicationT<App> {
             }
             // MediaStreamSource fixes its output type before MediaOpened.
             // Reopen once as BT.709 NV12 when the advertised PQ mode fails.
-            if(pq && !matched && !useDolby && decoder && decoder->profile) {
+            if(pq && !matched && !useDolby && automatic.IsOn() && !needsMapping &&
+                ((decoder && decoder->profile) || (info.hevc && !info.profile && !info.dolby))) {
                 timer.Stop();
-                stream(decoder->usedDevice,true);co_return;
+                stream(!decoder||decoder->usedDevice,true);co_return;
             }
             auto playback=engine.PlaybackSession();
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())

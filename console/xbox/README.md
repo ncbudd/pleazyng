@@ -78,7 +78,8 @@ to 3840 × 2160 and tries D3D11VA for supported 8-bit input. Single-layer
 Profile 5 and 8.1 originals can request low-latency Dolby Vision when both
 the selected OS track and HDMI mode qualify. Check the actual signal.
 In enhanced playback use the transport controls to change audio or select
-embedded text subtitles. Audio is mixed to 48 kHz stereo. Up to eight audio
+embedded text subtitles. ASS and SSA dialogue includes line breaks and spacing.
+The text player skips drawing commands and ignores styling. Audio is mixed to 48 kHz stereo. Up to eight audio
 and eight plain-text subtitle tracks are offered. After playback, open
 **Playback capabilities** to save counters to LocalState/last-playback.json.
 Save the timed report separately for continuous 4K intervals.
