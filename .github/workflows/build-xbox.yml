@@ -19,6 +19,8 @@ on:
     branches: [main]
     paths:
       - 'console/xbox/**'
+      - 'shared/visualization/third_party/stb/**'
+      - 'ps5/native/motion_weights.hpp'
       - 'console/verify.py'
       - 'console/common/**'
       - 'assets/branding/pleazyng-approved.png'
@@ -51,6 +53,7 @@ jobs:
           sparse-checkout: |
             console
             ps5/native
+            shared/visualization/third_party/stb
             assets/branding
             scripts
       - name: Check for append-only recovery

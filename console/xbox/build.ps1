@@ -50,12 +50,14 @@ if ($framework.Package.Identity.Name -ne 'Microsoft.VCLibs.140.00') { throw 'Wro
 (Get-Content -Raw "$PSScriptRoot\AppxManifest.xml").Replace('@VERSION@',"$Version.0").Replace('@CRT@',$framework.Package.Identity.Version) |
     Set-Content -Encoding utf8 "$layout\AppxManifest.xml"
 Copy-Item "$PSScriptRoot\..\..\LICENSE" "$layout\LICENSE.txt"
+$stb = "$PSScriptRoot\..\..\shared\visualization\third_party\stb"
+Copy-Item "$stb\LICENSE" "$layout\stb-LICENSE.txt"
 Copy-Item "$PSScriptRoot\README.md" $deps
 Push-Location $base
 try {
     $flags = @('/nologo','/std:c++20','/O2','/EHsc','/bigobj','/utf-8','/permissive-','/MD','/DUNICODE','/D_UNICODE','/DNOMINMAX')
     Invoke-Checked cl.exe ($flags + @("$PSScriptRoot\test.cpp",'/c'))
-    Invoke-Checked cl.exe ($flags + @('/DWINAPI_FAMILY=WINAPI_FAMILY_APP','/D_WIN32_WINNT=0x0A00',"/I$PSScriptRoot\..\common","$PSScriptRoot\App.cpp","$PSScriptRoot\..\common\console_caps.cpp","/Fe:$layout\Pleazyng.exe",'/link','/APPCONTAINER','/SUBSYSTEM:WINDOWS','windowsapp.lib','d3d11.lib','dxguid.lib'))
+    Invoke-Checked cl.exe ($flags + @('/DWINAPI_FAMILY=WINAPI_FAMILY_APP','/D_WIN32_WINNT=0x0A00',"/I$PSScriptRoot\..\common","/I$stb","/I$PSScriptRoot\..\..\ps5\native","$PSScriptRoot\App.cpp","$PSScriptRoot\..\common\console_caps.cpp","/Fe:$layout\Pleazyng.exe",'/link','/APPCONTAINER','/SUBSYSTEM:WINDOWS','windowsapp.lib','d3d11.lib','dxguid.lib'))
     Invoke-Checked MakeAppx.exe @('pack','/d',$layout,'/p',"$packages\Pleazyng.msix",'/o')
     $bundle = "$OutDir\pleazyng-xbox-x64.msixbundle"
     Invoke-Checked MakeAppx.exe @('bundle','/d',$packages,'/p',$bundle,'/bv',"$Version.0",'/o')

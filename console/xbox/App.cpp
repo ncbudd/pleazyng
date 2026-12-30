@@ -32,6 +32,16 @@
 #include <functional>
 #include <algorithm>
 #include <cwctype>
+#include <memory>
+#include <winrt/Windows.Data.Pdf.h>
+#include <winrt/Windows.Storage.FileProperties.h>
+#include <winrt/Windows.Security.Credentials.h>
+#define STBI_NO_STDIO
+#define STBI_ONLY_ZLIB
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define PLZ_INFLATE stbi_zlib_decode_noheader_buffer
+#include "../common/novel.h"
 #include "routes.h"
 #include "xbox_probe.h"
 
@@ -141,7 +151,7 @@ Source inspect(JsonObject const& media, bool plex) {
     return s;
 }
 struct LibraryPage { S id, title, query; unsigned offset{}; bool live{}; };
-struct Entry { S id, title, type; int64_t ticks{}; bool folder{}; };
+struct Entry { S id, title, type; int64_t ticks{}; bool folder{}; S extension; };
 struct Artwork { S path; Image image{nullptr}; };
 struct SourceLink { S original, fallback; Source info; };
 
@@ -254,20 +264,30 @@ struct App : ApplicationT<App> {
                             L"No low-latency Dolby Vision mode reported.",17));
         } catch (...) {append(label(L"HDMI mode information unavailable."));}
     }
+    #include "Grid.h"
+    #include "Library.h"
     void home() {
+        tiles.clear();picking=false;
+        refreshHome();
+    }
+    void refreshHome() {
         ++generation; pairing=false; history.clear(); token.clear(); origin.clear(); user.clear();
         secret.Password(L""); search.Text(L""); url.Text(L"");
         clear(L"Connect a library or open a stream");
+        button(L"Saved libraries",[this]{profiles();});
+        button(L"Reading room  •  EPUB, CBZ, PDF and text",[this]{readBook();});
         append(provider); append(server); append(username); append(secret);
         button(L"Connect",[this]{connect();});
         button(L"Link Plex with a code",[this]{pair(true);});
         button(L"Jellyfin Quick Connect",[this]{pair(false);});
         append(url);
-        button(L"Play URL",[this]{
+        button(picking?L"Add URL to multiview":L"Play URL",[this]{
             auto value=address(S(url.Text()));
-            play({L"",L"Direct stream",L""},{value,{},{}});
+            if(picking){addTile(L"Direct stream",{value,{},{}});url.Text(L"");}
+            else play({L"",L"Direct stream",L""},{value,{},{}});
         });
         button(L"Browse local files",[this]{pick();});
+        tileControls();
         append(automatic);
         auto c=probe();
         append(label(S(L"System reports   HEVC Main10 ")+(c.main10?L"available":L"unknown")+
@@ -326,7 +346,7 @@ struct App : ApplicationT<App> {
         client=HttpClient(filter);
         client.DefaultRequestHeaders().UserAgent().ParseAdd(L"Pleazyng/1.0");
         SystemNavigationManager::GetForCurrentView().BackRequested([this](auto const&,BackRequestedEventArgs const& args){
-            if (playing || pairing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
+            if (grid || book || playing || pairing || !history.empty() || !origin.empty()) {args.Handled(true); back();}
         });
         timer.Interval(std::chrono::seconds(12));
         timer.Tick([this](auto const&,auto const&){progress(L"Progress");});
@@ -334,6 +354,8 @@ struct App : ApplicationT<App> {
         home();
     }
     void back() {
+        if(grid){closeGrid();return;}
+        if(book){closeBook();return;}
         if (playing) { stop(false); return; }
         if (history.size()<2) { home(); return; }
         history.pop_back(); browse(history.back(),false);
@@ -495,7 +517,7 @@ struct App : ApplicationT<App> {
                 else path=L"/library/metadata/"+encode(p.id)+L"/children";
                 path+=(path.find(L'?')==S::npos?L"?X-Plex-Container-Start=":L"&X-Plex-Container-Start=")+std::to_wstring(p.offset)+L"&X-Plex-Container-Size=36";
             } else {
-                path=p.live?L"/LiveTv/Channels?UserId="+encode(user):L"/Users/"+encode(user)+(top?L"/Views?":L"/Items?Fields=MediaSources,UserData,Overview&SortBy=SortName");
+                path=p.live?L"/LiveTv/Channels?UserId="+encode(user):L"/Users/"+encode(user)+(top?L"/Views?":L"/Items?Fields=MediaSources,UserData,Overview,Path&SortBy=SortName");
                 if (resume) path=L"/Users/"+encode(user)+L"/Items/Resume?MediaTypes=Video&Fields=MediaSources,UserData";
                 else if (!p.id.empty()) path+=L"&ParentId="+encode(p.id);
                 if (!p.query.empty()) path+=L"&Recursive=true&SearchTerm="+encode(p.query);
@@ -508,10 +530,12 @@ struct App : ApplicationT<App> {
             status.Text(p.title);
             if (top) {
                 button(L"Continue watching",[this]{browse({L"@resume",L"Continue watching"});});
+                button(L"Save this connection",[this]{saveProfile();});
                 append(search);
                 button(L"Search",[this]{if(!search.Text().empty())browse({L"",L"Search results",S(search.Text())});});
                 if (!plex) button(L"Live TV",[this]{browse({L"",L"Live TV",L"",0,true});});
             }
+            tileControls();
             if (p.offset) button(L"Previous page",[this,p]() mutable {p.offset-=limit;history.back()=p;browse(p,false);});
             std::vector<Artwork> artwork[2];
             unsigned shown=0;
@@ -530,7 +554,15 @@ struct App : ApplicationT<App> {
                 bool watched=plex?integer(row,L"viewCount")>0:flag(state,L"Played");
                 S parent=str(row,plex?L"grandparentTitle":L"SeriesName");
                 if(!parent.empty() && e.type==L"episode")e.title=parent+L"   /   "+e.title;
-                auto action=button(e.title,[this,e]{if(e.folder) browse({e.id,e.title});else open(e);});
+                auto fileName=str(row,L"Path");
+                auto dot=fileName.rfind(L'.');
+                if(dot!=S::npos)e.extension=lower(fileName.substr(dot));
+                if(e.extension.empty())e.extension=L"."+lower(str(row,L"Container"));
+                auto action=button(e.title,[this,e]{
+                    if(e.folder) browse({e.id,e.title});
+                    else if(!plex&&e.type==L"book")readBook(e);
+                    else open(e,picking);
+                });
                 StackPanel tile;
                 tile.Orientation(Orientation::Horizontal);
                 S thumb=str(row,L"thumb");
@@ -566,7 +598,7 @@ struct App : ApplicationT<App> {
             if(items.Size()>=limit && (p.query.empty() || !plex)) button(L"Next page",[this,p]() mutable {p.offset+=limit;history.back()=p;browse(p,false);});
         } catch (...) { if(id==generation) status.Text(L"Library unavailable. Go back and check your connection."); }
     }
-    fire_and_forget open(Entry e) {
+    fire_and_forget open(Entry e,bool add) {
         auto id=++generation;
         try {
             status.Text(L"Checking playback options…");
@@ -602,7 +634,7 @@ struct App : ApplicationT<App> {
                 if(e.type==L"tvchannel") src.original.clear();
             }
             src.info.audio=e.type==L"track" || e.type==L"audio";
-            play(e,src);
+            if(add)addTile(e.title,src);else play(e,src);
         } catch (...) {if(id==generation)status.Text(L"No playable source. Check the server and access permissions.");}
     }
     fire_and_forget pick() {
