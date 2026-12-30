@@ -144,7 +144,12 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     std::shared_ptr<Browse> browse=nullptr;
 };
 struct SonyDriverBootstrap {
-    SonyDriverBootstrap(){plzdv::sony::driver::installDriver();}
+    const uint32_t firmware=plzdv::SonyDevices::version();
+    SonyDriverBootstrap(){
+        if(plzdv::SonyDevices::dolbyFirmwareEligible(firmware))
+            plzdv::sony::driver::installDriver();
+    }
+    const char *status()const{return plzdv::SonyDevices::dolbyFirmwareStatus(firmware);}
 };
 struct Hub {
     SonyDriverBootstrap sonyDriverBootstrap;
@@ -217,6 +222,7 @@ struct Hub {
         cJSON_AddStringToObject(root.get(),"check",status);
         cJSON_AddStringToObject(root.get(),"controller",controller.name());
         number("firmware",access.firmware);
+        cJSON_AddStringToObject(root.get(),"dvDriverFirmwareStatus",sonyDriverBootstrap.status());
         number("hdmiError",access.hdmiError);number("iccError",access.iccError);
         number("edidRead",sample.read);number("edidBytes",sample.live.edid.size());
         number("vic",controller.vic);number("refresh",mode.mode.refresh);
@@ -299,7 +305,11 @@ struct Hub {
         add("HDMI controller","/dev/icc_hdmi",access(r.iccError),[]{});
         char version[16];
         std::snprintf(version,sizeof(version),"%x.%02x",unsigned(r.firmware>>24),unsigned((r.firmware>>16)&255));
-        add("System version","Game mode can be tested on firmware 13.60 and 14.22.",
+        add("System version",!sonyDriverBootstrap.firmware?
+            "Firmware unknown at startup. Using compatibility playback.":
+            plzdv::SonyDevices::dolbyFirmwareEligible(sonyDriverBootstrap.firmware)?
+            "Firmware eligible. Check Onboard Dolby Vision for display readiness.":
+            "Using compatibility playback. The bundled Dolby Vision driver requires firmware 13.60. Game mode is separate.",
             r.firmware?version:"Unknown",[]{});
         auto rehearse=[this,sample](bool direct){
             auto last=plzdv::bridgeReport();
@@ -743,6 +753,8 @@ struct Hub {
         const auto& link=sampleLink.link;
         auto output=plzdv::sony::inspect(sampleLink,external);
         cJSON_AddItemToObject(root.get(),"dvControllerBound",cJSON_CreateBool(output.bound));
+        number(root.get(),"dvDriverStartupFirmware",sonyDriverBootstrap.firmware);
+        cJSON_AddStringToObject(root.get(),"dvDriverFirmwareStatus",sonyDriverBootstrap.status());
         cJSON_AddItemToObject(root.get(),"dvControllerReady",cJSON_CreateBool(output.ready()));
         cJSON_AddStringToObject(root.get(),"dvControllerStatus",output.name());
         number(root.get(),"dvControllerVic",output.vic);

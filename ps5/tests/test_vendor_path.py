@@ -124,6 +124,11 @@ class VendorPath(unittest.TestCase):
                         dict(during, bits=10), dict(during, vsifIsland=None)):
                 with self.assertRaises(ValueError):
                     vp.onboard(legacy, [before, bad, before])
+        current = dict(run, dvDriverStartupFirmware=0x13600007, dvDriverFirmwareStatus="eligible")
+        self.assertEqual(vp.onboard(current, windows)["driverFirmwareStatus"], "eligible")
+        with self.assertRaises(ValueError):
+            vp.onboard(dict(run, dvDriverStartupFirmware=0x14220000,
+                            dvDriverFirmwareStatus="unsupported"), windows)
         manual = dict(run, dvBridgeAutomatic=False)
         self.assertFalse(vp.onboard(manual, windows)["automatic"])
         for changes in (dict(simulated=True), dict(dvBridgeOnboard=False), dict(dvBridgeAutomatic=False),
@@ -434,6 +439,15 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
                       dvEdidLive=6, dvEdidLiveRead=2, sonyHdmi=dict(complete=True, acknowledged=3),
                       videoOutLink=dict(active=dict(vic=97, dynamicRange=1, flags="0")))
         self.assertFalse(vp.readiness(sample)["ready"])
+        self.assertEqual(vp.readiness(sample)["driverFirmwareStatus"], "unreported")
+        for sdk, status in ((0, "unknown"), (0x13600007, "eligible"), (0x14220000, "unsupported")):
+            report = dict(sample, dvDriverStartupFirmware=sdk, dvDriverFirmwareStatus=status)
+            self.assertEqual(vp.readiness(report)["driverFirmwareStatus"], status)
+        for bad in (dict(dvDriverStartupFirmware=0), dict(dvDriverFirmwareStatus="eligible"),
+                    dict(dvDriverStartupFirmware=False, dvDriverFirmwareStatus="unknown"),
+                    dict(dvDriverStartupFirmware=0x14220000, dvDriverFirmwareStatus="eligible")):
+            with self.assertRaises(ValueError):
+                vp.readiness(dict(sample, **bad))
         offer = dict(sample, dvControllerBound=True, dvControllerReady=True, dvControllerStatus="ready")
         self.assertTrue(vp.readiness(offer)["ready"])
         self.assertFalse(vp.readiness(offer)["hardwareVerified"])
@@ -445,5 +459,12 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
         active = dict(sample, dvControllerBound=True, dvControllerStatus="submitted", dvBridgeOnboard=True,
                       dvBridgeRehearsal=False, dvBridgeConsoleVsif=True)
         self.assertFalse(vp.readiness(active)["hardwareVerified"])
+        for state in ("armed", "submitted"):
+            session = dict(active, dvControllerStatus=state, dvBridgeConsoleVsif=state == "submitted")
+            for bad in (dict(dvControllerEdidBytes=0), dict(dvEdidLive=2),
+                        dict(videoOutLink=dict(active=dict(vic=97, dynamicRange=2, flags="0"))),
+                        dict(videoOutLink=dict(active=dict(vic=97, dynamicRange=1, flags="1")))):
+                with self.assertRaises(ValueError):
+                    vp.readiness(dict(session, **bad))
         with self.assertRaises(ValueError):
             vp.readiness(dict(active, dvBridgeRehearsal=True))

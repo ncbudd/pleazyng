@@ -1,0 +1,28 @@
+# PS5 Dolby Vision firmware qualification
+
+The firmware decision, display readiness, controller acceptance and signal received by the TV are separate observations. Record each one for the same console, installed package, input and playback session. Keep the original playback export and independent capture together with the build commit, firmware build, console model, TV, input and refresh rate. Redact account and server data before sharing reports.
+
+## Current baseline
+
+The [13.60 test record](vendor-path.md#sony-os-icc-helper-transport-1360) documents controller acceptance and a Dolby Vision picture reported on the LG C6. The last saved playback measurements did not establish that the automatic player route produced that picture. A new synchronized session is required. Shared controller access also remains an open reliability concern.
+
+The bundled driver is limited to 13.60. Unknown versions and 14.xx use compatibility playback. Keep automatic FEL processing and fallback enabled while testing. A successful 14.22 game mode test measures ALLM only. A future supported platform interface needs its own firmware coverage and display ownership checks before expanding eligibility.
+
+## Check an export
+
+Save playback measurements before starting the movie and again during and after playback. Give each export a separate filename. Use the full playback report for the following command. The shorter display check is a rehearsal.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py readiness pleazyng-playback.json
+```
+
+- `driverFirmwareStatus` reflects the bundled driver's startup check. `eligible` still requires a usable display and a registered driver. `unknown` means the version was unreadable. `unsupported` means the installed build does not support that firmware. `unreported` preserves older exports without inferring a firmware version.
+- `ready` describes an available offer. Once a session takes the offer, look for `armed` or `submitted`. A stopped session may have a different current state.
+- Confirm ordinary playback continues on unsupported firmware. Record the actual output and any missed deadlines. A rehearsal, an ALLM transition or an HDR10 picture cannot establish native Dolby Vision.
+- For a supported session, compare the automatic playback report with [independent HDMI observations](vendor-path.md). Save confirmation from the same display session. Use the complete trace and RGB measurements for picture integrity.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py onboard stopped.json --windows windows.json --require-automatic
+```
+
+The three capture windows cover output before, during and after playback. The transition check alone does not verify a complete movie, sustained playback or accurate proprietary display management.

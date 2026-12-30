@@ -337,12 +337,26 @@ def rehearsal(probe, realtime=None):
             "hdmi14b": legacy, "driverManaged": False}
 
 
+def driver_firmware(probe):
+    """Check the bundled driver's startup decision independently of ALLM."""
+    version, status = "dvDriverStartupFirmware", "dvDriverFirmwareStatus"
+    if version not in probe and status not in probe:
+        return {"driverFirmwareStatus": "unreported"}
+    sdk = number(probe, version, 0, 0xffffffff)
+    expected = "unknown" if not sdk else "eligible" if sdk >> 16 == 0x1360 else "unsupported"
+    require(probe.get(status) == expected, "inconsistent driver firmware status")
+    require(expected == "eligible" or probe.get("dvControllerBound") is False,
+            "bundled driver bound on unknown or unsupported firmware")
+    return {"driverStartupFirmware": sdk, "driverFirmwareStatus": expected}
+
+
 def onboard(probe, rows, realtime=None, automatic=False):
     """Correlate a stopped controller session with independent HDMI observations."""
     require(isinstance(probe, dict) and type(probe.get("schema")) is int and probe["schema"] == 1 and
             probe.get("simulated", False) is False and probe.get("dvControllerBound") is True and
             probe.get("dvBridgeRehearsal") is False and probe.get("dvBridgeOnboard") is True and
             probe.get("dvBridgeConsoleVsif") is True, "expected onboard controller submission")
+    firmware = driver_firmware(probe)
     selected = probe.get("dvBridgeAutomatic")
     require(type(selected) is bool and (selected or not automatic), "automatic selection not confirmed")
     for key in ("ModelEnabled", "ModelRevealed", "ModelRestored"):
@@ -382,7 +396,7 @@ def onboard(probe, rows, realtime=None, automatic=False):
     # Check every provided representation of the actual transmitted signal.
     capture = dict(rows[1], vsif=rows[1]["vsifs"][0])
     check_mode(capture, HDMI14_DV if legacy else "standard-dv")
-    return {**result, "automatic": selected, "vic": mid["vic"], "packetTransition": True,
+    return {**result, **firmware, "automatic": selected, "vic": mid["vic"], "packetTransition": True,
             "hdmi14b": legacy, "driverManaged": managed,
             "rasterVerified": False, "path": samples["path"]}
 
@@ -482,17 +496,17 @@ def readiness(probe):
     edid = number(probe, "dvControllerEdidBytes", 0, 512)
     require(edid % 128 == 0 and (not edid or number(probe, "dvEdidLiveRead", 0, 2) == 2),
             "invalid live EDID size or read status")
-    if ready:
+    if ready or state in ("armed", "submitted"):
         require(vic in (93, 95, 96, 97) and edid and number(probe, "dvEdidLive", 0, 6) in (3, 6)
                 and number(active, "dynamicRange") == 1 and isinstance(active.get("flags"), str)
                 and active["flags"].isdecimal() and not int(active["flags"]) & 1,
-                "ineligible display or timing marked ready")
+                "ineligible display or timing for controller state")
     if state in ("armed", "submitted"):
         require(probe.get("dvBridgeOnboard") is True and probe.get("dvBridgeRehearsal") is False
                 and probe.get("simulated", False) is False
                 and probe.get("dvBridgeConsoleVsif") is (state == "submitted"),
                 "active session must match the onboard player")
-    return {"controller": state, "bound": bound, "ready": ready, "vic": vic,
+    return {**driver_firmware(probe), "controller": state, "bound": bound, "ready": ready, "vic": vic,
             "liveEdidBytes": edid, "hardwareVerified": False}
 
 

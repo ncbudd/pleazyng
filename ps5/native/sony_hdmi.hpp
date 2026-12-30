@@ -20,6 +20,14 @@ struct SonyDevices {
     // device interfaces. Support for one does not imply the other.
     static constexpr uint32_t supported13=0x13600000;
     static constexpr uint32_t supported22=0x14220000;
+    // Eligibility for the bundled driver only. This says nothing about the
+    // sink, exclusive ownership or whether a packet reached the display.
+    static constexpr bool dolbyFirmwareEligible(uint32_t sdk){
+        return (sdk & 0xffff0000u)==supported13;
+    }
+    static constexpr const char *dolbyFirmwareStatus(uint32_t sdk){
+        return !sdk?"unknown":dolbyFirmwareEligible(sdk)?"eligible":"unsupported";
+    }
     static constexpr bool supportsAllm(uint32_t sdk){return sdk==supported13 || sdk==supported22;}
     static constexpr bool supportsIccRead(uint32_t sdk){return sdk==supported22;}
     static uint32_t version(){
