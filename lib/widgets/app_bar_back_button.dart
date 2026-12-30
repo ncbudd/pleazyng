@@ -130,7 +130,7 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
           ),
           // Keep the native button semantics on IconButton. The wrapper owns
           // keyboard and D-pad focus without replacing this child semantics.
-          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
+          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20, semanticLabel: semanticLabel),
         ),
       ),
     );
