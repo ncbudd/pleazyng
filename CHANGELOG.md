@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Keep the Linux desktop Movie Details Back label in the button's explicit icon-and-text layout for native accessibility.
+- Keep the Linux desktop Movie Details Back label visible and native-accessible inside its AppBar slot.
 - Keep the Back action and its focus wrapper in one labeled semantics node.
 - Keep the unused desktop JNI runtime from making Windows startup depend on a system JVM.
 - Use the JNI target's existing plain CMake link signature for its delay import library.

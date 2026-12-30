@@ -2046,14 +2046,22 @@ void main() {
       expect(backSemantics.hasAction(SemanticsAction.tap), isTrue);
       final backButton = find.byKey(const ValueKey('linux_detail_back_button'));
       expect(backButton, findsOneWidget);
-      expect(find.descendant(of: backButton, matching: find.text(t.common.back)), findsOneWidget);
+      final backLabel = find.descendant(of: backButton, matching: find.text(t.common.back));
+      expect(backLabel, findsOneWidget);
       expect(
         find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
         findsNothing,
-        reason: 'Linux detail Back uses the native button semantics path outside the transparent AppBar',
+        reason: 'Linux detail Back uses its visible text button in the AppBar',
       );
-      expect(tester.getRect(backButton).top, 8);
-      expect(tester.getRect(backButton).left, 8);
+      expect(find.ancestor(of: backButton, matching: find.byType(AppBar)), findsOneWidget);
+      final backButtonRect = tester.getRect(backButton);
+      expect(backButtonRect.width, greaterThan(72), reason: 'the AppBar leading slot must leave room for its label');
+      final backLabelRect = tester.getRect(backLabel);
+      expect(
+        backLabelRect.left >= backButtonRect.left && backLabelRect.right <= backButtonRect.right,
+        isTrue,
+        reason: 'the native Back label must fit inside the visible button bounds',
+      );
     });
 
     testWidgets('phone hero title fallback uses the light theme foreground', (tester) async {
