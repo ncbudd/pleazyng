@@ -21,6 +21,8 @@ pkg install -y sway grim dbus
 dbus-uuidgen --ensure
 pw useradd -n desktop -m -s /bin/sh
 cd /home/desktop
+mkdir -p /compat/ubuntu/home/desktop
+mount -t nullfs /home/desktop /compat/ubuntu/home/desktop
 mkdir 'Pleazyng test'
 tar xzf /tmp/app.tgz -C 'Pleazyng test'
 chown -R desktop:desktop 'Pleazyng test'
@@ -39,7 +41,7 @@ if ! ./pleazyng-freebsd --check-runtime; then
 fi
 # Test only the in-bundle decoder. No FreeBSD mpv package is installed.
 probe=0
-timeout 40 /compat/ubuntu/usr/bin/env LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
+timeout 40 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
 unset WAYLAND_DISPLAY XDG_RUNTIME_DIR DISPLAY
 if ./pleazyng-freebsd --check; then echo "Incorrectly accepted a missing display"; exit 1; fi
 export XDG_RUNTIME_DIR="$HOME/run"

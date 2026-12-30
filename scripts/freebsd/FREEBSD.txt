@@ -47,6 +47,18 @@ review ubuntu-24.04.txt, then run from this directory
     chroot /compat/ubuntu /usr/bin/apt-get update
     xargs chroot /compat/ubuntu /usr/bin/apt-get install -y --no-install-recommends < ubuntu-24.04.txt
 
+Linuxulator needs write access to the same home directory as the host user
+for settings and GTK caches. Mount the user's directory with nullfs under
+the compatibility root if it is not already shared. For example, for a user
+named alice with home /home/alice, first verify the mount point is empty.
+
+    mkdir -p /compat/ubuntu/home/alice
+    mount -t nullfs /home/alice /compat/ubuntu/home/alice
+
+Only share the intended user's home. Do not replace an existing mount.
+The bundled clock adapter uses the high-resolution monotonic clock for mpv
+on Linuxulator. It is loaded by this application's portable launcher only.
+
 The Wayland compositor and its socket belong to the FreeBSD user session.
 Start Pleazyng outside chroot. If the session or application directory is
 shadowed in the Linux root, make that directory visible there via nullfs.

@@ -22,7 +22,8 @@ done
 [ -d "$root/sys/class" ] || fail "Mount linsysfs under $root/sys. See FREEBSD.txt."
 [ -d "$root/dev/shm" ] && [ -w "$root/dev/shm" ] || fail "Missing writable $root/dev/shm."
 [ -x "$bundle/pleazyng" ] && [ -x "$bundle/pleazyng.sh" ] &&
-  [ -s "$bundle/lib/libflutter_linux_gtk.so" ] && [ -s "$bundle/lib/libmpv.so.2" ] ||
+  [ -s "$bundle/lib/libflutter_linux_gtk.so" ] && [ -s "$bundle/lib/libmpv.so.2" ] &&
+  [ -s "$bundle/lib/libpleazyng-freebsd-clock.so" ] ||
   fail 'Incomplete runtime. Extract the entire tarball with symlinks intact.'
 
 # Native BSD library search paths and preload modules cannot be used by glibc.
@@ -43,6 +44,8 @@ check_runtime() {
     "$loader" --library-path "$bundle/lib" --list "$target" >/dev/null ||
       fail "Linux library check failed for $target. Install the packages in ubuntu-24.04.txt."
   done
+  "$root/bin/bash" -c 'test -w "$HOME" && mkdir -p -- "${XDG_CACHE_HOME:-$HOME/.cache}/pleazyng"' ||
+    fail 'Linuxulator cannot write the user cache. Check the home directory nullfs mount in FREEBSD.txt.'
   echo 'Pleazyng, Flutter and embedded mpv dependencies loaded.'
 }
 case "${1:-}" in
