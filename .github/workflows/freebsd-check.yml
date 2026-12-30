@@ -19,7 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            linux/runner
+            native/video
+            shared/mpv
+            tools/dv-engine
           persist-credentials: false
       - name: Exercise the Linuxulator packager on the pinned portable bundle
         shell: bash
@@ -52,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage seabios acl python3-pil
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage seabios acl python3-pil libdrm-dev libepoxy-dev ffmpeg
           # Link the probe against the shipped library, using public API headers only.
           mkdir -p "$RUNNER_TEMP"/{mpv,include}
           (cd "$RUNNER_TEMP/include" && apt-get download libmpv-dev && dpkg-deb -x libmpv-dev*.deb .)
@@ -60,6 +65,7 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/include/usr/include" \
             scripts/freebsd/test-mpv.c -L"$RUNNER_TEMP/mpv/lib" -Wl,--allow-shlib-undefined \
             -l:libmpv.so.2 -o "$RUNNER_TEMP/test-mpv"
+          bash scripts/freebsd/build-video-tests.sh
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           mkdir -m 700 "$RUNNER_TEMP/freebsd"
           cd "$RUNNER_TEMP/freebsd"
@@ -112,6 +118,7 @@ jobs:
           config="$RUNNER_TEMP/freebsd/ssh-config"
           trap 'kill "$(cat "$RUNNER_TEMP/freebsd/vm.pid")" || true' EXIT
           scp -F "$config" "$RUNNER_TEMP/noble.tgz" bsd:/tmp/noble.tgz
+          scp -F "$config" "$RUNNER_TEMP/video-tests.tgz" bsd:/tmp/video-tests.tgz
           scp -F "$config" "$RUNNER_TEMP/test-mpv" bsd:/tmp/test-mpv
           scp -F "$config" check/pleazyng-freebsd-amd64-linuxulator.tar.gz bsd:/tmp/app.tgz
           ssh -F "$config" bsd 'sh -s' < scripts/freebsd/test-guest.sh

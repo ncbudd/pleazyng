@@ -27,6 +27,7 @@ mkdir 'Pleazyng test'
 tar xzf /tmp/app.tgz -C 'Pleazyng test'
 chown -R desktop:desktop 'Pleazyng test'
 install -m 755 /tmp/test-mpv ./test-mpv
+tar xzf /tmp/video-tests.tgz
 cat > smoke.sh <<'USER'
 set -eu
 export PATH=/bin:/usr/bin:/usr/local/bin
@@ -42,6 +43,16 @@ fi
 # Test only the in-bundle decoder. No FreeBSD mpv package is installed.
 probe=0
 timeout 40 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" "$HOME/test-mpv" || probe=$?
+# Test color negotiation, Dolby metadata packing, and connector state machines
+# under Linuxulator. KMS fixtures emulate the driver, never the physical TV.
+for suite in hdr_metadata standard_dv_carrier drm_dv_connector drm_atomic_presenter; do
+    echo "FreeBSD $suite"
+    timeout 90 "$HOME/video-tests/$suite" || probe=$?
+done
+echo "Decoding Dolby Vision 8.1 via the packaged engine on FreeBSD"
+timeout 60 /compat/ubuntu/usr/bin/env LD_PRELOAD=libpleazyng-freebsd-clock.so LD_LIBRARY_PATH="$PWD/runtime/lib" \
+    EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 "$HOME/video-tests/standard-dv-smoke" \
+    "$HOME/video-tests/p81.mp4" v1 || probe=$?
 unset WAYLAND_DISPLAY XDG_RUNTIME_DIR DISPLAY
 if ./pleazyng-freebsd --check; then echo "Incorrectly accepted a missing display"; exit 1; fi
 export XDG_RUNTIME_DIR="$HOME/run"
