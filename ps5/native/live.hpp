@@ -23,7 +23,8 @@
         return time.substr(0,10)+"  "+time.substr(11,5)+(time.back()=='Z'?" UTC":"");
     }
     LiveRecording recorder;
-    bool recordingWasActive=false;
+    bool recordingWasActive=false,recordingWasWaiting=false;
+    unsigned recordingDelay=0;
     void recordAddress(string url,unsigned minutes){
         string host;
         if(!privateOrigin(url,host)||host.compare(0,8,"https://")||url.size()<=host.size()||
@@ -39,16 +40,22 @@
         struct stat st{};
         if(lstat(root.c_str(),&st)||!S_ISDIR(st.st_mode)){page.hint="Downloads unavailable.";return;}
         auto dest=root+"/Live-"+std::to_string(std::time(nullptr))+".ts";
-        if(!recorder.begin(host.substr(8),url.substr(host.size()),dest,minutes*60)){
+        if(!recorder.begin(host.substr(8),url.substr(host.size()),dest,minutes*60,recordingDelay*60)){
             page.hint="Check the stream address and active recording.";return;
         }
+        recordingDelay=0;
         recordingMenu(false);
     }
     void recordingMenu(bool remember=true){
         recordingWasActive=recorder.active();
+        recordingWasWaiting=recorder.waiting();
         show("Record a live stream",recorder.status(),remember);
         page.recordingPage=true;
-        if(recordingWasActive){
+        if(recordingWasWaiting){
+            add("Cancel scheduled recording","Cancel this local timer","",[this]{
+                recorder.finish(true);recordingMenu(false);
+            });
+        }else if(recordingWasActive){
             add("Stop and save","Keep complete transport packets in Downloads","",[this]{recorder.finish(false);});
             add("Discard recording","Delete the unfinished recording","",[this]{
                 confirmed("Discard recording","Delete the current recording?",[this]{
@@ -56,6 +63,15 @@
                 });
             });
         }else{
+            add("Start recording",recordingDelay?"In "+std::to_string(recordingDelay)+" minutes":"Immediately",
+                "Change",[this]{
+                    prompt("Start in minutes (0–1440, 0 for now)",[this](string value){
+                        if(!plz_delay_minutes(value.c_str(),&recordingDelay)){
+                            page.hint="Enter a whole number from 0 to 1440.";return;
+                        }
+                        recordingMenu(false);
+                    });
+                });
             for(unsigned minutes:{15u,30u,60u,120u,240u}){
                 add("Record "+std::to_string(minutes)+" minutes","HTTPS MPEG-TS or HLS, up to 4095 MiB","",[this,minutes]{
                     Action request=[this,minutes]{
@@ -75,7 +91,7 @@
         show("Live TV","Choose a source to browse channels and schedules");
         add("IPTV","M3U playlists and XMLTV guide","",[this]{openSource("iptv");});
         add("Xtream","Live channels, guide and video on demand","",[this]{openSource("xtream");});
-        add("Record a live stream","Save a direct HTTPS stream in Downloads",recorder.active()?"Recording":"Local",[this]{
+        add("Record a live stream","Save a direct HTTPS stream in Downloads",recorder.waiting()?"Scheduled":recorder.active()?"Recording":"Local",[this]{
             recordingMenu();
         });
         for(string id:{"jellyfin","emby"}){

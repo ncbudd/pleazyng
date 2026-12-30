@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.23",
+  "revision": "2026-12-30.24",
   "platforms": [
     "android",
     "androidTv",
@@ -957,13 +957,15 @@
             "maxMinutes": 240,
             "maxMiB": 4095,
             "timeShift": false,
-            "clearHlsTs": true
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440
           },
-          "note": "Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Keep the recorder open. No local schedule or chase play.",
+          "note": "Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play.",
           "evidence": [
             "console/common/record_ts.h",
             "console/switch2/record.c",
-            "console/common/record_hls.h"
+            "console/common/record_hls.h",
+            "console/common/record_window.h"
           ]
         },
         "xboxSeriesS": {
@@ -974,13 +976,15 @@
             "maxMinutes": 240,
             "maxMiB": 4095,
             "timeShift": false,
-            "clearHlsTs": true
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440
           },
-          "note": "Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Keep the recorder open. No local schedule or chase play.",
+          "note": "Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play.",
           "evidence": [
             "console/common/record_ts.h",
             "console/xbox/Record.h",
-            "console/common/record_hls.h"
+            "console/common/record_hls.h",
+            "console/common/record_window.h"
           ]
         },
         "xboxSeriesX": {
@@ -991,13 +995,15 @@
             "maxMinutes": 240,
             "maxMiB": 4095,
             "timeShift": false,
-            "clearHlsTs": true
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440
           },
-          "note": "Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Keep the recorder open. No local schedule or chase play.",
+          "note": "Record direct MPEG-TS or clear HTTPS HLS media playlists for 15 to 240 minutes. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play.",
           "evidence": [
             "console/common/record_ts.h",
             "console/xbox/Record.h",
-            "console/common/record_hls.h"
+            "console/common/record_hls.h",
+            "console/common/record_window.h"
           ]
         },
         "ps5": {
@@ -1009,14 +1015,16 @@
             "maxMiB": 4095,
             "timeShift": false,
             "httpsOnly": true,
-            "clearHlsTs": true
+            "clearHlsTs": true,
+            "maxStartDelayMinutes": 1440
           },
-          "note": "Use Downloads for direct HTTPS TS or clear HTTPS HLS media playlists. HLS requires same-origin TS segments. Keep the recorder open. No local schedule or chase play.",
+          "note": "Use Downloads for direct HTTPS TS or clear HTTPS HLS media playlists. HLS requires same-origin TS segments. Start now or in up to 1,440 minutes. Keep the app open and awake. One local timer, no chase play.",
           "evidence": [
             "ps5/native/live.hpp",
             "ps5/native/recording.hpp",
             "console/common/record_ts.h",
-            "console/common/record_hls.h"
+            "console/common/record_hls.h",
+            "console/common/record_window.h"
           ]
         },
         "browser": {

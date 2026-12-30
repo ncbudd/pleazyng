@@ -215,6 +215,9 @@ def reports(catalog):
             cases["neural4k"] = "Test 4K ANVIL. Export Playback diagnostics and record the inference size and missed budgets."
             cases["localIptvRecording"] = ("Open Live TV, record /live.ts over HTTPS, stop early and replay from Downloads. "
                                            "Discard a second recording and confirm no partial file remains.")
+        if platform in ("ps5", "switch2", "xboxSeriesS", "xboxSeriesX"):
+            cases["localIptvRecording"] += (" Schedule /sample.m3u8 one minute ahead. Cancel and check no request or file. "
+                                             "Repeat, wait for the timer and verify one 12-second clip with audio.")
         if platform in ("roku", "vega", "harmonyos", "browser"):
             cases["unattendedDvr"] = ("Use a Jellyfin or Emby tuner. Back out of one confirmation and check no timer exists. "
                                       "Schedule another, close the app, check the recording and cancel a future timer.")

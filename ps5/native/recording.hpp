@@ -4,6 +4,8 @@
 // private temporary file on a separate worker, using the player's TLS roots.
 #include "evo_net.h"
 #include "record_hls.h"
+#include "record_window.h"
+#include <ctime>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <arpa/inet.h>
@@ -24,7 +26,7 @@ class LiveRecording {
     using Clock=std::chrono::steady_clock;
     std::thread worker;
     std::atomic<bool> stop{false}, discard{false}, running{false};
-    std::atomic<unsigned> mib{0};
+    std::atomic<unsigned> mib{0}, countdown{0};
     std::atomic<const char*> result{"Choose a duration, then enter the HTTPS MPEG-TS or HLS media address."};
 
     struct Connection {
@@ -220,21 +222,33 @@ class LiveRecording {
 public:
     ~LiveRecording(){shutdown();}
     bool active()const{return running;}
+    bool waiting()const{return running && countdown.load()!=0;}
     Text status()const{
         if(!running)return result.load();
         if(stop)return "Closing recording…";
+        if(auto left=countdown.load())return "Starts in "+std::to_string(left)+" s  •  Keep the app open and console awake.";
         return "Recording  •  "+std::to_string(mib.load())+" MiB  •  Limit 4095 MiB";
     }
     void finish(bool cancel){if(cancel)discard=true;stop=true;}
     void shutdown(){finish(true);if(worker.joinable())worker.join();}
-    bool begin(Text authority,Text path,Text dest,unsigned seconds){
-        if(running||seconds<1||seconds>14400||authority.empty()||authority.size()>255||
+    bool begin(Text authority,Text path,Text dest,unsigned seconds,unsigned delay=0){
+        PlzRecordWindow window{};
+        if(running||!plz_record_plan(&window,std::time(nullptr),delay,seconds)||authority.empty()||authority.size()>255||
            authority.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:")!=Text::npos||
            path.empty()||path.front()!='/'||path.size()>2048)return false;
         for(unsigned char c:path)if(c<=32||c>=127||c=='\\'||c=='#')return false;
         shutdown();discard=false;stop=false;running=true;mib=0;
-        worker=std::thread([this,authority,path,dest,seconds]{
-            result=save(authority,path,dest,seconds);
+        countdown=delay;
+        worker=std::thread([this,authority,path,dest,window]{
+            int phase;
+            while((phase=plz_record_phase(&window,std::time(nullptr)))<0 && !stop){
+                countdown=unsigned(-phase);
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            }
+            countdown=0;
+            if(stop)result="Recording cancelled.";
+            else if(!phase)result="Recording window missed. Check the console clock.";
+            else result=save(authority,path,dest,unsigned(phase));
             running=false;
         });
         return true;

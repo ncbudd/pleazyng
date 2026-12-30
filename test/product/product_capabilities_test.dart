@@ -47,6 +47,7 @@ void main() {
       expect(recording.limits['timeShift'], isFalse);
       expect(recording.limits['maxMiB'], 4095);
       expect(recording.limits['clearHlsTs'], isTrue);
+      expect(recording.limits['maxStartDelayMinutes'], 1440);
     }
   });
 

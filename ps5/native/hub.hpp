@@ -1372,7 +1372,7 @@ struct Hub {
             return;
         }
         if(page.recordingPage && recordingWasActive && !submit){
-            if(recorder.active())page.hint=recorder.status();
+            if(recorder.active() && recorder.waiting()==recordingWasWaiting)page.hint=recorder.status();
             else recordingMenu(false);
         }
         pollPairing();

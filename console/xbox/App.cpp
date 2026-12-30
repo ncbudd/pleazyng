@@ -45,6 +45,7 @@
 #include "../common/game_wire.h"
 #include "../common/soak.h"
 #include "../common/record_hls.h"
+#include "../common/record_window.h"
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Storage.FileProperties.h>
 #include <winrt/Windows.Security.Credentials.h>

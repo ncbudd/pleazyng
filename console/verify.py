@@ -41,6 +41,7 @@ def switch(nro, archive, version):
                      "player/source/party_port.cpp", "player/source/party.hpp",
                      "player/source/party_socket.hpp", "player/source/party_wire.inc",
                      "player/source/record_ts.h", "player/source/record.c",
+                     "player/source/record_window.h", "player/source/record_hls.h",
                      "player/source/extras.c", "player/source/novel.h"):
             require(sources.getmember(name).size > 0, name)
         require("player/source/updatefetch.c" not in sources.getnames(), "foreign updater")

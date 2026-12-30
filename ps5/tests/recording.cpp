@@ -16,7 +16,14 @@ int main(int argc,char **argv){
     assert(ctx && SSL_CTX_load_verify_locations(ctx,"cert.pem",nullptr)==1);
     plz::LiveRecording recording;
     assert(!recording.begin("a","/test\r\nAuth: value","bad",60));
-    assert(recording.begin(argv[1],argv[2],argv[3],60));
+    assert(!recording.begin(argv[1],argv[2],argv[3],60,86401));
+    assert(recording.begin(argv[1],argv[2],argv[3],60,120));
+    assert(recording.waiting() && recording.status().find("Starts in")!=std::string::npos);
+    assert(!recording.begin(argv[1],argv[2],argv[3],60));
+    recording.shutdown();
+    assert(!recording.active() && access(argv[3],F_OK)!=0);
+    assert(access((std::string(argv[3])+".part").c_str(),F_OK)!=0);
+    assert(recording.begin(argv[1],argv[2],argv[3],60,std::string(argv[2])=="/normal"?1:0));
     for(int i=0;i<500&&recording.active();i++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     assert(!recording.active());
     recording.shutdown();

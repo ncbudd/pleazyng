@@ -6,8 +6,18 @@
         clear(L"Record live TV   •   "+title);
         button(L"‹  Back",[this]{cancelCopy();}).Focus(FocusState::Programmatic);
         append(label(L"Direct MPEG-TS or clear HTTPS .m3u8 media playlist. Stay on this screen and keep the Xbox awake. Up to 4095 MiB per file. Recordings stay in On this Xbox after signing out."));
+        TextBox delay;
+        delay.Header(box_value(L"Start in minutes (0–1440)"));
+        delay.PlaceholderText(L"Now");
+        append(delay);
         for(unsigned minutes:{15,30,60,90,120,180,240}) {
-            button(std::to_wstring(minutes)+L" minutes",[this,title,address,minutes]{capture(title,address,minutes);});
+            button(std::to_wstring(minutes)+L" minutes",[this,title,address,minutes,delay]{
+                unsigned wait=0;
+                if(!delay.Text().empty()&&!plz_delay_minutes(to_string(delay.Text()).c_str(),&wait)){
+                    status.Text(L"Enter 0 to 1440 whole minutes or leave blank to start now.");return;
+                }
+                capture(title,address,minutes,wait);
+            });
         }
     }
     IAsyncOperation<Windows::Storage::Streams::IBuffer> hlsBytes(S location,unsigned limit) {
@@ -22,7 +32,7 @@
         if(!data.Length()||(length&&length.Value()!=data.Length()))throw hresult_invalid_argument();
         co_return data;
     }
-    IAsyncOperation<uint64_t> recordHls(S location,unsigned minutes,uint64_t id,StorageFolder folder,
+    IAsyncOperation<uint64_t> recordHls(S location,std::chrono::steady_clock::time_point end,unsigned seconds,uint64_t id,StorageFolder folder,
                                         Windows::Storage::Streams::IRandomAccessStream output) {
         apartment_context ui;
         auto base=to_string(location);
@@ -30,9 +40,8 @@
         PlzHlsCursor cursor{};
         uint64_t total=0,check=0;
         unsigned stale=0;
-        auto end=std::chrono::steady_clock::now()+std::chrono::minutes(minutes);
         auto stopped=[&]{return finishRecording||id!=transfer||std::chrono::steady_clock::now()>=end||
-                                cursor.duration>=minutes*60000u;};
+                                cursor.duration>=seconds*1000u;};
         while(!stopped()) {
             auto bytes=co_await hlsBytes(location,PLZ_HLS_LIST);
             std::string data(reinterpret_cast<const char*>(bytes.data()),bytes.Length());
@@ -66,8 +75,13 @@
         }
         co_return total;
     }
-    fire_and_forget capture(S name,S url,unsigned minutes) {
+    fire_and_forget capture(S name,S url,unsigned minutes,unsigned delay) {
         if(copying)co_return;
+        auto lifetime=get_strong();
+        PlzRecordWindow window{};
+        if(!plz_record_plan(&window,std::time(nullptr),delay*60,minutes*60)){
+            status.Text(L"Check the console clock and recording duration.");co_return;
+        }
         copying=true;finishRecording=false;
         auto id=++transfer;
         StorageFile part{nullptr};
@@ -76,6 +90,28 @@
         try {
             using namespace Windows::Storage::Streams;
             using namespace std::chrono;
+            int budget=plz_record_phase(&window,std::time(nullptr));
+            if(budget<0) {
+                apartment_context ui;
+                clear(L"Scheduled recording");
+                append(label(name+L"   •   "+std::to_wstring(minutes)+L" minutes"));
+                append(label(L"Keep this screen open and the console awake."));
+                button(L"Cancel scheduled recording",[this]{cancelCopy();}).Focus(FocusState::Programmatic);
+                do {
+                    status.Text(L"Recording starts in "+std::to_wstring(-budget)+L" seconds");
+                    co_await resume_after(std::chrono::seconds(1));
+                    co_await ui;
+                    if(id!=transfer)co_return;
+                    budget=plz_record_phase(&window,std::time(nullptr));
+                } while(budget<0);
+            }
+            if(!budget) {
+                copying=false;
+                clear(L"Recording window missed. Check the console clock.");
+                button(L"‹  Back",[this]{cancelCopy();}).Focus(FocusState::Programmatic);
+                co_return;
+            }
+            auto deadline=steady_clock::now()+std::chrono::seconds(budget);
             clear(L"Connecting to live TV…");
             button(L"Finish and save",[this,id]{if(id==transfer){finishRecording=true;status.Text(L"Finishing…");}}).Focus(FocusState::Programmatic);
             button(L"Discard recording",[this]{cancelCopy();});
@@ -92,11 +128,9 @@
             auto output=co_await part.OpenAsync(FileAccessMode::ReadWrite);
             PlzTs ts{};
             Buffer block(PLZ_TS_CHUNK),aligned(PLZ_TS_CHUNK+187);
-            auto start=steady_clock::now();
-            auto deadline=start+std::chrono::minutes(minutes);
             uint64_t check=0;
             note=L"Recording saved to On this Xbox.";
-            if(hls)ts.bytes=co_await recordHls(url,minutes,id,folder,output);
+            if(hls)ts.bytes=co_await recordHls(url,deadline,unsigned(budget),id,folder,output);
             while(!hls&&id==transfer&&!finishRecording&&steady_clock::now()<deadline) {
                 if(ts.bytes>=check) {
                     auto space=co_await folder.Properties().RetrievePropertiesAsync(single_threaded_vector<hstring>({L"System.FreeSpace"}));
@@ -108,6 +142,7 @@
                 }
                 if(id!=transfer||finishRecording)break;
                 auto chunk=co_await input.ReadAsync(block,PLZ_TS_CHUNK,InputStreamOptions::Partial);
+                if(id!=transfer||finishRecording||steady_clock::now()>=deadline)break;
                 if(!chunk.Length()){note=L"Stream ended. Saved the available recording.";break;}
                 int n=plz_ts_feed(&ts,chunk.data(),chunk.Length(),aligned.data());
                 if(n<0)throw hresult_invalid_argument();

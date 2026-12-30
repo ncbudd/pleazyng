@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "record_hls.h"
+#include "record_window.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -8,6 +9,21 @@
 #define END "#EXT-X-ENDLIST\n"
 
 int main(void) {
+    unsigned delay=10;
+    assert(plz_delay_minutes("0",&delay)&&delay==0);
+    assert(plz_delay_minutes("1440",&delay)&&delay==1440);
+    assert(!plz_delay_minutes("1441",&delay)&&!plz_delay_minutes("-1",&delay));
+    assert(!plz_delay_minutes("1x",&delay)&&!plz_delay_minutes("",&delay));
+    PlzRecordWindow w;
+    assert(!plz_record_plan(&w,INT64_MAX,1,60));
+    assert(!plz_record_plan(&w,1,86401,1));
+    assert(!plz_record_plan(&w,1,0,0));
+    assert(plz_record_plan(&w,100,0,60)&&plz_record_phase(&w,100)==60);
+    assert(plz_record_plan(&w,100,60,900));
+    assert(!plz_record_phase(&w,99));
+    assert(plz_record_phase(&w,100)==-60&&plz_record_phase(&w,159)==-1);
+    assert(plz_record_phase(&w,160)==900&&plz_record_phase(&w,1000)==60);
+    assert(!plz_record_phase(&w,1060)&&!plz_record_phase(&w,5000));
     PlzHlsCursor cursor;
     memset(&cursor,0,sizeof cursor);
     PlzPlaylist list;

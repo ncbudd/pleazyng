@@ -272,7 +272,7 @@ prepare(src, Path(sys.argv[2]))
 # Keep the default menu pad on player one. Read players 2-4 independently during direct play.
 edit("main.c","padConfigureInput(1, HidNpadStyleSet_NpadStandard);","padConfigureInput(4, HidNpadStyleSet_NpadStandard);")
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "motion_pool.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h", "record_hls.h"):
+for name in ("novel.h", "midpoint.h", "motion_pool.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h", "record_hls.h", "record_window.h"):
     shutil.copy(ROOT / "console/common" / name, src)
 for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "motion_pool.cpp", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)

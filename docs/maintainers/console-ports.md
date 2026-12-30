@@ -104,8 +104,16 @@ follows the media sequence. A completed playlist starts at the beginning.
 Use same-origin .ts paths without query strings, percent escapes or parent
 traversal. Maximums are 256 KiB per playlist and 16 MiB per segment.
 Key tags, master playlists, discontinuities, gaps, redirects, byte ranges
-and fragmented MP4 fail the capture. There is no local unattended timer or
-chase play.
+and fragmented MP4 fail the capture. Chase play is unavailable.
+
+For a one-time delay of up to 1,440 minutes, press X before entering the
+address on Switch 2, fill **Start in minutes** on Xbox, or choose **Start
+recording → Change** on PS5. Zero starts immediately. The countdown begins
+when you submit the URL or confirm the Xbox duration. Keep the app awake.
+No stream opens until the timer fires. B or Y cancels a pending Switch timer.
+On Xbox or PS5 choose **Cancel scheduled recording**. A late start shortens
+the capture and an expired window is skipped. Closing the app clears the
+timer. Use server DVR when the app will be closed.
 
 On Switch 2 open **Settings → Library → Audio and podcasts**. Copy MP3,
 M4A, M4B, FLAC, Ogg, Opus, AAC or PCM WAV files to the displayed

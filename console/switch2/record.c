@@ -14,13 +14,17 @@
 #include "keyboard_system.h"
 #include "net.h"
 #include "record_hls.h"
+#include "record_window.h"
+#include <time.h>
 
 static struct {
     pthread_t worker;
     bool active,error;
     atomic_bool stop,done,discard;
     atomic_uint mib;
-    unsigned duration;
+    unsigned duration,delay,budget;
+    PlzRecordWindow window;
+    bool waiting;
     uint64_t start,check;
     char url[2048],path[640],temp[650],folder[560];
     const char *message;
@@ -35,7 +39,7 @@ static bool writeData(const void *data,size_t size,void *unused) {
     const uint8_t *src=data;
     while(size) {
         if(rec.stop || rec.ts.bytes>=PLZ_TS_LIMIT ||
-            (clockNs()-rec.start)/60000000000ULL>=rec.duration)return false;
+            (clockNs()-rec.start)/1000000000ULL>=rec.budget)return false;
         if(rec.ts.bytes>=rec.check) {
             struct statvfs stats;
             if(!statvfs(rec.folder,&stats) && (uint64_t)stats.f_bavail*stats.f_bsize<(128u<<20)) {
@@ -72,7 +76,7 @@ static size_t readPart(NetClient *client,const char *url,uint8_t *data,size_t li
 static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segment) {
     PlzHlsCursor cursor={0};
     unsigned stale=0;
-    while(!rec.stop&&(clockNs()-rec.start)/60000000000ULL<rec.duration) {
+    while(!rec.stop&&(clockNs()-rec.start)/1000000000ULL<rec.budget) {
         size_t length=readPart(c,rec.url,body,PLZ_HLS_LIST);
         if(rec.stop)break;
         body[length]=0;
@@ -81,7 +85,7 @@ static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segm
             char url[PLZ_HLS_URL];
             if(!plz_hls_path(rec.url,list->part[i].url,url))return false;
             size_t n=readPart(c,url,segment,PLZ_HLS_PART);
-            if(rec.stop||(clockNs()-rec.start)/60000000000ULL>=rec.duration)return true;
+            if(rec.stop||(clockNs()-rec.start)/1000000000ULL>=rec.budget)return true;
             if(!plz_hls_segment(segment,n))return false;
             if(n>PLZ_TS_LIMIT-rec.ts.bytes){rec.message="Stopped at the file limit.";return true;}
             struct statvfs stats;
@@ -91,7 +95,7 @@ static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segm
             if(fwrite(segment,1,n,rec.file)!=n)return false;
             rec.ts.bytes+=n;rec.mib=(unsigned)(rec.ts.bytes>>20);
             plz_hls_advance(&cursor,list,i);
-            if(cursor.duration>=rec.duration*60000u)return true;
+            if(cursor.duration>=rec.budget*1000u)return true;
         }
         if(list->ended)break;
         stale=list->first==list->count?stale+1:0;
@@ -123,13 +127,18 @@ static void *recordStream(void *unused) {
         rec.message=rec.discard?"Recording discarded.":"Check storage and use direct TS or a clear HTTPS HLS media playlist.";
     } else if(!rec.message) {
         rec.message=rec.ts.bytes==PLZ_TS_LIMIT?"Saved at the 4095 MiB file limit.":
-            rec.stop || (clockNs()-rec.start)/60000000000ULL>=rec.duration?
+            rec.stop || (clockNs()-rec.start)/1000000000ULL>=rec.budget?
             "Recording saved. Open it from Files.":"Stream ended early. Saved complete packets.";
     }
     rec.done=true;
     return NULL;
 }
 void plzFinishRecording(void) {
+    if(rec.waiting) {
+        rec.waiting=false;
+        memset(rec.url,0,sizeof rec.url);
+        rec.message="Scheduled recording cancelled.";
+    }
     if(!rec.active)return;
     rec.stop=true;
     pthread_join(rec.worker,NULL);
@@ -137,12 +146,25 @@ void plzFinishRecording(void) {
     memset(rec.url,0,sizeof rec.url);
     netExit();
 }
-static void startCapture(void) {
+static void scheduleCapture(void) {
     rec.message="Cannot start recording. Check the address, network and SD card.";
     memset(rec.url,0,sizeof rec.url);
     if(systemKeyboardInput("HTTP(S) MPEG-TS or HTTPS .m3u8 URL","",rec.url,sizeof rec.url,1500)!=SYSTEM_KEYBOARD_OK ||
         (strncmp(rec.url,"http://",7) && strncmp(rec.url,"https://",8)) || strpbrk(rec.url,"\r\n"))return;
     if(plz_hls_url(rec.url)&&(strncmp(rec.url,"https://",8)||strchr(rec.url,'@')))return;
+    if(!plz_record_plan(&rec.window,time(NULL),rec.delay*60,rec.duration*60)){
+        rec.message="Check the console clock.";return;
+    }
+    rec.waiting=true;rec.message=NULL;rec.delay=0;
+}
+static void startCapture(int budget) {
+    rec.waiting=false;
+    if(!budget) {
+        memset(rec.url,0,sizeof rec.url);
+        rec.message="Recording window missed. Check the console clock.";return;
+    }
+    rec.budget=(unsigned)budget;
+    rec.message="Cannot start recording. Check the network and SD card.";
     if(!appRootMakeFolder(rec.folder) || !netInit())return;
     rec.start=clockNs();
     snprintf(rec.path,sizeof rec.path,"%s/TV-%llu.ts",rec.folder,(unsigned long long)rec.start);
@@ -156,24 +178,33 @@ static void startCapture(void) {
     rec.active=true;
 }
 void plzInitRecorder(void) {
-    rec.message=NULL;rec.duration=60;
+    rec.message=NULL;rec.duration=60;rec.delay=0;
     appConfigPath(rec.folder,sizeof rec.folder,"Recordings");
 }
 bool plzRecorder(uint64_t keys) {
     if(rec.active && rec.done)plzFinishRecording();
-    if(rec.active) {
+    if(rec.waiting) {
+        if(keys&(HidNpadButton_B|HidNpadButton_Y))plzFinishRecording();
+    } else if(rec.active) {
         if(keys&HidNpadButton_Y){rec.discard=true;rec.stop=true;}
         else if(keys&(HidNpadButton_X|HidNpadButton_B))rec.stop=true;
     } else {
         if(keys&HidNpadButton_B){memset(rec.url,0,sizeof rec.url);return false;}
         if(keys&BUTTONS_LEFT && rec.duration>15)rec.duration-=15;
         if(keys&BUTTONS_RIGHT && rec.duration<240)rec.duration+=15;
-        if(keys&HidNpadButton_A)startCapture();
+        if(keys&HidNpadButton_X) {
+            char value[16]={0};
+            if(systemKeyboardInput("Start in minutes (0–1440, 0 for now)","",value,sizeof value,4)==SYSTEM_KEYBOARD_OK)
+                rec.message=plz_delay_minutes(value,&rec.delay)?NULL:"Choose 0 to 1440 whole minutes.";
+        } else if(keys&HidNpadButton_A)scheduleCapture();
     }
+    int phase=rec.waiting?plz_record_phase(&rec.window,time(NULL)):0;
+    if(rec.waiting&&phase>=0)startCapture(phase);
     char line[180];
     if(rec.active)snprintf(line,sizeof line,"%s   %u MiB   /   %llu of %u min",rec.stop?"Finishing…":"Recording",(unsigned)rec.mib,
         (unsigned long long)((clockNs()-rec.start)/60000000000ULL),rec.duration);
-    else snprintf(line,sizeof line,"Left / Right   %u minutes       A   Enter stream and record       B   Back",rec.duration);
+    else if(rec.waiting)snprintf(line,sizeof line,"Starts in %d s   •   %u minutes       B or Y   Cancel", -phase,rec.duration);
+    else snprintf(line,sizeof line,"Left / Right   %u min     X   Start in %u min     A   Enter stream     B   Back",rec.duration,rec.delay);
     fontDraw(FONT_BOLD,34,74,46,"Record live TV",GFX_RGB(233,238,244));
     fontDraw(FONT_REGULAR,23,74,148,line,GFX_RGB(107,230,199));
     fontDraw(FONT_REGULAR,21,74,211,"Keep this screen open and the console awake. MPEG-TS or HTTPS HLS, up to 4095 MiB.",GFX_RGB(233,238,244));
