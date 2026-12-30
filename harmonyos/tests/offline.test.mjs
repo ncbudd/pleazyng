@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import assert from "node:assert/strict";
 import * as native from "node:fs";
-import {execFileSync, spawnSync} from "node:child_process";
+import {execFileSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {stripTypeScriptTypes} from "node:module";
@@ -203,9 +203,7 @@ test("discard, late cancellation, invalid packets and network or storage failure
   }
 });
 
-test("decode captured MPEG-TS after irregular network splits", {
-  skip:spawnSync("ffmpeg",["-version"]).status !== 0
-},async t => {
+test("decode captured MPEG-TS after irregular network splits",async t => {
   const {cache,downloads} = fixture(t);
   const ts = execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","testsrc2=s=192x108:r=24","-t","2",
     "-c:v","mpeg2video","-g","12","-f","mpegts","pipe:1"]);

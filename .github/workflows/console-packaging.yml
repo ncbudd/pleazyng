@@ -80,8 +80,8 @@ jobs:
         run: |
           npm ci --prefix tools/roku-tests --ignore-scripts --no-audit --no-fund
           bash tools/roku-tests/check.sh
-      - name: Test native HarmonyOS source logic and Vega media playback
-        run: node --test harmonyos/tests/*.test.mjs vega/test/*.test.mjs
+      - name: Test Vega media playback
+        run: node --test vega/test/*.test.mjs
       - name: Build the standalone web player
         run: |
           npm ci --prefix vega --ignore-scripts --no-audit --no-fund
@@ -128,11 +128,17 @@ jobs:
             scripts
             docs/product
             docs/maintainers
+            harmonyos/tests
+            harmonyos/entry/src/main/ets/pages
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
       - name: Build and decode synthetic hardware test media
         run: |
           set -eu
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends ffmpeg
+          node --test harmonyos/tests/*.test.mjs
           python3 -m unittest scripts.qa.test_hardware
           python3 -m unittest discover -s scripts/motion -p test_qualify_dolby_motion.py
           python3 scripts/qa/hardware.py pack "$RUNNER_TEMP/hardware" --revision "$GITHUB_SHA"
