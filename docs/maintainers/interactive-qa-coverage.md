@@ -5177,3 +5177,33 @@ changed the Windows integration test; these mobile/Linux source runs still
 cover the same app and platform-specific QA files. macOS run
 [`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
 at `1f238935` remains queued. None of these lanes has a current pass result.
+
+## Live execution checkpoint — 2026-12-30 21:02 UTC
+
+Linux run
+[`52836639519`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639519)
+at `a7796797` completed with failures on x64 and ARM64. Both runs reached the
+Watchlist sort picker. The screenshot and accessibility tree expose the
+heading as `Sort By`, while the harness waited for `Sort by`. This was a
+case-sensitive test-selector defect; the observed app dialog and the `Title`
+and `Release Year` controls were present. Both architectures' artifacts and
+the full run log are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52836639519/`.
+Commit `2c28b62c1` corrects the heading matcher; the focused Linux workflow
+suite passes 30/30 and Python compilation and `git diff --check` pass. Fresh
+exact-source Linux run
+[`52839295214`](https://github.com/snapetech-org/pleazyng/actions/runs/52839295214)
+is active on the corrected commit.
+
+The Android/iOS aggregate
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` remains active: phone, Fold and Fire TV are building their
+interaction APKs, Fire Tablet is queued, and iOS simulator and CocoaPods jobs
+are queued. The Linux-only harness commit does not change those app or flow
+sources. Windows run
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+at `eae7eacc` remains active on x64 and ARM64. The superseded Windows run
+[`52833888425`](https://github.com/snapetech-org/pleazyng/actions/runs/52833888425)
+is canceled. Universal macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. No pass is claimed for those lanes yet.
