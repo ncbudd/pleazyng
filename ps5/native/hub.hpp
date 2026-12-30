@@ -33,6 +33,7 @@
 #include "evo_provider.h"
 #include "cJSON.h"
 #include "private_gateway.hpp"
+#include "find_next_state.hpp"
 #include "qrcodegen.h"
 extern "C" {
 #include <libavutil/base64.h>
@@ -661,7 +662,7 @@ struct Hub {
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
         add("Playback diagnostics","Display mode, ANVIL timing and Multiview frame counts","",[this]{playbackDiagnostics();});
-        add("Dolby Vision","Reconstruct Profile 7 FEL and use supported onboard Dolby Vision output",autoFel?"Auto":"Off",[this]{
+        add("Dolby Vision","Reconstruct Profile 7 FEL and request onboard Dolby Vision when available",autoFel?"Auto":"Off",[this]{
             autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
         });
         add("Multiview recordings",mosaic.keepPictures?"Buffer under load to retain frames. Live streams follow broadcast time.":
@@ -1040,7 +1041,9 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        writeRules(j.get());writeHomePrefs(j.get());writeDecisions(j.get());gridWrite(j.get());writeMarks(j.get());
+        writeRules(j.get());writeHomePrefs(j.get());
+        if(!writeDecisions(j.get())){page.hint="Could not save this profile's Find Next history.";return false;}
+        gridWrite(j.get());writeMarks(j.get());
         if(!writePicks(j.get())){page.hint="Could not save this profile's saved titles.";return false;}
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
         cJSON_AddItemToObject(j.get(),"subscriptions",urls);
@@ -1081,6 +1084,7 @@ struct Hub {
         profileStoreReady=profileStore.load();
         auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
         if(data.empty()){
+            readDecisions(nullptr,true);
             restoreActiveProfilePreferences(true);
             return;
         }
@@ -1108,7 +1112,7 @@ struct Hub {
                 }
             }
         }
-        readHomePrefs(j.get());readDecisions(j.get());
+        readHomePrefs(j.get());readDecisions(j.get(),true);
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         auto* density=prop(j.get(),"libraryDensity");
         if(cJSON_IsNumber(density) && density->valueint>=1 && density->valueint<=5)

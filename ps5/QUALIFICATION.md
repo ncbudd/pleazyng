@@ -16,6 +16,8 @@ Record the commit, app version, console model, firmware, controller, display and
 5. Link Stremio through its code screen. Load a Nuvio manifest, an M3U source and an Xtream account separately. For each source, verify the catalog and start an item. Verify that a rejected Xtream account is reported.
 6. On Home, use Options and open Library layout. Move a library with Left or Right, hide it with Cross and reopen the drawer with Square. Expand hidden libraries and confirm that the item remains reachable. Expand and collapse two different servers, restart, then check the order. Disconnect one server and retry from Reconnect libraries.
 
+With two local profiles, set different Find Next type and familiarity filters, then make skipped and hidden decisions in each. Switch between profiles and relaunch; verify each deck restores only its own filters and history. Reopen Find Next and press Circle; the most recent skipped title must return to rotation and leave skip history. Existing installs migrate legacy discovery state to the profile active on first launch after the update.
+
 7. Search for a movie, show, audio track and downloaded book. On a results page, cycle types with L2 and R2, open sort and filter with Options and switch grid and list with Triangle. Use Touchpad for a new search. Options on Search in the drawer opens session history. Remove an entry with Options and check that history clears on exit.
 
 8. From a movie or episode in Search or Explore, select Download. Test Plex with downloads enabled, Jellyfin and Emby over HTTPS. Try a server that denies downloads and one that ignores range requests. Cancel mid-transfer with Circle. Check that only completed files appear in Downloads. Restart without a network, open a saved title and use Options to remove its local copy. Repeat for a podcast under Libraries → Podcasts → Save episodes.
@@ -47,6 +49,8 @@ The normal controller suite simulates account responses. It exercises the app HT
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
+
+The normal package has no concrete Sony display adapter installed; its diagnostics report dvControllerBound=false. Host rehearsals and synthetic display grants do not establish an onboard HDMI signal.
 
 - Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. The current renderer has SDR and HDR10 scanout modes.
 - With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S and ANVIL-M separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.

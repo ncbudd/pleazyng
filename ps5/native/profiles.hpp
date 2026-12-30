@@ -27,6 +27,12 @@ struct ProfilePick {
   std::string title;
 };
 
+struct ProfileDecision {
+  std::string ref;
+  std::string title;
+  std::string action;
+};
+
 struct LocalProfile {
   std::string id;
   std::string name;
@@ -34,6 +40,10 @@ struct LocalProfile {
   std::vector<ProfilePick> picks;
   std::vector<ProfilePick> watchlist;
   bool collectionsPresent = false;
+  std::string discoveryFamily = "Anything";
+  std::string discoveryFamiliarity = "Any";
+  std::vector<ProfileDecision> discoveryHistory;
+  bool discoveryPresent = false;
   bool preferencesPresent = false;
   std::string preferencesJson;
 };
@@ -112,6 +122,7 @@ class ProfileStore {
       readPreferences(row, profile);
       readPicks(row, "picks", profile.picks);
       readPicks(row, "watchlist", profile.watchlist);
+      readDiscovery(row, profile);
       profiles_.push_back(std::move(profile));
     }
     if (profiles_.empty()) {
@@ -137,7 +148,11 @@ class ProfileStore {
     for (const auto& profile : profiles_) {
       if (!validId(profile.id) || normalizeName(profile.name).empty() || profile.pinHash.size() > 256 ||
           profile.picks.size() > maxItems || profile.watchlist.size() > maxItems ||
-          (profile.preferencesPresent && !validPreferences(profile.preferencesJson))) {
+          (profile.preferencesPresent && !validPreferences(profile.preferencesJson)) ||
+          (profile.discoveryPresent && (!validDiscoveryFamily(profile.discoveryFamily) ||
+                                        !validDiscoveryFamiliarity(profile.discoveryFamiliarity) ||
+                                        profile.discoveryHistory.size() > maxDecisions ||
+                                        !validDiscoveryHistory(profile.discoveryHistory)))) {
         cJSON_Delete(root);
         return false;
       }
@@ -149,6 +164,7 @@ class ProfileStore {
       writePreferences(row, profile);
       writePicks(row, "picks", profile.picks);
       writePicks(row, "watchlist", profile.watchlist);
+      writeDiscovery(row, profile);
       cJSON_AddItemToArray(rows, row);
     }
     char* raw = cJSON_PrintUnformatted(root);
@@ -261,6 +277,31 @@ class ProfileStore {
     return false;
   }
 
+  bool setDiscovery(const std::string& id, const std::string& family, const std::string& familiarity,
+                    const std::vector<ProfileDecision>& history) {
+    auto* profile = find(id);
+    if (!profile || !validDiscoveryFamily(family) || !validDiscoveryFamiliarity(familiarity) ||
+        history.size() > maxDecisions || !validDiscoveryHistory(history))
+      return false;
+    if (profile->discoveryPresent && profile->discoveryFamily == family &&
+        profile->discoveryFamiliarity == familiarity && sameHistory(profile->discoveryHistory, history))
+      return true;
+    auto previousFamily = profile->discoveryFamily;
+    auto previousFamiliarity = profile->discoveryFamiliarity;
+    auto previousHistory = profile->discoveryHistory;
+    const bool wasPresent = profile->discoveryPresent;
+    profile->discoveryFamily = family;
+    profile->discoveryFamiliarity = familiarity;
+    profile->discoveryHistory = history;
+    profile->discoveryPresent = true;
+    if (save()) return true;
+    profile->discoveryFamily = std::move(previousFamily);
+    profile->discoveryFamiliarity = std::move(previousFamiliarity);
+    profile->discoveryHistory = std::move(previousHistory);
+    profile->discoveryPresent = wasPresent;
+    return false;
+  }
+
   bool setPreferences(const std::string& id, const PortableSettings& preferences) {
     auto* profile = find(id);
     if (!profile) return false;
@@ -291,6 +332,7 @@ class ProfileStore {
 
   static constexpr size_t maxProfiles = 16;
   static constexpr size_t maxItems = 128;
+  static constexpr size_t maxDecisions = 256;
 
  private:
   static constexpr size_t maxFileBytes = 4 * 1024 * 1024;
@@ -383,6 +425,33 @@ class ProfileStore {
   static bool validPicks(const std::vector<ProfilePick>& picks) {
     return std::all_of(picks.begin(), picks.end(), validPick);
   }
+  static bool validDiscoveryFamily(const std::string& family) {
+    return family == "Anything" || family == "Watch" || family == "Listen" || family == "Read";
+  }
+  static bool validDiscoveryFamiliarity(const std::string& familiarity) {
+    return familiarity == "Any" || familiarity == "New to me" || familiarity == "In progress" ||
+           familiarity == "Revisit";
+  }
+  static bool validDiscoveryDecision(const ProfileDecision& decision) {
+    return !decision.ref.empty() && decision.ref.size() <= 1024 && !decision.title.empty() &&
+           decision.title.size() <= 384 && decision.ref.find_first_of("\r\n") == std::string::npos &&
+           decision.title.find("://") == std::string::npos &&
+           decision.title.find_first_of("\r\n") == std::string::npos &&
+           (decision.action == "Skipped" || decision.action == "Hidden" || decision.action == "Saved");
+  }
+  static bool validDiscoveryHistory(const std::vector<ProfileDecision>& history) {
+    std::set<std::string> refs;
+    for (const auto& decision : history)
+      if (!validDiscoveryDecision(decision) || !refs.insert(decision.ref).second) return false;
+    return true;
+  }
+  static bool sameHistory(const std::vector<ProfileDecision>& left, const std::vector<ProfileDecision>& right) {
+    if (left.size() != right.size()) return false;
+    for (size_t i = 0; i < left.size(); ++i)
+      if (left[i].ref != right[i].ref || left[i].title != right[i].title || left[i].action != right[i].action)
+        return false;
+    return true;
+  }
   static void readPicks(const cJSON* row, const char* key, std::vector<ProfilePick>& picks) {
     auto* list = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), key);
     if (!cJSON_IsArray(list) || static_cast<size_t>(cJSON_GetArraySize(list)) > maxItems) return;
@@ -399,6 +468,38 @@ class ProfileStore {
       cJSON* item = cJSON_CreateObject();
       cJSON_AddStringToObject(item, "ref", pick.ref.c_str());
       cJSON_AddStringToObject(item, "title", pick.title.c_str());
+      cJSON_AddItemToArray(list, item);
+    }
+  }
+  static void readDiscovery(const cJSON* row, LocalProfile& profile) {
+    auto* present = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "discoveryPresent");
+    if (!cJSON_IsTrue(present)) return;
+    profile.discoveryPresent = true;
+    const auto family = value(row, "discoveryFamily");
+    const auto familiarity = value(row, "discoveryFamiliarity");
+    if (validDiscoveryFamily(family)) profile.discoveryFamily = family;
+    if (validDiscoveryFamiliarity(familiarity)) profile.discoveryFamiliarity = familiarity;
+    auto* list = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "discoveryHistory");
+    if (!cJSON_IsArray(list) || static_cast<size_t>(cJSON_GetArraySize(list)) > maxDecisions) return;
+    std::set<std::string> refs;
+    for (auto* item = list->child; item; item = item->next) {
+      ProfileDecision decision{value(item, "ref"), value(item, "title"), value(item, "action")};
+      if (validDiscoveryDecision(decision) && refs.insert(decision.ref).second)
+        profile.discoveryHistory.push_back(std::move(decision));
+    }
+  }
+  static void writeDiscovery(cJSON* row, const LocalProfile& profile) {
+    cJSON_AddItemToObject(row, "discoveryPresent", cJSON_CreateBool(profile.discoveryPresent));
+    if (!profile.discoveryPresent) return;
+    cJSON_AddStringToObject(row, "discoveryFamily", profile.discoveryFamily.c_str());
+    cJSON_AddStringToObject(row, "discoveryFamiliarity", profile.discoveryFamiliarity.c_str());
+    cJSON* list = cJSON_CreateArray();
+    cJSON_AddItemToObject(row, "discoveryHistory", list);
+    for (const auto& decision : profile.discoveryHistory) {
+      cJSON* item = cJSON_CreateObject();
+      cJSON_AddStringToObject(item, "ref", decision.ref.c_str());
+      cJSON_AddStringToObject(item, "title", decision.title.c_str());
+      cJSON_AddStringToObject(item, "action", decision.action.c_str());
       cJSON_AddItemToArray(list, item);
     }
   }

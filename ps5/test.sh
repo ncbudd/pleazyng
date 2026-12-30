@@ -30,6 +30,8 @@ g++ -std=c++17 -Wall -Wextra -Werror -pedantic -pthread ps5/tests/dv_owner.cpp -
 "$tmp/owner"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/home.cpp -o "$tmp/home"
 "$tmp/home"
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/find_next_state.cpp -o "$tmp/find-next-state"
+"$tmp/find-next-state"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/video_textures.cpp -o "$tmp/video-textures"
 "$tmp/video-textures"
 cc -std=c11 -Wall -Wextra -Werror -pedantic ps5/tests/anvil_fast_policy.c -o "$tmp/anvil-fast-policy"

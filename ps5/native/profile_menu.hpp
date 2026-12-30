@@ -141,7 +141,17 @@
     void switchProfile(const string& id){
         const string previousId=profileStore.activeId();
         if(id==previousId){profileMenu(false);return;}
+        const auto* requested=profileStore.find(id);
+        if(!requested){page.hint="That profile is no longer available.";return;}
+        if(!requested->discoveryPresent && !profileStore.setDiscovery(id,"Anything","Any",{})){
+            page.hint="Could not initialize Find Next for that profile.";return;
+        }
         const auto oldPicks=picks,oldWatchlist=watchlist;
+        const auto oldDecisions=decisions;
+        const auto oldSkips=skips;
+        const string oldFamily=family,oldFamiliar=familiar,oldDeckKey=deckKey;
+        const int oldDeckPos=deckPos;
+        const bool oldDeckDirty=deckDirty;
         if(!save()){page.hint="Could not save the current profile before switching.";return;}
         if(!profileStore.setActive(id)){
             page.hint="Could not activate that profile.";return;
@@ -160,10 +170,14 @@
             if(validPick(item.ref,item.title))picks.push_back({item.ref,item.title});
         for(const auto& item:profile->watchlist)
             if(validBookmark({item.ref,item.title}))watchlist.push_back({item.ref,item.title});
+        readDecisions(nullptr,false);
+        deckKey.clear();deckPos=0;
         removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;deckDirty=true;dashboard.reset();history.clear();
         if(!save()){
             profileStore.setActive(previousId);
             picks=oldPicks;watchlist=oldWatchlist;
+            decisions=oldDecisions;skips=oldSkips;family=oldFamily;familiar=oldFamiliar;
+            deckKey=oldDeckKey;deckPos=oldDeckPos;deckDirty=oldDeckDirty;
             restoreActiveProfilePreferences(false);
             page.hint="Could not save the new active profile. The previous profile remains active.";
             profileMenu(false);return;

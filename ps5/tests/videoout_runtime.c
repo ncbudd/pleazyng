@@ -92,7 +92,9 @@ void pleazyng_dv_poll_owner(int32_t h,const plz_output_sample *s,int (*read)(uin
 int pleazyng_dv_allow_modeset(void){return 1;}
 void pleazyng_dv_close_videoout(void){}
 int pleazyng_dv_direct_requested(void){return 0;}
-void pleazyng_dv_prime_surface(plz_prime_copy copy){(void)copy;abort();}
+void pleazyng_dv_prime_surface(void (*copy)(uint32_t*,const uint32_t*,size_t)){
+    (void)copy;abort();
+}
 int pleazyng_dv_direct_idle(void){return 1;}
 void pleazyng_dv_direct_offer(void *base,int rc){(void)base;(void)rc;abort();}
 void pleazyng_dv_direct_flip(int retired){(void)retired;abort();}

@@ -3,7 +3,7 @@
 **Status: in progress.** The native homebrew app and the PS5 Linux package are
 separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
 parity work for the native homebrew app against the Flutter client at
-`626ef8ee10a05ee43cefd24bce72e61d27d5dc8d`, the latest commit changing Flutter
+`8ce1ef6ff1f61ee5ee8096ebdde6fd3f46b1b59a`, the latest commit changing Flutter
 source in this checkout. Update that baseline when the Flutter client advances.
 
 ## Completion rule
@@ -31,11 +31,11 @@ set has not been audited end to end against Flutter behavior.
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
-| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, and profile-scoped portable Hub and embedded-player preferences are implemented and covered by controller tests. Existing installations migrate their current portable preferences to the active profile; new profiles start with native and player defaults. | Plex Home and server-identity switching, profile-owned connections, episode notifications and personal media data, reconnect behavior, and device acceptance remain open. |
+| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, profile-scoped Find Next filters and decision history, and profile-scoped portable Hub and embedded-player preferences are implemented and covered by controller tests. Existing installations migrate their portable preferences and legacy Find Next state to the active profile; new profiles start with native, player and discovery defaults. Skip undo survives profile switches, restart and reopening Find Next. | Plex Home and server-identity switching, profile-owned connections, episode notifications and personal media data, reconnect behavior, and device acceptance remain open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
-| Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. Saved picks and Watchlist are stored per local profile; a failed library save restores the in-memory and profile-scoped collection. | Full Flutter workflow and provider comparison remains open. |
+| Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. Saved picks, Watchlist, discovery filters and decision history are stored per local profile. A one-time migration moves legacy discovery state to the active profile. Skip undo is reconstructed from saved decisions after profile switches and restart, and remains available when Find Next is reopened. Failed history restore, skip undo, filter changes and clearing skipped titles roll back in-memory state. | Full Flutter workflow, provider actions and offline recovery comparison remain open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
-| Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. Its subtitle picker handles embedded, downloaded and sidecar tracks, manual delay and scale, and audio-activity Auto-Sync for local files. | Continue comparing track actions, external subtitle workflows and correction persistence. Flutter's local speech recognition, translation, transcript review, revision history and supported server attachment remain unported. Physical HDMI signalling remains unavailable through the documented app interface; native DV output is still unverified. |
+| Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. Its subtitle picker handles embedded, downloaded and sidecar tracks, manual delay and scale, and audio-activity Auto-Sync for local files. | Continue comparing track actions, external subtitle workflows and correction persistence. Flutter's local speech recognition, translation, transcript review, revision history and supported server attachment remain unported. The external-transmitter bench route is separate. App-side ICC request and display-generation fencing code exist, but no concrete Sony OS adapter installs and publishes the DisplayArbiter; the onboard path is unbound and unqualified. |
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. Per-channel PIN locks are persisted for IPTV, Xtream, Jellyfin and Emby; the provider player gates direct channel activation and Hub routes gate Multiview, saved picks and Watch Together. | Compare remaining feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
@@ -110,10 +110,15 @@ tests. Keep device-only qualifications in the console acceptance section of
   entry exposes Steam and Sunshine streaming; no native RomM catalog or
   save-sync workflow was found.
 - **Saved picks:** native picks and Watchlist are separate per-profile lists.
-  Storage-failure tests confirm that a failed save restores the old list and
-  does not leave a partial profile-scoped mutation; a rejected Find Next
-  decision also stays out of history and the skipped-title filter. Provider
-  action, offline recovery and Flutter workflow comparisons remain open.
+  Discovery family, familiarity and decision history also follow the active
+  profile, with a one-time migration from the legacy library file. The Circle
+  skip-undo stack is reconstructed from saved decisions after profile switches
+  and restart, and remains available when Find Next is reopened. Storage-failure
+  tests confirm that failed pick saves restore the old list and do not leave a
+  partial profile-scoped mutation. Find Next history restore, skip undo, filter
+  changes and clearing skipped titles roll back their in-memory state when
+  persistence fails. Provider action, offline recovery and Flutter workflow
+  comparisons remain open.
 - **Music:** native PS5 supports local/server albums, playlists, queues and
   playback. Flutter additionally exposes Subsonic, device handoff, advanced
   sound controls, visualizer presets and service-specific discovery. No
@@ -136,7 +141,7 @@ equivalent.
 | ANVIL full resolution | The embedded player attaches per-decoder descriptors to a process-owned OpenAGC runtime and direct Prospero compute queue. Normal and Fast modes lazily allocate matching model and graph storage, dispatch through a fenced command buffer, and retain the CPU path when runtime support, allocation or dispatch is unavailable. Pleazyng's pinned-source build installs one process-wide pthread compatibility mutex for OpenAGC's memory and Prospero-driver VM calls. The packaged game app excludes payload-only kernel credential helpers and the unqualified VideoOut patch path, leaves launch credentials unchanged, and uses `/dev/gc` access as the runtime GPU check. The exact-source cross-build passed. Generic OpenAGC still does not execute shaders, and no PS5 shader output has been captured. On 2026-12-29, host OpenGL 4K graph checks measured S/M at 93.34/166.30 ms on RX 9070 XT and 83.79/128.82 ms on RX 7900 XT. | Compare device output against the CPU reference and qualify memory use, decoder concurrency and sustained frame deadlines on both consoles. |
 | Four-pane multiview | The latest rebased controller run submitted 144/144 pictures in each pane for 4K AVC, HEVC Main10 and mixed-format cases, with zero drops. Several ordinary HEVC Main10 and one mixed-format pane missed the six-second span target under host load. The deliberate blocked-upload case retained all 144 pictures per pane and reported the injected long gaps as timing misses. A previous 28,800-frame run also had no drops and two slow panes. | Extend the real-time run to sustained playback and confirm decoder choice, cadence and audio sync on PS5 and PS5 Pro. |
 | Profile 7 FEL | All six reconstruction fixtures passed in the report. The downloaded package provenance still says `cross-build only` and `console_tested: false`. | Play and recover Profile 7 FEL on PS5 and PS5 Pro, with layer-use and output diagnostics recorded. |
-| Dolby Vision HDMI | Display replacement detection and stale-flip protection are implemented. The native UI still reports that VideoOut has no Standard Dolby Vision signalling control. | Verify an app-callable native signalling route and sink behavior on hardware before claiming Dolby Vision HDMI output. |
+| Dolby Vision HDMI | The app now has a managed ICC request path, generation fencing, receiver-managed TV-led metadata and first-scanout priming. No concrete Sony OS adapter installs and publishes the DisplayArbiter, so the normal package reports dvControllerBound=false and the onboard route is unbound. | Bind the route to an authorized Sony display owner, then verify scanout, sink behavior and captured signaling on PS5 and PS5 Pro before claiming native Dolby Vision HDMI output. |
 | Native-client parity | The route inventory above is not a behavioral parity pass. Shared settings, providers, subtitle tools, game catalog and save workflows, and other feature areas remain open. | Complete the workflow matrix against the same Flutter revision, with behavior and persistence tests for each shared workflow and explicit platform exclusions. |
 
 The package retrieved from the successful PS5 workflow is retained as a local
@@ -146,13 +151,17 @@ console-only exit condition in this table.
 
 ### Planned / not yet shipped: native Dolby Vision HDMI
 
-Pleazyng does not currently send a Standard Dolby Vision HDMI signal. The
-documented VideoOut app interface has no Standard DV vendor InfoFrame control.
+Pleazyng does not currently send a Standard Dolby Vision HDMI signal. Source
+includes managed ICC request, generation-fencing, receiver metadata and
+scanout sequencing code, but no concrete Sony OS adapter installs and publishes
+the DisplayArbiter. The normal app therefore reports dvControllerBound=false;
+the request path remains unbound and unqualified. The documented VideoOut app
+interface has no Standard DV vendor InfoFrame control.
 A firmware 13.60 PS5 Pro research report by [@Andrea-StartIt](https://github.com/Andrea-StartIt)
 also found no known ordinary-app route in its test setup. That report scopes
 the open investigation but is not a universal result for later firmware. Keep
-this capability marked unfinished until Pleazyng has an app-callable output
-route and a matching physical sink signal is verified. Do not send packed
+this capability marked unfinished until an authorized display owner binds the
+app-side request path and a matching physical sink signal is verified. Do not send packed
 opponent pixels through generic HDR10 or SDR scanout. Full source details are
 recorded in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).
 

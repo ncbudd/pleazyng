@@ -150,8 +150,8 @@
             skips=previousSkips;
             deckDirty=previousDeckDirty;
             if(dashboard)syncHomePicks();
-            if(!persistPickCollections(picks,watchlist))
-                page.hint="Could not restore the previous saved titles after the save failed.";
+            if(!persistPickCollections(picks,watchlist) || !persistActiveDiscovery())
+                page.hint="Could not restore the previous saved picks and Find Next history after the save failed.";
             return false;
         }
         return true;

@@ -297,9 +297,15 @@ See [the timing measurements](#check-frame-deadlines-with-real-decoding).
 
 ## Check an automatic onboard session against an HDMI analyzer
 
-This check requires a display grant. It rejects rehearsals, external
-controllers and captures with an unconfirmed stop or restoration. Leave
-**Dolby Vision** on **Auto**, play one uninterrupted fixture, stop the
+This is an acceptance procedure, not evidence that the route is presently
+bound. The app-side request and generation checks exist, but no concrete Sony
+OS adapter currently installs and publishes the generic DisplayArbiter. Until
+that adapter exists, an exported or synthetic controller result cannot prove a
+Sony HDMI packet.
+
+When a bound display grant is available, this check rejects rehearsals,
+external controllers and captures with an unconfirmed stop or restoration.
+Leave **Dolby Vision** on **Auto**, play one uninterrupted fixture, stop the
 movie and save the measurements before starting another test.
 
 Record three settled HDMI observations in order, before playback,

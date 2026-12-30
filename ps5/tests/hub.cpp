@@ -598,11 +598,13 @@ static void profileStoreChecks(){
     preferences.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6,\"subtitleSize\":3}";
     assert(profiles.setPreferences("default",preferences));
     assert(profiles.setCollections("default",{{"evo://plex/one","One"}},{}));
+    assert(profiles.setDiscovery("default","Watch","Revisit",{{"evo://plex/history:1","Earlier","Hidden"}}));
     const auto pin=plz::parental::hashPin("2468");assert(!pin.empty());
     std::string second;
     assert(profiles.create("  Kids  ",pin,&second));
     assert(second.size()==32 && second!="default" && profiles.activeId()=="default");
     assert(profiles.setCollections(second,{{"evo://plex/two","Two"}},{{"evo://plex/show","Show"}}));
+    assert(profiles.setDiscovery(second,"Listen","In progress",{{"evo://plex/history:2","Later","Skipped"}}));
     assert(profiles.setActive(second));
     assert(profiles.rename(second,"Young viewers"));
     plz::ProfileStore restored(path);
@@ -612,7 +614,13 @@ static void profileStoreChecks(){
     assert(!plz::parental::verifyPin("1357",restored.active()->pinHash));
     assert(restored.active()->picks.size()==1 && restored.active()->picks.front().title=="Two");
     assert(restored.active()->watchlist.size()==1 && restored.active()->watchlist.front().title=="Show");
+    assert(restored.active()->discoveryPresent && restored.active()->discoveryFamily=="Listen" &&
+           restored.active()->discoveryFamiliarity=="In progress" &&
+           restored.active()->discoveryHistory.size()==1 && restored.active()->discoveryHistory.front().title=="Later");
     assert(restored.find("default")->picks.front().title=="One");
+    assert(restored.find("default")->discoveryPresent && restored.find("default")->discoveryFamily=="Watch" &&
+           restored.find("default")->discoveryFamiliarity=="Revisit" &&
+           restored.find("default")->discoveryHistory.front().action=="Hidden");
     plz::PortableSettings stored;
     assert(restored.find("default")->preferencesPresent &&
            plz::parsePortableSettings(restored.find("default")->preferencesJson,stored));
@@ -630,6 +638,9 @@ static void profileStoreChecks(){
     assert(!restored.create("\n",""));
     assert(!restored.rename(second,std::string(97,'x')));
     assert(!restored.setCollections(second,{{"evo://plex/bad","unsafe://title"}},{}));
+    assert(!restored.setDiscovery(second,"Games","Any",{}));
+    assert(!restored.setDiscovery(second,"Anything","Any",{{"evo://plex/duplicate","One","Hidden"},
+                                                                {"evo://plex/duplicate","Two","Skipped"}}));
     assert(!restored.remove(second));
     assert(restored.setActive("default") && restored.remove(second));
     assert(!restored.remove("default"));
@@ -665,7 +676,8 @@ static void profilePreferenceMigrationChecks(){
     {
         std::ofstream legacy("pleazyng-library.json");
         assert(legacy);
-        legacy<<R"({"startup":"games","rotateHome":false,"homeRows":[
+        legacy<<R"({"startup":"games","rotateHome":false,"discoveryFamily":"Watch","discoveryFamiliarity":"Revisit",
+            "discoveryHistory":[{"ref":"evo://plex/video:0:710","title":"Legacy decision","action":"Hidden"}],"homeRows":[
             {"id":"browse"},{"id":"favorites","hidden":true},{"id":"resume"},
             {"id":"nextup"},{"id":"recent"},{"id":"latest"},{"id":"saved"},{"id":"libraries"}]})";
     }
@@ -674,6 +686,9 @@ static void profilePreferenceMigrationChecks(){
     assert(active && !active->preferencesPresent && h.startup=="games" &&
            h.homeOrder.front()=="browse" &&
            player.portable=="{\"schema\":1,\"motionSmoothing\":4,\"subtitleSize\":2}");
+    assert(active->discoveryPresent && active->discoveryFamily=="Watch" &&
+           active->discoveryFamiliarity=="Revisit" && active->discoveryHistory.size()==1 &&
+           active->discoveryHistory.front().title=="Legacy decision");
     player.exportOkay=true;
     assert(h.save());
     active=h.profileStore.active();
@@ -684,6 +699,8 @@ static void profilePreferenceMigrationChecks(){
            !migrated.rotateHome && migrated.hasPlayerSettings &&
            migrated.playerSettingsJson=="{\"schema\":1,\"motionSmoothing\":4,\"subtitleSize\":2}");
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("favorites") && !h.rotateHome);
+    assert(h.family=="Watch" && h.familiar=="Revisit" && h.decisions.size()==1 &&
+           h.decisions.front().title=="Legacy decision");
     std::remove("pleazyng-library.json");
     std::filesystem::remove_all(dir);
 }
@@ -715,6 +732,8 @@ static void profileSwitchChecks(){
     h.mosaic.keepPictures=false;h.autoFel=false;h.groupByServer=false;
     h.startup="games";h.homeOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
     h.hiddenBands={"recent"};h.rotateHome=false;
+    h.family="Watch";h.familiar="Revisit";
+    h.decisions={{"evo://plex/video:0:103","Default decision","Hidden"}};
     assert(h.save());
     std::string child;
     assert(h.profileStore.create("Child", "", &child));
@@ -722,6 +741,7 @@ static void profileSwitchChecks(){
 
     h.home();h.profileMenu();click("Child");
     assert(h.profileStore.activeId()==child && h.picks.empty() && h.watchlist.empty());
+    assert(h.family=="Anything" && h.familiar=="Any" && h.decisions.empty() && h.skips.empty());
     assert(h.appLanguage=="en" && !h.catalogList && h.appearance.density==3 && h.appearance.textSize==0 &&
            !h.appearance.solid && !h.appearance.still && !h.appearance.strongFocus && h.appearance.clock &&
            h.appearance.clockFormat==plztv::ClockFormat::System && h.appearance.badges &&
@@ -738,6 +758,9 @@ static void profileSwitchChecks(){
     player.portable=childPlayer;
     h.startup="search";h.homeOrder={"favorites","resume","nextup","recent","latest","saved","libraries","browse"};
     h.hiddenBands={"latest"};h.rotateHome=false;
+    h.family="Listen";h.familiar="In progress";
+    h.decisions={{"evo://plex/video:0:104","Child decision","Skipped"}};
+    h.skips={"evo://plex/video:0:104"};
     assert(h.save());
 
     const auto pin=plz::parental::hashPin("2468");assert(h.profileStore.setPinHash(child,pin));
@@ -749,6 +772,8 @@ static void profileSwitchChecks(){
            h.pcQuality.height==1440 && h.pcQuality.fps==120 && !h.pcQuality.hevc && !h.mosaic.keepPictures &&
            !h.autoFel && !h.groupByServer && player.portable==defaultPlayer);
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("recent") && !h.rotateHome);
+    assert(h.family=="Watch" && h.familiar=="Revisit" && h.decisions.size()==1 &&
+           h.decisions.front().title=="Default decision" && h.skips.empty());
     h.profileMenu(false);click("Child");assert(kb && secret);enter("1357");
     assert(h.profileStore.activeId()=="default");
     h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
@@ -760,6 +785,23 @@ static void profileSwitchChecks(){
            h.pcQuality.height==1080 && h.pcQuality.fps==30 && !h.pcQuality.hevc && !h.mosaic.keepPictures &&
            !h.autoFel && !h.groupByServer && player.portable==childPlayer);
     assert(h.startup=="search" && h.homeOrder.front()=="favorites" && h.hiddenBands.count("latest") && !h.rotateHome);
+    assert(h.family=="Listen" && h.familiar=="In progress" && h.decisions.size()==1 &&
+           h.decisions.front().title=="Child decision" && h.skips.size()==1 &&
+           h.skips.front()=="evo://plex/video:0:104");
+    plz::Hub restarted;
+    restarted.profileStore=plz::ProfileStore(std::string(dir)+"/profiles.json");
+    restarted.profileStoreReady=restarted.profileStore.load();
+    assert(restarted.profileStoreReady && restarted.profileStore.activeId()==child);
+    restarted.readDecisions(nullptr,false);
+    assert(restarted.decisions.size()==1 && restarted.decisions.front().action=="Skipped" &&
+           restarted.skips.size()==1 && restarted.skips.front()=="evo://plex/video:0:104");
+    restarted.dashboard=std::make_shared<plz::Hub::HomeState>();
+    restarted.overlay=true;restarted.busy=true;
+    restarted.findNext();
+    assert(restarted.skips.size()==1 && restarted.skips.front()=="evo://plex/video:0:104");
+    restarted.busy=false;
+    assert(restarted.deckInput(evo::PadButtons::Circle));
+    assert(restarted.decisions.empty() && restarted.skips.empty());
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film" &&
            h.watchlist.front().title=="Default queue");
@@ -769,6 +811,8 @@ static void profileSwitchChecks(){
            h.pcQuality.height==1440 && h.pcQuality.fps==120 && !h.pcQuality.hevc && !h.mosaic.keepPictures &&
            !h.autoFel && !h.groupByServer && player.portable==defaultPlayer);
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("recent") && !h.rotateHome);
+    assert(h.family=="Watch" && h.familiar=="Revisit" && h.decisions.size()==1 &&
+           h.decisions.front().title=="Default decision");
     player.failNextImport=true;
     h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
     assert(h.profileStore.activeId()=="default" && h.appLanguage=="fr-CA" &&

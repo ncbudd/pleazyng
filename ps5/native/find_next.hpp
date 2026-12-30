@@ -75,7 +75,14 @@
         }
         std::sort(localChoices.begin(),localChoices.end(),[](auto &a,auto &b){return natural(a.title,b.title);});
     }
-    void writeDecisions(cJSON *state){
+    bool persistActiveDiscovery(){
+        if(!profileStoreReady)return true;
+        std::vector<ProfileDecision> history;
+        history.reserve(decisions.size());
+        for(const auto& decision:decisions)history.push_back({decision.ref,decision.title,decision.action});
+        return profileStore.setDiscovery(profileStore.activeId(),family,familiar,history);
+    }
+    bool writeDecisions(cJSON *state){
         cJSON_AddStringToObject(state,"discoveryFamily",family.c_str());
         cJSON_AddStringToObject(state,"discoveryFamiliarity",familiar.c_str());
         auto *list=cJSON_CreateArray();cJSON_AddItemToObject(state,"discoveryHistory",list);
@@ -85,24 +92,71 @@
             cJSON_AddStringToObject(row,"title",d.title.c_str());
             cJSON_AddStringToObject(row,"action",d.action.c_str());
         }
+        return persistActiveDiscovery();
     }
-    void readDecisions(cJSON *state){
+    void readDecisions(cJSON *state,bool migrateLegacy=false){
+        decisions.clear();skips.clear();family="Anything";familiar="Any";
+        const auto* profile=profileStoreReady?profileStore.active():nullptr;
+        if(profile && profile->discoveryPresent){
+            family=profile->discoveryFamily;familiar=profile->discoveryFamiliarity;
+            for(const auto& decision:profile->discoveryHistory)
+                if(validPick(decision.ref,decision.title))
+                    decisions.push_back({decision.ref,decision.title,decision.action});
+            find_next_state::restoreSkipUndo(decisions,skips);
+            return;
+        }
+        if(!migrateLegacy)return;
         string f=str(state,"discoveryFamily"),k=str(state,"discoveryFamiliarity");
         if(f=="Watch" || f=="Listen" || f=="Read")family=f;
         if(k=="New to me" || k=="In progress" || k=="Revisit")familiar=k;
         auto *list=prop(state,"discoveryHistory");
-        if(!cJSON_IsArray(list))return;
-        std::set<string> seen;
-        for(auto *row=list->child;row && decisions.size()<256;row=row->next){
-            string ref=str(row,"ref"),title=str(row,"title"),action=str(row,"action");
-            if((action=="Skipped" || action=="Hidden" || action=="Saved") &&
-               validPick(ref,title) && seen.insert(ref).second)decisions.push_back({ref,title,action});
+        if(cJSON_IsArray(list)){
+            std::set<string> seen;
+            for(auto *row=list->child;row && decisions.size()<256;row=row->next){
+                string ref=str(row,"ref"),title=str(row,"title"),action=str(row,"action");
+                if((action=="Skipped" || action=="Hidden" || action=="Saved") &&
+                   validPick(ref,title) && seen.insert(ref).second)decisions.push_back({ref,title,action});
+            }
         }
+        find_next_state::restoreSkipUndo(decisions,skips);
+        if(profile && !persistActiveDiscovery())
+            page.hint="Could not move Find Next history into this profile's storage.";
     }
     void forgetDecision(const string& ref){
         decisions.erase(std::remove_if(decisions.begin(),decisions.end(),[&](auto& x){return x.ref==ref;}),decisions.end());
         skips.erase(std::remove(skips.begin(),skips.end(),ref),skips.end());
         deckDirty=true;
+    }
+    bool persistDeckFilters(const string& nextFamily,const string& nextFamiliar){
+        const string previousFamily=family,previousFamiliar=familiar;
+        const bool previousDeckDirty=deckDirty;
+        page.hint.clear();
+        bool persisted=find_next_state::applyAndPersist(
+            [this,&nextFamily,&nextFamiliar]{
+                family=nextFamily;familiar=nextFamiliar;deckDirty=true;
+            },
+            [this]{return save();},
+            [this,previousFamily,previousFamiliar,previousDeckDirty]{
+                family=previousFamily;familiar=previousFamiliar;deckDirty=previousDeckDirty;
+                if(!persistActiveDiscovery())
+                    page.hint="Could not restore this profile's previous Find Next filters.";
+            });
+        if(!persisted && page.hint.empty())page.hint="Could not save these suggestion filters.";
+        return persisted;
+    }
+    bool restoreSkipped(){
+        const bool previousDeckDirty=deckDirty;
+        page.hint.clear();
+        bool persisted=find_next_state::clearSkipped(
+            decisions,skips,
+            [this]{deckDirty=true;return save();},
+            [this,previousDeckDirty]{
+                deckDirty=previousDeckDirty;
+                if(!persistActiveDiscovery())
+                    page.hint="Could not restore this profile's previous Find Next history.";
+            });
+        if(!persisted && page.hint.empty())page.hint="Could not restore skipped titles. Your history is unchanged.";
+        return persisted;
     }
     void deckDecision(const string& action){
         if(choices.empty() || (action!="Saved" && action!="Skipped" && action!="Hidden"))return;
@@ -122,7 +176,7 @@
             skips=previousSkips;
             deckDirty=previousDeckDirty;
             if(dashboard)syncHomePicks();
-            if(!persistPickCollections(picks,watchlist))
+            if(!persistPickCollections(picks,watchlist) || !persistActiveDiscovery())
                 page.hint="Could not restore the previous saved titles after the decision save failed.";
             return;
         }
@@ -131,9 +185,29 @@
     void deckHistory(bool remember=true){
         show("Pick history","Choose a decision to put the title back into rotation.",remember);
         for(auto d:decisions)add(d.title,d.action,d.action=="Saved"?"Remove from picks":"Restore",[this,d]{
-            forgetDecision(d.ref);
-            if(d.action=="Saved")setPick(d.ref,d.title,false);
-            save();deckHistory(false);
+            const bool previousDeckDirty=deckDirty;
+            bool collectionsRestored=true;
+            page.hint.clear();
+            bool restored=find_next_state::restoreDecision(
+                decisions,skips,picks,d.ref,d.action=="Saved",
+                [this,d]{
+                    deckDirty=true;
+                    if(dashboard)syncHomePicks();
+                    return save();
+                },
+                [this,previousDeckDirty,&collectionsRestored]{
+                    deckDirty=previousDeckDirty;
+                    if(dashboard)syncHomePicks();
+                    collectionsRestored=persistPickCollections(picks,watchlist) && persistActiveDiscovery();
+                });
+            if(!restored){
+                if(!collectionsRestored)
+                    page.hint="Could not restore the previous saved titles after history restore failed.";
+                else if(page.hint.empty())
+                    page.hint="Could not restore this title. Its history entry is unchanged.";
+                return;
+            }
+            deckHistory(false);
         });
         if(decisions.empty())add("Back","No decisions yet","",[this]{back();});
     }
@@ -141,16 +215,19 @@
         show("Tune suggestions","Filter your connected and offline libraries.",remember);
         for(string group:{"Anything","Watch","Listen","Read"})
             add(group,"Type",group==family?"Selected":"",[this,group]{
-                family=group;deckDirty=true;save();int pos=page.pos;tuneDeck(false);page.pos=pos;
+                if(!persistDeckFilters(group,familiar))return;
+                int pos=page.pos;tuneDeck(false);page.pos=pos;
             });
         for(string status:{"Any","New to me","In progress","Revisit"})
             add(status,"Familiarity",status==familiar?"Selected":"",[this,status]{
-                familiar=status;deckDirty=true;save();int pos=page.pos;tuneDeck(false);page.pos=pos;
+                if(!persistDeckFilters(family,status))return;
+                int pos=page.pos;tuneDeck(false);page.pos=pos;
             });
-        add("Reset filters","All media and progress states","",[this]{family="Anything";familiar="Any";deckDirty=true;save();back();});
+        add("Reset filters","All media and progress states","",[this]{
+            if(persistDeckFilters("Anything","Any"))back();
+        });
         add("Show skipped titles again","Keep hidden titles and saved picks","",[this]{
-            decisions.erase(std::remove_if(decisions.begin(),decisions.end(),[](auto& x){return x.action=="Skipped";}),decisions.end());
-            skips.clear();deckDirty=true;save();back();
+            if(restoreSkipped())back();
         });
     }
     void rebuildDeck(){
@@ -249,7 +326,24 @@
         using namespace PadButtons;
         if(!inDeck() || reading || game.live() || mosaic.active || busy)return false;
         if((keys&Circle) && !skips.empty()){
-            deckKey=skips.back();forgetDecision(deckKey);save();
+            string ref=skips.back();
+            const string previousDeckKey=deckKey;
+            const bool previousDeckDirty=deckDirty;
+            page.hint.clear();
+            bool restored=find_next_state::restoreDecision(
+                decisions,skips,picks,ref,false,
+                [this]{deckDirty=true;return save();},
+                [this,previousDeckKey,previousDeckDirty]{
+                    deckKey=previousDeckKey;
+                    deckDirty=previousDeckDirty;
+                    if(!persistActiveDiscovery())
+                        page.hint="Could not restore this profile's previous Find Next history.";
+                });
+            if(!restored){
+                if(page.hint.empty())page.hint="Could not undo this skip. The title remains skipped.";
+                return true;
+            }
+            deckKey=ref;
             page.rows.clear();updateDeck();return true;
         }
         if(keys&Options){tuneDeck();return true;}
@@ -270,7 +364,7 @@
     void findNext(){
         show("Find your next","Discover media from your libraries");
         if(!dashboard)beginFeed();
-        deckKey.clear();skips.clear();deckPos=0;deckDirty=true;
+        deckKey.clear();deckPos=0;deckDirty=true;
         collectLocal();page.details=std::make_shared<plztv::Details>();page.details->discovery=true;
         updateDeck();
     }
