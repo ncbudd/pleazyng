@@ -258,6 +258,13 @@ esac
 echo "reading manifests for ${REVISION:0:12} from $SOURCE"
 fetch_manifest artifacts.json
 fetch_manifest versions.json
+# The Release/iphoneos codec build validates the exact Swift package and
+# device archives in addition to the Xcode and SwiftPM pins.
+if [[ "$TARGET_REPO" == "snapetech-org/mpv-build" ]] &&
+   { [[ -f scripts/apple/ffmpeg-codec-registry.lock.json ]] ||
+     grep -q 'build_ffmpeg_codec_registry.py' ios/Runner.xcodeproj/project.pbxproj; }; then
+  fetch_manifest Package.swift
+fi
 
 # ---- collect the Apple pin sites ------------------------------------------
 
@@ -287,7 +294,7 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
 fi
 
 MPV_BUILD_REVISION="$REVISION" MPV_BUILD_MANIFEST_DIR="$MANIFEST_DIR" MPV_BUILD_REPO="$TARGET_REPO" \
-  python3 - "${#PROJECTS[@]}" "${PROJECTS[@]}" "${LOCKS[@]}" <<'PY'
+  python3 -B - "${#PROJECTS[@]}" "${PROJECTS[@]}" "${LOCKS[@]}" <<'PY'
 """Rewrite the native requirement, SwiftPM pins, mpv-build.lock.json and
 Gradle's verification metadata.
 
@@ -874,6 +881,14 @@ lock = build_lock()
 if lock is not None:
     stage(LOCK_PATH, json.dumps(lock, indent=2, sort_keys=True) + "\n")
     stage(VERIFICATION_PATH, verification_metadata(lock["artifacts"].get("android", {}).get("aar")))
+
+if not errors and (manifest_dir / "Package.swift").is_file():
+    from scripts.apple import sync_ffmpeg_codec_registry as registry
+    from zipfile import BadZipFile
+    try:
+        stage(registry.build.LOCK, registry.prepare(Path.cwd(), manifest_dir, revision))
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError, BadZipFile) as error:
+        errors.append(f"iOS codec profile verification failed before moving native pins: {error}")
 
 if errors:
     for error in errors:

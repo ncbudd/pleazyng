@@ -2,6 +2,7 @@
 """Sync all native pins to verified fork main, or reject a stale build pin."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -30,6 +31,19 @@ def use_pinned_revision(producer: Path, commit: str) -> None:
     command("git", "checkout", "--quiet", "--detach", commit, cwd=producer)
 
 
+def verify_codec_pin(root: Path, producer: Path, revision: str) -> None:
+    profile = root / "scripts/apple/ffmpeg-codec-registry.lock.json"
+    project = root / "ios/Runner.xcodeproj/project.pbxproj"
+    if not profile.exists():
+        if project.is_file() and "build_ffmpeg_codec_registry.py" in project.read_text():
+            raise ValueError("Missing iOS codec profile for the selected native pin")
+        return
+    lock = json.loads(profile.read_bytes())
+    manifest = hashlib.sha256((producer / "Package.swift").read_bytes()).hexdigest()
+    if lock.get("mpv_build_revision") != revision or lock.get("package_manifest_sha256") != manifest:
+        raise ValueError("The iOS codec profile and native Swift package pins disagree. Re-run native sync.")
+
+
 def sync(root: Path, producer: Path, *, check: bool, allow_pinned: bool = False) -> str:
     """Verify the producer before invoking the atomic, receipt-aware pin writer."""
     revision = command("git", "rev-parse", "HEAD", cwd=producer)
@@ -40,6 +54,7 @@ def sync(root: Path, producer: Path, *, check: bool, allow_pinned: bool = False)
         if allow_pinned and pinned:
             use_pinned_revision(producer, lock_commit)
             verify_groups(producer)
+            verify_codec_pin(root, producer, lock_commit)
             print(f"Using the verified pinned native revision: {REPO}@{lock_commit}", flush=True)
             return lock_commit
         raise ValueError(
@@ -49,6 +64,8 @@ def sync(root: Path, producer: Path, *, check: bool, allow_pinned: bool = False)
             "If already tagged, use the next release; never move the tag."
         )
     verify_groups(producer)
+    if check:
+        verify_codec_pin(root, producer, revision)
     # Do not write a pin after main advances during verification. A subsequent
     # build preflight checks again; an in-flight build keeps its immutable pin.
     latest = command("git", "ls-remote", URL, "refs/heads/main").split()[0]

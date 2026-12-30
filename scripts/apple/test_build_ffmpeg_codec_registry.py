@@ -7,10 +7,13 @@ import struct
 import sys
 import tempfile
 import unittest
+from zipfile import ZipFile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_ffmpeg_codec_registry as build
+sys.path.insert(0, str(build.ROOT))
+from scripts.apple import sync_ffmpeg_codec_registry as promotion
 
 
 def object_fixture(sections, symbols, *, cpu=0x100000C, target=2, minimum=14 << 16, flags=0x2000):
@@ -262,6 +265,35 @@ class CodecRegistryBuildTests(unittest.TestCase):
         with patch.object(build.packages, 'package_revision', return_value='unreviewed revision'):
             with self.assertRaisesRegex(ValueError, 'package revision'):
                 build.validate_artifacts(source, self.root, lock)
+
+    def test_changed_ios_archive_must_preserve_headers_and_complete_vendor_registry(self):
+        lock = copy.deepcopy(self.lock)
+        lock['headers']['libavcodec'] = {'avcodec.h': build.digest(b'reviewed')}
+        device = lock['artifacts']['Libavcodec']['device_path']
+        path = self.root / 'Libavcodec.zip'
+        refs = [r['symbol'] for r in lock['registry']['records']]
+
+        def package(order, header=b'reviewed'):
+            obj = registry_fixture(lock, references=order)
+            ar_header = f"{'allcodecs.o':16}{'0':12}{'0':6}{'0':6}{'100644':8}{len(obj):10}`\n".encode()
+            raw = b'!<arch>\n' + ar_header + obj + b'\n' * (len(obj) % 2)
+            with ZipFile(path, 'w') as archive:
+                archive.writestr(device, raw)
+                archive.writestr(str(Path(device).parent) + '/Headers/avcodec.h', header)
+            expected = {'device_sha256': build.digest(raw), 'thin_sha256': build.digest(raw),
+                        'registry_object_sha256': build.digest(obj)}
+            return build.digest(path.read_bytes()), expected
+
+        digest, expected = package(refs)
+        self.assertEqual(promotion.inspect_device(path, 'Libavcodec', lock, digest), expected)
+        with self.assertRaisesRegex(ValueError, 'archive digest'):
+            promotion.inspect_device(path, 'Libavcodec', lock, '0' * 64)
+        for order, header, reason in ((refs[::-1], b'reviewed', 'priority or order'),
+                                      (refs[:-1], b'reviewed', 'references'),
+                                      (refs, b'unreviewed', 'headers')):
+            digest, _ = package(order, header)
+            with self.assertRaisesRegex(ValueError, reason):
+                promotion.inspect_device(path, 'Libavcodec', lock, digest)
 
     def test_object_contract_accepts_exact_api_order_and_null_termination(self):
         result = build.verify_object(registry_fixture(self.lock), self.lock)

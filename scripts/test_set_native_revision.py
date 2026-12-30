@@ -803,6 +803,67 @@ class SetNativeRevisionTest(unittest.TestCase):
                         "https://github.com/snapetech-org/mpv-build.git"], check=True)
         return repo, commit
 
+    def test_fork_promotion_moves_ios_codec_lock_and_rejects_drift_before_writing(self):
+        scripts = self.root / "scripts"
+        shutil.copy2(SCRIPT_DIR / "prepare_native_downloads.py", scripts)
+        for module in ("sync_ffmpeg_codec_registry", "build_ffmpeg_codec_registry", "measure_ffmpeg_codec_registry",
+                       "verify_ffmpeg_codec_registry", "prune_static_mpv_frameworks"):
+            shutil.copy2(SCRIPT_DIR / "apple" / (module + ".py"), scripts / "apple")
+        filename = "apple/ffmpeg-codec-registry.lock.json"
+        profile = json.loads((SCRIPT_DIR / filename).read_bytes())
+        # The fixture app has no playback source files. Preserve the real
+        # codec inventory, device hashes, and reviewed header manifests.
+        profile.update(sources={}, consumer_files={}, consumer_regions=[], consumer_api_inventory={})
+        codec_lock = scripts / filename
+        codec_lock.write_text(json.dumps(profile, indent=2) + "\n")
+        artifacts = complete_native_artifacts()
+        group = artifacts["platforms"]["apple"]
+        base = group["assetBase"] = "https://github.com/snapetech-org/mpv-build/releases/download/binaries-apple"
+        libs = group["libraries"]
+        libs["FFmpeg"] = {"frameworks": {}}
+        swift = ""
+        for name, item in profile["artifacts"].items():
+            lib = libs["libmpv" if name == "Libmpv" else "FFmpeg"]
+            asset = item["url"].rsplit("/", 1)[1]
+            package = lib["frameworks"].setdefault(name, {})
+            package.update(asset=asset, checksum=item["sha256"])
+            swift += (f'.binaryTarget(name: "{name}", url: "{base}/{asset}", '
+                      f'checksum: "{item["sha256"]}"),\n')
+        receipt = libs["libmpv"]["frameworks"]["Libmpv"]["capabilities"]
+        mpv = profile["artifacts"]["Libmpv"]
+        receipt["artifactSha256"] = mpv["sha256"]
+        previous = receipt["appleSlices"][0]["binary"]
+        receipt["appleSlices"][0]["binary"] = mpv["device_path"]
+        receipt["binaries"].remove(previous)
+        receipt["binaries"].append(mpv["device_path"])
+        for key in ("binaryArchitectures", "binarySha256", "neuralFilters"):
+            receipt[key][mpv["device_path"]] = receipt[key].pop(previous)
+        receipt["binarySha256"][mpv["device_path"]] = mpv["device_sha256"]
+        repo, _ = self._fork_producer(artifacts)
+        versions = {"formatVersion": 1, "components": {"ffmpeg": {"commit": profile["source_commit"]}}}
+        (repo / "versions.json").write_text(json.dumps(versions))
+        (repo / "Package.swift").write_text(swift)
+        revision = self._advance(repo)
+        result = self._run(revision, "--repo", str(repo))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        profile.update(mpv_build_revision=revision, package_manifest_sha256=hashlib.sha256(swift.encode()).hexdigest())
+        self.assertEqual(json.loads(codec_lock.read_bytes()), profile)
+        before = self._snapshot()
+        root_lock = (self.root / "mpv-build.lock.json").read_bytes()
+        for kind in ("manifest", "source", "receipt"):
+            (repo / "Package.swift").write_text(swift.replace("Libavcodec", "Other") if kind == "manifest" else swift)
+            versions["components"]["ffmpeg"]["commit"] = "0" * 40 if kind == "source" else profile["source_commit"]
+            (repo / "versions.json").write_text(json.dumps(versions))
+            if kind == "receipt":
+                receipt["binarySha256"][mpv["device_path"]] = "0" * 64
+                (repo / "artifacts.json").write_text(json.dumps(artifacts))
+            result = self._run(self._advance(repo), "--repo", str(repo))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("iOS codec profile verification failed", result.stderr)
+            self.assertEqual(before, self._snapshot())
+            self.assertEqual(root_lock, (self.root / "mpv-build.lock.json").read_bytes())
+            self.assertEqual(json.loads(codec_lock.read_bytes()), profile)
+
     def test_fork_promotion_preserves_complete_package_receipts_without_claiming_execution(self) -> None:
         repo, commit = self._fork_producer(complete_native_artifacts())
         result = self._run(commit, "--repo", str(repo))

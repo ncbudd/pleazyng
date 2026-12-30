@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prevent stale or unpublished native inputs from reaching a release."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -44,6 +45,25 @@ class NativeSyncTests(unittest.TestCase):
         self.assertEqual([c.args[-1] for c in calls if "scripts/keys.py" in c.args],
                          list(native.GROUPS))
         self.assertFalse(any("scripts/set_native_revision.sh" in c.args for c in calls))
+
+    def test_codec_pin_checks_both_current_and_frozen_apple_packages(self):
+        self.producer.mkdir()
+        manifest = b"swift package"
+        (self.producer / "Package.swift").write_bytes(manifest)
+        profile = self.root / "scripts/apple/ffmpeg-codec-registry.lock.json"
+        profile.parent.mkdir(parents=True)
+        for frozen in (False, True):
+            revision = "b" * 40 if frozen else self.revision
+            self.write_lock(native.REPO, revision)
+            for sha, digest, valid in ((revision, hashlib.sha256(manifest).hexdigest(), True),
+                                       ("c" * 40, hashlib.sha256(manifest).hexdigest(), False),
+                                       (revision, "0" * 64, False)):
+                profile.write_text(json.dumps({"mpv_build_revision": sha, "package_manifest_sha256": digest}))
+                if valid:
+                    self.run_sync(check=True, allow_pinned=frozen)
+                else:
+                    with self.assertRaisesRegex(ValueError, "iOS codec profile"):
+                        self.run_sync(check=True, allow_pinned=frozen)
 
     def test_stale_or_wrong_fork_pin_fails_before_build(self):
         for repo, revision in ((native.REPO, "b" * 40), ("edde746/mpv-build", self.revision)):

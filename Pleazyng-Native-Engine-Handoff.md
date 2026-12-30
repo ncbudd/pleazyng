@@ -157,7 +157,14 @@ git diff --stat
 git status --short
 ```
 
-Inspect the complete diff. The writer covers the root lock, Android Gradle verification metadata, three Apple Runner projects, both SwiftPM locks per Apple platform, and the static framework probe project. Some files may already match. Verify receipt coverage for Apple slices, Android ABIs, Linux and Windows architectures, ordered PCM, FEL and applicable motion capabilities. Keep all checksums and licensing checks enabled. Never hand-edit the lock or accept `--allow-pinned` as completion.
+Inspect the complete diff. The writer covers the root lock, Android Gradle verification metadata, three Apple Runner projects, both SwiftPM locks per Apple platform, the iOS FFmpeg codec registry lock and the static framework probe project. Some files may already match. Verify receipt coverage for Apple slices, Android ABIs, Linux and Windows architectures, ordered PCM, FEL and applicable motion capabilities. Keep all checksums and licensing checks enabled. Never hand-edit the lock or accept `--allow-pinned` as completion.
+
+The pin writer reads Package.swift at the same revision as the artifact
+manifest. For changed iOS archives it uses the GitHub CLI to fetch and
+verify the published bytes. It checks the device binaries, public FFmpeg
+headers, original codec order and libmpv receipt before writing the pins.
+If the FFmpeg source or codec contract changes, review that change before
+promotion. Keep the iOS release build and exported IPA verification enabled.
 
 ## 5. Test before pushing
 
@@ -210,6 +217,7 @@ Start from the clean app checkout used above. Review every path before committin
 ```bash
 cd "$A"
 git add -- mpv-build.lock.json android/gradle/verification-metadata.xml \
+  scripts/apple/ffmpeg-codec-registry.lock.json \
   scripts/apple/static-mpv-framework-probe/Probe.xcodeproj/project.pbxproj
 for platform in ios macos tvos; do
   git add -- "$platform/Runner.xcodeproj/project.pbxproj" \
