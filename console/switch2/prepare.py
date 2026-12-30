@@ -325,3 +325,35 @@ edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
 
 edit("main.c","                followLoop(&app, now);",'                plzWatchTick(app.player,now,pressed!=0);\n                followLoop(&app, now);')
 edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)plzWatchDraw(now);\n        uiDrawNotices(app.notice_views,")
+
+# Count what reached the presenter, excluding previews, stale queue entries
+# and skipped midpoints. The standalone JSON never includes source paths.
+edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, midpoints, budget_misses;
+    unsigned shown;""")
+edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
+        if (v->shown.plz.used) {
+            if (v->shown.plz.residual) ++v->stats.fel;
+            else ++v->stats.rpu;
+        }""")
+edit("video.c","if((av_gettime_relative()-start)*1000+2000000>=gap)v->backoff=120;",
+     "if((av_gettime_relative()-start)*1000+2000000>=gap){v->backoff=120;++v->stats.budget_misses;}")
+edit("video.c","v->mid.id=++v->frame_id;","v->mid.id=++v->frame_id;++v->stats.midpoints;")
+edit("video.c","    VideoStats s = v->stats;", """    pthread_mutex_t *lock = (pthread_mutex_t *)&v->lock;
+    pthread_mutex_lock(lock);
+    VideoStats s = v->stats;""")
+edit("video.c","v->copy_total_ms / s.decoded : 0.0;",
+     "v->copy_total_ms / s.decoded : 0.0;\n    pthread_mutex_unlock(lock);")
+edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats s = playerStats(app->player);
+    appConfigPath(path, sizeof(path), "last-playback.json");
+    FILE *stats_file=fopen(path,"w");
+    if(stats_file) {
+        fprintf(stats_file,
+            "{\"schema\":1,\"platform\":\"switch2\",\"decoded\":%u,\"shown\":%u,"
+            "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"midpoints\":%u,"
+            "\"midpointMisses\":%u,\"seeks\":%u,\"rebuffers\":%u,\"serverConverted\":%d,"
+            "\"elapsedMs\":%llu,\"error\":%d}\n",
+            s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.midpoints,s.budget_misses,
+            app->seeks,playerRebuffers(app->player),!!app->playing_converted,
+            (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
+        fclose(stats_file);
+    }''')

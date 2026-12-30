@@ -3,11 +3,38 @@
     StorageFile local{nullptr};
     std::shared_ptr<embedded::Decoder> decoder;
     S lastPath;
-    void releaseDecoder() {
+    hstring report;
+    fire_and_forget saveReport() {
+        if(report.empty())co_return;
+        auto data=report;
+        auto id=generation;
+        try {
+            auto folder=ApplicationData::Current().LocalFolder();
+            auto file=co_await folder.CreateFileAsync(L"last-playback.json",CreationCollisionOption::ReplaceExisting);
+            co_await FileIO::WriteTextAsync(file,data);
+            if(id==generation)status.Text(L"Saved LocalState / last-playback.json");
+        }catch(...) {
+            if(id==generation)status.Text(L"Could not save playback report.");
+        }
+    }
+    void releaseDecoder(bool failed=false) {
         if(decoder) {
             decoder->input.stopped=true;
             // While open is running the worker still owns the decoder fields.
             if (!playing) {decoder.reset();return;}
+            try {
+                JsonObject data;
+                data.Insert(L"platform",JsonValue::CreateStringValue(L"xbox"));
+                auto count=[&](const wchar_t *name,unsigned n){data.Insert(name,JsonValue::CreateNumberValue(n));};
+                count(L"schema",1);count(L"width",decoder->width);count(L"height",decoder->height);
+                count(L"profile",decoder->profile);count(L"error",failed?1u:0u);
+                count(L"fel",decoder->enhanced.load());count(L"rpuOnly",decoder->mapped.load());
+                count(L"midpoints",decoder->generated.load());count(L"gpu",decoder->onGpu.load());
+                count(L"d3d11va",decoder->decodedOnDevice.load());
+                count(L"overBudget",decoder->missed.load());count(L"peakUs",decoder->maximumUs.load());
+                count(L"sourceFrames",decoder->delivered.load());
+                report=data.Stringify();
+            }catch(...) {report.clear();}
             lastPath=L"Last embedded playback   •   "+std::to_wstring(decoder->delivered.load())+
                 L" source frames   •   "+std::to_wstring(decoder->missed.load())+L" over budget   •   "+
                 std::to_wstring(decoder->maximumUs.load()/1000)+L" ms peak\n"+
@@ -73,7 +100,7 @@
         auto ticks=position();
         if(ticks>0)current.ticks=ticks;
         bool retry=trySoftware&&decoder&&decoder->usedDevice;
-        timer.Stop();releaseDecoder();
+        timer.Stop();releaseDecoder(true);
         if(retry) {
             status.Text(L"Retrying enhancement with software decode…");
             stream(false);return;

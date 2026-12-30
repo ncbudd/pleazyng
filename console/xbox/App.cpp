@@ -307,6 +307,10 @@ struct App : ApplicationT<App> {
         pairing=true;
         append(label(L"These are runtime queries. The TV still needs to confirm the actual signal.",18));
         append(label(surfaceInfo()));
+        if(!report.empty()) {
+            append(label(lastPath,17));
+            button(L"Save last embedded playback report",[this]{saveReport();});
+        }
         ProtectionCapabilities support;
         for(auto const& q:xboxprobe::probePlan()) {
             auto query=XboxMedia::playreadyFeature(q.codec,q.dims,q.hdr,q.display,q.displayBpc);
@@ -957,7 +961,7 @@ struct App : ApplicationT<App> {
         leaveRoom();
         ++generation; timer.Stop();
         if(!failed)progress(L"Stopped");
-        releaseDecoder();local=nullptr;playing=false;
+        releaseDecoder(failed);local=nullptr;playing=false;
         restoreDisplay();
         screen.Visibility(Visibility::Collapsed);
         page.IsHitTestVisible(true); scroll.Visibility(Visibility::Visible);
