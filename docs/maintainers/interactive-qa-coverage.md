@@ -48,9 +48,10 @@ screenshots and accessibility trees remain under
 `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52849085081/failure-screens/`.
 The two flow fixes are not platform-qualified until rerun.
 
-The current interactive workflows target hosted runners, and their task
-workflow paths are not in the live Packer JIT admission catalog. Under the
-2026-12-30 private-JIT directive, no replacement hosted run was dispatched.
+The current interactive workflows target hosted runners, and Packer's
+current-main source policy does not admit these branch-scoped QA workflow
+paths. Under the 2026-12-30 private-JIT directive, no replacement hosted run
+was dispatched.
 The live broker has two active Linux JIT guests and one active Apple JIT job
 for other work; these are preserved. A branch-scoped, exact-workflow private
 route is still required before requalification can resume. Historical hosted
