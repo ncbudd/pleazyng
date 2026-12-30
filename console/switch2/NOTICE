@@ -15,3 +15,8 @@ To rebuild from the corresponding source archive on a Docker host, run from its 
 The player directory is already prepared. FFmpeg and libsmb2 versions, checksums and
 patches are in the included Dockerfiles. The remaining libraries come from devkitPro
 and ouncebrew, as described in the toolchain recipe.
+
+Watch Together uses Pleazyng's PS5 room protocol, adapted for libcurl and
+the Switch 2 player. Includes cJSON by Dave Gamble and contributors (MIT).
+https://github.com/DaveGamble/cJSON/tree/c859b25da02955fef659d658b8f324b5cde87be3
+See player/LICENSE.cJSON and the included player/source/cJSON.c and cJSON.h.

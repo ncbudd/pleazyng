@@ -22,7 +22,10 @@ on:
       - 'console/video/**'
       - 'console/verify.py'
       - 'console/common/**'
+      - 'console/tests/party*'
       - 'assets/branding/pleazyng-approved.png'
+      - 'ps5/native/party.hpp'
+      - 'ps5/native/party_socket.hpp'
       - 'ps5/native/fel.hpp'
       - 'ps5/native/dv_base.h'
       - 'ps5/native/motion_weights.hpp'
@@ -78,7 +81,7 @@ jobs:
           fi
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get install -y --no-install-recommends imagemagick libavcodec-dev libavutil-dev glslang-tools
+          sudo apt-get install -y --no-install-recommends imagemagick libavcodec-dev libavutil-dev glslang-tools libcurl4-openssl-dev libssl-dev python3-websockets
           bash console/switch2/build.sh "$VERSION" "$RUNNER_TEMP/switch2"
       - name: Inspect package and record provenance
         if: steps.mode.outputs.append_only != 'true'

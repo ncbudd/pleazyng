@@ -7,6 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "console/video"))
 from extract import generate
+from prepare_party import prepare
 
 tree = Path(sys.argv[1])
 src = tree / "source"
@@ -199,10 +200,11 @@ edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || 
     }
     v->width = par->width & ~1;""")
 
+prepare(src, Path(sys.argv[2]))
 # Ship the same book, controller and motion code used by the Xbox client.
 for name in ("novel.h", "midpoint.h", "game_wire.h", "game_avc.h", "record_ts.h"):
     shutil.copy(ROOT / "console/common" / name, src)
-for name in ("extras.h", "extras.c", "game.c", "record.c"):
+for name in ("extras.h", "extras.c", "game.c", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
 edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")
@@ -228,7 +230,7 @@ for name in ("main.c","app_settings.c"):
     edit(name, '#include "app.h"', '#include "app.h"\n#include "extras.h"')
 edit("settings.h","    SETTING_FEL,", "    SETTING_FEL, SETTING_NEURAL, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES,")
 edit("settings.h","bool fel_auto;","bool fel_auto, neural;")
-edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Record live TV"), N_("Multiview controls"),')
+edit("settings.c",'N_("Dolby Vision FEL"),','N_("Dolby Vision FEL"), N_("Motion smoothing"), N_("Reading room"), N_("Game streaming"), N_("Record live TV"), N_("Multiview and Watch Together"),')
 edit("settings.c","SETTING_FEL, SETTING_JF_QUALITY, SETTING_COUNT","SETTING_FEL, SETTING_NEURAL, SETTING_JF_QUALITY, SETTING_BOOKS, SETTING_GAMES, SETTING_RECORDER, SETTING_PANES")
 edit("settings.c","c->fel_auto = true;","c->fel_auto = true;\n    c->neural = false;")
 edit("settings.c",'else if (isKey(line, length, "fel_auto"))','else if (isKey(line, length, "neural"))\n        c->neural = !strcmp(value, "1");\n    else if (isKey(line, length, "fel_auto"))')
@@ -239,7 +241,7 @@ edit("settings.c","case SETTING_FEL: snprintf",'case SETTING_NEURAL: snprintf(ou
 edit("app_settings.c","    case SETTING_LIBRARY:",'''    case SETTING_BOOKS: plzShelf(); break;
     case SETTING_GAMES: plzGames(); break;
     case SETTING_RECORDER: plzRecord(); break;
-    case SETTING_PANES: appShowMessage(app,"Play a video, then press ZL + ZR to add a pane.",now); break;
+    case SETTING_PANES: appShowMessage(app,"In playback: ZL + ZR adds a pane. ZL + Y opens Watch Together.",now); break;
     case SETTING_LIBRARY:''')
 edit("app_settings.c","        settingStep(&app->config, row, delta);","        settingStep(&app->config, row, delta);\n        plzSetMotion(app->config.neural);")
 edit("main.c","    loadSettings(&app, folder, sizeof(folder));","    loadSettings(&app, folder, sizeof(folder));\n    plzSetMotion(app.config.neural);")
@@ -247,12 +249,15 @@ edit("main.c","        appUpdatesTick(&app, now);","""        if (!app.player &&
             gfxEnd();continue;
         }
         appUpdatesTick(&app, now);""")
-edit("main.c","            bool keep = playerInput(",'''            pressed=plzPaneButtons(pressed,padGetButtonsDown(&pad),padGetButtons(&pad),now);
-            bool keep = playerInput(''')
+edit("main.c","            bool keep = playerInput(",'''            bool modal=plzWatchInput(app.player,!appPlayingLive(&app) && !app.menu.open && app.app_menu==APP_MENU_NONE,
+                                     padGetButtonsDown(&pad),padGetButtons(&pad),now);
+            if(modal)plzResetChord();
+            else pressed=plzPaneButtons(pressed,padGetButtonsDown(&pad),padGetButtons(&pad),now);
+            bool keep = modal || playerInput(''')
 edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    if (plzGrid(app->player,frame,now)) return;
     if (frame)
         gfxDrawVideo(frame,''')
-edit("main.c","    // Remember where it was left", "    plzClosePanes();\n    // Remember where it was left")
+edit("main.c","    // Remember where it was left", "    plzLeaveWatch(); plzClosePanes();\n    // Remember where it was left")
 edit("main.c","    uint64_t step_at = nowNs();","    plzExit();\n    uint64_t step_at = nowNs();")
 # Per-player frame IDs start at one. Cache identity must include the plane.
 edit("gfx_gl.c","static unsigned g_video_id;", "static unsigned g_video_id;\nstatic const uint8_t *g_last_plane;")
@@ -305,3 +310,6 @@ edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
     }
     if(v->between)return &v->mid;
     return v->frame_id ? &v->frame : NULL;''')
+
+edit("main.c","                followLoop(&app, now);",'                plzWatchTick(app.player,now,pressed!=0);\n                followLoop(&app, now);')
+edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)plzWatchDraw(now);\n        uiDrawNotices(app.notice_views,")

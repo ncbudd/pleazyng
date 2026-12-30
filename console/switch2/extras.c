@@ -216,6 +216,7 @@ static void closePane(int i) {
     memset(&panes[i],0,sizeof panes[i]);focus=-1;
 }
 static bool pendingZL;
+void plzResetChord(void){pendingZL=false;}
 void plzClosePanes(void){pendingZL=false;for(int i=0;i<3;++i)closePane(i);}
 void plzExit(void) {
     plzClosePanes();plzEndGame();plzFinishRecording();

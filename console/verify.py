@@ -37,6 +37,9 @@ def switch(nro, archive, version):
                      "pleazyng/LICENSE", "player/Makefile",
                      "player/source/midpoint.h", "player/source/motion_weights.hpp",
                      "player/source/game_avc.h", "player/source/game.c",
+                     "player/LICENSE.cJSON", "player/source/cJSON.c", "player/source/watch.c",
+                     "player/source/party_port.cpp", "player/source/party.hpp",
+                     "player/source/party_socket.hpp", "player/source/party_wire.inc",
                      "player/source/record_ts.h", "player/source/record.c",
                      "player/source/extras.c", "player/source/novel.h"):
             require(sources.getmember(name).size > 0, name)

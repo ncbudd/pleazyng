@@ -17,8 +17,16 @@ fetch_source() {
 }
 fetch_source mizuiroame/kaivideo player
 fetch_source ouncebrew/ounce-devkit devkit
+fetch_source DaveGamble/cJSON cjson
 app=$work/player
-python3 -B console/switch2/prepare.py "$app"
+python3 -B console/switch2/prepare.py "$app" "$work/cjson"
+# Exercise the same protocol, timing and WebSocket implementation over loopback TLS.
+# The fixture's custom CA and relay are available only in this host test executable.
+cc -c "$app/source/cJSON.c" -o "$work/cjson.o"
+g++ -std=c++17 -Wall -Wextra -Werror -fno-rtti -fno-exceptions -DPLZ_RELAY_TEST \
+  -I"$app/source" "$app/source/party_port.cpp" console/tests/party.cpp "$work/cjson.o" \
+  -pthread -lcurl -lcrypto -o "$work/test-room"
+/usr/bin/python3 console/tests/party_relay.py "$work/test-room"
 cc -std=c11 -Wall -Wextra -I"$app/source" console/video/test.c -o "$work/fel-test" \
   $(pkg-config --cflags --libs libavcodec libavutil) -lm
 "$work/fel-test"
@@ -36,8 +44,8 @@ convert assets/branding/pleazyng-approved.png -resize '144x144!' -strip "PNG32:$
 mkdir -p "$work/pleazyng/ps5/native"
 cp LICENSE "$work/pleazyng/"
 mkdir -p "$work/pleazyng/console"
-cp -r console/{common,switch2,video} "$work/pleazyng/console/"
-cp ps5/native/{dv_base.h,fel.hpp,motion_weights.hpp} "$work/pleazyng/ps5/native/"
+cp -r console/{common,switch2,video,tests} "$work/pleazyng/console/"
+cp ps5/native/{dv_base.h,fel.hpp,motion_weights.hpp,party.hpp,party_socket.hpp} "$work/pleazyng/ps5/native/"
 cp console/switch2/NOTICE "$app/NOTICE.pleazyng"
 # Include the exact modified player, attribution, build recipes, toolchain
 # references and the source of every Pleazyng component linked into the NRO.
