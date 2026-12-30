@@ -1,6 +1,11 @@
 name: Build Amazon Vega OS packages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'vega/**'
+      - '.github/workflows/build-vega.yml'
   workflow_call:
     inputs:
       appstore_candidate:

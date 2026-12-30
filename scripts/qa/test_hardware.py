@@ -48,6 +48,13 @@ class Reports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hardware.edition_matrix(editions, bad)
 
+    def test_source_paths_match_editions(self):
+        for key in ("ps5", "switch2", "xboxSeriesX", "xboxSeriesS"):
+            self.assertIn("Sunshine", self.templates[key]["cases"]["gameLibrary"]["test"])
+        for key in ("vega", "roku", "harmonyos"):
+            self.assertIn("/public.m3u", self.templates[key]["cases"]["independentLibraries"]["test"])
+        self.assertIn("/live.ts", self.templates["ps5"]["cases"]["localIptvRecording"]["test"])
+
     def test_missing_evidence_and_unsupported_cases(self):
         case = self.data["cases"]["p7fel"]
         for state in ["untested", "automatic"]:
@@ -143,6 +150,15 @@ class Fixtures(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_absolute_sources(self):
+        paths = {"/pulse.mp3": self.file}
+        sources = hardware.public_lists("https://lab.example:8068", paths)
+        self.assertIn(b"https://lab.example:8068/sync.mp4", sources["/public.m3u"][1])
+        self.assertIn(b'https://lab.example:8068/pulse.mp3" type="audio/mpeg" length="10"', sources["/podcast.xml"][1])
+        for origin in ["http://lab", "https://lab/extra", "https://user@lab", "https://lab:99999", "https://lab?a=b"]:
+            with self.assertRaises(ValueError):
+                hardware.public_lists(origin, paths)
 
     def test_tampering(self):
         self.file.write_bytes(b"other")

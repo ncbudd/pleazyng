@@ -41,6 +41,7 @@ Select a library and a title. Use A to select and B to return.
 | Multiview | One main source with audio and up to three silent direct sources | Two to four system players for library video, live channels and direct URLs. Audio follows focus |
 | Server DVR | Jellyfin guide and recording controls in the pinned player | Jellyfin and Emby programs, sports, recordings and timers |
 | Local recording | Enter a direct stream under **Record live TV** | Enter a direct stream or choose **Record** beside a playlist channel |
+| Saved games | Press L for the library. Save a paired Sunshine app list with Y, or add Steam titles with Plus | Choose Saved games or enter a PC address, numeric Steam app ID and game name to save |
 | Game streaming | Direct Moonlight and Steam LAN pairing, optional gateway | Direct Moonlight and Steam LAN pairing, optional gateway |
 | Watch Together | ZL + Y to host, join or leave a room on a public relay | Host or join a room on a public Open Watch Party relay. Match title and duration, rejoin manually |
 | HDR | PQ and HLG mapped to SDR | Query Main10 and HDR. Request a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restore the default on exit |
@@ -102,12 +103,26 @@ connection button. Approve the displayed PIN on the host. In Steam use
 match the address you entered. Pairing keys stay in memory until app exit.
 Cancel with B and retry if a prompt expires.
 
-Select a Moonlight app or Steam Big Picture. Xbox also accepts a numeric
-Steam game ID. Choose 720p60, 1080p30, 1080p60 or 4K30. On Switch 2 use X to
+Select a Moonlight app or Steam Big Picture. Both consoles accept a
+numeric Steam game ID from Saved games. Choose 720p60, 1080p30, 1080p60 or 4K30. On Switch 2 use X to
 cycle resolutions and A to play. These are requests for SDR H.264 with
 one controller and stereo audio. Host negotiation and decoding speed
 determine the result. Hold Plus and Minus on Switch 2 or View and Menu on
 Xbox to end a session.
+
+### Saved games
+
+Xbox Series S/X, Switch 2 and PS5 keep up to 256 shortcuts with search,
+favorites and a list of the last 30 games played. Saving a Sunshine list
+does not replace a saved shortcut with a different title at the same ID.
+Remove stale entries before importing renamed titles. Shortcuts contain
+no credentials. Connecting still goes through the normal host checks.
+PS5 keeps a list per local profile and lets you choose a discovered Steam
+PC when launching. Xbox uses app-local settings and Switch 2 uses
+`games.txt` under the app config folder. On Switch 2 use X to favorite,
+Y to filter, R to search, L to reset filters and Minus to remove.
+
+### Gateway and group viewing
 
 The optional HTTPS gateway accepts a 64-character hexadecimal key.
 On Switch 2 use Y for Moonlight or R for Steam. Gateway H.264 input

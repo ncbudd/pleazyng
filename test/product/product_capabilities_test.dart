@@ -35,6 +35,39 @@ void main() {
     expect(unreachable.runtime, ProductRuntimeAvailability.unavailable);
   });
 
+  test('Saved console games and transport recording are limited to their actual backends', () {
+    for (final platform in ['ps5', 'switch2', 'xboxSeriesS', 'xboxSeriesX']) {
+      final edition = ProductEdition(platform: platform, channel: 'direct');
+      final games = ProductCapabilities.evaluate(ProductFeature.gameLibrary, edition);
+      expect(games.availability, ProductAvailability.limited);
+      expect(games.limits['maxGames'], 256);
+      expect(games.limits['emulators'], isFalse);
+      final recording = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
+      expect(recording.backend, 'console-mpegts');
+      expect(recording.limits['timeShift'], isFalse);
+      expect(recording.limits['maxMiB'], 4095);
+    }
+  });
+
+  test('Separate clients can save sources without a server connection', () {
+    for (final edition in const [
+      ProductEdition(platform: 'vega', channel: 'amazon'),
+      ProductEdition(platform: 'roku', channel: 'rokuStore'),
+      ProductEdition(platform: 'harmonyos', channel: 'harmonyStore'),
+    ]) {
+      final media = ProductCapabilities.evaluate(ProductFeature.independentLibraries, edition);
+      expect(media.availability, ProductAvailability.limited);
+      expect(media.limits['maxSources'], greaterThan(0));
+      expect(media.runtime, ProductRuntimeAvailability.unknown);
+    }
+    const vega = ProductEdition(platform: 'vega', channel: 'direct');
+    for (final feature in [ProductFeature.moonlight, ProductFeature.steamRemotePlay]) {
+      final game = ProductCapabilities.evaluate(feature, vega);
+      expect(game.requirement, 'gateway');
+      expect(game.limits['directPairing'], isFalse);
+    }
+  });
+
   test('HarmonyOS source presence does not inherit Flutter client features', () {
     const edition = ProductEdition(platform: 'harmonyos', channel: 'harmonyStore');
     expect(ProductCapabilities.evaluate(ProductFeature.downloads, edition).canConfigure, isFalse);

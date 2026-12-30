@@ -23,6 +23,10 @@ on:
       - 'console/tests/**'
       - 'console/test.sh'
       - 'roku/**'
+      - 'vega/web/**'
+      - 'vega/test/**'
+      - 'harmonyos/entry/src/main/ets/pages/**'
+      - 'harmonyos/tests/**'
       - 'docs/product/capabilities.json'
       - 'docs/product/platform-capabilities.md'
       - 'lib/product/product_capabilities*.dart'
@@ -61,6 +65,11 @@ jobs:
           python3 scripts/codegen/generate_product_capabilities.py --check
           python3 -m unittest discover -s roku/tests
           python3 roku/package.py "$RUNNER_TEMP/pleazyng-roku.zip"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Test native HarmonyOS source logic and Vega media playback
+        run: node --test harmonyos/tests/*.test.mjs vega/test/*.test.mjs
       - name: Load pinned Flutter SDK
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2

@@ -8,6 +8,7 @@ This archive contains generated patterns, a Python 3.11+ fixture server, device 
 - **Switch 2** — In the [Switch build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-switch2.yml) unpack switch2-native. On a system already prepared for compatible homebrew, place pleazyng-switch2.nro at `sdmc:/switch/pleazyng/pleazyng-switch2.nro`. Copy media to an SD folder. Test handheld and docked separately.
 - **Xbox Series S and Series X** — Unpack xbox-native from the [Xbox build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-xbox.yml). Use Device Portal in Developer Mode with pleazyng-xbox-x64.msixbundle and its matching dependencies from pleazyng-xbox-dependencies.zip. Record deployment errors and the package version. Use separate reports on the two models.
 - **Roku** — Use the channel ZIP inside roku-channel from Console release contracts with the development installer. Record Roku OS version and play via a supported source.
+- **PS5 and PS5 Pro** — Use the native image from the [PS5 build](https://github.com/snapetech-org/pleazyng/actions/workflows/build-ps5.yml). Check saved games in two local profiles. The Downloads folder is shared on the device.
 - **Other editions** — Use the platform's actual test build. Record store or direct distribution and connected accessories. Use a local file, test library or network source supported by that edition. A report template does not establish that an installer or a particular feature exists.
 
 ## Serve the fixtures
@@ -25,6 +26,25 @@ Unpack the entire kit. From its directory run `python3 hardware.py serve --bind 
 | pages.cbz and text.txt | Red, green and blue pages, then long UTF-8 text. Test paging and saved position. |
 
 The URL examples share one base address. The short patterns exercise routing. They cannot measure sustained throughput, identify an enhancement layer or verify Dolby Vision output.
+
+## HTTPS playlists, podcasts and live TV
+
+Use a hostname and a certificate the device trusts. For example, with your own
+lab name and PEM files outside the kit, run the following from the kit folder.
+
+```sh
+python3 hardware.py serve --bind 192.168.1.20 --port 8068 \
+  --origin https://lab.example:8068 --cert /path/chain.pem --key /path/key.pem
+```
+
+An existing HTTPS reverse proxy can serve the same endpoints. Use its public
+HTTPS origin and omit the certificate and key flags on the loopback server.
+The host in generated links comes only from the supplied origin. The kit serves
+synthetic media, never device reports. Keep the server on the test network.
+
+- On Roku use **Saved media and playlists**, on Vega use **Saved media, playlists and podcasts** and on HarmonyOS use **Podcasts and saved media**. Save the origin followed by `/public.m3u` and `/podcast.xml`. Test search, favorites, cold start, playback and removal without signing in to a media server. Confirm a link with a query string cannot be saved.
+- On PS5 open **Live TV → Record a live stream** and select a duration. Enter the origin followed by `/live.ts`. Stop after 25 seconds and replay the recording from Downloads. Repeat with Discard and with a dropped connection. Check that a failed recording leaves no new file. Use server DVR for a paired private connection.
+- The live fixture uses FFmpeg to repeat the sync pattern in real time. It allows two concurrent capture clients. The short `/channel.ts` file remains available for fixed-length tests.
 
 ## Focused checks
 
@@ -50,6 +70,13 @@ triggers and disconnect. On Switch 2 press A for Moonlight or X for Steam.
 Restart the app and pair again. Test the gateway separately. See the
 [port guide](https://github.com/snapetech-org/pleazyng/blob/main/docs/maintainers/console-ports.md)
 for the controller shortcuts.
+
+On Xbox and PS5 open **Saved games**. On Switch 2 press L on the game screen.
+Import a Sunshine list, add a Steam ID and title, favorite one item and
+restart the app. Verify the saved title after pairing, then check Recent
+after the first frame. Rename a Sunshine app without changing its ID and
+confirm Pleazyng asks you to choose a current app. Remove the old shortcut
+and reimport. A local removal must leave the PC app untouched.
 
 For a repeatable synthetic test run `python3 hardware.py serve --long hevc --bind 192.168.1.20`.
 Use the lab host address and open `/soak.mp4`. Replace `hevc` with `h264`

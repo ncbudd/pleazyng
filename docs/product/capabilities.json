@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.6",
+  "revision": "2026-12-30.7",
   "platforms": [
     "android",
     "androidTv",
@@ -51,7 +51,10 @@
         "ps5",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "roku",
+        "vega",
+        "harmonyos"
       ],
       "availability": "included",
       "backend": "source-controller",
@@ -102,6 +105,55 @@
           "note": "Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text.",
           "evidence": [
             "console/xbox/Library.h"
+          ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "roku-saved-media",
+          "requirement": "source",
+          "limits": {
+            "maxSources": 16,
+            "maxPlaylistItems": 200,
+            "maxEpisodes": 100
+          },
+          "note": "Named public HTTPS streams, M3U playlists with absolute URLs and RSS podcasts. Search and favorite sources in channel storage. No document reader.",
+          "evidence": [
+            "roku/components/SavedMedia.brs",
+            "roku/components/ApiTask.brs",
+            "roku/components/PleazyngScene.brs"
+          ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "vega-saved-media",
+          "requirement": "source",
+          "limits": {
+            "maxSources": 50,
+            "maxPlaylistItems": 500,
+            "maxEpisodes": 500
+          },
+          "note": "Save named public HTTPS sources on device, search, favorite and play media, RSS enclosures and M3U entries. Feed and playlist servers must allow WebView requests. No document reader.",
+          "evidence": [
+            "vega/web/sources.js",
+            "vega/web/player.js",
+            "vega/App.tsx"
+          ]
+        },
+        "harmonyos": {
+          "availability": "limited",
+          "backend": "harmony-saved-media",
+          "requirement": "source",
+          "limits": {
+            "maxSources": 40,
+            "maxPlaylistItems": 300,
+            "maxEpisodes": 100
+          },
+          "note": "Open local files or PDFs where supported. Save public HTTPS media, M3U playlists and RSS feeds by name. Search and favorite saved sources.",
+          "evidence": [
+            "harmonyos/entry/src/main/ets/pages/Player.ets",
+            "harmonyos/entry/src/main/ets/pages/PublicationPreview.ets",
+            "harmonyos/entry/src/main/ets/pages/SavedSources.ets",
+            "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets"
           ]
         }
       }
@@ -189,7 +241,11 @@
         "linux",
         "webos",
         "tizen",
-        "harmonyos"
+        "harmonyos",
+        "ps5",
+        "switch2",
+        "xboxSeriesS",
+        "xboxSeriesX"
       ],
       "availability": "included",
       "backend": "games",
@@ -210,6 +266,71 @@
           "note": "Separate client with a native Steam account view. Its account grant is session scoped; Flutter catalog, downloads and emulator coverage do not carry over.",
           "evidence": [
             "harmonyos/README.md"
+          ]
+        },
+        "ps5": {
+          "availability": "limited",
+          "backend": "console-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 256,
+            "maxRecent": 30,
+            "emulators": false
+          },
+          "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The active local profile keeps the list. Select the Steam computer at launch.",
+          "evidence": [
+            "console/common/game_shelf.h",
+            "ps5/native/game_library.hpp",
+            "ps5/native/direct_menu.hpp",
+            "ps5/steam.inc"
+          ]
+        },
+        "switch2": {
+          "availability": "limited",
+          "backend": "console-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 256,
+            "maxRecent": 30,
+            "emulators": false
+          },
+          "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The list lives on the SD card. Steam games are associated with a PC address.",
+          "evidence": [
+            "console/common/game_shelf.h",
+            "console/switch2/game_library.h",
+            "console/switch2/direct_game.h"
+          ]
+        },
+        "xboxSeriesS": {
+          "availability": "limited",
+          "backend": "console-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 256,
+            "maxRecent": 30,
+            "emulators": false
+          },
+          "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The app keeps the list in local Xbox settings. Steam games are associated with a PC address.",
+          "evidence": [
+            "console/common/game_shelf.h",
+            "console/xbox/GameLibrary.h",
+            "console/xbox/Direct.h"
+          ]
+        },
+        "xboxSeriesX": {
+          "availability": "limited",
+          "backend": "console-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 256,
+            "maxRecent": 30,
+            "emulators": false
+          },
+          "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The app keeps the list in local Xbox settings. Steam games are associated with a PC address.",
+          "evidence": [
+            "console/common/game_shelf.h",
+            "console/xbox/GameLibrary.h",
+            "console/xbox/Direct.h"
           ]
         }
       }
@@ -232,7 +353,8 @@
         "switch2",
         "xboxSeriesS",
         "xboxSeriesX",
-        "ps5"
+        "ps5",
+        "vega"
       ],
       "availability": "included",
       "backend": "native-gamestream",
@@ -404,6 +526,20 @@
             "ps5/native/game.hpp",
             "ps5/native/direct.hpp"
           ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "vega-game-invite",
+          "requirement": "gateway",
+          "limits": {
+            "directPairing": false
+          },
+          "note": "Open an HTTPS invitation in the dedicated game WebView. The gateway handles PC pairing. Playback and gamepad support depend on the web player.",
+          "evidence": [
+            "vega/gameInvite.ts",
+            "vega/App.tsx",
+            "vega/web/player.js"
+          ]
         }
       }
     },
@@ -426,7 +562,8 @@
         "switch2",
         "xboxSeriesS",
         "xboxSeriesX",
-        "ps5"
+        "ps5",
+        "vega"
       ],
       "availability": "included",
       "backend": "native-steam",
@@ -571,6 +708,20 @@
             "ps5/native/game.hpp",
             "ps5/native/direct.hpp"
           ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "vega-game-invite",
+          "requirement": "gateway",
+          "limits": {
+            "directPairing": false
+          },
+          "note": "Open an HTTPS invitation in the dedicated game WebView. The gateway handles PC pairing. Playback and gamepad support depend on the web player.",
+          "evidence": [
+            "vega/gameInvite.ts",
+            "vega/App.tsx",
+            "vega/web/player.js"
+          ]
         }
       }
     },
@@ -589,7 +740,8 @@
         "tizen",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "ps5"
       ],
       "availability": "limited",
       "backend": "local-recorder",
@@ -647,6 +799,23 @@
           "evidence": [
             "console/common/record_ts.h",
             "console/xbox/Record.h"
+          ]
+        },
+        "ps5": {
+          "availability": "limited",
+          "backend": "console-mpegts",
+          "requirement": "awakeDevice",
+          "limits": {
+            "maxMinutes": 240,
+            "maxMiB": 4095,
+            "timeShift": false,
+            "httpsOnly": true
+          },
+          "note": "Keep the app running. Record direct HTTPS transport streams in Downloads. Stop and save or discard. No local schedule, HLS recording or chase playback.",
+          "evidence": [
+            "ps5/native/live.hpp",
+            "ps5/native/recording.hpp",
+            "console/common/record_ts.h"
           ]
         }
       }

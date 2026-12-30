@@ -7,6 +7,8 @@ import http.server
 import json
 import re
 import shutil
+import ssl
+import threading
 import subprocess
 import tempfile
 import sys
@@ -39,6 +41,8 @@ CASES = {
     "sustained": "Run representative 4K material for 30 min, record drops, timing, memory and thermal behavior",
 }
 FEATURES = {
+    "gameLibrary": "Browse a game library, search for a title and verify launch from a connected PC",
+    "independentLibraries": "Disconnect media servers. Browse a separate source, play a title and confirm back navigation",
     "watchTogether": "Host, join, reject mismatches, pause, seek, disconnect, rejoin and leave",
     "motionSynthesis": "Toggle smoothing on 24 fps SDR. Check output rate, dropped frames and fallback",
     "localIptvRecording": "Start and stop a TS capture, replay, interrupt network and handle full storage",
@@ -49,7 +53,7 @@ FEATURES = {
     "nativeDolbyVisionHdmi": "Verify actual DV playback with external HDMI capture and matching content",
 }
 TYPES = {".mkv": "video/x-matroska", ".mp4": "video/mp4", ".ts": "video/mp2t", ".m3u8": "application/vnd.apple.mpegurl",
-         ".m3u": "audio/x-mpegurl", ".xml": "application/rss+xml", ".m4a": "audio/mp4",
+         ".m3u": "audio/x-mpegurl", ".xml": "application/rss+xml", ".m4a": "audio/mp4", ".mp3": "audio/mpeg",
          ".txt": "text/plain", ".cbz": "application/vnd.comicbook+zip", ".srt": "text/plain"}
 
 
@@ -92,6 +96,7 @@ def media(folder):
            "-map", "1:s", "-c", "copy", "-c:a:1", "aac", "-filter:a:1", "volume=0",
            "-metadata:s:a:0", "title=Pulse", "-metadata:s:a:1", "title=Silent", "tracks.mkv")
     ffmpeg(folder, "-i", "sync.mp4", "-vn", "-c", "copy", "pulse.m4a")
+    ffmpeg(folder, "-i", "sync.mp4", "-vn", "-c:a", "libmp3lame", "pulse.mp3")
     ffmpeg(folder, "-i", "sync.mp4", "-c", "copy", "-f", "mpegts", "channel.ts")
     ffmpeg(folder, "-i", "sync.mp4", "-c", "copy", "-hls_time", "2", "-hls_playlist_type", "vod", "sample.m3u8")
     # Neutral limited-range PQ patches at 0, 1, 10, 100, 203, 400 and 1000 nits.
@@ -133,7 +138,7 @@ def media(folder):
         actual = v["codec_name"], v["width"], v["height"], v["color_transfer"], v["pix_fmt"], int(v["nb_frames"])
         if actual != expected:
             raise ValueError((name, expected, actual))
-    for name in ["sync.mp4", "tracks.mkv", "channel.ts", "sample.m3u8", "pulse.m4a", "pq.mp4", "motion-h264.mp4", "motion-hevc.mp4"]:
+    for name in ["sync.mp4", "tracks.mkv", "channel.ts", "sample.m3u8", "pulse.m4a", "pulse.mp3", "pq.mp4", "motion-h264.mp4", "motion-hevc.mp4"]:
         ffmpeg(folder, "-xerror", "-i", name, "-enc_time_base:v", "1:90000", "-f", "null", "-")
 
 
@@ -143,6 +148,15 @@ def reports(catalog):
         for key, feature in catalog["features"].items():
             if platform in feature["platforms"]:
                 cases[key] = FEATURES.get(key, feature["label"])
+        if platform in ("ps5", "switch2", "xboxSeriesS", "xboxSeriesX"):
+            cases["gameLibrary"] = ("Save Moonlight apps and a Steam ID. Search, favorite, relaunch, play, check recent games, "
+                                    "rename the Sunshine app and check that the old shortcut cannot launch it silently. Remove both.")
+        if platform == "ps5":
+            cases["localIptvRecording"] = ("Open Live TV, record /live.ts over HTTPS, stop early and replay from Downloads. "
+                                           "Discard a second recording and confirm no partial file remains.")
+        if platform in ("roku", "vega", "harmonyos"):
+            cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
+                                             "play a video and podcast with no media account, then remove both sources.")
         if platform in ("switch2", "xboxSeriesS", "xboxSeriesX"):
             cases.update(
                 directMoonlight="No gateway. Pair by PIN, select an app, verify stereo audio and pad, cancel, reconnect.",
@@ -211,7 +225,24 @@ def extend_motion(source, directory):
     return destination.resolve()
 
 
-def serve_files(root, manifest, host, port, long_fixture=None):
+def public_lists(origin, paths):
+    if not origin:
+        return {}
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", origin) or urlsplit(origin).port == 0:
+        raise ValueError("Expected an HTTPS origin with no path, query or credentials")
+    length = paths["/pulse.mp3"].stat().st_size
+    return {
+        "/public.m3u": ("audio/x-mpegurl", (
+            f"#EXTM3U\n#EXTINF:-1,Sync\n{origin}/sync.mp4\n#EXTINF:-1,Pulse\n{origin}/pulse.mp3\n"
+            f"#EXTINF:-1,HLS\n{origin}/sample.m3u8\n").encode()),
+        "/podcast.xml": ("application/rss+xml", (
+            '<rss version="2.0"><channel><title>Fixture</title><item><title>Pulse</title>'
+            f'<enclosure url="{origin}/pulse.mp3" type="audio/mpeg" length="{length}"/>'
+            '</item></channel></rss>').encode()),
+    }
+
+
+def serve_files(root, manifest, host, port, long_fixture=None, origin=None, tls=None):
     root = root.resolve()
     paths = {}
     for name, sha in manifest["media"].items():
@@ -225,6 +256,9 @@ def serve_files(root, manifest, host, port, long_fixture=None):
         codec, directory = long_fixture
         paths["/soak.mp4"] = extend_motion(paths[f"/motion-{codec}.mp4"], directory)
 
+    playlists = public_lists(origin, paths)
+    slots = threading.BoundedSemaphore(2)
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_HEAD(self):
             self.send_file(False)
@@ -233,7 +267,44 @@ def serve_files(root, manifest, host, port, long_fixture=None):
             self.send_file(True)
 
         def send_file(self, body):
-            file = paths.get(urlsplit(self.path).path)
+            path = urlsplit(self.path).path
+            if path in playlists:
+                kind, data = playlists[path]
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                if body:
+                    self.wfile.write(data)
+                return
+            if path == "/live.ts" and playlists:
+                if not slots.acquire(blocking=False):
+                    return self.send_error(503)
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "video/mp2t")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    if not body:
+                        return
+                    self.connection.settimeout(10)
+                    # Remux at source cadence with continuous timestamps so Stop
+                    # and Discard can be exercised before the stream ends.
+                    with subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-re", "-stream_loop", "-1",
+                                           "-i", str(paths["/sync.mp4"]), "-c", "copy", "-f", "mpegts", "pipe:1"],
+                                          stdout=subprocess.PIPE) as process:
+                        try:
+                            while block := process.stdout.read(188 * 64):
+                                self.wfile.write(block)
+                        except (ConnectionError, OSError):
+                            pass
+                        finally:
+                            process.kill()
+                finally:
+                    slots.release()
+                return
+            file = paths.get(path)
             if not file or file.resolve() != file or not file.is_file():
                 return self.send_error(404)
             size = file.stat().st_size
@@ -257,6 +328,7 @@ def serve_files(root, manifest, host, port, long_fixture=None):
                     return
             self.send_response(206 if request else 200)
             self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Content-Type", TYPES[file.suffix])
             self.send_header("Content-Length", str(end - start + 1))
             if request:
@@ -273,7 +345,10 @@ def serve_files(root, manifest, host, port, long_fixture=None):
                         self.wfile.write(chunk)
                         remaining -= len(chunk)
 
-    return http.server.ThreadingHTTPServer((host, port), Handler)
+    server = http.server.ThreadingHTTPServer((host, port), Handler)
+    if tls:
+        server.socket = tls.wrap_socket(server.socket, server_side=True)
+    return server
 
 
 def counters(data, expect):
@@ -352,6 +427,9 @@ def main():
     server = commands.add_parser("serve")
     server.add_argument("--bind", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8068)
+    server.add_argument("--origin", help="HTTPS origin seen by the device, for absolute M3U, RSS and live TS tests")
+    server.add_argument("--cert", type=Path, help="PEM chain for direct TLS. Omit when using an HTTPS reverse proxy.")
+    server.add_argument("--key", type=Path, help="PEM key for direct TLS")
     server.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
@@ -421,9 +499,16 @@ def main():
         with tempfile.TemporaryDirectory() as work:
             extra = (args.long, Path(work)) if args.long else None
             manifest = json.loads((HERE / "manifest.json").read_text())
-            with serve_files(HERE, manifest, args.bind, args.port, extra) as http:
+            tls = None
+            if args.cert or args.key:
+                if not args.cert or not args.key or not args.origin:
+                    parser.error("Direct HTTPS requires --cert, --key and --origin")
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(args.cert, args.key)
+            with serve_files(HERE, manifest, args.bind, args.port, extra, args.origin, tls) as http:
                 first = "soak.mp4" if args.long else "sync.mp4"
-                print(f"Serving fixtures at http://{args.bind}:{http.server_port}/{first}", flush=True)
+                base = args.origin or f"http://{args.bind}:{http.server_port}"
+                print(f"Serving fixtures at {base}/{first}", flush=True)
                 http.serve_forever()
     else:
         report = json.loads(args.report.read_text(encoding="utf-8"))
