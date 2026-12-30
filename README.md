@@ -4,6 +4,25 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/snapetech-org/pleazyng/actions/workflows/build.yml"><img src="https://github.com/snapetech-org/pleazyng/actions/workflows/build.yml/badge.svg" alt="Release build status"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/releases/latest"><img src="https://img.shields.io/github/v/release/snapetech-org/pleazyng?sort=date&amp;label=version&amp;color=007ec6" alt="Latest release"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/releases"><img src="https://img.shields.io/github/downloads/snapetech-org/pleazyng/total?color=007ec6" alt="Release downloads"></a>
+  <a href="https://github.com/snapetech-org/homebrew-pleazyng"><img src="https://img.shields.io/badge/homebrew-cask-007ec6?logo=homebrew&amp;logoColor=white" alt="homebrew cask"></a>
+  <br>
+  <a href="https://aur.archlinux.org/packages/pleazyng-bin"><img src="https://img.shields.io/badge/AUR-pleazyng--bin-007ec6?logo=archlinux&amp;logoColor=white" alt="AUR pleazyng-bin"></a>
+  <a href="https://copr.fedorainfracloud.org/coprs/slskdn/pleazyng/"><img src="https://img.shields.io/badge/copr-slskdn%2Fpleazyng-007ec6?logo=fedora&amp;logoColor=white" alt="copr slskdn/pleazyng"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/actions/workflows/publish-ppa.yml"><img src="https://img.shields.io/badge/ppa-builds-D35428?logo=ubuntu&amp;logoColor=white" alt="ppa builds"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/releases/latest"><img src="https://img.shields.io/badge/flatpak-bundle-286EBF?logo=flatpak&amp;logoColor=white" alt="flatpak bundle"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/actions/workflows/publish-snap.yml"><img src="https://img.shields.io/badge/snap-build-279783?logo=snapcraft&amp;logoColor=white" alt="snap build"></a>
+  <br>
+  <a href="packaging/chocolatey/"><img src="https://img.shields.io/badge/choco-package-3585a5?logo=chocolatey&amp;logoColor=white" alt="choco package"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/actions/workflows/publish-winget.yml"><img src="https://img.shields.io/badge/winget-manifest-089bb6" alt="winget manifest"></a>
+  <a href="https://github.com/edde746/plezy"><img src="https://img.shields.io/badge/base-Plezy-873aac" alt="base Plezy"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-de5a32" alt="license GPL-3.0"></a>
+  <a href="https://github.com/snapetech-org/pleazyng/issues"><img src="https://img.shields.io/badge/support-issues-5865F2?logo=github&amp;logoColor=white" alt="support issues"></a>
+</p>
+
 <p align="center"><a href="https://pleazyng.app/">pleazyng.app</a> · <a href="https://pleazyng.app/features.html">Feature comparison</a></p>
 
 Watch movies, resume shows and play music from Plex, Jellyfin or Emby. Open local files, listen to podcasts and audiobooks, or read ebooks and comics. Pleazyng is an independently maintained fork of [Plezy](https://github.com/edde746/plezy).
