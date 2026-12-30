@@ -107,6 +107,7 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       onSelect: _handlePressed,
       onKeyEvent: _handleKeyEvent,
       semanticLabel: semanticLabel,
+      semanticsContainer: true,
       excludeChildSemantics: true,
       includeFocusSemantics: false,
       autoScroll: false,
