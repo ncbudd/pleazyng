@@ -72,3 +72,11 @@ for the VPKG. The Fire OS APK's Jellyfin login steps do not apply here.
 
 [Amazon App Submission API](https://developer.amazon.com/docs/app-submission-api/overview)
 and [Vega submission requirements](https://developer.amazon.com/docs/vega/2.0/app-submission).
+
+## Server DVR
+
+Connect to Jellyfin or Emby, then open **TV guide**. Select a program and
+review the channel and airtime before confirming. The server applies its
+own recording defaults and continues after the player closes. Open
+**Scheduled recordings** to check the result or cancel a timer. The
+server needs a configured guide, tuner and recording permission.

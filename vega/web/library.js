@@ -1,4 +1,5 @@
 // Keep credentials in this WebView session. Never display authenticated URLs.
+import { createDvr, setupDvr } from "./dvr.js";
 import { parsePrivateProfile } from "./private-profile.js";
 export const demoServer = "https://demo.jellyfin.org/stable";
 const pageSize = 40;
@@ -181,6 +182,7 @@ export async function connect(provider, address, username, password, privateProx
   }
   return {
     videos,
+    dvr: plex ? null : createDvr(request, user, () => !!token),
     complete(item) {
       if (!token) return;
       finished.add(item.path);
@@ -231,7 +233,9 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   function busy(value) {
     for (const control of [...login.elements, previous, next, byId("logout")]) control.disabled = value;
   }
+  const resetDvr = setupDvr(() => session);
   function reset() {
+    resetDvr();
     stopPairing();
     if (session) clear();
     if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
@@ -368,6 +372,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       list.replaceChildren(...page.items.map((item, index) => new Option(optionLabel(item), String(index))));
       login.hidden = true;
       library.hidden = false;
+      byId("dvr-buttons").hidden = !session.dvr;
       previous.hidden = start === 0;
       next.hidden = !page.more;
       byId("watch").disabled = list.disabled = !page.items.length;

@@ -28,3 +28,11 @@ The output contains the static site and a sibling ZIP archive.
 Pleazyng is GPL-3.0-or-later. See the [source repository](https://github.com/snapetech-org/pleazyng).
 The bundle includes [Mediabunny 1.66.2](https://www.npmjs.com/package/mediabunny/v/1.66.2)
 under MPL 2.0. Its license is included alongside the player.
+
+## Server DVR
+
+Connect to Jellyfin or Emby, then open **TV guide**. Select a program and
+review the channel and airtime before confirming. The server applies its
+own recording defaults and continues after the player closes. Open
+**Scheduled recordings** to check the result or cancel a timer. The
+server needs a configured guide, tuner and recording permission.

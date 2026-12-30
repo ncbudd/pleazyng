@@ -26,6 +26,7 @@
         flex-wrap: wrap;
       }
       #providers, #library { margin-bottom: 1rem; }
+      #dvr-panel { width: 100%; min-width: 0; }
       #login { max-width: 44em; flex-direction: column; align-items: stretch; }
       #login label span { min-width: 11em; }
       #videos, input { flex: 1; min-width: 0; }
@@ -138,6 +139,24 @@
         <button id="next">Next</button>
         <button id="watch">Play video</button>
         <button id="logout">Sign out</button>
+        <div id="dvr-buttons" hidden class="actions">
+          <button id="dvr-guide">TV guide</button>
+          <button id="dvr-timers">Scheduled recordings</button>
+        </div>
+        <div id="dvr-panel" hidden>
+          <select id="dvr-list" aria-label="Programs or recordings" style="max-width:100%"></select>
+          <div class="actions">
+            <button id="dvr-prev">Previous</button>
+            <button id="dvr-next">Next</button>
+            <button id="dvr-action">Schedule recording</button>
+            <button id="dvr-close">Close guide</button>
+          </div>
+          <p role="status" id="dvr-message"></p>
+          <div id="dvr-confirm" hidden class="actions">
+            <button id="dvr-back">Go back</button>
+            <button id="dvr-apply">Confirm change</button>
+          </div>
+        </div>
       </div>
       <div id="message" role="status"></div>
       <details class="extras">
