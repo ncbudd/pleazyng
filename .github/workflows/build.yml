@@ -6376,6 +6376,10 @@ jobs:
         with:
           subject-path: artifacts/homebrew/snapetech-pleazyng.rb
 
+      - name: Package the FreeBSD amd64 Linuxulator edition
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        run: bash scripts/package-freebsd.sh artifacts/linux-x64/pleazyng-linux-x64.tar.gz artifacts/freebsd
+
       - name: Collect release files
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         id: release-files
@@ -6450,6 +6454,8 @@ jobs:
             echo 'artifacts/ps5/*'
             echo 'artifacts/vega/*'
             echo 'artifacts/linux-x64/*'
+            echo 'artifacts/freebsd/pleazyng-freebsd-amd64-linuxulator.tar.gz'
+            echo 'artifacts/freebsd/pleazyng-freebsd-amd64-linuxulator.tar.gz.sha256'
             echo 'artifacts/linux-arm64/*'
             echo artifacts/appcast.xml
             echo artifacts/appcast-macos-arm64.xml
