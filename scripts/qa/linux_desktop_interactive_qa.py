@@ -385,13 +385,13 @@ class DesktopUiSession:
         label: str,
         value: str,
         *,
-        advance_focus: bool = False,
+        position: tuple[int, int] | None = None,
     ) -> None:
-        if advance_focus:
-            # Use the native form order when a protected field has no usable
-            # AT-SPI component bounds. Its length check below proves that the
-            # password field, rather than a neighboring control, received text.
-            self.key("tab")
+        if position is not None:
+            # Some protected fields expose their role but no AT-SPI bounds.
+            # Use the stable Xvfb coordinate verified in the captured form
+            # image, then confirm the protected field retained the text below.
+            self.pointer_click(*position, purpose=f"focus {label} without AT-SPI bounds")
         else:
             self.click(label)
         self.key("ctrl+a")
@@ -438,7 +438,7 @@ class DesktopUiSession:
         self.wait("Username")
         self.wait("Sign in")
         self.fill("Username", "maestro")
-        self.fill_secret("Password", "maestro", advance_focus=True)
+        self.fill_secret("Password", "maestro", position=(100, 278))
         self.click("Sign in")
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:

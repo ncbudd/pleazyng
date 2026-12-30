@@ -93,6 +93,29 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("except (RuntimeError, subprocess.CalledProcessError):", harness)
         self.assertIn('self.request("length", label) == len(value)', harness)
 
+    def test_password_field_without_accessible_bounds_uses_a_verified_pointer_target(self):
+        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
+        session.events = []
+        session.pointer_click = Mock()
+        session.click = Mock()
+        session.key = Mock()
+        session.type_text = Mock()
+        session.request = Mock(return_value=len("maestro"))
+
+        session.fill_secret("Password", "maestro", position=(100, 278))
+
+        session.pointer_click.assert_called_once_with(
+            100, 278, purpose="focus Password without AT-SPI bounds"
+        )
+        session.click.assert_not_called()
+        self.assertEqual(session.key.call_args_list, [unittest.mock.call("ctrl+a")])
+        session.type_text.assert_called_once_with("maestro")
+        session.request.assert_called_once_with("length", "Password")
+        self.assertEqual(
+            session.events,
+            [{"action": "fill-protected-field", "control": "Password", "characters": 7}],
+        )
+
     def test_server_result_click_has_an_accessible_bounds_fallback_and_capture(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         helper = (ROOT / "scripts/aerynos/guest_ui.py").read_text(encoding="utf-8")
@@ -478,7 +501,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
         self.assertIn('if "Username" not in self.labels(self.nodes()):', harness)
         self.assertIn('self.click("Maestro Jellyfin")', harness)
-        self.assertIn('self.fill_secret("Password", "maestro", advance_focus=True)', harness)
+        self.assertIn('self.fill_secret("Password", "maestro", position=(100, 278))', harness)
 
     def test_startup_timeout_preserves_the_last_tree_and_screen_evidence(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
@@ -521,27 +544,6 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
             [{"action": "fill-protected-field", "control": "Password", "characters": 7}],
         )
         self.assertNotIn("maestro", str(session.events))
-
-    def test_protected_field_uses_next_form_field_when_password_has_no_bounds(self):
-        session = linux_desktop_interactive_qa.DesktopUiSession.__new__(linux_desktop_interactive_qa.DesktopUiSession)
-        session.events = []
-        session.click = Mock()
-        session.key = Mock()
-        session.type_text = Mock()
-        session.request = Mock(return_value=len("maestro"))
-
-        session.fill_secret("Password", "maestro", advance_focus=True)
-
-        self.assertEqual(
-            session.events,
-            [{"action": "fill-protected-field", "control": "Password", "characters": 7}],
-        )
-        self.assertNotIn("maestro", str(session.events))
-        session.click.assert_not_called()
-        session.key.assert_has_calls(
-            [unittest.mock.call("tab"), unittest.mock.call("ctrl+a")]
-        )
-        session.type_text.assert_called_once_with("maestro")
 
     def test_failed_interaction_captures_the_last_screen(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
