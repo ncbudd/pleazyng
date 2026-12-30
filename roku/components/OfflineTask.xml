@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="OfflineTask" extends="Task">
+    <interface>
+        <field id="job" type="assocarray" />
+        <field id="result" type="assocarray" alwaysNotify="true" />
+        <field id="cancel" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/OfflinePolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/components/OfflineTask.brs" />
+</component>

@@ -51,7 +51,7 @@ sub CommitSavedMedia(rows as object)
 end sub
 
 sub ShowSavedMedia(message as string)
-    entries = []
+    entries = [{title:"Offline copies", action:"cacheList"}]
     if m.sources = invalid
         message = "Saved media could not be read. Existing entries have been preserved."
     else
@@ -119,12 +119,13 @@ sub SelectSavedMedia(entry as object)
         row = m.sources[entry.slot]
         favorite = "Add to favorites"
         if row.favorite then favorite = "Remove from favorites"
-        entries = [
-            {title:"Open", action:"saveOpen", slot:entry.slot}
-            {title:favorite, action:"saveStar", slot:entry.slot}
-            {title:"Remove from this Roku", action:"saveRemove", slot:entry.slot}
-            {title:"Back to saved media", action:"saveBack"}
-        ]
+        entries = [{title:"Open", action:"saveOpen", slot:entry.slot}]
+        if OfflineExtension(row.url) <> ""
+            entries.Push({title:"Download to Roku cache", action:"cacheDownload", slot:entry.slot})
+        end if
+        entries.Push({title:favorite, action:"saveStar", slot:entry.slot})
+        entries.Push({title:"Remove from this Roku", action:"saveRemove", slot:entry.slot})
+        entries.Push({title:"Back to saved media", action:"saveBack"})
         ShowMenu(row.title, SavedMediaKind(row.url), entries, "savedDetail")
     else if action = "saveStar" or action = "saveRemove"
         rows = ParseJson(FormatJson(m.sources))

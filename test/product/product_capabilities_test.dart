@@ -208,6 +208,17 @@ void main() {
     }
   });
 
+  test('Roku copies are bounded and evictable', () {
+    const edition = ProductEdition(platform: 'roku', channel: 'rokuStore');
+    final copies = ProductCapabilities.evaluate(ProductFeature.downloads, edition);
+    expect(copies.backend, 'roku-cachefs');
+    expect(copies.availability, ProductAvailability.limited);
+    expect(copies.limits['persistent'], isFalse);
+    expect(copies.limits['maxFileMiB'], 8);
+    expect(copies.limits['totalMiB'], 16);
+    expect(copies.limits['maxFiles'], 4);
+  });
+
   test('Roku rooms require the native socket API and normal playback speed', () {
     const edition = ProductEdition(platform: 'roku', channel: 'rokuStore');
     final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);

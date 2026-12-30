@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.14`.
+Catalog revision: `2026-12-30.15`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -42,7 +42,7 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Independent files, books and music on vega | limited | vega | vega-saved-media / source | Save named public HTTPS sources on device, search, favorite and play media, RSS enclosures and M3U entries. Feed and playlist servers must allow WebView requests. No document reader. |
 | ↳ Independent files, books and music on harmonyos | limited | harmonyos | harmony-saved-media / source | Open local files or PDFs where supported. Save public HTTPS media, M3U playlists and RSS feeds by name. Search and favorite saved sources. |
 | ↳ Independent files, books and music on browser | limited | browser | browser-saved-media / source | Local audio and video, SRT and WebVTT, UTF-8 text, text chapters from EPUB and CBZ image pages with position memory. Save public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access. |
-| [Offline downloads](../../lib/providers/download_provider.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, harmonyos | download-manager / storage | Requires a writable download location and a downloadable source. Device suspension and OS background limits remain platform dependent. |
+| [Offline downloads](../../lib/providers/download_provider.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, harmonyos, roku | download-manager / storage | Requires a writable download location and a downloadable source. Device suspension and OS background limits remain platform dependent. |
 | ↳ Offline downloads on ps5 | limited | ps5 | ps5-downloads / storage | Manual and automatic downloads depend on the source and available local storage. |
 | ↳ Offline downloads on switch2 | limited | switch2 | switch2-sd / storage | The pinned player supports offline server downloads to the card. |
 | ↳ Offline downloads on xboxSeriesS | limited | xboxSeriesS | xbox-local / storage | Foreground downloads of supported direct URLs and downloadable Jellyfin or Emby titles need a known length and local storage. |
@@ -50,6 +50,7 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Offline downloads on browser | limited | browser | web-offline-files / storage | Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
 | ↳ Offline downloads on vega | limited | vega | web-offline-files / storage | Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
 | ↳ Offline downloads on harmonyos | limited | harmonyos | harmony-offline-files / storage | Download direct public audio and video files to app storage for local playback. No media account downloads or interrupted transfer resume. |
+| ↳ Offline downloads on roku | limited | roku | roku-cachefs / storage | Cached copies of saved public HTTPS MP4, MP3, M4A or M4B files with a known size. The Roku cache is evictable and copies may disappear on reboot. Check local playback on the target device. |
 | [Games library](../../lib/screens/settings/services_settings_screen.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, harmonyos, ps5, switch2, xboxSeriesS, xboxSeriesX | games / source | Games is visible by default on supported builds and can be hidden per profile. Browsing and connecting a game library do not establish receiver or emulator availability. |
 | ↳ Games library on harmonyos | limited | harmonyos | harmony-native / source | Separate client with a native Steam account view. Its account grant is session scoped; Flutter catalog, downloads and emulator coverage do not carry over. |
 | ↳ Games library on ps5 | limited | ps5 | console-saved-games / source | Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The active local profile keeps the list. Select the Steam computer at launch. |

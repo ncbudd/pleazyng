@@ -15,6 +15,7 @@ run_suite() {
     grep -q ' passed$' <<< "$output"
 }
 run_suite room roku/components/{RoomProtocol,RoomMenu,PleazyngScene}.brs
-run_suite saved_media roku/components/{SavedMedia,ApiTask}.brs
+run_suite offline roku/components/{OfflinePolicy,OfflineMenu}.brs
+run_suite saved_media roku/components/{SavedMedia,ApiTask,OfflinePolicy}.brs
 run_suite dvr roku/components/{PleazyngScene,Dvr}.brs
 run_suite video_fallback roku/components/PleazyngScene.brs

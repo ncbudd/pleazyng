@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.14",
+  "revision": "2026-12-30.15",
   "platforms": [
     "android",
     "androidTv",
@@ -198,7 +198,8 @@
         "xboxSeriesX",
         "browser",
         "vega",
-        "harmonyos"
+        "harmonyos",
+        "roku"
       ],
       "availability": "included",
       "backend": "download-manager",
@@ -295,6 +296,23 @@
             "harmonyos/entry/src/main/ets/pages/OfflineFiles.ets",
             "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets",
             "harmonyos/entry/src/main/ets/pages/Player.ets"
+          ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "roku-cachefs",
+          "requirement": "storage",
+          "limits": {
+            "maxFileMiB": 8,
+            "totalMiB": 16,
+            "maxFiles": 4,
+            "persistent": false
+          },
+          "note": "Cached copies of saved public HTTPS MP4, MP3, M4A or M4B files with a known size. The Roku cache is evictable and copies may disappear on reboot. Check local playback on the target device.",
+          "evidence": [
+            "roku/components/OfflineTask.brs",
+            "roku/components/OfflinePolicy.brs",
+            "roku/components/OfflineMenu.brs"
           ]
         }
       }

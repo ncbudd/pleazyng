@@ -17,6 +17,7 @@ sub Init()
     m.finishedMedia = {}
     m.videoRow = -1
     m.episodes = []
+    m.offlineTask = invalid
     LoadSavedMedia()
     m.store = m.top.FindNode("store")
     m.spotlight = m.top.FindNode("spotlight")
@@ -167,7 +168,9 @@ sub OnMenuSelection(event as object)
     if m.request <> invalid or m.storeBusy or index < 0 or index >= m.entries.Count() then return
     entry = m.entries[index]
     action = entry.action
-    if Left(action, 4) = "room"
+    if Left(action, 5) = "cache"
+        SelectOffline(entry)
+    else if Left(action, 4) = "room"
         SelectRoom(entry)
     else if Left(action, 3) = "dvr"
         SelectDvr(entry)
@@ -1110,7 +1113,11 @@ function OnKeyEvent(key as string, press as boolean) as boolean
         StopVideo()
         return true
     end if
-    if m.screen = "savedDetail" or m.screen = "channels"
+    if m.screen = "cacheBusy"
+        OfflineCancel()
+        return true
+    end if
+    if m.screen = "savedDetail" or m.screen = "channels" or m.screen = "cache"
         ShowSavedMedia("")
         return true
     end if
@@ -1253,7 +1260,9 @@ sub LeaveAudio(message as string)
     m.audioCurrent = invalid
     m.audioResume = invalid
     m.audio.control = "stop"
-    if m.audioReturn = "channels"
+    if m.audioReturn = "cache"
+        OfflineStart({action:"list"})
+    else if m.audioReturn = "channels"
         ShowMenu("Playlist", message, m.channels, "channels")
     else if m.audioReturn = "savedDetail"
         ShowSavedMedia(message)

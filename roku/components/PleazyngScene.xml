@@ -3,6 +3,8 @@
     <script type="text/brightscript" uri="pkg:/source/config.brs" />
     <script type="text/brightscript" uri="pkg:/source/private_network.brs" />
     <script type="text/brightscript" uri="pkg:/components/SavedMedia.brs" />
+    <script type="text/brightscript" uri="pkg:/components/OfflinePolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/components/OfflineMenu.brs" />
     <script type="text/brightscript" uri="pkg:/components/Dvr.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoomProtocol.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoomMenu.brs" />
