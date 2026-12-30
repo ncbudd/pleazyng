@@ -32,6 +32,8 @@ for src in fel p8; do
 done
 clips=ps5/tests/fixtures
 export PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_ICC=1
+# A caller's environment must not silently select the same layout twice.
+unset PS5_NATIVE_MAIN10
 fel=$clips/synthetic-p7-fel.mp4
 if (( ${#query[@]} )); then
     # Compare the managed transaction path with both real surface formats.
@@ -60,20 +62,31 @@ cmp "$tmp/Profile-8.4.rows" "$tmp/Profile-8.4-DVB.rows"
 if [[ ${PS5_FEL_SOAK:-0} == 1 ]]; then
     ffmpeg -nostdin -v error -stream_loop 119 -i "$fel" -map 0:v:0 -c copy \
         -strict unofficial -tag:v hvc1 -video_track_timescale 24000 "$tmp/long.mp4"
-    PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 "$tmp/fel" "$tmp/long.mp4" --cycles 120 | tee "$tmp/report"
-    python3 - "$tmp/report" <<'PY'
+    for layout in planar padded-main10; do
+        echo "Paced 4K FEL with $layout surfaces"
+        extra=()
+        if [[ $layout == padded-main10 ]]; then extra=(PS5_NATIVE_MAIN10=1); fi
+        env "${extra[@]}" PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 \
+            "$tmp/fel" "$tmp/long.mp4" --cycles 120 2>&1 | tee "$tmp/$layout.report"
+        python3 - "$tmp/$layout.report" "$layout" <<'PY'
 import json, os, pathlib, sys
-data, = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line.startswith("{")]
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+layout = sys.argv[2]
+native = [line for line in lines if "padded native Main10 surfaces checked" in line]
+if native != (["2880 padded native Main10 surfaces checked"] if layout == "padded-main10" else []):
+    raise SystemExit(f"FEL decoder surface mismatch for {layout}")
+data, = [json.loads(line) for line in lines if line.startswith("{")]
 if data["pacedPictures"] != 2880 or data["hardwareVerified"] is not False:
     raise SystemExit("Incomplete FEL presentation trace")
 if (sum(data[name] for name in ("producerMisses", "wakeMisses", "flipMisses")) != data["missedNextPts"]
         or data["producerMisses"] > data["notReadyAtPts"]):
     raise SystemExit("Inconsistent FEL deadline attribution")
 if data["missedNextPts"] or data["notReadyAtPts"]:
-    print("::warning::4K FEL missed host deadlines. Inspect the presentation counters.")
+    print(f"::warning::4K FEL ({layout}) missed host deadlines. Inspect the presentation counters.")
 if "GITHUB_STEP_SUMMARY" in os.environ:
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
-        print("### 4K FEL at 24000/1001 fps with simulated VideoOut", file=output)
+        print(f"### 4K FEL ({layout}) at 24000/1001 fps with simulated VideoOut", file=output)
         print("    " + json.dumps(data, sort_keys=True), file=output)
 PY
+    done
 fi

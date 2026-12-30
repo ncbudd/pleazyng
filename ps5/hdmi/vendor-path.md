@@ -1001,11 +1001,14 @@ metadata rows and a middle scanline across the two consumers. The longer
 external kit tests also compare full-raster CRCs.
 
 Set `PS5_FEL_SOAK=1` locally or include `[fel-soak]` on a main push that
-runs the PS5 package job to add a continuous 2,880-picture paced FEL
-trial. The host remuxes the short clip without transcoding and checks
-both layers' picture markers at every timestamp. Sequence failures stop
-the build. The summary reports late pictures separately. A deadline
-warning means real-time playback did not pass for that host.
+runs the PS5 package job to add two continuous 2,880-picture paced FEL
+trials. The first uses planar FFmpeg surfaces. The second repacks each
+decoded base picture into a padded Main10 slot before composition, so
+its timings include a host copy that a hardware decoder would not need.
+Both trials remux the same short clip without transcoding and check both
+layers' picture markers at every timestamp. Sequence and layout failures
+stop the build. The summary reports late pictures separately per layout.
+A deadline warning means real-time playback did not pass for that host.
 
 ## Upstream sources
 

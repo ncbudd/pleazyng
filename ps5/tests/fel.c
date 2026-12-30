@@ -141,7 +141,15 @@ static void check_native(plz_fel *f,AVDOVIMetadata *md,int scale){
     b->chroma_location=f->native_chroma=AVCHROMA_LOC_TOP;
     e->chroma_location=AVCHROMA_LOC_BOTTOMLEFT;
     uint16_t *snapshot=av_memdup(slot,n*2);
+    // Keep the input shared while preparing a display from the planar
+    // decoder. The original and padded slots must both stay immutable.
+    AVFrame *shared=av_frame_clone(b);
+    AVFrame *inplace=av_frame_clone(b);
+    assert(shared && inplace && av_frame_make_writable(inplace)==0);
+    assert(plz_compose_planes(f,inplace,e,md,actual,NULL));
     assert(snapshot && plz_compose_planes(f,b,e,md,expected,NULL));
+    assert(shared->data[0]!=b->data[0]);
+    assert(!memcmp(actual,expected,w*h*3));
     plz_main10_view view;
     assert(plz_prepare_main10(&dst,&src,&view));
     dst->chroma_location=b->chroma_location;
@@ -160,9 +168,14 @@ static void check_native(plz_fel *f,AVDOVIMetadata *md,int scale){
     f->native_chroma=AVCHROMA_LOC_UNSPECIFIED;
     for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
         assert(!memcmp(plz_row(b,c,y),plz_row(held,c,y),2*(w>>!!c)));
+        assert(!memcmp(plz_row(b,c,y),plz_row(inplace,c,y),2*(w>>!!c)));
         assert(!memcmp(plz_row(b,c,y),plz_row(dst,c,y),2*(w>>!!c)));
+        for(int x=0;x<(w>>!!c);x++)
+            assert(plz_row(shared,c,y)[x]==((x*67+y*101+c*53)&1023));
     }
     assert(!memcmp(slot,snapshot,n*2));
+    av_frame_free(&shared);
+    av_frame_free(&inplace);
     av_free(slot);av_free(snapshot);av_free(actual);av_free(expected);
     av_frame_free(&held);av_frame_free(&dst);av_frame_free(&b);av_frame_free(&e);
 }
@@ -410,6 +423,7 @@ int main(int argc,char **argv){
         m->curves[c].poly_coef[0][2]=(c-1)*350000;
     }
     for(int scale=1;scale<=2;scale++)check_dual(md,scale,1,1,0);
+    check_native(&f,md,1);check_native(&f,md,2);
     for(int c=0;c<3;c++){
         m->curves[c].pivots[0]=0;m->curves[c].pivots[1]=1023;
         m->curves[c].poly_order[0]=1;m->curves[c].poly_coef[0][2]=0;
