@@ -46,6 +46,14 @@ class AndroidFireTvInteractiveWorkflowTests(unittest.TestCase):
             workflow,
         )
 
+    def test_watchlist_sort_matchers_allow_combined_accessibility_labels(self) -> None:
+        flow = (ROOT / ".maestro/flows/11_watchlist_controls.yaml").read_text()
+
+        self.assertIn('"(?s)^Title.*"', flow)
+        self.assertIn('"(?s)^Release Year.*"', flow)
+        self.assertNotIn('"(?s)^Title$"', flow)
+        self.assertNotIn('"(?s)^Release Year$"', flow)
+
 
 if __name__ == "__main__":
     unittest.main()

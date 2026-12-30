@@ -38,14 +38,14 @@ env:
 # provider. Exercise both title and year ordering through the visible picker.
 - tapOn: "(?s)^Sort$"
 - assertVisible: "(?s)^Sort by$"
-- assertVisible: "(?s)^Title$"
-- assertVisible: "(?s)^Release Year$"
-- tapOn: "(?s)^Title$"
-- assertVisible: "(?s)^Title$"
-- tapOn: "(?s)^Title$"
+- assertVisible: "(?s)^Title.*"
+- assertVisible: "(?s)^Release Year.*"
+- tapOn: "(?s)^Title.*"
+- assertVisible: "(?s)^Title.*"
+- tapOn: "(?s)^Title.*"
 - assertVisible: "(?s)^Sort by$"
-- tapOn: "(?s)^Release Year$"
-- assertVisible: "(?s)^Release Year$"
+- tapOn: "(?s)^Release Year.*"
+- assertVisible: "(?s)^Release Year.*"
 
 # Apply a type filter, confirm its empty result state, then clear it again.
 - tapOn: "(?s)^All$"
