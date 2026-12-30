@@ -65,8 +65,8 @@ store packages or physical devices.
 | Android Automotive universal and Amazon | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112`; neither Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
 | Android API 28 and minified phone | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) is active; these lanes have not started yet. | Complete API 28 and minified instrumentation independently. |
 | iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
-| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Each AT-SPI Movie Details tree exposed named Back, the walkthrough activated it, returned to search, and finished settings/theme/download checks. Current-source flow rerun [52824263570](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570) is in setup; the new Watchlist flow has not run on Linux yet. | Qualify every remaining interactive feature and screen on both architectures. |
-| Windows x64 and ARM64 desktop | Loader run [52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139) reported missing `opus.dll` and `whisper.dll`. Install-only run [52817958779](https://github.com/snapetech-org/pleazyng/actions/runs/52817958779) then showed CMake could not find `runner/steam/opus/Debug/opus.dll`; its x64 artifact and canceled ARM64 evidence are retained. Commits `4d3b5089c` and `96749f4f9` add the runtime install and explicit build dependency. Current-source x64/ARM64 run [52822218417](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417) is building both apps. | Verify that `opus.dll` is staged, then complete both desktop interaction lanes. |
+| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Current-source run [52824263570](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570) also passed both at `067575112`, with 44 recorded interactions per architecture: fresh onboarding, Jellyfin connection, Search/movie detail/Back, Video Playback/Back, Appearance/Theme, and empty Downloads. Artifacts are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52824263570/`. This Linux workflow does not run the Maestro Watchlist flow. | Add and qualify remaining interactive features on both architectures. |
+| Windows x64 and ARM64 desktop | Run [52822218417](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417) at `96749f4f` failed x64 at reconfigure/install because `runner/steam/opus/Debug/opus.dll` was missing; no Flutter integration interactions ran, and the native accessibility probe found no named controls. Its x64 artifact and full job log are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52822218417/windows-x64/`. ARM64 was canceled after capture. Commit `29b877b04` builds and checks the Opus DLL after CMake reconfiguration. Exact-source x64/ARM64 rerun [52827460925](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925) is active. | Verify Opus packaging and then complete both desktop interaction lanes. |
 | Universal macOS desktop | Run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) at `750c0b4c` is queued. Older-source run [52792305359](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359) at `9190d94b` is building native dependencies. | Complete app launch and interaction on current source; this is not physical Mac qualification. |
 | tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
 | Tizen ARM TV tester and x64 emulator tester packages | Package runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) succeeded at older source `6b34850bd5`; no current-source interactive run. | Inspect retained package outputs; neither package build proves install or screen interaction on Tizen. |
@@ -5006,3 +5006,27 @@ at `9190d94b` is building native dependencies; run
 [`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
 at `750c0b4c` remains queued. None of these in-progress or queued lanes count
 as a current-source pass.
+
+## Live execution checkpoint — 2026-12-30 19:52 UTC
+
+Linux run
+[`52824263570`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570)
+completed successfully on x64 and ARM64 at `067575112`. Each artifact binds
+the exact source, `linux-desktop-debug` build form, architecture, screenshot
+captures, accessibility trees, and 44 interaction events. Coverage remains the
+documented onboarding, search/detail/back, limited settings, theme and empty
+Downloads walkthrough; this run did not exercise the Maestro Watchlist flow.
+
+Windows x64 in run
+[`52822218417`](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417)
+failed after the app build. Its first install completed without an Opus DLL;
+the later CMake reconfigure generated a runtime install for
+`runner/steam/opus/Debug/opus.dll`, and that file was absent. The Windows app
+reached its first frame during the fallback probe, but Flutter integration was
+skipped after the install failure and native accessibility exposed no named
+controls. The full x64 job log and artifact were captured before canceling the
+still-running ARM64 sibling. Commit `29b877b04` explicitly rebuilds and checks
+the reconfigured `opus` target before installing. Exact-source Windows rerun
+[`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
+is building x64 and ARM64. Android phone, Fold and Fire TV jobs remain active
+in [`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638).
