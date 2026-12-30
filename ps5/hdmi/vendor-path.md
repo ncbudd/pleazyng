@@ -249,6 +249,18 @@ a new sample on the render thread. Increment the generation even when the
 same TV reconnects. Calls from controller callbacks must never wait on
 the player.
 
+VideoOut applies the disconnect and mode change checks to the registered
+controller on both transports. A mode change withdraws an unused offer.
+An active lease blocks that change until handback, even after unplug.
+The direct mailbox owner publishes the next generation itself. Only the
+managed owner receives a request to inspect the display again.
+
+When the owner supplied a VideoOut sample, the manual movie and test bars
+controls compare it with the live refresh token, colour fields, dynamic range
+and flags before arming. A change between 23.976 and 24 Hz fails this check
+even though both use VIC 93. The player also rechecks the selected mode at
+submission and retirement.
+
 Repeated inspections of an unused generation temporarily block claims.
 The same generation can resume only with identical EDID and active timing.
 A different link, a modeset, a denied reservation, a hotplug or a handback
@@ -513,7 +525,7 @@ repository root, with the catalogue checked out beside it, run
 
 ```sh
 git clone https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library.git ../ps5-names
-git -C ../ps5-names checkout --detach 0b164967603b541b1c7f7d9679bc35f58659a407
+git -C ../ps5-names checkout --detach b2e8967e8d267f614fc89f330176c47a8b04dc32
 python3 -B ps5/hdmi/vendor_path.py catalogue ../ps5-names
 ```
 
@@ -524,6 +536,24 @@ The narrower 13.60 inventory covers 24 VideoOut and AvSetting libraries,
 486 records and 460 distinct identifiers. Of these, 334 have names and
 126 are unresolved. All signatures in that subset are marked unknown.
 This measures public coverage. Names cannot exclude an overloaded operation.
+
+The [PS5 system module table](https://www.psdevwiki.com/ps5/Libraries)
+lists `libSceDolbyVision` under ID `0x80000067`. That entry by itself
+does not establish availability. The
+[PS4 5.05 module inventory](https://github.com/ShawnTSH1229/pset4/blob/a0107f0e4ee8f3368b0fb7705988e3debfd21d8b/tools/SceModuleGenerator/ps4libdoc-5.05/system/common/lib/libSceDolbyVision.sprx.json)
+has one unnamed export, `90q+kTvx-NE`. Its only VideoOut import reads
+raw EDID. The corresponding
+[AnyPS5 implementation](https://github.com/boykopovar/AnyPS5/blob/5e3c41539844675422c41f48fd23524d6c6972c4/core/libs/prx/libSceDolbyVision/Export.cpp)
+is a placeholder. No function signature or packet writer follows from it.
+
+The `inventory` result checks that identifier across every library, including
+unnamed exports, and looks for Dolby Vision libraries and explicit packet
+function names. On the revision above, neither the 302,338 confirmed export
+records in 757 files for 13.60 nor the 11,700 historical 3.20-only records
+in 99 files produced a candidate. The historical records are forwarders,
+not evidence that a module is installed. New matches require separate
+verification of their calling convention and effect. The app does not
+load the candidate module or call the unnamed function.
 
 * The named HDR and gamut metadata setters have no demonstrated contract
   for a type 0x81 vendor packet. The [AnyPS5 model](https://github.com/boykopovar/AnyPS5/blob/d4f5734a1c79b588a0b0a5b7f9fe2edc2ba21376/core/libs/prx/libSceVideoOut/InventoryExports.cpp)

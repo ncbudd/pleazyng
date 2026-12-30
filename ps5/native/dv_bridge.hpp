@@ -189,7 +189,7 @@ bool armRehearsal(const Sink& sink,const plz_output_sample& mode,bool direct){
 }
 bool armTransmitter(const Sink& sink,const plz_output_sample& mode){
     auto *driver=icc::platform.load();
-    const auto generation=driver?driver->available(sink,plz_output_vic(&mode)):0;
+    const auto generation=driver?driver->available(sink,mode):0;
     return generation && startBridge(sink,mode,nullptr,false,true,driver,generation);
 }
 bool armOnboard(const Sink& sink,const plz_output_sample& mode,DisplayOwner& owner){

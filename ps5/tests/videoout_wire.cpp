@@ -386,6 +386,9 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
         assert(!r.active() && !r.signalAccepted && !r.shown && r.controller.error==icc::Failure::Lease);
         assert(!r.controller.sent);
         wire_compatibility(0,0,edid.data(),0);
+        auto altered=mode;
+        altered.mode.encoding++;
+        assert(!armTransmitter(live,altered) && !startBars(live,altered,BarRoute::Onboard));
         assert(!pleazyng_dv_auto_start(1920,1080) && !pleazyng_dv_auto_start(3840,2159));
         assert(pleazyng_dv_auto_start(3840,2160) && bridgeReport().automatic);
         auto pid=host.start();
@@ -393,6 +396,7 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
             wire_analyzer(queue(i),i,edid.data(),0,capture.data());
             auto shown=bridgeReport();
             assert(shown.onboard && shown.signalAccepted && !shown.rehearsal && shown.controller.sent==3);
+            assert(!pleazyng_dv_allow_modeset());
             assert(shown.directFrames==unsigned(i) && shown.shown==unsigned(i+1));
             assert(rgbCrc(capture.data(),capture.size())==expected.samples[i].rasterCrc);
         }

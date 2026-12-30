@@ -149,9 +149,13 @@ public:
         online.store(0);
         return true;
     }
-    uint64_t available(const Sink& tv,unsigned vic){
+    // Manual playback and test bars take a fresh VideoOut sample. The
+    // same VIC can describe multiple refresh rates (23.976 and 24 Hz).
+    uint64_t available(const Sink& tv,const plz_output_sample& active){
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);
-        return lock && matches(tv,vic)?link.generation:0;
+        if(!lock || active.dynamicRange!=1 || (active.flags&1) ||
+           (mode && !plz_same_timing(&*mode,&active)))return 0;
+        return matches(tv,plz_output_vic(&active))?link.generation:0;
     }
     bool autoReady(){
         std::unique_lock<std::mutex> lock(policy,std::try_to_lock);

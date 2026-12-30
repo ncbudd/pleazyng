@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../native/dv_display_port.hpp"
+#include "../native/dv_videoout_owner.hpp"
 #include "icc_fixture.hpp"
 #include "edid.hpp"
 #include <cstdio>
@@ -38,7 +38,28 @@ int main(){
         assert(host.port.publish(host.link(),tv,&mode));
         icc::Hardware stale(host,generation);
         assert(stale.claimMuted(actual,97)==Converter::Unknown && !host.sent && !host.handbacks);
-        assert(host.port.available(tv,97)==host.gen);
+        assert(host.port.available(tv,mode)==host.gen);
+    }
+    // The direct mailbox does not bind a managed owner. VideoOut must
+    // still serialize modesets with its active display lease and revoke
+    // it on unplug before the controller can reveal the packed frame.
+    {
+        static Host direct;
+        assert(icc::install(direct.port));
+        assert(direct.publish(tv) && pleazyng_dv_allow_modeset());
+        assert(!direct.port.current(direct.gen) && !direct.publish(tv));
+        ++direct.gen;
+        assert(direct.publish(tv));
+        icc::Hardware driver(direct);
+        OnboardOutput display(driver);
+        assert(display.prepare(tv,97) && direct.sent==2);
+        assert(!pleazyng_dv_allow_modeset() && direct.port.current(direct.gen));
+        pleazyng_dv_invalidate_videoout(direct.gen-1);
+        assert(direct.port.current(direct.gen));
+        pleazyng_dv_invalidate_videoout(direct.gen);
+        assert(!direct.port.current(direct.gen) && !display.retire());
+        assert(!display.stop() && !direct.clean && direct.handbacks==1 && direct.sent==2);
+        assert(pleazyng_dv_allow_modeset() && !pleazyng_dv_owner_requested());
     }
     for(auto scenario:{Fault::None,Fault::Stale,Fault::MissingIrq,Fault::Notice,Fault::AckOnly}){
         Host host;

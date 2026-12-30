@@ -562,6 +562,12 @@ from [@van-i0](https://github.com/van-i0). The
 [@xdCloudy name catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/0b164967603b541b1c7f7d9679bc35f58659a407)
 and [AnyPS5 model](https://github.com/boykopovar/AnyPS5/blob/d4f5734a1c79b588a0b0a5b7f9fe2edc2ba21376/core/libs/prx/libSceVideoOut/InventoryExports.cpp)
 informed the investigation of Sony OS. The DP packet model is offline only.
+The offline catalogue check also compares the unnamed Dolby Vision export
+documented in [@ShawnTSH1229’s PS4 library inventory](https://github.com/ShawnTSH1229/pset4/blob/a0107f0e4ee8f3368b0fb7705988e3debfd21d8b/tools/SceModuleGenerator/ps4libdoc-5.05/system/common/lib/libSceDolbyVision.sprx.json)
+with [@xdCloudy’s updated PS5 catalogue](https://github.com/xdCloudy/PS5-13.60-Function-Stub-Library/tree/b2e8967e8d267f614fc89f330176c47a8b04dc32).
+Pleazyng independently checked the records against the
+[@boykopovar AnyPS5 module stub](https://github.com/boykopovar/AnyPS5/blob/5e3c41539844675422c41f48fd23524d6c6972c4/core/libs/prx/libSceDolbyVision/Export.cpp).
+These records informed the investigation only.
 
 [@hexadecimal-2048](https://github.com/hexadecimal-2048) contributed the
 [GameOS HDMI program/register decode in PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241)

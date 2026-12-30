@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import io
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from ps5.hdmi import vendor_path as vp
@@ -10,6 +12,31 @@ class VendorPath(unittest.TestCase):
     avi = bytes.fromhex("82020de600200861000000000000000000")
     vsif = bytes.fromhex("81011b4b46d00002") + bytes(23)
     forum = "8101057dd85dc40102"
+
+    def test_catalogue_tracks_unnamed_exports_outside_videoout_and_separates_history(self):
+        with TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            firmware = data / "firmware-13.60"
+            history = data / "historical-3.20-only"
+            firmware.mkdir(parents=True)
+            history.mkdir()
+            (data / "verified-name-map.jsonl").write_text('{"name":"sceVideoOutOpen"}')
+            base = dict(library="libSceVideoOut", name="sceVideoOutOpen", nid="open",
+                        name_status="verified_nid_binding", signature_status="unknown",
+                        firmware_13_60_export_confirmed=True)
+            (firmware / "libscevideoout-a.jsonl").write_text(json.dumps(base))
+            other = dict(base, library="other", nid="90q+kTvx-NE", name=None, name_status="unknown")
+            (firmware / "other-b.jsonl").write_text(json.dumps(other))
+            old = dict(other, library="libSceDolbyVision", nid="old", firmware_13_60_export_confirmed=False)
+            (history / "old-c.jsonl").write_text(json.dumps(old))
+            report = vp.catalogue(Path(tmp))
+            self.assertEqual(report["records"], 1)
+            self.assertEqual(report["directNameMatches"], [])
+            current = report["inventory"]["firmware-13.60"]
+            self.assertEqual(current["records"], 2)
+            self.assertEqual([c["nid"] for c in current["candidates"]], ["90q+kTvx-NE"])
+            earlier = report["inventory"]["historical-3.20-only"]
+            self.assertEqual([c["nid"] for c in earlier["candidates"]], ["old"])
 
     def control(self, vsifs, **other):
         off = dict(avi=self.avi.hex(), vsifs=[])

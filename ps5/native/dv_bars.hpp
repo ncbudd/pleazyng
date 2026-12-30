@@ -65,7 +65,7 @@ bool startBars(const Sink& sink,const plz_output_sample& mode,BarRoute route){
         result.legacy=sink.legacy();
         if(route==BarRoute::Onboard){
             auto *driver=icc::platform.load();
-            const uint64_t generation=driver?driver->available(sink,vic):0;
+            const uint64_t generation=driver?driver->available(sink,mode):0;
             if(!generation)return false;
             candidate->output.emplace(candidate->hardware.emplace(*driver,generation));
         }else if(route==BarRoute::Rehearsal){

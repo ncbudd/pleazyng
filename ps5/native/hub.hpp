@@ -230,7 +230,7 @@ struct Hub {
         bool active=previous.onboard && previous.active();
         if(tv.legacy())add("HDMI 1.4b","This TV requests the older Dolby Vision packet. Use fixed 4K SDR and full RGB.",
             tv.allowsController(plz_output_vic(&liveMode))?"Timing matched":"Check timing",[]{});
-        if(driver && (active || driver->available(tv,plz_output_vic(&liveMode)))){
+        if(driver && (active || driver->available(tv,liveMode))){
             add("Onboard Dolby Vision",active?"Stop output and restore the display.":
                 "Requires exclusive FLAVA3 output. Play a 4K Dolby Vision title within 60 seconds.",
                 active?"Stop":"Arm",[this]{
@@ -260,7 +260,7 @@ struct Hub {
         };
         add("Rehearse test bars","Test the controller and 4K carrier without a movie. No Dolby signal is sent.",
             badge(plzdv::BarRoute::Rehearsal),[pattern]{pattern(plzdv::BarRoute::Rehearsal);});
-        if(driver && !active && driver->available(tv,plz_output_vic(&liveMode))){
+        if(driver && !active && driver->available(tv,liveMode)){
             add("Onboard test bars","Send a Dolby signal and 4K test pattern for 30 seconds. No movie needed.",
                 badge(plzdv::BarRoute::Onboard),[this,pattern]{
                     show("Onboard test bars","Start the HDMI capture first. Circle stops the test.");

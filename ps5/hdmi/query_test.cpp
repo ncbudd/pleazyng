@@ -55,7 +55,7 @@ void session(const Sink& tv,unsigned vic,unsigned error){
         assert(controller.stats.error==expected[error] && controller.stats.replies==(error==5));
         assert(!display.retire() && h.count==1 && !h.clean);
     }
-    assert(h.returns==1 && !h.port.available(tv,vic));
+    assert(h.returns==1 && !h.port.current(21));
 }
 }
 int main(){

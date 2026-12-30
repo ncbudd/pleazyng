@@ -489,16 +489,34 @@ def catalogue(root):
             for line in file:
                 yield json.loads(line)
     names = [row["name"] for row in lines(root / "data/verified-name-map.jsonl")]
-    files = sorted(path for path in (root / "data/firmware-13.60").glob("*.jsonl")
-                   if re.fullmatch(r"(libscevideoout.*|libsceavsetting)-[a-f0-9]+\.jsonl", path.name))
-    records = [row for path in files for row in lines(path) if row["firmware_13_60_export_confirmed"]]
+    direct = re.compile(r"infoframe|vsif|dolbyvision|vendorspecific|hdmi.*packet|packet.*hdmi|"
+                        r"(?:set|get|enable|disable)allm(?![a-z])", re.I)
+    # A system module ID can survive in the registry without an exported
+    # library. Search every library, including unnamed entries, for the one
+    # identifier in the PS4 5.05 libSceDolbyVision record (vendor-path.md).
+    # Keep historical forwarders separate from confirmed PS5 exports.
+    inventory, records, files = {}, [], set()
+    for folder, confirmed in (("firmware-13.60", True), ("historical-3.20-only", False)):
+        matches, total, libraries = [], 0, 0
+        for path in sorted((root / "data" / folder).glob("*.jsonl")):
+            libraries += 1
+            for row in lines(path):
+                if row["firmware_13_60_export_confirmed"] is not confirmed:
+                    continue
+                total += 1
+                library = row["library"]
+                if confirmed and (library.startswith("libSceVideoOut") or library == "libSceAvSetting"):
+                    records.append(row)
+                    files.add(path)
+                if (row["nid"] == "90q+kTvx-NE" or "dolbyvision" in library.lower() or
+                        direct.search(row["name"] or "")):
+                    matches.append({key: row[key] for key in ("library", "nid", "name", "signature_status")})
+        inventory[folder] = {"files": libraries, "records": total, "candidates": matches}
     require(names and records, "missing name map or firmware records")
     ids = {row["nid"] for row in records}
     known = {row["nid"] for row in records if row["name_status"] == "verified_nid_binding" and row["name"]}
-    direct = re.compile(r"infoframe|vsif|dolbyvision|vendorspecific|hdmi.*packet|packet.*hdmi|"
-                        r"(?:set|get|enable|disable)allm(?![a-z])", re.I)
     icc = [name for name in names if name.startswith("sceKernelIcc")]
-    return {"nameMapRows": len(names), "directNameMatches": sorted(n for n in names if direct.search(n)),
+    return {"inventory": inventory, "nameMapRows": len(names), "directNameMatches": sorted(n for n in names if direct.search(n)),
             "iccNames": len(icc), "iccDisplayMatches": sorted(n for n in icc if re.search(
                 r"hdmi|display|monitor|video|i2c", n, re.I)), "libraries": len(files), "records": len(records),
             "distinctIds": len(ids), "named": len(known), "unresolved": len(ids - known),

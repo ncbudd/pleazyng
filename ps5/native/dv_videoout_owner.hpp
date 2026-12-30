@@ -48,7 +48,10 @@ public:
         return true;
     }
     void invalidate(uint64_t generation){
-        if(ready.load() && generation)service->invalidate(generation);
+        // A directly installed controller has no managed callback table.
+        // Hotplug must revoke the same port the decoder can reserve.
+        auto *port=platform.load();
+        if(port && generation)port->invalidate(generation);
     }
     void refresh(){if(ready.load())requested.store(true);}
     bool pending(){
@@ -92,8 +95,11 @@ public:
         }catch(const std::bad_alloc&){service->withdraw();}
     }
     bool modeset(){
-        if(!ready.load())return true;
-        if(!service->withdraw())return false;
+        auto *port=platform.load();
+        if(!port)return true;
+        if(!port->withdraw())return false;
+        // Managed owners inspect again on a renderer boundary. Direct
+        // owners publish their own fresh generation when the mode settles.
         refresh();
         return true;
     }

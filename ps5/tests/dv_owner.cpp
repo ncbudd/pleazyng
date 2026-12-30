@@ -92,7 +92,7 @@ int main(){
     assert(!boundary() && !boundary());
     readFailed=false;
     for(int i=0;i<3;i++)assert(!boundary());
-    assert(boundary() && port.available(tv,97)==offer.generation);
+    assert(boundary() && port.available(tv,mode)==offer.generation);
     mode.portRefresh=4;
     assert(!repeat());
     mode.portRefresh=3;
@@ -143,6 +143,19 @@ int main(){
         fixture::fix(edid);
         std::copy(edid.begin(),edid.end(),offer.edid);
         assert(poll() && repeat());
+        auto live=parseEdid(edid.data(),edid.size());
+        assert(port.available(live,mode)==offer.generation);
+        auto changed=mode;
+        changed.mode.depth++;
+        assert(!port.available(live,changed));
+        changed=mode;
+        changed.mode.range++;
+        assert(!port.available(live,changed));
+        if(offer.vic==93){
+            changed=mode;
+            changed.mode.refresh=changed.portRefresh=token==1?4:1;
+            assert(plz_output_vic(&changed)==offer.vic && !port.available(live,changed));
+        }
     }
     puts("VideoOut owner checked live sink, mode, claim, withdrawal, revocation and handback");
 }
