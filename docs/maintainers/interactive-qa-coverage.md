@@ -5263,3 +5263,59 @@ at `eae7eacc` has x64 in interaction and ARM64 in app build. Universal macOS
 run
 [`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
 at `1f238935` remains queued. No pass is claimed for those lanes yet.
+
+## Live execution checkpoint — 2026-12-30 22:08 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`b4b98fddd`. The Watchlist filter matcher now accepts the duplicated
+`Movies\nMovies` and `TV Shows\nTV Shows` accessibility names observed on
+Fire TV; its focused flow-contract suite passes 47/47. Windows Settings now
+accepts a combined semantic label; the Windows workflow-contract suite passes
+11/11. Both changes are pushed and awaiting platform reruns.
+
+Linux run
+[`52845675114`](https://github.com/snapetech-org/pleazyng/actions/runs/52845675114)
+at `1f3b7a4e` failed on x64 and ARM64 while waiting for the Password field after
+Jellyfin server discovery. The screenshots show the password field on screen;
+the persistent AT-SPI query omitted that node while a separate fresh-client
+tree found it. Full artifacts and failure logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52845675114/`.
+Fresh Linux run
+[`52849085082`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085082)
+at `0af4ea21` is building both architectures; no new Linux result is claimed.
+
+Windows run
+[`52843400595`](https://github.com/snapetech-org/pleazyng/actions/runs/52843400595)
+at `3b2bbce3` failed on ARM64 waiting for Settings after first-use and local
+files interaction. Its artifact is retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52843400595/artifacts-arm64/`;
+the remaining x64 work was canceled after the failure. Fresh Windows run
+[`52849286443`](https://github.com/snapetech-org/pleazyng/actions/runs/52849286443)
+at `b4b98fdd` is active on x64 and ARM64.
+
+Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` was canceled after preserving its Fire TV and Fold failures.
+Fire TV's filter labels were duplicated in the semantic tree. Fold's trace
+shows the Audio & Subtitles picker not reopening after the audio source changed;
+the screenshot shows the playback OSD after the reopen tap, so this remains an
+unresolved behavior issue pending confirmation on the current run. Evidence is
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52836639653/`.
+The older phone matrix
+[`52842066628`](https://github.com/snapetech-org/pleazyng/actions/runs/52842066628)
+at `4f7164a8` failed during Manage profiles and open settings; the phone
+emulator disappeared before diagnostics completed. Its phone artifact and job
+logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52842066628/`,
+and the remaining work in that run was canceled. Android run
+[`52849085081`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085081)
+at `0af4ea21` is active on phone, Fold and Fire TV. The older exact-source
+matrix `52845675123` remains active for those same Android classes. No Android
+device class is qualified yet.
+
+Universal macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. The current platform runs use hosted runners and
+headless emulators; this checkpoint does not establish physical-device,
+automotive, Apple-signing, or hardware-display qualification.
