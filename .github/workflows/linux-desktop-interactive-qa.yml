@@ -98,6 +98,9 @@ jobs:
             python3-gi gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11 \
             gnome-keyring
 
+      - name: Test the native AT-SPI guest UI helper
+        run: python3 scripts/aerynos/test_guest_ui.py -v
+
       - name: Ensure Rust launcher for MilkRust
         shell: bash
         run: |

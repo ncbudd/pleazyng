@@ -35,6 +35,19 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual([lane["arch"] for lane in lanes], ["x64", "arm64"])
         self.assertEqual([lane["runner"] for lane in lanes], ["ubuntu-24.04", "ubuntu-24.04-arm"])
 
+    def test_guest_ui_unit_tests_run_after_native_atspi_dependencies_are_installed(self):
+        dependency_step = next(
+            i for i, step in enumerate(self.steps) if step.get("name") == "Install desktop and accessibility dependencies"
+        )
+        test_step = next(
+            i for i, step in enumerate(self.steps) if step.get("name") == "Test the native AT-SPI guest UI helper"
+        )
+
+        self.assertLess(dependency_step, test_step)
+        self.assertEqual(self.steps[test_step]["run"], "python3 scripts/aerynos/test_guest_ui.py -v")
+        guard_script = (ROOT / "scripts/ci_guard_checks.sh").read_text(encoding="utf-8")
+        self.assertIn('if [[ "$guard_test" == "scripts/aerynos/test_guest_ui.py" ]]', guard_script)
+
     def test_native_download_token_is_scoped_to_build_step(self):
         build = next(step for step in self.steps if step.get("name") == "Build same-source Linux desktop debug app")
         self.assertEqual(build["env"], {"GH_TOKEN": "${{ github.token }}"})
