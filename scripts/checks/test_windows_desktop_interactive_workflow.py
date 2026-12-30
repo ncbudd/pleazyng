@@ -104,9 +104,15 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             step for step in steps
             if step.get("name") == "Probe Pleazyng through native Windows accessibility"
         )
+        loader_diagnostics = next(
+            step for step in steps if step.get("name") == "Capture Windows loader snaps after startup failure"
+        )
         integration = next(
             step for step in steps
             if step.get("name") == "Launch and interact with Pleazyng through Flutter integration_test"
+        )
+        outcomes = next(
+            step for step in steps if step.get("name") == "Record Windows interaction driver outcomes"
         )
         self.assertIn("cmake --build $buildDir --config Debug --parallel 2", build["run"])
         self.assertNotIn("--target pleazyng", build["run"])
@@ -146,6 +152,19 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(native_probe["id"], "native_accessibility")
         self.assertEqual(native_probe["if"], "always()")
         self.assertNotIn("continue-on-error", native_probe)
+        self.assertEqual(loader_diagnostics["if"], "always() && steps.native_accessibility.outcome == 'failure'")
+        self.assertIn("interaction-events.json", loader_diagnostics["run"])
+        self.assertIn("@($receipt.events).Count -gt 0", loader_diagnostics["run"])
+        self.assertIn("gflags /i 'pleazyng.exe' +sls", loader_diagnostics["run"])
+        self.assertIn("gflags /i 'pleazyng.exe' -sls", loader_diagnostics["run"])
+        self.assertIn("cdb.exe", loader_diagnostics["run"])
+        self.assertIn("-logo", loader_diagnostics["run"])
+        self.assertIn("APPDATA", loader_diagnostics["run"])
+        self.assertIn("LOCALAPPDATA", loader_diagnostics["run"])
+        self.assertIn("-WorkingDirectory (Split-Path -Parent $app)", loader_diagnostics["run"])
+        self.assertIn("WaitForExit(30000)", loader_diagnostics["run"])
+        self.assertLess(steps.index(native_probe), steps.index(loader_diagnostics))
+        self.assertLess(steps.index(loader_diagnostics), steps.index(outcomes))
         self.assertIn("ScoobeSystemSettingEnabled", prepare_desktop["run"])
         self.assertIn("UserOOBEBroker", prepare_desktop["run"])
         self.assertIn("WWAHost", prepare_desktop["run"])
@@ -155,9 +174,6 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("windows_desktop_interactive_qa.ps1", native_probe["run"])
         self.assertIn("integration_test/windows_desktop_interactive_qa_test.dart", integration["run"])
 
-        outcomes = next(
-            step for step in steps if step.get("name") == "Record Windows interaction driver outcomes"
-        )
         self.assertEqual(outcomes["if"], "always()")
         self.assertIn("steps.flutter_integration.outcome", outcomes["run"])
         self.assertIn("steps.native_accessibility.outcome", outcomes["run"])

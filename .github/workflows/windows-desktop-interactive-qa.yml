@@ -477,6 +477,73 @@ jobs:
           $env:PLEAZYNG_QA_PROFILE = Join-Path $env:RUNNER_TEMP "pleazyng-windows-ui-$env:PLEAZYNG_ARCH"
           & "$env:GITHUB_WORKSPACE/scripts/qa/windows_desktop_interactive_qa.ps1"
 
+      - name: Capture Windows loader snaps after startup failure
+        if: always() && steps.native_accessibility.outcome == 'failure'
+        shell: pwsh
+        env:
+          PLEAZYNG_ARCH: ${{ matrix.arch }}
+          PLEAZYNG_QA_EVIDENCE: ${{ runner.temp }}/pleazyng-windows-ui
+        run: |
+          $evidenceRoot = $env:PLEAZYNG_QA_EVIDENCE
+          $receiptPath = Join-Path $evidenceRoot 'interaction-events.json'
+          if (Test-Path -LiteralPath $receiptPath) {
+            $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+            if ($receipt.status -ne 'failed' -or @($receipt.events).Count -gt 0) {
+              Write-Host 'The app reached an interactive UI state; loader-startup diagnostics are not needed.'
+              return
+            }
+          }
+
+          $debuggerArch = if ($env:PLEAZYNG_ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          $debuggerRoot = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits/10/Debuggers'
+          $gflags = Join-Path $debuggerRoot "$debuggerArch/gflags.exe"
+          $cdb = Join-Path $debuggerRoot "$debuggerArch/cdb.exe"
+          $app = Join-Path $env:GITHUB_WORKSPACE "build/windows/$env:PLEAZYNG_ARCH/runner/Debug/pleazyng.exe"
+          $profileRoot = Join-Path $env:RUNNER_TEMP "pleazyng-windows-loader-$env:PLEAZYNG_ARCH"
+          $env:APPDATA = Join-Path $profileRoot 'Roaming'
+          $env:LOCALAPPDATA = Join-Path $profileRoot 'Local'
+          New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA | Out-Null
+          $loaderLog = Join-Path $evidenceRoot 'loader-snaps.txt'
+          $statusPath = Join-Path $evidenceRoot 'loader-snaps-status.txt'
+          if (-not (Test-Path -LiteralPath $gflags -PathType Leaf) -or -not (Test-Path -LiteralPath $cdb -PathType Leaf)) {
+            "Loader snap tools unavailable: gflags=$gflags cdb=$cdb" | Set-Content -LiteralPath $statusPath -Encoding utf8
+            Write-Warning "Loader snap tools unavailable for $debuggerArch; preserved the startup failure evidence."
+            return
+          }
+
+          $loaderSnapsEnabled = $false
+          try {
+            $enableOutput = & $gflags /i 'pleazyng.exe' +sls 2>&1
+            $enableExitCode = $LASTEXITCODE
+            @("exit_code=$enableExitCode") + @($enableOutput | ForEach-Object { [string]$_ }) |
+              Set-Content -LiteralPath (Join-Path $evidenceRoot 'loader-snaps-gflags-enable.txt') -Encoding utf8
+            if ($enableExitCode -ne 0) {
+              "gflags failed to enable loader snaps with exit code $enableExitCode" | Set-Content -LiteralPath $statusPath -Encoding utf8
+              return
+            }
+            $loaderSnapsEnabled = $true
+
+            $arguments = '-logo "{0}" -g -G "{1}"' -f $loaderLog, $app
+            $debugger = Start-Process -FilePath $cdb -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $app) -PassThru -NoNewWindow
+            if ($debugger.WaitForExit(30000)) {
+              "cdb_exit_code=$($debugger.ExitCode)" | Set-Content -LiteralPath $statusPath -Encoding utf8
+            } else {
+              Stop-Process -Id $debugger.Id -Force
+              $debugger.WaitForExit() | Out-Null
+              'cdb timed out after 30 seconds and was stopped.' | Set-Content -LiteralPath $statusPath -Encoding utf8
+            }
+          } catch {
+            $_.Exception.ToString() | Set-Content -LiteralPath $statusPath -Encoding utf8
+            Write-Warning "Loader snap capture failed: $($_.Exception.Message)"
+          } finally {
+            if ($loaderSnapsEnabled) {
+              $clearOutput = & $gflags /i 'pleazyng.exe' -sls 2>&1
+              $clearExitCode = $LASTEXITCODE
+              @("exit_code=$clearExitCode") + @($clearOutput | ForEach-Object { [string]$_ }) |
+                Set-Content -LiteralPath (Join-Path $evidenceRoot 'loader-snaps-gflags-clear.txt') -Encoding utf8
+            }
+          }
+
       - name: Record Windows interaction driver outcomes
         if: always()
         shell: pwsh

@@ -35,7 +35,7 @@ store packages or physical devices.
 | Android API 28 and minified phone | Included in latest-source aggregate [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666); no current-source legacy or minified lane has started. | Complete API 28 and minified instrumentation independently. |
 | iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in [52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
 | Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Each AT-SPI Movie Details tree now exposes a named Back button, the walkthrough activates it, returns to search, and finishes settings/theme/download checks. Artifacts are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/`. Previous source [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856) failed on both at Movie Details Back because the workflow used the NG detail route, while earlier changes touched the legacy detail screen. Commit `750c0b4cd` replaces the NG route's tooltip-only button with the localized app Back control. | Qualify every remaining interactive feature and screen on both architectures. |
-| Windows x64 and ARM64 desktop | Latest-source run [52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558) has x64 at Flutter integration launch and ARM64 still building. Source `b13ab0ebc` failed x64 startup with `0xC0000135` in [52799791813](https://github.com/snapetech-org/pleazyng/actions/runs/52799791813); its ARM64 sibling was canceled after preserving x64 evidence. On [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147), x64 failed the native accessibility probe and ARM64 was also canceled. | Complete native UI Automation and the walkthrough on both architectures; resolve the startup failure from retained evidence. |
+| Windows x64 and ARM64 desktop | Latest-source run [52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558) failed x64 before the first UI event: Pleazyng exited with `0xC0000135` even after architecture-matched debug CRT staging. Its ARM64 sibling was canceled after the x64 artifact was saved. | Capture loader snaps, identify and fix the missing dependency, then qualify both architectures from the corrected source. |
 | Universal macOS desktop | Latest-source Apple Silicon interaction run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) is queued. Prior-source [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137) is building bundled native dependencies. | Complete app launch and interaction; this is not physical Mac qualification. |
 | tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
 | Tizen ARM TV tester and x64 emulator tester packages | Package runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) succeeded at older source `6b34850bd5`; no current-source interactive run. | Inspect retained package outputs; neither package build proves install or screen interaction on Tizen. |
@@ -46,6 +46,40 @@ store packages or physical devices.
 | Signed release packages and physical phones, tablets, cars, TVs or consoles | No evidence in this interactive task. | Keep signing, package provenance, store installation and physical hardware validation as separate open lanes. |
 
 ## Live execution checkpoint — 2026-12-30 17:57 UTC
+
+## Live execution checkpoint — 2026-12-30 18:08 UTC
+
+The latest-source Windows run
+[52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558)
+failed on x64 at startup. The Windows application exited with
+`-1073741515` (`0xC0000135`) before exposing a window; the Flutter integration
+and native accessibility drivers recorded no interaction events. Architecture-
+matched debug runtimes were staged and verified before launch, so that earlier
+runtime staging change did not resolve the missing dependency. The x64 artifact
+and dependency report are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611558/windows-x64/`.
+The ARM64 sibling was canceled after saving the x64 failure artifact. A
+failure-only GFlags/CDB loader-snap diagnostic and workflow regression checks
+are being added; that diagnostic has not run yet, and the missing module remains
+unknown.
+
+Linux exact-source run
+[52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613)
+passed its current walkthrough on x64 and ARM64. Android/iOS aggregate
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+still has phone, Fold, and Fire TV APK/emulator work active, Fire Tablet queued,
+and iPhone/iPad source and CocoaPods-lock jobs queued. Universal macOS run
+[52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+is queued. These runs cover the current source, but the walkthroughs still do
+not inventory or visit every app feature, control, and menu.
+
+The current workflow revision adds failure-only Windows loader tracing for a
+startup failure with no UI events. It records the GFlags setup and CDB loader
+log, clears the image-specific loader-snap flag afterward, and skips the trace
+when the app already produced UI events. This harness change is not yet pushed
+or qualified.
+
+## Historical live execution checkpoint — 2026-12-30 17:57 UTC
 
 The branch head is `750c0b4cd`. Exact-source Linux run
 [52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856)
