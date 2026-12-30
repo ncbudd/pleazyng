@@ -98,8 +98,12 @@ public:
     // It has no access to a command object, expected ID or requested mute.
     bool decode(){
         auto *tx=page.tx.data;
-        const size_t n=icc::read16(tx+8);
-        if(!page.tx.written || page.tx.read || !icc::valid(tx,n) || n<32 ||
+        return page.tx.written && !page.tx.read && decodeFrame(tx,icc::read16(tx+8));
+    }
+    // Also used by the host query test after the reference sender has
+    // written its own mailbox. The same latch rules apply to both paths.
+    bool decodeFrame(const uint8_t *tx,size_t n){
+        if(!leased || n<32 || n>128 || !icc::valid(tx,n) ||
            tx[1]!=16 || tx[2] || tx[3] || tx[14])return false;
         const size_t inner=size_t(tx[13])+12;
         if(inner>128 || inner<16 || n!=std::max<size_t>(inner,32))return false;

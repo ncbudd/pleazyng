@@ -187,10 +187,32 @@ the budget including lock acquisition. The caller can reject a late
 return but cannot interrupt a blocking driver. The reference Linux
 timeout is 12 seconds, so a port must provide a bounded implementation.
 
-`dvIccManaged` identifies this path. Only the mailbox path reports
+`dvIccManaged` identifies this path. On a managed movie run,
+`dvIccDriverCalls` counts attempts and `dvIccDriverResult` records the
+last callback return code. `dvIccRequests` counts only calls that returned
+success within budget with the complete expected request envelope.
+`dvIccReplies` counts correlated replies, including firmware refusals.
+A timeout leaves the hardware outcome unknown. Never retry based on the
+request count. A complete movie run needs five attempts, five validated
+requests, five accepted replies and a clean handback. Compare the
+independent capture before reporting a signal. Older measurement files
+omit both driver fields.
+
+Only the mailbox path reports
 interrupt polling and notifications. The Linux reference test compiles
 the original query, transfer, send and checksum routines with a 100 ms
-test budget, simulated locks and a memory-backed peer. Passing
+test budget and simulated locks. The FLAVA3 model reads the bytes that
+the reference sender actually wrote to its mailbox. It checks mute,
+packet latch, reveal and clear before returning success. The test sends
+a valid setup without first muting and requires the receiver to reject it.
+
+```sh
+python3 -B ps5/hdmi/emulate.py /path/to/pinned/linux.patch
+```
+
+This also exercises the application owner binding through the reference
+query implementation without a movie. It substitutes the reference driver
+and simulated receiver for the missing Sony OS submission route. Passing
 `PS5_LINUX_PATCH` and a real clip to `videoout_wire.sh` also connects that
 test object to the decoder. No part of the Linux test object ships in
 the PS5 application.
@@ -619,13 +641,44 @@ Run the offline inventory against the
 python3 -B ps5/hdmi/vendor_path.py kernel ../V14.00-v14.23-Research
 ```
 
+To compare the application's generated ICC requests with the two driver
+queries, run the following from the repository root.
+
+```sh
+tmp=$(mktemp -d)
+c++ -std=c++17 ps5/hdmi/reference.cpp -o "$tmp/reference"
+"$tmp/reference" --mailbox > "$tmp/requests.hex"
+python3 -B ps5/hdmi/vendor_path.py kernel ../V14.00-v14.23-Research --mailbox "$tmp/requests.hex"
+```
+
+The comparison only reads local files. It checks the reviewed dispatcher
+source digest after newline normalization. A different revision needs a
+new review. The `mailbox` result checks frame lengths, padding and checksums
+and compares service and command fields. Even an exact header match cannot
+prove ownership, submission or receiver behaviour.
+
+| 14.22 ICC HDMI operation | Service | Command | App input copied | Output copied to app |
+| --- | --- | --- | --- | --- |
+| Single byte | 0x10 | 0x0100 | 0 bytes | 1 byte |
+| Block query | 0x10 | 0x0101 | 1 selector byte | 1,024 bytes |
+
+Both operations initialize a private 32-byte request. All 52 generated
+mailbox records use service 0x10 and command 0x0000, including mute and
+restore. Their program lengths range from 12 to 112 bytes before padding.
+Neither query can carry these programs. A higher-level operation that
+constructs a vendor packet internally would need separate evidence.
+
 The pinned files identify themselves as PS5 kernel 14.22. They contain
 119 unique HDMI, 103 AV-control and two ICC HDMI literal cases or equality
 tests. These counts include no-argument cases and exclude range bounds.
 A case can return an error. The inventory gives no guarantee of application
 access or exhaustive coverage. It reports missing files, the source versions
-and whether a name map was present. Only calls in the first direct statement
-are associated with a case. Treat them as source references.
+and whether a name map was present. `dispatchTargets` covers first
+statements only. The separate `avControlIndirect` list adds six 24-byte
+selectors from a bitmask and one 12-byte selector reached by fallthrough.
+The six share one target labelled `gpu_ioctl_dispatch`. The seventh reaches
+a target labelled `av_control_ioctl_otg_crc`. Names in this map are inferred.
+The published call sites do not establish a way to provide a vendor packet.
 
 The separate 13.60 analysis reported a resident FLAVA3/VERDE program builder
 based on display initialization strings. The inventory does not inspect
@@ -643,7 +696,10 @@ case `0xc0108d2a` is 14.22-only. Presence in text does not establish that
 an app open is accepted or that a record has a packet meaning.
 
 The 14.22 HDMI dispatcher reads an eight-byte argument for the `hdmi_data`
-case. A reported 940-byte internal record does not establish an inline
+case. The string labels a sleep channel. The function that receives the
+argument is labelled `sceKernelCopyout`, but the listing only shows one
+argument. The direction of any indirect copy remains unknown. A reported
+940-byte internal record does not establish an inline
 packet layout. A 30-byte timing record and a 30-byte vendor payload also
 have different purposes. None of these observations establishes an ICC
 program transport. The player never substitutes these records for a Dolby

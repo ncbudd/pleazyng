@@ -575,6 +575,10 @@ struct Hub {
             if(external.rehearsal || external.onboard){
                 const auto& events=external.controller;
                 flag("dvIccManaged",events.managed);
+                if(events.managed){
+                    number(root.get(),"dvIccDriverCalls",events.driverCalls);
+                    number(root.get(),"dvIccDriverResult",events.driverResult);
+                }
                 flag("dvHdmi14b",external.legacy);
                 number(root.get(),"dvBridgeDmVersion",external.dmVersion);
                 number(root.get(),"dvIccRequests",events.sent);

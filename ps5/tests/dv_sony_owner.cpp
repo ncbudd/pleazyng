@@ -4,6 +4,9 @@
 #include "../native/dv_sony_owner.hpp"
 #include "../native/dv_videoout_owner.hpp"
 #include "edid.hpp"
+#ifdef PLZ_QUERY_REFERENCE
+#include "icc_query_peer.hpp"
+#endif
 #include <cassert>
 #include <cstdio>
 
@@ -15,8 +18,12 @@ auto edid=fixture::standard();
 plz_dv_snapshot snapshot{};
 unsigned queries=0,claims=0,returns=0;
 bool clean=false;
-enum class Response { Unsupported, Empty, RejectPacket, ReplayMute, ReplayReveal, RefuseReveal, WrapAtStop, ReplayClear, Accept };
+enum class Response { Unsupported, Busy, Empty, RejectPacket, ReadByte, ReadBlock, ReadReply,
+                      ReplayMute, ReplayReveal, RefuseReveal, WrapAtStop, ReplayClear, Accept };
 Response response=Response::Unsupported;
+#ifdef PLZ_QUERY_REFERENCE
+FlavaRehearsal receiver;
+#endif
 
 int readSink(uint8_t *out){
     out[0]=2;
@@ -30,6 +37,10 @@ int inspect(void*,int32_t handle,plz_dv_snapshot *out){
 }
 int claim(void*,uint64_t generation){
     assert(generation && generation==snapshot.generation);
+#ifdef PLZ_QUERY_REFERENCE
+    if(response==Response::Accept)
+        fixture::connectQuery(receiver,parseEdid(snapshot.edid,snapshot.edid_bytes),snapshot.vic);
+#endif
     ++claims;
     return 0;
 }
@@ -42,8 +53,17 @@ int query(void*,uint64_t generation,uint8_t *tx,uint8_t *rx,unsigned budget){
         ? *HdmiCommand::make(Converter::Flava3,97,index==1)
         : HdmiCommand::muteFlava(index!=2);
     assert(std::equal(expected.bytes(),expected.bytes()+expected.size(),tx));
+#ifdef PLZ_QUERY_REFERENCE
+    if(response==Response::Accept){
+        const int rc=test_query(tx,rx,0);
+        assert(receiver.enabled==(index>=1 && index<=3));
+        assert(receiver.revealed==(index>=2));
+        return rc;
+    }
+#endif
     if(response==Response::Unsupported || (index==1 && response==Response::RejectPacket))
         return -ENOTSUP;
+    if(response==Response::Busy)return -EBUSY;
     if(response==Response::Empty)return 0; // No reply despite apparent ioctl success.
     // Test-only managed transport, using the same envelope as the mailbox test.
     // A driver with a stuck transaction counter can give the packet
@@ -59,11 +79,29 @@ int query(void*,uint64_t generation,uint8_t *tx,uint8_t *rx,unsigned budget){
     rx[0]=0x42;rx[1]=0x10;rx[3]=0x40;rx[4]=3;
     icc::write16(rx+6,id);
     icc::write16(rx+8,32);
+    // Model the two 14.22 diagnostic types with valid framing and a
+    // matching ID. Neither a substituted query nor its reply proves that
+    // the setup command was sent to the display.
+    if(index==1 && (response==Response::ReadByte || response==Response::ReadBlock)){
+        std::fill(tx+12,tx+request.size,0);
+        icc::write16(tx+2,response==Response::ReadByte?0x100:0x101);
+        icc::write16(tx+8,32);
+        icc::write16(tx+10,icc::sum(tx,32));
+        assert(icc::valid(tx,32));
+        icc::write16(rx+2,icc::read16(tx+2)|0x4000);
+    }
+    if(index==1 && response==Response::ReadReply)icc::write16(rx+2,0x4100);
     if(index==2 && response==Response::RefuseReveal)rx[12]=7;
     return 0;
 }
 void restore(void*,uint64_t generation,int ok){
     assert(generation==snapshot.generation);
+#ifdef PLZ_QUERY_REFERENCE
+    if(response==Response::Accept){
+        receiver.restore(1,ok);
+        assert(receiver.restored);
+    }
+#endif
     ++returns;
     clean=ok;
 }
@@ -144,7 +182,8 @@ int main(){
     assert(sony::inspect(tv,changed,{},true).state==State::NoOffer);
     pleazyng_dv_invalidate_videoout(snapshot.generation);
     assert(!refresh().ready() && !claims && !queries);
-    for(auto test:{Response::Unsupported,Response::Empty,Response::RejectPacket,Response::ReplayMute,Response::Accept}){
+    for(auto test:{Response::Unsupported,Response::Busy,Response::Empty,Response::RejectPacket,
+                   Response::ReadByte,Response::ReadBlock,Response::ReadReply,Response::ReplayMute,Response::Accept}){
         queries=claims=returns=0;
         response=test;
         ++snapshot.generation;
@@ -168,15 +207,18 @@ int main(){
         }else{
             assert(!output.retire());
             output.stop();
-            const bool empty=test==Response::Empty;
             const bool repeated=test==Response::ReplayMute;
-            const bool muted=test==Response::RejectPacket || repeated;
+            const bool muted=test!=Response::Unsupported && test!=Response::Busy && test!=Response::Empty;
+            const bool unsupported=test==Response::Unsupported || test==Response::RejectPacket;
             assert(!clean && queries==(muted?2u:1u));
-            assert(controller.stats.error==((empty || repeated)?icc::Failure::Invalid:icc::Failure::Unsupported));
-            assert(controller.stats.sent==unsigned(muted || empty)+unsigned(repeated));
+            assert(controller.stats.error==(unsupported?icc::Failure::Unsupported:
+                test==Response::Busy?icc::Failure::Busy:icc::Failure::Invalid));
+            assert(controller.stats.sent==unsigned(muted)+unsigned(repeated || test==Response::ReadReply));
             assert(controller.stats.stale==unsigned(repeated));
             assert(controller.stats.replies==unsigned(muted));
+            assert(controller.stats.driverResult==(unsupported?-ENOTSUP:test==Response::Busy?-EBUSY:0));
         }
+        assert(controller.stats.driverCalls==queries);
         assert(returns==1 && !refresh().ready() && pleazyng_dv_allow_modeset());
     }
     for(auto test:{Response::ReplayReveal,Response::RefuseReveal,Response::WrapAtStop,Response::ReplayClear}){

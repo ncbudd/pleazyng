@@ -2,11 +2,10 @@
 #include "../native/dv_display_port.hpp"
 #include "../native/dv_rehearsal.hpp"
 #include "../tests/edid.hpp"
+#include "../tests/icc_query_peer.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace plzdv;
-extern "C" void test_query_reset();
-extern "C" int test_query(uint8_t*,uint8_t*,unsigned);
 namespace {
 struct Host {
     unsigned count=0,returns=0,error=0;
@@ -34,7 +33,8 @@ struct Host {
 };
 
 void session(const Sink& tv,unsigned vic,unsigned error){
-    test_query_reset();
+    FlavaRehearsal receiver;
+    fixture::connectQuery(receiver,tv,vic);
     Host h;
     h.error=error;
     assert(h.port.managed());
@@ -44,8 +44,12 @@ void session(const Sink& tv,unsigned vic,unsigned error){
     assert(display.prepare(tv,vic)==!error);
     assert(controller.stats.managed);
     if(!error){
+        assert(receiver.enabled && !receiver.revealed);
         assert(display.retire() && display.prepare(tv,vic) && display.retire());
+        assert(receiver.enabled && receiver.revealed);
         assert(h.count==3 && display.stop() && h.count==5 && h.clean);
+        receiver.restore(1,h.clean);
+        assert(!receiver.enabled && receiver.restored);
         assert(controller.stats.lastId==2 && controller.stats.replies==5);
     }else{
         using F=icc::Failure;
@@ -61,6 +65,19 @@ void session(const Sink& tv,unsigned vic,unsigned error){
 int main(){
     auto data=fixture::standard();
     auto tv=parseEdid(data.data(),data.size());
+    {
+        // Valid packet and real sender framing, but no preceding mute.
+        // A canned success reply would let this invalid transition pass.
+        FlavaRehearsal receiver;
+        fixture::connectQuery(receiver,tv,97);
+        auto command=HdmiCommand::make(Converter::Flava3,97,true);
+        assert(command);
+        alignas(8) uint8_t tx[icc::maxBytes]{},rx[icc::maxBytes]{};
+        std::copy_n(command->bytes(),command->size(),tx);
+        assert(!test_query(tx,rx,0) && icc::valid(tx,icc::read16(tx+8)));
+        assert(icc::read16(rx+12)==1 && !receiver.enabled && !receiver.revealed);
+        receiver.restore(1,false);
+    }
     for(unsigned fault=0;fault<=11;++fault)session(tv,97,fault);
     for(unsigned vic:{93u,95u,96u,97u}){
         data[133]=uint8_t(vic);
@@ -106,5 +123,5 @@ int main(){
         for(int i=0;i<31;i++)std::printf("%02x",bank[i]);
         std::putchar('\n');
     }
-    puts("Managed ICC query, HDMI 1.4b pairing, ID wrap, corruption, timeout, status and hotplug passed");
+    puts("Managed ICC query, FLAVA3 latch and clear, HDMI 1.4b pairing, ID wrap, corruption, timeout, status and hotplug passed");
 }

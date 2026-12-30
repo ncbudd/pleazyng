@@ -37,6 +37,8 @@ static unsigned long icc_wait_reply(unsigned long remaining);
 // Feed a reply through the actual transfer function, including its
 // checksum consumption. The test controls only the simulated peer.
 static unsigned fault;
+static void *receiver;
+static int (*accept_frame)(void *,const u8 *,unsigned);
 static unsigned long icc_wait_reply(unsigned long remaining){
     assert(host.lock && !host.reply_lock && !host.reply_ready);
     assert(host.icc_base[ICC_REG_SOW]==1 && host.icc_doorbell_base[ICC_REG_DOORBELL]==ICC_SEND);
@@ -46,7 +48,11 @@ static unsigned long icc_wait_reply(unsigned long remaining){
     memset(r,0,sizeof(host.reply));
     r[0]=0x42;r[1]=fault==4?0x11:0x10;r[3]=0x40;r[4]=3;
     r[6]=host.icc_base[6]^(fault==3);r[7]=host.icc_base[7];r[8]=32;
-    r[12]=fault==5?7:0;
+    // A good transport checksum does not imply a valid HDMI program.
+    // Let the receiver see the actual mailbox after icc_send has run.
+    unsigned size=host.icc_base[8]|((unsigned)host.icc_base[9]<<8);
+    assert(size<=sizeof(host.reply) && receiver && accept_frame);
+    r[12]=fault==5?7:accept_frame(receiver,host.icc_base,size)?0:1;
     // Use full 16-bit sum, including IDs with nonzero high bytes.
     unsigned sum=0;
     for(unsigned i=0;i<32;i++)if(i!=10 && i!=11)sum+=r[i];
@@ -56,7 +62,9 @@ static unsigned long icc_wait_reply(unsigned long remaining){
     host.reply_ready=true;
     return remaining;
 }
-void test_query_reset(void){
+void test_query_reset(void *context,int (*receive)(void *,const u8 *,unsigned)){
+    receiver=context;
+    accept_frame=receive;
     memset(&host,0,sizeof(host));
     host.icc_send_xtn_id=65534;
 }

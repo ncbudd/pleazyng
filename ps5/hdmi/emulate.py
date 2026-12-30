@@ -67,6 +67,12 @@ def emulate(kernel, tmp, ffmpeg, query_object=None):
                     "-o", tmp / "query.o"], check=True)
     subprocess.run(["c++", "-std=c++17", *flags, "-pthread", HERE / "query_test.cpp",
                     tmp / "query.o", "-o", tmp / "query"], check=True)
+    # Exercise the app's VideoOut owner binding through the pinned query
+    # implementation and modeled receiver without needing a media clip.
+    subprocess.run(["c++", "-std=c++17", *flags, "-pthread", "-DPLZ_QUERY_REFERENCE",
+                    HERE.parent / "tests/dv_sony_owner.cpp", tmp / "query.o",
+                    "-o", tmp / "managed-owner"], check=True)
+    subprocess.run([tmp / "managed-owner"], check=True)
     # Independent golden vectors for HDMI 1.4b with 24 payload bytes.
     # HDMI VIC replaces the CTA code for 24/25/30 Hz. At 50/60 it stays in AVI.
     vectors = {93: ("4700200800", "34030c002003"), 94: ("4700200800", "35030c002002"),

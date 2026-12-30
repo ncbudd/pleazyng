@@ -4,6 +4,9 @@
 #include "pleazyng/dv_output.hpp"
 #include "edid.hpp"
 #include "icc_loopback.hpp"
+#ifdef PLZ_QUERY_REFERENCE
+#include "icc_query_peer.hpp"
+#endif
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -24,8 +27,7 @@ static bool burst,continuous,timed,direct,rehearsal,paced;
 static unsigned pictures,total;
 static bool onboard,lateOffer,managed;
 #ifdef PLZ_QUERY_REFERENCE
-extern "C" void test_query_reset();
-extern "C" int test_query(uint8_t*,uint8_t*,unsigned);
+static plzdv::FlavaRehearsal queryPeer;
 extern "C" void wire_owner_offer(const uint8_t *);
 static bool claimed,handback;
 static int inspectDriver(void*,int32_t handle,plz_dv_snapshot *snapshot){
@@ -40,6 +42,7 @@ static int inspectDriver(void*,int32_t handle,plz_dv_snapshot *snapshot){
 }
 static int claimDriver(void*,uint64_t generation){
     assert(!claimed && generation==2);
+    fixture::connectQuery(queryPeer,display,97);
     claimed=true;
     return 0;
 }
@@ -49,6 +52,8 @@ static int driverQuery(void*,uint64_t generation,uint8_t *tx,uint8_t *rx,unsigne
 }
 static void restoreDriver(void*,uint64_t generation,int clean){
     assert(claimed && !handback && generation==2 && clean && !pleazyng_dv_allow_modeset());
+    queryPeer.restore(1,clean);
+    assert(!queryPeer.enabled && queryPeer.revealed && queryPeer.restored);
     handback=true;
 }
 #endif
@@ -88,7 +93,6 @@ extern "C" int begin_test(unsigned expected){
         if(std::getenv("PS5_TEST_QUERY")){
             using namespace plzdv;
             assert(direct && !rehearsal && !std::getenv("PS5_TEST_ICC"));
-            test_query_reset();
             plz_dv_owner driver{PLZ_OWNER_ABI,sizeof(plz_dv_owner),nullptr,inspectDriver,
                                 claimDriver,driverQuery,restoreDriver};
             if(std::getenv("PS5_TEST_HDMI14")){
@@ -183,7 +187,8 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
             if(onboard && !managed)peripheral->expectHandback(receiver,end.controller);
 #endif
 #ifdef PLZ_QUERY_REFERENCE
-            if(managed && (!handback || end.controller.sent!=5 || end.controller.replies!=5 ||
+            if(managed && (!handback || end.controller.driverCalls!=5 || end.controller.driverResult ||
+                           end.controller.sent!=5 || end.controller.replies!=5 ||
                            end.controller.lastId!=2 || end.controller.error!=icc::Failure::None))return 0;
 #endif
             if(rehearsal && (!end.modelRestored || end.controller.sent!=5 || end.controller.replies!=5 ||

@@ -44,6 +44,8 @@ struct Report {
     uint16_t lastId=0,remoteStatus=0;
     Failure error=Failure::None;
     bool managed=false;
+    unsigned driverCalls=0;
+    int driverResult=0;
 };
 inline const char *reason(Failure error){
     switch(error){
@@ -169,14 +171,15 @@ class Controller final : public DisplayOwner {
         std::copy_n(cmd.bytes(),cmd.size(),tx);
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(budgetMs);
         synchronized=false;
+        ++stats.driverCalls;
         int rc=c.query(c.context,lease.generation,tx,rx,budgetMs);
+        stats.driverResult=rc;
         // An explicit refusal before submission cannot be counted as a
         // transmitted command or retried through an unrelated HDMI control.
         if(rc==-ENOTSUP || rc==-ENOSYS){
             fail(Failure::Unsupported);
             return 0;
         }
-        ++stats.sent;
         if(rc==-ETIMEDOUT || std::chrono::steady_clock::now()>=deadline){fail(Failure::Timeout);return 0;}
         if(rc){
             if(rc==-EINVAL || rc==-EPROTO)fail(Failure::Invalid);
@@ -186,11 +189,17 @@ class Controller final : public DisplayOwner {
         // The service assigns IDs from its own sequence. Confirm every byte
         // of what it submitted, even the padding, before trusting that ID.
         const Request expected(cmd,read16(tx+6));
-        if(!std::equal(tx,tx+expected.size,expected.bytes.begin()) ||
-           rx[0]!=0x42 || read16(rx+4)!=3 || read16(rx+10)!=0){
+        if(!std::equal(tx,tx+expected.size,expected.bytes.begin())){
             fail(Failure::Invalid);return 0;
         }
+        // A driver call alone cannot attest to a submitted program. A
+        // successful exchange must return the exact framed request, even
+        // when the reply then fails validation. Never retry on uncertainty.
+        ++stats.sent;
         stats.lastId=read16(tx+6);
+        if(rx[0]!=0x42 || read16(rx+4)!=3 || read16(rx+10)!=0){
+            fail(Failure::Invalid);return 0;
+        }
         const auto end=managedIds.begin()+managedCount;
         if(read16(rx+6)!=stats.lastId ||
            std::find(managedIds.begin(),end,stats.lastId)!=end){

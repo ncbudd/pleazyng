@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import hashlib
 import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from ps5.hdmi import vendor_path as vp
 
@@ -108,8 +110,12 @@ class VendorPath(unittest.TestCase):
             capture = [before, during, before]
             checked = vp.onboard(legacy, capture, automatic=True)
             self.assertTrue(checked["driverManaged"] and checked["hdmi14b"])
+            reported = dict(legacy, dvIccDriverCalls=5, dvIccDriverResult=0)
+            self.assertTrue(vp.onboard(reported, capture)["driverManaged"])
             self.assertFalse(vp.compare([before]*3)["dolbyControl"])
             for bad in (dict(legacy, dvHdmi14b=False), dict(legacy, dvIccPolled=1),
+                        dict(reported, dvIccDriverCalls=6), dict(reported, dvIccDriverResult=-1),
+                        dict(reported, dvIccManaged=False), dict(legacy, dvIccDriverCalls=5),
                         dict(legacy, dvIccManaged=1), dict(legacy, dvIccNotifications=1)):
                 with self.assertRaises(ValueError):
                     vp.onboard(bad, capture)
@@ -331,6 +337,64 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
         self.assertTrue(report["namedHdmiFunctions"] >= 3)
         self.assertIn("0xc0028d29", report["dispatchTargets"])
         self.assertIn("hdmi_config_video_timing", report["submissionLike"])
+
+    def test_kernel_compares_driver_commands_only_for_reviewed_source(self):
+        # Synthetic source with the two data directions. Results must be
+        # withdrawn if even one assignment changes in a new revision.
+        source = """// PS5 kernel 14.22
+        if (param_2 == 0xc401c302) {
+            local_817 = 0x10; local_816 = 0x101; local_810 = 0x20;
+            local_80c = *param_3; memcpy(param_3 + 1,reply,0x400);
+        } else if (param_2 == 0x4001c301) {
+            local_817 = 0x10; local_816 = 0x100; local_810 = 0x20;
+            *param_3 = result;
+        }"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "details/kernel-decomp/decomp_ioctl/ioctl__icc_hdmi.c"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(source.replace("\n", "\r\n").encode())
+            mailbox = root / "frames.hex"
+            # First record from reference.cpp --mailbox, including padding.
+            mute = "421000000300feff2000e003040c00010208020101705f800000000000000000"
+            mailbox.write_text(mute + "\n")
+            with patch.dict(vp._REVIEWED, {path.name: hashlib.sha256(source.encode()).hexdigest()}):
+                result = vp.kernel(root, mailbox)
+                queries = result["iccHdmiQueries"]
+                self.assertEqual([(q["service"], q["command"], q["inputBytes"], q["outputBytes"])
+                                  for q in queries], [(16, 257, 1, 1024), (16, 256, 0, 1)])
+                self.assertEqual(result["mailbox"]["serviceAndCommandMatches"], 0)
+                self.assertEqual(result["mailbox"]["programBytes"], [12])
+                self.assertFalse(result["mailbox"]["hardwareVerified"])
+                hypothetical = vp.compare_mailbox([mute], [dict(service=16, command=0)])
+                self.assertEqual(hypothetical["serviceAndCommandMatches"], 1)
+                self.assertFalse(hypothetical["hardwareVerified"])
+                for bad in ([], ["abc"], [mute[:-2]], [mute.replace("e003", "0000")],
+                            [mute[:-2]+"01"], [mute, "invalid"]):
+                    with self.assertRaises(ValueError):
+                        vp.compare_mailbox(bad, queries)
+                path.write_text(source.replace("0x101", "0x000"))
+                self.assertNotIn("iccHdmiQueries", vp.kernel(root))
+                with self.assertRaisesRegex(ValueError, "reviewed"):
+                    vp.kernel(root, mailbox)
+
+    def test_kernel_distinguishes_fallthrough_and_sleep_channel_from_request_data(self):
+        details = vp._display_dispatch({
+            "ioctl__av_control.c": """if (param_2 != 0xc00c9a17) return 1;
+                x_caseD_c0089a01: b = FUN_02();
+                if ((param_2 - 0xc0189a0fU < 0x1d) && ((0x18480003UL >> i) & 1)) goto x_caseD_c0089a12;
+                x_caseD_c0089a12: a = FUN_01();""",
+            "ioctl__hdmi.c": """if (param_2 == 0xc0088d0b) {
+                ipmi_sleep_01(lock, "hdmi_data"); FUN_03(*(undefined8 *)param_3); }"""
+        }, lambda name: name)
+        mask, fallthrough = details["avControlIndirect"]
+        self.assertEqual(mask["selectors"], ["0xc0189a0f", "0xc0189a10", "0xc0189a22",
+                                             "0xc0189a25", "0xc0189a2a", "0xc0189a2b"])
+        self.assertEqual(fallthrough["selectors"], ["0xc00c9a17"])
+        self.assertEqual((mask["target"], fallthrough["target"]), ("FUN_01", "FUN_02"))
+        self.assertEqual(details["hdmiData"]["target"], "FUN_03")
+        self.assertEqual(details["hdmiData"]["sleepChannel"], "hdmi_data")
+        self.assertEqual(details["hdmiData"]["pointeeDirection"], "unknown")
 
     def test_kernel_inventory_requires_research_tree(self):
         with TemporaryDirectory() as tmp:

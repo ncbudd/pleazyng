@@ -4,6 +4,7 @@
 import argparse
 from contextlib import nullcontext
 from fractions import Fraction
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -361,6 +362,12 @@ def onboard(probe, rows, realtime=None, automatic=False):
     managed = probe.get("dvIccManaged", False)
     require(type(legacy) is bool and type(managed) is bool, "invalid controller transport flags")
     require(not managed or not (notices or probe["dvIccPolled"]), "inconsistent managed driver counters")
+    # Older exports predate separate call accounting. Never accept half of
+    # the new pair or a driver failure in an otherwise successful capture.
+    if "dvIccDriverCalls" in probe or "dvIccDriverResult" in probe:
+        require(managed, "driver counters on a direct mailbox session")
+        number(probe, "dvIccDriverCalls", 5, 5)
+        number(probe, "dvIccDriverResult", 0, 0)
     samples = compare(rows)
     mid = samples["observations"][1]
     require(mid["vic"] == probe["dvBridgeVic"] and samples["dolbyControl"] and
@@ -522,6 +529,84 @@ _IOCTL_BRANCH = re.compile(
 _IOCTL_GROUPS = {"ioctl__hdmi.c": 0x8d, "ioctl__av_control.c": 0x9a, "ioctl__icc_hdmi.c": 0xc3}
 _SOURCE_NOISE = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.S)
 
+# Reviewed 14.22 dispatch bodies at ZigZagBoi1/V14.00-v14.23-Research
+# e19f11a96b68455773ddaad1f6eb6a9827a22cee, with universal newlines.
+# The literal inventory works on other revisions. These additional control
+# flow and copy-direction observations must not silently carry over.
+_REVIEWED = {
+    "ioctl__av_control.c": "2e88690bc9c94e3cdecb54505d8e22b2f49d6380ac45504459a57473fab47b08",
+    "ioctl__hdmi.c": "d0f6026b14f087163ef9e49ff32f25e8f1face0061bbab2eb9c7ddf3f436fb4d",
+    "ioctl__icc_hdmi.c": "79b5920057d2bf2d5e8f49fe3da5472d3acbcfe412a23e9190c1cd83e11a821c",
+}
+
+
+def _display_dispatch(reviewed, resolve):
+    """Follow the non-literal branches separately from first-statement matches."""
+    result = {"reviewedSources": sorted(reviewed)}
+    av = reviewed.get("ioctl__av_control.c")
+    if av:
+        # Six set bits jump to the same label. A seventh selector reaches
+        # another label by falling through a negated test in the default.
+        branch = re.search(r"param_2 - (0x\w+)U < (0x\w+)\) &&\s*\(\((0x\w+)UL >>", av)
+        base, width, mask = (int(value, 16) for value in branch.groups())
+        cases = [hex(base + i) for i in range(width) if mask >> i & 1]
+        other = re.search(r"param_2 != (0x\w+)\)", av)[1]
+
+        def shared(label):
+            return resolve(re.search(r"_caseD_" + label + r":\s*\w+ = (FUN_\w+)\(", av)[1])
+
+        result["avControlIndirect"] = [
+            {"branch": "mask", "selectors": cases, "target": shared("c0089a12")},
+            {"branch": "fallthrough", "selectors": [other], "target": shared("c0089a01")},
+        ]
+    hdmi = reviewed.get("ioctl__hdmi.c")
+    if hdmi:
+        body = hdmi.split("param_2 == 0xc0088d0b", 1)[1].split("sx_xlock", 1)[0]
+        target = re.search(r"(FUN_\w+)\(\*\(undefined8 \*\)param_3\)", body)[1]
+        channel = re.search(r'ipmi_sleep_\w+\([^;]*?"(\w+)"', body)[1]
+        result["hdmiData"] = {"argumentBytes": 8, "sleepChannel": channel,
+                              "target": resolve(target), "pointeeDirection": "unknown"}
+    icc = reviewed.get("ioctl__icc_hdmi.c")
+    if icc:
+        # Both paths clear a private request and set the service, type
+        # and size before dispatch. Only one copies a byte from the caller.
+        queries = []
+        for body in icc.split("if (param_2 == ")[1:]:
+            selector = body.split(")", 1)[0]
+            fields = {local: int(value, 16) for local, value in
+                      re.findall(r"(local_\w+) = (0x\w+);", body)}
+            block = re.search(r"memcpy\(param_3 \+ 1,\w+,(0x\w+)\)", body)
+            queries.append(dict(selector=selector, service=fields["local_817"],
+                                command=fields["local_816"], requestBytes=fields["local_810"],
+                                inputBytes=int("local_80c = *param_3;" in body),
+                                outputBytes=int(block[1], 16) if block else 1))
+        result["iccHdmiQueries"] = queries
+    return result
+
+
+def compare_mailbox(lines, queries):
+    """Compare reference.cpp --mailbox with the two fixed ICC requests offline."""
+    require(queries, "ICC HDMI source missing or different from reviewed 14.22 revision")
+    sizes, commands = set(), set()
+    count = matches = 0
+    for count, line in enumerate(lines, 1):
+        require(re.fullmatch(r"[\da-fA-F]{64,256}", line.strip()), f"invalid ICC record {count}")
+        data = bytes.fromhex(line)
+        service, command = data[1], int.from_bytes(data[2:4], "little")
+        size = data[13]
+        require(data[0] == 0x42 and data[4:6] == b"\x03\x00"
+                and int.from_bytes(data[8:10], "little") == len(data)
+                and int.from_bytes(data[10:12], "little") == sum(data[:10]) + sum(data[12:])
+                and size >= 4 and len(data) == max(32, size + 12) and not any(data[size+12:]),
+                f"invalid ICC framing at record {count}")
+        sizes.add(size)
+        commands.add((service, command))
+        matches += any((service, command) == (q["service"], q["command"]) for q in queries)
+    require(count, "missing mailbox records")
+    return {"records": count, "programBytes": sorted(sizes),
+            "requests": [dict(service=s, command=c) for s, c in sorted(commands)],
+            "serviceAndCommandMatches": matches, "hardwareVerified": False}
+
 
 def _named_tsv(path):
     """Parse the 14.22 ea/name/size/thunk TSV into address -> name."""
@@ -535,17 +620,19 @@ def _named_tsv(path):
     return result
 
 
-def kernel(root):
+def kernel(root, mailbox=None):
     """Count literal dispatch cases. This does not verify a binary or infer driver availability."""
     decomp = root / "details/kernel-decomp/decomp_ioctl"
     require(decomp.is_dir(), "missing decomp_ioctl tree")
-    ioctls, dispatch, versions = {}, {}, {}
+    ioctls, dispatch, versions, reviewed = {}, {}, {}, {}
     target_re = re.compile(r"\b((?:ref_|hdmi_|icc_|sce_|avctl_|set_|get_|config_|DisplayArbiter|FUN_)[A-Za-z0-9_]+)\(")
     for name, group in _IOCTL_GROUPS.items():
         path = decomp / name
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
+        if hashlib.sha256(text.encode()).hexdigest() == _REVIEWED[name]:
+            reviewed[name] = text
         version = re.search(r"PS5 kernel (\d+\.\d+)", text[:256])
         versions[name] = version[1] if version else None
         values = set()
@@ -580,7 +667,11 @@ def kernel(root):
                             key=lambda item: item["symbol"]) for key, targets in dispatch.items()}
     hdmi_named = sorted({value for value in names.values() if value and (
         "hdmi" in value.lower() or "icc" in value.lower() or "avctl" in value.lower())})
-    return {"libraries": sorted(ioctls), "sourceFirmware": versions,
+    details = _display_dispatch(reviewed, resolve)
+    if mailbox is not None:
+        with mailbox.open(encoding="ascii") as records:
+            details["mailbox"] = compare_mailbox(records, details.get("iccHdmiQueries"))
+    return {**details, "libraries": sorted(ioctls), "sourceFirmware": versions,
             "missingSources": sorted(set(_IOCTL_GROUPS) - ioctls.keys()),
             "nameMapPresent": bool(names), "ioctlCounts": {k: len(v) for k, v in ioctls.items()},
             "ioctls": ioctls, "dispatchTargets": dispatch,
@@ -642,6 +733,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "kernel", "readiness", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
+    parser.add_argument("--mailbox", type=Path, help="compare reference.cpp --mailbox output with ICC HDMI")
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--index", type=Path, help="compact capture written by record")
     capture.add_argument("--rgb", type=Path, help="unscaled active RGB24 picture(s) from the analyzer")
@@ -654,6 +746,8 @@ if __name__ == "__main__":
     parser.add_argument("--carrier-prefixes", type=Path, help="46,080 active RGB bytes per refresh")
     parser.add_argument("--refresh", type=Fraction, help="measured link rate, e.g. 60000/1001")
     args = parser.parse_args()
+    if args.mailbox and args.operation != "kernel":
+        parser.error("--mailbox needs kernel")
     continuous = (args.trace, args.carrier_prefixes, args.refresh)
     if any(item is not None for item in continuous) and not (
             all(continuous) and args.operation == "onboard" and args.require_realtime):
@@ -674,7 +768,7 @@ if __name__ == "__main__":
         elif args.operation == "catalogue":
             report = catalogue(args.input)
         elif args.operation == "kernel":
-            report = kernel(args.input)
+            report = kernel(args.input, args.mailbox)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
             if args.operation == "readiness":
