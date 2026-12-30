@@ -211,8 +211,9 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("PLEAZYNG_ARCH", integration["run"])
         test_source = (ROOT / "integration_test/windows_desktop_interactive_qa_test.dart").read_text(encoding="utf-8")
         self.assertIn("Platform.environment['PLEAZYNG_ARCH']", test_source)
-        settings_selector = r"(?s)^Settings.*"
-        self.assertIn(f"find.bySemanticsLabel(RegExp(r'{settings_selector}'))", test_source)
+        settings_selector = re.compile(r"^Settings.*", re.DOTALL)
+        self.assertIn("find.bySemanticsLabel(RegExp(r'^Settings.*', dotAll: true))", test_source)
+        self.assertNotIn("RegExp(r'(?s)", test_source)
         for label in ("Settings", "Settings\nSettings"):
             with self.subTest(label=label):
                 self.assertRegex(label, settings_selector)
