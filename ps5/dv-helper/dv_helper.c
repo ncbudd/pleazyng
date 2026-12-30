@@ -106,24 +106,23 @@ static uint16_t request_sum(const uint8_t *p, size_t n) {
     return s;
 }
 
-/* Submit one framed request. Only service 0x10 type 0 (HDMI command) is
- * accepted. Returns 0 and the raw reply in rep/out_len, or a negative errno. */
-static int icc_submit(const uint8_t *req, size_t n, uint8_t *rep, size_t cap, size_t *out_len) {
-    if (n < 32 || n > ICC_MAX || req[0] != 0x42 || req[1] != 0x10 ||
-        (rd16(req + 2) != 0 && rd16(req + 2) != 0x100) || rd16(req + 4) != 3 || rd16(req + 8) != n ||
-        request_sum(req, n) != rd16(req + 10)) return -EINVAL;
+static int icc_submit_once(const uint8_t *req, size_t n, uint8_t *rep, size_t cap,
+                           size_t *out_len, int idle_ms, int reply_ms) {
     const int64_t start = ms_since_start();
-    int64_t deadline = start + 25;
+    const int64_t idle_deadline = start + idle_ms;
     for (;;) {
         uint8_t busy = 1;
         if (rdk(icc_state + 0x1080, &busy, 1)) return -EIO;
-        int r1 = 0, r2 = 0;
-        uint16_t sow = r16k(icc_base + 0x7f0, &r1);
-        uint16_t sor = r16k(icc_base + 0x7f4, &r2);
-        if (!r1 && !r2 && !busy && sow == 0 && sor != 0) break;
-        if (ms_since_start() >= deadline) return -EBUSY;
+        uint8_t regs[8];
+        if (rdk(icc_base + 0x7f0, regs, sizeof(regs))) return -EIO;
+        const uint16_t sow = rd16(regs), sor = rd16(regs + 4);
+        if (!busy && sow == 0 && sor != 0) break;
+        if (ms_since_start() >= idle_deadline) return -EBUSY;
         usleep(200);
     }
+    /* SOR=0 reserves the query buffer against the kernel's own send path,
+     * which checks the same idle condition before writing. Keep this window
+     * as short as possible. */
     if (w16k(icc_base + 0x7f4, 0)) return -EIO;
     for (size_t off = 0; off < n; off += 32) {
         size_t chunk = n - off; if (chunk > 32) chunk = 32;
@@ -135,7 +134,7 @@ static int icc_submit(const uint8_t *req, size_t n, uint8_t *rep, size_t cap, si
 
     const uint16_t want_type = (uint16_t)(rd16(req + 2) | 0x4000);
     const uint16_t want_id = rd16(req + 6);
-    deadline = start + 85;
+    const int64_t reply_deadline = start + reply_ms;
     for (;;) {
         uint8_t hdr[12];
         if (!rdk(icc_base + 0x800, hdr, sizeof(hdr))) {
@@ -148,8 +147,25 @@ static int icc_submit(const uint8_t *req, size_t n, uint8_t *rep, size_t cap, si
                 return 0;
             }
         }
-        if (ms_since_start() >= deadline) return -ETIMEDOUT;
+        if (ms_since_start() >= reply_deadline) return -ETIMEDOUT;
     }
+}
+
+/* Submit one framed request. Only service 0x10 type 0 (HDMI command) is
+ * accepted. Returns the raw reply in rep/out_len, or a negative errno.
+ * A timed-out attempt may have lost a race with a kernel ICC client (the fan
+ * service polls the same mailbox); repeat the idempotent write once if the
+ * channel is idle again. */
+static int icc_submit(const uint8_t *req, size_t n, uint8_t *rep, size_t cap, size_t *out_len) {
+    if (n < 32 || n > ICC_MAX || req[0] != 0x42 || req[1] != 0x10 ||
+        (rd16(req + 2) != 0 && rd16(req + 2) != 0x100) || rd16(req + 4) != 3 || rd16(req + 8) != n ||
+        request_sum(req, n) != rd16(req + 10)) return -EINVAL;
+    int rc = icc_submit_once(req, n, rep, cap, out_len, 10, 25);
+    if (rc == -ETIMEDOUT || rc == -EBUSY) {
+        usleep(500);
+        rc = icc_submit_once(req, n, rep, cap, out_len, 10, 25);
+    }
+    return rc;
 }
 
 static int read_all(int fd, void *buf, size_t n) {

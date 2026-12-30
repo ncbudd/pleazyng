@@ -229,7 +229,7 @@ void plzReportPanes(Player *player) {
     appConfigPath(path,sizeof path,"last-grid.json");
     FILE *out=fopen(path,"w");
     if(!out)return;
-    plzWriteGrid(out,audible,player);
+    plzWriteGrid(out,audible,player,plzSoak.session);
     fclose(out);
 }
 PlzSoak plzSoak;

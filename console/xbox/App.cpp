@@ -899,18 +899,26 @@ struct App : ApplicationT<App> {
                 auto hdmi=HdmiDisplayInformation::GetForCurrentView();
                 if(hdmi && (useDolby || pq || uhd)) {
                     HdmiDisplayMode best{nullptr};
-                    double distance=100;
+                    HdmiDisplayMode fallback{nullptr};
+                    double distance=100,highest=0;
+                    const double fps=decoder && decoder->period>0?
+                        (decoder->motion&&!useDolby?20000000.0:10000000.0)/decoder->period:0;
                     for(auto const& mode:hdmi.GetSupportedDisplayModes()) {
                         if(mode.StereoEnabled() || mode.RefreshRate()>60.01 ||
                            mode.ResolutionWidthInRawPixels()!=(uhd?3840u:1920u) ||
                            mode.ResolutionHeightInRawPixels()!=(uhd?2160u:1080u) ||
                            (useDolby?!mode.IsDolbyVisionLowLatencySupported():pq?!mode.IsSmpte2084Supported():!mode.IsSdrLuminanceSupported()))continue;
-                        double delta=std::abs(mode.RefreshRate()-60.0);
+                        if(mode.RefreshRate()>highest){highest=mode.RefreshRate();fallback=mode;}
+                        double delta=displayCost(mode.RefreshRate(),fps);
                         if(delta<distance){distance=delta;best=mode;}
                     }
                     if(best) {
-                        matched=co_await hdmi.RequestSetCurrentDisplayModeAsync(best,
-                            useDolby?HdmiDisplayHdrOption::DolbyVisionLowLatency:pq?HdmiDisplayHdrOption::Eotf2084:HdmiDisplayHdrOption::EotfSdr);
+                        const auto option=useDolby?HdmiDisplayHdrOption::DolbyVisionLowLatency:
+                            pq?HdmiDisplayHdrOption::Eotf2084:HdmiDisplayHdrOption::EotfSdr;
+                        try {matched=co_await hdmi.RequestSetCurrentDisplayModeAsync(best,option);}
+                        catch(...) {matched=false;}
+                        if(!matched && id==generation && engine && fallback && highest>best.RefreshRate())
+                            matched=co_await hdmi.RequestSetCurrentDisplayModeAsync(fallback,option);
                         changedDisplay=matched || changedDisplay;
                     }
                 }

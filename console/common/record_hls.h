@@ -88,7 +88,15 @@ static inline int plz_hls_parse(PlzPlaylist *list,char *text,size_t size,const P
             if(*p=='.'){
                 ++p;
                 if(*p<'0'||*p>'9')return 0;
-                for(unsigned weight=100;*p>='0'&&*p<='9';weight/=10)ms+=(unsigned)(*p++-'0')*weight;
+                // Reserve a whole millisecond for any remaining fraction.
+                // Rounding down can admit a segment past the timer boundary.
+                unsigned extra=0;
+                for(unsigned weight=100;*p>='0'&&*p<='9';weight/=10){
+                    unsigned digit=(unsigned)(*p++-'0');
+                    if(weight)ms+=digit*weight;
+                    else if(digit)extra=1;
+                }
+                ms+=extra;
             }
             if(*p!=','||!ms||ms>60000)return 0;
         } else if(!strcmp(line,"#EXT-X-ENDLIST"))list->ended=1;

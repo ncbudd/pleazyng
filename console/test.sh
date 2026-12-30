@@ -35,11 +35,13 @@ python3 - "$tmp/grid.json" <<'GRID'
 import json,sys
 with open(sys.argv[1]) as report:
     grid=json.load(report)
-assert grid["audioPane"]==3 and [p["index"] for p in grid["panes"]]==[0,3]
+assert grid["session"]==12345 and grid["audioPane"]==3 and [p["index"] for p in grid["panes"]]==[0,3]
 assert grid["panes"][0]["fel"]==89 and grid["panes"][1]["midpointMisses"]==2
 GRID
 bash -n console/release.sh
 g++ -std=c++20 -Wall -Wextra -Werror -c console/xbox/test.cpp -o "$tmp/xbox-routes.o"
+$cpp -pthread console/tests/picture_stats.cpp -o "$tmp/picture-stats"
+"$tmp/picture-stats"
 echo "console capability probes passed host checks"
 python3 - "$tmp" <<'PY'
 import pathlib,sys,zipfile

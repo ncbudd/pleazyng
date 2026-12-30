@@ -28,7 +28,11 @@ export function mediaPlaylist(text, base, next) {
       if (!target || target > 60) throw new Error("Invalid target");
     } else if (/^#EXTINF:\d+(\.\d+)?,/.test(line)) {
       if (duration) throw new Error("Missing segment");
-      duration = Math.round(parseFloat(line.slice(8)) * 1000);
+      // Parse decimal digits directly so exact milliseconds stay exact.
+      const parts = line.slice(8, line.indexOf(',')).split('.');
+      const fraction = parts[1] || '';
+      duration = Number(parts[0]) * 1000 + Number((fraction + '000').slice(0, 3));
+      if (/[1-9]/.test(fraction.slice(3))) duration++;
       if (!duration || duration > 60000) throw new Error("Invalid duration");
     } else if (line === "#EXT-X-ENDLIST") ended = true;
     else if (/^#EXT-X-(VERSION:\d+|PROGRAM-DATE-TIME:.+|PLAYLIST-TYPE:(VOD|EVENT)|INDEPENDENT-SEGMENTS)$/.test(line)) continue;

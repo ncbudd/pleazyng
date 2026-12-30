@@ -3,8 +3,8 @@
 #include <stdio.h>
 
 // The same writer runs against the device's VideoStats and the host fixture.
-static void plzWriteGrid(FILE *out,int audible,Player *player) {
-    fprintf(out,"{\"schema\":1,\"platform\":\"switch2\",\"audioPane\":%d,\"panes\":[",audible+1);
+static void plzWriteGrid(FILE *out,int audible,Player *player,long long session) {
+    fprintf(out,"{\"schema\":1,\"platform\":\"switch2\",\"session\":%lld,\"audioPane\":%d,\"panes\":[",session,audible+1);
     for(int i=-1;i<3;i++) {
         if(i>=0&&!panes[i].v)continue;
         int w,h;double aspect;

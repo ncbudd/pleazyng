@@ -27,7 +27,7 @@ const page = native.readFileSync(new URL("../entry/src/main/ets/pages/PodcastBro
   .split("  build() {")[0].replace(/^import .*$/gm,"")
   .replace("@Component","").replace("export struct PodcastBrowser","export class PodcastBrowser")
   .replace(/@State |@Prop @Watch\('[^']+'\) /g,"") + "}";
-const {TransportStream, OfflineFiles, canRecord, extension, fs, http, PodcastBrowser} = await import("data:text/javascript;base64," +
+const {recordingList, TransportStream, OfflineFiles, canRecord, extension, fs, http, PodcastBrowser} = await import("data:text/javascript;base64," +
   Buffer.from(harness + "\n" + source + "\n" + stripTypeScriptTypes(page)).toString("base64"));
 const entry = {address:"https://example.org/show.mp3",title:"Test / Podcast",kind:"audio",favorite:false};
 const data = new Uint8Array([1,2,3,4]);
@@ -299,6 +299,13 @@ test("record and decode every frame of a real multi-segment HLS fixture", async 
     {encoding:"utf8"}).split("\n").filter(line=>line.startsWith("0,"));
   assert.equal(frames.length,48);
   assert.deepEqual(native.readdirSync(cache),[]);
+});
+
+test("HLS accounts for fractional milliseconds before selecting whole segments", () => {
+  const parse = value => recordingList(hls.address,manifest(1,["a.ts"]).replace("1.0,",value+","),-1);
+  assert.equal(parse("2.0000001").segments[0].milliseconds,2001);
+  assert.equal(parse("2.001000").segments[0].milliseconds,2001);
+  assert.throws(()=>parse("60.00001"));
 });
 
 test("HLS skips overlap at the live edge and respects the remaining time", async t => {

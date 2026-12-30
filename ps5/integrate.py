@@ -396,6 +396,13 @@ void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ct
     # with the wrong bytes. Keep the original version and SHA-256 check.
     replace(app.parent.parent / "Dockerfile", "https://zlib.net/fossils/zlib-",
             "https://github.com/madler/zlib/releases/download/v${ZLIB_NATIVE_VERSION}/zlib-")
+    # Ubuntu 24.04 reserves ID 1000 for its unused default account.
+    # Free it inside the build image when the bind mount needs that ID.
+    replace(app.parent.parent / "Dockerfile",
+            'RUN groupadd --gid ${USER_GID} ${USERNAME}',
+            'RUN if [ "${USER_UID}" = 1000 ] || [ "${USER_GID}" = 1000 ]; then '
+            'if id ubuntu >/dev/null 2>&1; then userdel ubuntu; fi; fi '
+            '&& groupadd --gid ${USER_GID} ${USERNAME}')
     mixer = app / "core/src/services/SoundEffectEngine.cpp"
     replace(mixer, '#include "evo/services/SoundEffectEngine.hpp"',
             '#include "evo/services/SoundEffectEngine.hpp"\n#include "pleazyng/audio.hpp"')
@@ -661,6 +668,7 @@ unsigned pleazyng_fel_count(int used){return used?atomic_load(&plz_composed):ato
                 v->dovi[next_idx].lohi[c][1]=1;
                 v->dovi[next_idx].lohi[c][2]=0;
             }
+            v->dovi[next_idx].plz_reconstructed=1;
             v->dovi[next_idx].plz_probe_token=v->fel.frameToken;
             out->dovi=&v->dovi[next_idx];
             out->dovi_size=sizeof(evo_dovi_params);
@@ -784,6 +792,13 @@ static atomic_uint plz_generated,plz_anvil_frames;
 // Skip a concurrent sample instead of delaying playback or tearing a record.
 static atomic_flag plz_sampling=ATOMIC_FLAG_INIT;
 static plz_anvil_stats plz_anvil_measurement;
+static plz_source_stats plz_source_measurement;
+int pleazyng_source_sample(plz_source_stats *out,plz_anvil_stats *model){
+    if(atomic_flag_test_and_set(&plz_sampling))return 0;
+    *out=plz_source_measurement;*model=plz_anvil_measurement;
+    atomic_flag_clear(&plz_sampling);
+    return out->frames>0;
+}
 int pleazyng_anvil_sample(plz_anvil_stats *out){
     if(atomic_flag_test_and_set(&plz_sampling))return 0;
     *out=plz_anvil_measurement;
@@ -794,12 +809,17 @@ unsigned pleazyng_anvil_count(void){return atomic_load(&plz_anvil_frames);}
 void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}
 unsigned pleazyng_neural_count(void){return atomic_load(&plz_generated);}
 static atomic_int plz_fel_auto=1;''')
-    replace(decoder, '    plz_fel fel;', '    plz_fel fel;\n    plz_post post;')
+    replace(decoder, '    plz_fel fel;', '    plz_fel fel;\n    plz_source_stats source;\n    int foreground;\n    plz_post post;')
     replace(decoder, '    int r = vdec_receive_inner(v, out);', '''    int r=plz_post_pending(&v->post,out);
     if(!r){
         r=vdec_receive_inner(v,out);
         // Synthesized midpoints have no authored carrier or presentation token.
         int mode=pleazyng_dv_bridge_active()?0:atomic_load(&plz_neural);
+        int measured=v->foreground && r==1;
+        int64_t pts=measured?out->pts_us:0;
+        const evo_dovi_params *metadata=measured && out->dovi_size==sizeof(evo_dovi_params)?out->dovi:NULL;
+        int reconstructed=metadata && metadata->plz_reconstructed;
+        int midpoint=0;
         if(r==1 && mode){
             if(v->post.motion.quality!=mode-1)plz_post_reset(&v->post);
             v->post.motion.quality=mode-1;
@@ -807,15 +827,19 @@ static atomic_int plz_fel_auto=1;''')
             if(plz_post_frame(&v->post,out,sw)){
                 atomic_fetch_add(&plz_generated,1);
                 if(v->post.motion.anvil_used)atomic_fetch_add(&plz_anvil_frames,1);
-                if(v->post.motion.anvil_used || v->post.motion.anvil_deadline || v->post.motion.anvil_skipped){
-                    if(!atomic_flag_test_and_set(&plz_sampling)){
-                        plz_anvil_measurement=v->post.metrics;
-                        atomic_flag_clear(&plz_sampling);
-                    }
-                }
+                midpoint=1;
             }
         }else if((r || !mode) && v->post.motion.enabled)
             plz_post_reset(&v->post);
+        if(measured){
+            plz_source_tick(&v->source,out->width,out->height,pts,av_gettime_relative(),
+                            reconstructed,midpoint,midpoint && v->post.motion.anvil_used);
+            if(!atomic_flag_test_and_set(&plz_sampling)){
+                plz_source_measurement=v->source;
+                plz_anvil_measurement=v->post.metrics;
+                atomic_flag_clear(&plz_sampling);
+            }
+        }else if(v->foreground && (r<0 || r==2))++v->source.breaks;
     }''')
     # The foreground decoder may reconstruct while earlier pictures wait
     # for the presentation clock. Do not change the public receive contract
@@ -835,6 +859,7 @@ static atomic_int plz_fel_auto=1;''')
     plz_lookahead *q=&v->ahead;
     if(q->count && (q->draining || !more || plz_picture_due(q,now,margin) || !pleazyng_dv_bridge_room()))
         return plz_pop_picture(q,out);
+    v->foreground=1;
     int r=evo_vdec_receive(v,out);
     return plz_stage_picture(q,out,r,more && pleazyng_dv_bridge_active());
 }
@@ -854,7 +879,7 @@ extern int plz_movie_receive(evo_vdec *,pp_frame *,int,int64_t,int64_t);''')
         if(recv_ret==PLZ_DV_FILL)continue;''')
     for action in ('flush','close'):
         start=f'void evo_vdec_{action}(evo_vdec *v)\n{{\n    if (!v)\n        return;'
-        replace(decoder,start,start+'\n    v->ahead=(plz_lookahead){0};\n    plz_post_reset(&v->post);')
+        replace(decoder,start,start+'\n    v->ahead=(plz_lookahead){0};\n    v->source=(plz_source_stats){0};\n    plz_post_reset(&v->post);')
 
 
 def settings_reset(app):
@@ -1848,6 +1873,7 @@ static int decode_one(evo_vdec_native *n, const uint8_t *au, int size,''')
                     out->strides[i]=(*surface)->linesize[i];
                 }
                 out->format=PP_FRAME_YUV420P10;out->coded_height=0;
+                p->plz_reconstructed=1;
                 p->plz_probe_token=v->fel.frameToken;
                 out->dovi=p;out->dovi_size=sizeof(*p);out->color_trc=AVCOL_TRC_SMPTE2084;
                 used=1;

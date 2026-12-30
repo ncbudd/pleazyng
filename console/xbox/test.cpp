@@ -44,6 +44,11 @@ constexpr bool routes_work() {
     return true;
 }
 static_assert(routes_work());
+static_assert(retryPaneDecoder(PanePath::embedded,true,false,0));
+static_assert(!retryPaneDecoder(PanePath::embedded,true,true,0));
+static_assert(!retryPaneDecoder(PanePath::embedded,false,false,0));
+static_assert(!retryPaneDecoder(PanePath::embedded,true,false,1));
+static_assert(!retryPaneDecoder(PanePath::original,true,false,0));
 static_assert(paneRecovery(PanePath::embedded,false,true)==PanePath::original);
 static_assert(paneRecovery(PanePath::embedded,true,true)==PanePath::convert);
 static_assert(paneRecovery(PanePath::embedded,true,false)==PanePath::unavailable);
@@ -52,3 +57,22 @@ static_assert(paneRecovery(PanePath::convert,false,true)==PanePath::unavailable)
 static_assert(nativeTrack(5,L"dvhe",true)&&nativeTrack(8,L"dvh1",true));
 static_assert(!nativeTrack(5,L"hevc",true)&&!nativeTrack(8,L"p010",true));
 static_assert(!nativeTrack(7,L"dvhe",true)&&!nativeTrack(5,L"dvhe",false));
+
+static_assert(displayCost(23.976,24000.0/1001)<displayCost(24,24000.0/1001));
+static_assert(displayCost(24,24)<displayCost(60,24));
+static_assert(displayCost(48,48)<displayCost(60,48));
+static_assert(displayCost(50,25)<displayCost(60,25));
+static_assert(displayCost(60,30)<displayCost(30,30));
+static_assert(displayCost(60,0)<displayCost(50,0));
+static_assert(displayCost(120,24)>displayCost(60,24));
+constexpr bool motion_recovery() {
+    MotionBudget budget;
+    budget.note(true,true,24);
+    budget.note(true,false,24);
+    budget.note(true,true,24);
+    if(!budget.allow())return false;
+    budget.note(true,true,24);
+    for(int i=0;i<24;i++)if(budget.allow())return false;
+    return budget.allow();
+}
+static_assert(motion_recovery());

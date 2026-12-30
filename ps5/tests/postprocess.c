@@ -33,13 +33,14 @@ static void test_surface(int width,int height,int trc,int dovi){
     assert(!plz_post_frame(&p,&src,NULL));
     for(int i=0;i<pitch*height;i++)y[i]=517;
     src.pts_us=41666;
-    rpu.plz_probe_token=45;
+    rpu.plz_probe_token=45;rpu.plz_reconstructed=1;
     pp_frame out=src;
     assert(plz_post_frame(&p,&out,NULL));
     assert(out.pts_us==20833 && out.format==PP_FRAME_YUV420P10 && !out.coded_height);
     assert(out.color_trc==trc && !!out.dovi==dovi);
     if(dovi){
         assert(!((const evo_dovi_params*)out.dovi)->plz_probe_token);
+        assert(!((const evo_dovi_params*)out.dovi)->plz_reconstructed);
         assert(((const evo_dovi_params*)out.dovi)->plz_base_trc==AVCOL_TRC_ARIB_STD_B67);
     }
     assert(!p.motion.anvil_used);
@@ -97,6 +98,12 @@ int main(int argc,char **argv){
         assert(timed.metrics.frames==1 && timed.metrics.width==3840 && timed.metrics.height==2160);
         assert(timed.metrics.graph_width==240 && timed.metrics.graph_height==144);
     }
+    timed.motion.anvil_factor=32;
+    plz_measure(&timed,3840,2160);
+    assert(timed.metrics.graph_width==128 && timed.metrics.graph_height==80);
+    timed.motion.anvil_skipped=1;timed.motion.anvil_factor=0;
+    plz_measure(&timed,3840,2160);
+    assert(timed.metrics.graph_width==128 && timed.metrics.skipped==1);
     plz_post_reset(&timed);assert(!timed.metrics.frames);
     test_surface(102,94,AVCOL_TRC_ARIB_STD_B67,0);
     test_surface(3840,2160,AVCOL_TRC_SMPTE2084,1);

@@ -152,8 +152,9 @@ class PartySocket {
         auto ctx=evo_net_get_ssl_ctx();
         if(!ctx || !(tls=SSL_new(ctx)))return;
         SSL_set_verify(tls,SSL_VERIFY_PEER,nullptr);
-        if(!X509_VERIFY_PARAM_clear_flags(SSL_get0_param(tls),X509_V_FLAG_NO_CHECK_TIME) ||
-           !SSL_set1_host(tls,host.c_str()) || !SSL_set_tlsext_host_name(tls,host.c_str()) ||
+        auto params=SSL_get0_param(tls);
+        if(!params || !X509_VERIFY_PARAM_clear_flags(params,X509_V_FLAG_NO_CHECK_TIME) ||
+           !X509_VERIFY_PARAM_set1_host(params,host.c_str(),host.size()) || !SSL_set_tlsext_host_name(tls,host.c_str()) ||
            !SSL_set_fd(tls,fd) || SSL_connect(tls)!=1 || SSL_get_verify_result(tls)!=X509_V_OK ||
            stop || !upgrade(port=="443"?host:host+":"+port,path))return;
         opened=true;

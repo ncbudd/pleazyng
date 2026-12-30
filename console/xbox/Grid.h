@@ -55,14 +55,15 @@
         if(t.active) {
             auto d=std::move(t.active);
             d->input.stopped=true;
+            const auto stats=d->pictures.snapshot();
             try {
                 JsonObject data;
                 auto count=[&](const wchar_t *key,unsigned n){data.Insert(key,JsonValue::CreateNumberValue(n));};
                 count(L"width",d->width);count(L"height",d->height);count(L"profile",d->profile);
-                count(L"sourceFrames",d->delivered.load());count(L"fel",d->enhanced.load());
-                count(L"rpuOnly",d->mapped.load());count(L"midpoints",d->generated.load());
-                count(L"d3d11va",d->decodedOnDevice.load());count(L"gpu",d->onGpu.load());
-                count(L"overBudget",d->missed.load());count(L"peakUs",d->maximumUs.load());
+                count(L"sourceFrames",stats.delivered);count(L"fel",stats.enhanced);
+                count(L"rpuOnly",stats.mapped);count(L"midpoints",stats.generated);
+                count(L"d3d11va",stats.decodedOnDevice);count(L"gpu",stats.onGpu);
+                count(L"overBudget",stats.missed);count(L"peakUs",stats.maximumUs);
                 t.counters=data;
             }catch(...) {}
         }
@@ -93,6 +94,7 @@
             JsonObject data;
             data.Insert(L"schema",JsonValue::CreateNumberValue(1));
             data.Insert(L"platform",JsonValue::CreateStringValue(L"xbox"));
+            data.Insert(L"session",JsonValue::CreateNumberValue(static_cast<double>(soak.session)));
             data.Insert(L"panes",panes);gridReport=data.Stringify();
         }catch(...){gridReport.clear();}
         if(grid) {
@@ -122,11 +124,18 @@
         try {
             if(t.player&&!t.live)t.resume=std::max(t.resume,t.player.PlaybackSession().Position().count());
         }catch(...) {}
-        bool retry=t.active&&t.active->usedDevice&&!t.softwareRetry&&
-                   !t.active->delivered.load()&&!t.active->missed.load();
+        const auto stats=t.active?t.active->pictures.snapshot():PictureStats{};
+        // An opening decoder is inspected only after the worker returns to
+        // the UI thread. Never keep a failed hardware queue alive on retry.
+        const bool onDevice=t.active?t.active->usedDevice:t.opening&&t.opening->usedDevice;
+        bool retry=retryPaneDecoder(t.path,onDevice,t.softwareRetry,stats.missed);
         detachTile(t);
         if(retry) {
             t.softwareRetry=true;
+            // Retain the measured interruption even if the replacement
+            // decoder resumes before the next timer tick.
+            PlzSample interrupted{};
+            plz_observe(&soak,&interrupted);
             auto caps=probe();caps.automatic=automatic.IsOn();
             openTile(index,id,caps,neural.IsOn());return;
         }

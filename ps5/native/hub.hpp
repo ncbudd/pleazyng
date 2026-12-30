@@ -68,6 +68,7 @@ extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
 extern "C" unsigned pleazyng_neural_count(void);
 extern "C" unsigned pleazyng_anvil_count(void);
+extern "C" int pleazyng_source_sample(plz_source_stats*,plz_anvil_stats*);
 extern "C" int pleazyng_anvil_sample(plz_anvil_stats*);
 extern "C" int pleazyng_last_display(int*,int*,int*);
 extern "C" void pleazyng_fel_set(int);
@@ -789,7 +790,20 @@ struct Hub {
         number(root.get(),"displayWidth",w);number(root.get(),"displayHeight",h);
         number(root.get(),"felReconstructed",pleazyng_fel_count(1));number(root.get(),"felBase",pleazyng_fel_count(0));
         plz_anvil_stats a{};
-        if(pleazyng_anvil_sample(&a)){
+        plz_source_stats src{};
+        if(pleazyng_source_sample(&src,&a)){
+            auto *o=cJSON_CreateObject();
+            if(!o){page.hint="Unable to prepare measurements";return;}
+            cJSON_AddItemToObject(root.get(),"source",o);
+            number(o,"width",src.width);number(o,"height",src.height);
+            number(o,"frames",src.frames);number(o,"fel",src.fel);
+            number(o,"midpoints",src.midpoints);number(o,"corrections",src.corrections);
+            number(o,"breaks",src.breaks);number(o,"longestGapUs",src.longest);
+            number(o,"spanUs",src.last-src.first);
+            const uint64_t span=uint64_t(src.last_pts)-uint64_t(src.first_pts);
+            number(o,"sourceSpanUs",span<(UINT64_C(1)<<53)?span:0);
+        }
+        if(a.frames){
             auto *o=cJSON_CreateObject();
             if(!o){page.hint="Unable to prepare measurements";return;}
             cJSON_AddItemToObject(root.get(),"anvil",o);

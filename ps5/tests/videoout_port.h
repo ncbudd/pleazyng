@@ -11,7 +11,7 @@ static int result;
 // main bus layout, with synthetic colour fields. Port responses model the
 // reported 14.42 HDR on/off states. These are separate observations.
 static unsigned loads,modeCalls,capsCalls,refresh=3,resolution=12,portRate=3,range=2;
-static int failMode,failCaps,failPort,shortMode,missing,configRc,flipRc,attributeRc;
+static int failMode,failCaps,failPort,shortMode,missing,configRc,flipRc,attributeRc,failLoads;
 static uint64_t configured,attributeFormat;
 static int get_mode(uint64_t bus,void *out){
     assert(bus==0x7000);
@@ -48,6 +48,7 @@ static int get_edid(void *out,size_t bytes){
 int sceKernelLoadStartModule(const char *path,size_t n,const void *argv,unsigned flags,void *opt,int *rc){
     assert(!n && !argv && !flags && !opt && rc);
     ++loads;
+    if(failLoads>0){--failLoads;return -1;}
     if(!strcmp(path,"libSceVideoOut.sprx"))return -1;
     assert(!strcmp(path,"/system/common/lib/libSceVideoOut.sprx"));
     return 9;

@@ -88,7 +88,7 @@ int main() {
                 require(s.Buffer().Length()==96*64*3/2);
                 ++frames;
             }
-            require(frames==24&&pane->delivered==24&&pane->generated==0);
+            require(frames==24&&pane->pictures.snapshot().delivered==24&&pane->pictures.snapshot().generated==0);
             puts("Grid SDR playback counted all source pictures without interpolation");
         }
         d->input.file=input;
@@ -105,8 +105,8 @@ int main() {
             last=now;++count;
         }
         while(auto sample=d->next(true))pcm+=sample.Buffer().Length();
-        printf("%u output pictures, %u generated, %u PCM bytes\n",count,d->generated.load(),pcm);
-        require(count==47&&d->generated==23&&pcm>=48000*4);
+        printf("%u output pictures, %u generated, %u PCM bytes\n",count,d->pictures.snapshot().generated,pcm);
+        require(count==47&&d->pictures.snapshot().generated==23&&d->pictures.snapshot().delivered==24&&pcm>=48000*4);
         d->seek(5000000);
         auto first=d->next(false);
         require(first&&first.Timestamp().count()>=5000000);

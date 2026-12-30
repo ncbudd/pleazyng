@@ -343,7 +343,7 @@ edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    plzMeasure(ap
     if (plzGrid(app->player,frame,now)) return;
     if (frame)
         gfxDrawVideo(frame,''')
-edit("main.c","    app->seeks = 0;", "    app->seeks = 0; memset(&plzSoak,0,sizeof(plzSoak));")
+edit("main.c","    app->seeks = 0;", "    app->seeks = 0; memset(&plzSoak,0,sizeof(plzSoak)); plzSoak.session=(int64_t)(nowNs()/1000)+1;")
 edit("main.c","    // Remember where it was left", "    plzLeaveWatch(); plzReportPanes(app->player); plzClosePanes();\n    // Remember where it was left")
 edit("main.c","    uint64_t step_at = nowNs();","    plzExit();\n    uint64_t step_at = nowNs();")
 # Per-player frame IDs start at one. Cache identity must include the plane.
@@ -435,11 +435,11 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
     FILE *stats_file=fopen(path,"w");
     if(stats_file) {
         fprintf(stats_file,
-            "{\"schema\":1,\"platform\":\"switch2\",\"decoded\":%u,\"shown\":%u,"
+            "{\"schema\":1,\"platform\":\"switch2\",\"session\":%lld,\"decoded\":%u,\"shown\":%u,"
             "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"tenBit\":%u,\"midpoints\":%u,"
             "\"midpointMisses\":%u,\"seeks\":%u,\"rebuffers\":%u,\"serverConverted\":%d,"
             "\"elapsedMs\":%llu,\"error\":%d}\n",
-            s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.midpoints,s.budget_misses,
+            (long long)plzSoak.session,s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.midpoints,s.budget_misses,
             app->seeks,playerRebuffers(app->player),!!app->playing_converted,
             (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
         fclose(stats_file);
