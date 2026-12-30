@@ -3,7 +3,7 @@
 export async function remoteFile(value, kind, signal) {
   const url = new URL(value);
   const extension = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase();
-  const sizes = kind === "caption" ? {srt:2, vtt:2} : {txt:8, epub:64, cbz:64};
+  const sizes = kind === "caption" ? {srt:2, vtt:2, ass:2, ssa:2} : {txt:8, epub:64, cbz:64};
   if (url.protocol !== "https:" || url.username || url.password || url.hash ||
       !Object.hasOwn(sizes, extension) ||
       url.href.length > 2048) throw Error("Invalid file address");
@@ -44,7 +44,7 @@ export function fileControl(box, input, status, kind, local, open) {
   address.type = "url";
   address.required = true;
   address.id = kind + "-url";
-  address.placeholder = kind === "caption" ? "HTTPS SRT or WebVTT" : "HTTPS text, EPUB or CBZ";
+  address.placeholder = kind === "caption" ? "HTTPS SRT, VTT, SSA or ASS" : "HTTPS text, EPUB or CBZ";
   address.setAttribute("aria-label", address.placeholder);
   const button = document.createElement("button");
   const label = kind === "caption" ? "Load subtitles" : "Open book";

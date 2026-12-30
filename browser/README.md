@@ -90,9 +90,9 @@ layout and scripted EPUBs are unsupported. Reopen the file to resume.
 By default a fingerprint and the last page stay in site storage for up to
 100 books. Use **Previous**, **Next** or the left and right arrow keys.
 
-With a video open, choose **Subtitles** for a UTF-8 SRT or WebVTT file
+With a video open, choose **Subtitles** for a UTF-8 SRT, WebVTT, SSA or ASS file
 up to 2 MiB. Use a positive delay for later captions or a negative delay
-for earlier ones. Text appears over the main video. Use the player's
+for earlier ones. ASS and SSA display as plain dialogue. Text appears over the main video. Use the player's
 **Full screen** control to keep the overlay visible.
 
 Both controls also accept direct HTTPS links with a matching extension.

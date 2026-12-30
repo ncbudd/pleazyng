@@ -119,8 +119,8 @@ on each device.
 Open **Read on this device** and enter a direct HTTPS address for a UTF-8
 text file, text EPUB or CBZ. Select Previous or Next to navigate. Open the
 same file to resume when local storage is available. For subtitles start a
-video, open **Subtitles**, enter an HTTPS SRT or WebVTT link, then adjust
-the delay in seconds.
+video, open **Subtitles**, enter an HTTPS SRT, WebVTT, SSA or ASS link, then adjust
+the delay in seconds. ASS and SSA display as plain dialogue.
 
 The file server must allow direct cross-origin reads without cookies or
 redirects. The address must end in the file extension. Limits are 8 MiB for

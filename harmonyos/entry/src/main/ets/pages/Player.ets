@@ -1,6 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { display, PiPWindow, window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS';
+import { SubtitleCue, parseSubtitles, subtitlesAt } from './SubtitleText';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
 import { Pane, splitPanes } from './Pane';
@@ -40,6 +42,11 @@ struct Player {
   @State status: string = '';
   @State duration: number = 0;
   @State elapsedMs: number = 0;
+  private captionRequest: number = 0;
+  private cues: SubtitleCue[] = [];
+  @State subtitle: string = '';
+  @State subtitleDelay: number = 0;
+  @State captionCount: number = 0;
   @State showLibrary: boolean = false;
   @State showPodcasts: boolean = false;
   @State podcastTitle: string = '';
@@ -156,7 +163,50 @@ struct Player {
     }
   }
 
+  private clearSubtitles(): void {
+    ++this.captionRequest;
+    this.cues = [];
+    this.captionCount = 0;
+    this.subtitle = '';
+    this.subtitleDelay = 0;
+  }
+
+  private updateSubtitles(): void {
+    const line = subtitlesAt(this.cues, this.elapsedMs, this.subtitleDelay);
+    if (line !== this.subtitle) this.subtitle = line;
+  }
+
+  private async chooseSubtitles(): Promise<void> {
+    const request = ++this.captionRequest;
+    const player = this.player;
+    if (!player) return;
+    let file: fs.File | undefined = undefined;
+    try {
+      const selected = await new picker.DocumentViewPicker(this.contextForWindow()).select({ maxSelectNumber: 1 });
+      if (selected.length !== 1 || !this.alive || request !== this.captionRequest || player !== this.player) return;
+      file = await fs.open(selected[0], fs.OpenMode.READ_ONLY);
+      const size = (await fs.stat(file.fd)).size;
+      if (size < 1 || size > 2097152) throw new Error('Invalid subtitle size');
+      const bytes = new ArrayBuffer(size);
+      if (await fs.read(file.fd, bytes) !== size) throw new Error('Incomplete subtitle');
+      const text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(bytes));
+      if (!this.alive || request !== this.captionRequest || player !== this.player) return;
+      const parsed = parseSubtitles(text);
+      this.cues = parsed;
+      this.captionCount = parsed.length;
+      this.subtitleDelay = 0;
+      this.updateSubtitles();
+      this.status = '';
+    } catch (_) {
+      if (this.alive && request === this.captionRequest && player === this.player)
+        this.status = 'Choose a UTF-8 SRT, WebVTT, SSA or ASS file up to 2 MiB.';
+    } finally {
+      try { if (file) fs.closeSync(file); } catch (_) {}
+    }
+  }
+
   private async releasePlayer(): Promise<void> {
+    this.clearSubtitles();
     this.room?.leave();
     const old = this.player;
     const file = this.file;
@@ -249,6 +299,7 @@ struct Player {
             }
             if (!this.inBackground || this.insidePip) await player.play();
           } else if (state === 'completed' && generation === this.generation) {
+            this.subtitle = '';
             this.room?.leave();
             if (finished) finished();
           } else if (state === 'playing' || state === 'paused') {
@@ -269,6 +320,7 @@ struct Player {
       player.on('timeUpdate', (time: number) => {
         if (this.player !== player) return;
         this.elapsedMs = time;
+        if (this.captionCount > 0) this.updateSubtitles();
         if (time > 0) position = time;
       });
       player.on('error', (error: BusinessError) => {
@@ -397,6 +449,14 @@ struct Player {
       XComponent({ id: 'pleazyng-picture', type: XComponentType.SURFACE, controller: this.surface })
         .width(this.picture.width).height(this.picture.height).position({ x: this.picture.left, y: this.picture.top })
         .onLoad(() => { this.surfaceId = this.surface.getXComponentSurfaceId(); })
+      if (this.subtitle.length > 0) {
+        Column() {
+          Text(this.subtitle).fontColor(Color.White).fontSize(18).textAlign(TextAlign.Center)
+            .maxLines(5).backgroundColor('#B3000000').padding(4)
+        }.width(this.picture.width).height(this.picture.height).justifyContent(FlexAlign.End)
+          .padding({ left: 8, right: 8, bottom: 12 }).hitTestBehavior(HitTestMode.None)
+          .position({ x: this.picture.left, y: this.picture.top })
+      }
       Scroll() {
         Column({ space: 8 }) {
           TextInput({ text: this.address, placeholder: 'Media URL' }).onChange((s: string) => this.address = s)
@@ -407,6 +467,9 @@ struct Player {
               this.status = 'Applies to the next lower-resolution video. HDR selection takes priority.';
             })
             Button('Open file').onClick(() => this.chooseFile())
+            if (this.state === 'playing' || this.state === 'paused') {
+              Button('Open subtitles').onClick(() => this.chooseSubtitles())
+            }
             if (canIUse('SystemCapability.OfficeService.PDFService.Core')) {
               Button('Read PDF').onClick(() => {
                 this.room?.leave();
@@ -431,6 +494,17 @@ struct Player {
             Button('Steam web player').onClick(() => this.openGamePlayer(true))
             Button(this.state === 'playing' ? 'Pause' : 'Play').onClick(() => this.toggle())
             if (this.canPip) { Button('Picture in picture').onClick(() => this.enterPip()) }
+          }
+          if (this.captionCount > 0) {
+            Flex({ wrap: FlexWrap.Wrap }) {
+              Text('Subtitle delay ' + (this.subtitleDelay / 1000).toFixed(1) + ' s').fontColor(Color.White)
+              Button('Remove subtitles').onClick(() => this.clearSubtitles())
+            }
+            Slider({ value: this.subtitleDelay, min: -60000, max: 60000, step: 100 })
+              .onChange((value: number) => {
+                this.subtitleDelay = Math.round(value);
+                this.updateSubtitles();
+              })
           }
           if (this.roomOpen) {
             if (!this.roomActive) {

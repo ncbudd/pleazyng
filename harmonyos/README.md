@@ -4,6 +4,14 @@ Open this directory as a Stage project in DevEco Studio. Select the default prod
 
 The native launcher plays a selected local file, an HTTP(S) media URL, or a direct-play file from Plex, Jellyfin or Emby. Choose **Libraries**, enter the server address and use a Plex token or Jellyfin/Emby credentials. The browser keeps credentials in memory and sends the playback headers to AVPlayer. The current server must expose a directly playable media part. This client does not yet provide the Flutter catalog's downloads, transcoding negotiation, DRM or Watch Together.
 
+## External subtitles
+
+While a video is playing or paused, choose **Open subtitles**. Pick a local
+UTF-8 SRT, WebVTT, ASS or SSA file up to 2 MiB. The delay slider shifts cues
+in tenths of a second. Positive values show captions later. **Remove subtitles**
+clears the track. Changing videos clears it too. Captions appear over the
+main picture. The overlay displays plain text and skips ASS drawings.
+
 ## Private connections
 
 In **Libraries**, choose **WireGuard**, **Tailscale or Headscale**, or **Tailcat** before connecting. Paste a WireGuard client configuration or import its QR image. Tailnet connections can use the public Tailscale control plane or an HTTPS Headscale URL; open the device-approval page, approve the device and return to Pleazyng. Tailcat can be entered directly or received from Pleazyng on a phone through a short-lived pairing QR.

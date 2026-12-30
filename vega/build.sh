@@ -15,6 +15,9 @@ src=$(cd -- "$(dirname -- "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/web" "$work/packages" "$work/browser"
+subtitles=harmonyos/entry/src/main/ets/pages
+mkdir -p "$work/$subtitles"
+cp "$src/../$subtitles/SubtitleText.ts" "$work/$subtitles/"
 cp "$src"/../browser/{reader,captions,remote-file}.js "$work/browser/"
 cp "$src"/{package.json,package-lock.json,gameInvite.ts} "$work/web/"
 cp -r "$src/web" "$work/web/"

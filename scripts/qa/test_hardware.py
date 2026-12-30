@@ -59,6 +59,7 @@ class Reports(unittest.TestCase):
         for key in ("browser", "vega"):
             self.assertIn("/podcast.xml", self.templates[key]["cases"]["feedAutomation"]["test"])
             self.assertIn("/sync.srt", self.templates[key]["cases"]["captions"]["test"])
+            self.assertIn("/sync.ass", self.templates[key]["cases"]["captions"]["test"])
             self.assertIn("/pages.cbz", self.templates[key]["cases"]["read"]["test"])
             self.assertIn("/live.ts", self.templates[key]["cases"]["localIptvRecording"]["test"])
             self.assertIn("manual rejoin", self.templates[key]["cases"]["watchTogether"]["test"])
@@ -70,6 +71,7 @@ class Reports(unittest.TestCase):
         self.assertIn("/sample.m3u8", self.templates["roku"]["cases"]["localIptvRecording"]["test"])
         self.assertIn("cache eviction", self.templates["roku"]["cases"]["downloads"]["test"])
         self.assertIn("Roku OS 16+", self.templates["roku"]["cases"]["watchTogether"]["test"])
+        self.assertIn("sync.ass", self.templates["harmonyos"]["cases"]["captions"]["test"])
         self.assertIn("/live.ts", self.templates["harmonyos"]["cases"]["localIptvRecording"]["test"])
         self.assertIn("/pulse.mp3", self.templates["harmonyos"]["cases"]["downloads"]["test"])
         self.assertIn("manual rejoin", self.templates["harmonyos"]["cases"]["watchTogether"]["test"])

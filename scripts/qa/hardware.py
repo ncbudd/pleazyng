@@ -54,7 +54,7 @@ FEATURES = {
 }
 TYPES = {".mkv": "video/x-matroska", ".mp4": "video/mp4", ".ts": "video/mp2t", ".m3u8": "application/vnd.apple.mpegurl",
          ".m3u": "audio/x-mpegurl", ".xml": "application/rss+xml", ".m4a": "audio/mp4", ".mp3": "audio/mpeg",
-         ".txt": "text/plain", ".cbz": "application/vnd.comicbook+zip", ".srt": "text/plain"}
+         ".txt": "text/plain", ".cbz": "application/vnd.comicbook+zip", ".srt": "text/plain", ".ass": "text/plain"}
 
 
 def write_json(path, data):
@@ -131,8 +131,14 @@ def media(folder):
                "-movflags", "+faststart", f"motion-{codec}.mp4")
     (folder / "sync.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nOne second\n\n"
                                     "2\n00:00:06,000 --> 00:00:08,000\nSix seconds\n", encoding="utf-8")
-    ffmpeg(folder, "-i", "sync.mp4", "-i", "sync.srt", "-map", "0:v", "-map", "0:a", "-map", "0:a",
-           "-map", "1:s", "-c", "copy", "-c:a:1", "aac", "-filter:a:1", "volume=0",
+    (folder / "sync.ass").write_text(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n"
+        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\i1}One,\\Nsecond\n"
+        "Dialogue: 0,0:00:06.00,0:00:08.00,Default,,0,0,0,,Six\\hseconds\n", encoding="utf-8")
+    ffmpeg(folder, "-i", "sync.mp4", "-i", "sync.srt", "-i", "sync.ass",
+           "-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "1:s", "-map", "2:s",
+           "-c", "copy", "-c:a:1", "aac", "-filter:a:1", "volume=0",
            "-metadata:s:a:0", "title=Pulse", "-metadata:s:a:1", "title=Silent", "tracks.mkv")
     ffmpeg(folder, "-i", "sync.mp4", "-vn", "-c", "copy", "pulse.m4a")
     ffmpeg(folder, "-i", "sync.mp4", "-vn", "-c:a", "libmp3lame", "pulse.mp3")
@@ -224,6 +230,8 @@ def reports(catalog):
                                       "Verify pause, seek, title mismatch, network loss, manual rejoin and Back to leave. "
                                       "Check ordinary playback still works on older firmware.")
         if platform == "harmonyos":
+            cases["captions"] = ("While playing sync.mp4, pick sync.srt and sync.ass separately. Test delay, "
+                                 "backward seek, overlapping lines, removal and changing the video.")
             cases["localIptvRecording"] = ("Save /live.ts over HTTPS as Video. Record, stop and save, then reopen offline. "
                                            "Verify playback and deletion. Discard another recording and check for partial files.")
             cases["watchTogether"] = ("Try sync.mp4 and the same shared title on two devices. Check play, pause, seek, "
@@ -239,7 +247,7 @@ def reports(catalog):
                                                "scheduled pass. Revoke and repeat. Record unsupported if the API is absent.")
             cases["read"] = ("Open HTTPS /pages.cbz and /text.txt. Turn a page, close and reopen to verify resume. "
                              "Check comic colors. Save a named copy, restart offline, read and remove it. Reject an oversized download.")
-            cases["captions"] = ("Play /sync.mp4 and load HTTPS /sync.srt. Seek, apply a two-second delay, "
+            cases["captions"] = ("Play /sync.mp4 and load HTTPS /sync.srt and /sync.ass separately. Seek, apply a two-second delay, "
                                  "remove captions and check that cues do not leak into the next video.")
             cases["localIptvRecording"] = ("Save /live.ts as Audio or video. Record, stop and play the clip offline. "
                                            "Discard the second attempt and verify that no copy appears.")
@@ -256,6 +264,7 @@ def reports(catalog):
                 grid4k="Run four independent UHD sources for 30 minutes. Verify each output visually, "
                        "switch audio, then save per-pane counts and timing. Test a failed pane separately.")
         if platform in ("xboxSeriesS", "xboxSeriesX"):
+            cases["tracks"] += ". Play tracks.mkv with neural motion enabled. Choose the ASS track and verify two lines at 1 s."
             cases["sdrMapping"] = ("On an SDR display, play a direct nested P7 FEL file. Check color, seek and run counters "
                                    "with --expect toneMapped fel. Test Profile 5, 8.1 and untagged PQ separately.")
             cases["dvPlayback"] = "Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."

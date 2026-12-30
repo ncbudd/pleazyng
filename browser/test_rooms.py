@@ -161,7 +161,11 @@ def exercise_reader(browser, site, kit, tmp, clip):
     until(page, "document.querySelector('#captions').textContent === 'Six seconds'")
     page.get_by_text("Remove subtitles").click()
     assert not page.locator("#captions").text_content()
-    print("SRT captions, seeking, delay and removal passed")
+    page.set_input_files("#caption-file", {"name":"dialogue.ass","mimeType":"text/plain","buffer":
+        br"[Events]" + b"\n" + br"Dialogue: 0,0:00:06.00,0:00:07.00,Default,,0,0,0,,{\b1}One,\Ntwo"})
+    until(page, "document.querySelector('#captions').textContent === 'One,\\ntwo'")
+    page.get_by_text("Remove subtitles").click()
+    print("SRT and ASS captions, seeking, delay and removal passed")
     page.get_by_text("Read on this device").click()
     def select(file):
         page.set_input_files("#book-file", file)
