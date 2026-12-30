@@ -492,8 +492,7 @@ static std::optional<mpv::DrmLeaseTarget> direct_hdr_target(MpvPlugin* self) {
 // preference while waiting for an offer, but never infer a connected display
 // or active signal from the environment or the renderer alone.
 static bool freebsd_direct_renderer(MpvPlugin* self) {
-  return g_strcmp0(g_getenv("PLEAZYNG_FREEBSD"), "1") == 0 && self->player &&
-         self->player->HasDirectDvRenderer() &&
+  return g_strcmp0(g_getenv("PLEAZYNG_FREEBSD"), "1") == 0 && self->player && self->player->HasDirectDvRenderer() &&
          mpv::ParseOutputHdrPolicy(g_getenv("PLEAZYNG_HDR_OUTPUT")) != mpv::OutputHdrPolicy::kSdr;
 }
 
