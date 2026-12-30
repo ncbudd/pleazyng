@@ -86,8 +86,8 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("cmake --install", stage["run"])
         self.assertLess(steps.index(build), steps.index(stage))
         self.assertLess(steps.index(stage), steps.index(prepare_desktop))
-        self.assertLess(steps.index(prepare_desktop), steps.index(native_probe))
-        self.assertLess(steps.index(native_probe), steps.index(integration))
+        self.assertLess(steps.index(prepare_desktop), steps.index(integration))
+        self.assertLess(steps.index(integration), steps.index(native_probe))
         self.assertEqual(native_probe["continue-on-error"], "true")
         self.assertIn("ScoobeSystemSettingEnabled", prepare_desktop["run"])
         self.assertIn("UserOOBEBroker", prepare_desktop["run"])
@@ -111,7 +111,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("PLEAZYNG_ARCH", integration["run"])
         test_source = (ROOT / "integration_test/windows_desktop_interactive_qa_test.dart").read_text(encoding="utf-8")
         self.assertIn("Platform.environment['PLEAZYNG_ARCH']", test_source)
-        self.assertIn("flutter test --no-pub -d windows --reporter expanded", integration["run"])
+        self.assertIn("flutter test --verbose --no-pub -d windows --reporter expanded", integration["run"])
         self.assertIn("integration_test/**", self.workflow["on"]["push"]["paths"])
 
     def test_windows_flow_drives_the_built_bundle_with_ui_automation(self) -> None:
