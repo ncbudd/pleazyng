@@ -62,6 +62,8 @@ Repository workflows run automatically on eligible pushes to main. Opening or up
 | iOS | arm64 | Unsigned developer `.ipa` for inspection; signed App Store `.ipa` is opt-in with `include_apple_store_build=true`. |
 | tvOS | arm64 | Unsigned developer `.ipa` for inspection; signed App Store `.ipa` is opt-in with `include_apple_store_build=true`. |
 | Samsung Tizen TV | ARM | Development-signed tester `.tpk` is attached for qualification and handoff; it needs TV-specific re-signing and does not claim Seller Office approval or publication. |
+| Switch 2 (kaiHEN) | ARM (Cortex-A78C) | `pleazyng-switch2.nro` capability probe, built with the ounce devkit. Not a shipping port; the probe measures the `viddec` decoder surface on hardware. |
+| Xbox Series S/X (Dev Mode) | x64 | `pleazyng-xbox-x64.msixbundle` capability probe built from the UWP project with `rescap:hevcPlayback`; the developer-mode package installs by sideloading. Not a shipping port; the probe queries HEVC/HDR10 support. |
 
 Every binary/package release asset is listed in `SHA256SUMS.txt`. Build artifacts are covered by GitHub build-provenance attestations; the release checksum list and WinGet manifest bundle are attested during release assembly.
 
