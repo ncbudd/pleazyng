@@ -898,7 +898,15 @@ warning means real-time playback did not pass for that host.
 
 ## Upstream sources
 
-- [@hexadecimal-2048's PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241) documents GameOS HDMI program operations; its KUnit suite passed, but it was not run on a console.
-- [@hexadecimal-2048's PR #315](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/315) refactors the Linux HDMI path as a DRM bridge and records matching FLAVA3 command sequences on an original PS5. It is Linux kernel work.
-- [@enricobuehler's VideoOut capability check](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9) and [@KrisEnigma's HDR10 scanout probe](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed) provide HDR10 capability and scanout evidence only.
-- Source authors and Pleazyng's independent adaptations are recorded in [UPSTREAM_ATTRIBUTION.md](../../UPSTREAM_ATTRIBUTION.md).
+- [@hexadecimal-2048's PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241) documents
+  GameOS HDMI program operations; its KUnit suite passed, but it was not
+  run on a console.
+- [@hexadecimal-2048's PR #315](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/315) refactors the
+  Linux HDMI path as a DRM bridge and records matching FLAVA3 command
+  sequences on an original PS5. It is Linux kernel work.
+- [@enricobuehler's VideoOut capability check](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9)
+  and [@KrisEnigma's HDR10 scanout probe](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed)
+  provide HDR10 capability and scanout evidence only.
+- [@Portablelle's OpenNOW-PS5 VideoOut static-metadata research](https://github.com/OpenCloudGaming/OpenNOW-PS5/commit/c8707174eaf5c30b6abd54fc552d92c0d4b3e52c) documents the lack of a known app-callable signature for forwarding HDR10 metadata. It informs the Sony OS investigation only and does not establish a Dolby packet API.
+- Source authors and Pleazyng's independent adaptations are recorded in
+  [UPSTREAM_ATTRIBUTION.md](../../UPSTREAM_ATTRIBUTION.md).

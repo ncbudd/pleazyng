@@ -191,11 +191,19 @@ void main() {
       final recorder = ui.PictureRecorder();
       customPaint.foregroundPainter!.paint(ui.Canvas(recorder), size);
       final picture = recorder.endRecording();
-      final image = await picture.toImage(size.width.ceil(), size.height.ceil());
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      image.dispose();
-      picture.dispose();
-      return bytes!.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes).toList();
+      try {
+        return (await tester.runAsync(() async {
+          final image = await picture.toImage(size.width.ceil(), size.height.ceil());
+          try {
+            final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+            return bytes!.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes).toList();
+          } finally {
+            image.dispose();
+          }
+        }))!;
+      } finally {
+        picture.dispose();
+      }
     }
 
     final before = await paintRing();

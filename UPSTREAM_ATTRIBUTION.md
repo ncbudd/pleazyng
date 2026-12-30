@@ -293,8 +293,35 @@ These upstream commits supplied additional implementation ideas or code to the N
 
 ## Planned or not-yet-shipped upstream ideas
 
-These upstream reports informed Pleazyng’s maintained subtitle plan. They are
-credited as idea sources and are not presented as completed Pleazyng features.
+These upstream reports informed Pleazyng’s maintained plans and unresolved
+investigations. They are credited as sources and are not presented as
+completed Pleazyng features.
+
+### PS5 Dolby Vision HDMI investigation
+
+- [@hexadecimal-2048](https://github.com/hexadecimal-2048) authored the
+  [GameOS HDMI program decode in PR #241](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/241)
+  and the [Linux HDMI bridge work in PR #315](https://github.com/VivaLaVent/ps5-bazzite-deck/pull/315).
+  Pleazyng independently adapts the documented program fields into encoder
+  constants and host regression checks. PR #315’s console evidence covers
+  Linux HDMI command sequences on an original FLAVA3 PS5; it does not
+  establish a Sony OS app transport.
+- [@enricobuehler](https://github.com/enricobuehler) authored the
+  [VideoOut capability check](https://github.com/punktfunk/client-ps5/commit/2ebd13213a4bcd545244e2a6b2849d7298eb58d9),
+  and [@KrisEnigma](https://github.com/KrisEnigma) authored the
+  [HDR10 scanout probe](https://github.com/punktfunk/client-ps5/commit/2a5663084f6ecb909b55237b8e3e392eb396ceed).
+  Pleazyng independently adapts the measured BT.2020 PQ capability bit and
+  cites the scanout result as HDR10 evidence; neither source provides a
+  Dolby VSIF sender or ICC app API. Native Dolby Vision HDMI remains
+  unshipped and unqualified.
+- [@Portablelle](https://github.com/Portablelle) contributed the
+  [VideoOut static-metadata research in OpenNOW-PS5 commit `c870717`](https://github.com/OpenCloudGaming/OpenNOW-PS5/commit/c8707174eaf5c30b6abd54fc552d92c0d4b3e52c).
+  The report records no app-callable VideoOut API with a known signature for
+  forwarding HDR10 static metadata and notes that the known output-reconfigure
+  path is system-app gated. Pleazyng uses this report to bound its unresolved
+  Sony OS output investigation; it does not establish a Dolby packet API or
+  rule out future firmware changes. No API or ABI from this report was
+  implemented, and native Dolby Vision HDMI remains unshipped and unqualified.
 
 - [issue #689](https://github.com/edde746/plezy/issues/689) — “Add subtitle styling into player,” opened upstream by [@ayydaz](https://github.com/ayydaz). Pleazyng’s subtitle plan references this upstream idea; implementation status remains separate.
 - [issue #1442](https://github.com/edde746/plezy/issues/1442) — “Subtitle Size and Position Settings Are Ignored in Some Cases,” opened upstream by [@Shasoosh](https://github.com/Shasoosh). Pleazyng’s subtitle plan references this upstream report; implementation status remains separate.

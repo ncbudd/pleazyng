@@ -88,7 +88,44 @@ int main(void)
         self.assertIn(release.HERE / "openagc_vm_operation_lock.h", set(release.ps5_source_files()))
 
     def test_openagc_game_app_excludes_payload_helpers_and_installed_driver_selector(self):
-        source = """int32_t agcProsperoPrepareGpuCredentials(void)
+        source = """#include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/types.h>
+
+#define AGC_OK 0
+#define AGC_ERROR_NOT_INITIALIZED -1
+#define AGC_ERROR_INVALID_ARGUMENT -2
+
+static int credential_calls;
+static int device_probe_ok;
+
+#if !defined(OPENAGC_PROSPERO_APP)
+int kernel_set_ucred_authid(pid_t pid, uint64_t authid)
+{
+    (void)pid;
+    (void)authid;
+    ++credential_calls;
+    return 0;
+}
+
+void *kernel_get_proc(pid_t pid)
+{
+    (void)pid;
+    ++credential_calls;
+    return (void *)1;
+}
+#endif
+
+int open(const char *path, int flags, ...)
+{
+    device_probe_ok = !strcmp(path, "/dev/gc") && flags == O_RDWR;
+    errno = EACCES;
+    return -1;
+}
+
+int32_t agcProsperoPrepareGpuCredentials(void)
 {
     if (kernel_set_ucred_authid(getpid(), 1) != 0)
         return AGC_ERROR_NOT_INITIALIZED;
@@ -105,6 +142,12 @@ int32_t agcProsperoInitialize(void)
     if (agcProsperoPrepareGpuCredentials() != AGC_OK)
         return AGC_ERROR_NOT_INITIALIZED;
     return open("/dev/gc", 2) < 0 ? AGC_ERROR_NOT_INITIALIZED : AGC_OK;
+}
+
+int main(void)
+{
+    int32_t result = agcProsperoInitialize();
+    return result == AGC_ERROR_NOT_INITIALIZED && device_probe_ok && !credential_calls ? 0 : 1;
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,6 +176,12 @@ typedef struct AgcKernelSwVersion {
             ).stdout
             self.assertNotIn("kernel_", preprocessed)
             self.assertIn('open("/dev/gc", 2)', preprocessed)
+            executable = Path(tmp) / "openagc-device-probe"
+            subprocess.run(
+                ["cc", "-std=c11", "-DOPENAGC_PROSPERO_APP", str(driver), "-o", str(executable)],
+                check=True,
+            )
+            subprocess.run([str(executable)], check=True)
             registry_app = subprocess.run(
                 ["cc", "-E", "-P", "-DOPENAGC_PROSPERO_APP", str(registry)],
                 check=True, capture_output=True, text=True,

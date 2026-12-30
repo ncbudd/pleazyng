@@ -1473,11 +1473,15 @@ const _searchBook = SourceEntry(sourceId: 'books', id: 'dune', title: 'Dune', ki
 class _SearchSources extends ChangeNotifier implements SourceController {
   @override
   int generation = 1;
+  @override
+  String? profileId = 'alice';
+  @override
+  bool blocked = false;
   Completer<List<SourceEntry>>? gate;
 
   @override
-  List<FileSource> get sources => const [
-    FileSource(id: 'books', profileId: 'alice', kind: FileSourceKind.local, name: 'Books'),
+  List<FileSource> get sources => [
+    FileSource(id: 'books', profileId: profileId ?? 'alice', kind: FileSourceKind.local, name: 'Books'),
   ];
 
   @override
@@ -1485,9 +1489,13 @@ class _SearchSources extends ChangeNotifier implements SourceController {
       gate == null ? [_searchBook] : await gate!.future;
 
   void changeProfile() {
+    profileId = profileId == 'alice' ? 'bob' : 'alice';
     generation++;
     notifyListeners();
   }
+
+  @override
+  bool current(int epoch) => epoch == generation;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
