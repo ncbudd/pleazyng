@@ -4,6 +4,7 @@
 #include <jansson.h>
 #include <stdlib.h>
 #include <string.h>
+#include "app.h"
 #include "extras.h"
 #include "direct_client.h"
 #include "font.h"
