@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root=$PWD
 version=$1
 out=$2
 work=$(mktemp -d)
@@ -25,7 +24,8 @@ convert assets/branding/pleazyng-approved.png -background '#101218' -alpha remov
 convert assets/branding/pleazyng-approved.png -resize '144x144!' -strip "PNG32:$app/data/about_icon.png"
 mkdir -p "$work/pleazyng/ps5/native"
 cp LICENSE "$work/pleazyng/"
-cp -r consoles "$work/pleazyng/"
+mkdir -p "$work/pleazyng/consoles"
+cp -r consoles/{switch2,video} "$work/pleazyng/consoles/"
 cp ps5/native/{dv_base.h,fel.hpp} "$work/pleazyng/ps5/native/"
 cp consoles/switch2/NOTICE "$app/NOTICE.pleazyng"
 # Include the exact modified player, attribution, build recipes, toolchain
@@ -35,6 +35,6 @@ tar -C "$work" -czf "$out/pleazyng-switch2-source.tar.gz" player devkit pleazyng
 docker build -t ounce-devkit:latest "$work/devkit"
 docker build -t kaivideo-devkit:before-smb "$app/ffmpeg"
 docker build -t pleazyng-switch2:build "$app/smb"
-docker run --rm --network none -v "$app:/build/kaivideo" -w /build/kaivideo \
+docker run --rm --user "$(id -u):$(id -g)" --network none -v "$app:/build/kaivideo" -w /build/kaivideo \
   pleazyng-switch2:build make -j2
 install -m644 "$app/pleazyng-switch2.nro" "$out/"
