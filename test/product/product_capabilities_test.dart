@@ -46,6 +46,7 @@ void main() {
       expect(recording.backend, 'console-mpegts');
       expect(recording.limits['timeShift'], isFalse);
       expect(recording.limits['maxMiB'], 4095);
+      expect(recording.limits['clearHlsTs'], isTrue);
     }
   });
 

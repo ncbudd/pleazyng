@@ -11,6 +11,10 @@ $cpp -Iconsole/common console/tests/console_caps.cpp console/common/console_caps
 $cpp -Iconsole/common -Iconsole/xbox -Iconsole/switch2 console/tests/probes.cpp \
     console/common/console_caps.cpp -o "$tmp/probes"
 "$tmp/probes"
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/record_hls.c -o "$tmp/hls"
+"$tmp/hls"
+$cpp -x c++ -Iconsole/common console/tests/record_hls.c -o "$tmp/hls-cpp"
+"$tmp/hls-cpp"
 # Host builds of the two probe programs themselves.
 $cpp -Iconsole/common -Iconsole/switch2 console/switch2/switch2_probe.cpp \
     console/common/console_caps.cpp -o "$tmp/switch2-probe"

@@ -18,13 +18,33 @@ class Stream(BaseHTTPRequestHandler):
         assert not self.headers.get("Authorization")
         self.send_response(302 if self.path == "/redirect" else 200)
         payload = data
+        if self.path.endswith(".m3u8"):
+            first, ended = 15, True
+            entries = ["one.ts", "/two.ts"]
+            prefix = ""
+            if self.path in ("/live.m3u8", "/gap.m3u8"):
+                if self.path not in self.server.seen:
+                    self.server.seen.add(self.path)
+                    ended = False
+                else:
+                    first = 16 if self.path == "/live.m3u8" else 18
+                    entries = ["two.ts", "three.ts"]
+            elif self.path == "/cross.m3u8":
+                entries = ["https://other.invalid/part.ts"]
+            elif self.path == "/locked.m3u8":
+                prefix = '#EXT-X-KEY:METHOD=AES-128,URI="unavailable"\n'
+            elif self.path == "/incomplete.m3u8":
+                entries = ["one.ts", "partial.ts"]
+            payload = (f"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:{first}\n" +
+                       prefix + "".join("#EXTINF:1.0,\n" + uri + "\n" for uri in entries) +
+                       ("#EXT-X-ENDLIST\n" if ended else "")).encode()
         if self.path == "/bad":
             payload = data[:1880] + b"\0" * 188
-        if self.path == "/partial":
+        if self.path in ("/partial", "/partial.ts"):
             payload = data[:-1]
         if self.path == "/redirect":
             self.send_header("Location", "/normal")
-        if self.path == "/chunked":
+        if self.path in ("/chunked", "/two.ts"):
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
             for i in range(0, len(payload), 977):
@@ -47,23 +67,25 @@ def main():
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(directory / "cert.pem", directory / "key.pem")
         server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.seen = set()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for mode in ("normal", "chunked", "redirect", "bad", "partial", "mismatch"):
+            for mode in ("normal", "chunked", "redirect", "bad", "partial", "mismatch",
+                         "vod.m3u8", "live.m3u8", "gap.m3u8", "locked.m3u8", "incomplete.m3u8", "cross.m3u8"):
                 host = "127.0.0.1" if mode == "mismatch" else "localhost"
                 output = directory / (mode + ".ts")
                 subprocess.run([binary, f"{host}:{server.server_port}", "/" + mode, output],
                                cwd=directory, timeout=12, check=True)
                 assert not Path(str(output) + ".part").exists()
-                if mode in ("normal", "chunked"):
-                    assert output.read_bytes() == data
+                if mode in ("normal", "chunked", "vod.m3u8", "live.m3u8"):
+                    assert output.read_bytes() == data * {"vod.m3u8": 2, "live.m3u8": 3}.get(mode, 1)
                 else:
                     assert not output.exists(), mode
         finally:
             server.shutdown()
             thread.join()
-        print("Local recording TLS, chunked and fixed TS, invalid body, redirect and cleanup passed")
+        print("Local recording TLS, HLS VOD and live, sequence gaps, keys, chunked and fixed TS, invalid body, redirect and cleanup passed")
 
 
 if __name__ == "__main__":

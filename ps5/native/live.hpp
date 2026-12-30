@@ -28,7 +28,7 @@
         string host;
         if(!privateOrigin(url,host)||host.compare(0,8,"https://")||url.size()<=host.size()||
            url[host.size()]!='/'){
-            page.hint="Enter a direct HTTPS MPEG-TS stream.";return;
+            page.hint="Enter a direct HTTPS MPEG-TS stream or HLS media playlist.";return;
         }
         char mapped[2048]{},key[129]{},ca[8193]{};
         if(privateGateway().route(url.c_str(),mapped,sizeof mapped,key,sizeof key,ca,sizeof ca)!=0){
@@ -57,9 +57,9 @@
             });
         }else{
             for(unsigned minutes:{15u,30u,60u,120u,240u}){
-                add("Record "+std::to_string(minutes)+" minutes","Direct HTTPS MPEG-TS, up to 4095 MiB","",[this,minutes]{
+                add("Record "+std::to_string(minutes)+" minutes","HTTPS MPEG-TS or HLS, up to 4095 MiB","",[this,minutes]{
                     Action request=[this,minutes]{
-                        prompt("Direct HTTPS MPEG-TS stream",[this,minutes](string url){
+                        prompt("HTTPS .ts or .m3u8 media playlist",[this,minutes](string url){
                             recordAddress(std::move(url),minutes);
                         },true);
                     };

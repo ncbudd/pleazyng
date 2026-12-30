@@ -5,10 +5,66 @@
         ++generation;pairing=true;
         clear(L"Record live TV   •   "+title);
         button(L"‹  Back",[this]{cancelCopy();}).Focus(FocusState::Programmatic);
-        append(label(L"Direct MPEG-TS streams only. Stay on this screen and keep the Xbox awake. Up to 4095 MiB per file. Recordings stay in On this Xbox after signing out."));
+        append(label(L"Direct MPEG-TS or clear HTTPS .m3u8 media playlist. Stay on this screen and keep the Xbox awake. Up to 4095 MiB per file. Recordings stay in On this Xbox after signing out."));
         for(unsigned minutes:{15,30,60,90,120,180,240}) {
             button(std::to_wstring(minutes)+L" minutes",[this,title,address,minutes]{capture(title,address,minutes);});
         }
+    }
+    IAsyncOperation<Windows::Storage::Streams::IBuffer> hlsBytes(S location,unsigned limit) {
+        Uri uri(location);
+        if(uri.SchemeName()!=L"https"||!uri.UserName().empty()||!uri.Password().empty())throw hresult_invalid_argument();
+        HttpRequestMessage request(HttpMethod::Get(),uri);
+        auto response=co_await client.SendRequestAsync(request,HttpCompletionOption::ResponseHeadersRead);
+        if(response.StatusCode()!=HttpStatusCode::Ok)throw hresult_invalid_argument();
+        auto length=response.Content().Headers().ContentLength();
+        if(length&&length.Value()>limit)throw hresult_invalid_argument();
+        auto data=co_await bounded(response,limit);
+        if(!data.Length()||(length&&length.Value()!=data.Length()))throw hresult_invalid_argument();
+        co_return data;
+    }
+    IAsyncOperation<uint64_t> recordHls(S location,unsigned minutes,uint64_t id,StorageFolder folder,
+                                        Windows::Storage::Streams::IRandomAccessStream output) {
+        apartment_context ui;
+        auto base=to_string(location);
+        auto list=std::make_unique<PlzPlaylist>();
+        PlzHlsCursor cursor{};
+        uint64_t total=0,check=0;
+        unsigned stale=0;
+        auto end=std::chrono::steady_clock::now()+std::chrono::minutes(minutes);
+        auto stopped=[&]{return finishRecording||id!=transfer||std::chrono::steady_clock::now()>=end||
+                                cursor.duration>=minutes*60000u;};
+        while(!stopped()) {
+            auto bytes=co_await hlsBytes(location,PLZ_HLS_LIST);
+            std::string data(reinterpret_cast<const char*>(bytes.data()),bytes.Length());
+            if(!plz_hls_parse(list.get(),data.data(),data.size(),&cursor))throw hresult_invalid_argument();
+            for(unsigned i=list->first;i<list->count&&!stopped();++i) {
+                if(total>=check) {
+                    auto space=co_await folder.Properties().RetrievePropertiesAsync(single_threaded_vector<hstring>({L"System.FreeSpace"}));
+                    if(space.HasKey(L"System.FreeSpace")&&unbox_value_or<uint64_t>(space.Lookup(L"System.FreeSpace"),0)<(256u<<20))
+                        co_return total;
+                    check=total+(8u<<20);
+                }
+                char url[PLZ_HLS_URL];
+                if(!plz_hls_path(base.c_str(),list->part[i].url,url))throw hresult_invalid_argument();
+                if(stopped())break;
+                auto segment=co_await hlsBytes(S(to_hstring(url)),PLZ_HLS_PART);
+                if(stopped())break;
+                if(!plz_hls_segment(segment.data(),segment.Length()))throw hresult_invalid_argument();
+                if(segment.Length()>PLZ_TS_LIMIT-total)co_return total;
+                if((co_await output.WriteAsync(segment))!=segment.Length())throw hresult_error(E_FAIL);
+                total+=segment.Length();
+                plz_hls_advance(&cursor,list.get(),i);
+                if(id==transfer)status.Text(L"Recording HLS   •   "+std::to_wstring(total>>20)+L" MiB");
+            }
+            if(list->ended)break;
+            stale=list->first==list->count?stale+1:0;
+            if(stale>=8)throw hresult_error(E_FAIL);
+            for(unsigned j=0;j<list->target*5&&!stopped();++j) {
+                co_await resume_after(std::chrono::milliseconds(100));
+                co_await ui;
+            }
+        }
+        co_return total;
     }
     fire_and_forget capture(S name,S url,unsigned minutes) {
         if(copying)co_return;
@@ -16,17 +72,21 @@
         auto id=++transfer;
         StorageFile part{nullptr};
         bool saved=false;
-        S note=L"Could not record. Check storage and use a direct MPEG-TS stream.";
+        S note=L"Could not record. Check storage and use MPEG-TS or a clear HTTPS media playlist.";
         try {
             using namespace Windows::Storage::Streams;
             using namespace std::chrono;
             clear(L"Connecting to live TV…");
             button(L"Finish and save",[this,id]{if(id==transfer){finishRecording=true;status.Text(L"Finishing…");}}).Focus(FocusState::Programmatic);
             button(L"Discard recording",[this]{cancelCopy();});
-            HttpRequestMessage req(HttpMethod::Get(),Uri(url));
-            auto response=co_await client.SendRequestAsync(req,HttpCompletionOption::ResponseHeadersRead);
-            if(id!=transfer || response.StatusCode()!=HttpStatusCode::Ok)throw hresult_invalid_argument();
-            auto input=co_await response.Content().ReadAsInputStreamAsync();
+            bool hls=plz_hls_url(to_string(url).c_str());
+            IInputStream input{nullptr};
+            if(!hls) {
+                HttpRequestMessage req(HttpMethod::Get(),Uri(url));
+                auto response=co_await client.SendRequestAsync(req,HttpCompletionOption::ResponseHeadersRead);
+                if(id!=transfer || response.StatusCode()!=HttpStatusCode::Ok)throw hresult_invalid_argument();
+                input=co_await response.Content().ReadAsInputStreamAsync();
+            }
             auto folder=co_await ApplicationData::Current().LocalFolder().CreateFolderAsync(L"Offline",CreationCollisionOption::OpenIfExists);
             part=co_await ApplicationData::Current().TemporaryFolder().CreateFileAsync(L"Recording.part",CreationCollisionOption::GenerateUniqueName);
             auto output=co_await part.OpenAsync(FileAccessMode::ReadWrite);
@@ -36,7 +96,8 @@
             auto deadline=start+std::chrono::minutes(minutes);
             uint64_t check=0;
             note=L"Recording saved to On this Xbox.";
-            while(id==transfer&&!finishRecording&&steady_clock::now()<deadline) {
+            if(hls)ts.bytes=co_await recordHls(url,minutes,id,folder,output);
+            while(!hls&&id==transfer&&!finishRecording&&steady_clock::now()<deadline) {
                 if(ts.bytes>=check) {
                     auto space=co_await folder.Properties().RetrievePropertiesAsync(single_threaded_vector<hstring>({L"System.FreeSpace"}));
                     if(space.HasKey(L"System.FreeSpace")&&unbox_value_or<uint64_t>(space.Lookup(L"System.FreeSpace"),0)<(256u<<20)){
@@ -62,7 +123,7 @@
             for(auto &c:name)if(c<32||wcschr(L"<>:\"/\\|?*",c))c=L'_';
             co_await part.MoveAsync(folder,L"TV - "+name+L".ts",NameCollisionOption::GenerateUniqueName);
             saved=true;
-        }catch(...){note=L"Could not save. Check storage and use a direct MPEG-TS stream.";}
+        }catch(...){note=L"Could not save. Check storage and use MPEG-TS or a clear HTTPS media playlist.";}
         if(part&&!saved)try{co_await part.DeleteAsync(StorageDeleteOption::PermanentDelete);}catch(...){}
         if(id==transfer) {
             copying=false;

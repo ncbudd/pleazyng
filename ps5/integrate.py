@@ -249,7 +249,7 @@ def integrate(app):
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
     images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
-    for shared in ("game_shelf.h", "record_ts.h"):
+    for shared in ("game_shelf.h", "record_ts.h", "record_hls.h"):
         shutil.copyfile(Path(__file__).resolve().parents[1] / "console/common" / shared, app / "include/pleazyng" / shared)
     if __package__:
         from .profile_credentials import wire as wire_profile_credentials

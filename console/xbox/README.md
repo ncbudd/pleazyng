@@ -25,10 +25,11 @@ the copies after library sign-out. Remove them under **On this Xbox**.
   channel lists and RSS or Atom podcasts use **Browse M3U, RSS or Atom**.
   Audio and video enclosures can be downloaded when the file type is supported.
   The list limit is 4 MiB or 10,000 entries. HTTP links from HTTPS feeds are ignored.
-- Choose **Record direct MPEG-TS stream** or a channel's **Record** action
+- Choose **Record MPEG-TS or HLS stream** or a channel's **Record** action
   for 15–240 minutes of local capture. The file limit is 4095 MiB. Stay
   on that screen. Choose **Finish and save** to end early or B to discard.
-  HLS and encrypted transport streams are excluded.
+  For HLS use one clear HTTPS media playlist with same-origin .ts segments.
+  Master playlists, gaps, redirects, key tags and fragmented MP4 are rejected.
 - On Jellyfin or Emby choose **Guide and DVR** for current, upcoming and
   sports programs, channel schedules, recordings and timers. Review the
   server defaults before confirming a program or series. Reopen Scheduled

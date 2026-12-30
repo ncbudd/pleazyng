@@ -3,7 +3,7 @@
 // The REST client buffers entire responses. Live TS instead streams to a
 // private temporary file on a separate worker, using the player's TLS roots.
 #include "evo_net.h"
-#include "record_ts.h"
+#include "record_hls.h"
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <arpa/inet.h>
@@ -25,7 +25,7 @@ class LiveRecording {
     std::thread worker;
     std::atomic<bool> stop{false}, discard{false}, running{false};
     std::atomic<unsigned> mib{0};
-    std::atomic<const char*> result{"Choose a duration, then enter the direct HTTPS transport stream address."};
+    std::atomic<const char*> result{"Choose a duration, then enter the HTTPS MPEG-TS or HLS media address."};
 
     struct Connection {
         int fd=-1;
@@ -97,7 +97,7 @@ class LiveRecording {
             }
             return true;
         }
-        bool feed(Text& buf,FILE *file){
+        bool feed(Text& buf,FILE *file,Text *memory,size_t limit){
             size_t pos=0;
             while(pos<buf.size()&&!complete){
                 if(chunked&&!left){
@@ -116,8 +116,13 @@ class LiveRecording {
                     if(buf.size()-pos-count<2)break;
                     if(buf.compare(pos+count,2,"\r\n"))return false;
                 }
-                int n=plz_ts_feed(&ts,reinterpret_cast<const uint8_t*>(buf.data()+pos),count,out);
-                if(n<0||(n&&std::fwrite(out,1,n,file)!=size_t(n)))return false;
+                if(memory){
+                    if(count>limit-memory->size())return false;
+                    memory->append(buf,pos,count);
+                }else{
+                    int n=plz_ts_feed(&ts,reinterpret_cast<const uint8_t*>(buf.data()+pos),count,out);
+                    if(n<0||(n&&std::fwrite(out,1,n,file)!=size_t(n)))return false;
+                }
                 pos+=count;
                 if(finite||chunked){
                     left-=count;
@@ -129,14 +134,14 @@ class LiveRecording {
             return true;
         }
     };
-    bool stream(const Text& authority,const Text& path,unsigned seconds,FILE *file){
+    bool fetch(const Text& authority,const Text& path,Clock::time_point end,FILE *file,
+               Text *memory=nullptr,size_t limit=0){
         Connection c;
         if(!c.openTls(authority)||stop)return false;
         Text req="GET "+path+" HTTP/1.1\r\nHost: "+authority+
             "\r\nAccept: video/mp2t, */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n";
         if(SSL_write(c.tls,req.data(),int(req.size()))!=int(req.size()))return false;
         auto body=std::make_unique<Body>();
-        auto end=Clock::now()+std::chrono::seconds(seconds);
         Text pending;
         bool header=false;
         char bytes[16384];
@@ -155,10 +160,49 @@ class LiveRecording {
                 if(cut>16384||!body->headers(pending.substr(0,cut+4)))return false;
                 pending.erase(0,cut+4);header=true;
             }
-            if(!body->feed(pending,file))return false;
-            mib=unsigned(body->ts.bytes>>20);
+            if(!body->feed(pending,file,memory,limit))return false;
+            if(!memory)mib=unsigned(body->ts.bytes>>20);
         }
+        if(memory)return body->complete&&!memory->empty()&&!discard;
         return !discard && plz_ts_ready(&body->ts) && (!body->complete||!body->ts.pending);
+    }
+    bool stream(const Text& authority,const Text& path,unsigned seconds,FILE *file) {
+        auto deadline=Clock::now()+std::chrono::seconds(seconds);
+        if(!plz_hls_url(path.c_str()))return fetch(authority,path,deadline,file);
+        const Text origin="https://"+authority,base=origin+path;
+        auto list=std::make_unique<PlzPlaylist>();
+        PlzHlsCursor cursor{};
+        uint64_t total=0;
+        auto finished=[&]{return stop||Clock::now()>=deadline||cursor.duration>=seconds*1000u;};
+        unsigned stale=0;
+        while(!finished()){
+            Text body;
+            if(!fetch(authority,path,deadline,nullptr,&body,PLZ_HLS_LIST)){
+                if(finished())break;
+                return false;
+            }
+            if(!plz_hls_parse(list.get(),body.data(),body.size(),&cursor))return false;
+            for(unsigned i=list->first;i<list->count&&!finished();++i){
+                char url[PLZ_HLS_URL];
+                if(!plz_hls_path(base.c_str(),list->part[i].url,url))return false;
+                Text segment;
+                if(!fetch(authority,url+origin.size(),deadline,nullptr,&segment,PLZ_HLS_PART)){
+                    if(finished())break;
+                    return false;
+                }
+                if(!plz_hls_segment(reinterpret_cast<const uint8_t*>(segment.data()),segment.size()))return false;
+                if(segment.size()>PLZ_TS_LIMIT-total)return total>=5*188&&!discard;
+                if(std::fwrite(segment.data(),1,segment.size(),file)!=segment.size())return false;
+                total+=segment.size();mib=unsigned(total>>20);
+                plz_hls_advance(&cursor,list.get(),i);
+            }
+            if(list->ended)break;
+            stale=list->first==list->count?stale+1:0;
+            if(stale>=8)return false;
+            for(unsigned i=0;i<list->target*5&&!finished();++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        return total>=5*188&&!discard;
     }
     const char *save(const Text& authority,const Text& path,const Text& dest,unsigned seconds){
         struct stat st{};

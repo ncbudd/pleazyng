@@ -44,7 +44,7 @@
 #include "../direct/client.h"
 #include "../common/game_wire.h"
 #include "../common/soak.h"
-#include "../common/record_ts.h"
+#include "../common/record_hls.h"
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Storage.FileProperties.h>
 #include <winrt/Windows.Security.Credentials.h>
@@ -395,7 +395,7 @@ struct App : ApplicationT<App> {
             else play({L"",L"Direct stream",L""},{value,{},{}});
         });
         button(L"Browse M3U, RSS or Atom",[this]{loadChannels();});
-        button(L"Record direct MPEG-TS stream",[this]{
+        button(L"Record MPEG-TS or HLS stream",[this]{
             recordOptions(L"Direct stream",address(S(url.Text())));
         });
         button(L"Download URL for offline playback",[this]{

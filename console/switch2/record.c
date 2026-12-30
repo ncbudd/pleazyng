@@ -13,12 +13,12 @@
 #include "font.h"
 #include "keyboard_system.h"
 #include "net.h"
-#include "record_ts.h"
+#include "record_hls.h"
 
 static struct {
     pthread_t worker;
     bool active,error;
-    atomic_bool stop,done;
+    atomic_bool stop,done,discard;
     atomic_uint mib;
     unsigned duration;
     uint64_t start,check;
@@ -52,20 +52,75 @@ static bool writeData(const void *data,size_t size,void *unused) {
     }
     return true;
 }
+typedef struct {
+    uint8_t *data;
+    size_t size,limit;
+    bool rejected;
+} RecBuffer;
+static bool collectPart(const void *data,size_t size,void *opaque) {
+    RecBuffer *b=opaque;
+    if(rec.stop||size>b->limit-b->size){b->rejected=true;return false;}
+    memcpy(b->data+b->size,data,size);b->size+=size;
+    return true;
+}
+static size_t readPart(NetClient *client,const char *url,uint8_t *data,size_t limit) {
+    NetRequest req={.url=url,.hls_segment=true,.timeout_s=20,.stall_s=8};
+    RecBuffer b={data,0,limit,false};
+    char error[NET_ERROR_MAX];long status=0;
+    return netFetch(client,&req,collectPart,&b,&status,error,sizeof error)&&!b.rejected&&status==200?b.size:0;
+}
+static bool recordHls(NetClient *c,PlzPlaylist *list,uint8_t *body,uint8_t *segment) {
+    PlzHlsCursor cursor={0};
+    unsigned stale=0;
+    while(!rec.stop&&(clockNs()-rec.start)/60000000000ULL<rec.duration) {
+        size_t length=readPart(c,rec.url,body,PLZ_HLS_LIST);
+        if(rec.stop)break;
+        body[length]=0;
+        if(!plz_hls_parse(list,(char*)body,length,&cursor))return false;
+        for(unsigned i=list->first;i<list->count&&!rec.stop;++i) {
+            char url[PLZ_HLS_URL];
+            if(!plz_hls_path(rec.url,list->part[i].url,url))return false;
+            size_t n=readPart(c,url,segment,PLZ_HLS_PART);
+            if(rec.stop||(clockNs()-rec.start)/60000000000ULL>=rec.duration)return true;
+            if(!plz_hls_segment(segment,n))return false;
+            if(n>PLZ_TS_LIMIT-rec.ts.bytes){rec.message="Stopped at the file limit.";return true;}
+            struct statvfs stats;
+            if(!statvfs(rec.folder,&stats)&&(uint64_t)stats.f_bavail*stats.f_bsize<(128u<<20)){
+                rec.message="Storage low. Capture stopped.";return true;
+            }
+            if(fwrite(segment,1,n,rec.file)!=n)return false;
+            rec.ts.bytes+=n;rec.mib=(unsigned)(rec.ts.bytes>>20);
+            plz_hls_advance(&cursor,list,i);
+            if(cursor.duration>=rec.duration*60000u)return true;
+        }
+        if(list->ended)break;
+        stale=list->first==list->count?stale+1:0;
+        if(stale>=8)return false;
+        for(unsigned j=0;j<list->target*5&&!rec.stop;++j)svcSleepThread(100000000);
+    }
+    return true;
+}
 static void *recordStream(void *unused) {
     (void)unused;
     char error[NET_ERROR_MAX];
     long status=0;
     NetClient *c=netClientOpen();
     if(c) {
-        NetRequest req={.url=rec.url,.stall_s=8};
-        netFetch(c,&req,writeData,NULL,&status,error,sizeof error);
+        if(plz_hls_url(rec.url)) {
+            PlzPlaylist *list=malloc(sizeof *list);
+            uint8_t *body=malloc(PLZ_HLS_LIST+1),*segment=malloc(PLZ_HLS_PART);
+            if(list&&body&&segment&&recordHls(c,list,body,segment))status=200;
+            free(segment);free(body);free(list);
+        } else {
+            NetRequest req={.url=rec.url,.stall_s=8};
+            netFetch(c,&req,writeData,NULL,&status,error,sizeof error);
+        }
         netClientClose(c);
     }
-    bool saved=!fclose(rec.file) && !rec.error && status==200 && plz_ts_ready(&rec.ts);
+    bool saved=!fclose(rec.file) && !rec.discard && !rec.error && status==200 && plz_ts_ready(&rec.ts);
     if(!saved || rename(rec.temp,rec.path)) {
         remove(rec.temp);
-        rec.message="Could not save. Check free space and use a direct MPEG-TS stream.";
+        rec.message=rec.discard?"Recording discarded.":"Check storage and use direct TS or a clear HTTPS HLS media playlist.";
     } else if(!rec.message) {
         rec.message=rec.ts.bytes==PLZ_TS_LIMIT?"Saved at the 4095 MiB file limit.":
             rec.stop || (clockNs()-rec.start)/60000000000ULL>=rec.duration?
@@ -85,15 +140,16 @@ void plzFinishRecording(void) {
 static void startCapture(void) {
     rec.message="Cannot start recording. Check the address, network and SD card.";
     memset(rec.url,0,sizeof rec.url);
-    if(systemKeyboardInput("Direct HTTP(S) MPEG-TS URL","",rec.url,sizeof rec.url,1500)!=SYSTEM_KEYBOARD_OK ||
+    if(systemKeyboardInput("HTTP(S) MPEG-TS or HTTPS .m3u8 URL","",rec.url,sizeof rec.url,1500)!=SYSTEM_KEYBOARD_OK ||
         (strncmp(rec.url,"http://",7) && strncmp(rec.url,"https://",8)) || strpbrk(rec.url,"\r\n"))return;
+    if(plz_hls_url(rec.url)&&(strncmp(rec.url,"https://",8)||strchr(rec.url,'@')))return;
     if(!appRootMakeFolder(rec.folder) || !netInit())return;
     rec.start=clockNs();
     snprintf(rec.path,sizeof rec.path,"%s/TV-%llu.ts",rec.folder,(unsigned long long)rec.start);
     snprintf(rec.temp,sizeof rec.temp,"%s.part",rec.path);
     struct stat st;
     if(!stat(rec.path,&st) || !stat(rec.temp,&st) || !(rec.file=fopen(rec.temp,"wb"))){netExit();return;}
-    rec.ts=(PlzTs){0};rec.check=rec.mib=0;rec.error=false;rec.stop=rec.done=false;rec.message=NULL;
+    rec.ts=(PlzTs){0};rec.check=rec.mib=0;rec.error=false;rec.stop=rec.done=rec.discard=false;rec.message=NULL;
     if(pthread_create(&rec.worker,NULL,recordStream,NULL)) {
         fclose(rec.file);remove(rec.temp);netExit();rec.message="Recording thread unavailable.";return;
     }
@@ -106,7 +162,8 @@ void plzInitRecorder(void) {
 bool plzRecorder(uint64_t keys) {
     if(rec.active && rec.done)plzFinishRecording();
     if(rec.active) {
-        if(keys&(HidNpadButton_X|HidNpadButton_B))rec.stop=true;
+        if(keys&HidNpadButton_Y){rec.discard=true;rec.stop=true;}
+        else if(keys&(HidNpadButton_X|HidNpadButton_B))rec.stop=true;
     } else {
         if(keys&HidNpadButton_B){memset(rec.url,0,sizeof rec.url);return false;}
         if(keys&BUTTONS_LEFT && rec.duration>15)rec.duration-=15;
@@ -119,8 +176,8 @@ bool plzRecorder(uint64_t keys) {
     else snprintf(line,sizeof line,"Left / Right   %u minutes       A   Enter stream and record       B   Back",rec.duration);
     fontDraw(FONT_BOLD,34,74,46,"Record live TV",GFX_RGB(233,238,244));
     fontDraw(FONT_REGULAR,23,74,148,line,GFX_RGB(107,230,199));
-    fontDraw(FONT_REGULAR,21,74,211,"Keep this screen open and the console awake. One direct MPEG-TS stream, up to 4095 MiB.",GFX_RGB(233,238,244));
+    fontDraw(FONT_REGULAR,21,74,211,"Keep this screen open and the console awake. MPEG-TS or HTTPS HLS, up to 4095 MiB.",GFX_RGB(233,238,244));
     fontDrawClipped(FONT_REGULAR,20,74,285,1110,rec.folder,GFX_RGB(158,170,188));
-    fontDraw(FONT_REGULAR,20,74,629,rec.active?"X   Finish and save":rec.message?rec.message:"HLS playlists are playback only.",GFX_RGB(233,238,244));
+    fontDraw(FONT_REGULAR,20,74,629,rec.active?"X or B   Finish and save     Y   Discard":rec.message?rec.message:"HLS requires a clear .m3u8 media playlist with same-origin TS segments.",GFX_RGB(233,238,244));
     return true;
 }

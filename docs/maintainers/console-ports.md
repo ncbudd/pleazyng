@@ -96,9 +96,16 @@ The local recorder accepts unencrypted, aligned 188-byte MPEG-TS over
 HTTP(S). It checks framing across read boundaries and saves only complete
 packets. Keep the recording screen open and the device awake. Select
 15–240 minutes, with a 4095 MiB file cap. Switch 2 saves to the displayed
-`config/Recordings` directory. X finishes early. Xbox saves to **On this
+`config/Recordings` directory. X finishes early and Y discards. Xbox saves to **On this
 Xbox**. Select **Finish and save** to keep a shorter capture or B to discard.
-No local unattended timer, chase play or HLS recording is implemented.
+PS5, Switch 2 and Xbox also accept a clear HTTPS .m3u8 media playlist.
+The recorder starts with up to three segments near the live edge and
+follows the media sequence. A completed playlist starts at the beginning.
+Use same-origin .ts paths without query strings, percent escapes or parent
+traversal. Maximums are 256 KiB per playlist and 16 MiB per segment.
+Key tags, master playlists, discontinuities, gaps, redirects, byte ranges
+and fragmented MP4 fail the capture. There is no local unattended timer or
+chase play.
 
 On Switch 2 open **Settings → Library → Audio and podcasts**. Copy MP3,
 M4A, M4B, FLAC, Ogg, Opus, AAC or PCM WAV files to the displayed
