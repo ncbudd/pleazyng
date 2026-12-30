@@ -70,12 +70,14 @@ class LibrariesScreen extends StatefulWidget {
   final VoidCallback? onLibraryOrderChanged;
   final ValueChanged<String>? onLibrarySelected;
   final bool mediaServersOffline;
+  final String? initialLibraryGlobalKey;
 
   const LibrariesScreen({
     super.key,
     this.onLibraryOrderChanged,
     this.onLibrarySelected,
     this.mediaServersOffline = false,
+    this.initialLibraryGlobalKey,
   });
 
   @override
@@ -229,6 +231,14 @@ class _LibrariesScreenState extends State<LibrariesScreen>
 
     if (allLibraries.isEmpty) {
       // No libraries available yet
+      return;
+    }
+
+    final requestedLibraryKey = widget.initialLibraryGlobalKey;
+    if (requestedLibraryKey != null) {
+      if (allLibraries.any((library) => library.globalKey == requestedLibraryKey)) {
+        unawaited(_loadLibraryContent(requestedLibraryKey));
+      }
       return;
     }
 

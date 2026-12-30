@@ -44,6 +44,7 @@ class NgMusicHomeScreen extends StatefulWidget {
     this.showClock = true,
     this.embedded = false,
     this.initialTab = NgMusicTab.forYou,
+    this.libraryGlobalKey,
     this.library,
     this.libraryActions = const AppNgMusicLibraryActions(),
     this.history,
@@ -58,6 +59,9 @@ class NgMusicHomeScreen extends StatefulWidget {
   /// backdrop, content starts at the rail's edge, and Left from the first item opens the rail.
   final bool embedded;
   final NgMusicTab initialTab;
+
+  /// The media library to open from the Music "Open the music library" action.
+  final String? libraryGlobalKey;
 
   /// The library paging of the Albums, Artists, Playlists and Songs tabs (tests pass a fake).
   final NgMusicLibrarySource? library;
@@ -203,7 +207,11 @@ class NgMusicHomeScreenState extends State<NgMusicHomeScreen> with FocusableTab 
       _openHistory();
       return;
     }
-    await widget.actions.openTool(context, tool);
+    if (tool == NgMusicTool.library) {
+      await widget.actions.openLibrary(context, widget.libraryGlobalKey);
+    } else {
+      await widget.actions.openTool(context, tool);
+    }
     if (!mounted) return;
     // Stations and shelves may have changed while the other screen was open.
     if (tool == NgMusicTool.newStation || tool == NgMusicTool.reconcile) unawaited(_source.reload());

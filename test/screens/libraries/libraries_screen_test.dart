@@ -176,6 +176,22 @@ void main() {
     expect(mountedTabs.map((tab) => tab.library.globalKey).toSet(), {_libraryB.globalKey});
   });
 
+  testWidgets('an explicit initial library takes priority over the saved library', (tester) async {
+    final harness = await _Harness.create(_GatedPreferences({'selected_library_key': _libraryA.globalKey}));
+    addTearDown(harness.dispose);
+    final selected = <String>[];
+
+    await harness.pump(tester, initialLibraryGlobalKey: _libraryB.globalKey, onLibrarySelected: selected.add);
+
+    expect(selected, [_libraryB.globalKey]);
+    final mountedTabs = tester
+        .widgetList(find.byWidgetPredicate((widget) => widget is BaseLibraryTab))
+        .cast<BaseLibraryTab>()
+        .toList();
+    expect(mountedTabs, isNotEmpty);
+    expect(mountedTabs.map((tab) => tab.library.globalKey).toSet(), {_libraryB.globalKey});
+  });
+
   testWidgets('libraries arriving after an empty first load select the default library', (tester) async {
     final harness = await _Harness.create(_GatedPreferences({}), libraryOrder: const []);
     addTearDown(harness.dispose);
@@ -617,6 +633,7 @@ final class _Harness {
   Future<void> pump(
     WidgetTester tester, {
     ValueChanged<String>? onLibrarySelected,
+    String? initialLibraryGlobalKey,
     bool settle = true,
     VoidCallback? onFirstPostFrame,
     ValueListenable<bool>? enabled,
@@ -650,10 +667,16 @@ final class _Harness {
             home: OverlaySheetHost(
               child: FocusScope(
                 child: enabled == null
-                    ? LibrariesScreen(onLibrarySelected: onLibrarySelected)
+                    ? LibrariesScreen(
+                        onLibrarySelected: onLibrarySelected,
+                        initialLibraryGlobalKey: initialLibraryGlobalKey,
+                      )
                     : ValueListenableBuilder<bool>(
                         valueListenable: enabled,
-                        child: LibrariesScreen(onLibrarySelected: onLibrarySelected),
+                        child: LibrariesScreen(
+                          onLibrarySelected: onLibrarySelected,
+                          initialLibraryGlobalKey: initialLibraryGlobalKey,
+                        ),
                         builder: (_, value, child) => TickerMode(enabled: value, child: child!),
                       ),
               ),

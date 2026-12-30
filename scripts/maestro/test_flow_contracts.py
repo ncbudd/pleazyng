@@ -58,8 +58,11 @@ class MaestroFlowContractTests(unittest.TestCase):
         self.assertNotIn('pressKey: "Remote Dpad Up"', tv_navigation)
         self.assertLess(
             flow.index('tapOn: "Search"'),
-            flow.index('visible: "Search movies, shows, music..."'),
+            flow.index('visible: "Search everything"'),
         )
+        self.assertIn('tapOn: "Search everything"', flow)
+        self.assertIn('tapOn: "Search movies, shows, music..."', flow)
+        self.assertIn('tapOn: "Search"', flow[flow.index('inputText: "Codec DV UHD"'):])
 
     def test_profile_and_settings_flows_use_the_current_menu_accessibility_labels(self) -> None:
         paths = (

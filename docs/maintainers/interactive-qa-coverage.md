@@ -4541,5 +4541,36 @@ The current Windows correction enumerates the architecture-matched MSVC
 DebugCRT and DebugOpenMP runtimes plus the Windows SDK debug UCRT, makes their
 source directories available to the test process, and includes the manifest in
 the disposable Debug bundle. The workflow contract suite passed 9/9 after this
-change. A fresh exact-source Windows run is required before calling startup or
-interaction qualified.
+change. Fresh exact-source Windows run
+[`52763913342`](https://github.com/snapetech-org/pleazyng/actions/runs/52763913342)
+at commit `3b2ee5039` is now active; it does not include the separate music
+route correction below.
+
+### Fire TV music route and search follow-up — 2026-12-30 13:51 UTC
+
+Android/iOS aggregate
+[`52752203882`](https://github.com/snapetech-org/pleazyng/actions/runs/52752203882)
+from workflow source `f89252dc4e473944b67e91e1eb258d01ad55d34b` completed
+cancelled after required failures. Fold failed after Browse, Search, Playback
+and Downloads passed; the Profiles/Settings flow then failed and `emulator-5554`
+disappeared from ADB. The retained diagnostics do not establish an app crash.
+Fire TV failed two real-service flows. Its music screenshot and accessibility
+tree show the Browse page on `Movies` with 111 movie items after the flow chose
+the Music destination and tapped “Open the music library”. The route restored
+the persisted movie selection because the action did not carry a music library
+key. Its catalog screenshot and tree show the TV’s `Search everything` input;
+the flow incorrectly expected the phone placeholder.
+
+The app correction carries the selected music library key into the pushed
+Libraries screen and prefers a visible music library when the TV Music entry
+has no specific library selection. A focused LibrariesScreen regression test
+pins an explicit target against a different saved selection. The Fire TV
+catalog flow now follows the existing TV search contract. Maestro flow
+contracts pass 45/45. Focused `dart analyze` on the changed files reports no
+issues. The widget regression has not run locally because two pre-existing
+Flutter test processes remain active in task scratch; exact-source Android
+emulator reruns must still qualify the product and flow changes. Fold and Fire
+TV logs and artifacts are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52752203882/android/`.
+The aggregate’s phone, tablet, iOS, Fire Tablet, API 28 and Automotive lanes
+were canceled or skipped; none is qualified by this run.

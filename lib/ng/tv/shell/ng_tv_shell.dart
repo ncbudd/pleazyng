@@ -168,6 +168,7 @@ class NgTvShellState extends State<NgTvShell>
   /// on screen; [_musicMounted] keeps it alive (offstage) once opened.
   bool _musicShown = false;
   bool _musicMounted = false;
+  String? _musicLibraryGlobalKey;
   final GlobalKey<NgMusicHomeScreenState> _musicKey = GlobalKey();
   bool _isReconnecting = false;
   bool _railOpen = false;
@@ -789,16 +790,34 @@ class NgTvShellState extends State<NgTvShell>
   }
 
   /// Music as a rail destination: the rail stays, the page fills the content. False when Music cannot show (offline).
-  bool _showMusicDestination() {
+  bool _showMusicDestination({String? libraryGlobalKey}) {
     if (!mounted || _isOffline) return false;
     _foldBrowser.currentState?.clearDetail();
     setState(() {
       _musicShown = true;
       _musicMounted = true;
+      if (libraryGlobalKey != null) _musicLibraryGlobalKey = libraryGlobalKey;
     });
     updateTvBackPassthrough();
     _frame.currentState?.closeRail();
     return true;
+  }
+
+  String? _musicHomeLibraryGlobalKey() {
+    final libraries = context.read<LibrariesProvider>().libraries;
+    bool isMusicKey(String key) =>
+        libraries.any((library) => library.globalKey == key && library.kind == MediaKind.artist);
+
+    if (_musicLibraryGlobalKey case final key? when isMusicKey(key)) return key;
+    if (_selectedLibraryGlobalKey case final key? when isMusicKey(key)) return key;
+
+    final hidden = context.read<HiddenLibrariesProvider>().hiddenLibraryKeys;
+    final settings = SettingsService.instanceOrNull;
+    return visibleMediaLibraries(
+      libraries,
+      hiddenKeys: hidden,
+      hideEmpty: settings?.read(SettingsService.hideEmptyLibraries) ?? false,
+    ).where((library) => library.kind == MediaKind.artist).firstOrNull?.globalKey;
   }
 
   int _selectionRevision = 0;
@@ -998,7 +1017,7 @@ class NgTvShellState extends State<NgTvShell>
       case NgRailAction.library:
         // A music library opens the S5 Music page on Albums (Keith's own library screen stays one OK away from
         // there, "Open the library"); every other library opens as before.
-        if (_isMusicLibrary(entry.libraryKey!) && _showMusicDestination()) {
+        if (_isMusicLibrary(entry.libraryKey!) && _showMusicDestination(libraryGlobalKey: entry.libraryKey!)) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _musicKey.currentState?.showTab(NgMusicTab.albums));
         } else {
           _selectLibrary(entry.libraryKey!);
@@ -1486,7 +1505,9 @@ class NgTvShellState extends State<NgTvShell>
   Widget _buildPages() {
     return NgShellPages(
       pages: _buildTabPages(),
-      music: _musicMounted ? NgMusicHomeScreen(key: _musicKey, embedded: true) : null,
+      music: _musicMounted
+          ? NgMusicHomeScreen(key: _musicKey, embedded: true, libraryGlobalKey: _musicHomeLibraryGlobalKey())
+          : null,
       musicShown: _musicShown,
     );
   }

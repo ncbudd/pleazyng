@@ -38,12 +38,33 @@ env:
       true: ${!output.useTvRemoteNavigation}
     commands:
       - tapOn: "(?s)^Search.*"
-- extendedWaitUntil:
-    visible: "Search movies, shows, music..."
-    timeout: 10000
-- tapOn: "Search movies, shows, music..."
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - extendedWaitUntil:
+          visible: "Search everything"
+          timeout: 10000
+      - tapOn: "Search everything"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - extendedWaitUntil:
+          visible: "Search movies, shows, music..."
+          timeout: 10000
+      - tapOn: "Search movies, shows, music..."
 - inputText: "Codec DV UHD"
-- hideKeyboard
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - tapOn: "Search"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - hideKeyboard
 - extendedWaitUntil:
     visible: "(?s).*Codec DV UHD TrueHD PGS.*"
     timeout: 15000
