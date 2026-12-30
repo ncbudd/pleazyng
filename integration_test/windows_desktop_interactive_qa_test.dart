@@ -52,6 +52,7 @@ void main() {
   }
 
   testWidgets('runs first-use, local files, settings, theme and downloads flows', (tester) async {
+    final semantics = tester.ensureSemantics();
     try {
       app.main();
 
@@ -114,6 +115,7 @@ void main() {
       rethrow;
     } finally {
       saveEvidence();
+      semantics.dispose();
     }
   });
 }
