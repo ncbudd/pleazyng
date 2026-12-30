@@ -3,7 +3,7 @@
 **Status: in progress.** The native homebrew app and the PS5 Linux package are
 separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
 parity work for the native homebrew app against the Flutter client at
-`8ce1ef6ff1f61ee5ee8096ebdde6fd3f46b1b59a`, the latest commit changing Flutter
+`4f8d1c938f5ff626c17d4570d919fc6b11944040`, the latest commit changing Flutter
 source in this checkout. Update that baseline when the Flutter client advances.
 
 ## Completion rule
