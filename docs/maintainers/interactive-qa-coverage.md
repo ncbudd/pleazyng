@@ -3620,3 +3620,30 @@ remaining ARM64 build was cancelled under fail-fast. The failure points to the
 Windows accessibility-provider path, separate from the Linux Back-label defect.
 Fresh exact-source Windows requalification is running at `fb909fab8`; this
 first-run UI has not passed yet.
+
+### Second Linux native semantics attempt — 2026-12-30 04:05 UTC
+
+Exact-source Linux run
+[`52673450310`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450310)
+from `fb909fab8485cc814715e5b68c44b4cc1fc2ba13` failed on both x64 and ARM64
+at the same movie-detail Back control. The native tree still contained an
+unnamed push button despite the localized label on the icon. Both screenshots,
+trees, app logs, interaction receipts, source identities and failed job logs
+are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52673450310/`.
+
+The Flutter 3.47.8 Linux engine issue
+[#196369](https://github.com/flutter/flutter/issues/196369) describes AT-SPI
+dropping `IconButton.tooltip` instead of using it as the native button name.
+Commit `3906ac928` responds with a dedicated, explicitly labeled button
+semantics node directly around the IconButton inside `FocusableWrapper`, and
+adds a focused assertion for that node. The format check passes. Exact-source
+Linux run
+[`52676099155`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099155),
+Windows run
+[`52676099124`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099124),
+macOS run
+[`52676099208`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099208),
+and mobile aggregate
+[`52676099134`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099134)
+are queued at this source. Linux remains unqualified pending native evidence.
