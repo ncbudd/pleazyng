@@ -3898,3 +3898,26 @@ focused regression test requires that setup. The focused tests and
 PowerShell/YAML checks pass locally. A fresh stock-Flutter x64 run is pending
 the push of this correction; Windows app interaction qualification remains
 open.
+
+### Linux Back native-tree recheck — 2026-12-30 06:16 UTC
+
+Linux run
+[`52691178912`](https://github.com/snapetech-org/pleazyng/actions/runs/52691178912)
+from `9441afa3eca992b2b578e483690ce3a81bceda6b` built and launched x64 and
+ARM64, completed the seeded onboarding, Jellyfin sign-in and search, then
+failed on both architectures because the visible detail arrow was not named
+`Back` in the AT-SPI tree. The persistent tree contains the detail controls
+but no `Back`; an unnamed push button has no bounds or usable identity, so it
+cannot safely be treated as the arrow. Screenshots, trees, button diagnostics,
+receipts and logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52691178912/`.
+
+The corrected fresh-client wait still produced an empty snapshot on both
+architectures after the detail screen appeared. This is separate from the
+missing in-session Back label; the fresh-process diagnostic remains unresolved.
+The app widget test had verified a manually wrapped `Semantics` node, but that
+construction still does not export the label natively. The current fix restores
+the standard Material `IconButton` tooltip semantics while retaining the
+shared focus and Back handling. Focused widget coverage now checks the standard
+button's label, role and tap action. The source-pinned Linux rerun will decide
+whether the native label is restored; Linux qualification remains open.
