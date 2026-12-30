@@ -70,6 +70,7 @@ import 'package:plezy/widgets/episode_card.dart';
 import 'package:plezy/widgets/fitted_metadata_line.dart';
 import 'package:plezy/widgets/fitting_title_text.dart';
 import 'package:plezy/widgets/focusable_tab_chip.dart';
+import 'package:plezy/widgets/app_bar_back_button.dart';
 import 'package:plezy/widgets/tv_browse_rail.dart';
 import 'package:plezy/widgets/media_card.dart';
 import 'package:plezy/widgets/media_details_sheet.dart';
@@ -2016,6 +2017,11 @@ void main() {
       final back = find.bySemanticsLabel(t.common.back);
       expect(back, findsOneWidget);
       expect(tester.getSemantics(back).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(
+        find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
+        findsOneWidget,
+        reason: 'desktop detail Back belongs to the standard AppBar semantics path',
+      );
       semantics.dispose();
     });
 

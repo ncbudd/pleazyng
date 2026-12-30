@@ -3940,6 +3940,23 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         canPop: PlatformDetector.isHandheldIOS(context),
         onBack: _popMediaDetail,
         child: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            toolbarHeight: 58,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            leading: DesktopAppBarHelper.buildAdjustedLeading(
+              AppBarBackButton(
+                style: BackButtonStyle.circular,
+                onPressed: _popMediaDetail,
+                focusNode: _backButtonFocusNode,
+              ),
+              context: context,
+            ),
+          ),
           body: Stack(
             children: [
               // Background art sits behind the scroll view so it can be
@@ -4153,19 +4170,6 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                     ),
                   ),
                 ),
-              ),
-              // Back button (always visible)
-              Positioned(
-                top: 0,
-                left: 0,
-                child: DesktopAppBarHelper.buildAdjustedLeading(
-                  AppBarBackButton(
-                    style: BackButtonStyle.circular,
-                    onPressed: _popMediaDetail,
-                    focusNode: _backButtonFocusNode,
-                  ),
-                  context: context,
-                )!,
               ),
             ],
           ),
