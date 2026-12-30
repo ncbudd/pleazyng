@@ -849,6 +849,28 @@ class MaestroFlowContractTests(unittest.TestCase):
         self.assertLess(empty_catalog, service_settings_restored)
         self.assertLess(service_settings_restored, connectors_restored)
 
+    def test_watchlist_flow_uses_remote_focus_on_tv_and_tap_on_touch_layouts(self) -> None:
+        flow = (ROOT / ".maestro/flows/11_watchlist_controls.yaml").read_text()
+        self.assertIn('TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}', flow)
+        self.assertIn("file: ../subflows/onboard_jellyfin_tv_device.yaml", flow)
+        self.assertIn("file: ../subflows/ensure_onboarded.yaml", flow)
+
+        tv_start = flow.index("true: ${output.useTvRemoteNavigation}", flow.index("onboard_jellyfin_tv_device"))
+        tv_end = flow.index("true: ${!output.useTvRemoteNavigation}", tv_start)
+        tv_navigation = flow[tv_start:tv_end]
+        tv_steps = (
+            'pressKey: "Remote Dpad Left"',
+            'pressKey: "Remote Dpad Down"',
+            'text: "(?s)^Watchlist.*"\n          focused: true',
+            'pressKey: "Remote Dpad Center"',
+        )
+        positions = [tv_navigation.index(step) for step in tv_steps]
+        self.assertEqual(positions, sorted(positions))
+
+        touch_start = flow.index("true: ${!output.useTvRemoteNavigation}", tv_end)
+        touch_end = flow.index("- extendedWaitUntil:", touch_start)
+        self.assertIn('- tapOn: "(?s)^Watchlist.*"', flow[touch_start:touch_end])
+
 
 if __name__ == "__main__":
     unittest.main()

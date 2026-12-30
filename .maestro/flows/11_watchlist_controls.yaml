@@ -3,9 +3,33 @@ name: Watchlist filters and empty-state actions
 tags:
   - e2e
   - watchlist
+env:
+  TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}
 ---
-- runFlow: ../subflows/ensure_onboarded.yaml
-- tapOn: "(?s)^Watchlist.*"
+- evalScript: ${output.useTvRemoteNavigation = TV_REMOTE_NAV === "true"}
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    file: ../subflows/onboard_jellyfin_tv_device.yaml
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    file: ../subflows/ensure_onboarded.yaml
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - pressKey: "Remote Dpad Left"
+      - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Watchlist.*"
+          focused: true
+      - pressKey: "Remote Dpad Center"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - tapOn: "(?s)^Watchlist.*"
 - extendedWaitUntil:
     visible: "(?s)^Watchlist.*"
     timeout: 15000
