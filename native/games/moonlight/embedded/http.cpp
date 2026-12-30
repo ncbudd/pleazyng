@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #include "http.h"
 
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
 #include <algorithm>
 #include <charconv>
+#include <climits>
 #include <cstring>
 #include <cctype>
 #include <cerrno>
 #include <fcntl.h>
+#ifndef _WIN32
 #include <netdb.h>
 #include <poll.h>
-#include <stdexcept>
 #include <unistd.h>
+#endif
+#include <stdexcept>
 
 namespace plezy::moonlight::direct {
 namespace {
@@ -31,6 +38,26 @@ std::string encode(const std::string& value) {
   }
   return result;
 }
+#ifdef _WIN32
+using PollEvent = WSAPOLLFD;
+int pollSocket(PollEvent* event, int timeout) { return WSAPoll(event, 1, timeout); }
+bool retrySocket() {
+  int e = WSAGetLastError();
+  return e == WSAEINTR || e == WSAEWOULDBLOCK;
+}
+#else
+using PollEvent = pollfd;
+int pollSocket(PollEvent* event, int timeout) { return poll(event, 1, timeout); }
+bool retrySocket() { return errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK; }
+#endif
+int transmit(int fd, const unsigned char* data, size_t size) {
+#ifdef MSG_NOSIGNAL
+  constexpr int flags = MSG_NOSIGNAL;
+#else
+  constexpr int flags = 0;
+#endif
+  return int(send(fd, reinterpret_cast<const char*>(data), int(size), flags));
+}
 struct Socket {
   mbedtls_net_context net{-1};
   ~Socket() { mbedtls_net_free(&net); }
@@ -43,15 +70,30 @@ struct Socket {
       throw std::runtime_error("GameStream host address unavailable");
     std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> release(addresses, freeaddrinfo);
     for (auto* a = addresses; a && Clock::now() < deadline; a = a->ai_next) {
+#if defined(PLZ_CONSOLE_DIRECT)
+      auto handle = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+#ifdef _WIN32
+      if (handle == INVALID_SOCKET) continue;
+      if (handle > INT_MAX) { closesocket(handle); continue; }
+#endif
+      net.fd = int(handle);
+      if (net.fd < 0) continue;
+      if (mbedtls_net_set_nonblock(&net)) { mbedtls_net_free(&net); continue; }
+#else
       net.fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, a->ai_protocol);
+#endif
       if (net.fd < 0) continue;
       int error = ::connect(net.fd, a->ai_addr, a->ai_addrlen);
+#ifdef _WIN32
+      if (error < 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
+#else
       if (error < 0 && errno == EINPROGRESS) {
-        pollfd p{net.fd, POLLOUT, 0};
+#endif
+        PollEvent p{decltype(PollEvent::fd)(net.fd), POLLOUT, 0};
         int remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
-        if (poll(&p, 1, std::max(0, remaining)) > 0) {
+        if (pollSocket(&p, std::max(0, remaining)) > 0) {
           socklen_t size = sizeof(error);
-          if (getsockopt(net.fd, SOL_SOCKET, SO_ERROR, &error, &size) != 0) error = errno;
+          if (getsockopt(net.fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &size) != 0) error = -1;
         }
       }
       if (!error) return;
@@ -111,9 +153,9 @@ struct Tls {
     check(mbedtls_ssl_set_hostname(&ssl, "Moonlight"));
     mbedtls_ssl_set_bio(&ssl, &socket.net, [](void* opaque, const unsigned char* data, size_t size) -> int {
       const auto* net = static_cast<mbedtls_net_context*>(opaque);
-      const auto rc = send(net->fd, data, size, MSG_NOSIGNAL);
+      const auto rc = transmit(net->fd, data, size);
       if (rc >= 0) return static_cast<int>(rc);
-      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) return MBEDTLS_ERR_SSL_WANT_WRITE;
+      if (retrySocket()) return MBEDTLS_ERR_SSL_WANT_WRITE;
       return MBEDTLS_ERR_NET_SEND_FAILED;
     }, mbedtls_net_recv, nullptr);
   }
@@ -155,9 +197,9 @@ std::string request(const Computer& pc, int port, const std::string& path,
       throw std::runtime_error("GameStream connection failed");
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
     if (remaining <= 0) throw std::runtime_error("GameStream request timed out");
-    pollfd poller{socket.net.fd, short(code == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT), 0};
-    const auto rc = poll(&poller, 1, static_cast<int>(remaining));
-    if (rc == 0 || (rc < 0 && errno != EINTR)) throw std::runtime_error("GameStream request timed out");
+    PollEvent poller{decltype(PollEvent::fd)(socket.net.fd), short(code == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT), 0};
+    const auto rc = pollSocket(&poller, static_cast<int>(remaining));
+    if (rc == 0 || (rc < 0 && !retrySocket())) throw std::runtime_error("GameStream request timed out");
   };
   if (trust) {
     tls.configure(*trust, random, socket);
@@ -181,8 +223,8 @@ std::string request(const Computer& pc, int port, const std::string& path,
     const auto* data = reinterpret_cast<const unsigned char*>(message.data() + i);
     auto count = message.size() - i;
     int sent = trust ? mbedtls_ssl_write(&tls.ssl, data, count) :
-                       int(send(socket.net.fd, data, count, MSG_NOSIGNAL));
-    if (!trust && sent < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+                       transmit(socket.net.fd, data, count);
+    if (!trust && sent < 0 && retrySocket())
       sent = MBEDTLS_ERR_SSL_WANT_WRITE;
     if (sent <= 0) wait(sent);
     else i += sent;
@@ -192,8 +234,8 @@ std::string request(const Computer& pc, int port, const std::string& path,
   std::array<unsigned char, 8192> buffer;
   while (response.size() <= maxResponse + 32768) {
     int got = trust ? mbedtls_ssl_read(&tls.ssl, buffer.data(), buffer.size()) :
-                      int(recv(socket.net.fd, buffer.data(), buffer.size(), 0));
-    if (!trust && got < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+                      int(recv(socket.net.fd, reinterpret_cast<char*>(buffer.data()), int(buffer.size()), 0));
+    if (!trust && got < 0 && retrySocket())
       got = MBEDTLS_ERR_SSL_WANT_READ;
     if (got == 0 || got == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) break;
     if (got < 0) wait(got);

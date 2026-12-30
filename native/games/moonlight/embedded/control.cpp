@@ -17,7 +17,11 @@
 #include <fcntl.h>
 #include <stdexcept>
 #include <sys/stat.h>
+#if defined(PLZ_CONSOLE_DIRECT)
+#include <mutex>
+#else
 #include <unistd.h>
+#endif
 
 namespace plezy::moonlight::direct {
 namespace {
@@ -126,6 +130,21 @@ std::string tlsPath(const std::string& dir, const std::string& host) {
   if (dir.empty() || dir[0] != '/' || !hostId(host)) throw std::runtime_error("Invalid GameStream storage");
   return dir + "/moonlight-" + lower(host) + ".trust";
 }
+#ifdef PLZ_CONSOLE_DIRECT
+// The mobile console has removable storage. Keep a single approved identity
+// in memory and never export the key onto an unprotected SD card.
+std::mutex identityLock;
+std::unique_ptr<Trust> approved;
+Trust readTrust(const std::string&, const std::string& host) {
+  std::lock_guard guard(identityLock);
+  if (!approved || approved->host != lower(host)) throw std::runtime_error("Pair this GameStream host first");
+  return *approved;
+}
+void saveTrust(const std::string&, const Trust& trust, Random&) {
+  std::lock_guard guard(identityLock);
+  approved = std::make_unique<Trust>(trust);
+}
+#else
 struct File {
   int fd;
   ~File() { if (fd >= 0) close(fd); }
@@ -176,6 +195,7 @@ void saveTrust(const std::string& path, const Trust& trust, Random& random) {
     if (fsync(file.fd) || rename(temp.c_str(), path.c_str())) throw std::runtime_error("GameStream trust write failed");
   } catch (...) { unlink(temp.c_str()); throw; }
 }
+#endif
 Trust identity(Random& random, Key& key, const std::string& host) {
   check(mbedtls_pk_setup(&key.pk, mbedtls_pk_info_from_type(MBEDTLS_PK_RSA)));
   check(mbedtls_rsa_gen_key(mbedtls_pk_rsa(key.pk), mbedtls_ctr_drbg_random, &random.ctr, 2048, 65537));
@@ -193,7 +213,12 @@ Trust identity(Random& random, Key& key, const std::string& host) {
   auto timeString = [](std::time_t time) {
     std::tm utc;
     char text[16]{};
-    if (!gmtime_r(&time, &utc) || !std::strftime(text, sizeof(text), "%Y%m%d%H%M%S", &utc))
+#ifdef _WIN32
+    const bool valid = gmtime_s(&utc, &time) == 0;
+#else
+    const bool valid = gmtime_r(&time, &utc) != nullptr;
+#endif
+    if (!valid || !std::strftime(text, sizeof(text), "%Y%m%d%H%M%S", &utc))
       throw std::runtime_error("Invalid device time");
     return std::string(text);
   };
@@ -351,7 +376,13 @@ void pair(const Computer& pc, const std::string& dir, const std::string& pin, co
 }
 
 void forget(const std::string& dir, const std::string& host) {
+#ifdef PLZ_CONSOLE_DIRECT
+  (void)dir;
+  std::lock_guard guard(identityLock);
+  if (approved && approved->host == lower(host)) approved.reset();
+#else
   if (unlink(tlsPath(dir, host).c_str()) && errno != ENOENT) throw std::runtime_error("GameStream trust could not be removed");
+#endif
 }
 
 std::vector<Game> games(const Computer& pc, const std::string& dir, const std::string& host) {
