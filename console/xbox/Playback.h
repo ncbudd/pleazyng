@@ -13,6 +13,7 @@
                 std::to_wstring(decoder->maximumUs.load()/1000)+L" ms peak\n"+
                 std::to_wstring(decoder->enhanced.load())+L" FEL   •   "+
                 std::to_wstring(decoder->mapped.load())+L" RPU only   •   "+
+                std::to_wstring(decoder->decodedOnDevice.load())+L" D3D11VA frames   •   "+
                 std::to_wstring(decoder->onGpu.load())+L" GPU conversions   •   "+
                 std::to_wstring(decoder->generated.load())+L" neural midpoints";
             decoder.reset();
@@ -27,7 +28,7 @@
         if(local)start(Windows::Media::Core::MediaSource::CreateFromStorageFile(local));
         else start(Windows::Media::Core::MediaSource::CreateFromUri(Uri(converted?links.fallback:links.original)));
     }
-    fire_and_forget stream() {
+    fire_and_forget stream(bool accelerate=true) {
         releaseDecoder();
         auto id=++generation;
         bool automaticFel=automatic.IsOn()&&probe().hdr;
@@ -50,7 +51,7 @@
                 co_await resume_background();
                 if(file)d->input.file=file.OpenAsync(FileAccessMode::Read).get();
                 else {d->input.client=net;d->input.url=address;}
-                d->open(automaticFel,smooth);
+                d->open(automaticFel,smooth,accelerate);
                 opened=true;
             } catch (...) {}
             co_await ui;
@@ -68,9 +69,14 @@
         }
         try {systemSource();}catch(...){stop(true);}
     }
-    void recoverDecoder() {
+    void recoverDecoder(bool trySoftware=true) {
         auto ticks=position();
         if(ticks>0)current.ticks=ticks;
+        bool retry=trySoftware&&decoder&&decoder->usedDevice;
         timer.Stop();releaseDecoder();
+        if(retry) {
+            status.Text(L"Retrying enhancement with software decode…");
+            stream(false);return;
+        }
         try {systemSource();}catch(...){stop(true);}
     }

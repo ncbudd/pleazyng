@@ -94,6 +94,29 @@ int main() {
         d->input.stopped=true;
         require(Reader::read(&d->input,fixture.data(),1)==AVERROR_EXIT);
         source.Close();
+        // Exercise the exact unpacker with aligned rows, padding, SIMD and tail samples.
+        AVPixelFormat offered[]={AV_PIX_FMT_YUV420P10LE,AV_PIX_FMT_D3D11,AV_PIX_FMT_NONE};
+        require(Hardware::choose(nullptr,offered)==AV_PIX_FMT_D3D11);
+        offered[1]=AV_PIX_FMT_NONE;
+        require(Hardware::choose(nullptr,offered)==AV_PIX_FMT_YUV420P10LE);
+        Hardware test;
+        require(test.surface&&test.planar);
+        for(auto f:{test.surface,test.planar}) {
+            f->width=34;f->height=18;
+            f->format=f==test.surface?AV_PIX_FMT_P010LE:AV_PIX_FMT_YUV420P10LE;
+            require(av_frame_get_buffer(f,64)==0);
+        }
+        for(int y=0;y<18;y++)for(int i=0;i<34;i++) {
+            plz_row(test.surface,0,y)[i]=uint16_t((i+41*y)<<6);
+            if(y<9)plz_row(test.surface,1,y)[i]=uint16_t((1023-i-20*y)<<6);
+        }
+        Hardware::unpack(test.surface,test.planar);
+        for(int y=0;y<18;y++)for(int i=0;i<34;i++) {
+            require(plz_row(test.planar,0,y)[i]==i+41*y);
+            if(y<9)require(plz_row(test.planar,1+(i%2),y)[i/2]==1023-i-20*y);
+        }
+        printf("P010 D3D11VA transfer layout passed. FFmpeg HEVC D3D11VA config: %s\n",
+               Hardware::supported(avcodec_find_decoder(AV_CODEC_ID_HEVC))?"present":"absent");
         // Base frames retain every code and only shift to P010 packing.
         AVFrame *frame=av_frame_alloc();
         require(frame!=nullptr);

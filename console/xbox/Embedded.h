@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <atomic>
+#include <emmintrin.h>
 #include <d3d11.h>
 #include "plz_compose.h"
 #include <mutex>
 #include <winrt/Windows.Media.MediaProperties.h>
 extern "C" {
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
 #include <libswresample/swresample.h>
 #include "fel.h"
 }
@@ -20,6 +22,7 @@ using namespace Windows::Storage::Streams;
 constexpr AVRational ticks{1,10000000};
 inline void require(bool ok) {if(!ok)throw hresult_error(E_FAIL);}
 #include "Gpu.h"
+#include "Hardware.h"
 struct Packet {
     AVPacket *p=av_packet_alloc();
     Packet(){require(p!=nullptr);}
@@ -37,7 +40,7 @@ struct Track {
         queue.clear();draining=false;
         if(codec)avcodec_flush_buffers(codec);
     }
-    void init(AVFormatContext *fmt,AVMediaType type) {
+    void init(AVFormatContext *fmt,AVMediaType type,bool accelerate=false) {
         const AVCodec *decoder=nullptr;
         stream=av_find_best_stream(fmt,type,-1,-1,&decoder,0);
         if(stream==AVERROR_STREAM_NOT_FOUND && type==AVMEDIA_TYPE_AUDIO)return;
@@ -48,7 +51,12 @@ struct Track {
         codec->pkt_timebase=st->time_base;
         codec->thread_count=type==AVMEDIA_TYPE_VIDEO?4:1;
         codec->max_pixels=3840*2160;
-        require(avcodec_open2(codec,decoder,nullptr)>=0);
+        bool useDevice=accelerate && Hardware::setup(codec,decoder);
+        if(avcodec_open2(codec,decoder,nullptr)<0) {
+            require(useDevice);
+            avcodec_free_context(&codec);
+            init(fmt,type,false);
+        }
     }
 };
 // One seekable input. FFmpeg cannot initiate secondary network requests. A server
@@ -119,6 +127,9 @@ struct Decoder {
     unsigned queued{},width{},height{},late{};
     bool eof{},motion{},haveFrame{};
     unsigned profile{};
+    Hardware hardware;
+    std::atomic<unsigned> decodedOnDevice{};
+    bool usedDevice{};
     std::unique_ptr<Compute> gpu;
     std::unique_ptr<plz_curve[]> tables;
     std::atomic<unsigned> mapped{},onGpu{},delivered{},missed{},maximumUs{};
@@ -130,7 +141,7 @@ struct Decoder {
         plz_layers_clear(&layers);swr_free(&mix);avformat_close_input(&fmt);
         if(io){av_freep(&io->buffer);avio_context_free(&io);}
     }
-    void open(bool autoFEL,bool neural) {
+    void open(bool autoFEL,bool neural,bool accelerate=true) {
         if(input.file)input.size=input.file.Size();
         input.fetch();
         auto buffer=static_cast<uint8_t*>(av_malloc(65536));
@@ -152,7 +163,13 @@ struct Decoder {
             require(fmt->start_time>-86400LL*AV_TIME_BASE&&fmt->start_time<86400LL*AV_TIME_BASE);
             origin=fmt->start_time*10;
         }
-        video.init(fmt,AVMEDIA_TYPE_VIDEO);
+        int selected=av_find_best_stream(fmt,AVMEDIA_TYPE_VIDEO,-1,-1,nullptr,0);
+        require(selected>=0);
+        auto params=fmt->streams[selected]->codecpar;
+        bool tagged=av_packet_side_data_get(params->coded_side_data,params->nb_coded_side_data,
+                                            AV_PKT_DATA_DOVI_CONF)!=nullptr;
+        video.init(fmt,AVMEDIA_TYPE_VIDEO,accelerate && autoFEL && tagged);
+        usedDevice=video.codec->hw_device_ctx!=nullptr;
         auto st=fmt->streams[video.stream];
         auto p=st->codecpar;
         width=p->width;height=p->height;
@@ -260,6 +277,13 @@ struct Decoder {
                     !(f->flags&AV_FRAME_FLAG_CORRUPT));
             Buffer buf(width*height*(profile?6:3)/2);buf.Length(buf.Capacity());
             if(profile) {
+                if(f->format==AV_PIX_FMT_D3D11) {
+                    f=hardware.download(f);
+                    ++decodedOnDevice;
+                    // A driver may decode the image but drop dynamic metadata.
+                    // Retry software once before giving up the enhancement.
+                    require(plz_metadata(f)!=nullptr);
+                }
                 require(f->format==AV_PIX_FMT_YUV420P10LE);
                 PQTransform color;
                 AVFrame *e=plz_layers_take(&layers,f);

@@ -883,7 +883,7 @@ struct App : ApplicationT<App> {
             displayBusy=false;
             if(id!=generation || !engine){restoreDisplay();co_return;}
             // Keep system tone mapping available when the display cannot accept P010 PQ.
-            if(pq && !matched && decoder && decoder->profile) {recoverDecoder();co_return;}
+            if(pq && !matched && decoder && decoder->profile) {recoverDecoder(false);co_return;}
             auto playback=engine.PlaybackSession();
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())
                 playback.Position(TimeSpan{current.ticks});

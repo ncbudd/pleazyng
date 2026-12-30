@@ -165,8 +165,11 @@ and 8.1 metadata. Profile 5 needs successful processing or conversion.
 The embedded Profile 7 FEL path requires compatible
 HDR metadata, an HDR-capable display and HEVC with a nested enhancement
 layer. It matches layer timestamps and RPU metadata, reconstructs valid
-pictures and converts the result to BT.2020 PQ P010. The embedded player attempts
-a D3D11 compute pass with a CPU fallback. It uploads decoded pictures
+pictures and converts the result to BT.2020 PQ P010. For tagged HEVC, the embedded player requests D3D11VA base decoding
+when the bundled decoder and device expose it. Hardware pictures are
+transferred as P010 and unpacked to planar samples with frame properties
+preserved. A failed transfer or missing RPU triggers one software retry.
+The embedded player attempts a D3D11 compute pass with a CPU fallback. It uploads decoded pictures
 and per-frame tables and reads back P010 for MediaStreamSource. The
 ordinary system path for compatible bases can recover from open, mode selection or playback failure. Library
 sources may then fall back to server conversion. Direct and local files
@@ -180,7 +183,8 @@ pair as a Profile 7 input.
 The package declares the restricted `hevcPlayback` capability. Xbox can
 deny it. Open **Playback capabilities** to record the actual memory budget,
 HDMI mode and decoder queries. A D3D11 P010 format check only describes the
-device. Media Foundation chooses the decoder. The compute path does not imply hardware HEVC decoding.
+device. Media Foundation selects the system player decoder. For embedded
+video, check the D3D11VA frame count separately from GPU conversions.
 The eight-second HDR10 and low-latency Dolby Vision diagnostics request
 advertised modes in an idle view and restore the default at the end or
 on Back. Check actual playback separately with a receiver or analyzer. The automatic setting uses server metadata to
