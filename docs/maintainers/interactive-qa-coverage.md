@@ -19,6 +19,47 @@ This is a tracked multi-platform goal. Each platform and device-class lane is
 tracked separately; a completed lane does not claim every screen, menu or
 control is covered.
 
+## Live execution checkpoint — 2026-12-30 23:09 UTC
+
+The QA branch is at `d99cbb9ef` (`qa/headless-build-qualification-20261218`).
+The latest focused Maestro flow-contract and runner-contract suites passed
+47/47 each. This is harness evidence only; the app flows have not been
+requalified on a platform since these corrections.
+
+The Android aggregate `52854260704` at `89298f30b` and macOS run `52852624348`
+were canceled. Linux run `52854260464` at `89298f30b` failed on x64 and ARM64
+while entering the password field. Commit `affb6d0a7` changes the deterministic
+Xvfb fallback to click the visible password field and verifies only the typed
+character count. Its Linux workflow tests passed 31/31, but no platform rerun
+has verified this fix.
+
+Windows run `52849286443` at `b4b98fddd` failed before native UI interaction
+because Dart rejected an inline `(?s)` regular-expression group. Commit
+`3ffe047ee` uses Dart's `dotAll: true`; the Windows workflow guards passed
+11/11 and targeted Dart analysis passed. Windows has not been requalified.
+
+Fire TV run `52849085081` at `0af4ea213` exposed two stale selectors in the
+shared Maestro flows. The music page exposes its selected grouping as an
+`Artists` chip that opens grouping choices directly; it has no `Options` /
+`Library options` step in this route. The codec detail page exposes the
+fixture synopsis directly and has no separate `Overview` heading. Commit
+`d99cbb9ef` updates those flows and their contracts. The original failure
+screenshots and accessibility trees remain under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52849085081/failure-screens/`.
+The two flow fixes are not platform-qualified until rerun.
+
+The current interactive workflows target hosted runners, and their task
+workflow paths are not in the live Packer JIT admission catalog. Under the
+2026-12-30 private-JIT directive, no replacement hosted run was dispatched.
+The live broker has two active Linux JIT guests and one active Apple JIT job
+for other work; these are preserved. A branch-scoped, exact-workflow private
+route is still required before requalification can resume. Historical hosted
+runs above remain evidence for their recorded source revisions only.
+
+QA evidence is retained on the kspls0 NFS share at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/`
+(8.5 GiB at this checkpoint). No current-source platform lane is marked passed.
+
 ## Initial user-surface inventory — 2026-12-30 18:15 UTC
 
 This is a source and flow-file inventory, not an interaction pass. It records
