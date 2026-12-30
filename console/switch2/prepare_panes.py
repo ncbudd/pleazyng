@@ -29,7 +29,8 @@ Audio *audioOpenPane(const char *path, int64_t position, int volume, bool paused
     unsigned epoch;""")
     audio = (src / "audio.c").read_text()
     old = audio[audio.index("static u64 played(void)"):audio.index("// --- Decoding ---")]
-    edit("audio.c", old, '#include "pane_output.h"\n\n')
+    edit("audio.c", old, "")
+    edit("audio.c", "bool audioSystemInit(void)", '#include "pane_output.h"\n\nbool audioSystemInit(void)')
     edit("audio.c", "    if (R_FAILED(audoutInitialize()))", """    mutexInit(&outputLock);
     if (R_FAILED(audoutInitialize()))""")
     edit("audio.c", "    if (R_FAILED(audoutAppendAudioOutBuffer(b)))", """    bool muted;
