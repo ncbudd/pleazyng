@@ -26,6 +26,15 @@ env:
       - pressKey: "Remote Dpad Left"
       - pressKey: "Remote Dpad Down"
       - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Libraries.*"
+          focused: true
+      # The Libraries header only expands or collapses the rail section. Pick
+      # the seeded library row below it to open the Libraries screen.
+      - pressKey: "Remote Dpad Down"
+      - assertVisible:
+          text: "(?s)^Maestro Movies.*"
+          focused: true
       - pressKey: "Remote Dpad Center"
       - extendedWaitUntil:
           visible: "Recommended"

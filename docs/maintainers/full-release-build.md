@@ -33,6 +33,14 @@ Windows, then invokes the existing atomic capability-receipt pin writer.
 Missing native publications fail without changing application pins; use the
 release driver below to build or recover the missing native groups first.
 
+The focused `mode=webos-validation` build is the exception: it compiles the
+webOS engine from its separate checksum-pinned source tree and does not consume
+`mpv-build` artifacts. If `mpv-build/main` advances, the workflow may keep the
+existing app pin only after `scripts/sync_native_revision.py --check
+--allow-pinned` verifies the published Apple, Android, Linux and Windows
+package groups. Full release and other application-build modes still require
+the latest verified native revision.
+
 The release workflow's initial gate and the local release driver's preflight
 run `python3 scripts/sync_native_revision.py --check`. A stale revision or a
 different producer repository stops the build before platform compilation.

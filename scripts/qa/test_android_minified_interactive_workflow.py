@@ -1,0 +1,77 @@
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class AndroidMinifiedInteractiveWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.foldable = yaml.load(
+            (ROOT / ".github/workflows/foldable-android.yml").read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+        cls.headless = yaml.load(
+            (ROOT / ".github/workflows/headless-interactive-qa.yml").read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+        cls.universal = yaml.load(
+            (ROOT / ".github/workflows/android-universal-tablet-interactive-qa.yml").read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+
+    def test_minified_qualification_is_opt_in_for_reusable_and_manual_runs(self):
+        for trigger in ("workflow_call", "workflow_dispatch"):
+            input_value = self.foldable["on"][trigger]["inputs"]["minified_qa"]
+            self.assertEqual(input_value["type"], "boolean")
+            self.assertEqual(input_value["default"], "false")
+
+    def test_headless_android_phone_runs_minified_instrumentation(self):
+        android = self.headless["jobs"]["android"]
+        targets = android["strategy"]["matrix"]["target"]
+        self.assertIn("phone", targets)
+        self.assertEqual(android["with"]["minified_qa"], "${{ matrix.target == 'phone' }}")
+
+    def test_minified_instrumentation_runs_on_the_owned_emulator(self):
+        steps = self.universal["jobs"]["tablet"]["steps"]
+        instrumentation = next(
+            step for step in steps if step.get("name") == "Run minified Android R8 reachability instrumentation"
+        )
+        self.assertEqual(
+            instrumentation["if"],
+            "${{ inputs.minified_qa && inputs.device_class == 'phone' }}",
+        )
+        self.assertIn("android-r8-reachability --fail-fast", instrumentation["run"])
+        self.assertLess(
+            next(
+                i
+                for i, step in enumerate(steps)
+                if step.get("name") == "Create an Android ${{ inputs.device_class }} x86_64 emulator"
+            ),
+            steps.index(instrumentation),
+        )
+        self.assertEqual(self.foldable["jobs"]["phone"]["with"]["minified_qa"], "${{ inputs.minified_qa }}")
+
+    def test_instrumentation_builds_the_minified_variant_and_release_snapshot(self):
+        harness = (ROOT / "scripts/maestro/run_maestro_ci.py").read_text(encoding="utf-8")
+        target = harness[harness.index("def run_android_r8_reachability") : harness.index("def run_recipes")]
+        self.assertIn(":app:connectedMinifiedAndroidTest", target)
+        self.assertIn("-Pplezy.testBuildType=minified", target)
+        self.assertNotIn("-x", target)
+
+    def test_minified_test_classpaths_align_flutter_integration_test_dependencies(self):
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('"minifiedRuntimeClasspath"', gradle)
+        self.assertIn('"minifiedAndroidTestRuntimeClasspath"', gradle)
+        self.assertIn('"androidx.test:runner" to "1.7.0"', gradle)
+        self.assertIn('"androidx.test:rules" to "1.7.0"', gradle)
+        self.assertIn('"androidx.test.espresso:espresso-core" to "3.7.0"', gradle)
+        self.assertIn("resolutionStrategy.eachDependency", gradle)
+        self.assertIn("Normal app variants", gradle)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -89,6 +89,35 @@ add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
   VERBATIM
 )
 
+# Flutter rebuilds the Windows app when it starts an integration_test. Keep
+# test-only debug CRTs in the installed Debug bundle after every such rebuild.
+# The workflow opts in by providing a manifest from its disposable runner;
+# ordinary Debug and all release bundles never see these files.
+if(DEFINED ENV{PLEAZYNG_QA_DEBUG_CRT_MANIFEST})
+  set(_pleazyng_qa_debug_crt_manifest "$ENV{PLEAZYNG_QA_DEBUG_CRT_MANIFEST}")
+  if(NOT _pleazyng_qa_debug_crt_manifest STREQUAL "")
+    if(NOT EXISTS "${_pleazyng_qa_debug_crt_manifest}")
+      message(FATAL_ERROR "Pleazyng QA debug CRT manifest is missing: ${_pleazyng_qa_debug_crt_manifest}")
+    endif()
+    file(STRINGS "${_pleazyng_qa_debug_crt_manifest}" _pleazyng_qa_debug_crt_files)
+    if(NOT _pleazyng_qa_debug_crt_files)
+      message(FATAL_ERROR "Pleazyng QA debug CRT manifest is empty: ${_pleazyng_qa_debug_crt_manifest}")
+    endif()
+    # The workflow writes native Windows paths; CMake install scripts require
+    # forward slashes or sequences such as `\\P` are parsed as invalid escapes.
+    set(_pleazyng_qa_debug_crt_cmake_files)
+    foreach(_pleazyng_qa_debug_crt_file IN LISTS _pleazyng_qa_debug_crt_files)
+      file(TO_CMAKE_PATH "${_pleazyng_qa_debug_crt_file}" _pleazyng_qa_debug_crt_cmake_file)
+      list(APPEND _pleazyng_qa_debug_crt_cmake_files "${_pleazyng_qa_debug_crt_cmake_file}")
+    endforeach()
+    install(
+      FILES ${_pleazyng_qa_debug_crt_cmake_files}
+      DESTINATION "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+      CONFIGURATIONS Debug
+    )
+  endif()
+endif()
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
 
@@ -113,6 +142,12 @@ if(PLEZY_STEAM_RECEIVER)
   set_source_files_properties("games/steam_plugin.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
   target_compile_definitions(${BINARY_NAME} PRIVATE PLEZY_STEAM_RECEIVER=1 _WIN32_WINNT=0x0602)
   target_link_libraries(${BINARY_NAME} PRIVATE plezy_steam_windows bcrypt dxgi)
+  # The Opus target is excluded from the default build inside the bundled
+  # Steam project. Build it explicitly so the Windows runtime install rule can
+  # stage opus.dll beside the app.
+  if(TARGET opus)
+    add_dependencies(${BINARY_NAME} opus)
+  endif()
 endif()
 
 option(PLEZY_BUILD_MPV_PROPERTY_CONTRACT_TESTS

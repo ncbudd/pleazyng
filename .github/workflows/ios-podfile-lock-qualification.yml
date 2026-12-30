@@ -1,3 +1,4 @@
+# ng-runner-policy: private-jit-only-v1
 name: iOS CocoaPods lock qualification
 run-name: ios-pods:${{ inputs.source_sha || github.sha }}
 
@@ -16,7 +17,7 @@ permissions:
 jobs:
   lockfile:
     name: Generate and verify the iOS Podfile.lock candidate
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-lockfile"]}}', github.run_id)) }}
     timeout-minutes: 120
     permissions:
       contents: read

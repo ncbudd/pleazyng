@@ -126,10 +126,16 @@ jobs:
         self.assertNotIn("inputs.source_sha", foldable)
         self.assertRegex(foldable, r"(?ms)^  workflow_call:\s*\n.*?^      build_source:\s*\n.*?^        type: boolean$")
         self.assertRegex(foldable, r"(?ms)^  workflow_dispatch:\s*\n.*?^      build_source:\s*\n.*?^        type: boolean$")
-        self.assertIn("source_sha: ${{ steps.verify.outputs.source_sha }}", foldable)
-        self.assertIn("source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}", foldable)
         self.assertIn(
-            "ref: ${{ inputs.build_source && needs.source.outputs.source_sha || github.sha }}",
+            "source_sha: ${{ steps.verify.outputs.source_sha || steps.source_only.outputs.source_sha }}",
+            foldable,
+        )
+        self.assertIn(
+            "SOURCE_SHA: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}",
+            foldable,
+        )
+        self.assertIn(
+            "ref: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || github.sha }}",
             foldable,
         )
         self.assertIn("ref: ${{ inputs.source_sha || github.sha }}", podfile_lock)

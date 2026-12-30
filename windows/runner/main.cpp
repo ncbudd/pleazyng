@@ -24,10 +24,29 @@ bool IsOpenMediaLink(const std::string& value) {
          starts_with("plezxyng://open-media?");
 }
 
+bool SetWorkingDirectoryToExecutableDirectory() {
+  std::vector<wchar_t> executable_path(32768, L'\0');
+  const DWORD path_capacity = static_cast<DWORD>(executable_path.size());
+  const DWORD path_length = GetModuleFileNameW(nullptr, executable_path.data(), path_capacity);
+  if (path_length == 0 || path_length >= path_capacity) return false;
+
+  std::wstring executable_directory(executable_path.data(), path_length);
+  const size_t separator = executable_directory.find_last_of(L"\\/");
+  if (separator == std::wstring::npos) return false;
+  if (separator == 2 && executable_directory.size() > 2 && executable_directory[1] == L':') {
+    executable_directory.resize(3);
+  } else {
+    executable_directory.resize(separator);
+  }
+  return SetCurrentDirectoryW(executable_directory.c_str()) != FALSE;
+}
+
 }  // namespace
 
 int APIENTRY
 wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev, _In_ wchar_t* command_line, _In_ int show_command) {
+  if (!SetWorkingDirectoryToExecutableDirectory()) return EXIT_FAILURE;
+
   // Pleazyng requires the bundled flutter-plezy engine, which presents the Flutter
   // UI on a topmost DirectComposition visual when FLUTTER_WINDOWS_DCOMP is set.
   // The mpv video window is then a plain child composed beneath the UI in the

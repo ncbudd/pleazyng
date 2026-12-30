@@ -286,7 +286,13 @@ void main() {
       expect(tester.getSize(background), const Size(640, 360));
       expect(tester.getSize(find.byType(Texture)), const Size(480, 360));
     } finally {
-      await tester.runAsync(player.dispose);
+      await tester.pump();
+      await tester.runAsync(
+        () => player.dispose().timeout(
+          const Duration(seconds: 30),
+          onTimeout: () => throw TimeoutException('TV player dispose stalled'),
+        ),
+      );
       messenger.setMockMethodCallHandler(channel, null);
     }
   });

@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../focus/focusable_wrapper.dart';
 import '../i18n/strings.g.dart';
+import '../utils/platform_detector.dart';
 import 'app_icon.dart';
 
 /// Defines the visual style of the back button
@@ -106,45 +107,39 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       focusNode: widget.focusNode,
       onSelect: _handlePressed,
       onKeyEvent: _handleKeyEvent,
+      semanticLabel: semanticLabel,
+      semanticsContainer: true,
+      excludeChildSemantics: true,
       includeFocusSemantics: false,
       autoScroll: false,
       disableScale: true,
       descendantsAreFocusable: false,
       borderRadius: 20,
-      child: Tooltip(
-        message: semanticLabel,
-        excludeFromSemantics: true,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTap: _handlePressed,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeInOut,
-              margin: const EdgeInsets.all(8),
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: _hovered ? hover : base, shape: BoxShape.circle),
-              child: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
-            ),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: IconButton(
+          tooltip: semanticLabel,
+          onPressed: _handlePressed,
+          onHover: (hovered) {
+            if (_hovered != hovered) setState(() => _hovered = hovered);
+          },
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(40),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const CircleBorder(),
+            backgroundColor: _hovered ? hover : base,
+            overlayColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
           ),
+          icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
         ),
       ),
     );
-    // Keep the accessible action outside FocusableWrapper. On Linux, the
-    // wrapper's semantic node can reach AT-SPI as an unnamed button on media
-    // detail routes even though Flutter widget semantics tests see its label.
-    final accessibleButton = Semantics(
-      container: true,
-      label: semanticLabel,
-      button: true,
-      onTap: _handlePressed,
-      excludeSemantics: true,
-      child: button,
-    );
 
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: accessibleButton) : accessibleButton;
+    final needsCircularSafeArea =
+        widget.style == BackButtonStyle.circular &&
+        (Theme.of(context).platform != TargetPlatform.linux || PlatformDetector.isTV());
+    return needsCircularSafeArea ? SafeArea(child: button) : button;
   }
 }

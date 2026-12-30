@@ -143,6 +143,10 @@ class FocusableWrapper extends StatefulWidget {
   /// with this wrapper's button and activation semantics.
   final bool excludeChildSemantics;
 
+  /// Whether labeled semantics from this wrapper should form a separate node
+  /// instead of merging into an enclosing semantics container.
+  final bool semanticsContainer;
+
   /// Optional checked state for toggle-style controls.
   final bool? checked;
 
@@ -214,6 +218,7 @@ class FocusableWrapper extends StatefulWidget {
     this.semanticLabel,
     this.semanticValue,
     this.excludeChildSemantics = true,
+    this.semanticsContainer = false,
     this.checked,
     this.canRequestFocus = true,
     this.onKeyEvent,
@@ -588,6 +593,7 @@ class _FocusableWrapperState extends State<FocusableWrapper> with SingleTickerPr
     // Add semantics if label provided
     if (widget.semanticLabel != null) {
       result = Semantics(
+        container: widget.semanticsContainer,
         label: widget.semanticLabel,
         value: widget.semanticValue,
         button: true,

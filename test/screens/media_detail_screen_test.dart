@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:plezy/media/ids.dart';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -70,6 +71,7 @@ import 'package:plezy/widgets/episode_card.dart';
 import 'package:plezy/widgets/fitted_metadata_line.dart';
 import 'package:plezy/widgets/fitting_title_text.dart';
 import 'package:plezy/widgets/focusable_tab_chip.dart';
+import 'package:plezy/widgets/app_bar_back_button.dart';
 import 'package:plezy/widgets/tv_browse_rail.dart';
 import 'package:plezy/widgets/media_card.dart';
 import 'package:plezy/widgets/media_details_sheet.dart';
@@ -2005,6 +2007,62 @@ void main() {
         },
       );
     }
+
+    testWidgets('desktop detail exposes a labeled Back button', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final show = buildShow();
+      await pumpPhoneDetail(tester, singleSeasonClient(show), show);
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pump();
+
+      final back = find.bySemanticsLabel(t.common.back);
+      expect(back, findsOneWidget);
+      final backSemantics = tester.getSemantics(back).getSemanticsData();
+      expect(backSemantics.flagsCollection.isButton, isTrue);
+      expect(backSemantics.hasAction(SemanticsAction.tap), isTrue);
+      expect(
+        find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
+        findsOneWidget,
+        reason: 'desktop detail Back belongs to the standard AppBar semantics path',
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('Linux desktop detail exposes visible Back text to native accessibility', (tester) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final show = buildShow();
+      final linuxTheme = monoTheme(MonoPalette.dark);
+      await pumpPhoneDetail(tester, singleSeasonClient(show), show, theme: linuxTheme);
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pump();
+
+      final back = find.bySemanticsLabel(t.common.back);
+      expect(back, findsOneWidget);
+      final backSemantics = tester.getSemantics(back).getSemanticsData();
+      expect(backSemantics.flagsCollection.isButton, isTrue);
+      expect(backSemantics.hasAction(SemanticsAction.tap), isTrue);
+      final backButton = find.byKey(const ValueKey('linux_detail_back_button'));
+      expect(backButton, findsOneWidget);
+      final backLabel = find.descendant(of: backButton, matching: find.text(t.common.back));
+      expect(backLabel, findsOneWidget);
+      expect(
+        find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
+        findsNothing,
+        reason: 'Linux detail Back uses its visible text button in the AppBar',
+      );
+      expect(find.ancestor(of: backButton, matching: find.byType(AppBar)), findsOneWidget);
+      final backButtonRect = tester.getRect(backButton);
+      expect(backButtonRect.width, greaterThan(72), reason: 'the AppBar leading slot must leave room for its label');
+      final backLabelRect = tester.getRect(backLabel);
+      expect(
+        backLabelRect.left >= backButtonRect.left && backLabelRect.right <= backButtonRect.right,
+        isTrue,
+        reason: 'the native Back label must fit inside the visible button bounds',
+      );
+    });
 
     testWidgets('phone hero title fallback uses the light theme foreground', (tester) async {
       // The hero scrim washes artwork toward the near-white light background;

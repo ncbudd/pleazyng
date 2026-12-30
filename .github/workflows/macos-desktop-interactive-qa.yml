@@ -1,0 +1,141 @@
+# ng-runner-policy: private-jit-only-v1
+name: macOS desktop interactive QA
+run-name: macos-ui-qa:${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - qa/headless-build-qualification-20261218
+    paths:
+      - "assets/**"
+      - "lib/**"
+      - "macos/**"
+      - "native/**"
+      - "packages/**"
+      - "pubspec.*"
+      - "scripts/apple/**"
+      - "scripts/capture_apple_store_screenshots.py"
+      - "scripts/games/**"
+      - "scripts/p2p/**"
+      - "scripts/prepare_native_downloads.py"
+      - "scripts/visualizer/**"
+      - ".github/actions/setup-flutter-apple/**"
+      - ".github/workflows/macos-desktop-interactive-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-desktop-interactive-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  macos-ui:
+    name: Universal macOS app interaction (Apple Silicon host)
+    runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-macos-ui"]}}', github.run_id)) }}
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Record source and app identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pleazyng-macos-ui"
+          printf 'source=%s\narch=universal-arm64+x86_64\nform=macos-desktop-debug\napp=build/macos/Build/Products/Debug/Pleazyng.app\n' \
+            "$GITHUB_SHA" > "$RUNNER_TEMP/pleazyng-macos-ui/build-identity.txt"
+
+      - name: Load pinned Flutter SDK
+        shell: bash
+        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+
+      - name: Set up pinned Flutter and Xcode on the private Apple JIT runner
+        uses: ./.github/actions/setup-flutter-apple
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          hosted-xcode-version: "26.5"
+
+      - name: Install locked Dart dependencies
+        run: flutter pub get --enforce-lockfile --no-example
+
+      - name: Prefetch checksum-pinned macOS native downloads
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/prepare_native_downloads.py --sqlite-platform macos
+
+      - name: Refresh pinned macOS Swift packages
+        shell: bash
+        run: scripts/refresh_apple_spm.sh macos
+
+      - name: Build universal MilkRust runtime
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          python3 scripts/visualizer/build_runtime.py --platform macos --architectures arm64,x64 \
+            --output "$RUNNER_TEMP/pleazyng-macos-milkrust"
+          echo "PLEAZYNG_MACOS_MILKRUST_BUNDLE=$RUNNER_TEMP/pleazyng-macos-milkrust" >> "$GITHUB_ENV"
+
+      - name: Build bundled macOS native dependencies
+        timeout-minutes: 145
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/games/build_romm_apple.py macos
+          python3 scripts/p2p/build_apple.py macos
+          if [[ -f scripts/apple/build_sherpa_macos.py ]]; then
+            python3 scripts/apple/build_sherpa_macos.py --path-file build/macos-sherpa-native/plugin-path.txt
+          fi
+
+      - name: Remove AppleDouble sidecars before Xcode build
+        run: bash scripts/clean_appledouble_sidecars.sh "$GITHUB_WORKSPACE"
+
+      - name: Build the same-source universal macOS desktop app
+        timeout-minutes: 150
+        shell: bash
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
+          FLUTTER_XCODE_CODE_SIGNING_IDENTITY: ""
+          GH_TOKEN: ${{ github.token }}
+          PLEAZYNG_MACOS_MILKRUST_RUN_ID: ${{ github.run_id }}
+          PLEAZYNG_MACOS_MILKRUST_REPOSITORY: ${{ github.repository }}
+          PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT: self-hosted
+        run: |
+          set -euo pipefail
+          flutter build macos --debug --no-pub \
+            --dart-define=ENABLE_UPDATE_CHECK=false \
+            --dart-define=GIT_COMMIT="$GITHUB_SHA" \
+            --dart-define=PLEAZYNG_DISCORD_APPLICATION_ID=
+          app="build/macos/Build/Products/Debug/Pleazyng.app"
+          test -d "$app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          architectures=$(lipo -archs "$app/Contents/MacOS/$executable")
+          for architecture in arm64 x86_64; do
+            [[ " $architectures " == *" $architecture "* ]]
+          done
+          printf 'app=%s\nexecutable=%s\narchitectures=%s\n' "$app" "$executable" "$architectures" \
+            > "$RUNNER_TEMP/pleazyng-macos-ui/universal-build-check.txt"
+
+      - name: Launch and click through macOS first-run and local library UI
+        shell: bash
+        env:
+          PLEAZYNG_CAPTURE_TOOLS_SHA: ${{ github.sha }}
+        run: |
+          python3 scripts/capture_apple_store_screenshots.py capture-macos \
+            --product-root "$GITHUB_WORKSPACE" \
+            --app "$GITHUB_WORKSPACE/build/macos/Build/Products/Debug/Pleazyng.app" \
+            --output-dir "$RUNNER_TEMP/pleazyng-macos-ui/captures"
+
+      - name: Preserve macOS desktop UI evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-desktop-ui-universal-${{ github.run_id }}
+          path: ${{ runner.temp }}/pleazyng-macos-ui
+          if-no-files-found: warn
+          retention-days: 14

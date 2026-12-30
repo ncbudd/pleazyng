@@ -95,7 +95,7 @@ inline Trim SelectTrim(const StandardDvMetadata& meta, int peak) {
     best_id = id;
   };
   for (const auto& row : meta.level2) consider(row[0], 2, row[0], row.data() + 1, nullptr, 0);
-  auto word = [](const uint8_t* p) { return static_cast<uint16_t>((p[0] << 8) | p[1]); };
+  auto word = [](const uint8_t* p) -> uint16_t { return static_cast<uint16_t>((p[0] << 8) | p[1]); };
   for (const auto& row : meta.extended_blocks) {
     if (row.level != 8 || row.length < 13 || row.length > 29) continue;
     const int id = row.data[0];

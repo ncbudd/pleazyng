@@ -45,21 +45,6 @@ extension on String {
   String? get nullIfEmpty => isEmpty ? null : this;
 }
 
-/// `SelectionArea` claims plain arrow keys as no-op caret moves, which starves
-/// `DirectionalFocusIntent` and pins D-pad focus on the app-bar back button.
-/// Only the collapsing (unshifted) variants are disabled; Shift+Arrow selection
-/// still reaches the region's own handler via [callingAction].
-class _CollapsingSelectionMoveAction<T extends DirectionalCaretMovementIntent> extends Action<T> {
-  @override
-  bool isEnabled(T intent) => !intent.collapseSelection && (callingAction?.isEnabled(intent) ?? false);
-
-  @override
-  bool consumesKey(T intent) => callingAction?.consumesKey(intent) ?? false;
-
-  @override
-  Object? invoke(T intent) => callingAction?.invoke(intent);
-}
-
 /// `SelectionArea` concatenates adjacent selectables with no separator; each
 /// log row (and the device header) is its own paragraph, so a copied
 /// drag-selection ran records together. The scrollable owns the delegate that
@@ -542,21 +527,24 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       child: PrimaryScrollController(
         controller: _scrollController,
         child: Scaffold(
-          body: Actions(
-            actions: <Type, Action<Intent>>{
-              ExtendSelectionByCharacterIntent: _CollapsingSelectionMoveAction<ExtendSelectionByCharacterIntent>(),
-              ExtendSelectionVerticallyToAdjacentLineIntent:
-                  _CollapsingSelectionMoveAction<ExtendSelectionVerticallyToAdjacentLineIntent>(),
-            },
-            child: SelectionArea(
-              focusNode: _selectionFocusNode,
-              child: SelectionContainer(
-                delegate: _recordSelection,
-                // Horizontal-only SafeArea: log rows clear a landscape notch
-                // or iPhone Duo's portrait sensor column.
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
+          body: SelectionArea(
+            focusNode: _selectionFocusNode,
+            child: SelectionContainer(
+              delegate: _recordSelection,
+              // Horizontal-only SafeArea: log rows clear a landscape notch
+              // or iPhone Duo's portrait sensor column.
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: Shortcuts(
+                  // SelectionArea maps an unshifted Right key to a no-op
+                  // caret move even while the app-bar back button is focused.
+                  // Route that key to focus traversal from this screen chrome;
+                  // shifted Right continues to use SelectionArea's selection
+                  // shortcut above this non-modal scope.
+                  shortcuts: const <ShortcutActivator, Intent>{
+                    SingleActivator(LogicalKeyboardKey.arrowRight): DirectionalFocusIntent(TraversalDirection.right),
+                  },
                   child: CustomScrollView(
                     primary: true,
                     slivers: [

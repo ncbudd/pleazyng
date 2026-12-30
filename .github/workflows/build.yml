@@ -587,7 +587,10 @@ jobs:
       - name: Require current verified fork native dependency
         if: steps.frozen-repair.outputs.approved != 'true'
         env:
-          ALLOW_PINNED: ${{ inputs.mode == 'ios-store' || inputs.mode == 'tvos-store' }}
+          # WebOS builds its native engine from its own checksum-pinned source
+          # and does not consume mpv-build artifacts. Still verify every
+          # existing package group when mpv-build/main advances independently.
+          ALLOW_PINNED: ${{ inputs.mode == 'ios-store' || inputs.mode == 'tvos-store' || inputs.mode == 'webos-validation' }}
         run: |
           if [[ "$ALLOW_PINNED" == "true" ]]; then
             python3 scripts/sync_native_revision.py --check --allow-pinned
@@ -774,6 +777,21 @@ jobs:
             && "$REBUILD_TVOS" == "false" && "$REBUILD_LINUX" == "false" ]]; then
             QA_BUILD_ALLOWED=true
             INCLUDE_WEBOS_RELEASE=false
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" && "$ACTOR" == "snapetech" \
+            && "$REF_TYPE" == "branch" && "$REF_NAME" == qa/* \
+            && "$ACTION" == "build" \
+            && "$MODE" == "webos-validation" && "$RUNNER_POOL" == "hybrid" \
+            && "$INCLUDE_WEBOS_BUILD_INPUT" == "true" \
+            && "$INCLUDE_APPLE_STORE_BUILD" == "false" \
+            && "$PREPARE_HOMEBREW_CASK" == "false" \
+            && "$PRIVATE_APPLE_SIGNING_UNAVAILABLE" == "false" \
+            && -z "$APPLE_STORE_IDENTITY_INPUT" \
+            && "$APPLE_STORE_CONFLICTING_INPUTS" == "false" \
+            && -z "$CANDIDATE_REF$REUSE_PLATFORMS$REUSE_ANDROID$REUSE_WEBOS$MACOS_COMPILATION_JOB$MACOS_PACKAGE_RUN" \
+            && -z "$RECOVERY_SOURCE_SHA$RECOVERY_PRODUCT_SHA$REUSE_REPAIRED_RUN$RUNNER_ACQUISITION_RETRY_OF" \
+            && "$REBUILD_MACOS" == "false" && "$REBUILD_IOS" == "false" \
+            && "$REBUILD_TVOS" == "false" && "$REBUILD_LINUX" == "false" ]]; then
+            QA_BUILD_ALLOWED=true
           fi
           if [[ ( "$REF_TYPE" != "branch" || "$REF_NAME" != "main" ) \
             && ( "$ACTION" != "release" || "$REF_TYPE" != "tag" || "$REF_NAME" != "$RELEASE_TAG" ) \

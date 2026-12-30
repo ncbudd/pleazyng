@@ -55,16 +55,112 @@ def walk(node, depth=0):
         return
 
 
+def diagnostic_node(node, tree_index=None):
+    def read(call, fallback=None):
+        try:
+            return call()
+        except Exception:
+            return fallback
+
+    actions = read(node.get_action_iface)
+    action_names = []
+    if actions is not None:
+        count = read(actions.get_n_actions, 0) or 0
+        for index in range(count):
+            name = read(lambda: actions.get_action_name(index))
+            if name is not None:
+                action_names.append(name)
+
+    states = read(node.get_state_set)
+    state_names = []
+    if states is not None:
+        for name in ('ENABLED', 'SENSITIVE', 'FOCUSABLE', 'FOCUSED', 'VISIBLE', 'SHOWING', 'CHECKED', 'SELECTABLE'):
+            state = getattr(Atspi.StateType, name, None)
+            if state is not None and read(lambda: states.contains(state), False):
+                state_names.append(name.lower())
+
+    parents = []
+    parent = read(node.get_parent)
+    for _ in range(8):
+        if parent is None:
+            break
+        parents.append({'name': read(parent.get_name, ''), 'role': read(parent.get_role_name, '')})
+        parent = read(parent.get_parent)
+
+    bounds = None
+    component = read(node.get_component_iface)
+    if component is not None:
+        extents = read(lambda: component.get_extents(Atspi.CoordType.SCREEN))
+        if extents is not None:
+            bounds = {'x': extents.x, 'y': extents.y, 'width': extents.width, 'height': extents.height}
+
+    return {
+        'tree_index': tree_index,
+        'name': read(node.get_name, ''),
+        'description': read(node.get_description, ''),
+        'role': read(node.get_role_name, ''),
+        'child_count': read(node.get_child_count, 0),
+        'actions': action_names,
+        'states': state_names,
+        'bounds': bounds,
+        'parents': parents,
+    }
+
+
+def is_showing(node):
+    try:
+        states = node.get_state_set()
+        return (
+            states.contains(Atspi.StateType.VISIBLE)
+            and states.contains(Atspi.StateType.SHOWING)
+        )
+    except Exception:
+        return False
+
+
+def desktop_apps(desktop, command, timeout=15):
+    """Wait for Flutter's AT-SPI registration before taking a one-shot dump.
+
+    A fresh client can connect to the registry before the running application
+    has appeared in the desktop's child list. Return immediately for
+    ``dump-all``; other commands wait only for Pleazyng's application object.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        apps = []
+        try:
+            apps = [desktop.get_child_at_index(index) for index in range(desktop.get_child_count())]
+        except Exception:
+            apps = []
+        if command == 'dump-all' or any('pleazyng' in (app.get_name() or '').lower() for app in apps):
+            return apps
+        if time.monotonic() >= deadline:
+            return apps
+        context = GLib.MainContext.default()
+        while context.pending():
+            context.iteration(False)
+        time.sleep(0.1)
+
+
 def main():
-    desktop = Atspi.get_desktop(0)
-    apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
     command = sys.argv[1]
+    desktop = Atspi.get_desktop(0)
+    apps = desktop_apps(desktop, command)
     nodes = [node for app in apps if command == 'dump-all' or 'pleazyng' in (app.get_name() or '').lower() for node in walk(app)]
     if command == 'window-state':
         frames = [n for n in nodes if n.get_role_name() == 'frame']
         print(json.dumps([{'active': n.get_state_set().contains(Atspi.StateType.ACTIVE), 'focused': n.get_state_set().contains(Atspi.StateType.FOCUSED)} for n in frames]))
         return
-    if command in ('dump', 'dump-all'):
+    if command == 'dump-buttons':
+        buttons = [(index, node) for index, node in enumerate(nodes) if node.get_role_name() == 'push button']
+        print(json.dumps([diagnostic_node(node, index) for index, node in buttons]))
+        return
+    if command == 'dump-diagnostics':
+        print(json.dumps([diagnostic_node(node, index) for index, node in enumerate(nodes)]))
+        return
+    if command in ('dump', 'dump-all', 'dump-visible'):
+        if command == 'dump-visible':
+            nodes = [node for node in nodes if is_showing(node)]
         print(json.dumps([{'name': n.get_name(), 'role': n.get_role_name()} for n in nodes]))
         return
     label = sys.argv[2]
@@ -76,6 +172,10 @@ def main():
         found = [n for n in nodes if n.get_role_name() == 'text']
     if command == 'fill-role' and len(found) != 1:
         raise RuntimeError('Expected one editable field with role ' + label)
+    if command in ('click-visible', 'bounds-visible'):
+        found = [node for node in found if is_showing(node)]
+    if command in ('click-visible', 'bounds-visible') and not found:
+        raise RuntimeError('Control is not showing: ' + label)
     if not found:
         raise RuntimeError(f'Control not found: {label}')
     node = found[0]
@@ -89,11 +189,17 @@ def main():
     elif command == 'actions':
         action = node.get_action_iface()
         result = [action.get_action_name(i) for i in range(action.get_n_actions())] if action else []
+    elif command in ('bounds', 'bounds-visible'):
+        component = node.get_component_iface()
+        if component is None:
+            raise RuntimeError('Control has no accessible screen bounds: ' + label)
+        bounds = component.get_extents(Atspi.CoordType.SCREEN)
+        result = {'x': bounds.x, 'y': bounds.y, 'width': bounds.width, 'height': bounds.height}
     elif command == 'tap':
         action = node.get_action_iface()
         index = next(i for i in range(action.get_n_actions()) if action.get_action_name(i) == 'Tap')
         result = action.do_action(index)
-    elif command == 'click':
+    elif command in ('click', 'click-visible'):
         result = False
         for _ in range(10):
             action = node.get_action_iface()

@@ -17,7 +17,45 @@ class IOSInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("Run the complete iPhone Maestro flow suite", self.workflow)
         self.assertIn("Run the complete iPad Maestro flow suite", self.workflow)
         self.assertEqual(self.workflow.count(".maestro/flows\n"), 2)
-        self.assertEqual(self.workflow.count("-e JELLYFIN_URL=http://127.0.0.1:8096"), 2)
+        self.assertEqual(self.workflow.count("-e JELLYFIN_URL=http://127.0.0.1:8096"), 4)
+
+    def test_iphone_and_ipad_run_codec_track_selection_flows(self) -> None:
+        expected = (
+            (
+                "Run the iPhone codec and track-selection flow suite",
+                "IOS_SIMULATOR_ID",
+                "maestro-ios-media",
+            ),
+            (
+                "Run the iPad codec and track-selection flow suite",
+                "IPADOS_SIMULATOR_ID",
+                "maestro-ipados-media",
+            ),
+        )
+        for label, simulator_id, output_dir in expected:
+            with self.subTest(label=label):
+                start = self.workflow.index(f"- name: {label}")
+                end = self.workflow.index("\n      - name:", start + 1)
+                step = self.workflow[start:end]
+                self.assertIn(f'maestro --device "${simulator_id}" test', step)
+                self.assertIn("--config .maestro/media-config.yaml", step)
+                self.assertIn(".maestro/media_flows", step)
+                self.assertIn(f'--test-output-dir "$RUNNER_TEMP/{output_dir}"', step)
+                self.assertIn("JELLYFIN_URL=http://127.0.0.1:8096", step)
+
+    def test_codec_flows_finish_before_each_apple_simulator_is_released(self) -> None:
+        iphone_codec = self.workflow.index(
+            "Run the iPhone codec and track-selection flow suite"
+        )
+        release_iphone = self.workflow.index("Release iPhone simulator resources before iPad")
+        ipad_codec = self.workflow.index(
+            "Run the iPad codec and track-selection flow suite"
+        )
+        diagnostics = self.workflow.index("Capture iOS simulator diagnostics")
+        self.assertLess(iphone_codec, release_iphone)
+        self.assertLess(ipad_codec, diagnostics)
+        self.assertIn("maestro-ios-media/", self.workflow)
+        self.assertIn("maestro-ipados-media/", self.workflow)
 
     def test_ios_suite_uses_a_seeded_local_jellyfin_fixture(self) -> None:
         self.assertIn("brew install colima docker qemu", self.workflow)

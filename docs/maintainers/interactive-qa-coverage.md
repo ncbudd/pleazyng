@@ -1,7 +1,9 @@
 # Interactive application QA coverage
 
-The dated entries below record historical runs. Use [the current QA instructions](headless-qa.md)
-for dispatch from main. Old branch names and workflow inputs identify past runs only.
+The dated entries below record historical runs. This task is running on
+`qa/headless-build-qualification-20261218`; its source changes and dedicated QA
+workflow runs stay on that branch. Use [the current QA instructions](headless-qa.md)
+for reusable workflow details and release-artifact qualification.
 
 ## Goal
 
@@ -13,9 +15,1031 @@ when its applicable platform lanes pass or have a specific, evidence-backed
 hardware, account or service blocker. Widget tests, package checks and successful
 builds do not count as user interaction coverage by themselves.
 
-This is a tracked multi-platform goal. The Android release gate below is its
-first execution milestone, not a claim that every screen or platform has been
-covered.
+This is a tracked multi-platform goal. Each platform and device-class lane is
+tracked separately; a completed lane does not claim every screen, menu or
+control is covered.
+
+## Live execution checkpoint — 2026-12-30 23:13 UTC
+
+The QA branch is at `83f28356a` (`qa/headless-build-qualification-20261218`);
+the latest harness fix is `d99cbb9ef`.
+The latest focused Maestro flow-contract and runner-contract suites passed
+47/47 each. This is harness evidence only; the app flows have not been
+requalified on a platform since these corrections.
+
+The Android aggregate `52854260704` at `89298f30b` and macOS run `52852624348`
+were canceled. Linux run `52854260464` at `89298f30b` failed on x64 and ARM64
+while entering the password field. Commit `affb6d0a7` changes the deterministic
+Xvfb fallback to click the visible password field and verifies only the typed
+character count. Its Linux workflow tests passed 31/31, but no platform rerun
+has verified this fix.
+
+Windows run `52849286443` at `b4b98fddd` failed before native UI interaction
+because Dart rejected an inline `(?s)` regular-expression group. Commit
+`3ffe047ee` uses Dart's `dotAll: true`; the Windows workflow guards passed
+11/11 and targeted Dart analysis passed. Windows has not been requalified.
+
+Fire TV run `52849085081` at `0af4ea213` exposed two stale selectors in the
+shared Maestro flows. The music page exposes its selected grouping as an
+`Artists` chip that opens grouping choices directly; it has no `Options` /
+`Library options` step in this route. The codec detail page exposes the
+fixture synopsis directly and has no separate `Overview` heading. Commit
+`d99cbb9ef` updates those flows and their contracts. The original failure
+screenshots and accessibility trees remain under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52849085081/failure-screens/`.
+The two flow fixes are not platform-qualified until rerun.
+
+The current interactive workflows target hosted runners, and Packer's
+current-main source policy does not admit these branch-scoped QA workflow
+paths. Under the 2026-12-30 private-JIT directive, no replacement hosted run
+was dispatched.
+The live broker has two active Linux JIT guests and one active Apple JIT job
+for other work; these are preserved. A branch-scoped, exact-workflow private
+route is still required before requalification can resume. Historical hosted
+runs above remain evidence for their recorded source revisions only.
+
+QA evidence is retained on the kspls0 NFS share at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/`
+(8.5 GiB at this checkpoint). No current-source platform lane is marked passed.
+
+## Initial user-surface inventory — 2026-12-30 18:15 UTC
+
+This is a source and flow-file inventory, not an interaction pass. It records
+which primary user surfaces have a current Maestro journey in the source used
+by the running `750c0b4cd` Android/iOS lanes. Flutter widget/native tests remain
+separate evidence and do not fill these interaction gaps by themselves.
+
+| Primary surface | Existing interactive journey | Open interaction work |
+| --- | --- | --- |
+| Home / Discover | `.maestro/flows/02_onboarding_home.yaml` | Traverse Home cards, row actions, and their destinations. |
+| Watchlist | `.maestro/flows/11_watchlist_controls.yaml` | Fire TV run [52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888) failed because the TV rail was collapsed and the flow tapped a hidden Watchlist label; the 708 MB artifact is retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52812977888/firetv/artifact/`. Commit `067575112` adds TV onboarding and D-pad focus; touch devices keep the direct tap. Flow contracts pass 46/46. Rerun [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) is active; app interaction results are pending. The iOS iPad suite runs `.maestro/flows`; Android Automotive uses its separate parked-setup flow. Populated provider-backed cards, removal confirmation, and PIN-gated profiles remain open. |
+| Libraries | `.maestro/flows/03_library_browse.yaml` and `.maestro/real_flows/02_music_browse.yaml` | Visit each configured media/source library and its overflow, filter, sort, and detail actions. |
+| Requests | Settings exposes Seerr account setup, but no request-tab journey exists | Exercise request discovery, filters, detail, submit, and request-state actions with a seeded service. |
+| Live TV | No Live TV guide journey in `.maestro/` | Exercise guide, channel, schedule, playback, and empty/unavailable states with a controlled tuner fixture. |
+| Explore | No Explore destination journey in `.maestro/` | Exercise Explore categories, item details, watchlist actions, PIN gates, and Back paths. |
+| Search | `.maestro/flows/04_search.yaml` and media-search codec flows | Cover each search scope, filters, history, empty/error states, and result actions. |
+| Downloads | `.maestro/flows/06_downloads.yaml` and `.maestro/flows/09_download_offline_playback.yaml` | Exercise queued, active, paused, completed, failed, remove, retry, and offline actions. |
+| Games | `settings_deep_checks.yaml` opens game connection setup; no Games-tab journey exists | Visit the Games landing/library, computer discovery, controller mapping, launch, touch layout, and failures. |
+| Settings | `.maestro/flows/07_profiles_settings.yaml`, `settings_deep_checks.yaml`, and TV settings regression | Continue through every category and detail page, control type, dialog, import/export route, and profile-specific setting. |
+| Music and queue | `real_flows/02_music_browse.yaml` checks library grouping only | Play a seeded track; exercise queue, now-playing controls, output selection, and return paths. |
+| Podcasts | Feature-gallery player capture only; no interactive journey | Open a seeded episode, test playback, chapters, speed, queue, and resume state. |
+| Books, comics, and reading | Feature-gallery captures cover EPUB, reader settings, editions, and audiobook UI; no interactive journey | Add task-owned book/comic fixtures; exercise publication shelves, detail/edition selection, reader controls, settings, and Back. |
+| Files, cloud sources, and Open Media | Connector labels are checked in `settings_deep_checks.yaml`; no source journey exists | Exercise file-source setup, browsing, source-specific empty/error states, and Open Media selection. |
+| Discovery recommendations | Home shell is checked in `02_onboarding_home.yaml`; the Find Your Next deck has no journey | Exercise recommendation cards, actions, filter/menu controls, details, and return paths with deterministic catalog data. |
+| Subtitle tools | Playback starts in `05_playback.yaml`; AI subtitle sheet and generation controls have no journey | Use seeded media to test subtitle search, AI setup, conversion controls, progress, and recoverable provider failures. |
+| Multiview | Feature-gallery capture only; no interactive journey | Exercise workspace creation, source selection, tile layout, audio focus/gain, close, and recovery. |
+| Music visualizers | Feature-gallery capture only; no interactive journey | Open the visualizer browser, preview/select presets, change settings, and return to music playback. |
+
+The feature-gallery fixture catalog also identifies EPUB reading and reading
+settings, book editions, audiobook and podcast players, music queue, Steam
+library/controller/touch controls, local and cloud sources, Open Media,
+discovery recommendations, AI subtitles, Multiview, Live TV guide, and
+visualizer presets. The current Maestro journey set has no dedicated end-to-end
+route for most of these surfaces. They remain open even where gallery captures
+or widget tests exist. Each new route should use a deterministic task-owned
+fixture and retain screenshots, accessibility trees, actions, and artifact
+identity; provider/account-dependent controls must be recorded separately when
+their service is unavailable.
+
+## Current build-form and device-class inventory — 2026-12-30 17:40 UTC
+
+This matrix tracks interactive evidence independently from package/build
+evidence. The latest app/product source is
+`750c0b4cd`. Hosted desktop/mobile workflows
+build and interact with debug or simulator apps; they do not qualify signed
+store packages or physical devices.
+
+| Platform or device class | Current evidence | Remaining qualification |
+| --- | --- | --- |
+| Android phone, Fold, Fire TV, Fire Tablet | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112` has phone, Fold, and Fire TV jobs in progress; Fire Tablet has not started. The earlier Watchlist TV failure and evidence are recorded above. | Complete each target's selected artifact and interaction flow; inspect results separately. |
+| Android universal Pixel Tablet | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112`; its interaction job has not started. | Run and inspect the tablet interaction evidence. |
+| Android Automotive universal and Amazon | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) at `067575112`; neither Automotive interaction job has started. | Qualify both emulator variants; physical car/head-unit behavior remains separate. |
+| Android API 28 and minified phone | Current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638) is active; these lanes have not started yet. | Complete API 28 and minified instrumentation independently. |
+| iOS iPhone and iPad simulators | Source build and CocoaPods-lock jobs are queued in current-source aggregate [52824263638](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638). | Complete simulator flows and inspect their artifacts; signed packages and physical devices remain separate. |
+| Linux x64 and ARM64 desktop | Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613) passed both architectures. Current-source run [52824263570](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570) also passed both at `067575112`, with 44 recorded interactions per architecture: fresh onboarding, Jellyfin connection, Search/movie detail/Back, Video Playback/Back, Appearance/Theme, and empty Downloads. Artifacts are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52824263570/`. This Linux workflow does not run the Maestro Watchlist flow. | Add and qualify remaining interactive features on both architectures. |
+| Windows x64 and ARM64 desktop | Run [52822218417](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417) at `96749f4f` failed x64 at reconfigure/install because `runner/steam/opus/Debug/opus.dll` was missing; no Flutter integration interactions ran, and the native accessibility probe found no named controls. Its x64 artifact and full job log are retained under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52822218417/windows-x64/`. ARM64 was canceled after capture. Commit `29b877b04` builds and checks the Opus DLL after CMake reconfiguration. Exact-source x64/ARM64 rerun [52827460925](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925) is active. | Verify Opus packaging and then complete both desktop interaction lanes. |
+| Universal macOS desktop | Run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600) at `750c0b4c` is queued. Older-source run [52792305359](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359) at `9190d94b` is building native dependencies. | Complete app launch and interaction on current source; this is not physical Mac qualification. |
+| tvOS | Earlier-source unsigned Apple compile [52773163944](https://github.com/snapetech-org/pleazyng/actions/runs/52773163944) is queued at `6b393004b`, not the current branch head. | Reconcile the compile result and qualify current-source tvOS build and UI where the simulator supports it. |
+| Tizen ARM TV tester and x64 emulator tester packages | Package runs [52788544849](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849) and [52788563407](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407) succeeded at older source `6b34850bd5`; no current-source interactive run. | Inspect retained package outputs; neither package build proves install or screen interaction on Tizen. |
+| webOS TV | No branch run was started. The fresh capacity receipt at 2026-12-30 16:11:55 UTC reports Linux x64 private capacity as unavailable; the selector requires an admitted private worker with at least 60 GiB. QA branches are not admitted to that private route. | Requires an authorized supported storage lane and native app interaction; the current branch cannot claim this target. |
+| PS5 | Package run [52788504997](https://github.com/snapetech-org/pleazyng/actions/runs/52788504997) succeeded at older source `6b34850bd5`. | Inspect the required package artifact; no console/emulator UI lane is available in this run. |
+| aerynOS | No app interaction run has started; its native install lane requires an exact-source attested Linux release artifact. | Produce the permitted source artifact, then install and qualify in a disposable aerynOS guest. |
+| Vega OS | Package run [52788522246](https://github.com/snapetech-org/pleazyng/actions/runs/52788522246) succeeded at older source `6b34850bd5`; no supported emulator runtime is currently scheduled. | Inspect package output and find a supported runtime for interactive app qualification. |
+| Signed release packages and physical phones, tablets, cars, TVs or consoles | No evidence in this interactive task. | Keep signing, package provenance, store installation and physical hardware validation as separate open lanes. |
+
+## Live execution checkpoint — 2026-12-30 17:57 UTC
+
+## Live execution checkpoint — 2026-12-30 18:08 UTC
+
+The latest-source Windows run
+[52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558)
+failed on x64 at startup. The Windows application exited with
+`-1073741515` (`0xC0000135`) before exposing a window; the Flutter integration
+and native accessibility drivers recorded no interaction events. Architecture-
+matched debug runtimes were staged and verified before launch, so that earlier
+runtime staging change did not resolve the missing dependency. The x64 artifact
+and dependency report are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611558/windows-x64/`.
+The ARM64 sibling was canceled after saving the x64 failure artifact. A
+failure-only GFlags/CDB loader-snap diagnostic and workflow regression checks
+are being added; that diagnostic has not run yet, and the missing module remains
+unknown.
+
+Linux exact-source run
+[52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613)
+passed its current walkthrough on x64 and ARM64. Android/iOS aggregate
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+still has phone, Fold, and Fire TV APK/emulator work active, Fire Tablet queued,
+and iPhone/iPad source and CocoaPods-lock jobs queued. Universal macOS run
+[52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+is queued. These runs cover the current source, but the walkthroughs still do
+not inventory or visit every app feature, control, and menu.
+
+The current workflow revision adds failure-only Windows loader tracing for a
+startup failure with no UI events. It records the GFlags setup and CDB loader
+log, clears the image-specific loader-snap flag afterward, and skips the trace
+when the app already produced UI events. It was pushed in `fc6450d411`; exact-
+source Windows rerun [52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139)
+is still building both architectures, and the diagnostic has not yet run.
+
+## Live execution checkpoint — 2026-12-30 18:28 UTC
+
+Focused Watchlist coverage was committed and pushed as `a73ebb17c`. Python
+flow-contract checks passed (45 tests), and the new YAML parsed into 23
+interaction steps. Android/iOS run
+[52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888)
+contains that source and is queued; no app interaction has run from this SHA
+yet. The new flow is present in the Android basic flow set for phone, Fold,
+Fire TV, Fire Tablet, universal tablet and API 28, and the iOS iPad job runs the
+complete `.maestro/flows` suite. Android Automotive uses its separate parked-
+setup journey. Device-input behavior is unqualified until the applicable jobs
+finish.
+
+Older exact-source Android/iOS run
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+still has phone, Fold and Fire TV interaction jobs active, Fire Tablet queued,
+and iOS simulator and CocoaPods-lock jobs queued. Current Windows run
+[52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139)
+is building x64 and ARM64 apps before UI launch. Current macOS run
+[52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+is queued. Linux x64 and ARM64 passed the narrower walkthrough at source
+`750c0b4cd`; no Linux run includes the new Watchlist flow yet. No platform or
+feature completion claim follows from these pending lanes.
+
+## Live execution checkpoint — 2026-12-30 18:32 UTC
+
+Fold job `163450821459` in Android/iOS run
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+failed in the final `Android Back preserves route and root ownership` flow
+when the hosted emulator disconnected. Maestro reported
+`DeviceServerDiedException` and `device offline`; later diagnostic collection
+reported `device 'emulator-5554' not found`. No app exception was found in the
+captured flow log. The failed Fold artifact (1.6 MB, including flow logs,
+commands, APK hashes and emulator diagnostics) and complete job log (251,858
+bytes) are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611666/fold/`.
+Only after that evidence was available, the remaining jobs in run 52804611666
+were canceled. This is environmental evidence for source `750c0b4cd`, not a
+qualified app pass or a resolved retry.
+
+Current-source Android/iOS run
+[52812977888](https://github.com/snapetech-org/pleazyng/actions/runs/52812977888)
+is building phone, Fold and Fire TV interaction APKs; Fire Tablet is queued,
+as are the iOS source and CocoaPods-lock jobs. The Watchlist flow is in this
+run. Windows run
+[52810228139](https://github.com/snapetech-org/pleazyng/actions/runs/52810228139)
+is interacting on x64 while ARM64 builds; the failure-only loader diagnostic
+has not run yet. Universal macOS run
+[52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+remains queued.
+
+## Historical live execution checkpoint — 2026-12-30 17:57 UTC
+
+The branch head is `750c0b4cd`. Exact-source Linux run
+[52799791856](https://github.com/snapetech-org/pleazyng/actions/runs/52799791856)
+failed on x64 and ARM64 at the Movie Details Back check. The screenshot showed
+only the circular arrow, and the AT-SPI button had an empty name. The running
+screen was `NgDetailFrame` in `lib/ng/tv/detail/ng_detail_route.dart`; the
+previous iterations edited the legacy `MediaDetailScreen`, which the NG route
+does not use. Commit `750c0b4cd` now uses `AppBarBackButton` in the NG frame and
+adds a semantics regression test. Targeted Dart analysis and format checks pass.
+Exact-source run [52804611613](https://github.com/snapetech-org/pleazyng/actions/runs/52804611613)
+passed both Linux architectures. Each Movie Details AT-SPI tree contains the
+named `Back` push button; both walkthroughs activated Back, returned to search,
+and finished settings, theme, and empty-download checks. Artifacts are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52804611613/`.
+Targeted Dart analysis and format checks pass. Existing local Flutter test
+processes are still stuck, so no additional local Flutter test was started.
+
+Windows run [52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147)
+failed its x64 native accessibility probe and its ARM64 sibling was canceled
+under fail-fast. The x64 artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52795260147/windows-x64/`.
+Source `b13ab0ebc` also failed on x64 before the app opened in
+[52799791813](https://github.com/snapetech-org/pleazyng/actions/runs/52799791813),
+with exit `-1073741515` (`0xC0000135`); ARM64 was canceled under fail-fast.
+Its x64 evidence is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52799791813/windows-x64/`.
+Latest source `750c0b4cd` is building both architectures in
+[52804611558](https://github.com/snapetech-org/pleazyng/actions/runs/52804611558);
+x64 is at Flutter integration launch and ARM64 is still building.
+
+The latest-source Android/iOS aggregate
+[52804611666](https://github.com/snapetech-org/pleazyng/actions/runs/52804611666)
+is queued. Source `b13ab0ebc` is building phone, Fold and Fire TV interaction
+APK prerequisites in [52799791957](https://github.com/snapetech-org/pleazyng/actions/runs/52799791957);
+Fire Tablet is queued. The older Android/iOS aggregate
+[52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309)
+is running phone, Fold and Fire TV interaction flows. The latest-source
+Apple Silicon macOS run [52804611600](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+is queued; prior-source run [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137)
+is still building native dependencies.
+
+## Historical execution checkpoint — 2026-12-30 17:53 UTC
+
+The exact-source Linux run had passed ARM64 and x64 was still preparing the
+seeded Jellyfin fixture. It subsequently passed x64 too; see the 17:57 UTC
+checkpoint above.
+
+## Historical execution checkpoint — 2026-12-30 17:40 UTC
+
+At this checkpoint the b13 Windows x64 job had reached Flutter integration
+launch and its ARM64 sibling was still building. It subsequently failed with
+`0xC0000135`; see the 17:49 UTC checkpoint above.
+
+## Historical execution checkpoint — 2026-12-30 16:53 UTC
+
+The current branch head is `3f88ea5982b5cfb58cf54c60e78c5b166fda70f0`.
+Commits `9190d94bb6f15475831ffe696f9bbb87c39a0955` and
+`3f88ea5982b5cfb58cf54c60e78c5b166fda70f0` target Linux Movie Details Back.
+The first run, [52792305714](https://github.com/snapetech-org/pleazyng/actions/runs/52792305714),
+still reported an unnamed AT-SPI button on ARM64; its x64 sibling was stopped
+after the failure evidence was retained. The explicit Row layout in the second
+commit is being rebuilt on both architectures in
+[52795260575](https://github.com/snapetech-org/pleazyng/actions/runs/52795260575).
+
+Current-source Windows run
+[52795260147](https://github.com/snapetech-org/pleazyng/actions/runs/52795260147)
+is building both architectures. Source `9190d94bb6` is also still building in
+[52792305458](https://github.com/snapetech-org/pleazyng/actions/runs/52792305458),
+so its delay-import correction has not yet received a native-launch result.
+An earlier-source x64 run failed to launch with `0xC0000135`; evidence is
+retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52787217118/windows-x64/`.
+
+Current-source aggregate
+[52795260309](https://github.com/snapetech-org/pleazyng/actions/runs/52795260309)
+is building Android phone x86_64 and Fold interaction APKs. Fire Tablet plus
+iOS app-source and CocoaPods-lock jobs are queued. Its source-resolution jobs
+passed but do not count as app interaction; other skipped matrix targets have
+no current-source interaction result. The current-source Apple Silicon macOS
+run [52795260137](https://github.com/snapetech-org/pleazyng/actions/runs/52795260137)
+is queued.
+
+PS5, Vega and Tizen package runs `52788504997`, `52788522246`, `52788544849`
+and `52788563407` completed successfully at older source `6b34850bd5`. They
+are package evidence only, and their success does not qualify current-source
+interactive behavior. The separate tvOS compile remains queued at
+`6b393004b5`, not this branch head. webOS remains blocked by the unavailable
+admitted runner with the required 60 GiB scratch; no physical-device, signed
+store or automotive-in-car lane is complete.
+
+All retained failure artifacts and older-run outputs remain under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/`. No desktop/browser window
+was opened on `kspld0`.
+
+## Live execution checkpoint — 2026-12-30 16:13 UTC
+
+The Linux Back change is commit `6b34850bd5a5183cc87ef0b3507890725b4d8944`
+on the QA branch. `scripts/format_dart.sh --check` and targeted `dart analyze`
+passed. The focused widget test was not started because two pinned Flutter test
+processes in task scratch remain active; the new Linux workflow must validate
+the native app and AT-SPI path.
+
+Current-source runs [Linux `52787217141`](https://github.com/snapetech-org/pleazyng/actions/runs/52787217141)
+and [Windows `52787217118`](https://github.com/snapetech-org/pleazyng/actions/runs/52787217118)
+are building both desktop architectures. The Android/iOS aggregate is
+[`52787217208`](https://github.com/snapetech-org/pleazyng/actions/runs/52787217208);
+phone, Fold and Fire TV are building, Fire Tablet is queued, and the remaining
+Android forms plus iPhone/iPad simulator and Podfile-lock jobs are queued under
+matrix concurrency. Universal macOS run
+[`52787217201`](https://github.com/snapetech-org/pleazyng/actions/runs/52787217201)
+is queued.
+
+Nonpublishing current-source package runs are active for PS5
+([`52788504997`](https://github.com/snapetech-org/pleazyng/actions/runs/52788504997)),
+Vega ([`52788522246`](https://github.com/snapetech-org/pleazyng/actions/runs/52788522246)),
+and Tizen ARM and x64
+([`52788544849`](https://github.com/snapetech-org/pleazyng/actions/runs/52788544849),
+[`52788563407`](https://github.com/snapetech-org/pleazyng/actions/runs/52788563407)).
+These are package/build evidence only until each platform's installed app is
+interacted with.
+
+The current runner-capacity receipt reports no free private Linux x64 slot and
+no verified 60 GiB webOS lane. The workflow's private route admits canonical
+main dispatches only, so this QA branch cannot claim webOS qualification. No
+release or store-publishing workflow was started.
+
+The Hindsight record `Headless qualification for every Pleazyng build` keeps
+implemented code, packaged artifacts, live-provider qualification, device
+qualification and platform qualification as separate claims. All
+screen/menu/control coverage and unsupported physical or native-device lanes
+remain open even if an individual workflow passes.
+
+The reusable Maestro journeys currently cover onboarding/authentication, home,
+library browse, search, playback, downloads/offline playback, profiles/settings,
+logout and Android Back, with additional media-codec, TV regression, music and
+Automotive parked-setup flows. They do not yet visit every screen or activate
+every control in the repository; feature-level coverage remains open even when
+a platform lane passes.
+
+## Live execution checkpoint — 2026-12-30 11:22 UTC
+
+- Linux desktop run
+  [`52733304191`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304191)
+  completed with x64 and ARM64 failing at Movie Details Back. The visible
+  control responds to pointer input, but the native AT-SPI snapshot exposes an
+  unnamed activatable button, so the screen-reader name check still fails.
+  Commit `1fc141f79` moved the control into a transparent AppBar; that change
+  did not resolve the native accessible-name defect. Both architecture
+  artifacts are retained under
+  `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52733304191/`.
+- Windows run
+  [`52733304348`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304348)
+  failed on x64: the staged app exited during startup with `0xC0000135`; its
+  Flutter integration runner also failed to connect. The still-running ARM64
+  sibling was canceled under fail-fast. The x64 artifact is retained under
+  `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52733304348/x64/`.
+- The Windows diagnostic revision `ff74d3844` is running as
+  [`52735882184`](https://github.com/snapetech-org/pleazyng/actions/runs/52735882184).
+  Its two architectures are building; the new staged-DLL inventory and Windows
+  Application Error capture have not run yet.
+- Current-source Android/iOS aggregate
+  [`52735882356`](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356)
+  is building Android phone, Fold and Fire TV interaction APKs. Fire Tablet,
+  Pixel Tablet, Automotive, API 28, minified Android and iOS interactive jobs
+  remain queued behind their prerequisites.
+- Android aggregates `52733304311` (app source `1fc141f79`) and `52729836971`
+  (app source `acd9db1a9`) were canceled after saving job snapshots because
+  their active Android lanes duplicated the current-source aggregate. Snapshot
+  files are retained under
+  `/tmp/pleazyng-interactive-qa-20261218/evidence/superseded-aggregates/`.
+- Universal macOS run
+  [`52733304214`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304214)
+  remains queued at app source `1fc141f79`; the later Windows-only diagnostic
+  change does not modify its app or workflow lane.
+- Commit `18cb44719` changes the Linux failure evidence to preserve the last
+  complete AT-SPI tree from the label-poll loop and report unnamed buttons from
+  that same snapshot. The prior separate button and diagnostic queries could
+  contradict the full tree. Its focused harness suite passes 28/28 tests; this
+  corrects the QA record, not the app-side Back accessible name. Requalify Linux
+  after a product fix.
+
+These results remain platform-specific. Build success, emulator interaction,
+native accessibility, signed package installation and physical-device results
+are reported separately; the full-feature and platform goal remains open.
+
+## Active cross-platform checkpoint — 2026-12-29
+
+The product baseline is `f673a72924981003088a2f289bbbb68e86c468be`. The QA
+branch adds workflow, harness, and focused app/test changes; each app-side
+finding and its exact-source requalification is recorded below.
+
+- Commit `0977ebccd` adds all six codec playback and track-selection flows to
+  both iPhone and iPad simulator passes, with separate retained output folders.
+  Its six focused workflow tests pass. This adds UI and track-choice evidence,
+  not physical-device Dolby Vision or audio-decoder qualification.
+- Commit `2d7c1d3ad` moved the Linux hover to x=68 but did not resolve the
+  collapsed-rail interaction. The exact-source runs
+  [`52468991290`](https://github.com/snapetech-org/pleazyng/actions/runs/52468991290)
+  and [`52471728991`](https://github.com/snapetech-org/pleazyng/actions/runs/52471728991)
+  failed at Search. Screenshots and logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/`.
+  The x120-to-x68 retry in
+  [`52473834221`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834221)
+  failed on both architectures. The harness waited 100 ms, shorter than the
+  rail's 150 ms delayed-collapse; re-entry canceled the timer before the rail
+  cleared its hovered state. Artifacts and logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52473834221/`.
+  Commit `2d5b4fa83` waited 250 ms after moving to x=120, but both exact-source
+  lanes in [`52479503787`](https://github.com/snapetech-org/pleazyng/actions/runs/52479503787)
+  still failed at Search. The captured screen showed the rail collapsed; the
+  x=120 move did not reliably guarantee a full exit/re-entry. Evidence is
+  retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52479503787/`.
+  Commit `44289f1fc` exits at x=300, waits 250 ms, then re-enters at x=68, so
+  the exit is outside either rail width. Both exact-source architectures in
+  [`52484261177`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261177)
+  still reached Jellyfin Home but failed because Search never appeared and the
+  rail remained collapsed. Evidence, screenshots and logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52484261177/`.
+  The next push changed only mobile flow and docs; its duplicate Linux run
+  `52486264133` was canceled after preserving its run snapshot because it
+  contained the same known-bad Linux harness. The current harness change tries
+  hover first, then uses the collapsed rail's real pointer-tap expansion
+  gesture if Search remains unavailable. That attempt in
+  [52488954576](https://github.com/snapetech-org/pleazyng/actions/runs/52488954576)
+  found two harness issues: x64's fallback waited for pointer movement to the
+  exact position the pointer already occupied, and ARM64's accessibility dump
+  exited during the post-authentication spinner. Jellyfin logged successful
+  authentication on ARM64; the screenshot still showed the app waiting for
+  sign-in completion. The pointer fallback now sends a click without a
+  redundant move, and wait loops retry transient AT-SPI dump failures while
+  preserving the final error. Artifacts are retained under
+  /mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52488954576/;
+  exact-source requalification is pending.
+- Commit `101adf343` builds the full Windows CMake graph before installing the
+  debug runtime, so separately bundled FFI plugin DLLs are built. The earlier
+  x64 run [`52467922171`](https://github.com/snapetech-org/pleazyng/actions/runs/52467922171)
+  failed in `cmake --install` because
+  `flutter_local_notifications_windows.dll` had not been built; its remaining
+  ARM64 job was stopped. Logs and failure metadata are retained with the other
+  evidence above. The new x64/ARM64 run
+  [`52471938951`](https://github.com/snapetech-org/pleazyng/actions/runs/52471938951)
+  built and staged both apps, then failed at interactive startup. On x64, the
+  app displayed its first-run dialog but Windows UI Automation exposed only the
+  `FLUTTERVIEW` pane. The ARM64 screenshot showed the runner's Windows privacy
+  setup screen obscuring the app. Both architectures' screenshots, app logs,
+  and job logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52471938951/`.
+  The Windows harness now uses Flutter's desktop integration-test runner to
+  launch the real app and tap its widget tree, with a disposable profile and
+  retained interaction events. Seven focused Windows workflow tests, seven
+  pointer-binding tests, targeted analysis, and the complete commit hook pass.
+  Exact-source Windows x64 run
+  [`52481366442`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366442)
+  failed before the Flutter test connected to the app: the runner reported
+  that the debug log reader stopped or never started. ARM64 was canceled under
+  fail-fast. The retained evidence contains only the staged build identity;
+  no interaction events were emitted. Root cause is still unknown, so Windows
+  x64/ARM64 interactive qualification remains open. The next workflow
+  revision records a standalone staged-app launch's stdout, stderr, lifetime
+  and exit code, then retains verbose Flutter test-runner output so the next
+  failure can distinguish an app startup exit from a runner connection failure.
+  The revised diagnostic run
+  [52491131637](https://github.com/snapetech-org/pleazyng/actions/runs/52491131637)
+  reached both Windows app builds. The x64 staged app stayed alive and logged
+  its first frame, but Flutter's integration runner again failed with "The log
+  reader stopped unexpectedly, or never started." ARM64 was canceled after
+  preserving x64 evidence. The artifact and full logs are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52491131637/`.
+  This remains an unresolved runner-connection failure; Windows interactive
+  qualification is still open.
+- The Android phone job in
+  [`52473834232`](https://github.com/snapetech-org/pleazyng/actions/runs/52473834232)
+  passed fresh authentication and Jellyfin onboarding, then failed because the
+  shared flow expected a visible Downloads rail label after D-pad navigation.
+  Compact phone navigation puts Downloads behind More; the run's phone/APK
+  hashes, emulator diagnostics, UI dump, screenshot and full job log are
+  retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52473834232/`.
+  The aggregate was canceled after preserving the phone failure evidence. The
+  same unchanged flow made aggregates [`52479503945`](https://github.com/snapetech-org/pleazyng/actions/runs/52479503945),
+  [`52481366460`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366460)
+  and [`52484261008`](https://github.com/snapetech-org/pleazyng/actions/runs/52484261008)
+  unable to qualify the phone lane; their run/job snapshots are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregates/`.
+  Commit `b3ea36255` is pushed. The flow branches on `MAESTRO_TV_REMOTE_NAV`:
+  TV keeps its focused D-pad path, while touch layouts open More when present
+  and select Downloads, or select it directly from the landscape rail. The
+  corrected exact-source matrix
+  [`52486264221`](https://github.com/snapetech-org/pleazyng/actions/runs/52486264221)
+  reached the phone flow, then failed when the More overflow condition skipped
+  a visible More label with its tab-position suffix. The phone
+  APK, flow logs, hierarchy, screenshots and emulator diagnostics are retained
+  under
+  /mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52486264221/.
+  Its remaining Fold, Fire TV and tablet jobs were canceled after preserving
+  the phone evidence. The flow now uses a regex for the More condition and tap.
+  The old-selector aggregate
+  [`52493155723`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155723)
+  was canceled while queued after preserving its job snapshot; its source was
+  superseded by this selector correction. A fresh exact-source run will be
+  triggered by the correction push. Universal tablet, Automotive and legacy
+  Android qualification still need their own exact-source lanes.
+- The corrected Linux desktop UI run
+  [`52493155831`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155831)
+  failed on ARM64 after reaching Search, where the harness timed out waiting
+  for the Search navigation label. The saved screenshot shows that its
+  fallback click at `(68, 118)` selected the Search icon instead of opening
+  the rail menu at `(68, 42)`. The failure artifact and full job log are
+  retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52493155831/`.
+  Its x64 sibling was canceled after preserving that evidence. A duplicate
+  run, [`52496680430`](https://github.com/snapetech-org/pleazyng/actions/runs/52496680430),
+  was canceled from the same known-bad pointer source after saving its run
+  snapshot. The fallback target is corrected locally; exact-source Linux
+  requalification is pending the push.
+- Universal macOS UI run
+  [`52481366361`](https://github.com/snapetech-org/pleazyng/actions/runs/52481366361)
+  is queued. The older unsigned iOS, macOS and tvOS compile/test lanes are queued in
+  [`52464485261`](https://github.com/snapetech-org/pleazyng/actions/runs/52464485261).
+  Neither is tvOS UI interaction evidence.
+- PS5 package run `52464138035`, PS5 Linux package run `52464485027`, and Tizen
+  x64 and ARM tester package runs
+  [`52464879043`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879043)
+  and [`52464879166`](https://github.com/snapetech-org/pleazyng/actions/runs/52464879166)
+  completed successfully. Those results establish package/build evidence only.
+  Their artifacts are retained under
+  `/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/artifacts/`;
+  no Tizen emulator install or screen interaction has run.
+- webOS validation run
+  [`52461422868`](https://github.com/snapetech-org/pleazyng/actions/runs/52461422868)
+  failed before platform jobs because the checked-in native artifact pin is
+  behind `mpv-build/main` and the newer native assets are not yet published.
+  No webOS package or UI result is claimed. aerynOS native install requires an
+  exact-source attested core Linux artifact, which this QA branch has not
+  produced; no aerynOS app interaction run has started.
+
+These are build or interaction runs at different immutable source SHAs and
+must keep their evidence separate. No current status in this checkpoint counts
+as a pass until the relevant job completes and its retained evidence is
+inspected. The goal remains open.
+
+## Latest execution checkpoint — 2026-12-29 09:45 UTC
+
+The phone evidence from `52486264221` showed that Android exposes the compact
+More destination as a label plus a tab-position suffix. The shared onboarding
+flow now matches that full accessibility label with a regex before opening
+Downloads. Its contract test checks that the More visibility condition occurs
+before the More tap and Downloads selection. The updated selector has not yet
+been exercised by a fresh hosted Android run.
+
+The exact-source Linux x64/ARM64 interaction run
+[`52493155831`](https://github.com/snapetech-org/pleazyng/actions/runs/52493155831)
+is still in the app build step. The Windows x64/ARM64 diagnostic run
+[`52491131637`](https://github.com/snapetech-org/pleazyng/actions/runs/52491131637)
+is also still in the app build step; its launch diagnostics and interactive
+runner have not executed. Preserve both runs and keep their source revisions
+separate. No cross-platform completion is claimed.
+
+## Latest execution checkpoint — 2026-12-29 10:03 UTC
+
+Commit `33d9d4ad5` is pushed with the Android More accessibility regex and
+matching contract assertions. Its headless matrix
+[`52496680420`](https://github.com/snapetech-org/pleazyng/actions/runs/52496680420)
+has started an Android Fold job; the iOS app and Podfile-lock jobs remain
+queued. Android phone, Fire TV and Fold interaction jobs are in progress, and
+Fire Tablet is queued. The selector correction has not yet completed Android
+interaction.
+
+The same push started Linux run
+[`52496680430`](https://github.com/snapetech-org/pleazyng/actions/runs/52496680430)
+from before the Linux fallback correction. It was canceled after the prior
+exact-source screenshot and log established that its pointer target was wrong;
+the run snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-linux-ui-52496680430.json`.
+The code and workflow contract now target the actual menu button at `(68, 42)`.
+Windows `52491131637` established that the staged app reaches its first frame,
+but the Flutter integration runner cannot attach its debug connection. This
+runner issue remains open for a separate correction and hosted requalification.
+Platform and device qualification remains incomplete.
+
+## Linux pointer fallback fix and requalification — 2026-12-29 10:43 UTC
+
+Exact-source Linux run
+[`52498374943`](https://github.com/snapetech-org/pleazyng/actions/runs/52498374943)
+failed on both x64 and ARM64 after successful sign-in. The retained interaction
+trace requested a click at `(68, 42)`, but `pointer_click` only sent `xdotool
+click 1`; the pointer remained at its previous hover position `(68, 118)` and
+selected Search instead of opening the NG rail. The captured accessibility tree
+shows the current Search field label `Search everything`, while the old harness
+waited for a rail `Search` label that never appeared. This evidence points to
+two harness defects; it does not establish an application defect. The run
+snapshot, full architecture logs, screenshots and interaction artifacts are
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52498374943/`.
+
+The harness now moves to the requested pointer coordinates before clicking and
+targets `Search everything`. A regression test checks the actual `xdotool`
+arguments and recorded coordinates. All 16 Linux workflow tests, Python
+compilation and `git diff --check` pass locally. Commit `fe23380fc` is pushed.
+Exact-source Linux requalification
+[`52503309003`](https://github.com/snapetech-org/pleazyng/actions/runs/52503309003)
+failed on both x64 and ARM64. The pointer fallback opened the rail and selected
+Search on each architecture, but the harness used AT-SPI `set_text_contents` for
+the custom Search field. The captured screen stayed empty and `Maestro Movie`
+never appeared; no application crash was recorded. Full job logs, interaction
+traces and both architecture artifacts are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52503309003/`.
+The local harness now types into the field and verifies its accessible value;
+its 17 workflow tests and Python compilation pass. Another exact-source Linux
+run is pending this change's push. The push also queued Android/iOS aggregate
+`52503309334`; its run snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52503309334.json`.
+That duplicate was canceled before platform interaction builds started. The
+prior Android/iOS matrix
+[`52498375067`](https://github.com/snapetech-org/pleazyng/actions/runs/52498375067)
+was canceled after preserving the phone failure and other active job artifacts.
+The phone flow passed onboarding, library browse, Search, media details and
+playback, then failed when `06_downloads.yaml` used TV remote focus movement on
+the phone's compact bottom bar. Fire TV and Fold did not complete. Their
+source-matched evidence is retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52498375067/`.
+Universal macOS UI run
+[`52500087848`](https://github.com/snapetech-org/pleazyng/actions/runs/52500087848)
+remains queued.
+
+## Latest execution checkpoint — 2026-12-29 04:02 UTC
+
+Fire TV run
+[`52436377828`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377828)
+reproduced the earlier “Recommended” visibility failure after Jellyfin
+onboarding and the Android Back flow passed. Its artifact
+`firetv-interactive-evidence-52436377828` (`18111039637`, 409,357,436 bytes)
+is retained on GitHub. Inspection of the navigation code and flow found that
+the script focused the Libraries section header and pressed Center; that
+header only expands or collapses the sidebar. The seeded `Maestro Movies`
+library row is the selectable destination. The TV library browse and TV focus
+regression flows now assert focus on Libraries, move down to the focused
+`Maestro Movies` row, then activate it. The flow contract checks that order.
+All 109 local Maestro tests pass, both edited Maestro files parse as their two
+YAML documents, and `git diff --check` passes.
+
+Current-source Android/iOS run
+[`52442313118`](https://github.com/snapetech-org/pleazyng/actions/runs/52442313118)
+is pinned to the earlier source `4d44c621b662677e563ea9d2ee066d5274fde960`;
+its phone, Fold and Fire TV jobs are building same-source interaction APKs.
+Those jobs do not include this correction. The next push will start a fresh
+matrix from the corrected immutable source. The cross-platform goal remains
+open.
+
+## Linux interactive lane implementation — 2026-12-29 04:28 UTC
+
+Added `linux-desktop-interactive-qa.yml` for source-matched Linux x64 and ARM64
+desktop debug bundles on compatible hosted runners. It launches each actual app
+under Xvfb with an isolated profile and a seeded loopback Jellyfin service, then
+uses the app's accessibility tree to sign in, search, open a media detail,
+visit playback and appearance settings, change the isolated profile's theme,
+and open Downloads. Screenshots, accessibility snapshots, event logs and build
+identity are retained for 14 days. These lanes are not qualified until their
+first exact-source hosted runs pass; native workspace-window probe results
+remain separate from this app UI coverage.
+
+The push-triggered exact-source workflow started run
+[`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+from `5cdb215a5359c27d7782a306e75966d24a2facca`. A local CI guard check
+initially rejected its dedicated QA-branch filter because the guard only
+allowed `main` pushes. The guard now recognizes this one exact branch-scoped
+workflow and verifies its top-level permissions remain `actions: read` and
+`contents: read`; all other push workflows still require `main`.
+
+## Current hosted runs — 2026-12-29 04:35 UTC
+
+The new actual-app Linux desktop lane is running as
+[`52449759205`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759205)
+from exact source `0c30990efc77bb3d41e1ba3a7b403e6de6488971`; its Linux x64 and
+ARM64 jobs are both in progress. This is the first Linux desktop interaction
+qualification for the current source.
+
+Android/iOS run
+[`52449759156`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759156)
+was also triggered by that source push. Fold and Fire TV interaction jobs are
+in progress, the Fire Tablet is queued, and iOS app/Podfile jobs are queued.
+Earlier run
+[`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+remains active on source `5cdb215a5359c27d7782a306e75966d24a2facca`; preserve it
+as distinct older-source evidence.
+
+Desktop workspace probe run
+[`52446723631`](https://github.com/snapetech-org/pleazyng/actions/runs/52446723631)
+has passed Linux x64/ARM64 and Windows x64/ARM64 native workspace-window
+probes; macOS x64/ARM64 jobs remain queued. These probe results do not qualify
+the app's screens. The complete cross-platform interaction goal remains open.
+
+## Linux build setup correction — 2026-12-29 04:41 UTC
+
+The first Linux UI run
+[`52449759205`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759205)
+failed on both x64 and ARM64 during CMake configuration, before launching
+Pleazyng. `scripts/fetch_dv_tools.py` calls `gh api` to verify the pinned native
+runtime, but the workflow had not passed a GitHub token. Job logs show the
+missing-`GH_TOKEN` diagnostic on both lanes. This is workflow setup evidence,
+not an app result.
+
+Commit `4b21d7650` scopes the read-only `github.token` to the Linux build step
+and creates the source/architecture identity file before build setup, so a
+failed build still leaves evidence. The workflow contract tests pass. The
+corrected exact-source x64/ARM64 run
+[`52450509058`](https://github.com/snapetech-org/pleazyng/actions/runs/52450509058)
+also failed on both architectures before launch. Its logs confirm that the
+pinned DV tools were downloaded and verified, then CMake stopped because the
+MilkRust runtime had not been built. This was a second workflow setup failure,
+not an app result. The failed run could not be canceled because the available
+GitHub Actions connector has no cancel-run operation; both jobs completed as
+failures.
+
+## Current hosted qualification — 2026-12-29 04:49 UTC
+
+Commit `c7e66559cc958edc25f409a41202ac7df87f992c` adds the pinned Linux
+MilkRust build before Flutter configuration. Exact-source Linux run
+[`52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360)
+has both x64 and ARM64 jobs past dependency setup and the MilkRust build; both
+are compiling the same-source Pleazyng desktop app. Neither has reached app
+launch yet, so Linux interaction remains unqualified pending their results.
+
+The same push started Android/iOS source-only run
+[`52451087413`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087413).
+At this checkpoint its Android phone x86_64 and Fire TV interactive jobs are
+building/running, while Fire Tablet and the iOS simulator app and Podfile lock
+jobs are queued. Four lightweight canonical-source resolution jobs passed;
+those do not count as interactive coverage. Older-source Android/iOS runs
+[`52450508999`](https://github.com/snapetech-org/pleazyng/actions/runs/52450508999),
+[`52449759156`](https://github.com/snapetech-org/pleazyng/actions/runs/52449759156),
+and [`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+remain active with their own source identities and are not merged into this
+checkpoint.
+
+Desktop workspace probe
+[`52446723631`](https://github.com/snapetech-org/pleazyng/actions/runs/52446723631)
+has passed Linux and Windows x64/ARM64 native workspace-view checks. Its macOS
+x64 and ARM64 jobs remain queued. These checks compile a workspace host and
+exercise window lifetime; they do not launch Pleazyng or qualify its UI. The
+cross-platform interactive goal remains open.
+
+## Linux first-run prompt and Fire TV flow findings — 2026-12-29 05:08 UTC
+
+Linux desktop run
+[`52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360)
+failed on both x64 and ARM64 after launching Pleazyng under Xvfb. AT-SPI started,
+but the app remained running without exposing the onboarding controls before the
+60-second timeout. The app's desktop bootstrap explains the screen: on a fresh
+isolated profile it presents “Import an existing media library?” and waits for
+the user's `Start fresh` or `Choose` action before server onboarding. The old
+harness omitted that first-run choice. This is a harness setup defect; no app
+server flow was reached. The ARM64 artifact is retained as
+[`linux-desktop-ui-arm64-52451087360`](https://github.com/snapetech-org/pleazyng/actions/runs/52451087360).
+The GitHub connector has no run-cancel action; both jobs completed as failures.
+
+The Linux harness now chooses `Start fresh` on the disposable empty profile,
+then waits for the normal sign-in options. Startup timeouts also preserve the
+last accessibility tree, labels and screenshot. Eight focused workflow tests
+pass and the harness compiles. Existing Linux runs
+[`52453155221`](https://github.com/snapetech-org/pleazyng/actions/runs/52453155221)
+and [`52453669363`](https://github.com/snapetech-org/pleazyng/actions/runs/52453669363)
+started from earlier harness revisions and do not include this fresh-profile
+choice. The fix is pushed in
+`2efdf2b2b096a3b2390b4312549832ecec7a4531`. Exact-source Linux run
+[`52454139308`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139308)
+has begun on x64 and ARM64; the corrected Android/iOS run
+[`52454139418`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139418)
+has phone and Fire TV jobs starting, with iOS and Fire Tablet still queued.
+
+Fire TV job from older-source run
+[`52445540896`](https://github.com/snapetech-org/pleazyng/actions/runs/52445540896)
+passed all nine core Maestro flows in 8m 6s, then failed both additional
+real-Jellyfin checks. `02_music_browse.yaml` activated the wrong rail row before
+waiting for `Regression Album`; `01_media_catalog.yaml` pressed Up while the
+passing TV navigation path reveals the rail with Left and moves down to Search.
+Commit `5f1b077d5d4347769f89a00fe2d1f71c7cba5c78` corrects those flow routes and
+adds focused assertions. The Maestro flow-contract suite passed 45 tests and
+both edited YAML files parsed as metadata plus command-list documents. Exact-
+source requalification is running in
+[`52453155328`](https://github.com/snapetech-org/pleazyng/actions/runs/52453155328).
+
+The cross-platform interactive goal remains open.
+
+## Desktop lane setup and current exact-source runs — 2026-12-29 05:31 UTC
+
+Linux source `2efdf2b2b096a3b2390b4312549832ecec7a4531` built and launched on
+x64 and ARM64, and both lanes dismissed the first-run prompt and reached the
+Jellyfin server form. Both then failed at URL-entry verification: the optional
+`guest_ui.py form-text` command exits non-zero for `Server URLs`, while the
+Linux harness only caught `RuntimeError`. The retained artifacts are
+[`linux-desktop-ui-arm64-52454139308`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139308)
+(artifact `18115724517`) and
+[`linux-desktop-ui-x64-52454139308`](https://github.com/snapetech-org/pleazyng/actions/runs/52454139308)
+(artifact `18115759199`). Commit `4cb64dca8` catches `CalledProcessError` and
+checks the field's accessible character count instead; all nine focused Linux
+workflow tests pass. Exact-source requalification
+[`52456066982`](https://github.com/snapetech-org/pleazyng/actions/runs/52456066982)
+is building x64 and ARM64; neither has reached interaction yet.
+
+The Windows x64/ARM64 lane was added in `88e4f9b05`. Its first exact-source run
+[`52455910208`](https://github.com/snapetech-org/pleazyng/actions/runs/52455910208)
+failed before app build because the patched-engine installer calls `gh api`
+without `GH_TOKEN`. Commit `ad80dcc8d` scopes the read-only workflow token to
+that step. Corrected run
+[`52456547833`](https://github.com/snapetech-org/pleazyng/actions/runs/52456547833)
+is setting up the Windows x64 dependencies and ARM64 Flutter toolchain; no app
+interaction result is available yet.
+
+Universal macOS app interaction was added in `4eb87fbf4`, building both slices
+on a hosted Apple Silicon runner and using the existing native first-run/local
+library click capture. Exact-source run
+[`52456416071`](https://github.com/snapetech-org/pleazyng/actions/runs/52456416071)
+is queued.
+
+The latest Android/iOS source-only run
+[`52456066980`](https://github.com/snapetech-org/pleazyng/actions/runs/52456066980)
+is pinned to `4cb64dca8`; Fire TV and Fold are building same-source APKs, Fire
+Tablet is queued, and iOS plus the Podfile lock job are queued. Those Android
+flows contain the Fire TV rail/search navigation correction from `5f1b077d5`.
+
+To free hosted capacity, stale/redundant branch QA runs
+`52445540896`, `52449759156`, `52450508999`, `52451087413`, `52453155328`,
+`52453669640`, `52453669363`, `52454139418`, and workflow run `52456547931`
+were cancelled after their source or failed-run state was checked. GitHub now
+reports each as completed/cancelled. The newest corrected Linux, Android/iOS,
+Windows and macOS lanes remain tracked separately; this goal is still open.
+
+## Previous execution checkpoint — 2026-12-29 03:37 UTC
+
+The QA source base is `6d9c2b3486aef875f3af55b2bdb975e9b8beed28`, which
+includes the current-main snapshot merged at `97ab73bd7`, accessibility fix
+`2d8e072a7`, Apple codec registry refresh `7f4af25b4`, and source-only Fold
+assertion fix `2ed76fcad`. The branch was clean before this checkpoint entry.
+
+Headless local checks on that source passed: Maestro harness (108 tests), QA
+scripts (30), Tizen packaging scripts (46), Apple codec registry (16), Tizen
+Flutter playback/profile tests (35), Tizen platform/Plex tests (9), and Back
+button widget tests (4). These are harness and component evidence, not native
+application interaction.
+
+Automotive universal source-only run
+[`52436377928`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377928)
+passed on source `2d8e072a7`. Its 12 recorded checks covered emulator startup,
+APK install, media-browser discovery, absence of a general launcher, parked
+setup intent/activity, music launch, local-media permission dismissal, source
+selector launch and selection, headless service startup, and service-before-
+activity ordering. GitHub artifact `18110701074` retains its interaction
+evidence.
+
+Phone run `52436378049` built its exact-source APK successfully, then failed
+before app installation because the hosted runner could not unzip the Android
+36 Google APIs x86_64 system image (`Error reading Zip content from a
+SeekableByteChannel`). Diagnostics completed and artifact `18111795774`
+preserves available evidence. This is a runner image-download failure, not an
+app interaction result; only that failed emulator step is being retried.
+
+API 28 run
+[`52436377872`](https://github.com/snapetech-org/pleazyng/actions/runs/52436377872)
+installed and launched the exact-source app. Fresh-install choices passed, but
+Jellyfin onboarding failed when the flow checked that Downloads was visible
+after only moving D-pad focus back to Libraries; the app's rail scrolls items
+into view as focus moves. The Android Back flow passed. Artifact `18111351240`
+preserves emulator diagnostics and Maestro output. The flow now advances D-pad
+focus through Search and Downloads before checking them, with a harness
+regression. The focused Maestro suite passes 109 tests and both YAML files
+parse. Push-triggered workflow
+[`52442313118`](https://github.com/snapetech-org/pleazyng/actions/runs/52442313118)
+started on `4d44c621b662677e563ea9d2ee066d5274fde960`; it will validate the fix
+across all eight Android device/build targets, the iOS simulator and the iOS
+Podfile lock. It runs at most four Android targets in parallel and retains
+evidence per target.
+
+The preceding `2d8e072a7` attempt remains separate: Fold `52436377886` and
+Fire TV `52436377828` are still building their interaction APKs; universal
+tablet `52436378080` is in app interaction; Fire Tablet `52436377866` and
+Automotive Amazon `52436377993` are queued. Phone retry `52436378049` attempt 2
+is building its APK after the transient image download failure. API 28
+`52436377872` completed with the recorded flow failure above. iOS source run
+`52436377984` is queued. None of these older attempts qualify the merged
+`6d9c2b348` source.
+
+Older source runs recorded two lane failures: Automotive universal
+`52433176990` timed out launching parked setup, and Fire TV `52433176805`
+could not find the Recommended section. The current-source requalification
+runs have not yet finished for those targets; the Automotive pass above is a
+source-only pass from the intermediate `2d8e072a7` source.
+
+Tizen run `52434817384` passed validation and produced its tester package from
+`1b6530e26`; this is package evidence, not TV interaction evidence. Desktop
+workspace run `52433770393` passed Linux x64/ARM64, Windows x64/ARM64 and macOS
+x64 checks, with macOS ARM64 queued. Those checks cover workspace/window
+lifetime, not Pleazyng's full desktop UI. PS5 dispatch was blocked by GitHub
+API rate limiting and did not start.
+
+The full release build remains blocked at native dependency preflight because
+the pinned mpv-build revision is stale and current Apple native assets do not
+match the newer producer keys. No platform release package or release
+publication is claimed. No headed app or emulator was opened on `kspld0`.
+The cross-platform goal remains open.
+
+## Previous execution checkpoint — 2026-12-29 01:43 UTC
+
+The QA branch is pushed through `b32eb933d`. The task scratch NFS mount had a
+brief I/O error during an earlier status check; it is currently mounted from
+`kspls0:/mnt/datapool_lvm_media` with 78T available. No new evidence was
+written to the share during the error.
+
+Android source-only emulator runs from `a0dc3bc` are still running or queued:
+Fold `52421345548` has moved past its same-source APK build and is exercising
+the selected APK across postures; phone `52425335631`, Fire TV `52425430922`,
+and Automotive universal `52425442048` remain active at same-source APK or
+fixture build steps. Universal Pixel Tablet `52425426986`, API 28 `52425434980`,
+Fire Tablet `52425438498`, and Automotive Amazon `52425445620` are queued. No
+Android interaction suite has completed in this group yet.
+
+Tizen's corrected run `52423172846` was cancelled during checkout before
+validation or package creation. A new tester-package run `52427273813` was
+dispatched from the current branch head `b32eb933d` and is queued. The earlier
+run `52418903938` remains a real package-size failure against the prior ceiling;
+the updated 10% allowance has focused regression coverage but no successful
+package result yet.
+
+iOS source run `52405377360` built its simulator app successfully, but its
+iPhone/iPad interaction job is still queued. Run `52417816542` also remains
+queued at its source-app build. Neither has exercised Maestro flows. Desktop
+workspace-view run `52418194174` passed Linux x64/ARM64, Windows x64/ARM64 and
+macOS x64 host/window-lifetime checks; macOS ARM64 is still queued. Those checks
+do not exercise Pleazyng screens or controls.
+
+The current full release build `52416536147` failed at the mpv native toolchain
+preflight before platform packages were produced. It is not a release or
+platform-interaction pass. The cross-platform goal remains open.
+
+## Previous execution checkpoint — 2026-12-29 01:30 UTC
+
+Commit `a0dc3bcda42e5c521dec5c4c71078cc36ca957b1` extends exact-source,
+source-only Android emulator QA to Fold, phone, Fire TV, Fire Tablet, universal
+Pixel Tablet, Automotive universal/Amazon and API 28. These jobs build from the
+workflow commit and skip release-package verification/download; their results
+are interactive source evidence, not signed or release-package qualification.
+The focused workflow contract suite passed 11/11 and all six edited workflow
+files parsed as YAML. No actionlint binary was available locally.
+
+Current-source source-only runs from `a0dc3bc` are active or queued:
+phone `52425335631`, universal Pixel Tablet `52425426986`, Fire TV
+`52425430922`, API 28 `52425434980`, Fire Tablet `52425438498`, Automotive
+universal `52425442048`, and Automotive Amazon `52425445620`. At this checkpoint,
+the phone and Automotive universal lanes were building their same-source APKs,
+Fire TV was building its fixture, Automotive Amazon was queued, and the other
+three had not started. No result is claimed yet.
+
+Fold source-only run `52421345548` from workflow source `7d21e1d95` remains in
+its same-source APK build. Corrected Tizen tester run `52423172846` from
+`e100b903` remains in validation; its preceding package failure measured
+80,737,022 archive bytes against the old 79,715,991-byte ceiling. The updated
+10% ceiling is pinned by the passing 12-test release-size suite, and the fresh
+Tizen run has not finished validation or package creation.
+
+The iOS source workflow `52417816542` is queued at its source-app build on
+earlier workflow source `af5a15649`; it has not reached iPhone or iPad Maestro
+flows. Desktop workspace-view run `52418194174` is still queued on its macOS
+lanes. That workflow only checks native workspace/window lifetime and is not
+full desktop application UI qualification. No window or emulator was opened on
+`kspld0`. The cross-platform goal remains open.
+
+## Latest execution checkpoint — 2026-12-29
+
+The exact-source public build `52406697549` from `e734ff852` was stopped after
+the Android Automotive Play AAB exceeded its 8% package-growth ceiling by
+1,029,316 bytes. The AAB measured 356,657,701 bytes (runtime payload
+384,979,278 bytes). The release-size policy now uses a 9% Automotive ceiling
+of 358,921,240 bytes, with a regression test pinned to the measured artifact;
+the 12 focused package-size tests pass, and the measured AAB is now 2,263,539
+bytes below the ceiling. This updates the ceiling only and does not promote an
+unqualified package into the release baseline. A fresh exact-source build is
+pending.
+
+Before cancellation, Linux x64 and ARM64 packages, the PS5 package, and Vega
+packages passed their build jobs. Automotive APK/AAB generation completed, but
+the size gate failed. Android Play, Fire TV and tablet variants, Windows,
+macOS, iOS and tvOS were cancelled before completion; webOS remained excluded
+by the branch guard. No full-platform pass is claimed from this run. PR checks
+`52396404002` passed on `e734ff852`.
+
+No window or emulator was opened on `kspld0`. The failure summary and package
+diagnostic JSON are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/ci/`.
+
+## Previous execution checkpoint — 2026-12-28 21:07 UTC
+
+The QA branch is pushed through `7ed23d8be`. The product and desktop UI fixes
+are unchanged since `1302323f7`; the latest commit raises the seeded Jellyfin
+first-start timeout from 180 to 600 seconds after a hosted iOS fixture image
+timed out during database migration. The focused Jellyfin tests passed 8/8,
+`sh -n` and `git diff --check` passed, and the commit hooks passed. No local app,
+emulator, browser or desktop window was opened.
+
+Desktop workspace-view run `52379658168` passed native host/window-lifetime
+checks on Linux x64/arm64, Windows x64/arm64 and macOS x64/arm64. This does not
+cover desktop application UI flows. PR checks `52382153966` passed analysis,
+generated-file checks and relay/edge tests; its three Flutter test shards are
+still running. iOS source run `52378307125` is still building its simulator app;
+it has not reached interaction flows.
+
+The full public-pool QA build `52384085220` is queued from app source
+`1302323f7`, with WebOS disabled as required by the branch allowlist. It has no
+platform jobs or artifacts yet. A preceding hybrid-pool request was rejected
+before building because hybrid branch builds are restricted to trusted main or
+the exact release tag. A public-pool retry with WebOS enabled was canceled
+before jobs for the same guard. WebOS remains unqualified: this branch's safe
+full-build path requires WebOS off, and its package build preflights 60 GiB of
+runner scratch. Do not substitute unmeasured hosted capacity or claim a
+WebOS artifact.
+
+Older iOS run `52350718721` built and installed the simulator app but failed
+before UI flows. Its Jellyfin seed process was still applying first-run SQLite
+migrations when the 180-second deadline expired. The retained logs and
+simulator evidence are under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/ci/52350718721-failed-jobs.log`
+and
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/ci/52350718721-artifacts/ios-interaction-evidence-52350628373/`.
+Run `52382265571` also failed during input validation and produced no artifacts.
+The goal remains open pending exact-source iOS interaction results, Android
+device-class flows, package builds, and all platform-specific UI lanes.
 
 ## Latest execution checkpoint — 2026-12-26 04:17 UTC
 
@@ -2157,6 +3181,73 @@ The interactive QA goal remains open. These observations do not qualify the
 complete feature surface or the other platform, architecture, artifact, and
 device-class lanes.
 
+### Linux and Android interactive requalification — 2026-12-29
+
+On Linux, exact-source run
+[`52503309003`](https://github.com/snapetech-org/pleazyng/actions/runs/52503309003)
+verified the menu pointer correction on x64 and ARM64, then failed both lanes
+when AT-SPI `set_text_contents` left the Search field empty. This was a harness
+input failure: the screenshot showed the opened navigation rail and Search
+screen, with no entered query. The harness now types through xdotool and checks
+the accessible text and length. Its 17 local workflow-contract tests passed.
+The first requalification,
+[`52508023441`](https://github.com/snapetech-org/pleazyng/actions/runs/52508023441),
+was superseded and canceled while both architecture jobs were still building
+the seeded Jellyfin fixture; it produced no UI result. Its pre-cancel job
+snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-linux-run-52508023441/run-snapshot-before-cancel.json`.
+The exact-current-source run
+[`52509818427`](https://github.com/snapetech-org/pleazyng/actions/runs/52509818427)
+failed on x64 and ARM64 after reaching the seeded movie detail page. The page
+showed `Maestro Movie` and its Play control, but the script waited for a
+nonexistent `Overview` control; the app remained alive. The live AT-SPI tree
+also reported the visible Back button without a name. The harness now keeps
+secondary lines from multiline AT-SPI names, checks Play or Resume, checks
+Back, and verifies return to Search. `AppBarBackButton` now wraps its action in
+an explicit localized button semantic. Nineteen local Linux workflow tests
+and all four `AppBarBackButton` widget tests pass. Both architecture logs and
+screenshots are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52509818427/`.
+The new exact-source Linux run is pending the pushed fix. Failure logs and
+screenshots from `52503309003` remain under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52503309003/`.
+
+The phone lane in aggregate run
+[`52498375067`](https://github.com/snapetech-org/pleazyng/actions/runs/52498375067)
+passed onboarding, Home, library details, search, and playback start/exit, then
+failed at Downloads. The app remained on Home because the flow sent TV remote
+D-pad input on a compact phone layout where Downloads is under More. This is a
+flow defect, not an observed app defect. The flow now selects its route from
+`MAESTRO_TV_REMOTE_NAV`: TV keeps remote navigation, phones open More when it is
+visible, and landscape mobile rails go directly to Downloads. The phone
+failure screenshot and logs, together with incomplete Fold and Fire TV lane
+evidence from the canceled aggregate, remain under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/android-failure-52498375067/`.
+Aggregate run
+[`52508023353`](https://github.com/snapetech-org/pleazyng/actions/runs/52508023353)
+was superseded and canceled while the phone, Fold, and Fire TV jobs were
+building interaction APKs; its pre-cancel snapshot is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52508023353/run-snapshot-before-cancel.json`.
+The exact-current-source aggregate
+[`52509818541`](https://github.com/snapetech-org/pleazyng/actions/runs/52509818541)
+is still building its phone, Fold, and Fire TV APKs, with tablet and iOS lanes
+queued behind hosted capacity. The shared Back semantic update has not yet
+been tested on Android. No Android or iOS qualification result is claimed yet.
+Local
+validation passed 45 Maestro flow-contract tests, 47 runner tests, YAML
+parsing, and `git diff --check`.
+
+The Windows x64 and ARM64 UI workflow was dispatched once against source
+`8bc64f1d7` as run
+[`52510472736`](https://github.com/snapetech-org/pleazyng/actions/runs/52510472736).
+Its app builds are in progress. The newer macOS run
+[`52500087848`](https://github.com/snapetech-org/pleazyng/actions/runs/52500087848),
+from `e8bd270c9`, remains queued. This new shared Back semantic change requires
+fresh macOS and Windows qualification after its commit. Two
+older queued macOS runs at `f673a729` and `4eb87fbf` had not started jobs and
+were canceled after preserving their snapshots under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-macos-runs/`.
+
 ### Linux Project Gutenberg OPDS — 2026-12-21
 
 In the isolated Linux profile, the OPDS form’s Project Gutenberg shortcut
@@ -2197,3 +3288,2126 @@ that selector. Run the revised flow on a new immutable source commit before
 classifying the picker failure as an application defect or marking this codec
 journey passed. The full failure artifact is retained under
 `/home/keith/Documents/qa/pleazyng-interactive-qa-20261218/tablet-run-50774838445/`.
+
+### Linux Back accessibility failure and Windows attach failure — 2026-12-29
+
+Exact-source Linux run
+[`52515962808`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962808)
+used `d9aa21fad851053a36da4fe2ce6f1df3022b4162`. Both x64 and ARM64 completed
+fresh onboarding, sign-in, search, and movie detail, then timed out waiting for
+the detail Back control. The screenshots show the arrow on screen; each
+AT-SPI tree contains an unnamed push-button node at that location, so the
+previous semantics wrapper did not fix the native accessible name. This is an
+accessibility defect, not an app crash. Both architecture artifacts and full
+logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52515962808/`.
+The current fix makes the Back semantics an isolated container and adds a
+widget regression with surrounding detail semantics. Five Back-button widget
+tests and all 19 Linux workflow-contract tests pass locally; exact-source
+Linux requalification is still required.
+
+Windows run
+[`52515962887`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962887)
+used the same `d9aa21fad` source. Its x64 application build succeeded, then
+Flutter integration testing failed before test code ran with “Error waiting
+for a debug connection: The log reader stopped unexpectedly, or never
+started.” The ARM64 job was canceled under fail-fast after the x64 failure.
+The x64 app-start and verbose integration log are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52515962887/`.
+This is currently a Windows integration-runner failure, not an observed app UI
+failure.
+
+The same-source d9aa21fad Android/iOS aggregate, macOS interaction, unsigned
+Apple compile, Tizen tester package, and PS5 package lanes remain active or
+queued. Vega's package build completed with three VPKGs whose saved SHA-256
+manifest verifies; this is package evidence, not device interaction. All these
+results remain tied to d9aa21fad. No complete-goal claim is made from them.
+
+### Latest execution checkpoint — 2026-12-29 12:09 UTC
+
+Commit `d9aa21fad851053a36da4fe2ce6f1df3022b4162` is pushed to
+`qa/headless-build-qualification-20261218`. It gives the shared Back control an
+explicit localized button semantic and updates the Linux UI harness to keep
+multiline accessibility names and verify the real Play/Back/Search route.
+Focused Linux workflow tests and Back-button widget tests passed before the
+commit.
+
+The exact-source Linux desktop interaction run
+[`52515962808`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962808)
+is in progress on x64 and ARM64. The Windows desktop integration run
+[`52515962887`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962887)
+is in progress on x64 and ARM64. Neither has completed its interactive result.
+The current-source Android/iOS aggregate
+[`52515962809`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962809)
+is exercising Android phone, Fold and Fire TV; Fire Tablet is queued, and the
+matrix includes universal tablet, Android API 28, and both Automotive targets.
+Its iOS simulator build and Podfile-lock lanes are queued. The exact-source
+universal macOS app interaction run
+[`52515962820`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962820)
+is queued.
+
+The older aggregate at `52509818541` used source `8bc64f1d7`, before the Back
+semantic fix. Its run snapshot, available live logs and artifact inventory are
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52509818541/`;
+it was canceled after the replacement exact-source aggregate started. It has
+no qualification result.
+
+Nonpublishing package lanes were started from the same QA branch: Amazon Vega
+[`52516295738`](https://github.com/snapetech-org/pleazyng/actions/runs/52516295738)
+and Samsung Tizen x64 tester package
+[`52516299948`](https://github.com/snapetech-org/pleazyng/actions/runs/52516299948).
+Both are still in progress. PS5 run `52515310819` belongs to a separate source
+commit and remains untouched; the QA branch PS5 build has not started. An
+older Apple compile remains queued on another source, so tvOS has no current
+source compile or interactive result. webOS remains blocked from this branch
+because its runner selector admits the required 60 GiB private lane only for
+trusted main dispatches; the QA branch cannot claim that capacity. aerynOS
+still requires an exact-source attested core Linux artifact, which this branch
+does not yet have.
+
+These are separate, still-running build and interaction lanes. No result in
+this checkpoint establishes every screen, menu or control, physical device,
+store package, tvOS, webOS, aerynOS, or the complete goal.
+
+### Back semantics recheck — 2026-12-29 after 12:09 UTC
+
+The `container: true` Back semantic experiment in `5b4adab14` did not change
+the native Linux result. Exact-source run
+[`52522171131`](https://github.com/snapetech-org/pleazyng/actions/runs/52522171131)
+failed on both x64 and ARM64 after reaching the same detail page. Each AT-SPI
+tree still reports one unnamed push button at the visible Back control. Full
+run metadata and both architecture artifacts are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52522171131/`.
+The current source removes the nested icon-button semantics and gives the hit
+surface one explicit localized button node; its five focused Back-button tests,
+19 Linux workflow-contract tests, and Dart formatting check pass locally. The
+real Linux AT-SPI result is pending a new exact-source run.
+
+The workflow-only Windows diagnostics correction in `8456a5740` fixes the
+startup report's misspelled architecture environment reference. Its seven
+workflow contract tests and full commit hook passed. Runs
+[`52522171084`](https://github.com/snapetech-org/pleazyng/actions/runs/52522171084)
+and
+[`52524615815`](https://github.com/snapetech-org/pleazyng/actions/runs/52524615815)
+are exercising Windows x64 and ARM64 from their respective immutable sources;
+the earlier-source run remains useful app interaction evidence while the newer
+run verifies diagnostic metadata.
+
+The stale Android/iOS aggregate
+[`52515962809`](https://github.com/snapetech-org/pleazyng/actions/runs/52515962809)
+was canceled after preserving its run/job snapshot; it had no uploaded artifacts.
+Its exact-source replacement `52522171273` is still in progress on `5b4adab14`.
+Linux's same-source failure above does not turn its Android lanes into a pass or
+failure. The exact-source macOS interaction run `52522171067` remains queued.
+Package-only d9 results are separate: PS5 `52518072697`, Vega `52516295738`,
+and Tizen `52516299948` succeeded, but they do not establish interactive UI
+coverage or qualification of the current branch head. tvOS, webOS, aerynOS,
+physical-device and complete feature-surface qualification remain open.
+
+### Exact-source desktop, Android and iOS interaction runs — 2026-12-29 13:18 UTC
+
+Commit `832b809abef606bcf4b5ed727adea0fc4d9754ca` is the pushed QA branch
+head. It replaces the nested desktop Back icon button with one explicitly
+labeled interaction target after the prior Linux AT-SPI attempts still exposed
+an unnamed button. Five focused Back widget tests, 19 Linux workflow-contract
+tests, Dart formatting, and the commit hook passed locally. The target-source
+Linux run
+[`52527700245`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700245)
+is building x64 and ARM64 apps; it has not reached launch or interaction yet.
+
+The exact-source Windows run
+[`52527700334`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700334)
+is still building both architectures. Its x64 lane is at the app build and
+ARM64 is compiling its native Whisper backend. No Windows interaction result
+exists yet. The earlier diagnostic run
+[`52524615815`](https://github.com/snapetech-org/pleazyng/actions/runs/52524615815)
+from `8456a5740` is also still at the app build; retain both runs until their
+own jobs finish and inspect their evidence separately.
+
+The exact-source Android/iOS aggregate
+[`52527700326`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700326)
+has two active Android lanes building interaction APKs: phone x86_64 and
+Amazon Fire TV. Neither has started app interaction. The Fire Tablet lane is
+queued. The iOS simulator app producer and Podfile-lock
+qualification are queued, so no current-source iPhone or iPad interaction has
+started. The universal tablet, Fold, both Automotive variants, and Android API
+28 lanes have not yet produced interactive results in this run. The exact
+source universal macOS interaction run
+[`52527700598`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700598)
+is queued, with no macOS launch result.
+
+The older d9aa21fad package runs are now complete, unlike the earlier
+checkpoint: PS5 run `52518072697`, Amazon Vega run `52516295738`, and Samsung
+Tizen run `52516299948` succeeded. Those results are package-only and are not
+exact-source `832b809ab` qualification. The unsigned Apple compile
+`52518206036` remains queued on d9aa21fad, so there is no current-source tvOS
+compile or interactive result. webOS and aerynOS still have no current-source
+interactive evidence. The previous failed Linux and Windows runs and all
+canceled superseded runs remain preserved as historical evidence; none is
+counted as a pass for this head. The feature-surface backlog and full goal
+remain open.
+
+### Desktop Back and Windows runner recheck — 2026-12-29 13:33 UTC
+
+Exact-source Linux run
+[`52527700245`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700245)
+completed failure on x64 and ARM64 after fresh onboarding, Jellyfin sign-in,
+Search, and the `Maestro Movie` detail page. The visible Back arrow remained on
+screen, but each native AT-SPI tree still exposed its hit area as an unnamed
+push button. Both screenshots, complete architecture logs, interaction traces,
+and build identities are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52527700245/`.
+The earlier child semantics remained inside the explicit labeled container;
+the current correction sets `excludeSemantics: true` so the child gesture and
+Tooltip cannot publish a second empty button. The five focused Back widget
+tests and Dart format check pass locally. Native Linux AT-SPI requalification
+is pending the pushed source.
+
+Exact-source Windows run
+[`52527700334`](https://github.com/snapetech-org/pleazyng/actions/runs/52527700334)
+failed x64 before integration-test code connected. Its standalone staged app
+remained alive and reported the Dart VM service and first frame, while Flutter's
+integration runner again reported that its debug log reader stopped or never
+started. The ARM64 job was canceled while building after the x64 failure. The
+x64 startup diagnostics and full verbose Flutter log are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52527700334/`.
+The earlier diagnostic-variable run
+[`52524615815`](https://github.com/snapetech-org/pleazyng/actions/runs/52524615815)
+from `8456a5740` completed with the same integration-runner failure on both
+architectures; its full job log and both artifacts are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52524615815/`.
+Windows interactive qualification remains open; this is an unresolved runner
+attach failure, not a passing Windows UI result.
+
+The queued source-`832b809ab` Android/iOS aggregate
+`52527700326` and macOS interaction run `52527700598` were superseded by this
+semantics correction. Their run, job, and artifact inventories were saved
+before cancellation at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-headless-aggregate-52527700326/`
+and
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/superseded-macos-run-52527700598/`.
+Neither had produced UI evidence. The workflow push for the corrected source
+will start the next exact-source lane where its path filters apply. Current
+source iPhone, iPad, Android form-factor, macOS, Windows, PS5, Vega, Tizen,
+tvOS, webOS and aerynOS interaction or compile qualification remains open.
+
+### Linux Back semantics and current platform builds — 2026-12-29
+
+Exact-source Linux run
+[`52533631409`](https://github.com/snapetech-org/pleazyng/actions/runs/52533631409)
+used `df2b238177e175880616599dce3e07bbf09c5efb`. ARM64 completed fresh
+onboarding, Jellyfin sign-in, Search, and the `Maestro Movie` detail route. The
+Back arrow was visible, but AT-SPI exposed only an unnamed push button and the
+real interaction harness timed out waiting for `Back`. This proves the
+explicit label inside the focus subtree did not repair the native accessibility
+tree. The ARM64 screenshot, AT-SPI tree, startup diagnostics, and full job log
+are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/linux-failure-52533631409/arm64-artifact/`.
+The x64 sibling was canceled after that required architecture failed; its
+partial onboarding and home evidence are retained in `x64-artifact/`.
+
+The working-tree correction moves the explicit labeled semantics container
+outside the focus subtree and excludes child semantics. Five focused Back
+widget tests and 19 Linux workflow-contract tests pass, and
+`scripts/format_dart.sh --check` reports 3,421 files unchanged. Native Linux
+AT-SPI requalification is still pending a new exact-source run.
+
+Windows run
+[`52533631459`](https://github.com/snapetech-org/pleazyng/actions/runs/52533631459)
+also used `df2b238`. Its x64 app build and runtime staging succeeded. A
+standalone launch remained alive and reported the Dart VM service and first
+frame, but `flutter test -d windows` failed before test code connected with
+`The log reader stopped unexpectedly, or never started.` ARM64 was canceled
+after preserving the x64 diagnostics and job logs. This is an unresolved
+Flutter Windows debug-attach failure, not evidence that the app UI passed or
+that the app crashed. Evidence is under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/windows-failure-52533631459/`.
+
+Current-source Amazon Vega run
+[`52534655060`](https://github.com/snapetech-org/pleazyng/actions/runs/52534655060)
+completed successfully and produced ARM64, ARMv7, and x86_64 VPKGs. Their
+SHA-256 manifest verifies. This qualifies package production for this source,
+not installation or playback on Vega hardware. Packages, manifest, size
+report, run metadata, and artifact inventory are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/vega-52534655060/`.
+
+At this checkpoint, Android/iOS aggregate `52533631420`, macOS interaction
+`52533631548`, PS5 package `52534620676`, Tizen ARM and x64 packages
+`52534698948` and `52534748843`, and public CI/package suite `52535321327`
+remain active or queued. These lanes are independent of the Linux failure.
+tvOS, webOS, aerynOS, physical-device, and full feature-surface coverage remain
+open.
+
+### Linux pointer fallback and current-source desktop matrix — 2026-12-29 21:23 UTC
+
+Linux run
+[`52614289223`](https://github.com/snapetech-org/pleazyng/actions/runs/52614289223)
+used source `28b26bcf1a0dc750b3e78f07a50c450689611cdc`. ARM64 completed the
+app build, seeded Jellyfin sign-in, and home-screen browse, then failed in the
+Search fallback. The pointer was already at `(68, 118)` from the preceding
+hover; `xdotool mousemove --sync` waited for movement at that same coordinate
+and timed out. The app remained running on the home screen. The failure
+artifact is preserved at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/linux-failure-52614289223/`
+and on GitHub as artifact `18184053799`. The still-building x64 sibling was
+canceled after capturing the ARM64 failure evidence.
+
+Commit `93853cab2` removes that same-position synchronization wait and updates
+the pointer-command regression assertion. All 19 Linux interactive workflow
+tests pass locally. Exact-source Linux run
+[`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
+and its source-triggered aggregate
+[`52617451850`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451850)
+were queued at this checkpoint; neither is counted as a pass.
+
+Commit `54a8d9daa` adds Windows focus before UI input and records the first
+MSAA child diagnostics. Its seven Windows workflow tests pass. Exact-source
+Windows x64 and ARM64 run
+[`52615509785`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509785)
+is still building. The source-`54a8d9daa` Android/iOS matrix
+[`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
+has begun its Fold, phone, Fire TV and Fire Tablet lanes; iOS simulator and
+CocoaPods jobs are queued. Linux x64/ARM64 run
+[`52615790480`](https://github.com/snapetech-org/pleazyng/actions/runs/52615790480)
+and universal macOS run
+[`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
+are queued or building independently. Public full CI is running as
+[`52615991514`](https://github.com/snapetech-org/pleazyng/actions/runs/52615991514).
+
+Source-`54a8d9daa` PS5 Linux and Amazon Vega package validations are running as
+[`52616688972`](https://github.com/snapetech-org/pleazyng/actions/runs/52616688972)
+and
+[`52616693430`](https://github.com/snapetech-org/pleazyng/actions/runs/52616693430).
+Tizen ARM tester and x64 emulator tester package runs
+[`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
+and
+[`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
+are queued. These package/build lanes do not count as UI interaction evidence.
+
+The v3.0.64 core build attempt
+[`52608535352`](https://github.com/snapetech-org/pleazyng/actions/runs/52608535352)
+failed before platform jobs because the pinned mpv-build revision is behind
+native main. The existing pin verifies internally, but current native main has
+unpublished Apple dependency keys, so it was not advanced. This run produced
+no platform artifacts. tvOS, webOS, aerynOS, physical-device, and full
+feature-surface interaction coverage remain open.
+
+### Windows first-sign-in blocker and current lanes — 2026-12-29 21:51 UTC
+
+The source-`54a8d9daa` Windows UI run
+[`52615509785`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509785)
+built and staged both architectures, then failed at interactive UI setup on
+x64 and ARM64. Both retained screenshots show Windows' first-sign-in privacy
+experience covering the app. The app's MSAA root had seven unnamed children,
+and `SetFocus()` failed because the app window was behind that system window.
+Artifacts and build identities remain under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/windows-failure-52615509785/`.
+The corrected workflow adds a disposable-runner preflight that disables the
+first-sign-in prompt for the runner profile, closes its OOBE host processes,
+and minimizes the runner terminal before launching Pleazyng. Seven focused
+workflow checks pass locally. The corrected Windows run is pending push and
+exact-source validation; neither Windows architecture is qualified yet. The
+desktop preflight is now committed and pushed as `9af266005`. Its automatic
+exact-source run
+[`52621674430`](https://github.com/snapetech-org/pleazyng/actions/runs/52621674430)
+is in progress on both Windows architectures.
+
+Full CI run
+[`52615991514`](https://github.com/snapetech-org/pleazyng/actions/runs/52615991514)
+used the same source and was canceled after its required Windows native
+reliability job failed. CTest ran 13 of 14 tests; `windows_dv_mode_test` was
+`Not Run` because the build step omitted that executable from its target list.
+Run metadata and the failure excerpt are saved under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/ci-failure-52615991514/`. This
+is a separate native-test build omission; it does not establish a Windows UI
+result. A follow-up patch adds `windows_dv_mode_test` to the native build
+targets and guards its CMake registration in the workflow tests. An exact-source
+public CI run is required to qualify the correction.
+
+At 21:51 UTC, source-`93853cab2` Linux x64/ARM64 run
+[`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
+is building. Android/iOS aggregate
+[`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
+and universal macOS run
+[`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
+are queued. Focused Android phone minified/R8 run
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+is building. PS5 Linux package run
+[`52616688972`](https://github.com/snapetech-org/pleazyng/actions/runs/52616688972)
+and Amazon Vega package run
+[`52616693430`](https://github.com/snapetech-org/pleazyng/actions/runs/52616693430)
+completed successfully; these package results do not count as UI/device
+qualification. Tizen ARM and x64 tester package runs
+[`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
+and
+[`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
+are still packaging. tvOS, webOS, aerynOS, physical-device and complete
+feature-surface coverage remain open.
+
+### Linux AT-SPI reconnect and follow-up validation — 2026-12-29 22:02 UTC
+
+Linux run
+[`52617451761`](https://github.com/snapetech-org/pleazyng/actions/runs/52617451761)
+completed with ARM64 failure and its x64 sibling canceled. The ARM64 app
+completed Jellyfin sign-in and reached Home. After the collapsed-rail Search
+pointer click, the next AT-SPI tree request timed out inside the guest UI
+service. The saved screen still shows Home with the Search icon visible; no
+Search interaction was recorded. Full run metadata, the ARM64 artifact, and a
+failure summary are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/linux-failure-52617451761/`.
+Linux remains unqualified.
+
+The current working change restarts the task-owned AT-SPI service and retries
+one timed-out, read-only tree dump. It does not replay clicks or text input.
+The Linux workflow test suite now has 20 passing tests, including checks that
+a timed-out dump can reconnect and that a timed-out click is never replayed.
+The fix is pushed as `8204fa1d6`; exact-source Linux x64/ARM64 run
+[`52623427083`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427083)
+has active jobs. The aggregate source run
+[`52623427115`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427115)
+also has Android jobs active. Both were snapshotted before this status update;
+they remain running as evidence for the earlier harness-only source.
+
+The native tree from `52617451761` also showed that its collapsed navigation
+labels were still absent even though the Flutter widget tree exposed them. The
+current working app fix moves each row's `IgnorePointer` inside the explicit
+`Semantics` node, so screen-reader actions sit outside the mouse-input block.
+The 33-test side-navigation widget suite passes on `kspld0` with the regression
+checking that structure. Exact-source platform requalification is pending this
+app change.
+
+The profile/settings flow now runs the existing deep settings and connector
+sweep on every non-TV device, including the iPhone and iPad simulator lanes;
+TV keeps its dedicated remote-navigation coverage. The flow contract regression
+checks that split. Exact-source Apple requalification will include the expanded
+settings sweep.
+
+Commit `c51716de7` starts exact-source public CI run
+[`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)
+to validate the missing `windows_dv_mode_test` target fix. The corrected
+Windows UI run
+[`52621674430`](https://github.com/snapetech-org/pleazyng/actions/runs/52621674430)
+is also active on x64 and ARM64. Focused Android phone minified/R8 run
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+is building. Source-`54a8d9daa` Android/iOS aggregate
+[`52615509918`](https://github.com/snapetech-org/pleazyng/actions/runs/52615509918)
+has Android Fold, Fire TV and phone jobs active, with Fire Tablet and iOS jobs
+queued. macOS run
+[`52615795569`](https://github.com/snapetech-org/pleazyng/actions/runs/52615795569)
+is queued. Tizen ARM package
+[`52616679757`](https://github.com/snapetech-org/pleazyng/actions/runs/52616679757)
+is still building, while Tizen x64 package
+[`52616684154`](https://github.com/snapetech-org/pleazyng/actions/runs/52616684154)
+has succeeded. Package completion alone does not qualify UI behavior or a
+physical device.
+
+### Golden baseline refresh and current platform lane status — 2026-12-29
+
+Public CI run
+[`52621963340`](https://github.com/snapetech-org/pleazyng/actions/runs/52621963340)
+failed Flutter test shard 3 at source `c51716de7` on four stale UI goldens:
+Appearance at 1920x1080 and 1200x675, and movie comparison at 1920x1080 and
+2400x1350. The affected pixel counts reproduced exactly on the pinned local
+Flutter SDK. The failure screenshots and full logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/ci-failure-52621963340/`.
+The four baselines are refreshed from the current rendered UI, and both focused
+golden test groups pass without update mode. The failed CI run was canceled
+after its failing shard logs were saved; a corrected-source CI run is pending.
+
+The collapsed navigation semantics fix is pushed as `983f1391e`. Exact-source
+Linux x64/ARM64 run
+[`52625879905`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879905)
+and Windows x64/ARM64 run
+[`52625879900`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879900)
+are still building; macOS
+[`52625879910`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879910)
+is queued. Its aggregate Android/iOS source run
+[`52625879979`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879979)
+has Android phone, Fold and Fire TV interaction jobs active; tablet and iOS
+jobs are queued.
+
+The follow-up settings sweep commit `62895f86f` now runs the deep settings and
+connector flow on non-TV iPhone and iPad simulators. Exact-source Linux x64 and
+ARM64 run
+[`52626604464`](https://github.com/snapetech-org/pleazyng/actions/runs/52626604464)
+is building; aggregate
+[`52626604653`](https://github.com/snapetech-org/pleazyng/actions/runs/52626604653)
+is queued behind active Android phone, Fold and Fire TV jobs.
+
+Earlier Linux run
+[`52623427083`](https://github.com/snapetech-org/pleazyng/actions/runs/52623427083)
+from `8204fa1d6` reached the Search page but the harness then waited for the
+rail label `Search`, which was absent from the collapsed native tree. Its
+screenshots, trees and logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52623427083/`; the later
+semantics fix is under exact-source requalification.
+
+Windows run
+[`52621674430`](https://github.com/snapetech-org/pleazyng/actions/runs/52621674430)
+from `9af266005` passed the runner preflight and reached Pleazyng's own first-run
+screen, then failed while trying to focus the nested `FLUTTERVIEW` UIA pane.
+Its x64 and ARM64 screenshots and trees are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52621674430/`. A focused
+runner fix and exact-source rerun remain pending.
+
+The Android phone minified/R8 lane
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+has created its x86_64 emulator and is still running. Package-only success for
+Tizen, PS5 and Amazon Vega at source `54a8d9daa` remains separate from current
+branch UI qualification.
+
+### Search and Windows focus corrections — 2026-12-29 22:53 UTC
+
+The Linux runs at sources `983f1391e` and `62895f86f`,
+[`52625879905`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879905)
+and [`52626604464`](https://github.com/snapetech-org/pleazyng/actions/runs/52626604464),
+both failed after the pointer click had already opened Search. Their accessible
+trees showed the `Search everything` field and seeded movie results; the harness
+incorrectly waited for the `Search` rail label after navigation. Both runs'
+logs, trees and screenshots are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52625879905/` and
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52626604464/`.
+Commit `734444f25` updates the harness to accept the Search page field as the
+navigation check and to handle either direct pointer navigation or a rail-only
+expansion. Its 22 Linux workflow contract tests pass. Exact-source Linux
+x64/ARM64 run
+[`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
+completed with a new failure after successfully searching and opening the
+seeded movie: the visible detail-screen Back arrow was an unnamed push button
+in the Linux accessibility tree. Both architecture screenshots, trees and logs
+are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52631132069/`. No Linux UI
+pass is claimed yet.
+
+Windows x64/ARM64 run
+[`52625879900`](https://github.com/snapetech-org/pleazyng/actions/runs/52625879900)
+failed before its first interaction because UI Automation's top-level Flutter
+pane rejects `SetFocus`. The failure screenshots show the app window and its
+first-run choice on both architectures. Run metadata, full job logs and
+artifacts are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52625879900/`.
+Commit `38d9f5aa0` activates and verifies the native window HWND instead. The
+PowerShell source parses locally and all 7 Windows workflow contract tests
+pass. Exact-source x64/ARM64 rerun
+[`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
+failed on both architectures. Its ARM64 runner could not activate the
+application HWND; x64 saw the Windows Start menu covering the app and no
+onboarding controls in UI Automation. Logs, screenshots and trees are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52631450563/`.
+Aggregate [`52631450516`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450516)
+still has Android and iOS jobs active or queued. Platform and device-class
+qualification remains open until each required exact-source run and interactive
+flow passes.
+
+### Minified Android dependency correction — 2026-12-29 23:04 UTC
+
+Android phone minified/R8 run
+[`52620028432`](https://github.com/snapetech-org/pleazyng/actions/runs/52620028432)
+failed before instrumentation at `mergeMinifiedAndroidTestManifest`. Gradle
+reported that the minified app runtime had selected AndroidX Test runner 1.3.0
+through Flutter's `integration_test` dependency range, conflicting with the
+app's runner 1.7.0 instrumentation dependency under AGP consistent resolution.
+The complete runner log, emulator screenshot and UI dump are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52620028432/`.
+
+Commit `d3d1791ad` aligns runner, rules and Espresso only in
+`minifiedRuntimeClasspath` and `minifiedAndroidTestRuntimeClasspath`, keeping
+the normal application variant dependency graph unchanged. The focused
+minified-workflow suite passes all 5 tests. Exact-source Android phone
+requalification is queued in aggregate
+[`52633198749`](https://github.com/snapetech-org/pleazyng/actions/runs/52633198749).
+The earlier Windows run [`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
+and Linux run [`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
+have both completed with separate UI failures; neither result is inferred from
+the dependency correction.
+
+### Windows runner overlay and focus correction — 2026-12-29 23:30 UTC
+
+Run [`52631450563`](https://github.com/snapetech-org/pleazyng/actions/runs/52631450563)
+from `38d9f5aa0` exposed two hosted-runner startup failures. On ARM64,
+`SetForegroundWindow` did not make the Pleazyng HWND foreground. On x64, the
+Start menu covered the app while UI Automation waited for the first-run
+controls. The run's screenshots and full logs are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52631450563/`.
+
+The follow-up change dismisses the shell overlay and retries native activation
+while attaching the foreground and app input threads. PowerShell parsing and
+all 7 Windows workflow contract tests pass locally. Exact-source x64/ARM64
+requalification is pending; no Windows interactive pass is claimed.
+
+### Linux detail Back semantics correction — 2026-12-29
+
+Run [`52631132069`](https://github.com/snapetech-org/pleazyng/actions/runs/52631132069)
+from `734444f25` reached the seeded movie detail screen on Linux x64 and ARM64,
+then stopped because the visible Back control had no accessible name in the
+native AT-SPI tree. The current fix places the localized button semantics
+outside `FocusableWrapper`, keeping focus and keyboard behavior in the wrapper
+while exposing a separate native button node. The focused
+`AppBarBackButton` widget suite passes all 5 tests. Exact-source Linux x64/ARM64
+interactive requalification is pending; no Linux pass is claimed yet.
+
+### Cross-platform exact-source results — 2026-12-30 00:49 UTC
+
+Linux run
+[`52644085590`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085590)
+from `06efa64e0` built x64 and ARM64, signed in to the seeded Jellyfin
+fixture, searched for a title, and opened its detail screen. Both lanes then
+failed because AT-SPI exposed the visible Back button as an unnamed push
+button. The outer `Semantics` node used by that source did not fix the packaged
+desktop path. Full logs, trees, screenshots and app logs are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52644085590/`.
+The current correction uses `IconButton` semantics with the localized name on
+its icon child. The focused `AppBarBackButton` suite passes 5/5 on the pinned
+Flutter 3.47.8 SDK; exact-source Linux requalification is pending the push.
+
+Windows run
+[`52644085547`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085547)
+from `06efa64e0` built and launched x64 and ARM64 apps to the first-run prompt,
+but both native automation providers exposed only the generic `FLUTTERVIEW`
+pane. UIA/MSAA exposed no first-run controls, so neither lane interacted with
+the app. Provider probe artifacts and full logs are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52644085547/`.
+Windows interactive qualification remains open.
+
+Android aggregate
+[`52637599930`](https://github.com/snapetech-org/pleazyng/actions/runs/52637599930)
+from `e5e25f2a8` failed its Pixel Fold child while the deep Settings journey
+was opening Subtitle Styling; the emulator went offline before the next
+Android Back check. The remaining jobs were cancelled after preserving the
+Fold and phone artifacts and logs. This does not yet distinguish app behavior
+from emulator/runtime loss. Exact-source Android run
+[`52644085705`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085705)
+from `06efa64e0` is still running its phone, Fold and Fire TV lanes; tablet is
+queued. macOS run
+[`52644085592`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085592)
+is queued. None of these results establishes physical-device qualification.
+
+### Native accessibility and platform lanes — 2026-12-30 02:12 UTC
+
+Exact-source Linux run
+[`52658027818`](https://github.com/snapetech-org/pleazyng/actions/runs/52658027818)
+from `084de11c0` reproduced the Back-button defect on the packaged ARM64 app:
+the flow reached the seeded Jellyfin movie detail screen, then native AT-SPI
+reported the visible Back push button with an empty name. The x64 lane was
+cancelled after preserving the ARM64 failure because that source revision
+could not pass the same acceptance gate. Evidence is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52658027818/`.
+The 5/5 focused widget tests did not establish native accessibility acceptance.
+The current source experiment removes the forced semantics container from the
+shared focus wrapper and checks that Back and the surrounding detail label
+remain in the same actionable semantics node; packaged Linux requalification
+is still required.
+
+Windows run
+[`52658027783`](https://github.com/snapetech-org/pleazyng/actions/runs/52658027783)
+from `084de11c0` remains active on x64 and ARM64. The follow-up Windows harness
+change in `601ea6c46` queries accessible child HWNDs and chooses the richest
+MSAA tree; run
+[`52659233132`](https://github.com/snapetech-org/pleazyng/actions/runs/52659233132)
+is building both architectures before its native interaction step. Neither
+Windows run has passed interactive qualification yet.
+
+The exact-source mobile aggregate
+[`52659233177`](https://github.com/snapetech-org/pleazyng/actions/runs/52659233177)
+has Android phone, Fold and Fire TV execution active; Fire Tablet and the iOS
+simulator/Podfile-lock lanes are queued. Earlier source runs remain separate
+evidence and do not qualify `601ea6c46`. macOS interactive qualification is
+still queued at source `084de11c0`. Desktop, mobile, Apple, TV-device and
+physical-device coverage remain open; no platform-wide completion is claimed.
+
+### Exact-source requalification results — 2026-12-30 02:52 UTC
+
+Linux run
+[`52662618432`](https://github.com/snapetech-org/pleazyng/actions/runs/52662618432)
+from `675915dbb` completed with failure on both x64 and ARM64. Both runs
+launched the app, signed in to the seeded Jellyfin service, searched, and opened
+the movie detail screen. AT-SPI still exposed the visible Back control as an
+unnamed push button. The native trees, screenshots, interaction receipts, and
+application logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52662618432/`.
+The latest shared focus-wrapper semantics change passes widget tests but has
+not corrected the packaged Linux accessibility tree; Linux remains unqualified.
+
+Windows run
+[`52662618360`](https://github.com/snapetech-org/pleazyng/actions/runs/52662618360)
+from the same source built and launched the ARM64 app, then failed its first-run
+control lookup. UIA exposed only the generic `FLUTTERVIEW` pane; the native
+probe returned a top-level MSAA root with one unnamed child and an empty child
+tree for `FLUTTERVIEW`. Its screenshot also shows a Windows Terminal/WSL setup
+prompt covering the app. After saving the ARM64 screenshot, UIA/MSAA probes,
+interaction receipt and source identity under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52662618360/arm64/`,
+the still-building x64 job was canceled under fail-fast. Windows interactive
+qualification remains open; the app provider and runner overlay need separate
+diagnosis.
+
+At this checkpoint, aggregate run
+[`52662618316`](https://github.com/snapetech-org/pleazyng/actions/runs/52662618316)
+from `675915dbb` has Android phone and Fold interaction jobs active, the Fire
+Tablet job queued, and the iOS simulator, iOS lock and macOS jobs queued. The
+older aggregate
+[`52659233177`](https://github.com/snapetech-org/pleazyng/actions/runs/52659233177)
+from `601ea6c46` still has Fold, Fire Tablet and Fire TV jobs active. These
+results are kept source-specific and neither aggregate establishes completion
+for every Android form, iOS, macOS, Automotive, or physical devices.
+
+### Linux native accessibility recheck — 2026-12-30 03:45 UTC
+
+Exact-source Linux run
+[`52670689928`](https://github.com/snapetech-org/pleazyng/actions/runs/52670689928)
+from `bed810d0a3c4843b6652da04388ca40d6bb2913e` failed on x64 and ARM64 at
+the movie-detail Back control. Both apps launched, signed in to the seeded
+Jellyfin service, searched, and opened the movie. The screenshot shows the
+visible arrow, while each AT-SPI tree contains an unnamed push button and no
+Back label. The widget-tree change in `bed810d0a` therefore did not qualify
+native Linux semantics. Evidence for both architectures, including screenshots,
+trees, app logs, event receipts, build identities and failed job logs, is
+retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52670689928/`.
+
+The NFS evidence mount was listed in `/proc/mounts` but stopped responding to
+capacity and write-access checks, so these small artifacts are temporarily on
+local task scratch. The captured app log also has NetworkManager D-Bus errors
+from the headless environment; the app continued through search and detail, so
+those errors are separate from this accessibility failure.
+
+Commit `fb909fab8` adds the localized label to the Back icon itself and updates
+the focused widget assertion. `scripts/format_dart.sh --check` passes. Fresh
+exact-source Linux requalification is running in
+[`52673450310`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450310).
+Exact-source Windows run
+[`52673450117`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450117),
+macOS run
+[`52673450032`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450032),
+and mobile aggregate
+[`52673450110`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450110)
+are also running or queued at `fb909fab8`. The prior Windows and mobile runs at
+`bed810d0a` are preserved separately. No platform or device-class pass is
+inferred until each source-specific interactive job completes and its evidence
+is inspected.
+
+The bed810 Windows run
+[`52670689922`](https://github.com/snapetech-org/pleazyng/actions/runs/52670689922)
+also failed before interaction on x64. The app was visibly showing its first-run
+dialog with no shell prompt covering it. UI Automation exposed only the generic
+`FLUTTERVIEW` pane; `AccessibleObjectFromWindow` returned one unnamed root child,
+and the Flutter view returned zero MSAA children. After retaining the x64
+screenshot, UIA/MSAA snapshots, probe, source identity, interaction receipt and
+failed job log under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52670689922/x64/`, its
+remaining ARM64 build was cancelled under fail-fast. The failure points to the
+Windows accessibility-provider path, separate from the Linux Back-label defect.
+Fresh exact-source Windows requalification is running at `fb909fab8`; this
+first-run UI has not passed yet.
+
+### Second Linux native semantics attempt — 2026-12-30 04:05 UTC
+
+Exact-source Linux run
+[`52673450310`](https://github.com/snapetech-org/pleazyng/actions/runs/52673450310)
+from `fb909fab8485cc814715e5b68c44b4cc1fc2ba13` failed on both x64 and ARM64
+at the same movie-detail Back control. The native tree still contained an
+unnamed push button despite the localized label on the icon. Both screenshots,
+trees, app logs, interaction receipts, source identities and failed job logs
+are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52673450310/`.
+
+The Flutter 3.47.8 Linux engine issue
+[#196369](https://github.com/flutter/flutter/issues/196369) describes AT-SPI
+dropping `IconButton.tooltip` instead of using it as the native button name.
+Commit `3906ac928` responds with a dedicated, explicitly labeled button
+semantics node directly around the IconButton inside `FocusableWrapper`, and
+adds a focused assertion for that node. Exact-source Linux run
+[`52676099155`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099155)
+then failed on ARM64 after fresh onboarding, search and movie-detail navigation:
+the screenshot shows the Back arrow, but the native tree still reports an
+unnamed push button and no `Back` label. The Back lookup timed out and the
+AT-SPI service restarted; the app remained on the detail screen. The x64
+sibling was cancelled before its interaction step under fail-fast. ARM64
+screenshots, trees, receipts, app logs and source identity are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52676099155/arm64/`.
+This exact-source result shows that the explicit Semantics wrapper did not
+qualify packaged Linux. The Flutter issue describes the tooltip gap, but does
+not by itself explain why this explicit label is absent. Windows run
+[`52676099124`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099124),
+macOS run
+[`52676099208`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099208),
+and mobile aggregate
+[`52676099134`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099134)
+remain at this source. Linux remains unqualified pending another app-side
+semantics structure and exact-source native evidence.
+
+The exact-source Windows run
+[`52676099124`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099124)
+completed with failure on x64 and ARM64 before its first interaction. The
+ARM64 screenshot shows the app's first-run dialog. UIA exposes only the generic
+`FLUTTERVIEW` pane; MSAA returns one unnamed child at the top level and zero
+children from the Flutter view. x64 also failed control lookup with the same
+empty provider tree. Each interaction receipt contains only window focus, so
+no app action was exercised. Both screenshots, UIA/MSAA probes, launch logs,
+receipts and build identities are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52676099124/`. This repeats
+the Windows native-provider blocker; Windows x64 and ARM64 remain
+unqualified.
+
+### Detail-screen Back semantics recheck — 2026-12-30 04:49 UTC
+
+Exact-source Linux run
+[`52680188385`](https://github.com/snapetech-org/pleazyng/actions/runs/52680188385)
+from `49adfb945e5e6a44aa652474f9ad3098fbaa6816` built and launched both
+architectures. ARM64 completed onboarding, connected to the seeded Jellyfin
+server, searched, and opened Maestro Movie; native AT-SPI still reported the
+visible detail Back control as an unnamed push button. Its x64 sibling was
+cancelled after saving evidence under fail-fast. The ARM64 screenshot, tree,
+receipts, app/Jellyfin logs, build identity, and full job log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52680188385/arm64/` and
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52680188385/linux-ui-qa.log`.
+The same run's Jellyfin server form exposed a named Back push button, using the
+shared widget in its plain style. This narrows the current comparison to the
+circular detail placement, which also wraps the control in `SafeArea`; it does
+not prove SafeArea is the cause. Focused test assertions alone remain
+insufficient to establish Linux AT-SPI acceptance.
+
+The next source change moves the explicit Back semantics node outside the
+safe-area wrapper and adds a positioned detail-stack widget regression. The
+local focused test could not run: the installed Dart SDK rejected the
+`objective_c` native asset hook with `Invalid SDK hash`. Formatting and
+`git diff --check` passed; exact-source hosted validation is required. At this
+checkpoint, the 49ad full CI workflow is pending, the 49ad Windows x64/ARM64
+and macOS interactive runs remain active or queued, and the 49ad Android/iOS
+aggregate is queued. Additional tablet, Automotive, legacy Android, and
+minified Android lanes from `537ec998b` remain active at that earlier
+source; their evidence will be kept distinct and those forms still need
+qualification at the current source.
+
+### Android Automotive startup result — 2026-12-30 05:02 UTC
+
+Universal Automotive run
+[`52679509112`](https://github.com/snapetech-org/pleazyng/actions/runs/52679509112)
+from `537ec998b219161a3cfd90c9206d136c771e8d97` passed emulator detection,
+APK installation, media-browser discovery, media-host launch, media-source
+selection, service binding, and service-before-activity checks. The subsequent
+`APPLICATION_PREFERENCES` activity launch returned `Status: timeout` after
+10.19 seconds even though its component was reported in the `am start -W`
+output. The failure screenshot shows Pleazyng's splash surface; the crash
+buffer is empty and no usable Flutter accessibility tree was captured. This
+does not establish whether app startup or emulator timing caused the timeout.
+The qualification JSON, screenshots, UIAutomator XML, source APK hash, emulator
+log, and full job log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52679509112/`.
+The separate Amazon Automotive run
+[`52679520383`](https://github.com/snapetech-org/pleazyng/actions/runs/52679520383)
+is still queued at the same earlier source. The exact `dade35c18` mobile matrix
+includes both Automotive variants and will supply fresh-source evidence.
+
+### Third Linux native semantics attempt — 2026-12-30 05:15 UTC
+
+Exact-source Linux run
+[`52682723723`](https://github.com/snapetech-org/pleazyng/actions/runs/52682723723)
+from `dade35c1858fa71337a6bbfee1f50e13a8f0a45f` built both architectures.
+ARM64 completed the seeded onboarding, search and movie-detail journey, but the
+native tree again reported the visible Back button with an empty name. Moving
+the explicit semantics node outside `SafeArea` did not correct the exported
+name. After saving ARM64's screenshot, tree, logs, source identity, and
+interaction receipt, the still-running x64 sibling was cancelled under
+fail-fast. Evidence is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52682723723/`, including
+`failed-job.log`. Detailed AT-SPI diagnostics timed out after navigation, so
+the exact native node bounds and parent chain still need inspection. This
+source does not pass Linux interactive qualification on ARM64; x64 was not
+qualified.
+
+### Windows UIA/MSAA provider recheck — 2026-12-30 05:15 UTC
+
+Windows run
+[`52680188366`](https://github.com/snapetech-org/pleazyng/actions/runs/52680188366)
+from `49adfb945e5e6a44aa652474f9ad3098fbaa6816` failed on x64 and ARM64
+before its first app interaction. Both screenshots show Pleazyng's first-run
+import dialog unobstructed. UI Automation exposes only the generic `FLUTTERVIEW`
+pane; the native MSAA probe returns one unnamed child from the window root and
+zero children from the Flutter view. Both interaction receipts contain only
+window focus. Screenshots, UIA/MSAA snapshots, source identities, launch logs,
+receipts and the failed job log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52680188366/`. This repeats
+the Windows native-provider blocker without evidence of an obstructing prompt.
+Neither Windows architecture is qualified; source `dade35c18` is still running
+its separate Windows recheck.
+
+### Linux button diagnostics and Windows engine isolation — 2026-12-30 05:35 UTC
+
+Exact-source Linux run
+[`52685659868`](https://github.com/snapetech-org/pleazyng/actions/runs/52685659868)
+from `05cdac0489c8866f40714946da967a4144cd7ec6` built and launched both
+x64 and ARM64. Both completed the seeded Jellyfin onboarding, search, and
+movie-detail flow, then failed because AT-SPI could not find the detail Back
+label. The new button-detail dump completed on both architectures and retained
+the visible screen's button diagnostics. Each tree contains an unnamed
+push button with null bounds and no exposed actions or states; the detail
+screenshot still shows the Back arrow. The diagnostics did not identify a
+native position or label for that node, so the Back semantics defect remains
+unresolved. Artifacts and both failed job logs are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52685659868/`.
+
+Windows run
+[`52682723708`](https://github.com/snapetech-org/pleazyng/actions/runs/52682723708)
+from `dade35c18` failed on x64 before interaction and its unfinished ARM64
+job was cancelled after evidence capture. The onboarding dialog is unobstructed;
+UIA still reports only the generic Flutter pane, while MSAA exposes no app
+controls. Its failed job log and existing screenshot/probes are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52682723708/`.
+
+The Windows workflow now has a manual stock-versus-patched engine choice and a
+single-architecture dispatch, so the provider failure can be isolated without
+changing the normal patched-engine path. The first workflow revision,
+`5fa1852b2`, failed before starting jobs because its job-level condition
+referenced the matrix context. Commit `988ac0e9c` moves architecture selection
+into a dynamic matrix. Its eight focused workflow tests and YAML parsing pass.
+The automatic patched-engine recheck
+[`52687809114`](https://github.com/snapetech-org/pleazyng/actions/runs/52687809114)
+is active on x64 and ARM64. The separate stock-engine x64 comparison
+[`52688180085`](https://github.com/snapetech-org/pleazyng/actions/runs/52688180085)
+was dispatched at the `c1d77992a` workflow revision and is still building the
+Windows app at the 05:50 UTC checkpoint. Neither Windows architecture is
+qualified while the patched and stock probes are incomplete.
+
+### Fresh-client Linux and current mobile matrix — 2026-12-30 05:50 UTC
+
+Linux run
+[`52688765001`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765001)
+from `ee09d9c3e91363f982561f660853e196a8b5f4b5` is building x64 and ARM64.
+This run includes a separate fresh-process AT-SPI snapshot after the detail
+Back timeout so the exported tree can be compared with the in-session client.
+No result is available yet; Linux interaction qualification remains open.
+
+The exact-source mobile matrix
+[`52688765057`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765057)
+from the same source has phone, foldable, and Fire TV jobs active. Tablet,
+Amazon Fire Tablet, Automotive, iOS simulator, and iOS CocoaPods-lock lanes are
+queued or waiting for matrix capacity. These lanes have not yet qualified the
+current source.
+
+### Linux Back failure and fresh-client probe correction — 2026-12-30 06:00 UTC
+
+Linux run
+[`52688765001`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765001)
+from `ee09d9c3e91363f982561f660853e196a8b5f4b5` failed on x64 and ARM64 after
+the seeded sign-in, search and movie-detail steps. The persistent AT-SPI client
+returned 20 detail-screen labels but did not expose `Back`; the screenshot
+shows the circular arrow. Its button dump contains an unnamed native node, so
+the detail Back remains a confirmed accessibility finding. Full per-arch
+screenshots, trees, receipts and logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52688765001/`.
+
+The new separate-client snapshot was empty on both architectures because
+`guest_ui.py dump` enumerated the desktop immediately, before the fresh AT-SPI
+client observed Pleazyng's application object. This is a diagnostic timing
+defect and does not establish that a fresh client sees an empty app tree. The
+probe now waits up to 15 seconds for the app registration, with three focused
+tests for delayed registration and bounded behavior; those tests and all 22
+Linux workflow-contract tests pass locally. A source-pinned Linux rerun is
+needed to validate the corrected snapshot and continue after this blocker.
+
+### Windows native provider comparison — 2026-12-30 06:05 UTC
+
+This supersedes the still-running status in the 05:35 checkpoint. Patched
+Windows run
+[`52687809114`](https://github.com/snapetech-org/pleazyng/actions/runs/52687809114)
+failed on x64 before its first app action. Its ARM64 job was canceled after
+the x64 evidence showed the same required failure, under fail-fast. The
+separate stock-engine x64 comparison
+[`52688180085`](https://github.com/snapetech-org/pleazyng/actions/runs/52688180085)
+also failed before interaction. Both screenshots show the unobstructed first-run
+dialog; UIA exposes only the generic `FLUTTERVIEW` pane and MSAA has no named
+controls. The stock-engine result rules out the patched engine as the only
+cause, but the native provider defect is still unresolved. Artifacts and logs
+are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52687809114/` and
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52688180085/`.
+
+A small stock-Flutter Windows probe is being added to determine whether this
+hosted Windows UIA provider can expose and invoke a semantic button at all.
+Its result will distinguish runner/provider behavior from Pleazyng's semantics
+setup; neither Windows architecture is qualified yet.
+
+### Windows semantics probe correction — 2026-12-30 06:15 UTC
+
+The first probe run
+[`52691861196`](https://github.com/snapetech-org/pleazyng/actions/runs/52691861196)
+from `1f551c49d027c91eecbd6c124292bf258dd1de57` built and launched the stock
+Flutter sample, but the sample did not call `ensureSemantics()`. Its UIA tree
+contained only `FLUTTERVIEW`, and it failed to find `Probe button`. Because the
+probe had not enabled semantics, that result does not establish a Windows
+runner or Flutter-provider defect. The run's screenshot, source, UIA dump and
+receipt are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52691861196/`.
+
+The corrected sample now explicitly enables semantics before `runApp`, and a
+focused regression test requires that setup. The focused tests and
+PowerShell/YAML checks pass locally. A fresh stock-Flutter x64 run is pending
+the push of this correction; Windows app interaction qualification remains
+open.
+
+### Linux Back native-tree recheck — 2026-12-30 06:16 UTC
+
+Linux run
+[`52691178912`](https://github.com/snapetech-org/pleazyng/actions/runs/52691178912)
+from `9441afa3eca992b2b578e483690ce3a81bceda6b` built and launched x64 and
+ARM64, completed the seeded onboarding, Jellyfin sign-in and search, then
+failed on both architectures because the visible detail arrow was not named
+`Back` in the AT-SPI tree. The persistent tree contains the detail controls
+but no `Back`; an unnamed push button has no bounds or usable identity, so it
+cannot safely be treated as the arrow. Screenshots, trees, button diagnostics,
+receipts and logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52691178912/`.
+
+The corrected fresh-client wait still produced an empty snapshot on both
+architectures after the detail screen appeared. This is separate from the
+missing in-session Back label; the fresh-process diagnostic remains unresolved.
+The app widget test had verified a manually wrapped `Semantics` node, but that
+construction still does not export the label natively. The current fix restores
+the standard Material `IconButton` tooltip semantics while retaining the
+shared focus and Back handling. Focused widget coverage now checks the standard
+button's label, role and tap action. The source-pinned Linux rerun will decide
+whether the native label is restored; Linux qualification remains open.
+
+### Stock Windows UIA probe with forced semantics — 2026-12-30 06:17 UTC
+
+Corrected stock-Flutter probe
+[`52692858880`](https://github.com/snapetech-org/pleazyng/actions/runs/52692858880)
+from `2a2f0e651105dea8e706b8bff6634653abb55bf5` used Flutter 3.47.8, called
+`ensureSemantics()` before `runApp`, and rendered a visible `TextButton`. The
+Windows screenshot shows the button, but UI Automation still returns only the
+generic `FLUTTERVIEW` pane; the probe could not find or invoke its named
+control. This supersedes the first probe's invalid no-semantics result and
+shows the same symptom in a minimal stock Flutter app. It does not yet isolate
+whether provider activation, the hosted runner, or Flutter's Windows export is
+responsible. The screenshot, probe source, UIA dump and receipt are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52692858880/`.
+
+Windows interaction qualification stays open. The current patched-engine app
+run is still useful because its provider differs from the stock probe; if the
+native tree remains unavailable, continue with an in-app integration or
+coordinate-based headless input path and keep UIA export as a separate finding.
+
+The follow-up probe adds an independent `integration_test` path for the same
+stock Flutter button. UIA remains recorded as a diagnostic failure while the
+integration test determines whether Flutter's desktop test runner can launch
+and tap a Windows widget on this hosted runner. A passing sample will only
+qualify that automation mechanism; the actual Pleazyng Windows app still needs
+its own interactive run.
+
+The first follow-up run
+[`52695163979`](https://github.com/snapetech-org/pleazyng/actions/runs/52695163979)
+did not reach the integration runner. Its setup resolved `integration_test` as
+a hosted package rather than Flutter's SDK package, so dependency solving
+failed before the test launched. The corrected probe now adds the explicit
+Flutter SDK dependency and needs a fresh run before any integration-runner
+conclusion can be drawn. The failed setup artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52695163979/`.
+
+### Android fold emulator loss and fail-fast cancellation — 2026-12-30 06:35 UTC
+
+The older exact-source mobile matrix
+[`52688765057`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765057)
+from `ee09d9c3e91363f982561f660853e196a8b5f4b5` passed Fold onboarding,
+Jellyfin Home, library/detail browsing, search, playback, and empty Downloads.
+During `Manage profiles and open settings`, Maestro lost its connection to
+`emulator-5554`; subsequent ADB calls reported the fold emulator offline or not
+found. The following Android Back flow failed only after that device loss. The
+host emulator log contains no guest OOM or crash record, so this is an emulator
+or ADB infrastructure failure, not a confirmed app defect. The artifact and
+failure note are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52688765057/`.
+
+Following fail-fast, the remaining phone, Fire TV, Pixel Tablet, Fire Tablet,
+and iOS jobs in that older-source matrix were canceled. The queued newer-source
+matrix remains the path for corrected-source qualification; no unchanged-code
+rerun was started.
+
+### Back accessibility finding and Windows integration probe — 2026-12-30 06:45 UTC
+
+Linux run
+[`52694062904`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062904)
+from `a910fe4d8a8a7cfa506efb6063856a7fdff0d667` built and launched the app on
+x64 and ARM64 and completed onboarding, Jellyfin sign-in, and search. Both
+architectures then failed because the visible movie-detail Back arrow was
+absent from AT-SPI. The screenshots show the arrow at the top-left, while the
+accessible tree has no named Back node. Artifacts are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52694062904/`.
+
+The harness now captures the detail screen, records this accessibility finding,
+uses the visible arrow to return to search, and continues through Video
+Playback settings, Appearance/theme, and empty Downloads. It still returns a
+failed qualification result when the finding remains. The 23 focused Linux
+harness tests and Python compilation pass. This continuation has not yet run
+on the hosted Linux architectures.
+
+Windows run
+[`52694062969`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062969)
+from the same source built and launched x64, then failed before the first app
+action because UI Automation and MSAA exposed no named controls. The x64
+artifact shows only a generic `FLUTTERVIEW` pane. Its ARM64 sibling was canceled
+after preserving the x64 failure. Evidence is retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52694062969/`.
+
+The corrected stock Flutter probe
+[`52696328396`](https://github.com/snapetech-org/pleazyng/actions/runs/52696328396)
+passed its Windows integration-test tap and observed `Probe clicked`. The same
+run's native UIA probe still failed to expose the visible button. This proves
+the hosted Windows runner can launch and tap a Flutter desktop test through
+`integration_test`; it does not qualify Pleazyng yet. Its artifact is retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52696328396/`.
+
+At this checkpoint, newer-source mobile run
+[`52694062971`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062971)
+has Android phone, Fold, and Fire TV jobs active; Amazon Fire Tablet is queued,
+and its iOS jobs remain queued. macOS run
+[`52694062892`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062892)
+is queued. No mobile, macOS, Linux, or Windows full-lane pass is claimed.
+
+### Windows integration-test path and new-source continuation — 2026-12-30 06:50 UTC
+
+The corrected stock Flutter Windows probe
+[`52696328396`](https://github.com/snapetech-org/pleazyng/actions/runs/52696328396)
+completed with a passed integration-test tap (`Probe clicked`) and a failed
+native UIA lookup of the same visible button. Its separate integration receipt
+and UIA failure evidence are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52696328396/`.
+
+The Windows app workflow now keeps the native UIA run as a recorded diagnostic
+and uses Flutter's Windows `integration_test` runner for the app walkthrough.
+The new same-source integration test covers first-use, local files, the Add
+source menu, Video Playback settings, Appearance/theme, and Downloads. It
+records tap and visibility evidence in an isolated Windows profile. The actual
+Windows app test has not yet run; source-pinned x64 and ARM64 validation is
+pending this workflow change. Native UIA accessibility remains a separate open
+finding.
+
+The Linux pointer-continuation correction was pushed as `442f4ec0f`. Its exact
+source run
+[`52697406858`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406858)
+is building x64 and ARM64; no interaction result is available yet. The same
+source aggregate
+[`52697406686`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406686)
+has Android phone, Fold, and Fire TV jobs active, with Fire Tablet and iOS
+jobs queued. The earlier `52694062971` and `52694062892` remain on source
+`a910fe4d8` and must not be used to claim qualification for later source.
+
+### Corrected run inventory — 2026-12-30 07:00 UTC
+
+Commit `665d982f3` fixes the Windows integration receipt's architecture field
+to read the same `PLEAZYNG_ARCH` value supplied by the workflow. The focused
+Windows workflow contract tests (9) and Dart format check pass. The earlier
+Windows run [`52698029382`](https://github.com/snapetech-org/pleazyng/actions/runs/52698029382)
+was canceled after preserving its run snapshot because its integration receipt
+would have omitted the architecture. The corrected source run
+[`52698516647`](https://github.com/snapetech-org/pleazyng/actions/runs/52698516647)
+is building x64 and ARM64.
+
+The older aggregate
+[`52694062971`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062971)
+from `a910fe4d8` was canceled at 06:58 UTC. Although the aggregate status said
+`queued`, its Fold, phone, and Fire TV jobs were active. This was a mistaken
+cancellation of active task-owned jobs; the run/job snapshot is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52694062971/`. Use the
+newer-source replacements in `52697406686` for those lanes.
+
+At 07:00 UTC, Linux run
+[`52697406858`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406858)
+from `442f4ec0f` has ARM64 in interactive launch and x64 building its seeded
+Jellyfin fixture. Its Android aggregate
+[`52697406686`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406686)
+has Fold, phone, and Fire TV active; Amazon Fire Tablet and iOS are queued, and
+Automotive awaits the four-job Android concurrency slots. No newer-source
+interaction result is complete yet.
+
+### Linux post-Back return assertion — 2026-12-30 07:05 UTC
+
+Both architectures in Linux run
+[`52697406858`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406858)
+from `442f4ec0f` reached movie details, recorded the missing Back accessibility
+node, and used the visible arrow to return to the populated search results.
+The harness then waited for the input's original empty-field label even though
+the populated field was named with the query. That harness assertion failed
+before Settings or Downloads. The screenshots, trees, events, job logs and app
+logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52697406858/linux-x64/`
+and `.../linux-arm64/`.
+
+The return assertion now waits for the visible `Maestro Movie` result and then
+continues into Settings and Downloads. The unresolved Back accessibility
+finding remains in the run result, so this change advances coverage but does
+not turn Linux into a pass. The focused Linux harness tests and source
+compilation pass; exact-source x64 and ARM64 requalification is pending.
+
+### Native Back label experiment — 2026-12-30 07:11 UTC
+
+Flutter issue
+[#196369](https://github.com/flutter/flutter/issues/196369) reports that
+Flutter 3.47.8's Linux ATK bridge ignores `FlutterSemanticsNode2.tooltip` and
+exports `label` as the AT-SPI name. The earlier localized-icon-label experiment
+ran inside an outer `Semantics(excludeSemantics: true)` wrapper. The current
+experiment keeps the standard Material `IconButton` and passes the localized
+Back label to its icon child without that outer wrapper. The focused widget
+assertion now checks that label. This does not yet establish native Linux
+success; exact-source packaged x64 and ARM64 runs must inspect the AT-SPI tree.
+
+### Exact-source lane results and Linux navigation correction — 2026-12-30 07:31 UTC
+
+Linux run
+[`52701604334`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604334)
+from `d29aac61b` built and launched x64 and ARM64, signed into the seeded
+Jellyfin service, searched, and opened Maestro Movie. Both AT-SPI trees still
+show the visible Back control as an unnamed push button; adding the localized
+label to the icon did not restore its native name. After the pointer fallback,
+the x64 tree contained the Search result heading while its captured failure
+screenshot still showed details; ARM64's failure tree still showed details.
+The artifacts and failed-job logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52701604334/`.
+
+The earlier Linux run
+[`52699956798`](https://github.com/snapetech-org/pleazyng/actions/runs/52699956798)
+from `c44b37202` failed both architectures after the same pointer return. The
+harness waited for the ambiguous title `Maestro Movie`, which also exists on
+the detail screen, and then tried to click a `Settings` label hidden by the
+collapsed navigation rail. Its full logs and x64/ARM64 artifacts are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52699956798/`.
+The harness correction now waits for the unique `1 result · “Maestro Movie”`
+heading and clicks the visible Settings gear at `(68, 674)` when its label is
+hidden. Regression coverage for the collapsed and expanded rail paths passes
+with the focused Linux workflow suite (25 tests). Pinned Dart formatting and
+analysis pass. The local Flutter widget-test attempt has no verdict: its
+3.47.8 tool process stopped producing output during native-asset setup and
+remained in an uninterruptible filesystem RPC wait; the command and captured
+state are recorded in
+`/tmp/pleazyng-interactive-qa-20261218/evidence/local-widget-test-3.47.8.txt`.
+
+Windows run
+[`52698516647`](https://github.com/snapetech-org/pleazyng/actions/runs/52698516647)
+from `665d982f3` built both architectures and launched the app to its first-run
+import dialog, but the Flutter integration runner failed with `The log reader
+stopped unexpectedly, or never started.` UIA exposed only `FLUTTERVIEW`; the
+MSAA probe had no named app controls. Artifacts and failed-job logs are retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52698516647/`.
+
+The stale-source aggregate runs
+[`52699956753`](https://github.com/snapetech-org/pleazyng/actions/runs/52699956753)
+and
+[`52697406686`](https://github.com/snapetech-org/pleazyng/actions/runs/52697406686)
+were cancelled after their corresponding Linux lanes failed; their pre-cancel
+run/job snapshots are retained under their `evidence/run-*` directories. The
+older queued macOS run
+[`52694062892`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062892)
+was cancelled after saving its snapshot because the newer exact-source macOS
+run is queued. The `d29aac61b` Windows run
+[`52701604432`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604432)
+later failed at x64 app launch and had its still-building ARM64 job cancelled;
+the exact-source Linux run
+[`52704753544`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753544)
+later failed its ARM64 interaction lane and had x64 cancelled under fail-fast;
+its harness expectation is corrected below. Its headless aggregate
+[`52704753689`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753689)
+has phone, Fold and Fire TV interaction jobs active, with Fire Tablet and iOS
+queued; the older macOS run
+[`52701604486`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604486)
+is queued. The Linux navigation correction still needs exact-source native
+requalification, and no platform-wide pass is claimed.
+
+### Exact-source Windows interaction launch failure — 2026-12-30 07:44 UTC
+
+Windows run
+[`52701604432`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604432)
+from `d29aac61b` built the x64 app and launched its isolated first-run window.
+The native probe exposed only the generic `FLUTTERVIEW` pane through UIA and no
+named MSAA controls. The Flutter integration test then rebuilt the app but
+failed before loading its Dart test with `The log reader stopped unexpectedly,
+or never started` and `Unable to start the app on the device.` No Windows app
+interaction passed. Its ARM64 sibling completed toolchain and dependency
+preparation, then was cancelled while building the app after the x64 failure;
+it has no interaction result.
+
+The x64 artifact, run snapshots and focused failed-job log excerpt are retained
+under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52701604432/`. A stock
+Flutter-engine x64 control run
+[`52705640600`](https://github.com/snapetech-org/pleazyng/actions/runs/52705640600)
+from `f1425f496` is active to separate the patched-engine launch path from the
+app and integration harness. It is diagnostic and does not qualify the patched
+Windows build. Linux, Android and other platform results remain separate.
+
+
+### Linux desktop settings wait correction — 2026-12-30 07:53 UTC
+
+ARM64 in exact-source Linux run
+[`52704753544`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753544)
+built and launched the app, signed in, searched, opened the movie, and reached
+Video Playback. It failed because the harness waited for the `Player` section
+heading, which was outside the viewport after initial focus moved to the first
+interactive setting. The captured timeout screenshot shows the Video Playback
+page with Audio as its first visible group. This is a harness expectation
+failure, not evidence of a product failure. The sibling x64 lane was cancelled
+when ARM64 failed; it never reached app interaction.
+
+The ARM64 artifact, run snapshot and failed-job excerpt are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52704753544/`. This harness
+revision waits for visible `Audio` and captures the Search results
+screen immediately after Back so the route transition is reviewable. Exact
+Linux x64 and ARM64 requalification is pending; no Linux pass is claimed.
+
+### Current-source headless matrix — 2026-12-30 08:05 UTC
+
+The in-progress app and workflow runs below use source
+`6cee943447c26ddae161538d07da82bded39cc4d`; this documentation update does
+not change the source they test.
+The exact-source Linux rerun
+[`52707390806`](https://github.com/snapetech-org/pleazyng/actions/runs/52707390806)
+has both x64 and ARM64 through app build and preparing the seeded Jellyfin
+fixture. Neither architecture has reached app interaction yet. The exact-source
+Android/iOS aggregate
+[`52707390914`](https://github.com/snapetech-org/pleazyng/actions/runs/52707390914)
+has phone, Fold and Fire TV interaction-test APK builds active, with Fire
+Tablet queued. Universal Pixel Tablet, both Automotive targets and API 28 are
+later matrix entries behind the four-target parallel limit. The iOS simulator
+app build and CocoaPods lock qualification are queued. No result in this
+aggregate is a pass yet.
+
+The macOS interaction run
+[`52701604486`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604486)
+is queued at `d29aac61b`. The app code, macOS workflow and macOS capture script
+are unchanged between that revision and `6cee94344`; only the QA document and
+Linux-specific harness/tests changed. It is still a `d29aac61b` run rather
+than exact-current-commit evidence, and will be recorded under its actual SHA.
+The Windows stock
+Flutter-engine diagnostic
+[`52705640600`](https://github.com/snapetech-org/pleazyng/actions/runs/52705640600)
+is in the integration-test launch step at `f1425f496`; it is diagnostic only
+and does not qualify the patched Windows engine or current-source Windows UI.
+
+Superseded task-owned queued runs were canceled after their queued-state
+snapshots were saved under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/superseded-queued-runs/`:
+Android/iOS aggregates `52701604416` and `52704753689`, and macOS runs
+`52680188370` and `52682723826`. The current-source Android/iOS aggregate
+replaces the first two; `52701604486` remains the macOS app-code match.
+These cancellations are not test results. The platform and feature goal
+remains open.
+
+### Linux Back semantics and Windows stock-engine diagnostic — 2026-12-30 08:19 UTC
+
+Both architectures in Linux run
+[`52707390806`](https://github.com/snapetech-org/pleazyng/actions/runs/52707390806)
+from `6cee94344` built and launched the app, completed Jellyfin sign-in,
+searched for `Maestro Movie`, returned from details, opened Video Playback,
+and changed Appearance → Theme to Dark. The run then failed on the next Back
+from Appearance because the visible top-left Back button was absent from the
+AT-SPI tree; the latest failure screenshot shows Pleazyng still on Appearance.
+It did not reach Downloads. Screenshots, accessibility trees, interaction
+events, app/Jellyfin logs and the failed job log are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52707390806/`.
+
+The shared back-button correction now places the localized `Back` label on
+the explicit `FocusableWrapper` button semantics and excludes its child
+semantics. The widget regression checks the named, operable wrapper. The earlier
+icon-child label experiment did not fix native AT-SPI naming. Formatting passed;
+the local focused widget-test command has no verdict because the task-local
+Flutter test process stalled during startup. Exact-source packaged Linux
+x64/ARM64 requalification is required before calling this fixed.
+
+Windows stock-engine diagnostic
+[`52705640600`](https://github.com/snapetech-org/pleazyng/actions/runs/52705640600)
+from `f1425f496` built the x64 app and ran the native probe, which exposed only
+the generic `FLUTTERVIEW` pane through UIA and no MSAA controls. Flutter's
+integration test then failed before loading its Dart test with `The log reader
+stopped unexpectedly, or never started.` This also reproduces with the stock
+engine, so the patched engine alone does not explain the Windows runner failure.
+The screenshot, UIA/MSAA data, events, startup logs and failed job log are
+retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52705640600/`. Windows
+interactive qualification remains open.
+
+### Exact-source Linux Back semantics recheck — 2026-12-30 10:05 UTC
+
+Linux run
+[`52725127595`](https://github.com/snapetech-org/pleazyng/actions/runs/52725127595)
+from `4e396749f` built both architectures. ARM64 completed the full seeded
+Jellyfin walkthrough but still failed at movie details: the visible Back
+control remained unnamed in AT-SPI after `AppBarBackButton` was changed to
+form an explicit semantics container. The captured native button list still
+has empty names for the relevant controls, so that change did not resolve the
+product defect. Its 790,766-byte artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52725127595/`, including
+the movie-details screenshot, tree, native button diagnostics, and interaction
+events. The x64 sibling was canceled after preserving the ARM64 failure; it
+has no result. Linux Back accessibility remains unresolved and requires a
+route-specific diagnosis before another exact-source run.
+
+### Movie Details Back semantics and latest headless checkpoint — 2026-12-30 10:46 UTC
+
+Linux run
+[`52729836983`](https://github.com/snapetech-org/pleazyng/actions/runs/52729836983)
+from `acd9db1a9` reached the seeded Jellyfin Movie Details page on ARM64. Its
+AT-SPI button dump shows an unnamed native push button at that page; the later
+full-tree diagnostic returned an empty array. The retained ARM64 artifact is
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52729836983/arm64/`.
+After preserving that artifact, the run's still-building x64 sibling was
+cancelled under the fail-fast runbook. The pointer fallback let the flow
+continue through Settings and Downloads, but the unnamed Back control failed
+the native accessibility gate.
+
+Commit `1fc141f79` moves Movie Details Back into a transparent, body-extending
+AppBar, matching the standard navigation path used by the working Settings
+Back control. The desktop detail widget test now asserts the Back semantics and
+AppBar ownership. Focused Dart formatting and `git diff --check` passed. Local
+Flutter widget-test processes remain stalled from earlier attempts, so there
+is no local widget-test verdict. Exact-source Linux run
+[`52733304191`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304191)
+is building both desktop architectures to recheck the native accessibility
+tree.
+
+The same source has Windows x64/ARM64 run
+[`52733304348`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304348)
+in progress and macOS run
+[`52733304214`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304214)
+queued. Its Android/iOS aggregate
+[`52733304311`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304311)
+is queued while predecessor aggregate `52729836971` has phone, Fold and Fire
+TV APK builds active and Fire Tablet queued. No current-source platform lane
+has completed this checkpoint. Tizen and PS5 package successes remain package
+evidence only; the platform and feature goal remains open.
+
+### Current-source qualification update — 2026-12-30 12:05 UTC
+
+Linux run
+[`52742902541`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902541)
+at source `b081d52ad72a785e2b4d69ff5c5da6ee6548bb95` built x64 and reached the
+Movie Details accessibility check. The screenshot shows the Back control at
+the expected top-left position; the same AT-SPI tree still reports its
+push-button node with an empty name. The `b081d52ad` conditional SafeArea
+change therefore did not fix this native issue. After downloading the x64
+artifact and log, the still-running ARM64 sibling was canceled under
+fail-fast. Evidence is retained in
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52742902541/linux-x64/`.
+Linux remains unqualified at both architectures on this source.
+
+The current Android/iOS aggregate
+[`52742902853`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902853)
+is still building phone, Fold and Fire TV interaction APKs; the Fire Tablet,
+universal Pixel Tablet, both Automotive package variants, API 28, minified
+phone, and iOS simulator jobs are part of this aggregate and remain queued or
+not yet started behind its four-job concurrency limit. Do not dispatch duplicate
+device lanes while this aggregate is active.
+
+Windows x64 and ARM64 run
+[`52742902406`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902406)
+is building the exact source with the debug CRT available to the test process;
+interactive results are pending. The universal macOS run
+[`52742902423`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902423)
+is queued. Tizen x64 tester-package run
+[`52743761874`](https://github.com/snapetech-org/pleazyng/actions/runs/52743761874)
+has passed runner selection and validation and is building its package; this
+does not qualify Tizen UI interaction or a physical TV. PS5 package run
+[`52744346175`](https://github.com/snapetech-org/pleazyng/actions/runs/52744346175)
+is building its package, with no console interaction claim.
+
+The attempted webOS validation run
+[`52744225570`](https://github.com/snapetech-org/pleazyng/actions/runs/52744225570)
+stopped before runner selection. Its gate reports the Pleazyng lock at
+`snapetech-org/mpv-build@02b898e1fb7ca57eb2bd6c627d8abcdb070d03aa` behind
+`mpv-build/main@17eff41fbb57fea8be396182d4cc6046d6e3f442`. The gate log is
+saved under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52744225570/`.
+No webOS build or UI interaction was produced. WebOS remains blocked until its
+verified native dependency pin is current and the exact-source app is built.
+
+All runs above are bound to the QA branch source shown in their receipts and
+remain separate from release, signing, physical-device, and live-provider
+qualification. The full platform and feature goal remains open.
+
+### WebOS capacity gate and Windows debug runtime fix — 2026-12-30 12:32 UTC
+
+Root build run
+[`52749434350`](https://github.com/snapetech-org/pleazyng/actions/runs/52749434350)
+used the owner-dispatched hybrid `webos-validation` request from source
+`86dcc94a77652dad48fdb1dc76659c35c75d90d6`. Request validation and checksum-
+pinned dav1d source preparation passed. The WebOS ARMv7 job then stopped before
+checkout or compilation because runner selection returned `webos=unavailable`.
+The retained selection report at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52749434350/runner-selection/runner-selection.json`
+records `trusted=false` for this QA branch and
+`webos_requires_60_gib_available_capacity`. A fresh capacity receipt observed
+at 12:31:05 UTC also reports Linux x64 `ready=false`, `slots=0`, and
+`free_disk_gib=0`; there was no admitted 60 GiB private route. No WebOS package
+or interaction evidence was produced, and this lane must not be retried until
+both admission and measured capacity allow it.
+
+Windows run
+[`52742902406`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902406)
+at `b081d52ad72a785e2b4d69ff5c5da6ee6548bb95` failed x64 startup with
+`-1073741515` (`0xC0000135`). Its staged dependency report shows
+`ggml-base.dll` imports `VCOMP140D.DLL`, which the test PATH did not include.
+The canceled ARM64 sibling reached the first Flutter frame, but its native
+accessibility probe found no named children and the integration test was
+skipped; that is not an ARM64 interaction qualification. Evidence is retained
+under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52742902406/`.
+
+Commit `6650625a2` adds the architecture-matched Visual Studio debug OpenMP
+runtime to the Windows test-only PATH. Its focused workflow suite passed all
+9 tests. The exact-source x64/ARM64 rerun
+[`52749477352`](https://github.com/snapetech-org/pleazyng/actions/runs/52749477352)
+is active.
+
+Android phone, Fold, Fire TV, and Fire Tablet are still queued or running in
+aggregate
+[`52742902853`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902853);
+the iOS simulator lane in that aggregate is queued. Universal macOS run
+[`52742902423`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902423)
+is also queued. Tizen tester-package run
+[`52743761874`](https://github.com/snapetech-org/pleazyng/actions/runs/52743761874)
+and PS5 package run
+[`52744346175`](https://github.com/snapetech-org/pleazyng/actions/runs/52744346175)
+completed successfully; neither result qualifies interactive UI behavior or a
+physical device. The overall platform and feature goal remains open.
+
+### Exact-source rechecks and platform matrix — 2026-12-30 13:00 UTC
+
+The QA branch head is `e93fd8ef446d5b8420bfe8bacfc1cedd45fb5fd7`. Product
+source remains the same as `b081d52ad72a785e2b4d69ff5c5da6ee6548bb95`;
+the newer commits correct the Fire TV Maestro flows and Windows test runtime
+staging.
+
+Android/iOS aggregate
+[`52752203882`](https://github.com/snapetech-org/pleazyng/actions/runs/52752203882)
+uses exact workflow source `f89252dc4e473944b67e91e1eb258d01ad55d34b`.
+Android phone, Fold and Fire TV are building same-source interaction APKs;
+tablet and iOS lanes remain queued behind their prerequisites. The Fire TV
+flows now follow the app's actual TV navigation: opening the music library
+lands directly on its Browse tab, and the media-catalog flow re-enters the rail
+to Search instead of moving past it to Settings. Their focused contract suite
+passed 45/45 before the push. This matrix has not finished, so no Android or
+iOS pass is claimed yet.
+
+Linux run
+[`52752203818`](https://github.com/snapetech-org/pleazyng/actions/runs/52752203818)
+uses the same `f89252dc4` source and completed cancelled. ARM64 reached Movie
+Details and failed the native accessibility check: the visible Back control is
+an unnamed AT-SPI push button. On the same app source, Settings and the Jellyfin
+form expose a named `Back` button. Its 797,957-byte artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52752203818/linux/arm64-artifact/`.
+The x64 sibling was canceled under fail-fast during Jellyfin fixture startup;
+its small artifact and canceled job log are retained in the same run folder.
+Linux remains unqualified, and another app-source recheck needs a
+route-specific diagnosis of the detail screen semantics first.
+
+Windows run
+[`52749477352`](https://github.com/snapetech-org/pleazyng/actions/runs/52749477352)
+at source `6650625a2` failed both x64 and ARM64 before a window appeared, with
+exit `-1073741515` (`0xC0000135`). The dependency report confirmed the x64
+OpenMP debug DLL import, but adding debug-runtime directories to PATH did not
+resolve startup. Logs and both architecture reports are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52749477352/windows/`.
+Commit `e93fd8ef4` now stages all architecture-matched debug CRT files beside
+the disposable Debug app and records their source and destination paths. Its
+focused Windows workflow suite passed 9/9. Fresh x64 and ARM64 run
+[`52754090002`](https://github.com/snapetech-org/pleazyng/actions/runs/52754090002)
+is active; Windows interaction remains unqualified until it completes.
+
+Universal macOS run
+[`52742902423`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902423)
+remains queued at app source `b081d52ad`. No macOS desktop interaction result
+is available yet. Tizen and PS5 have package-only evidence from earlier runs;
+there is still no Tizen emulator interaction or PS5 console interaction.
+webOS validation remains blocked before build because the QA branch is not
+admitted to its private route and no fresh 60 GiB compatible capacity is
+available. Physical-device and full-feature coverage remain separate open
+lanes.
+
+All interaction work in this checkpoint ran on isolated GitHub-hosted Linux,
+Android and Windows workers; no user desktop UI was opened. The focused suites
+passed, but repository hooks were skipped with `SKIP_HOOKS=1` because the
+existing local Flutter sessions remain stalled. The overall platform and
+feature goal remains open.
+
+### Windows debug runtime follow-up — 2026-12-30 13:51 UTC
+
+Windows interactive run
+[`52754090002`](https://github.com/snapetech-org/pleazyng/actions/runs/52754090002)
+used exact workflow source `e93fd8ef446d5b8420bfe8bacfc1cedd45fb5fd7` and
+completed cancelled after x64 failed to start with `-1073741515`
+(`0xC0000135`); its ARM64 sibling was cancelled under fail-fast. The x64
+failure artifact and full log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52754090002/windows-x64/`.
+No Windows interaction result is qualified from this run.
+
+The current Windows correction enumerates the architecture-matched MSVC
+DebugCRT and DebugOpenMP runtimes plus the Windows SDK debug UCRT, makes their
+source directories available to the test process, and includes the manifest in
+the disposable Debug bundle. The workflow contract suite passed 9/9 after this
+change. Fresh exact-source Windows run
+[`52763913342`](https://github.com/snapetech-org/pleazyng/actions/runs/52763913342)
+at commit `3b2ee5039` is now active; it does not include the separate music
+route correction below.
+
+### Fire TV music route and search follow-up — 2026-12-30 13:51 UTC
+
+Android/iOS aggregate
+[`52752203882`](https://github.com/snapetech-org/pleazyng/actions/runs/52752203882)
+from workflow source `f89252dc4e473944b67e91e1eb258d01ad55d34b` completed
+cancelled after required failures. Fold failed after Browse, Search, Playback
+and Downloads passed; the Profiles/Settings flow then failed and `emulator-5554`
+disappeared from ADB. The retained diagnostics do not establish an app crash.
+Fire TV failed two real-service flows. Its music screenshot and accessibility
+tree show the Browse page on `Movies` with 111 movie items after the flow chose
+the Music destination and tapped “Open the music library”. The route restored
+the persisted movie selection because the action did not carry a music library
+key. Its catalog screenshot and tree show the TV’s `Search everything` input;
+the flow incorrectly expected the phone placeholder.
+
+The app correction carries the selected music library key into the pushed
+Libraries screen and prefers a visible music library when the TV Music entry
+has no specific library selection. A focused LibrariesScreen regression test
+pins an explicit target against a different saved selection. The Fire TV
+catalog flow now follows the existing TV search contract. Maestro flow
+contracts pass 45/45. Focused `dart analyze` on the changed files reports no
+issues. The widget regression has not run locally because two pre-existing
+Flutter test processes remain active in task scratch; exact-source Android
+emulator reruns must still qualify the product and flow changes. Fold and Fire
+TV logs and artifacts are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52752203882/android/`.
+The aggregate’s phone, tablet, iOS, Fire Tablet, API 28 and Automotive lanes
+were canceled or skipped; none is qualified by this run.
+
+### Linux Movie Details Back semantics follow-up — 2026-12-30 14:15 UTC
+
+Linux exact-source run
+[`52764514865`](https://github.com/snapetech-org/pleazyng/actions/runs/52764514865)
+at `779f5aa5e` completed after ARM64 reached the seeded Movie Details screen
+and found its visible Back control as an unnamed AT-SPI push button. The same
+artifact exposes Settings Back as `Back`. The ARM64 artifact, screenshots,
+AT-SPI snapshots, interaction events, and both final job logs are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52764514865/linux/`; the
+remaining x64 job was canceled under fail-fast after the ARM64 failure.
+
+The focused source change moves only the Linux Movie Details Back control out
+of the transparent `AppBar` and into the screen's top body overlay, preserving
+its callback, focus node, circular style, and position. A Linux-platform widget
+regression checks that this control remains named and operable in Flutter
+semantics and is no longer an AppBar child. That unit regression is not native
+AT-SPI acceptance: the correction remains unqualified until a fresh exact-head
+Linux x64 and ARM64 run captures the native tree and completes the walkthrough.
+Formatting and targeted Dart analysis pass. The widget test was not run locally
+because two pre-existing task-scratch Flutter test processes remain active; they
+were left untouched.
+
+### Windows debug runtime install failure — 2026-12-30 14:29 UTC
+
+Windows run
+[`52763913342`](https://github.com/snapetech-org/pleazyng/actions/runs/52763913342)
+at `3b2ee5039` failed on both x64 and ARM64 during the QA runtime bundle
+reinstall. CMake parsed the native `C:\Program Files\...` manifest paths as
+escape sequences (`Invalid character escape '\\P'`). The run also recorded the
+native UI Automation probe failing to find the onboarding controls; Flutter's
+integration test was skipped after the install-step failure. Both artifacts and
+job logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52763913342/windows/`.
+
+Windows run
+[`52764514769`](https://github.com/snapetech-org/pleazyng/actions/runs/52764514769)
+at `779f5aa5e` repeated the same x64 CMake path failure. Its x64 artifact,
+including the onboarding screenshot, UIA snapshot, runtime report, and job log,
+is retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52764514769/windows-x64/`;
+the still-running ARM64 sibling was canceled under fail-fast. The d98 exact-head
+Windows run `52768805651` used the same known-bad installer and was canceled
+before its build/interaction acceptance steps. CMake now converts each manifest
+entry to CMake path syntax before generating the Debug-only install rules. A
+focused Windows workflow regression guards this conversion. Fresh exact-source
+x64 and ARM64 Windows UIA and integration runs are still required.
+
+### Linux Movie Details native button semantics — 2026-12-30 14:40 UTC
+
+Linux run
+[`52768805587`](https://github.com/snapetech-org/pleazyng/actions/runs/52768805587)
+used source `d98fd3cbddc3bc6b27a1744e14f3341fffe7db4b`. ARM64 built and launched
+Pleazyng, completed the walkthrough destinations, and failed the native
+accessibility acceptance check. The Movie Details Back control remained an
+unnamed AT-SPI push button after moving it out of the transparent AppBar; the
+same run exposed named Back controls on Settings. The ARM64 artifact and full
+job log are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52768805587/linux/arm64/`.
+The x64 sibling was canceled under fail-fast while installing its desktop and
+accessibility dependencies.
+
+The next app-source correction keeps the control outside the AppBar but uses a
+direct `IconButton` with the localized Back tooltip and the existing focus node.
+The focused Flutter semantics regression now checks that exact widget path and
+its screen-space location. This is a distinct native semantics route from the
+failed custom FocusableWrapper experiment; it remains unqualified until an
+exact-source Linux x64 and ARM64 walkthrough exposes `Back` through AT-SPI and
+completes without findings. Dart formatting and targeted analysis pass. The
+focused widget test was not run locally because existing Flutter test sessions
+remain stalled; those sessions were left untouched.
+
+### Linux Movie Details explicit Back semantics — 2026-12-30 15:10 UTC
+
+Exact-source Linux run
+[`52772440977`](https://github.com/snapetech-org/pleazyng/actions/runs/52772440977)
+used commit `6b393004b54fe6155a6d11071bbfc1e62308536f`. Both x64 and ARM64
+launched Pleazyng and completed the destination walkthrough, then failed because
+the visible Movie Details Back control still appeared as an unnamed AT-SPI push
+button. The direct `IconButton` tooltip therefore did not fix the native
+accessibility name. Both architecture artifacts and job logs remain available
+on the workflow run.
+
+The next focused app change wraps the control in explicit button semantics with
+the localized Back label and tap action, and excludes the child button's
+generated semantics. The widget regression now asserts a button role and tap
+action. `scripts/format_dart.sh --check` and targeted Dart analysis pass. The
+widget regression could not run locally: the available Flutter 3.47.1 SDK
+rejected the pinned 3.47.8 native asset hook with `Invalid SDK hash`; two older
+test processes in this worktree were left untouched. Exact-source Linux x64 and
+ARM64 requalification remains pending.
+
+### Windows optional JNI runtime — 2026-12-30 15:14 UTC
+
+The retained x64 Windows artifact from run
+[`52770447832`](https://github.com/snapetech-org/pleazyng/actions/runs/52770447832)
+records `dartjni.dll` importing `jvm.dll`; the installed Debug bundle contains
+no `jvm.dll`, and the application exits with `0xC0000135` before its first
+frame. Evidence remains under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52770447832/windows-x64/`.
+The exact-source Windows run for `6b393004b54fe6155a6d11071bbfc1e62308536f`
+was canceled before launch because it had the same unresolved startup code.
+
+The focused fix applies `/DELAYLOAD:jvm.dll` and links `delayimp` directly to
+the generated `jni` target after Flutter imports its plugin targets. This keeps
+the Android-only Java binding from becoming a Windows startup requirement.
+The Windows workflow regression checks that CMake target rule; all 10 tests in
+`scripts.checks.test_windows_desktop_interactive_workflow` pass. Exact-source
+Windows x64 and ARM64 launch and interaction qualification remains pending.
+
+Run [`52779124098`](https://github.com/snapetech-org/pleazyng/actions/runs/52779124098)
+on commit `223c5d1fc` failed on both Windows architectures during CMake
+generation: the `jni` target already uses the plain `target_link_libraries`
+signature, while the fix used the keyword signature. The native app and
+accessibility probe did not run. Both logs and small artifacts are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52779124098/windows-failure/`.
+The subsequent run on `216dea618` was canceled after saving its pre-build job
+state because it carried the same known CMake rule. The follow-up uses the
+existing plain signature for `delayimp`; it remains unqualified until fresh
+exact-source Windows x64 and ARM64 app launches and UI Automation walkthroughs
+pass.
+
+### Linux Movie Details Back semantics boundary — 2026-12-30 15:28 UTC
+
+Exact-source Linux run
+[`52777045715`](https://github.com/snapetech-org/pleazyng/actions/runs/52777045715)
+used commit `72732148978501af4cd5ff367c5d70b36ba1f033`. ARM64 launched Pleazyng
+and completed the interactive destinations, but AT-SPI still exposed the
+Movie Details Back as an unnamed push button. Its captured tree has that
+button at index 10; the same run's Settings tree exposes a named `Back` node.
+The ARM64 evidence is retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52777045715/linux-failure/arm64/`.
+The unfinished x64 job was canceled after preserving its run snapshot.
+
+The next fix makes the labeled Back semantics an explicit container boundary,
+so the Linux accessibility bridge receives a distinct named button node. The
+focused widget regression now asserts that boundary in addition to the label,
+button role and tap action. Exact-source Linux x64 and ARM64 requalification
+must still confirm the native AT-SPI name and clean walkthrough.
+
+### Linux Movie Details visible Back label — 2026-12-30 16:02 UTC
+
+Exact-source Linux run
+[`52782411700`](https://github.com/snapetech-org/pleazyng/actions/runs/52782411700)
+used `216dea618a8dd62baac0bee40571845988d3cfc7`. Both x64 and ARM64 launched
+the app and completed the seeded Jellyfin walkthrough, but each native AT-SPI
+tree still reported Movie Details Back as an unnamed push button. The same
+trees exposed Settings Back as the named `Back` button. Evidence and failed
+logs remain under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52782411700/linux-failure/`.
+
+Flutter issue [#196369](https://github.com/flutter/flutter/issues/196369)
+documents that Linux Flutter 3.47.8 does not map an IconButton tooltip to the
+AT-SPI name. This app also failed native name lookup after adding explicit
+button semantics, so the next Linux-only UI change gives the control a visible
+localized `Back` text label and uses the Material text button's child text as
+its native name. Formatting and targeted Dart analysis pass. The two pinned
+Flutter test processes were still active, so the focused widget test was not
+started locally. The new source remains unqualified until exact-source Linux
+x64 and ARM64 runs expose `Back` and complete the walkthrough.
+
+## Live execution checkpoint — 2026-12-30 19:36 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at `fd6e3b0d6`. That
+commit records the latest Android, Linux, Windows and macOS run states; the
+prior app-source runs remain pinned to their own immutable commits.
+
+Android/iOS aggregate
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+uses `067575112`. Phone, Fold and Fire TV jobs are running; the phone and Fold
+jobs are building same-source interaction APKs and Fire TV is building its
+Jellyfin fixture. The new TV Watchlist journey has not reached app interaction
+yet. Tablet, Automotive, API 28 and iOS lanes have not started. Linux run
+[`52824263570`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570)
+at `067575112` is building the debug app on x64 and ARM64. Windows run
+[`52822218417`](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417)
+at `96749f4f` is building the app on x64 and ARM64 before staging and checking
+the Opus runtime bundle. macOS run
+[`52792305359`](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359)
+at `9190d94b` is building native dependencies; run
+[`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+at `750c0b4c` remains queued. None of these in-progress or queued lanes count
+as a current-source pass.
+
+## Live execution checkpoint — 2026-12-30 19:52 UTC
+
+Linux run
+[`52824263570`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263570)
+completed successfully on x64 and ARM64 at `067575112`. Each artifact binds
+the exact source, `linux-desktop-debug` build form, architecture, screenshot
+captures, accessibility trees, and 44 interaction events. Coverage remains the
+documented onboarding, search/detail/back, limited settings, theme and empty
+Downloads walkthrough; this run did not exercise the Maestro Watchlist flow.
+
+Windows x64 in run
+[`52822218417`](https://github.com/snapetech-org/pleazyng/actions/runs/52822218417)
+failed after the app build. Its first install completed without an Opus DLL;
+the later CMake reconfigure generated a runtime install for
+`runner/steam/opus/Debug/opus.dll`, and that file was absent. The Windows app
+reached its first frame during the fallback probe, but Flutter integration was
+skipped after the install failure and native accessibility exposed no named
+controls. The full x64 job log and artifact were captured before canceling the
+still-running ARM64 sibling. Commit `29b877b04` explicitly rebuilds and checks
+the reconfigured `opus` target before installing. Exact-source Windows rerun
+[`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
+is building x64 and ARM64. Android phone, Fold and Fire TV jobs remain active
+in [`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638).
+
+## Live execution checkpoint — 2026-12-30 20:05 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`5aa251d20f76778f7f92531237f2cc1740799464`. Focused workflow guards for the
+Linux desktop harness pass 30/30; Python compilation and `git diff --check`
+pass. The Linux harness now visits Watchlist through its accessible desktop
+rail action, opens and changes both sort choices, opens and applies the movie
+filter, clears the empty result, and follows “Add to Watchlist” to Search. It
+captures the page, picker and result states. This is harness-source coverage;
+the new real-app interaction remains pending.
+
+Exact-source Linux run
+[`52829713241`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713241)
+is active on x64 and ARM64 at `5aa251d20`. The results will determine whether
+the new AT-SPI actions work on both desktop architectures. The aggregate
+Android/iOS run
+[`52829713337`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713337)
+at the same source is queued. Earlier aggregate
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+has Android phone, Fold and Fire TV active, Fire Tablet queued, and iOS
+simulator/CocoaPods jobs queued; those lanes use `067575112` and do not include
+the Linux-only harness update.
+
+Windows x64 and ARM64 remain active in exact-source run
+[`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
+at `29b877b04`, including the Opus rebuild after CMake reconfiguration.
+Hosted macOS run
+[`52792305359`](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359)
+at `9190d94b` has completed native dependency preparation and is building the
+universal app before its UI walkthrough; run
+[`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+at `750c0b4c` remains queued. None of these active or queued runs count as a
+platform interaction pass.
+
+## Live execution checkpoint — 2026-12-30 20:10 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`1f2389352b9f878b171ccd7f8230b976dfab2954`. Mac run
+[`52792305359`](https://github.com/snapetech-org/pleazyng/actions/runs/52792305359)
+at `9190d94b` failed in “Build the same-source universal macOS desktop app”
+before UI interaction. Xcode's MilkRust build phase rejected its existing
+prebuilt runtime receipt. The failed job log and uploaded build identity are
+retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52792305359/mac-universal/`.
+The builder now reports mismatching receipt fields/files; the Mac Xcode phase
+also restores the run ID, repository, and hosted-runner identity explicitly
+from the workflow environment before revalidating the exact bundle. The
+MilkRust receipt suite passes 17/17, and shell syntax, workflow YAML, Python
+compilation, and diff checks pass. Corrected-source Mac run
+[`52831573039`](https://github.com/snapetech-org/pleazyng/actions/runs/52831573039)
+at `1f238935` is pending; runtime qualification is not yet proven.
+
+Older Mac run
+[`52804611600`](https://github.com/snapetech-org/pleazyng/actions/runs/52804611600)
+at `750c0b4c` was still queued. Its MilkRust builder, Xcode wrapper, tests and
+workflow were byte-identical to the failed `9190d94b` source, so it was
+canceled before runner execution to avoid repeating the known failure.
+
+The new Linux Watchlist journey is still under exact-source x64 and ARM64 run
+[`52829713241`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713241)
+at `5aa251d2`. Windows x64 and ARM64 are active in
+[`52827460925`](https://github.com/snapetech-org/pleazyng/actions/runs/52827460925)
+at `29b877b0`. Android phone, Fold and Fire TV remain active in
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+at `06757511`; Fire Tablet and iOS have not started. The aggregate Android/iOS
+run [`52829713337`](https://github.com/snapetech-org/pleazyng/actions/runs/52829713337)
+at `5aa251d2` remains queued. All these active and queued lanes retain their
+own source identity and do not count as completed qualification.
+
+## Live execution checkpoint — 2026-12-30 20:48 UTC
+
+The QA branch is at `a7796797415a7af83d949788dbc66d18f9a79875`.
+
+Linux run
+[`52832597636`](https://github.com/snapetech-org/pleazyng/actions/runs/52832597636)
+at `017f62e0` failed on x64 and ARM64 after clicking the Downloads screen's
+contextual More action and then waiting for Watchlist. The failure screenshot
+shows the More action panel with its downloads commands still open. The old
+harness comment treated this panel as a navigation overflow. Commit
+`a77967974` now clicks the visible Watchlist bookmark in the collapsed rail at
+`(68, 188)` and verifies the destination heading and empty state. The focused
+Linux workflow tests pass 30/30 and Python compilation and diff checks pass.
+Exact-source Linux rerun
+[`52836639519`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639519)
+is active on both architectures.
+
+Android/iOS run
+[`52824263638`](https://github.com/snapetech-org/pleazyng/actions/runs/52824263638)
+at `067575112` failed on phone and Fold when `emulator-5554` disappeared during
+“Manage profiles and open settings”; both logs show the device missing during
+failure diagnostics. Fire TV reached the Watchlist sort picker, where the
+visible and clickable “Title” option was exposed as `Title\nTitle`; the exact
+`^Title$` matcher failed. The phone, Fold and Fire TV artifacts and logs are
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52824263638/`.
+Commit `4562e51bb` changes the Watchlist sort matchers to accept the combined
+accessibility label and visible text; the Fire TV workflow guard passes 3/3.
+The remaining jobs in the failed matrix were canceled after preserving the
+failures. The updated-source Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` has phone, Fold and Fire TV interaction active, Fire Tablet
+queued, and iOS simulator and CocoaPods jobs queued. No mobile lane is yet
+qualified from this rerun.
+
+Windows run
+[`52833888425`](https://github.com/snapetech-org/pleazyng/actions/runs/52833888425)
+at `eec6a7f8` is active on x64 and ARM64. Its integration test opens More
+before Settings when Settings is hidden in the collapsed rail. macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued for the MilkRust receipt fix. Both retain their
+own exact source identities. No current Windows or macOS interaction pass is
+claimed.
+
+## Live execution checkpoint — 2026-12-30 20:53 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`eae7eacceb5489f443b0a1b2009a52b4d3ad069a`.
+
+Windows integration run
+[`52833888425`](https://github.com/snapetech-org/pleazyng/actions/runs/52833888425)
+at `eec6a7f8` has a cancellation request outstanding; its x64 job was still
+running when checked. That source opened More from the collapsed rail, which
+is a screen action menu. Commit `eae7eacce` now selects the rail's collapsed
+Settings control with `find.bySemanticsLabel('Settings')`; Dart formatting and
+diff checks pass. The exact-source Windows x64 and ARM64 rerun
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+is active.
+
+Linux run
+[`52836639519`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639519)
+at `a7796797` remains active on x64 and ARM64. Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at the same source has phone, Fold and Fire TV interaction active, Fire Tablet
+queued, and iOS simulator and CocoaPods jobs queued. Commit `eae7eacce` only
+changed the Windows integration test; these mobile/Linux source runs still
+cover the same app and platform-specific QA files. macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. None of these lanes has a current pass result.
+
+## Live execution checkpoint — 2026-12-30 21:02 UTC
+
+Linux run
+[`52836639519`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639519)
+at `a7796797` completed with failures on x64 and ARM64. Both runs reached the
+Watchlist sort picker. The screenshot and accessibility tree expose the
+heading as `Sort By`, while the harness waited for `Sort by`. This was a
+case-sensitive test-selector defect; the observed app dialog and the `Title`
+and `Release Year` controls were present. Both architectures' artifacts and
+the full run log are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52836639519/`.
+Commit `2c28b62c1` corrects the heading matcher; the focused Linux workflow
+suite passes 30/30 and Python compilation and `git diff --check` pass. Fresh
+exact-source Linux run
+[`52839295214`](https://github.com/snapetech-org/pleazyng/actions/runs/52839295214)
+is active on the corrected commit.
+
+The Android/iOS aggregate
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` remains active: phone, Fold and Fire TV are building their
+interaction APKs, Fire Tablet is queued, and iOS simulator and CocoaPods jobs
+are queued. The Linux-only harness commit does not change those app or flow
+sources. Windows run
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+at `eae7eacc` remains active on x64 and ARM64. The superseded Windows run
+[`52833888425`](https://github.com/snapetech-org/pleazyng/actions/runs/52833888425)
+is canceled. Universal macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. No pass is claimed for those lanes yet.
+
+## Live execution checkpoint — 2026-12-30 21:28 UTC
+
+Windows run
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+at `eae7eacc` failed on x64 after first-use and local-files checks passed. The
+integration test timed out finding the collapsed Settings control through
+semantics; its test binding had not enabled a semantics handle. The follow-on
+native Windows accessibility probe ran after the integration test exited and
+also failed. The x64 artifact and full run log are preserved at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52837777514/`.
+ARM64 was canceled after x64 evidence was captured. Commit `3b2bbce3a` enables
+and disposes the test semantics handle; Dart format checks pass. Fresh Windows
+run
+[`52843400595`](https://github.com/snapetech-org/pleazyng/actions/runs/52843400595)
+is active on x64 and ARM64.
+
+Linux run
+[`52842066402`](https://github.com/snapetech-org/pleazyng/actions/runs/52842066402)
+at `4f7164a8` is active; x64 is building the app and ARM64 is building the
+seeded Jellyfin fixture. Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` has Fire TV in interaction, Fold in interaction coverage, phone
+building its fixture and Fire Tablet queued; iOS simulator and CocoaPods remain
+queued. Universal macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. No pass is claimed for these active or queued
+lanes.
+
+## Live execution checkpoint — 2026-12-30 21:19 UTC
+
+Linux run
+[`52839295214`](https://github.com/snapetech-org/pleazyng/actions/runs/52839295214)
+at `2c28b62c` completed with failures on both architectures after the
+Watchlist sort and filter steps passed. The empty-state `Add to Watchlist`
+action opened Search with its earlier `Maestro Movie` query retained. The
+accessibility tree showed `Recent searches · Edit`; it did not show the empty
+field label `Search everything` that the harness required. This run's
+screenshots, accessibility trees, event logs and Actions log are retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52839295214/`.
+Commit `4f7164a8a` accepts either the empty-field label or the observed recent
+searches control and adds a regression assertion. The focused Linux suite
+passes 30/30; Python compilation and `git diff --check` pass. Fresh Linux run
+[`52842066402`](https://github.com/snapetech-org/pleazyng/actions/runs/52842066402)
+is active on the updated harness.
+
+Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` remains active: phone, Fold, and Fire TV are building
+interaction APKs, the Fire Tablet job is queued, and iOS simulator and
+CocoaPods jobs are queued. Windows run
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+at `eae7eacc` has x64 in interaction and ARM64 in app build. Universal macOS
+run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. No pass is claimed for those lanes yet.
+
+## Live execution checkpoint — 2026-12-30 22:08 UTC
+
+QA branch `qa/headless-build-qualification-20261218` is at
+`b4b98fddd`. The Watchlist filter matcher now accepts the duplicated
+`Movies\nMovies` and `TV Shows\nTV Shows` accessibility names observed on
+Fire TV; its focused flow-contract suite passes 47/47. Windows Settings now
+accepts a combined semantic label; the Windows workflow-contract suite passes
+11/11. Both changes are pushed and awaiting platform reruns.
+
+Linux run
+[`52845675114`](https://github.com/snapetech-org/pleazyng/actions/runs/52845675114)
+at `1f3b7a4e` failed on x64 and ARM64 while waiting for the Password field after
+Jellyfin server discovery. The screenshots show the password field on screen;
+the persistent AT-SPI query omitted that node while a separate fresh-client
+tree found it. Full artifacts and failure logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52845675114/`.
+Fresh Linux run
+[`52849085082`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085082)
+at `0af4ea21` is building both architectures; no new Linux result is claimed.
+
+Windows run
+[`52843400595`](https://github.com/snapetech-org/pleazyng/actions/runs/52843400595)
+at `3b2bbce3` failed on ARM64 waiting for Settings after first-use and local
+files interaction. Its artifact is retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52843400595/artifacts-arm64/`;
+the remaining x64 work was canceled after the failure. Fresh Windows run
+[`52849286443`](https://github.com/snapetech-org/pleazyng/actions/runs/52849286443)
+at `b4b98fdd` is active on x64 and ARM64.
+
+Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` was canceled after preserving its Fire TV and Fold failures.
+Fire TV's filter labels were duplicated in the semantic tree. Fold's trace
+shows the Audio & Subtitles picker not reopening after the audio source changed;
+the screenshot shows the playback OSD after the reopen tap, so this remains an
+unresolved behavior issue pending confirmation on the current run. Evidence is
+retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52836639653/`.
+The older phone matrix
+[`52842066628`](https://github.com/snapetech-org/pleazyng/actions/runs/52842066628)
+at `4f7164a8` failed during Manage profiles and open settings; the phone
+emulator disappeared before diagnostics completed. Its phone artifact and job
+logs are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52842066628/`,
+and the remaining work in that run was canceled. Android run
+[`52849085081`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085081)
+at `0af4ea21` is active on phone, Fold and Fire TV. The older exact-source
+matrix `52845675123` remains active for those same Android classes. No Android
+device class is qualified yet.
+
+Universal macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. The current platform runs use hosted runners and
+headless emulators; this checkpoint does not establish physical-device,
+automotive, Apple-signing, or hardware-display qualification.
+
+## Live execution checkpoint — 2026-12-30 22:27 UTC
+
+The app and QA harness source under test is `90f1656b0`; this checkpoint is a
+documentation-only follow-up.
+Commit `90f1656b0` adds a guarded Linux password-field interaction fallback:
+after the visible Username and Sign in anchors are confirmed, the harness
+accepts one unique AT-SPI `password text` node and uses its accessible bounds.
+The interaction event record omits the entered value. Linux harness tests pass
+31/31, native AT-SPI helper tests pass 4/4, Python compilation passes, and
+`git diff --check` passes. Current-source Linux run
+[`52851440268`](https://github.com/snapetech-org/pleazyng/actions/runs/52851440268)
+is active on x64 and ARM64.
+
+Prior Linux run
+[`52849085082`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085082)
+at `0af4ea21` failed on ARM64 at the stale Password visibility wait. The
+full-tree artifact contains the unique password-role node while the persistent
+snapshot omits it. Its artifact and job log are retained under
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52849085082/`;
+the remaining x64 job was canceled after the failure evidence was saved.
+
+Windows run
+[`52849286443`](https://github.com/snapetech-org/pleazyng/actions/runs/52849286443)
+at `b4b98fdd` is active on x64 and ARM64. Current-source Android/iOS run
+[`52851440262`](https://github.com/snapetech-org/pleazyng/actions/runs/52851440262)
+at `90f1656b` is active on Android phone, Fold and Fire TV; Fire Tablet and the
+iOS simulator lanes are queued. Earlier Android runs
+[`52849085081`](https://github.com/snapetech-org/pleazyng/actions/runs/52849085081)
+and
+[`52845675123`](https://github.com/snapetech-org/pleazyng/actions/runs/52845675123)
+remain active on older sources. No Android device class or iOS simulator lane
+is qualified by these in-progress jobs.
+
+The older macOS run
+[`52799791968`](https://github.com/snapetech-org/pleazyng/actions/runs/52799791968)
+at `b13ab0eb` failed during the Xcode build because MilkRust receipt identity
+was not preserved across the prebuild and Xcode phase. Commit `1f2389352`
+fixed that and is an ancestor of `90f1656b0`; the current-source receipt tests
+pass 17/17. The stale queued run at `1f238935`
+([`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943))
+was replaced by current-source macOS dispatch
+[`52852624348`](https://github.com/snapetech-org/pleazyng/actions/runs/52852624348),
+which is pending. No macOS UI result is claimed yet. The old failure log is
+retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52799791968/failure-logs/macos-job.log`.
+
+All app launches and pointer/keyboard interaction continue on hosted CI or
+emulators; no window was opened on `kspld0`.

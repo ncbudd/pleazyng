@@ -20,6 +20,8 @@ import 'package:plezy/ng/tv/detail/ng_version_pick.dart';
 import 'package:plezy/ng/tv/kit/ng_buttons.dart';
 import 'package:plezy/ng/tv/kit/ng_rows.dart';
 import 'package:plezy/ng/tv/onboarding/ng_onb_page.dart';
+import 'package:plezy/utils/platform_detector.dart';
+import 'package:plezy/widgets/app_bar_back_button.dart';
 
 import '../kit/kit_board.dart' show loadNgFonts;
 import 'detail_fixtures.dart';
@@ -552,5 +554,18 @@ void main() {
         'ng-offline-detail',
       );
     });
+
+    testWidgets('desktop detail frame exposes a localized, operable Back button', (tester) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+      await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: ngDetailFrame(const SizedBox.expand()))));
+
+      final back = find.bySemanticsLabel(t.common.back);
+      expect(back, findsOneWidget);
+      final data = tester.getSemantics(back).getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      expect(find.byType(AppBarBackButton), findsOneWidget);
+    }, skip: !PlatformDetector.isDesktopOS());
   });
 }

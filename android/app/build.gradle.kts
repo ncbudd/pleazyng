@@ -1696,6 +1696,32 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
   dependsOn(tasks.matching { it.name == "externalNativeBuild$variantName" })
 }
 
+// Flutter's integration_test Android library exposes older AndroidX Test
+// dependency ranges from its API. AGP resolves the minified app and its
+// instrumentation classpaths consistently, so keep those two QA graphs on the
+// same versions used by this app's instrumentation tests. Normal app variants
+// keep the Flutter SDK's original dependency ranges.
+val minifiedAndroidTestConfigurations = setOf(
+  "minifiedRuntimeClasspath",
+  "minifiedAndroidTestRuntimeClasspath"
+)
+val minifiedAndroidTestDependencyVersions = mapOf(
+  "androidx.test:runner" to "1.7.0",
+  "androidx.test:rules" to "1.7.0",
+  "androidx.test.espresso:espresso-core" to "3.7.0"
+)
+configurations.configureEach {
+  if (name in minifiedAndroidTestConfigurations) {
+    resolutionStrategy.eachDependency {
+      val alignedVersion = minifiedAndroidTestDependencyVersions["${requested.group}:${requested.name}"]
+      if (alignedVersion != null) {
+        useVersion(alignedVersion)
+        because("Keep the minified app runtime and Android test classpath consistent")
+      }
+    }
+  }
+}
+
 dependencies {
   // Pure-Java bounded streaming decoder; contains no per-ABI native payload.
   implementation("org.tukaani:xz:1.13")

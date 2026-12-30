@@ -6,6 +6,68 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AndroidTabletInteractiveWorkflowTests(unittest.TestCase):
+    def test_android_source_only_uses_exact_branch_source_without_release_artifact(self) -> None:
+        workflow = (ROOT / ".github/workflows/foldable-android.yml").read_text()
+
+        self.assertIn("source_only:", workflow)
+        self.assertIn("Resolve exact workflow commit for source-only Android QA", workflow)
+        self.assertIn("TARGET: ${{ inputs.target }}", workflow)
+        self.assertIn("fold|phone|firetv|tablet|tablet-universal|automotive|", workflow)
+        self.assertIn(
+            "source_sha: ${{ steps.verify.outputs.source_sha || steps.source_only.outputs.source_sha }}",
+            workflow,
+        )
+        self.assertIn(
+            "if: ${{ !inputs.source_only }}\n        id: verify-artifact",
+            workflow,
+        )
+        self.assertIn("ref: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || github.sha }}", workflow)
+        self.assertIn("if: ${{ inputs.build_source || inputs.source_only }}", workflow)
+        self.assertIn("cp \"$RUNNER_TEMP/pleazyng-maestro.apk\" \"$RUNNER_TEMP/pleazyng.apk\"", workflow)
+        self.assertIn("--dart-define=PLEZY_MAESTRO_E2E=true", workflow)
+        self.assertIn("run_maestro_ci.py android-15 --fail-fast", workflow)
+
+    def test_phone_and_universal_tablet_source_only_skip_release_artifact_steps(self) -> None:
+        dispatcher = (ROOT / ".github/workflows/foldable-android.yml").read_text()
+        workflow = (ROOT / ".github/workflows/android-universal-tablet-interactive-qa.yml").read_text()
+
+        self.assertIn("source_only: ${{ inputs.source_only }}", dispatcher)
+        self.assertIn("(inputs.build_source || inputs.source_only)", dispatcher)
+        self.assertIn("type: boolean\n        required: false\n        default: false", workflow)
+        self.assertIn("if: ${{ !inputs.source_only }}\n        id: verify-artifact", workflow)
+        self.assertIn("if: ${{ !inputs.source_only }}\n        uses: actions/download-artifact", workflow)
+        self.assertIn("pleazyng-maestro.apk\" \"$RUNNER_TEMP/pleazyng.apk", workflow)
+        self.assertIn("run_maestro_ci.py android-15 --fail-fast", workflow)
+        self.assertIn("profile-regressions --disposable-emulator --fail-fast", workflow)
+
+    def test_source_only_is_wired_to_every_android_emulator_form(self) -> None:
+        dispatcher = (ROOT / ".github/workflows/foldable-android.yml").read_text()
+        nested = {
+            "tablet": ".github/workflows/android-tablet-interactive-qa.yml",
+            "automotive": ".github/workflows/android-automotive-interactive-qa.yml",
+            "firetv": ".github/workflows/android-firetv-interactive-qa.yml",
+            "android-legacy": ".github/workflows/android-legacy-interactive-qa.yml",
+        }
+
+        self.assertIn("source_only: ${{ inputs.source_only }}", dispatcher)
+        self.assertIn("automotive-amazon|android-legacy", dispatcher)
+        for target, relative_path in nested.items():
+            workflow = (ROOT / relative_path).read_text()
+            with self.subTest(target=target):
+                self.assertIn("source_only:", workflow)
+                self.assertIn("if: ${{ !inputs.source_only }}", workflow)
+                self.assertIn("release_run:\n", workflow)
+                self.assertIn("required: false\n        default: ''", workflow)
+
+        automotive = (ROOT / nested["automotive"]).read_text()
+        self.assertIn("inputs.source_only && format('{0}/pleazyng-automotive-source.apk'", automotive)
+        firetv = (ROOT / nested["firetv"]).read_text()
+        self.assertIn('if [[ "$SOURCE_ONLY" != true ]]; then', firetv)
+        tablet = (ROOT / nested["tablet"]).read_text()
+        self.assertIn('if [[ "$SOURCE_ONLY" != true ]]; then', tablet)
+        legacy = (ROOT / nested["android-legacy"]).read_text()
+        self.assertIn('"source_only": sys.argv[6] == "true"', legacy)
+
     def test_interactive_lanes_fall_back_to_the_successful_developer_apk(self) -> None:
         workflow_paths = (
             ".github/workflows/foldable-android.yml",
@@ -55,7 +117,9 @@ class AndroidTabletInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("- tablet", dispatcher)
         self.assertIn("inputs.target == 'all' || inputs.target == 'tablet'", dispatcher)
         self.assertIn("uses: ./.github/workflows/android-tablet-interactive-qa.yml", dispatcher)
-        self.assertIn("runs-on: macos-26", workflow)
+        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"labels":["self-hosted","macOS","ARM64","private-apple"', workflow)
+        self.assertIn('test "$RUNNER_ENVIRONMENT" = self-hosted', workflow)
         self.assertIn('test "$(uname -m)" = arm64', workflow)
         self.assertIn("ANDROID_I_WANT_MY_TCG=yes", workflow)
         self.assertIn("emulators;latest", workflow)
@@ -79,7 +143,7 @@ class AndroidTabletInteractiveWorkflowTests(unittest.TestCase):
         self.assertNotIn("capture_android_emulator_diagnostics.py", workflow)
         self.assertIn('tablet-crash-log.txt', workflow)
         self.assertIn('tablet-failure.xml', workflow)
-        self.assertIn("source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}", dispatcher)
+        self.assertIn("source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}", dispatcher)
         self.assertIn("Build the same-source tablet interaction APK", workflow)
         self.assertIn("Set up the private-network Go toolchain for native assets", workflow)
         self.assertIn("uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5", workflow)
@@ -110,15 +174,17 @@ class AndroidTabletInteractiveWorkflowTests(unittest.TestCase):
         dispatcher = (ROOT / ".github/workflows/foldable-android.yml").read_text()
         self.assertIn("inputs.target == 'all' || inputs.target == 'ios'", dispatcher)
 
-    def test_universal_tablet_lane_uses_hosted_x86_64_and_full_interaction_groups(self) -> None:
+    def test_universal_tablet_lane_uses_private_x86_64_and_full_interaction_groups(self) -> None:
         dispatcher = (ROOT / ".github/workflows/foldable-android.yml").read_text()
         workflow = (ROOT / ".github/workflows/android-universal-tablet-interactive-qa.yml").read_text()
 
         self.assertIn("- tablet-universal", dispatcher)
         self.assertIn("inputs.target == 'all' || inputs.target == 'tablet-universal'", dispatcher)
         self.assertIn("uses: ./.github/workflows/android-universal-tablet-interactive-qa.yml", dispatcher)
-        self.assertIn("source_sha: ${{ inputs.build_source && needs.source.outputs.source_sha || '' }}", dispatcher)
-        self.assertIn("runs-on: ubuntu-latest", workflow)
+        self.assertIn("source_sha: ${{ (inputs.build_source || inputs.source_only) && needs.source.outputs.source_sha || '' }}", dispatcher)
+        self.assertIn('"group":"ng-shared-main-jit"', workflow)
+        self.assertIn('"labels":["self-hosted","linux","x64"', workflow)
+        self.assertNotIn("runs-on: ubuntu-latest", workflow)
         self.assertIn("sudo setfacl -m", workflow)
         self.assertIn("system-images;android-36;google_apis;x86_64", workflow)
         self.assertIn("device_type=pixel_tablet", workflow)

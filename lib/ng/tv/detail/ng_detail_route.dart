@@ -7,6 +7,7 @@ import '../../core/library/ng_library_prefs.dart';
 import '../../../media/ids.dart';
 import '../../../services/settings_service.dart';
 import '../../../utils/platform_detector.dart';
+import '../../../widgets/app_bar_back_button.dart';
 import '../theme/ng_canvas.dart';
 import 'ng_first_focus.dart';
 import '../../../media/media_item.dart';
@@ -48,11 +49,7 @@ Widget ngDetailFrame(Widget page) => PlatformDetector.isDesktopOS()
             const Positioned(
               left: 4,
               top: 12,
-              child: Material(
-                color: Colors.black54,
-                shape: CircleBorder(),
-                child: SizedBox.square(dimension: 40, child: BackButton(color: Colors.white)),
-              ),
+              child: AppBarBackButton(style: BackButtonStyle.circular, color: Colors.white),
             ),
           ],
         ),

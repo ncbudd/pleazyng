@@ -3,20 +3,40 @@ name: Open empty downloads state
 tags:
   - e2e
   - downloads
+env:
+  TV_REMOTE_NAV: ${MAESTRO_TV_REMOTE_NAV || "false"}
 ---
+- evalScript: ${output.useTvRemoteNavigation = TV_REMOTE_NAV === "true"}
 - runFlow: ../subflows/ensure_onboarded.yaml
-# TV keeps the rail icon-only while page content has focus. Open it with the
-# remote before selecting the labelled Downloads destination.
-- repeat:
-    times: 4
-    while:
-      notVisible: "(?s)^Downloads.*"
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
     commands:
-      - pressKey: "Remote Dpad Left"
-      - waitForAnimationToEnd:
-          timeout: 1000
-- assertVisible: "(?s)^Downloads.*"
-- tapOn: "(?s)^Downloads.*"
+      # TV keeps the rail icon-only while page content has focus. Open it
+      # with the remote before selecting the labelled Downloads destination.
+      - repeat:
+          times: 4
+          while:
+            notVisible: "(?s)^Downloads.*"
+          commands:
+            - pressKey: "Remote Dpad Left"
+            - waitForAnimationToEnd:
+                timeout: 1000
+      - assertVisible: "(?s)^Downloads.*"
+      - tapOn: "(?s)^Downloads.*"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      # Compact phone navigation places Downloads behind More. Landscape
+      # mobile rails expose Downloads directly, so open More only when shown.
+      - runFlow:
+          when:
+            visible: "(?s)^More.*"
+          commands:
+            - tapOn: "(?s)^More.*"
+      - assertVisible: "(?s)^Downloads.*"
+      - tapOn: "(?s)^Downloads.*"
 # Touch and TV layouts use different labels for the empty queue.
 - extendedWaitUntil:
     visible: "(?s)^(?:Nothing is downloading.*|No downloads.*)$"

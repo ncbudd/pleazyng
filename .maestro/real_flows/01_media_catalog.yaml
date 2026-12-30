@@ -20,33 +20,51 @@ env:
     when:
       true: ${output.useTvRemoteNavigation}
     commands:
-      # The TV rail is icon-only while Home is focused. Move focus up to the
-      # Search icon and activate it with the remote center key.
+      # Re-enter the collapsed rail until Search is exposed, matching the
+      # stable TV search flow. Moving down from Libraries would pass Search
+      # and end at later destinations such as Settings.
       - repeat:
-          times: 3
+          times: 4
           while:
-            notVisible:
-              text: "(?s)^Search.*"
-              focused: true
+            notVisible: "Search"
           commands:
-            - pressKey: "Remote Dpad Up"
+            - pressKey: "Remote Dpad Left"
             - waitForAnimationToEnd:
                 timeout: 1000
-      - assertVisible:
-          text: "(?s)^Search.*"
-          focused: true
-      - pressKey: "Remote Dpad Center"
+      - assertVisible: "Search"
+      - tapOn: "Search"
 - runFlow:
     when:
       true: ${!output.useTvRemoteNavigation}
     commands:
       - tapOn: "(?s)^Search.*"
-- extendedWaitUntil:
-    visible: "Search movies, shows, music..."
-    timeout: 10000
-- tapOn: "Search movies, shows, music..."
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - extendedWaitUntil:
+          visible: "Search everything"
+          timeout: 10000
+      - tapOn: "Search everything"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - extendedWaitUntil:
+          visible: "Search movies, shows, music..."
+          timeout: 10000
+      - tapOn: "Search movies, shows, music..."
 - inputText: "Codec DV UHD"
-- hideKeyboard
+- runFlow:
+    when:
+      true: ${output.useTvRemoteNavigation}
+    commands:
+      - tapOn: "Search"
+- runFlow:
+    when:
+      true: ${!output.useTvRemoteNavigation}
+    commands:
+      - hideKeyboard
 - extendedWaitUntil:
     visible: "(?s).*Codec DV UHD TrueHD PGS.*"
     timeout: 15000

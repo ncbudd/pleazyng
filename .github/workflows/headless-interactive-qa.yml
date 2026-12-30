@@ -1,0 +1,78 @@
+# ng-runner-policy: private-jit-only-v1
+name: Headless interactive QA
+run-name: headless-ui-qa:${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - qa/headless-build-qualification-20261218
+    paths:
+      - ".maestro/**"
+      - "android/**"
+      - "assets/**"
+      - "ios/**"
+      - "lib/**"
+      - "macos/**"
+      - "native/**"
+      - "packages/**"
+      - "pubspec.*"
+      - "scripts/maestro/**"
+      - "scripts/qa/**"
+      - "test/**"
+      - ".github/actions/**"
+      - ".github/workflows/android-*-interactive-qa.yml"
+      - ".github/workflows/foldable-android.yml"
+      - ".github/workflows/headless-interactive-qa.yml"
+      - ".github/workflows/ios-interactive-qa.yml"
+      - ".github/workflows/ios-podfile-lock-qualification.yml"
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: headless-interactive-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  android:
+    name: Android ${{ matrix.target }}
+    strategy:
+      fail-fast: true
+      # Reused source jobs share the run label. Keep one Android target eligible at a time.
+      max-parallel: 1
+      matrix:
+        target:
+          - fold
+          - phone
+          - firetv
+          - tablet
+          - tablet-universal
+          - automotive-universal
+          - automotive-amazon
+          - android-legacy
+    uses: ./.github/workflows/foldable-android.yml
+    with:
+      target: ${{ matrix.target }}
+      source_only: true
+      minified_qa: ${{ matrix.target == 'phone' }}
+    permissions:
+      actions: read
+      contents: read
+
+  ios:
+    name: iOS simulator interaction
+    uses: ./.github/workflows/ios-interactive-qa.yml
+    with:
+      release_run: ""
+      build_source: true
+    permissions:
+      actions: read
+      contents: read
+
+  ios-podfile-lock:
+    name: iOS CocoaPods lock
+    uses: ./.github/workflows/ios-podfile-lock-qualification.yml
+    with:
+      source_sha: ${{ github.sha }}
+    permissions:
+      contents: read

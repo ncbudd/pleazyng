@@ -18,7 +18,7 @@ final class PlayerTemporarySubtitleFiles {
 
   final Future<Directory> Function() _temporaryDirectory;
   final Set<String> _paths = <String>{};
-  Future<void> _serial = Future<void>.value();
+  Future<void>? _serial;
   int _pendingOperations = 0;
   bool _disposed = false;
 
@@ -48,7 +48,7 @@ final class PlayerTemporarySubtitleFiles {
   }
 
   Future<void> dispose() {
-    if (_disposed) return _serial;
+    if (_disposed) return _serial ?? Future<void>.value();
     if (_paths.isEmpty && _pendingOperations == 0) {
       _disposed = true;
       return Future<void>.value();
@@ -63,12 +63,21 @@ final class PlayerTemporarySubtitleFiles {
 
   Future<void> _enqueue(Future<void> Function() operation) {
     _pendingOperations++;
-    final result = _serial.then((_) => operation());
-    _serial = result
-        .catchError((Object error, StackTrace stackTrace) {
-          appLogger.w('Could not update temporary subtitle files', error: error, stackTrace: stackTrace);
-        })
-        .whenComplete(() => _pendingOperations--);
+    final previous = _serial;
+    final result = previous == null ? Future<void>.sync(operation) : previous.then((_) => operation());
+    late final Future<void> tail;
+    tail = result
+        .then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) {
+            appLogger.w('Could not update temporary subtitle files', error: error, stackTrace: stackTrace);
+          },
+        )
+        .whenComplete(() {
+          _pendingOperations--;
+          if (identical(_serial, tail)) _serial = null;
+        });
+    _serial = tail;
     return result;
   }
 
