@@ -27,6 +27,18 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn('target_link_options(jni PRIVATE "/DELAYLOAD:jvm.dll")', self.windows_cmake)
         self.assertIn("target_link_libraries(jni delayimp)", self.windows_cmake)
 
+    def test_steam_opus_runtime_is_installed_beside_the_windows_app(self) -> None:
+        self.assertIn(
+            'install(TARGETS opus\n    RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"\n    COMPONENT Runtime)',
+            self.windows_cmake,
+        )
+        verify = next(
+            step for step in self.workflow["jobs"]["windows-ui"]["steps"]
+            if step.get("name") == "Verify the installed Windows QA runtime bundle"
+        )
+        self.assertIn("opus.dll", verify["run"])
+        self.assertIn("Windows Steam Opus runtime was not installed", verify["run"])
+
     def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
         self.assertEqual(
             self.workflow["on"]["push"]["branches"],

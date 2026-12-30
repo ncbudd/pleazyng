@@ -6,6 +6,7 @@
 - Keep the Back action and its focus wrapper in one labeled semantics node.
 - Keep the unused desktop JNI runtime from making Windows startup depend on a system JVM.
 - Use the JNI target's existing plain CMake link signature for its delay import library.
+- Bundle the Windows Steam receiver's Opus runtime so startup does not fail when `opus.dll` is absent from the system.
 - Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.

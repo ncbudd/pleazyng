@@ -407,6 +407,10 @@ jobs:
               throw "Windows QA runtime was not installed beside the app: $runtime"
             }
           }
+          $opusRuntime = Join-Path $bundle 'opus.dll'
+          if (-not (Test-Path -LiteralPath $opusRuntime -PathType Leaf)) {
+            throw "Windows Steam Opus runtime was not installed beside the app: $opusRuntime"
+          }
           $files = @(Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName)
           $files | ForEach-Object {
             "{0}{1}{2}" -f [System.IO.Path]::GetRelativePath($bundle, $_.FullName), [char]9, $_.Length
