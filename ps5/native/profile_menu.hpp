@@ -162,6 +162,7 @@
         const int oldDeckPos=deckPos;
         const bool oldDeckDirty=deckDirty;
         if(!save()){page.hint="Could not save the current profile before switching.";return;}
+        const bool oldRecentQueriesDirty=recentQueriesDirty;
         if(!profileStore.setActive(id)){
             page.hint="Could not activate that profile.";return;
         }
@@ -192,6 +193,7 @@
         for(const auto& item:profile->watchlist)
             if(validBookmark({item.ref,item.title}))watchlist.push_back({item.ref,item.title});
         recentQueries=profile->recentQueries;
+        recentQueriesDirty=false;
         readDecisions(nullptr,false);
         deckKey.clear();deckPos=0;
         removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;deckDirty=true;dashboard.reset();history.clear();
@@ -202,6 +204,7 @@
             picks=oldPicks;watchlist=oldWatchlist;
             decisions=oldDecisions;skips=oldSkips;family=oldFamily;familiar=oldFamiliar;
             recentQueries=oldRecentQueries;
+            recentQueriesDirty=oldRecentQueriesDirty;
             deckKey=oldDeckKey;deckPos=oldDeckPos;deckDirty=oldDeckDirty;
             restoreActiveProfilePreferences(false);
             page.hint="Could not save the new active profile. The previous profile remains active.";

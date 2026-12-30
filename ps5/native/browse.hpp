@@ -2,6 +2,7 @@
 // Included in Hub. A page owns its unfiltered rows, including the original
 // actions and stable provider IDs. It never retains decoded gallery artwork.
     vector<string> recentQueries;
+    bool recentQueriesDirty=false;
     static string resultType(const evo_provider_item_t& item){
         if(item.is_live)return "Live TV";
         if(item.kind==EVO_MEDIA_AUDIO)return "Audio";
@@ -58,6 +59,10 @@
             if(!v.empty())b.summary+=(b.summary.empty()?"":"  ·  ")+v;
         if(page.rows.empty() && !b.errors)page.hint="No matches. Options changes filters or starts a new search.";
         else if(!b.summary.empty() && !b.errors)page.hint=b.summary;
+        if(recentQueriesDirty && !b.query.empty()){
+            if(!page.hint.empty())page.hint+="  ·  ";
+            page.hint+=recentQueriesSaveWarning();
+        }
         gallery={};++generation;
     }
     inline static const string sortNames[]={"Original order","Title A–Z","Title Z–A","Longest first","Shortest first"};
@@ -83,13 +88,20 @@
         b.kind=kinds[(i+direction+n)%n];applyBrowse();
     }
     void historyMenu(bool remember=true){
-        show("Recent searches","Cross searches again. Options removes the selected search. Saved to this profile.",remember);
+        string hint="Cross searches again. Options removes the selected search. ";
+        hint+=recentQueriesDirty?recentQueriesSaveWarning():"Saved to this profile.";
+        show("Recent searches",hint,remember);
         page.queryHistory=true;
         for(auto q:recentQueries)add(q,"Search again","",[this,q]{back();runSearch(q);});
         add("New search","Search libraries, local files and recent items","",[this]{back();search();});
         if(!recentQueries.empty())add("Clear recent searches","Remove all saved searches for this profile","",[this]{
-            recentQueries.clear();persistRecentQueries();historyMenu(false);
+            recentQueries.clear();
+            persistRecentQueries();
+            historyMenu(false);
         });
+    }
+    static const char* recentQueriesSaveWarning(){
+        return "Recent searches are available now, but could not be saved to this profile.";
     }
     static bool sameQuery(const string& left,const string& right){
         if(left.size()!=right.size())return false;
@@ -97,25 +109,27 @@
             if(std::tolower((unsigned char)left[i])!=std::tolower((unsigned char)right[i]))return false;
         return true;
     }
-    void persistRecentQueries(){
-        if(profileStoreReady && profileStore.active())
+    bool persistRecentQueries(){
+        const bool saved=profileStoreReady && profileStore.active() &&
             profileStore.setRecentQueries(profileStore.activeId(),recentQueries);
+        recentQueriesDirty=!saved;
+        return saved;
     }
-    void rememberRecentQuery(const string& query){
+    bool rememberRecentQuery(const string& query){
         const auto normalized=plz::ProfileStore::normalizeRecentQuery(query);
-        if(normalized.empty())return;
+        if(normalized.empty())return true;
         recentQueries.erase(std::remove_if(recentQueries.begin(),recentQueries.end(),[&](const string& value){
             return sameQuery(value,normalized);
         }),recentQueries.end());
         recentQueries.insert(recentQueries.begin(),normalized);
         if(recentQueries.size()>plz::ProfileStore::maxRecentQueries)
             recentQueries.resize(plz::ProfileStore::maxRecentQueries);
-        persistRecentQueries();
+        return persistRecentQueries();
     }
-    void removeRecentQuery(size_t index){
-        if(index>=recentQueries.size())return;
+    bool removeRecentQuery(size_t index){
+        if(index>=recentQueries.size())return true;
         recentQueries.erase(recentQueries.begin()+index);
-        persistRecentQueries();
+        return persistRecentQueries();
     }
     void browseMenu(){
         auto b=page.browse;

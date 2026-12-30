@@ -871,17 +871,45 @@ static void profileSearchHistoryChecks(){
             assert((restored.recentQueries==std::vector<std::string>{"series"}));
         }
         assert(mkdir("pleazyng-profiles.json.tmp",0700)==0);
-        history.rememberRecentQuery("Only in memory");
+        history.runSearch("Only in memory");
         assert(history.recentQueries.front()=="Only in memory");
+        assert(history.recentQueriesDirty &&
+               history.page.hint.find("Recent searches are available now, but could not be saved to this profile.")!=std::string::npos);
         assert((history.profileStore.active()->recentQueries==std::vector<std::string>{"Films","series"}));
         assert(rmdir("pleazyng-profiles.json.tmp")==0);
         assert(history.save());
+        assert(!history.recentQueriesDirty);
         plz::Hub persisted;
         persisted.load();
         assert((persisted.recentQueries==std::vector<std::string>{"Only in memory","Films","series"}));
-        persisted.removeRecentQuery(1);
+        persisted.historyMenu(false);
+        assert(mkdir("pleazyng-profiles.json.tmp",0700)==0);
+        persisted.page.pos=1;
+        persisted.input(evo::PadButtons::Options);
+        assert(persisted.recentQueriesDirty &&
+               persisted.page.hint.find("Recent searches are available now, but could not be saved to this profile.")!=std::string::npos);
         assert((persisted.recentQueries==std::vector<std::string>{"Only in memory","series"}));
-        persisted.recentQueries.clear();persisted.persistRecentQueries();
+        assert((persisted.profileStore.active()->recentQueries==
+                std::vector<std::string>{"Only in memory","Films","series"}));
+        assert(rmdir("pleazyng-profiles.json.tmp")==0);
+        assert(persisted.save());
+        assert(!persisted.recentQueriesDirty);
+        persisted.historyMenu(false);
+        assert(persisted.page.hint.find("Saved to this profile.")!=std::string::npos);
+        const auto clear=std::find_if(persisted.page.rows.begin(),persisted.page.rows.end(),
+            [](const auto& row){return row.label=="Clear recent searches";});
+        assert(clear!=persisted.page.rows.end());
+        persisted.page.pos=int(clear-persisted.page.rows.begin());
+        assert(mkdir("pleazyng-profiles.json.tmp",0700)==0);
+        persisted.input(evo::PadButtons::Cross);
+        assert(persisted.recentQueries.empty());
+        assert(persisted.recentQueriesDirty &&
+               persisted.page.hint.find("Recent searches are available now, but could not be saved to this profile.")!=std::string::npos);
+        assert((persisted.profileStore.active()->recentQueries==
+                std::vector<std::string>{"Only in memory","series"}));
+        assert(rmdir("pleazyng-profiles.json.tmp")==0);
+        assert(persisted.save());
+        assert(!persisted.recentQueriesDirty);
         plz::Hub cleared;
         cleared.load();
         assert(cleared.recentQueries.empty());
