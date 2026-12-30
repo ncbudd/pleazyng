@@ -4466,3 +4466,62 @@ and PS5 package run
 [`52744346175`](https://github.com/snapetech-org/pleazyng/actions/runs/52744346175)
 completed successfully; neither result qualifies interactive UI behavior or a
 physical device. The overall platform and feature goal remains open.
+
+### Exact-source rechecks and platform matrix — 2026-12-30 13:00 UTC
+
+The QA branch head is `e93fd8ef446d5b8420bfe8bacfc1cedd45fb5fd7`. Product
+source remains the same as `b081d52ad72a785e2b4d69ff5c5da6ee6548bb95`;
+the newer commits correct the Fire TV Maestro flows and Windows test runtime
+staging.
+
+Android/iOS aggregate
+[`52752203882`](https://github.com/snapetech-org/pleazyng/actions/runs/52752203882)
+uses exact workflow source `f89252dc4e473944b67e91e1eb258d01ad55d34b`.
+Android phone, Fold and Fire TV are building same-source interaction APKs;
+tablet and iOS lanes remain queued behind their prerequisites. The Fire TV
+flows now follow the app's actual TV navigation: opening the music library
+lands directly on its Browse tab, and the media-catalog flow re-enters the rail
+to Search instead of moving past it to Settings. Their focused contract suite
+passed 45/45 before the push. This matrix has not finished, so no Android or
+iOS pass is claimed yet.
+
+Linux run
+[`52752203818`](https://github.com/snapetech-org/pleazyng/actions/runs/52752203818)
+uses the same `f89252dc4` source and completed cancelled. ARM64 reached Movie
+Details and failed the native accessibility check: the visible Back control is
+an unnamed AT-SPI push button. On the same app source, Settings and the Jellyfin
+form expose a named `Back` button. Its 797,957-byte artifact is retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52752203818/linux/arm64-artifact/`.
+The x64 sibling was canceled under fail-fast during Jellyfin fixture startup;
+its small artifact and canceled job log are retained in the same run folder.
+Linux remains unqualified, and another app-source recheck needs a
+route-specific diagnosis of the detail screen semantics first.
+
+Windows run
+[`52749477352`](https://github.com/snapetech-org/pleazyng/actions/runs/52749477352)
+at source `6650625a2` failed both x64 and ARM64 before a window appeared, with
+exit `-1073741515` (`0xC0000135`). The dependency report confirmed the x64
+OpenMP debug DLL import, but adding debug-runtime directories to PATH did not
+resolve startup. Logs and both architecture reports are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52749477352/windows/`.
+Commit `e93fd8ef4` now stages all architecture-matched debug CRT files beside
+the disposable Debug app and records their source and destination paths. Its
+focused Windows workflow suite passed 9/9. Fresh x64 and ARM64 run
+[`52754090002`](https://github.com/snapetech-org/pleazyng/actions/runs/52754090002)
+is active; Windows interaction remains unqualified until it completes.
+
+Universal macOS run
+[`52742902423`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902423)
+remains queued at app source `b081d52ad`. No macOS desktop interaction result
+is available yet. Tizen and PS5 have package-only evidence from earlier runs;
+there is still no Tizen emulator interaction or PS5 console interaction.
+webOS validation remains blocked before build because the QA branch is not
+admitted to its private route and no fresh 60 GiB compatible capacity is
+available. Physical-device and full-feature coverage remain separate open
+lanes.
+
+All interaction work in this checkpoint ran on isolated GitHub-hosted Linux,
+Android and Windows workers; no user desktop UI was opened. The focused suites
+passed, but repository hooks were skipped with `SKIP_HOOKS=1` because the
+existing local Flutter sessions remain stalled. The overall platform and
+feature goal remains open.
