@@ -1,0 +1,95 @@
+# ng-runner-policy: available-capacity-v1
+name: Build Pleazyng for Xbox Series S and X
+
+on:
+  workflow_call:
+    inputs:
+      source:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      release_tag:
+        type: string
+      recovery_source:
+        type: string
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'consoles/xbox/**'
+      - 'consoles/video/**'
+      - 'consoles/verify.py'
+      - 'assets/branding/pleazyng-approved.png'
+      - 'ps5/native/fel.hpp'
+      - 'ps5/native/dv_base.h'
+      - '.github/workflows/build-xbox.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'snapetech-org/pleazyng'
+      && (
+        github.ref == 'refs/heads/main'
+        || (github.ref_type == 'tag' && inputs.source != '' && github.ref_name == inputs.release_tag)
+        || (github.event_name == 'workflow_dispatch'
+          && github.actor == 'snapetech'
+          && startsWith(github.ref, 'refs/heads/qa/'))
+      )
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      PRODUCT_SHA: ${{ inputs.source || github.sha }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.PRODUCT_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            consoles
+            ps5/native
+            assets/branding
+            scripts
+      - name: Check for append-only recovery
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PACKAGING_SOURCE_SHA: ${{ inputs.recovery_source }}
+        shell: bash
+        run: python scripts/release_assembly_mode.py
+      - name: Resolve exact product revision and version
+        if: steps.mode.outputs.append_only != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          if [[ -z "$VERSION" ]]; then
+            version=$(python scripts/pubspec_version.py pubspec.yaml)
+            echo "VERSION=${version%%+*}" >> "$GITHUB_ENV"
+          fi
+      - name: Build and package the native x64 Dev Mode client
+        if: steps.mode.outputs.append_only != 'true'
+        shell: pwsh
+        run: ./consoles/xbox/build.ps1 -Version $env:VERSION -OutDir "$env:RUNNER_TEMP/xbox"
+      - name: Inspect package and record provenance
+        if: steps.mode.outputs.append_only != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python consoles/verify.py xbox "$RUNNER_TEMP/xbox" "$VERSION" "$PRODUCT_SHA" --write
+          python consoles/verify.py xbox "$RUNNER_TEMP/xbox" "$VERSION" "$PRODUCT_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.mode.outputs.append_only != 'true'
+        with:
+          name: xbox-native
+          path: ${{ runner.temp }}/xbox/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="SnapeTechnologies.Pleazyng.Xbox" Publisher="CN=Snape Technologies" Version="@VERSION@" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>Pleazyng</DisplayName>
+    <PublisherDisplayName>Snape Technologies</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Xbox" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+    <PackageDependency Name="Microsoft.VCLibs.140.00" MinVersion="@CRT@" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
+  </Dependencies>
+  <Resources><Resource Language="en-us"/></Resources>
+  <Applications>
+    <Application Id="Pleazyng" Executable="Pleazyng.exe" EntryPoint="Pleazyng.App">
+      <uap:VisualElements DisplayName="Pleazyng" Description="Play your library on Xbox Series S and Series X"
+         Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Small.png" BackgroundColor="#101218">
+         <uap:SplashScreen Image="Assets\Splash.png" BackgroundColor="#101218"/>
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="hevcPlayback"/>
+    <Capability Name="internetClient"/>
+    <Capability Name="privateNetworkClientServer"/>
+    <uap:Capability Name="videosLibrary"/>
+    <uap:Capability Name="musicLibrary"/>
+  </Capabilities>
+</Package>
