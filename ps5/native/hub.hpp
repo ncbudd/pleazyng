@@ -1070,6 +1070,11 @@ struct Hub {
             page.hint="Could not save this profile's Home and startup settings.";
             return false;
         }
+        if(profileStoreReady && profileStore.active() &&
+           !profileStore.setRecentQueries(profileStore.activeId(),recentQueries)){
+            page.hint="Could not save this profile's recent searches.";
+            return false;
+        }
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddStringToObject(j.get(),"appLanguage",appLanguage.c_str());
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
@@ -1126,6 +1131,7 @@ struct Hub {
         if(loaded)return;
         loaded=true;
         profileStoreReady=profileStore.load();
+        recentQueries=profileStoreReady && profileStore.active()?profileStore.active()->recentQueries:vector<string>{};
         pleazyng_profile_credentials_set_active_profile(
             profileStoreReady && profileStore.active()?profileStore.activeId().c_str():nullptr);
         evo_provider_mgr_rebind();
@@ -1765,7 +1771,7 @@ struct Hub {
             removeDownload(page.downloadsDir,page.rows[page.pos].label);return true;
         }
         if(page.queryHistory && (keys&PadButtons::Options) && page.pos<int(recentQueries.size())){
-            recentQueries.erase(recentQueries.begin()+page.pos);
+            removeRecentQuery(size_t(page.pos));
             historyMenu(false);return true;
         }
         if(homeInput(keys) || galleryInput(keys))return true;

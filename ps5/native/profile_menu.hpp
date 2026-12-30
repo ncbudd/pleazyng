@@ -157,6 +157,7 @@
         const auto oldPicks=picks,oldWatchlist=watchlist;
         const auto oldDecisions=decisions;
         const auto oldSkips=skips;
+        const auto oldRecentQueries=recentQueries;
         const string oldFamily=family,oldFamiliar=familiar,oldDeckKey=deckKey;
         const int oldDeckPos=deckPos;
         const bool oldDeckDirty=deckDirty;
@@ -190,6 +191,7 @@
             if(validPick(item.ref,item.title))picks.push_back({item.ref,item.title});
         for(const auto& item:profile->watchlist)
             if(validBookmark({item.ref,item.title}))watchlist.push_back({item.ref,item.title});
+        recentQueries=profile->recentQueries;
         readDecisions(nullptr,false);
         deckKey.clear();deckPos=0;
         removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;deckDirty=true;dashboard.reset();history.clear();
@@ -199,6 +201,7 @@
             evo_provider_mgr_rebind();
             picks=oldPicks;watchlist=oldWatchlist;
             decisions=oldDecisions;skips=oldSkips;family=oldFamily;familiar=oldFamiliar;
+            recentQueries=oldRecentQueries;
             deckKey=oldDeckKey;deckPos=oldDeckPos;deckDirty=oldDeckDirty;
             restoreActiveProfilePreferences(false);
             page.hint="Could not save the new active profile. The previous profile remains active.";

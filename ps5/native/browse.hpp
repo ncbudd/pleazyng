@@ -83,13 +83,39 @@
         b.kind=kinds[(i+direction+n)%n];applyBrowse();
     }
     void historyMenu(bool remember=true){
-        show("Recent searches","Cross searches again. Options removes the selected search. Cleared on exit.",remember);
+        show("Recent searches","Cross searches again. Options removes the selected search. Saved to this profile.",remember);
         page.queryHistory=true;
         for(auto q:recentQueries)add(q,"Search again","",[this,q]{back();runSearch(q);});
         add("New search","Search libraries, local files and recent items","",[this]{back();search();});
-        if(!recentQueries.empty())add("Clear recent searches","Remove all searches from this session","",[this]{
-            recentQueries.clear();historyMenu(false);
+        if(!recentQueries.empty())add("Clear recent searches","Remove all saved searches for this profile","",[this]{
+            recentQueries.clear();persistRecentQueries();historyMenu(false);
         });
+    }
+    static bool sameQuery(const string& left,const string& right){
+        if(left.size()!=right.size())return false;
+        for(size_t i=0;i<left.size();++i)
+            if(std::tolower((unsigned char)left[i])!=std::tolower((unsigned char)right[i]))return false;
+        return true;
+    }
+    void persistRecentQueries(){
+        if(profileStoreReady && profileStore.active())
+            profileStore.setRecentQueries(profileStore.activeId(),recentQueries);
+    }
+    void rememberRecentQuery(const string& query){
+        const auto normalized=plz::ProfileStore::normalizeRecentQuery(query);
+        if(normalized.empty())return;
+        recentQueries.erase(std::remove_if(recentQueries.begin(),recentQueries.end(),[&](const string& value){
+            return sameQuery(value,normalized);
+        }),recentQueries.end());
+        recentQueries.insert(recentQueries.begin(),normalized);
+        if(recentQueries.size()>plz::ProfileStore::maxRecentQueries)
+            recentQueries.resize(plz::ProfileStore::maxRecentQueries);
+        persistRecentQueries();
+    }
+    void removeRecentQuery(size_t index){
+        if(index>=recentQueries.size())return;
+        recentQueries.erase(recentQueries.begin()+index);
+        persistRecentQueries();
     }
     void browseMenu(){
         auto b=page.browse;
@@ -133,12 +159,8 @@
         auto at=q.find_first_not_of(" \t\n\r");
         if(at==string::npos)return;
         q=q.substr(at,q.find_last_not_of(" \t\n\r")-at+1);
-        // Queries are session-only. Never write arbitrary keyboard input to disk.
-        recentQueries.erase(std::remove_if(recentQueries.begin(),recentQueries.end(),[&](const string& v){
-            return v.size()==q.size() && matchAt(v,q)==0;
-        }),recentQueries.end());
-        recentQueries.insert(recentQueries.begin(),q);
-        if(recentQueries.size()>20)recentQueries.resize(20);
+        // Only bounded, valid UTF-8 queries are retained in profile storage.
+        rememberRecentQuery(q);
         show("Search","Results for "+q);page.gallery=true;page.browse=std::make_shared<Browse>();
         page.browse->query=q;
         for(int i=0;i<recent_file_count;i++){

@@ -43,6 +43,7 @@ struct LocalProfile {
   std::string discoveryFamily = "Anything";
   std::string discoveryFamiliarity = "Any";
   std::vector<ProfileDecision> discoveryHistory;
+  std::vector<std::string> recentQueries;
   bool discoveryPresent = false;
   bool preferencesPresent = false;
   std::string preferencesJson;
@@ -123,6 +124,7 @@ class ProfileStore {
       readPicks(row, "picks", profile.picks);
       readPicks(row, "watchlist", profile.watchlist);
       readDiscovery(row, profile);
+      readSearchHistory(row, profile);
       profiles_.push_back(std::move(profile));
     }
     if (profiles_.empty()) {
@@ -148,6 +150,7 @@ class ProfileStore {
     for (const auto& profile : profiles_) {
       if (!validId(profile.id) || normalizeName(profile.name).empty() || profile.pinHash.size() > 256 ||
           profile.picks.size() > maxItems || profile.watchlist.size() > maxItems ||
+          !validSearchQueries(profile.recentQueries) ||
           (profile.preferencesPresent && !validPreferences(profile.preferencesJson)) ||
           (profile.discoveryPresent && (!validDiscoveryFamily(profile.discoveryFamily) ||
                                         !validDiscoveryFamiliarity(profile.discoveryFamiliarity) ||
@@ -165,6 +168,7 @@ class ProfileStore {
       writePicks(row, "picks", profile.picks);
       writePicks(row, "watchlist", profile.watchlist);
       writeDiscovery(row, profile);
+      writeSearchHistory(row, profile);
       cJSON_AddItemToArray(rows, row);
     }
     char* raw = cJSON_PrintUnformatted(root);
@@ -317,6 +321,27 @@ class ProfileStore {
     return false;
   }
 
+  // Recent queries are local to the active profile. Queries are bounded and
+  // de-duplicated with the native client's ASCII case-folding behavior.
+  bool setRecentQueries(const std::string& id, const std::vector<std::string>& queries) {
+    auto* profile = find(id);
+    if (!profile || queries.size() > 100) return false;
+    std::vector<std::string> next;
+    std::set<std::string> seen;
+    for (const auto& raw : queries) {
+      auto query = normalizeSearchQuery(raw);
+      if (query.empty()) continue;
+      if (seen.insert(searchKey(query)).second) next.push_back(std::move(query));
+      if (next.size() == maxRecentQueries) break;
+    }
+    if (profile->recentQueries == next) return true;
+    auto previous = profile->recentQueries;
+    profile->recentQueries = std::move(next);
+    if (save()) return true;
+    profile->recentQueries = std::move(previous);
+    return false;
+  }
+
   bool remove(const std::string& id) {
     if (profiles_.size() <= 1 || activeId_ == id) return false;
     auto it = std::find_if(profiles_.begin(), profiles_.end(), [&](const auto& p) { return p.id == id; });
@@ -333,6 +358,11 @@ class ProfileStore {
   static constexpr size_t maxProfiles = 16;
   static constexpr size_t maxItems = 128;
   static constexpr size_t maxDecisions = 256;
+  static constexpr size_t maxRecentQueries = 20;
+  static constexpr size_t maxRecentQueryLength = 256;
+  static constexpr size_t maxRecentQueryBytes = 1024;
+
+  static std::string normalizeRecentQuery(const std::string& raw) { return normalizeSearchQuery(raw); }
 
  private:
   static constexpr size_t maxFileBytes = 4 * 1024 * 1024;
@@ -444,6 +474,80 @@ class ProfileStore {
     for (const auto& decision : history)
       if (!validDiscoveryDecision(decision) || !refs.insert(decision.ref).second) return false;
     return true;
+  }
+  static std::string normalizeSearchQuery(const std::string& raw) {
+    size_t begin = 0, end = raw.size();
+    while (begin < end && std::isspace(static_cast<unsigned char>(raw[begin]))) ++begin;
+    while (end > begin && std::isspace(static_cast<unsigned char>(raw[end - 1]))) --end;
+    if (begin == end || end - begin > maxRecentQueryBytes) return {};
+    size_t utf16Units = 0;
+    for (size_t i = begin; i < end;) {
+      const auto lead = static_cast<unsigned char>(raw[i]);
+      size_t length = 0;
+      if (lead < 0x80) {
+        if (lead < 0x20 || lead == 0x7f) return {};
+        length = 1;
+      } else if (lead >= 0xc2 && lead <= 0xdf) {
+        length = 2;
+      } else if (lead >= 0xe0 && lead <= 0xef) {
+        length = 3;
+      } else if (lead >= 0xf0 && lead <= 0xf4) {
+        length = 4;
+      } else {
+        return {};
+      }
+      if (i + length > end) return {};
+      for (size_t j = 1; j < length; ++j)
+        if ((static_cast<unsigned char>(raw[i + j]) & 0xc0) != 0x80) return {};
+      if (length == 3) {
+        const auto second = static_cast<unsigned char>(raw[i + 1]);
+        if ((lead == 0xe0 && second < 0xa0) || (lead == 0xed && second >= 0xa0)) return {};
+      }
+      if (length == 4) {
+        const auto second = static_cast<unsigned char>(raw[i + 1]);
+        if ((lead == 0xf0 && second < 0x90) || (lead == 0xf4 && second >= 0x90)) return {};
+      }
+      i += length;
+      utf16Units += length == 4 ? 2 : 1;
+      if (utf16Units > maxRecentQueryLength) return {};
+    }
+    return raw.substr(begin, end - begin);
+  }
+  static std::string searchKey(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+      return c < 0x80 ? static_cast<char>(std::tolower(c)) : static_cast<char>(c);
+    });
+    return value;
+  }
+  static bool validSearchQueries(const std::vector<std::string>& queries) {
+    if (queries.size() > maxRecentQueries) return false;
+    std::set<std::string> seen;
+    for (const auto& query : queries)
+      if (normalizeSearchQuery(query) != query || !seen.insert(searchKey(query)).second) return false;
+    return true;
+  }
+  static void readSearchHistory(const cJSON* row, LocalProfile& profile) {
+    auto* history = cJSON_GetObjectItemCaseSensitive(const_cast<cJSON*>(row), "searchHistory");
+    auto* version = cJSON_IsObject(history) ? cJSON_GetObjectItemCaseSensitive(history, "version") : nullptr;
+    auto* queries = cJSON_IsObject(history) ? cJSON_GetObjectItemCaseSensitive(history, "queries") : nullptr;
+    if (!cJSON_IsNumber(version) || version->valueint != 1 || !cJSON_IsArray(queries) ||
+        cJSON_GetArraySize(queries) > 100)
+      return;
+    std::set<std::string> seen;
+    for (auto* item = queries->child; item && profile.recentQueries.size() < maxRecentQueries; item = item->next) {
+      if (!cJSON_IsString(item) || !item->valuestring) continue;
+      auto query = normalizeSearchQuery(item->valuestring);
+      if (!query.empty() && seen.insert(searchKey(query)).second) profile.recentQueries.push_back(std::move(query));
+    }
+  }
+  static void writeSearchHistory(cJSON* row, const LocalProfile& profile) {
+    if (profile.recentQueries.empty()) return;
+    cJSON* history = cJSON_CreateObject();
+    cJSON_AddNumberToObject(history, "version", 1);
+    cJSON* queries = cJSON_CreateArray();
+    cJSON_AddItemToObject(history, "queries", queries);
+    for (const auto& query : profile.recentQueries) cJSON_AddItemToArray(queries, cJSON_CreateString(query.c_str()));
+    cJSON_AddItemToObject(row, "searchHistory", history);
   }
   static bool sameHistory(const std::vector<ProfileDecision>& left, const std::vector<ProfileDecision>& right) {
     if (left.size() != right.size()) return false;
