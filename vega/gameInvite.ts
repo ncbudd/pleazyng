@@ -30,3 +30,14 @@ export function gameInvite(message: string): GameInvite | undefined {
 export function allowGameNavigation(origin: string, url: string): boolean {
   return url === origin || url.startsWith(origin + '/');
 }
+
+// The home WebView is unmounted during game playback. Keep invitations in
+// the native session only and give the home page just the saved game IDs.
+export function namedGame(sessions: Map<string, GameInvite>, key: string, protocol: unknown, url?: unknown) {
+  if ((protocol !== 'steam' && protocol !== 'moonlight') || !key.startsWith(protocol + ':') ||
+      key.length <= protocol.length + 1 || key.length > 110) return;
+  if (url === undefined) return sessions.get(key);
+  const next = gameInvite(JSON.stringify({type: 'gameInvite', protocol, url}));
+  if (next && (sessions.size < 48 || sessions.has(key))) sessions.set(key, next);
+  return next;
+}

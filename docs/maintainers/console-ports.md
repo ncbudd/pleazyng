@@ -38,7 +38,7 @@ Select a library and a title. Use A to select and B to return.
 | Library | Server profiles and offline downloads from the pinned player | Search, continue watching, progress reports, watched state and Jellyfin/Emby favorites. Save a connection explicitly to use Credential Locker |
 | Offline | Downloads on the SD card | Foreground downloads of eligible direct files, podcast enclosures and downloadable Jellyfin/Emby titles with a known size. Sign-out leaves copies under **On this Xbox** |
 | Reader | EPUB text, CBZ and UTF-8 text on SD | Same formats plus PDF. Open from the system picker or a downloadable Jellyfin/Emby book |
-| Multiview | One main source with audio and up to three silent direct sources | Two to four system players for library video, live channels and direct URLs. Audio follows focus |
+| Multiview | One main source and up to three direct sources. ZL + A changes audio | Two to four players for library video, live channels and direct URLs. Audio follows focus |
 | Server DVR | Jellyfin guide and recording controls in the pinned player | Jellyfin and Emby programs, sports, recordings and timers |
 | Local recording | Enter a direct stream under **Record live TV** | Enter a direct stream or choose **Record** beside a playlist channel |
 | Saved games | Press L for the library. Save a paired Sunshine app list with Y, or add Steam titles with Plus | Choose Saved games or enter a PC address, numeric Steam app ID and game name to save |

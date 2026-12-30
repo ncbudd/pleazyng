@@ -151,6 +151,10 @@ def reports(catalog):
         if platform in ("ps5", "switch2", "xboxSeriesS", "xboxSeriesX"):
             cases["gameLibrary"] = ("Save Moonlight apps and a Steam ID. Search, favorite, relaunch, play, check recent games, "
                                     "rename the Sunshine app and check that the old shortcut cannot launch it silently. Remove both.")
+        if platform in ("browser", "vega", "roku"):
+            cases["gameLibrary"] = ("Save two gateway invitations with the same game name on different services. Search, "
+                                    "favorite and relaunch both. After restarting, verify the names remain, each needs "
+                                    "a fresh invitation and saved data contains no links or keys. Remove both games.")
         if platform == "ps5":
             cases["localIptvRecording"] = ("Open Live TV, record /live.ts over HTTPS, stop early and replay from Downloads. "
                                            "Discard a second recording and confirm no partial file remains.")
@@ -187,7 +191,8 @@ def reports(catalog):
                 directSteam="No gateway. Discover the entered PC on the LAN, pair by PIN, launch Big Picture and reconnect.",
                 fel4k="Play a confirmed nested FEL source at 3840x2160 for 30 continuous minutes. Save both reports.",
                 neural4k="Enable neural processing on 4K24 BT.709 SDR motion. Check midpoint coverage for 30 minutes.",
-                grid4k="Run four independent UHD sources for 30 minutes. Verify each output visually and save timing.")
+                grid4k="Run four independent UHD sources for 30 minutes. Verify each output visually, "
+                       "switch audio, then save per-pane counts and timing. Test a failed pane separately.")
         if platform in ("xboxSeriesS", "xboxSeriesX"):
             cases["dvPlayback"] = "Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."
             cases["modeTest"] = "Test each advertised HDMI mode, then check timed restore and Back"

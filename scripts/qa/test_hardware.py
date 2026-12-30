@@ -49,6 +49,8 @@ class Reports(unittest.TestCase):
                 hardware.edition_matrix(editions, bad)
 
     def test_source_paths_match_editions(self):
+        for key in ("vega", "browser", "roku"):
+            self.assertIn("fresh invitation", self.templates[key]["cases"]["gameLibrary"]["test"])
         for key in ("ps5", "switch2", "xboxSeriesX", "xboxSeriesS"):
             self.assertIn("Sunshine", self.templates[key]["cases"]["gameLibrary"]["test"])
         for key in ("vega", "roku", "harmonyos", "browser"):

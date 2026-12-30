@@ -240,7 +240,9 @@
       </details>
       <details class="extras">
         <summary>Play a game</summary>
-        <form id="game">
+        <form id="game" autocomplete="off" style="flex-wrap:wrap">
+          <label for="game-name">Game name</label>
+          <input id="game-name" maxlength="48" placeholder="Leave blank to play once" />
           <label for="game-provider">Game service</label>
           <select id="game-provider">
             <option value="steam">Steam Remote Play</option>
@@ -251,6 +253,15 @@
           <button>Open game player</button>
           <span id="game-status" role="status"></span>
         </form>
+        <small>Name a game to save it on this device. Invitations last only for this session.</small>
+        <div class="actions">
+          <input id="game-search" type="search" placeholder="Search games" aria-label="Search games" />
+          <select id="game-filter" aria-label="Show games">
+            <option value="recent">Recently opened</option>
+            <option value="favorites">Favorites</option>
+          </select>
+        </div>
+        <div id="game-list" aria-label="Saved games"></div>
       </details>
       <button type="button" class="extras" id="listen" hidden>Listen to audio</button>
       <form class="extras" id="open">

@@ -2,7 +2,6 @@
 import { captions } from "./captions.js";
 import { setupReader } from "./reader.js";
 import "../vega/web/player.js";
-import { gameInvite } from "../vega/gameInvite.ts";
 
 const main = document.querySelector("main");
 const workspace = document.createElement("div");
@@ -49,24 +48,6 @@ window.addEventListener("keydown", event => {
   } else return;
   event.preventDefault();
 });
-
-// Open the receiver in an isolated tab. The media player has no access to
-// the gateway page, and the invitation never enters the source library.
-document.querySelector("#game").onsubmit = event => {
-  event.preventDefault();
-  const input = document.querySelector("#game-link");
-  const invite = gameInvite(JSON.stringify({
-    type:"gameInvite", protocol:document.querySelector("#game-provider").value, url:input.value,
-  }));
-  const notice = document.querySelector("#game-status");
-  if (!invite) {
-    notice.textContent = "Check the invitation and game service.";
-    return;
-  }
-  input.value = "";
-  window.open(invite.url, "_blank", "noopener,noreferrer");
-  notice.textContent = "Allow pop-ups for this site if the game did not open.";
-};
 
 if ("serviceWorker" in navigator && window.isSecureContext)
   navigator.serviceWorker.register("./worker.js").catch(() => {

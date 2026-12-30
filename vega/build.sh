@@ -15,7 +15,7 @@ src=$(cd -- "$(dirname -- "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/web" "$work/packages"
-cp "$src"/{package.json,package-lock.json} "$work/web/"
+cp "$src"/{package.json,package-lock.json,gameInvite.ts} "$work/web/"
 cp -r "$src/web" "$work/web/"
 (cd "$work/web" && npm ci && npm run bundle)
 project_name=PleazyngMotion

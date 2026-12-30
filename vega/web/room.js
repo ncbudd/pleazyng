@@ -99,6 +99,19 @@ export function setupRoom(video) {
     function send(message) {
       if (current === session && socket.readyState === 1) socket.send(JSON.stringify(message));
     }
+    // During a scheduled start the local player can still be paused after
+    // the relay accepted Play. A second press must cancel the scheduled
+    // start, even when a guest reaches the start time before this player.
+    let pendingPlay;
+    session.toggle = () => {
+      if (!room?.host || !room.length || room.phase === "waiting" || socket.readyState !== 1) return false;
+      const running = pendingPlay ?? (room.phase === "playing");
+      pendingPlay = !running;
+      send(running ? {type:"pause", positionMs:position()} : {type:"play"});
+      hold = now() + 1000;
+      following = true;
+      return true;
+    };
     function tick() {
       if (current !== session) return;
       const t = now();
@@ -118,6 +131,7 @@ export function setupRoom(video) {
           match:room.length ? {state:"matched",deltaMs:duration-room.length} : null});
       }
       if (!room.length || buffering || playing || t < hold) return;
+      pendingPlay = undefined;
       const clock = t + shift;
       const goal = target(room, clock);
       const running = !video.paused, here = position(), drift = Math.abs(here - goal.position);
@@ -169,6 +183,8 @@ export function setupRoom(video) {
         if (next === room) return;
         if (room?.length && !next.length) return leave("The host cleared the video.");
         if (room?.epoch !== next.epoch) lastState = "";
+        if (!next.host || next.epoch !== room?.epoch || next.phase === "waiting" ||
+            (next.phase === "playing") === pendingPlay) pendingPlay = undefined;
         room = next;
         following = true;
         hold = 0;
@@ -190,4 +206,5 @@ export function setupRoom(video) {
     video.pause();
     tell("Connecting to the relay…");
   };
+  return () => current?.toggle() ?? false;
 }

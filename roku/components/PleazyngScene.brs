@@ -6,6 +6,7 @@ sub Init()
     RoomInit()
     m.highBitrate = false
     m.gameSettings = CreateObject("roRegistrySection", "GameSettings")
+    InitGames()
     m.gameHD = m.gameSettings.Read("video") = "720p"
     m.steamFrame = m.top.FindNode("steamFrame")
     m.steamFrame.ObserveField("loadStatus", "OnSteamPictureLoaded")
@@ -120,6 +121,7 @@ sub ShowHome(message as string)
     end if
     entries.Push({title:"Browse an RSS podcast feed", action:"podcast"})
     entries.Push({title:"Listen to an HTTPS audio file", action:"audio"})
+    entries.Push({title:"Saved games",action:"gamesHome"})
     entries.Push({title:"Play Steam Remote Play", action:"steam"})
     entries.Push({title:"Play Moonlight", action:"moonlight"})
     gameQuality = "360p"
@@ -168,7 +170,9 @@ sub OnMenuSelection(event as object)
     if m.request <> invalid or m.storeBusy or index < 0 or index >= m.entries.Count() then return
     entry = m.entries[index]
     action = entry.action
-    if Left(action, 5) = "cache"
+    if Left(action, 5) = "games"
+        SelectGameRow(entry)
+    else if Left(action, 5) = "cache"
         SelectOffline(entry)
     else if Left(action, 4) = "room"
         SelectRoom(entry)
@@ -299,7 +303,7 @@ sub Prompt(field as string, title as string)
     dialog = CreateObject("roSGNode", "KeyboardDialog")
     dialog.title = title
     dialog.buttons = ["Continue", "Cancel"]
-    if field = "passphrase" or field = "mediaPassword" or field = "plexToken"
+    if field = "passphrase" or field = "mediaPassword" or field = "plexToken" or field = "gamesInvite" or field = "steam" or field = "moonlight"
         dialog.keyboard.textEditBox.secureMode = true
     end if
     dialog.ObserveField("buttonSelected", "OnPrompt")
@@ -316,7 +320,9 @@ sub OnPrompt(event as object)
         return
     end if
     field = m.promptField
-    if Left(field, 4) = "room"
+    if Left(field, 5) = "games"
+        GamePrompt(field,input.Trim())
+    else if Left(field, 4) = "room"
         RoomPrompt(field, input.Trim())
     else if Left(field, 4) = "save"
         SavedMediaPrompt(field, input.Trim())
@@ -1113,6 +1119,10 @@ function OnKeyEvent(key as string, press as boolean) as boolean
         StopVideo()
         return true
     end if
+    if m.screen = "gameDetail"
+        ShowGames("")
+        return true
+    end if
     if m.screen = "cacheBusy"
         OfflineCancel()
         return true
@@ -1132,12 +1142,8 @@ sub StartSteamGame(invitation as string, mode as string)
     if m.steamGame <> invalid then return
     provider = "Steam"
     if mode = "moonlight" then provider = "Moonlight"
-    match = CreateObject("roRegex", "^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)(/moonlight|/)?#([A-Fa-f0-9]{64})$", "i").Match(invitation)
-    if match.Count() <> 5
-        ShowHome("Enter the HTTPS invitation from your Pleazyng " + provider + " gateway.")
-        return
-    end if
-    if not IsServerOrigin(match[1]) or (mode = "steam" and LCase(match[3]) = "/moonlight")
+    match = GameLinkMatch(invitation,mode)
+    if match = invalid
         ShowHome("Enter the HTTPS invitation from your Pleazyng " + provider + " gateway.")
         return
     end if

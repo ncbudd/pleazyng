@@ -19,6 +19,10 @@ worker. Clearing this site's data also removes its offline copies.
 Browsers can reclaim local storage under pressure.
 
 **Play a game** opens a validated Moonlight or Steam invitation in a new tab.
+Enter a game name to keep it in your 48-game library, or leave it blank to
+play once. Search, favorite or remove saved games. The list keeps the most
+recently opened games first. Invitations stay in this tab's memory. After
+reloading, choose **Connect** and enter a new invitation.
 The gateway handles pairing. The media library cannot read the game page.
 
 To build from source, run `npm ci --prefix vega` and

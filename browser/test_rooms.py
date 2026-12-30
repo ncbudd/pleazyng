@@ -63,7 +63,8 @@ class Relay:
                 assert self.clients["Owner"] is ws
                 if kind != "seek":
                     self.room["phase"] = "playing" if kind == "play" else "paused"
-                self.room.update(positionMs=msg.get("positionMs", self.room["positionMs"]), atMs=now())
+                self.room.update(positionMs=msg.get("positionMs", self.room["positionMs"]),
+                                 atMs=now() + (180 if kind == "play" else 0))
                 self.controls.append(kind)
                 self.update()
             else:
@@ -126,6 +127,11 @@ def exercise(browser, site, clip):
     owner.locator("video").evaluate("v => { v.currentTime = 6; }")
     until(viewer, "Math.abs(document.querySelector('video').currentTime - 6) < 0.2")
     assert relay.controls == ["play", "pause", "seek"], relay.controls
+    owner.evaluate("for (let i = 0; i < 2; i++) document.querySelector('#toggle').click()")
+    until(owner, "document.querySelector('video').paused")
+    owner.wait_for_timeout(550)
+    assert relay.controls == ["play", "pause", "seek", "play", "pause"], relay.controls
+    assert viewer.evaluate("document.querySelector('video').paused")
     for page in pages:
         page.click("#room-leave")
         assert not page.locator("#room-leave").is_visible()
@@ -196,6 +202,39 @@ def exercise_reader(browser, site, kit, tmp, clip):
     print("Book pagination, resume, CBZ pixels, EPUB text and invalid archives passed")
 
 
+def exercise_games(browser, site):
+    page = browser.new_page()
+    page.add_init_script("window.open = (...args) => window.opened = args")
+    page.goto(site)
+    page.get_by_text("Play a game", exact=True).click()
+    link = "https://games.example/#" + "a" * 64
+    page.fill("#game-name", "Night race")
+    page.fill("#game-link", link)
+    page.click("#game button")
+    assert page.evaluate("window.opened") == [link, "_blank", "noopener,noreferrer"]
+    page.click("#game-list button:text-is('Favorite')")
+    page.fill("#game-search", "nothing")
+    assert "No matching" in page.inner_text("#game-list")
+    page.fill("#game-search", "race")
+    page.select_option("#game-filter", "favorites")
+    page.evaluate("window.opened = null")
+    page.click("#game-list button:text-is('Play')")
+    assert page.evaluate("window.opened[0]") == link
+    saved = page.evaluate("JSON.stringify(localStorage)")
+    assert "Night race" in saved and "games.example" not in saved and "a" * 64 not in saved
+    page.reload()
+    page.get_by_text("Play a game", exact=True).click()
+    page.click("#game-list button:text-is('Connect')")
+    assert page.input_value("#game-name") == "Night race" and not page.input_value("#game-link")
+    page.fill("#game-link", "https://games.example/#bad")
+    page.click("#game button")
+    assert not page.evaluate("window.opened")
+    page.click("#game-list button:text-is('Remove')")
+    assert "Night race" not in page.evaluate("JSON.stringify(localStorage)")
+    page.close()
+    print("Game favorites, launch isolation, search, private invites, reconnection and removal passed")
+
+
 def main(site, kit):
     from playwright.sync_api import sync_playwright
     static = functools.partial(http.server.SimpleHTTPRequestHandler, directory=site)
@@ -210,6 +249,7 @@ def main(site, kit):
                 browser = p.chromium.launch(executable_path=os.environ.get("CHROME"),
                                             args=["--autoplay-policy=no-user-gesture-required"])
                 exercise(browser, f"http://127.0.0.1:{server.server_port}/", clip)
+                exercise_games(browser, f"http://127.0.0.1:{server.server_port}/")
                 exercise_reader(browser, f"http://127.0.0.1:{server.server_port}/", kit, tmp, clip)
                 browser.close()
         finally:

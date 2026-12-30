@@ -6,11 +6,12 @@ import {
   useHideSplashScreenCallback,
   usePreventHideSplashScreen,
 } from '@amazon-devices/react-native-kepler';
-import {allowGameNavigation, GameInvite, gameInvite} from './gameInvite';
+import {allowGameNavigation, GameInvite, gameInvite, namedGame} from './gameInvite';
 import {NativeAudio} from './NativeAudio';
 import {StoreSupport} from './StoreSupport';
 import PleazyngPrivateNetwork from '@amazon-devices/pleazyngprivatenetwork';
 
+const GAMES_KEY = 'pleazyng.games.v1';
 const SOURCE_KEY = 'pleazyng.public-sources.v1';
 const PRIVATE_PROFILE_KEY = 'pleazyng.private-connections.v1';
 
@@ -19,6 +20,7 @@ export function App() {
   const hideSplash = useHideSplashScreenCallback();
   const [invite, setInvite] = useState<GameInvite>();
   const [audio, setAudio] = useState(false);
+  const games = useRef(new Map<string, GameInvite>());
   const positions = useRef(new Map<string, number>());
   const homeWebView = useRef<WebView>(null);
   const [error, setError] = useState('');
@@ -108,11 +110,25 @@ export function App() {
                 );
                 return;
               }
-              if ((request?.type === 'privateStore' || request?.type === 'sourceStore') &&
+              if (request?.type === 'forgetGame' && typeof request.key === 'string') {
+                games.current.delete(request.key);
+                return;
+              }
+              if (request?.type === 'gameInvite' && typeof request.key === 'string') {
+                const next = namedGame(games.current, request.key, request.protocol, request.url);
+                if (next) {
+                  setError('');
+                  setInvite(next);
+                } else setError('Reconnect this game with a new invitation.');
+                return;
+              }
+              if ((request?.type === 'privateStore' || request?.type === 'sourceStore' || request?.type === 'gameStore') &&
                   typeof request.id === 'string' && request.request) {
-                const key = request.type === 'sourceStore' ? SOURCE_KEY : PRIVATE_PROFILE_KEY;
+                const key = request.type === 'gameStore' ? GAMES_KEY :
+                  request.type === 'sourceStore' ? SOURCE_KEY : PRIVATE_PROFILE_KEY;
                 void (async () => {
                   const operation = request.request.op;
+                  if (key === GAMES_KEY && operation === 'sessions') return Array.from(games.current.keys());
                   if (operation === 'get') {
                     const envelope = await AsyncStorage.getItem(key);
                     return envelope ? await PleazyngPrivateNetwork.open(envelope) : null;

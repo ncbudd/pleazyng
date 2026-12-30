@@ -1,3 +1,4 @@
+import { setupGames } from "./games.js";
 import { setupPanes } from "./panes.js";
 import { setupRoom } from "./room.js";
 import { playWithRecovery } from "./recovery.js";
@@ -8,7 +9,7 @@ import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
 import { createSmoothingController } from "./smoothing.js";
 
 const video = document.querySelector("video");
-setupRoom(video);
+const toggleRoom = setupRoom(video);
 const output = document.querySelector("#output");
 const status = document.querySelector("#status");
 const strength = document.querySelector("#strength");
@@ -31,6 +32,7 @@ const smoothing = createSmoothingController({
 });
 
 document.querySelector("#toggle").onclick = () => {
+  if (toggleRoom()) return;
   if (video.paused)
     video.play().catch(() => {
       status.textContent = "Playback failed.";
@@ -130,21 +132,8 @@ if (browserEdition) {
     if (file) playVideo(URL.createObjectURL(file));
     event.target.value = "";
   };
-} else document.querySelector("#game").onsubmit = (event) => {
-  event.preventDefault();
-  const bridge = globalThis.ReactNativeWebView;
-  if (!bridge) {
-    document.querySelector("#game-status").textContent = "Open this screen in Pleazyng for Vega.";
-    return;
-  }
-  const input = document.querySelector("#game-link");
-  bridge.postMessage(JSON.stringify({
-    type: "gameInvite",
-    protocol: document.querySelector("#game-provider").value,
-    url: input.value,
-  }));
-  input.value = "";
-};
+}
+setupGames(browserEdition, bridgeRequest);
 
 const audioLauncher = document.querySelector("#listen");
 if (audioLauncher && globalThis.ReactNativeWebView) {

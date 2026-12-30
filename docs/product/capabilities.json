@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.16",
+  "revision": "2026-12-30.17",
   "platforms": [
     "android",
     "androidTv",
@@ -334,7 +334,10 @@
         "ps5",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "browser",
+        "vega",
+        "roku"
       ],
       "availability": "included",
       "backend": "games",
@@ -420,6 +423,53 @@
             "console/common/game_shelf.h",
             "console/xbox/GameLibrary.h",
             "console/xbox/Direct.h"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "gateway-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 48,
+            "emulators": false,
+            "directPairing": false
+          },
+          "note": "Save a game name and service, search, favorite and relaunch with a gateway invitation. Invitations stay in memory for this session. Reconnect after restarting.",
+          "evidence": [
+            "vega/web/games.js",
+            "vega/web/player.js",
+            "browser/entry.js"
+          ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "gateway-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 48,
+            "emulators": false,
+            "directPairing": false
+          },
+          "note": "Save a game name and service, search, favorite and relaunch with a gateway invitation. Invitations stay in memory for this session. Reconnect after restarting.",
+          "evidence": [
+            "vega/web/games.js",
+            "vega/web/player.js",
+            "vega/App.tsx"
+          ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "gateway-saved-games",
+          "requirement": "source",
+          "limits": {
+            "maxGames": 16,
+            "emulators": false,
+            "directPairing": false
+          },
+          "note": "Save a game name and service, search, favorite and relaunch with a gateway invitation. Invitations stay in memory for this session. Reconnect after restarting.",
+          "evidence": [
+            "roku/components/GameLibrary.brs",
+            "roku/components/PleazyngScene.brs"
           ]
         }
       }
