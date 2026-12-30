@@ -287,6 +287,22 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertLess(appearance_heading, appearance_back)
         self.assertLess(appearance_back, parent_back)
 
+    def test_download_queue_uses_navigation_rail_from_settings_categories(self):
+        harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
+        categories = harness.index('self.wait("Video Playback")')
+        downloads = harness.index(
+            'self.pointer_click(68, 470, purpose="open Downloads from the collapsed navigation rail")',
+            categories,
+        )
+        empty_state = harness.index(
+            'empty_label = self.wait_any(("No downloads yet", "No downloads", "Nothing is downloading"))',
+            downloads,
+        )
+
+        self.assertNotIn('self.click("Back")', harness[categories:downloads])
+        self.assertNotIn('self.click("Downloads")', harness[downloads:empty_state])
+        self.assertLess(downloads, empty_state)
+
     def test_missing_linux_back_semantics_is_recorded_before_pointer_fallback(self):
         session = linux_desktop_interactive_qa.DesktopUiSession.__new__(
             linux_desktop_interactive_qa.DesktopUiSession

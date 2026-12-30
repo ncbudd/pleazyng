@@ -478,13 +478,10 @@ class DesktopUiSession:
         self.wait("Back")
         self.click("Back")
         self.wait("Video Playback")
-        # Leave the Settings category list before selecting the top-level
-        # Downloads destination. That list has its own Downloads settings
-        # category, which does not show the queue's empty state.
-        self.click("Back")
-        self.wait('1 result · “Maestro Movie”')
-
-        self.click("Downloads")
+        # The Settings category list is a top-level screen and has no Back
+        # action. Its Downloads row is a settings category, not the queue. Use
+        # the Downloads destination in the collapsed navigation rail instead.
+        self.pointer_click(68, 470, purpose="open Downloads from the collapsed navigation rail")
         empty_label = self.wait_any(("No downloads yet", "No downloads", "Nothing is downloading"))
         self.capture("downloads-empty")
         self.events.append({"action": "assert-empty-downloads", "control": empty_label})
