@@ -80,7 +80,7 @@ void main() {
         record('dismiss', 'Add source menu');
       }
 
-      await tap(tester, find.bySemanticsLabel('Settings'), 'Settings');
+      await tap(tester, find.bySemanticsLabel(RegExp(r'(?s)^Settings.*')), 'Settings');
       await waitFor(tester, find.text('Appearance'), 'Settings categories');
       record('assert-visible', 'Appearance');
       await tap(tester, find.text('Video Playback'), 'Video Playback');

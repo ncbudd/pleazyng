@@ -211,6 +211,11 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("PLEAZYNG_ARCH", integration["run"])
         test_source = (ROOT / "integration_test/windows_desktop_interactive_qa_test.dart").read_text(encoding="utf-8")
         self.assertIn("Platform.environment['PLEAZYNG_ARCH']", test_source)
+        settings_selector = r"(?s)^Settings.*"
+        self.assertIn(f"find.bySemanticsLabel(RegExp(r'{settings_selector}'))", test_source)
+        for label in ("Settings", "Settings\nSettings"):
+            with self.subTest(label=label):
+                self.assertRegex(label, settings_selector)
         self.assertIn("flutter test --verbose --no-pub -d windows --reporter expanded", integration["run"])
         self.assertIn("integration_test/**", self.workflow["on"]["push"]["paths"])
 
