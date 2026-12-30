@@ -251,7 +251,8 @@ class PacedDisplay {
     std::thread consumer;
     std::mutex lock;
     std::condition_variable changed;
-    unsigned sent=0,shown=0;
+    unsigned sent=0,shown=0,stalls=0;
+    const bool variable=std::getenv("PS5_VARIABLE_LOAD")!=nullptr;
     bool stopped=false;
 
     void present(){
@@ -295,16 +296,26 @@ class PacedDisplay {
             changed.notify_one();
             if(stopped)return;
         }
-        std::printf("{\"pacedPictures\":%u,\"prerollPictures\":%u,\"notReadyAtPts\":%u,"
+        std::printf("{\"producerStalls\":%u,\"managedQuery\":%s,\"pacedPictures\":%u,\"prerollPictures\":%u,\"notReadyAtPts\":%u,"
                     "\"producerMisses\":%u,\"wakeMisses\":%u,\"flipMisses\":%u,"
                     "\"maxWakeUs\":%lld,\"maxFlipUs\":%lld,\"maxStarvationUs\":%lld,\"missedNextPts\":%u,\"firstFlipUs\":%lld,\"hardwareVerified\":false}\n",
-                    shown,depth,starved,decodeMisses,wakeMisses,flipMisses,(long long)maxWake,
+                    stalls,managed?"true":"false",shown,depth,starved,decodeMisses,wakeMisses,flipMisses,(long long)maxWake,
                     (long long)maxFlip,(long long)maxWait,missed,(long long)firstFlip);
     }
 public:
     int submit(uint64_t token,int64_t pts,int index,unsigned profile){
         std::unique_lock<std::mutex> guard(lock);
         if(stopped || !token || sent>=total || sent-shown>=depth)return 0;
+        // Delay the producer only, leaving queued pictures free to retire.
+        // Exercise sub-frame and multi-frame interruptions after preroll.
+        if(variable && sent && sent%24==0){
+            constexpr unsigned delays[]={8000,24000,48000,72000};
+            const auto delay=Us(delays[stalls++%4]);
+            guard.unlock();
+            std::this_thread::sleep_for(delay);
+            guard.lock();
+            if(stopped)return 0;
+        }
         if(!sent && !lateOffer){
             pleazyng_dv_prepare_surfaces();
             if(plzdv::bridgeReport().surfaces==PLZ_DV_SURFACES && total>=PLZ_DV_READY)depth=PLZ_DV_READY;

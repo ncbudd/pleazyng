@@ -33,7 +33,7 @@ done
 clips=ps5/tests/fixtures
 export PS5_BRIDGE_VIDEO=1 PS5_DIRECT_VIDEO=1 PS5_TEST_ICC=1
 # A caller's environment must not silently select the same layout twice.
-unset PS5_NATIVE_MAIN10
+unset PS5_NATIVE_MAIN10 PS5_VARIABLE_LOAD PS5_TEST_QUERY PS5_TEST_HDMI14
 fel=$clips/synthetic-p7-fel.mp4
 if (( ${#query[@]} )); then
     # Compare the managed transaction path with both real surface formats.
@@ -62,10 +62,15 @@ cmp "$tmp/Profile-8.4.rows" "$tmp/Profile-8.4-DVB.rows"
 if [[ ${PS5_FEL_SOAK:-0} == 1 ]]; then
     ffmpeg -nostdin -v error -stream_loop 119 -i "$fel" -map 0:v:0 -c copy \
         -strict unofficial -tag:v hvc1 -video_track_timescale 24000 "$tmp/long.mp4"
-    for layout in planar padded-main10; do
+    layouts=(planar padded-main10)
+    if (( ${#query[@]} )); then layouts+=(managed-variable-main10); fi
+    for layout in "${layouts[@]}"; do
         echo "Paced 4K FEL with $layout surfaces"
         extra=()
         if [[ $layout == padded-main10 ]]; then extra=(PS5_NATIVE_MAIN10=1); fi
+        if [[ $layout == managed-variable-main10 ]]; then
+            extra=(-u PS5_TEST_ICC PS5_NATIVE_MAIN10=1 PS5_TEST_QUERY=1 PS5_VARIABLE_LOAD=1)
+        fi
         env "${extra[@]}" PS5_BRIDGE_TIMED=1 PS5_BRIDGE_PACED=1 \
             "$tmp/fel" "$tmp/long.mp4" --cycles 120 2>&1 | tee "$tmp/$layout.report"
         python3 - "$tmp/$layout.report" "$layout" <<'PY'
@@ -73,9 +78,12 @@ import json, os, pathlib, sys
 lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
 layout = sys.argv[2]
 native = [line for line in lines if "padded native Main10 surfaces checked" in line]
-if native != (["2880 padded native Main10 surfaces checked"] if layout == "padded-main10" else []):
+if native != (["2880 padded native Main10 surfaces checked"] if layout != "planar" else []):
     raise SystemExit(f"FEL decoder surface mismatch for {layout}")
 data, = [json.loads(line) for line in lines if line.startswith("{")]
+variable = layout == "managed-variable-main10"
+if data["managedQuery"] is not variable or data["producerStalls"] != (119 if variable else 0):
+    raise SystemExit(f"Wrong controller or interruption count for {layout}")
 if data["pacedPictures"] != 2880 or data["hardwareVerified"] is not False:
     raise SystemExit("Incomplete FEL presentation trace")
 if (sum(data[name] for name in ("producerMisses", "wakeMisses", "flipMisses")) != data["missedNextPts"]

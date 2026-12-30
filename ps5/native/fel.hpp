@@ -634,11 +634,6 @@ PLZ_WIDE static inline void plz_wide_luma(const plz_curve *t,uint16_t *a,const u
         plz_store8(a+offset,value,1024);
     }
 }
-PLZ_WIDE static void plz_plain_wide(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full,int w){
-    int x=0;
-    for(;x+16<=w;x+=16)plz_wide_luma(t,a+x,e+x,full?full+x:NULL);
-    if(x<w)plz_plain_row(t,a+x,e+x,full?full+x:NULL,w-x);
-}
 // Letterbox bars and flat graphics often repeat whole groups. Only
 // reuse a result within this row pair, after comparing every input word,
 // including both expanded residual rows. No temporal or RPU cache.
@@ -654,6 +649,21 @@ PLZ_WIDE static inline void plz_repeat_group(uint16_t *row,int pitch){
         __m128i v=_mm_loadu_si128((const __m128i*)row);
         for(int i=1;i<8;++i)_mm_storeu_si128((__m128i*)(row+i*8),v);
     }
+}
+PLZ_WIDE static void plz_plain_wide(const plz_curve *t,uint16_t *a,const uint16_t *e,uint16_t *full,int w){
+    int x=0;
+    for(;x+16<=w;x+=16){
+        // Independent curves need only this plane and its residual.
+        // Compare before overwriting the base, and retain both roundings.
+        const int repeat=!(x&127) && x+128<=w && plz_periodic(a+x,16) && plz_periodic(e+x,16);
+        plz_wide_luma(t,a+x,e+x,full?full+x:NULL);
+        if(repeat){
+            plz_repeat_group(a+x,16);
+            if(full)plz_repeat_group(full+x,16);
+            x+=112;
+        }
+    }
+    if(x<w)plz_plain_row(t,a+x,e+x,full?full+x:NULL,w-x);
 }
 PLZ_WIDE static int plz_wide_row(const plz_curve *t,int width,uint16_t *a,uint16_t *d,
     uint16_t *u,uint16_t *v,const uint16_t *ea,const uint16_t *ed,const uint16_t *eu,const uint16_t *ev,

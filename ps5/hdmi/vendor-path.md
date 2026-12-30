@@ -252,10 +252,11 @@ metadata prefixes and picture references as the Dolby OUI mode.
 
 ### VideoOut ownership in the native player
 
-The renderer now binds a platform owner through
+The renderer accepts a platform owner through
 [`dv_owner.h`](../native/dv_owner.h). A linked driver calls
 `pleazyng_dv_bind_videoout` once with its process-lifetime operations.
-It must own the display policy and the managed ICC service. It must return
+The normal Sony OS build has no confirmed provider for this interface.
+The linked driver must own the display policy and the managed ICC service. It must return
 zero from `claim` only after atomically reserving the same live generation
 for this application. The inspect callback receives the existing VideoOut
 handle. It must report the controller's actual properties and normalized
@@ -264,8 +265,11 @@ properties.
 
 The renderer independently checks VideoOut timing, SDR status and the
 entire live EDID before publishing the offer. It samples the mode on both
-sides of the EDID read. A change during inspection retires even an offer
-that the player has never seen before. The first selected picture claims
+sides of the EDID read. A change during inspection, a mismatched EDID
+or an invalid driver snapshot retires even a generation the player has
+never published. Temporary read failures still use bounded retries.
+The status screen reports a submission only while that generation is
+held and matches the live display and timing. The first selected picture claims
 the generation before mute. A denial sends zero commands. After the first
 packet setup the renderer rechecks the link before it copies or selects
 a packed surface. It checks again before reveal. Movies and test bars
@@ -1061,7 +1065,13 @@ runs the PS5 package job to add two continuous 2,880-picture paced FEL
 trials. The first uses planar FFmpeg surfaces. The second repacks each
 decoded base picture into a padded Main10 slot before composition, so
 its timings include a host copy that a hardware decoder would not need.
-Both trials remux the same short clip without transcoding and check both
+When the pinned Linux patch is available, a third trial runs padded
+Main10 through the managed query simulator. It pauses the producer after
+each group of 24 pictures except the last, cycling through 8, 24, 48
+and 72 ms. The display keeps running. The report must confirm 119 pauses
+and the managed transport. These controlled delays measure queue tolerance
+on the host. They do not qualify Sony OS or the physical display.
+All trials use the same remuxed clip without transcoding and check both
 layers' picture markers at every timestamp. Sequence and layout failures
 stop the build. The summary reports late pictures separately per layout.
 A deadline warning means real-time playback did not pass for that host.

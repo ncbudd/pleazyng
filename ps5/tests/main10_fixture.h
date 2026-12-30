@@ -26,10 +26,15 @@ static int fill_main10(main10_fixture *fixture,AVFrame *src,int64_t pts){
     for(int y=0;y<h;y++)memcpy(fixture->storage+y*slot->strides[0],plz_row(src,0,y),2*w);
     for(int y=0;y<h/2;y++){
         uint16_t *uv=(uint16_t*)(fixture->storage+h*slot->strides[0]+y*slot->strides[1]);
-        for(int x=0;x<w/2;x++){
-            uv[2*x]=plz_row(src,1,y)[x];
-            uv[2*x+1]=plz_row(src,2,y)[x];
+        const uint16_t *u=plz_row(src,1,y),*v=plz_row(src,2,y);
+        int x=0;
+        for(;x+8<=w/2;x+=8){
+            __m128i a=_mm_loadu_si128((const __m128i*)(u+x));
+            __m128i b=_mm_loadu_si128((const __m128i*)(v+x));
+            _mm_storeu_si128((__m128i*)(uv+2*x),_mm_unpacklo_epi16(a,b));
+            _mm_storeu_si128((__m128i*)(uv+2*x+8),_mm_unpackhi_epi16(a,b));
         }
+        for(;x<w/2;x++){uv[2*x]=u[x];uv[2*x+1]=v[x];}
     }
     return 1;
 }

@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -54,9 +55,12 @@ def emulate(kernel, tmp, ffmpeg, query_object=None):
         digest = hashlib.sha256(kernel.read_bytes()).hexdigest()
         if digest != "e52155f19f18df33cacb6e8e379b46da4a70c3133eb00d8830b2fbde29ae6848":
             raise ValueError("unexpected ps5-linux patch, expected 309a293991c1")
+        # TMPDIR can live inside a checkout. Otherwise Git treats tmp as
+        # a path prefix and silently skips all three kernel source files.
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(tmp.resolve().parent))
         subprocess.run(["git", "apply", "--include=include/linux/ps5.h", "--include=drivers/ps5/hdmi.c",
                         "--include=drivers/ps5/spcie.c",
-                        kernel.resolve()], cwd=tmp, check=True)
+                        kernel.resolve()], cwd=tmp, env=env, check=True)
         kernel = tmp
     (tmp / "ps5-icc.h").write_text(extract(kernel))
     flags = ["-Wall", "-Wextra", "-Werror", "-O2"]

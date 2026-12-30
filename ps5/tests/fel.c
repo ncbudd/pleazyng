@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../native/native_video.hpp"
+#include "main10_fixture.h"
 #include <assert.h>
 #include <stdio.h>
 #include <libswscale/swscale.h>
@@ -267,8 +267,56 @@ static void check_grid(void){
     av_frame_free(&small);
 }
 
+static void check_padded_fixture(void){
+    // Nineteen chroma pairs exercise both unaligned vectors and the tail.
+    AVFrame *frame=rectangle(38,6,0);
+    main10_fixture fixture={0};
+    for(int y=0;y<3;y++)for(int x=0;x<19;x++){
+        plz_row(frame,1,y)[x]=y*100+x;
+        plz_row(frame,2,y)[x]=900-y*100-x;
+    }
+    assert(fill_main10(&fixture,frame,123));
+    for(int y=0;y<3;y++){
+        const uint16_t *uv=(const uint16_t*)(fixture.slot.planes[1]+y*fixture.slot.strides[1]);
+        for(int x=0;x<19;x++){
+            assert(uv[2*x]==y*100+x);
+            assert(uv[2*x+1]==900-y*100-x);
+        }
+    }
+    av_free(fixture.storage);
+    av_frame_free(&frame);
+}
+
+static void check_plain_repeat(void){
+    if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return;
+    plz_curve t={0};
+    for(int i=0;i<1024;i++){
+        t.mapped[i]=i/1024.f;
+        t.residual[i]=(i-512)/4096.f;
+    }
+    // Two groups, one full vector and an odd tail. A single difference
+    // in either input must defeat reuse even inside the final vector.
+    enum { W=279 };
+    uint16_t a[W],e[W],want[W],full[W],expected[W];
+    for(int carrier=0;carrier<=1;carrier++)for(int edit=0;edit<3;edit++){
+        for(int i=0;i<W;i++){
+            a[i]=(i%16)*61;
+            e[i]=480+(i%16)*5;
+        }
+        if(edit==1)a[119]+=7;
+        if(edit==2)e[117]+=31;
+        memcpy(want,a,sizeof(a));
+        plz_plain_row(&t,want,e,carrier?expected:NULL,W);
+        plz_plain_wide(&t,a,e,carrier?full:NULL,W);
+        assert(!memcmp(a,want,sizeof(a)));
+        if(carrier)assert(!memcmp(full,expected,sizeof(full)));
+    }
+}
+
 int main(int argc,char **argv){
     check_grid();
+    check_plain_repeat();
+    check_padded_fixture();
     plz_fel selected={0};
     plz_auto_output(&selected,3840,2160);
     assert(!selected.auto_attempted);
