@@ -24,6 +24,26 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn(".github/workflows/windows-desktop-interactive-qa.yml", paths)
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
 
+    def test_manual_engine_probe_selects_one_native_architecture(self) -> None:
+        dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["engine"]["options"], ["patched", "stock"])
+        self.assertEqual(dispatch["engine"]["default"], "patched")
+        self.assertEqual(dispatch["arch"]["options"], ["x64", "arm64", "both"])
+        self.assertEqual(dispatch["arch"]["default"], "x64")
+        job = self.workflow["jobs"]["windows-ui"]
+        self.assertEqual(
+            job["if"],
+            "github.event_name != 'workflow_dispatch' || inputs.arch == 'both' || inputs.arch == matrix.arch",
+        )
+        steps = job["steps"]
+        identity = next(step for step in steps if step.get("name") == "Record source and app identity")
+        precache = next(step for step in steps if step.get("name") == "Precache Flutter Windows engine")
+        install = next(step for step in steps if step.get("name") == "Install patched Flutter engine")
+        self.assertIn("engine=${{ inputs.engine || 'patched' }}", identity["run"])
+        self.assertEqual(install["if"], "github.event_name != 'workflow_dispatch' || inputs.engine == 'patched'")
+        self.assertEqual(precache["run"], "flutter precache --windows")
+        self.assertLess(steps.index(precache), steps.index(install))
+
     def test_both_windows_build_architectures_launch_the_actual_app(self) -> None:
         targets = self.workflow["jobs"]["windows-ui"]["strategy"]["matrix"]["include"]
         self.assertEqual({target["arch"] for target in targets}, {"x64", "arm64"})

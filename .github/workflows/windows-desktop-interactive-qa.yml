@@ -1,5 +1,5 @@
 name: Windows desktop interactive QA
-run-name: windows-ui-qa:${{ github.sha }}
+run-name: windows-ui-qa:${{ github.sha }}:${{ inputs.engine || 'patched' }}:${{ inputs.arch || 'both' }}
 
 on:
   push:
@@ -22,6 +22,24 @@ on:
       - ".github/actions/setup-flutter-windows/**"
       - ".github/workflows/windows-desktop-interactive-qa.yml"
   workflow_dispatch:
+    inputs:
+      engine:
+        description: Windows Flutter engine used by this QA run
+        required: true
+        type: choice
+        options:
+          - patched
+          - stock
+        default: patched
+      arch:
+        description: Windows architecture to qualify
+        required: true
+        type: choice
+        options:
+          - x64
+          - arm64
+          - both
+        default: x64
 
 permissions:
   contents: read
@@ -33,6 +51,7 @@ concurrency:
 jobs:
   windows-ui:
     name: Windows desktop UI (${{ matrix.arch }})
+    if: github.event_name != 'workflow_dispatch' || inputs.arch == 'both' || inputs.arch == matrix.arch
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +73,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/pleazyng-windows-ui" | Out-Null
-          "source=$env:GITHUB_SHA`narch=${{ matrix.arch }}`nform=windows-desktop-debug`napp=build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe" |
+          "source=$env:GITHUB_SHA`narch=${{ matrix.arch }}`nengine=${{ inputs.engine || 'patched' }}`nform=windows-desktop-debug`napp=build/windows/${{ matrix.arch }}/runner/Debug/pleazyng.exe" |
             Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/pleazyng-windows-ui/build-identity.txt"
 
       - name: Set up private-network Go toolchain
@@ -142,17 +161,21 @@ jobs:
         shell: pwsh
         run: flutter pub get --enforce-lockfile --no-example
 
+      - name: Precache Flutter Windows engine
+        shell: pwsh
+        run: flutter precache --windows
+
       - name: Build the pinned Whisper ARM64 backend with Clang
         if: matrix.arch == 'arm64'
         shell: pwsh
         run: python scripts/prepare_windows_arm64_whisper.py
 
       - name: Install patched Flutter engine
+        if: github.event_name != 'workflow_dispatch' || inputs.engine == 'patched'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flutter precache --windows
           .\windows\tool\install-patched-engine.ps1
 
       - name: Download and verify pinned Windows native dependencies
