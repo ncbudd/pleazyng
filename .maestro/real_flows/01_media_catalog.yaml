@@ -20,31 +20,19 @@ env:
     when:
       true: ${output.useTvRemoteNavigation}
     commands:
-      # Bring focus to the collapsed rail, then walk down until Search owns
-      # focus. This follows the same path as the passing onboarding-home flow
-      # and stays stable when optional destinations appear in the rail.
+      # Re-enter the collapsed rail until Search is exposed, matching the
+      # stable TV search flow. Moving down from Libraries would pass Search
+      # and end at later destinations such as Settings.
       - repeat:
           times: 4
           while:
-            notVisible: "Libraries"
+            notVisible: "Search"
           commands:
             - pressKey: "Remote Dpad Left"
             - waitForAnimationToEnd:
                 timeout: 1000
-      - repeat:
-          times: 24
-          while:
-            notVisible:
-              text: "(?s)^Search.*"
-              focused: true
-          commands:
-            - pressKey: "Remote Dpad Down"
-            - waitForAnimationToEnd:
-                timeout: 1000
-      - assertVisible:
-          text: "(?s)^Search.*"
-          focused: true
-      - pressKey: "Remote Dpad Center"
+      - assertVisible: "Search"
+      - tapOn: "Search"
 - runFlow:
     when:
       true: ${!output.useTvRemoteNavigation}

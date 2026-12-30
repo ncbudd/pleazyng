@@ -43,10 +43,9 @@ env:
           visible: "(?s)^Open the music library.*"
           timeout: 15000
       - tapOn: "(?s)^Open the music library.*"
-      - extendedWaitUntil:
-          visible: "Maestro Music"
-          timeout: 15000
-      - tapOn: "Maestro Music"
+      # The action opens the music page directly. Its Browse tab is the
+      # visible navigation target on TV; the main library rail is no longer
+      # part of this route's accessibility tree.
       - extendedWaitUntil:
           visible: "Browse"
           timeout: 15000
