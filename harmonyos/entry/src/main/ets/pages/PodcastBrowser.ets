@@ -57,6 +57,7 @@ function episodesFromRss(text: string): Episode[] {
 
 @Component
 export struct PodcastBrowser {
+  @Prop @Watch('pageVisibilityChanged') pageActive: boolean = false;
   onPlay: (address: string, title: string, audio: boolean, finished: () => void) => void = () => {};
   onLocal: (path: string, title: string, audio: boolean) => void = () => {};
   private active?: http.HttpRequest;
@@ -94,9 +95,26 @@ export struct PodcastBrowser {
     this.restore();
   }
 
+  // The parent uses Visibility.None rather than unmounting this component.
+  // Cancel the network task even when aboutToDisappear is not called.
+  private pageVisibilityChanged(): void {
+    if (this.pageActive) return;
+    if (this.recording || this.downloading) {
+      this.status = this.recording ? 'Recording discarded when you left the page.' : 'Download stopped.';
+      this.downloadId++;
+      this.downloading = false;
+      this.stopping = this.recording;
+      this.files?.cancel();
+    }
+    const request = this.active;
+    this.active = undefined;
+    this.loading = false;
+    request?.destroy();
+  }
+
   private async record(entry: PublicSource): Promise<void> {
     const files = this.files;
-    if (!files || this.downloading || this.recording) return;
+    if (!this.pageActive || !files || this.downloading || this.recording) return;
     this.recording = true;
     this.stopping = false;
     const id = ++this.downloadId;
@@ -119,7 +137,7 @@ export struct PodcastBrowser {
       if (this.alive && this.downloadId === id) this.status =
         'Recording failed. Check storage and the public MPEG-TS video stream.';
     } finally {
-      if (this.alive) {
+      if (this.alive && this.files === files) {
         this.stopping = false;
         this.recording = false;
       }
@@ -128,7 +146,7 @@ export struct PodcastBrowser {
 
   private async download(entry: PublicSource): Promise<void> {
     const files = this.files;
-    if (!files || this.downloading || this.recording) return;
+    if (!this.pageActive || !files || this.downloading || this.recording) return;
     this.downloading = true;
     const id = ++this.downloadId;
     this.status = 'Downloading ' + entry.title + '…';
@@ -235,6 +253,8 @@ export struct PodcastBrowser {
 
   aboutToDisappear(): void {
     this.alive = false;
+    this.recording = false;
+    this.stopping = false;
     this.downloadId++;
     this.downloading = false;
     this.files?.cancel();
@@ -245,7 +265,7 @@ export struct PodcastBrowser {
 
   private async load(): Promise<void> {
     const link = this.address.trim();
-    if (this.loading) return;
+    if (!this.pageActive || this.loading) return;
     const kind = this.kind;
     if (!publicAddress(link)) {
       this.status = 'Enter a public HTTPS source.';

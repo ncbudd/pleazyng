@@ -21,8 +21,14 @@ const harness = [
   '  openSync:path => ({fd:native.openSync(path,"wx")}),closeSync:file => native.closeSync(file.fd),',
   '  write:async(fd,data) => native.writeSync(fd,new Uint8Array(data)),fsync:async fd => native.fsyncSync(fd)};'
 ].join("\n");
-const {TransportStream, OfflineFiles, canRecord, extension, fs, http} = await import("data:text/javascript;base64," +
-  Buffer.from(harness + "\n" + source).toString("base64"));
+// Run the lifecycle callbacks from the page with ArkUI decorators removed.
+// The view stays mounted when the player hides it or the app backgrounds.
+const page = native.readFileSync(new URL("../entry/src/main/ets/pages/PodcastBrowser.ets",import.meta.url),"utf8")
+  .split("  build() {")[0].replace(/^import .*$/gm,"")
+  .replace("@Component","").replace("export struct PodcastBrowser","export class PodcastBrowser")
+  .replace(/@State |@Prop @Watch\('[^']+'\) /g,"") + "}";
+const {TransportStream, OfflineFiles, canRecord, extension, fs, http, PodcastBrowser} = await import("data:text/javascript;base64," +
+  Buffer.from(harness + "\n" + source + "\n" + stripTypeScriptTypes(page)).toString("base64"));
 const entry = {address:"https://example.org/show.mp3",title:"Test / Podcast",kind:"audio",favorite:false};
 const data = new Uint8Array([1,2,3,4]);
 const response = {responseCode:200,header:{"content-type":"audio/mpeg","content-length":"4"},result:data.buffer};
@@ -217,4 +223,37 @@ test("decode captured MPEG-TS after irregular network splits", {
   const frames = execFileSync("ffmpeg",["-v","error","-xerror","-i",downloads.path(copy.key),"-f","framemd5","-"],
     {encoding:"utf8"}).split("\n").filter(line => line.startsWith("0,"));
   assert.equal(frames.length,48);
+});
+
+test("hiding the mounted page aborts capture and invalidates a pending feed without publishing",async t => {
+  const {cache,downloads} = fixture(t);
+  const view = new PodcastBrowser();
+  view.files = downloads;
+  view.alive = true;
+  view.pageActive = true;
+  view.getUIContext = () => ({getHostContext:() => ({cacheDir:cache})});
+  const wire = stream();
+  const pending = view.record(channel);
+  wire.events.headersReceive({"content-type":"video/mp2t"});
+  wire.events.dataReceive(sequence().buffer);
+  let feedAborted = false;
+  view.active = {destroy:() => { feedAborted = true; }};
+  view.loading = true;
+  view.pageActive = false;
+  view.pageVisibilityChanged();
+  await pending;
+  assert.ok(wire.destroyed() && feedAborted);
+  assert.equal(view.loading,false);
+  assert.equal(view.recording,false);
+  assert.match(view.status,/discarded/);
+  assert.deepEqual(downloads.list(),[]);
+  assert.deepEqual(native.readdirSync(cache),[]);
+  view.pageActive = true;
+  const retry = stream();
+  const saving = view.record(channel);
+  retry.events.headersReceive({"content-type":"video/mp2t"});
+  retry.events.dataReceive(sequence().buffer);
+  downloads.stopRecording();
+  await saving;
+  assert.equal(view.copies.length,1);
 });

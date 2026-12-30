@@ -471,7 +471,7 @@ struct Player {
           LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: Alternate[]) => {
             this.open(url, false, headers, false, false, finished, fallback);
           } }).visibility(this.showLibrary ? Visibility.Visible : Visibility.None)
-          PodcastBrowser({ onLocal: (path: string, title: string, audio: boolean) => {
+          PodcastBrowser({ pageActive: this.showPodcasts && !this.inBackground, onLocal: (path: string, title: string, audio: boolean) => {
             this.podcastTitle = title;
             this.showPodcasts = false;
             this.open(path, true, {}, false, audio);
