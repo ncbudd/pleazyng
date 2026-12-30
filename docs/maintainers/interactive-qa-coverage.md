@@ -19,9 +19,10 @@ This is a tracked multi-platform goal. Each platform and device-class lane is
 tracked separately; a completed lane does not claim every screen, menu or
 control is covered.
 
-## Live execution checkpoint — 2026-12-30 23:09 UTC
+## Live execution checkpoint — 2026-12-30 23:13 UTC
 
-The QA branch is at `d99cbb9ef` (`qa/headless-build-qualification-20261218`).
+The QA branch is at `83f28356a` (`qa/headless-build-qualification-20261218`);
+the latest harness fix is `d99cbb9ef`.
 The latest focused Maestro flow-contract and runner-contract suites passed
 47/47 each. This is harness evidence only; the app flows have not been
 requalified on a platform since these corrections.
