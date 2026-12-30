@@ -654,14 +654,19 @@ def ps5_counters(data, route, fps=24):
     return issues
 
 
-def check_grid(data, timing, fps=24):
+def check_grid(data, timing, fps=24, require=()):
     """Review all active panes alongside the timed run. Never count system clocks as decoded frames."""
     device = data["platform"]
     if device != timing["platform"] or type(data["schema"]) is not int or data["schema"] != 1:
         raise ValueError("Mismatched reports or invalid schema")
     issues = soak(timing, "grid")
-    if not 19 <= fps <= 61:
+    if type(fps) not in (int, float) or not 19 <= fps <= 61:
         raise ValueError("Invalid frame rate")
+    if any(key not in ("gpu", "d3d11va", "fel") for key in require):
+        raise ValueError("Unknown pane processing requirement")
+    if timing["breaks"] or timing["observedMs"] != timing["grid4kMs"]:
+        issues.append("timing interrupted or mixed playback paths during this session")
+    counts = []
     expected = {"schema", "platform", "panes"}
     if device == "switch2":
         expected.add("audioPane")
@@ -701,8 +706,16 @@ def check_grid(data, timing, fps=24):
                     "rpuOnly", "midpoints", "d3d11va", "gpu", "overBudget", "peakUs"}:
                 raise ValueError("Invalid decoder counters")
             width, height, count = values["width"], values["height"], values["sourceFrames"]
-        for issue in counters(dict(values, schema=1, platform=device, error=0), []):
+        for issue in counters(dict(values, schema=1, platform=device, error=0), require):
             issues.append(f"pane {index+1} {issue}")
+        if device == "xbox":
+            if values["peakUs"] == 0 or values["peakUs"] > 1000000 / fps + 1:
+                issues.append(f"pane {index+1} missing or over-budget decoder timing")
+            if any(values[k] > count for k in ("d3d11va", "gpu")):
+                issues.append(f"pane {index+1} inconsistent device picture counts")
+            if "fel" in require and values["profile"] != 7:
+                issues.append(f"pane {index+1} wrong Dolby Vision profile")
+        counts.append(count)
         if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
             raise ValueError("Invalid pane dimensions")
         if (width, height) != (3840, 2160):
@@ -711,6 +724,15 @@ def check_grid(data, timing, fps=24):
         # sample boundary, but reject a slow decoder on a fast source.
         if count + 2 < fps * timing["grid4kMs"] / 1000:
             issues.append(f"pane {index+1} has too few frames for the declared cadence")
+    # Early panes can be playing while the user adds the others. Compare
+    # the shortest count to the common window, allowing a sample on either
+    # edge. For the 31-minute fixture the first pane can lead by up to a minute.
+    if len(counts) == 4:
+        ceiling = (timing["observedMs"] + 13000) * fps / 1000 + 2
+        if min(counts) > ceiling:
+            issues.append("too many frames for the measured grid interval")
+        if max(counts) > ceiling + 60 * fps:
+            issues.append("pane count exceeds the one-minute setup allowance")
     if device == "switch2" and (0 not in indices or type(data["audioPane"]) is not int
                                 or data["audioPane"] not in indices):
         raise ValueError("Invalid audio or primary pane")
@@ -749,6 +771,8 @@ def main():
     grid_check.add_argument("panes", type=Path)
     grid_check.add_argument("timing", type=Path)
     grid_check.add_argument("--fps", type=float, default=24, help="Source cadence shared by all four clips")
+    grid_check.add_argument("--require", nargs="+", choices=("fel", "gpu", "d3d11va"), default=[],
+                            help="Require each processing path on every picture in all four panes")
     timed = commands.add_parser("soak")
     timed.add_argument("file", type=Path)
     timed.add_argument("--expect", choices=RUNS, required=True)
@@ -803,7 +827,7 @@ def main():
     elif args.action == "grid":
         panes = json.loads(args.panes.read_text(encoding="utf-8-sig"))
         timing = json.loads(args.timing.read_text(encoding="utf-8-sig"))
-        issues = check_grid(panes, timing, args.fps)
+        issues = check_grid(panes, timing, args.fps, args.require)
         print(json.dumps({"review": issues, "sourceFps": args.fps, "physicalOutputVerified": False}, indent=2))
         return 2 if issues else 0
     elif args.action == "soak":

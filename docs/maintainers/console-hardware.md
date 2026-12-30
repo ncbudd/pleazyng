@@ -141,8 +141,14 @@ python3 hardware.py grid last-grid.json last-soak.json --fps 24
 ```
 
 This checks for four UHD sources, decoder or presenter evidence, an
-uninterrupted 30-minute run and sufficient total source frames for the
-specified cadence. Exit 2 flags issues for review. A system-only clock,
+uninterrupted 30-minute run and source counts at the specified cadence.
+Start all panes within one minute. The shortest count must match the
+shared interval within two sampling windows. Earlier panes get up to one
+additional minute for setup. A break anywhere in this run requires review.
+To check a particular decoder, add `--require d3d11va` on Xbox. For four
+known FEL files, add `--require fel` or `--require fel gpu d3d11va` on Xbox
+to require every named path on every source frame in every pane. The
+synthetic streams have no FEL. Exit 2 flags issues for review. A system-only clock,
 conversion or a missing pane cannot satisfy the combined check. Reports
 do not identify the recording session, so store each pair together.
 The counts cannot verify audio, screen scanout or the HDMI signal.
@@ -205,6 +211,32 @@ picture or neural midpoints on at least 95% of pictures as applicable.
 Reported misses, stalls, invalid timing or path changes break the interval.
 Review breaks even if a later interval passes. A pass only covers that
 interval. Verify cadence, heat, colors and audio sync separately.
+
+## Reproduce a host baseline
+
+From a matching source checkout on Linux or macOS, use Python 3.11+, a
+C++17 compiler, FFmpeg with libx264 and libx265, and ffprobe. Pass the
+unpacked kit directory. This optional CPU test can saturate the host.
+
+```sh
+python3 -m scripts.qa.console_replay /path/to/hardware-test-kit --seconds 60
+```
+
+Choose `--test motion` or `--test grid` to run one workload or
+`--codec h264` or `--codec hevc` for one format. Use a multiple of four
+seconds up to 1860. Allow about 5 GB of temporary storage at that maximum.
+The motion test sends UHD24 NV12 over an unpaced pipe to the shared
+console motion pool. Each adjacent pair has a 41.67 ms budget. Review
+interpolation time separately from the combined read and interpolation
+time, which includes waiting on FFmpeg and the pipe. The grid test runs
+four independent FFmpeg decoders with audio and discards the output.
+The report excludes fixture generation from both measurements.
+
+Exit 2 means at least one pair lacked an applied midpoint or missed the
+combined budget, a pane dropped or duplicated pictures, or the grid took
+longer than the source duration. Decode errors and incorrect frame counts
+fail the test. Host results exclude the device renderer, scanout, hardware
+decoding, FEL and the PS5 ANVIL model. Keep them separate from device reports.
 
 ## Compare editions
 

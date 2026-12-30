@@ -177,6 +177,17 @@ class Counters(unittest.TestCase):
             dict(route="embedded", decoder=stats.copy(), softwareRetry=False) for _ in range(4)])
         self.assertEqual(hardware.check_grid(xbox, timing), [])
         self.assertTrue(hardware.check_grid(xbox, timing, 30))
+        self.assertTrue(hardware.check_grid(xbox, timing, 20))
+        self.assertTrue(hardware.check_grid(xbox, dict(timing, breaks=1)))
+        self.assertTrue(hardware.check_grid(xbox, dict(timing, grid4kMs=1799999)))
+        self.assertEqual(hardware.check_grid(xbox, timing, require=["d3d11va"]), [])
+        self.assertTrue(hardware.check_grid(xbox, timing, require=["gpu"]))
+        self.assertTrue(hardware.check_grid(xbox, timing, require=["fel"]))
+        for key, value in [("peakUs", 0), ("peakUs", 43000), ("gpu", 43201), ("d3d11va", 43199),
+                           ("sourceFrames", 60000)]:
+            xbox["panes"][2]["decoder"] = dict(stats, **{key: value})
+            self.assertTrue(hardware.check_grid(xbox, timing, require=["d3d11va"]))
+        xbox["panes"][2]["decoder"] = stats.copy()
         xbox["panes"][1]["route"] = "system"
         self.assertIn("pane 2 ended on system", hardware.check_grid(xbox, timing))
         xbox["panes"][1]["decoder"]["url"] = "invalid"
@@ -189,6 +200,10 @@ class Counters(unittest.TestCase):
             hardware.check_grid(switch, timing)
         timing["platform"] = "switch2"
         self.assertEqual(hardware.check_grid(switch, timing), [])
+        self.assertTrue(hardware.check_grid(switch, timing, require=["d3d11va"]))
+        # Staggered pane starts do not make the last pane's cadence invalid.
+        switch["panes"][0].update(decoded=44400, shown=44400)
+        self.assertFalse(hardware.check_grid(switch, timing))
         switch["panes"][2]["dropped"] = 1
         self.assertIn("pane 3 dropped", hardware.check_grid(switch, timing))
         switch["panes"][2]["index"] = 0
