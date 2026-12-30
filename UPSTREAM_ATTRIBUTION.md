@@ -604,7 +604,7 @@ reported resident driver on 13.60 is a separate research finding. The
 source inventory cannot demonstrate a usable Sony OS Dolby packet sender.
 This credit does not imply direct contribution to or endorsement of Pleazyng.
 
-## Switch 2 and Xbox homebrew research
+## Switch 2 and Xbox homebrew clients
 
 [@mizuiroame](https://github.com/mizuiroame) contributed KaiVideo
 ([`e68c4e0`](https://github.com/mizuiroame/kaivideo/commit/e68c4e016a50e3eb0ca37251271dced4f11440ec)),
@@ -625,8 +625,10 @@ which proves the Developer Mode FFmpeg D3D11VA HEVC/HDR10 path.
 ([`44c3118`](https://github.com/jellyfin/jellyfin-xbox/commit/44c3118e6d0ed592f7b3fe47f1ead6e90b9a2879))
 and [@sharktie](https://github.com/sharktie) contributed Nuvio UWP VLC
 ([`395d487`](https://github.com/sharktie/nuvio-uwp-vlc/commit/395d48780804f1a1289b610baf92ab9a85640fc1)),
-used for the MediaPlayer/LibVLC paths. Pleazyng independently read and
-measured these sources; it does not ship their code. None of these authors
-contributed to or endorsed Pleazyng. This research records what the
-reference players demonstrate and does not claim a Pleazyng port or native
-Dolby Vision signaling on either platform.
+reviewed as UWP media references. Pleazyng independently implemented its
+Xbox client. The Switch 2 edition builds a modified copy of KaiVideo with
+its MIT notice and third-party credits, using the [ounce-devkit recipe](https://github.com/ouncebrew/ounce-devkit/tree/707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b).
+Pleazyng added its own settings, branding, release packaging and Profile 7
+processing. The inverse HPE matrix follows [libplacebo](https://github.com/haasn/libplacebo/blob/master/src/shaders/colorspace.c).
+The Switch source archive carries the modified sources and license files.
+These upstream authors have not endorsed the ports.

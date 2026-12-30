@@ -1,12 +1,108 @@
-# Switch 2 and Xbox homebrew port research
+# Pleazyng for Nintendo Switch 2 and Xbox Series S/X
 
-This documents the reverse-engineered media stack of the two candidate native
-homebrew targets as of 2026-12-30, so a port decision rests on measured
-platform facts rather than marketing. Codec and display capabilities were
-read from the pinned reference sources below, not from store pages. Nothing
-here is a shipping Pleazyng port; it is the evidence a port plan would use.
-Native Dolby Vision display signaling and FEL reconstruction remain separate
-capabilities that neither reference player demonstrates.
+These are experimental, controller-operated native clients. The Switch 2
+build adapts [KaiVideo](https://github.com/mizuiroame/kaivideo/tree/e68c4e016a50e3eb0ca37251271dced4f11440ec)
+by [@mizuiroame](https://github.com/mizuiroame) under MIT. The Xbox client uses
+C++/WinRT, XAML and MediaPlayer. Neither package requires a separate Pleazyng
+service. Physical console qualification is pending.
+
+## Install and play
+
+**Switch 2** — Take `pleazyng-switch2.nro` from the
+[Switch 2 workflow](https://github.com/snapetech-org/pleazyng/actions/workflows/build-switch2.yml).
+On a console already set up for compatible homebrew, place it at
+`sdmc:/switch/pleazyng/pleazyng-switch2.nro`. Launch Pleazyng, choose a folder or
+server, and open a title. The port keeps settings, downloads and watch state
+separate from KaiVideo. Update with the Pleazyng release asset. Open Playback
+in Settings for Dolby Vision FEL and HDR-to-SDR choices. Press down during
+playback to see the video path for the displayed frame.
+
+**Xbox Series S and Series X** — Both use the same package from the
+[Xbox workflow](https://github.com/snapetech-org/pleazyng/actions/workflows/build-xbox.yml).
+Unpack `pleazyng-xbox-dependencies.zip` and install the matching
+`pleazyng-xbox-x64.msixbundle` in Developer Mode using Device Portal.
+Add Microsoft VCLibs x64 if requested. Use the same run for both files.
+Packages are development-signed with a fresh non-exportable key. Only
+the public certificate is distributed. See [Xbox setup](../../console/xbox/README.md).
+Select Link Plex with a code, Jellyfin Quick Connect, or sign in manually.
+Select a library and a title. Use A to select and B to return.
+
+## What to test
+
+| Area | Switch 2 | Xbox Series S and Series X |
+| --- | --- | --- |
+| Libraries | Plex, Jellyfin, Emby, local card, SMB, WebDAV, FTP and SFTP | Plex, Jellyfin and Emby, system file picker where available, direct URLs |
+| Playback | Built-in libounce and FFmpeg, subtitles, audio selection, offline downloads, IPTV and server live TV | Native media controls, direct streams, audio, server HLS recovery, Jellyfin/Emby live channels and progress reporting |
+| HDR | PQ and HLG tone mapping to an SDR surface | Queries Main10 and HDR, requests a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restores the default afterward |
+| Profile 7 | Experimental nested enhancement processing on compatible direct HEVC files | Compatible base or server conversion for identified library sources. The system player does not expose enhancement pictures |
+| Profile 8 | Validated compatible PQ, SDR or HLG base | Identified compatible PQ or SDR base when supported, otherwise server conversion |
+| Native Dolby Vision HDMI | Unverified and not requested | Unverified and not requested |
+
+Neither client has PS5 or desktop parity for multiview, embedded game
+streaming, neural interpolation or the full books and account workspace.
+A direct URL or local file on Xbox goes through the OS parser and has no
+server fallback. A failed conversion also needs a working transcoder and
+permission to transcode on the server.
+
+### Switch 2 processing
+
+The Switch 2 build uses a checked source overlay, the pinned ounce-devkit
+recipe, and GPU rendering. The toolchain still resolves packages from its
+package repositories. The corresponding source archive contains the prepared
+player, license notices, FFmpeg and libsmb2 recipes and the portable decoder.
+The app rejects excessive frame sizes before allocating its NV12 queue. The
+shared rate limit applies to viddec only. Software HEVC has a separate CPU and
+battery budget.
+
+For tagged Profile 7 with an HDR10-compatible base, automatic processing
+extracts nested type-63 NAL units, decodes the enhancement stream separately,
+and only applies a valid residual with matching timestamps and RPU metadata.
+The portable code reuses Pleazyng's scalar mapping tables, validates the
+picture format, expands half-resolution enhancement samples and applies
+the per-picture colour matrices around PQ in the GPU shader. The final SDR
+presentation uses an 8-bit NV12 intermediate. No 12-bit display claim follows
+from a successful residual test. A seek clears pending enhancement frames.
+Excessive delay, missing or ambiguous pictures and unsupported metadata keep
+the compatible base. Explicit Off disables FEL. Server-converted playback
+usually has no enhancement layer. Test a direct file for FEL.
+
+### Xbox processing
+
+The package declares the restricted `hevcPlayback` capability. Xbox can
+deny it. Open **Playback capabilities** to record the actual memory budget,
+HDMI mode and decoder queries. A D3D11 P010 format check only describes the
+device. Media Foundation chooses the decoder. The port has no custom D3D11VA
+frame compositor. A TV advertising low-latency Dolby Vision is not evidence
+of Dolby Vision playback. The automatic setting uses server metadata to
+reject incompatible profiles and conflicting transfer information. Turning
+it off requests conversion for identified DV library sources.
+
+## Verification and release
+
+- Run `bash console/test.sh` on Linux for the shared model and route checks.
+- Run `bash console/release.sh switch2` with Docker, ImageMagick, glslang,
+  a C compiler, pkg-config and FFmpeg development headers. The build executes
+  synthetic pixel, timestamp, ownership, seek and fallback checks and compiles
+  the HDR shader before cross-compilation.
+- Use `console/xbox/build.ps1` on Windows with Visual Studio C++, UWP support
+  and the Windows SDK. Supply `-Version` and an absolute `-OutDir`.
+  The native compile includes policy assertions. The script checks the
+  bundle signature and exports the matching public certificate.
+- Both Actions builds inspect the executable packages and record SHA-256
+  digests and the exact source revision. Fresh release assembly checks
+  the receipts again before attaching and attesting the assets. Historical
+  releases before v3.0.64 are exempt when checked as already published.
+- On each device separately test sign-in, selection, seeking, subtitles,
+  audio changes, pause/resume, network loss, exit and relaunch. Test H.264,
+  Main10, HDR10, Profile 5, Profile 7 MEL and FEL, and Profile 8.1/8.4. Compare
+  automatic and Off on the same title. Record negotiated output, frame loss
+  and A/V sync. Verify the display during playback and after exit. A decoded
+  test picture or a service query does not prove HDMI signalling.
+
+## Reference source research
+
+The following notes describe the reference implementations reviewed for
+these ports. See [upstream attribution](../../UPSTREAM_ATTRIBUTION.md).
 
 Reference checkouts (pinned commits):
 
@@ -39,8 +135,7 @@ service (`nx/include/switch2/services/viddec.h`). Measured facts:
   `VIDEO_DECODER_PIXEL_RATE=248832000` px/s across all decoders — exactly
   3840x2160 at 30 fps — and each decoder to 60 fps
   (`VIDEO_DECODER_MAX_FRAME_RATE`). A decoder that does not fit fails to
-  create. **4K60 HEVC (or any 4K60) cannot be satisfied even in software
-  through this service.**
+  create. This service cannot decode a 4K60 stream. CPU decoding uses a separate path.
 - **Work memory**: at 3840x2160 about 272 MiB pitch-linear or 308 MiB
   block-linear, plus about 12 MiB per NV12 image
   (`videoDecoderCreate` note). That is a large fixed cost on a handheld.
@@ -86,8 +181,7 @@ adds plugin hot-reload and crash reports.
   proven by KaiVideo. 4K AV1 is hardware and fast; 4K is capped at 30 fps
   service-wide.
 - **HEVC**: software via FFmpeg, demonstrated by KaiVideo at several times
-  real time for 1080p10; 4K HEVC is not demonstrated and the service cap
-  blocks 4K60 anyway.
+  real time for 1080p10; 4K HEVC on the CPU needs separate qualification.
 - **HDR10 output**: not demonstrated. The reference player tone-maps HDR to
   SDR on an SDR framebuffer. The console hardware may be HDR-capable, but no
   homebrew path is shown in these sources.
@@ -176,12 +270,12 @@ declare the capability and plan decoder/swapchain buffers inside the grant.
 | FEL reconstruction | Pleazyng-side only | Pleazyng-side only |
 | Presentation | CPU framebuffer / GL / Vulkan | D3D11 (swapchain) |
 
-## Recommended port evidence steps
+## Remaining hardware and renderer investigations
 
-1. **Xbox first**: declare `rescap:hevcPlayback`, implement the FFmpeg
+1. **Xbox** — Verify the capability grant on both models. Evaluate a custom FFmpeg
    D3D11VA decoder and D3D11 HDR10 renderer mirroring Moonlight, and verify
    `ProtectionCapabilities.IsTypeSupported` for HEVC/HDR10 on hardware.
-2. **Switch 2 second**: reuse the `viddec` hardware decoder for
+2. **Switch 2** — Measure the existing `viddec` hardware decoder for
    H.264/VP9/AV1 with the 4K30 service cap, keep FFmpeg software HEVC, and
    present through libounce's framebuffer or OunceVK. Plan 272+ MiB decode
    work memory at 4K.

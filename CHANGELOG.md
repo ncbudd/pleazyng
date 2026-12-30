@@ -2,9 +2,8 @@
 
 ## [Unreleased]
 
-- Add Switch 2 and Xbox capability probes for hardware testing. The shared `console/` model encodes the measured platform facts (Switch 2 `viddec`: H.264/VP9/AV1/VP8 hardware, no HEVC, 4K30 service-wide pixel-rate cap, VP9/AV1 HDR output; Xbox Developer Mode: `rescap:hevcPlayback` 3.25 GB grant, HEVC/VP9 4K60 hardware, HDR10). The Switch 2 probe builds a kaiHEN NRO that re-measures the decoder surface on the console; the Xbox probe is a UWP Dev Mode app that queries `ProtectionCapabilities.IsTypeSupported` for the measured HEVC/HDR10 feature strings. Both probe decisions are host-tested; `console/release.sh` builds the artifacts when the devkits are present and degrades cleanly otherwise.
-
-- Add reverse-engineered Switch 2 and Xbox Series S/X homebrew port research. Switch 2: the `viddec` hardware decoder exposes H.264, VP9, AV1 and VP8 only (no HEVC), caps service-wide decode at 3840x2160@30, and the KaiVideo reference player tone-maps HDR to SDR rather than outputting HDR10. Xbox: Developer Mode apps with `rescap:hevcPlayback` get 3.25 GB and can run FFmpeg D3D11VA hardware HEVC/HDR10 as Moonlight proves, or UWP MediaPlayer/LibVLC as Jellyfin and Nuvio use. Dolby Vision output and FEL reconstruction are unestablished on both; see `docs/maintainers/console-ports.md`.
+- Add a [Switch 2 homebrew player](docs/maintainers/console-ports.md) based on [KaiVideo by @mizuiroame](https://github.com/mizuiroame/kaivideo/commit/e68c4e016a50e3eb0ca37251271dced4f11440ec). It includes Plex, Jellyfin, Emby, IPTV, offline media, HDR-to-SDR tone mapping and experimental Profile 7 FEL processing.
+- Add a native Xbox Series S/X Developer Mode player with Plex and Jellyfin code pairing, Emby, direct streams, library browsing, resume, server conversion and HDMI mode requests. Both console families still need physical playback tests. Native Dolby Vision output remains unverified.
 
 - Support both 13.60 and 14.22 firmware on the measured PS5 `/dev/hdmi` ioctl surface. The base 13.60 kernel text contains the same `hdmi_data`, timing, ALLM and content-type cases as 14.22, with an identical gate structure before the shared 30-byte timing handler; only the unused link-config case is 14.22-only. The Sony OS diagnostics and ALLM experiment now report `known` on both lines.
 
