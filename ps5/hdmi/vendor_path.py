@@ -457,6 +457,38 @@ def _presentation(probe, realtime, framed, simulated):
             "picturesPerSecond": round((shown-1)*1000000/span, 3)}
 
 
+def readiness(probe):
+    """Validate a snapshot without treating readiness or ALLM as wire evidence."""
+    require(isinstance(probe, dict) and type(probe.get("schema")) is int and probe["schema"] == 1,
+            "expected PS5 measurements")
+    state = probe.get("dvControllerStatus")
+    bound, ready = probe.get("dvControllerBound"), probe.get("dvControllerReady")
+    require(state in ("no-transport", "changed", "no-live-edid", "timing", "sink", "mode", "no-offer",
+                      "ready", "armed", "submitted"), "missing or invalid controller status")
+    require(bound is (state != "no-transport") and ready is (state == "ready"),
+            "inconsistent driver binding or availability")
+    link = probe.get("videoOutLink")
+    require(isinstance(link, dict) and isinstance(link.get("active"), dict), "missing live VideoOut sample")
+    active = link["active"]
+    vic = number(probe, "dvControllerVic", 0, 127)
+    require(vic == number(active, "vic", 0, 127), "mixed controller and VideoOut samples")
+    edid = number(probe, "dvControllerEdidBytes", 0, 512)
+    require(edid % 128 == 0 and (not edid or number(probe, "dvEdidLiveRead", 0, 2) == 2),
+            "invalid live EDID size or read status")
+    if ready:
+        require(vic in (93, 95, 96, 97) and edid and number(probe, "dvEdidLive", 0, 6) in (3, 6)
+                and number(active, "dynamicRange") == 1 and isinstance(active.get("flags"), str)
+                and active["flags"].isdecimal() and not int(active["flags"]) & 1,
+                "ineligible display or timing marked ready")
+    if state in ("armed", "submitted"):
+        require(probe.get("dvBridgeOnboard") is True and probe.get("dvBridgeRehearsal") is False
+                and probe.get("simulated", False) is False
+                and probe.get("dvBridgeConsoleVsif") is (state == "submitted"),
+                "active session must match the onboard player")
+    return {"controller": state, "bound": bound, "ready": ready, "vic": vic,
+            "liveEdidBytes": edid, "hardwareVerified": False}
+
+
 def sony_control(probe, rows):
     """Compare an ALLM control run with a capture aligned to its first request."""
     require(isinstance(probe, dict) and probe.get("schema") == 1 and
@@ -482,20 +514,12 @@ def sony_control(probe, rows):
             "observations": result["observations"]}
 
 
-ICTL_HDMI = 0x8d
-ICTL_AVC = 0x9a
-ICTL_ICC = 0xc3
-
-_IOCTL_RE = re.compile(r"\b0x([0-9a-fA-F]{5,8})\b")
-
-
-def _ioctl_constant(line):
-    """Return the first C ioctl constant in a decompiler line, if it is one."""
-    values = [int(match.group(1), 16) for match in _IOCTL_RE.finditer(line)]
-    for value in values:
-        if value >= 0x40000000 and (value >> 8) & 0xff in (ICTL_HDMI, ICTL_AVC, ICTL_ICC):
-            return value
-    return None
+# Restrict this offline inventory to the three display sources. Count
+# explicit case labels and equality tests, never range guards or comments.
+_IOCTL_BRANCH = re.compile(
+    r"(?:\bcase\s+|==\s*)(?P<value>0[xX][0-9a-fA-F]{8})[uUlL]*\b")
+_IOCTL_GROUPS = {"ioctl__hdmi.c": 0x8d, "ioctl__av_control.c": 0x9a, "ioctl__icc_hdmi.c": 0xc3}
+_SOURCE_NOISE = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.S)
 
 
 def _named_tsv(path):
@@ -511,61 +535,54 @@ def _named_tsv(path):
 
 
 def kernel(root):
-    """Inventory the measured Sony OS HDMI/ICC kernel interface from research checkouts."""
+    """Count literal dispatch cases. This does not verify a binary or infer driver availability."""
     decomp = root / "details/kernel-decomp/decomp_ioctl"
     require(decomp.is_dir(), "missing decomp_ioctl tree")
-    ioctls = {}
-    dispatch = {}
+    ioctls, dispatch, versions = {}, {}, {}
     target_re = re.compile(r"\b((?:ref_|hdmi_|icc_|sce_|avctl_|set_|get_|config_|DisplayArbiter|FUN_)[A-Za-z0-9_]+)\(")
-    for name in ("ioctl__hdmi.c", "ioctl__icc_hdmi.c", "ioctl__av_control.c"):
+    for name, group in _IOCTL_GROUPS.items():
         path = decomp / name
-        if not path.exists():
+        if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
-        values = sorted({value for value in [_ioctl_constant(line) for line in text.splitlines()]
-                         if value is not None})
-        ioctls[name] = [hex(v) for v in values]
-        last = None
-        for line in text.splitlines():
-            constant = _ioctl_constant(line)
-            if constant is not None:
-                last = hex(constant)
-            target = target_re.search(line)
-            if last is not None and target and "ioctl" not in target.group(1):
-                dispatch.setdefault(last, []).append(target.group(1))
+        version = re.search(r"PS5 kernel (\d+\.\d+)", text[:256])
+        versions[name] = version[1] if version else None
+        values = set()
+        source = _SOURCE_NOISE.sub(" ", text)
+        branches = list(_IOCTL_BRANCH.finditer(source))
+        for i, match in enumerate(branches):
+            value = int(match["value"], 16)
+            # Include IOC_VOID (no argument), as well as in/out calls.
+            if value >> 29 not in (1, 2, 4, 6) or (value >> 8) & 255 != group:
+                continue
+            values.add(value)
+            # Retain only a direct call in the first statement. Never
+            # carry a match through a default, return, break or nested guard.
+            stop = branches[i+1].start() if i+1 < len(branches) else len(source)
+            statement = re.split(r"[;}]|\b(?:else|case|default|if|while|goto|switch)\b",
+                                 source[match.end():stop], 1)[0]
+            for target in target_re.finditer(statement):
+                dispatch.setdefault(hex(value), []).append(target[1])
+        ioctls[name] = [hex(value) for value in sorted(values)]
+    require(any(ioctls.values()), "no explicit display ioctl cases in decomp_ioctl")
     names = {}
     tsv = root / "findings/kernel-14.22-function-names.tsv"
-    csv = root / "kernel-recon/symbols_named_14.22.csv"
-    if tsv.exists():
+    if tsv.is_file():
         names.update(_named_tsv(tsv))
-    if csv.exists():
-        with csv.open(encoding="utf-8") as file:
-            next(file, None)
-            for line in file:
-                address = line.split(",")[0]
-                if re.fullmatch(r"0x[0-9a-fA-F]+", address):
-                    names.setdefault(address.lower(), "")
+
     def resolve(target):
         if re.fullmatch(r"FUN_[0-9a-fA-F]+", target):
             return {"name": names.get("0x" + target[4:].lower(), ""), "symbol": target}
         return {"name": "", "symbol": target}
 
-    dispatch = {key: sorted((resolve(target) for target in targets),
+    dispatch = {key: sorted((resolve(target) for target in set(targets)),
                             key=lambda item: item["symbol"]) for key, targets in dispatch.items()}
     hdmi_named = sorted({value for value in names.values() if value and (
         "hdmi" in value.lower() or "icc" in value.lower() or "avctl" in value.lower())})
-    def unique(targets):
-        seen = set()
-        result = []
-        for item in targets:
-            key = item["symbol"]
-            if key not in seen:
-                seen.add(key)
-                result.append(item)
-        return result
-
-    return {"libraries": sorted(ioctls), "ioctlCounts": {k: len(v) for k, v in ioctls.items()},
-            "ioctls": ioctls, "dispatchTargets": {k: unique(v) for k, v in dispatch.items()},
+    return {"libraries": sorted(ioctls), "sourceFirmware": versions,
+            "missingSources": sorted(set(_IOCTL_GROUPS) - ioctls.keys()),
+            "nameMapPresent": bool(names), "ioctlCounts": {k: len(v) for k, v in ioctls.items()},
+            "ioctls": ioctls, "dispatchTargets": dispatch,
             "namedHdmiFunctions": len(hdmi_named),
             "namedSubset": hdmi_named,
             "vendorLike": sorted(n for n in hdmi_named
@@ -574,17 +591,8 @@ def kernel(root):
             "submissionLike": sorted(n for n in hdmi_named
                                      if re.search(r"submit|send|write|set|enqueue|transmit|pack|config", n, re.I)),
             "vsifLike": sorted(n for n in hdmi_named if re.search(r"vsif|dolby", n, re.I)),
-            "residentDriver": {
-                "builderAddress": "0xffffffff8ae76af0",
-                "programDiscriminator": 4,
-                "service": 0x10,
-                "logStrings": ["initDpForFlava3", "configParamFlava3Pre",
-                               "VideoConfigFlava3", "BasicConfigFlava3",
-                               "CopyControlForFlava3"],
-                "record": "0xffffffff8e2da960",
-                "recordSize": 0x3ac,
-            },
-            "hdmiDataIoctl": "0xc0088d0b"}
+            "hdmiDataIoctl": ("0xc0088d0b" if "0xc0088d0b" in ioctls.get("ioctl__hdmi.c", [])
+                              else None)}
 
 
 def catalogue(root):
@@ -631,7 +639,7 @@ def catalogue(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "kernel", "scanout", "burst", "record"))
+    parser.add_argument("operation", choices=("reference", "sequence", "compare", "sony-control", "rehearsal", "onboard", "catalogue", "kernel", "readiness", "scanout", "burst", "record"))
     parser.add_argument("input", type=Path)
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--index", type=Path, help="compact capture written by record")
@@ -668,7 +676,9 @@ if __name__ == "__main__":
             report = kernel(args.input)
         else:
             raw = json.loads(args.input.read_text(encoding="utf-8"))
-            if args.operation == "sony-control":
+            if args.operation == "readiness":
+                report = readiness(raw)
+            elif args.operation == "sony-control":
                 report = sony_control(raw, json.loads(args.windows.read_text(encoding="utf-8")))
             elif args.operation == "onboard":
                 windows = json.loads(args.windows.read_text(encoding="utf-8"))

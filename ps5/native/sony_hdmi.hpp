@@ -57,43 +57,15 @@ struct SonyDevices {
         int rc=::ioctl(fd,0xc0028d29UL,&arg);
         return rc==-1 && errno?errno:rc;
     }
-    // Measured PS5 13.60/14.22 /dev/hdmi ioctl surface (type 0x8d, INOUT).
-    // The kernel parses the argument records at the sizes below; see
-    // vendor-path.md "Measured kernel HDMI interface".
-    static constexpr uint32_t kAllmIoctl=0xc0028d29;
-    static constexpr uint32_t kContentTypeIoctl=0xc0028d32;
-    static constexpr uint32_t kHdmiDataIoctl=0xc0088d0b;
-    static constexpr uint32_t kTimingIoctl=0xc01e8d02;
-    static constexpr uint32_t kLinkConfigIoctl=0xc0108d2a;
-    static constexpr size_t kHdmiDataBytes=0x3ac;
-    static constexpr size_t kTimingBytes=30;
-    static int ioctl(int fd,uint32_t request,const void *arg,size_t size){
-        // The measured kernel dispatch copies the record by request size.
-        // Pass the record straight through; size documents the record.
-        (void)size;
-        errno=0;
-        int rc=::ioctl(fd,request,arg);
-        return rc==-1 && errno?errno:rc;
-    }
-    // Live platform state for the display owner. Declared by the renderer's
-    // videoout headers; guarded so host builds link without the PS5 module.
+    // A VideoOut sample never grants access to the transmitter. The host
+    // player tests supply their own implementations of these two functions.
     static int readVideoOutEdid(uint8_t *reply){
-#if defined(EVO_TARGET_PS5)
         return pleazyng_read_videoout_edid(reply);
-#else
-        (void)reply;
-        return PLZ_EDID_UNAVAILABLE;
-#endif
     }
     static int readOutputSample(plz_output_sample *out){
-#if defined(EVO_TARGET_PS5)
         if(!out)return -EINVAL;
         *out=pleazyng_videoout_link().active;
         return 0;
-#else
-        (void)out;
-        return -ENODEV;
-#endif
     }
 };
 

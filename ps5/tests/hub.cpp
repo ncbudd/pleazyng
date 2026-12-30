@@ -984,6 +984,8 @@ int main(int argc,char** argv){
         assert(view.page.rows.back().label=="ALLM control unavailable");
         assert(view.page.rows[4].label=="Rehearse onboard Dolby Vision");
         assert(view.page.rows[6].label=="Onboard Dolby Vision" && view.page.rows[6].badge=="Unavailable");
+        assert(view.page.rows[6].detail.find("No driver")!=std::string::npos);
+        for(const auto& row:view.page.rows)assert(row.label!="Onboard test bars");
         assert(view.page.rows[7].label=="Rehearse test bars");
         view.page.pos=7;view.input(evo::PadButtons::Cross);
         assert(pleazyng_dv_bars_active() && barsFixture.route==plzdv::BarRoute::Rehearsal);
@@ -1072,6 +1074,11 @@ int main(int argc,char** argv){
         assert(plz::prop(saved.get(),"dvBridgeMinIntervalUs")->valueint==40000);
         assert(plz::prop(saved.get(),"dvBridgeMaxIntervalUs")->valueint==50000);
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeConsoleVsif")));
+        assert(cJSON_IsFalse(plz::prop(saved.get(),"dvControllerBound")));
+        assert(cJSON_IsFalse(plz::prop(saved.get(),"dvControllerReady")));
+        assert(!std::strcmp(plz::prop(saved.get(),"dvControllerStatus")->valuestring,"no-transport"));
+        assert(plz::prop(saved.get(),"dvControllerEdidBytes")->valueint==int(capture.size()));
+        assert(plz::prop(saved.get(),"dvControllerVic")->valueint==0);
         assert(cJSON_IsTrue(plz::prop(saved.get(),"dvBridgeDirectRequested")));
         assert(cJSON_IsFalse(plz::prop(saved.get(),"dvBridgeRehearsal")));
         assert(std::string(plz::prop(saved.get(),"dvBridgeMarker")->valuestring)=="9007199254740995");

@@ -195,7 +195,12 @@ struct Hub {
         auto previous=plzdv::bridgeReport();
         if(!(previous.onboard && previous.active()))hdmiControl.inspect();
         auto& r=hdmiControl.report();
-        show("Onboard HDMI",plzdv::icc::platform.load()?
+        const auto sample=plzdv::sony::observe();
+        const auto& tv=sample.live;
+        const auto& liveMode=sample.link.active;
+        auto output=plzdv::sony::inspect(sample,previous);
+        bool active=previous.onboard && previous.active();
+        show("Onboard HDMI",output.ready() || active?
             "Check access, rehearse, or arm the onboard transmitter.":
             "Check access, rehearse with normal video or test game mode. No Dolby signal is sent.");
         add("Back","Save measurements from Playback diagnostics.","",[this]{back();});
@@ -224,14 +229,9 @@ struct Hub {
         if(!running)add("Rehearse with direct buffers",
             "Also pack into a separate 192 or 128 MiB VideoOut allocation if available. The TV keeps showing normal video.",
             "Arm",[rehearse]{rehearse(true);});
-        int read=0;
-        auto tv=liveSink(read);
-        auto *driver=plzdv::icc::platform.load();
-        auto liveMode=pleazyng_videoout_link().active;
-        bool active=previous.onboard && previous.active();
         if(tv.legacy())add("HDMI 1.4b","This TV requests the older Dolby Vision packet. Use fixed 4K SDR and full RGB.",
             tv.allowsController(plz_output_vic(&liveMode))?"Timing matched":"Check timing",[]{});
-        if(driver && (active || driver->available(tv,liveMode))){
+        if(active || output.ready()){
             add("Onboard Dolby Vision",active?"Stop output and restore the display.":
                 "Requires exclusive FLAVA3 output. Play a 4K Dolby Vision title within 60 seconds.",
                 active?"Stop":"Arm",[this]{
@@ -244,8 +244,7 @@ struct Hub {
                     page.hint=armed?"Play a supported 4K title within 60 seconds.":
                         "Stop other tests. Check the display, 4K SDR timing and controller access.";
                 });
-        }else add("Onboard Dolby Vision","The system has not granted control of the transmitter. Rehearsals remain available.",
-                  "Unavailable",[]{});
+        }else add("Onboard Dolby Vision",output.detail(),"Unavailable",[]{});
         auto pattern=[this](plzdv::BarRoute route){
             int status=0;
             auto sink=liveSink(status);
@@ -261,7 +260,7 @@ struct Hub {
         };
         add("Rehearse test bars","Test the controller and 4K carrier without a movie. No Dolby signal is sent.",
             badge(plzdv::BarRoute::Rehearsal),[pattern]{pattern(plzdv::BarRoute::Rehearsal);});
-        if(driver && !active && driver->available(tv,liveMode)){
+        if(!active && output.ready()){
             add("Onboard test bars","Send a Dolby signal and 4K test pattern for 30 seconds. No movie needed.",
                 badge(plzdv::BarRoute::Onboard),[this,pattern]{
                     show("Onboard test bars","Start the HDMI capture first. Circle stops the test.");
@@ -278,7 +277,7 @@ struct Hub {
             if(stats.error!=plzdv::icc::Failure::None)
                 add("Controller error",plzdv::icc::reason(stats.error),"",[]{});
         }
-        bool ready=controlIdle() && hdmiControl.eligible(tv,pleazyng_videoout_link().active);
+        bool ready=sample.stable && controlIdle() && hdmiControl.eligible(tv,liveMode);
         if(!ready){
             add("ALLM control unavailable","Requires driver access, firmware 14.22, a Standard DV TV with ALLM and fixed 4K60 SDR. Stop other tests.","",[]{});
             return;
@@ -336,8 +335,16 @@ struct Hub {
                 plzdv::requestProbe(liveSink(read),dvProbeRate,vic);
                 refresh();
             });
-        add("Dolby Vision HDMI","Dolby vendor packet unavailable. Player output is "+mode,
-            "Unavailable",refresh);
+        const auto sampleLink=plzdv::sony::observe();
+        const auto& live=sampleLink.live;
+        const auto& link=sampleLink.link;
+        const auto& active=link.active;
+        const int read=sampleLink.read;
+        auto external=plzdv::bridgeReport();
+        auto output=plzdv::sony::inspect(sampleLink,external);
+        add("Dolby Vision HDMI",output.detail(),
+            output.ready()?"Ready":output.state==plzdv::sony::State::Submitted?"Submitted":
+            output.state==plzdv::sony::State::Armed?"Armed":"Unavailable",refresh);
         plz_anvil_stats sample{};
         if(pleazyng_anvil_sample(&sample)){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
@@ -371,10 +378,6 @@ struct Hub {
             }
         }
         if(!found)add("Multiview","No video panes measured this session","",refresh);
-        int read=0;
-        auto live=liveSink(read);
-        auto link=pleazyng_videoout_link();
-        const auto& active=link.active;
         add("Main HDMI output",plzdv::outputTiming(active),
             active.capsRc?"PQ unknown":(active.capabilities&PLZ_VO_CAPABILITY_BT2020_PQ)?
                 "PQ supported":"PQ unavailable",refresh);
@@ -384,7 +387,6 @@ struct Hub {
             add("After compatibility flip",plzdv::outputTiming(link.probe.after),
                 plz_same_timing(&link.probe.before,&link.probe.after)?"Stable timing":"Changed or unknown",refresh);
         }
-        auto external=plzdv::bridgeReport();
         add("Onboard HDMI","Rehearse Dolby output with normal video or check Sony HDMI controls.",
             external.onboard?plzdv::bridgeName(external.state):
             external.rehearsal?(external.active()?"Rehearsing":plzdv::bridgeName(external.state)):
@@ -511,10 +513,7 @@ struct Hub {
         return modes;
     }
     static plzdv::Sink liveSink(int& read){
-        std::array<uint8_t,PLZ_VIDEOOUT_EDID_BYTES> reply{};
-        read=pleazyng_read_videoout_edid(reply.data());
-        if(read!=PLZ_EDID_READ)return {};
-        return plzdv::parseVideoOutEdid(reply.data(),reply.size());
+        return plzdv::sony::readDisplay(read);
     }
     // A saved EDID is for offline diagnosis only. Never use a capture as
     // authority to enable an output mode on a connected display.
@@ -533,7 +532,6 @@ struct Hub {
         number(root.get(),"schema",1);
         auto dv=pleazyng_dv_status();
         plzdv::writeSequence(root.get(),plzdv::sequenceReport());
-        cJSON_AddItemToObject(root.get(),"dvControllerBound",cJSON_CreateBool(plzdv::icc::platform.load()!=nullptr));
         const auto& r=hdmiControl.report();
         if(r.state!=plzdv::ControlState::Unchecked){
             auto *test=cJSON_CreateObject();
@@ -639,12 +637,19 @@ struct Hub {
         number(root.get(),"dvCarrierPackets",dv.packets);
         auto sink=capturedSink();
         number(root.get(),"dvEdidCapture",int(sink.status));
-        int read=0;
-        auto live=liveSink(read);
-        number(root.get(),"dvEdidLiveRead",read);
+        const auto sampleLink=plzdv::sony::observe();
+        const auto& live=sampleLink.live;
+        number(root.get(),"dvEdidLiveRead",sampleLink.read);
         number(root.get(),"dvEdidLive",int(live.status));
         auto ref=plzdv::probeReference(live);
-        plzdv::writeLink(root.get(),pleazyng_videoout_link(),pleazyng_dv_observed_token(),ref?ref->vic:0,plzdv::wireReport());
+        const auto& link=sampleLink.link;
+        auto output=plzdv::sony::inspect(sampleLink,external);
+        cJSON_AddItemToObject(root.get(),"dvControllerBound",cJSON_CreateBool(output.bound));
+        cJSON_AddItemToObject(root.get(),"dvControllerReady",cJSON_CreateBool(output.ready()));
+        cJSON_AddStringToObject(root.get(),"dvControllerStatus",output.name());
+        number(root.get(),"dvControllerVic",output.vic);
+        number(root.get(),"dvControllerEdidBytes",output.edidBytes);
+        plzdv::writeLink(root.get(),link,pleazyng_dv_observed_token(),ref?ref->vic:0,plzdv::wireReport());
         if(ref){
             number(root.get(),"dvReferenceVic",ref->vic);
             number(root.get(),"dvReferenceRgbCrc32",ref->rgbCrc);
@@ -1652,7 +1657,6 @@ struct Hub {
     }
     void home(){
         cancelPairing();
-        plzdv::sony::sonyOwnerInstall();
         libraryLinks.clear();dashboard.reset();refreshHome=false;sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
         show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
         // Use the TV rail order. Each generated route has exactly one row.

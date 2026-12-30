@@ -50,19 +50,19 @@ The normal controller suite simulates account responses. It exercises the app HT
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
 
-The normal package now binds the measured Sony OS display owner
-(`dv_sony_owner.hpp`) on the 14.22 firmware, so its diagnostics report
-`dvControllerBound=true`. The adapter inspects the live VideoOut EDID and
-output sample, frames every command as an icc Request, and submits the
-measured timing and `hdmi_data` records over `/dev/hdmi`. Converter program
-frames are refused with the documented remote status `0x8037`, because no
-app-facing ioctl executes them; the adapter never reports a Dolby carrier
-without a verified wire capture. Host rehearsals and synthetic display
-grants do not establish an onboard HDMI signal. Confirm on hardware that a
-qualified 3840-wide SDR 8-bit full-range sample reaches the TV, that the
-controller claim and handback match the reported generation, and that the
-reported remote status matches the firmware's actual refusal.
-reported generation.
+Open **Onboard HDMI** to inspect access, then choose **Save measurements**.
+Use `python3 -B ps5/hdmi/vendor_path.py readiness pleazyng-playback.json`
+to check the snapshot. On Sony OS with no packet provider, expect
+`dvControllerStatus=no-transport`, `dvControllerBound=false` and
+`dvControllerReady=false`. The live VIC and normalized EDID byte count are
+available independently. The export contains no EDID contents. A successful
+ALLM test cannot qualify a Dolby packet.
+
+With a display owner, require an offer that matches the live EDID and
+stable VideoOut mode before arming. Check the actual 4K SDR RGB8 output,
+exclusive claim, packet submission and handback on hardware. Use the
+[onboard capture check](hdmi/vendor-path.md#platform-integration-boundary)
+for reception. A rehearsal can exercise all five transactions in memory.
 
 - Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. The current renderer has SDR and HDR10 scanout modes.
 - With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S and ANVIL-M separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.

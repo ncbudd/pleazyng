@@ -334,3 +334,50 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
         with TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "missing decomp_ioctl"):
                 vp.kernel(Path(tmp))
+
+    def test_kernel_inventory_does_not_infer_driver_or_invent_cases(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "details/kernel-decomp/decomp_ioctl"
+            tree.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "no explicit"):
+                vp.kernel(root)
+            path = tree / "ioctl__hdmi.c"
+            path.write_text("""// PS5 kernel 14.22
+            /* case 0xc0088d0b: ref_unused(); */
+            if (cmd < 0xc0088d0b) {}
+            case 0x20008d01: break;
+            case 0x20008d01: break;
+            default: ref_unrelated();
+            if (cmd == 0xc0028d29) { ref_game(); } else if (cmd == 0xc0028d32) { ref_content(); }
+            case 0x4001c301: break;
+            """)
+            report = vp.kernel(root)
+            self.assertEqual(report["sourceFirmware"][path.name], "14.22")
+            self.assertFalse(report["nameMapPresent"])
+            self.assertIsNone(report["hdmiDataIoctl"])
+            self.assertNotIn("residentDriver", report)
+            self.assertEqual(report["ioctls"][path.name], ["0x20008d01", "0xc0028d29", "0xc0028d32"])
+            self.assertNotIn("0x20008d01", report["dispatchTargets"])
+            self.assertEqual(report["dispatchTargets"]["0xc0028d29"], [{"name": "", "symbol": "ref_game"}])
+            self.assertEqual(report["missingSources"], ["ioctl__av_control.c", "ioctl__icc_hdmi.c"])
+
+    def test_readiness_distinguishes_access_offer_and_signal(self):
+        sample = dict(schema=1, dvControllerBound=False, dvControllerReady=False,
+                      dvControllerStatus="no-transport", dvControllerVic=97, dvControllerEdidBytes=256,
+                      dvEdidLive=6, dvEdidLiveRead=2, sonyHdmi=dict(complete=True, acknowledged=3),
+                      videoOutLink=dict(active=dict(vic=97, dynamicRange=1, flags="0")))
+        self.assertFalse(vp.readiness(sample)["ready"])
+        offer = dict(sample, dvControllerBound=True, dvControllerReady=True, dvControllerStatus="ready")
+        self.assertTrue(vp.readiness(offer)["ready"])
+        self.assertFalse(vp.readiness(offer)["hardwareVerified"])
+        for bad in (dict(dvControllerVic=93), dict(dvEdidLiveRead=1), dict(dvEdidLive=2),
+                    dict(dvControllerEdidBytes=0), dict(dvControllerBound=False), dict(dvControllerReady=1),
+                    dict(videoOutLink=dict(active=dict(vic=97, dynamicRange=1, flags="1")))):
+            with self.assertRaises(ValueError):
+                vp.readiness(dict(offer, **bad))
+        active = dict(sample, dvControllerBound=True, dvControllerStatus="submitted", dvBridgeOnboard=True,
+                      dvBridgeRehearsal=False, dvBridgeConsoleVsif=True)
+        self.assertFalse(vp.readiness(active)["hardwareVerified"])
+        with self.assertRaises(ValueError):
+            vp.readiness(dict(active, dvBridgeRehearsal=True))

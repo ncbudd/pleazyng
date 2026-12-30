@@ -38,7 +38,7 @@ inline bool valid(const uint8_t *p,size_t n){
            read16(p+8)==n && sum(p,n)==read16(p+10);
 }
 
-enum class Failure { None, Lease, Access, Busy, Lost, Timeout, Invalid, Remote, Flood };
+enum class Failure { None, Lease, Access, Busy, Lost, Timeout, Invalid, Remote, Flood, Unsupported };
 struct Report {
     unsigned sent=0,replies=0,notifications=0,stale=0,polled=0;
     uint16_t lastId=0,remoteStatus=0;
@@ -49,6 +49,7 @@ inline const char *reason(Failure error){
     switch(error){
         case Failure::None:return "None";
         case Failure::Lease:return "Display unavailable";
+        case Failure::Unsupported:return "HDMI packet submission unsupported";
         case Failure::Access:return "Controller unavailable";
         case Failure::Busy:return "Controller busy";
         case Failure::Lost:return "Display changed";
@@ -160,8 +161,14 @@ class Controller final : public DisplayOwner {
         std::copy_n(cmd.bytes(),cmd.size(),tx);
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(budgetMs);
         synchronized=false;
-        ++stats.sent;
         int rc=c.query(c.context,lease.generation,tx,rx,budgetMs);
+        // An explicit refusal before submission cannot be counted as a
+        // transmitted command or retried through an unrelated HDMI control.
+        if(rc==-ENOTSUP || rc==-ENOSYS){
+            fail(Failure::Unsupported);
+            return 0;
+        }
+        ++stats.sent;
         if(rc==-ETIMEDOUT || std::chrono::steady_clock::now()>=deadline){fail(Failure::Timeout);return 0;}
         if(rc){
             if(rc==-EINVAL || rc==-EPROTO)fail(Failure::Invalid);

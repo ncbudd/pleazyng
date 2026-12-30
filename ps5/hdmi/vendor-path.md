@@ -308,20 +308,37 @@ Dolby OUI and HDMI 1.4b packets. These tests do not grant hardware access.
 
 ### Platform integration boundary
 
-**The measured Sony OS provider is `dv_sony_owner.hpp`.** It binds the
-`plz_dv_owner` vtable over the `/dev/hdmi` ioctl surface (`0xc0088d0b`,
-`0xc01e8d02`, `0xc0028d29`) so the normal package reports
-`dvControllerBound=true` on the measured 14.22 firmware. `inspect` returns
-a live snapshot (normalized VideoOut EDID, current VIC and the required
-properties) so the arbiter can publish a lease. `query` frames the raw
-HdmiCommand as an icc Request with a transaction id and checksum, submits
-the measured timing and `hdmi_data` records, and writes the reply envelope
-the arbiter validates. Converter program frames are refused with the
-documented remote status `0x8037` because no app-facing ioctl executes
-them; the Dolby carrier is never reported without a verified wire capture.
-The following names belong to Pleazyng. They are neither Sony exports nor
-device commands. Opening either HDMI device or receiving an ALLM
-acknowledgement conveys no Dolby grant.
+The normal Sony OS build samples VideoOut timing on both sides of the
+live EDID read. It requires a matching offer from an independent display
+owner before it can arm the transmitter. A read-only probe never registers
+as an owner or asserts a converter type. The standalone ALLM control stays
+behind its explicit test action.
+
+```sh
+python3 -B ps5/hdmi/vendor_path.py readiness pleazyng-playback.json
+```
+
+The status describes the instant of export. A retired session has separate
+transaction counters and an independently captured signal.
+
+| Measurement | Meaning |
+| --- | --- |
+| `dvControllerVic`, `dvControllerEdidBytes` | Live timing code and size of the normalized display data |
+| `dvControllerBound` | A display driver registered with the player |
+| `dvControllerReady` | The driver currently offers this exact display and mode |
+| `dvControllerStatus` | Reason for unavailability, or ready, armed or submitted |
+| `dvBridgeConsoleVsif` | The onboard movie path accepted a vendor packet and revealed a frame |
+
+On a stock installation expect `no-transport`. With a driver present,
+`changed` means the link changed during inspection. Refresh once settled.
+An active session holds its lease, so it cannot make another ready offer.
+A submission still needs an independent HDMI capture.
+
+The following interfaces belong to Pleazyng. A driver that cannot submit
+a command should return `-ENOTSUP` before any device change. The player
+records a local refusal and requests restoration. The ICC request type
+is zero. Type `0x4000` belongs to the reply. The earlier adapter generated
+status `0x8037` locally. It was never an observed firmware response.
 
 1. Use the driver query above when the owner can provide it. For the
    direct mailbox route the owner supplies two lifetime-pinned resources,
@@ -584,50 +601,33 @@ load the candidate module or call the unnamed function.
 
 ## Measured kernel HDMI interface
 
-The base 13.60 kernel text contains the `hdmi` character-device ioctl
-dispatch, and the 14.22 research names resolve most of its handlers. The
-following was measured from the [ZigZagBoi1](https://github.com/ZigZagBoi1/V14.00-v14.23-Research)
-raw text dump and the [14.22 name map](../../../UPSTREAM_ATTRIBUTION.md)
-with REA and a local capstone disassembly of `kernel_text.bin`. Reproduce
-the inventory with the research tree checked out and
+Run the offline inventory against the
+[public display sources](https://github.com/ZigZagBoi1/V14.00-v14.23-Research/tree/e19f11a96b68455773ddaad1f6eb6a9827a22cee/details/kernel-decomp/decomp_ioctl).
 
 ```sh
 python3 -B ps5/hdmi/vendor_path.py kernel ../V14.00-v14.23-Research
 ```
 
-The 13.60 dispatch handles 86 HDMI, 104 AV-control and 2 ICC ioctls.
-Notable resolved bindings:
+The pinned files identify themselves as PS5 kernel 14.22. They contain
+119 unique HDMI, 103 AV-control and two ICC HDMI literal cases or equality
+tests. These counts include no-argument cases and exclude range bounds.
+A case can return an error. The inventory gives no guarantee of application
+access or exhaustive coverage. It reports missing files, the source versions
+and whether a name map was present. Only calls in the first direct statement
+are associated with a case. Treat them as source references.
 
-| ioctl | 14.22 name | meaning |
-| --- | --- | --- |
-| `0xc0088d0b` | `sceKernelCopyout` | mutex-guarded pointer submission under the `hdmi_data` event; copies a user record into driver state |
-| `0xc01e8d02` | `hdmi_config_video_timing` | 30-byte record; parses 15 16-bit fields into the VERDE timing config |
-| `0xc0108d2a` | `hdmi_link_config_verde` (via `ref_linkConfigVerde`) | two user buffers, 30 and 28 bytes, VERDE link config |
-| `0xc0028d29` | `ref_setAllmVerde` | two-byte ALLM off/on selector |
-| `0xc0028d32` | `hdmi_set_and_update_video_content_type` | two-byte content type |
-| `0xc01c8d06` | `ref_setAudioCopyControlForFlava3` | audio copy control |
+The separate 13.60 analysis reported a resident FLAVA3/VERDE program builder
+based on display initialization strings. The inventory does not inspect
+that binary. It cannot reproduce the builder address or establish whether
+Sony OS allows an app to submit a custom vendor packet. Absence of a Dolby
+name or literal OUI cannot establish runtime support either.
 
-The 14.22 name map contains 425 HDMI-, ICC- and AV-control-related names;
-none is a VSIF or Dolby submitter (`vsifLike` is empty). The kernel builds
-infoframes (`hdmi_build_infoframe_block`, `hdmi_build_avi_infoframe_packet`,
-`hdmi_pack_hdr_static_metadata_payload`) and parses vendor codes
-(`hdmi_infoframe_parse_vendor_code`), and the FLAVA3/VERDE controller driver
-is resident in the base 13.60 text: its own log strings (`initDpForFlava3`,
-`configParamFlava3Pre`, `VideoConfigFlava3`, `BasicConfigFlava3`,
-`CopyControlForFlava3`) are referenced by the program builder at
-`0xffffffff8ae76af0`, which emits the ICC service-0x10 program that the
-converter consumes. The base text has no Dolby OUI bytes and no named Dolby
-packet transmitter; a Dolby VSIF is built and inserted through the
-program/register path rather than a dedicated named function.
-
-What this changes: the 13.60 `hdmi` device already exposes the 30-byte
-record path that the VERDE row above calls "thirty bytes there", plus a
-940-byte `hdmi_data` record submitted through `0xc0088d0b` (a capability
-gate `0x80370009`, then a copy-in). The previous experiment opened the node
-read-only; these ioctl numbers let a write-capable open target the timing
-and link records directly. That is still not a verified Dolby packet slot.
-Measure the record against the pinned wire bytes and do not claim the Dolby
-carrier without a capture.
+The 14.22 HDMI dispatcher reads an eight-byte argument for the `hdmi_data`
+case. A reported 940-byte internal record does not establish an inline
+packet layout. A 30-byte timing record and a 30-byte vendor payload also
+have different purposes. None of these observations establishes an ICC
+program transport. The player never substitutes these records for a Dolby
+command. Keep HDMI timing, game mode and vendor packet observations separate.
 
 ## Offline capture comparison
 
