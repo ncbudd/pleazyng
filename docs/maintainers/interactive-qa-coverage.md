@@ -3784,3 +3784,37 @@ receipts and the failed job log are retained at
 the Windows native-provider blocker without evidence of an obstructing prompt.
 Neither Windows architecture is qualified; source `dade35c18` is still running
 its separate Windows recheck.
+
+### Linux button diagnostics and Windows engine isolation — 2026-12-30 05:35 UTC
+
+Exact-source Linux run
+[`52685659868`](https://github.com/snapetech-org/pleazyng/actions/runs/52685659868)
+from `05cdac0489c8866f40714946da967a4144cd7ec6` built and launched both
+x64 and ARM64. Both completed the seeded Jellyfin onboarding, search, and
+movie-detail flow, then failed because AT-SPI could not find the detail Back
+label. The new button-detail dump completed on both architectures and retained
+the visible screen's button diagnostics. Each tree contains an unnamed
+push button with null bounds and no exposed actions or states; the detail
+screenshot still shows the Back arrow. The diagnostics did not identify a
+native position or label for that node, so the Back semantics defect remains
+unresolved. Artifacts and both failed job logs are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52685659868/`.
+
+Windows run
+[`52682723708`](https://github.com/snapetech-org/pleazyng/actions/runs/52682723708)
+from `dade35c18` failed on x64 before interaction and its unfinished ARM64
+job was cancelled after evidence capture. The onboarding dialog is unobstructed;
+UIA still reports only the generic Flutter pane, while MSAA exposes no app
+controls. Its failed job log and existing screenshot/probes are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52682723708/`.
+
+The Windows workflow now has a manual stock-versus-patched engine choice and a
+single-architecture dispatch, so the provider failure can be isolated without
+changing the normal patched-engine path. The first workflow revision,
+`5fa1852b2`, failed before starting jobs because its job-level condition
+referenced the matrix context. Commit `988ac0e9c` moves architecture selection
+into a dynamic matrix. Its eight focused workflow tests and YAML parsing pass.
+The automatic patched-engine recheck
+[`52687809114`](https://github.com/snapetech-org/pleazyng/actions/runs/52687809114)
+is active on x64 and ARM64. The stock-engine probe has not yet been dispatched;
+neither Windows architecture is qualified.
