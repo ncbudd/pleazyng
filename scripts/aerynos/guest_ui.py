@@ -107,10 +107,34 @@ def diagnostic_node(node, tree_index=None):
     }
 
 
+def desktop_apps(desktop, command, timeout=15):
+    """Wait for Flutter's AT-SPI registration before taking a one-shot dump.
+
+    A fresh client can connect to the registry before the running application
+    has appeared in the desktop's child list. Return immediately for
+    ``dump-all``; other commands wait only for Pleazyng's application object.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        apps = []
+        try:
+            apps = [desktop.get_child_at_index(index) for index in range(desktop.get_child_count())]
+        except Exception:
+            apps = []
+        if command == 'dump-all' or any('pleazyng' in (app.get_name() or '').lower() for app in apps):
+            return apps
+        if time.monotonic() >= deadline:
+            return apps
+        context = GLib.MainContext.default()
+        while context.pending():
+            context.iteration(False)
+        time.sleep(0.1)
+
+
 def main():
-    desktop = Atspi.get_desktop(0)
-    apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
     command = sys.argv[1]
+    desktop = Atspi.get_desktop(0)
+    apps = desktop_apps(desktop, command)
     nodes = [node for app in apps if command == 'dump-all' or 'pleazyng' in (app.get_name() or '').lower() for node in walk(app)]
     if command == 'window-state':
         frames = [n for n in nodes if n.get_role_name() == 'frame']

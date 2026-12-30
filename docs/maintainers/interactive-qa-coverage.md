@@ -3837,3 +3837,24 @@ from the same source has phone, foldable, and Fire TV jobs active. Tablet,
 Amazon Fire Tablet, Automotive, iOS simulator, and iOS CocoaPods-lock lanes are
 queued or waiting for matrix capacity. These lanes have not yet qualified the
 current source.
+
+### Linux Back failure and fresh-client probe correction — 2026-12-30 06:00 UTC
+
+Linux run
+[`52688765001`](https://github.com/snapetech-org/pleazyng/actions/runs/52688765001)
+from `ee09d9c3e91363f982561f660853e196a8b5f4b5` failed on x64 and ARM64 after
+the seeded sign-in, search and movie-detail steps. The persistent AT-SPI client
+returned 20 detail-screen labels but did not expose `Back`; the screenshot
+shows the circular arrow. Its button dump contains an unnamed native node, so
+the detail Back remains a confirmed accessibility finding. Full per-arch
+screenshots, trees, receipts and logs are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52688765001/`.
+
+The new separate-client snapshot was empty on both architectures because
+`guest_ui.py dump` enumerated the desktop immediately, before the fresh AT-SPI
+client observed Pleazyng's application object. This is a diagnostic timing
+defect and does not establish that a fresh client sees an empty app tree. The
+probe now waits up to 15 seconds for the app registration, with three focused
+tests for delayed registration and bounded behavior; those tests and all 22
+Linux workflow-contract tests pass locally. A source-pinned Linux rerun is
+needed to validate the corrected snapshot and continue after this blocker.
