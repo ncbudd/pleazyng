@@ -113,13 +113,7 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       borderRadius: 20,
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: Semantics(
-          container: true,
-          label: semanticLabel,
-          button: true,
-          enabled: true,
-          onTap: _handlePressed,
-          excludeSemantics: true,
+        child: ExcludeSemantics(
           child: Tooltip(
             excludeFromSemantics: true,
             message: semanticLabel,
@@ -147,6 +141,14 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
       ),
     );
 
-    return widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button;
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      button: true,
+      enabled: true,
+      onTap: _handlePressed,
+      excludeSemantics: true,
+      child: widget.style == BackButtonStyle.circular ? SafeArea(child: button) : button,
+    );
   }
 }

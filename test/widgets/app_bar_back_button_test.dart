@@ -106,6 +106,43 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('keeps circular Back semantics around a positioned detail control', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final focusNode = FocusNode(debugLabel: 'positioned_back_button');
+    addTearDown(focusNode.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: InputModeTracker(
+            child: Scaffold(
+              body: Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: AppBarBackButton(focusNode: focusNode, onPressed: () {}),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final back = find.bySemanticsLabel(t.common.back);
+    expect(back, findsOneWidget);
+    final data = tester.getSemantics(back).getSemanticsData();
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(data.hasAction(SemanticsAction.tap), isTrue);
+    final semanticsNode = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == t.common.back,
+    );
+    expect(semanticsNode, findsOneWidget);
+    expect(tester.widget<Semantics>(semanticsNode).excludeSemantics, isTrue);
+    semantics.dispose();
+  });
+
   testWidgets('without onPressed it pops like a system back: a PopScope can veto it', (tester) async {
     var blocked = 0;
     var allowPop = false;

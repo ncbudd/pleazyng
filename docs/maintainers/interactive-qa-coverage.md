@@ -3701,3 +3701,33 @@ receipts and build identities are retained under
 `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52676099124/`. This repeats
 the Windows native-provider blocker; Windows x64 and ARM64 remain
 unqualified.
+
+### Detail-screen Back semantics recheck — 2026-12-30 04:49 UTC
+
+Exact-source Linux run
+[`52680188385`](https://github.com/snapetech-org/pleazyng/actions/runs/52680188385)
+from `49adfb945e5e6a44aa652474f9ad3098fbaa6816` built and launched both
+architectures. ARM64 completed onboarding, connected to the seeded Jellyfin
+server, searched, and opened Maestro Movie; native AT-SPI still reported the
+visible detail Back control as an unnamed push button. Its x64 sibling was
+cancelled after saving evidence under fail-fast. The ARM64 screenshot, tree,
+receipts, app/Jellyfin logs, build identity, and full job log are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52680188385/arm64/` and
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52680188385/linux-ui-qa.log`.
+The same run's Jellyfin server form exposed a named Back push button, using the
+shared widget in its plain style. This narrows the current comparison to the
+circular detail placement, which also wraps the control in `SafeArea`; it does
+not prove SafeArea is the cause. Focused test assertions alone remain
+insufficient to establish Linux AT-SPI acceptance.
+
+The next source change moves the explicit Back semantics node outside the
+safe-area wrapper and adds a positioned detail-stack widget regression. The
+local focused test could not run: the installed Dart SDK rejected the
+`objective_c` native asset hook with `Invalid SDK hash`. Formatting and
+`git diff --check` passed; exact-source hosted validation is required. At this
+checkpoint, the 49ad full CI workflow is pending, the 49ad Windows x64/ARM64
+and macOS interactive runs remain active or queued, and the 49ad Android/iOS
+aggregate is queued. Additional tablet, Automotive, legacy Android, and
+minified Android lanes from `537ec998b` remain active at that earlier
+source; their evidence will be kept distinct and those forms still need
+qualification at the current source.
