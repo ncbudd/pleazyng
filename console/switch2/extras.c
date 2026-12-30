@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app.h"
+#include "audio.h"
 #include "approot.h"
 #include "buttons.h"
 #include "font.h"
@@ -206,9 +207,36 @@ bool plzOverlay(uint64_t keys,uint64_t held,PadState *pad) {
 }
 
 // The foreground player owns sound, subtitle state, progress and server recovery.
-// Video-only decoders keep independent clocks. A failing pane never closes the title.
-static struct {Video *v;uint64_t clock,last;bool started;} panes[3];
-static int focus=-1;
+// One sound stream at a time. The main player retains its timeline and
+// provider session even when an independent pane is audible.
+static struct {Video *v;uint64_t clock,last;bool started;char path[1024];} panes[3];
+static int focus=-1,audible=-1;
+static Audio *paneAudio;
+static uint64_t audioStart;
+static void mainAudio(void) {
+    if(paneAudio)audioClose(paneAudio);
+    paneAudio=NULL;audible=-1;
+}
+void plzReportPanes(Player *player) {
+    if(!player||(!panes[0].v&&!panes[1].v&&!panes[2].v))return;
+    char path[1024];
+    appConfigPath(path,sizeof path,"last-grid.json");
+    FILE *out=fopen(path,"w");
+    if(!out)return;
+    fprintf(out,"{"schema":1,"platform":"switch2","audioPane":%d,"panes":[",audible+1);
+    for(int i=-1;i<3;i++) {
+        if(i>=0&&!panes[i].v)continue;
+        int w,h;double aspect;
+        if(i<0)playerSize(player,&w,&h,&aspect);
+        else videoSize(panes[i].v,&w,&h,&aspect);
+        VideoStats st=i<0?playerStats(player):videoStats(panes[i].v);
+        fprintf(out,"%s{"index":%d,"width":%d,"height":%d,"decoded":%u,"shown":%u,"
+            ""dropped":%u,"fel":%u,"rpuOnly":%u,"midpoints":%u,"midpointMisses":%u}",
+            i<0?"":",",i+1,w,h,st.decoded,st.shown,st.dropped,st.fel,st.rpu,st.midpoints,st.budget_misses);
+    }
+    fputs("]}
+",out);fclose(out);
+}
 PlzSoak plzSoak;
 void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural) {
     PlzSample sample={0};
@@ -231,7 +259,7 @@ void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural
             VideoStats tile=videoStats(panes[i].v);
             sample.frames[i+1]=tile.shown;
             sample.position[i+1]=(int64_t)(panes[i].clock/1000000);
-            sample.faults+=tile.dropped;
+            sample.faults+=tile.dropped+tile.budget_misses;
         }
         sample.kind=PLZ_GRID;
     } else if(s.fel)sample.kind=PLZ_FEL;
@@ -242,6 +270,7 @@ record:
 static const char *paneNote;
 static uint64_t noteUntil;
 static void closePane(int i) {
+    if(i==audible)mainAudio();
     if(panes[i].v)videoClose(panes[i].v);
     memset(&panes[i],0,sizeof panes[i]);focus=-1;
 }
@@ -253,7 +282,7 @@ void plzExit(void) {
     if(library.view==READING)closeBook();
     free(library.titles);library.titles=NULL;
 }
-static bool plzPaneInput(uint64_t down,uint64_t held,uint64_t now) {
+static bool plzPaneInput(Player *player,uint64_t down,uint64_t held,uint64_t now) {
     if(!(held&HidNpadButton_ZL))return false;
     if(down&HidNpadButton_ZR) {
         int i=0;
@@ -262,10 +291,24 @@ static bool plzPaneInput(uint64_t down,uint64_t held,uint64_t now) {
         char path[1024],err[160];
         if(systemKeyboardInput("Direct stream URL or SD video path","",path,sizeof path,768)==SYSTEM_KEYBOARD_OK &&
            (!strncmp(path,"https://",8)||!strncmp(path,"http://",7)||!strncmp(path,"sdmc:/",6))) {
-            panes[i].v=videoOpenLimited(path,2,err,sizeof err);
+            panes[i].v=videoOpenPane(path,err,sizeof err);
+            if(panes[i].v)snprintf(panes[i].path,sizeof panes[i].path,"%s",path);
             if(!panes[i].v){paneNote="Cannot open pane. Check the source and decoder budget.";noteUntil=now+6000000000ULL;}
         }
         focus=-1;
+        return true;
+    }
+    if(down&HidNpadButton_A) {
+        int next=audible;
+        if(focus>=0)next=focus==audible?-1:focus;
+        else do {next=next==2?-1:next+1;}while(next>=0&&!panes[next].v);
+        mainAudio();
+        if(next>=0) {
+            int64_t at=videoDuration(panes[next].v)>0?(int64_t)panes[next].clock:0;
+            paneAudio=audioOpenPane(panes[next].path,at,playerVolume(player),playerPaused(player));
+            if(paneAudio){audible=next;audioStart=now;}
+            else {paneNote="No playable audio in this pane. Main sound restored.";noteUntil=now+4000000000ULL;}
+        }
         return true;
     }
     if(down&HidNpadButton_B) {
@@ -281,9 +324,9 @@ static bool plzPaneInput(uint64_t down,uint64_t held,uint64_t now) {
     return false;
 }
 // ZL alone rewinds. Wait for release to distinguish it from a grid chord.
-uint64_t plzPaneButtons(uint64_t pressed,uint64_t down,uint64_t held,uint64_t now) {
+uint64_t plzPaneButtons(Player *player,uint64_t pressed,uint64_t down,uint64_t held,uint64_t now) {
     if(down&HidNpadButton_ZL)pendingZL=true;
-    if(plzPaneInput(down,held,now)){pendingZL=false;return 0;}
+    if(plzPaneInput(player,down,held,now)){pendingZL=false;return 0;}
     if(held&HidNpadButton_ZL)return pressed&~(uint64_t)HidNpadButton_ZL;
     if(pendingZL){pendingZL=false;pressed|=HidNpadButton_ZL;}
     return pressed;
@@ -312,13 +355,34 @@ bool plzGrid(Player *player,const GfxVideoFrame *primary,uint64_t now) {
         }
         if(!playerPaused(player)&&panes[i].started)panes[i].clock+=now-panes[i].last;
         panes[i].last=now;
+        if(i==audible&&paneAudio) {
+            bool paused=playerPaused(player);
+            audioSetPaused(paneAudio,paused);
+            audioSetVolume(paneAudio,playerVolume(player));
+            int64_t heard;
+            if(paused)audioStart=now;
+            if(audioFinished(paneAudio)||audioReadFailed(paneAudio)) {
+                mainAudio();
+                paneNote="Pane audio ended. Main sound restored.";noteUntil=now+4000000000ULL;
+            } else if(!paused&&audioClock(paneAudio,&heard)&&heard>=0) {
+                int64_t drift=heard-(int64_t)panes[i].clock;
+                if(drift>=-400000000LL&&drift<=400000000LL) {
+                    panes[i].clock=(uint64_t)heard;audioStart=now;
+                }
+            }
+            if(paneAudio&&!paused&&now>audioStart+5000000000ULL) {
+                mainAudio();
+                paneNote="Pane audio could not sync. Main sound restored.";noteUntil=now+4000000000ULL;
+            }
+        }
         const GfxVideoFrame *f=videoFrameAt(v,panes[i].clock);
         videoSize(v,&w,&h,&aspect);
         if(focus<0||focus==i)fit(f,i+1,focus==i,aspect);
         if(videoFinished(v,NULL,0))closePane(i);
     }
     gfxBlendRect(0,666,1280,54,NIGHT,210);
-    fontDraw(FONT_REGULAR,18,52,680,now<noteUntil?paneNote:
-        "ZL + ZR  Add     ZL + X  Enlarge / Grid     ZL + B  Remove     Sound follows the first title",PAPER);
+    char controls[160];
+    snprintf(controls,sizeof controls,"ZL + ZR  Add     ZL + X  Enlarge / Grid     ZL + B  Remove     ZL + A  Audio  (pane %d)",audible+2);
+    fontDraw(FONT_REGULAR,18,52,680,now<noteUntil?paneNote:controls,PAPER);
     return true;
 }

@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "console/video"))
 from extract import generate
 from prepare_party import prepare
+from prepare_panes import prepare_panes
 
 tree = Path(sys.argv[1])
 src = tree / "source"
@@ -269,7 +270,7 @@ edit("settings.c","case SETTING_FEL: snprintf",'case SETTING_NEURAL: snprintf(ou
 edit("app_settings.c","    case SETTING_LIBRARY:",'''    case SETTING_BOOKS: plzShelf(); break;
     case SETTING_GAMES: plzGames(); break;
     case SETTING_RECORDER: plzRecord(); break;
-    case SETTING_PANES: appShowMessage(app,"In playback: ZL + ZR adds a pane. ZL + Y opens Watch Together.",now); break;
+    case SETTING_PANES: appShowMessage(app,"In playback: ZL + ZR adds a pane. ZL + A changes sound. ZL + Y opens Watch Together.",now); break;
     case SETTING_LIBRARY:''')
 edit("app_settings.c","        settingStep(&app->config, row, delta);","        settingStep(&app->config, row, delta);\n        plzSetMotion(app->config.neural);")
 edit("main.c","    loadSettings(&app, folder, sizeof(folder));","    loadSettings(&app, folder, sizeof(folder));\n    plzSetMotion(app.config.neural);")
@@ -280,14 +281,14 @@ edit("main.c","        appUpdatesTick(&app, now);","""        if (!app.player &&
 edit("main.c","            bool keep = playerInput(",'''            bool modal=plzWatchInput(app.player,!appPlayingLive(&app) && !app.menu.open && app.app_menu==APP_MENU_NONE,
                                      padGetButtonsDown(&pad),padGetButtons(&pad),now);
             if(modal)plzResetChord();
-            else pressed=plzPaneButtons(pressed,padGetButtonsDown(&pad),padGetButtons(&pad),now);
+            else pressed=plzPaneButtons(app.player,pressed,padGetButtonsDown(&pad),padGetButtons(&pad),now);
             bool keep = modal || playerInput(''')
 edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    plzMeasure(app->player,now,app->seeks,app->playing_converted,app->config.neural);
     if (plzGrid(app->player,frame,now)) return;
     if (frame)
         gfxDrawVideo(frame,''')
 edit("main.c","    app->seeks = 0;", "    app->seeks = 0; memset(&plzSoak,0,sizeof(plzSoak));")
-edit("main.c","    // Remember where it was left", "    plzLeaveWatch(); plzClosePanes();\n    // Remember where it was left")
+edit("main.c","    // Remember where it was left", "    plzLeaveWatch(); plzReportPanes(app->player); plzClosePanes();\n    // Remember where it was left")
 edit("main.c","    uint64_t step_at = nowNs();","    plzExit();\n    uint64_t step_at = nowNs();")
 # Per-player frame IDs start at one. Cache identity must include the plane.
 edit("gfx_gl.c","static unsigned g_video_id;", "static unsigned g_video_id;\nstatic const uint8_t *g_last_plane;")
@@ -382,3 +383,5 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
             (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
         fclose(stats_file);
     }''')
+
+prepare_panes(src, edit)

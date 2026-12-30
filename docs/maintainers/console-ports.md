@@ -64,7 +64,15 @@ script execution, font emulation or fixed-layout reproduction.
 During Switch 2 playback hold ZL and press ZR to add a direct HTTP(S)
 stream or `sdmc:/` path. ZL + X cycles enlarged secondary panes and the
 grid. ZL + B closes a pane. Release ZL alone to rewind where supported.
-The main player owns audio, progress, subtitles and server recovery.
+ZL + A cycles sound through the panes in grid view. When enlarged it
+switches between that pane and the main title. A missing track, a read
+error or five seconds without audio sync returns sound to the main title.
+Only one pane writes to audout. The muted main player uses a paced queue
+to keep its provider session, clock and progress. Secondary players keep
+a two-thread limit for base video decoding, with automatic FEL and optional
+SDR motion processing available independently. End playback with the grid
+open to save active pane counts in `last-grid.json`. Verify audio focus,
+pause, volume, loss of a stream and recovery with real hardware.
 On Xbox enable multiview before choosing sources. Select **Start multiview**,
 move focus with the D-pad, press A to enlarge or restore and B to close.
 Xbox opens independent decoders for seekable, supported sources. Automatic
