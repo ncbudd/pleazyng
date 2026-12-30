@@ -120,22 +120,28 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
           enabled: true,
           onTap: _handlePressed,
           excludeSemantics: true,
-          child: IconButton(
-            tooltip: semanticLabel,
-            onPressed: _handlePressed,
-            onHover: (hovered) {
-              if (_hovered != hovered) setState(() => _hovered = hovered);
-            },
-            style: IconButton.styleFrom(
-              fixedSize: const Size.square(40),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: const CircleBorder(),
-              backgroundColor: _hovered ? hover : base,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
+          child: Tooltip(
+            excludeFromSemantics: true,
+            message: semanticLabel,
+            child: MouseRegion(
+              onEnter: (_) {
+                if (!_hovered) setState(() => _hovered = true);
+              },
+              onExit: (_) {
+                if (_hovered) setState(() => _hovered = false);
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _handlePressed,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: _hovered ? hover : base, shape: BoxShape.circle),
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: Center(child: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20)),
+                  ),
+                ),
+              ),
             ),
-            icon: AppIcon(Symbols.arrow_back_rounded, fill: 1, color: icon, size: 20),
           ),
         ),
       ),
