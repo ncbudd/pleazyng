@@ -4151,11 +4151,37 @@ run/job snapshots are retained under their `evidence/run-*` directories. The
 older queued macOS run
 [`52694062892`](https://github.com/snapetech-org/pleazyng/actions/runs/52694062892)
 was cancelled after saving its snapshot because the newer exact-source macOS
-run is queued. Current `d29aac61b` Windows run
+run is queued. The `d29aac61b` Windows run
 [`52701604432`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604432)
-is active; its Android phone, Fold, and Fire TV jobs in
-[`52701604416`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604416)
-are active, with tablet and iOS queued; macOS run
+later failed at x64 app launch and had its still-building ARM64 job cancelled;
+the new Linux harness source `f1425f496` is active in run
+[`52704753544`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753544).
+Its headless aggregate
+[`52704753689`](https://github.com/snapetech-org/pleazyng/actions/runs/52704753689)
+has phone, Fold and Fire TV interaction jobs active, with Fire Tablet and iOS
+queued; the older macOS run
 [`52701604486`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604486)
 is queued. The Linux navigation correction still needs exact-source native
 requalification, and no platform-wide pass is claimed.
+
+### Exact-source Windows interaction launch failure — 2026-12-30 07:44 UTC
+
+Windows run
+[`52701604432`](https://github.com/snapetech-org/pleazyng/actions/runs/52701604432)
+from `d29aac61b` built the x64 app and launched its isolated first-run window.
+The native probe exposed only the generic `FLUTTERVIEW` pane through UIA and no
+named MSAA controls. The Flutter integration test then rebuilt the app but
+failed before loading its Dart test with `The log reader stopped unexpectedly,
+or never started` and `Unable to start the app on the device.` No Windows app
+interaction passed. Its ARM64 sibling completed toolchain and dependency
+preparation, then was cancelled while building the app after the x64 failure;
+it has no interaction result.
+
+The x64 artifact, run snapshots and focused failed-job log excerpt are retained
+under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52701604432/`. A stock
+Flutter-engine x64 control run
+[`52705640600`](https://github.com/snapetech-org/pleazyng/actions/runs/52705640600)
+from `f1425f496` is active to separate the patched-engine launch path from the
+app and integration harness. It is diagnostic and does not qualify the patched
+Windows build. Linux, Android and other platform results remain separate.
