@@ -29,6 +29,8 @@
       #login { max-width: 44em; flex-direction: column; align-items: stretch; }
       #login label span { min-width: 11em; }
       #videos, input { flex: 1; min-width: 0; }
+      #offline-controls { flex-wrap: wrap; }
+      #offline-list { max-width: 100%; }
       #sources-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
       #sources-controls form { flex-wrap: wrap; }
       #sources-controls input:not([type=checkbox]) { min-width: 12em; }
@@ -112,7 +114,7 @@
         <label><span>Server URL</span><input type="url" id="server" required placeholder="https:// (or http:// with a private route)" /></label>
         <label id="user-row"><span>Username</span><input id="username" autocapitalize="none" /></label>
         <label><span id="secret-label"></span><input id="password" type="password" /></label>
-        <details>
+        <details id="private-panel">
           <summary>Private connection</summary>
           <label><span>Connection type</span><select id="private-provider"><option value="">No private connection</option><option>WireGuard</option><option>Tailscale or Headscale</option><option>Tailcat</option></select></label>
           <label id="private-control-row" hidden><span>Headscale control URL (optional)</span><input id="private-control" type="url" autocomplete="off" placeholder="https://headscale.example" /></label>
@@ -169,6 +171,15 @@
           </form>
           <small>Use public HTTPS sources. Saved addresses remain on this device. Open once keeps private links out of the library.</small>
         </fieldset>
+        <div class="actions" id="offline-controls" hidden>
+          <button id="offline-save">Download selected file</button>
+          <button id="offline-cancel" hidden>Cancel download</button>
+          <small>Public files up to 64 MiB each, 256 MiB total. Removing a source keeps its downloaded copy.</small>
+          <select id="offline-list" aria-label="Downloads"></select>
+          <button id="offline-play">Play offline</button>
+          <button id="offline-remove">Delete copy</button>
+        </div>
+        <div id="offline-status" role="status"></div>
       </details>
       <details class="extras">
         <summary>Play a game</summary>
@@ -194,6 +205,9 @@
           placeholder="https://"
         /><button>Play</button>
       </form>
+      <label class="extras" id="file-label" hidden>Open a local file
+        <input type="file" id="local-file" accept="video/*,audio/*" />
+      </label>
       <div id="screen">
         <video playsinline></video>
         <div id="output"></div>

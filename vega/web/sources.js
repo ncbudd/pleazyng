@@ -218,4 +218,5 @@ export async function setupSources(play, storage) {
   render();
   get("save").disabled = !writable;
   get("controls").disabled = false;
+  return selected;
 }

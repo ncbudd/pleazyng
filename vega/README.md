@@ -8,6 +8,17 @@ Choose **Listen to audio** to open a native Vega screen for an HTTPS MP3, M4A, M
 
 The video element owns audio and playback time. For clear on-demand video, a second decoder supplies frame pairs to a WebGL 2 temporal mixer. When WebGL fails the player tries a CPU pixel mixer. Decoder availability, color transfer and read access are checked for each stream. An unavailable or stalled mixer returns presentation to the original video. Performance and Quality change the blend weights during playback.
 
+## Saved sources and downloads
+
+Open **Saved media, playlists and podcasts** to save named public HTTPS sources.
+Use **Open once** for links with query parameters. Search and favorite up to
+50 sources. M3U and RSS results are limited to 500 entries and 2 MiB per list.
+The source server must permit the WebView to read the response directly.
+Only the saved sources list goes through the device keystore. Where IndexedDB
+is available, **Download selected file** keeps public audio and video blobs
+in WebView storage, up to 64 MiB apiece, 256 MiB total and 32 files. Delete
+the copy separately from the source. Clearing app data removes both.
+
 ## Private media connections
 
 The Vega client bundles the shared native network engine and an app-owned Kepler TurboModule for ARM64, ARMv7 and x86_64. In the expanded **Private connection** section, choose WireGuard, Tailscale/Headscale or Tailcat. WireGuard accepts pasted text or a QR image; Tailscale can open its HTTPS device-approval link; Tailcat accepts a listener address or a one-time QR setup from your phone. Jellyfin, Emby or Plex API and direct media requests use a random, loopback-only capability URL. If that route fails, those requests fail; the WebView does not fall back to the server's public address. The tunnel is stopped when the account session ends or fails. Source and all three app-store-candidate packages build; retail-device storage, restore and playback qualification remain open.

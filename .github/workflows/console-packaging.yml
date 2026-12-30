@@ -23,6 +23,9 @@ on:
       - 'console/tests/**'
       - 'console/test.sh'
       - 'roku/**'
+      - 'browser/**'
+      - 'vega/gameInvite.ts'
+      - 'vega/package*.json'
       - 'vega/web/**'
       - 'vega/test/**'
       - 'harmonyos/entry/src/main/ets/pages/**'
@@ -70,6 +73,16 @@ jobs:
           node-version: '24'
       - name: Test native HarmonyOS source logic and Vega media playback
         run: node --test harmonyos/tests/*.test.mjs vega/test/*.test.mjs
+      - name: Build the standalone web player
+        run: |
+          npm ci --prefix vega --ignore-scripts --no-audit --no-fund
+          python3 browser/build.py "$RUNNER_TEMP/pleazyng-web"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-player
+          path: ${{ runner.temp }}/pleazyng-web.zip
+          retention-days: 14
+          if-no-files-found: error
       - name: Load pinned Flutter SDK
         run: python3 scripts/flutter/load_sdk_pin.py --github-env
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2

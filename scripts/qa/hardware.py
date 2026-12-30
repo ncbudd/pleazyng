@@ -154,9 +154,12 @@ def reports(catalog):
         if platform == "ps5":
             cases["localIptvRecording"] = ("Open Live TV, record /live.ts over HTTPS, stop early and replay from Downloads. "
                                            "Discard a second recording and confirm no partial file remains.")
-        if platform in ("roku", "vega", "harmonyos"):
+        if platform in ("roku", "vega", "harmonyos", "browser"):
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
+        if platform in ("browser", "vega"):
+            cases["downloads"] = ("Save /pulse.mp3 as an audio file and download it. Remove the URL, go offline, "
+                                  "restart, play the copy and delete it. Check cancellation separately.")
         if platform in ("switch2", "xboxSeriesS", "xboxSeriesX"):
             cases.update(
                 directMoonlight="No gateway. Pair by PIN, select an app, verify stereo audio and pad, cancel, reconnect.",

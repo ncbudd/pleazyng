@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Save direct public files only. The object store has no addresses, auth
+// headers, cookies or persistent file handles. Blob URLs last one playback.
+const fileLimit = 64 * 1024 * 1024;
+const totalLimit = fileLimit * 4;
+const direct = /\.(?:mp4|webm|m4a|m4b|ogg|mp3|flac|wav|opus|aac)$/i;
+
+export async function fetchFile(row, signal, progress) {
+  const url = new URL(row.url);
+  if (row.kind !== "media" || url.protocol !== "https:" || url.username || url.password ||
+      url.search || url.hash || !direct.test(url.pathname)) throw new Error("Select a public audio or video file.");
+  const response = await fetch(url.href, {
+    credentials:"omit", referrerPolicy:"no-referrer", redirect:"error", cache:"no-store", signal,
+  });
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("No media data");
+  const declared = Number(response.headers.get("Content-Length"));
+  const type = response.headers.get("Content-Type")?.split(";")[0].toLowerCase().trim() || "";
+  const chunks = [];
+  let size = 0;
+  try {
+    if (response.status !== 200 || declared > fileLimit ||
+        (type && type !== "application/octet-stream" && !/^(audio|video)\//.test(type)))
+      throw new Error("Unsupported file");
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > fileLimit) throw new Error("File too large");
+      chunks.push(new Blob([value]));
+      progress(size);
+    }
+    if (!size || (declared && size !== declared)) throw new Error("Incomplete file");
+    signal.throwIfAborted();
+    return new Blob(chunks, {type});
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+export function openFiles() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("pleazyng.offline", 1);
+    request.onerror = () => reject(request.error);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("media", {keyPath:"id", autoIncrement:true});
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      function transaction(mode, run) {
+        return new Promise((ok, fail) => {
+          const tx = db.transaction("media", mode);
+          let answer;
+          tx.oncomplete = () => ok(answer);
+          tx.onabort = () => fail(tx.error ?? new Error("Storage limit reached"));
+          run(tx.objectStore("media"), result => { answer = result; });
+        });
+      }
+      resolve({
+        close: () => db.close(),
+        list: () => transaction("readonly", (store, done) => {
+          const query = store.getAll();
+          query.onsuccess = () => done(query.result);
+        }),
+        remove: id => transaction("readwrite", store => store.delete(id)),
+        save: (name, blob) => transaction("readwrite", (store, done) => {
+          const query = store.getAll();
+          query.onsuccess = () => {
+            const used = query.result.reduce((sum, row) => sum + row.blob.size, 0);
+            if (!name || !blob.size || blob.size > fileLimit || used + blob.size > totalLimit || query.result.length >= 32) {
+              store.transaction.abort();
+              return;
+            }
+            const entry = store.add({name, blob});
+            entry.onsuccess = () => done(entry.result);
+          };
+        }),
+      });
+    };
+  });
+}
+
+export async function setupOffline(selected, play) {
+  const get = id => document.getElementById("offline-" + id);
+  const list = get("list"), status = get("status");
+  const tell = message => { status.textContent = message; };
+  let db, items = [], active = null;
+  try {
+    db = await openFiles();
+    await refresh();
+  } catch {
+    return tell("Device downloads unavailable here.");
+  }
+  get("controls").hidden = false;
+  function buttons() {
+    get("play").disabled = get("remove").disabled = !items.length;
+    get("save").disabled = !!active;
+    get("cancel").hidden = !active;
+  }
+  async function refresh() {
+    items = await db.list();
+    list.replaceChildren();
+    for (const row of items) list.add(new Option(row.name + " · " + (row.blob.size / 1048576).toFixed(1) + " MiB", row.id));
+    buttons();
+  }
+  get("play").onclick = () => {
+    const item = items[list.selectedIndex];
+    if (item) play(URL.createObjectURL(item.blob));
+  };
+  get("remove").onclick = async () => {
+    const item = items[list.selectedIndex];
+    if (!item) return;
+    try {
+      await db.remove(item.id);
+      await refresh();
+      tell("Removed the offline copy.");
+    } catch { tell("Could not remove the copy."); }
+  };
+  get("cancel").onclick = () => active?.abort();
+  get("save").onclick = async () => {
+    const item = selected();
+    if (!item || item.kind !== "media") return tell("Select a saved audio or video file first.");
+    if (active) return;
+    const controller = active = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+    buttons();
+    tell("Opening " + item.name + "…");
+    try {
+      const blob = await fetchFile(item, controller.signal, size =>
+        tell("Downloading " + item.name + " · " + (size / 1048576).toFixed(1) + " MiB"));
+      get("cancel").hidden = true;
+      await db.save(item.name, blob);
+      await refresh();
+      list.selectedIndex = items.length - 1;
+      tell("Saved " + item.name + " for offline playback.");
+    } catch {
+      tell(controller.signal.aborted ? "Download stopped." :
+        "Could not save. Check direct file access, storage and the 64 MiB file limit.");
+    } finally {
+      clearTimeout(timer);
+      active = null;
+      buttons();
+    }
+  };
+}

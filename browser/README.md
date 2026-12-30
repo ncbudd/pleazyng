@@ -1,0 +1,30 @@
+# Pleazyng browser player
+
+Serve the extracted directory as static files over HTTPS, or use a local
+development server on localhost. Open the directory URL ending in a slash.
+The player does not install a media server or a game gateway.
+
+Connect to Plex, Jellyfin or Emby over HTTPS. Allow this site's origin in the
+server's cross-origin settings. Sign-in credentials stay in the page session.
+Alternatively open a local audio or video file, a direct HTTPS stream or a
+public RSS or M3U source. Codec and HDR output depend on the browser.
+
+In **Saved media, playlists and podcasts**, give a public URL a name to
+keep it on this device. Use **Open once** for a temporary address.
+Use **Download selected file** on a saved public audio or video file.
+The server must allow direct cross-origin reads. Each file can be up to
+64 MiB, with up to 32 files and 256 MiB total. The player shell and selected
+downloads are available offline after the browser installs its service
+worker. Clearing this site's data also removes its offline copies.
+Browsers can reclaim local storage under pressure.
+
+**Play a game** opens a validated Moonlight or Steam invitation in a new tab.
+The gateway handles pairing. The media library cannot read the game page.
+
+To build from source, run `npm ci --prefix vega` and
+`python3 browser/build.py /tmp/pleazyng-web` from the repository root.
+The output contains the static site and a sibling ZIP archive.
+
+Pleazyng is GPL-3.0-or-later. See the [source repository](https://github.com/snapetech-org/pleazyng).
+The bundle includes [Mediabunny 1.66.2](https://www.npmjs.com/package/mediabunny/v/1.66.2)
+under MPL 2.0. Its license is included alongside the player.

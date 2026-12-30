@@ -1,4 +1,5 @@
 import { playWithRecovery } from "./recovery.js";
+import { setupOffline } from "./offline.js";
 import { setupSources } from "./sources.js";
 import { setupLibrary } from "./library.js";
 import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
@@ -9,6 +10,12 @@ const output = document.querySelector("#output");
 const status = document.querySelector("#status");
 const strength = document.querySelector("#strength");
 let openSequence = 0;
+let objectURL = "";
+function retireFile() {
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = "";
+}
+const browserEdition = document.documentElement.dataset.edition === "browser";
 
 const smoothing = createSmoothingController({
   video, output, status, strength,
@@ -77,11 +84,18 @@ function privateRequest(request) {
   }
   return bridgeRequest("privateNetwork", request);
 }
-const privateStorage = request => bridgeRequest("privateStore", request);
+const privateStorage = request => browserEdition ? Promise.resolve(null) : bridgeRequest("privateStore", request);
+async function sourceStorage(request) {
+  if (!browserEdition) return bridgeRequest("sourceStore", request);
+  const key = "pleazyng.public-sources.v1";
+  if (request.op === "get") return localStorage.getItem(key);
+  if (request.op === "set") localStorage.setItem(key, request.value);
+}
 
-setupSources(playVideo, request => bridgeRequest("sourceStore", request));
+setupSources(playVideo, sourceStorage).then(selected => setupOffline(selected, playVideo));
 setupLibrary(playVideo, () => {
   ++openSequence;
+  retireFile();
   smoothing.setSource("");
   video.onended = video.onerror = video.onloadedmetadata = null;
   video.pause();
@@ -90,6 +104,8 @@ setupLibrary(playVideo, () => {
 }, privateRequest, privateStorage);
 
 function playVideo(mediaURL, onComplete, fallbackURL) {
+  retireFile();
+  if (mediaURL.startsWith("blob:")) objectURL = mediaURL;
   const sequence = ++openSequence;
   return playWithRecovery({
     mediaURL, fallbackURL, video, onComplete,
@@ -100,7 +116,17 @@ function playVideo(mediaURL, onComplete, fallbackURL) {
   });
 }
 
-document.querySelector("#game").onsubmit = (event) => {
+if (browserEdition) {
+  document.querySelector("#private-panel").hidden = true;
+  document.querySelector("#server").placeholder = "https://";
+  video.controls = true;
+  document.querySelector("#file-label").hidden = false;
+  document.querySelector("#local-file").onchange = event => {
+    const file = event.target.files[0];
+    if (file) playVideo(URL.createObjectURL(file));
+    event.target.value = "";
+  };
+} else document.querySelector("#game").onsubmit = (event) => {
   event.preventDefault();
   const bridge = globalThis.ReactNativeWebView;
   if (!bridge) {

@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+:root { color-scheme: dark; --muted: #a9b5c7; --line: #303945; --accent: #8ce7d4; }
+body { background: #10141b; color: #f5f8fb; font: 16px/1.5 system-ui, sans-serif; }
+main { margin: 0 auto; width: min(1440px,92%); padding: 1.5rem 0; }
+header { display: flex; gap: .7rem; align-items: center; padding-bottom: 1.15rem; border-bottom: 1px solid var(--line); }
+header strong { font-size: 1.4rem; letter-spacing: -.05em; }
+header span { margin-left: auto; color: var(--muted); font-size: .9rem; }
+#workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(310px,32%); gap: clamp(1.5rem,3vw,3.5rem); margin-top: 2rem; }
+aside, #picture { min-width: 0; }
+h1,h2 { letter-spacing: -.025em; margin: 0 0 1rem; font-size: 1.28rem; font-weight: 620; }
+#screen { height: auto; aspect-ratio: 16 / 9; overflow: hidden; border-radius: .65rem; }
+video { background: black; }
+#output { pointer-events: none; }
+#screen:fullscreen { height: 100%; width: 100%; border-radius: 0; }
+#screen:fullscreen video { height: 100%; }
+#screen.empty::after { display: grid; place-items: center; content: "Open a file or choose a source"; position: absolute; inset: 0; background: #1b222c; color: var(--muted); font-size: 1.1rem; }
+nav, form, #providers, #library, #login label, .actions { gap: .55rem; flex-wrap: wrap; margin: .75rem 0; }
+nav { padding: .6rem 0; }
+nav label, small, #detail-help, #status { color: var(--muted); font-size: .875rem; }
+#status { margin-left: 0; flex: 1 1 100%; }
+button, input, select, input::file-selector-button { min-height: 2.6rem; border: 1px solid #394555; border-radius: .52rem; padding: .5rem .8rem; background: #1b232e; color: inherit; font-size: .94rem; }
+button, select, input::file-selector-button { cursor: pointer; }
+button:hover, input::file-selector-button:hover { background: #2c3948; }
+button:disabled { cursor: default; }
+button:focus:not(:focus-visible) { background: #253649; outline: none; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#open button, #signin, #watch, #sources-play, #sources-open, #offline-play { color: #062923; background: var(--accent); border-color: transparent; font-weight: 620; }
+input, select { max-width: 100%; background: #141a22; }
+input[type=checkbox] { min-height: initial; accent-color: var(--accent); }
+input[type=file] { display: block; width: 100%; padding: 0; border: none; background: transparent; color: var(--muted); margin-top: .5rem; }
+input::file-selector-button { font: inherit; margin-right: .8rem; color: white; }
+#providers button { flex: 1; }
+#open label, #game label, #login label span, #videos, #sources-list, #sources-tracks, #offline-list { flex: 1 1 100%; width: 100%; }
+#login label input, #game input { flex: 1 1 100%; }
+#open, #file-label { margin: 1rem 0; }
+#file-label { display: block; }
+details { font-size: 1rem; max-width: none; }
+aside details { border-top: 1px solid var(--line); padding: .6rem 0; }
+aside summary { color: #e1eaf4; }
+summary::marker { color: var(--accent); }
+[role=status] { color: var(--accent); overflow-wrap: anywhere; }
+#sources-controls input:not([type=checkbox]) { flex: 1 1 100%; }
+#offline-controls { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+@media (max-width: 850px) {
+  #workspace { grid-template-columns: minmax(0,1fr); gap: 1rem; margin-top: 1rem; }
+  header span { display: none; }
+  main { padding-top: .8rem; }
+  nav label { display: none; }
+  #strength { max-width: 100%; min-width: 0; }
+}

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.7",
+  "revision": "2026-12-30.8",
   "platforms": [
     "android",
     "androidTv",
@@ -54,7 +54,8 @@
         "xboxSeriesX",
         "roku",
         "vega",
-        "harmonyos"
+        "harmonyos",
+        "browser"
       ],
       "availability": "included",
       "backend": "source-controller",
@@ -155,6 +156,22 @@
             "harmonyos/entry/src/main/ets/pages/SavedSources.ets",
             "harmonyos/entry/src/main/ets/pages/PodcastBrowser.ets"
           ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "browser-saved-media",
+          "requirement": "source",
+          "limits": {
+            "maxSources": 50,
+            "maxPlaylistItems": 500,
+            "maxEpisodes": 500
+          },
+          "note": "Local audio and video files, saved public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access. No document reader.",
+          "evidence": [
+            "browser/entry.js",
+            "vega/web/sources.js",
+            "vega/web/player.js"
+          ]
         }
       }
     },
@@ -174,7 +191,9 @@
         "ps5",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "browser",
+        "vega"
       ],
       "availability": "included",
       "backend": "download-manager",
@@ -224,6 +243,37 @@
           "note": "Foreground downloads of supported direct URLs and downloadable Jellyfin or Emby titles need a known length and local storage.",
           "evidence": [
             "console/xbox/Downloads.h"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "web-offline-files",
+          "requirement": "storage",
+          "limits": {
+            "maxFiles": 32,
+            "maxFileMiB": 64,
+            "maxTotalMiB": 256
+          },
+          "note": "Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
+          "evidence": [
+            "vega/web/offline.js",
+            "vega/web/player.js",
+            "browser/worker.js"
+          ]
+        },
+        "vega": {
+          "availability": "limited",
+          "backend": "web-offline-files",
+          "requirement": "storage",
+          "limits": {
+            "maxFiles": 32,
+            "maxFileMiB": 64,
+            "maxTotalMiB": 256
+          },
+          "note": "Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
+          "evidence": [
+            "vega/web/offline.js",
+            "vega/web/player.js"
           ]
         }
       }
@@ -354,7 +404,8 @@
         "xboxSeriesS",
         "xboxSeriesX",
         "ps5",
-        "vega"
+        "vega",
+        "browser"
       ],
       "availability": "included",
       "backend": "native-gamestream",
@@ -539,6 +590,19 @@
             "vega/gameInvite.ts",
             "vega/App.tsx",
             "vega/web/player.js"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "web-gateway",
+          "requirement": "gateway",
+          "limits": {
+            "directPairing": false
+          },
+          "note": "Open a validated HTTPS game invitation in a separate browser tab. The gateway handles PC pairing.",
+          "evidence": [
+            "browser/entry.js",
+            "vega/gameInvite.ts"
           ]
         }
       }
@@ -986,7 +1050,8 @@
         "ps5",
         "switch2",
         "xboxSeriesS",
-        "xboxSeriesX"
+        "xboxSeriesX",
+        "browser"
       ],
       "availability": "limited",
       "backend": "selected-motion-provider",
@@ -1148,6 +1213,18 @@
           "evidence": [
             "console/common/midpoint.h",
             "console/xbox/Embedded.h"
+          ]
+        },
+        "browser": {
+          "availability": "limited",
+          "backend": "browser-temporal-mixer",
+          "requirement": "decoder",
+          "limits": {},
+          "note": "Optional SDR temporal smoothing or detail processing through the web player. Requires compatible browser decoding, a readable source and sufficient performance.",
+          "evidence": [
+            "vega/web/smoothing.js",
+            "vega/web/mixer.js",
+            "browser/entry.js"
           ]
         }
       }
