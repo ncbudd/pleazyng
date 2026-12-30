@@ -1,4 +1,5 @@
 import { playWithRecovery } from "./recovery.js";
+import { setupSources } from "./sources.js";
 import { setupLibrary } from "./library.js";
 import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
 import { createSmoothingController } from "./smoothing.js";
@@ -78,6 +79,7 @@ function privateRequest(request) {
 }
 const privateStorage = request => bridgeRequest("privateStore", request);
 
+setupSources(playVideo, request => bridgeRequest("sourceStore", request));
 setupLibrary(playVideo, () => {
   ++openSequence;
   smoothing.setSource("");

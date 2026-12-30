@@ -29,6 +29,11 @@
       #login { max-width: 44em; flex-direction: column; align-items: stretch; }
       #login label span { min-width: 11em; }
       #videos, input { flex: 1; min-width: 0; }
+      #sources-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
+      #sources-controls form { flex-wrap: wrap; }
+      #sources-controls input:not([type=checkbox]) { min-width: 12em; }
+      #sources-controls select { max-width: 100%; }
+      #sources-results, #sources-message { margin: 0.5em 0; }
       #message { color: #a3d8ff; }
       button { background: #253649; color: white; border: 2px solid #50647b; border-radius: 8px; }
       button:disabled { opacity: .55; }
@@ -133,6 +138,38 @@
         <button id="logout">Sign out</button>
       </div>
       <div id="message" role="status"></div>
+      <details class="extras">
+        <summary>Saved media, playlists and podcasts</summary>
+        <fieldset id="sources-controls" disabled>
+          <div class="actions">
+            <input id="sources-search" type="search" aria-label="Search saved sources" placeholder="Find a source" />
+            <label><input type="checkbox" id="sources-favorites" /> Favorites only</label>
+          </div>
+          <div class="actions">
+            <select id="sources-list" aria-label="Saved sources"></select>
+            <button id="sources-open">Open</button>
+            <button id="sources-favorite">Favorite</button>
+            <button id="sources-remove">Remove</button>
+          </div>
+          <div id="sources-results" hidden class="actions">
+            <select id="sources-tracks" aria-label="Channels or episodes"></select>
+            <button id="sources-play">Play</button>
+          </div>
+          <div role="status" id="sources-message"></div>
+          <form id="sources-form" autocomplete="off">
+            <select id="sources-kind" aria-label="Source type">
+              <option value="media">Audio or video</option>
+              <option value="playlist">M3U playlist</option>
+              <option value="feed">RSS podcast</option>
+            </select>
+            <input id="sources-name" required maxlength="100" aria-label="Source name" placeholder="Name" />
+            <input id="sources-url" type="url" required maxlength="2048" aria-label="Public source URL" placeholder="https://" />
+            <button>Open once</button>
+            <button id="sources-save">Save on device</button>
+          </form>
+          <small>Use public HTTPS sources. Saved addresses remain on this device. Open once keeps private links out of the library.</small>
+        </fieldset>
+      </details>
       <details class="extras">
         <summary>Play a game</summary>
         <form id="game">

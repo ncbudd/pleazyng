@@ -11,6 +11,7 @@ import {NativeAudio} from './NativeAudio';
 import {StoreSupport} from './StoreSupport';
 import PleazyngPrivateNetwork from '@amazon-devices/pleazyngprivatenetwork';
 
+const SOURCE_KEY = 'pleazyng.public-sources.v1';
 const PRIVATE_PROFILE_KEY = 'pleazyng.private-connections.v1';
 
 export function App() {
@@ -107,20 +108,22 @@ export function App() {
                 );
                 return;
               }
-              if (request?.type === 'privateStore' && typeof request.id === 'string' && request.request) {
+              if ((request?.type === 'privateStore' || request?.type === 'sourceStore') &&
+                  typeof request.id === 'string' && request.request) {
+                const key = request.type === 'sourceStore' ? SOURCE_KEY : PRIVATE_PROFILE_KEY;
                 void (async () => {
                   const operation = request.request.op;
                   if (operation === 'get') {
-                    const envelope = await AsyncStorage.getItem(PRIVATE_PROFILE_KEY);
+                    const envelope = await AsyncStorage.getItem(key);
                     return envelope ? await PleazyngPrivateNetwork.open(envelope) : null;
                   }
                   if (operation === 'set' && typeof request.request.value === 'string') {
                     const envelope = await PleazyngPrivateNetwork.seal(request.request.value);
-                    await AsyncStorage.setItem(PRIVATE_PROFILE_KEY, envelope);
+                    await AsyncStorage.setItem(key, envelope);
                     return 'saved';
                   }
                   if (operation === 'remove') {
-                    await AsyncStorage.removeItem(PRIVATE_PROFILE_KEY);
+                    await AsyncStorage.removeItem(key);
                     return 'removed';
                   }
                   throw new Error('Unsupported private profile operation.');
