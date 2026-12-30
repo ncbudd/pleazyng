@@ -29,7 +29,15 @@ function CaptureList(url as string, body as string) as dynamic
             else if Left(line, 8) = "#EXTINF:"
                 matchTime = extinf.Match(line)
                 if duration <> 0 or matchTime.Count() < 2 then return invalid
-                duration = Int(Val(matchTime[1]) * 1000 + 0.5)
+                ' Never let a partial millisecond round below the timer cost.
+                pieces = matchTime[1].Split(".")
+                duration = Int(Val(pieces[0])) * 1000
+                if pieces.Count() > 1
+                    duration = duration + Int(Val(Left(pieces[1] + "000", 3)))
+                    if Len(pieces[1]) > 3
+                        if CreateObject("roRegex", "[1-9]", "").IsMatch(Mid(pieces[1], 4)) then duration = duration + 1
+                    end if
+                end if
                 if duration < 1 or duration > 60000 then return invalid
             else if line = "#EXT-X-ENDLIST"
                 finished = true

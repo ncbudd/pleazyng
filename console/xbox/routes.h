@@ -3,6 +3,35 @@
 #include <string_view>
 
 namespace pleazyng {
+// Prefer a whole number of refreshes per output picture. Preserve the
+// highest compatible mode when the stream rate is unknown or cannot fit.
+constexpr double displayCost(double hz,double fps) {
+    if(!(hz>0 && hz<=60.01))return 1000;
+    if(fps>=19 && fps<=61) {
+        for(int repeat=1;repeat<=3;repeat++) {
+            double delta=hz-repeat*fps;
+            if(delta<0)delta=-delta;
+            if(delta<0.005)return delta+(3-repeat)*0.0001;
+        }
+    }
+    return 80-hz;
+}
+
+// On sustained pressure let the decoder run without interpolation for
+// one second before retrying. Keep counting late frames during backoff.
+struct MotionBudget {
+    unsigned misses{},remaining{};
+    constexpr bool allow() {
+        if(!remaining)return true;
+        --remaining;return false;
+    }
+    constexpr void note(bool attempted,bool late,unsigned fps) {
+        if(!attempted)return;
+        if(!late)misses=0;
+        else if(++misses>=2){remaining=fps;misses=0;}
+    }
+};
+
 // Lowercase subtype of the selected, fully supported compressed video
 // track. HEVC and P010 alone must never select a Dolby Vision HDMI mode.
 constexpr bool nativeTrack(unsigned profile,std::wstring_view subtype,bool complete) {
@@ -13,6 +42,10 @@ constexpr bool nativeTrack(unsigned profile,std::wstring_view subtype,bool compl
 }
 enum class Path { original, base, reshape, toneMap, convert, unavailable };
 enum class PanePath { embedded, original, convert, unavailable };
+// A device can disappear after startup. Retry only that pane once.
+constexpr bool retryPaneDecoder(PanePath path,bool onDevice,bool retried,unsigned misses) {
+    return path==PanePath::embedded && onDevice && !retried && !misses;
+}
 // A failed P5 reshape can never fall through to the original IPT signal.
 constexpr PanePath paneRecovery(PanePath attempted, bool needsReshape, bool server) {
     if(attempted==PanePath::embedded && !needsReshape)return PanePath::original;

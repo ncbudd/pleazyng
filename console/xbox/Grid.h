@@ -125,11 +125,17 @@
             if(t.player&&!t.live)t.resume=std::max(t.resume,t.player.PlaybackSession().Position().count());
         }catch(...) {}
         const auto stats=t.active?t.active->pictures.snapshot():PictureStats{};
-        bool retry=t.active&&t.active->usedDevice&&!t.softwareRetry&&
-                   !stats.delivered&&!stats.missed;
+        // An opening decoder is inspected only after the worker returns to
+        // the UI thread. Never keep a failed hardware queue alive on retry.
+        const bool onDevice=t.active?t.active->usedDevice:t.opening&&t.opening->usedDevice;
+        bool retry=retryPaneDecoder(t.path,onDevice,t.softwareRetry,stats.missed);
         detachTile(t);
         if(retry) {
             t.softwareRetry=true;
+            // Retain the measured interruption even if the replacement
+            // decoder resumes before the next timer tick.
+            PlzSample interrupted{};
+            plz_observe(&soak,&interrupted);
             auto caps=probe();caps.automatic=automatic.IsOn();
             openTile(index,id,caps,neural.IsOn());return;
         }

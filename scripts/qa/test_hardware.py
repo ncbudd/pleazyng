@@ -150,7 +150,8 @@ class Counters(unittest.TestCase):
             hardware.ps5_counters(data, "grid")
 
     def test_single_player_throughput(self):
-        timing = dict(schema=1, session=12345, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+        timing = dict(schema=1, session=12345, minMilliFps=24000, maxMilliFps=24000,
+                      platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(schema=1, session=12345, platform="xbox", error=0, width=3840, height=2160, profile=7, sourceFrames=43200,
                      fel=43200, rpuOnly=0, midpoints=0, d3d11va=43200, gpu=43200, overBudget=0,
@@ -158,6 +159,7 @@ class Counters(unittest.TestCase):
         flags = ["toneMapped", "gpu", "d3d11va"]
         self.assertFalse(hardware.check_single(stats, timing, "fel", 24, flags))
         self.assertTrue(hardware.check_single(stats, dict(timing, session=67890), "fel"))
+        self.assertTrue(hardware.check_single(stats, dict(timing, minMilliFps=23000), "fel"))
         legacy = stats.copy()
         del legacy["session"]
         self.assertTrue(hardware.check_single(legacy, timing, "fel"))
@@ -177,7 +179,8 @@ class Counters(unittest.TestCase):
             hardware.check_single(stats, dict(timing, platform="switch2"), "fel")
 
     def test_switch_continuous_routes(self):
-        timing = dict(schema=1, session=12345, platform="switch2", error=0, intervals=360, breaks=0, observedMs=1800000,
+        timing = dict(schema=1, session=12345, minMilliFps=24000, maxMilliFps=24000,
+                      platform="switch2", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(schema=1, session=12345, platform="switch2", error=0, decoded=43161, shown=43157, dropped=0,
                      fel=43157, rpuOnly=0, midpoints=0, midpointMisses=0, seeks=0, rebuffers=0,
@@ -191,7 +194,8 @@ class Counters(unittest.TestCase):
             self.assertTrue(hardware.check_single(dict(stats, **{key: value}), timing, "neural", 24000/1001))
 
     def test_four_independent_panes(self):
-        timing = dict(schema=1, session=12345, platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
+        timing = dict(schema=1, session=12345, minMilliFps=24000, maxMilliFps=24000,
+                      platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=0, neural4kMs=0, grid4kMs=1800000, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(width=3840, height=2160, profile=0, sourceFrames=43200, fel=0, rpuOnly=0,
                      midpoints=0, d3d11va=43200, gpu=0, overBudget=0, peakUs=30000)
@@ -199,6 +203,9 @@ class Counters(unittest.TestCase):
             dict(route="embedded", decoder=stats.copy(), softwareRetry=False) for _ in range(4)])
         self.assertEqual(hardware.check_grid(xbox, timing), [])
         self.assertTrue(hardware.check_grid(xbox, dict(timing, session=67890)))
+        self.assertTrue(hardware.check_grid(xbox, dict(timing, minMilliFps=22000, maxMilliFps=26000)))
+        with self.assertRaises(ValueError):
+            hardware.check_grid(xbox, dict(timing, minMilliFps=25000))
         self.assertTrue(hardware.check_grid(xbox, timing, 30))
         self.assertTrue(hardware.check_grid(xbox, timing, 20))
         self.assertTrue(hardware.check_grid(xbox, dict(timing, breaks=1)))

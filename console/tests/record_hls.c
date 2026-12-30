@@ -27,6 +27,12 @@ int main(void) {
     PlzHlsCursor cursor;
     memset(&cursor,0,sizeof cursor);
     PlzPlaylist list;
+    char edge[]=HEAD "#EXTINF:2.0000001,\na.ts\n#EXTINF:2.001000,\nb.ts\n" END;
+    assert(plz_hls_parse(&list,edge,sizeof edge-1,&cursor));
+    assert(list.part[0].ms==2001 && list.part[1].ms==2001);
+    assert(!plz_hls_fits(&cursor,&list,0,2));
+    char over[]=HEAD "#EXTINF:60.00001,\npart.ts\n";
+    assert(!plz_hls_parse(&list,over,sizeof over-1,&cursor));
     char live[]=HEAD "#EXT-X-MEDIA-SEQUENCE:10\n" ITEM ITEM ITEM ITEM;
     assert(plz_hls_parse(&list,live,sizeof live-1,&cursor));
     assert(list.first==1&&list.count==4&&list.sequence==10&&list.target==3&&!list.ended);

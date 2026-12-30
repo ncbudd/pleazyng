@@ -66,6 +66,11 @@ the copies after library sign-out. Remove them under **On this Xbox**.
 The system player provides transport controls and supported audio tracks
 and captions. For identified UHD and PQ content, Pleazyng requests a
 compatible HDMI mode up to 60 Hz and restores the default afterward.
+For a known frame rate it prefers an exact multiple of the output cadence,
+including doubled rates during interpolation. If the preferred mode is
+rejected, it tries the highest compatible refresh before changing format.
+Two consecutive late interpolation attempts suspend smoothing for about
+one second while source playback continues.
 Playback capabilities shows OS queries and timed tests for advertised
 HDR10 and low-latency Dolby Vision modes. The idle-view tests restore the
 default after eight seconds or Back. Verify actual content on the display.

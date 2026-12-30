@@ -56,7 +56,7 @@ class LiveRecording {
             in_addr ip{};
             if(inet_pton(AF_INET,host.c_str(),&ip)==1){
                 if(!X509_VERIFY_PARAM_set1_ip_asc(params,host.c_str()))return false;
-            }else if(!SSL_set1_host(tls,host.c_str()) || !SSL_set_tlsext_host_name(tls,host.c_str()))return false;
+            }else if(!X509_VERIFY_PARAM_set1_host(params,host.c_str(),host.size()) || !SSL_set_tlsext_host_name(tls,host.c_str()))return false;
             return SSL_set_fd(tls,fd) && SSL_connect(tls)==1 && SSL_get_verify_result(tls)==X509_V_OK;
         }
     };

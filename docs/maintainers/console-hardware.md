@@ -234,6 +234,9 @@ Each 5–6.5 second sample checks position against monotonic time, allowing
 frame paths require 19–61 source pictures per second, FEL on every source
 picture or neural midpoints on at least 95% of pictures as applicable.
 Reported misses, stalls, invalid timing or path changes break the interval.
+Combined checks also compare the slowest and fastest measured rates across
+all panes against the declared source rate. They allow 0.4 fps for sampling
+jitter, equivalent to two pictures in five seconds.
 Review breaks even if a later interval passes. A pass only covers that
 interval. Verify cadence, heat, colors and audio sync separately.
 

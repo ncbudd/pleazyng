@@ -396,6 +396,13 @@ void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ct
     # with the wrong bytes. Keep the original version and SHA-256 check.
     replace(app.parent.parent / "Dockerfile", "https://zlib.net/fossils/zlib-",
             "https://github.com/madler/zlib/releases/download/v${ZLIB_NATIVE_VERSION}/zlib-")
+    # Ubuntu 24.04 reserves ID 1000 for its unused default account.
+    # Free it inside the build image when the bind mount needs that ID.
+    replace(app.parent.parent / "Dockerfile",
+            'RUN groupadd --gid ${USER_GID} ${USERNAME}',
+            'RUN if [ "${USER_UID}" = 1000 ] || [ "${USER_GID}" = 1000 ]; then '
+            'if id ubuntu >/dev/null 2>&1; then userdel ubuntu; fi; fi '
+            '&& groupadd --gid ${USER_GID} ${USERNAME}')
     mixer = app / "core/src/services/SoundEffectEngine.cpp"
     replace(mixer, '#include "evo/services/SoundEffectEngine.hpp"',
             '#include "evo/services/SoundEffectEngine.hpp"\n#include "pleazyng/audio.hpp"')

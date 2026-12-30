@@ -14,7 +14,7 @@ typedef struct {
 typedef struct {
     PlzSample prev, base;
     int64_t best[6], observed, session;
-    unsigned intervals, breaks;
+    unsigned intervals, breaks, minMilliFps, maxMilliFps;
 } PlzSoak;
 
 static inline int plz_uhd(unsigned w,unsigned h) {return w==3840 && h==2160;}
@@ -39,7 +39,14 @@ static inline void plz_observe(PlzSoak *s,const PlzSample *p) {
         if(offset < -250 || offset > 250 || drift < -500-span/200 || drift > 500+span/200)valid=0;
         if(p->kind<=PLZ_GRID) {
             int64_t frames=(int64_t)p->frames[i]-last->frames[i];
-            if(frames*1000<19*dt || frames*1000>61*dt)valid=0;
+            if(dt<5000 || dt>6500 || frames*1000<19*dt || frames*1000>61*dt)valid=0;
+            else {
+                // Preserve the extremes across every counted pane. An early
+                // burst must not hide a later slowdown in a session total.
+                unsigned rate=(unsigned)((frames*1000000+dt/2)/dt);
+                if(!s->minMilliFps || rate<s->minMilliFps)s->minMilliFps=rate;
+                if(rate>s->maxMilliFps)s->maxMilliFps=rate;
+            }
             if(p->kind==PLZ_FEL && (int64_t)p->fel-last->fel!=frames)valid=0;
             if(p->kind==PLZ_NEURAL) {
                 int64_t mid=(int64_t)p->midpoints-last->midpoints;
@@ -56,9 +63,11 @@ static inline void plz_observe(PlzSoak *s,const PlzSample *p) {
 static inline int plz_soak_json(const PlzSoak *s,char *dst,size_t len,int xbox,int failed) {
     int n=snprintf(dst,len,
         "{\"schema\":1,\"platform\":\"%s\",\"session\":%lld,\"error\":%d,\"intervals\":%u,\"breaks\":%u,"
+        "\"minMilliFps\":%u,\"maxMilliFps\":%u,"
         "\"observedMs\":%lld,\"fel4kMs\":%lld,\"neural4kMs\":%lld,\"grid4kMs\":%lld,"
         "\"gridClock4kMs\":%lld,\"dvClock4kMs\":%lld}\n",
-        xbox?"xbox":"switch2",(long long)s->session,!!failed,s->intervals,s->breaks,(long long)s->observed,
+        xbox?"xbox":"switch2",(long long)s->session,!!failed,s->intervals,s->breaks,
+        s->minMilliFps,s->maxMilliFps,(long long)s->observed,
         (long long)s->best[PLZ_FEL],(long long)s->best[PLZ_NEURAL],(long long)s->best[PLZ_GRID],
         (long long)s->best[PLZ_GRID_CLOCK],(long long)s->best[PLZ_DV_CLOCK]);
     return n>0 && (size_t)n<len;

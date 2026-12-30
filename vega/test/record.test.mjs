@@ -51,6 +51,14 @@ const playlist = (seq, names, ended=true) => [
   ...names.flatMap(name => ["#EXTINF:2.000,",name]), ended ? "#EXT-X-ENDLIST" : "",
 ].join("\r\n");
 
+test("HLS accounts for fractional milliseconds before selecting whole segments", async () => {
+  const {mediaPlaylist} = await import("../web/hls.js");
+  const parse = value => mediaPlaylist(playlist(0,["a.ts"]).replace("2.000,",value+","),new URL(hls.url));
+  assert.equal(parse("2.0000001").segments[0].duration,2001);
+  assert.equal(parse("2.001000").segments[0].duration,2001);
+  assert.throws(()=>parse("60.00001"));
+});
+
 test("clear HLS VOD respects duration, path resolution and request isolation", async t => {
   const visited = [];
   t.mock.method(globalThis,"fetch",async (url,options) => {

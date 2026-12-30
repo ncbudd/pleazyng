@@ -15,6 +15,7 @@ extern "C" {
 #include "../common/motion_pool.h"
 #include "Pictures.h"
 #include "PictureStats.h"
+#include "routes.h"
 
 namespace embedded {
 using namespace Windows::Media::Core;
@@ -134,6 +135,7 @@ struct Decoder {
     unsigned profile{};
     Hardware hardware;
     PictureProgress pictures;
+    pleazyng::MotionBudget motionBudget;
     bool usedDevice{};
     std::unique_ptr<Compute> gpu;
     std::unique_ptr<plz_curve[]> tables;
@@ -269,7 +271,7 @@ struct Decoder {
         require(av_seek_frame(fmt,-1,(origin+at)/10,AVSEEK_FLAG_BACKWARD)>=0);
         audio.reset();video.reset();plz_layers_clear(&layers);layers.enabled=profile==7;
         if(mix){swr_close(mix);require(swr_init(mix)>=0);}
-        pending=nullptr;previous=nullptr;queued=0;target=audioTarget=audioEnd=videoEnd=at;eof=false;late=0;
+        pending=nullptr;previous=nullptr;queued=0;target=audioTarget=audioEnd=videoEnd=at;eof=false;late=0;motionBudget={};
     }
     bool receive(Track &track) {
         for(;;) {
@@ -399,9 +401,11 @@ struct Decoder {
                     *uv++=f->data[2][i*ptrdiff_t(f->linesize[2])+x];
                 }
             }
-            auto frame=sample(buf,stamp,motion?period/2:period);
+            const bool interpolate=motion&&motionBudget.allow();
+            auto frame=sample(buf,stamp,interpolate?period/2:period);
             int64_t dt=stamp-previousStamp;
-            if(motion&&previous&&dt>=300000&&dt<=520000&&previousStamp>=target) {
+            const bool attempted=interpolate&&previous&&dt>=300000&&dt<=520000&&previousStamp>=target;
+            if(attempted) {
                 Buffer middle(buf.Length());middle.Length(middle.Capacity());
                 auto first=previous.data(),second=buf.data();
                 size_t uv=size_t(width)*height;
@@ -414,7 +418,8 @@ struct Decoder {
                     ++picture.generated;
                 }
             }
-            if(motion){previous=buf;previousStamp=stamp;}
+            if(interpolate){previous=buf;previousStamp=stamp;}
+            else previous=nullptr;
             auto elapsed=std::chrono::duration_cast<TimeSpan>(std::chrono::steady_clock::now()-start).count();
             // Resume strictly after the delivered sample, which can be a
             // midpoint with its source frame still pending. A nominal period
@@ -422,6 +427,7 @@ struct Decoder {
             videoEnd=std::min(duration,frame.Timestamp().count()+1);
             if(elapsed>period)++picture.missed;
             picture.maximumUs=unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX));
+            if(motion)motionBudget.note(attempted,elapsed>period,unsigned(10000000/period));
             late=elapsed>period?late+1:0;
             require(late<4);
             pictures.publish(picture);

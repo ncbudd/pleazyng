@@ -556,11 +556,16 @@ def session_fields(data):
     return {"session"}
 
 
-def check_pair(data, timing):
+def check_pair(data, timing, fps):
     if not session_fields(data) or not session_fields(timing):
         return ["missing playback session identifier"]
     if data["session"] != timing["session"]:
         return ["reports from different playback sessions"]
+    # Two pictures of scheduling jitter over the shortest sample (5 s).
+    if not timing.get("minMilliFps") or not timing.get("maxMilliFps"):
+        return ["missing per-interval frame rates"]
+    if max(abs(timing[key] - fps*1000) for key in ("minMilliFps", "maxMilliFps")) > 401:
+        return ["source cadence varied outside the sampling tolerance"]
     return []
 
 
@@ -621,9 +626,14 @@ RUNS = {"fel": "fel4kMs", "neural": "neural4kMs", "grid": "grid4kMs",
 def soak(data, route):
     device = data["platform"]
     fields = {"schema", "error", "intervals", "breaks", "observedMs", *RUNS.values()}
+    if "minMilliFps" in data or "maxMilliFps" in data:
+        fields.update(("minMilliFps", "maxMilliFps"))
     if device not in ("switch2", "xbox") or set(data) != fields | {"platform"} | session_fields(data) or data["schema"] != 1 or any(
             type(data[k]) is not int or not 0 <= data[k] < 2**63 for k in fields):
         raise ValueError("Invalid timed report")
+    low, high = data.get("minMilliFps", 0), data.get("maxMilliFps", 0)
+    if (low or high) and not 19000 <= low <= high <= 61000:
+        raise ValueError("Invalid sampled cadence")
     elapsed = data["observedMs"]
     if not 5000 * data["intervals"] <= elapsed <= 6500 * data["intervals"] or sum(
             data[field] for field in RUNS.values()) > elapsed or data["error"] > 1:
@@ -646,7 +656,7 @@ def check_single(data, timing, route, fps=24, require=()):
     if data["platform"] != timing["platform"]:
         raise ValueError("Different counter and timing platforms")
     device = data["platform"]
-    issues = soak(timing, route) + check_pair(data, timing)
+    issues = soak(timing, route) + check_pair(data, timing, fps)
     features = ["fel" if route == "fel" else "midpoints"]
     for key in require:
         if key not in ("tenBit", "toneMapped", "gpu", "d3d11va", "fel"):
@@ -776,9 +786,9 @@ def check_grid(data, timing, fps=24, require=()):
     device = data["platform"]
     if device != timing["platform"] or type(data["schema"]) is not int or data["schema"] != 1:
         raise ValueError("Mismatched reports or invalid schema")
-    issues = soak(timing, "grid") + check_pair(data, timing)
     if type(fps) not in (int, float) or not 19 <= fps <= 61:
         raise ValueError("Invalid frame rate")
+    issues = soak(timing, "grid") + check_pair(data, timing, fps)
     if any(key not in ("gpu", "d3d11va", "fel") for key in require):
         raise ValueError("Unknown pane processing requirement")
     if timing["breaks"] or timing["observedMs"] != timing["grid4kMs"]:
@@ -877,7 +887,7 @@ def main():
     ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
     ps5.add_argument("file", type=Path)
     ps5.add_argument("--expect", choices=("fel", "neural", "grid"), required=True)
-    ps5.add_argument("--fps", type=float, default=24, help="Common source frame rate for a grid run")
+    ps5.add_argument("--fps", type=float, default=24, help="Source frame rate for the foreground title or all four panes")
     single = commands.add_parser("single", help="Compare single-player processing counters with a continuous UHD run")
     single.add_argument("counters", type=Path)
     single.add_argument("timing", type=Path)
@@ -931,7 +941,7 @@ def main():
     elif args.action == "ps5":
         data = json.loads(args.file.read_text(encoding="utf-8-sig"))
         issues = ps5_counters(data, args.expect, args.fps)
-        evidence = "Pane submissions and timing" if args.expect == "grid" else "Session counters only"
+        evidence = "Pane submissions and timing" if args.expect == "grid" else "Foreground decoder timing and source picture counts"
         print(json.dumps({"review": issues, "evidence": evidence, "physicalOutputVerified": False}, indent=2))
         return 2 if issues else 0
     elif args.action == "single":
