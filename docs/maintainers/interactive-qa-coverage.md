@@ -3606,3 +3606,17 @@ are also running or queued at `fb909fab8`. The prior Windows and mobile runs at
 `bed810d0a` are preserved separately. No platform or device-class pass is
 inferred until each source-specific interactive job completes and its evidence
 is inspected.
+
+The bed810 Windows run
+[`52670689922`](https://github.com/snapetech-org/pleazyng/actions/runs/52670689922)
+also failed before interaction on x64. The app was visibly showing its first-run
+dialog with no shell prompt covering it. UI Automation exposed only the generic
+`FLUTTERVIEW` pane; `AccessibleObjectFromWindow` returned one unnamed root child,
+and the Flutter view returned zero MSAA children. After retaining the x64
+screenshot, UIA/MSAA snapshots, probe, source identity, interaction receipt and
+failed job log under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52670689922/x64/`, its
+remaining ARM64 build was cancelled under fail-fast. The failure points to the
+Windows accessibility-provider path, separate from the Linux Back-label defect.
+Fresh exact-source Windows requalification is running at `fb909fab8`; this
+first-run UI has not passed yet.
