@@ -378,7 +378,7 @@ struct Player {
               this.showLibrary = !this.showLibrary;
               if (this.showLibrary) this.showPodcasts = false;
             })
-            Button('Podcasts').onClick(() => {
+            Button('Podcasts and saved media').onClick(() => {
               this.showPodcasts = !this.showPodcasts;
               if (this.showPodcasts) this.showLibrary = false;
             })
@@ -400,10 +400,10 @@ struct Player {
           LibraryBrowser({ openMedia: (url: string, headers: Record<string, string>, finished: () => void, fallback: Alternate[]) => {
             this.open(url, false, headers, false, false, finished, fallback);
           } }).visibility(this.showLibrary ? Visibility.Visible : Visibility.None)
-          PodcastBrowser({ onPlay: (address: string, title: string, finished: () => void) => {
+          PodcastBrowser({ onPlay: (address: string, title: string, audio: boolean, finished: () => void) => {
             this.podcastTitle = title;
             this.showPodcasts = false;
-            this.open(address, false, {}, false, true, finished);
+            this.open(address, false, {}, false, audio, finished);
           } }).visibility(this.showPodcasts ? Visibility.Visible : Visibility.None)
           if (this.status) { Text(this.status).fontColor(Color.White) }
         }.padding(12).width('100%')

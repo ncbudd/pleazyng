@@ -12,7 +12,7 @@ The native private-network module runs the shared Go engine. Harmony NetworkKit 
 
 The source integration is implemented. It has not been built with the HarmonyOS SDK or qualified on an emulator or device yet. The required build and device evidence is tracked in [the separate-client status](../docs/maintainers/private-connections-separate-clients.md).
 
-Choose **Podcasts** and enter a public HTTPS RSS feed to browse up to 100 audio episodes. The episode opens in the native AVPlayer using the player’s playback and seek controls. Feed URLs and episode lists stay in memory.
+Choose **Podcasts and saved media** to open a public HTTPS podcast, M3U playlist, audio or video address. Select the source type first. **Open** reads the source once. To keep it, give it a name and select **Save**. The device library supports 40 named sources within its storage budget, search, favorites and removal. Only save public links. The library rejects addresses with credentials or query parameters. Track URLs remain in memory. The native player accepts up to 100 RSS audio episodes or 300 M3U entries per source and sends HLS manifests directly to AVPlayer.
 
 The player keeps its XComponent and AVPlayer when the window resizes. On a separating crease it places the picture and transport on different panes. On a continuous display it keeps the controls below the video. Picture in picture uses the system video template when available. Network playback requests the HDR variant when the active display advertises a compatible format. Actual HDR output also depends on the source, decoder and panel.
 
