@@ -1,0 +1,35 @@
+# ng-runner-policy: available-capacity-v1
+name: Console release contracts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - '.github/workflows/build-switch2.yml'
+      - '.github/workflows/build-xbox.yml'
+      - '.github/workflows/console-packaging.yml'
+      - 'scripts/checks/test_console_packages.py'
+      - 'scripts/release_coverage.py'
+      - 'scripts/create_release_checksums.py'
+      - 'consoles/verify.py'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
+            consoles
+            ps5
+      - run: |
+          set -eu
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y python3-yaml
+          /usr/bin/python3 -m unittest scripts/checks/test_console_packages.py scripts/checks/test_release_platform_coverage.py scripts/checks/test_create_release_checksums.py

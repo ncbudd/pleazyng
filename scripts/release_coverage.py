@@ -23,6 +23,8 @@ REQUIRED = {
         "pleazyng-ps5-source.tar.gz", "pleazyng-ps5-provenance.json",
         "pleazyng-ps5-linux-x64.tar.xz",
     ),
+    "Switch 2": ("pleazyng-switch2.nro", "pleazyng-switch2-source.tar.gz", "pleazyng-switch2-provenance.json"),
+    "Xbox Series S/X": ("pleazyng-xbox-x64.msixbundle", "pleazyng-xbox-dependencies.zip", "pleazyng-xbox-provenance.json"),
     "Linux x64": ("pleazyng-linux-x64.tar.gz",),
     "Linux ARM64": ("pleazyng-linux-arm64.tar.gz",),
     "Windows x64": ("pleazyng-windows-x64-portable.7z",),
@@ -40,8 +42,10 @@ def missing_assets(names: set[str], *, published_tag: str = "") -> list[str]:
     # a new PS5 binary from a release that shipped before this target existed.
     tag = re.fullmatch(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", published_tag)
     before_ps5 = tag is not None and tuple(map(int, tag.groups())) <= (3, 0, 61)
+    before_new_consoles = tag is not None and tuple(map(int, tag.groups())) < (3, 0, 64)
     return [f"{platform}: {pattern}" for platform, patterns in REQUIRED.items()
             if platform != "PS5" or not before_ps5
+            if platform not in ("Switch 2", "Xbox Series S/X") or not before_new_consoles
             for pattern in patterns if not any(fnmatch.fnmatchcase(name, pattern) for name in names)]
 
 

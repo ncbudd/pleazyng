@@ -2195,6 +2195,32 @@ jobs:
       release_tag: ${{ needs.validate-trusted-ref.outputs.release_tag }}
       recovery_source: ${{ inputs.recovery_source_sha }}
 
+  build-switch2:
+    name: Build native Switch 2 packages
+    needs: validate-trusted-ref
+    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && needs.validate-trusted-ref.outputs.mode == 'release' && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-switch2.yml
+    with:
+      source: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
+      version: ${{ needs.validate-trusted-ref.outputs.version }}
+      release_tag: ${{ needs.validate-trusted-ref.outputs.release_tag }}
+      recovery_source: ${{ inputs.recovery_source_sha }}
+
+  build-xbox:
+    name: Build native Xbox Series S and X packages
+    needs: validate-trusted-ref
+    if: ${{ always() && !cancelled() && needs.validate-trusted-ref.result == 'success' && needs.validate-trusted-ref.outputs.mode == 'release' && (needs.validate-trusted-ref.outputs.action == 'build' || needs.validate-trusted-ref.outputs.action == 'release') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-xbox.yml
+    with:
+      source: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
+      version: ${{ needs.validate-trusted-ref.outputs.version }}
+      release_tag: ${{ needs.validate-trusted-ref.outputs.release_tag }}
+      recovery_source: ${{ inputs.recovery_source_sha }}
+
   build-vega:
     name: Build Amazon Vega OS packages
     needs: validate-trusted-ref
@@ -5822,8 +5848,8 @@ jobs:
     steps: *build-linux-steps
 
   create-release:
-    needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-vega, build-ps5, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]
-    if: ${{ always() && (needs.freeze-qualified-source.result == 'success' || (inputs.candidate_ref == '' && inputs.reuse_platform_run_id == '' && needs.freeze-qualified-source.result == 'skipped' && needs.validate-trusted-ref.outputs.qualified_tag_commit != '' && needs.validate-trusted-ref.outputs.qualified_tag_commit == needs.validate-trusted-ref.outputs.release_commit) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped')) && inputs.runner_pool != '' && inputs.action == 'release' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && needs.validate-trusted-ref.outputs.action == 'release' && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.result == 'success' && (needs.build-android.result == 'success' || (inputs.reuse_android_run_id != '' && needs.validate-trusted-ref.outputs.android_source_sha != '' && needs.build-android.result == 'skipped')) && ((inputs.reuse_platform_run_id == '' && needs.build-ios.result == 'success' && needs.build-tvos.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.build-webos.result == 'success' || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && (needs.build-tizen.result == 'success' || (needs.validate-trusted-ref.outputs.include_tizen_build != 'true' && needs.build-tizen.result == 'skipped'))) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && ((inputs.rebuild_ios && needs.build-ios.result == 'success') || (!inputs.rebuild_ios && needs.build-ios.result == 'skipped')) && ((inputs.rebuild_tvos && needs.build-tvos.result == 'success') || (!inputs.rebuild_tvos && needs.build-tvos.result == 'skipped')) && ((inputs.rebuild_macos && needs.build-macos.result == 'success') || (!inputs.rebuild_macos && needs.build-macos.result == 'skipped')) && ((inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (inputs.reuse_repaired_run_id != 'windows-rebuild' && needs.build-windows.result == 'skipped' && ((needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (needs.validate-trusted-ref.outputs.repackage_windows != 'true' && needs.package-windows.result == 'skipped' && needs.windows-chocolatey.result == 'skipped')))) && ((inputs.rebuild_linux && needs.build-linux.result == 'success') || (!inputs.rebuild_linux && needs.build-linux.result == 'skipped')) && (needs.build-webos.result == 'success' || (inputs.reuse_webos_run_id != '' && needs.validate-trusted-ref.outputs.webos_source_sha != '' && needs.build-webos.result == 'skipped') || (inputs.reuse_macos_package_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.build-webos.result == 'skipped') || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && ((contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'success') || (!contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'skipped')))) && (needs.build-macos.result == 'skipped' || needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' || needs.finish-notarization.result == 'success') && needs.build-ps5.result == 'success' && needs.assemble-linux-arm64.result == needs.build-linux.result && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs: [freeze-qualified-source, validate-trusted-ref, build-android, build-webos, build-tizen, build-vega, build-ps5, build-xbox, build-switch2, build-ios, build-tvos, build-macos, finish-notarization, build-windows, package-windows, windows-msix, windows-chocolatey, build-linux, assemble-linux-arm64]
+    if: ${{ always() && (needs.freeze-qualified-source.result == 'success' || (inputs.candidate_ref == '' && inputs.reuse_platform_run_id == '' && needs.freeze-qualified-source.result == 'skipped' && needs.validate-trusted-ref.outputs.qualified_tag_commit != '' && needs.validate-trusted-ref.outputs.qualified_tag_commit == needs.validate-trusted-ref.outputs.release_commit) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.freeze-qualified-source.result == 'skipped')) && inputs.runner_pool != '' && inputs.action == 'release' && (needs.validate-trusted-ref.outputs.runner_pool == 'public' || needs.validate-trusted-ref.outputs.runner_pool == 'private' || needs.validate-trusted-ref.outputs.runner_pool == 'hybrid') && needs.validate-trusted-ref.outputs.action == 'release' && needs.validate-trusted-ref.outputs.mode == 'release' && needs.validate-trusted-ref.result == 'success' && (needs.build-android.result == 'success' || (inputs.reuse_android_run_id != '' && needs.validate-trusted-ref.outputs.android_source_sha != '' && needs.build-android.result == 'skipped')) && ((inputs.reuse_platform_run_id == '' && needs.build-ios.result == 'success' && needs.build-tvos.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.build-webos.result == 'success' || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && (needs.build-tizen.result == 'success' || (needs.validate-trusted-ref.outputs.include_tizen_build != 'true' && needs.build-tizen.result == 'skipped'))) || (inputs.reuse_platform_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && ((inputs.rebuild_ios && needs.build-ios.result == 'success') || (!inputs.rebuild_ios && needs.build-ios.result == 'skipped')) && ((inputs.rebuild_tvos && needs.build-tvos.result == 'success') || (!inputs.rebuild_tvos && needs.build-tvos.result == 'skipped')) && ((inputs.rebuild_macos && needs.build-macos.result == 'success') || (!inputs.rebuild_macos && needs.build-macos.result == 'skipped')) && ((inputs.reuse_repaired_run_id == 'windows-rebuild' && needs.build-windows.result == 'success' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (inputs.reuse_repaired_run_id != 'windows-rebuild' && needs.build-windows.result == 'skipped' && ((needs.validate-trusted-ref.outputs.repackage_windows == 'true' && needs.package-windows.result == 'success' && needs.windows-chocolatey.result == 'success') || (needs.validate-trusted-ref.outputs.repackage_windows != 'true' && needs.package-windows.result == 'skipped' && needs.windows-chocolatey.result == 'skipped')))) && ((inputs.rebuild_linux && needs.build-linux.result == 'success') || (!inputs.rebuild_linux && needs.build-linux.result == 'skipped')) && (needs.build-webos.result == 'success' || (inputs.reuse_webos_run_id != '' && needs.validate-trusted-ref.outputs.webos_source_sha != '' && needs.build-webos.result == 'skipped') || (inputs.reuse_macos_package_run_id != '' && needs.validate-trusted-ref.outputs.reuse_source_sha != '' && needs.build-webos.result == 'skipped') || (needs.validate-trusted-ref.outputs.include_webos_build != 'true' && needs.validate-trusted-ref.outputs.include_webos_release != 'true' && needs.build-webos.result == 'skipped')) && ((contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'success') || (!contains(inputs.reuse_repaired_run_id, 'tizen-rebuild') && needs.build-tizen.result == 'skipped')))) && (needs.build-macos.result == 'skipped' || needs.validate-trusted-ref.outputs.prepare_homebrew_cask != 'true' || needs.finish-notarization.result == 'success') && needs.build-ps5.result == 'success' && needs.build-xbox.result == 'success' && needs.build-switch2.result == 'success' && needs.assemble-linux-arm64.result == needs.build-linux.result && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     timeout-minutes: 75
     runs-on: ubuntu-24.04
     permissions:
@@ -5844,6 +5870,7 @@ jobs:
             pubspec.yaml
             scripts/**
             ps5/**
+            consoles/verify.py
             docs/games/MOONLIGHT_SOURCE.md
             assets/licenses/Moonlight_GPL_3.txt
             assets/licenses/Moonlight_NOTICE.txt
@@ -6284,6 +6311,46 @@ jobs:
         with:
           subject-path: artifacts/ps5/*
 
+      - name: Download native Switch 2 packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: switch2-native
+          path: artifacts/switch2
+
+      - name: Verify native Switch 2 packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        env:
+          PRODUCT_SHA: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
+          CONSOLE_VERSION: ${{ needs.validate-trusted-ref.outputs.version }}
+        run: python3 consoles/verify.py switch2 artifacts/switch2 "$CONSOLE_VERSION" "$PRODUCT_SHA"
+
+      - name: Attest native Switch 2 packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/switch2/*
+
+      - name: Download native Xbox Series S and X packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: xbox-native
+          path: artifacts/xbox
+
+      - name: Verify native Xbox Series S and X packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        env:
+          PRODUCT_SHA: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
+          CONSOLE_VERSION: ${{ needs.validate-trusted-ref.outputs.version }}
+        run: python3 consoles/verify.py xbox artifacts/xbox "$CONSOLE_VERSION" "$PRODUCT_SHA"
+
+      - name: Attest native Xbox Series S and X packages
+        if: ${{ steps.release-mode.outputs.append_only != 'true' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/xbox/*
+
       - name: Download Vega packages
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -6452,6 +6519,8 @@ jobs:
               echo artifacts/android-apk/pleazyng-amazon-firetv-emulator-provenance.json
             fi
             echo 'artifacts/ps5/*'
+            echo 'artifacts/switch2/*'
+            echo 'artifacts/xbox/*'
             echo 'artifacts/vega/*'
             echo 'artifacts/linux-x64/*'
             echo 'artifacts/freebsd/pleazyng-freebsd-amd64-linuxulator.tar.gz'

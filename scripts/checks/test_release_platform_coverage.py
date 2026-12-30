@@ -24,6 +24,16 @@ class PlatformCoverageTest(unittest.TestCase):
             self.assertEqual(len(missing_assets(original, published_tag=tag)), 5)
         self.assertTrue(missing_assets(original - {"pleazyng-linux-x64.tar.gz"}, published_tag="v3.0.61"))
 
+    def test_console_payloads_are_individually_required(self):
+        from create_release_checksums import is_release_asset
+        for key in ("Switch 2", "Xbox Series S/X"):
+            for name in REQUIRED[key]:
+                with self.subTest(file=name):
+                    self.assertTrue(is_release_asset(Path(name)))
+                    for tag in ("", "bad", "v3.0.64", "v4.0.0"):
+                        self.assertEqual(missing_assets(self.names - {name}, published_tag=tag), [f"{key}: {name}"])
+                    self.assertFalse(missing_assets(self.names - {name}, published_tag="v3.0.63"))
+
     def test_complete_platform_matrix(self):
         self.assertEqual(missing_assets(self.names), [])
 
