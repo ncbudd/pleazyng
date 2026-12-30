@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 fetch_source() {
   local repo=$1 dir=$2 sha
-  sha=$(python3 -c 'import sys,json;print(json.load(open("consoles/switch2/lock.json"))[sys.argv[1]])' "$dir")
+  sha=$(python3 -c 'import sys,json;print(json.load(open("console/switch2/lock.json"))[sys.argv[1]])' "$dir")
   [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
   git init -q "$work/$dir"
   git -C "$work/$dir" fetch -q --depth=1 "https://github.com/$repo.git" "$sha"
@@ -18,8 +18,8 @@ fetch_source() {
 fetch_source mizuiroame/kaivideo player
 fetch_source ouncebrew/ounce-devkit devkit
 app=$work/player
-python3 -B consoles/switch2/prepare.py "$app"
-cc -std=c11 -Wall -Wextra -I"$app/source" consoles/video/test.c -o "$work/fel-test" \
+python3 -B console/switch2/prepare.py "$app"
+cc -std=c11 -Wall -Wextra -I"$app/source" console/video/test.c -o "$work/fel-test" \
   $(pkg-config --cflags --libs libavcodec libavutil) -lm
 "$work/fel-test"
 python3 - "$app/source/gfx_gl.c" "$work/hdr.frag" <<'PY'
@@ -35,10 +35,10 @@ convert assets/branding/pleazyng-approved.png -background '#101218' -alpha remov
 convert assets/branding/pleazyng-approved.png -resize '144x144!' -strip "PNG32:$app/data/about_icon.png"
 mkdir -p "$work/pleazyng/ps5/native"
 cp LICENSE "$work/pleazyng/"
-mkdir -p "$work/pleazyng/consoles"
-cp -r consoles/{switch2,video} "$work/pleazyng/consoles/"
+mkdir -p "$work/pleazyng/console"
+cp -r console/{common,switch2,video} "$work/pleazyng/console/"
 cp ps5/native/{dv_base.h,fel.hpp} "$work/pleazyng/ps5/native/"
-cp consoles/switch2/NOTICE "$app/NOTICE.pleazyng"
+cp console/switch2/NOTICE "$app/NOTICE.pleazyng"
 # Include the exact modified player, attribution, build recipes, toolchain
 # references and the source of every Pleazyng component linked into the NRO.
 sed -i -E 's/^TARGET[[:space:]]*:=.*/TARGET := pleazyng-switch2/;s/^APP_TITLE[[:space:]]*:=.*/APP_TITLE := Pleazyng/;s/^APP_AUTHOR[[:space:]]*:=.*/APP_AUTHOR := Snape Technologies/;s/^APP_VERSION[[:space:]]*:=.*/APP_VERSION := '"$version"'/' "$app/Makefile"

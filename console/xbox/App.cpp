@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cwctype>
 #include "routes.h"
+#include "xbox_probe.h"
 
 using namespace winrt;
 using namespace Windows::Foundation;
@@ -191,6 +192,38 @@ struct App : ApplicationT<App> {
         status.Text(text);
         scroll.ChangeView(nullptr,box_value(0.0).as<IReference<double>>(),nullptr,true);
     }
+    void playbackInfo() {
+        using namespace plz::console;
+        clear(L"Playback capabilities");
+        button(L"‹  Back",[this]{home();}).Focus(FocusState::Programmatic);
+        pairing=true;
+        append(label(L"These are runtime queries. The TV still needs to confirm the actual signal.",18));
+        append(label(surfaceInfo()));
+        ProtectionCapabilities support;
+        for(auto const& q:xboxprobe::probePlan()) {
+            auto query=XboxMedia::playreadyFeature(q.codec,q.dims,q.hdr,q.display,q.displayBpc);
+            S result=L"Query unavailable";
+            try {
+                auto value=support.IsTypeSupported(to_hstring(query),L"com.microsoft.playready.hardware");
+                result=value==ProtectionCapabilityResult::Probably?L"Available":
+                       value==ProtectionCapabilityResult::Maybe?L"Possible":L"Unsupported";
+            } catch (...) {}
+            append(label(S(to_hstring(codecName(q.codec)))+L"    "+std::to_wstring(q.dims.height)+L"p"+
+                std::to_wstring(q.dims.fps)+(q.hdr?L"    HDR10 display    ":L"    decoder    ")+result));
+        }
+        try {
+            auto hdmi=HdmiDisplayInformation::GetForCurrentView();
+            if(!hdmi)return;
+            auto mode=hdmi.GetCurrentDisplayMode();
+            if(mode) append(label(L"Current HDMI mode    "+std::to_wstring(mode.ResolutionWidthInRawPixels())+
+                L" × "+std::to_wstring(mode.ResolutionHeightInRawPixels())+L"   "+
+                std::to_wstring(int(mode.RefreshRate()+0.5))+L" Hz"));
+            bool dv=false;
+            for(auto const& m:hdmi.GetSupportedDisplayModes())dv|=m.IsDolbyVisionLowLatencySupported();
+            append(label(dv?L"Display advertises low-latency Dolby Vision. Output is unverified.":
+                            L"No low-latency Dolby Vision mode reported.",17));
+        } catch (...) {append(label(L"HDMI mode information unavailable."));}
+    }
     void home() {
         ++generation; pairing=false; history.clear(); token.clear(); origin.clear(); user.clear();
         secret.Password(L""); search.Text(L""); url.Text(L"");
@@ -210,10 +243,11 @@ struct App : ApplicationT<App> {
         append(label(S(L"System reports   HEVC Main10 ")+(c.main10?L"available":L"unknown")+
             (c.uhd?L"   •   4K":L"   •   4K unconfirmed")+(c.hdr?L"   •   HDR10":L"   •   HDR unconfirmed")+
             L"\nFEL reconstruction and native Dolby Vision output unavailable in the system player.",17));
-        try { append(label(surfaceInfo(),17)); } catch (...) {}
+        button(L"Playback capabilities",[this]{playbackInfo();});
         provider.Focus(FocusState::Programmatic);
     }
     void OnLaunched(Windows::ApplicationModel::Activation::LaunchActivatedEventArgs const&) {
+        RequiresPointerMode(ApplicationRequiresPointerMode::WhenRequested);
         root.Background(Media::SolidColorBrush(Windows::UI::Color{255,15,18,24}));
         root.RequestedTheme(ElementTheme::Dark);
         StackPanel shell;

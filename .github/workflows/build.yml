@@ -5870,7 +5870,7 @@ jobs:
             pubspec.yaml
             scripts/**
             ps5/**
-            consoles/verify.py
+            console/verify.py
             docs/games/MOONLIGHT_SOURCE.md
             assets/licenses/Moonlight_GPL_3.txt
             assets/licenses/Moonlight_NOTICE.txt
@@ -6323,7 +6323,7 @@ jobs:
         env:
           PRODUCT_SHA: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
           CONSOLE_VERSION: ${{ needs.validate-trusted-ref.outputs.version }}
-        run: python3 consoles/verify.py switch2 artifacts/switch2 "$CONSOLE_VERSION" "$PRODUCT_SHA"
+        run: python3 console/verify.py switch2 artifacts/switch2 "$CONSOLE_VERSION" "$PRODUCT_SHA"
 
       - name: Attest native Switch 2 packages
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}
@@ -6343,7 +6343,7 @@ jobs:
         env:
           PRODUCT_SHA: ${{ needs.validate-trusted-ref.outputs.reuse_source_sha || needs.validate-trusted-ref.outputs.release_commit }}
           CONSOLE_VERSION: ${{ needs.validate-trusted-ref.outputs.version }}
-        run: python3 consoles/verify.py xbox artifacts/xbox "$CONSOLE_VERSION" "$PRODUCT_SHA"
+        run: python3 console/verify.py xbox artifacts/xbox "$CONSOLE_VERSION" "$PRODUCT_SHA"
 
       - name: Attest native Xbox Series S and X packages
         if: ${{ steps.release-mode.outputs.append_only != 'true' }}

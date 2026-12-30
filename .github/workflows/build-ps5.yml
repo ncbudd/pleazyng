@@ -58,6 +58,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             ps5
+            console
             tools/dv-engine
             linux/runner/mpv
             native/video

@@ -19,5 +19,8 @@ $cpp -Iconsole/common -Iconsole/xbox console/xbox/xbox_probe.cpp \
     console/common/console_caps.cpp -o "$tmp/xbox-probe"
 "$tmp/xbox-probe" >/dev/null
 # The Switch 2 Makefile's host target must stay intact for a devkit build.
-bash -n console/switch2/Makefile >/dev/null 2>&1 || true
+make -n -C console/switch2 host >/dev/null
+bash -n console/switch2/build.sh
+bash -n console/release.sh
+g++ -std=c++20 -Wall -Wextra -Werror -c console/xbox/test.cpp -o "$tmp/xbox-routes.o"
 echo "console capability probes passed host checks"

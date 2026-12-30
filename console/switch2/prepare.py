@@ -5,13 +5,13 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "consoles/video"))
+sys.path.insert(0, str(ROOT / "console/video"))
 from extract import generate
 
 tree = Path(sys.argv[1])
 src = tree / "source"
 generate(src / "portable_fel.h")
-shutil.copy(ROOT / "consoles/video/fel.h", src)
+shutil.copy(ROOT / "console/video/fel.h", src)
 shutil.copy(ROOT / "ps5/native/dv_base.h", src)
 
 
@@ -181,14 +181,16 @@ edit("gfx_gl.c", "    if (frame->full_range) {", """    if (hdr && frame->plz.us
         glUniform3f(vp->scale, 255.f/256, 255.f/256, 255.f/256);
     } else if (frame->full_range) {""")
 
+caps = (ROOT / 'console/common/console_caps.hpp').read_text()
+pixel_rate = int(re.search(r'kPixelRate\s*=\s*(\d+)ULL', caps).group(1))
 # viddec's service-wide pixel limit is separate from the per-decoder fps cap.
 # Reject impossible configurations before requesting the 4K work allocation.
 edit("video.c", "    Result rc = videoDecoderCreate(", """    if (fps > VIDEO_DECODER_MAX_FRAME_RATE ||
-        (fps > 0 && (double)config.width * config.height * fps > 248832000.0)) {
+        (fps > 0 && (double)config.width * config.height * fps > PIXEL_RATE.0)) {
         snprintf(error, error_size, "Video exceeds the Switch 2 hardware limit. Select server conversion.");
         return false;
     }
-    Result rc = videoDecoderCreate(""")
+    Result rc = videoDecoderCreate(""".replace("PIXEL_RATE", str(pixel_rate)))
 edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || par->height < 2 || par->width > 4096 || par->height > 2304 ||
         (int64_t)par->width * par->height > 4096LL * 2160) {
         snprintf(error, error_size, "Unsupported frame size. Select server conversion.");

@@ -1,7 +1,7 @@
 Pleazyng for Nintendo Switch 2
 Copyright 2026 Snape Technologies and Pleazyng contributors. GPLv3, see pleazyng/LICENSE.
 This edition adapts KaiVideo by Mizuiro (MIT, see player/LICENSE and player/docs/legal.md).
-Source and dependency pins are in pleazyng/consoles/switch2/lock.json.
+Source and dependency pins are in pleazyng/console/switch2/lock.json.
 https://github.com/mizuiroame/kaivideo
 https://github.com/ouncebrew/ounce-devkit
 The inverse HPE matrix follows libplacebo's Dolby Vision conversion.

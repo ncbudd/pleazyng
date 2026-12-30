@@ -8,7 +8,7 @@ import unittest
 import yaml
 
 root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "consoles"))
+sys.path.insert(0, str(root / "console"))
 import verify
 
 
