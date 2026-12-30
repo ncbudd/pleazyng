@@ -19,23 +19,25 @@ This is a tracked multi-platform goal. The Android release gate below is its
 first execution milestone, not a claim that every screen or platform has been
 covered.
 
-## Current build-form and device-class inventory — 2026-12-30 10:46 UTC
+## Current build-form and device-class inventory — 2026-12-30 11:16 UTC
 
 This matrix tracks interactive evidence independently from package/build
-evidence. The latest app source is `1fc141f79181f105ad37fe72f433dfd8bf6c3a8e`.
+evidence. The latest app source is `1fc141f79181f105ad37fe72f433dfd8bf6c3a8e`;
+the QA branch head is `ff74d3844672d21da9fac5afdfbd0a3652d9fa1b` (Windows
+startup diagnostics do not change app code).
 The active desktop/mobile workflows build debug or simulator apps; they do not
 qualify signed store packages or physical devices.
 
 | Platform or device class | Current evidence | Remaining qualification |
 | --- | --- | --- |
-| Android phone, Fold, Fire TV, Fire Tablet | Current-source aggregate [52733304311](https://github.com/snapetech-org/pleazyng/actions/runs/52733304311) is queued. Its predecessor [52729836971](https://github.com/snapetech-org/pleazyng/actions/runs/52729836971) is building phone, Fold and Fire TV interaction APKs; Fire Tablet is queued. | Complete all interactive device lanes at `1fc141f79`; inspect each artifact and flow result. |
-| Android universal Pixel Tablet | Included in the queued exact-source aggregate [52733304311](https://github.com/snapetech-org/pleazyng/actions/runs/52733304311). | Inspect the tablet interaction evidence at `1fc141f79`. |
-| Android Automotive universal and Amazon | Included in the queued exact-source aggregate [52733304311](https://github.com/snapetech-org/pleazyng/actions/runs/52733304311). | Qualify both emulator variants; emulator evidence does not qualify a physical car/head unit. |
-| Android API 28 and minified phone | Included in the queued exact-source aggregate [52733304311](https://github.com/snapetech-org/pleazyng/actions/runs/52733304311). | Complete API 28 and minified instrumentation independently at `1fc141f79`. |
-| iOS iPhone and iPad simulators | Simulator and CocoaPods lanes are queued in [52733304311](https://github.com/snapetech-org/pleazyng/actions/runs/52733304311). | Inspect the full flow and codec/track-choice results; signed iOS package and physical-device qualification remain separate. |
-| Linux x64 and ARM64 desktop | Exact-source recheck [52733304191](https://github.com/snapetech-org/pleazyng/actions/runs/52733304191) is running at `1fc141f79`. Previous run [52729836983](https://github.com/snapetech-org/pleazyng/actions/runs/52729836983) failed ARM64 native Back-name lookup and its x64 sibling was cancelled. | Verify the AppBar navigation change against packaged AT-SPI on both architectures. |
-| Windows x64 and ARM64 desktop | Exact-source run [52733304348](https://github.com/snapetech-org/pleazyng/actions/runs/52733304348) is running at `1fc141f79`. Previous run [52730288309](https://github.com/snapetech-org/pleazyng/actions/runs/52730288309) is still active at `c81aca2c7`. | Inspect both native-probe results and complete the interaction suite at the current source. |
-| Universal macOS desktop | Exact-source run [52733304214](https://github.com/snapetech-org/pleazyng/actions/runs/52733304214) is queued. The current harness covers first-run and local-library UI. | Complete this lane, then extend it to broader cross-platform workflows and other app build forms. |
+| Android phone, Fold, Fire TV, Fire Tablet | Current-source aggregate [52735882356](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356) is building phone, Fold and Fire TV interaction APKs; the Fire Tablet source-resolution job passed and its interactive job is not yet active. | Complete all interactive device lanes at `ff74d3844`; inspect each artifact and flow result. |
+| Android universal Pixel Tablet | Included in the current-source aggregate [52735882356](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356); its interactive job is not yet active. | Inspect the tablet interaction evidence at `ff74d3844`. |
+| Android Automotive universal and Amazon | Included in the current-source aggregate [52735882356](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356); the Automotive jobs are not yet active. | Qualify both emulator variants; emulator evidence does not qualify a physical car/head unit. |
+| Android API 28 and minified phone | Included in the current-source aggregate [52735882356](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356); these interactive jobs are not yet active. | Complete API 28 and minified instrumentation independently at `ff74d3844`. |
+| iOS iPhone and iPad simulators | Simulator and CocoaPods lanes are queued in [52735882356](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356). | Inspect the full flow and codec/track-choice results; signed iOS package and physical-device qualification remain separate. |
+| Linux x64 and ARM64 desktop | Exact-source recheck [52733304191](https://github.com/snapetech-org/pleazyng/actions/runs/52733304191) completed with both architectures failing Movie Details Back-name lookup at app source `1fc141f79`. The AppBar move did not fix it; the AT-SPI tree shows an unnamed activatable node where Back should be. | Resolve the native accessible-name defect and requalify both architectures. |
+| Windows x64 and ARM64 desktop | Run [52733304348](https://github.com/snapetech-org/pleazyng/actions/runs/52733304348) failed x64 during startup with exit `0xC0000135`; ARM64 was canceled. Diagnostic run [52735882184](https://github.com/snapetech-org/pleazyng/actions/runs/52735882184) is building both architectures and will capture the staged DLL dependency inventory and startup application events. | Use the diagnostic artifact to identify and repair the missing runtime dependency, then qualify both architectures. |
+| Universal macOS desktop | Run [52733304214](https://github.com/snapetech-org/pleazyng/actions/runs/52733304214) is queued at app source `1fc141f79`; the later `ff74d3844` change affects only Windows diagnostics. The current harness covers first-run and local-library UI. | Complete this lane, then extend it to broader cross-platform workflows and other app build forms. |
 | tvOS | Native/build checks exist from earlier work. | No current tvOS simulator interaction run covers screens, menus or controls. |
 | Tizen | Earlier x64/ARM tester packages built successfully. | No emulator install or screen interaction has run. |
 | webOS | Earlier validation stopped before platform jobs because the native artifact pin was behind its producer. | Reconcile the pin, build/install the package, then exercise the app in a headless emulator. |
@@ -50,6 +52,46 @@ logout and Android Back, with additional media-codec, TV regression, music and
 Automotive parked-setup flows. They do not yet visit every screen or activate
 every control in the repository; feature-level coverage remains open even when
 a platform lane passes.
+
+## Live execution checkpoint — 2026-12-30 11:16 UTC
+
+- Linux desktop run
+  [`52733304191`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304191)
+  completed with x64 and ARM64 failing at Movie Details Back. The visible
+  control responds to pointer input, but the native AT-SPI snapshot exposes an
+  unnamed activatable button, so the screen-reader name check still fails.
+  Commit `1fc141f79` moved the control into a transparent AppBar; that change
+  did not resolve the native accessible-name defect. Both architecture
+  artifacts are retained under
+  `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52733304191/`.
+- Windows run
+  [`52733304348`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304348)
+  failed on x64: the staged app exited during startup with `0xC0000135`; its
+  Flutter integration runner also failed to connect. The still-running ARM64
+  sibling was canceled under fail-fast. The x64 artifact is retained under
+  `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52733304348/x64/`.
+- The Windows diagnostic revision `ff74d3844` is running as
+  [`52735882184`](https://github.com/snapetech-org/pleazyng/actions/runs/52735882184).
+  Its two architectures are building; the new staged-DLL inventory and Windows
+  Application Error capture have not run yet.
+- Current-source Android/iOS aggregate
+  [`52735882356`](https://github.com/snapetech-org/pleazyng/actions/runs/52735882356)
+  is building Android phone, Fold and Fire TV interaction APKs. Fire Tablet,
+  Pixel Tablet, Automotive, API 28, minified Android and iOS interactive jobs
+  remain queued behind their prerequisites.
+- Android aggregates `52733304311` (app source `1fc141f79`) and `52729836971`
+  (app source `acd9db1a9`) were canceled after saving job snapshots because
+  their active Android lanes duplicated the current-source aggregate. Snapshot
+  files are retained under
+  `/tmp/pleazyng-interactive-qa-20261218/evidence/superseded-aggregates/`.
+- Universal macOS run
+  [`52733304214`](https://github.com/snapetech-org/pleazyng/actions/runs/52733304214)
+  remains queued at app source `1fc141f79`; the later Windows-only diagnostic
+  change does not modify its app or workflow lane.
+
+These results remain platform-specific. Build success, emulator interaction,
+native accessibility, signed package installation and physical-device results
+are reported separately; the full-feature and platform goal remains open.
 
 ## Active cross-platform checkpoint — 2026-12-29
 
