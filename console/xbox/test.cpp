@@ -12,6 +12,11 @@ constexpr bool routes_work() {
     c.server=c.hdr=true;
     s.profile=5;
     if (!(select(s,c)==Path::convert)) return false;
+    s.el=false;s.compatibility=0;
+    if(select(s,c)!=Path::reshape)return false;
+    c.hdr=false;
+    if(select(s,c)!=Path::convert)return false;
+    c.hdr=true;s.el=true;
     s.profile=8; s.compatibility=1;
     if (!(select(s,c)==Path::convert)) return false;
     s.el=false;

@@ -2,7 +2,7 @@
 #pragma once
 
 namespace pleazyng {
-enum class Path { original, base, convert, unavailable };
+enum class Path { original, base, reshape, convert, unavailable };
 enum class Transfer { unknown, sdr, pq, hlg };
 struct Source {
     unsigned width{}, height{}, profile{}, compatibility{};
@@ -23,6 +23,8 @@ constexpr Path select(Source s, Capabilities c) {
         // The OS player never exposes a decoded enhancement plane. Only
         // negotiate bases identified by the container or server metadata.
         if (!c.automatic || !s.hevc || !s.rpu) return recover;
+        if (s.profile==5 && !s.el && !s.compatibility && c.hdr &&
+            (s.transfer==Transfer::unknown||s.transfer==Transfer::pq)) return Path::reshape;
         Transfer base = Transfer::unknown;
         if (s.profile == 7 && s.el && s.compatibility == 6) base = Transfer::pq;
         if (s.profile == 8 && !s.el) {

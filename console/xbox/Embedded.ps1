@@ -23,11 +23,14 @@ Invoke-Checked python.exe @("$PSScriptRoot\..\video\extract.py","$base\portable_
 $env:PATH = "$native;$base\vclibs;$env:PATH"
 Invoke-Checked cl.exe (@('/nologo','/std:c11','/O2','/MD','/D_CRT_SECURE_NO_WARNINGS') + $ffincludes +
     @("$PSScriptRoot\..\video\test.c","/Fe:$base\test-fel.exe",'/link','windowsapp.lib') + $fflibs)
+# Shader bytecode is linked into the executable. No runtime shader compiler is required.
+Invoke-Checked fxc.exe @('/nologo','/T','cs_5_0','/E','main','/O3','/Vn','plzCompose',
+    '/Fh',"$base\plz_compose.h","$PSScriptRoot\Compose.hlsl")
 function Test-EmbeddedRuntime {
     Invoke-Checked "$base\test-fel.exe" @()
     $encoded = Get-Content -Raw "$PSScriptRoot\test-24fps.mkv.b64"
     [IO.File]::WriteAllBytes("$base\fixture.mkv",[Convert]::FromBase64String($encoded))
     Invoke-Checked cl.exe ($flags + $ffincludes + @("/I$PSScriptRoot\..\common","$PSScriptRoot\decoder_test.cpp",
-        "/Fe:$base\test-playback.exe",'/link','windowsapp.lib','mfuuid.lib','mfplat.lib') + $fflibs)
+        "/Fe:$base\test-playback.exe",'/link','windowsapp.lib','mfuuid.lib','mfplat.lib','d3d11.lib') + $fflibs)
     Invoke-Checked "$base\test-playback.exe" @()
 }

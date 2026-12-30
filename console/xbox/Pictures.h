@@ -20,10 +20,14 @@ struct PQTransform {
             }
         }
     };
+    static const Transfer& lookup() {
+        static const Transfer lut;
+        return lut;
+    }
     bool read(AVFrame *frame) {
-        auto side=av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA);
-        if(!side||side->size<sizeof(AVDOVIMetadata))return false;
-        auto color=av_dovi_get_color((const AVDOVIMetadata*)side->data);
+        auto md=plz_metadata(frame);
+        if(!md)return false;
+        auto color=av_dovi_get_color(md);
         constexpr float m[9]={3.064397f,-2.165961f,.101557f,-.656131f,1.785569f,-.129440f,
                               .017361f,-.047245f,1.029889f};
         for(int i=0;i<3;i++) {
@@ -42,7 +46,7 @@ struct PQTransform {
     static float dot(float const *row,float const *p) {return row[0]*p[0]+row[1]*p[1]+row[2]*p[2];}
     static uint16_t pack(float code) {return uint16_t(int(std::clamp(code+.5f,0.f,1023.f))<<6);}
     void write(AVFrame *frame,uint16_t *out,bool enhanced) const {
-        static const Transfer lut;
+        auto const& lut=lookup();
         int w=frame->width,h=frame->height;
         auto chroma=out+w*h;
         for(int y=0;y<h;y+=2) {

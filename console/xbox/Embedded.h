@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <atomic>
+#include <d3d11.h>
+#include "plz_compose.h"
 #include <mutex>
 #include <winrt/Windows.Media.MediaProperties.h>
 extern "C" {
@@ -17,6 +19,7 @@ using namespace Windows::Media::MediaProperties;
 using namespace Windows::Storage::Streams;
 constexpr AVRational ticks{1,10000000};
 inline void require(bool ok) {if(!ok)throw hresult_error(E_FAIL);}
+#include "Gpu.h"
 struct Packet {
     AVPacket *p=av_packet_alloc();
     Packet(){require(p!=nullptr);}
@@ -114,7 +117,11 @@ struct Decoder {
     Track video,audio;
     SwrContext *mix{};
     unsigned queued{},width{},height{},late{};
-    bool eof{},fel{},motion{},haveFrame{};
+    bool eof{},motion{},haveFrame{};
+    unsigned profile{};
+    std::unique_ptr<Compute> gpu;
+    std::unique_ptr<plz_curve[]> tables;
+    std::atomic<unsigned> mapped{},onGpu{},delivered{},missed{},maximumUs{};
     int64_t origin{},duration{},target{},period{},previousStamp{};
     std::atomic<unsigned> enhanced{},generated{};
     IBuffer previous{nullptr};
@@ -158,10 +165,15 @@ struct Decoder {
         if(sd) {
             require(sd->size>=sizeof(AVDOVIDecoderConfigurationRecord));
             auto dv=reinterpret_cast<const AVDOVIDecoderConfigurationRecord*>(sd->data);
-            require(autoFEL&&p->codec_id==AV_CODEC_ID_HEVC&&dv->dv_profile==7&&
-                    plz_compatible_transfer(dv)==AVCOL_TRC_SMPTE2084 &&
+            profile=dv->dv_profile;
+            require(autoFEL&&p->codec_id==AV_CODEC_ID_HEVC&&
+                    (plz_profile5(dv)||plz_compatible_transfer(dv)==AVCOL_TRC_SMPTE2084) &&
                     (p->color_trc==AVCOL_TRC_UNSPECIFIED||p->color_trc==AVCOL_TRC_SMPTE2084));
-            plz_layers_clear(&layers);layers.enabled=1;fel=true;
+            plz_layers_clear(&layers);layers.enabled=profile==7;
+            tables=std::make_unique<plz_curve[]>(3);
+            try{
+                gpu=std::make_unique<Compute>();gpu->init(width,height);
+            }catch(...){gpu.reset();}
             if(p->extradata_size>=23&&p->extradata[0]==1)layers.lengths=1+(p->extradata[21]&3);
         } else {
             require(neural&&width<=1920&&height<=1080&&p->color_trc==AVCOL_TRC_BT709&&
@@ -180,7 +192,7 @@ struct Decoder {
         require(at>=0&&at<=duration);
         if(!at&&!haveFrame)return;
         require(av_seek_frame(fmt,-1,(origin+at)/10,AVSEEK_FLAG_BACKWARD)>=0);
-        audio.reset();video.reset();plz_layers_clear(&layers);layers.enabled=fel;
+        audio.reset();video.reset();plz_layers_clear(&layers);layers.enabled=profile==7;
         if(mix){swr_close(mix);require(swr_init(mix)>=0);}
         pending=nullptr;previous=nullptr;queued=0;target=at;eof=false;late=0;
     }
@@ -205,7 +217,7 @@ struct Decoder {
             }
             AVPacket *p=track.queue.empty()?nullptr:track.queue.front()->p;
             require(avcodec_send_packet(track.codec,p)>=0);
-            if(&track==&video&&fel)plz_layers_send(&layers,p,track.codec->pkt_timebase);
+            if(&track==&video&&profile==7)plz_layers_send(&layers,p,track.codec->pkt_timebase);
             if(!p)track.draining=true;
             else {queued-=p->size;track.queue.pop_front();}
         }
@@ -226,7 +238,7 @@ struct Decoder {
             int64_t stamp=pts-origin;
             haveFrame=true;
             if(stamp<target) {
-                if(!sound&&fel) {
+                if(!sound&&profile==7) {
                     while(layers.count && layers.picture[0]->pts<=f->pts) {
                         av_frame_free(&layers.picture[0]);--layers.count;
                         memmove(layers.picture,layers.picture+1,layers.count*sizeof(AVFrame*));
@@ -246,14 +258,25 @@ struct Decoder {
             }
             require(f->width==int(width)&&f->height==int(height)&&!f->decode_error_flags&&
                     !(f->flags&AV_FRAME_FLAG_CORRUPT));
-            Buffer buf(width*height*(fel?6:3)/2);buf.Length(buf.Capacity());
-            if(fel) {
+            Buffer buf(width*height*(profile?6:3)/2);buf.Length(buf.Capacity());
+            if(profile) {
                 require(f->format==AV_PIX_FMT_YUV420P10LE);
                 PQTransform color;
-                bool applied=color.read(f)&&plz_layers_apply(&layers,f);
-                color.write(f,reinterpret_cast<uint16_t*>(buf.data()),applied);
-                if(applied)++enhanced;
-                require(layers.enabled);
+                AVFrame *e=plz_layers_take(&layers,f);
+                int mode=color.read(f)?plz_frame_tables(f,e,profile,tables.get()):0;
+                auto out=reinterpret_cast<uint16_t*>(buf.data());
+                bool written=false;
+                if(gpu&&mode)try{
+                    gpu->write(f,mode==1?e:nullptr,tables.get(),color,out);
+                    written=true;++onGpu;
+                }catch(...){gpu.reset();}
+                if(!written && mode && !plz_map_picture(f,mode==1?e:nullptr,tables.get()))mode=0;
+                av_frame_free(&e);
+                require(mode||profile!=5);
+                if(!written)color.write(f,out,mode!=0);
+                if(mode==1)++enhanced;
+                if(mode==2)++mapped;
+                require(profile!=7||layers.enabled||mode==2);
             } else {
                 require(f->format==AV_PIX_FMT_YUV420P);
                 for(unsigned i=0;i<height;i++)memcpy(buf.data()+width*i,f->data[0]+i*ptrdiff_t(f->linesize[0]),width);
@@ -275,6 +298,9 @@ struct Decoder {
             }
             if(motion){previous=buf;previousStamp=stamp;}
             auto elapsed=std::chrono::duration_cast<TimeSpan>(std::chrono::steady_clock::now()-start).count();
+            ++delivered;
+            if(elapsed>period)++missed;
+            maximumUs=std::max(maximumUs.load(),unsigned(std::min<int64_t>(elapsed/10,UINT32_MAX)));
             late=elapsed>period?late+1:0;
             require(late<4);
             return frame;
@@ -309,15 +335,15 @@ struct Decoder {
         try{defer.Complete();}catch(...){}
     }
     static MediaSource create(std::shared_ptr<Decoder> const& d) {
-        auto props=VideoEncodingProperties::CreateUncompressed(d->fel?L"P010":L"NV12",d->width,d->height);
+        auto props=VideoEncodingProperties::CreateUncompressed(d->profile?L"P010":L"NV12",d->width,d->height);
         auto fps=d->fmt->streams[d->video.stream]->avg_frame_rate;
         if(fps.num<=0||fps.den<=0)fps=av_guess_frame_rate(d->fmt,d->fmt->streams[d->video.stream],nullptr);
         props.FrameRate().Numerator(fps.num*(d->motion?2u:1u));props.FrameRate().Denominator(fps.den);
         auto attrs=props.Properties();
         attrs.Insert(MF_MT_VIDEO_NOMINAL_RANGE,box_value(uint32_t(MFNominalRange_16_235)));
-        attrs.Insert(MF_MT_VIDEO_PRIMARIES,box_value(uint32_t(d->fel?MFVideoPrimaries_BT2020:MFVideoPrimaries_BT709)));
-        attrs.Insert(MF_MT_TRANSFER_FUNCTION,box_value(uint32_t(d->fel?MFVideoTransFunc_2084:MFVideoTransFunc_709)));
-        attrs.Insert(MF_MT_YUV_MATRIX,box_value(uint32_t(d->fel?MFVideoTransferMatrix_BT2020_10:MFVideoTransferMatrix_BT709)));
+        attrs.Insert(MF_MT_VIDEO_PRIMARIES,box_value(uint32_t(d->profile?MFVideoPrimaries_BT2020:MFVideoPrimaries_BT709)));
+        attrs.Insert(MF_MT_TRANSFER_FUNCTION,box_value(uint32_t(d->profile?MFVideoTransFunc_2084:MFVideoTransFunc_709)));
+        attrs.Insert(MF_MT_YUV_MATRIX,box_value(uint32_t(d->profile?MFVideoTransferMatrix_BT2020_10:MFVideoTransferMatrix_BT709)));
         VideoStreamDescriptor v(props);
         MediaStreamSource m=d->audio.codec?MediaStreamSource(v,AudioStreamDescriptor(AudioEncodingProperties::CreatePcm(48000,2,16))):
                                              MediaStreamSource(v);

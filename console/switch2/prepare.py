@@ -80,7 +80,7 @@ edit("video.c", "g_hdr_convert = hdr_to_sdr;", "g_hdr_convert = hdr_to_sdr;\n   
 
 # Store the RPU colour transform in the matching queue slot, never globally.
 edit("gfx.h", "// A decoded video frame: NV12", """typedef struct {
-    bool used;
+    bool used, residual;
     float input[9], linear[9], offset[3];
 } PlzColor;
 bool plzHdrShaderReady(void);
@@ -88,18 +88,22 @@ bool plzHdrShaderReady(void);
 edit("gfx.h", "float hdr_peak;", "PlzColor plz;\n    float hdr_peak;")
 edit("video.c", '#include "video.h"', '#include "video.h"\n#include "fel.h"')
 edit("video.c", "} Slot;", "    PlzColor plz;\n} Slot;")
-edit("video.c", "char description[96];", """char description[96], enhanced[128];
+edit("video.c", "char description[96];", """char description[96], enhanced[128], mapped[128];
     PlzLayers layers;
     PlzColor transform;
-    int dv_profile;""")
+    int dv_profile;
+    bool map_rpu;""")
 edit("video.c", "s->pts_ns = pts_ns;\n    *copy_ms", "s->plz = v->transform;\n    s->pts_ns = pts_ns;\n    *copy_ms")
 edit("video.c", ".hdr = hdr, .hdr_peak = hdr_peak,", ".hdr = hdr, .hdr_peak = hdr_peak, .plz = v->shown.plz,")
-edit("video.c", "return v->description;", "return v->shown.plz.used ? v->enhanced : v->description;")
+edit("video.c", "return v->description;", "return v->shown.plz.used ? (v->shown.plz.residual ? v->enhanced : v->mapped) : v->description;")
 edit("video.c", "    openHdr(v, par);", r"""
     const AVPacketSideData *dv = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF);
     if (dv) {
         const AVDOVIDecoderConfigurationRecord *r = dv->size >= sizeof(*r) ? (const void *)dv->data : NULL;
-        const enum AVColorTransferCharacteristic transfer = plz_compatible_transfer(r);
+        const bool can_map = g_fel_auto && !max_threads && g_hdr_convert && plzHdrShaderReady() &&
+                             par->codec_id == AV_CODEC_ID_HEVC;
+        const bool profile5 = plz_profile5(r) && can_map;
+        const enum AVColorTransferCharacteristic transfer = profile5 ? AVCOL_TRC_SMPTE2084 : plz_compatible_transfer(r);
         if (transfer == AVCOL_TRC_UNSPECIFIED ||
             (par->color_trc != AVCOL_TRC_UNSPECIFIED && par->color_trc != transfer)) {
             snprintf(error, error_size, "Dolby Vision needs a compatible server conversion for this file.");
@@ -109,8 +113,8 @@ edit("video.c", "    openHdr(v, par);", r"""
         par->color_trc = transfer;
         v->dv_profile = r->dv_profile;
         plz_layers_clear(&v->layers);
-        v->layers.enabled = g_fel_auto && !max_threads && g_hdr_convert && plzHdrShaderReady() &&
-                            par->codec_id == AV_CODEC_ID_HEVC && r->dv_profile == 7;
+        v->map_rpu = can_map && transfer == AVCOL_TRC_SMPTE2084;
+        v->layers.enabled = v->map_rpu && r->dv_profile == 7;
         if (par->extradata_size >= 23 && par->extradata[0] == 1)
             v->layers.lengths = 1 + (par->extradata[21] & 3);
     }
@@ -118,6 +122,7 @@ edit("video.c", "    openHdr(v, par);", r"""
 edit("video.c", "    if (v->software && !max_threads)", r"""
     if (v->dv_profile) {
         snprintf(v->enhanced, sizeof(v->enhanced), "%s / P7 FEL + RPU", v->description);
+        snprintf(v->mapped, sizeof(v->mapped), "%s / P%d RPU", v->description, v->dv_profile);
         size_t len = strlen(v->description);
         snprintf(v->description + len, sizeof(v->description) - len, " / P%d base", v->dv_profile);
     }
@@ -130,9 +135,9 @@ edit("video.c", "avcodec_flush_buffers(v->software);", "plz_layers_clear(&v->lay
 edit("video.c", "avcodec_free_context(&v->software);", "plz_layers_clear(&v->layers);\n    avcodec_free_context(&v->software);")
 edit("video.c", "static bool takeSoftwareFrames(Video *v)", r"""
 static bool plzColor(PlzColor *out, const AVFrame *f) {
-    const AVFrameSideData *sd = av_frame_get_side_data(f, AV_FRAME_DATA_DOVI_METADATA);
-    if (!sd) return false;
-    const AVDOVIColorMetadata *m = av_dovi_get_color((const AVDOVIMetadata *)sd->data);
+    const AVDOVIMetadata *metadata = plz_metadata(f);
+    if (!metadata) return false;
+    const AVDOVIColorMetadata *m = av_dovi_get_color(metadata);
     // BT.2020 inverse HPE transform, without crosstalk (libplacebo colorspace.c).
     const float rgb[9] = {3.064397f,-2.165961f,.101557f,-.656131f,1.785569f,-.129440f,.017361f,-.047245f,1.029889f};
     for (int i = 0; i < 3; i++) {
@@ -152,15 +157,22 @@ static bool plzColor(PlzColor *out, const AVFrame *f) {
 
 static bool takeSoftwareFrames(Video *v)""")
 edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """        v->transform.used = false;
-        if (v->layers.enabled && pts_ns >= v->skip_until_ns) {
+        if (v->map_rpu && (v->dv_profile==5 || pts_ns >= v->skip_until_ns)) {
             pthread_mutex_lock(&v->lock);
             int64_t clock = v->clock_ns;
             pthread_mutex_unlock(&v->lock);
-            if (clock != SWFRAME_NO_CLOCK && clock > pts_ns && clock - pts_ns > 2 * v->frame_ns) {
-                if (++v->layers.late >= 4) plz_layers_suspend(&v->layers);
+            if (v->dv_profile != 5 && clock != SWFRAME_NO_CLOCK && clock > pts_ns && clock - pts_ns > 2 * v->frame_ns) {
+                if (++v->layers.late >= 4) { plz_layers_suspend(&v->layers); v->map_rpu=false; }
             } else {
                 v->layers.late = 0;
-                v->transform.used = plzColor(&v->transform, f) && plz_layers_apply(&v->layers, f);
+                int mode = plzColor(&v->transform, f) ? plz_process_picture(&v->layers,f,v->dv_profile) : 0;
+                v->transform.used = mode!=0;
+                v->transform.residual = mode==1;
+                if (!mode && v->dv_profile==5) {
+                    av_frame_unref(f);
+                    fail(v,"Profile 5 color metadata missing. Select server conversion.");
+                    return false;
+                }
             }
         }
         bool ok = handleSoftwareFrame(v, f, pts_ns);""")

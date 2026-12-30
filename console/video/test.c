@@ -44,7 +44,42 @@ static void attach_rpu(AVFrame *b) {
     av_free(m);
 }
 
+static void test_single(void) {
+    PlzLayers layers={0};
+    AVDOVIDecoderConfigurationRecord cfg={.dv_profile=5,.bl_present_flag=1,.rpu_present_flag=1};
+    assert(plz_profile5(&cfg));
+    cfg.el_present_flag=1;assert(!plz_profile5(&cfg));
+    cfg.el_present_flag=0;cfg.dv_bl_signal_compatibility_id=1;assert(!plz_profile5(&cfg));
+    for(int profile=5;profile<=8;profile++){
+        if(profile==6)continue;
+        AVFrame *b=frame(16,42,400);
+        assert(!plz_process_picture(&layers,b,profile));
+        attach_rpu(b);
+        AVDOVIMetadata *md=(AVDOVIMetadata *)plz_metadata(b);
+        assert(md);
+        // An FEL RPU lacking its matching enhancement picture must remain unchanged.
+        assert(!plz_process_picture(&layers,b,profile));
+        AVDOVIRpuDataHeader *header=av_dovi_get_header(md);
+        header->disable_residual_flag=profile!=7;
+        header->bl_video_full_range_flag=profile==5;
+        av_dovi_get_color(md)->signal_color_space=profile==5?2:0;
+        AVDOVIDataMapping *map=av_dovi_get_mapping(md);
+        for(int c=0;c<3;c++){
+            map->nlq[c].nlq_offset=map->nlq[c].linear_deadzone_slope=0;
+            map->nlq[c].vdr_in_max=1024;
+            map->curves[c].poly_coef[0][1]=512;
+        }
+        AVFrame *ref=av_frame_clone(b);
+        assert(plz_process_picture(&layers,b,profile)==2);
+        assert(plz_row(b,0,4)[7]==200 && plz_row(b,1,3)[4]==200 && !layers.composed);
+        assert(plz_row(ref,0,4)[7]==400);
+        av_frame_free(&ref);av_frame_free(&b);
+    }
+    puts("Profile 5, Profile 7 MEL, Profile 8 mapping and missing FEL rejection passed");
+}
+
 int main(void) {
+    test_single();
     game_test();
     AVDOVIDecoderConfigurationRecord cfg = {
         .dv_profile=7, .bl_present_flag=1, .el_present_flag=1,

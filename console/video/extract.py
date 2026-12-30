@@ -22,7 +22,7 @@ def generate(output):
     ]
     if any("__m128" in part or "plz_dv_stream" in part for part in pieces):
         raise ValueError("Review portable decoder boundary after engine change")
-    output.write_text("\n".join(pieces))
+    output.write_text("\n".join(pieces).replace(">>!!i", ">>(i ? 1 : 0)"))
 
 
 if __name__ == "__main__":

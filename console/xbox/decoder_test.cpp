@@ -73,7 +73,7 @@ int main() {
         d->input.file=input;
         puts("Opening H.264 + AAC via the packaged UWP libraries");
         d->open(true,true);
-        require(d->width==96&&d->height==64&&d->motion&&!d->fel&&d->audio.codec);
+        require(d->width==96&&d->height==64&&d->motion&&!d->profile&&d->audio.codec);
         auto source=Decoder::create(d);
         require(bool(source));
         int64_t last=-1;
@@ -108,6 +108,49 @@ int main() {
         color.linear[0]=color.linear[4]=color.linear[8]=1;
         color.write(frame,p010.data(),true);
         require(abs(int(p010[0]>>6)-321)<=2&&p010.back()==(512<<6));
+        // Run real bytecode on Microsoft's software D3D11 device, including
+        // row padding, a nonuniform source and both enhancement scales.
+        Compute warp;warp.init(32,32,D3D_DRIVER_TYPE_WARP);
+        auto maps=std::make_unique<plz_curve[]>(3);
+        auto curves=std::make_unique<AVDOVIReshapingCurve[]>(3);
+        for(int c=0;c<3;c++) {
+            auto &m=maps[c];m.curve=&curves[c];curves[c].num_pivots=2;curves[c].pivots[1]=1023;
+            m.plain=1;
+            for(int k=0;k<3;k++)m.high[k]=1023;
+            for(int i=0;i<1024;i++) {
+                m.mapped[i]=float(i)/1024.f;m.mmr[i]=-1;
+                m.residual[i]=float(i-512)/4096.f;
+            }
+        }
+        for(int y=0;y<32;y++)for(int x=0;x<32;x++)plz_row(frame,0,y)[x]=200+7*x+9*y;
+        std::vector<uint16_t> gpu(p010.size());
+        for(int side:{0,16,32}) {
+            AVFrame *el=nullptr;
+            if(side) {
+                el=av_frame_alloc();require(el!=nullptr);
+                el->width=el->height=side;el->format=AV_PIX_FMT_YUV420P10LE;
+                require(av_frame_get_buffer(el,32)==0);
+                for(int c=0;c<3;c++)for(int y=0;y<(c?side/2:side);y++)
+                    for(int x=0;x<(c?side/2:side);x++)plz_row(el,c,y)[x]=uint16_t(450+x*3+y*2);
+            }
+            if(!side)for(int c=0;c<3;c++)maps[c].residual[0]=0;
+            warp.write(frame,el,maps.get(),color,gpu.data());
+            auto ref=av_frame_clone(frame);require(ref&&av_frame_make_writable(ref)>=0);
+            if(side){
+                std::vector<uint16_t> row(32);
+                for(int y=0;y<32;y++) {
+                    if(side==16)plz_expand_row(row.data(),el,0,y,frame->chroma_location);
+                    for(int x=0;x<32;x++){
+                        auto &v=plz_row(ref,0,y)[x];
+                        v=plz_sample(maps.get(),v,side==16?row[x]:plz_row(el,0,y)[x],v,512,512);
+                    }
+                }
+            }
+            color.write(ref,p010.data(),true);
+            for(size_t i=0;i<gpu.size();i++)require(!(gpu[i]&63)&&abs(int(gpu[i]>>6)-int(p010[i]>>6))<=2);
+            av_frame_free(&el);av_frame_free(&ref);
+        }
+        puts("D3D11 WARP single-layer, half and full FEL P010 output matched CPU");
         av_frame_free(&frame);
         puts("Xbox demux, neural playback, audio, seek, cancellation and P010 conversion passed");
         return 0;

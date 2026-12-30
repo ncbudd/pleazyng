@@ -16,7 +16,7 @@
         if(tiles.size()>=4){status.Text(L"Four panes selected. Open multiview or clear the selection.");return;}
         auto c=probe();c.automatic=automatic.IsOn();c.server=!src.fallback.empty();
         auto route=select(src.info,c);
-        bool convert=route==Path::convert||src.original.empty();
+        bool convert=route==Path::convert||route==Path::reshape||src.original.empty();
         if(route==Path::unavailable || (convert&&!c.server)||src.info.audio) {
             status.Text(L"Select a compatible video source.");return;
         }

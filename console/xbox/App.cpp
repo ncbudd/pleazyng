@@ -329,7 +329,7 @@ struct App : ApplicationT<App> {
         auto c=probe();
         append(label(S(L"System reports   HEVC Main10 ")+(c.main10?L"available":L"unknown")+
             (c.uhd?L"   •   4K":L"   •   4K unconfirmed")+(c.hdr?L"   •   HDR10":L"   •   HDR unconfirmed")+
-            L"\nProfile 7 FEL uses embedded software processing when compatible. Native Dolby Vision output is unavailable.",17));
+            L"\nDolby Vision conversion uses Direct3D or CPU when compatible. Native Dolby Vision output is unavailable.",17));
         if(!lastPath.empty())append(label(lastPath,17));
         button(L"Playback capabilities",[this]{playbackInfo();});
         provider.Focus(FocusState::Programmatic);
@@ -823,7 +823,7 @@ struct App : ApplicationT<App> {
             displayBusy=false;
             if(id!=generation || !engine){restoreDisplay();co_return;}
             // Keep system tone mapping available when the display cannot accept P010 PQ.
-            if(pq && !matched && decoder && decoder->fel) {recoverDecoder();co_return;}
+            if(pq && !matched && decoder && decoder->profile) {recoverDecoder();co_return;}
             auto playback=engine.PlaybackSession();
             if(current.ticks>0 && playback.CanSeek() && current.ticks<playback.NaturalDuration().count())
                 playback.Position(TimeSpan{current.ticks});
@@ -836,7 +836,7 @@ struct App : ApplicationT<App> {
         if(engine) {engine.Pause();screen.SetMediaPlayer(nullptr);engine.Close();}
         engine=MediaPlayer();
         auto dispatch=root.Dispatcher();
-        status.Text(decoder?(decoder->fel?L"Profile 7 • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
+        status.Text(decoder?(decoder->profile?L"Dolby Vision conversion • Embedded P010":L"Neural motion • SDR"):converted?L"Server conversion":L"System player");
         engine.MediaOpened([this,id,dispatch](auto const&,auto const&){
             dispatch.RunAsync(CoreDispatcherPriority::Normal,[this,id]{
                 if(id!=generation || !engine) return;

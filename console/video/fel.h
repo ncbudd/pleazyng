@@ -74,7 +74,8 @@ fail:
 
 // The same chroma siting and 1/8-pixel weights as plz_expand in ps5/native/fel.hpp.
 static void plz_expand_row(uint16_t *out, AVFrame *e, int plane, int y, enum AVChromaLocation bl) {
-    int w = e->width >> !!plane, h = e->height >> !!plane;
+    int sub = plane ? 1 : 0;
+    int w = e->width >> sub, h = e->height >> sub;
     int dx = plane ? plz_site_x(bl) - 2 * plz_site_x(e->chroma_location) : 0;
     int dy = (plane ? plz_site_y(bl) - 2 * plz_site_y(e->chroma_location) - 1 : -2) + 4 * (y & 1);
     int n = y / 2, other = n + (dy < 0 ? -1 : 1), wy = abs(dy);
@@ -88,9 +89,10 @@ static void plz_expand_row(uint16_t *out, AVFrame *e, int plane, int y, enum AVC
     }
 }
 
-static int plz_layers_apply(PlzLayers *s, AVFrame *b) {
+// Ownership of an exact timestamp match passes to the caller.
+static AVFrame *plz_layers_take(PlzLayers *s, AVFrame *b) {
     if (!s->enabled || b->pts == AV_NOPTS_VALUE ||
-        (b->best_effort_timestamp != AV_NOPTS_VALUE && b->best_effort_timestamp != b->pts)) return 0;
+        (b->best_effort_timestamp != AV_NOPTS_VALUE && b->best_effort_timestamp != b->pts)) return NULL;
     AVFrame *e = NULL;
     int n = 0;
     for (int i = 0; i < s->count; ++i) {
@@ -100,22 +102,70 @@ static int plz_layers_apply(PlzLayers *s, AVFrame *b) {
         else s->picture[n++] = frame;
     }
     s->count = n;
-    if (!e) return 0;
-    AVFrameSideData *side = av_frame_get_side_data(b, AV_FRAME_DATA_DOVI_METADATA);
-    plz_curve *t = NULL;
-    uint16_t *rows = NULL;
-    int applied = 0;
-    if (!side || !plz_fel_pair_valid(b, e)) goto done;
-    t = (plz_curve *)av_malloc(3 * sizeof(*t));
-    if (!t || !plz_fel_tables((const AVDOVIMetadata *)side->data, t)) goto done;
-    if (b->width != e->width && !(rows = (uint16_t *)av_malloc(3 * b->width * sizeof(*rows)))) goto done;
+    return e;
+}
+
+static inline int plz_profile5(const AVDOVIDecoderConfigurationRecord *dv) {
+    return dv && dv->dv_profile==5 && dv->rpu_present_flag && dv->bl_present_flag &&
+           !dv->el_present_flag && !dv->dv_bl_signal_compatibility_id;
+}
+
+static const AVDOVIMetadata *plz_metadata(const AVFrame *frame) {
+    const AVFrameSideData *sd=av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA);
+    if(!sd || !sd->data || sd->size<sizeof(AVDOVIMetadata))return NULL;
+    const AVDOVIMetadata *md=(const AVDOVIMetadata *)sd->data;
+    if(sd->size<sizeof(AVDOVIRpuDataHeader) || md->header_offset>sd->size-sizeof(AVDOVIRpuDataHeader) ||
+       sd->size<sizeof(AVDOVIDataMapping) || md->mapping_offset>sd->size-sizeof(AVDOVIDataMapping) ||
+       sd->size<sizeof(AVDOVIColorMetadata) || md->color_offset>sd->size-sizeof(AVDOVIColorMetadata))return NULL;
+    return md;
+}
+
+// 1 = genuine residual, 2 = RPU-only (P5, P7 MEL or P8.1), 0 = no transform.
+// Never mistake a missing FEL picture for MEL. plz_mapping_tables validates NLQ.
+static int plz_frame_tables(AVFrame *b,AVFrame *e,int profile,plz_curve *t) {
+    const AVDOVIMetadata *md=plz_metadata(b);
+    if(!md || !plz_fel_pair_valid(b,b) || b->pts==AV_NOPTS_VALUE ||
+       (b->best_effort_timestamp!=AV_NOPTS_VALUE && b->pts!=b->best_effort_timestamp))return 0;
+    if(profile==7 && e && plz_fel_pair_valid(b,e) && plz_fel_tables(md,t))return 1;
+    if(profile!=5 && profile!=7 && profile!=8)return 0;
+    return plz_mapping_tables(md,t,profile)?2:0;
+}
+
+static int plz_map_picture(AVFrame *b,AVFrame *e,plz_curve *t) {
+    uint16_t *rows=NULL;
+    int applied=0;
+    if(e && b->width!=e->width && !(rows=(uint16_t *)av_malloc(3*b->width*sizeof(*rows))))return 0;
+    const AVDOVIMetadata *md=NULL;
+    uint16_t simple[3][1024];
+    int polynomial=!e && t[0].plain && t[1].plain && t[2].plain;
+    if(polynomial) {
+        int identity=1;
+        for(int c=0;c<3;++c)for(int k=0;k<1024;++k){
+            simple[c][k]=plz_sample(t+c,k,0,0,0,0);
+            if(simple[c][k]!=k)identity=0;
+        }
+        if(identity)return 1;
+    }
     // Never modify reference pictures in the HEVC decoder.
     if (av_frame_make_writable(b) < 0) goto done;
+    // FFmpeg may relocate side data when copying a reference picture.
+    md=plz_metadata(b);
+    if(!md)goto done;
+    for(int c=0;c<3;c++)t[c].curve=av_dovi_get_mapping(md)->curves+c;
+    if(polynomial) {
+        for(int c=0;c<3;c++)for(int y=0;y<(c?b->height/2:b->height);y++) {
+            uint16_t *row=plz_row(b,c,y);
+            for(int x=0;x<(c?b->width/2:b->width);x++)row[x]=simple[c][row[x]&1023];
+        }
+        return 1;
+    }
     for (int y = 0; y < b->height; y += 2) {
         uint16_t *a = plz_row(b,0,y), *d = plz_row(b,0,y+1);
         uint16_t *u = plz_row(b,1,y/2), *v = plz_row(b,2,y/2);
         uint16_t *ea, *ed, *eu, *ev;
-        if (rows) {
+        if (!e) {
+            ea=ed=eu=ev=NULL;
+        } else if (rows) {
             ea = rows; ed = ea + b->width; eu = ed + b->width; ev = eu + b->width/2;
             plz_expand_row(ea,e,0,y,b->chroma_location);
             plz_expand_row(ed,e,0,y+1,b->chroma_location);
@@ -128,18 +178,29 @@ static int plz_layers_apply(PlzLayers *s, AVFrame *b) {
         for (int x = 0; x < b->width; x += 2) {
             int i = x/2, p = u[i], q = v[i], l = (a[x]+a[x+1]+d[x]+d[x+1]+2)/4;
             for (int k=x; k<x+2; k++) {
-                a[k] = plz_sample(t,a[k],ea[k],a[k],p,q);
-                d[k] = plz_sample(t,d[k],ed[k],d[k],p,q);
+                a[k] = plz_sample(t,a[k],e?ea[k]:0,a[k],p,q);
+                d[k] = plz_sample(t,d[k],e?ed[k]:0,d[k],p,q);
             }
-            u[i] = plz_sample(t+1,p,eu[i],l,p,q);
-            v[i] = plz_sample(t+2,q,ev[i],l,p,q);
+            u[i] = plz_sample(t+1,p,e?eu[i]:0,l,p,q);
+            v[i] = plz_sample(t+2,q,e?ev[i]:0,l,p,q);
         }
     }
-    s->composed++;
     applied = 1;
 done:
     av_free(rows);
-    av_free(t);
-    av_frame_free(&e);
     return applied;
+}
+
+static inline int plz_process_picture(PlzLayers *s,AVFrame *b,int profile) {
+    AVFrame *e=plz_layers_take(s,b);
+    plz_curve *tables=(plz_curve *)av_malloc(3*sizeof(*tables));
+    int mode=tables?plz_frame_tables(b,e,profile,tables):0;
+    if(mode && !plz_map_picture(b,mode==1?e:NULL,tables))mode=0;
+    if(mode==1)++s->composed;
+    av_frame_free(&e);av_free(tables);
+    return mode;
+}
+static inline int plz_layers_apply(PlzLayers *s,AVFrame *b) {
+    if(!s->enabled)return 0;
+    return plz_process_picture(s,b,7);
 }
