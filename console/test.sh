@@ -35,5 +35,5 @@ with zipfile.ZipFile(root/"test.cbz","w") as z:
     z.writestr("10.jpg","page10")
     z.writestr("2.png","page2")
 PY
-cc -std=c11 -pedantic -Wall -Wextra -Werror -Iconsole/common -Ips5/native console/tests/clients.c -lz -o "$tmp/clients"
+cc -std=c11 -O2 -pedantic -Wall -Wextra -Werror -Iconsole/common -Ips5/native console/tests/clients.c -lz -o "$tmp/clients"
 "$tmp/clients" "$tmp/test.epub" "$tmp/test.cbz"

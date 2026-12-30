@@ -70,7 +70,10 @@ static void test_soak(void) {
         }
         assert(s.best[kind]==1800000 && s.observed==1800000 && s.intervals==360 && !s.breaks);
         char report[512];assert(plz_soak_json(&s,report,sizeof report,1,0));
-        assert(strstr(report,"1800000") && !plz_soak_json(&s,report,16,0,0));
+        assert(strstr(report,"1800000"));
+        size_t need=strlen(report)+1;
+        assert(plz_soak_json(&s,report,need,1,0));
+        assert(!plz_soak_json(&s,report,need-1,1,0));
         p.at+=5000;
         for(int j=0;j<4;j++){p.position[j]+=5000;p.frames[j]+=120;}
         p.fel+=119;p.midpoints+=100;p.position[3]-=5000;
