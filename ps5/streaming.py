@@ -139,6 +139,24 @@ def protocol_sources(archive, target, prefixes):
         raise ValueError("Missing streaming dependencies")
 
 
+def steam_title_requests(ihs):
+    """Expose the existing gameid wire field in the PS5 client's older C API."""
+    header = ihs / "include/ihslib/client.h"
+    transport = ihs / "src/client/streaming.c"
+    proto = (ihs / "src/protobuf/discovery.pb-c.h").read_text()
+    field = "    IHS_StreamInterface streamingInterface;"
+    desktop = "    message.stream_desktop = true;"
+    if (header.read_text().count(field) != 1 or transport.read_text().count(desktop) != 1
+            or "uint64_t gameid;" not in proto or "has_gameid;" not in proto):
+        raise ValueError("Review the pinned PS5 Steam request structure")
+    header.write_text(header.read_text().replace(field, field + "\n    uint64_t gameId;"))
+    transport.write_text(transport.read_text().replace(desktop, """    message.stream_desktop = request.gameId == 0;
+    if (request.gameId) {
+        message.has_gameid = true;
+        message.gameid = request.gameId;
+    }"""))
+
+
 def stage(tree):
     output, src = tree / "streaming", tree / "streaming-source"
     output.mkdir()
@@ -152,6 +170,7 @@ def stage(tree):
                       "third_party/moonlight-common-c", "third_party/mbedtls", "third_party/opus"))
     protocol_sources(src / "steam-source.tar.gz", tree / "third_party/steam",
                      ("src", "platform/ps5", "patches/ihslib", "third_party/ihslib", "third_party/protobuf-c"))
+    steam_title_requests(tree / "third_party/steam/third_party/ihslib")
     for file in (output / "assets").rglob("*"):
         if file.is_file() and (tree / "projects/evoplayer" / file.relative_to(output)).exists():
             raise ValueError(f"Streaming asset would replace a player asset: {file.name}")
