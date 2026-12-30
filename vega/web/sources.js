@@ -108,6 +108,18 @@ export async function setupSources(play, storage) {
   const tell = message => { info.textContent = message; };
   let rows = [], items = [], active, writable = false;
   const selected = () => list.selectedIndex < 0 ? undefined : rows[Number(list.value)];
+  const filter = get("filter");
+  const track = () => tracks.selectedIndex < 0 ? undefined : items[Number(tracks.value)];
+  function choices() {
+    const query = filter.value.trim().toLowerCase();
+    tracks.replaceChildren();
+    items.forEach((row, i) => {
+      if (row.name.toLowerCase().includes(query)) tracks.add(new Option(row.name, String(i)));
+    });
+    tracks.disabled = get("play").disabled = get("queue").disabled = !tracks.length;
+    get("download").hidden = !track();
+  }
+  filter.oninput = choices;
   function reset() {
     active?.abort();
     active = null;
@@ -168,7 +180,8 @@ export async function setupSources(play, storage) {
       if (active !== controller) return;
       items = entries;
       if (!items.length) return tell("No HTTPS tracks found.");
-      items.forEach((row, i) => tracks.add(new Option(row.name, String(i))));
+      filter.value = "";
+      choices();
       get("results").hidden = false;
       tracks.focus();
       tell(item.name + " · " + items.length + (items.length === maxEntries ? " (limit reached)" : ""));
@@ -206,8 +219,20 @@ export async function setupSources(play, storage) {
     change(rows.filter(row => row !== selected()));
   };
   get("play").onclick = () => {
-    const row = items[tracks.selectedIndex];
+    const row = track();
     if (row) { tell(row.name); play(row.url); }
+  };
+  get("queue").onclick = () => {
+    if (!track()) return;
+    const owner = active;
+    const queue = Array.from(tracks.options).slice(tracks.selectedIndex).map(option => items[Number(option.value)]);
+    function advance() {
+      if (active !== owner || !queue.length) return;
+      const row = queue.shift();
+      tell(row.name + " · " + queue.length + " remaining");
+      play(row.url, advance);
+    }
+    advance();
   };
   try {
     rows = decodeSources(await storage({op:"get"}));
@@ -218,5 +243,5 @@ export async function setupSources(play, storage) {
   render();
   get("save").disabled = !writable;
   get("controls").disabled = false;
-  return selected;
+  return {selected, track};
 }

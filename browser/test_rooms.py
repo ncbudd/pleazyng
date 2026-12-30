@@ -210,10 +210,18 @@ def exercise_remote_files(browser, site, kit, clip, vega=False):
         req = route.request
         assert not any(k in req.all_headers() for k in ("authorization", "cookie", "referer"))
         filename = req.url.split("/")[-1]
+        if filename == "feed.xml":
+            route.fulfill(body="""<rss><channel>
+                <item><title>Other</title><enclosure url="other.mp3" type="audio/mpeg"/></item>
+                <item><title>Pulse</title><enclosure url="pulse.mp3" type="audio/mpeg"/></item>
+                </channel></rss>""", content_type="application/rss+xml", headers={"Access-Control-Allow-Origin": "*"})
+            return
+        if filename == "other.mp3":
+            filename = "pulse.mp3"
         if filename == "test.webm":
             path = clip
         else:
-            assert filename in ("sync.srt", "pages.cbz", "text.txt")
+            assert filename in ("sync.srt", "pages.cbz", "text.txt", "pulse.mp3")
             path = Path(kit)/"media"/filename
         route.fulfill(path=path, headers={"Access-Control-Allow-Origin": "*"})
     page.route(base + "**", serve)
@@ -231,6 +239,7 @@ def exercise_remote_files(browser, site, kit, clip, vega=False):
     page.get_by_text("2 captions loaded").wait_for()
     assert not page.input_value("#caption-url")
     page.get_by_text("Read on this device").click()
+    page.fill("#book-name", "Fixture book")
     for filename in ("text.txt", "pages.cbz"):
         page.fill("#book-url", base + filename)
         page.get_by_role("button", name="Open book").click()
@@ -244,9 +253,45 @@ def exercise_remote_files(browser, site, kit, clip, vega=False):
         page.fill("#book-url", address)
         page.get_by_role("button", name="Open book").click()
         page.get_by_text("Check the file type", exact=False).wait_for()
+    page.get_by_text("Saved media, playlists and podcasts", exact=True).click()
+    page.select_option("#sources-kind", "feed")
+    page.fill("#sources-name", "News")
+    page.fill("#sources-url", base + "feed.xml")
+    page.locator("#sources-form button").first.click()
+    page.click("#sources-queue")
+    until(page, "document.querySelector('video').src.endsWith('other.mp3') && document.querySelector('video').currentTime > 0.1")
+    page.evaluate("document.querySelector('video').playbackRate = 4")
+    until(page, "document.querySelector('video').src.endsWith('pulse.mp3') && document.querySelector('video').currentTime > 0.1")
+    page.fill("#sources-filter", "pulse")
+    assert page.locator("#sources-tracks option").all_text_contents() == ["Pulse"]
+    page.click("#sources-download")
+    until(page, "document.querySelector('#offline-list').length === 1")
+    assert "Pulse" in page.locator("#offline-list").text_content()
+    page.click("#offline-play")
+    until(page, "document.querySelector('video').currentTime > 0.1 && document.querySelector('video').src.startsWith('blob:')")
+    page.evaluate("const v = document.querySelector('video'); v.pause(); v.currentTime = 5")
+    until(page, "!document.querySelector('video').seeking")
+    page.reload()
+    page.route(base + "**", lambda route: route.abort())
+    page.get_by_text("Read on this device").click()
+    page.click("#book-read")
+    until(page, "document.querySelector('#reader article').textContent.includes('Paragraph')")
+    page.click("#reader button:last-child")
+    page.click("#book-delete")
+    until(page, "document.querySelector('#book-shelf').length === 0")
+    page.get_by_text("Saved media, playlists and podcasts", exact=True).click()
+    page.click("#offline-play")
+    until(page, "document.querySelector('video').currentTime > 0.1 && !document.querySelector('video').seeking")
+    assert page.evaluate("document.querySelector('video').currentTime") >= 4.8
+    page.click("#offline-remove")
+    until(page, "document.querySelector('#offline-list').length === 0")
+    page.evaluate("document.querySelector('video').pause()")
+    page.reload()
+    until(page, "!document.querySelector('#offline-controls').hidden")
+    assert page.locator("#offline-list option").count() == 0
     assert "files.example" not in page.evaluate("JSON.stringify(localStorage)")
     page.close()
-    print("HTTPS text, CBZ, captions, credential isolation and address rejection passed")
+    print("HTTPS reader, captions, RSS, offline storage, resume and credential isolation passed")
 
 
 def exercise_games(browser, site):

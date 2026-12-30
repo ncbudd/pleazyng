@@ -231,7 +231,7 @@ def reports(catalog):
                                   "Play and delete the copy. Cancel another transfer and check for partial copies.")
         if platform in ("browser", "vega"):
             cases["read"] = ("Open HTTPS /pages.cbz and /text.txt. Turn a page, close and reopen to verify resume. "
-                             "Check the colors in the comic and reject an oversized download.")
+                             "Check comic colors. Save a named copy, restart offline, read and remove it. Reject an oversized download.")
             cases["captions"] = ("Play /sync.mp4 and load HTTPS /sync.srt. Seek, apply a two-second delay, "
                                  "remove captions and check that cues do not leak into the next video.")
             cases["localIptvRecording"] = ("Save /live.ts as Audio or video. Record, stop and play the clip offline. "
@@ -239,7 +239,7 @@ def reports(catalog):
             cases["watchTogether"] = ("Host with a shared title on sync.mp4. Join from another client. Verify guest playback, "
                                       "pause, seek, title mismatch, disconnect and manual rejoin.")
             cases["downloads"] = ("Save /pulse.mp3 as an audio file and download it. Remove the URL, go offline, "
-                                  "restart, play the copy and delete it. Check cancellation separately.")
+                                  "restart, play the copy and delete it. Repeat with a filtered /podcast.xml episode, test resume and cancellation.")
         if platform in ("switch2", "xboxSeriesS", "xboxSeriesX"):
             cases.update(
                 directMoonlight="No gateway. Pair by PIN, select an app, verify stereo audio and pad, cancel, reconnect.",

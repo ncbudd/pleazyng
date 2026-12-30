@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.18`.
+Catalog revision: `2026-12-30.19`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -35,7 +35,7 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 |---|---|---|---|---|
 | [Independent files, books and music](../../lib/navigation/navigation_tabs.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, roku, vega, harmonyos, browser | source-controller / source | Independent sources remain browsable when media servers are unreachable. Each source still needs its own network or file access. |
 | ↳ Independent files, books and music on ps5 | limited | ps5 | ps5-hub / source | The native Hub provides local and remote browsing and a controller reader. |
-| ↳ Independent files, books and music on switch2 | limited | switch2 | switch2-sd / source | Browse local and network media. Read EPUB text, CBZ and plain text from the Books folder. |
+| ↳ Independent files, books and music on switch2 | limited | switch2 | switch2-sd / source | Browse local and network media. Read EPUB text, CBZ and plain text from Books. Play local audio, browse HTTPS RSS and save listening positions. |
 | ↳ Independent files, books and music on xboxSeriesS | limited | xboxSeriesS | xbox-files / source | Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text. |
 | ↳ Independent files, books and music on xboxSeriesX | limited | xboxSeriesX | xbox-files / source | Direct URLs and the system file picker where available. The reader supports EPUB text, CBZ, PDF and plain text. |
 | ↳ Independent files, books and music on roku | limited | roku | roku-saved-media / source | Named public HTTPS streams, M3U playlists with absolute URLs and RSS podcasts. Search and favorite saved sources. Read HTTPS plain text up to 2 MiB with page memory. Add a public HTTPS SRT, TTML or DFXP track to the next public video. |
@@ -44,11 +44,11 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Independent files, books and music on browser | limited | browser | browser-saved-media / source | Local audio and video, SRT and WebVTT, UTF-8 text, text chapters from EPUB and CBZ image pages with position memory. Save public HTTPS media, M3U playlists and RSS feeds. Server browsing needs cross-origin access. |
 | [Offline downloads](../../lib/providers/download_provider.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, harmonyos, roku | download-manager / storage | Requires a writable download location and a downloadable source. Device suspension and OS background limits remain platform dependent. |
 | ↳ Offline downloads on ps5 | limited | ps5 | ps5-downloads / storage | Manual and automatic downloads depend on the source and available local storage. |
-| ↳ Offline downloads on switch2 | limited | switch2 | switch2-sd / storage | The pinned player supports offline server downloads to the card. |
+| ↳ Offline downloads on switch2 | limited | switch2 | switch2-sd / storage | Download server items and HTTPS podcast episodes to SD. Podcast episodes are saved before playback and are limited to 512 MiB each. |
 | ↳ Offline downloads on xboxSeriesS | limited | xboxSeriesS | xbox-local / storage | Foreground downloads of supported direct URLs and downloadable Jellyfin or Emby titles need a known length and local storage. |
 | ↳ Offline downloads on xboxSeriesX | limited | xboxSeriesX | xbox-local / storage | Foreground downloads of supported direct URLs and downloadable Jellyfin or Emby titles need a known length and local storage. |
-| ↳ Offline downloads on browser | limited | browser | web-offline-files / storage | Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
-| ↳ Offline downloads on vega | limited | vega | web-offline-files / storage | Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
+| ↳ Offline downloads on browser | limited | browser | web-offline-files / storage | Save named books, public media files and direct RSS or playlist entries. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
+| ↳ Offline downloads on vega | limited | vega | web-offline-files / storage | Save named books, public media files and direct RSS or playlist entries. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
 | ↳ Offline downloads on harmonyos | limited | harmonyos | harmony-offline-files / storage | Download direct public audio and video files to app storage for local playback. No media account downloads or interrupted transfer resume. |
 | ↳ Offline downloads on roku | limited | roku | roku-cachefs / storage | Cached copies of saved public HTTPS MP4, MP3, M4A or M4B files with a known size. The Roku cache is evictable and copies may disappear on reboot. Check local playback on the target device. |
 | [Games library](../../lib/screens/settings/services_settings_screen.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, harmonyos, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, roku | games / source | Games is visible by default on supported builds and can be hidden per profile. Browsing and connecting a game library do not establish receiver or emulator availability. |

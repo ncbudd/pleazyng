@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.18",
+  "revision": "2026-12-30.19",
   "platforms": [
     "android",
     "androidTv",
@@ -82,7 +82,7 @@
           "backend": "switch2-sd",
           "requirement": "source",
           "limits": {},
-          "note": "Browse local and network media. Read EPUB text, CBZ and plain text from the Books folder.",
+          "note": "Browse local and network media. Read EPUB text, CBZ and plain text from Books. Play local audio, browse HTTPS RSS and save listening positions.",
           "evidence": [
             "console/switch2/extras.c",
             "console/switch2/prepare.py"
@@ -229,9 +229,10 @@
           "backend": "switch2-sd",
           "requirement": "storage",
           "limits": {},
-          "note": "The pinned player supports offline server downloads to the card.",
+          "note": "Download server items and HTTPS podcast episodes to SD. Podcast episodes are saved before playback and are limited to 512 MiB each.",
           "evidence": [
             "console/switch2/lock.json",
+            "console/switch2/podcast.c",
             "docs/maintainers/console-ports.md"
           ]
         },
@@ -264,7 +265,7 @@
             "maxFileMiB": 64,
             "maxTotalMiB": 256
           },
-          "note": "Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
+          "note": "Save named books, public media files and direct RSS or playlist entries. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
           "evidence": [
             "vega/web/offline.js",
             "vega/web/player.js",
@@ -280,7 +281,7 @@
             "maxFileMiB": 64,
             "maxTotalMiB": 256
           },
-          "note": "Save a direct public audio or video file from saved sources. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
+          "note": "Save named books, public media files and direct RSS or playlist entries. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume.",
           "evidence": [
             "vega/web/offline.js",
             "vega/web/player.js"

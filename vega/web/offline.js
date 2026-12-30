@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Save direct public files only. The object store has no addresses, auth
+// Save user-selected media and books only. The object store has no addresses, auth
 // headers, cookies or persistent file handles. Blob URLs last one playback.
 import { capture } from "./record.js";
 
@@ -66,7 +66,16 @@ export function openFiles() {
           query.onsuccess = () => done(query.result);
         }),
         remove: id => transaction("readwrite", store => store.delete(id)),
-        save: (name, blob) => transaction("readwrite", (store, done) => {
+        progress: (id, seconds) => transaction("readwrite", store => {
+          const query = store.get(id);
+          query.onsuccess = () => {
+            const row = query.result;
+            // A delayed event must never restore a deleted copy.
+            if (row && !row.book && Number.isFinite(seconds) && seconds >= 0)
+              store.put({...row, seconds});
+          };
+        }),
+        save: (name, blob, book = "") => transaction("readwrite", (store, done) => {
           const query = store.getAll();
           query.onsuccess = () => {
             const used = query.result.reduce((sum, row) => sum + row.blob.size, 0);
@@ -74,7 +83,7 @@ export function openFiles() {
               store.transaction.abort();
               return;
             }
-            const entry = store.add({name, blob});
+            const entry = store.add({name, blob, book});
             entry.onsuccess = () => done(entry.result);
           };
         }),
@@ -83,7 +92,8 @@ export function openFiles() {
   });
 }
 
-export async function setupOffline(selected, play) {
+export async function setupOffline({selected, track}, play) {
+  const download = document.getElementById("sources-download");
   const get = id => document.getElementById("offline-" + id);
   const list = get("list"), status = get("status");
   const tell = message => { status.textContent = message; };
@@ -92,25 +102,48 @@ export async function setupOffline(selected, play) {
     db = await openFiles();
     await refresh();
   } catch {
+    download.disabled = true;
     return tell("Device downloads unavailable here.");
   }
   get("controls").hidden = false;
   function buttons() {
     get("play").disabled = get("remove").disabled = !items.length;
-    get("save").disabled = !!active;
+    get("save").disabled = download.disabled = !!active;
     get("cancel").hidden = !active || recording;
     get("record").disabled = get("minutes").disabled = !!active;
     get("stop").hidden = get("discard").hidden = !recording;
   }
   async function refresh() {
-    items = await db.list();
+    items = (await db.list()).filter(row => !row.book);
     list.replaceChildren();
     for (const row of items) list.add(new Option(row.name + " · " + (row.blob.size / 1048576).toFixed(1) + " MiB", row.id));
     buttons();
   }
   get("play").onclick = () => {
     const item = items[list.selectedIndex];
-    if (item) play(URL.createObjectURL(item.blob));
+    if (!item) return;
+    play(URL.createObjectURL(item.blob), (video, url) => {
+      const events = new AbortController();
+      const options = {signal:events.signal};
+      let savedAt = Date.now();
+      const save = () => {
+        if (video.src !== url || !video.readyState || !Number.isFinite(video.duration)) return;
+        const seconds = video.ended || video.currentTime >= video.duration - 0.5 ? 0 : video.currentTime;
+        if (!Number.isFinite(seconds) || seconds < 0 || item.seconds === seconds) return;
+        savedAt = Date.now();
+        item.seconds = seconds;
+        const row = items.find(row => row.id === item.id);
+        if (row) row.seconds = seconds;
+        db.progress(item.id, seconds).catch(() => tell("Playback position could not be saved."));
+      };
+      video.addEventListener("loadedmetadata", () => {
+        if (video.src === url && item.seconds > 0 && item.seconds < video.duration) video.currentTime = item.seconds;
+      }, options);
+      video.addEventListener("timeupdate", () => { if (Date.now()-savedAt > 15000) save(); }, options);
+      for (const event of ["pause", "seeked", "ended"]) video.addEventListener(event, save, options);
+      window.addEventListener("pagehide", save, options);
+      return () => { save(); events.abort(); };
+    });
   };
   get("remove").onclick = async () => {
     const item = items[list.selectedIndex];
@@ -166,8 +199,12 @@ export async function setupOffline(selected, play) {
     }
   };
   get("cancel").onclick = () => active?.abort();
-  get("save").onclick = async () => {
-    const item = selected();
+  download.onclick = () => {
+    const row = track();
+    if (row) saveFile({...row, kind:"media"});
+  };
+  get("save").onclick = () => saveFile(selected());
+  async function saveFile(item) {
     if (!item || item.kind !== "media") return tell("Select a saved audio or video file first.");
     if (active) return;
     const controller = active = new AbortController();
@@ -190,5 +227,5 @@ export async function setupOffline(selected, play) {
       active = null;
       buttons();
     }
-  };
+  }
 }

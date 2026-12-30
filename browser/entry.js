@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { captions } from "./captions.js";
 import { setupReader } from "./reader.js";
+import { openFiles } from "../vega/web/offline.js";
 import "../vega/web/player.js";
 
 const main = document.querySelector("main");
@@ -33,7 +34,7 @@ library.append(title("h2","Sources"), ...Array.from(main.children));
 for (const button of library.querySelectorAll("[data-provider]")) button.textContent = button.dataset.provider;
 controls.querySelector("#strength").setAttribute("aria-label","Video processing");
 captions(library, video, screen);
-setupReader(library, video);
+setupReader(library, video, true, openFiles);
 workspace.append(picture, library);
 main.append(brand, workspace);
 window.addEventListener("keydown", event => {

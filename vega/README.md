@@ -118,3 +118,16 @@ The file server must allow direct cross-origin reads without cookies or
 redirects. The address must end in the file extension. Limits are 8 MiB for
 plain text, 64 MiB for books and 2 MiB for subtitles. Test compressed
 archives and caption rendering in the target WebView.
+
+## Offline reading and listening
+
+To keep a book, enter a name before opening it. Choose **Read offline**
+to return to a copy, or **Delete book** to remove it. A blank name opens
+the book without saving a copy. Books and media share the same allowance
+of 32 files, 64 MiB per file and 256 MiB total where IndexedDB is available.
+
+Open an RSS feed or M3U playlist and filter the titles. **Play from here**
+continues through the filtered list. **Download this track** saves one
+direct public audio or video file without query parameters. The player
+remembers the last position of offline media on pause and resets it when
+playback ends. Removing a source leaves offline copies in place.

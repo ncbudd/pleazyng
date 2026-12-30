@@ -188,8 +188,11 @@
             <button id="sources-remove">Remove</button>
           </div>
           <div id="sources-results" hidden class="actions">
+            <input type="search" id="sources-filter" placeholder="Find a channel or episode" aria-label="Filter channels or episodes" />
             <select id="sources-tracks" aria-label="Channels or episodes"></select>
             <button id="sources-play">Play</button>
+            <button id="sources-queue">Play from here</button>
+            <button id="sources-download" hidden>Download this track</button>
           </div>
           <div role="status" id="sources-message"></div>
           <form id="sources-form" autocomplete="off">

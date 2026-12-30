@@ -72,7 +72,7 @@ Choose **Read on this device** for UTF-8 text (8 MiB maximum), CBZ comics
 with JPEG, PNG or WebP pages, and EPUB text chapters. Book archives must
 be unencrypted, up to 512 MiB, with at most 5,000 entries. ZIP64, fixed
 layout and scripted EPUBs are unsupported. Reopen the file to resume.
-Only a fingerprint and the last page stay in site storage for up to
+By default a fingerprint and the last page stay in site storage for up to
 100 books. Use **Previous**, **Next** or the left and right arrow keys.
 
 With a video open, choose **Subtitles** for a UTF-8 SRT or WebVTT file
@@ -88,3 +88,16 @@ subtitles to 2 MiB. Links are cleared on submission.
 Run `python3 browser/test_rooms.py SITE_DIR KIT_DIR` with Playwright
 Chromium and FFmpeg for local room, multiview, caption and reading tests.
 The room relay is simulated inside Playwright.
+
+## Offline reading and listening
+
+To keep a book, enter a name before opening it. Choose **Read offline**
+to return to a copy, or **Delete book** to remove it. A blank name opens
+the book without saving a copy. Books and media share the same allowance
+of 32 files, 64 MiB per file and 256 MiB total where IndexedDB is available.
+
+Open an RSS feed or M3U playlist and filter the titles. **Play from here**
+continues through the filtered list. **Download this track** saves one
+direct public audio or video file without query parameters. The player
+remembers the last position of offline media on pause and resets it when
+playback ends. Removing a source leaves offline copies in place.

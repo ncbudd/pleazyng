@@ -149,7 +149,7 @@ async function fingerprint(file) {
   return Array.from(id, v => v.toString(16).padStart(2,"0")).join("");
 }
 
-export function setupReader(parent, video, local = true) {
+export function setupReader(parent, video, local, openFiles) {
   const block = document.createElement("details");
   block.innerHTML = '<summary>Read on this device</summary><label>Text, EPUB or CBZ<input type="file" accept=".txt,.epub,.cbz" id="book-file"></label>' +
     '<small>EPUB chapters open as text. Reopen the same file to resume. HTTPS books up to 64 MiB.</small><div role="status"></div>';
@@ -201,18 +201,72 @@ export function setupReader(parent, video, local = true) {
     if (event.key === "ArrowLeft") back.click();
     if (event.key === "ArrowRight") next.click();
   };
-  fileControl(block, input, status, "book", local, async file => {
+  const shelf = document.createElement("div");
+  shelf.hidden = true;
+  shelf.innerHTML = '<label>Keep the next book offline as <input maxlength="100" id="book-name" placeholder="Leave blank to open once"></label>' +
+    '<small>Saved books share download storage. Up to 64 MiB each, 32 files and 256 MiB total.</small>' +
+    '<div class="actions"><select aria-label="Offline books" id="book-shelf"></select>' +
+    '<button id="book-read">Read offline</button><button id="book-delete">Delete book</button></div>';
+  const list = shelf.querySelector("select"), name = shelf.querySelector("input");
+  const [read, remove] = shelf.querySelectorAll("button");
+  block.querySelector("summary").after(shelf);
+  let db, copies = [];
+  async function refresh() {
+    copies = (await db.list()).filter(row => ["cbz","epub","txt"].includes(row.book));
+    list.replaceChildren(...copies.map(row => new Option(row.name, row.id)));
+    read.disabled = remove.disabled = list.disabled = !copies.length;
+  }
+  openFiles().then(async storage => {
+    db = storage;
+    await refresh();
+    shelf.hidden = false;
+  }).catch(() => { status.textContent = "Offline storage unavailable. You can still read books."; });
+  read.onclick = () => {
+    const copy = copies[list.selectedIndex];
+    if (copy && !input.disabled) {
+      cancel();
+      open(new File([copy.blob], "offline." + copy.book), true);
+    }
+  };
+  remove.onclick = async () => {
+    const copy = copies[list.selectedIndex];
+    if (!copy) return;
+    remove.disabled = true;
+    try {
+      await db.remove(copy.id);
+      await refresh();
+      status.textContent = "Offline book removed.";
+    } catch {
+      remove.disabled = false;
+      status.textContent = "Could not remove this copy.";
+    }
+  };
+  const cancel = fileControl(block, input, status, "book", local, file => open(file, false));
+  async function open(file, offline) {
     status.textContent = "Opening…";
     input.disabled = true;
     try {
       book = await openBook(file);
       id = await fingerprint(file);
       const saved = history().find(x => x.id === id)?.page ?? 0;
+      let message = "";
+      const title = name.value.trim();
+      if (!offline && title && db) {
+        try {
+          check(!/https?:\/\/|[\x00-\x1f]/i.test(title));
+          const extension = file.name.split(".").pop().toLowerCase();
+          const savedId = await db.save(title, file.slice(), extension);
+          await refresh();
+          list.value = String(savedId);
+          message = "Saved for offline reading.";
+        } catch { message = "Opened once. Check the book name, file size and available storage."; }
+        name.value = "";
+      }
       video.pause();
       panel.showModal();
-      status.textContent = "";
+      status.textContent = message;
       await show(Math.max(0,Math.min(saved,book.length-1)));
     } catch { book = null; status.textContent = "Try a UTF-8 text file, a text EPUB or an unencrypted CBZ."; }
     finally { input.disabled = false; }
-  });
+  }
 }

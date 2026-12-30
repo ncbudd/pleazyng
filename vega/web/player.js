@@ -4,7 +4,7 @@ import { setupGames } from "./games.js";
 import { setupPanes } from "./panes.js";
 import { setupRoom } from "./room.js";
 import { playWithRecovery } from "./recovery.js";
-import { setupOffline } from "./offline.js";
+import { openFiles, setupOffline } from "./offline.js";
 import { setupSources } from "./sources.js";
 import { setupLibrary } from "./library.js";
 import { ALL_FORMATS, CanvasSink, Input, UrlSource } from "mediabunny";
@@ -16,8 +16,10 @@ const output = document.querySelector("#output");
 const status = document.querySelector("#status");
 const strength = document.querySelector("#strength");
 let openSequence = 0;
-let objectURL = "";
+let objectURL = "", finishOffline;
 function retireFile() {
+  finishOffline?.();
+  finishOffline = undefined;
   if (objectURL) URL.revokeObjectURL(objectURL);
   objectURL = "";
 }
@@ -100,7 +102,10 @@ async function sourceStorage(request) {
   if (request.op === "set") localStorage.setItem(key, request.value);
 }
 
-setupSources(playVideo, sourceStorage).then(selected => setupOffline(selected, playVideo));
+setupSources(playVideo, sourceStorage).then(sources => setupOffline(sources, (url, watch) => {
+  playVideo(url);
+  finishOffline = watch(video, url);
+}));
 setupLibrary(playVideo, () => {
   ++openSequence;
   retireFile();
@@ -138,7 +143,7 @@ if (browserEdition) {
 if (!browserEdition) {
   const panel = document.getElementById("documents");
   captions(panel, video, document.getElementById("screen"), false);
-  setupReader(panel, video, false);
+  setupReader(panel, video, false, openFiles);
 }
 setupGames(browserEdition, bridgeRequest);
 

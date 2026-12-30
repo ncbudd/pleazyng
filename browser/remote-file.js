@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Files opened here are independent of media accounts and of offline storage.
+// Fetch without account headers or cookies. Only the reader can save an explicit offline copy.
 export async function remoteFile(value, kind, signal) {
   const url = new URL(value);
   const extension = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase();
@@ -25,7 +25,10 @@ export async function remoteFile(value, kind, signal) {
       if (size > cap) throw Error("File too large");
       chunks.push(result.value);
     }
-    if (!size) throw Error("Empty file");
+    const declared = Number(response.headers.get("content-length"));
+    if (!size || (declared && response.headers.get("content-encoding") === "identity" && declared !== size))
+      throw Error("Empty or incomplete file");
+    signal?.throwIfAborted();
     complete = true;
     return new File(chunks, "remote." + extension);
   } finally {
