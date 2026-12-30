@@ -4187,6 +4187,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Semantics(
+                      container: true,
                       button: true,
                       label: t.common.back,
                       onTap: _popMediaDetail,

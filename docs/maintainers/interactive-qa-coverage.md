@@ -4683,3 +4683,21 @@ the Android-only Java binding from becoming a Windows startup requirement.
 The Windows workflow regression checks that CMake target rule; all 10 tests in
 `scripts.checks.test_windows_desktop_interactive_workflow` pass. Exact-source
 Windows x64 and ARM64 launch and interaction qualification remains pending.
+
+### Linux Movie Details Back semantics boundary — 2026-12-30 15:28 UTC
+
+Exact-source Linux run
+[`52777045715`](https://github.com/snapetech-org/pleazyng/actions/runs/52777045715)
+used commit `72732148978501af4cd5ff367c5d70b36ba1f033`. ARM64 launched Pleazyng
+and completed the interactive destinations, but AT-SPI still exposed the
+Movie Details Back as an unnamed push button. Its captured tree has that
+button at index 10; the same run's Settings tree exposes a named `Back` node.
+The ARM64 evidence is retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52777045715/linux-failure/arm64/`.
+The unfinished x64 job was canceled after preserving its run snapshot.
+
+The next fix makes the labeled Back semantics an explicit container boundary,
+so the Linux accessibility bridge receives a distinct named button node. The
+focused widget regression now asserts that boundary in addition to the label,
+button role and tap action. Exact-source Linux x64 and ARM64 requalification
+must still confirm the native AT-SPI name and clean walkthrough.

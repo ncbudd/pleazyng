@@ -2038,6 +2038,10 @@ void main() {
 
       final back = find.bySemanticsLabel(t.common.back);
       expect(back, findsOneWidget);
+      final boundary = find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.container && widget.properties.label == t.common.back,
+      );
+      expect(boundary, findsOneWidget);
       final backSemantics = tester.getSemantics(back).getSemanticsData();
       expect(backSemantics.flagsCollection.isButton, isTrue);
       expect(backSemantics.hasAction(SemanticsAction.tap), isTrue);
