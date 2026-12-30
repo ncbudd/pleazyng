@@ -28,6 +28,26 @@ class Reports(unittest.TestCase):
         self.assertIn("watchTogether", self.templates["switch2"]["cases"])
         self.assertNotIn("modeTest", self.templates["switch2"]["cases"])
 
+    def test_distribution_coverage(self):
+        catalog = json.loads((hardware.HERE.parents[1] / "docs/product/capabilities.json").read_text())
+        editions = dict(hardware.edition_reports(catalog, self.templates))
+        self.assertEqual(len(editions), sum(len(v) for v in catalog["editions"].values()))
+        self.assertNotIn("moonlight", editions["ios-appleStore"]["cases"])
+        self.assertEqual(editions["ios-appleStore"]["coverage"]["moonlight"], "restricted")
+        self.assertIn("moonlight", editions["ios-direct"]["cases"])
+        data = copy.deepcopy(editions["xboxSeriesX-direct"])
+        data.update(model="X", firmware="test", display="test", build="one")
+        for case in data["cases"].values():
+            case.update(status="pass", evidence="synthetic")
+        matrix = hardware.edition_matrix(editions, [data])
+        self.assertEqual(matrix["xboxSeriesX-direct"]["status"], "recorded")
+        self.assertEqual(matrix["xboxSeriesS-direct"]["status"], "untested")
+        data["cases"]["neural4k"]["status"] = "blocked"
+        self.assertEqual(hardware.edition_matrix(editions, [data])["xboxSeriesX-direct"]["status"], "review")
+        for bad in [[data, data], [dict(data, distribution="googlePlay")], [dict(data, coverage={})]]:
+            with self.assertRaises(ValueError):
+                hardware.edition_matrix(editions, bad)
+
     def test_missing_evidence_and_unsupported_cases(self):
         case = self.data["cases"]["p7fel"]
         for state in ["untested", "automatic"]:

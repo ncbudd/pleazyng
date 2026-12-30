@@ -151,17 +151,41 @@ def reports(catalog):
                 neural4k="Enable neural processing on 4K24 BT.709 SDR motion. Check midpoint coverage for 30 minutes.",
                 grid4k="Run four independent UHD sources for 30 minutes. Verify each output visually and save timing.")
         if platform in ("xboxSeriesS", "xboxSeriesX"):
-            cases["dvPlayback"]="Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."
+            cases["dvPlayback"] = "Play a supported P5 or P8.1. Check selected track and independent HDMI capture, then test fallback."
             cases["modeTest"] = "Test each advertised HDMI mode, then check timed restore and Back"
         yield platform, {"model": "", "firmware": "", "build": "", "distribution": "", "display": "",
                          "platform": platform, "catalog": catalog["revision"],
                          "cases": {k: {"test": v, "status": "untested", "evidence": ""} for k, v in cases.items()}}
 
 
+def edition_reports(catalog, templates):
+    # The same platform can have different features in store and direct builds.
+    # Keep the cross-platform smoke checks and replace only the catalog cases.
+    for platform, channels in catalog["editions"].items():
+        for channel in channels:
+            template = templates[platform]
+            cases = dict(template["cases"])
+            coverage = {}
+            for key, feature in catalog["features"].items():
+                state = "unavailable"
+                if platform in feature["platforms"]:
+                    overrides = feature.get("platformOverrides", {}).get(platform, {})
+                    state = overrides.get("availability", feature["availability"])
+                    if channel in feature.get("restrictedChannels", []):
+                        state = "restricted"
+                coverage[key] = state
+                if state in ("restricted", "unavailable"):
+                    cases.pop(key, None)
+            yield f"{platform}-{channel}", dict(template, distribution=channel, cases=cases, coverage=coverage)
+
+
 def validate(template, report):
     for key in ["model", "firmware", "build", "distribution", "display"]:
         if not isinstance(report.get(key), str) or not report[key].strip():
             raise ValueError(f"Missing device field {key}")
+    if template["distribution"] and (template["distribution"] != report["distribution"] or
+                                     template.get("coverage") != report.get("coverage")):
+        raise ValueError("Wrong edition or modified feature coverage")
     if any(report[k] != template[k] for k in ["platform", "catalog"]) or report["cases"].keys() != template["cases"].keys():
         raise ValueError("Wrong platform, catalog or case set")
     blockers = []
@@ -283,6 +307,17 @@ def counters(data, expect):
     return issues
 
 
+def edition_matrix(editions, reports):
+    results = {key: {"status": "untested", "coverage": template["coverage"]} for key, template in editions.items()}
+    for report in reports:
+        key = f'{report["platform"]}-{report["distribution"]}'
+        if key not in editions or results[key]["status"] != "untested":
+            raise ValueError(f"Unknown or duplicate edition {key}")
+        blockers = validate(editions[key], report)
+        results[key].update(status="review" if blockers else "recorded", build=report["build"], issues=blockers)
+    return results
+
+
 RUNS = {"fel": "fel4kMs", "neural": "neural4kMs", "grid": "grid4kMs",
         "grid-clock": "gridClock4kMs", "dv-clock": "dvClock4kMs"}
 
@@ -327,6 +362,8 @@ def main():
     hdmi = commands.add_parser("hdmi")
     hdmi.add_argument("csv", type=Path)
     hdmi.add_argument("--seconds", type=int, required=True)
+    matrix = commands.add_parser("matrix", help="Compare one hardware report per distribution")
+    matrix.add_argument("reports", type=Path, nargs="*")
     check = commands.add_parser("check")
     check.add_argument("report", type=Path)
     args = parser.parse_args()
@@ -338,16 +375,25 @@ def main():
         media(out / "media")
         (out / "reports").mkdir()
         templates = dict(reports(catalog))
+        editions = dict(edition_reports(catalog, templates))
+        (out / "editions").mkdir()
+        for edition, data in editions.items():
+            write_json(out / "editions" / (edition + ".json"), data)
         for platform, data in templates.items():
             write_json(out / "reports" / (platform + ".json"), data)
         shutil.copy2(__file__, out)
         shutil.copy2(root / "scripts/dv_lab.py", out)
         shutil.copy2(root / "scripts/motion/qualify_dolby_motion.py", out)
         shutil.copy2(root / "docs/maintainers/console-hardware.md", out / "README.md")
-        write_json(out / "manifest.json", {"revision": args.revision, "catalog": catalog["revision"], "templates": templates,
+        write_json(out / "manifest.json", {"revision": args.revision, "catalog": catalog["revision"], "templates": templates, "editions": editions,
                    "media": {p.name: digest(p) for p in sorted((out / "media").iterdir())}})
         with serve_files(out.resolve(), json.loads((out / "manifest.json").read_text()), "127.0.0.1", 0):
             pass
+    elif args.action == "matrix":
+        manifest = json.loads((HERE / "manifest.json").read_text())
+        results = edition_matrix(manifest["editions"], (json.loads(p.read_text(encoding="utf-8-sig")) for p in args.reports))
+        print(json.dumps(results, indent=2))
+        return 2 if any(value["status"] != "recorded" for value in results.values()) else 0
     elif args.action == "soak":
         data = json.loads(args.file.read_text(encoding="utf-8-sig"))
         issues = soak(data, args.expect)
@@ -384,7 +430,14 @@ def main():
         platform = report["platform"]
         if not re.fullmatch("[A-Za-z0-9]+", platform):
             raise ValueError("Invalid platform")
-        template = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))["templates"][platform]
+        manifest = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))
+        edition = f'{platform}-{report["distribution"]}'
+        if "coverage" in report:
+            template = manifest["editions"][edition]
+        else:
+            if platform != "freebsd" and edition not in manifest["editions"]:
+                raise ValueError("Unknown platform and distribution combination")
+            template = manifest["templates"][platform]
         blockers = validate(template, report)
         print("Recorded observations only. External hardware evidence requires review.")
         if blockers:

@@ -89,6 +89,21 @@ Reported misses, stalls, invalid timing or path changes break the interval.
 Review breaks even if a later interval passes. A pass only covers that
 interval. Verify cadence, heat, colors and audio sync separately.
 
+## Compare editions
+
+Use the prefilled files under `editions/` to test each supported platform
+and distribution combination. Each form lists catalog coverage separately
+from observed results. A restricted or unavailable feature stays visible in
+coverage and is excluded from that edition’s catalog test cases. Common
+smoke checks remain. FreeBSD has a separate platform form.
+
+Save completed edition forms in a separate folder and run
+`python3 hardware.py matrix results/*.json`. Supply one report per edition
+per comparison. The matrix keeps missing editions untested, rejects duplicate
+reports and flags failures and blocked checks. An Xbox Series X run cannot
+qualify Series S. A recorded result describes only the submitted observations.
+Review coverage gaps separately, including features absent from the catalog.
+
 ## Record observations
 
 Copy `reports/xboxSeriesS.json`, `reports/xboxSeriesX.json`, `reports/switch2.json` or the appropriate platform file to a separate working file for each device, build and display. Fill every device field. Mark each case **pass**, **failed**, **blocked** or **unsupported** and supply measured evidence or a reason. Keep private server addresses, credentials, pairing codes and personal content out of reports. Record unavailable or converted paths explicitly. A fallback cannot count as success for the feature it replaced.
