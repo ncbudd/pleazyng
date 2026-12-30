@@ -603,7 +603,7 @@ static void profileStoreChecks(){
     assert(profiles.setCollections("default",{{"evo://plex/one","One"}},{}));
     assert(profiles.setDiscovery("default","Watch","Revisit",{{"evo://plex/history:1","Earlier","Hidden"}}));
     assert(profiles.setRecentQueries("default",{"  Series  ","series","Film",std::string(257,'x'),"\xc0\x80"}));
-    assert(profiles.find("default")->recentQueries==std::vector<std::string>{"Series","Film"});
+    assert((profiles.find("default")->recentQueries==std::vector<std::string>{"Series","Film"}));
     const std::string emoji="\xf0\x9f\x8e\xac";
     assert(plz::ProfileStore::normalizeRecentQuery(std::string(252, 'x')+emoji+emoji).size()==260);
     assert(plz::ProfileStore::normalizeRecentQuery(std::string(253, 'x')+emoji+emoji).empty());
@@ -626,9 +626,9 @@ static void profileStoreChecks(){
     assert(restored.active()->discoveryPresent && restored.active()->discoveryFamily=="Listen" &&
            restored.active()->discoveryFamiliarity=="In progress" &&
            restored.active()->discoveryHistory.size()==1 && restored.active()->discoveryHistory.front().title=="Later");
-    assert(restored.active()->recentQueries==std::vector<std::string>{"Kids","series"});
+    assert((restored.active()->recentQueries==std::vector<std::string>{"Kids","series"}));
     assert(restored.find("default")->picks.front().title=="One");
-    assert(restored.find("default")->recentQueries==std::vector<std::string>{"Series","Film"});
+    assert((restored.find("default")->recentQueries==std::vector<std::string>{"Series","Film"}));
     assert(restored.find("default")->discoveryPresent && restored.find("default")->discoveryFamily=="Watch" &&
            restored.find("default")->discoveryFamiliarity=="Revisit" &&
            restored.find("default")->discoveryHistory.front().action=="Hidden");
@@ -787,7 +787,7 @@ static void profileSwitchChecks(){
     const auto pin=plz::parental::hashPin("2468");assert(h.profileStore.setPinHash(child,pin));
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
-    assert(h.recentQueries==std::vector<std::string>{"Default search","Series"});
+    assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
            h.appearance.solid && h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
            h.appearance.clockFormat==plztv::ClockFormat::TwelveHour && !h.appearance.badges &&
@@ -801,7 +801,7 @@ static void profileSwitchChecks(){
     h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
     assert(h.profileStore.activeId()==child && h.picks.front().title=="Child film" &&
            h.watchlist.front().title=="Child queue");
-    assert(h.recentQueries==std::vector<std::string>{"Kids search"});
+    assert((h.recentQueries==std::vector<std::string>{"Kids search"}));
     assert(h.appLanguage=="es" && h.catalogList && h.appearance.density==2 && h.appearance.textSize==1 &&
            h.appearance.solid && !h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
            h.appearance.clockFormat==plztv::ClockFormat::TwentyFourHour && !h.appearance.badges &&
@@ -816,7 +816,7 @@ static void profileSwitchChecks(){
     restarted.profileStoreReady=restarted.profileStore.load();
     assert(restarted.profileStoreReady && restarted.profileStore.activeId()==child);
     restarted.recentQueries=restarted.profileStore.active()->recentQueries;
-    assert(restarted.recentQueries==std::vector<std::string>{"Kids search"});
+    assert((restarted.recentQueries==std::vector<std::string>{"Kids search"}));
     restarted.readDecisions(nullptr,false);
     assert(restarted.decisions.size()==1 && restarted.decisions.front().action=="Skipped" &&
            restarted.skips.size()==1 && restarted.skips.front()=="evo://plex/video:0:104");
@@ -830,7 +830,7 @@ static void profileSwitchChecks(){
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film" &&
            h.watchlist.front().title=="Default queue");
-    assert(h.recentQueries==std::vector<std::string>{"Default search","Series"});
+    assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
            h.appearance.solid && h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
            h.appearance.clockFormat==plztv::ClockFormat::TwelveHour && !h.appearance.badges &&
@@ -841,9 +841,9 @@ static void profileSwitchChecks(){
            h.decisions.front().title=="Default decision");
     player.failNextImport=true;
     h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
-    assert(h.profileStore.activeId()=="default" && h.appLanguage=="fr-CA" &&
+    assert((h.profileStore.activeId()=="default" && h.appLanguage=="fr-CA" &&
            h.appearance.density==5 && h.startup=="games" && player.portable==defaultPlayer &&
-           h.recentQueries==std::vector<std::string>{"Default search","Series"});
+           h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     std::remove("pleazyng-library.json");
     std::filesystem::remove_all(dir);
 }
@@ -862,25 +862,25 @@ static void profileSearchHistoryChecks(){
         history.rememberRecentQuery("Films");
         history.rememberRecentQuery(std::string(257,'x'));
         history.rememberRecentQuery("\xc0\x80");
-        assert(history.recentQueries==std::vector<std::string>{"Films","series"});
+        assert((history.recentQueries==std::vector<std::string>{"Films","series"}));
         {
             plz::Hub restored;
             restored.load();
-            assert(restored.recentQueries==std::vector<std::string>{"Films","series"});
+            assert((restored.recentQueries==std::vector<std::string>{"Films","series"}));
             restored.removeRecentQuery(0);
-            assert(restored.recentQueries==std::vector<std::string>{"series"});
+            assert((restored.recentQueries==std::vector<std::string>{"series"}));
         }
         assert(mkdir("pleazyng-profiles.json.tmp",0700)==0);
         history.rememberRecentQuery("Only in memory");
         assert(history.recentQueries.front()=="Only in memory");
-        assert(history.profileStore.active()->recentQueries==std::vector<std::string>{"Films","series"});
+        assert((history.profileStore.active()->recentQueries==std::vector<std::string>{"Films","series"}));
         assert(rmdir("pleazyng-profiles.json.tmp")==0);
         assert(history.save());
         plz::Hub persisted;
         persisted.load();
-        assert(persisted.recentQueries==std::vector<std::string>{"Only in memory","Films","series"});
+        assert((persisted.recentQueries==std::vector<std::string>{"Only in memory","Films","series"}));
         persisted.removeRecentQuery(1);
-        assert(persisted.recentQueries==std::vector<std::string>{"Only in memory","series"});
+        assert((persisted.recentQueries==std::vector<std::string>{"Only in memory","series"}));
         persisted.recentQueries.clear();persisted.persistRecentQueries();
         plz::Hub cleared;
         cleared.load();
