@@ -3940,3 +3940,10 @@ Windows interaction qualification stays open. The current patched-engine app
 run is still useful because its provider differs from the stock probe; if the
 native tree remains unavailable, continue with an in-app integration or
 coordinate-based headless input path and keep UIA export as a separate finding.
+
+The follow-up probe adds an independent `integration_test` path for the same
+stock Flutter button. UIA remains recorded as a diagnostic failure while the
+integration test determines whether Flutter's desktop test runner can launch
+and tap a Windows widget on this hosted runner. A passing sample will only
+qualify that automation mechanism; the actual Pleazyng Windows app still needs
+its own interactive run.

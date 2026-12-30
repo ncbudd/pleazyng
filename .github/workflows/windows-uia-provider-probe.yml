@@ -83,10 +83,30 @@ jobs:
           "PLEAZYNG_UIA_PROBE_APP=$project/build/windows/x64/runner/Debug/pleazyng_uia_probe.exe" >> $env:GITHUB_ENV
 
       - name: Launch the probe and verify UI Automation activation
+        continue-on-error: true
         shell: pwsh
         env:
           PLEAZYNG_UIA_EVIDENCE: ${{ runner.temp }}/pleazyng-uia-provider-probe
         run: ./scripts/windows_qa/windows_uia_provider_probe.ps1
+
+      - name: Test Flutter's Windows integration runner
+        shell: pwsh
+        env:
+          PLEAZYNG_UIA_EVIDENCE: ${{ runner.temp }}/pleazyng-uia-provider-probe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = Join-Path $env:RUNNER_TEMP 'pleazyng-uia-provider-probe'
+          New-Item -ItemType Directory -Force -Path (Join-Path $project 'integration_test') | Out-Null
+          Copy-Item -LiteralPath 'scripts/windows_qa/windows_uia_provider_integration_probe_test.dart' `
+            -Destination (Join-Path $project 'integration_test/windows_uia_provider_integration_probe_test.dart')
+          Push-Location $project
+          try {
+            flutter pub add --dev integration_test
+            flutter test --no-pub -d windows --reporter expanded `
+              integration_test/windows_uia_provider_integration_probe_test.dart
+          } finally {
+            Pop-Location
+          }
 
       - name: Preserve native UI Automation probe evidence
         if: always()
