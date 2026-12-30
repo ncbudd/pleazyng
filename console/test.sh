@@ -59,3 +59,11 @@ cc -std=c11 "${midpoint[@]}" "$tmp/reference.o" -o "$tmp/midpoint"
 "$tmp/midpoint"
 g++ -x c++ -std=c++17 "${midpoint[@]}" -x none "$tmp/reference.o" -o "$tmp/midpoint-cpp"
 "$tmp/midpoint-cpp"
+
+# Exercise the native Xbox worker implementation and the no-exceptions
+# pthread adapter linked by the Switch 2 edition.
+pool=(-std=c++17 -O3 -Wall -Wextra -Werror -pedantic -Iconsole/common -Ips5/native -pthread console/tests/motion_pool.cpp)
+g++ "${pool[@]}" -o "$tmp/workers"
+"$tmp/workers" "$@"
+g++ "${pool[@]}" -fno-exceptions -fno-rtti -DPLZ_POSIX_MOTION console/switch2/motion_pool.cpp -o "$tmp/workers-posix"
+"$tmp/workers-posix"

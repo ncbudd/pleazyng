@@ -12,7 +12,7 @@ extern "C" {
 #include <libswresample/swresample.h>
 #include "fel.h"
 }
-#include "../common/midpoint.h"
+#include "../common/motion_pool.h"
 #include "Pictures.h"
 
 namespace embedded {
@@ -139,6 +139,7 @@ struct Decoder {
     std::atomic<unsigned> mapped{},onGpu{},delivered{},missed{},maximumUs{};
     int64_t origin{},duration{},target{},period{},previousStamp{};
     std::atomic<unsigned> enhanced{},generated{};
+    std::unique_ptr<PlzMotionPool> motionWorkers;
     IBuffer previous{nullptr};
     MediaStreamSample pending{nullptr};
     ~Decoder() {
@@ -205,6 +206,10 @@ struct Decoder {
             require((neural||pane)&&p->format==AV_PIX_FMT_YUV420P&&p->color_trc==AVCOL_TRC_BT709&&
                     p->color_space==AVCOL_SPC_BT709 && p->color_range!=AVCOL_RANGE_JPEG);
             motion=neural&&period>=300000;
+            // Grid decoders already run concurrently. Never multiply their worker counts.
+            if(motion && !pane && width*height>=1920*1080) {
+                try { motionWorkers=std::make_unique<PlzMotionPool>(); } catch(...) { motionWorkers.reset(); }
+            }
         }
         audio.init(fmt,AVMEDIA_TYPE_AUDIO);
         if(audio.codec) {
@@ -375,7 +380,12 @@ struct Decoder {
             int64_t dt=stamp-previousStamp;
             if(motion&&previous&&dt>=300000&&dt<=520000&&previousStamp>=target) {
                 Buffer middle(buf.Length());middle.Length(middle.Capacity());
-                if(plz_midpoint(previous.data(),buf.data(),middle.data(),width,height,0)) {
+                auto first=previous.data(),second=buf.data();
+                size_t uv=size_t(width)*height;
+                int accepted=motionWorkers
+                    ? motionWorkers->compose(first,first+uv,second,second+uv,middle.data(),width,height)
+                    : plz_midpoint(first,second,middle.data(),width,height,0);
+                if(accepted) {
                     pending=frame;
                     frame=sample(middle,previousStamp+dt/2,dt/2);
                     ++generated;

@@ -169,10 +169,20 @@ play, pause and seek. On Xbox B leaves and a drop requires manual rejoin.
 Choose **Motion smoothing → Neural** for compatible SDR material up to
 3840 × 2160 with source frame intervals of 30–52 ms. Default is Off.
 Both clients run the learned confidence model from the PS5 path on CPU.
-The model gates block motion estimates and rejects scene cuts. Switch 2
+The model gates block motion estimates and rejects scene cuts. For primary
+video of 1920 × 1080 pixels or larger, up to three persistent workers share
+the work with the presenter in groups of four tile rows. All rows vote on
+the same scene cut before the player can display a midpoint. Secondary
+panes and smaller video keep their existing single-caller path. Switch 2
 backs off when time is short. Xbox requires limited-range BT.709 and
 returns to system playback after four consecutive late frames. There is
 no console NPU or sustained 4K interpolation claim.
+
+Run `bash console/test.sh --benchmark` from the repository root for an
+optional CPU comparison. It alternates serial and parallel processing
+order, verifies every output byte on 60 dense, horizontally moving NV12
+frames and reports elapsed times against 24 fps. This excludes decoding,
+presentation, thermal behavior and all HDMI processing.
 
 ### Switch 2 processing
 

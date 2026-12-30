@@ -126,12 +126,13 @@ static inline void plz_mid_row(const uint8_t *a,const uint8_t *b,uint8_t *out,
         out[i]=(uint8_t)((still*(256-weight)+warped*weight+256)>>9);
     }
 }
-static int plz_midpoint_planes(const uint8_t *a,const uint8_t *au,
+// Every 16-row band writes disjoint luma and chroma rows. Sum the signed
+// votes across the whole frame before deciding whether this is a scene cut.
+static inline int plz_midpoint_rows(const uint8_t *a,const uint8_t *au,
                         const uint8_t *b,const uint8_t *bu,uint8_t *out,
-                        int w,int h,int bgra) {
-    if(!a||!b||!out||(!bgra&&(!au||!bu))||w<32||h<32||w>3840||h>2160||(w|h)&1)return 0;
+                        int w,int h,int bgra,int first,int last) {
     int step=bgra?4:1,pitch=w*step,poor=0,tiles=0;
-    for(int y=0;y<h;y+=16)for(int x=0;x<w;x+=16) {
+    for(int y=first;y<last;y+=16)for(int x=0;x<w;x+=16) {
         int dx=0,dy=0;
         unsigned weight=0;
         if(x>=4&&y>=4&&x+20<=w&&y+20<=h) {
@@ -165,7 +166,13 @@ static int plz_midpoint_planes(const uint8_t *a,const uint8_t *au,
             }
         }
     }
-    return tiles && poor*2<tiles;
+    return tiles-2*poor;
+}
+static inline int plz_midpoint_planes(const uint8_t *a,const uint8_t *au,
+                        const uint8_t *b,const uint8_t *bu,uint8_t *out,
+                        int w,int h,int bgra) {
+    if(!a||!b||!out||(!bgra&&(!au||!bu))||w<32||h<32||w>3840||h>2160||(w|h)&1)return 0;
+    return plz_midpoint_rows(a,au,b,bu,out,w,h,bgra,0,h)>0;
 }
 static inline int plz_midpoint(const uint8_t *a,const uint8_t *b,uint8_t *out,
                                int w,int h,int bgra) {

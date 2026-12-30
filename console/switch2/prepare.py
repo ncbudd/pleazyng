@@ -231,9 +231,9 @@ edit("video.c", "    v->width = par->width & ~1;", """    if (par->width < 2 || 
 
 prepare(src, Path(sys.argv[2]))
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h"):
+for name in ("novel.h", "midpoint.h", "motion_pool.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h"):
     shutil.copy(ROOT / "console/common" / name, src)
-for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "record.c", "watch.c"):
+for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "motion_pool.cpp", "record.c", "watch.c"):
     shutil.copy(ROOT / "console/switch2" / name, src)
 shutil.copy(ROOT / "ps5/native/motion_weights.hpp", src)
 edit("net.h", "    const char *authorization;", "    bool gateway;\n    uint64_t *game_sequence;\n    const char *authorization;")
@@ -303,16 +303,17 @@ edit("gfx_gl.c","static unsigned g_video_id;", "static unsigned g_video_id;\nsta
 edit("gfx_gl.c","g_video_id = f->id;","g_video_id = f->id; g_last_plane = f->y;")
 edit("gfx_gl.c","frame->id != g_video_id","frame->y != g_last_plane || frame->id != g_video_id")
 edit("video.c",'#include "fel.h"', '''#include "fel.h"
-#include "midpoint.h"
+#include "motion_pool.h"
 #include <libavutil/time.h>
 static int motionEnabled;
 void plzSetMotion(bool enabled) { __atomic_store_n(&motionEnabled,enabled,__ATOMIC_RELAXED); }''')
 edit("video.c","    unsigned frame_id;","""    unsigned frame_id;
     uint8_t *motion;
+    PlzMotionPool *motion_workers;
     unsigned backoff;
     bool tried, between, fresh;
     GfxVideoFrame mid;""")
-edit("video.c","    free(v);","    free(v->motion);\n    free(v);")
+edit("video.c","    free(v);","    plzMotionFree(v->motion_workers); free(v->motion);\n    free(v);")
 edit("video.c","    v->seek_requested = true;", "    v->fresh = v->between = false;\n    v->seek_requested = true;")
 edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
         v->fresh=taken;v->between=v->tried=false;
@@ -328,7 +329,10 @@ edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
            next->pts_ns-media_ns>=5000000) {
             v->tried=true;
             start=av_gettime_relative();
-            if(!v->motion)v->motion=malloc(pixels*3);
+            if(!v->motion) {
+                v->motion=malloc(pixels*3);
+                if(v->motion && !v->pane && pixels>=1920u*1080u)v->motion_workers=plzMotionCreate();
+            }
             if(v->motion) {
                 // The presenter owns shown until its next call. Only snapshot
                 // the queue slot that can be recycled on a concurrent seek.
@@ -341,7 +345,7 @@ edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
     int hdr = v->hdr_convert ?''')
 edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
         uint8_t *out=v->motion+pixels*3/2;
-        bool ready=plz_midpoint_planes(v->shown.y,v->shown.uv,v->motion,v->motion+pixels,out,v->width,v->height,0);
+        bool ready=plzMotionFrame(v->motion_workers,v->shown.y,v->shown.uv,v->motion,v->motion+pixels,out,v->width,v->height);
         if((av_gettime_relative()-start)*1000+2000000>=gap)v->backoff=120;
         else if(ready) {
             v->mid=v->frame;v->mid.y=out;v->mid.uv=out+pixels;
