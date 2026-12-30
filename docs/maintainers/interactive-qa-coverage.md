@@ -3637,13 +3637,22 @@ The Flutter 3.47.8 Linux engine issue
 dropping `IconButton.tooltip` instead of using it as the native button name.
 Commit `3906ac928` responds with a dedicated, explicitly labeled button
 semantics node directly around the IconButton inside `FocusableWrapper`, and
-adds a focused assertion for that node. The format check passes. Exact-source
-Linux run
-[`52676099155`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099155),
-Windows run
+adds a focused assertion for that node. Exact-source Linux run
+[`52676099155`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099155)
+then failed on ARM64 after fresh onboarding, search and movie-detail navigation:
+the screenshot shows the Back arrow, but the native tree still reports an
+unnamed push button and no `Back` label. The Back lookup timed out and the
+AT-SPI service restarted; the app remained on the detail screen. The x64
+sibling was cancelled before its interaction step under fail-fast. ARM64
+screenshots, trees, receipts, app logs and source identity are retained at
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52676099155/arm64/`.
+This exact-source result shows that the explicit Semantics wrapper did not
+qualify packaged Linux. The Flutter issue describes the tooltip gap, but does
+not by itself explain why this explicit label is absent. Windows run
 [`52676099124`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099124),
 macOS run
 [`52676099208`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099208),
 and mobile aggregate
 [`52676099134`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099134)
-are queued at this source. Linux remains unqualified pending native evidence.
+remain at this source. Linux remains unqualified pending another app-side
+semantics structure and exact-source native evidence.
