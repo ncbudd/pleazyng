@@ -4374,3 +4374,50 @@ is queued while predecessor aggregate `52729836971` has phone, Fold and Fire
 TV APK builds active and Fire Tablet queued. No current-source platform lane
 has completed this checkpoint. Tizen and PS5 package successes remain package
 evidence only; the platform and feature goal remains open.
+
+### Current-source qualification update — 2026-12-30 12:05 UTC
+
+Linux run
+[`52742902541`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902541)
+at source `b081d52ad72a785e2b4d69ff5c5da6ee6548bb95` built x64 and reached the
+Movie Details accessibility check. The screenshot shows the Back control at
+the expected top-left position; the same AT-SPI tree still reports its
+push-button node with an empty name. The `b081d52ad` conditional SafeArea
+change therefore did not fix this native issue. After downloading the x64
+artifact and log, the still-running ARM64 sibling was canceled under
+fail-fast. Evidence is retained in
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52742902541/linux-x64/`.
+Linux remains unqualified at both architectures on this source.
+
+The current Android/iOS aggregate
+[`52742902853`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902853)
+is still building phone, Fold and Fire TV interaction APKs; the Fire Tablet,
+universal Pixel Tablet, both Automotive package variants, API 28, minified
+phone, and iOS simulator jobs are part of this aggregate and remain queued or
+not yet started behind its four-job concurrency limit. Do not dispatch duplicate
+device lanes while this aggregate is active.
+
+Windows x64 and ARM64 run
+[`52742902406`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902406)
+is building the exact source with the debug CRT available to the test process;
+interactive results are pending. The universal macOS run
+[`52742902423`](https://github.com/snapetech-org/pleazyng/actions/runs/52742902423)
+is queued. Tizen x64 tester-package run
+[`52743761874`](https://github.com/snapetech-org/pleazyng/actions/runs/52743761874)
+has passed runner selection and validation and is building its package; this
+does not qualify Tizen UI interaction or a physical TV. PS5 package run
+[`52744346175`](https://github.com/snapetech-org/pleazyng/actions/runs/52744346175)
+is building its package, with no console interaction claim.
+
+The attempted webOS validation run
+[`52744225570`](https://github.com/snapetech-org/pleazyng/actions/runs/52744225570)
+stopped before runner selection. Its gate reports the Pleazyng lock at
+`snapetech-org/mpv-build@02b898e1fb7ca57eb2bd6c627d8abcdb070d03aa` behind
+`mpv-build/main@17eff41fbb57fea8be396182d4cc6046d6e3f442`. The gate log is
+saved under `/tmp/pleazyng-interactive-qa-20261218/evidence/run-52744225570/`.
+No webOS build or UI interaction was produced. WebOS remains blocked until its
+verified native dependency pin is current and the exact-source app is built.
+
+All runs above are bound to the QA branch source shown in their receipts and
+remain separate from release, signing, physical-device, and live-provider
+qualification. The full platform and feature goal remains open.
