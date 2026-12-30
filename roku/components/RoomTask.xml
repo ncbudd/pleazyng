@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component name="RoomTask" extends="Task">
+    <interface>
+        <field id="plan" type="assocarray" />
+        <field id="sample" type="assocarray" />
+        <field id="decision" type="assocarray" alwaysNotify="true" />
+        <field id="cancel" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/RoomProtocol.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoomTask.brs" />
+</component>

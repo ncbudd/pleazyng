@@ -203,6 +203,16 @@ void main() {
     }
   });
 
+  test('Roku rooms require the native socket API and normal playback speed', () {
+    const edition = ProductEdition(platform: 'roku', channel: 'rokuStore');
+    final room = ProductCapabilities.evaluate(ProductFeature.watchTogether, edition);
+    expect(room.backend, 'roku-openwatchparty');
+    expect(room.availability, ProductAvailability.limited);
+    expect(room.limits['minRokuOS'], 16);
+    expect(room.limits['maxDurationDifferenceMs'], 1500);
+    expect(room.limits['maxPlaybackRate'], 1);
+  });
+
   test('Console rooms require matching seekable media', () {
     for (final platform in ['switch2', 'xboxSeriesS', 'xboxSeriesX']) {
       final edition = ProductEdition(platform: platform, channel: 'direct');

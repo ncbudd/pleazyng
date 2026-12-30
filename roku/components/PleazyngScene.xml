@@ -4,6 +4,8 @@
     <script type="text/brightscript" uri="pkg:/source/private_network.brs" />
     <script type="text/brightscript" uri="pkg:/components/SavedMedia.brs" />
     <script type="text/brightscript" uri="pkg:/components/Dvr.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoomProtocol.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoomMenu.brs" />
     <script type="text/brightscript" uri="pkg:/components/PleazyngScene.brs" />
     <children>
         <!-- One FHD design plane. Roku scales it for the active output mode.
@@ -27,6 +29,12 @@
             <Label id="privatePairStatus" translation="[220,1000]" width="1480" height="54" horizAlign="center" color="0xB8C0CCFF" font="font:MediumSystemFont" />
         </Group>
         <Video id="player" width="1920" height="1080" visible="false" enableUI="true" />
+        <Group id="roomBanner" visible="false" translation="[130,90]">
+            <Rectangle width="1660" height="98" color="0x10141DEA" />
+            <Label id="roomText" translation="[32,0]" width="1596" height="98" color="0xF5F7FAFF" font="font:MediumSystemFont" />
+        </Group>
+        <Timer id="roomTimer" duration="0.25" repeat="true" />
+        <Timer id="roomHide" duration="10" repeat="false" />
         <SoundEffect id="steamSound1" />
         <SoundEffect id="steamSound2" />
         <Poster id="steamFrame" width="1920" height="1080" visible="false" loadDisplayMode="scaleToFit" />

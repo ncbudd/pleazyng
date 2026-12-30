@@ -159,6 +159,10 @@ def reports(catalog):
                                       "Schedule another, close the app, check the recording and cancel a future timer.")
             cases["independentLibraries"] = ("Save /public.m3u and /podcast.xml over HTTPS. Favorite and search, restart, "
                                              "play a video and podcast with no media account, then remove both sources.")
+        if platform == "roku":
+            cases["watchTogether"] = ("On Roku OS 16+ select Watch Together, host or join, then play /sync.mp4. "
+                                      "Verify pause, seek, title mismatch, network loss, manual rejoin and Back to leave. "
+                                      "Check ordinary playback still works on older firmware.")
         if platform == "harmonyos":
             cases["watchTogether"] = ("Try sync.mp4 and the same shared title on two devices. Check play, pause, seek, "
                                       "rejection of a different copy, loss of connection, manual rejoin and leave.")

@@ -23,6 +23,7 @@ on:
       - 'console/tests/**'
       - 'console/test.sh'
       - 'roku/**'
+      - 'tools/roku-tests/**'
       - 'browser/**'
       - 'vega/gameInvite.ts'
       - 'vega/package*.json'
@@ -71,6 +72,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      - name: Compile the Roku channel and exercise BrightScript player logic
+        run: |
+          npm ci --prefix tools/roku-tests --ignore-scripts --no-audit --no-fund
+          bash tools/roku-tests/check.sh
       - name: Test native HarmonyOS source logic and Vega media playback
         run: node --test harmonyos/tests/*.test.mjs vega/test/*.test.mjs
       - name: Build the standalone web player

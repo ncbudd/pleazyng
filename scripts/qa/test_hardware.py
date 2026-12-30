@@ -57,6 +57,7 @@ class Reports(unittest.TestCase):
         for key in ("browser", "vega"):
             self.assertIn("/live.ts", self.templates[key]["cases"]["localIptvRecording"]["test"])
             self.assertIn("manual rejoin", self.templates[key]["cases"]["watchTogether"]["test"])
+        self.assertIn("Roku OS 16+", self.templates["roku"]["cases"]["watchTogether"]["test"])
         self.assertIn("/pulse.mp3", self.templates["harmonyos"]["cases"]["downloads"]["test"])
         self.assertIn("manual rejoin", self.templates["harmonyos"]["cases"]["watchTogether"]["test"])
         self.assertIn("/live.ts", self.templates["ps5"]["cases"]["localIptvRecording"]["test"])

@@ -3,6 +3,7 @@ sub Init()
     m.heading = m.top.FindNode("heading")
     m.status = m.top.FindNode("status")
     m.player = m.top.FindNode("player")
+    RoomInit()
     m.highBitrate = false
     m.gameSettings = CreateObject("roRegistrySection", "GameSettings")
     m.gameHD = m.gameSettings.Read("video") = "720p"
@@ -111,6 +112,11 @@ sub ShowHome(message as string)
     m.dvr = invalid
     entries = [{title:"Connect to Jellyfin", action:"jellyfin"}, {title:"Connect to Emby", action:"emby"}, {title:"Connect a Plex server", action:"plex"}, {title:"Play an HTTPS MP4 or HLS stream", action:"stream"}]
     entries.Push({title:"Saved media and playlists", action:"saved"})
+    if m.roomPlan = invalid
+        entries.Push({title:"Watch Together", action:"roomMenu"})
+    else
+        entries.Push({title:"Cancel Watch Together for next video", action:"roomCancel"})
+    end if
     entries.Push({title:"Browse an RSS podcast feed", action:"podcast"})
     entries.Push({title:"Listen to an HTTPS audio file", action:"audio"})
     entries.Push({title:"Play Steam Remote Play", action:"steam"})
@@ -161,7 +167,9 @@ sub OnMenuSelection(event as object)
     if m.request <> invalid or m.storeBusy or index < 0 or index >= m.entries.Count() then return
     entry = m.entries[index]
     action = entry.action
-    if Left(action, 3) = "dvr"
+    if Left(action, 4) = "room"
+        SelectRoom(entry)
+    else if Left(action, 3) = "dvr"
         SelectDvr(entry)
     else if Left(action, 4) = "save"
         SelectSavedMedia(entry)
@@ -305,7 +313,9 @@ sub OnPrompt(event as object)
         return
     end if
     field = m.promptField
-    if Left(field, 4) = "save"
+    if Left(field, 4) = "room"
+        RoomPrompt(field, input.Trim())
+    else if Left(field, 4) = "save"
         SavedMediaPrompt(field, input.Trim())
     else if field = "server" or field = "plexServer"
         base = input.Trim()
@@ -862,9 +872,11 @@ sub PlayVideo(url as string, format as string, token as string, rowIndex = -1 as
     m.player.visible = true
     m.player.SetFocus(true)
     m.player.control = "play"
+    RoomBegin(rowIndex, format)
 end sub
 
 sub StopVideo()
+    RoomEnd()
     ResetResumeAudio()
     m.videoBackup = invalid
     m.videoRow = -1
@@ -950,6 +962,9 @@ end sub
 
 sub OnPlayerState(event as object)
     if event.GetData() = "paused"
+        if m.roomTask <> invalid
+            if m.roomSummary <> "" then RoomNotice(m.roomSummary)
+        end if
         ResetResumeAudio()
         if m.videoRow >= 0 and m.player.currentAudioTrack <> "" and not m.player.mute and m.player.duration > 0
             m.pausedAudioPosition = m.player.position

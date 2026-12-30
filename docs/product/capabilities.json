@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.12",
+  "revision": "2026-12-30.13",
   "platforms": [
     "android",
     "androidTv",
@@ -1361,7 +1361,8 @@
         "xboxSeriesX",
         "browser",
         "vega",
-        "harmonyos"
+        "harmonyos",
+        "roku"
       ],
       "availability": "included",
       "backend": "watch-together",
@@ -1462,6 +1463,22 @@
           "evidence": [
             "harmonyos/entry/src/main/ets/pages/WatchRoom.ets",
             "harmonyos/entry/src/main/ets/pages/Player.ets"
+          ]
+        },
+        "roku": {
+          "availability": "limited",
+          "backend": "roku-openwatchparty",
+          "requirement": "source",
+          "limits": {
+            "minRokuOS": 16,
+            "maxDurationDifferenceMs": 1500,
+            "maxPlaybackRate": 1
+          },
+          "note": "On Roku OS 16 or later, host or join through a public relay before starting a seekable library video or MP4. Requires a matching shared title, normal playback speed and manual rejoin.",
+          "evidence": [
+            "roku/components/RoomMenu.brs",
+            "roku/components/RoomTask.brs",
+            "roku/components/RoomProtocol.brs"
           ]
         }
       }
