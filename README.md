@@ -28,7 +28,21 @@ Choose the source you actually use. Sign in to an existing server and select a l
 
 In **Settings → About → Features on this device**, check what your build includes. Apple App Store editions exclude Games, embedded game streaming and local IPTV recording. A purchase unlocks the features in that edition.
 
-[![Pleazyng movie details in a TV interface test](test/ng/goldens/s3c-movie-single-1200.png)](guides/interface-gallery.md)
+<table>
+<tr>
+<td align="center" valign="top" width="33%"><a href="test/ng/goldens/s3c-movie-single-1200.png"><img src="docs/readme/tv.webp" width="100%" alt="TV movie page with cast, related titles and playback controls" /></a><br /><sub>Movie details</sub></td>
+<td align="center" valign="top" width="33%"><a href="test/ng/goldens/liv-01-guide-1200.png"><img src="docs/readme/guide.webp" width="100%" alt="Live TV schedule with programme details" /></a><br /><sub>TV guide</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/maintainers/feature-gallery/multiview-dark.png"><img src="docs/readme/multiview.webp" width="100%" alt="Source list, ebook and video arranged in one workspace" /></a><br /><sub>Multiview</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td align="center" valign="top" width="33%"><a href="docs/maintainers/readme-captures/tablet-dark-library.png"><img src="docs/readme/library.webp" width="100%" alt="Tablet movie library with cover art" /></a><br /><sub>Tablet library</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/maintainers/feature-gallery/ebook-reader-dark.png"><img src="docs/readme/reading.webp" width="100%" alt="Two-page ebook view" /></a><br /><sub>Reading</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/maintainers/feature-gallery/steam-library-dark.png"><img src="docs/readme/games.webp" width="100%" alt="Steam game library with covers and search" /></a><br /><sub>Game streaming</sub></td>
+</tr>
+</table>
 
 [Playback controls](test/ng/goldens/s3c-player-osd-1200.png) · [TV, mobile and reader screenshots](guides/interface-gallery.md#screenshots) · [Image credits](docs/maintainers/feature-gallery/README.md#image-credits)
 
