@@ -603,3 +603,30 @@ separated the game-mode diagnostic from controller qualification. The
 reported resident driver on 13.60 is a separate research finding. The
 source inventory cannot demonstrate a usable Sony OS Dolby packet sender.
 This credit does not imply direct contribution to or endorsement of Pleazyng.
+
+## Switch 2 and Xbox homebrew research
+
+[@mizuiroame](https://github.com/mizuiroame) contributed KaiVideo
+([`e68c4e0`](https://github.com/mizuiroame/kaivideo/commit/e68c4e016a50e3eb0ca37251271dced4f11440ec)),
+a Switch 2 media player. Its console decoder path
+(`source/video.c`), the software HEVC fallback and the HDR-to-SDR conversion
+(`source/hdr.h`) informed the measured Switch 2 codec and display findings.
+[@kurumuz](https://github.com/kurumuz) and the ouncebrew contributors
+published libounce
+([`ce81049`](https://github.com/ouncebrew/libounce/commit/ce810490341568f10c9ee895c5d576b8ae6e5beb))
+whose `switch2/video/decoder.h` and `switch2/services/viddec.h` document the
+hardware decoder surface, and kaiHEN
+([`06cebd5`](https://github.com/ouncebrew/kaihen/commit/06cebd58840ec691919f2cd509a69a965ee418e6)).
+[@TheElixZammuto](https://github.com/TheElixZammuto) contributed
+moonlight-xbox
+([`353ebdd`](https://github.com/TheElixZammuto/moonlight-xbox/commit/353ebdde73df2c4067a5d118fdc611ff8dac155d)),
+which proves the Developer Mode FFmpeg D3D11VA HEVC/HDR10 path.
+[@jellyfin](https://github.com/jellyfin) contributed jellyfin-xbox
+([`44c3118`](https://github.com/jellyfin/jellyfin-xbox/commit/44c3118e6d0ed592f7b3fe47f1ead6e90b9a2879))
+and [@sharktie](https://github.com/sharktie) contributed Nuvio UWP VLC
+([`395d487`](https://github.com/sharktie/nuvio-uwp-vlc/commit/395d48780804f1a1289b610baf92ab9a85640fc1)),
+used for the MediaPlayer/LibVLC paths. Pleazyng independently read and
+measured these sources; it does not ship their code. None of these authors
+contributed to or endorsed Pleazyng. This research records what the
+reference players demonstrate and does not claim a Pleazyng port or native
+Dolby Vision signaling on either platform.

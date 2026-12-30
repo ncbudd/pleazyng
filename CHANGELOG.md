@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add reverse-engineered Switch 2 and Xbox Series S/X homebrew port research. Switch 2: the `viddec` hardware decoder exposes H.264, VP9, AV1 and VP8 only (no HEVC), caps service-wide decode at 3840x2160@30, and the KaiVideo reference player tone-maps HDR to SDR rather than outputting HDR10. Xbox: Developer Mode apps with `rescap:hevcPlayback` get 3.25 GB and can run FFmpeg D3D11VA hardware HEVC/HDR10 as Moonlight proves, or UWP MediaPlayer/LibVLC as Jellyfin and Nuvio use. Dolby Vision output and FEL reconstruction are unestablished on both; see `docs/maintainers/console-ports.md`.
+
 - Support both 13.60 and 14.22 firmware on the measured PS5 `/dev/hdmi` ioctl surface. The base 13.60 kernel text contains the same `hdmi_data`, timing, ALLM and content-type cases as 14.22, with an identical gate structure before the shared 30-byte timing handler; only the unused link-config case is 14.22-only. The Sony OS diagnostics and ALLM experiment now report `known` on both lines.
 
 - PS5 playback diagnostics now distinguish a readable HDMI display, an available Dolby Vision controller and an accepted packet. The player keeps compatible playback when no transmitter driver is available. The separate game-mode test remains optional.
