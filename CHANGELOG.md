@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Publish the localized Back label from its focus wrapper so desktop accessibility exposes a named button.
+- Preserve the Back action's accessible name in the same semantics node used by its focus wrapper.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.
 - Route TV Right-arrow focus from the Logs back button into its action bar while preserving shifted text selection.

@@ -3502,3 +3502,36 @@ from `06efa64e0` is still running its phone, Fold and Fire TV lanes; tablet is
 queued. macOS run
 [`52644085592`](https://github.com/snapetech-org/pleazyng/actions/runs/52644085592)
 is queued. None of these results establishes physical-device qualification.
+
+### Native accessibility and platform lanes — 2026-12-30 02:12 UTC
+
+Exact-source Linux run
+[`52658027818`](https://github.com/snapetech-org/pleazyng/actions/runs/52658027818)
+from `084de11c0` reproduced the Back-button defect on the packaged ARM64 app:
+the flow reached the seeded Jellyfin movie detail screen, then native AT-SPI
+reported the visible Back push button with an empty name. The x64 lane was
+cancelled after preserving the ARM64 failure because that source revision
+could not pass the same acceptance gate. Evidence is retained at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52658027818/`.
+The 5/5 focused widget tests did not establish native accessibility acceptance.
+The current source experiment removes the forced semantics container from the
+shared focus wrapper and checks that Back and the surrounding detail label
+remain in the same actionable semantics node; packaged Linux requalification
+is still required.
+
+Windows run
+[`52658027783`](https://github.com/snapetech-org/pleazyng/actions/runs/52658027783)
+from `084de11c0` remains active on x64 and ARM64. The follow-up Windows harness
+change in `601ea6c46` queries accessible child HWNDs and chooses the richest
+MSAA tree; run
+[`52659233132`](https://github.com/snapetech-org/pleazyng/actions/runs/52659233132)
+is building both architectures before its native interaction step. Neither
+Windows run has passed interactive qualification yet.
+
+The exact-source mobile aggregate
+[`52659233177`](https://github.com/snapetech-org/pleazyng/actions/runs/52659233177)
+has Android phone, Fold and Fire TV execution active; Fire Tablet and the iOS
+simulator/Podfile-lock lanes are queued. Earlier source runs remain separate
+evidence and do not qualify `601ea6c46`. macOS interactive qualification is
+still queued at source `084de11c0`. Desktop, mobile, Apple, TV-device and
+physical-device coverage remain open; no platform-wide completion is claimed.

@@ -105,7 +105,6 @@ class _AppBarBackButtonState extends State<AppBarBackButton> {
     final button = FocusableWrapper(
       focusNode: widget.focusNode,
       semanticLabel: semanticLabel,
-      semanticsContainer: true,
       onSelect: _handlePressed,
       onKeyEvent: _handleKeyEvent,
       includeFocusSemantics: false,

@@ -67,7 +67,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('keeps the localized Back name inside surrounding detail semantics', (tester) async {
+  testWidgets('keeps the localized Back action inside surrounding detail semantics', (tester) async {
     final semantics = tester.ensureSemantics();
     final focusNode = FocusNode(debugLabel: 'back_button_nested_semantics');
     addTearDown(focusNode.dispose);
@@ -87,10 +87,13 @@ void main() {
       ),
     );
 
-    final back = find.bySemanticsLabel(t.common.back);
+    final back = find.bySemanticsLabel(RegExp('Back'));
     expect(back, findsOneWidget);
-    expect(find.bySemanticsLabel('Media details'), findsOneWidget);
-    expect(tester.getSemantics(back).getSemanticsData().label, t.common.back);
+    final data = tester.getSemantics(back).getSemanticsData();
+    expect(data.label, contains('Media details'));
+    expect(data.label, contains(t.common.back));
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(data.hasAction(SemanticsAction.tap), isTrue);
     semantics.dispose();
   });
 
