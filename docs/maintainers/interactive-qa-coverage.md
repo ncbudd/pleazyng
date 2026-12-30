@@ -3656,3 +3656,16 @@ and mobile aggregate
 [`52676099134`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099134)
 remain at this source. Linux remains unqualified pending another app-side
 semantics structure and exact-source native evidence.
+
+The exact-source Windows run
+[`52676099124`](https://github.com/snapetech-org/pleazyng/actions/runs/52676099124)
+completed with failure on x64 and ARM64 before its first interaction. The
+ARM64 screenshot shows the app's first-run dialog. UIA exposes only the generic
+`FLUTTERVIEW` pane; MSAA returns one unnamed child at the top level and zero
+children from the Flutter view. x64 also failed control lookup with the same
+empty provider tree. Each interaction receipt contains only window focus, so
+no app action was exercised. Both screenshots, UIA/MSAA probes, launch logs,
+receipts and build identities are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52676099124/`. This repeats
+the Windows native-provider blocker; Windows x64 and ARM64 remain
+unqualified.
