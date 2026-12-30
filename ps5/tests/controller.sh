@@ -177,7 +177,7 @@ g++ -std=c++17 -O2 -pthread ps5/tests/dv_output.cpp "${media[@]}" -o "$tmp/dv-ou
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$player" ps5/tests/videoout.c -o "$tmp/videoout"
 "$tmp/videoout"
 gcc -std=gnu11 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    -I"$player" -I"$player/include" -I"$player/media/include" -I"$player/pp/include" \
+    -I"$tmp/current" -I"$player" -I"$player/include" -I"$player/media/include" -I"$player/pp/include" \
     -I"$player/shaders/agc" ps5/tests/videoout_runtime.c -lm -o "$tmp/videoout-runtime"
 "$tmp/videoout-runtime"
 g++ -std=c++17 -O2 -I"$player" -c ps5/tests/dv_transport.cpp "${media[@]}" -o "$tmp/dv-transport.o"
