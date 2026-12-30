@@ -5208,6 +5208,34 @@ is canceled. Universal macOS run
 [`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
 at `1f238935` remains queued. No pass is claimed for those lanes yet.
 
+## Live execution checkpoint — 2026-12-30 21:28 UTC
+
+Windows run
+[`52837777514`](https://github.com/snapetech-org/pleazyng/actions/runs/52837777514)
+at `eae7eacc` failed on x64 after first-use and local-files checks passed. The
+integration test timed out finding the collapsed Settings control through
+semantics; its test binding had not enabled a semantics handle. The follow-on
+native Windows accessibility probe ran after the integration test exited and
+also failed. The x64 artifact and full run log are preserved at
+`/mnt/datapool_lvm_media/.codex-tasks/pleazyng-interactive-qa-20261218/evidence/run-52837777514/`.
+ARM64 was canceled after x64 evidence was captured. Commit `3b2bbce3a` enables
+and disposes the test semantics handle; Dart format checks pass. Fresh Windows
+run
+[`52843400595`](https://github.com/snapetech-org/pleazyng/actions/runs/52843400595)
+is active on x64 and ARM64.
+
+Linux run
+[`52842066402`](https://github.com/snapetech-org/pleazyng/actions/runs/52842066402)
+at `4f7164a8` is active; x64 is building the app and ARM64 is building the
+seeded Jellyfin fixture. Android/iOS run
+[`52836639653`](https://github.com/snapetech-org/pleazyng/actions/runs/52836639653)
+at `a7796797` has Fire TV in interaction, Fold in interaction coverage, phone
+building its fixture and Fire Tablet queued; iOS simulator and CocoaPods remain
+queued. Universal macOS run
+[`52831444943`](https://github.com/snapetech-org/pleazyng/actions/runs/52831444943)
+at `1f238935` remains queued. No pass is claimed for these active or queued
+lanes.
+
 ## Live execution checkpoint — 2026-12-30 21:19 UTC
 
 Linux run
