@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Keep the Back action and its focus wrapper in one labeled semantics node.
-- Expose Linux Movie Details Back to AT-SPI from the screen body overlay.
+- Give Linux Movie Details Back direct IconButton tooltip semantics outside the transparent AppBar.
 - Normalize Windows QA runtime manifest paths before CMake installs the debug bundle.
 - Keep collapsed navigation destinations actionable for screen readers while preserving touch-to-expand behavior.
 - Add Windows x64 and ARM64 desktop interaction qualification for first-run, local files, settings, themes and downloads.

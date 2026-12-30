@@ -4621,3 +4621,27 @@ before its build/interaction acceptance steps. CMake now converts each manifest
 entry to CMake path syntax before generating the Debug-only install rules. A
 focused Windows workflow regression guards this conversion. Fresh exact-source
 x64 and ARM64 Windows UIA and integration runs are still required.
+
+### Linux Movie Details native button semantics — 2026-12-30 14:40 UTC
+
+Linux run
+[`52768805587`](https://github.com/snapetech-org/pleazyng/actions/runs/52768805587)
+used source `d98fd3cbddc3bc6b27a1744e14f3341fffe7db4b`. ARM64 built and launched
+Pleazyng, completed the walkthrough destinations, and failed the native
+accessibility acceptance check. The Movie Details Back control remained an
+unnamed AT-SPI push button after moving it out of the transparent AppBar; the
+same run exposed named Back controls on Settings. The ARM64 artifact and full
+job log are retained under
+`/tmp/pleazyng-interactive-qa-20261218/evidence/run-52768805587/linux/arm64/`.
+The x64 sibling was canceled under fail-fast while installing its desktop and
+accessibility dependencies.
+
+The next app-source correction keeps the control outside the AppBar but uses a
+direct `IconButton` with the localized Back tooltip and the existing focus node.
+The focused Flutter semantics regression now checks that exact widget path and
+its screen-space location. This is a distinct native semantics route from the
+failed custom FocusableWrapper experiment; it remains unqualified until an
+exact-source Linux x64 and ARM64 walkthrough exposes `Back` through AT-SPI and
+completes without findings. Dart formatting and targeted analysis pass. The
+focused widget test was not run locally because existing Flutter test sessions
+remain stalled; those sessions were left untouched.

@@ -2025,7 +2025,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('Linux desktop detail exposes Back from the screen body overlay', (tester) async {
+    testWidgets('Linux desktop detail exposes Back through the native IconButton semantics', (tester) async {
       final semantics = tester.ensureSemantics();
       addTearDown(semantics.dispose);
       final show = buildShow();
@@ -2037,13 +2037,15 @@ void main() {
       final back = find.bySemanticsLabel(t.common.back);
       expect(back, findsOneWidget);
       expect(tester.getSemantics(back).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      final backButton = find.byWidgetPredicate((widget) => widget is IconButton && widget.tooltip == t.common.back);
+      expect(backButton, findsOneWidget);
       expect(
         find.ancestor(of: find.byType(AppBarBackButton), matching: find.byType(AppBar)),
         findsNothing,
-        reason: 'Linux detail Back is exposed from the screen body, outside the transparent AppBar',
+        reason: 'Linux detail Back uses the native button semantics path outside the transparent AppBar',
       );
-      expect(tester.getRect(find.byType(AppBarBackButton)).top, 0);
-      expect(tester.getRect(find.byType(AppBarBackButton)).left, 0);
+      expect(tester.getRect(backButton).top, 8);
+      expect(tester.getRect(backButton).left, 8);
     });
 
     testWidgets('phone hero title fallback uses the light theme foreground', (tester) async {
