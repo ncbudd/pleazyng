@@ -227,7 +227,7 @@
             page.hint="Could not activate that profile's server connections.";
             profileMenu(false);return;
         }
-        stopCompanion();castEnd();castBrowser.close();castChoice={};castReturn=0;queueArt={};plztv::musicPanel={};
+        spotifyToken.clear();stopCompanion();castEnd();castBrowser.close();castChoice={};castReturn=0;queueArt={};plztv::musicPanel={};
         evo_provider_mgr_rebind();
         cancelDownloads();
         readPersonalLibrary(nullptr);

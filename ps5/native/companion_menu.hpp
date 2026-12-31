@@ -18,6 +18,7 @@
         companionUntil=HomeClock::now()+std::chrono::minutes(2);
     }
     void stopCompanion(){
+        appleRequest={};appleShared=false;
         resetMusicPeer(true);companionServer.clear();companionListener.clear();
         hideCompanion();companion.stop();companionAccount.clear();companionSource.clear();
         OPENSSL_cleanse(companionCode.data(),companionCode.size());companionCode.clear();
@@ -175,10 +176,15 @@
             }
         }
         if(connected!=companion.connected() || broadcast!=companion.broadcasting()){
-            if(connected!=companion.connected())resetMusicPeer(false);
+            if(connected!=companion.connected()){resetMusicPeer(false);appleShared=false;appleRequest={};}
             if(companion.connected())hideCompanion();
             if(page.companionMenu)page.hint=companionStatus();
         }
+        if(appleRequest.id && now>appleRequest.until){
+            if(appleRequest.page==generation)page.hint="No response from the iPhone";
+            appleRequest={};
+        }
+        if(event.action==Companion::AppleMusic){appleEvent(event.payload);return {};}
         if(event.action==Companion::MusicGroup || event.action==Companion::MusicConnect || event.action==Companion::MusicHistory)return event;
         if(companionBlocked() || (page.companionMenu && event.action!=Companion::Back))return {};
         return event;

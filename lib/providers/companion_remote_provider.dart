@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import '../services/music/apple_music_remote.dart';
+import '../services/music/apple_music_kit_client.dart';
+import '../services/music/apple_music_playback_service.dart';
+
 import '../games/steam_inventory_exchange.dart';
 import '../games/steam_internet_host.dart';
 import '../games/steam_internet_tunnel.dart';
@@ -449,6 +453,76 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
   MusicTransferExchange? _musicTransfer;
   int _musicTransferVersion = 0;
   int _musicGroupVersion = 0;
+  bool _supportsAppleRemote = false;
+  AppleMusicRemote<AppleMusicSong>? _appleRemote;
+  bool get appleRemoteEnabled => _appleRemote != null;
+  bool get canOfferAppleRemote =>
+      Platform.isIOS &&
+      _supportsAppleRemote &&
+      isRemote &&
+      isConnected &&
+      _peerService?.isAuthenticatedLan == true &&
+      _cryptoProfileId != null;
+
+  // Permission lasts for this paired session only. The television never
+  // receives the subscription credential or a stream address.
+  Future<bool> setAppleRemote(bool enable) async {
+    final peer = _peerService;
+    final profile = _cryptoProfileId;
+    if (!canOfferAppleRemote || peer == null) return false;
+    if (enable) {
+      final playback = AppleMusicPlaybackService.instance;
+      final client = playback.client;
+      try {
+        if (!await client.hasNativeSupport() ||
+            (!await client.isAuthorized() && !await client.requestAuthorization()) ||
+            !await client.canPlayCatalogContent())
+          return false;
+      } on Object {
+        return false;
+      }
+      if (!identical(peer, _peerService) || profile != _cryptoProfileId || !canOfferAppleRemote) return false;
+      AppleMusicSong? queueOwner;
+      _appleRemote = AppleMusicRemote<AppleMusicSong>(
+        search: client.search,
+        describe: (song) => {'title': song.title, 'artist': song.artist},
+        play: (songs, index) async {
+          await playback.play(songs, start: index);
+          if (playback.current == null || playback.errorCode != null || playback.queue.isEmpty)
+            throw StateError('Playback failed');
+          queueOwner = playback.queue.first;
+        },
+        command: (action) async {
+          if (queueOwner == null || playback.queue.isEmpty || !identical(queueOwner, playback.queue.first))
+            throw StateError('Queue changed');
+          switch (action) {
+            case 'toggle':
+              await playback.toggle();
+            case 'previous':
+              await playback.previous();
+            case 'next':
+              await playback.next();
+            case 'stop':
+              await playback.stop();
+            case 'status':
+              await playback.refresh();
+          }
+          if (playback.errorCode != null) throw StateError('Playback failed');
+        },
+        state: () => {
+          'playing': playback.playing,
+          'title': playback.current?.title,
+          'artist': playback.current?.artist,
+        },
+      );
+    } else {
+      _appleRemote = null;
+    }
+    sendCommand(RemoteCommandType.appleMusicRemote, data: {'version': 1, 'enabled': enable});
+    safeNotifyListeners();
+    return true;
+  }
+
   int _castPickerRequest = 0;
   int get castPickerRequest => _castPickerRequest;
   final _castPickerCooldown = Stopwatch();
@@ -485,6 +559,8 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
   }
 
   void _clearListeningPeer() {
+    _appleRemote = null;
+    _supportsAppleRemote = false;
     _listeningClockSupported = false;
     final reply = _clockReply;
     _clockReply = null;
@@ -1875,6 +1951,26 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
         if (!_ownsPeer(peer, generation)) return;
         appLogger.d('CompanionRemote: Command received: ${command.type}');
 
+        if (command.type == RemoteCommandType.appleMusicRemote) {
+          final endpoint = _appleRemote;
+          bool current() =>
+              !host &&
+              endpoint != null &&
+              identical(endpoint, _appleRemote) &&
+              canOfferAppleRemote &&
+              _ownsPeer(peer, generation) &&
+              profileId == _cryptoProfileId &&
+              !musicGroupActive &&
+              !musicDeviceBusy;
+          if (endpoint == null || !current()) return;
+          unawaited(
+            endpoint.handle(command.data, current).then((reply) {
+              if (reply != null && current())
+                peer.sendCommand(RemoteCommand(type: RemoteCommandType.appleMusicRemote, data: reply));
+            }),
+          );
+          return;
+        }
         if (command.type == RemoteCommandType.musicCastPicker) {
           // This request may display a chooser. Only local input can move audio.
           if (host ||
@@ -2061,6 +2157,8 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
       _gameActionVersion = command.data?['gameActionVersion'] == 1 ? 1 : 0;
       _gameActionKinds = steamHostActionCapabilities(command.data?['gameActionKinds']);
     }
+    _supportsAppleRemote = command.data?['appleMusicRemoteVersion'] == 1;
+    if (!_supportsAppleRemote) _appleRemote = null;
     _listeningClockSupported = command.data?['listeningClockVersion'] == 1;
     if (!appleStoreRestricted) _gameInventoryVersion = command.data?['gameInventoryVersion'] == 1 ? 1 : 0;
     if (command.data != null) {

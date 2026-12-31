@@ -15,7 +15,7 @@ public:
         Forward, Rewind, Next, Previous, Intro, Credits, Louder, Quieter, Mute, Volume,
         NextTab, PreviousTab, Discover, Libraries, SearchTab, Downloads, Settings, Home,
         Search, Subtitles, Audio, Quality, Fullscreen, Ping, Pong, Device, Disconnect,
-        Ack, Sync, MusicGroup=45, MusicHistory=46, MusicConnect=47, None=-1 };
+        Ack, Sync, MusicGroup=45, MusicHistory=46, MusicConnect=47, AppleMusic=50, None=-1 };
     struct Event { Action action=None;Text payload; };
 private:
     CompanionProtocol protocol;
@@ -116,7 +116,7 @@ private:
             if(opcode!=1 || !protocol.authenticate(data))return false;
             phase=Ready;failures=0;deadline=now+std::chrono::seconds(90);
             return sendJson(R"({"type":"authSuccess"})") &&
-                sendJson(Text(R"({"t":36,"d":{"name":"Pleazyng PS5","id":"ps5","platform":"ps5","role":"host","musicConnectVersion":1,"musicGroupVersion":1)")+
+                sendJson(Text(R"({"t":36,"d":{"name":"Pleazyng PS5","id":"ps5","platform":"ps5","role":"host","appleMusicRemoteVersion":1,"musicConnectVersion":1,"musicGroupVersion":1)")+
                     (historyAllowed()?R"(,"musicHistoryVersion":1}})":"}}"));
         }
         Text clear;
@@ -141,7 +141,7 @@ private:
         if(kind==Pong || kind==Ack)return true;
         if(kind==Disconnect)return false;
         if(!sendJson(R"({"t":38,"d":null})"))return false;
-        if(kind<=Fullscreen || kind==MusicConnect || (kind==MusicGroup && peerGroup) || (kind==MusicHistory && peerHistory)){
+        if(kind<=Fullscreen || kind==AppleMusic || kind==MusicConnect || (kind==MusicGroup && peerGroup) || (kind==MusicHistory && peerHistory)){
             event.action=Action(kind);event.payload=std::move(clear);
         }
         return true;

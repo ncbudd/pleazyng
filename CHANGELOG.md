@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 Music adds Apple Music through a paired iPhone and Spotify Connect through a session access token. Search and control playback from the console while the selected device plays the audio.
+
 - PS5 adds Play on during server video playback, timed text subtitles, server-side casting conversion and encrypted receiver recovery from Libraries or Music.
 - PS5 Now Playing shows the playlist or album under Up next. Cover backdrops, playback times and synced lyrics more closely follow the TV layout.
 

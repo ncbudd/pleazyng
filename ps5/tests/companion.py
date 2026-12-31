@@ -76,6 +76,22 @@ def music_exchange(sock, send, read, plex):
     assert read(received)['t'] == 38
     assert read(received+1) == {'t': 49, 'd': {'version': 1}}
     received += 2
+    # Opt in for this encrypted session, then choose a result by revision.
+    for kind, data in [(50, dict(version=1, enabled=True)), (3, None),
+                       (50, dict(version=1, id=1, results=[dict(title='Example', artist='Fixture')])),
+                       (2, None), (50, dict(version=1, id=2, playing=True, title='Example')),
+                       (50, dict(version=1, enabled=False))]:
+        sock.sendall(send(sent, kind, data))
+        sent += 1
+        assert read(received)['t'] == 38
+        received += 1
+        if kind in (3, 2):
+            action = read(received)
+            received += 1
+            assert action['t'] == 50
+            expected = (dict(version=1, id=1, action='search', term='synthetic') if kind == 3 else
+                        dict(version=1, id=2, action='play', revision=1, index=0))
+            assert action['d'] == expected
     # Exercise the full transfer limit, including duplicate catalog items.
     tracks = [dict(id='22' if i % 2 else '11', server=machine, backend=provider,
                    title=f'Track {i} 🎧', album='Session', duration=9000) for i in range(4096)]
@@ -251,7 +267,7 @@ def test(host, backend):
                 return frame(2, enc.encrypt(struct.pack('>IQ', 2, index), json.dumps({'t': cmd, 'd': data}).encode(), None))
             assert read(0)['type'] == 'authSuccess'
             info = read(1)
-            assert info['d']['musicGroupVersion'] == 1
+            assert info['d']['musicGroupVersion'] == 1 and info['d']['appleMusicRemoteVersion'] == 1
             assert info['t'] == 36 and info['d']['musicConnectVersion'] == 1
             assert (info['d'].get('musicHistoryVersion') == 1) == (backend in ('home', 'media', 'music-peer', 'plex-peer'))
             sock.sendall(frame(9, b'ok') + send(0, 34))

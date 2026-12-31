@@ -148,6 +148,7 @@ class CompanionRemoteReceiver {
       case RemoteCommandType.gameAction:
       case RemoteCommandType.gameCloudSetting:
       case RemoteCommandType.gameSession:
+      case RemoteCommandType.appleMusicRemote:
       case RemoteCommandType.musicCastPicker:
       case RemoteCommandType.listeningClock:
       case RemoteCommandType.musicConnect:
@@ -187,6 +188,7 @@ bool _isViewerInput(RemoteCommandType type) => switch (type) {
   RemoteCommandType.gameAction ||
   RemoteCommandType.gameSession ||
   RemoteCommandType.gameCloudSetting => false,
+  RemoteCommandType.appleMusicRemote ||
   RemoteCommandType.musicCastPicker ||
   RemoteCommandType.listeningClock ||
   RemoteCommandType.musicConnect ||

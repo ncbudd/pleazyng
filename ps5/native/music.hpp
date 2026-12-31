@@ -551,6 +551,8 @@
         });
         if(dashboard)for(auto &c:dashboard->libraries)
             if(c.row.detail=="Music" || c.key.find("/lib:music:")!=string::npos)add(c.row.label,c.row.badge,"Server",c.row.choose);
+        add("Apple Music","Play on a paired iPhone","",[this]{appleMenu();});
+        add("Spotify Connect","Control a Spotify Premium device","",[this]{spotifyHome();});
         add("OpenSubsonic","Sign in with an API key or a username and password.","",[this]{
             if(sonic.owner.empty())sonicConnect();else sonicHome();
         });

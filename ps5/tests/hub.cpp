@@ -1620,6 +1620,25 @@ struct CompanionPlayer {
     void jumpChapter(int){}
 };
 
+static void subscriptionChecks(){
+    using namespace plz;
+    Hub h;h.home();
+    h.spotifyToken="session-token-not-for-logs";
+    h.spotifyDevices();
+    assert(verb=="GET" && url=="https://api.spotify.com/v1/me/player/devices" &&
+        header=="Authorization: Bearer session-token-not-for-logs");
+    reply(R"({"devices":[{"id":"a","name":"Hidden","is_restricted":true},{"id":"../b","name":"Invalid","is_restricted":false},{"id":"d1","name":"Den","is_restricted":false}]})");
+    assert(h.page.rows.size()==1 && h.page.rows[0].label=="Den");
+    h.spotifyCommand("d1","play","1234567890123456789012");
+    assert(verb=="PUT" && url=="https://api.spotify.com/v1/me/player/play?device_id=d1" &&
+        post==R"({"uris":["spotify:track:1234567890123456789012"]})");reply("",204);
+    h.spotifyCommand("../d2","next");assert(!callback);
+    h.spotifyCommand("d1","next");assert(verb=="POST");reply("",401);
+    assert(h.spotifyToken.empty() && h.page.hint.find("expired")!=string::npos);
+    h.appleMenu();assert(!h.appleShared && h.page.rows.front().label=="Companion remote");
+    h.appleSend("search","test");assert(!h.appleRequest.id);
+}
+
 static void castTransferChecks(){
     using namespace plz;
     const string movie=R"({"Id":"9","Type":"Movie","MediaSources":[{"Id":"original","Container":"mkv","Size":12345}]})";
@@ -1685,6 +1704,14 @@ static void musicPeerFixture(bool plex){
     auto until=Hub::HomeClock::now()+std::chrono::seconds(20);
     while(Hub::HomeClock::now()<until){
         auto event=h.companionTick();
+        if(event.action==CompanionHost::Right){
+            assert(h.appleShared);h.appleMenu();h.appleSend("search","synthetic");
+            assert(h.appleRequest.id);
+        }
+        if(event.action==CompanionHost::Left){
+            assert(h.page.rows.size()==1 && h.page.rows.front().label=="Example");
+            h.input(evo::PadButtons::Cross);assert(h.appleRequest.id==2);
+        }
         if(event.action==CompanionHost::Up)assert(h.toggleGroup(&p));
         if(event.action==CompanionHost::Select)assert(h.companion.requestCastPicker());
         if(stopped && event.action==CompanionHost::MusicGroup && h.music.history.size()==2){
@@ -2580,7 +2607,7 @@ int main(int argc,char** argv){
     assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
-    dashboardChecks();discoveryChecks();musicChecks();castTransferChecks();
+    dashboardChecks();discoveryChecks();musicChecks();castTransferChecks();subscriptionChecks();
     h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     {

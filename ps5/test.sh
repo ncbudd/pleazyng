@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+if command -v dart >/dev/null; then dart --enable-asserts ps5/tests/apple_remote.dart; fi
 # Test the real converter command serializer on push. Local runs can supply
 # the same pinned patch (or a prepared kernel tree) without network access.
 hdmi_source=${PS5_LINUX_PATCH:-}

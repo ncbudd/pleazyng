@@ -302,6 +302,16 @@ tests. Keep device-only qualifications in the console acceptance section of
   The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
   compares Now Playing and Lyrics against the Flutter reference images.
   The native renderer still differs in glyph rasterization, icons and blur.
+- **Subscription playback** uses the authorized player's audio output. Under
+  Music → Apple Music, pair an iPhone through the companion remote and enable
+  the music button on that phone. Access ends on disconnect. The phone searches
+  MusicKit and accepts only a selection from the latest result set. Controls
+  belong to the queue started through that session. Music → Spotify Connect
+  accepts a temporary Spotify Premium user access token with
+  `user-read-playback-state` and `user-modify-playback-state`. Select an
+  available player, search and play, pause, resume or skip tracks. The token
+  stays in memory until expiry, disconnect, profile change or exit. Neither
+  path downloads subscription tracks or decodes them on PS5.
 - **Media conversion:** Flutter's local conversion/remux workflow is described
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.

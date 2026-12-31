@@ -96,6 +96,8 @@ The normal controller suite simulates account responses. It exercises the app HT
 
 14. While playing a server video, open L3 → Play on. Start with a paused source, then with one playing. Confirm that opening the picker leaves the source alone. Test a seek during receiver setup, cancellation, a blocked provider and a receiver timeout. Turn on an adjusted external text subtitle. Check the offset, disable it and return to This TV.
 15. Repeat using server transcoding and a file without a direct-play container. Inspect the receiver requests for a rewritten master, media playlist, MPEG-TS segments and no server credentials. Interrupt playback, reopen Libraries → Resume casting and check position, pause intent and certificate mismatch behavior. Stop and verify the record is gone.
+16. Enable Apple Music on a paired iPhone and allow MusicKit access. Search twice from Music on PS5, try a stale selection and start a current result. Check pause, previous, next and stop on the handset. Replace the queue locally and verify that remote controls lose ownership. Reconnect and confirm a fresh opt-in is needed.
+17. In Music → Spotify Connect enter a temporary Premium user access token, select an available player and search. Verify playback on that device. Check expired credentials, unavailable devices, restrictions and rate limits. Disconnect and switch profiles. Confirm the token is absent from saved state and logs.
 
 ## Music frame comparison without a console
 
