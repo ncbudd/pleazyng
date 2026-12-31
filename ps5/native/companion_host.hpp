@@ -24,7 +24,7 @@ private:
     Time deadline{},locked{},announce{};
     Text ip,rx,tx,part;
     int fragment=0;
-    bool advertised=false,mediaAccount=false,peerHistory=false,peerGroup=false;
+    bool advertised=false,mediaAccount=false,peerHistory=false,peerGroup=false,peerCast=false;
     Text peerName,historyUser;
     bool historyAllowed()const{
         return mediaAccount || (!historyUser.empty() && protocol.authenticatedUser()==historyUser);
@@ -42,7 +42,7 @@ private:
         return privateIPv4(host);
     }
     void disconnect(){
-        peerHistory=peerGroup=false;peerName.clear();
+        peerCast=peerHistory=peerGroup=false;peerName.clear();
         drop(sock);rx.clear();tx.clear();part.clear();fragment=0;
         phase=Http;protocol.reset();
     }
@@ -134,6 +134,8 @@ private:
             peerHistory=historyAllowed() && cJSON_IsNumber(value) && value->valuedouble==1;
             value=cJSON_GetObjectItemCaseSensitive(data,"musicGroupVersion");
             peerGroup=cJSON_IsNumber(value) && value->valuedouble==1;
+            value=cJSON_GetObjectItemCaseSensitive(data,"musicCastPickerVersion");
+            peerCast=cJSON_IsNumber(value) && value->valuedouble==1;
             peerName=privateJsonString(data,"name");return true;
         }
         if(kind==Pong || kind==Ack)return true;
@@ -180,6 +182,10 @@ public:
     CompanionHost()=default;
     ~CompanionHost(){stop();}
     bool enabled()const{return server>=0;}
+    bool castReady()const{return connected() && peerCast;}
+    bool requestCastPicker(){
+        return castReady() && writable() && sendJson(R"({"t":49,"d":{"version":1}})");
+    }
     bool groupReady()const{return connected() && peerGroup;}
     bool historyReady()const{return connected() && peerHistory;}
     const Text& historyDevice()const{return peerName;}

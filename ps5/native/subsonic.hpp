@@ -124,7 +124,7 @@
             });
         }
     }
-    void sonicAlbums(cJSON *rows,string title,bool playlists=false,int offset=-1){
+    void sonicAlbums(cJSON *rows,string title,bool playlists=false,int offset=-1,bool alphabetical=false){
         show(title,"OpenSubsonic");
         int count=0;
         for(auto row=cJSON_IsArray(rows)?rows->child:nullptr;row && count<500;row=row->next){
@@ -140,16 +140,58 @@
             });
         }
         if(!count)page.hint="No results";
-        if(count==50 && offset>=0 && offset<5000)add("Next page","More albums","",[this,offset]{sonicLatest(offset+50);});
+        if(offset>=0 && offset<1000000 && cJSON_GetArraySize(rows)==50)
+            add("Next page","More albums","",[this,offset,alphabetical]{sonicAlbumsPage(offset+50,alphabetical);});
     }
-    void sonicLatest(int offset){
-        sonicRequest("getAlbumList2","&type=newest&size=50&offset="+std::to_string(offset),[this,offset](cJSON* r){
-            sonicAlbums(prop(prop(r,"albumList2"),"album"),"Recently added",false,offset);
+    void sonicAlbumsPage(int offset,bool alphabetical){
+        string type=alphabetical?"alphabeticalByName":"newest";
+        sonicRequest("getAlbumList2","&type="+type+"&size=50&offset="+std::to_string(offset),
+            [this,offset,alphabetical](cJSON* r){
+                sonicAlbums(prop(prop(r,"albumList2"),"album"),alphabetical?"Albums":"Recently added",
+                            false,offset,alphabetical);
+            });
+    }
+    void sonicArtist(string id,string artist){
+        sonicRequest("getArtist","&id="+encode(id),[this,artist](cJSON* data){
+            sonicAlbums(prop(prop(data,"artist"),"album"),artist);
+        });
+    }
+    using SonicArtists=std::shared_ptr<vector<std::pair<string,string>>>;
+    void sonicArtistsPage(SonicArtists artists,size_t offset,string owner){
+        if(sonic.owner!=owner){page.hint="Reconnect this music server.";return;}
+        show("Artists","OpenSubsonic");
+        size_t end=std::min(artists->size(),offset+200);
+        for(size_t i=offset;i<end;++i){
+            auto entry=artists->at(i);
+            add(entry.second,"Artist","",[this,owner,entry]{
+                if(sonic.owner==owner)sonicArtist(entry.first,entry.second);
+                else page.hint="Reconnect this music server.";
+            });
+        }
+        if(end<artists->size())add("Next page","More artists","",[this,artists,end,owner]{
+            sonicArtistsPage(artists,end,owner);
+        });
+        if(artists->empty())page.hint="No results";
+    }
+    void sonicArtists(){
+        sonicRequest("getArtists","",[this](cJSON* r){
+            auto artists=std::make_shared<vector<std::pair<string,string>>>();
+            auto index=prop(prop(r,"artists"),"index");
+            for(auto group=cJSON_IsArray(index)?index->child:nullptr;group;group=group->next){
+                auto list=prop(group,"artist");
+                for(auto a=cJSON_IsArray(list)?list->child:nullptr;a;a=a->next){
+                    auto id=safeId(str(a,"id")),name=sonicTitle(a);
+                    if(!id.empty() && id.size()<=128 && !name.empty())artists->emplace_back(id,name);
+                }
+            }
+            sonicArtistsPage(artists,0,sonic.owner);
         });
     }
     void sonicHome(bool remember=true){
         show("OpenSubsonic",keepSonic?"Saved for this profile":"Connected for this session",remember);
-        add("Recently added","Browse albums","",[this]{sonicLatest(0);});
+        add("Artists","Browse artists","",[this]{sonicArtists();});
+        add("Albums","Browse alphabetically","",[this]{sonicAlbumsPage(0,true);});
+        add("Recently added","Browse albums","",[this]{sonicAlbumsPage(0,false);});
         add("Search","Artists, albums and songs","",[this]{
             prompt("Artist, album or song",[this](string q){
                 if(q.size()>200){page.hint="Use a shorter search.";return;}
@@ -168,11 +210,7 @@
                     for(auto a=cJSON_IsArray(artists)?artists->child:nullptr;a && page.rows.size()<32;a=a->next){
                         auto id=safeId(str(a,"id")),artist=sonicTitle(a);
                         if(id.empty() || id.size()>128 || artist.empty())continue;
-                        add(artist,"Artist","",[this,id,artist]{
-                            sonicRequest("getArtist","&id="+encode(id),[this,artist](cJSON* data){
-                                sonicAlbums(prop(prop(data,"artist"),"album"),artist);
-                            });
-                        });
+                        add(artist,"Artist","",[this,id,artist]{sonicArtist(id,artist);});
                     }
                 });
             });

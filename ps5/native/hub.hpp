@@ -180,6 +180,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool transferList=false,trackQueue=false;
     int historyTab=-1,historyTabs=0;
     string historyCount{};
+    std::function<void(plztv::Panel&)> historyImages{};
     unsigned queueStamp=0;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;

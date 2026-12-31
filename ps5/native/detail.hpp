@@ -2,15 +2,16 @@
 // Provider-backed TV title pages shared by Search and Explore.
     struct TitleTask {Hub *owner;unsigned version;TitlePtr item;int row;bool watched;};
     template<typename Target>
-    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false,const string& albumAuth={},uint64_t maxPixels=12000000){
+    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false,const string& albumAuth={},uint64_t maxPixels=12000000,int maxEdge=0){
         if(!web(url) || url.compare(0,8,"https://"))return false;
         struct Pending {
             std::weak_ptr<Target> target;
             std::shared_ptr<int> counter;
             uint64_t maxPixels;
+            int maxEdge;
             ~Pending(){if(counter)--*counter;}
         };
-        auto req=new Pending{dest,pending,maxPixels};
+        auto req=new Pending{dest,pending,maxPixels,maxEdge};
         if(pending)++*pending;
         char auth[1200]{};
         const char *headers[]={"X-Pleazyng-Private: 1",auth};
@@ -41,8 +42,16 @@
                     std::memcpy(d->pixels.data(),image,d->pixels.size()*4);
                     stbi_image_free(image);
                 }
-                // Keep the provider's original poster. Only visible cards own
-                // image data, and the renderer maps it directly onto the card.
+                // Queue thumbnails stay small even when a server ignores the requested size.
+                int edge=request->maxEdge;
+                if(edge>0 && std::max(width,height)>edge){
+                    int w=std::max(1,width*edge/std::max(width,height));
+                    int h=std::max(1,height*edge/std::max(width,height));
+                    vector<uint32_t> resized(size_t(w)*h);
+                    for(int y=0;y<h;++y)for(int x=0;x<w;++x)
+                        resized[size_t(y)*w+x]=d->pixels[size_t(y*height/h)*width+x*width/w];
+                    d->pixels.swap(resized);width=w;height=h;
+                }
                 d->width=width;d->height=height;
                 d->accent=plztv::accent(d->pixels.data(),d->width,d->height);
             },req);

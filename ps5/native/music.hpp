@@ -77,6 +77,52 @@
         if(provider=="subsonic")return sonic.owner;
         return ruleIdentity({provider,provider=="plex"?"plz:resume:srv:"+plexScope(id):"v:resume",{},{}});
     }
+    std::shared_ptr<int> pendingMusicArt=std::make_shared<int>(0);
+    // Resolve locally against the current profile. A peer cannot supply
+    // URLs, authentication headers or texture identifiers.
+    bool musicArtRequest(const Song& song,int edge,string& url,string& auth){
+        string provider,id,base,user;
+        auth.clear();url.clear();
+        if(song.scope.empty() || !safeSong(song) || songIdentity(song.ref)!=song.scope ||
+           !splitSource(song.ref,provider,id))return false;
+        auto size=std::to_string(edge);
+        if(provider=="subsonic"){
+            if(safeId(song.coverId).empty())return false;
+            auto params=sonic.params();
+            if(params.empty())return false;
+            url=sonic.root+"/rest/getCoverArt.view?"+params+"&id="+encode(song.coverId)+"&size="+size;
+        }else{
+            bool plex=provider=="plex";
+            auto key=id.substr(id.rfind(':')+1);
+            if(safeId(key).empty() || (plex && !decimalId(key)) ||
+               !albumAuth(plex?"plex:"+plexScope(id):provider,base,auth,user) ||
+               base.find_first_of("?#")!=string::npos)return false;
+            if(base.back()=='/')base.pop_back();
+            url=base+(plex?"/photo/:/transcode?width="+size+"&height="+size+"&url="+
+                encode("/library/metadata/"+key+"/thumb"):
+                "/Items/"+key+"/Images/Primary?maxWidth="+size+"&maxHeight="+size);
+        }
+        return url.size()<EVO_NET_MAX_URL && url.rfind("https://",0)==0 && web(url);
+    }
+    void refreshMusicArt(plztv::MusicPanel& panel){
+        if(!music.bound || music.index>=music.queue.size()){
+            panel.primary.reset();panel.primaryKey.clear();return;
+        }
+        const auto& song=music.queue[music.index];
+        auto key=song.scope+"|"+song.ref+"|"+song.coverId;
+        if(song.scope.empty() || songIdentity(song.ref)!=song.scope){
+            panel.primary.reset();panel.primaryKey.clear();return;
+        }
+        if(panel.primaryKey==key)return;
+        panel.primary.reset();
+        if(*pendingMusicArt>=2){panel.primaryKey.clear();return;}
+        panel.primaryKey=key;
+        string url,auth;
+        if(!musicArtRequest(song,640,url,auth))return;
+        panel.primary=std::make_shared<plztv::MusicPanel::Thumbnail>();
+        panel.primary->generation=++artGeneration;
+        artwork(url,panel.primary,pendingMusicArt,false,auth,12000000,640);
+    }
     static bool listName(const string& name){
         return Party::validText(name,64) && name.find("://")==string::npos;
     }
@@ -463,7 +509,7 @@
             size_t index=size_t(panel.first)+i;
             if(index>=music.queue.size())break;
             auto& song=music.queue[index];
-            if(song.scope.empty())continue;
+            if(song.scope.empty() || songIdentity(song.ref)!=song.scope)continue;
             auto lookup=[&](const auto& slots){
                 for(auto& old:slots)if(old.ref==song.ref && old.scope==song.scope){
                     visible[i]=old.target.lock();
@@ -476,22 +522,8 @@
                 launch=false;
                 auto image=visible[i]=std::make_shared<plztv::MusicPanel::Thumbnail>();
                 image->generation=++artGeneration;
-                string provider,id,url,auth,user,base;
-                if(safeSong(song) && songIdentity(song.ref)==song.scope && splitSource(song.ref,provider,id)){
-                    if(provider=="subsonic"){
-                        auto parameters=sonic.params();
-                        if(!parameters.empty() && !safeId(song.coverId).empty())
-                            url=sonic.root+"/rest/getCoverArt.view?"+parameters+"&size=96&id="+encode(song.coverId);
-                    }else if(albumAuth(provider=="plex"?"plex:"+plexScope(id):provider,base,auth,user)){
-                        if(base.back()=='/')base.pop_back();
-                        if(provider=="plex"){
-                            auto key=id.substr(id.rfind(':')+1);
-                            if(decimalId(key))url=base+"/photo/:/transcode?width=96&height=96&url="+
-                                encode("/library/metadata/"+key+"/thumb");
-                        }else url=base+"/Items/"+id.substr(2)+"/Images/Primary?maxWidth=96&maxHeight=96";
-                    }
-                }
-                if(!url.empty())artwork(url,image,pendingPosters,false,auth,512u*512u);
+                string url,auth;
+                if(musicArtRequest(song,96,url,auth))artwork(url,image,pendingPosters,false,auth,512u*512u);
             }
             if(visible[i])next[i]={song.ref,song.scope,visible[i]};
         }

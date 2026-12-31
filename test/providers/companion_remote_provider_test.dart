@@ -211,6 +211,29 @@ void main() {
       });
     }
 
+    test('Cast picker requires a paired LAN device and never transfers audio on request', () async {
+      final peer = _FakeCompanionRemotePeerService();
+      final harness = await _RemoteHarness.create(_FakePeerFactory([peer]).call);
+      addTearDown(harness.close);
+      final music = _ProviderMusicDeviceSession();
+      harness.provider.bindMusicSession(music);
+      await harness.provider.connectToManualHost('192.0.2.30:48634', pairingCode: '0123456789abcdef0123456789abcdef');
+      const request = RemoteCommand(type: RemoteCommandType.musicCastPicker, data: {'version': 1});
+      expect(request.toJson()['t'], 49);
+      peer.emitCommand(request);
+      expect(harness.provider.castPickerRequest, 0);
+      peer.emitCommand(const RemoteCommand(type: RemoteCommandType.deviceInfo, data: {'musicConnectVersion': 1}));
+      peer.emitCommand(request);
+      expect(harness.provider.castPickerRequest, 0);
+      peer.privateLan = true;
+      peer.emitCommand(const RemoteCommand(type: RemoteCommandType.musicCastPicker, data: {'version': 2}));
+      expect(harness.provider.castPickerRequest, 0);
+      peer.emitCommand(request);
+      peer.emitCommand(request);
+      expect(harness.provider.castPickerRequest, 1);
+      expect(music.prepareCalls, 0);
+    });
+
     test('history import requires negotiation and is cancelled by profile-store rebinding', () async {
       final peer = _FakeCompanionRemotePeerService();
       final harness = await _RemoteHarness.create(_FakePeerFactory([peer]).call);
@@ -1365,6 +1388,9 @@ class _FakeCompanionRemotePeerService extends CompanionRemotePeerService {
   int disconnectCalls = 0;
   int disposeCalls = 0;
   int _authenticationGeneration = 0;
+  bool privateLan = false;
+  @override
+  bool get isAuthenticatedLan => privateLan && isAuthenticated;
   bool _transportConnected = false;
   bool _authenticated = false;
   void Function(RemoteCommand)? onCommandSent;

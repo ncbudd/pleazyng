@@ -309,6 +309,7 @@
             }
             int count=appearance.textSize?6:page.historyTab>=0?9:out.downloads?8:10;
             out.first=std::clamp(page.pos-page.listStart-count/2,0,std::max(0,out.total-count));
+            if(page.historyImages)page.historyImages(out);
             for(int i=0;i<page.listStart;i++){
                 const auto& r=page.rows[i];
                 out.actions.push_back({r.label,r.detail,r.badge,i==page.pos});

@@ -129,6 +129,10 @@ static bool plz_music_input(PlzEngine& engine,uint32_t pressed,uint64_t now){
         if(m.focus==Panel::Controls)return false;
         m.focus=Panel::Controls;return true;
     }
+    if(m.focus==Panel::Controls && (pressed&Square) && m.cast){
+        if(command(Panel::CastPicker))m.notice="Choose a Cast device on your phone";
+        return true;
+    }
     if(m.focus==Panel::Controls && (pressed&Triangle) && !m.group.empty()){
         command(Panel::ToggleGroup);return true;
     }

@@ -60,7 +60,11 @@ static void pleazyngHistory(DrawList& list,const ui::Fonts& f,const plztv::Panel
         }
         auto fg=row.selected?ink:white,secondary=row.selected?Color::rgb(0x4b5563):muted;
         list.rounded_rect({x+19.2f,mid-32,64,64},0,Color::rgb(0x101115));
-        if(icon)
+        if(i<v.albumTexture.size() && v.albumTexture[i] && v.albumArt[i]){
+            const auto& image=*v.albumArt[i];
+            float u=std::min(1.f,float(image.height)/image.width),h=std::min(1.f,float(image.width)/image.height);
+            list.image(v.albumTexture[i],{x+19.2f,mid-32,64,64},{(1-u)*.5f,(1-h)*.5f,u,h},white,6.4f);
+        }else if(icon)
             list.image(icon,{x+41,mid-10,20,20},::hui::gfx::kFullUv,muted);
         label(row.title,x+99,mid+(row.description.empty()?7:-6)*scale,20,right-x-360,fg);
         ui::text(list,f.regular,fit(f.regular,row.description,19.2f,right-x-360),

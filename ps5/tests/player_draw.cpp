@@ -50,6 +50,8 @@ int main(int argc,char** argv){
         for(int i=0;i<(mode?6:9);++i)
             v.rows.push_back({std::string(185,'W'),std::string(185,'W'),"1500 plays",i==0});
         hui::gfx::DrawList list;
+        v.albumArt[0]=std::make_shared<Poster>();
+        v.albumArt[0]->width=128;v.albumArt[0]->height=72;v.albumTexture[0]=17;
         overlay::pleazyngHistory(list,ctx.fonts,v,a,3,4);
         bool focus=false;
         for(auto& q:list.instances()){
@@ -140,6 +142,8 @@ int main(int argc,char** argv){
             m.rows.fill(t.title);m.details.fill(t.title);m.lengths.fill(210);
             m.artist="Example Artist";m.album="Example Album  ·  2012";
             m.details[0]="Example Artist  ·  Example Album";
+            m.cast=true;
+
             for(auto focus:{MusicPanel::Controls,MusicPanel::Bar,MusicPanel::List,MusicPanel::Upcoming}){
                 m.focus=focus;
                 hui::gfx::DrawList sheet;

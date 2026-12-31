@@ -564,6 +564,11 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
         ui::text(list,f.semibold,fit(f.semibold,value,size,width),px,py,size,color);
     };
     if(v.historyTab>=0){
+        for(size_t i=0;i<v.albumArt.size();++i){
+            auto& image=v.albumArt[i];
+            if(image && !image->pixels.empty())
+                v.albumTexture[i]=ctx.textures.pixels(image->pixels.data(),image->width,image->height);
+        }
         pleazyngHistory(list,f,v,a,ctx.textures.icon("../icons/icon_trash.png"),
                         ctx.textures.icon("../icons/icon_speaker.png"));
         pleazyngRail(list,ctx);return true;

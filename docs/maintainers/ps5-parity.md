@@ -117,7 +117,7 @@ fixtures that need a matching test harness.
 | M05, M06 | Podcast directory search and lookup, subscription previews, OPML import and export, profile-scoped show names, episode search, notes, paging and playback from a resume point. | Test on a console with a USB drive and live directory. Authenticated feeds, archive traversal beyond the returned feed, transcript synchronization and cross-service episode progress remain open. |
 | M04 | The full-screen visualizer reads peak and RMS levels from decoded PCM after equalization and software volume. Six built-in scenes support manual selection, lock, shuffle, interval, reduced motion and profile preferences. Track map uses recent measured levels. | External preset packs, the full-track loudness profile, scene-by-scene frame comparisons and sustained playback cost are still open. |
 | M02 | Music playback uses the TV art and lyric layouts, with a seek bar, transport, queue editing, reversible shuffle, repeat and per-track lyric timing. Music sleep choices match the TV player and timed sleep follows queue transitions. Local text and LRC, Plex lyric streams and Jellyfin timed lines are supported. | Compare both music frames, per-track queue artwork, focus transitions and gaps between songs on a console. Check album art and metadata coverage with live servers. |
-| M02, M03 | TV History records separate listens, including repeat-one. It supports date captions, play counts, Most played, replay, queue and playlist actions, local clear confirmation, and paged Everywhere history for verified Plex server owners. The local log retains 1,500 entries per profile. | Compare dates and art with the reference device. Qualify the Plex Home owner with live data. Non-owner Plex server history and server artwork remain open. |
+| M02, M03 | TV History records separate listens, including repeat-one. It supports date captions, play counts, Most played, replay, queue and playlist actions, local clear confirmation, and paged Everywhere history for verified Plex server owners. The local log retains 1,500 entries per profile. | Compare dates and art with the reference device. Qualify the Plex Home owner with live data. Check artwork fallback on missing covers. Non-owner Plex server history remains open. |
 | M02, M03, G05 | Companion history exchange v1 with the paired Jellyfin, Emby or verified Plex Home user. The signed-in Plex UUID must match the authenticated peer. Each known music server has a separate scope. Direct Plex has no cloud identity. History → More pulls time-ordered pages of up to eight listens. The phone can independently pull the PS5 log. A repeated occurrence keeps the greater listened time and completion flag. The PS5 validates audio IDs before applying a pull. | Check both directions with real phones, time changes, missing tracks, server timeouts and profile changes. Legacy entries without occurrence IDs stay local. Verify timing around very short seeks. |
 | M02, M03, G05 | Music Connect over the paired LAN channel. Queue state, prepare, commit, cancel, freeze, resume, queue edits, playback, sleep and decoded volume controls. Up to 4,096 occurrences and 4 MiB over the wire. Host tests exercise a 4,096-track encrypted transfer and lost sessions. | Test real phone push and pull, console seeks, latency and queue transitions. Transfers require the paired Jellyfin, Emby or Plex account. Local files, OpenSubsonic, radio continuation, mixed backends, cloud relay and PS5-initiated connections are outside this receiver. |
 | G05 | Profile-scoped Companion v2 LAN receiver, remote navigation and media controls. | Test discovery and pairing with real phones, permission changes, lost connections and the separate deep-link journey. |
@@ -260,7 +260,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   comparisons remain open.
 - **Music:** native PS5 supports local/server albums, playlists, queues and
   playback. OpenSubsonic supports an API key or username/password with optional encrypted profile storage, artist and album search,
-  recent albums, songs, editable playlists, server-wide sharing, favorites
+  a paged artist index, alphabetical and recent albums, songs, editable playlists, server-wide sharing, favorites
   and similar-song stations. Jellyfin and Emby can generate Instant Mix
   from a track. Plex supports track stations, server-authored stations and
   sonically similar tracks. Preview the result before appending, playing,
@@ -270,13 +270,14 @@ tests. Keep device-only qualifications in the console acceptance section of
   accepted playlists, account invitations and owner-managed grants. Verify
   Plex Home roles and actual delivery against live accounts. Verify OpenSubsonic password sign-in on older servers.
   On a paired Android phone or iPhone, open the remote playback tab, choose
-  Play on and select the Cast entry for the paired device. The phone chooses
+  Play on or press Square on the PS5 Now Playing controls while the paired
+  mobile remote is in the foreground. Select the Cast entry for the paired device. The phone chooses
   the receiver and takes the PS5 queue through Music Connect before selecting
   Cast. Canceling the chooser leaves the source alone. A failed Cast switch
   after handoff can leave the queue on the phone. The PS5 also has its own Cast v2 sender for direct LAN playback without a phone.
   The PS5 renderer reads the Flutter music layout constants during integration.
   Host draw tests check cover art, independent queue thumbnails, play
-  button and seek geometry. The four visible queue rows request small
+  button and seek geometry. Visible queue and history rows request small
   provider images and release them when scrolled out of view. A same-album
   fallback requires matching artist and album. Check live artwork coverage
   and compare equivalent frames before claiming a pixel match.

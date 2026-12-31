@@ -281,7 +281,7 @@
         ++generation;busy=false;submit=nullptr;submitted.clear();
         parentalLockNow();catalogGrant.clear();cancelPairing();cancelDownloads();
         if(recorder.active())recorder.finish(false);
-        party.leave();savedArt.clear();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
+        party.leave();historyCovers.clear();savedArt.clear();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
         remoteAuth.clear();remoteBase.clear();remotePages.clear();
         restoreServices();forgetRequests();login.clear();session.clear();
         abandonResolution();panes.clear();restorePending=false;

@@ -44,7 +44,7 @@ def receive(file):
 
 def music_exchange(sock, send, read, plex):
     machine, provider = ('first', 'plex') if plex else ('ServerA', 'jellyfin')
-    sock.sendall(send(1, 36, dict(name='Phone', musicHistoryVersion=1, musicGroupVersion=1)))
+    sock.sendall(send(1, 36, dict(name='Phone', musicHistoryVersion=1, musicGroupVersion=1, musicCastPickerVersion=1)))
     sent, received = 2, 3
 
     def request(op, **fields):
@@ -71,6 +71,11 @@ def music_exchange(sock, send, read, plex):
         return json.loads(b''.join(parts))
 
     assert request('state')['empty']
+    sock.sendall(send(sent, 4))
+    sent += 1
+    assert read(received)['t'] == 38
+    assert read(received+1) == {'t': 49, 'd': {'version': 1}}
+    received += 2
     # Exercise the full transfer limit, including duplicate catalog items.
     tracks = [dict(id='22' if i % 2 else '11', server=machine, backend=provider,
                    title=f'Track {i} 🎧', album='Session', duration=9000) for i in range(4096)]

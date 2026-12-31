@@ -90,6 +90,7 @@ struct Guide {
         }
     }
 };
+struct Poster;
 struct Panel {
     struct Line {std::string title,description,badge;bool selected=false;};
     std::string title,hint,heading,query;
@@ -101,6 +102,8 @@ struct Panel {
     float sheetProgress=1;
     int historyTab=-1,historyTabs=0;
     std::string historyCount;
+    std::array<std::shared_ptr<Poster>,9> albumArt{};
+    std::array<uint32_t,9> albumTexture{};
     int percent=-1;
     int first=0,total=0,key=0;
     bool search=false,keyboard=false,settings=false;

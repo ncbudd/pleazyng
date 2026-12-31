@@ -188,6 +188,7 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
         if(expanded)label("L1 / R1   Move       Square   Remove       Cross   Play       Circle   Back",760,959,19,1060,secondary,false);
     }
     if(m.outputs.visible){pleazyngSpeakers(list,f,m.outputs,m.outputs,true);return;}
-    if(!m.notice.empty())label(m.notice,112,1010,20,490,secondary);
+    if(m.cast && m.focus==M::Controls)label("Square   Cast via phone",musicTextLeft,1010,20,460,secondary);
+    if(!m.notice.empty())label(m.notice,112,1010,20,600,secondary);
     else if(!m.group.empty() && m.focus==M::Controls)label(m.group,112,1010,20,600,secondary);
 }

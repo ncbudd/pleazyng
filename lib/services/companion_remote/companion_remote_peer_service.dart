@@ -20,6 +20,7 @@ import '../../utils/app_logger.dart';
 import '../../utils/serial_future_queue.dart';
 import '../../utils/web_socket_connect.dart';
 import '../../utils/apple_store_profile.dart';
+import '../../utils/platform_detector.dart';
 import '../base_peer_service.dart';
 import '../trackers/future_coalescer.dart';
 import 'remote_auth_context.dart';
@@ -1421,6 +1422,8 @@ class CompanionRemotePeerService with KeepaliveMixin {
             'gameActionKinds': SteamHostAction.values.map((action) => action.name).toList(growable: false),
           if (!appleStoreRestricted) 'gameSessionVersion': 1,
           'musicConnectVersion': 1,
+          if (!isHost && (Platform.isAndroid || Platform.isIOS) && !PlatformDetector.isTV())
+            'musicCastPickerVersion': 1,
           'musicTransferVersion': 1,
           'musicTransferChunkVersion': 2,
           'musicGroupVersion': 1,

@@ -12,6 +12,7 @@ import '../../models/companion_remote/remote_session.dart';
 import '../../i18n/strings.g.dart';
 import '../../mixins/controller_disposer_mixin.dart';
 import '../../providers/companion_remote_provider.dart';
+import '../../services/cast_media_service.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/apple_store_profile.dart';
 import '../../theme/mono_tokens.dart';
@@ -36,6 +37,34 @@ class _MobileRemoteScreenState extends State<MobileRemoteScreen> {
   // Owned here rather than by the remote controls: a reconnect swaps those
   // controls out for the progress view, and the selected tab has to outlive it.
   int _selectedTab = 0;
+  CompanionRemoteProvider? _remote;
+  int _lastPickerRequest = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final remote = context.watch<CompanionRemoteProvider>();
+    if (!identical(_remote, remote)) {
+      _remote = remote;
+      _lastPickerRequest = remote.castPickerRequest;
+    } else if (_lastPickerRequest != remote.castPickerRequest) {
+      _lastPickerRequest = remote.castPickerRequest;
+      final source = remote.pairedMusicDevice;
+      if (source == null || !CastMediaService.isSupportedPlatform) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !identical(remote, _remote) ||
+            !source.connected ||
+            !identical(source, remote.pairedMusicDevice) ||
+            remote.musicGroupActive ||
+            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        showMusicDevicePicker(context);
+      });
+    }
+  }
 
   void _selectTab(int tab) {
     setState(() => _selectedTab = tab);

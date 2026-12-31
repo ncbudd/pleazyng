@@ -64,6 +64,7 @@ enum RemoteCommandType {
   musicHistory,
   musicConnect,
   listeningClock,
+  musicCastPicker,
 }
 
 class _RemoteCommandTypeConverter extends IndexedEnumConverter<RemoteCommandType> {

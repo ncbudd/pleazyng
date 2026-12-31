@@ -728,6 +728,35 @@ static void musicChecks(){
         if(it==rows.end())std::fprintf(stderr,"Missing %s in %s\n",label.c_str(),h.page.title.c_str());
         assert(it!=rows.end());h.page.pos=int(it-rows.begin());h.input(evo::PadButtons::Cross);
     };
+    {
+        plztv::MusicPanel panel;
+        auto track=[&](string ref){return Hub::Song{ref,"Song",h.songIdentity(ref)};};
+        auto& m=h.music;
+        m.queue={track("evo://plex/track:@first:33"),track("evo://jellyfin/a:11"),track("evo://emby/a:22")};
+        m.bound=true;panel.refresh(h);h.refreshMusicArt(panel);
+        assert(url.find("https://plex.example/photo/:/transcode?width=640")==0 && header=="X-Plex-Token: sample");
+        std::ifstream file("play.jpg",std::ios::binary);
+        string jpg(std::istreambuf_iterator<char>(file),{});
+        reply(jpg);assert(panel.primary->width==320);
+        m.index=1;h.refreshMusicArt(panel);
+        assert(url=="https://jelly.example.org/media/Items/11/Images/Primary?maxWidth=640&maxHeight=640");
+        assert(header=="Authorization: MediaBrowser test");
+        reply(jpg);assert(panel.primary->width==320);
+        m.index=2;h.refreshMusicArt(panel);
+        assert(url.find("https://emby.example.org/emby/Items/22/Images/Primary?")==0 && header=="X-Emby-Token: test");
+        std::weak_ptr<plztv::MusicPanel::Thumbnail> old=panel.primary;
+        m.queue.pop_back();m.index=1;switchedAccount=true;panel.refresh(h);h.refreshMusicArt(panel);
+        assert(old.expired() && !panel.primary);
+        reply(jpg);assert(!*h.pendingMusicArt);
+        switchedAccount=false;
+        plztv::Panel history;
+        h.visibleHistoryCovers(history,{m.queue[1],m.queue[1]});
+        assert(history.albumArt[0]==history.albumArt[1] && callback);
+        reply(jpg);assert(history.albumArt[1]->width==128 && history.albumArt[1]->height==72);
+        history={};h.visibleHistoryCovers(history,{});
+        assert(h.historyCovers.empty());
+        m={};
+    }
     click("Music");
     std::ofstream("Music/10.flac")<<"file10";std::ofstream("Music/2.flac")<<"file2";
     lyricChecks(h);
@@ -1023,6 +1052,20 @@ static void musicChecks(){
     auto scoped=h.sonic.owner;h.restoreServices();
     assert(h.keepSonic && h.sonic.owner==scoped && h.sonic.apiKey=="private-sonic-key");
     click("Forget saved API key");assert(!h.keepSonic && h.sonic.owner==scoped);
+    click("Artists");assert(url.find("/getArtists.view")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok","artists":{"index":[{"artist":[{"id":"../bad","name":"Unsafe"}]},{"artist":[{"id":"12","name":"Indexed"}]}]}}})");
+    assert(h.page.rows.size()==1);click("Indexed");assert(post.find("&id=12")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok","artist":{"album":[]}}})");h.back();h.back();
+    click("Albums");assert(post.find("&type=alphabeticalByName&size=50&offset=0")!=string::npos);
+    string albums;
+    for(int n=0;n<50;++n)albums+=(n?",":"")+string(R"({"id":"7","name":"Album"})");
+    reply(R"({"subsonic-response":{"status":"ok","albumList2":{"album":[)"+albums+"]}}}");
+    click("Next page");assert(post.find("&type=alphabeticalByName&size=50&offset=50")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok","albumList2":{"album":[]}}})");h.back();h.back();
+    Hub::Song sample{"evo://subsonic/99","Opening",scoped};
+    sample.coverId="al-33";string artUrl,auth;
+    assert(h.musicArtRequest(sample,96,artUrl,auth) && auth.empty());
+    assert(artUrl.find("/rest/getCoverArt.view?")!=string::npos && artUrl.find("&id=al-33&size=96")!=string::npos);
     click("Search");assert(kb);
     kb("A & B",context);kb=nullptr;h.update();assert(post.find("query=A%20%26%20B")!=string::npos);
     reply(R"({"subsonic-response":{"status":"ok","searchResult3":{"artist":[{"id":"12","name":"Artist"}]}}})");
@@ -1593,6 +1636,7 @@ static void musicPeerFixture(bool plex){
     while(Hub::HomeClock::now()<until){
         auto event=h.companionTick();
         if(event.action==CompanionHost::Up)assert(h.toggleGroup(&p));
+        if(event.action==CompanionHost::Select)assert(h.companion.requestCastPicker());
         if(stopped && event.action==CompanionHost::MusicGroup && h.music.history.size()==2){
             assert(h.page.hint=="Listening history synced.");
             Hub persisted;persisted.home();persisted.loadMusic();

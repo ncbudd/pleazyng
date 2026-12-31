@@ -449,6 +449,9 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
   MusicTransferExchange? _musicTransfer;
   int _musicTransferVersion = 0;
   int _musicGroupVersion = 0;
+  int _castPickerRequest = 0;
+  int get castPickerRequest => _castPickerRequest;
+  final _castPickerCooldown = Stopwatch();
   int _musicHistoryVersion = 0;
   MusicHistoryExchange? _musicHistory;
   MusicHistoryReconciliation? _historyReconciliation;
@@ -1872,7 +1875,26 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
         if (!_ownsPeer(peer, generation)) return;
         appLogger.d('CompanionRemote: Command received: ${command.type}');
 
-        if (command.type == RemoteCommandType.listeningClock) {
+        if (command.type == RemoteCommandType.musicCastPicker) {
+          // This request may display a chooser. Only local input can move audio.
+          if (host ||
+              !peer.isAuthenticatedLan ||
+              !isConnected ||
+              profileId != _cryptoProfileId ||
+              command.data?.length != 1 ||
+              command.data?['version'] != 1 ||
+              pairedMusicDevice?.connected != true ||
+              musicDeviceBusy ||
+              musicGroupActive ||
+              (_castPickerCooldown.isRunning && _castPickerCooldown.elapsed.inSeconds < 5)) {
+            return;
+          }
+          _castPickerCooldown
+            ..reset()
+            ..start();
+          _castPickerRequest++;
+          safeNotifyListeners();
+        } else if (command.type == RemoteCommandType.listeningClock) {
           if (!peer.isAuthenticatedLan || !isConnected || !_listeningClockSupported || profileId != _cryptoProfileId) {
             return;
           }

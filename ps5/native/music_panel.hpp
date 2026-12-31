@@ -15,7 +15,7 @@ namespace plztv {
 // and playback URLs stay in the profile's queue on the application thread.
 struct MusicPanel {
     enum Button { Shuffle, Previous, Play, Next, Repeat, Words, Queue, More, Count };
-    enum Command { Refresh, RestoreScene, SaveScene, ToggleGroup, OpenOutputs, PickOutput, CloseOutputs, ChangeShuffle, CycleRepeat, Jump, Earlier, Later, Remove, Advance, Rewind };
+    enum Command { Refresh, RestoreScene, SaveScene, CastPicker, ToggleGroup, OpenOutputs, PickOutput, CloseOutputs, ChangeShuffle, CycleRepeat, Jump, Earlier, Later, Remove, Advance, Rewind };
     enum Focus { Controls, Bar, Upcoming, List, Lines, Follow, Transport };
     struct Outputs {
         struct Line {std::string title,description,badge;bool selected=false;};
@@ -29,7 +29,7 @@ struct MusicPanel {
     Visualizer visualizer;
     Focus focus=Controls;
     int button=Play,selected=0,index=0,total=0,first=0,repeat=0;
-    bool active=false,shuffled=false,paused=false,directLyrics=false;
+    bool cast=false,active=false,shuffled=false,paused=false,directLyrics=false;
     std::string key,title,artist,album,clock,notice,group;
     double seconds=0,duration=0;
     std::array<std::string,4> rows{},details{};
@@ -41,6 +41,8 @@ struct MusicPanel {
         uint64_t generation=0;
     };
     std::array<std::shared_ptr<Thumbnail>,4> thumbnails{};
+    std::shared_ptr<Thumbnail> primary;
+    std::string primaryKey;
     std::string metadata,signal;
     std::array<uint32_t,16*9> backdrop{};
     int artWidth=0,artHeight=0;

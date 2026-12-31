@@ -30,6 +30,32 @@
         return std::strftime(value,sizeof value,now>=when && now-when<6*86400?"%A":"%a, %b %d", &date)?value:"";
     }
     static string listenKey(const Song& song){return song.scope+"|"+song.ref;}
+    // The navigation stack keeps only track references. The visible window
+    // owns decoded artwork, and late replies have weak destinations.
+    std::map<string,std::shared_ptr<plztv::Poster>> historyCovers;
+    void visibleHistoryCovers(plztv::Panel& out,const vector<Song>& rows){
+        decltype(historyCovers) visibleCovers;
+        bool launched=false;
+        size_t count=appearance.textSize?6:out.albumArt.size();
+        for(size_t i=0;i<count && out.first+i<rows.size();++i){
+            const auto& song=rows[out.first+i];
+            if(song.scope.empty() || songIdentity(song.ref)!=song.scope)continue;
+            auto key=listenKey(song);
+            auto& image=visibleCovers[key];
+            if(!image){
+                auto old=historyCovers.find(key);
+                if(old!=historyCovers.end() && old->second)image=old->second;
+                else if(!launched && *pendingMusicArt<2){
+                    image=std::make_shared<plztv::Poster>();
+                    string url,auth;
+                    if(musicArtRequest(song,128,url,auth))
+                        launched=artwork(url,image,pendingMusicArt,false,auth,512u*512u,128);
+                }
+            }
+            out.albumArt[i]=image;
+        }
+        historyCovers.swap(visibleCovers);
+    }
     void listeningHistory(string title={},string library={}){
         loadMusic();
         auto view=std::make_shared<ListenView>();
@@ -159,6 +185,7 @@
             });
         }
         show("History",ranked?"Nothing played twice yet":"No listening history",remember);
+        page.historyImages=[this,rows](plztv::Panel& out){visibleHistoryCovers(out,*rows);};
         page.historyTab=ranked?(servers?2:1):tab;page.historyTabs=servers?3:2;
         if(count)page.historyCount=historyText(count<music.history.size()?"${n}+ songs":"${n} songs","${n}",std::to_string(count));
         add("On this TV","","",[this,view]{showListens(view,0);});
