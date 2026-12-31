@@ -20,6 +20,7 @@
            !std::isfinite(sender.position) || sender.position<0 || sender.position>86400 ||
            !CastRelay::lan(sender.device) || sender.fingerprint.size()!=64)return;
         auto now=HomeClock::now();
+        if(now<o.retrySave)return;
         if(o.savedRef==o.song.ref && o.savedIndex==o.index && o.savedPause==sender.paused &&
            now<o.nextSave && std::abs(sender.position-o.savedAt)<32)return;
         if(o.savedRef==o.song.ref && o.savedIndex==o.index && o.savedPause==sender.paused &&
@@ -39,8 +40,13 @@
         cJSON_AddNumberToObject(json.get(),"ms",std::round(sender.position*1000));
         cJSON_AddItemToObject(json.get(),"paused",cJSON_CreateBool(sender.paused));
         auto raw=cJSON_PrintUnformatted(json.get());
-        if(raw){
-            pleazyng_profile_credentials_write(castRecord,raw,std::strlen(raw));std::free(raw);
+        bool saved=raw && pleazyng_profile_credentials_write(castRecord,raw,std::strlen(raw))==0;
+        std::free(raw);
+        if(!saved){
+            // A paused receiver may never change position again. Retry with
+            // backoff and only mark the position durable after a successful write.
+            o.retrySave=now+std::chrono::seconds(15);
+            return;
         }
         o.savedRef=o.song.ref;o.savedPause=sender.paused;o.savedAt=sender.position;o.savedIndex=o.index;
         o.nextSave=now+std::chrono::seconds(15);

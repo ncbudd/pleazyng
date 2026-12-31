@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ng_settings.dart uses one persistent category list for both focus owners.
+template<class Icon>
+static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Panel& v,
+                              const plztv::Appearance& a,Icon icon){
+    const auto ink=Color::rgb(plztv::canvas),white=Color::rgb(plztv::platinum);
+    const auto muted=Color::rgb(plztv::textBody),secondary=Color::rgb(plztv::textSecondary);
+    const auto accent=Color::rgb(plztv::neutralAccent);
+    const float factor=a.textScale(),x=plztv::settingsCategoryLeft,w=plztv::settingsCategoryWidth;
+    const float pane=plztv::settingsPaneLeft,right=1920-plztv::settingsRightInset;
+    auto text=[&](const ui::FontRef& font,const std::string& s,float left,float baseline,float size,float width,
+                  Color color,Align align=Align::left){
+        if(!s.empty() && width>0)ui::text(list,font,fit(font,s,size,width),left,baseline,size,color,align);
+    };
+    auto focus=[&](Rect r,float radius){
+        list.rounded_rect(r,radius,white);
+        if(a.strongFocus)list.bordered_rect(r.inset(-4),radius+4,ink.with_alpha(0),4,accent);
+    };
+    list.rounded_rect({0,0,1920,1080},0,ink);
+    list.rounded_rect({plztv::settingsDivider,0,1.6f,1080},0,white.with_alpha(.07f));
+    text(f.semibold,v.title,plztv::contentLeft,61,28,w-22,white);
+    text(f.semibold,v.heading,pane,61,28,right-pane-(v.clock.empty()?0:220),white);
+    text(f.semibold,v.clock,1920-plztv::contentRightInset,66,20.8f,205,white,Align::right);
+    static constexpr const char* icons[]={
+        "keyboard","listener","hard_drive_download","monitor_play","captions","rows_2","palette","gamepad",
+        "radio","download","link","armchair","languages","activity","settings","lightbulb","about_support"
+    };
+    int current=0;
+    for(size_t i=0;i<v.sections.size();i++)if(v.sections[i].selected)current=int(i);
+    float pitch=(plztv::settingsCategoryHeight+3.2f)*factor;
+    int count=int((1060-plztv::settingsCategoryTop)/pitch);
+    int first=std::clamp(current-count/2,0,std::max(0,int(v.sections.size())-count));
+    for(int i=first;i<std::min(first+count,int(v.sections.size()));i++){
+        const auto& r=v.sections[i];
+        const bool on=r.selected && v.settings;
+        const auto color=on?ink:r.selected?white:secondary;
+        Rect box{x,plztv::settingsCategoryTop+(i-first)*pitch,w,pitch-3.2f};
+        if(on)focus(box,plztv::tabFocusRadius);
+        else if(r.selected){
+            list.rounded_rect(box,plztv::tabFocusRadius,white.with_alpha(.085f));
+            list.rounded_rect({x,box.y+8,4.8f,box.h-16},2.4f,white);
+        }
+        if(i<int(sizeof(icons)/sizeof(*icons))){
+            auto id=icon(std::string("../icons/icon_")+icons[i]+".png");
+            if(id)list.image(id,{x+20.8f,box.cy()-10.4f,20.8f,20.8f},::hui::gfx::kFullUv,color);
+        }
+        float badge=r.badge.empty()?0:std::min(145.f,f.regular.measure(r.badge,19.2f)+13);
+        float baseline=box.cy()+7.5f*factor;
+        text(r.selected?f.semibold:f.regular,r.title,x+60.8f,baseline,20.8f,w-80-badge,color);
+        text(f.regular,r.badge,x+w-19.2f,baseline,19.2f,badge-10,on?ink:secondary,Align::right);
+    }
+    if(v.rows.empty())text(f.regular,v.hint,pane,166,22.4f,right-pane,muted);
+    const float rowPitch=a.textSize?109.f:76.8f;
+    const float y=plztv::settingsTop+(v.settings?12.8f:0.f);
+    for(size_t i=0;i<v.rows.size();i++){
+        const auto& r=v.rows[i];
+        Rect box{pane,y+i*rowPitch,right-pane,rowPitch-8};
+        const auto color=r.selected?ink:white,sub=r.selected?ink:muted;
+        if(r.selected)focus(box,10);
+        else list.bordered_rect(box,10,Color::rgb(0x111215),1.6f,Color::rgb(0x222326));
+        const float cy=box.cy(),end=right-19.2f;
+        float padding=58;
+        if(r.toggle>=0){
+            const auto track=r.toggle?color:color.with_alpha(.21f);
+            list.rounded_rect({end-60.8f,cy-17.6f,60.8f,35.2f},17.6f,track);
+            list.circle(end-(r.toggle?17.6f:43.2f),cy,12.8f,r.toggle?(r.selected?white:ink):color);
+            padding=110;
+        }else{
+            const float bw=std::min(456.f,f.regular.measure(r.badge,22.4f)+4);
+            text(f.regular,r.badge,end-31,cy+8*factor,22.4f,bw,r.selected?ink:secondary,Align::right);
+            // The controller font atlas does not contain U+203A.
+            list.line(end-10,cy-5,end-5,cy,1.8f,sub);
+            list.line(end-5,cy,end-10,cy+5,1.8f,sub);
+            padding+=bw;
+        }
+        bool detail=!r.description.empty();
+        text(f.semibold,r.title,pane+19.2f,cy+(detail?-4:8)*factor,22.4f,box.w-padding-27,color);
+        if(detail)text(f.regular,r.description,pane+19.2f,cy+21*factor,20.8f,box.w-padding-27,sub);
+    }
+    if(v.total>int(v.rows.size())){
+        const float track=v.rows.size()*rowPitch-8;
+        list.rounded_rect({right+13,y+track*v.first/v.total,4,track*v.rows.size()/v.total},2,muted);
+    }
+}

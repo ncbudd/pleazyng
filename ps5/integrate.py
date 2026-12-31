@@ -530,6 +530,12 @@ def integrate(app):
     replace(launch, "    m_launchFsm.update(deltaMs);", """    m_launchFsm.update(deltaMs);
     if (plz::hub().visible) plz::hub().update();""")
     keyboard = app / "ui/src/evo_keyboard.c"
+    # A subscription access token can exceed the original password limit.
+    # Keep the public keyboard limits and the phone input contract unchanged.
+    replace(keyboard, "#define KB_MAX_BUF 520", "#define KB_MAX_BUF 2049")
+    replace(keyboard, "    g_kb.max_len = (max_len > 0 && max_len < KB_MAX_BUF) ? max_len : (KB_MAX_BUF - 1);",
+            """    int capacity = g_pleazyng_secret ? KB_MAX_BUF : 520;
+    g_kb.max_len = max_len > 0 && max_len < capacity ? max_len : capacity - 1;""")
     replace(keyboard, "static int                  g_open_number;", """static int g_pleazyng_secret;
 static int                  g_open_number;""")
     replace(keyboard, "    if (!g_kb.number) kb_setup_phone();", """    g_kb.secret = g_pleazyng_secret;
@@ -547,10 +553,10 @@ static int                  g_open_number;""")
     const int was_number = g_kb.number;""")
     with keyboard.open("a") as out:
         out.write("""
-void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ctx)
+void pleazyng_secret_input(const char *title, evo_keyboard_cb callback, void *ctx, int limit)
 {
     g_pleazyng_secret = 1;
-    evo_keyboard_open(title, "", 256, callback, ctx);
+    evo_keyboard_open(title, "", limit, callback, ctx);
     g_pleazyng_secret = 0;
 }
 """)
@@ -1909,7 +1915,7 @@ void ReaderScreen::set(const evo_rmlui_reader_params_t &p)""")
     kit=app / "ui_kit/src/evo_hui_app.cpp"
     replace(kit,"    if (with_rail)", "    if (with_rail && screen!=Screen::home && !(screen==Screen::list && pleazyng_list_active()))")
     kit.write_text('extern "C" bool pleazyng_list_active();\n'+kit.read_text())
-    replace(view,'#include "evo_hui_screens.hpp"', '#include "evo_hui_screens.hpp"\n#include "pleazyng/tv.hpp"')
+    replace(view,'#include "evo_hui_screens.hpp"', '#include "evo_hui_screens.hpp"\n#include "pleazyng/tv.hpp"\n#include "pleazyng/music_panel.hpp"')
     replace(view,'constexpr float kLeft = NavRail::kWidth + 64.0f;', 'constexpr float kLeft = plztv::contentLeft;')
     replace(view,'constexpr float kCardGap = 30.0f;', 'constexpr float kCardGap = plztv::cardGap;')
     replace(view,'constexpr float kRecentY = 636.0f;', 'constexpr float kRecentY = 595.0f;')

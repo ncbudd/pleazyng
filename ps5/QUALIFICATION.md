@@ -114,6 +114,12 @@ atlases and OpenGL batch renderer at the Flutter reference size of 2400×1350.
 It reads the same cover and timed text as the Flutter test. The report counts
 changed pixels across RGBA and measures the mean absolute RGB channel error
 as a fraction of full scale. Each capture has a separate RGB difference image.
+For coverage of the profile settings, album and queued download renderers,
+pass `--panels`. This also needs the deployed icons in the prepared player.
+Settings renders at 1920×1080 and the other fixtures at 2400×1350.
+These are renderer comparisons with fixed data. The separate controller
+suite tests navigation, provider responses and profile isolation.
+
 Any pixel difference returns a nonzero status. Keep host results separate
 from unmodified console captures. The host test cannot measure HDMI output,
 hardware timing, controller latency or receiver interoperability.

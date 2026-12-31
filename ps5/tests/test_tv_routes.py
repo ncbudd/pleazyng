@@ -45,7 +45,8 @@ class TvRoutes(unittest.TestCase):
         self.assertEqual(set(keys), set(labels))
         hub = (ROOT / "ps5/native/tv_sections.hpp").read_text()
         menu = hub.split("void settingsMenu(){", 1)[1].split("\n    }", 1)[0]
-        rows = re.findall(r'^        add\("([^"]+)"', menu, re.MULTILINE)
+        self.assertIn('add("Search"', menu)
+        rows = re.findall(r'^        category\("([^"]+)"', menu, re.MULTILINE)
         self.assertEqual(rows, [labels[key] for key in keys])
 
     def test_player_preferences_round_trip_keys(self):

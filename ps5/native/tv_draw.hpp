@@ -76,12 +76,12 @@ static bool pleazyngLink(DrawList &list,const Context &ctx){
     return true;
 }
 
-static void pleazyngRail(DrawList &list,const Context &ctx){
+static void pleazyngRail(DrawList &list,const Context &ctx,bool hideRest=false){
     using namespace plztv;
     const char *entries[16],*icons[16];
     int current=0,selected=0;
     int n=pleazyng_drawer(&current,&selected,entries,icons);
-    if(!n)return;
+    if(!n || (hideRest && current<0))return;
     bool open=current>=0;
     static float last=0,phase=0;
     float dt=std::clamp(ctx.time-last,0.f,.1f);last=ctx.time;
@@ -534,12 +534,21 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
 // Draw native navigation inside the same stage as Home, gallery and details.
 // Page owns the rows. Only the visible window is copied across the UI boundary.
 #include "history_draw.hpp"
+#include "settings_draw.hpp"
+#include "collection_draw.hpp"
+#include "downloads_draw.hpp"
 #include "speakers_draw.hpp"
 extern "C" bool pleazyng_panel_view(plztv::Panel*);
 #include "welcome_draw.hpp"
 static bool pleazyngPanel(DrawList &list,const Context &ctx){
     plztv::Panel v;
     if(!pleazyng_panel_view(&v))return false;
+    if(!v.sections.empty()){
+        pleazyngSettings(list,ctx.fonts,v,*pleazyng_appearance(),[&](const std::string& path){
+            return ctx.textures.icon(path.c_str());
+        });
+        pleazyngRail(list,ctx,true);return true;
+    }
     if(v.outputSheet){pleazyngSpeakers(list,ctx.fonts,v,*pleazyng_appearance());return true;}
     if(v.setup){
         pleazyngWelcome(list,ctx.fonts,v,pleazyng_appearance()->strongFocus);
@@ -563,71 +572,34 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
     auto label=[&](const std::string& value,float px,float py,float size,float width,Color color){
         ui::text(list,f.semibold,fit(f.semibold,value,size,width),px,py,size,color);
     };
-    if(v.historyTab>=0){
+    if(v.historyTab>=0 || v.queue){
         for(size_t i=0;i<v.albumArt.size();++i){
             auto& image=v.albumArt[i];
             if(image && !image->pixels.empty())
                 v.albumTexture[i]=ctx.textures.pixels(image->pixels.data(),image->width,image->height);
         }
+    }
+    if(v.historyTab>=0){
         pleazyngHistory(list,f,v,a);
         pleazyngRail(list,ctx);return true;
     }
     if(!v.actions.empty()){
-        const float right=1920-plztv::contentRightInset;
-        bool big=a.textSize!=0;
-        float first=v.downloads?196:68,px=v.downloads?x:480;
-        float pitch=big?125:v.downloads?99:76;
         if(v.downloads){
-            label(v.queue?"Downloads":v.title,x,74,40,820,kWhite);
-            label(v.hint,x+825,70,20,right-x-825,p.text_muted);
-            float width=(right-x+12)/v.actions.size()-12;
-            for(size_t i=0;i<v.actions.size();i++){
-                auto& r=v.actions[i];float left=x+(width+12)*i;
-                tile({left,109,width,plztv::buttonHeight},r.selected,false,plztv::tabFocusRadius);
-                label(r.title,left+17,144,20,width-34,r.selected?ink:kWhite);
-            }
-            if(v.queue)label("Queue",x,185,17,220,p.text_muted);
+            pleazyngDownloads(list,f,v,a,ctx.textures.icon("../icons/icon_download.png"),
+                              ctx.textures.icon("../icons/icon_folder.png"));
         }else{
-            // Files without server artwork get the bundled music icon.
-            Rect art{x,68,278,278};
-            list.rounded_rect(art,plztv::posterRadius,p.surface_sel);
-            if(auto icon=ctx.textures.icon("../icons/icon_speaker.png"))
-                list.image(icon,{art.cx()-54,art.cy()-54,108,108},::hui::gfx::kFullUv,p.text_muted);
-            label(v.title,x,406,36,300,kWhite);
-            label(std::to_string(v.total)+" tracks",x,445,22,290,p.text_muted);
-            for(size_t i=0;i<v.actions.size();i++){
-                const auto& r=v.actions[i];float top=490+73*i;
-                tile({x,top,286,plztv::buttonHeight},r.selected);
-                label(r.title,x+15,top+35,20,256,r.selected?ink:kWhite);
+            uint32_t cover=0,backdrop=0;
+            if(auto image=v.albumArt.front();image && !image->pixels.empty()){
+                static plztv::MusicPanel colors;
+                cover=ctx.textures.pixels(image->pixels.data(),image->width,image->height,v.coverVersion);
+                if(!a.solid){
+                    colors.sample(image->pixels.data(),image->width,image->height,unsigned(v.coverVersion));
+                    backdrop=ctx.textures.pixels(colors.backdrop.data(),colors.backdropWidth,colors.backdropHeight,v.coverVersion);
+                }
             }
+            pleazyngCollection(list,f,v,a,cover,backdrop,ctx.textures.icon("../icons/icon_speaker.png"));
         }
-        if(!v.total)label(v.queue?"No transfers in the queue":"No items",px,first+50,26,1024,p.text_muted);
-        for(size_t i=0;i<v.rows.size();i++){
-            const auto& r=v.rows[i];
-            float top=first+i*pitch;
-            Rect rect{px,top,right-px,pitch-10};
-            if(r.selected)tile(rect,true);
-            const Color text=r.selected?ink:kWhite,muted=r.selected?ink:p.text_muted;
-            float ty=top+rect.h*.5f;
-            std::string number=std::to_string(v.first+int(i)+1);
-            label(number,px+16,ty+7,19,66,muted);
-            float maxWidth=right-px-(v.downloads?670:345);
-            label(r.title,px+92,ty+(v.downloads?-3:8),23,maxWidth,text);
-            if(v.downloads)label(r.description,px+92,ty+23,19,maxWidth,muted);
-            if(v.queue && v.first+int(i)==0 && v.percent>=0){
-                Rect progress{right-470,ty-3,254,6};
-                list.rounded_rect(progress,3,muted.with_alpha(.28f));
-                progress.w*=std::clamp(v.percent,0,100)/100.f;
-                if(progress.w>0)list.rounded_rect(progress,3,text);
-            }
-            ui::text(list,f.semibold,fit(f.semibold,r.badge,20,180),right-17,ty+7,20,muted,Align::right);
-        }
-        const auto& foot=v.heading.empty()?v.hint:v.heading;
-        label(foot,x,1020,20,1350,p.text_muted);
-        if(v.total>int(v.rows.size()))
-            ui::text(list,f.semibold,std::to_string(v.first+1)+" – "+std::to_string(v.first+v.rows.size())+
-                     " / "+std::to_string(v.total),right,1020,20,p.text_muted,Align::right);
-        pleazyngRail(list,ctx);return true;
+        pleazyngRail(list,ctx,true);return true;
     }
     label(v.title,x,106,50,1700,kWhite);
     label(v.hint,x,164,23,1690,p.text_muted);
@@ -650,21 +622,6 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
             ui::text(list,f.semibold,key,box.cx(),py+44,k<36?26:18,on?ink:kWhite,Align::center);
         }
         label(v.keyboard?"Triangle   System keyboard     Options   Search":v.heading,x,974,20,left,p.text_muted);
-    }else if(!v.sections.empty()){
-        int selected=0;
-        for(size_t i=0;i<v.sections.size();i++)if(v.sections[i].selected)selected=int(i);
-        const int count=a.textSize?10:12;
-        const int first=std::clamp(selected-count/2,0,std::max(0,int(v.sections.size())-count));
-        const float pitch=a.textSize?76:64;
-        for(int i=first;i<std::min(int(v.sections.size()),first+count);++i){
-            const auto& row=v.sections[i];
-            const float py=215+(i-first)*pitch;
-            const bool on=v.settings && row.selected;
-            tile({x,py,left,pitch-6},on,row.selected);
-            label(row.title,x+22,py+pitch*.6f,23,row.badge.empty()?left-44:left-230,on?ink:kWhite);
-            label(row.badge,x+left-189,py+pitch*.6f,19,168,on?ink:p.text_muted);
-        }
-        label(std::to_string(selected+1)+" / "+std::to_string(v.sections.size()),x,1026,20,left,p.text_muted);
     }else{
         label(v.heading,x,320,38,left,kWhite);
         if(!v.rows.empty())for(const auto& row:v.rows)if(row.selected){
@@ -693,10 +650,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
         }
     }
     const float width=1842-split;
-    if(v.settings){
-        label(v.heading,split,324,39,width,kWhite);
-        for(const auto& row:v.sections)if(row.selected)label(row.badge,split,406,29,width,accent);
-    }else{
+    {
         const float pitch=a.textSize?124:96;
         for(size_t i=0;i<v.rows.size();i++){
             const auto& r=v.rows[i];

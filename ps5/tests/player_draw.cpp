@@ -13,6 +13,51 @@ int main(int argc,char** argv){
     for(int mode=0;mode<3;mode++){
         Appearance a;a.textSize=mode;a.strongFocus=mode!=0;
         scale=a.textScale();
+        for(bool category:{true,false}){
+            Panel pane;pane.title="Settings";pane.heading="Playback";pane.clock="11:59 PM";
+            pane.settings=category;pane.total=80;pane.first=6;
+            for(int i=0;i<17;i++)pane.sections.push_back({std::string(180,'W'),{},"Automatic",i==16});
+            for(int i=0;i<(mode?8:11);i++)pane.rows.push_back({std::string(200,'W'),std::string(180,'W'),
+                std::string(140,'W'),!category && i==1,i%3-1});
+            hui::gfx::DrawList paneList;
+            overlay::pleazyngSettings(paneList,ctx.fonts,pane,a,[](const std::string&){return 12u;});
+            bool focus=false;
+            for(const auto& q:paneList.instances()){
+                if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                    assert(q.rect[0]>=settingsCategoryLeft && q.rect[0]+q.rect[2]<=1920-settingsRightInset+4);
+                    assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+                    if(q.rect[0]<settingsDivider)assert(q.rect[0]+q.rect[2]<=settingsDivider);
+                }
+                if(std::abs(q.rect[0]-(category?settingsCategoryLeft:settingsPaneLeft))<.1f &&
+                   std::abs(q.rect[2]-(category?settingsCategoryWidth:1920-settingsRightInset-settingsPaneLeft))<.1f &&
+                   (category?q.rect[1]>850:q.rect[1]>190 && q.rect[1]<240))focus=true;
+            }
+            assert(focus);
+        }
+        for(int view=0;view<4;view++){
+            Panel panel;panel.title=std::string(140,'W');panel.hint=panel.title;
+            panel.downloads=view<2;panel.queue=view==0;panel.actionGrid=view==2;
+            panel.percent=41;panel.total=100;panel.clock="11:59 PM";panel.duration="10 min";
+            panel.subtitle=panel.title;
+            for(int i=0;i<(panel.downloads?4:7);++i)
+                panel.actions.push_back({panel.title,{},panel.title,i==3});
+            int count=mode?6:panel.queue?8:panel.downloads?11:12;
+            for(int i=0;i<count;i++)panel.rows.push_back({panel.title,panel.title,"3:49",false});
+            panel.albumArt[0]=std::make_shared<Poster>();
+            panel.albumArt[0]->width=200;panel.albumArt[0]->height=300;panel.albumTexture[0]=78;
+            hui::gfx::DrawList frame;
+            if(panel.downloads)overlay::pleazyngDownloads(frame,ctx.fonts,panel,a,12,23);
+            else overlay::pleazyngCollection(frame,ctx.fonts,panel,a,78,26,13);
+            bool progress=false;
+            for(const auto& q:frame.instances()){
+                if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                    assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
+                    assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+                }
+                if(std::abs(q.rect[2]-224*.41f)<.1f && std::abs(q.rect[3]-6.4f)<.1f)progress=true;
+            }
+            assert(progress==panel.queue);
+        }
         Panel v;v.title="History";v.historyTab=0;v.historyTabs=3;v.total=4096;
         v.clock="11:59 PM";v.historyCount="1500 songs";
         v.actions={{"On this TV",{},{}},{"Everywhere ("+std::string(150,'W')+")",{},{}},

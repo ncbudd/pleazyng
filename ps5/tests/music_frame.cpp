@@ -5,6 +5,7 @@
 #include "gfx/gl_batch.hpp"
 #include "gfx/gl_program.hpp"
 #include <EGL/egl.h>
+#include "panel_frames.hpp"
 #include <cstdarg>
 #include <cstdio>
 namespace hui::sys {
@@ -19,7 +20,9 @@ void log(const char* format,...){
 }
 int main(int argc,char** argv){
     assert(argc==3 || argc==4);
-    constexpr int w=2400,h=1350;
+    std::string mode=argc==4?argv[3]:"";
+    bool panel=mode=="album" || mode=="profiles" || mode=="downloads";
+    const int w=mode=="profiles"?1920:2400,h=mode=="profiles"?1080:1350;
     auto display=eglGetDisplay(EGL_DEFAULT_DISPLAY);
     assert(eglInitialize(display,nullptr,nullptr) && eglBindAPI(EGL_OPENGL_API));
     EGLint configAttrs[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,
@@ -53,8 +56,8 @@ int main(int argc,char** argv){
     m.rows={"Vertigo","I Saw the Light","Honey, Honey","Astral Levitation"};
     m.details.fill("Example Artist  ·  Life Is People");m.lengths={311,207,284,189};
     DrawList list;
-    std::string screen=argc==4?argv[3]:"";
-    if(screen=="speakers"){
+    if(panel)panelFrame(mode,list,ctx.fonts,batch,cover,bg);
+    else if(mode=="speakers"){
         plztv::Panel output;
         output.title="Play on";output.hint="Choose where the music plays";
         output.rows={{"This TV","Playing here","tv-current",true},{"Kitchen display","Android","speaker"},
@@ -62,7 +65,7 @@ int main(int argc,char** argv){
             {"Advanced","Manual connection, allow playback on this device","advanced"}};
         output.total=int(output.rows.size());
         overlay::pleazyngSpeakers(list,ctx.fonts,output,plztv::Appearance{});
-    }else if(screen=="history"){
+    }else if(mode=="history"){
         plztv::Panel v;
         v.title="History";v.clock="9:00 PM";v.historyCount="5 songs";v.historyTab=0;v.historyTabs=3;
         v.actions={{"On this TV",{},{}},{"Everywhere (Tower)",{},{}},{"Most played",{},{}},

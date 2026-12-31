@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - PS5 History uses the TV music and action icons, with updated tab spacing and clearer play counts. The Play on picker follows the TV typography.
+- PS5 Settings adds search and a live category preview. Album and playlist pages show cover art and track lengths, and Downloads shows file sizes and transfer artwork. Longer Spotify access tokens fit the masked keyboard, and Cast retries failed resume saves.
 
 - PS5 Music adds Apple Music through a paired iPhone and Spotify Connect through a session access token. Search and control playback from the console while the selected device plays the audio.
 

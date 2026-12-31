@@ -153,7 +153,7 @@
                         page.hint="Invalid access token";return;
                     }
                     spotifyToken=std::move(token);spotifyHome(false);spotifyDevices();
-                },true);
+                },true,2048);
             });
             add("Required permissions","user-read-playback-state and user-modify-playback-state","",[this]{
                 page.hint="Use a temporary user token. Never enter the account password.";

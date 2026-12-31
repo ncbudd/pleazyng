@@ -11,7 +11,11 @@ The [106 acceptance cases](ps5-parity-cases.md) define the screen and flow check
 
 The native UI kit now draws settings categories, list and action panels and
 the Search keyboard in the same stage as Home, posters and detail screens.
-The settings root uses the sixteen Flutter TV categories. Some categories
+Settings opens on Profiles and household. The 16 categories use the Flutter
+column positions and share the same row builders with the preview pane.
+Highlight a category to preview its current values. Right or Cross enters it.
+Left restores category focus. Search above Profiles matches category, row and
+description text and takes focus to the original control. Some categories
 still open the embedded player or a native activity list. Submitting on the TV keyboard keeps the editor and results together.
 Left returns to typing. Right from the results opens the preferred poster
 or list view. Triangle opens the system keyboard. Options from results
@@ -115,6 +119,27 @@ This compares pixel values only. Preserve capture provenance and run the
 controller path separately. The default reference set also contains component
 fixtures that need a matching test harness.
 
+## Host frame differences
+
+The Mesa render of `ps5/tests/music_frames.py --panels` on December 31,
+2026 used the checked-in Flutter references, production PS5 draw functions
+and fixed input data. All seven comparisons returned **different**. Mean
+absolute RGB error measures channel difference as a fraction of full scale.
+Even a small mean can hide missing controls or a different focus path.
+
+| Flutter reference | Changed pixels | Mean absolute RGB error | Remaining differences |
+| --- | ---: | ---: | --- |
+| mus-02-now-playing | 2,266,661 / 3,240,000 | 0.00699 | Background sampling, transport icons and text rasterization |
+| mus-03-lyrics | 205,053 / 3,240,000 | 0.00415 | Lyric typography and control rendering |
+| mus-07-speakers | 212,526 / 3,240,000 | 0.00172 | Output sheet and text rendering |
+| mus-09-history | 107,115 / 3,240,000 | 0.00421 | History tab, list and text rendering |
+| set-01-root-profiles | 91,437 / 2,073,600 | 0.01225 | Platform settings badges, glyphs, household wording and row spacing |
+| mus-05-album | 2,316,865 / 3,240,000 | 0.01260 | Action choices, track indicator, album details and backdrop |
+| dl-01-queue | 221,828 / 3,240,000 | 0.01465 | File filters and transfer actions, retry presentation and sleep guidance |
+
+This sample covers individual renderer states. Other screens and transitions
+still need equivalent data and comparison runs.
+
 ## Regression coverage for the December audit
 
 | Audit IDs | Implemented path | Remaining acceptance work |
@@ -209,7 +234,10 @@ tests. Keep device-only qualifications in the console acceptance section of
 
 - **Settings:** Flutter TV has 16 settings categories in
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native
-  menu follows that order. Home and sidebar controls include placement under
+  menu follows that order. Search and previews project only category rows.
+  They discard row callbacks and avoid starting the Home feed. Navigation
+  tests check all 16 previews for changes to the generation and history.
+  Home and sidebar controls include placement under
   More. Audio and subtitles and Playback behavior edit the active embedded
   player preferences through the validated settings interface.
   Accessibility exposes persisted Default/Large/Larger text size, reduce-motion,
@@ -301,7 +329,10 @@ tests. Keep device-only qualifications in the console acceptance section of
   and compare equivalent frames before claiming a pixel match.
   The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
   compares Now Playing, Lyrics, Play on and History against the Flutter reference images.
-  The native renderer still differs in glyph rasterization, icons and blur.
+  Pass `--panels` to include the profile settings, album and download queue
+  fixtures. The native renderer still differs in typography, icons, cover
+  processing, category badges, action choices and grouping of downloads.
+  The comparison returns a failure on any pixel difference.
 - **Subscription playback** uses the authorized player's audio output. Under
   Music → Apple Music, pair an iPhone through the companion remote and enable
   the music button on that phone. Access ends on disconnect. The phone searches
@@ -312,6 +343,13 @@ tests. Keep device-only qualifications in the console acceptance section of
   available player, search and play, pause, resume or skip tracks. The token
   stays in memory until expiry, disconnect, profile change or exit. Neither
   path downloads subscription tracks or decodes them on PS5.
+- **Collections and transfers** use separate layouts. OpenSubsonic albums,
+  playlists and stations use a two-column action grid and a scrollable track
+  list. The play queue keeps single-column controls. The cover request is
+  profile-scoped. A missing image leaves a music glyph. Duration totals require
+  timing for every track. The transfer list uses available server covers,
+  active progress and queue position. The Downloads browser totals the
+  recognized files in the open folder and shows the size of each file.
 - **Media conversion:** Flutter's local conversion/remux workflow is described
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.

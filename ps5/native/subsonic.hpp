@@ -102,10 +102,10 @@
         if(list && list->ids.size()!=tracks->size()){page.hint="Incomplete playlist. Reopen it.";return;}
         show(title,albumArtist.empty()?std::to_string(tracks->size())+" tracks":albumArtist,remember);
         if(list)sonicListActions(list);
-        if(!tracks->empty())groupActions(tracks);
+        if(!tracks->empty()){groupActions(tracks);collectionRows(*tracks,albumArtist);}
         for(size_t i=0;i<tracks->size();++i){
             auto song=(*tracks)[i];
-            add(song.title,"OpenSubsonic",std::to_string(i+1),[this,song,tracks,i,list]{
+            add(song.title,albumArtist.empty()?song.detail:"",trackTime(song.seconds),[this,song,tracks,i,list]{
                 show(song.title,"OpenSubsonic");
                 add("Play","Continue through this list","",[this,tracks,i]{playSongs(*tracks,i,false);});
                 songActions(song);

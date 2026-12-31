@@ -151,7 +151,8 @@ int evo_keyboard_is_open(){return kb!=nullptr;}
 void evo_keyboard_open(const char*,const char*,int,evo_keyboard_cb callback,void* user){
     assert(!kb);kb=callback;context=user;secret=false;
 }
-void pleazyng_secret_input(const char*,evo_keyboard_cb callback,void* user){
+void pleazyng_secret_input(const char* title,evo_keyboard_cb callback,void* user,int limit){
+    assert(limit==(std::string(title)=="Spotify access token"?2048:256));
     assert(!kb);kb=callback;context=user;secret=true;
 }
 static evo_net_cb callback;
@@ -1098,7 +1099,16 @@ static void musicChecks(){
     reply(R"({"subsonic-response":{"status":"ok"}})");reply(shorter);
     click("Make private");click("Cancel");h.back();
     click("Start station");assert(post.find("id=99")!=string::npos);
-    reply(R"({"subsonic-response":{"status":"ok","similarSongs2":{"song":[{"id":"111","title":"Second"}]}}})");
+    reply(R"({"subsonic-response":{"status":"ok","similarSongs2":{"song":[{"id":"111","title":"Second","duration":201}]}}})");
+    {
+        plztv::Panel preview;
+        assert(h.panelView(preview) && preview.actionGrid && preview.rows.size()==1 && preview.actions.size()==4);
+        assert(preview.duration=="3 min" && preview.rows[0].badge=="3:21" && !callback);
+        h.input(evo::PadButtons::Right);assert(h.page.pos==1);
+        h.input(evo::PadButtons::Down);assert(h.page.pos==3);
+        h.input(evo::PadButtons::Right);assert(h.page.pos==h.page.listStart);
+        h.input(evo::PadButtons::Left);assert(h.page.pos==1);
+    }
     click("Play all");
     assert(h.music.expected=="evo://subsonic/111" && evo::Application::getInstance().subsonicItem=="111");
     assert(evo::Application::getInstance().played.find("/rest/stream.view?")!=string::npos);
@@ -1623,10 +1633,13 @@ struct CompanionPlayer {
 static void subscriptionChecks(){
     using namespace plz;
     Hub h;h.home();
-    h.spotifyToken="session-token-not-for-logs";
-    h.spotifyDevices();
+    h.spotifyHome();
+    auto connect=h.page.rows.front().choose;
+    connect();assert(kb && secret);
+    string token(700,'x');
+    kb(token.c_str(),context);kb=nullptr;h.update();
     assert(verb=="GET" && url=="https://api.spotify.com/v1/me/player/devices" &&
-        header=="Authorization: Bearer session-token-not-for-logs");
+        header=="Authorization: Bearer "+token);
     reply(R"({"devices":[{"id":"a","name":"Hidden","is_restricted":true},{"id":"../b","name":"Invalid","is_restricted":false},{"id":"d1","name":"Den","is_restricted":false}]})");
     assert(h.page.rows.size()==1 && h.page.rows[0].label=="Den");
     h.spotifyCommand("d1","play","1234567890123456789012");
@@ -1729,6 +1742,18 @@ static void musicPeerFixture(const std::string& provider){
         if(!stopped && !h.companion.connected() && h.oldGroups.size()==2){
             assert(h.group.id.empty() && p.paused);return;
         }
+        // Deliver the metadata reply in the very frame that asks for
+        // history, so the test cannot pass only because of socket timing.
+        if(callback && (!h.listenSync.checking || event.action==CompanionHost::MusicHistory)){
+            if(plex){
+                assert(url=="https://plex.example/library/metadata/11,22" && header=="X-Plex-Token: sample");
+                reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"11","type":"track"},{"ratingKey":"22","type":"track"}]}})");
+            }else{
+                assert(url.find("IncludeItemTypes=Audio&Ids=11,22")!=string::npos);
+                if(emby)assert(url.find("https://emby.example.org/emby/")==0 && header=="X-Emby-Token: test");
+                reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Audio"}]})");
+            }
+        }
         if(h.musicPeerTick(&p,event,false,p.active,!p.active,true)){
             stopped=true;h.listeningHistory();
             auto click=[&](const string& name){
@@ -1737,14 +1762,6 @@ static void musicPeerFixture(const std::string& provider){
                 assert(it!=rows.end());h.page.pos=int(it-rows.begin());h.input(evo::PadButtons::Cross);
             };
             click("More");click("Sync with Phone");assert(!h.listenSync.request.empty());
-        }
-        if(callback && plex){
-            assert(url=="https://plex.example/library/metadata/11,22" && header=="X-Plex-Token: sample");
-            reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"11","type":"track"},{"ratingKey":"22","type":"track"}]}})");
-        }else if(callback){
-            assert(url.find("IncludeItemTypes=Audio&Ids=11,22")!=string::npos);
-            if(emby)assert(url.find("https://emby.example.org/emby/")==0 && header=="X-Emby-Token: test");
-            reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Audio"}]})");
         }
         if(!h.startingMusic.offer.songs.empty()){
             p.active=true;p.source={h.companionSource,plex?"track:@first:22":"a:22"};
@@ -2641,11 +2658,26 @@ int main(int argc,char** argv){
     assert(!h.overlay && h.page.title=="Libraries" && h.page.pos==at);
     h.input(PadButtons::Square);h.input(PadButtons::R1);h.input(PadButtons::Cross);
     assert(!h.overlay && h.page.title=="Settings");
-    assert(h.page.rows.size()==16 && h.page.rows.front().label=="Profiles" && h.page.rows.back().label=="About");
+    assert(h.page.rows.size()==17 && h.page.rows.front().label=="Search" && h.page.rows[1].label=="Profiles" && h.page.rows.back().label=="About");
     plztv::Panel settingsView;
-    assert(h.panelView(settingsView) && settingsView.settings && settingsView.sections.size()==16);
+    assert(h.panelView(settingsView) && settingsView.settings && settingsView.sections.size()==17);
+    assert(settingsView.rows.size()==3 && settingsView.rows[0].title=="Switch profile");
+    const auto rootSerial=h.generation;
+    const auto stackSize=h.history.size();
+    for(int i=1;i<=16;i++){
+        h.page.pos=i;
+        assert(h.panelView(settingsView) && settingsView.sections[i].selected && !settingsView.rows.empty());
+        assert(h.page.pos==i && h.page.route==plz::Route::Settings && h.history.size()==stackSize &&
+               h.generation==rootSerial && !h.busy && !callback);
+    }
+    h.page.pos=1;
     h.input(PadButtons::Right);assert(h.page.route==plz::Route::Profiles);
-    h.input(PadButtons::Left);assert(h.page.route==plz::Route::Settings && h.page.pos==0);
+    h.input(PadButtons::Left);assert(h.page.route==plz::Route::Settings && h.page.pos==1);
+    h.input(PadButtons::Up);h.input(PadButtons::Cross);assert(kb);enter("Reduce mot");
+    click("Reduce motion");
+    assert(h.page.title=="Appearance" && h.page.rows[h.page.pos].label=="Reduce motion");
+    assert(h.panelView(settingsView) && !settingsView.settings && settingsView.rows[h.page.pos].toggle==0);
+    h.input(PadButtons::Left);assert(h.page.route==plz::Route::Settings && h.page.rows[h.page.pos].label=="Appearance");
     click("Appearance");click("Poster size");click("Comfortable");
     assert(h.page.title=="Appearance" && h.appearance.density==5);
     assert(h.appearance.clockFormat==plztv::ClockFormat::System);

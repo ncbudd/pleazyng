@@ -81,7 +81,7 @@ extern "C" int pleazyng_plex_save_address(const char*,const char*,const char*);
 extern "C" int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_download(const char*,const char*);
-extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
+extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*,int);
 extern "C" int sceSystemServiceLoadExec(const char*, const char**);
 
 extern "C" unsigned pleazyng_neural_count(void);
@@ -174,10 +174,16 @@ struct Browse {
 enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
                    Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker, LiveSources, LiveGrid, Podcasts };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
+    // Only Settings owns these read-only pane builders and the last projection.
+    vector<Action> categories{};
+    int previewAt=-1;
+    unsigned previewGeneration=0;
+    vector<plztv::Panel::Line> preview{};
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     std::shared_ptr<plztv::Guide> guide=nullptr;
     int downloadFilter=0,listStart=-1,listFocus=0;
     bool transferList=false,trackQueue=false;
+    string listSubtitle{},listDuration{};
     int historyTab=-1,historyTabs=0;
     string historyCount{};
     std::function<void(plztv::Panel&)> historyImages{};
@@ -1495,6 +1501,11 @@ struct Hub {
         restoreActiveProfilePreferences(true);
     }
     void show(string title,string hint,bool remember=true,Route route=Route::Other){
+        if(projectingSettings){
+            page={i18n::text(title,appLanguage),i18n::text(hint,appLanguage),{},0};
+            page.route=route;
+            return;
+        }
         crossPending=false;
         const bool sameRoot=!remember && page.sectionRoot && page.section==section;
         if(page.homeFeed && dashboard)dropHomeArt();
@@ -1562,14 +1573,14 @@ struct Hub {
         abandonResolution();
         ++generation;busy=false;submit=nullptr;submitted.clear();
     }
-    void prompt(const char* title,std::function<void(string)> fn,bool secret=false){
+    void prompt(const char* title,std::function<void(string)> fn,bool secret=false,int limit=256){
         submit=std::move(fn);
         promptTitle=title?title:"";
         auto capture=[](const char* val,void* user){
             auto h=static_cast<Hub*>(user);
             if(h->visible && h->submit && val)h->submitted=val;
         };
-        if(secret)pleazyng_secret_input(promptTitle.c_str(),capture,this);
+        if(secret)pleazyng_secret_input(promptTitle.c_str(),capture,this,limit);
         else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
@@ -1820,6 +1831,8 @@ struct Hub {
         DIR* dir=opendir(path.c_str());
         if(!dir){page.hint="Storage unavailable";return;}
         vector<string> folders,files;
+        std::map<string,int64_t> downloadSizes;
+        int64_t totalBytes=0;
         while(auto ent=readdir(dir)){
             string name=ent->d_name,full=path+"/"+name;
             if(name.empty() || name[0]=='.' || full.size()>1023)continue;
@@ -1828,15 +1841,31 @@ struct Hub {
             if(S_ISDIR(st.st_mode))folders.push_back(name);
             auto ext=extension(name);
             if(S_ISREG(st.st_mode) && (((mixed || audio) && audible(ext)) ||
-               ((mixed || !audio) && readable(ext)) || (mixed && videoFile(ext))))files.push_back(name);
+               ((mixed || !audio) && readable(ext)) || (mixed && videoFile(ext)))){
+                files.push_back(name);
+                if(downloads){
+                    downloadSizes[name]=st.st_size;
+                    if(st.st_size>0 && totalBytes<=INT64_MAX-st.st_size)totalBytes+=st.st_size;
+                }
+            }
             if(folders.size()+files.size()>=1500)break;
         }
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
         show(downloads && path==downloadsRoot()?"Downloads":path.substr(path.rfind('/')+1),downloads?"Cross opens a file. Options removes a saved copy.":allFiles?"Cross opens a video, audio file or publication.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
+        auto bytes=[](int64_t size){
+            char text[64];
+            if(size>=1000000000)std::snprintf(text,sizeof text,"%.1f GB",size/1e9);
+            else if(size>=1000000)std::snprintf(text,sizeof text,"%.1f MB",size/1e6);
+            else if(size>=1000)std::snprintf(text,sizeof text,"%lld KB",static_cast<long long>(size/1000));
+            else std::snprintf(text,sizeof text,"%lld B",static_cast<long long>(size));
+            return string(text);
+        };
         if(downloads){
-            page.downloadsDir=path;page.downloadFilter=filter;
+            page.downloadsDir=path;
+            if(totalBytes>0)page.hint=bytes(totalBytes)+"  ·  "+page.hint;
+            page.downloadFilter=filter;
             static const char* names[]={"All files","Videos","Audio","Reading","In progress"};
             add("Filter downloads","Filter the files in this folder",names[filter],[this,path,filter]{
                 show("Filter downloads","Subfolders stay visible.");
@@ -1874,7 +1903,7 @@ struct Hub {
                 if((filter==1 && !videoFile(ext)) || (filter==2 && !audible(ext)) ||
                    (filter==3 && !readable(ext)) || (filter==4 && (!resume || knownFinished(full))))continue;
             }
-            add(name,resume?"Continue":"Open",extension(name),[this,full,name,playable]{
+            add(name,resume?"Continue":"Open",downloads?bytes(downloadSizes[name]):extension(name),[this,full,name,playable]{
                 if(playable)play(full,name);else readBook(full,name);
             },{},nullptr,downloads?"Download":audio?"Track":"");
         }

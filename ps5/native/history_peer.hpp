@@ -275,6 +275,23 @@
         auto scope=listenAccounts(sync.view);
         if(scope.empty()){fail();return;}
         if(!sync.request.empty() && sync.accounts!=scope)fail();
+        auto advanceChecks=[&]{
+            auto check=sync.checking;
+            if(!check || check->waiting)return;
+            if(check->failed){fail();return;}
+            if(!check->remaining.empty()){
+                if(!check->send())fail();
+                return;
+            }
+            if(!mergeListens(sync.incoming)){fail();return;}
+            auto view=sync.view;int tab=sync.tab;listenSync={};
+            showListens(view,tab);page.hint="Listening history synced.";
+        };
+        // A server verification reply and the next phone query can become
+        // ready on the same frame. Publish the verified batch before reading
+        // that query. A newly accepted page starts verification below.
+        const bool checking=bool(sync.checking);
+        if(checking)advanceChecks();
         if(event.action==Companion::MusicHistory){
             auto msg=CompanionProtocol::parse(event.payload);
             auto d=prop(msg.get(),"d");
@@ -289,14 +306,5 @@
                 if(!bounded || op!="page" || !acceptListenPage(d)){fail();return;}
             }
         }
-        auto check=sync.checking;
-        if(!check || check->waiting)return;
-        if(check->failed){fail();return;}
-        if(!check->remaining.empty()){
-            if(!check->send())fail();
-            return;
-        }
-        if(!mergeListens(sync.incoming)){fail();return;}
-        auto view=sync.view;int tab=sync.tab;listenSync={};
-        showListens(view,tab);page.hint="Listening history synced.";
+        if(!checking)advanceChecks();
     }

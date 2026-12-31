@@ -30,6 +30,23 @@ def generate(out):
             raise ValueError(f"Missing TV design constant {name}")
         return match.group(1)
 
+    settings = (ROOT / "lib/ng/tv/settings/ng_settings.dart").read_text()
+    dimensions = {
+        "settingsCategoryLeft": r"left: (\d+) - _left,\s+top: \d+,\s+width:",
+        "settingsCategoryTop": r"left: \d+ - _left,\s+top: (\d+),\s+width:",
+        "settingsCategoryWidth": r"left: \d+ - _left,\s+top: \d+,\s+width: (\d+),",
+        "settingsCategoryHeight": r"small: true,\s+height: (\d+),\s+width:",
+        "settingsDivider": r"left: (\d+) - _left,\s+top: 0,",
+        "settingsPaneLeft": r"left: (\d+) - _left,\s+top: \d+,\s+right:",
+        "settingsRightInset": r"left: \d+ - _left,\s+top: \d+,\s+right: (\d+),",
+    }
+    for name, pattern in dimensions.items():
+        size = extract(settings, pattern, name)
+        lines.append(f"inline constexpr float {name}={float(size)}f*1.6f;")
+    top = extract(settings, r"left: \d+ - _left,\s+top: (\d+),\s+right:", "paneTop")
+    offset = extract(settings, r"paneTitle\)\),\s+Positioned\(\s+left: 0,\s+top: (\d+)", "rowsTop")
+    lines.append(f"inline constexpr float settingsTop={float(top) + float(offset)}f*1.6f;")
+
     more = (ROOT / "lib/ng/tv/player/ng_player_more.dart").read_text()
     kit = (ROOT / "lib/ng/tv/kit/ng_kit_theme.dart").read_text()
     player_width = extract(more, r"static const double width = ([\d.]+);", "NgMoreSheet.width")

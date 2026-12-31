@@ -59,14 +59,12 @@
             if(songs->size()<100)songs->push_back(std::move(song));
         }
         show(station.title,station.similar?"Sonically similar":"Station");
-        groupActions(songs);
-        add("Add to queue","Append the station to the current queue","",[this,songs]{enqueue(*songs,false);});
-        add("Save as playlist","Keep these tracks on this console","",[this,songs]{newPlaylist(*songs);});
+        groupActions(songs,true);
         add("Refresh","Generate another mix","",[this,station]{back();stationTracks(station);});
-        page.listStart=int(page.rows.size());
+        collectionRows(*songs,page.hint);
         for(size_t i=0;i<songs->size();i++){
             auto& track=songs->at(i);
-            add(track.title,track.detail,std::to_string(i+1),[this,songs,i]{
+            add(track.title,track.detail,trackTime(track.seconds),[this,songs,i]{
                 auto& s=songs->at(i);
                 show(s.title,s.detail);
                 add("Play from here","Continue through this station","",[this,songs,i]{playSongs(*songs,i,false);});

@@ -23,7 +23,7 @@
         size_t savedIndex=0;
         double savedAt=0;
         uint16_t port=8009;
-        HomeClock::time_point nextSave{};
+        HomeClock::time_point nextSave{},retrySave{};
         bool reported=false,lastPaused=false,adaptive=false,textOn=false;
         HomeClock::time_point nextReport{};
         vector<Song> queue;

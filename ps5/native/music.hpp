@@ -378,11 +378,46 @@
         song.describe(item->facts,item->duration);
         songActions(song);
     }
-    void groupActions(std::shared_ptr<vector<Song>> songs){
+    // Retain one decoded cover for the visible collection. History pages hold
+    // the source identity only, so Back does not accumulate album bitmaps.
+    string collectionKey;
+    uint64_t collectionVersion=0;
+    std::shared_ptr<plztv::Poster> collectionImage;
+    void collectionCover(const Song& song,plztv::Panel& out){
+        if(song.scope.empty() || songIdentity(song.ref)!=song.scope)return;
+        const string key=song.scope+"|"+song.ref+"|"+song.coverId;
+        if(collectionKey!=key){
+            collectionKey.clear();collectionImage.reset();
+            if(*pendingMusicArt>=2)return;
+            collectionKey=key;
+            string url,auth;
+            if(!musicArtRequest(song,384,url,auth))return;
+            collectionVersion=++artGeneration;
+            collectionImage=std::make_shared<plztv::Poster>();
+            artwork(url,collectionImage,pendingMusicArt,false,auth,12000000,384);
+        }
+        out.albumArt[0]=collectionImage;
+        out.coverVersion=collectionVersion;
+    }
+    static string trackTime(int seconds){
+        if(seconds<=0)return {};
+        return std::to_string(seconds/60)+":"+(seconds%60<10?"0":"")+std::to_string(seconds%60);
+    }
+    void collectionRows(const vector<Song>& tracks,string subtitle={}){
+        page.listStart=int(page.rows.size());
+        if(tracks.empty())return;
+        int64_t seconds=0;
+        for(const auto& track:tracks)seconds+=track.seconds;
+        if(seconds>0 && std::all_of(tracks.begin(),tracks.end(),[](const auto& song){return song.seconds>0;}))
+            page.listDuration=std::to_string(std::max<int64_t>(1,(seconds+30)/60))+" min";
+        page.listSubtitle=std::move(subtitle);
+        page.historyImages=[this,first=tracks.front()](plztv::Panel& out){collectionCover(first,out);};
+    }
+    void groupActions(std::shared_ptr<vector<Song>> songs,bool station=false){
         if(songs->empty())return;
         add("Play all",std::to_string(songs->size())+" tracks in this view","",[this,songs]{playSongs(*songs,0,false);});
         add("Shuffle","Play this view in random order","",[this,songs]{playSongs(*songs,0,true);});
-        add("Queue all","Append these tracks","",[this,songs]{enqueue(*songs,false);});
+        add(station?"Add to queue":"Queue all","Append these tracks","",[this,songs]{enqueue(*songs,false);});
         add("Save as playlist","Keep this order","",[this,songs]{newPlaylist(*songs);});
     }
     void browseSongs(const vector<Row>& rows){
@@ -430,10 +465,10 @@
                 });
             });
         }
-        page.listStart=int(page.rows.size());page.trackQueue=key.empty();
+        collectionRows(tracks);page.trackQueue=key.empty();
         for(size_t i=0;i<tracks.size();i++){
             auto &s=tracks[i];
-            add(s.title,std::to_string(i+1),key.empty() && i==music.index?"Current":"",[this,i,key]{
+            add(s.title,s.detail,key.empty() && i==music.index?"Current":trackTime(s.seconds),[this,i,key]{
                 auto &tracks=key.empty()?music.queue:music.lists.at(key);
                 if(i>=tracks.size())return;
                 show(tracks[i].title,key.empty()?"Queue":"Playlist");

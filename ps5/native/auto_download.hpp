@@ -17,6 +17,7 @@
         bool active=false,waiting=false;
         HomeClock::time_point due{};
         string note,activeName;
+        TitlePtr activeItem{};
         unsigned serial=0;
     } downloads;
     std::unique_ptr<Hub> downloader;
@@ -169,7 +170,7 @@
         }
         auto &worker=*downloader;
         if(worker.busy)return;
-        ++d.serial;d.activeName.clear();worker.transferPercent=-1;
+        ++d.serial;d.activeName.clear();d.activeItem.reset();worker.transferPercent=-1;
         if(d.waiting){
             d.waiting=false;
             switch(worker.delivered){
@@ -199,7 +200,7 @@
         if(!cold && r.identity!=ruleIdentity(r)){++d.errors;d.remaining=0;return;}
         auto task=std::move(d.pending.front());d.pending.pop_front();
         worker.delivered=Delivery::Failed;d.waiting=true;
-        d.activeName=task.item?task.item->title:task.episode.title;
+        d.activeItem=task.item;d.activeName=task.item?task.item->title:task.episode.title;
         if(task.item){--d.remaining;worker.downloadTitle(task.item);}
         else if(!task.episode.url.empty()){--d.remaining;worker.saveEpisode(task.episode);}
         else if(++d.pages<=512)scanDirectory(r,task);
@@ -269,6 +270,10 @@
             const auto& rule=d.rules[d.next-1];
             add(d.activeName.empty()?rule.title:d.activeName,"Checking this source",rule.provider,
                 [this]{downloadQueue(false);});
+            if(d.activeItem){
+                page.rows.back().cover=d.activeItem->art;
+                page.rows.back().plexArt=d.activeItem->provider=="plex";
+            }
         }
         // Treat filenames, credentials and request URLs as private. Show
         // only the pending media titles in this snapshot of the rule.
@@ -278,7 +283,10 @@
             string name=transfer.item?transfer.item->title:transfer.episode.title;
             if(name.empty())continue;
             --remaining;
-            add(name,"Refresh to check this transfer","Pending",[this]{downloadQueue(false);},{},nullptr,"Pending");
+            bool next=page.rows.size()==size_t(page.listStart+1);
+            add(name,transfer.item?transfer.item->facts:"",next?"Next":"Waiting",[this]{downloadQueue(false);},
+                transfer.item?transfer.item->art:"",nullptr,"Pending");
+            page.rows.back().plexArt=transfer.item && transfer.item->provider=="plex";
         }
         for(size_t i=d.next;i<d.rules.size();++i)if(d.rules[i].enabled){
             const auto& rule=d.rules[i];
