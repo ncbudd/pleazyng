@@ -150,6 +150,7 @@ sub ShowHome(message as string)
     if m.mediaToken <> ""
         entries.Push({title:"Browse connected library", action:"library"})
         if m.mediaSource <> "plex"
+            entries.Push({title:"Music", action:"musicPage", page:0})
             entries.Push({title:"TV guide", action:"dvrGuide"})
             entries.Push({title:"Scheduled recordings", action:"dvrTimers"})
             quality = "8 Mbps"
@@ -206,7 +207,16 @@ sub OnMenuSelection(event as object)
         m.mediaToken = ""
         m.finishedMedia = {}
         m.server = ""
+        m.musicRows = invalid
         ShowHome("Media server disconnected.")
+    else if action = "musicPage"
+        if entry.id <> invalid then m.plexSection = entry.id
+        LoadMusic(entry.page)
+    else if action = "musicTrack"
+        StartMusic(index)
+    else if action = "musicSkip"
+        LeaveAudio("")
+        StartMusic(entry.index)
     else if action = "plexSection"
         m.plexSection = entry.id
         LoadLibrary(0)
@@ -522,7 +532,9 @@ sub OnResponse(event as object)
     end if
     if result.status <> 200 and result.status <> 204
         if operation = "plexLogin" then m.pendingToken = ""
-        if operation = "podcast" or operation = "playlist"
+        if operation = "music"
+            m.status.text = "Music could not be loaded. Check the server and try again."
+        else if operation = "podcast" or operation = "playlist"
             m.status.text = "The feed or playlist could not be reached."
         else if operation = "capabilities"
             ShowHome("Media playback is available. Pleazyng account service is temporarily unavailable.")
@@ -576,6 +588,13 @@ sub OnResponse(event as object)
         m.finishedMedia = {}
         m.mediaToken = data.AccessToken
         LoadLibrary(0)
+    else if operation = "music"
+        m.musicRows = MusicRows(data, m.mediaSource = "plex", m.musicPage)
+        m.musicIndex = 0
+        label = "Select a track to start listening."
+        if m.musicRows[0].action = "musicPage" and m.musicPage > 0 then m.musicIndex = 1
+        if m.musicRows[m.musicIndex].action <> "musicTrack" then label = "No playable tracks on this page."
+        ShowMusic(label)
     else if operation = "plexLogin" or operation = "plexSections"
         if data = invalid or data.MediaContainer = invalid
             m.pendingToken = ""
@@ -595,11 +614,13 @@ sub OnResponse(event as object)
             for each section in sections
                 if section.type = "movie" and RokuID(section.key, 12) and section.title <> invalid
                     entries.Push({title:section.title, action:"plexSection", id:section.key})
+                else if section.type = "artist" and RokuID(section.key, 12) and section.title <> invalid
+                    entries.Push({title:section.title, action:"musicPage", page:0, id:section.key})
                 end if
             end for
         end if
-        label = "Compatible movies play directly. Other movies may need a server conversion."
-        if entries.Count() = 0 then label = "No Plex movie libraries were returned."
+        label = "Choose a movie or music library. Music supports MP3, M4A and FLAC."
+        if entries.Count() = 0 then label = "No Plex movie or music libraries were returned."
         entries.Push({title:"Back to Pleazyng", action:"home"})
         ShowMenu("Plex libraries", label, entries, "library")
     else if operation = "plexLibrary"
@@ -1273,6 +1294,11 @@ sub PlayAudio(entry as object)
     node.url = entry.url
     node.streamFormat = entry.format
     node.httpCertificatesFile = "common:/certs/ca-bundle.crt"
+    if entry.musicHeaders <> invalid
+        node.httpHeaders = entry.musicHeaders
+        node.httpCertificatesFile = entry.certificate
+        m.audioResume = invalid
+    end if
     m.audio.content = node
     entries = [
         {title:"Play / pause", action:"audioToggle"},
@@ -1280,6 +1306,10 @@ sub PlayAudio(entry as object)
         {title:"Forward 30 seconds", action:"audioForward"},
         {title:"Stop listening", action:"audioStop"}
     ]
+    if m.audioReturn = "music"
+        if m.musicIndex > 0 and m.musicRows[m.musicIndex - 1].action = "musicTrack" then entries.Push({title:"Previous track", action:"musicSkip", index:m.musicIndex - 1})
+        if m.musicRows[m.musicIndex + 1].action = "musicTrack" then entries.Push({title:"Next track", action:"musicSkip", index:m.musicIndex + 1})
+    end if
     ShowMenu(MenuTitle(entry), "Opening audio…", entries, "listening")
     m.audio.control = "play"
 end sub
@@ -1304,6 +1334,14 @@ end sub
 
 sub LeaveAudio(message as string)
     if m.audioCurrent = invalid then return
+    if m.audioReturn = "music"
+        m.audioCurrent = invalid
+        m.audioResume = invalid
+        m.audio.control = "stop"
+        m.audio.content = invalid
+        ShowMusic(message)
+        return
+    end if
     if m.audio.state = "finished"
         m.audioCurrent.completed = true
         m.audioPositions.Delete(m.audioCurrent.url)
@@ -1340,6 +1378,7 @@ sub OnAudioState(event as object)
         m.status.text = "Paused"
     else if state = "finished"
         LeaveAudio("Finished listening.")
+        if m.screen = "music" then StartMusic(m.musicIndex + 1)
     else if state = "error"
         LeaveAudio("Audio playback failed. Check the stream and try again.")
     end if

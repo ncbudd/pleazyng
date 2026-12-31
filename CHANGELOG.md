@@ -14,6 +14,8 @@
 - PS5 shows profile tiles and a controller PIN pad at sign-in. Jellyfin Quick Connect shows its code on a dedicated screen. Plex sign-in offers a timed retry after a connection failure.
 - PS5 Settings groups language and accessibility controls together, adds a shortcut reset and exposes startup and service actions in their TV categories.
 
+- Roku and Vega browse and play music from Plex, Jellyfin and Emby, with track controls and automatic playback within each page.
+- Spotify Connect is available in Connectors on shared mobile, desktop and TV clients. Choose a player, search tracks and control playback for the current session.
 - PS5 can pause the automatic download queue after the current request and retry failed sources. Album pages mark the playing track and show guest artists, the year and audio format when available.
 
 - PS5 History uses the TV music and action icons, with updated tab spacing and clearer play counts. The Play on picker follows the TV typography.

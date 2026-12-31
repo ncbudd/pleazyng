@@ -11,6 +11,7 @@ import '../../providers/multi_server_provider.dart';
 import '../../providers/seerr_account_provider.dart';
 import '../../services/discord_rpc_service.dart';
 import '../../services/music/apple_music_kit_client.dart';
+import '../../services/music/spotify_connect.dart';
 import '../../services/plezy_server.dart';
 import '../../services/remote_streams/remote_stream_models.dart';
 import '../../services/remote_streams/remote_streaming_provider.dart';
@@ -37,6 +38,7 @@ import '../sources/source_widgets.dart';
 import 'add_connection_screen.dart';
 import 'add_jellyfin_screen.dart';
 import 'apple_music_connector_screen.dart';
+import 'spotify_connect_screen.dart';
 import 'connector_grid.dart';
 import 'hardcover_settings_screen.dart';
 import 'integration_matches_screen.dart';
@@ -212,6 +214,14 @@ class _ServicesSettingsScreenState extends State<ServicesSettingsScreen> {
               action: strings.open,
               onOpen: () => _open(HardcoverSettingsScreen(profileId: profileId)),
             ),
+          ConnectorCardEntry(
+            id: 'spotify-connect',
+            title: SpotifyConnect.name,
+            description: '${t.musicDevices.playOn} · ${SpotifyConnect.plan}',
+            artwork: ConnectorArtwork.spotifyConnect,
+            action: strings.open,
+            onOpen: () => _open(const SpotifyConnectScreen()),
+          ),
           if (appleMusicAvailable)
             ConnectorCardEntry(
               id: 'apple-music',

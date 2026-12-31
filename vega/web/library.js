@@ -125,6 +125,38 @@ export async function connect(provider, address, username, password, privateProx
     const resuming = position > 0 && !(duration > 0 && position >= duration);
     return {title, path, watched: finished.has(path) || (played && !resuming)};
   }
+  const tracks = new WeakMap();
+  async function music(start = 0) {
+    if (!token || !Number.isSafeInteger(start) || start < 0) throw new Error("Invalid music session");
+    const path = plex
+      ? "/library/all?type=10&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize
+      : "/Items?userId=" + user + "&Recursive=true&IncludeItemTypes=Audio&SortBy=SortName&Limit=" + pageSize + "&StartIndex=" + start;
+    const data = await (await request(path)).json();
+    const rows = plex ? data.MediaContainer?.Metadata : data.Items;
+    const total = plex ? data.MediaContainer?.totalSize : data.TotalRecordCount;
+    const items = [];
+    if (!token) throw new Error("Music session closed");
+    for (const row of Array.isArray(rows) ? rows.slice(0, pageSize) : []) {
+      const title = plex ? row?.title : row?.Name;
+      const artist = plex ? row?.grandparentTitle : row?.AlbumArtist;
+      if (typeof title !== "string" || !title.trim()) continue;
+      let path;
+      if (plex) {
+        if (row.type !== "track" || !Array.isArray(row.Media)) continue;
+        const key = row.Media.map(m => m?.Part?.length === 1 && m.Part[0]?.key)
+          .find(key => typeof key === "string" && /^\/library\/parts\/\d+\/\d+\/file\.(mp3|m4a|flac|ogg|wav)$/i.test(key));
+        if (!key) continue;
+        path = key + "?X-Plex-Token=";
+      } else {
+        if (row.Type !== "Audio" || typeof row.Id !== "string" || !/^[\w-]{1,64}$/.test(row.Id)) continue;
+        path = "/Audio/" + row.Id + "/stream.mp3?AudioCodec=mp3&AudioBitRate=320000&api_key=";
+      }
+      const item = {title: typeof artist === "string" && artist.trim() ? artist + " — " + title : title};
+      tracks.set(item, path);
+      items.push(item);
+    }
+    return {items, more: total == null ? rows?.length === pageSize : start + pageSize < total};
+  }
   async function videos(start = 0) {
     const items = [];
     if (plex) {
@@ -181,7 +213,11 @@ export async function connect(provider, address, username, password, privateProx
     return {items, more: start + pageSize < TotalRecordCount};
   }
   return {
-    videos,
+    videos, music,
+    audio(item) {
+      if (!token || !tracks.has(item)) throw new Error("Invalid track");
+      return base + tracks.get(item) + encodeURIComponent(token);
+    },
     dvr: plex ? null : createDvr(request, user, () => !!token),
     complete(item) {
       if (!token) return;
@@ -230,7 +266,10 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   const savedProfile = Promise.resolve().then(() => privateStorage({op:"get"})).then(value => {
     return parsePrivateProfile(value);
   }).catch(() => null);
+  let playingMusic = false;
+  const switchLibrary = byId("switch-library");
   function busy(value) {
+    switchLibrary.disabled = value;
     for (const control of [...login.elements, previous, next, byId("logout")]) control.disabled = value;
   }
   const resetDvr = setupDvr(() => session);
@@ -245,6 +284,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     privateRouteConfig = "";
     session?.logout();
     session = page = undefined;
+    playingMusic = false;
     list.replaceChildren();
     login.reset();
     privateAuth.hidden = true;
@@ -362,11 +402,15 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   function optionLabel(item) {
     return item.watched ? "✓ " + item.title : item.title;
   }
-  async function showVideos(offset) {
+  async function showPage(offset, music = playingMusic) {
     busy(true);
-    message.textContent = "Loading videos…";
+    message.textContent = music ? "Loading music…" : "Loading videos…";
     try {
-      const result = await session.videos(offset);
+      const result = await (music ? session.music(offset) : session.videos(offset));
+      playingMusic = music;
+      switchLibrary.textContent = music ? "Videos" : "Music";
+      byId("library-label").textContent = music ? "Tracks" : "Videos";
+      byId("watch").textContent = music ? "Play track" : "Play video";
       page = result;
       start = offset;
       list.replaceChildren(...page.items.map((item, index) => new Option(optionLabel(item), String(index))));
@@ -376,9 +420,9 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       previous.hidden = start === 0;
       next.hidden = !page.more;
       byId("watch").disabled = list.disabled = !page.items.length;
-      message.textContent = page.items.length ? "" : "No videos found on this page.";
+      message.textContent = page.items.length ? "" : music ? "No playable tracks on this page." : "No videos found on this page.";
     } catch {
-      message.textContent = "Could not load videos. Check the server and library access.";
+      message.textContent = music ? "Could not load music." : "Could not load videos. Check the server and library access.";
       if (!page) {
         session.logout();
         session = undefined;
@@ -473,7 +517,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       }
       privateConfig.value = "";
       privateRouteConfig = "";
-      await showVideos(0);
+      await showPage(0);
     } catch {
       if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
       privateToken = undefined;
@@ -490,11 +534,23 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     privateAuth.hidden = false;
     privateAuth.onclick = event => { event.preventDefault(); privateRequest({op:"openExternal",url}); };
   }
-  previous.onclick = () => showVideos(start - pageSize);
-  next.onclick = () => showVideos(start + pageSize);
+  switchLibrary.onclick = () => showPage(0, !playingMusic);
+  previous.onclick = () => showPage(start - pageSize);
+  next.onclick = () => showPage(start + pageSize);
   byId("cancel").onclick = byId("logout").onclick = reset;
   byId("watch").onclick = () => {
     const owner = session, item = page.items[list.selectedIndex];
+    if (playingMusic) {
+      const queue = page;
+      function playTrack(index) {
+        if (session !== owner || page !== queue || !queue.items[index]) return;
+        list.selectedIndex = index;
+        play(owner.audio(queue.items[index]), () => playTrack(index + 1));
+      }
+      playTrack(list.selectedIndex);
+      byId("toggle").focus();
+      return;
+    }
     play(owner.stream(item), () => {
       if (owner !== session) return;
       owner.complete(item);

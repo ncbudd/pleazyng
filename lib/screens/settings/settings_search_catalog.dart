@@ -1,5 +1,6 @@
 import '../../i18n/strings.g.dart';
 import '../../widgets/settings_search.dart';
+import '../../services/music/spotify_connect.dart';
 
 enum SettingsDestination {
   app,
@@ -683,6 +684,7 @@ List<SettingsSearchEntry> settingsSearchCatalog() => [
       t.connectorBrowser.media,
       t.connectorBrowser.files,
       t.connectorBrowser.readingAudio,
+      SpotifyConnect.name,
       t.connectorBrowser.tracking,
       t.connectorBrowser.streaming,
       t.connectorBrowser.settings,

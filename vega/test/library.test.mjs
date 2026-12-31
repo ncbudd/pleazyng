@@ -233,3 +233,29 @@ test("Plex keeps the original part for an HLS encode on a private route", async 
   await client.logout();
   assert.deepEqual(client.fallbacks(items[0]), []);
 });
+
+for (const provider of ["Jellyfin", "Emby"]) {
+  test(provider + " music uses account-bound, paged audio routes", async t => {
+    const calls = mockServer(t, login, {Items: [
+      {Type:"Audio", Id:"safe", Name:"Title", AlbumArtist:"Artist"},
+      {Type:"Audio", Id:"../bad", Name:"Wrong"}, {Type:"Video", Id:"v", Name:"Video"},
+    ], TotalRecordCount:81}, {});
+    const client = await connect(provider, "https://host/media", "demo", "password");
+    const page = await client.music(40);
+    assert.match(calls[1].url, /IncludeItemTypes=Audio.*StartIndex=40/);
+    assert.deepEqual(page, {items:[{title:"Artist — Title"}], more:true});
+    assert.match(client.audio(page.items[0]), /^https:\/\/host\/media\/Audio\/safe\/stream.mp3\?.*api_key=session-token$/);
+    assert.throws(() => client.audio({...page.items[0]}));
+    await client.logout();
+    assert.throws(() => client.audio(page.items[0]));
+    await assert.rejects(client.music());
+  });
+}
+test("Plex tracks reject remote and malformed parts", async t => {
+  const keys = ["https://example.org/file.mp3", "/library/parts/1/2/file.mp3?x", "/library/parts/1/2/file.flac"];
+  mockServer(t, {MediaContainer:{Metadata:keys.map(key => ({type:"track", title:"Track", Media:[{Part:[{key}]}]}))}});
+  const client = await connect("Plex", "https://host", "", "example");
+  const page = await client.music();
+  assert.deepEqual(page.items, [{title:"Track"}]);
+  assert.equal(client.audio(page.items[0]), "https://host/library/parts/1/2/file.flac?X-Plex-Token=example");
+});

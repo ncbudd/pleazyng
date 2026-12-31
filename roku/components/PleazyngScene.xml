@@ -11,6 +11,7 @@
     <script type="text/brightscript" uri="pkg:/components/Dvr.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoomProtocol.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoomMenu.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Music.brs" />
     <script type="text/brightscript" uri="pkg:/components/PleazyngScene.brs" />
     <children>
         <!-- One FHD design plane. Roku scales it for the active output mode.

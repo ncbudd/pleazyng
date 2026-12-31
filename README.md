@@ -475,6 +475,7 @@ Set up a private media server before sign-in with WireGuard, Tailscale, Headscal
 
 ### <img src="assets/readme_icons/music.svg" height="20" alt="" align="center" /> Music
 
+- **Connectors → Spotify Connect** on mobile, desktop and Flutter TV clients controls a Spotify Premium player. Open Spotify on the player, enter a temporary Spotify access token with `user-read-playback-state` and `user-modify-playback-state`, then choose the device. Audio stays on that device. Disconnecting, changing profiles or closing the screen clears the session.
 - Music libraries — artist, album, and track browsing with square artwork
 - [Play on another Pleazyng device](docs/plezyng/music/PLAY_ON.md) — paired handoff, live queue controls, return-to-device and optional encrypted cross-network relay
 - Album and artist screens with play, shuffle, and Instant Mix

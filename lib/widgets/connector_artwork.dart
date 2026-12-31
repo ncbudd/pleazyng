@@ -30,6 +30,7 @@ enum ConnectorArtwork {
   openSubsonic(Symbols.library_music_rounded, _Motif.sound),
   podcasts(Symbols.podcasts_rounded, _Motif.sound),
   hardcover(Symbols.bookmarks_rounded, _Motif.shelves),
+  spotifyConnect(Symbols.speaker_rounded, _Motif.sound),
   appleMusic(Symbols.music_note_rounded, _Motif.sound),
   games(Symbols.sports_esports_rounded, _Motif.screens),
   trakt(Symbols.playlist_add_check_rounded, _Motif.activity),
