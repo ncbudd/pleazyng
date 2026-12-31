@@ -102,11 +102,17 @@ int main(){
     static_assert(!SonyDevices::dolbyFirmwareEligible(0));
     static_assert(SonyDevices::dolbyFirmwareEligible(0x13600007));
     static_assert(!SonyDevices::dolbyFirmwareEligible(0x13610000));
+    static_assert(SonyDevices::dolbyFirmwareEligible(0x14000000));
+    static_assert(SonyDevices::dolbyFirmwareEligible(0x14100000));
+    static_assert(SonyDevices::dolbyFirmwareEligible(0x14200000));
+    static_assert(SonyDevices::dolbyFirmwareEligible(0x14220007));
+    static_assert(!SonyDevices::dolbyFirmwareEligible(0x14300000));
     static_assert(SonyDevices::supportsAllm(0x14220000));
     for(uint32_t minor=0;minor<256;++minor){
         const auto fw=0x14000000u | (minor<<16);
-        assert(!SonyDevices::dolbyFirmwareEligible(fw));
-        assert(!SonyDevices::dolbyFirmwareEligible(fw|0xffffu));
+        const bool expected=minor==0x00||minor==0x10||minor==0x20||minor==0x22;
+        assert(SonyDevices::dolbyFirmwareEligible(fw)==expected);
+        assert(SonyDevices::dolbyFirmwareEligible(fw|0xffffu)==expected);
     }
     // 3:2 cadence regularly exceeds a single source interval without
     // missing a picture. A later catch-up must not erase a real stall.

@@ -77,6 +77,7 @@ struct HelperState {
     std::atomic<bool> published{false};
     std::atomic<int> inspectReason{0};
     std::atomic<bool> launchLogged{false};
+    std::atomic<uint32_t> firmware{0};
     uint64_t heldGeneration=0;
     std::atomic<unsigned> sent{0},failed{0};
 };
@@ -122,9 +123,18 @@ inline bool recv_all(int fd,void *data,size_t n){
     return true;
 }
 inline bool launch_helper(){
+    const uint32_t firmware=state().firmware.load(std::memory_order_relaxed);
+    const uint32_t base=firmware&0xffff0000u;
+    const unsigned char *elf=nullptr;
+    unsigned elfSize=0;
+    if(base==0x13600000u){elf=kSonyHelperElf1360;elfSize=kSonyHelperElf1360Size;}
+    else if(base==0x14000000u||base==0x14100000u||base==0x14200000u||base==0x14220000u){
+        elf=kSonyHelperElf14xx;elfSize=kSonyHelperElf14xxSize;
+    }
+    if(!elf||!elfSize)return false;
     int fd=connect_loopback(kElfldrPort,500);
     if(fd<0)return false;
-    bool ok=send_all(fd,kSonyHelperElf,kSonyHelperElfSize);
+    bool ok=send_all(fd,elf,elfSize);
     close(fd);
     return ok;
 }
@@ -280,7 +290,8 @@ inline bool installDriver(){
     static bool bound=false;
     std::call_once(once,[]{
         const uint32_t version=SonyDevices::version();
-        if(version&&(version>>16)!=0x1360u)return;
+        if(!SonyDevices::dolbyFirmwareEligible(version))return;
+        detail::state().firmware.store(version,std::memory_order_relaxed);
         static plz_dv_owner api{};
         api.version=PLZ_OWNER_ABI;
         api.bytes=sizeof(plz_dv_owner);

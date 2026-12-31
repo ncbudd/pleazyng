@@ -310,7 +310,7 @@ struct Hub {
             "Firmware unknown at startup. Using compatibility playback.":
             plzdv::SonyDevices::dolbyFirmwareEligible(sonyDriverBootstrap.firmware)?
             "Firmware eligible. Check Onboard Dolby Vision for display readiness.":
-            "Using compatibility playback. The bundled Dolby Vision driver requires firmware 13.60. Game mode is separate.",
+            "Using compatibility playback. The bundled Dolby Vision driver supports firmware 13.60 and 14.00-14.22. Game mode is separate.",
             r.firmware?version:"Unknown",[]{});
         auto rehearse=[this,sample](bool direct){
             auto last=plzdv::bridgeReport();

@@ -19,11 +19,16 @@ struct SonyDevices {
     // The ALLM control and the read-only ICC diagnostic use different
     // device interfaces. Support for one does not imply the other.
     static constexpr uint32_t supported13=0x13600000;
+    static constexpr uint32_t supported1400=0x14000000;
+    static constexpr uint32_t supported1410=0x14100000;
+    static constexpr uint32_t supported1420=0x14200000;
     static constexpr uint32_t supported22=0x14220000;
     // Eligibility for the bundled driver only. This says nothing about the
     // sink, exclusive ownership or whether a packet reached the display.
     static constexpr bool dolbyFirmwareEligible(uint32_t sdk){
-        return (sdk & 0xffff0000u)==supported13;
+        const uint32_t base=sdk&0xffff0000u;
+        return base==supported13||base==supported1400||base==supported1410||
+               base==supported1420||base==supported22;
     }
     static constexpr const char *dolbyFirmwareStatus(uint32_t sdk){
         return !sdk?"unknown":dolbyFirmwareEligible(sdk)?"eligible":"unsupported";

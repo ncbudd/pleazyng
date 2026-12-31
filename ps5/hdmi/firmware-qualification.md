@@ -4,9 +4,9 @@ The firmware decision, display readiness, controller acceptance and signal recei
 
 ## Current baseline
 
-The [13.60 test record](vendor-path.md#sony-os-icc-helper-transport-1360) documents controller acceptance and a Dolby Vision picture reported on the LG C6. The last saved playback measurements did not establish that the automatic player route produced that picture. A new synchronized session is required. Shared controller access also remains an open reliability concern.
+The [13.60 test record](vendor-path.md#sony-os-icc-helper-transport) documents controller acceptance and a Dolby Vision picture reported on the LG C6. The last saved playback measurements did not establish that the automatic player route produced that picture. A new synchronized session is required. Shared controller access is now gated by the helper's kernel ICC dispatcher quiesce; shutdown/suspend critical senders bypass that gate and remain a documented boundary.
 
-The bundled driver is limited to 13.60. Unknown versions and 14.xx use compatibility playback. Keep automatic FEL processing and fallback enabled while testing. A successful 14.22 game mode test measures ALLM only. A future supported platform interface needs its own firmware coverage and display ownership checks before expanding eligibility.
+The bundled driver ships separate 13.60 and 14.xx helpers. The 14.xx layout is statically derived from the 14.22 kernel and accepts 14.00, 14.10, 14.20 and 14.22; those versions still need per-firmware display ownership and packet acceptance qualification before being called hardware-demonstrated. Unknown versions use compatibility playback. Keep automatic FEL processing and fallback enabled while testing. A successful 14.22 game mode test measures ALLM only.
 
 ## Check an export
 

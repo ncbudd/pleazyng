@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Sony OS 13.60 HDMI ICC transport for Pleazyng's onboard Dolby Vision path.
+// Sony OS HDMI ICC transport for Pleazyng's onboard Dolby Vision path.
 // Runs as a payload launched by the in-app host through the loopback ELF
 // loader. It only submits framed service-0x10 type-0 HDMI commands.
+// Build with DV_FW_SERIES=1360 for 13.60 and DV_FW_SERIES=1400 for 14.xx.
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -23,11 +24,28 @@
 #define REQ_MAGIC 0x31515644u /* "DVQ1" */
 #define RSP_MAGIC 0x31525644u /* "DVR1" */
 #define ICC_MAX 0x7f0u
-#define ICC_TEXT_BASE_DUMP 0xffffffff8a9c0000ULL
-#define ICC_STATE_GLOBAL_DUMP 0xffffffff8e5af3c0ULL
-#define ICC_DBOFF_GLOBAL_DUMP 0xffffffff8e5af3c8ULL
-#define ICC_STATE_GLOBAL_OFF (ICC_STATE_GLOBAL_DUMP - ICC_TEXT_BASE_DUMP)
-#define ICC_DBOFF_GLOBAL_OFF (ICC_DBOFF_GLOBAL_DUMP - ICC_TEXT_BASE_DUMP)
+#ifndef DV_FW_SERIES
+#define DV_FW_SERIES 1360
+#endif
+#if DV_FW_SERIES == 1360
+#define ICC_STATE_GLOBAL_OFF 0x3bef3c0ULL
+#define ICC_DBOFF_GLOBAL_OFF 0x3bef3c8ULL
+#define ICC_SERIES_NAME "13.60"
+static bool icc_fw_match(uint32_t fw) { return (fw >> 16) == 0x1360u; }
+#elif DV_FW_SERIES == 1400
+/* 14.22 kernel decompilation: state global 0xffffffff83e2f440 and doorbell
+ * offset 0xffffffff83e2f448 at text link base 0xffffffff80210000; the SDK
+ * shares this kernel map for 14.00, 14.10, 14.20 and 14.22. */
+#define ICC_STATE_GLOBAL_OFF 0x3c1f440ULL
+#define ICC_DBOFF_GLOBAL_OFF 0x3c1f448ULL
+#define ICC_SERIES_NAME "14.xx"
+static bool icc_fw_match(uint32_t fw) {
+    const uint32_t f = fw >> 16;
+    return f == 0x1400u || f == 0x1410u || f == 0x1420u || f == 0x1422u;
+}
+#else
+#error "DV_FW_SERIES must be 1360 or 1400"
+#endif
 
 typedef struct __attribute__((packed)) {
     uint32_t magic;
@@ -42,7 +60,8 @@ typedef struct __attribute__((packed)) {
 } rsp_hdr_t;
 
 static FILE *logf;
-static uint64_t icc_state, icc_base, icc_dbreg;
+static uint64_t icc_state, icc_base, icc_dbreg, icc_avail;
+static uint8_t icc_saved_avail = 1, icc_saved_crit = 0;
 static struct timespec start_ts;
 
 static void logline(const char *fmt, ...) {
@@ -69,14 +88,25 @@ static bool canonical(uint64_t a) { return a && (a >> 48) == 0xffff; }
 
 static int icc_setup(void) {
     uint32_t fw = kernel_get_fw_version();
-    if ((fw >> 16) != 0x1360u) {
-        logline("unsupported firmware 0x%08x", fw);
+    if (!icc_fw_match(fw)) {
+        logline("unsupported firmware 0x%08x for %s helper", fw, ICC_SERIES_NAME);
         return -ENOTSUP;
     }
     uint64_t tg = (uint64_t)KERNEL_ADDRESS_TEXT_BASE + ICC_STATE_GLOBAL_OFF;
     uint64_t dg = (uint64_t)KERNEL_ADDRESS_TEXT_BASE + ICC_DBOFF_GLOBAL_OFF;
+    icc_avail = tg - 8;
+    /* Check the availability byte before following the state pointer. On a
+     * firmware whose layout differs, a wrong global offset then fails here
+     * instead of dereferencing an unrelated value as a state pointer. */
+    uint8_t avail = 0;
+    if (rdk(icc_avail, &avail, 1) || avail != 1) {
+        logline("ICC unavailable or unrecognized layout avail=%u", avail);
+        return -ENOTSUP;
+    }
     uint64_t state = 0, dboff = 0;
-    if (rdk(tg, &state, 8) || rdk(dg, &dboff, 8)) return -EIO;
+    uint32_t dboff32 = 0;
+    if (rdk(tg, &state, 8) || rdk(dg, &dboff32, sizeof(dboff32))) return -EIO;
+    dboff = dboff32;
     if (!canonical(state) || dboff > 0x1000000ULL) {
         logline("bad state global 0x%016llx off 0x%llx", (unsigned long long)state,
                 (unsigned long long)dboff);
@@ -93,9 +123,10 @@ static int icc_setup(void) {
         return -ENOTSUP;
     }
     icc_state = state; icc_base = base; icc_dbreg = dbbase + dboff;
-    uint8_t busy = 0; rdk(icc_state + 0x1080, &busy, 1);
-    logline("ready fw=0x%08x state=0x%llx base=0x%llx dbreg=0x%llx busy=%u",
-            fw, (unsigned long long)icc_state, (unsigned long long)icc_base,
+    uint8_t busy = 0;
+    rdk(icc_state + 0x1080, &busy, 1);
+    logline("ready series=%s fw=0x%08x state=0x%llx base=0x%llx dbreg=0x%llx busy=%u",
+            ICC_SERIES_NAME, fw, (unsigned long long)icc_state, (unsigned long long)icc_base,
             (unsigned long long)icc_dbreg, busy);
     return 0;
 }
@@ -106,64 +137,98 @@ static uint16_t request_sum(const uint8_t *p, size_t n) {
     return s;
 }
 
+static void icc_unquiesce(void);
+
+static int icc_quiesce(int idle_ms) {
+    uint8_t avail = 0, crit = 0;
+    if (rdk(icc_avail, &avail, 1)) return -EIO;
+    if (avail != 1) return -ENOTSUP;
+    if (rdk(icc_state + 0x1082, &crit, 1)) return -EIO;
+    if (crit) return -EBUSY;
+    const uint8_t one = 1, zero = 0;
+    /* The kernel's dispatcher sets its busy byte before checking the
+     * 0x1082 critical flag. With that flag set, no new kernel request can
+     * pass the check and reach the mailbox; all requests already past it
+     * are visible through the busy byte and drained below. */
+    icc_saved_avail = avail;
+    icc_saved_crit = crit;
+    if (wrk(icc_avail, &zero, 1)) return -EIO;
+    if (wrk(icc_state + 0x1082, &one, 1)) {
+        wrk(icc_avail, &icc_saved_avail, 1);
+        return -EIO;
+    }
+    const int64_t deadline = ms_since_start() + idle_ms;
+    int stable = 0;
+    for (;;) {
+        uint8_t busy = 1, regs[8] = {0};
+        const int r1 = rdk(icc_state + 0x1080, &busy, 1);
+        const int r2 = rdk(icc_base + 0x7f0, regs, sizeof(regs));
+        if (!r1 && !r2 && !busy && rd16(regs) == 0 && rd16(regs + 4) != 0) {
+            if (++stable >= 2) return 0;
+            usleep(100);
+        } else {
+            stable = 0;
+        }
+        if (ms_since_start() >= deadline) {
+            icc_unquiesce();
+            return -EBUSY;
+        }
+    }
+}
+
+static void icc_unquiesce(void) {
+    if (!icc_state) return;
+    wrk(icc_state + 0x1082, &icc_saved_crit, 1);
+    wrk(icc_avail, &icc_saved_avail, 1);
+}
+
 static int icc_submit_once(const uint8_t *req, size_t n, uint8_t *rep, size_t cap,
                            size_t *out_len, int idle_ms, int reply_ms) {
-    const int64_t start = ms_since_start();
-    const int64_t idle_deadline = start + idle_ms;
-    for (;;) {
-        uint8_t busy = 1;
-        if (rdk(icc_state + 0x1080, &busy, 1)) return -EIO;
-        uint8_t regs[8];
-        if (rdk(icc_base + 0x7f0, regs, sizeof(regs))) return -EIO;
-        const uint16_t sow = rd16(regs), sor = rd16(regs + 4);
-        if (!busy && sow == 0 && sor != 0) break;
-        if (ms_since_start() >= idle_deadline) return -EBUSY;
-        usleep(200);
-    }
-    /* SOR=0 reserves the query buffer against the kernel's own send path,
-     * which checks the same idle condition before writing. Keep this window
-     * as short as possible. */
-    if (w16k(icc_base + 0x7f4, 0)) return -EIO;
+    int rc = icc_quiesce(idle_ms);
+    if (rc) return rc;
+    int result = -EIO;
+    if (w16k(icc_base + 0x7f4, 0)) goto out;
     for (size_t off = 0; off < n; off += 32) {
         size_t chunk = n - off; if (chunk > 32) chunk = 32;
-        if (wrk(icc_base + off, req + off, chunk)) return -EIO;
-        uint8_t ack = 0; if (rdk(icc_base + 0x3600, &ack, 1)) return -EIO;
+        if (wrk(icc_base + off, req + off, chunk)) goto out;
+        uint8_t ack = 0; if (rdk(icc_base + 0x3600, &ack, 1)) goto out;
     }
-    if (w16k(icc_base + 0x7f0, 1)) return -EIO;
-    if (w32k(icc_dbreg + 0x04, 1)) return -EIO;
+    if (w16k(icc_base + 0x7f0, 1)) goto out;
+    if (w32k(icc_dbreg + 0x04, 1)) goto out;
 
     const uint16_t want_type = (uint16_t)(rd16(req + 2) | 0x4000);
     const uint16_t want_id = rd16(req + 6);
-    const int64_t reply_deadline = start + reply_ms;
+    const int64_t reply_deadline = ms_since_start() + reply_ms;
     for (;;) {
         uint8_t hdr[12];
-        if (!rdk(icc_base + 0x800, hdr, sizeof(hdr))) {
-            if (hdr[0] == 0x42 && hdr[1] == 0x10 && rd16(hdr + 2) == want_type &&
-                rd16(hdr + 6) == want_id) {
-                size_t len = rd16(hdr + 8);
-                if (len < 14 || len > ICC_MAX || len > cap) return -EPROTO;
-                if (rdk(icc_base + 0x800, rep, len)) return -EIO;
-                *out_len = len;
-                return 0;
-            }
+        if (!rdk(icc_base + 0x800, hdr, sizeof(hdr)) && hdr[0] == 0x42 &&
+            hdr[1] == 0x10 && rd16(hdr + 2) == want_type && rd16(hdr + 6) == want_id) {
+            const size_t len = rd16(hdr + 8);
+            if (len < 14 || len > ICC_MAX || len > cap) { result = -EPROTO; goto out; }
+            if (rdk(icc_base + 0x800, rep, len)) goto out;
+            *out_len = len;
+            result = 0;
+            goto out;
         }
-        if (ms_since_start() >= reply_deadline) return -ETIMEDOUT;
+        if (ms_since_start() >= reply_deadline) { result = -ETIMEDOUT; goto out; }
     }
+out:
+    icc_unquiesce();
+    return result;
 }
 
 /* Submit one framed request. Only service 0x10 type 0 (HDMI command) is
  * accepted. Returns the raw reply in rep/out_len, or a negative errno.
- * A timed-out attempt may have lost a race with a kernel ICC client (the fan
- * service polls the same mailbox); repeat the idempotent write once if the
- * channel is idle again. */
+ * Kernel ICC entry points are quiesced for each attempt so another driver
+ * request cannot share the mailbox. */
 static int icc_submit(const uint8_t *req, size_t n, uint8_t *rep, size_t cap, size_t *out_len) {
     if (n < 32 || n > ICC_MAX || req[0] != 0x42 || req[1] != 0x10 ||
         (rd16(req + 2) != 0 && rd16(req + 2) != 0x100) || rd16(req + 4) != 3 || rd16(req + 8) != n ||
         request_sum(req, n) != rd16(req + 10)) return -EINVAL;
-    int rc = icc_submit_once(req, n, rep, cap, out_len, 10, 25);
+    int rc = icc_submit_once(req, n, rep, cap, out_len, 10, 15);
     if (rc == -ETIMEDOUT || rc == -EBUSY) {
         usleep(500);
-        rc = icc_submit_once(req, n, rep, cap, out_len, 10, 25);
+        rc = icc_submit_once(req, n, rep, cap, out_len, 10, 15);
     }
     return rc;
 }
@@ -213,7 +278,7 @@ int main(void) {
     clock_gettime(CLOCK_MONOTONIC, &start_ts);
     logf = fopen("/data/pleazyng-dv-helper.log", "a");
     setvbuf(logf, NULL, _IONBF, 0);
-    logline("=== start fw=0x%08x ===", kernel_get_fw_version());
+    logline("=== start %s helper fw=0x%08x ===", ICC_SERIES_NAME, kernel_get_fw_version());
     int rc = icc_setup();
     if (rc) { logline("icc setup failed: %d", rc); if (logf) fclose(logf); return 1; }
 

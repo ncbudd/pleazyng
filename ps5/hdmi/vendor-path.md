@@ -439,47 +439,60 @@ status `0x8037` locally. It was never an observed firmware response.
    independent video capture. Acknowledgement alone cannot establish the
    packet on the wire or reception by a TV.
 
-### Sony OS ICC helper transport (13.60)
+### Sony OS ICC helper transport
 
-The packaged app carries an embedded helper payload and, when the hub starts,
+The packaged app carries two embedded helper payloads and, when the hub starts,
 registers a process-lifetime `plz_dv_owner` with `pleazyng_dv_bind_videoout`.
 The owner offers a live 4K SDR Standard DV link through the measured VideoOut
 queries and proxies each validated service-0x10, type-0 controller request to
-the helper over loopback TCP 19124. The app's worker launches `dv_helper.elf`
-through the console's loopback ELF loader (TCP 9021); the game process itself
-does not import payload-CRT kernel helpers. Only framed HDMI commands reach
-the mailbox: the helper rejects another service or type and verifies the
-request checksum before touching the device.
+the helper over loopback TCP 19124. The app's worker selects the payload from
+`kern.sdk_version` and launches it through the console's loopback ELF loader
+(TCP 9021); the game process itself does not import payload-CRT kernel
+helpers. Only framed HDMI commands reach the mailbox: the helper rejects
+another service or type and verifies the request checksum before touching the
+device.
 
-The helper is firmware-scoped to 13.60. It reads the kernel ICC state pointer
-at link offset `0x3bef3c0` and the doorbell offset global at `0x3bef3c8`,
-then uses the driver's mapped ICC page and doorbell window (doorbell offset
-observed as `0x108000` on the test console). It mirrors the kernel send path:
-wait for the driver busy flag clear with SOW=0 and SOR!=0, write the request
-in 32-byte chunks with the `0x3600` status read, set SOW, ring the send
+The 13.60 helper is built with payload SDK v0.42 and was validated on the
+console; it reads the kernel ICC state pointer at link offset `0x3bef3c0` and
+the doorbell offset global at `0x3bef3c8`. The 14.xx helper is built with SDK
+v0.50, whose CRT accepts 14.00, 14.10, 14.20 and 14.22; it uses link offsets
+`0x3c1f440` and `0x3c1f448`, derived from the 14.22 kernel globals
+`0xffffffff83e2f440` and `0xffffffff83e2f448` at text base
+`0xffffffff80210000`. The SDK maps 14.00/14.10/14.20/14.22 to the same kernel
+layout. Both series use the driver's mapped ICC page and doorbell window
+(doorbell offset observed as `0x108000` on the 13.60 test console), write the
+request in 32-byte chunks with the `0x3600` status read, set SOW, ring the send
 doorbell, and poll mailbox `+0x800` for a reply with the same service,
 type|`0x4000` and transaction ID. The kernel interrupt handler performs the
-completion acknowledgement. It reads SOW/SOR in one transfer, reserves the
-query buffer with SOR=0 as the kernel sender does, and retries one timed-out
-attempt when the kernel's fan polling raced the mailbox. That narrows the
-window but does not replace a shared kernel arbiter; simultaneous traffic
-from an unrelated kernel client remains a residual race. Firmware 14.22 is
-rejected and the normal compatibility path remains. The app-side driver logs
-state transitions (`dv owner:` lines for bind, helper connection, inspect
-reason, offer, claim, query id/length/status and release) to the normal
-Evo log so a later captured run can show why an offer did or did not form.
+completion acknowledgement.
 
-Observed on the test console (FW 13.60 build `0x13600007`, LG C6 on HDMI 3):
+Each submission first quiesces the normal kernel ICC entry points. The helper
+requires the driver's availability byte to be 1 and state flag `0x1082` to be
+0, sets `0x1082=1` and the availability byte to 0, then waits for the busy byte
+to clear with SOW=0 and SOR!=0 using two stable samples. The kernel dispatcher
+sets its busy byte before checking `0x1082`, so a request already in flight
+finishes and a later request returns status 6 before writing the mailbox. The
+helper then reserves the query buffer with SOR=0, performs the transaction,
+and restores both flags in the same exit path. No blocking client I/O occurs
+while the flags are altered; each transaction window is sub-millisecond in
+normal operation and bounded by a short reply timeout for the one retry.
+Shutdown and suspend critical senders bypass those flags, but they run only
+during power transitions. The helper still does not share the kernel's
+transaction-ID sequence; it relies on the kernel rejecting or retrying around
+the quiesced window. The app-side driver logs state transitions (`dv owner:`
+lines for bind, helper connection, inspect reason, offer, claim, query
+id/length/status and release) to the normal Evo log so a later captured run
+can show why an offer did or did not form.
+
+Observed on the 13.60 test console (FW build `0x13600007`, LG C6 on HDMI 3):
 
 - The FLAVA3 controller accepted framed mute-on/mute-off and VIC 97 Standard
   Dolby Vision enable/disable programs with zero status. A 20-second enable
   window with no tunneled picture made the operator see the TV's Dolby Vision
   badge and a black picture; disable restored the picture.
 - The kernel's own fan service (service 0x0a) polls the same mailbox. The
-  helper uses the kernel idle checks plus SOR=0 reservation and a single
-  timeout retry, but it does not share the kernel's transaction ID sequence
-  or arbiter; a simultaneous request from an unrelated kernel client remains
-  a race. A kernel-side owner should reserve the channel.
+  quiesce gate excludes normal dispatcher clients during each helper attempt;
+  a caller that arrives then receives status 6 and retries normally.
 - The app driver bound (`dvControllerBound:true`) and the helper started from
   the app. A jailed start reported `dvControllerStatus:"no-live-edid"`:
   VideoOut query module loading failed before the app's promotion and was
@@ -494,6 +507,12 @@ Observed on the test console (FW 13.60 build `0x13600007`, LG C6 on HDMI 3):
   captured `dvControllerReady:true` with matching helper queries (`dv owner:`
   and `query id=...` log lines) and TV confirmation before it is called
   formally qualified.
+
+The 14.xx helper layout is static evidence from the 14.22 kernel analysis. No
+14.xx console was used for this change, so 14.00/14.10/14.20/14.22 display
+ownership and packet acceptance remain hardware-qualification items; the
+normal compatibility path stays active if the helper or capture does not
+qualify.
 
 ### Evidence and provenance
 
