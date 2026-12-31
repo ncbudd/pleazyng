@@ -376,6 +376,9 @@ int main(int argc,char **argv){
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S',nullptr,false);
+        // The deepest feature map has one row and one column. All
+        // quads must participate even when most stores are masked.
+        check(program,spec,buffer,argv[i+2],16,16,-1,i?'M':'S');
         // Exercise the internal 64-pixel seam and a stride-two row ending
         // exactly at a tile boundary, without reflection padding.
         check(program,spec,buffer,argv[i+2],128,64,-1,i?'M':'S');

@@ -365,10 +365,14 @@ overhead and playback buffers. The shader shares input tiles in workgroup
 memory. Interior stride-one 3 × 3 layers use Winograd F(2 × 2, 3 × 3).
 The loader transforms each filter once per model with G g Gᵀ. This
 expands nine coefficients to sixteen in the GPU buffer and leaves the
-bundled models and CPU fallback unchanged. Each lane takes a 4 × 4
-input patch, accumulates sixteen products per input and output channel
-instead of thirty-six, then reconstructs four pixels before adding the
-bias, skip and activation. Partial tiles use zero padding and mask stores.
+bundled models and CPU fallback unchanged. Each 4 × 4 input patch needs
+sixteen products per input and output channel instead of thirty-six.
+The four thread groups within a workgroup each transform one column
+vertically and reuse it across all 16 output channels. After the vertical
+inverse transform they exchange columns through shared memory, reconstruct
+two pixels per row and apply bias, skip and activation. All threads take
+part in that exchange even when a partial tile masks a whole output row.
+The 16 × 16 fixture checks this against the CPU with a 1 × 1 bottleneck.
 The six-channel input and final convolution retain direct filtering,
 including when RGB projection is fused. Stride-two convolutions
 share the right tap of each pixel with the left tap of the next, staging
@@ -459,6 +463,22 @@ Neither model sustained the 41.67 ms deadline. With fresh mapped input
 and host processing, eight 10-bit pairs measured 133.10 ms median for S
 and 167.35 ms for M. Both mapped outputs matched all 24,883,200 values
 of their ordinary GPU paths. These host results do not qualify PS5 playback.
+
+A follow-up RX 7900 XT comparison against `529c35c0e` measured sharing
+each transformed column across 16 outputs. Both versions ran 64 times
+with resident 3840 × 2160 input in each order. The offline compiler
+build overlapped part of this test. Compare the paired measurements
+within this run because host load and clock speeds vary between runs.
+
+| Model | Previous medians (ms) | Shared column medians (ms) | Shared column p95 (ms) | Late before → after (of 128) |
+| --- | --- | --- | --- | --- |
+| S | 46.54 / 48.10 | 44.79 / 45.21 | 45.66 / 46.04 | 120 → 116 |
+| M | 78.08 / 78.81 | 73.61 / 74.07 | 76.19 / 76.65 | 128 → 128 |
+
+The graph ran faster in both orders but missed the sustained deadline.
+Mapped 10-bit playback matched all 24,883,200 reference values for
+each model. All eight fresh pairs per model missed the deadline, with
+median host times of 138.72 ms for S and 169.95 ms for M.
 
 Full-resolution GPU playback prepares both motion-aligned RGB inputs in
 one pass. Each pair of adjacent pixels occupies three FP32 vectors. The
