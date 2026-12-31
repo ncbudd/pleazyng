@@ -58,6 +58,8 @@ static void check_search(void){
                 if(ten)((uint16_t*)luma[n])[i]=v*4+(seed?i%4:n*3);
                 else luma[n][i]=v;
             }
+            int zero=plz_sad(&a,&b,16,16,0,0);
+            int best=zero,second=4096,vx=0,vy=0;
             for(int dy=-4;dy<=4;dy++){
                 uint16_t cost[9];
                 plz_sad_row(&a,&b,16,16,dy,cost);
@@ -66,8 +68,23 @@ static void check_search(void){
                     plz_sad_row_ssse3(&a,&b,16,16,dy,accelerated);
                     assert(!memcmp(cost,accelerated,sizeof(cost)));
                 }
-                for(int dx=-4;dx<=4;dx++)
-                    assert(cost[dx+4]==plz_sad(&a,&b,16,16,dx,dy));
+                if(av_get_cpu_flags()&AV_CPU_FLAG_AVX2){
+                    uint16_t accelerated[9];
+                    plz_sad_row_avx2(&a,&b,16,16,dy,accelerated);
+                    assert(!memcmp(cost,accelerated,sizeof(cost)));
+                }
+                for(int dx=-4;dx<=4;dx++){
+                    int err=plz_sad(&a,&b,16,16,dx,dy);
+                    assert(cost[dx+4]==err);
+                    if(!dx && !dy)continue;
+                    if(err<best){second=best;best=err;vx=dx;vy=dy;}
+                    else if(err<second)second=err;
+                }
+            }
+            if(av_get_cpu_flags()&AV_CPU_FLAG_AVX2){
+                int first=zero,next=4096,x=0,y=0;
+                plz_search_avx2(&a,&b,16,16,&first,&next,&x,&y);
+                assert(first==best && next==second && x==vx && y==vy);
             }
             for(int w=1;w<=16;w++)for(int h=1;h<=16;h++){
                 int sum=0;
@@ -484,6 +501,39 @@ static void check_uhd_upload(int samples){
     av_free(buffers[0]);av_free(buffers[1]);av_free(r);
 }
 
+// Alternate which implementation runs first. Compare active samples only,
+// since FFmpeg does not initialize the padding between rows.
+static void check_uhd_motion(int pairs){
+    const int flags=av_get_cpu_flags();
+    if(!(flags&AV_CPU_FLAG_AVX2) || !(flags&AV_CPU_FLAG_SSSE3))return;
+    AVFrame *f[2];
+    init_uhd_pair(f);
+    plz_motion m[2]={{.enabled=1},{.enabled=1}};
+    int64_t total[2]={0};
+    for(int i=0;i<2;i++)assert(!plz_interpolate(&m[i],f[0],0,0));
+    for(int n=1;n<=pairs+1;n++){
+        for(int pass=0;pass<2;pass++){
+            int i=pass^(n&1);
+            av_force_cpu_flags(i?flags:flags&~AV_CPU_FLAG_AVX2);
+            int64_t begin=av_gettime_relative();
+            int ok=plz_interpolate(&m[i],f[n%2],(int64_t)n*1000000/24,0);
+            if(n>1)total[i]+=av_gettime_relative()-begin;
+            assert(ok);
+        }
+        const AVFrame *a=m[0].middle,*b=m[1].middle;
+        for(int c=0;c<3;c++)for(int y=0;y<(a->height>>!!c);y++)
+            assert(!memcmp(a->data[c]+y*a->linesize[c],b->data[c]+y*b->linesize[c],
+                           (a->width>>!!c)*sizeof(uint16_t)));
+    }
+    av_force_cpu_flags(flags);
+    printf("4K 10-bit motion over %d pairs, SSSE3 %.2f ms, AVX2 %.2f ms, identical YUV\n",
+           pairs,total[0]/(1000.*pairs),total[1]/(1000.*pairs));
+    for(int i=0;i<2;i++){
+        plz_motion_reset(&m[i]);
+        av_frame_free(&f[i]);
+    }
+}
+
 int main(int argc,char **argv){
     assert(argc==3);
     check_pixel();
@@ -497,6 +547,7 @@ int main(int argc,char **argv){
     if(uploads){
         int n=atoi(uploads);
         assert(n>=1 && n<=7200);
+        check_uhd_motion(n);
         check_uhd_upload(n);
     }
     check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();

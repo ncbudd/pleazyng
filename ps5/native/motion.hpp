@@ -698,7 +698,7 @@ typedef struct {
     AVFrame *m;
     plz_refinement *r;
     int tiles[PLZ_FLOW_BANDS],poor[PLZ_FLOW_BANDS];
-    int ssse3,pixel;
+    int cpu_flags,pixel;
 } plz_flow_job;
 
 typedef struct {
@@ -790,6 +790,70 @@ static inline void plz_sad_row(const AVFrame *a,const AVFrame *b,int x,int y,int
     costs[8]=(uint16_t)(ten?(edge+2)>>2:edge);
 }
 
+// Each half of a 256-bit load covers eight candidates for a sample
+// eight pixels apart from its partner. Reverse A within each half.
+// The ninth candidate is still scalar to avoid reading row padding.
+__attribute__((target("avx2")))
+static void plz_sad_row_avx2(const AVFrame *a,const AVFrame *b,int x,int y,int dy,uint16_t costs[9]){
+    const int ten=b->format==AV_PIX_FMT_YUV420P10LE;
+    const __m256i reverse=_mm256_broadcastsi128_si256(
+        _mm_setr_epi8(14,15,12,13,10,11,8,9,6,7,4,5,2,3,0,1));
+    __m256i sum=_mm256_setzero_si256();
+    int edge=0;
+    for(int j=2;j<16;j+=4){
+        const uint8_t *p=a->data[0]+(y+j-dy)*a->linesize[0];
+        const uint8_t *q=b->data[0]+(y+j+dy)*b->linesize[0];
+        for(int i=x+2;i<x+8;i+=4){
+            __m256i left,right;
+            if(ten){
+                const uint16_t *l=(const uint16_t*)p+i,*r=(const uint16_t*)q+i;
+                edge+=abs(l[-4]-r[4])+abs(l[4]-r[12]);
+                left=_mm256_loadu_si256((const __m256i*)(l-3));
+                right=_mm256_loadu_si256((const __m256i*)(r-4));
+            }else{
+                edge+=abs(p[i-4]-q[i+4])+abs(p[i+4]-q[i+12]);
+                left=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p+i-3)));
+                right=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(q+i-4)));
+            }
+            left=_mm256_shuffle_epi8(left,reverse);
+            sum=_mm256_add_epi16(sum,_mm256_abs_epi16(_mm256_sub_epi16(left,right)));
+        }
+    }
+    __m128i total=_mm_add_epi16(_mm256_castsi256_si128(sum),_mm256_extracti128_si256(sum,1));
+    if(ten)total=_mm_srli_epi16(_mm_add_epi16(total,_mm_set1_epi16(2)),2);
+    _mm_storeu_si128((__m128i*)costs,total);
+    costs[8]=(uint16_t)(ten?(edge+2)>>2:edge);
+}
+
+// PHMINPOSUW chooses the first minimum, preserving left-to-right ties.
+// Only a row that can change confidence needs a second reduction.
+__attribute__((target("avx2")))
+static void plz_search_avx2(const AVFrame *a,const AVFrame *b,int x,int y,
+                            int *best,int *second,int *dx,int *dy){
+    const __m128i columns=_mm_setr_epi16(0,1,2,3,4,5,6,7);
+    for(int u=-4;u<=4;u++){
+        uint16_t costs[9];
+        plz_sad_row_avx2(a,b,x,y,u,costs);
+        // Zero displacement already starts as the best candidate.
+        __m128i row=_mm_loadu_si128((const __m128i*)costs);
+        if(!u)row=_mm_insert_epi16(row,4096,4);
+        __m128i first=_mm_minpos_epu16(row);
+        int cost=_mm_extract_epi16(first,0);
+        if(cost<*second){
+            int index=_mm_extract_epi16(first,1);
+            if(cost<*best){
+                __m128i mask=_mm_cmpeq_epi16(columns,_mm_set1_epi16(index));
+                int runner=_mm_extract_epi16(_mm_minpos_epu16(_mm_or_si128(row,mask)),0);
+                *second=runner<*best?runner:*best;
+                *best=cost;*dx=index-4;*dy=u;
+            }else *second=cost;
+        }
+        int edge=costs[8];
+        if(edge<*best){*second=*best;*best=edge;*dx=4;*dy=u;}
+        else if(edge<*second)*second=edge;
+    }
+}
+
 // Reverse eight horizontal candidates in one byte shuffle. Keep dx=4
 // separate so a search touching the frame edge never reads padding.
 __attribute__((target("ssse3")))
@@ -846,9 +910,11 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
         if(x>=4 && y>=4 && x+20<=b->width && y+20<=b->height){
             int zero=plz_sad(a,b,x,y,0,0),best=zero,second=4096;
             if(zero>32){
-                for(int u=-4;u<=4;u++){
+                if(ctx->cpu_flags&AV_CPU_FLAG_AVX2)
+                    plz_search_avx2(a,b,x,y,&best,&second,&dx,&dy);
+                else for(int u=-4;u<=4;u++){
                     uint16_t costs[9];
-                    if(ctx->ssse3)plz_sad_row_ssse3(a,b,x,y,u,costs);
+                    if(ctx->cpu_flags&AV_CPU_FLAG_SSSE3)plz_sad_row_ssse3(a,b,x,y,u,costs);
                     else plz_sad_row(a,b,x,y,u,costs);
                     // Keep the original tie order and runner-up confidence.
                     for(int v=-4;v<=4;v++){
@@ -965,7 +1031,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     // Both ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
-                           .pixel=pixel_blend,.ssse3=av_get_cpu_flags()&AV_CPU_FLAG_SSSE3};
+                           .pixel=pixel_blend,.cpu_flags=av_get_cpu_flags()};
     if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,b->height>=2160?6:4);
     if(s->workers)avpriv_slicethread_execute(s->workers,PLZ_FLOW_BANDS,0);
     else plz_motion_rows(&s->work,0,0,1,1);

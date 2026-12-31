@@ -151,9 +151,12 @@ The `pixel` object uses quality 5 and the exact source dimensions. The
 **ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (128 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. Fast tries the smaller graph on the next pair and keeps the active model weights in memory. If motion alone exhausts the budget or the smallest graph still misses, it backs off for up to 24 eligible midpoints. Restoring one resolution step requires 120 consecutive corrections using at most three quarters of the interval. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
 
 The motion search divides pictures into 24 bands for the four- and
-six-worker pools. SSSE3 handles eight horizontal candidates per vector,
-with the ninth candidate kept scalar at the edge. The motion test checks
-the costs against the SSE2 and scalar implementations at both bit depths.
+six-worker pools. AVX2 compares eight horizontal candidates for two
+sample positions at once. SSSE3 handles one position per vector. Both
+keep the ninth candidate scalar to avoid reading beyond the row. The
+motion test checks the costs against SSE2 and scalar results at both bit
+depths. On AVX2 hosts, `PLEAZYNG_UPLOAD_PAIRS=32` also compares all three
+10-bit YUV planes and times motion search and blending without inference.
 
 Set `PLEAZYNG_FEL_FRAMES=7200` when running `ps5/tests/controller.sh` to
 exercise five minutes of 24 fps timestamps without pacing. Each iteration
