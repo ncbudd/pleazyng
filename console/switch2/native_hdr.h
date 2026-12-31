@@ -7,6 +7,7 @@
 void plzHdrInit(const char *config_folder);
 void plzHdrPoll(int width, int height);
 void plzHdrSetEnabled(bool enabled);
+void plzHdrShutdown(void);
 void plzHdrSetRenderReady(bool ready);
 void plzHdrNoteContent(bool hdr);
 void plzHdrComposited(void);

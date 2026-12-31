@@ -35,8 +35,10 @@ shader into the target and encoded with the UI.
 
 HDR starts only when HDR content is noted and the display reports HDR. The
 first attempt writes `hdr.trial` (the binary version string) in the app config
-folder; 30 successfully presented frames remove it. If the app stops first,
-the next launch removes the marker and skips HDR for that run, then retries.
+folder; 30 successfully presented frames remove it. A normal exit before 30 frames
+also removes the marker (via `plzHdrShutdown`), so a quick tester session is
+not treated as a failure. If the app stops abnormally first, the next launch
+removes the marker and skips HDR for that run, then retries.
 `Settings -> Display -> Native HDR output` disables the path. A GSV format
 rejection or presentation refusal falls back to SDR for the session.
 

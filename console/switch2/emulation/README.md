@@ -80,11 +80,11 @@ tracing.
 ## 3. Full player build and smoke run
 
 `console/switch2/build.sh` was also run locally to produce the complete
-30 MiB `pleazyng-switch2.nro` (build `0.1.2-creator-routes`, 30,669,194
-bytes, SHA-256
-`796043a3456b41e0dc7d78858bb1f27f9dd5ecafd5535a69cf4ea0ca00357022`;
-earlier `0.1.1-for-system` was
-`bc4ceaf7891f7d570de0abf7e553d9369a956f32ab88a1938e12b3591ea01b3b`).
+30 MiB `pleazyng-switch2.nro` (latest build `0.1.3-hdr-shutdown`,
+30,669,194 bytes, SHA-256
+`434a4cf7e5e77856d523d5ac549136aa623dae2e0559301de5b53c27c75a6315`;
+the preceding creator-routes build was
+`796043a3456b41e0dc7d78858bb1f27f9dd5ecafd5535a69cf4ea0ca00357022`).
 The build's host fixtures passed, including HEVC service rejection/fallback,
 FEL, podcast, party relay, and HDR GLES readback. Launching the NRO with the
 same Eglantine command reaches the player startup: GSV, VI2/GSV child sessions

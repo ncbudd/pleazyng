@@ -34,6 +34,8 @@ def prepare_hdr(src: Path, edit, tree: Path) -> None:
     for name in ("main.c", "app_settings.c"):
         edit(name, '#include "extras.h"', '#include "extras.h"\n#include "native_hdr.h"')
     edit("main.c", "    appRootMakeFolder(g_folder);", "    appRootMakeFolder(g_folder);\n    plzHdrInit(g_folder);")
+    edit("main.c", "    appSaveSettings(&app);\n    appIptvExit(&app);",
+         "    appSaveSettings(&app);\n    plzHdrShutdown();\n    appIptvExit(&app);")
     edit("main.c", "    loadSettings(&app, folder, sizeof(folder));\n    plzSetMotion(app.config.neural);",
          "    loadSettings(&app, folder, sizeof(folder));\n    plzSetMotion(app.config.neural);\n"
          "    plzHdrSetEnabled(app.config.native_hdr);")

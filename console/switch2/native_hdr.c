@@ -159,6 +159,17 @@ void plzHdrSetEnabled(bool enabled) {
     }
 }
 
+void plzHdrShutdown(void) {
+    // A normal exit before the 30-frame trial completes is not a crash.
+    // Remove the marker so the next launch can try HDR instead of treating
+    // the previous run as a failed trial.
+    if (g_state == HDR_ON_TRIAL) {
+        end_trial();
+        g_state = HDR_NO_HDR_YET;
+        g_trial_frames = 0;
+    }
+}
+
 void plzHdrSetRenderReady(bool ready) {
     g_render_ready = ready;
 }
