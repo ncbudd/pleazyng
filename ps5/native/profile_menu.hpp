@@ -251,7 +251,7 @@
         recentQueriesDirty=false;
         readDecisions(nullptr,false);
         deckKey.clear();deckPos=0;
-        removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;watchlistType=0;deckDirty=true;dashboard.reset();history.clear();
+        removedBookmark={};watchlistQuery.clear();watchlistSort=0;savedArt.clear();watchlistType=0;deckDirty=true;dashboard.reset();history.clear();
         if(!save()){
             profileStore.setActive(previousId);
             pleazyng_profile_credentials_set_active_profile(previousId.c_str());
@@ -276,9 +276,9 @@
         ++generation;busy=false;submit=nullptr;submitted.clear();
         parentalLockNow();catalogGrant.clear();cancelPairing();cancelDownloads();
         if(recorder.active())recorder.finish(false);
-        party.leave();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
+        party.leave();savedArt.clear();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
         remoteAuth.clear();remoteBase.clear();remotePages.clear();
-        apiKey.clear();requestPermissions=0;login.clear();session.clear();
+        forgetRequests();login.clear();session.clear();
         abandonResolution();panes.clear();restorePending=false;
         collapsedServers.clear();editingLibraries.clear();savedGameQuery.clear();savedGameFilter=0;
         pcTarget.clear();pcShortcut={};localChoices.clear();

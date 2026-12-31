@@ -64,6 +64,7 @@
                     continue;
                 }
                 auto data=toTitle(item,provider,name);
+                h.rememberArt(data,item.art_url);
                 h.add(title,detail,name,[&h,data]{h.titleScreen(data);},*item.art_url?item.art_url:item.backdrop_url,data,resultType(item));
             }
             if(ranked)h.page.rows.swap(browse->ranked);

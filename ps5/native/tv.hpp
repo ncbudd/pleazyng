@@ -215,7 +215,7 @@ struct Gallery {
     int tab=0,control=-1,second=-1,slot=0;
     std::vector<std::string> tabs;
     std::vector<int> indices;
-    std::string recentTitle,ratedTitle;
+    std::string recentTitle,ratedTitle,help;
     bool album=false;
     std::string title,hint,currentKind;
     std::vector<std::string> kinds;

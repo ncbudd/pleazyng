@@ -430,6 +430,7 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     if(!g->tabs.empty())help=g->control>=0?
         "Left / Right  Choose tab     Cross  Select     Down  Titles     Touchpad  Search this library     Circle  Sidebar":
         "Cross  Open     Up / Circle  Tabs     Options  Filter & sort     Triangle  List     Touchpad  Search this library";
+    if(!g->help.empty())help=g->help.c_str();
     if(g->letter>=0)help="Up / Down   Choose letter          Cross   Jump to title          Circle   Cancel";
     if(g->album)help="Cross  Open     Options  Slideshow     L1 / R1  Page     Triangle  List     Circle  Back";
     ui::text(list,f.regular,fit(f.regular,help,21,right-contentLeft),contentLeft,1010,21,p.text_faint);

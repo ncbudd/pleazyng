@@ -183,7 +183,7 @@
                 card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }
         }
-        gallery.focus=page.pos;gallery.hint=page.hint;
+        gallery.focus=page.pos;gallery.hint=page.hint;gallery.help=page.galleryHelp;
         gallery.control=page.browse?page.browse->control:-1;
     }
     void updateGallery(){
@@ -202,7 +202,7 @@
                 if(row.cover.empty())continue;
                 albumPreview(row,card);break;
             }
-            if(artwork(row.cover,card,pendingPosters,row.item && row.item->provider=="plex"))break;
+            if(artwork(row.cover,card,pendingPosters,row.plexArt || (row.item && row.item->provider=="plex")))break;
         }
     }
     bool galleryInput(uint32_t keys){

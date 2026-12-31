@@ -129,6 +129,7 @@ struct Row {
     int index=-1,year=0;
     bool completed=false;
     const char* icon="../icons/icon_folder.png";
+    bool plexArt=false;
     bool watched()const{
         if(!item)return completed;
         return !item->live && item->played && !(item->resume>0 && item->resume<item->duration);
@@ -159,6 +160,8 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     string queryText{};
     int key=0;
     bool keyboard=true,splitSearch=false;
+    Action options{},find{},hold{};
+    string galleryHelp{};
 };
 struct SonyDriverBootstrap {
     const uint32_t firmware=plzdv::SonyDevices::version();
@@ -1628,6 +1631,7 @@ struct Hub {
         });
     }
 #include "tv_requests.hpp"
+#include "request_inbox.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);
@@ -1646,34 +1650,17 @@ struct Hub {
         }
         add("Trending","Movies and shows","",[this]{discover("",1);});
         add("Search","Find a title","",[this]{prompt("Search Seerr",[this](string term){discover(term,1);});});
-        add("Requests","Recent request status","",[this]{
-            api("request?take=50&sort=added","",[this](const string& s){
-                Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
-                show("Requests","Select to look up the title");
-                auto results=prop(reply.get(),"results");
-                for(auto* row=results?results->child:nullptr;row;row=row->next){
-                    auto media=prop(row,"media"),id=prop(media,"tmdbId"),status=prop(row,"status");
-                    auto type=str(media,"mediaType");
-                    if(!cJSON_IsNumber(id) || (type!="movie" && type!="tv"))continue;
-                    auto path=type+"/"+std::to_string(id->valueint);
-                    string state=!status?"Unknown":status->valueint==1?"Pending":status->valueint==2?"Approved":status->valueint==3?"Declined":"Other";
-                    add(path,str(prop(row,"requestedBy"),"displayName"),state,[this,path]{
-                        api(path,"",[this](const string& data){
-                            Json obj(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
-                            page.hint=str(obj.get(),"title")+str(obj.get(),"name");
-                        });
-                    });
-                }
-            });
-        });
-        add("Disconnect","Forget the API key","",[this]{apiKey.clear();requestPermissions=0;seerr(false);});
+        add("Requests","Your movies, shows, ebooks and audiobooks","",[this]{requestHistory();});
+        add("Disconnect","Forget the API key","",[this]{forgetRequests();seerr(false);});
     }
     void key(){
         prompt("Seerr API key",[this](string token){
             if(token.find_first_of("\r\n \t")!=string::npos){page.hint="Check your API key";return;}
             fetch(server+"/api/v1/auth/me","","X-Api-Key: "+token,[this,token](const string& s){
                 Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
-                if(!cJSON_IsNumber(prop(reply.get(),"id"))){page.hint="Could not verify Seerr user";return;}
+                int id=intField(reply.get(),"id");
+                if(id<=0){page.hint="Could not verify Seerr user";return;}
+                forgetRequests();requestUser=id;
                 auto mask=prop(reply.get(),"permissions");
                 requestPermissions=cJSON_IsNumber(mask) && mask->valuedouble>=0 && mask->valuedouble<=9007199254740991.0?
                     static_cast<uint64_t>(mask->valuedouble):0;
@@ -1926,7 +1913,7 @@ struct Hub {
         show("Switch to game streaming","Reopen Pleazyng to return to your media.");
         add("Cancel","Keep browsing","",[this]{back();});
         add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
-            session.clear();apiKey.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
+            session.clear();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
             int code=sceSystemServiceLoadExec(path,nullptr);
             home();
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";
@@ -1995,6 +1982,7 @@ struct Hub {
         if(crossPending){
             if(now-crossSince>=500 && ((held|released)&Cross)){
                 crossPending=false;
+                if(page.hold){auto action=page.hold;action();return true;}
                 if(page.homeFeed || !page.downloadsDir.empty())return input(Options);
                 if(size_t(page.pos)<page.rows.size()){
                     auto row=page.rows[page.pos];
@@ -2013,7 +2001,7 @@ struct Hub {
         }
         if(pressed==Cross && (held&Cross) && !overlay && !busy && !sensitive && !reading &&
            !mosaic.active && !game.live() && !pairing.provider && !rail() && !evo_keyboard_is_open() &&
-           (page.homeFeed || (!page.downloadsDir.empty() && size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download") ||
+           (page.hold || page.homeFeed || (!page.downloadsDir.empty() && size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download") ||
             (!page.splitSearch && page.gallery && size_t(page.pos)<page.rows.size() && page.rows[page.pos].item))){
             crossPending=true;crossSince=now;crossPos=page.pos;crossVersion=generation;return true;
         }
@@ -2049,7 +2037,11 @@ struct Hub {
             return true;
         }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
-        if(!overlay && !reading && !busy && !mosaic.active && libraryInput(keys))return true;
+        if(!overlay && !reading && !busy && !mosaic.active){
+            if((keys&PadButtons::Options) && page.options){auto action=page.options;action();return true;}
+            if((keys&PadButtons::TouchPad) && page.find){auto action=page.find;action();return true;}
+            if(libraryInput(keys))return true;
+        }
         if(letterInput(keys) || railInput(keys) || deckInput(keys))return true;
         if(!reading && !mosaic.active && !busy && page.guide && guideInput(keys))return true;
         if(!reading && !mosaic.active && !busy && sectionInput(keys))return true;
