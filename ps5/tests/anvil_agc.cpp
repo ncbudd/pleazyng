@@ -52,6 +52,13 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     plzanvil::GraphQueue graph(queue,cmd,pipeline,model,arena,fence,spec,w,h);
     if(plzanvil::recordGraph(cmd,pipeline,model,arena,spec,w-1,h,false)!=AGC_ERROR_INVALID_ARGUMENT ||
        graph.submit(source.data(),input.bytes()-1)!=AGC_ERROR_INVALID_ARGUMENT)std::exit(1);
+    // The first upload can expire before the initial arena acquisition.
+    // Its recording must remain valid for the next pair, without a fence.
+    if(graph.submit(source.data(),input.bytes(),1,[]()->int64_t{return 1;})!=AGC_ERROR_TIMEOUT ||
+       graph.inFlight())std::exit(1);
+    AgcCommandBufferState initial{};
+    CHECK(agcGetCommandBufferState(cmd,&initial));
+    if(initial!=AGC_COMMAND_BUFFER_STATE_EXECUTABLE)std::exit(1);
     for(int frame=0;frame<3;frame++){
         source[0]=float(frame);
         CHECK(graph.submit(source.data(),input.bytes()));
@@ -66,10 +73,13 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
             if(pixels[0]!=-5.f)std::exit(1);
         }else CHECK(graph.finish(pixels.data(),output.bytes(),1000000));
         if(graph.inFlight())std::exit(1);
+        AgcCommandBufferState state{};
+        CHECK(agcGetCommandBufferState(cmd,&state));
+        if(state!=(frame?AGC_COMMAND_BUFFER_STATE_EXECUTABLE:AGC_COMMAND_BUFFER_STATE_INITIAL))std::exit(1);
     }
     plz_compute frame{spec.count==36?1:2,w,h,source.data(),pixels.data(),
                       input.bytes(),output.bytes(),&graph,plzanvil::GraphQueue::execute};
-    // Each model and resolution starts its own two-tick submission window.
+    // Each model and resolution starts its own submission window.
     static thread_local int64_t elapsed;
     elapsed=0;
     auto tick=[]()->int64_t{return ++elapsed;};
@@ -79,7 +89,12 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
         std::exit(1);
     }
     elapsed=0;
-    if(frame.run(&frame,2,tick)!=PLZ_REFINE_DEADLINE || !graph.inFlight() || pixels[0]!=-8.f){
+    if(frame.run(&frame,2,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight() || pixels[0]!=-8.f){
+        std::fprintf(stderr,"%dx%d: expired upload reached submission\n",w,h);
+        std::exit(1);
+    }
+    elapsed=0;
+    if(frame.run(&frame,3,tick)!=PLZ_REFINE_DEADLINE || !graph.inFlight() || pixels[0]!=-8.f){
         std::fprintf(stderr,"%dx%d: post-submit timeout failed (tick=%lld, pending=%d)\n",
                      w,h,static_cast<long long>(elapsed),int(graph.inFlight()));
         std::exit(1);
@@ -140,7 +155,7 @@ static void checkResize(const AgcShaderReflection& ref){
         if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_DEADLINE ||
            frame.input[0]!=0.5f || frame.input[frame.input_bytes/sizeof(float)-1]!=0.75f)std::exit(1);
         clock=0;
-        if(frame.run(&frame,2,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
+        if(frame.run(&frame,3,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
         frame.end_frame(&frame);
         if(frame.input || frame.output || frame.run || frame.end_frame)std::exit(1);
         if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||

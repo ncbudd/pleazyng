@@ -84,10 +84,10 @@ void upsampleTile(int x, int y, int group, int base, vec4 bias) {
 
 void main() {
     int tileX = int(gl_WorkGroupID.x) * 64;
-    int y = int(gl_WorkGroupID.y);
-    int block = int(gl_WorkGroupID.z);
-    int lane = int(gl_LocalInvocationID.x);
-    int quad = int(gl_LocalInvocationID.y);
+    int y = int(gl_WorkGroupID.z);
+    int block = int(gl_WorkGroupID.y);
+    int lane = int(gl_LocalInvocationIndex) % 16;
+    int quad = int(gl_LocalInvocationIndex) / 16;
     int x = tileX + lane * 4;
     int group = block * 4 + quad;
     if (layer.x == 1) {
@@ -162,12 +162,20 @@ void main() {
                 // loadStart covers 0..15 for each group. The last
                 // iteration already owns both halo pixels (64 and 65).
                 barrier();
-                for (int dx = 0; dx < 3; ++dx)
-                    for (int i = 0; i < 16; ++i) {
-                        vec4 weight = weights[tap + (dx * inputShape.z + channel + i) * 4 + quad];
+                // Consume a complete input vector before advancing to the
+                // next four channels. Reuse its components across outputs.
+                for (int i = 0; i < 16; i += 4) {
+                    for (int dx = 0; dx < 3; ++dx) {
+                        vec4 pixels[4];
                         for (int p = 0; p < 4; ++p)
-                            sum[p] = fma(vec4(samples[i / 4][lane + p * 16 + dx][i % 4]), weight, sum[p]);
+                            pixels[p] = samples[i / 4][lane + p * 16 + dx];
+                        for (int c = 0; c < 4; ++c) {
+                            vec4 weight = weights[tap + (dx * inputShape.z + channel + i + c) * 4 + quad];
+                            for (int p = 0; p < 4; ++p)
+                                sum[p] = fma(vec4(pixels[p][c]), weight, sum[p]);
+                        }
                     }
+                }
                 barrier();
             }
             continue;

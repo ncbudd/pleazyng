@@ -142,7 +142,7 @@ class GraphQueue {
     const Layout layout;
     AgcMemory memory;
     uint8_t *mapped;
-    bool busy=false,reuse=false,failed=false,late=false;
+    bool busy=false,reuse=false,recorded=false,failed=false,late=false;
     int32_t fail(int32_t code){failed=true;return code;}
     int32_t retire(float *dst,uint64_t timeoutNs){
         if(!busy)return AGC_ERROR_INVALID_STATE;
@@ -159,7 +159,12 @@ class GraphQueue {
                 :agcReadBuffer(arena,out.offset,dst,out.bytes());
             if(code!=AGC_OK)return fail(code);
         }
-        if((code=agcResetCommandBuffer(cmd))!=AGC_OK)return fail(code);
+        // Only the first dispatch acquires the whole arena. Subsequent
+        // frames use identical bindings and host/compute transitions.
+        if(!reuse){
+            if((code=agcResetCommandBuffer(cmd))!=AGC_OK)return fail(code);
+            recorded=false;
+        }
         if((code=agcResetFence(fence))!=AGC_OK)return fail(code);
         reuse=true;
         late=false;
@@ -193,7 +198,9 @@ public:
             return PLZ_REFINE_UNAVAILABLE;
         if(graph.busy && graph.drain(0)!=AGC_OK)return PLZ_REFINE_DEADLINE;
         if(deadline && now()>=deadline)return PLZ_REFINE_DEADLINE;
-        if(graph.submit(frame->input,frame->input_bytes)!=AGC_OK)return PLZ_REFINE_UNAVAILABLE;
+        int32_t submitted=graph.submit(frame->input,frame->input_bytes,deadline,now);
+        if(submitted==AGC_ERROR_TIMEOUT)return PLZ_REFINE_DEADLINE;
+        if(submitted!=AGC_OK)return PLZ_REFINE_UNAVAILABLE;
         // Charge upload, recording and submission against the same deadline.
         int64_t us=deadline?std::max<int64_t>(0,deadline-now()):500000;
         int32_t rc=graph.finish(frame->output,frame->output_bytes,
@@ -201,7 +208,8 @@ public:
         if(rc==AGC_ERROR_TIMEOUT || graph.busy)return PLZ_REFINE_DEADLINE;
         return rc==AGC_OK?PLZ_REFINE_APPLIED:PLZ_REFINE_UNAVAILABLE;
     }
-    int32_t submit(const float *src,size_t bytes){
+    int32_t submit(const float *src,size_t bytes,int64_t deadline=0,int64_t (*now)()=nullptr){
+        if(deadline && !now)return AGC_ERROR_INVALID_ARGUMENT;
         if(busy)return AGC_ERROR_BUSY;
         if(failed)return AGC_ERROR_INVALID_STATE;
         const auto& in=layout.tensors[0];
@@ -211,8 +219,14 @@ public:
             ?agcFlushMemory(memory,in.offset,bytes)
             :agcWriteBuffer(arena,in.offset,src,bytes);
         if(code!=AGC_OK)return fail(code);
-        code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse);
-        if(code!=AGC_OK)return fail(code);
+        if(!recorded){
+            code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse);
+            if(code!=AGC_OK)return fail(code);
+            recorded=true;
+        }
+        // Uploading the aligned 4K pair can itself exhaust the budget.
+        // Keep this executable list for the next pair without owning a fence.
+        if(deadline && now()>=deadline)return AGC_ERROR_TIMEOUT;
         AgcSubmitInfo info=AGC_SUBMIT_INFO_INIT;
         info.command_buffer_count=1;info.command_buffers=&cmd;
         code=agcQueueSubmit(queue,&info,fence);

@@ -382,6 +382,15 @@ the last 16-channel convolution and RGB projection into one dispatch, giving
 35 dispatches for S and 45 for M. They share intermediate values within each
 workgroup, avoiding a 506.25 MiB write and read at 3840 × 2160.
 
+The GPU grid uses X for 64-pixel spans, Y for blocks of 16 output channels
+and Z for rows. This keeps channel blocks that read the same row close
+together. Build the shader and the dispatch code from the same revision.
+The stride-one filter now accumulates four input channels across the three
+horizontal taps before moving to the next four channels. Check numerical
+agreement against the ONNX and CPU references after any change to this
+order. For timing comparisons, alternate revisions on the same GPU to
+reduce the influence of changing clocks.
+
 Full-resolution GPU playback prepares both motion-aligned RGB inputs
 in a single pass over the destination. Its SSE2 output conversion handles
 four 2 × 2 chroma blocks together and uses the scalar formula for any
@@ -433,15 +442,18 @@ compiles the same player runtime adapter into its host test. It checks lazy
 attach and detach without opening a device, then verifies command submission
 through the test's explicit generic pipeline.
 It loads the binary and reflection, uploads both models separately and records
-all 36 S and 46 M dispatches at 112 × 96 and 3840 × 2160. Five consecutive
-frames reuse the same weights, arena, command buffer and fence. It checks the
-descriptor ranges, buffer ownership transitions, queue submission, fence
+35 S and 45 M dispatches at 112 × 96 and 3840 × 2160. The first submission
+acquires the arena and model. The second records the transitions needed
+between frames. Subsequent submissions reuse those commands only after the
+fence retires and while the model, buffers and dimensions stay fixed.
+The test checks descriptor ranges, ownership transitions, submission, fence
 and output readback API. The second frame deliberately has no remaining time.
 It must retain its buffers until the fence completes, skip readback and leave
-the next frame free to use the same resources. The final pair exercises
-the playback callback with an expired deadline after submission and a
-subsequent successful frame. The pipeline must reject truncated reflection
-data and a mismatched address window before creating a shader.
+the next frame free to use the same resources. A deadline that expires
+during input upload must leave the queue idle. A deadline that expires
+after submission must drain before the next successful frame. The pipeline
+must reject truncated reflection data and a mismatched address window
+before creating a shader.
 Generic OpenAGC does not execute shaders. Use the desktop reference test for
 pixel accuracy. The embedded player lazily binds each decoder to a
 process-owned OpenAGC device and direct Prospero compute queue. It creates the

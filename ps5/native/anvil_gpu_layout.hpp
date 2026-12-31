@@ -43,7 +43,9 @@ struct Layout {
         // residual, but only packed RGB leaves the workgroup.
         const bool project=fused && layer.dst==passes;
         return {{layer.src,layer.skip>=0?layer.skip:layer.src,layer.dst+int(project)},
-                {(dst.w+63)/64,dst.h,(dst.channels+15)/16},
+                // Schedule the channel blocks of each row together so they
+                // can reuse source samples before the next row is read.
+                {(dst.w+63)/64,(dst.channels+15)/16,dst.h},
                 {{{src.w,src.h,src.channels,src.blocks()},
                   {dst.w,dst.h,dst.channels,dst.blocks()},
                   {layer.k,layer.stride,layer.weights,(layer.skip>=0?1:0)|(layer.relu?2:0)|(project?4:0)}}}};
