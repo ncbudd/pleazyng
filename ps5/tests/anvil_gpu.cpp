@@ -174,13 +174,14 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         glBufferData(GL_SHADER_STORAGE_BUFFER,tensors[0].bytes(),input.data(),GL_STATIC_DRAW);
         require(resident && glGetError()==GL_NO_ERROR,"Cannot allocate resident ANVIL input");
     }
-    auto dispatch=[&](GLuint cachedInput,bool stamp){
+    auto dispatch=[&](GLuint cachedInput,bool stamp,GLuint mappedOutput=0){
         for(int i=0;i<layout.passes;i++){
             const auto pass=layout.dispatch(spec.layers[i]);
             if(cachedInput && pass.tensors[0]==0)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,cachedInput);
             else bind(0,tensors[pass.tensors[0]]);
             bind(2,tensors[pass.tensors[1]]);
-            bind(3,tensors[pass.tensors[2]]);
+            if(mappedOutput && i==layout.passes-1)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,3,mappedOutput);
+            else bind(3,tensors[pass.tensors[2]]);
             glUniform4iv(inputShape,1,pass.params[0].data());
             glUniform4iv(outputShape,1,pass.params[1].data());
             glUniform4iv(layerAttrs,1,pass.params[2].data());
@@ -271,26 +272,72 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         long n=std::strtol(pairs,&end,10);
         require(end!=pairs && !*end && n>=1 && n<=7200,
                 "PLZ_ANVIL_PLAYBACK_PAIRS must be between 1 and 7200");
-        // Reuse the validated arena, but upload each freshly aligned pair.
+        // Keep the ordinary GL 4.3 upload/readback benchmark available.
+        // Mapped playback writes fresh aligned pairs into a transfer buffer.
+        // The graph can reuse its input range after the first pass.
+        const char *option=std::getenv("PLZ_ANVIL_MAPPED_PLAYBACK");
+        const bool mapped=option && std::string(option)=="1";
+        GLuint io[2]={};
+        float *src=input.data(),*dst=result.data();
+        if(mapped){
+            GLint major=0,minor=0;
+            glGetIntegerv(GL_MAJOR_VERSION,&major);
+            glGetIntegerv(GL_MINOR_VERSION,&minor);
+            require(major>4 || (major==4 && minor>=4),"Mapped playback requires OpenGL 4.4");
+            glGenBuffers(2,io);
+            auto map=[](GLuint buffer,size_t bytes,GLbitfield access){
+                GLbitfield flags=access|GL_MAP_PERSISTENT_BIT|GL_MAP_COHERENT_BIT;
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER,buffer);
+                glBufferStorage(GL_SHADER_STORAGE_BUFFER,bytes,nullptr,flags|GL_CLIENT_STORAGE_BIT);
+                auto data=glMapBufferRange(GL_SHADER_STORAGE_BUFFER,0,bytes,flags);
+                require(data && glGetError()==GL_NO_ERROR,"Cannot map ANVIL playback buffer");
+                return static_cast<float*>(data);
+            };
+            src=map(io[0],tensors[0].bytes(),GL_MAP_WRITE_BIT);
+            dst=map(io[1],output.bytes(),GL_MAP_READ_BIT);
+        }
         auto run=[&](plz_compute *f){
-            glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
-            glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),f->input);
-            dispatch(0,false);
-            glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
-            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),f->output);
+            if(mapped){
+                glBindBuffer(GL_COPY_READ_BUFFER,io[0]);
+                glBindBuffer(GL_COPY_WRITE_BUFFER,arena);
+                glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,tensors[0].offset,tensors[0].bytes());
+                dispatch(0,false,io[1]);
+                // CPU correction reads the coherent output after all writes retire.
+                glFinish();
+            }else{
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+                glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),f->input);
+                dispatch(0,false);
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),f->output);
+            }
             require(glGetError()==GL_NO_ERROR,"ANVIL playback dispatch failed");
             return PLZ_REFINE_APPLIED;
         };
-        plz_compute compute{model=='S'?1:2,w,h,input.data(),result.data(),tensors[0].bytes(),output.bytes(),&run,
+        plz_compute compute{model=='S'?1:2,w,h,src,dst,tensors[0].bytes(),output.bytes(),&run,
             [](plz_compute *f,int64_t,int64_t (*)())->int{
                 return (*static_cast<decltype(run)*>(f->context))(f);
             },nullptr,nullptr,nullptr,nullptr};
+        if(mapped){
+            std::copy(input.begin(),input.end(),src);
+            run(&compute);
+            require(std::equal(result.begin(),result.end(),dst),"Mapped ANVIL output differs from the ordinary path");
+            std::printf("ANVIL-%c mapped playback matches all %zu reference values\n",model,result.size());
+        }
         std::vector<int64_t> us(n);
         measure_playback(&compute,n,us.data());
-        const long late=reportCadence(model,"host midpoint",us,int64_t(1000000/24));
+        if(mapped){
+            for(GLuint buffer:io){
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER,buffer);
+                require(glUnmapBuffer(GL_SHADER_STORAGE_BUFFER)==GL_TRUE,"ANVIL mapping became invalid");
+            }
+            glDeleteBuffers(2,io);
+        }
+        const char *path=mapped?"mapped host midpoint":"host midpoint";
+        const long late=reportCadence(model,path,us,int64_t(1000000/24));
         std::sort(us.begin(),us.end());
-        std::printf("ANVIL-%c 4K 10-bit host midpoint over %ld pairs, median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
-                    model,n,(us[(n-1)/2]+us[n/2])/2e3,us[(95*n-1)/100]/1e3,late);
+        std::printf("ANVIL-%c 4K 10-bit %s over %ld pairs, median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
+                    model,path,n,(us[(n-1)/2]+us[n/2])/2e3,us[(95*n-1)/100]/1e3,late);
     }
     glDeleteBuffers(1,&arena);
 }

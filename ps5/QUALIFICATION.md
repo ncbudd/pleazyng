@@ -152,8 +152,10 @@ The `pixel` object uses quality 5 and the exact source dimensions. The
 
 The motion search divides pictures into 24 bands for the four- and
 six-worker pools. AVX2 compares eight horizontal candidates for two
-sample positions at once. SSSE3 handles one position per vector. Both
-keep the ninth candidate scalar to avoid reading beyond the row. The
+sample positions at once. It computes the ninth candidate from four
+samples per row in two overlapping windows. SSSE3 handles one position
+per vector and keeps the ninth candidate scalar. Neither path requires
+decoder padding. The
 motion test checks the costs against SSE2 and scalar results at both bit
 depths. On AVX2 hosts, `PLEAZYNG_UPLOAD_PAIRS=32` also compares all three
 10-bit YUV planes and times motion search and blending without inference.
@@ -416,6 +418,14 @@ measurement only. Each midpoint must use the requested full-resolution
 GPU model. Compare the median, p95 and late count with the 41.67 ms budget.
 The host transfers differ from the console's mapped arena.
 
+For an OpenGL 4.4 host comparison, add `PLZ_ANVIL_MAPPED_PLAYBACK=1`.
+The CPU writes aligned pairs into a persistent transfer buffer and the
+GPU copies them into the arena. The final pass writes to a separate
+coherent buffer that the CPU reads after completion. Before timing, the
+fixture checks all 24,883,200 output values against the ordinary path.
+This still transfers fresh data every frame and requires about 285 MiB
+of additional buffer space. The default benchmark uses OpenGL 4.3.
+
 The GPU grid uses X for 64-pixel spans, Y for blocks of 16 output channels
 and Z for rows. This keeps channel blocks that read the same row close
 together. Build the shader and the dispatch code from the same revision.
@@ -462,7 +472,11 @@ and invalidates the output after the fence. A timeout keeps the arena
 unavailable until the previous submission retires. During timed playback,
 a decoder that finds the shared GPU runtime busy keeps its motion midpoint
 instead of waiting behind another decoder. The runtime polls outstanding
-work before aligning a new pair. If a fence signals after the deadline,
+work before aligning a new pair. If creating a session succeeds after
+the deadline, the player counts a miss and keeps the motion midpoint.
+It retries the same model and resolution once on the next eligible pair.
+A second setup miss, a busy session or an inference timeout follows the
+usual backoff policy. Fast resets its recovery streak on every miss. If a fence signals after the deadline,
 the runtime resets it and skips output readback or cache invalidation.
 A deadline reached during readback also discards the correction.
 The ordinary copy path remains available on
@@ -500,9 +514,14 @@ PLZ_ANVIL_RENDER_NODE=/dev/dri/renderD128 PLZ_ANVIL_RESIDENT_INPUT=1 \
   PLZ_ANVIL_4K_MODEL=S PLZ_ANVIL_4K_RUNS=7200 bash ps5/tests/anvil_gpu.sh
 ```
 
-With fresh inputs, all 16 complete 10-bit host midpoints per model were
-late. Median times were 122.93 ms for S and 138.65 ms for M. Console
-timing remains unverified.
+With fresh inputs, two comparisons of 24 complete 10-bit midpoints per
+model reversed the order of the two transfer methods. All midpoints
+exceeded 41.67 ms. Console timing remains unverified.
+
+| Model | Ordinary transfers, median (ms) | Mapped playback, median (ms) |
+| --- | --- | --- |
+| ANVIL-S | 128.10 / 120.80 | 94.61 / 94.91 |
+| ANVIL-M | 182.28 / 177.74 | 100.20 / 103.10 |
 
 The normal PS5 build compiles the gfx1013 shader and validates both models
 before packaging. The app and source archive carry the same `anvil.sb`,
