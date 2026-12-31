@@ -184,6 +184,15 @@ static void check_gpu_staging(int w){
             j.deadline=0;j.count=ph;
             plz_prepare_input(&j);
             for(int i=0;i<pw*ph*6;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
+            // Split at odd rows and include the reflected bottom rows.
+            // A worker must never write the other half of a split pair.
+            for(int i=0;i<pw*ph*6;i++)gpu.input[i]=-1;
+            for(int part=0;part<5;part++){
+                plz_prepare_pair(&j,part,5);
+                int end=ph*(part+1)/5;
+                if(end<ph)assert(gpu.input[end*pw*6]==-1);
+            }
+            for(int i=0;i<pw*ph*6;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
             j.count=h/2;
             plz_residual(&j,0,1);
             assert(!j.invalid[0]);

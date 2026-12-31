@@ -244,19 +244,47 @@ static void plz_gpu_pair(plz_refine_job *p,int first,int end){
     }
 }
 
-// Convert eight pixels from each aligned source into eight contiguous RGB
-// pairs. Four 4:2:0 samples cover each group. The SSE path handles widths
-// with partial groups, so these loads never require decoder row padding.
+// A final half tile contains just four 4:2:0 samples. Its high lanes
+// are unused, so no decoder row padding is required.
 __attribute__((target("avx2")))
-static inline __m128i plz_plane8(const uint8_t *src,int ten,int chroma){
-    __m128i v;
-    if(ten)v=chroma?_mm_loadl_epi64((const __m128i*)src):_mm_loadu_si128((const __m128i*)src);
-    else {
-        if(chroma){int a;memcpy(&a,src,4);v=_mm_cvtsi32_si128(a);}
-        else v=_mm_loadl_epi64((const __m128i*)src);
-        v=_mm_cvtepu8_epi16(v);
+static inline __m128i plz_plane8(const uint8_t *src,int ten,int tail){
+    if(ten)return tail?_mm_loadl_epi64((const __m128i*)src):_mm_loadu_si128((const __m128i*)src);
+    if(!tail)return _mm_cvtepu8_epi16(_mm_loadl_epi64((const __m128i*)src));
+    int a;memcpy(&a,src,4);
+    return _mm_cvtepu8_epi16(_mm_cvtsi32_si128(a));
+}
+
+__attribute__((target("avx2")))
+static inline __m256 plz_weighted8(const AVFrame *f,int c,int x,int y,int dx,int dy,
+                                   int ten,int tail,__m256i weights,__m256 unit){
+    int stride=f->linesize[c];
+    const uint8_t *src=f->data[c]+y*stride+x*(1+ten);
+    __m128i a=plz_plane8(src,ten,tail);
+    __m128i b=plz_plane8(src+dy*stride+dx*(1+ten),ten,tail);
+    __m256i pairs=_mm256_set_m128i(_mm_unpackhi_epi16(a,b),_mm_unpacklo_epi16(a,b));
+    return _mm256_mul_ps(unit,_mm256_cvtepi32_ps(_mm256_madd_epi16(pairs,weights)));
+}
+
+__attribute__((target("avx2")))
+static inline void plz_store_pair8(float *dst,__m256 rgb[6],int stream){
+    for(int i=0;i<6;i++)
+        rgb[i]=_mm256_min_ps(_mm256_set1_ps(1),_mm256_max_ps(_mm256_setzero_ps(),rgb[i]));
+    // Each 128-bit half packs two pixels as ABCD EFAB CDEF.
+    // Join the halves in raster order for six aligned stores.
+    __m256 a=_mm256_unpacklo_ps(rgb[0],rgb[1]),b=_mm256_unpackhi_ps(rgb[0],rgb[1]);
+    __m256 c=_mm256_unpacklo_ps(rgb[2],rgb[3]),d=_mm256_unpackhi_ps(rgb[2],rgb[3]);
+    __m256 e=_mm256_unpacklo_ps(rgb[4],rgb[5]),f=_mm256_unpackhi_ps(rgb[4],rgb[5]);
+    __m256 ac=_mm256_shuffle_ps(a,c,0xee),bd=_mm256_shuffle_ps(b,d,0xee);
+    __m256 packed[]={_mm256_shuffle_ps(a,c,0x44),_mm256_shuffle_ps(e,ac,0x44),
+                     _mm256_shuffle_ps(ac,e,0xee),_mm256_shuffle_ps(b,d,0x44),
+                     _mm256_shuffle_ps(f,bd,0x44),_mm256_shuffle_ps(bd,f,0xee)};
+    for(int j=0;j<6;j+=2){
+        __m256 left=_mm256_permute2f128_ps(packed[j],packed[j+1],0x20);
+        __m256 right=_mm256_permute2f128_ps(packed[j],packed[j+1],0x31);
+        float *out=dst+j*4;
+        if(stream){_mm256_stream_ps(out,left);_mm256_stream_ps(out+24,right);}
+        else {_mm256_storeu_ps(out,left);_mm256_storeu_ps(out+24,right);}
     }
-    return chroma?_mm_unpacklo_epi16(v,v):v;
 }
 
 __attribute__((target("avx2")))
@@ -265,58 +293,57 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
     const __m256 unit=_mm256_set1_ps(ten?1.f/1024:1.f/256);
     const __m256 kr=_mm256_set1_ps(p->kr),kb=_mm256_set1_ps(p->kb);
     const int stream=width>=1920 && width==p->gpu->width && !((uintptr_t)p->gpu->input&31);
-    for(int row=first;row<end;row++){
-        if(!((row-first)&7) && plz_anvil_expired(p->deadline))break;
+    for(int row=first;row<end;){
+        if(plz_anvil_expired(p->deadline))break;
         int y=plz_reflect(row,p->a->height);
-        float *dst=p->gpu->input+(size_t)row*p->gpu->width*6;
+        // Pair only visible rows sharing a chroma row, a motion vector
+        // and a worker. A slice can start or end on either parity.
+        int rows=(!(row&1) && row+1<end && row+1<p->a->height)?2:1;
         for(int tile=0;tile<width;tile+=16){
             plz_flow flow=p->r->field[(y/16)*pitch+tile/16];
             __m256i weights=_mm256_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
-            for(int x=tile;x<tile+16 && x<width;x+=8){
-                __m256 rgb[6];
-                for(int side=0;side<2;side++){
-                    const AVFrame *f=side?p->b:p->a;
-                    __m256 value[3];
-                    for(int c=0;c<3;c++){
-                        int sub=!!c,stride=f->linesize[c];
-                        const uint8_t *src=f->data[c]+(y>>sub)*stride+(x>>sub)*(1+ten);
-                        int offset=(side?1:-1)*((flow.dy/(1<<sub))*stride+(flow.dx/(1<<sub))*(1+ten));
-                        __m128i a=plz_plane8(src,ten,sub),b=plz_plane8(src+offset,ten,sub);
-                        __m256i pairs=_mm256_set_m128i(_mm_unpackhi_epi16(a,b),_mm_unpacklo_epi16(a,b));
-                        value[c]=_mm256_mul_ps(unit,_mm256_cvtepi32_ps(_mm256_madd_epi16(pairs,weights)));
-                    }
-                    __m256 l=_mm256_div_ps(_mm256_sub_ps(value[0],_mm256_set1_ps(p->black)),_mm256_set1_ps(p->yscale));
-                    __m256 u=_mm256_div_ps(_mm256_sub_ps(value[1],_mm256_set1_ps(128)),_mm256_set1_ps(p->cscale));
-                    __m256 v=_mm256_div_ps(_mm256_sub_ps(value[2],_mm256_set1_ps(128)),_mm256_set1_ps(p->cscale));
-                    __m256 red=_mm256_add_ps(l,_mm256_mul_ps(_mm256_set1_ps(2*(1-p->kr)),v));
-                    __m256 blue=_mm256_add_ps(l,_mm256_mul_ps(_mm256_set1_ps(2*(1-p->kb)),u));
-                    __m256 green=_mm256_sub_ps(_mm256_sub_ps(l,_mm256_mul_ps(kr,red)),_mm256_mul_ps(kb,blue));
-                    rgb[3*side]=red;
-                    rgb[3*side+1]=_mm256_div_ps(green,_mm256_set1_ps(1-p->kr-p->kb));
-                    rgb[3*side+2]=blue;
+            int tail=tile+16>width;
+            // Blend and scale eight U/V samples once per 16 x 2 tile.
+            // Expand each half to eight luma positions after conversion.
+            __m256 chroma[2][2];
+            for(int side=0;side<2;side++){
+                const AVFrame *f=side?p->b:p->a;
+                int sign=side?1:-1;
+                for(int c=0;c<2;c++){
+                    __m256 value=plz_weighted8(f,c+1,tile/2,y/2,sign*(flow.dx/2),sign*(flow.dy/2),
+                                               ten,tail,weights,unit);
+                    value=_mm256_div_ps(_mm256_sub_ps(value,_mm256_set1_ps(128)),_mm256_set1_ps(p->cscale));
+                    chroma[side][c]=_mm256_mul_ps(_mm256_set1_ps(2*(1-(c?p->kr:p->kb))),value);
                 }
-                for(int i=0;i<6;i++)
-                    rgb[i]=_mm256_min_ps(_mm256_set1_ps(1),_mm256_max_ps(_mm256_setzero_ps(),rgb[i]));
-                // Each 128-bit half packs two pixels as ABCD EFAB CDEF.
-                // Join the halves in raster order for six aligned stores.
-                __m256 a=_mm256_unpacklo_ps(rgb[0],rgb[1]),b=_mm256_unpackhi_ps(rgb[0],rgb[1]);
-                __m256 c=_mm256_unpacklo_ps(rgb[2],rgb[3]),d=_mm256_unpackhi_ps(rgb[2],rgb[3]);
-                __m256 e=_mm256_unpacklo_ps(rgb[4],rgb[5]),f=_mm256_unpackhi_ps(rgb[4],rgb[5]);
-                __m256 ac=_mm256_shuffle_ps(a,c,0xee),bd=_mm256_shuffle_ps(b,d,0xee);
-                __m256 packed[]={_mm256_shuffle_ps(a,c,0x44),_mm256_shuffle_ps(e,ac,0x44),
-                                 _mm256_shuffle_ps(ac,e,0xee),_mm256_shuffle_ps(b,d,0x44),
-                                 _mm256_shuffle_ps(f,bd,0x44),_mm256_shuffle_ps(bd,f,0xee)};
-                for(int j=0;j<6;j+=2){
-                    __m256 left=_mm256_permute2f128_ps(packed[j],packed[j+1],0x20);
-                    __m256 right=_mm256_permute2f128_ps(packed[j],packed[j+1],0x31);
-                    float *out=dst+x*6+j*4;
-                    if(stream){_mm256_stream_ps(out,left);_mm256_stream_ps(out+24,right);}
-                    else {_mm256_storeu_ps(out,left);_mm256_storeu_ps(out+24,right);}
+            }
+            for(int x=tile;x<tile+16 && x<width;x+=8){
+                __m256i select=x==tile?_mm256_setr_epi32(0,0,1,1,2,2,3,3):_mm256_setr_epi32(4,4,5,5,6,6,7,7);
+                for(int j=0;j<rows;j++){
+                    float *dst=p->gpu->input+(size_t)(row+j)*p->gpu->width*6;
+                    __m256 rgb[6];
+                    for(int side=0;side<2;side++){
+                        const AVFrame *f=side?p->b:p->a;
+                        int sign=side?1:-1;
+                        __m256 value=plz_weighted8(f,0,x,y+j,sign*flow.dx,sign*flow.dy,ten,0,weights,unit);
+                        __m256 l=_mm256_div_ps(_mm256_sub_ps(value,_mm256_set1_ps(p->black)),_mm256_set1_ps(p->yscale));
+                        __m256 u=chroma[side][0],v=chroma[side][1];
+                        __m256 red=_mm256_add_ps(l,_mm256_permutevar8x32_ps(v,select));
+                        __m256 blue=_mm256_add_ps(l,_mm256_permutevar8x32_ps(u,select));
+                        __m256 green=_mm256_sub_ps(_mm256_sub_ps(l,_mm256_mul_ps(kr,red)),_mm256_mul_ps(kb,blue));
+                        rgb[3*side]=red;
+                        rgb[3*side+1]=_mm256_div_ps(green,_mm256_set1_ps(1-p->kr-p->kb));
+                        rgb[3*side+2]=blue;
+                    }
+                    plz_store_pair8(dst+x*6,rgb,stream);
                 }
             }
         }
-        for(int x=width;x<p->gpu->width;x++)
-            memcpy(dst+x*6,dst+plz_reflect(x,width)*6,6*sizeof(float));
+        for(int j=0;j<rows;j++){
+            float *dst=p->gpu->input+(size_t)(row+j)*p->gpu->width*6;
+            for(int x=width;x<p->gpu->width;x++)
+                memcpy(dst+x*6,dst+plz_reflect(x,width)*6,6*sizeof(float));
+        }
+        row+=rows;
     }
     if(stream)_mm_sfence();
 }
