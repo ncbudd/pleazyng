@@ -2,6 +2,7 @@
 #define PLZ_CAST_LOOPBACK_TEST
 #include "../native/cast.hpp"
 #include "../native/cast_discovery.hpp"
+#include "../native/cast_text.hpp"
 #include <cassert>
 #include <thread>
 
@@ -9,7 +10,31 @@ int main(int argc,char **argv){
     using namespace plz;
     using namespace std::chrono;
     assert(argc==2 || argc==3);
-    bool video=argc==3;
+    bool video=argc==3,hls=video && std::string(argv[2])=="hls";
+    struct TextSource {
+        int cues(){return 1;}
+        double scale(){return 2.;}
+        int subtitle(){return 500;}
+        plztv::DialogueCue cue(int){return {2,4,"<test> & text"};}
+    } track;
+    auto captions=plztv::castText(track);
+    assert(captions=="WEBVTT\n\n00:00:01.250 --> 00:00:02.250\n&lt;test&gt; &amp; text\n\n");
+    const std::string prefix="https://media.example/Videos/1/";
+    CastSender::Adaptive stream{prefix+"master.m3u8",prefix,
+        [&](const std::string& url,CastRelay::Reply done){
+            if(url==prefix+"master.m3u8")done("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nmain.m3u8?Token=private\n");
+            else if(url==prefix+"main.m3u8?Token=private")done("#EXTM3U\n#EXTINF:4,\nhls/0.ts?key=secret\n#EXT-X-ENDLIST\n");
+            else if(url==prefix+"hls/0.ts?key=secret")done("synthetic-segment");
+            else return false;
+            return true;
+        }};
+    {
+        CastHls test;
+        assert(test.open("127.0.0.1","127.0.0.1",stream.root,stream.scope,stream.fetch));
+        for(auto value:{"../1.ts","//other/1.ts","https://other/path.ts","/Videos/2/b.ts","%2e%2e/1.ts",
+                        "#EXT-X-KEY:METHOD=AES-128,URI=abc","file.bin","foo.ts\rBad"})
+            assert(test.rewrite(0,std::string("#EXTM3U\n")+value+"\n").empty());
+    }
     CastMessage frame{"a","b","media",R"({"type":"PLAY"})"},parsed;
     auto bytes=frame.packet().substr(4);
     assert(parsed.decode(bytes) && parsed.data==frame.data && parsed.channel=="media");
@@ -39,14 +64,16 @@ int main(int argc,char **argv){
                     std::string output;
                     for(auto i=begin;i<=end;i++)output+=char(i%251);
                     reply(output);return true;
-                }));
+                },!hls,video?captions:"",hls?&stream:nullptr));
         }else if(sender.phase==CastSender::Playing){
-            if(!step){assert(!sender.paused && sender.control("PAUSE"));step++;}
+            if(hls && !step){
+                assert(sender.paused && sender.textTrack(false) && sender.control("SEEK",7.25));step=2;
+            }else if(!step){assert(!sender.paused && sender.control("PAUSE"));step++;}
             else if(step==1 && sender.paused){assert(sender.control("SEEK",7.25));step++;}
-            else if(step==2 && sender.position==7.25){assert(sender.control("PLAY"));step++;}
+            else if(step==2 && !sender.awaiting && sender.position==7.25){assert(sender.control("PLAY"));step++;}
             else if(step==3 && !sender.paused){assert(sender.control("STOP"));step++;}
         }else if(sender.phase==CastSender::Idle){
-            assert(step==4 && sender.relay.url.empty());return 0;
+            assert(step==4 && sender.relay.url.empty() && sender.captions.url.empty() && sender.hls.files.empty());return 0;
         }
         std::this_thread::sleep_for(milliseconds(2));
     }

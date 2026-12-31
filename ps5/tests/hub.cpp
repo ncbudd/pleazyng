@@ -1613,6 +1613,49 @@ struct CompanionPlayer {
     void jumpChapter(int){}
 };
 
+static void castTransferChecks(){
+    using namespace plz;
+    const string movie=R"({"Id":"9","Type":"Movie","MediaSources":[{"Id":"original","Container":"mkv","Size":12345}]})";
+    auto source=Hub::castStream("jellyfin","9","https://example.org/media","header",movie,"test",false);
+    assert(source.path.find("/Videos/9/master.m3u8?MediaSourceId=original&PlaySessionId=test")!=string::npos);
+    assert(source.scope=="https://example.org/media/Videos/9/" && source.path.find("header")==string::npos);
+    assert(Hub::castStream("jellyfin","8","https://example.org","header",movie,"test",true).path.empty());
+    assert(Hub::castStream("emby","9","https://example.org","header",
+        R"({"Id":"9","Type":"Episode","MediaSources":[{"Id":"x","SupportsTranscoding":false}]})","test",true).path.empty());
+    auto plex=Hub::castStream("plex","42","https://example.org","header",
+        R"({"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"episode","Media":[{"Part":[{"key":"/library/parts/1/test.mkv"}]}]}]}})","id",false);
+    assert(plex.path.find("/video/:/transcode/universal/start.m3u8")!=string::npos && plex.path.find("protocol=hls")!=string::npos);
+    Hub h;h.home();
+    CompanionPlayer p;p.audio=false;p.source={"jellyfin","i:9"};p.pos=8.75;p.paused=false;
+    auto ref=h.videoReference(&p);
+    auto v=std::make_shared<TitleItem>();v->provider="jellyfin";v->id="i:9";v->title="Cast";v->duration=9;
+    auto& out=h.outputMusic;
+    out.song=Hub::Song{ref,"Cast",h.songIdentity(ref)};out.song.video=v;out.song.gate=h.parentalGeneration;
+    out.profile=h.profileStore.activeId();out.name="Room";
+    using Move=Hub::VideoMove;
+    h.videoMove={Move::Prepare,ref,out.profile,false,0,Hub::HomeClock::now()+std::chrono::seconds(20)};
+    h.sender.phase=CastSender::Playing;h.sender.paused=true;
+    string command;
+    auto act=[&](string kind,double pos){command=kind;if(kind=="SEEK")assert(pos==p.pos);return true;};
+    h.transferStep(&p,act);assert(command=="SEEK" && p.paused && h.videoMove.step==Move::Seek);
+    h.sender.position=p.pos;h.sender.awaiting=7;h.transferStep(&p,act);assert(command=="SEEK");
+    h.sender.awaiting=0;h.transferStep(&p,act);assert(command=="PLAY" && h.videoMove.step==Move::Play);
+    h.sender.paused=false;h.transferStep(&p,act);assert(h.videoMove.step==Move::Remote && p.paused);
+    h.sender.device="192.168.1.22";h.sender.fingerprint=string(64,'a');h.checkpointCast();
+    Hub::CastResume saved;
+    assert(h.savedCast(saved) && saved.seconds==p.pos && saved.ip=="192.168.1.22" && saved.item.video->id=="i:9");
+    switchedAccount=true;assert(!h.savedCast(saved));switchedAccount=false;
+    h.forgetCast();assert(!h.savedCast(saved));
+    h.videoMove.step=Move::Seek;h.sender.phase=CastSender::Failed;
+    h.transferStep(&p,act);assert(!p.paused && h.videoMove.step==Move::None);
+    p.paused=true;h.sender.phase=CastSender::Playing;h.sender.paused=true;
+    h.videoMove={Move::Prepare,ref,out.profile,false,0,Hub::HomeClock::now()+std::chrono::seconds(20)};
+    h.transferStep(&p,act);h.transferStep(&p,act);
+    assert(command=="SEEK" && h.videoMove.step==Move::Remote && p.paused);
+    h.videoMove.step=Move::Prepare;p.source.item_id="i:10";h.transferStep(&p,act);
+    assert(h.sender.phase==CastSender::Failed && p.paused);
+}
+
 static void musicPeerFixture(bool plex){
     using namespace plz;
     Hub h;h.home();
@@ -2530,7 +2573,7 @@ int main(int argc,char** argv){
     assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
-    dashboardChecks();discoveryChecks();musicChecks();
+    dashboardChecks();discoveryChecks();musicChecks();castTransferChecks();
     h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     {

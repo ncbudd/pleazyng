@@ -950,7 +950,8 @@ bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command co
        command==plztv::MusicPanel::PickOutput ||
        (command==plztv::MusicPanel::Refresh && panel.outputs.visible)){
         h.playerOutputs(panel,command,evo::Application::getInstance().getPlaybackController());
-        if(command!=plztv::MusicPanel::Refresh)return true;
+        if(command==plztv::MusicPanel::CloseOutputs && !panel.videoRef.empty())panel={};
+        if(command!=plztv::MusicPanel::Refresh || !panel.videoRef.empty())return true;
     }
     if(command==plztv::MusicPanel::CastPicker){
         auto p=evo::Application::getInstance().getPlaybackController();
@@ -991,7 +992,7 @@ extern "C" void pleazyng_background(){
     h.partyTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
-    h.outputTick();
+    h.outputTick();h.videoTransfer(app.getPlaybackController());
     using Remote=plz::CompanionHost;
     auto event=h.companionTick();
     if(event.action==Remote::None && !h.companion.enabled() && h.group.id.empty())return;
@@ -1160,9 +1161,11 @@ void PlayerScreen::setFolderQueue(''')
     PlzEngine engine{playback};
     plztv::playbackTools.update(engine,NowMs());
     if(playback->isMusicMode() && !playback->isLiveSource())plz_music_update(engine);
+    else if(plztv::musicPanel.outputs.visible && !plztv::musicPanel.videoRef.empty())
+        pleazyng_music_panel(plztv::musicPanel,plztv::MusicPanel::Refresh);
     else if(plztv::musicPanel.active){plztv::musicPanel={};pleazyng_meter(0);}''')
     replace(screen,'    bool wantsControls = playback->isMusicMode()',
-            '    bool wantsControls = plztv::playbackTools.opened || playback->isMusicMode()')
+            '    bool wantsControls = plztv::playbackTools.opened || plztv::musicPanel.outputs.visible || playback->isMusicMode()')
     osd=app/'ui_kit/src/evo_hui_osd.cpp'
     replace(osd,'#include "evo_hui_osd.hpp"','''#include "evo_hui_osd.hpp"
 #include "pleazyng/playback_tools.hpp"
@@ -1197,7 +1200,7 @@ void PlayerScreen::setFolderQueue(''')
         if(plztv::playbackTools.lyrics)return;
     }else if(raw_.music_mode)draw_music(list,ctx);''')
     replace(osd,'    const float chrome = chrome_.value;',
-            '    if(plztv::playbackTools.opened){plz_player_draw(list,ctx);return;}\n    const float chrome = raw_.music_mode && plztv::musicPanel.active?0.f:chrome_.value;')
+            '    if(!raw_.music_mode && plztv::musicPanel.outputs.visible){auto& out=plztv::musicPanel.outputs;pleazyngSpeakers(list,ctx.fonts,out,out,true);return;}\n    if(plztv::playbackTools.opened){plz_player_draw(list,ctx);return;}\n    const float chrome = raw_.music_mode && plztv::musicPanel.active?0.f:chrome_.value;')
     replace(osd,'    hints[n++] = {ui::Button::square, "Info"};',
             '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "More"};')
     replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',

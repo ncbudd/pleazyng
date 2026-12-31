@@ -73,9 +73,27 @@ server's resume point. The parental gate runs before selecting a receiver.
 A changed account, profile or parental lock invalidates the selection.
 The PS5 sends best-effort progress to the item's Plex timeline or a separate
 Jellyfin/Emby playback session. This TV reopens the item at the receiver's
-playhead. This path starts on the title page. Mid-playback video transfer
-from the OSD, transcoding, external subtitle tracks, persistent receiver
-queues and automatic session recovery across restart remain open.
+playhead. During playback, L3 → Play on prepares the receiver paused,
+then freezes the current source, seeks the receiver and preserves pause
+intent. Leaving the picker before approval cancels the connection. The
+selected text cues, including external subtitle corrections, are exported
+as WebVTT in memory. Bitmap subtitles cannot use the text route.
+
+Automatic quality requests server transcoding for video without a usable
+direct file. Choose Transcode on the server when a receiver cannot decode
+a direct stream. Plex and Jellyfin/Emby must permit the transcode. The
+local relay supports muxed HLS with MPEG-TS segments, with no keys, alternate
+renditions or byte-range playlists. Only the selected server's approved path
+can supply a segment. Each request is bounded and the playlist is rewritten
+to use temporary receiver-only URLs.
+
+Libraries or Music → Resume casting restores the last receiver, position
+and pause state after interruption or restart. The encrypted profile record
+is checkpointed every 15 seconds during playback. Reconnect checks the
+certificate and refreshes server metadata. Reopening the original queue
+depends on the current saved queue matching the item at its saved index.
+A deliberate stop clears the record. The app does not resume a speaker
+without a user action, persist subtitle text or preserve its old LAN URL.
 
 The output sheet reads its width, inset, focus color, row gap and corner
 radius from Flutter at integration time. The controller suite runs a local TLS receiver with synthetic bytes. It

@@ -42,8 +42,14 @@ struct CastRelay {
     void clear(){reset();drop(listener);url.clear();path.clear();read={};size=0;}
     bool open(const Text& ip,const Text& device,const Text& type,int64_t length,Read source){
         clear();
-        if(!lan(ip) || !lan(device) || !source || (type.rfind("audio/",0)!=0 && type!="video/mp4" && type!="video/webm") || length<=0 ||
+        if(!lan(ip) || !lan(device) || !source || (type.rfind("audio/",0)!=0 && type!="video/mp4" && type!="video/webm" && type!="text/vtt") || length<=0 ||
            length>(1LL<<40) || type.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-/")!=Text::npos)return false;
+        if(!bindLan(ip,device))return false;
+        mime=type;size=length;read=std::move(source);return true;
+    }
+    bool bindLan(const Text& ip,const Text& device){
+        clear();
+        if(!lan(ip) || !lan(device))return false;
         auto id=CompanionProtocol::randomId();
         if(id.empty())return false;
         sockaddr_in local{};local.sin_family=AF_INET;local.sin_addr.s_addr=inet_addr(ip.c_str());
@@ -53,7 +59,7 @@ struct CastRelay {
            listen(listener,2) || getsockname(listener,reinterpret_cast<sockaddr*>(&local),&n)){
             clear();return false;
         }
-        receiver=inet_addr(device.c_str());path="/"+id;mime=type;size=length;read=std::move(source);
+        receiver=inet_addr(device.c_str());path="/"+id;
         url="http://"+ip+":"+std::to_string(ntohs(local.sin_port))+path;return true;
     }
     static bool number(const Text& part,int64_t& result){
@@ -121,6 +127,10 @@ struct CastRelay {
                 reset();client=fd;timeout=now+std::chrono::seconds(8);
             }
         }
+        serve();
+    }
+    void serve(){
+        auto now=Clock::now();
         if(client<0)return;
         if(now>=timeout){reset();return;}
         if(!end){

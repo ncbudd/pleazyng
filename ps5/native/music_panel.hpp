@@ -26,6 +26,8 @@ struct MusicPanel {
         float sheetProgress=1;
         int textSize=0;
     } outputs;
+    std::string videoRef,videoTitle,videoText;
+    bool transcode=false;
     Visualizer visualizer;
     Focus focus=Controls;
     int button=Play,selected=0,index=0,total=0,first=0,repeat=0;

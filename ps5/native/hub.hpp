@@ -2014,6 +2014,7 @@ struct Hub {
                     add(name,"Browse all libraries","Connected",[this,name,id]{singleCatalog(name,id,"","",0);});
                 }
                 add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{connectors();});
+                castResumeAction();
                 add("Watch Together","Create or join a room","",[this]{partyMenu();});
                 add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
                 add("Photos and home videos","Start a slideshow or play a video","",[this]{photoSources();});

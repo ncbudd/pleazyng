@@ -48,9 +48,34 @@ def respond(sock, source, target, channel, body):
     sock.sendall(raw[3:])
 
 
-def check_media(media, video):
+def read_url(url, mime):
+    target = urlsplit(url)
+    assert target.hostname == '127.0.0.1' and not target.query
+    conn = http.client.HTTPConnection(target.hostname, target.port, timeout=4)
+    conn.request('GET', target.path)
+    response = conn.getresponse()
+    assert response.status == 200 and response.getheader('Content-Type') == mime
+    assert response.getheader('Access-Control-Allow-Origin') == '*'
+    data = response.read().decode()
+    assert 'private' not in data and 'secret' not in data and 'media.example' not in data
+    conn.close()
+    return data
+
+
+def check_media(media, video, hls):
     assert media['metadata'] == (dict(metadataType=0, title='Episode 1') if video else
                                  dict(metadataType=3, title='Song "one"'))
+    if video:
+        track, = media['tracks']
+        assert track['trackId'] == 1 and track['type'] == 'TEXT'
+        assert '00:00:01.250 --> 00:00:02.250' in read_url(track['trackContentId'], 'text/vtt')
+    if hls:
+        mime = 'application/vnd.apple.mpegurl'
+        assert media['contentType'] == mime
+        master = read_url(media['contentId'], mime)
+        variant = read_url(master.splitlines()[-1], mime)
+        assert read_url(variant.splitlines()[2], 'video/mp2t') == 'synthetic-segment'
+        return
     assert media['contentType'] == ('video/mp4' if video else 'audio/mpeg')
     target = urlsplit(media['contentId'])
     assert target.hostname == '127.0.0.1' and len(target.path) == 33 and not target.query
@@ -70,7 +95,7 @@ def check_media(media, video):
         assert bad.recv(1) == b''
 
 
-def serve(sock, video):
+def serve(sock, video, hls):
     actions = []
     with sock.makefile('rb') as reader:
         while True:
@@ -94,12 +119,17 @@ def serve(sock, video):
             assert ns.endswith('.media') and dst == 'transport'
             if kind == 'LOAD':
                 media = data['media']
-                check_media(media, video)
+                assert data['autoplay'] == (not hls)
+                if video:
+                    assert data['activeTrackIds'] == [1]
+                check_media(media, video, hls)
                 position = data['currentTime']
                 assert position == (314.5 if video else 1.25)
-                state = 'PLAYING'
+                state = 'PAUSED' if hls else 'PLAYING'
             else:
                 assert data['mediaSessionId'] == 42
+            if kind == 'EDIT_TRACKS_INFO':
+                assert hls and data['activeTrackIds'] == []
             if kind == 'PAUSE':
                 state = 'PAUSED'
             if kind == 'SEEK':
@@ -109,7 +139,7 @@ def serve(sock, video):
             if kind != 'GET_STATUS':
                 actions.append(kind)
             if kind == 'STOP':
-                assert actions == ['LOAD', 'PAUSE', 'SEEK', 'PLAY', 'STOP']
+                assert actions == ['LOAD', 'EDIT_TRACKS_INFO' if hls else 'PAUSE', 'SEEK', 'PLAY', 'STOP']
                 return
             status = dict(media=media, currentTime=position, mediaSessionId=42, playerState=state)
             if kind == 'LOAD':
@@ -128,13 +158,13 @@ with tempfile.TemporaryDirectory() as folder, socket.socket() as listener:
     subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1', '-subj',
                     '/CN=Test', '-keyout', 'key', '-out', 'cert'], cwd=folder, stderr=subprocess.PIPE, check=True)
     context.load_cert_chain(folder + '/cert', folder + '/key')
-    for video in (False, True):
+    for video, hls in ((False, False), (True, False), (True, True)):
         args = [sys.argv[1], str(listener.getsockname()[1])]
         if video:
-            args.append('video')
+            args.append('hls' if hls else 'video')
         with subprocess.Popen(args) as sender:
             with listener.accept()[0] as raw, context.wrap_socket(raw, server_side=True) as conn:
                 conn.settimeout(6)
-                serve(conn, video)
+                serve(conn, video, hls)
             assert sender.wait(timeout=4) == 0
     print('Audio and video Cast launch, TLS, resume, byte ranges, revocation and transport passed')

@@ -530,7 +530,7 @@
         panel.thumbnails.swap(visible);queueArt.swap(next);
     }
     void musicHome(){
-        loadMusic();shelf("Music",true);
+        loadMusic();shelf("Music",true);castResumeAction();
         add("Play queue",music.queue.empty()?"Start with a track or album":music.queue[music.index].title,
             std::to_string(music.queue.size()),[this]{trackList("");});
         if(!outputMusic.profile.empty())add("Play on",outputMusic.name,"Cast",[this]{castMenu();});

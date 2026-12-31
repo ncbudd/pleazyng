@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "cast_relay.hpp"
+#include "cast_hls.hpp"
 #include <openssl/ssl.h>
 #include <cmath>
 
@@ -115,19 +115,20 @@ class CastSender {
         int current=number(item,"mediaSessionId");
         if(phase==Loading && session<0){
             if(pending!=number(message,"requestId"))return true;
-            if(current<0 || text(media,"contentId")!=relay.url)return false;
+            if(current<0 || text(media,"contentId")!=content)return false;
             session=current;
         }
-        if(session!=current || (media && text(media,"contentId")!=relay.url))return false;
+        if(session!=current || (media && text(media,"contentId")!=content))return false;
         auto state=text(item,"playerState");
         if(state=="IDLE"){
             if(text(item,"idleReason")!="FINISHED")return false;
-            relay.clear();phase=Finished;return true;
+            releaseMedia();phase=Finished;return true;
         }
         auto sec=field(item,"currentTime");
         if(cJSON_IsNumber(sec) && sec->valuedouble>=0 && sec->valuedouble<=86400)position=sec->valuedouble;
         if(state=="PLAYING" || state=="PAUSED"){
             paused=state=="PAUSED";phase=Playing;
+            if(awaiting && number(message,"requestId")==awaiting)awaiting=0;
         }
         return true;
     }
@@ -209,7 +210,13 @@ class CastSender {
 public:
     enum State { Idle,Connecting,Handshake,Confirm,Launch,Ready,Loading,Playing,Finished,Stopping,Failed };
     State phase=Idle;
-    CastRelay relay;
+    CastRelay relay,captions;
+    CastHls hls;
+    Text content;
+    int awaiting=0;
+    void releaseMedia(){
+        relay.clear();captions.clear();hls.clear();content.clear();awaiting=0;
+    }
     bool paused=false,launched=false;
     double position=0;
     Text fingerprint,device,local;
@@ -218,7 +225,7 @@ public:
     CastSender& operator=(const CastSender&)=delete;
     ~CastSender(){clear();}
     void clear(){
-        relay.clear();SSL_free(tls);tls=nullptr;SSL_CTX_free(ctx);ctx=nullptr;
+        releaseMedia();SSL_free(tls);tls=nullptr;SSL_CTX_free(ctx);ctx=nullptr;
         CastRelay::drop(fd);phase=Idle;rx.clear();tx.clear();writing=0;transport.clear();application.clear();
         session=-1;serial=pending=0;launched=false;fingerprint.clear();device.clear();local.clear();
         nextStatus=heartbeat={};paused=false;position=0;
@@ -245,15 +252,40 @@ public:
         if(!send(receiver,"tp.connection",R"({"type":"CONNECT"})") || !request("GET_STATUS"))return false;
         pending=serial;return true;
     }
-    bool load(const Text& title,const Text& type,int64_t size,double seconds,CastRelay::Read read){
+    struct Adaptive { Text root,scope;CastHls::Fetch fetch; };
+    bool load(const Text& title,const Text& type,int64_t size,double seconds,CastRelay::Read read,
+              bool autoplay=true,const Text& subtitles={},const Adaptive* stream=nullptr){
         if((phase!=Ready && phase!=Playing && phase!=Finished) || !std::isfinite(seconds) ||
-           seconds<0 || seconds>86400 || !relay.open(local,device,type,size,std::move(read)))return false;
-        position=seconds;session=-1;phase=Loading;expires=Clock::now()+std::chrono::seconds(30);
-        auto args=R"(,"autoplay":true,"currentTime":)"+std::to_string(seconds)+
-            R"(,"media":{"contentId":)"+quoted(relay.url)+R"(,"streamType":"BUFFERED","contentType":)"+quoted(type)+
-            R"(,"metadata":{"metadataType":)"+(type.rfind("video/",0)==0?"0":"3")+R"(,"title":)"+quoted(title)+"}}";
+           seconds<0 || seconds>86400 || subtitles.size()>(4u<<20))return false;
+        releaseMedia();
+        if(stream){
+            if(!hls.open(local,device,stream->root,stream->scope,stream->fetch))return false;
+            content=hls.server.url;
+        }else{
+            if(!relay.open(local,device,type,size,std::move(read)))return false;
+            content=relay.url;
+        }
+        Text tracks;
+        if(!subtitles.empty()){
+            if(subtitles.rfind("WEBVTT",0)!=0 || !captions.open(local,device,"text/vtt",int64_t(subtitles.size()),
+               [subtitles](int64_t first,int64_t last,CastRelay::Reply r){
+                   r(subtitles.substr(size_t(first),size_t(last-first+1)));return true;
+               })){releaseMedia();return false;}
+            tracks=R"(,"tracks":[{"trackId":1,"type":"TEXT","subtype":"SUBTITLES","name":"Subtitles","trackContentType":"text/vtt","trackContentId":)"+quoted(captions.url)+"}]";
+        }
+        position=seconds;session=-1;phase=Loading;expires=Clock::now()+std::chrono::seconds(45);
+        Text args=autoplay?R"(,"autoplay":true)":R"(,"autoplay":false)";
+        if(!tracks.empty())args+=R"(,"activeTrackIds":[1])";
+        args+=R"(,"currentTime":)"+std::to_string(seconds)+
+            R"(,"media":{"contentId":)"+quoted(content)+R"(,"streamType":"BUFFERED","contentType":)"+
+            quoted(stream?"application/vnd.apple.mpegurl":type)+tracks+
+            R"(,"metadata":{"metadataType":)"+(stream || type.rfind("video/",0)==0?"0":"3")+R"(,"title":)"+quoted(title)+"}}";
         if(!request("LOAD",args,true)){clear();return false;}
         pending=serial;return true;
+    }
+    bool textTrack(bool on){
+        return !captions.url.empty() && phase==Playing && session>=0 &&
+            request("EDIT_TRACKS_INFO",sessionArg()+(on?R"(,"activeTrackIds":[1])":R"(,"activeTrackIds":[])"),true);
     }
     bool control(const Text& type,double seconds=0){
         if(phase!=Playing || session<0)return false;
@@ -262,14 +294,15 @@ public:
             args+=R"(,"currentTime":)"+std::to_string(seconds);
         else if(type!="STOP" && type!="PAUSE" && type!="PLAY")return false;
         if(!request(type,args,true))return false;
-        if(type=="STOP"){phase=Stopping;expires=Clock::now()+std::chrono::seconds(2);relay.clear();}
+        if(type=="STOP"){phase=Stopping;expires=Clock::now()+std::chrono::seconds(2);releaseMedia();}
+        else awaiting=serial;
         return true;
     }
     void pump(){
         if(phase==Idle || phase==Failed)return;
         if(!run(Clock::now())){
             auto stopped=phase==Stopping;clear();if(!stopped)phase=Failed;
-        }else relay.pump();
+        }else{relay.pump();hls.pump();captions.pump();}
     }
 };
 }

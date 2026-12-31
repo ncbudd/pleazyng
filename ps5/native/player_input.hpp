@@ -170,6 +170,14 @@ static bool plz_player_input(IPlaybackController *p,uint32_t& pressed){
     using Tools=plztv::PlaybackTools;
     auto& tools=plztv::playbackTools;
     bool song=p->isMusicMode() && !p->isLiveSource();
+    auto& panel=plztv::musicPanel;
+    if(!song && panel.outputs.visible){
+        auto& out=panel.outputs;
+        if(pressed&Circle)pleazyng_music_panel(panel,plztv::MusicPanel::CloseOutputs);
+        else if(pressed&(Up|Down))out.cursor=std::clamp(out.cursor+(pressed&Up?-1:1),0,std::max(0,out.total-1));
+        else if(pressed&Cross)pleazyng_music_panel(panel,plztv::MusicPanel::PickOutput);
+        return true;
+    }
     if(!song && !tools.opened && !(pressed&L3))return false;
     PlzEngine engine{p};
     auto now=NowMs();
@@ -188,6 +196,10 @@ static bool plz_player_input(IPlaybackController *p,uint32_t& pressed){
         // chapter checks and statistics state owned by PlayerScreen.
         switch(tools.redirect){
         case Tools::Speakers:
+            if(!song){
+                panel.videoRef="evo://"+engine.key();panel.videoTitle=engine.title();
+                panel.videoText=plztv::castText(engine);
+            }
             pleazyng_music_panel(plztv::musicPanel,plztv::MusicPanel::OpenOutputs);return true;
         case Tools::Scene:{
             auto& m=plztv::musicPanel;

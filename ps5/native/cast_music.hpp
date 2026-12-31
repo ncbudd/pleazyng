@@ -4,20 +4,27 @@
     struct CastSource {
         string path,auth,mime;
         int64_t bytes=0;
-        string source{};
+        string source{},scope{};
     };
     // A title never enters the audio queue or the music history. Keep the
     // exact profile, server and parental decision attached to the choice.
     struct CastItem : Song {
         TitlePtr video;
+        string subtitles;
+        bool transfer=false,force=false;
         unsigned gate=0;
         CastItem()=default;
         CastItem(const Song& song):Song(song){}
     };
     struct CastOutput {
         CastItem song;
-        string session,source;
-        bool reported=false,lastPaused=false;
+        string session,source,expectedCert,savedRef;
+        bool savedPause=false,startPaused=false;
+        size_t savedIndex=0;
+        double savedAt=0;
+        uint16_t port=8009;
+        HomeClock::time_point nextSave{};
+        bool reported=false,lastPaused=false,adaptive=false,textOn=false;
         HomeClock::time_point nextReport{};
         vector<Song> queue;
         size_t index=0;
@@ -152,7 +159,7 @@
             if(o.session.empty() || safeId(o.source).empty())return;
             path=base+"/Sessions/Playing"+(stop?"/Stopped":o.reported?"/Progress":"");
             body=R"({"ItemId":")"+key+R"(","MediaSourceId":")"+o.source+R"(","PlaySessionId":")"+o.session+
-                 R"(","PlayMethod":"DirectPlay","CanSeek":true,"IsPaused":)"+(sender.paused?"true":"false")+
+                 R"(","PlayMethod":")"+(o.adaptive?"Transcode":"DirectPlay")+R"(","CanSeek":true,"IsPaused":)"+(sender.paused?"true":"false")+
                  R"(,"PositionTicks":)"+std::to_string(ms*10000)+"}";
         }
         const char* headers[]={"X-Pleazyng-Private: 1",auth.c_str(),"Content-Type: application/json"};
@@ -167,6 +174,8 @@
         castLookup.reset();sender.clear();outputMusic={};
         if(failed)sender.phase=CastSender::Failed;
     }
+#include "cast_video.hpp"
+#include "cast_session.hpp"
     bool castPrepare(const CastItem& song){
         string provider,id,base,auth,user,path,body;
         if(!castAuthorized(song) || !splitSource(song.ref,provider,id))return false;
@@ -185,9 +194,9 @@
         }
         castLookup=std::make_shared<CastSource>();
         outputMusic.resolving=true;
-        return castFetch(path,auth,{},[weak=std::weak_ptr<CastSource>(castLookup),provider,id,base,auth,video=bool(song.video)](string data){
+        return castFetch(path,auth,{},[weak=std::weak_ptr<CastSource>(castLookup),provider,id,base,auth,video=bool(song.video),session=outputMusic.session,force=song.force](string data){
             if(auto result=weak.lock()){
-                *result=castFile(provider,id,base,auth,data,video);
+                *result=video?castStream(provider,id,base,auth,data,session,force):castFile(provider,id,base,auth,data);
                 if(!result->bytes)result->bytes=-1;
             }
         },body);
@@ -200,13 +209,13 @@
             if(!o.repeat){if(automatic)castEnd();return;}
             next=next<0?int(o.queue.size())-1:0;
         }
-        o.index=size_t(next);o.song=o.queue[o.index];o.position=0;o.move=false;
+        o.startPaused=false;o.index=size_t(next);o.song=o.queue[o.index];o.position=0;o.move=false;
         if(!castPrepare(o.song))castEnd(true);
     }
     void castStart(CastItem song,const string& ip,string name,uint16_t port=8009,bool player=false){
         castBrowser.close();
         castEnd();auto& o=outputMusic;
-        o.song=song;o.profile=profileStore.activeId();o.name=std::move(name);o.serial=music.serial;
+        o.port=port;o.song=song;o.profile=profileStore.activeId();o.name=std::move(name);o.serial=music.serial;
         if(song.video){
             o.session=CompanionProtocol::randomId();
             if(song.video->resume>0 && song.video->resume<=86400 &&
@@ -230,10 +239,18 @@
             if(!castAuthorized(o.song) || ((sender.phase==CastSender::Confirm || sender.phase==CastSender::Connecting ||
                 sender.phase==CastSender::Handshake) && !page.castControls && !plztv::musicPanel.outputs.visible)){
                 castEnd(true);
-            }else sender.pump();
+            }else{
+                if(sender.phase==CastSender::Stopping && !o.savedRef.empty()){forgetCast();o.savedRef.clear();}
+                sender.pump();
+            }
+        }
+        if(sender.phase==CastSender::Confirm && !o.expectedCert.empty()){
+            if(!sender.approve(o.expectedCert)){castEnd(true);page.hint="Receiver identity changed. Select it again.";return;}
+            o.expectedCert.clear();
         }
         if(sender.phase==CastSender::Ready && !o.resolving && !castPrepare(o.song))castEnd(true);
         if(sender.phase==CastSender::Finished && !o.resolving){
+            if(o.song.video || (!o.repeat && !o.one && o.index+1>=o.queue.size()))forgetCast();
             if(o.song.video)castEnd();else castSkip(1,true);
         }
         if(castLookup && castLookup->bytes && sender.phase!=CastSender::Failed){
@@ -242,14 +259,19 @@
                 o.move=music.bound && music.serial==o.serial && music.expected==o.song.ref;
                 if(o.move)o.position=music.ticks/10000000.;
             }
+            CastSender::Adaptive adaptive{src->path,src->scope,[auth=src->auth](const string& url,CastRelay::Reply done){
+                return castSegment(url,auth,std::move(done));
+            }};
+            o.adaptive=!src->scope.empty();o.textOn=!o.song.subtitles.empty();
             if(src->bytes<0 || src->mime.empty() || !castAuthorized(o.song) ||
                !sender.load(o.song.title,src->mime,src->bytes,o.position,
                   [src](int64_t first,int64_t last,CastRelay::Reply reply){
                       auto range="Range: bytes="+std::to_string(first)+"-"+std::to_string(last);
                       return castFetch(src->path,src->auth,range,std::move(reply));
-                  }))castEnd(true);
+                  },!o.song.transfer && !o.startPaused,o.song.subtitles,o.adaptive?&adaptive:nullptr))castEnd(true);
         }
-        if(sender.phase==CastSender::Playing && o.song.video){
+        if(sender.phase==CastSender::Playing && (!o.song.transfer || videoMove.step==VideoMove::Remote))checkpointCast();
+        if(sender.phase==CastSender::Playing && o.song.video && (!o.song.transfer || videoMove.step==VideoMove::Remote)){
             o.position=sender.position;
             castProgress();
         }
@@ -272,6 +294,7 @@
     void videoOutput(const TitlePtr& t){
         if(!castVideoId(t))return;
         auto ref="evo://"+t->provider+"/"+t->id;
+        castResumeAction(ref);
         auto owner=songIdentity(ref);
         if(owner.empty())return;
         add("Play on",t->resume>0?"Resume on a Cast device":"Play on a Cast device","Cast",[this,t,ref,owner]{
@@ -334,6 +357,10 @@
                 castReturn=music.serial;castPosition=position;
                 sender.control("STOP");
             });
+            if(!sender.captions.url.empty())add(o.textOn?"Hide subtitles":"Show subtitles","","",[this]{
+                if(sender.textTrack(!outputMusic.textOn))outputMusic.textOn=!outputMusic.textOn;
+                castMenu(false);
+            });
             command("Stop casting","STOP");
         }else add("Cancel","Connecting to "+o.name,"",[this]{castEnd();back();});
         page.pos=std::clamp(cursor,0,int(page.rows.size())-1);
@@ -343,6 +370,9 @@
     void castOptions(CastItem song){
         show("Advanced","Manual connection, allow playback on this device");
         page.outputSheet=true;
+        if(song.video)add(song.force?"Use automatic quality":"Transcode on the server","H.264 and AAC over HLS","",[this,song]()mutable{
+            song.force=!song.force;back();castChoice=song;castPicker(song,false);
+        });
         add("Enter an address","Cast to a private IPv4 address","",[this,song]{
             prompt("Cast receiver IP address",[this,song](string ip){
                 if(!CastRelay::lan(ip)){page.hint="Enter a private IPv4 address.";return;}
@@ -418,7 +448,8 @@
         out.sheetProgress=appearance.still?1.f:std::clamp(std::chrono::duration<float>(
             HomeClock::now()-outputOpened).count()*4,0.f,1.f);
         out.title=i18n::text("Play on",appLanguage);
-        out.hint=i18n::text("Choose where the music plays",appLanguage);
+        bool video=!panel.videoRef.empty();
+        out.hint=i18n::text(video?"Choose where the video plays":"Choose where the music plays",appLanguage);
         vector<P::Outputs::Line> rows;
         vector<std::pair<string,Action>> choices;
         auto addRow=[&](string key,string title,string description,string icon,Action choose){
@@ -427,11 +458,16 @@
         };
         auto close=[&]{playerOutputs(panel,P::CloseOutputs,p);};
         auto& o=outputMusic;
-        if(sender.phase==CastSender::Playing && !o.resolving){
+        if(sender.phase==CastSender::Playing && !o.resolving && (!o.song.transfer || videoMove.step==VideoMove::Remote)){
             out.hint=o.name+"   ·   "+o.song.title;
             addRow("tv","This TV","Resume on the console","tv",[&]{
                 if(!castAuthorized(o.song))return;
-                if(o.song.video){castHere(o.song,sender.position,true);close();return;}
+                if(o.song.video){
+                    if(videoReference(p)==o.song.ref){
+                        p->seekTo(sender.position);p->setPaused(sender.paused);sender.control("STOP");videoMove={};
+                    }else castHere(o.song,sender.position,true);
+                    close();return;
+                }
                 if(music.bound && music.expected==o.song.ref && p && p->isActive()){
                     p->seekTo(sender.position);p->setPaused(false);
                 }else{
@@ -448,6 +484,9 @@
             addRow("forward","Forward 10 seconds","","speaker",[&,seek]{seek(10);});
             if(o.index || o.repeat)addRow("previous","Previous","","speaker",[&]{castSkip(-1);});
             if(o.index+1<o.queue.size() || o.repeat)addRow("next","Next","","speaker",[&]{castSkip(1);});
+            if(!sender.captions.url.empty())addRow("text",o.textOn?"Hide subtitles":"Show subtitles","","advanced",[&]{
+                if(sender.textTrack(!o.textOn))o.textOn=!o.textOn;
+            });
             addRow("stop","Stop casting","","cast",[&]{sender.control("STOP");close();});
         }else if(sender.phase==CastSender::Confirm){
             out.hint="Check the receiver and its SHA-256 fingerprint";
@@ -462,10 +501,12 @@
         }else{
             if(sender.phase==CastSender::Failed)out.hint="Could not cast. Check the receiver and stream format.";
             addRow("here","This TV","Playing here","tv-current",close);
-            if(music.bound && music.index<music.queue.size() && !music.queue[music.index].scope.empty() &&
+            if((video || (music.bound && music.index<music.queue.size() && !music.queue[music.index].scope.empty())) &&
                group.id.empty()){
                 auto start=[&](string ip,string name,uint16_t port){
-                    castStart(music.queue[music.index],ip,name,port,true);out.cursor=0;
+                    if(video)castFromPlayer(p,panel,ip,name,port);
+                    else castStart(music.queue[music.index],ip,name,port,true);
+                    out.cursor=0;
                 };
                 if(!outputAddress.empty()){
                     string address=std::move(outputAddress);outputAddress.clear();
@@ -479,6 +520,8 @@
                 addRow("scan","Cast to a device",castBrowser.fd>=0?"Searching for devices…":"","cast",[&]{
                     castBrowser.start();out.cursor=0;
                 });
+                if(video)addRow("quality","Video quality",panel.transcode?"Transcode on the server":"Automatic","advanced",
+                    [&]{panel.transcode=!panel.transcode;});
                 addRow("address","Advanced","Enter a Cast receiver IP address","advanced",[&]{
                     if(!evo_keyboard_is_open())evo_keyboard_open("Cast receiver IP address","",15,
                         [](const char *ip,void *ctx){
@@ -486,7 +529,7 @@
                         },this);
                 });
             }else out.hint=group.id.empty()?"Choose a server track to cast":"Leave group playback before casting";
-            if(companion.groupReady())addRow("group",group.id.empty()?"Group playback":"Leave group",
+            if(!video && companion.groupReady())addRow("group",group.id.empty()?"Group playback":"Leave group",
                 groupLabel(),"speaker",[&]{if(toggleGroup(p))close();});
         }
         out.total=int(rows.size());out.cursor=std::clamp(out.cursor,0,out.total-1);

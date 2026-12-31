@@ -94,6 +94,9 @@ The normal controller suite simulates account responses. It exercises the app HT
 11. For Music → Play on, open the native receiver list, test manual address entry and reject a fingerprint. Confirm the source keeps playing. Approve the correct receiver, then test seek, pause, repeat, automatic advance and This TV. Check that the previous range URL closes on each new track.
 12. From Plex, Jellyfin and Emby movie and episode details, select Play on. Check that a blocked title still requires the PIN. Cast an MP4 with a saved resume position. Seek, pause and return to This TV. Verify the server position against the remote playhead. Repeat with WebM. Switch profiles or relock parental controls during setup and verify that the receiver loses access. Test an incompatible file and check that it never replaces the local queue.
 
+13. While playing a server video, open L3 → Play on. Start with a paused source, then with one playing. Confirm that opening the picker leaves the source alone. Test a seek during receiver setup, cancellation, a blocked provider and a receiver timeout. Turn on an adjusted external text subtitle. Check the offset, disable it and return to This TV.
+14. Repeat using server transcoding and a file without a direct-play container. Inspect the receiver requests for a rewritten master, media playlist, MPEG-TS segments and no server credentials. Interrupt playback, reopen Libraries → Resume casting and check position, pause intent and certificate mismatch behavior. Stop and verify the record is gone.
+
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.

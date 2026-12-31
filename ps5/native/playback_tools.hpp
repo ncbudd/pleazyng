@@ -4,6 +4,7 @@
 #include "equalizer.h"
 #include "parametric_editor.hpp"
 #include "subtitle_review.hpp"
+#include "cast_text.hpp"
 #include "lyrics.hpp"
 #include "music_panel.hpp"
 #include <algorithm>
@@ -22,7 +23,7 @@ struct PlaybackTools {
                                      "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume","Volume boost","Equalizer","Parametric EQ","Subtitle editor",
                                      "Audio track","Subtitles","Chapters","File information","Playback statistics","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
-        return titles[i];
+        return i==Speakers && !showLyrics?"Play on":titles[i];
     }
     std::array<std::string,Count> value;
     std::string key,hint,title;
@@ -30,7 +31,7 @@ struct PlaybackTools {
     int selection=Speed,choice=-1,chosen=-1,minutes=0,items=0;
     bool endSleep=false,showSpeed=true,showNext=true,showChapters=false;
     LyricView lyrics;
-    bool showLyrics=false;
+    bool showLyrics=false,videoCast=false;
     int redirect=-1;
     uint64_t openedAt=0;
     float reveal=1;
@@ -46,7 +47,7 @@ struct PlaybackTools {
         return lo*lo*(3-2*lo);
     }
     bool visible(int row)const{
-        return ((row!=LyricPanel && row!=Speakers && row!=Scene) || showLyrics) && (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
+        return ((row!=LyricPanel && row!=Speakers && row!=Scene) || showLyrics || (row==Speakers && videoCast)) && (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
     }
     // Leave space for section headings, the preview and the help footer.
     // The same visibility rules apply to drawing and D-pad traversal.
@@ -69,6 +70,8 @@ struct PlaybackTools {
         return view;
     }
     template<class Engine> void availability(Engine& e){
+        videoCast=!e.music() && !e.live() && !inRoom && (key.rfind("plex/video:@",0)==0 ||
+            key.rfind("jellyfin/i:",0)==0 || key.rfind("emby/i:",0)==0);
         showLyrics=e.music() && !e.live();
         if(!showLyrics)lyrics.reset();
         showSpeed=!e.live() && !inRoom;
@@ -408,7 +411,7 @@ struct PlaybackTools {
         }
         case LyricPanel:if(select && showLyrics)lyrics=e.lyrics();break;
         case Speakers:case Scene:
-            if(select && showLyrics){opened=false;redirect=selection;}
+            if(select && (showLyrics || (selection==Speakers && videoCast))){opened=false;redirect=selection;}
             break;
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
