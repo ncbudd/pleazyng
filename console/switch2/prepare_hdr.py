@@ -66,6 +66,12 @@ def prepare_hdr(src: Path, edit, tree: Path) -> None:
          'case SETTING_NATIVE_HDR: snprintf(out, size, "%s", c->native_hdr ? T("On") : T("Off")); break;\n'
          '    case SETTING_HDR: snprintf(out, size, "%s", c->hdr_to_sdr ? T("On") : T("Off")); break;')
 
+    # With SDR mapping disabled or unavailable the same Main10 buffers
+    # still feed the ordinary shader before HDR acquisition and on fallback.
+    edit("gfx_gl.c", r'    "uniform mat3 to_rgb;', r'    "uniform int wide;\n" "uniform mat3 to_rgb;')
+    edit("gfx_gl.c", "vec3(texture(plane_y, uv).r, texture(plane_uv, uv).rg)",
+         "(wide == 1 ? vec3(texture(plane_y, uv).g, texture(plane_uv, uv).ga) : "
+         "vec3(texture(plane_y, uv).r, texture(plane_uv, uv).rg))")
     edit("gfx_gl.c", '#include "hdr.h"\n',
          '#include "hdr.h"\n#ifdef __SWITCH2__\n#include "hdr_output.h"\n#include "native_hdr.h"\n#endif\n')
     edit("gfx_gl.c", "void gfxClear(Color color)\n{\n    solidFb(0, 0, GFX_FB_WIDTH, GFX_FB_HEIGHT, color, 255);\n}",
@@ -94,9 +100,15 @@ def prepare_hdr(src: Path, edit, tree: Path) -> None:
     edit("gfx_gl.c", "void gfxGlEndFrame(void)\n{\n    flush();",
          "void gfxGlEndFrame(void)\n{\n    flush();\n#ifdef __SWITCH2__\n    plzHdrRenderEnd();\n#endif")
 
+    # Prefer a byte-exact carrier. Keep the existing SDR config as fallback.
+    edit("gfx_gl_switch.c", "    if (!eglChooseConfig(g_display, config_attributes, &config, 1, &count) || count == 0)",
+         "    const EGLint rgba[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8,\n"
+         "        EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};\n"
+         "    if ((!eglChooseConfig(g_display, rgba, &config, 1, &count) || count == 0) &&\n"
+         "        (!eglChooseConfig(g_display, config_attributes, &config, 1, &count) || count == 0))")
     edit("gfx_gl_switch.c", '#include "gfx_gl.h"\n', '#include "gfx_gl.h"\n#include "native_hdr.h"\n')
     edit("gfx_gl_switch.c", "    if (!eglSwapBuffers(g_display, g_surface)) {",
-         "    if (eglSwapBuffers(g_display, g_surface)) {\n        plzHdrFrameShown();\n    } else {")
+         "    if (eglSwapBuffers(g_display, g_surface)) {\n        plzHdrSwap(true);\n    } else {\n        plzHdrSwap(false);")
 
     replace_once(tree / "Makefile", "-Wl,--wrap=__syscall_thread_create",
                  "-Wl,--wrap=__syscall_thread_create -Wl,--wrap=gsvCreateImage -Wl,--wrap=vi2PresentLayer")

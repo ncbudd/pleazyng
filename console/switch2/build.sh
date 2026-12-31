@@ -55,6 +55,13 @@ def strings_between(start, end):
     strings_between('const char *const HDR_FRAGMENT_TAIL =', 'typedef struct {'))
 PY
 glslangValidator "$work/hdr.frag" "$work/hdrout.vert" "$work/hdrout.frag"
+if pkg-config --exists egl glesv2; then
+  cc -std=c11 -Wall -Wextra -Werror -I"$app/source" console/tests/hdr_gles.c "$app/source/hdr_output.c" \
+    $(pkg-config --cflags --libs egl glesv2) -lm -o "$work/test-hdr-gles"
+  EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 "$work/test-hdr-gles"
+else
+  echo "Skipping HDR pixel readback (install EGL and GLES development packages)"
+fi
 grep -Fq -- '-Wl,--wrap=gsvCreateImage' "$app/Makefile"
 grep -Fq -- '-Wl,--wrap=vi2PresentLayer' "$app/Makefile"
 convert assets/branding/pleazyng-approved.png -background '#101218' -alpha remove -alpha off \

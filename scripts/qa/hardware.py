@@ -205,7 +205,9 @@ def reports(catalog):
             cases["atomFeed"] = ("Open the public HTTPS /atom.xml. Verify one episode named Atom pulse, MP3 audio "
                                  "and no playback of the alternate video link.")
         if platform == "switch2":
-            cases["main10"] += ". Enable HDR to SDR and run counters with --expect hevcSoftware baseTenBit toneMapped. Record displayQueried and hdrFormats separately from actual HDMI output."
+            cases["main10"] += (". Disable Native HDR output, enable HDR to SDR and run counters with "
+                                "--expect hevcSoftware baseTenBit toneMapped. Repeat with Native HDR output on "
+                                "and --expect hevcSoftware baseTenBit nativeHdr. Verify HDMI independently.")
             cases["p7fel"] += " Run counters with --expect fel tenBit. Check SDR gradients through a seek."
             cases["feeds"] = ("In Audio and podcasts use X to open HTTPS /feed.xml and /podcast.xml separately. "
                               "Download both episodes. Stop, restart offline and play from the saved position. "
@@ -578,6 +580,9 @@ def counters(data, expect):
                            "rebuffers", "serverConverted", "elapsedMs"}
         fields.update(k for k in ("tenBit", "baseTenBit") if k in data)
         route = {"hevcHardware", "hevcSoftware", "toneMapped", "displayQueried", "hdrFormats"}
+        hdr = {"nativeHdr", "hdrFallbacks", "hdrSwaps", "hdrSwapFailures", "unmappedTenBit"}
+        if hdr.intersection(data):
+            fields.update(hdr | route | {"baseTenBit"})
         if route.intersection(data):
             fields.update(route)
     elif device == "xbox":
@@ -605,8 +610,23 @@ def counters(data, expect):
             raise ValueError("Invalid Switch 2 display capabilities")
         if data["hevcHardware"] + data["hevcSoftware"] > frames:
             raise ValueError("Inconsistent HEVC picture counts")
-        if data.get("baseTenBit", 0) > data["toneMapped"]:
-            raise ValueError("Base Main10 frames require HDR conversion")
+        native = data.get("nativeHdr", 0)
+        unmapped = data.get("unmappedTenBit", 0)
+        routed = data["toneMapped"] + native + unmapped
+        if routed > frames or not unmapped <= data.get("baseTenBit", 0) <= routed:
+            raise ValueError("Inconsistent Switch 2 HDR routes")
+        fallback = data.get("hdrFallbacks", 0)
+        if fallback > frames - native or (fallback and not native):
+            raise ValueError("Invalid HDR fallback count")
+        if data.get("hdrSwapFailures"):
+            issues.append("HDR swap failed")
+        if native and "nativeHdr" in expect:
+            # A source frame triggers acquisition on the following render.
+            # Repeated swaps (e.g. paused playback) cannot replace source frames.
+            if fallback or frames - native > 2:
+                issues.append("native HDR interrupted or late")
+            if native < 30 or data["hdrSwaps"] < native:
+                issues.append("insufficient HDR frames or swaps")
     if data.get("baseTenBit", 0) > frames - data["fel"] - data["rpuOnly"]:
         raise ValueError("Inconsistent Main10 base picture count")
     if data.get("tenBit", 0) > data["fel"] + data["rpuOnly"]:
@@ -672,7 +692,7 @@ def check_single(data, timing, route, fps=24, require=()):
     issues = soak(timing, route) + check_pair(data, timing, fps)
     features = ["fel" if route == "fel" else "midpoints"]
     for key in require:
-        if key not in ("tenBit", "toneMapped", "gpu", "d3d11va", "fel"):
+        if key not in ("tenBit", "toneMapped", "nativeHdr", "gpu", "d3d11va", "fel"):
             raise ValueError("Unknown processing requirement")
         if key not in features:
             features.append(key)
@@ -942,7 +962,7 @@ def main():
     generated.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
-    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "baseTenBit", "hevcHardware", "hevcSoftware", "toneMapped", "d3d11va", "gpu", "midpoints"), default=[])
+    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "baseTenBit", "hevcHardware", "hevcSoftware", "toneMapped", "nativeHdr", "d3d11va", "gpu", "midpoints"), default=[])
     ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
     ps5.add_argument("file", type=Path)
     ps5.add_argument("--expect", choices=("fel", "neural", "neural-fast", "neural-pixel", "grid"), required=True)
@@ -953,7 +973,7 @@ def main():
     single.add_argument("timing", type=Path)
     single.add_argument("--expect", choices=("fel", "neural"), required=True)
     single.add_argument("--fps", type=float, required=True, help="Actual source cadence before interpolation")
-    single.add_argument("--require", nargs="+", choices=("tenBit", "toneMapped", "gpu", "d3d11va", "fel"), default=[])
+    single.add_argument("--require", nargs="+", choices=("tenBit", "toneMapped", "nativeHdr", "gpu", "d3d11va", "fel"), default=[])
     grid_check = commands.add_parser("grid", help="Review a four-pane UHD run against its timed report")
     grid_check.add_argument("panes", type=Path)
     grid_check.add_argument("timing", type=Path)

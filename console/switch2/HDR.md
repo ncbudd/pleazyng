@@ -43,3 +43,22 @@ console run must verify the VI2 status values, TV HDR switch, RGB10A2 scanout
 colours, low-latency transition between SDR and HDR frames, and sustained 4K
 output. `switch2_probe` now records `hdrStatus`, `peak`, and `white` in its
 detail string for that run.
+
+## Playback evidence
+
+With EGL and GLES development packages installed, the Switch 2 build runs
+a Mesa pbuffer test against the prepared compositor. It checks four Main10
+panes, changes texture assignments, reads the packed bytes back and verifies
+SDR UI white and a UI-only frame. This isolates rendering from VI2 and HDMI.
+
+Use `python3 scripts/qa/hardware.py counters last-playback.json --expect nativeHdr baseTenBit`
+for a single Main10 source or `--expect nativeHdr fel tenBit` for FEL.
+`nativeHdr` counts source frames selected while the HDR surface was active.
+`toneMapped` counts SDR conversions and `unmappedTenBit` counts Main10
+base frames sent to the ordinary SDR shader without mapping. The first HDR
+frame requests a surface change on the next render. The check allows up to
+two startup frames, requires at least 30 native source frames and rejects
+subsequent fallback. `hdrSwaps` counts successful EGL swaps with one or more
+HDR panes, including repeats. UI-only swaps cannot finish the trial.
+`hdrSwapFailures` records failed swaps or refused presentation. Check the
+TV and receiver independently for HDR signaling and correct colors.

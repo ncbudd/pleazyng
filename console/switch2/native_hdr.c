@@ -44,7 +44,8 @@ static char g_trial_path[768];
 static HdrState g_state = HDR_NO_HDR_YET;
 static bool g_initialized, g_enabled = true, g_render_ready;
 static bool g_content;
-static unsigned g_trial_frames;
+static unsigned g_trial_frames, g_swaps, g_swap_failures;
+static bool g_composited;
 static int g_wanted;
 static int g_screen_hdr;
 static int g_present_refused;
@@ -169,8 +170,30 @@ void plzHdrNoteContent(bool hdr) {
     g_content_until = now_ns() + HDR_CONTENT_HOLD_NS;
 }
 
-void plzHdrFrameShown(void) {
-    if (!plzHdrActive() || g_state != HDR_ON_TRIAL)
+void plzHdrStartSession(void) {
+    g_swaps = g_swap_failures = 0;
+    g_composited = false;
+}
+
+unsigned plzHdrSwaps(void) { return g_swaps; }
+unsigned plzHdrSwapFailures(void) { return g_swap_failures; }
+
+void plzHdrComposited(void) {
+    g_composited = true;
+}
+
+void plzHdrSwap(bool success) {
+    // Ignore UI-only swaps during the content hold interval.
+    if (!g_composited)
+        return;
+    g_composited = false;
+    if (!success || !plzHdrActive()) {
+        ++g_swap_failures;
+        g_trial_frames = 0;
+        return;
+    }
+    ++g_swaps;
+    if (g_state != HDR_ON_TRIAL)
         return;
     if (++g_trial_frames >= HDR_TRIAL_FRAMES) {
         end_trial();

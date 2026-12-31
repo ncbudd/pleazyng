@@ -119,10 +119,10 @@ static const char *const HDR_FRAGMENT_TAIL =
     "    vec3 lin = max(video * (1.0 - a) + ui, 0.0);\n"
     "    vec3 pq = nitsToPq(lin);\n"
     "    vec3 t = floor(clamp(pq, 0.0, 1.0) * 1023.0 + 0.5);\n"
-    "    vec3 packed = vec3(mod(t.r, 256.0), floor(t.r / 256.0) + 4.0 * mod(t.g, 64.0),\n"
+    "    vec3 octets = vec3(mod(t.r, 256.0), floor(t.r / 256.0) + 4.0 * mod(t.g, 64.0),\n"
     "                       floor(t.g / 64.0) + 16.0 * mod(t.b, 16.0));\n"
     "    float alpha = floor(t.b / 16.0) + 192.0;\n"
-    "    color = vec4(packed, alpha) / 255.0;\n"
+    "    color = vec4(octets, alpha) / 255.0;\n"
     "}\n";
 
 typedef struct {
@@ -156,6 +156,13 @@ static GLuint compileShaderParts(GLenum type, const char *const *parts, int coun
 static const float IDENTITY3[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
 
 void plzHdrRenderSetup(void) {
+    // The high six blue bits are stored in the EGL alpha byte.
+    GLint alpha = 0;
+    glGetIntegerv(GL_ALPHA_BITS, &alpha);
+    if (alpha != 8) {
+        plzHdrSetRenderReady(false);
+        return;
+    }
     const char *const vertex_parts[1] = {HDR_VERTEX_SHADER};
     const char *const fragment_parts[2] = {HDR_FRAGMENT_HEAD, HDR_FRAGMENT_TAIL};
     GLuint vs = compileShaderParts(GL_VERTEX_SHADER, vertex_parts, 1);
@@ -355,14 +362,17 @@ void plzHdrRenderEnd(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, g_width, g_height);
     glDisable(GL_BLEND);
+    // Dithering the carrier bytes corrupts the packed 10-bit channels.
+    GLboolean dither = glIsEnabled(GL_DITHER);
+    glDisable(GL_DITHER);
     glUseProgram(g_program);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_tex);
     for (int i = 0; i < HDR_PANES; i++) {
         GLenum yunit = (GLenum)(HDR_UNIT_Y0 + i * 2), uvunit = (GLenum)(HDR_UNIT_UV0 + i * 2);
-        glActiveTexture(yunit);
+        glActiveTexture(GL_TEXTURE0 + yunit);
         glBindTexture(GL_TEXTURE_2D, i < g_pane_count ? g_panes[i].tex[0] : 0);
-        glActiveTexture(uvunit);
+        glActiveTexture(GL_TEXTURE0 + uvunit);
         glBindTexture(GL_TEXTURE_2D, i < g_pane_count ? g_panes[i].tex[1] : 0);
     }
     glActiveTexture(GL_TEXTURE0);
@@ -378,6 +388,10 @@ void plzHdrRenderEnd(void) {
     glUniformMatrix3fv(g_u_linear, HDR_PANES, GL_FALSE, linear);
     glBindVertexArray(g_vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (dither)
+        glEnable(GL_DITHER);
     glEnable(GL_BLEND);
+    if (g_pane_count)
+        plzHdrComposited();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }

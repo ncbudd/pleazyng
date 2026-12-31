@@ -89,7 +89,7 @@ edit("gfx.h", "// A decoded video frame: NV12", """typedef struct {
 bool plzHdrShaderReady(void);
 // A decoded video frame: NV12""")
 edit("gfx.h", "float hdr_peak;", "PlzColor plz;\n    float hdr_peak;")
-edit("video.c", '#include "video.h"', '#include "video.h"\n#include "fel.h"\n#include "fel_policy.h"')
+edit("video.c", '#include "video.h"', '#include "video.h"\n#include "native_hdr.h"\n#include "fel.h"\n#include "fel_policy.h"')
 edit("video.c", "} Slot;", "    PlzColor plz;\n    bool tried_wide, wide_room;\n} Slot;")
 edit("video.c", "char description[96];", """char description[96], enhanced[128], mapped[128];
     PlzLayers layers;
@@ -115,7 +115,7 @@ edit("video.c", "static void convertSoftwareFrame(", """static bool plzWideSlot(
 
 static void convertSoftwareFrame(""")
 edit("video.c", "    swframeToNv12(planes, lines, width, height, bits, s->y, s->uv, v->width);", """    s->plz = v->transform;
-    s->plz.wide = bits == 10 && v->hdr_convert && v->hdr != HDR_NONE && plzHdrShaderReady() &&
+    s->plz.wide = bits == 10 && v->hdr != HDR_NONE &&
         f->width == v->width && f->height == v->height && s != &v->preview &&
         plzWideSlot(s,v->width,v->height) && plz_pack_main10(f,s->y,s->uv,v->width);
     if (!s->plz.wide)
@@ -373,7 +373,7 @@ edit("main.c","    if (frame)\n        gfxDrawVideo(frame,",'''    plzMeasure(ap
     if (plzGrid(app->player,frame,now)) return;
     if (frame)
         gfxDrawVideo(frame,''')
-edit("main.c","    app->seeks = 0;", "    app->seeks = 0; memset(&plzSoak,0,sizeof(plzSoak)); plzSoak.session=(int64_t)(nowNs()/1000)+1;")
+edit("main.c","    app->seeks = 0;", "    app->seeks = 0; plzHdrStartSession(); memset(&plzSoak,0,sizeof(plzSoak)); plzSoak.session=(int64_t)(nowNs()/1000)+1;")
 edit("main.c","    // Remember where it was left", "    plzLeaveWatch(); plzReportPanes(app->player); plzClosePanes();\n    // Remember where it was left")
 edit("main.c","    uint64_t step_at = nowNs();","    plzExit();\n    uint64_t step_at = nowNs();")
 # Per-player frame IDs start at one. Cache identity must include the plane.
@@ -447,19 +447,26 @@ edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)
 
 # Count what reached the presenter, excluding previews, stale queue entries
 # and skipped midpoints. The standalone JSON never includes source paths.
-edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, base_ten_bit, hevc_hw, hevc_sw, tone_mapped, midpoints, budget_misses;
+edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, base_ten_bit, unmapped_ten_bit, hevc_hw, hevc_sw, tone_mapped, native_hdr, hdr_fallbacks, midpoints, budget_misses;
     unsigned shown;""")
 edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
         if (v->fmt->streams[v->stream]->codecpar->codec_id == AV_CODEC_ID_HEVC) {
             if (v->decoder_open) ++v->stats.hevc_hw;
             else ++v->stats.hevc_sw;
         }
-        if (v->hdr_convert && v->hdr != HDR_NONE && plzHdrShaderReady()) ++v->stats.tone_mapped;
+        if (v->hdr != HDR_NONE && plzHdrActive()) ++v->stats.native_hdr;
+        else {
+            if (v->stats.native_hdr) ++v->stats.hdr_fallbacks;
+            if (v->hdr_convert && v->hdr != HDR_NONE && plzHdrShaderReady()) ++v->stats.tone_mapped;
+        }
         if (v->shown.plz.used) {
             if (v->shown.plz.wide) ++v->stats.ten_bit;
             if (v->shown.plz.residual) ++v->stats.fel;
             else ++v->stats.rpu;
-        } else if (v->shown.plz.wide) ++v->stats.base_ten_bit;""")
+        } else if (v->shown.plz.wide) {
+            ++v->stats.base_ten_bit;
+            if (!plzHdrActive() && !(v->hdr_convert && plzHdrShaderReady())) ++v->stats.unmapped_ten_bit;
+        }""")
 
 edit("video.c","v->mid.id=++v->frame_id;","v->mid.id=++v->frame_id;++v->stats.midpoints;")
 edit("video.c","    VideoStats s = v->stats;", """    pthread_mutex_t *lock = (pthread_mutex_t *)&v->lock;
@@ -487,11 +494,13 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
         fprintf(stats_file,
             "{\"schema\":1,\"platform\":\"switch2\",\"session\":%lld,\"decoded\":%u,\"shown\":%u,"
             "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"tenBit\":%u,\"baseTenBit\":%u,\"midpoints\":%u,"
-            "\"hevcHardware\":%u,\"hevcSoftware\":%u,\"toneMapped\":%u,\"displayQueried\":%d,\"hdrFormats\":%u,"
+            "\"hevcHardware\":%u,\"hevcSoftware\":%u,\"toneMapped\":%u,"
+            "\"unmappedTenBit\":%u,\"nativeHdr\":%u,\"hdrFallbacks\":%u,\"hdrSwaps\":%u,\"hdrSwapFailures\":%u,\"displayQueried\":%d,\"hdrFormats\":%u,"
             "\"midpointMisses\":%u,\"seeks\":%u,\"rebuffers\":%u,\"serverConverted\":%d,"
             "\"elapsedMs\":%llu,\"error\":%d}\n",
             (long long)plzSoak.session,s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.base_ten_bit,s.midpoints,
-            s.hevc_hw,s.hevc_sw,s.tone_mapped,queried,queried?(unsigned)(modes.hdr_output_formats&3):0,s.budget_misses,
+            s.hevc_hw,s.hevc_sw,s.tone_mapped,s.unmapped_ten_bit,s.native_hdr,s.hdr_fallbacks,
+            plzHdrSwaps(),plzHdrSwapFailures(),queried,queried?(unsigned)(modes.hdr_output_formats&3):0,s.budget_misses,
             app->seeks,playerRebuffers(app->player),!!app->playing_converted,
             (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
         fclose(stats_file);

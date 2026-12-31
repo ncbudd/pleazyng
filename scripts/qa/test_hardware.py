@@ -326,6 +326,24 @@ class Counters(unittest.TestCase):
                            ("displayQueried", 2), ("hdrFormats", 4)):
             with self.assertRaises(ValueError):
                 hardware.counters(dict(route, **{key: value}), [])
+        native = dict(route, nativeHdr=156, hdrSwaps=390, hdrSwapFailures=0,
+                      toneMapped=1, unmappedTenBit=0, hdrFallbacks=0)
+        self.assertFalse(hardware.counters(native, ["nativeHdr", "baseTenBit"]))
+        self.assertFalse(hardware.counters(dict(native, toneMapped=0, unmappedTenBit=1), ["nativeHdr"]))
+        self.assertTrue(hardware.counters(native, ["toneMapped"]))
+        self.assertTrue(hardware.counters(route, ["nativeHdr"]))
+        for changes in (dict(hdrSwapFailures=1), dict(hdrSwaps=155), dict(hdrFallbacks=1),
+                        dict(nativeHdr=154, toneMapped=3), dict(nativeHdr=0, toneMapped=157)):
+            self.assertTrue(hardware.counters(dict(native, **changes), ["nativeHdr"]))
+        short = dict(native, nativeHdr=29, shown=30, hevcSoftware=30, baseTenBit=30)
+        self.assertTrue(hardware.counters(short, ["nativeHdr"]))
+        for changes in (dict(toneMapped=2), dict(unmappedTenBit=1), dict(hdrFallbacks=2),
+                        dict(nativeHdr=True), dict(hdrSwaps=-1)):
+            with self.assertRaises(ValueError):
+                hardware.counters(dict(native, **changes), [])
+        del native["hdrSwaps"]
+        with self.assertRaises(ValueError):
+            hardware.counters(native, [])
         del route["hevcHardware"]
         with self.assertRaises(ValueError):
             hardware.counters(route, [])
