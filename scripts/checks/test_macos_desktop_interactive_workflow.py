@@ -26,7 +26,7 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
 
     def test_build_uses_the_private_apple_jit_toolchain_and_proves_universal_slices(self) -> None:
         runner = self.workflow["jobs"]["macos-ui"]["runs-on"]
-        self.assertIn('"group":"ng-shared-main-jit"', runner)
+        self.assertIn('"group":"private-apple-builds"', runner)
         self.assertIn("self-hosted", runner)
         self.assertIn("macOS", runner)
         setup = next(
