@@ -153,11 +153,43 @@
         played=plex?views && views->valuedouble>0:cJSON_IsTrue(views);
         return true;
     }
-    struct SyncBatch {vector<OfflineCopy> items;size_t index=0;};
+    struct SyncBatch {vector<OfflineCopy> items;size_t index=0,skipped=0;};
     using SyncPtr=std::shared_ptr<SyncBatch>;
+    void nextOffline(SyncPtr batch,bool skip=false){
+        if(skip)++batch->skipped;
+        if(batch->index==batch->items.size()){
+            offlineMenu(false);
+            page.hint="Synced "+std::to_string(batch->index-batch->skipped)+" of "+
+                std::to_string(batch->index)+" updates";
+            if(batch->skipped)page.hint+=". Skipped updates remain pending.";
+            return;
+        }
+        auto item=batch->items[batch->index++];
+        sendOffline(item,-1,false,false,batch);
+    }
+    void batchOptions(SyncPtr batch){
+        add("Skip for now","Keep this update pending and continue","",[this,batch]{
+            back();nextOffline(batch,true);
+        });
+        add("Stop sync","Keep the remaining updates for later","",[this]{
+            back();offlineMenu(false);
+        });
+    }
+    void offlineFailure(const OfflineCopy& c,SyncPtr batch,string reason){
+        if(!batch){page.hint=reason;return;}
+        show("Playback sync paused",reason);
+        if(sameOffline(c)){
+            add("Retry",c.path.substr(c.path.rfind('/')+1),c.provider,[this,c,batch]{
+                // A failed send can still have reached the server. Always
+                // fetch its current progress before deciding to write again.
+                back();sendOffline(c,-1,false,false,batch);
+            });
+        }
+        batchOptions(batch);
+    }
     void finishOffline(const OfflineCopy& c,bool sent,SyncPtr batch=nullptr,long long accepted=-1,bool played=false){
         if(!sameOffline(c) || ((sent || accepted>=0) && offlineIdentity(c.provider,c.id)!=c.identity)){
-            page.hint="Progress or account changed. Refresh to review the latest position.";return;
+            offlineFailure(c,batch,"Progress or account changed. Refresh to review the latest position.");return;
         }
         auto next=c;next.pending=false;
         if(sent || accepted>=0){
@@ -165,69 +197,73 @@
             next.basePlayed=played;
             if(accepted>=0)next.position=accepted;
         }
-        if(!storeOffline(next)){page.hint="Could not update the saved progress.";return;}
+        if(!storeOffline(next)){offlineFailure(c,batch,"Could not update the saved progress.");return;}
         if(offline.copy.path==c.path){
             offline.copy=next;offline.written=next.position;
         }
-        if(batch && batch->index<batch->items.size()){
-            auto nextItem=batch->items[batch->index++];
-            sendOffline(nextItem,-1,false,false,batch);
-            return;
-        }
+        if(batch){nextOffline(batch);return;}
         offlineMenu(false);
-        page.hint=batch?"Playback sync finished":sent?"Playback sent to "+c.provider:
+        page.hint=sent?"Playback sent to "+c.provider:
             accepted>=0?"Using server progress":"Kept local playback only";
     }
-    void syncConflict(OfflineCopy c,long long remote,bool played){
+    void syncConflict(OfflineCopy c,long long remote,bool played,SyncPtr batch){
         auto describe=[](long long ms,bool seen){
             return (seen?string("Watched · "):string{})+playbackClock(ms/1000);
         };
         show("Review playback",c.path.substr(c.path.rfind('/')+1));
-        add("Keep server position",describe(remote,played),c.provider,[this,c,remote,played]{
-            back();sendOffline(c,remote,played,true);
+        add("Keep server position",describe(remote,played),c.provider,[this,c,remote,played,batch]{
+            back();sendOffline(c,remote,played,true,batch);
         });
-        add("Use PS5 position",describe(c.position,false),"Replace server progress",[this,c,remote,played]{
-            back();sendOffline(c,remote,played,false);
+        add("Use PS5 position",describe(c.position,false),"Replace server progress",[this,c,remote,played,batch]{
+            back();sendOffline(c,remote,played,false,batch);
         });
-        add("Decide later","Leave this update pending","",[this]{back();});
+        if(batch)batchOptions(batch);
+        else add("Decide later","Leave this update pending","",[this]{back();});
     }
     void sendOffline(OfflineCopy c,long long reviewed=-1,bool wasPlayed=false,bool accept=false,SyncPtr batch=nullptr){
         string host,auth,user;
         bool plex=c.provider=="plex";
         if(!sameOffline(c) || c.identity!=offlineIdentity(c.provider,c.id) ||
            !albumAuth(plex?"plex:"+plexScope(c.id):c.provider,host,auth,user)){
-            page.hint="Reconnect the original account and refresh before syncing.";return;
+            offlineFailure(c,batch,"Reconnect the original account and refresh before syncing.");return;
         }
         string key=plex?c.id.substr(c.id.rfind(':')+1):c.id.substr(2);
-        if(plex && !decimalId(key)){page.hint="Invalid library item";return;}
+        if(plex && !decimalId(key)){offlineFailure(c,batch,"Invalid library item");return;}
         string path=plex?"/library/metadata/"+key:"/Users/"+encode(user)+"/Items/"+key;
-        fetch(host+path,"",auth,[this,c,host,auth,key,plex,reviewed,wasPlayed,accept,batch](const string& data){
+        auto failed=[this,c,batch](int code){
+            offlineFailure(c,batch,code>0?"Sync failed (HTTP "+std::to_string(code)+"). Update still pending.":
+                "Could not verify sync. Update still pending.");
+        };
+        if(batch)loading="Syncing "+std::to_string(batch->index)+" of "+std::to_string(batch->items.size());
+        request("GET",host+path,"",auth,[this,c,host,auth,key,plex,reviewed,wasPlayed,accept,batch,failed](const string& data){
             if(!sameOffline(c) || c.identity!=offlineIdentity(c.provider,c.id)){
-                page.hint="Progress or account changed. Refresh before syncing.";return;
+                offlineFailure(c,batch,"Progress or account changed. Refresh before syncing.");return;
             }
             Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
             long long remote=0;bool played=false;
             if(!remoteProgress(j.get(),plex,key,remote,played) || remote>c.duration){
-                page.hint="Cannot verify the server position. Update still pending.";return;
+                offlineFailure(c,batch,"Cannot verify the server position. Update still pending.");return;
             }
             if(reviewed>=0){
-                if(remote!=reviewed || played!=wasPlayed){syncConflict(c,remote,played);return;}
+                if(remote!=reviewed || played!=wasPlayed){syncConflict(c,remote,played,batch);return;}
                 if(accept){finishOffline(c,false,batch,remote,played);return;}
             }else{
                 if(remote==c.position){finishOffline(c,false,batch,remote,played);return;}
                 if(c.baseline<0 || remote!=c.baseline || played!=c.basePlayed){
-                    syncConflict(c,remote,played);return;
+                    syncConflict(c,remote,played,batch);return;
                 }
             }
             auto done=[this,c,batch,played](const string&){finishOffline(c,true,batch,-1,played);};
             if(plex){
-                fetch(host+"/:/timeline?ratingKey="+key+"&key=/library/metadata/"+key+
-                    "&state=stopped&time="+std::to_string(c.position)+"&duration="+std::to_string(c.duration),"",auth,done);
+                request("GET",host+"/:/timeline?ratingKey="+key+"&key=/library/metadata/"+key+
+                    "&state=stopped&time="+std::to_string(c.position)+"&duration="+std::to_string(c.duration),"",auth,done,true,1u<<20,"",false,{},failed);
             }else{
                 string body="{\"ItemId\":\""+key+"\",\"PositionTicks\":"+std::to_string(c.position*10000)+"}";
-                request("POST",host+"/Sessions/Playing/Stopped",body,auth,done,true,1u<<20,"Content-Type: application/json");
+                request("POST",host+"/Sessions/Playing/Stopped",body,auth,done,true,1u<<20,"Content-Type: application/json",false,{},failed);
             }
-        },true,2u<<20,"Accept: application/json");
+            if(!busy && batch)offlineFailure(c,batch,page.hint);
+        },true,2u<<20,"Accept: application/json",false,{},failed);
+        if(!busy && batch)offlineFailure(c,batch,page.hint);
     }
     void offlineMenu(bool remember=true){
         flushOffline();
@@ -245,8 +281,7 @@
         closedir(dir);
         std::sort(items.begin(),items.end(),[](auto& a,auto& b){return a.path<b.path;});
         if(items.size()>1)add("Sync all","Pause for review if a server position has changed","",[this,items]{
-            auto batch=std::make_shared<SyncBatch>();batch->items=items;batch->index=1;
-            sendOffline(items.front(),-1,false,false,batch);
+            auto batch=std::make_shared<SyncBatch>();batch->items=items;nextOffline(batch);
         });
         for(auto& c:items){
             string name=c.path.substr(c.path.rfind('/')+1);

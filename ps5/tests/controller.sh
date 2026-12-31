@@ -96,6 +96,10 @@ gcc -std=c11 -I"$player/addons/include" -c "$player/addons/src/cJSON.c" -o "$tmp
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$player/addons/include" \
   ps5/tests/playlist_edit.cpp "$tmp/json.o" -o "$tmp/playlist-edit"
 "$tmp/playlist-edit"
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$player/addons/include" \
+  ps5/tests/offline_batch.cpp "$tmp/json.o" -o "$tmp/offline-batch"
+mkdir "$tmp/batch"
+(cd "$tmp/batch" && ../offline-batch)
 g++ -std=c++17 -Wall -Wextra -Werror -Ips5/native -I"$player/include" -I"$player/addons/include" \
   -c ps5/native/profile_credentials.cpp -o "$tmp/profile-credentials-provider.o"
 g++ -std=c++17 -Wall -Wextra -Werror -I"$player/include" -I"$player/core/include" -I"$player/addons/include" \
