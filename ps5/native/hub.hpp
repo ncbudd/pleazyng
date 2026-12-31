@@ -473,8 +473,11 @@ struct Hub {
                 std::to_string(sample.unavailable)+" unavailable",refresh);
         }
         bool found=false;
+        const auto grid=mosaic.gridStats();
+        if(auto overlap=Mosaic::overlap(grid);overlap>0)
+            add("Multiview overlap","Time with all four panes submitting pictures",std::to_string(overlap)+" ms",refresh);
         for(int i=0;i<4;i++){
-            auto s=mosaic.stats(i);
+            const auto& s=grid[i];
             if(!s.decoded)continue;
             found=true;
             string decoder=s.recovered?"Reverted to FFmpeg":s.nativeFrames?"PS5 decoder":"FFmpeg";
@@ -820,8 +823,10 @@ struct Hub {
             number(o,"unavailable",a.unavailable);
             number(o,"totalUs",a.total);number(o,"budgetUs",a.budget);
         }
+        const auto grid=mosaic.gridStats();
+        number(root.get(),"gridOverlapMs",Mosaic::overlap(grid));
         for(int i=0;i<4;i++){
-            auto s=mosaic.stats(i);
+            const auto& s=grid[i];
             if(!s.decoded)continue;
             auto *o=cJSON_CreateObject();
             if(!o){page.hint="Unable to prepare measurements";return;}
@@ -829,6 +834,7 @@ struct Hub {
             number(o,"pane",i+1);number(o,"width",s.width);number(o,"height",s.height);
             number(o,"decoded",s.decoded);number(o,"submitted",s.submitted);number(o,"native",s.nativeFrames);
             number(o,"directTextures",s.direct);
+            number(o,"uhdSubmitted",s.uhdSubmitted);number(o,"sourceBreaks",s.sourceBreaks);
             number(o,"recovered",s.recovered);number(o,"longestGapMs",s.longestGap);number(o,"spanMs",s.span);number(o,"sourceSpanMs",s.sourceSpan);
         }
         saveMeasurements(root.get(),"pleazyng-playback.json");

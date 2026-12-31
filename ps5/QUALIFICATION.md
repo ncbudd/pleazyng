@@ -83,6 +83,13 @@ Use `--expect neural-fast` for Fast or `--provider cpu` to check CPU operation.
 Older exports without these counters can still be checked for cadence.
 Provider-specific checks require the new counters.
 
+The grid export records the overlap between the four upload intervals in
+`gridOverlapMs`. Check for at least 1,800,000 ms, zero `sourceBreaks` and
+a matching `uhdSubmitted` count for every pane. Run the host stress fixture
+with `PLEAZYNG_UHD_CYCLES=310` for 31 minutes of material and a 30-minute
+minimum overlap. Use task storage with room for four looped 4K files.
+Host uploads exercise the renderer with simulated hardware entry points.
+
 Set `PLEAZYNG_UHD_CYCLES=50` on a test host for approximately five minutes of four independent 4K Main10 streams. The suite loops four six-second encodes with different image orientations and tones. Compare against 7,200 input pictures per pane. The test reports unique uploads and the longest interval between uploads after warm-up. Give the host at least 5 GiB of temporary storage. Add `PLEAZYNG_UHD_HTTP=1` to serve those same four files over loopback HTTP with byte ranges. Both modes work with `PLEAZYNG_REQUIRE_NO_DROPS=1`. Set `PLEAZYNG_REQUIRE_REALTIME=1` to additionally require the second-to-final span to be within one source interval of the expected span, and no gap longer than two source intervals. A complete count can still include visible pauses. Check the longest gap and elapsed time as well.
 
 In the TV overlay, open **More** after Downloads to reach unconfigured destinations. A saved pick, a configured Sunshine host or a connected catalog keeps the corresponding shortcut in the main list. Check that collapsing More keeps the active destination highlighted and that Settings stays last. The full launcher and startup preferences keep every original route.

@@ -1259,6 +1259,7 @@ int main(int argc,char** argv){
         assert(plz::prop(anvil,"cpuApplied")->valueint==1);
         assert(plz::prop(anvil,"unavailable")->valueint==4);
         assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
+        assert(plz::prop(saved.get(),"gridOverlapMs")->valueint==0);
         assert(plz::prop(saved.get(),"dvCarrierPackets")->valueint==2);
         assert(plz::prop(saved.get(),"dvEdidLiveRead")->valueint==PLZ_EDID_READ);
         assert(plz::prop(saved.get(),"dvEdidLive")->valueint==int(plzdv::SinkStatus::Standard));

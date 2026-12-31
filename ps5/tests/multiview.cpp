@@ -26,10 +26,20 @@ static void recoverUploads(const char* clip){
     }
     auto s=movie.stats(0);
     assert(stalled && s.decoded==48 && s.submitted==s.decoded && s.longestGap>=980);
+    assert(!s.uhdSubmitted && !s.sourceBreaks && !plz::Mosaic::overlap(movie.gridStats()));
     movie.close();
 }
 int main(int argc, char** argv){
     assert(argc==5);
+    std::array<plz::Mosaic::Stats,4> panes{};
+    for(int i=0;i<4;i++){
+        panes[i].submitted=44640;panes[i].firstUpload=10000+i*1000;panes[i].span=1859917;
+    }
+    assert(plz::Mosaic::overlap(panes)==1856917);
+    panes[3].firstUpload=2000000;
+    assert(!plz::Mosaic::overlap(panes));
+    panes[3].firstUpload=10000;panes[3].submitted=2;
+    assert(!plz::Mosaic::overlap(panes));
     recoverUploads(argv[4]);
     {
         plz::PreviewAudio audio;

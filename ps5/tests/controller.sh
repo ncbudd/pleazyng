@@ -39,7 +39,7 @@ printf '%s\n' 'Four recorded UHD panes, one temporarily blocked upload'
 # Optional longer stress run with four different encodes, tones and files.
 if [[ ${PLEAZYNG_UHD_CYCLES:-1} != 1 ]]; then
   cycles=$PLEAZYNG_UHD_CYCLES
-  [[ $cycles =~ ^([2-9]|[1-9][0-9]|100)$ ]] || { echo 'Choose 2 to 100 cycles' >&2; exit 2; }
+  [[ $cycles =~ ^[1-9][0-9]{0,2}$ ]] && ((cycles>=2 && cycles<=310)) || { echo 'Choose 2 to 310 cycles' >&2; exit 2; }
   effects=(null hflip vflip hflip,vflip)
   for i in 0 1 2 3; do
     src="$tmp/moving-main10.mp4"
@@ -49,7 +49,12 @@ if [[ ${PLEAZYNG_UHD_CYCLES:-1} != 1 ]]; then
           -t 6 -vf "${effects[i]}" -c:a aac -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 24 \
           -x265-params 'pools=4:frame-threads=2:log-level=error' "$src"
     fi
-    ffmpeg -nostdin -v error -stream_loop "$((cycles-1))" -i "$src" -c copy "$tmp/sustained-$i.mp4"
+    # Repeating AAC priming and padding adds a gap at every six-second
+    # boundary. Loop only video and encode one continuous tone per pane.
+    ffmpeg -nostdin -v error -i "$src" -an -c:v copy "$tmp/video-$i.mp4"
+    ffmpeg -nostdin -v error -stream_loop "$((cycles-1))" -i "$tmp/video-$i.mp4" \
+      -f lavfi -i "sine=frequency=$((440+110*i)):sample_rate=48000" -t "$((6*cycles))" \
+      -c:v copy -c:a aac "$tmp/sustained-$i.mp4"
   done
   if [[ ${PLEAZYNG_UHD_HTTP:-0} == 1 ]]; then
     python3 ps5/tests/uhd_http.py "$tmp/gpu-alloc" "$cycles" "$tmp"/sustained-{0,1,2,3}.mp4

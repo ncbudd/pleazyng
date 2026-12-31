@@ -774,6 +774,14 @@ def ps5_counters(data, route, fps=24, provider=None):
         raise ValueError("Invalid PS5 pane list")
     if len(panes) != 4:
         issues.append("four measured panes required")
+    if "gridOverlapMs" in data:
+        integers(data, ("gridOverlapMs",))
+        overlap = data["gridOverlapMs"]
+        if overlap < 1800000:
+            issues.append("less than 30 minutes of simultaneous four-pane playback")
+    else:
+        overlap = 0
+        issues.append("missing simultaneous playback measurement")
     seen = set()
     for pane in panes:
         integers(pane, ("pane", "width", "height", "decoded", "submitted", "native", "directTextures",
@@ -786,6 +794,16 @@ def ps5_counters(data, route, fps=24, provider=None):
                 or sent > pane["decoded"] or pane["longestGapMs"] > span):
             raise ValueError("Inconsistent PS5 pane counters")
         seen.add(index)
+        if overlap > span:
+            raise ValueError("Grid overlap exceeds a pane's measured span")
+        if "uhdSubmitted" in pane or "sourceBreaks" in pane:
+            integers(pane, ("uhdSubmitted", "sourceBreaks"))
+            if pane["uhdSubmitted"] > sent:
+                raise ValueError("More UHD uploads than submitted pictures")
+            if pane["uhdSubmitted"] != sent or pane["sourceBreaks"]:
+                issues.append(f"pane {index} changed resolution or lost source timing")
+        else:
+            issues.append(f"pane {index} missing continuous UHD counters")
         if (pane["width"], pane["height"]) != (3840, 2160):
             issues.append(f"pane {index} is not UHD")
         if pane["recovered"] or sent != pane["decoded"]:
@@ -844,6 +862,8 @@ def check_grid(data, timing, fps=24, require=()):
                     or not {"route", "softwareRetry"} <= set(row) <= {"route", "softwareRetry", "decoder"}
                     or type(row["softwareRetry"]) is not bool):
                 raise ValueError("Invalid Xbox pane route")
+            if row["softwareRetry"]:
+                issues.append(f"pane {index+1} retried in software")
             if route != "embedded":
                 issues.append(f"pane {index+1} ended on {route}")
             if "decoder" not in row and route != "embedded":

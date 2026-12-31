@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 Multiview now reports how long all four panes played together. Hardware checks flag non-UHD frames, missing source timing and Xbox decoder retries.
+
 - Switch 2 motion smoothing now tolerates early display refreshes and discards in-flight midpoints when seeking.
 
 - PS5 playback diagnostics now show how many ANVIL corrections ran on GPU or CPU and how often neither provider was available.

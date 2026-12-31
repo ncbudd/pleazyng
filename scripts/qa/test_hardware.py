@@ -123,12 +123,23 @@ class Counters(unittest.TestCase):
         data = dict(schema=1, displayWidth=3840, displayHeight=2160, felReconstructed=43201, felBase=0,
                     source=dict(width=3840, height=2160, frames=43201, fel=43201, midpoints=43200,
                                 corrections=43200, breaks=0, longestGapUs=41667, spanUs=1800000000,
-                                sourceSpanUs=1800000000), panes=[
+                                sourceSpanUs=1800000000), gridOverlapMs=1800000, panes=[
             dict(pane=i, width=3840, height=2160, decoded=44640, submitted=44640, native=0,
-                 directTextures=0, recovered=0, longestGapMs=45, spanMs=1859917, sourceSpanMs=1859917)
+                 directTextures=0, uhdSubmitted=44640, sourceBreaks=0, recovered=0, longestGapMs=45, spanMs=1859917, sourceSpanMs=1859917)
             for i in range(1, 5)])
         self.assertFalse(hardware.ps5_counters(data, "grid"))
         self.assertTrue(hardware.ps5_counters(data, "grid", 30))
+        self.assertTrue(hardware.ps5_counters(dict(data, gridOverlapMs=1799999), "grid"))
+        with self.assertRaises(ValueError):
+            hardware.ps5_counters(dict(data, gridOverlapMs=1860000), "grid")
+        for change in (dict(uhdSubmitted=44639), dict(sourceBreaks=1)):
+            panes = [dict(data["panes"][0], **change), *data["panes"][1:]]
+            self.assertTrue(hardware.ps5_counters(dict(data, panes=panes), "grid"))
+        legacy = copy.deepcopy(data)
+        del legacy["gridOverlapMs"]
+        for pane in legacy["panes"]:
+            del pane["uhdSubmitted"], pane["sourceBreaks"]
+        self.assertTrue(hardware.ps5_counters(legacy, "grid"))
         self.assertFalse(hardware.ps5_counters(data, "fel"))
         # Aggregate counts may include previews or other titles.
         self.assertFalse(hardware.ps5_counters(dict(data, felBase=1), "fel"))
@@ -171,7 +182,7 @@ class Counters(unittest.TestCase):
         self.assertTrue(hardware.ps5_counters(dict(data, anvil=dict(data["anvil"], quality=4)), "neural"))
         data["anvil"].update(graphWidth=1920, aborted=1, slowestUs=47000)
         self.assertEqual(len(hardware.ps5_counters(data, "neural")), 4)
-        data["panes"][0].update(longestGapMs=320, submitted=44000)
+        data["panes"][0].update(longestGapMs=320, submitted=44000, uhdSubmitted=44000)
         self.assertEqual(len(hardware.ps5_counters(data, "grid")), 3)
         data["panes"][2]["pane"] = 2
         with self.assertRaises(ValueError):
@@ -246,6 +257,9 @@ class Counters(unittest.TestCase):
             xbox["panes"][2]["decoder"] = dict(stats, **{key: value})
             self.assertTrue(hardware.check_grid(xbox, timing, require=["d3d11va"]))
         xbox["panes"][2]["decoder"] = stats.copy()
+        xbox["panes"][1]["softwareRetry"] = True
+        self.assertIn("pane 2 retried in software", hardware.check_grid(xbox, timing))
+        xbox["panes"][1]["softwareRetry"] = False
         xbox["panes"][1]["route"] = "system"
         self.assertIn("pane 2 ended on system", hardware.check_grid(xbox, timing))
         xbox["panes"][1]["decoder"]["url"] = "invalid"

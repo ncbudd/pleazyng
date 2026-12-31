@@ -41,7 +41,8 @@ class Media(BaseHTTPRequestHandler):
 
 
 def run(player, cycles, paths):
-    assert len(paths) == 4 and 2 <= cycles <= 100
+    if len(paths) != 4 or not 2 <= cycles <= 310:
+        raise ValueError("Expected four clips and 2 to 310 cycles")
     with ThreadingHTTPServer(('127.0.0.1', 0), Media) as server:
         server.clips = {f'/{i}.mp4': Path(p) for i, p in enumerate(paths)}
         urls = [f'http://127.0.0.1:{server.server_port}{p}' for p in server.clips]

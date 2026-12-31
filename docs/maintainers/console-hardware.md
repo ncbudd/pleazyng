@@ -104,7 +104,14 @@ python3 hardware.py ps5 pleazyng-playback.json --expect neural
 python3 hardware.py ps5 pleazyng-playback.json --expect neural-fast
 ```
 
-The grid check compares source timing with pane uploads, flags gaps and checks submitted frames against decode counts. For FEL and ANVIL, use a continuous 31-minute UHD clip and specify its source rate with `--fps` (default 24). The checker requires 30 minutes of foreground decode time and matching source timestamps. Seek and flush start a new interval. A source gap over 250 ms, a resolution change or a cadence mismatch fails the check. FEL requires reconstruction on every original picture. Neural requires full-size ANVIL corrections on at least 95% of adjacent pictures with no reported deadline misses. Use `neural-fast` for a separate trial of the reduced-resolution ANVIL-S or ANVIL-M Fast modes. The same timing and coverage requirements apply. Only `neural` qualifies full-size inference. Application-wide totals include earlier titles and previews. Only foreground pictures count toward the sustained trial. Verify visible cadence, audio sync and HDMI output separately.
+The PS5 grid check requires at least 30 minutes of overlap across all four
+pane upload intervals. Each interval begins at the second upload to exclude
+texture allocation. The export gives their intersection in `gridOverlapMs`.
+Each pane must have `uhdSubmitted` equal to its submitted and decoded counts.
+Estimated, repeated, reversed or widely separated source timestamps flag
+`sourceBreaks`. Recheck older captures on a build that exports these counters.
+
+For FEL and ANVIL, use a continuous 31-minute UHD clip and specify its source rate with `--fps` (default 24). The checker requires 30 minutes of foreground decode time and matching source timestamps. Seek and flush start a new interval. A source gap over 250 ms, a resolution change or a cadence mismatch fails the check. FEL requires reconstruction on every original picture. Neural requires full-size ANVIL corrections on at least 95% of adjacent pictures with no reported deadline misses. Use `neural-fast` for a separate trial of the reduced-resolution ANVIL-S or ANVIL-M Fast modes. The same timing and coverage requirements apply. Only `neural` qualifies full-size inference. Application-wide totals include earlier titles and previews. Only foreground pictures count toward the sustained trial. Verify visible cadence, audio sync and HDMI output separately.
 
 ## Direct game streaming and sustained playback
 
@@ -171,6 +178,8 @@ uninterrupted 30-minute run and source counts at the specified cadence.
 Start all panes within one minute. The shortest count must match the
 shared interval within two sampling windows. Earlier panes get up to one
 additional minute for setup. A break anywhere in this run requires review.
+An Xbox software retry also requires review, even if it completed before
+the first timing sample.
 To check a particular decoder, add `--require d3d11va` on Xbox. For four
 known FEL files, add `--require fel` or `--require fel gpu d3d11va` on Xbox
 to require every named path on every source frame in every pane. The

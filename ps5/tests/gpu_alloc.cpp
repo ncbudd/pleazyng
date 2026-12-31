@@ -131,9 +131,14 @@ static void simultaneous(char** files,int cycles,bool stallUpload){
     auto elapsed=duration_cast<milliseconds>(steady_clock::now()-first).count();
     std::printf("Four UHD panes, first upload to end %lld ms\n",(long long)elapsed);
     grid.close();
+    const auto panes=grid.gridStats();
+    const auto overlap=plz::Mosaic::overlap(panes);
+    std::printf("Concurrent upload interval %lld ms\n",overlap);
     bool complete=true,onTime=true;
     for(int i=0;i<4;++i){
-        auto s=grid.stats(i);
+        const auto& s=panes[i];
+        assert(s.uhdSubmitted==s.submitted && overlap<=s.span);
+        if(s.submitted==s.decoded)assert(!s.sourceBreaks);
         assert(s.width==3840 && s.height==2160 && s.decoded==144u*cycles);
         assert(s.direct==s.submitted);
         assert(s.submitted==submitted[i] && s.submitted>1 && s.submitted<=s.decoded);
@@ -149,11 +154,11 @@ static void simultaneous(char** files,int cycles,bool stallUpload){
         // Count buffered frames independently from presentation cadence.
         // 24 fps. Allow a single interval of end-to-end timing error.
         const double interval=1000./24;
-        // Compare to the submitted media timeline. AAC padding at loop
-        // boundaries can accumulate beyond one interval over five minutes.
+        // Check the fixture's 24 fps timeline separately from renderer timing.
+        // A loop boundary must never add an audio padding interval.
         const double target=double(s.sourceSpan);
         const double nominal=(s.decoded-2)*interval;
-        if(s.submitted==s.decoded)assert(std::abs(target-nominal)<=std::max(1.,nominal*.01));
+        if(s.submitted==s.decoded)assert(std::abs(target-nominal)<=1.);
         const double span=duration<double,std::milli>(end[i]-begin[i]).count();
         const bool timely=std::abs(span-target)<=interval && gap[i]/1000.<=interval*2;
         onTime&=timely;
@@ -168,6 +173,8 @@ static void simultaneous(char** files,int cycles,bool stallUpload){
     std::fflush(stdout);
     if(stallUpload)assert(pausedRenderer && submitted[0]==144u*cycles && gap[0]>=980000);
     if(std::getenv("PLEAZYNG_REQUIRE_NO_DROPS"))assert(complete);
+    // 310 six-second loops leave a minute for staggered start and priming.
+    if(cycles==310)assert(overlap>=1800000);
     // A deliberately blocked compositor qualifies recovery and order only.
     if(!stallUpload && std::getenv("PLEAZYNG_REQUIRE_REALTIME"))assert(complete && onTime);
 }
@@ -266,7 +273,7 @@ int main(int argc,char** argv){
     if(argc>=5 && argc<=7){
         int cycles=argc>=6?std::atoi(argv[5]):1;
         const bool stallUpload=argc==7;
-        assert(cycles>=1 && cycles<=100);
+        assert(cycles>=1 && cycles<=310);
         assert(!stallUpload || std::string(argv[6])=="stall");
         simultaneous(argv+1,cycles,stallUpload);return 0;
     }

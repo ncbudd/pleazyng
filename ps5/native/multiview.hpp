@@ -48,7 +48,7 @@ class Mosaic {
         std::atomic<long long> expiry{0};
         std::atomic<unsigned> version{0};
         std::condition_variable visited;
-        unsigned viewed=0,submitted=0,direct=0;
+        unsigned viewed=0,submitted=0,direct=0,uhdSubmitted=0,sourceBreaks=0;
         std::atomic<unsigned> decoded{0},nativeFrames{0};
         std::atomic<bool> recovered{false};
         int priming=0;
@@ -430,7 +430,8 @@ class Mosaic {
                         if(frame->width<1 || frame->height<1 || frame->width>4096 || frame->height>2160)return;
                         auto stamp=frame->best_effort_timestamp;
                         int64_t ms=stamp==AV_NOPTS_VALUE?fallback:av_rescale_q(stamp,stream->time_base,AVRational{1,1000});
-                        if(ms< -864000000000LL || ms>864000000000LL)ms=fallback;
+                        const bool estimated=stamp==AV_NOPTS_VALUE || ms< -864000000000LL || ms>864000000000LL;
+                        if(estimated)ms=fallback;
                         auto interval=std::clamp<int64_t>(av_rescale_q(1,cadence,AVRational{1,1000}),8,1000);
                         fallback=ms+interval;
                         // Decode keyframe dependencies, but never display preroll.
@@ -503,6 +504,9 @@ class Mosaic {
                             if(discontinuity)clockStart=now()-ms+offset;
                             const long long due=clockStart+ms;
                             std::unique_lock<std::mutex> guard(lock);
+                            // Keep playing at the estimated cadence, but exclude
+                            // synthetic timestamps from source-clock qualification.
+                            if(estimated)++sourceBreaks;
                             // A due picture can still use the queue. Waiting for each
                             // upload on the decoder thread costs another compositor
                             // tick per picture when the pane is catching up.
@@ -699,7 +703,7 @@ public:
             f.keepPictures=keepPictures;
             f.viewed=f.version.load();f.lastVisit=0;f.priming=0;f.lastUpload=f.longestGap=f.firstUpload=0;
             f.timestamp=f.firstSource=f.lastSource=0;
-            f.direct=f.submitted=0;f.decoded=0;f.nativeFrames=0;f.recovered=false;f.pixelWidth=f.pixelHeight=0;
+            f.uhdSubmitted=f.sourceBreaks=f.direct=f.submitted=0;f.decoded=0;f.nativeFrames=0;f.recovered=false;f.pixelWidth=f.pixelHeight=0;
         }
         reading=book;editing=false;count=(int)sources.size()+game;focus=game?count-1:0;active=true;
         gain.fill(100);order={0,1,2,3};mixed=-1;
@@ -733,12 +737,32 @@ public:
         for(auto& scale:scales){sws_freeContext(scale.ctx);scale.ctx=nullptr;}
         canvasCount=0;painted={};
     }
-    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span,sourceSpan;unsigned direct;};
+    struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span,sourceSpan;
+        unsigned direct,uhdSubmitted,sourceBreaks;
+        long long firstUpload;
+    };
+    // Measure the intersection on one monotonic clock. Only durations leave
+    // the player. Four independent spans cannot establish concurrent playback.
+    static long long overlap(const std::array<Stats,4>& panes){
+        auto start=panes[0].firstUpload,end=start+panes[0].span;
+        for(const auto& pane:panes){
+            if(pane.submitted<3)return 0;
+            start=std::max(start,pane.firstUpload);
+            end=std::min(end,pane.firstUpload+pane.span);
+        }
+        return std::max(0LL,end-start);
+    }
+    std::array<Stats,4> gridStats(){
+        std::array<Stats,4> panes{};
+        for(int i=0;i<4;i++)panes[i]=stats(i);
+        return panes;
+    }
     Stats stats(int i){
         if(i<0 || i>=count)return {};
         auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
         return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted,f.nativeFrames.load(),f.recovered.load(),
-                f.longestGap,f.lastUpload-f.firstUpload,f.lastSource-f.firstSource,f.direct};
+                f.longestGap,f.lastUpload-f.firstUpload,f.submitted>2?std::max<int64_t>(0,f.lastSource-f.firstSource):0,
+                f.direct,f.uhdSubmitted,f.sourceBreaks,f.firstUpload};
     }
     void move(int delta){
         if(!active || !count)return;
@@ -824,7 +848,10 @@ public:
             if(uploaded && f.viewed!=f.version){
                 // Exclude initial texture allocation. Timing starts at picture 2.
                 if(f.submitted==1){f.firstSource=f.timestamp;f.firstUpload=f.lastUpload=f.lastVisit;}
-                if(f.submitted)f.lastSource=f.timestamp;
+                if(f.pixelWidth==3840 && f.pixelHeight==2160)++f.uhdSubmitted;
+                if(f.submitted && (f.timestamp<=f.lastSource ||
+                   uint64_t(f.timestamp)-uint64_t(f.lastSource)>250))++f.sourceBreaks;
+                f.lastSource=f.timestamp;
                 if(f.submitted>1){
                     f.longestGap=std::max(f.longestGap,f.lastVisit-f.lastUpload);
                     f.lastUpload=f.lastVisit;
