@@ -108,7 +108,7 @@ For a visual check, capture both clients at the same pixel dimensions, language 
 | --- | --- | --- |
 | D01 | Downloads screen and queue | Interrupt a large transfer, restart, change network and resume. Check correct file, space reporting, duplicate suppression and protected deletion. |
 | D02 | Automatic downloads and quality | Change quality on a show with specials, sync twice, mark an episode watched and test retention without deleting another profile’s copy. |
-| D03 | Offline and reconnect | Disconnect during playback and again during upload. Verify that a retry sends the latest reviewed position to the original server account. Try another profile and a different account on the same server. |
+| D03 | Offline and reconnect | Disconnect during playback and again during upload. Restart mid-file, resume with the same strong validator and compare the resulting bytes. Repeat with a replaced file of the same length, a weak validator and a changed account. Verify that a progress retry sends the latest reviewed position to the original server account. Try another profile and a different account on the same server. |
 | D04 | Local, NAS and managed sources | Add each supported source, pick a subfolder, index, search, browse, reauthorize, remove and verify offline files remain with the owner. |
 | D05 | Open media, transfers and sidecars | Open an expiring link, playlist, local video with NFO, external subtitle and unsupported protocol. Verify private URLs are absent from history and logs. |
 | D06 | Cloud streams and add-ons | Link, import a subset, prepare two items, cancel one and restart. Play after URL renewal and verify source-specific resume without duplicate cards. |

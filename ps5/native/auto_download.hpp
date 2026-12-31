@@ -262,6 +262,7 @@
             add("Run now","Check all enabled rules","",[this]{startDownloads();downloadQueue(false);});
         }
         add("Automatic downloads","Review rules for this profile","",[this]{downloadRules();});
+        add("Unfinished downloads","Resume interrupted originals when the server validates the same file","",[this]{unfinishedDownloads();});
         page.transferList=true;page.listStart=int(page.rows.size());page.queueStamp=d.serial;
         if(!d.active)return;
         if(d.next && d.next<=d.rules.size()){

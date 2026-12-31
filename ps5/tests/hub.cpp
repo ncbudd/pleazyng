@@ -2485,9 +2485,27 @@ int main(int argc,char** argv){
         click("Download");resolved(1,options,3,pending);h.input(PadButtons::Circle);
         reply(std::string(2097152,'x'),206);assert(!callback && h.rail());
         h.titleScreen(film);click("Download");resolved(1,options,3,pending);
-        assert(range=="Range: bytes=0-2097151");reply(std::string(2097152,'x'),206);
-        assert(range=="Range: bytes=2097152-2097155");reply("last",206);
-        assert(h.page.hint=="Saved in Downloads");h.back();
+        auto packet=[](char version,const std::string& payload){
+            return std::string(1,char(3))+"\""+version+"\""+payload;
+        };
+        assert(range=="Range: bytes=0-2097151" && codec=="X-Pleazyng-Checkpoint: 2097156");
+        reply(packet('a',std::string(2097152,'x')),206);
+        assert(range=="Range: bytes=2097152-2097155");
+        reply("",503);assert(h.activePartials.empty());
+        h.downloadQueue();click("Unfinished downloads");click("Feature");click("Resume download");
+        resolved(1,options,3,pending);reply(packet('b',std::string(2097152,'x')),206);
+        assert(!callback && h.page.hint.find("Cannot resume")!=std::string::npos);
+        click("Unfinished downloads");click("Feature");click("Resume download");resolved(1,options,3,pending);
+        reply(packet('a',std::string(2097152,'x')),206);
+        assert(range=="Range: bytes=2097152-2097155");
+        reply(packet('a',"last"),206);
+        assert(h.page.hint=="Saved in Downloads" && h.activePartials.empty());
+        click("Unfinished downloads");assert(h.page.rows.empty());h.back();
+        auto orphan=h.downloadsRoot()+"/.partial-"+std::string(64,'b')+".part";
+        std::ofstream(orphan)<<"incomplete";
+        click("Unfinished downloads");click("Incomplete transfer");click("Discard partial copy");click("Confirm");
+        assert(h.page.rows.empty() && ::access(orphan.c_str(),F_OK)!=0);
+        h.back();h.back();h.back();
         for(bool emby:{false,true}){
             film->provider=emby?"emby":"jellyfin";film->id="i:episode";film->title=emby?"Drama":"Comedy";
             h.titleScreen(film);click("Download");
@@ -2569,7 +2587,13 @@ int main(int argc,char** argv){
         offlinePlayer.path=file;h.offlineTick(&offlinePlayer,false);
         h.sendOffline(h.loadOffline(file));
         assert(url=="https://plex.example/library/metadata/42");
-        reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"42","viewCount":0}]}})");
+        const char *plexProgress=R"({"MediaContainer":{"Metadata":[{"ratingKey":"42","viewCount":0}]}})";
+        reply(plexProgress);
+        // Resuming through the queue has no fresh Plex title snapshot.
+        // Even zero progress needs review before it can be replaced.
+        assert(h.page.title=="Review playback" && !callback);
+        click("Use PS5 position");assert(url=="https://plex.example/library/metadata/42");
+        reply(plexProgress);
         assert(verb=="GET" && url=="https://plex.example/:/timeline?ratingKey=42&key=/library/metadata/42&state=stopped&time=68000&duration=120000");
         h.offlineTick(&offlinePlayer,true);reply("",503);assert(h.loadOffline(file).pending);
         h.input(PadButtons::Options);click("Cancel");assert(!plz::readSmall(file,3000000).empty());

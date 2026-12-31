@@ -44,35 +44,54 @@
         bool openAfter=true;
         OfflineCopy copy;
         FILE* fd=nullptr;
-        ~Transfer(){if(fd)std::fclose(fd);if(!temp.empty())std::remove(temp.c_str());}
+        string partial,version;
+        bool keep=false;
+        ~Transfer(){
+            if(fd)std::fclose(fd);
+            if(!keep && !temp.empty())std::remove(temp.c_str());
+            if(!partial.empty())activePartials.erase(partial);
+        }
     };
+#include "partial_download.hpp"
     int transferPercent=-1;
     void receive(std::shared_ptr<Transfer> file){
-        const size_t block=2u<<20;
+        const size_t block=downloadBlock;
         bool partial=file->size>block;
         size_t n=partial?std::min(block,file->size-file->pos):file->size;
         string range=partial?"Range: bytes="+std::to_string(file->pos)+"-"+std::to_string(file->pos+n-1):"";
         transferPercent=file->size?int(file->pos*100/file->size):-1;
         loading=partial?"Saving "+std::to_string(file->pos*100/file->size)+"%  /  Circle cancels":"Saving to Downloads";
-        fetch(file->url,"",file->auth,[this,file,n](const string& data){
-            if(data.empty() || (n && data.size()!=n) ||
-               std::fwrite(data.data(),1,data.size(),file->fd)!=data.size()){
+        vector<string> headers;
+        if(!file->partial.empty())headers.push_back("X-Pleazyng-Checkpoint: "+std::to_string(file->size));
+        if(file->keep)loading="Saving "+std::to_string(transferPercent)+"%  /  Circle pauses";
+        request("GET",file->url,"",file->auth,[this,file,n](const string& data){
+            size_t prefix=0;
+            int state=validateBlock(*file,data,prefix);
+            if(state<0){
+                page.hint="Cannot resume this version. Check the account or discard the partial copy.";return;
+            }
+            if(state>0){receive(file);return;}
+            size_t bytes=data.size()-prefix;
+            if(!bytes || (n && bytes!=n) || std::fwrite(data.data()+prefix,1,bytes,file->fd)!=bytes){
                 page.hint="Download incomplete. Check free space and server range support.";return;
             }
-            file->pos+=data.size();
+            file->pos+=bytes;
+            if(!checkpoint(*file)){page.hint="Could not save download progress. Check available space.";return;}
             if(file->pos<file->size){receive(file);return;}
-            bool closed=std::fclose(file->fd)==0;file->fd=nullptr;
+            bool synced=!std::fflush(file->fd) && !fsync(fileno(file->fd));
+            bool closed=std::fclose(file->fd)==0 && synced;file->fd=nullptr;
             struct stat old{};
             if(!closed || (!file->openAfter && !lstat(file->path.c_str(),&old)) || std::rename(file->temp.c_str(),file->path.c_str())){
                 page.hint="Unable to finish the download";return;
             }
+            if(file->keep)unlink((file->partial+".json").c_str());
             file->temp.clear();delivered=Delivery::Saved;page.hint="Saved in Downloads";
             if(!file->copy.id.empty() && !storeOffline(file->copy))
                 page.hint="Downloaded. Could not save the progress link.";
             if(!file->openAfter)return;
             if(readable(file->ext))readBook(file->path,file->title);
             else play(file->path,file->title);
-        },true,partial?block:64u<<20,range);
+        },true,partial?block+128:64u<<20,range,false,headers);
     }
     static bool readable(const string& ext){return oneOf(ext,"|epub|cbz|cb7|cbr|txt|pdf|");}
     static bool audible(const string& ext){return oneOf(ext,"|m4b|m4a|mp3|flac|aac|opus|ogg|wav|mka|oga|");}
@@ -104,6 +123,12 @@
                 file->copy.baseline=baseline;
                 file->copy.basePlayed=basePlayed;
             }
+        }
+        if(size>downloadBlock && !file->copy.id.empty() && !name.empty() &&
+           Party::validText(name,512) && name.find("://")==string::npos){
+            string path=partialPath(file->copy);
+            if(!activePartials.insert(path).second){page.hint="This download is already running.";return;}
+            file->partial=path;
         }
         file->temp=file->path+(transferAllowed?".queue.":".manual.")+std::to_string(std::time(nullptr))+"."+std::to_string(++generation)+".part";
         file->fd=std::fopen(file->temp.c_str(),"wbx");

@@ -566,7 +566,8 @@ extern "C" int pleazyng_channel_authorize(const char*,const char*,void(*)(void*)
     # ignores Range and returns the entire file with chunked transfer.
     replace(net, "            size_t to_read = cap - total - 1;", """            size_t to_read = cap - total - 1;
             if (private_request && header_count>=2 && headers[header_count-1] &&
-                !strncmp(headers[header_count-1],"Range: bytes=",13)) {
+                (!strncmp(headers[header_count-1],"Range: bytes=",13) ||
+                 !strncmp(headers[header_count-1],"X-Pleazyng-Checkpoint: ",23))) {
                 const size_t limit=(2u<<20)+131072;
                 if (total>=limit) {
                     free(buf);
@@ -588,8 +589,11 @@ extern "C" int pleazyng_channel_authorize(const char*,const char*,void(*)(void*)
                 const char *actual=find_header_val(buf,header_end,"Content-Range",&length);
                 const char *wanted=headers[i]+13;
                 const size_t n=strlen(wanted);
+                const char *marker=headers[header_count-1];
+                const char *expected=marker && !strncmp(marker,"X-Pleazyng-Checkpoint: ",23)?marker+23:NULL;
                 if (status!=206 || !actual || length<7+n || strncmp(actual,"bytes ",6) ||
-                    strncmp(actual+6,wanted,n) || actual[6+n]!='/') {
+                    strncmp(actual+6,wanted,n) || actual[6+n]!='/' ||
+                    (expected && (length!=7+n+strlen(expected) || memcmp(actual+7+n,expected,strlen(expected))))) {
                     free(buf);
                     return EVO_NET_ERR_INVALID_URL;
                 }
@@ -1882,7 +1886,27 @@ static void pleazyng_feedback(int handle){
     # callback so acknowledgments correspond to the decoded picture or clip.
     net=app / "addons/src/evo_net.c"
     marker="            if (out_body) {\n                *out_body = body;"
-    replace(net,marker,'''            if(private_request && status==200 && header_count==3 && headers[2] &&
+    replace(net,marker,'''            /* Local response framing for resumable private downloads only.
+             * Empty or weak validators never authorize a partial restart. */
+            if(private_request && status==206 && header_count>=3 && headers[header_count-1] &&
+               !strncmp(headers[header_count-1],"X-Pleazyng-Checkpoint: ",23)){
+                size_t n=0;
+                const char *v=find_header_val(buf,header_end,"ETag",&n);
+                if(!v || n<3 || n>127 || v[0]!=34 || v[n-1]!=34)n=0;
+                for(size_t j=1;j+1<n;j++){
+                    unsigned char b=(unsigned char)v[j];
+                    if(b<33 || b==34 || b==127){n=0;break;}
+                }
+                if(body_len>(2u<<20)){free(body);free(buf);return EVO_NET_ERR_BODY_LIMIT;}
+                char *packet=realloc(body,body_len+n+2);
+                if(!packet){free(body);free(buf);return EVO_NET_ERR_MEM;}
+                body=packet;
+                memmove(body+n+1,body,body_len);
+                body[0]=(char)n;
+                if(n)memcpy(body+1,v,n);
+                body_len+=n+1;body[body_len]=0;
+            }
+            if(private_request && status==200 && header_count==3 && headers[2] &&
                (!strcmp(headers[2],"X-Pleazyng-Sequence: frame") || !strcmp(headers[2],"X-Pleazyng-Sequence: h264") ||
                 !strcmp(headers[2],"X-Pleazyng-Sequence: audio"))){
                 size_t n=0;

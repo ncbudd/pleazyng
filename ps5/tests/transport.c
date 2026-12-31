@@ -66,6 +66,16 @@ int main(int argc,char **argv){
         else assert(rc!=0);
         free(data);
     }
+    for(int i=4;i<=6;i++){
+        const char *fields[]={h[0],h[1],h[2],i==6?"X-Pleazyng-Checkpoint: 41":"X-Pleazyng-Checkpoint: 40"};
+        char url[512];snprintf(url,sizeof url,"%s/media/%d",server,i);
+        char *data=NULL;size_t bytes=0;int code=0;
+        int rc=evo_net_http_get_sync(url,fields,4,&data,&bytes,&code);
+        if(i==4)assert(!rc && code==206 && bytes==13 && data[0]==8 && !memcmp(data+1,"\"strong\"ABCD",12));
+        if(i==5)assert(!rc && code==206 && bytes==5 && !data[0] && !memcmp(data+1,"ABCD",4));
+        if(i==6)assert(rc!=0);
+        free(data);
+    }
     evo_net_shutdown();
     puts("Plex pairing, DVR and range transport passed on local TLS");
 }

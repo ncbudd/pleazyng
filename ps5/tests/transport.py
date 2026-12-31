@@ -23,6 +23,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         if status != 204:
             self.send_header('Content-Length', str(len(payload)))
+        if self.path == '/media/4':
+            self.send_header('ETag', '"strong"')
+        if self.path == '/media/5':
+            self.send_header('ETag', 'W/"weak"')
         if content_range:
             self.send_header('Content-Range', content_range)
         if location:
@@ -51,7 +55,8 @@ class Handler(BaseHTTPRequestHandler):
             assert self.headers.get('Range') == 'bytes=24-27'
             assert self.headers.get('X-Plex-Token') == 'test'
             self.server.ranges.append(self.path)
-            if self.path == '/media/0':
+            assert not self.headers.get('X-Pleazyng-Checkpoint')
+            if self.path in ('/media/0', '/media/4', '/media/5', '/media/6'):
                 return self.send(206, b'ABCD', 'bytes 24-27/40')
             if self.path == '/media/1':
                 return self.send(206, b'ABCD', 'bytes 0-3/40')
@@ -82,6 +87,6 @@ if __name__ == '__main__':
             subprocess.run(['./transport', f'https://localhost:{server.server_port}'],
                            check=True, timeout=35)
             assert server.polls == 2
-            assert server.ranges == [f'/media/{i}' for i in range(4)]
+            assert server.ranges == [f'/media/{i}' for i in range(7)]
         finally:
             server.shutdown()
