@@ -114,7 +114,10 @@ int main(int argc,char **argv){
     assert(timed.metrics.frames==2 && timed.metrics.late==1 && timed.metrics.maximum==50000);
     assert(timed.metrics.aborted==1);timed.motion.anvil_deadline=0;
     assert(timed.metrics.total==90000 && timed.metrics.budget==83334);
-    timed.motion.anvil_skipped=1;plz_measure(&timed,3840,2160);
+    timed.motion.anvil_skipped=timed.motion.pixel_used=1;plz_measure(&timed,3840,2160);
+    assert(timed.metrics.pixel_recovery==1 && timed.metrics.pixel_recovery_late==1);
+    assert(timed.metrics.gpu_applied==1 && !timed.metrics.cpu_applied);
+    timed.motion.pixel_used=0;
     assert(timed.metrics.skipped==1 && timed.metrics.frames==2 && timed.metrics.total==90000);
     timed.motion.anvil_skipped=0;
     timed.motion.anvil_unavailable=1;

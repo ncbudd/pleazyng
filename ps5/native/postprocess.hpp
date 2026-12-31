@@ -24,7 +24,14 @@ static void plz_measure(plz_post *s,int w,int h){
     plz_anvil_stats *m=&s->metrics;
     if(m->quality!=s->motion.quality || m->width!=w || m->height!=h)
         *m=(plz_anvil_stats){.width=w,.height=h,.quality=s->motion.quality};
-    if(s->motion.anvil_skipped){++m->skipped;return;}
+    if(s->motion.anvil_skipped){
+        ++m->skipped;
+        if(s->motion.pixel_used){
+            ++m->pixel_recovery;
+            if(s->midpoint_us>s->interval_us)++m->pixel_recovery_late;
+        }
+        return;
+    }
     // The adaptive policy may already have changed for the next frame.
     int factor=s->motion.anvil_factor?s->motion.anvil_factor:plz_anvil_factor(m->quality,w,h);
     m->graph_width=(plz_anvil_extent(w,factor)+15)&~15;

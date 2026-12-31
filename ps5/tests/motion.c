@@ -332,6 +332,29 @@ static void check_uhd(int quality,int count){
         }
     }
     assert(!plz_interpolate(&m,f[0],0,0));
+    if(quality==1 || quality==2){
+        plz_compute compute={.prepare=prepare_deadline};
+        m.compute=&compute;
+        int initial=prepare_calls,late=0;
+        int64_t total=0,peak=0;
+        for(int i=1;i<=26;i++){
+            int64_t t=av_gettime_relative();
+            assert(plz_interpolate(&m,f[i%2],(int64_t)i*41666,0));
+            int64_t dt=av_gettime_relative()-t;
+            if(i==1 || i==26){
+                assert(m.anvil_deadline && !m.pixel_used && !m.anvil_skipped);
+                assert(prepared_width==3840 && prepared_height==2160 && prepared_quality==quality);
+            }else{
+                assert(m.pixel_used && m.anvil_skipped && !m.anvil_used && !m.anvil_factor);
+                late+=dt>41666;total+=dt;if(dt>peak)peak=dt;
+            }
+        }
+        assert(prepare_calls==initial+2);
+        printf("UHD ANVIL-%c simulated timeout: 24/24 Neural Pixel recovery frames, %d late, %.2f ms mean, %.2f ms peak\n",
+               quality==1?'S':'M',late,total/24000.,peak/1000.);
+        plz_motion_reset(&m);av_frame_free(&f[0]);av_frame_free(&f[1]);
+        return;
+    }
     int used=0,aborted=0,late=0,skipped=0,timely[3]={0};
     int64_t peak=0,total=0;
     for(int i=1;i<=count;i++){
@@ -386,6 +409,7 @@ int main(int argc,char **argv){
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");
     int count=frames?atoi(frames):1;
     assert(count>=1 && count<=7200);
+    check_uhd(1,26);check_uhd(2,26);
     model_path=argv[1];check_uhd(3,count);
     model_path=argv[2];check_uhd(4,count);
     // Every confidence value, including exact endpoints and half-way
@@ -451,6 +475,14 @@ int main(int argc,char **argv){
                        base.middle->data[c]+y*base.middle->linesize[c],b->width>>!!c));
     assert(plz_interpolate(&m,a,83332,0));
     assert(!m.anvil_used && !m.anvil_deadline && m.anvil_cooldown==23 && m.anvil_skipped);
+    assert(m.pixel_used);
+    plz_motion recovery={.enabled=1,.quality=PLZ_PIXEL_QUALITY};
+    assert(!plz_interpolate(&recovery,b,41666,0));
+    assert(plz_interpolate(&recovery,a,83332,0));
+    for(int c=0;c<3;c++)for(int y=0;y<(a->height>>!!c);y++)
+        assert(!memcmp(m.middle->data[c]+y*m.middle->linesize[c],
+                       recovery.middle->data[c]+y*recovery.middle->linesize[c],a->width>>!!c));
+    plz_motion_reset(&recovery);
     plz_motion_reset(&m);
     m.quality=3;
     assert(!plz_interpolate(&m,a,0,0));
@@ -469,6 +501,12 @@ int main(int argc,char **argv){
     model_path="/dev/null";
     assert(!plz_interpolate(&m,a,0,0));
     assert(plz_interpolate(&m,b,41666,0) && !m.anvil_used);
+    assert(m.anvil_unavailable && m.anvil_cooldown==24);
+    for(int i=2;i<=25;i++){
+        assert(plz_interpolate(&m,i%2?b:a,i*41666,0));
+        assert(m.pixel_used && m.anvil_skipped && !m.anvil_used && !m.anvil_factor);
+    }
+    assert(plz_interpolate(&m,a,26*41666,0) && !m.pixel_used && m.anvil_unavailable);
     plz_motion_reset(&m);
     // No CPU weights. An expired job and a nonfinite last pixel must
     // both leave every sample of the fallback picture intact.

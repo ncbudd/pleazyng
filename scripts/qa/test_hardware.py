@@ -154,6 +154,13 @@ class Counters(unittest.TestCase):
         self.assertFalse(hardware.ps5_counters(data, "neural"))
         self.assertTrue(hardware.ps5_counters(data, "neural-fast"))
         self.assertTrue(hardware.ps5_counters(data, "neural", provider="gpu"))
+        recovery = dict(data["anvil"], frames=43199, skipped=1, pixelRecovery=1, pixelRecoveryLate=0)
+        issues = hardware.ps5_counters(dict(data, anvil=recovery), "neural")
+        self.assertIn("aborted, skipped or late corrections", issues)
+        self.assertNotIn("inconsistent neural and foreground counts", issues)
+        for change in (dict(pixelRecovery=2), dict(pixelRecoveryLate=2)):
+            with self.assertRaises(ValueError):
+                hardware.ps5_counters(dict(data, anvil=dict(recovery, **change)), "neural")
         model = dict(data["anvil"], gpuApplied=43200, cpuApplied=0, unavailable=0)
         measured = dict(data, anvil=model)
         self.assertFalse(hardware.ps5_counters(measured, "neural", provider="gpu"))

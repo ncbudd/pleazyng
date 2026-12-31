@@ -496,6 +496,9 @@ struct Hub {
                 std::to_string(sample.skipped)+" skipped during recovery",refresh);
         }else if(!measured)add("ANVIL","No model attempts measured this session","",refresh);
         if(measured){
+            if(sample.pixel_recovery)
+                add("Neural Pixel recovery",std::to_string(sample.pixel_recovery)+" full-resolution blends",
+                    std::to_string(sample.pixel_recovery_late)+" late",refresh);
             add(sample.quality==PLZ_PIXEL_QUALITY?"Pixel provider":"ANVIL providers",std::to_string(sample.gpu_applied)+" GPU  /  "+
                 std::to_string(sample.cpu_applied)+" CPU corrections",
                 std::to_string(sample.unavailable)+" unavailable",refresh);
@@ -849,6 +852,10 @@ struct Hub {
             number(o,"frames",a.frames);number(o,"aborted",a.aborted);number(o,"skipped",a.skipped);number(o,"late",a.late);number(o,"slowestUs",a.maximum);
             number(o,"gpuApplied",a.gpu_applied);number(o,"cpuApplied",a.cpu_applied);
             number(o,"unavailable",a.unavailable);
+            if(a.quality!=PLZ_PIXEL_QUALITY){
+                number(o,"pixelRecovery",a.pixel_recovery);
+                number(o,"pixelRecoveryLate",a.pixel_recovery_late);
+            }
             number(o,"totalUs",a.total);number(o,"budgetUs",a.budget);
         }
         const auto grid=mosaic.gridStats();

@@ -818,7 +818,15 @@ def ps5_counters(data, route, fps=24, provider=None):
                 issues.append("expected a UHD ANVIL Fast graph")
         elif model["quality"] not in (1, 2) or graph != (3840, 2160):
             issues.append("full-size inference not measured")
-        if model["frames"] - model["aborted"] != source["corrections"]:
+        # Foreground corrections include Neural Pixel during ANVIL backoff.
+        # Provider and ANVIL timing totals count only actual graph attempts.
+        recovery = 0
+        if "pixelRecovery" in model or "pixelRecoveryLate" in model:
+            integers(model, ("pixelRecovery", "pixelRecoveryLate"))
+            recovery = model["pixelRecovery"]
+            if pixel or not model["pixelRecoveryLate"] <= recovery <= model["skipped"]:
+                raise ValueError("Inconsistent Neural Pixel recovery counts")
+        if model["frames"] - model["aborted"] + recovery != source["corrections"]:
             issues.append("inconsistent neural and foreground counts")
         if model["frames"] <= model["aborted"]:
             issues.append("no applied corrections")

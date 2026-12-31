@@ -794,12 +794,15 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         b->color_trc!=AVCOL_TRC_SMPTE2084 && b->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
         b->colorspace!=AVCOL_SPC_BT2020_NCL && b->colorspace!=AVCOL_SPC_BT2020_CL;
     const int try_anvil=eligible && !s->anvil_cooldown;
+    // During ANVIL backoff keep learned blending at source resolution.
+    // Never change the base picture used by a real ANVIL attempt.
+    const int pixel_blend=pixel || (eligible && s->anvil_cooldown);
     if(try_anvil && !s->refine && !plz_anvil_expired(deadline))
         s->refine=av_mallocz(sizeof(*s->refine));
     // Both ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
-                           .pixel=pixel,.ssse3=av_get_cpu_flags()&AV_CPU_FLAG_SSSE3};
+                           .pixel=pixel_blend,.ssse3=av_get_cpu_flags()&AV_CPU_FLAG_SSSE3};
     if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,b->height>=2160?6:4);
     if(s->workers)avpriv_slicethread_execute(s->workers,PLZ_FLOW_BANDS,0);
     else plz_motion_rows(&s->work,0,0,1,1);
@@ -807,7 +810,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     for(int i=0;i<PLZ_FLOW_BANDS;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.
     ok=tiles && poor*3<tiles;
-    s->pixel_used=ok && pixel;
+    s->pixel_used=ok && pixel_blend;
     if(ok && eligible && s->anvil_cooldown){
         --s->anvil_cooldown;
         s->anvil_skipped=1;
@@ -848,6 +851,9 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
             if(s->quality>=3)plz_anvil_fast_miss(&s->fast,baseFactor);
             s->backoff=reduced?0:s->quality<3 || s->backoff>=12?24:s->backoff?2*s->backoff:1;
             s->anvil_cooldown=s->backoff;
+        }else if(s->anvil_unavailable){
+            // Do not reopen missing weights or a failed provider on every pair.
+            s->anvil_cooldown=24;
         }else if(s->anvil_used){
             s->backoff=0;
             if(s->quality>=3){
