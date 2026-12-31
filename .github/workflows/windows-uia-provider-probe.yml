@@ -1,9 +1,22 @@
 # packer-windows-jit-v1
 name: Windows Flutter UI Automation provider probe
-run-name: action:windows-uia-probe:pool:private
+run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
 
 on:
   workflow_dispatch:
+    inputs:
+      action:
+        description: Run the stock Flutter UI Automation provider probe.
+        required: true
+        type: choice
+        default: windows-uia-probe
+        options: [windows-uia-probe]
+      runner_pool:
+        description: Require private ephemeral JIT runners.
+        required: true
+        type: choice
+        default: private
+        options: [private]
 
 permissions:
   contents: read

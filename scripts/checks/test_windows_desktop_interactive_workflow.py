@@ -212,6 +212,15 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
     def test_windows_uia_probe_uses_the_manual_private_windows_jit_route(self) -> None:
         self.assertTrue(self.windows_uia_source.startswith("# packer-windows-jit-v1\n"))
         self.assertEqual(set(self.windows_uia_workflow["on"]), {"workflow_dispatch"})
+        dispatch = self.windows_uia_workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["action"]["options"], ["windows-uia-probe"])
+        self.assertEqual(dispatch["action"]["required"], "true")
+        self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
+        self.assertEqual(dispatch["runner_pool"]["required"], "true")
+        self.assertEqual(
+            self.windows_uia_workflow["run-name"],
+            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
+        )
         job = self.windows_uia_workflow["jobs"]["probe"]
         self.assertIn('"group":"packer-windows"', job["runs-on"])
         self.assertIn('"gha-{0}-windows-uia-provider-probe"', job["runs-on"])
