@@ -749,6 +749,11 @@ extern "C" void pleazyng_background(){
     auto &app=evo::Application::getInstance();
     h.partyTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
+    h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
+}
+extern "C" bool pleazyng_room_bound(){return plz::hub().party.bound;}
+extern "C" double pleazyng_bookmark(const char *key,double value){
+    return plz::hub().playbackBookmark(key,value);
 }
 extern "C" bool pleazyng_queue_finished(){
     auto &h=plz::hub();
@@ -758,14 +763,37 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController *player,double targ
     return plz::hub().partyInput(player,target);
 }
 extern "C" void pleazyng_stop_background(){
-    auto &h=plz::hub();h.cancelDownloads();h.recorder.shutdown();h.party.leave();h.party.socket.shutdown();
+    auto &h=plz::hub();h.flushOffline();h.cancelDownloads();h.recorder.shutdown();h.party.leave();h.party.socket.shutdown();
 }''')
     controller=app / 'core/src/services/PlaybackController.cpp'
     replace(controller,'#include "evo/services/PlaybackController.hpp"','''#include "evo/services/PlaybackController.hpp"
 extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
     screen=app / 'core/src/screens/PlayerScreen.cpp'
     replace(screen,'#include "evo/screens/PlayerScreen.hpp"','''#include "evo/screens/PlayerScreen.hpp"
+#include "pleazyng/playback_tools.hpp"
+#include "evo_audio_gain.h"
+extern "C" double pleazyng_bookmark(const char*,double);
+extern "C" bool pleazyng_room_bound();
 extern "C" bool pleazyng_queue_finished();''')
+    replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
+    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools.opened=false;')
+    replace(screen,'    /* #238: a Rewind/Forward double tap on the PS5 Media Remote. */',
+            '    if(plz_player_input(playback,pressed))return true;')
+    replace(screen,'    playback->tickScrubAutoCommit();','''    playback->tickScrubAutoCommit();
+    PlzEngine engine{playback};
+    plztv::playbackTools.update(engine,NowMs());''')
+    replace(screen,'    bool wantsControls = playback->isMusicMode()',
+            '    bool wantsControls = plztv::playbackTools.opened || playback->isMusicMode()')
+    osd=app/'ui_kit/src/evo_hui_osd.cpp'
+    replace(osd,'#include "evo_hui_osd.hpp"','''#include "evo_hui_osd.hpp"
+#include "pleazyng/playback_tools.hpp"
+#include "pleazyng/tv_tokens.hpp"''')
+    replace(osd,'void OsdScreen::draw(DrawList &list, const Context &ctx) const',
+            '#include "pleazyng/player_draw.hpp"\nvoid OsdScreen::draw(DrawList &list, const Context &ctx) const')
+    replace(osd,'    if (hud_on_)\n        draw_stats(list, ctx);',
+            '    if (hud_on_)draw_stats(list,ctx);\n    plz_player_draw(list,ctx);')
+    replace(osd,'    hints[n++] = {ui::Button::square, "Info"};',
+            '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "Tools"};')
     replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',
             '        const bool finished = playback_finished(playback->getPositionSeconds(), now) && !pleazyng_queue_finished();')
     replace(controller,'    setPaused(!isPaused());','    if(!pleazyng_room_input(this,-1))setPaused(!isPaused());')

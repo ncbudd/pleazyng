@@ -15,7 +15,34 @@ inline const std::vector<std::string>& optionalSidebarTabs(){
     };
     return ids;
 }
+struct StreamControls {
+    int mbps=0,deadZone=0;
+    bool swap=false,invert=false,touch=true,motion=true;
+    void writeTo(cJSON* dest)const{
+        auto *o=cJSON_CreateObject();cJSON_AddItemToObject(dest,"streamControls",o);
+        cJSON_AddNumberToObject(o,"mbps",mbps);
+        cJSON_AddNumberToObject(o,"deadZone",deadZone);
+        cJSON_AddItemToObject(o,"swap",cJSON_CreateBool(swap));cJSON_AddItemToObject(o,"invert",cJSON_CreateBool(invert));
+        cJSON_AddItemToObject(o,"touch",cJSON_CreateBool(touch));cJSON_AddItemToObject(o,"motion",cJSON_CreateBool(motion));
+    }
+    bool readFrom(const cJSON* parent){
+        const auto *o=cJSON_GetObjectItemCaseSensitive(parent,"streamControls");
+        if(!o){*this={};return true;}
+        if(!cJSON_IsObject(o))return false;
+        auto field=[o](const char* name){return cJSON_GetObjectItemCaseSensitive(o,name);};
+        auto *rate=field("mbps"),*zone=field("deadZone");
+        if(!cJSON_IsNumber(rate) || !cJSON_IsNumber(zone) || rate->valueint!=rate->valuedouble ||
+           zone->valueint!=zone->valuedouble || zone->valueint<0 || zone->valueint>30 ||
+           (rate->valueint!=0 && (rate->valueint<5 || rate->valueint>150)))return false;
+        for(auto k:{"swap","invert","touch","motion"})if(!cJSON_IsBool(field(k)))return false;
+        mbps=rate->valueint;deadZone=zone->valueint;
+        swap=cJSON_IsTrue(field("swap"));invert=cJSON_IsTrue(field("invert"));
+        touch=cJSON_IsTrue(field("touch"));motion=cJSON_IsTrue(field("motion"));
+        return true;
+    }
+};
 struct PortableSettings {
+    StreamControls streaming;
     std::string homeKeys="0123";
     std::vector<std::string> foldedTabs;
     std::string appLanguage="en";
@@ -98,7 +125,7 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         (next.directHeight==720 || next.directHeight==1080 || next.directHeight==1440 || next.directHeight==2160) &&
         integer("directFps",next.directFps,30,120) &&
         (next.directFps==30 || next.directFps==60 || next.directFps==120) &&
-        boolean("directHevc",next.directHevc) &&
+        boolean("directHevc",next.directHevc) && next.streaming.readFrom(settings) &&
         boolean("keepPictures",next.keepPictures) &&
         boolean("autoFel",next.autoFel) &&
         boolean("groupByServer",next.groupByServer) &&
@@ -168,6 +195,7 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddItemToObject(settings,"homeClock",cJSON_CreateBool(value.homeClock));
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
+    value.streaming.writeTo(settings);
     cJSON_AddNumberToObject(settings,"directHeight",value.directHeight);
     cJSON_AddNumberToObject(settings,"directFps",value.directFps);
     cJSON_AddItemToObject(settings,"directHevc",cJSON_CreateBool(value.directHevc));

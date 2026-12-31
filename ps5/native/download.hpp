@@ -57,7 +57,7 @@
             }
             // Only the server's own download endpoint determines access.
             // Never issue a request to a path or URL from the metadata.
-            startTransfer(host+"/Items/"+id+"/Download",item->title,ext,size_t(length->valuedouble),credential,false);
+            startTransfer(host+"/Items/"+id+"/Download",item->title,ext,size_t(length->valuedouble),credential,false,item);
         });
     }
     void downloadPlex(TitlePtr item){
@@ -91,7 +91,7 @@
                 }
                 if(!best){h.page.hint="No downloadable Plex Direct Play file";return;}
                 h.startTransfer(string(best->url)+"?download=1",task->item->title,
-                    extension(string(".")+best->container),size_t(key.size),key.header,false);
+                    extension(string(".")+best->container),size_t(key.size),key.header,false,task->item);
             },req)!=0){
             delete req;busy=false;loading="Connecting";page.hint="Reconnect the Plex server and try again.";
         }
@@ -108,11 +108,12 @@
             if(lstat(path.c_str(),&st) || !S_ISREG(st.st_mode) || std::remove(path.c_str())){
                 page.hint="Could not remove this download";return;
             }
+            std::remove(offlineSidecar(path).c_str());
             positions.erase(path);recent_forget(path.c_str());
             bookmarks.erase(std::remove_if(bookmarks.begin(),bookmarks.end(),[&](auto &b){
                 return b.key==keyFor(path);
             }),bookmarks.end());
-            if(dir==evo_data_path("Downloads"))setPick("local:Downloads/"+name,name,false);
+            if(dir==downloadsRoot())setPick("local:Downloads/"+name,name,false);
             else save();
             folder(dir,false,true,false,false,filter);
             page.pos=std::min(prior,std::max(0,int(page.rows.size())-1));

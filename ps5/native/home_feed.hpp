@@ -268,6 +268,7 @@
         for(int i=0;i<recent_file_count;i++){
             const auto &r=recent_files[i];
             string title=r.title,path=r.path;
+            if(!visibleDownload(path))continue;
             if(path.empty())continue;
             if(title.empty() || title.find("://")!=string::npos)title=pleazyng::origin(path.c_str());
             const double position=r.last_pos;

@@ -132,6 +132,8 @@
         appearance.clock=value.homeClock;
         appearance.clockFormat=static_cast<plztv::ClockFormat>(value.clockFormat);
         appearance.badges=value.posterBadges;
+        padControls=value.streaming;
+        pcQuality.mbps=padControls.mbps;
         pcQuality.height=value.directHeight;
         pcQuality.fps=value.directFps;
         pcQuality.hevc=value.directHevc;
@@ -214,6 +216,7 @@
         const bool oldDeckDirty=deckDirty;
         if(!save()){page.hint="Could not save the current profile before switching.";return;}
         const bool oldRecentQueriesDirty=recentQueriesDirty;
+        flushOffline();offline={};
         if(!profileStore.setActive(id)){
             page.hint="Could not activate that profile.";return;
         }

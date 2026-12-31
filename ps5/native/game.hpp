@@ -9,6 +9,7 @@
         bool avc=false,stereo=false,analog=false,videoPending=false,audioPending=false,padPending=false;
         bool alongside=false,large=true,direct=false;
         uint32_t lastButtons=0;
+        bool suspended=false,consumeChord=false;
         vector<string> input;
         bool live()const{return direct || !key.empty();}
     } game;
@@ -98,8 +99,15 @@
         using namespace PadButtons;
         if(!visible || !game.live())return false;
         uint32_t pressed=keys & ~game.lastButtons;game.lastButtons=keys;
+        if((keys&TouchPad) && (keys&Options)){endGame("Game closed");abandonResolution();return true;}
+        if((keys&TouchPad) && (keys&L3) && (pressed&(TouchPad|L3)) && !game.consumeChord){
+            game.suspended=!game.suspended;game.consumeChord=true;
+        }
+        if(!(keys&(TouchPad|L3)))game.consumeChord=false;
+        if(game.suspended || game.consumeChord){
+            keys=0;lx=ly=rx=ry=128;lt=rt=0;extra=nullptr;
+        }
         if((keys&TouchPad) && (!game.direct || (keys&Options) || game.alongside)){
-            if(keys&Options){endGame("Game closed");abandonResolution();return true;}
             if(mosaic.active){
                 if(pressed&Triangle){
                     game.large=!game.large;
@@ -118,8 +126,19 @@
             }
             keys=0;lx=ly=rx=ry=128;lt=rt=0;extra=nullptr;
         }
+        if(padControls.swap && bool(keys&Cross)!=bool(keys&Circle))keys^=Cross|Circle;
+        if(padControls.invert && ry!=128)ry=std::clamp(256-ry,0,255);
+        if(padControls.deadZone){
+            auto centre=[this](int& v){if(std::abs(v-128)*100<128*padControls.deadZone)v=128;};
+            centre(lx);centre(ly);centre(rx);centre(ry);
+        }
         if(game.direct){
             PcStream::Pad pad=extra?*extra:PcStream::Pad{};
+            if(!padControls.touch)pad.count=0;
+            if(!padControls.motion){
+                for(auto& v:pad.gyro)v=0;
+                for(auto& v:pad.acceleration)v=0;
+            }
             pad.keys=keys;pad.lx=lx;pad.ly=ly;pad.rx=rx;pad.ry=ry;pad.lt=lt;pad.rt=rt;
             computer.input(pad);return true;
         }
@@ -128,7 +147,7 @@
         for(int i=0;i<15;i++)if(keys&mapping[i])mask|=1<<i;
         string body="{\"mask\":"+std::to_string(mask);
         if(game.analog){
-            auto axis=[](int v){return std::abs(v-128)<10?0:std::clamp((v-128)*258,-32767,32767);};
+            auto axis=[this](int v){return !padControls.deadZone && std::abs(v-128)<10?0:std::clamp((v-128)*258,-32767,32767);};
             body+=",\"axes\":["+std::to_string(axis(lx))+","+std::to_string(axis(ly))+","+
                 std::to_string(axis(rx))+","+std::to_string(axis(ry))+","+
                 std::to_string(lt*32767/255)+","+std::to_string(rt*32767/255)+"]";

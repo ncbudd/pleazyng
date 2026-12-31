@@ -4,6 +4,28 @@
     unsigned pcRevision=0;
     bool pcMenu=false,pcAlongside=false,legacyGateway=false;
     PcStream::Quality pcQuality;
+    StreamControls padControls;
+    void streamingControls(bool remember=true){
+        show("Streaming controls","Touchpad + L3 suspends or resumes game input. Touchpad + Options closes the session.",remember);
+        auto refresh=[this]{
+            int pos=page.pos;pcQuality.mbps=padControls.mbps;bool saved=save();
+            streamingControls(false);page.pos=pos;
+            if(!saved)page.hint="Changes apply this session only. Check profile storage.";
+        };
+        auto toggle=[this,refresh](string title,string hint,bool *setting){
+            add(title,hint,*setting?"On":"Off",[setting,refresh]{*setting=!*setting;refresh();});
+        };
+        add("Stick dead zone","Ignore small movements around the centre",padControls.deadZone?std::to_string(padControls.deadZone)+"%":"Default",[this,refresh]{
+            padControls.deadZone=(padControls.deadZone+5)%35;refresh();
+        });
+        toggle("Swap Cross and Circle","Change the buttons sent to the host",&padControls.swap);
+        toggle("Invert right stick Y","Reverse vertical camera input",&padControls.invert);
+        toggle("Touch input","Forward touch contacts on supported direct streams",&padControls.touch);
+        toggle("Motion input","Forward motion sensors on supported direct streams",&padControls.motion);
+        add("Reset controls","Restore controller defaults","",[this,refresh]{
+            int rate=padControls.mbps;padControls={};padControls.mbps=rate;refresh();
+        });
+    }
     string sunshine;
     static bool pcAddress(const string& value,string& host,int& port){
         size_t split=value.find(':');
@@ -24,7 +46,8 @@
             page.hint="Enter a hostname or IPv4 address and an optional port";return;
         }
         if(together && (panes.empty() || panes.size()>3)){page.hint="Choose one to three other panes";return;}
-        string dir=evo_data_path("game-hosts");
+        const auto& owner=profileStore.activeId();
+        string dir=evo_data_path(owner=="default"?"game-hosts":("game-hosts-"+owner).c_str());
         struct stat st{};
         if((mkdir(dir.c_str(),0700) && errno!=EEXIST) || stat(dir.c_str(),&st) || !S_ISDIR(st.st_mode)){
             page.hint="Cannot open the game pairing directory";return;
@@ -120,6 +143,16 @@
         });
         add("Legacy gateway fallback","Allow lower-resolution JPEG on old servers",legacyGateway?"Allowed":"Off",
             [this,refresh]{legacyGateway=!legacyGateway;refresh();});
+        add("Streaming controls","Sticks, buttons, motion and touch","",[this]{streamingControls();});
+        add("Stream bitrate","Direct Steam and Moonlight sessions",pcQuality.mbps?std::to_string(pcQuality.mbps)+" Mbps":"Automatic",[this,refresh]{
+            show("Stream bitrate","Request a bitrate without changing resolution or frame rate.");
+            for(int speed:{0,5,10,15,20,30,40,50,60,80,100,120,150}){
+                add(speed?std::to_string(speed)+" Mbps":"Automatic",speed?"Maximum requested video bitrate":"Based on resolution and frame rate",
+                    speed==pcQuality.mbps?"Selected":"",[this,speed,refresh]{
+                        padControls.mbps=pcQuality.mbps=speed;back();refresh();
+                    });
+            }
+        });
         add("Video codec","Stereo Opus   /   "+std::to_string(pcQuality.bitrate()/1000)+" Mbps",
             pcQuality.hevc?"HEVC or AVC":"AVC",[this,refresh]{pcQuality.hevc=!pcQuality.hevc;refresh();});
     }

@@ -35,7 +35,7 @@
         if(privateGateway().route(url.c_str(),mapped,sizeof mapped,key,sizeof key,ca,sizeof ca)!=0){
             page.hint="Use the media server DVR for a paired private connection.";return;
         }
-        string root=evo_data_path("Downloads");
+        string root=downloadsRoot();
         mkdir(root.c_str(),0700);
         struct stat st{};
         if(lstat(root.c_str(),&st)||!S_ISDIR(st.st_mode)){page.hint="Downloads unavailable.";return;}
@@ -84,7 +84,7 @@
             }
         }
         add("Open Downloads","Recordings are available to users of this console","",[this]{
-            folder(evo_data_path("Downloads"),false,true);
+            folder(downloadsRoot(),false,true);
         });
     }
     void liveSources(){

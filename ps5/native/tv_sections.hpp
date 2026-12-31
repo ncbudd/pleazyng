@@ -56,6 +56,7 @@
             show("Downloads","Offline files and subscriptions");
             add("Download queue","Active rules and pending downloads",downloads.active?"Active":"Idle",[this]{downloadQueue();});
             add("Saved downloads","Browse files stored on this console","",[this]{destinations.rows[tabIndex("downloads")].choose();});
+            add("Sync playback","Review offline progress and send it to the original account","",[this]{offlineMenu();});
             add("Automatic downloads","Manage subscriptions and run a check","",[this]{downloadRules();});
         });
         add("Services","Accounts, private connections and streaming services","",[this]{

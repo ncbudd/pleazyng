@@ -39,11 +39,13 @@ public:
     struct Quality {
         int height=2160,fps=60;
         bool hevc=true;
+        int mbps=0;
         bool valid()const{
-            return (height==720 || height==1080 || height==1440 || height==2160) &&
+            return (mbps==0 || (mbps>=5 && mbps<=150)) && (height==720 || height==1080 || height==1440 || height==2160) &&
                    (fps==30 || fps==60 || fps==120);
         }
         int bitrate()const{
+            if(mbps>=5 && mbps<=150)return mbps*1000;
             int rate=height==2160?80000:height==1440?40000:height==1080?20000:10000;
             return fps==120?rate*3/2:fps==30?rate*2/3:rate;
         }

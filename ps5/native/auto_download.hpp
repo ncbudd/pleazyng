@@ -97,6 +97,7 @@
     void startDownloads(){
         if(downloads.active || downloads.rules.empty())return;
         if(!downloader)downloader=std::make_unique<Hub>();
+        downloader->downloadOwner=profileStore.activeId();
         downloader->visible=true;
         downloader->transferAllowed=[this]{
             auto &d=downloads;

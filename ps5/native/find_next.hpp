@@ -31,6 +31,11 @@
         if(root.empty())return {};
         return root+(root.back()=='/'?"":"/")+relative;
     }
+    string localPickFile(const string& ref)const{
+        auto file=localPickPath(ref);
+        if(!file.empty() && ref.rfind("local:Downloads/",0)==0)return downloadsRoot()+"/"+ref.substr(16);
+        return file;
+    }
     static bool seriesPick(const string& key){
         string provider,id;
         if(!splitSource(key,provider,id))return false;
@@ -39,7 +44,7 @@
                restorable("evo://"+provider+"/i:"+id.substr(4));
     }
     void localOpen(const string& ref,const string& title){
-        auto path=localPickPath(ref);
+        auto path=localPickFile(ref);
         struct stat st{};
         if(path.empty() || lstat(path.c_str(),&st) || !S_ISREG(st.st_mode)){
             page.hint="This file is no longer available.";return;
@@ -53,7 +58,7 @@
         if(base.empty())return;
         if(base.back()!='/')base+='/';
         for(string shelf:{"Books","Music","Comics","Audiobooks","Magazines","Downloads"}){
-            auto path=base+shelf;
+            auto path=shelf=="Downloads"?downloadsRoot():base+shelf;
             struct stat st{};
             if(lstat(path.c_str(),&st) || !S_ISDIR(st.st_mode))continue;
             auto *dir=opendir(path.c_str());
@@ -62,7 +67,7 @@
             while(auto *entry=readdir(dir)){
                 string title=entry->d_name,ref="local:"+shelf+"/"+title;
                 if(!validPick(ref,title))continue;
-                string file=localPickPath(ref);
+                string file=localPickFile(ref);
                 if(lstat(file.c_str(),&st) || !S_ISREG(st.st_mode))continue;
                 bool audio=audible(extension(title));
                 bool video=videoFile(extension(title));

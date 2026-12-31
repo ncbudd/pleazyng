@@ -16,14 +16,14 @@
              ((item->provider=="jellyfin" || item->provider=="emby") && item->id.rfind("a:",0)==0 &&
               !safeId(item->id.substr(2)).empty()));
     }
-    static bool musicPath(const string& path,bool exists){
+    bool musicPath(const string& path,bool exists)const{
         if(path.empty() || path.size()>=sizeof(recent_files[0].path) || !audible(extension(path)) ||
            path.find_first_of("?#\\\r\n")!=string::npos || path.find("://")!=string::npos)return false;
         string data=evo_data_dir();
         if(data.empty())return false;
         if(data.back()!='/')data+='/';
         size_t pos=0;
-        for(string root:{data+"Music/",data+"Audiobooks/",data+"Downloads/",string("/mnt/usb0/"),
+        for(string root:{data+"Music/",data+"Audiobooks/",data+downloadsFolder()+"/",downloadsRoot()+"/",string("/mnt/usb0/"),
                          string("/mnt/usb1/"),string("/mnt/usb2/"),string("/mnt/usb3/")})
             if(path.rfind(root,0)==0){pos=root.size();break;}
         if(!pos)return false;
@@ -40,7 +40,7 @@
             pos=slash+1;
         }
     }
-    static bool safeSong(const Song& song){
+    bool safeSong(const Song& song)const{
         if(!Party::validText(song.title,256) || song.title.find("://")!=string::npos)return false;
         if(song.scope.empty())return musicPath(song.ref,false);
         string provider,id;
@@ -68,7 +68,7 @@
         auto raw=readSmall(musicFile(),4u<<20);
         if(raw.empty())return;
         Json j(cJSON_Parse(raw.c_str()),cJSON_Delete);
-        auto read=[](cJSON *a,vector<Song>& out,size_t limit){
+        auto read=[this](cJSON *a,vector<Song>& out,size_t limit){
             if(!cJSON_IsArray(a))return;
             for(auto p=a->child;p && out.size()<limit;p=p->next){
                 Song s{str(p,"ref"),str(p,"title"),str(p,"scope")};
@@ -88,7 +88,7 @@
     }
     bool saveMusic(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
-        auto write=[](const vector<Song>& songs){
+        auto write=[this](const vector<Song>& songs){
             auto list=cJSON_CreateArray();
             for(auto &song:songs){
                 if(!safeSong(song))continue;

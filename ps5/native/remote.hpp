@@ -42,6 +42,7 @@
         string path,temp,title,url,ext,auth;
         size_t size=0,pos=0;
         bool openAfter=true;
+        OfflineCopy copy;
         FILE* fd=nullptr;
         ~Transfer(){if(fd)std::fclose(fd);if(!temp.empty())std::remove(temp.c_str());}
     };
@@ -64,6 +65,8 @@
                 page.hint="Unable to finish the download";return;
             }
             file->temp.clear();delivered=Delivery::Saved;page.hint="Saved in Downloads";
+            if(!file->copy.id.empty() && !storeOffline(file->copy))
+                page.hint="Downloaded. Could not save the progress link.";
             if(!file->openAfter)return;
             if(readable(file->ext))readBook(file->path,file->title);
             else play(file->path,file->title);
@@ -77,13 +80,13 @@
         if(ext=="pdf" && size>PdfDocument::maxFile){page.hint="PDF exceeds 160 MiB";return;}
         startTransfer(url,name,ext,size,remoteAuth,true);
     }
-    void startTransfer(const string& url,const string& name,const string& ext,size_t size,const string& auth,bool openAfter){
+    void startTransfer(const string& url,const string& name,const string& ext,size_t size,const string& auth,bool openAfter,TitlePtr source=nullptr){
         if(busy || origin(url).empty() || (!readable(ext) && !audible(ext) && !videoFile(ext)) ||
            size>(1ull<<43)){page.hint="Unsupported download";return;}
         auto file=std::make_shared<Transfer>();
         file->url=url;file->title=name;file->ext=ext;file->auth=auth;file->size=size;
         file->openAfter=openAfter;
-        string root=evo_data_path("Downloads");
+        string root=downloadsRoot();
         mkdir(root.c_str(),0700);
         struct stat st{};
         if(lstat(root.c_str(),&st) || !S_ISDIR(st.st_mode)){page.hint="Downloads unavailable";return;}
@@ -91,6 +94,10 @@
         if(!openAfter && !lstat(file->path.c_str(),&st)){
             if(S_ISREG(st.st_mode) && (!size || uint64_t(st.st_size)==size))delivered=Delivery::Present;
             page.hint="Already saved. Remove this copy in Downloads to download again.";return;
+        }
+        if(source){
+            auto identity=offlineIdentity(source->provider,source->id);
+            if(!identity.empty())file->copy={file->path,source->provider,source->id,identity,size};
         }
         file->temp=file->path+(transferAllowed?".queue.":".manual.")+std::to_string(std::time(nullptr))+"."+std::to_string(++generation)+".part";
         file->fd=std::fopen(file->temp.c_str(),"wbx");

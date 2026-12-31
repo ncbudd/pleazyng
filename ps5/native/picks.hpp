@@ -406,7 +406,7 @@
                     status=t->played?"Watched":t->resume>0?"In progress":"";
                 }
             }
-            string file=localPickPath(p.ref);
+            string file=localPickFile(p.ref);
             if(!file.empty()){
                 info+="    "+extension(file);
                 if(positions.count(file) || recent_lookup(file.c_str())>0)status="In progress";

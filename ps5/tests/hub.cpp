@@ -2415,6 +2415,38 @@ int main(int argc,char** argv){
                 header==(emby?"X-Emby-Token: test":"Authorization: MediaBrowser test"));
             reply("12345");assert(h.page.hint=="Saved in Downloads");h.back();
         }
+        struct LocalPlayer {
+            struct Source {std::string provider;} source;
+            bool isActive(){return !path.empty();}
+            Source& getSource(){return source;}
+            std::string path;
+            std::string getCurrentFilePath(){return path;}
+            double position=45;
+            double getPositionSeconds(){return position;}
+            double getDurationSeconds(){return 120;}
+        } offlinePlayer;
+        auto root=h.downloadsRoot();
+        auto comedy=h.filename("Comedy","https://jelly.example.org/media/Items/episode/Download","mp4");
+        offlinePlayer.path=root+"/"+comedy;
+        h.offlineTick(&offlinePlayer,false);
+        auto meta=h.loadOffline(offlinePlayer.path);
+        assert(meta.pending && meta.position==45000 && meta.duration==120000 && meta.provider=="jellyfin");
+        auto raw=plz::readSmall(h.offlineSidecar(offlinePlayer.path),16384);
+        assert(raw.find("https:")==std::string::npos && raw.find("MediaBrowser")==std::string::npos);
+        h.offlineMenu();click(comedy.c_str());switchedAccount=true;click("Send playback");
+        assert(!callback && h.loadOffline(offlinePlayer.path).pending);
+        switchedAccount=false;click(comedy.c_str());click("Send playback");
+        assert(url=="https://jelly.example.org/media/Sessions/Playing/Stopped" && verb=="POST" &&
+            post==R"({"ItemId":"episode","PositionTicks":450000000})");
+        reply("",503);assert(h.loadOffline(offlinePlayer.path).pending);
+        click(comedy.c_str());click("Send playback");offlinePlayer.position=68;h.offlineTick(&offlinePlayer,false);
+        reply("",204);assert(h.loadOffline(offlinePlayer.path).pending);
+        click("Refresh");click(comedy.c_str());click("Send playback");reply("",204);
+        assert(!h.loadOffline(offlinePlayer.path).pending);h.back();
+        h.offlineTick(&offlinePlayer,true);
+        h.downloadOwner="other";assert(!h.visibleDownload(offlinePlayer.path) && h.loadOffline(offlinePlayer.path).id.empty());
+        assert(h.localPickFile("local:Downloads/"+comedy)=="Downloads-other/"+comedy);
+        h.downloadOwner.clear();
         h.collectLocal();int films=0;
         for(auto &c:h.localChoices)if(c.category=="Watch")++films;
         assert(films==3);
@@ -2428,6 +2460,10 @@ int main(int argc,char** argv){
         assert(it!=h.page.rows.end());auto name=it->label;
         click(name);std::string file="Downloads/"+name;
         assert(Application::getInstance().played==file && plz::readSmall(file,3000000)==std::string(2097152,'x')+"last");
+        offlinePlayer.path=file;h.offlineTick(&offlinePlayer,false);
+        h.sendOffline(h.loadOffline(file));
+        assert(verb=="GET" && url=="https://plex.example/:/timeline?ratingKey=42&key=/library/metadata/42&state=stopped&time=68000&duration=120000");
+        h.offlineTick(&offlinePlayer,true);reply("",503);assert(h.loadOffline(file).pending);
         h.input(PadButtons::Options);click("Cancel");assert(!plz::readSmall(file,3000000).empty());
         h.input(PadButtons::Options);click("Confirm");
         assert(h.page.downloadFilter==1);
@@ -2531,9 +2567,12 @@ int main(int argc,char** argv){
     assert(!h.pcMenu && h.sunshine.empty());
     assert(h.pcQuality.height==2160 && h.pcQuality.fps==60 && h.pcQuality.hevc);
     click("Direct stream quality");assert(h.pcQuality.height==1440);
-    click("Frame rate");click("Video codec");
+    click("Frame rate");click("Video codec");click("Stream bitrate");click("50 Mbps");
+    click("Streaming controls");click("Swap Cross and Circle");click("Stick dead zone");click("Invert right stick Y");h.back();
     {plz::Hub restored;restored.load();
+        assert(restored.pcQuality.bitrate()==50000 && restored.padControls.swap && restored.padControls.deadZone==5 && restored.padControls.invert);
         assert(restored.pcQuality.height==1440 && restored.pcQuality.fps==120 && !restored.pcQuality.hevc);}
+    click("Stream bitrate");click("Automatic");click("Streaming controls");click("Reset controls");h.back();
     for(int height:{1080,720,2160}){click("Direct stream quality");assert(h.pcQuality.height==height);}
     click("Frame rate");click("Frame rate");click("Video codec");
     click("Connect to Sunshine");enter("127.0.0.1:1");
@@ -2566,6 +2605,14 @@ int main(int argc,char** argv){
     h.gamePad(0,128,128,128,128,0,0);h.pumpGame();
     assert(post==R"({"mask":513,"axes":[-32767,0,0,0,32767,0]})");reply("",204);
     h.pumpGame();assert(post==R"({"mask":0,"axes":[0,0,0,0,0,0]})");reply("",204);
+    h.padControls.swap=true;h.padControls.invert=true;h.padControls.deadZone=15;
+    h.gamePad(PadButtons::Cross,138,128,128,255,0,0);h.pumpGame();
+    assert(post==R"({"mask":2,"axes":[0,0,0,-32766,0,0]})");reply("",204);
+    h.gamePad(PadButtons::TouchPad|PadButtons::L3,0,128,128,128,255,0);h.pumpGame();
+    assert(h.game.suspended && post==R"({"mask":0,"axes":[0,0,0,0,0,0]})");reply("",204);
+    h.gamePad(PadButtons::Cross,0,128,128,128,0,0);assert(h.game.input.empty());
+    h.gamePad(PadButtons::TouchPad|PadButtons::L3,128,128,128,128,0,0);
+    assert(!h.game.suspended);h.padControls={};
     h.gamePad(PadButtons::TouchPad|PadButtons::Options,128,128,128,128,0,0);
     assert(!h.game.live() && h.picture.empty() && url=="https://games.example.net/roku/end");
     reply("",204);h.back();assert(h.rail());

@@ -245,6 +245,7 @@
         page.browse->query=q;
         for(int i=0;i<recent_file_count;i++){
             string title=recent_files[i].title,path=recent_files[i].path;
+            if(!visibleDownload(path))continue;
             double start=recent_files[i].last_pos;
             if(matchAt(title,q)==string::npos)continue;
             add(title,start>0?"Continue watching":"Recent",pleazyng::origin(path.c_str()),[this,title,path,start]{

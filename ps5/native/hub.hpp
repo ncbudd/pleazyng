@@ -917,6 +917,7 @@ struct Hub {
         value.homeClock=appearance.clock;
         value.clockFormat=static_cast<int>(appearance.clockFormat);
         value.posterBadges=appearance.badges;
+        value.streaming=padControls;
         value.directHeight=pcQuality.height;
         value.directFps=pcQuality.fps;
         value.directHevc=pcQuality.hevc;
@@ -1066,7 +1067,7 @@ struct Hub {
     }
     bool resetNativeSettings(){
         homeKeys="0123";foldedTabs.clear();
-        appearance={};catalogList=false;pcQuality={};startup="discover";appLanguage="en";
+        appearance={};catalogList=false;pcQuality={};padControls={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
         hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
         groupByServer=true;rotateHome=true;
@@ -1271,6 +1272,7 @@ struct Hub {
         cJSON_AddItemToObject(j.get(),"homeClock",cJSON_CreateBool(appearance.clock));
         cJSON_AddNumberToObject(j.get(),"clockFormat",static_cast<int>(appearance.clockFormat));
         cJSON_AddItemToObject(j.get(),"posterBadges",cJSON_CreateBool(appearance.badges));
+        padControls.writeTo(j.get());
         cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
@@ -1439,6 +1441,8 @@ struct Hub {
         if(cJSON_IsNumber(rate))pcQuality.fps=rate->valueint;
         pcQuality.hevc=!cJSON_IsFalse(prop(j.get(),"directHevc"));
         if(!pcQuality.valid())pcQuality={};
+        if(!padControls.readFrom(j.get()))padControls={};
+        pcQuality.mbps=padControls.mbps;
         string host,address=str(j.get(),"sunshine");int port=0;
         if(pcAddress(address,host,port))sunshine=address;
         readPicks(j.get());
@@ -1577,6 +1581,7 @@ struct Hub {
         if(!value.empty())fn(std::move(value));
     }
     void play(const string& url,const string& name,double start=-1){
+        if(!visibleDownload(url)){page.hint="Switch to the profile that downloaded this file.";return;}
         if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
         auto launch=[url,name,start]{
             Application::getInstance().startPlaybackAsync(url.c_str(),
@@ -1645,6 +1650,7 @@ struct Hub {
 #include "gallery.hpp"
 #include "game.hpp"
 #include "direct_menu.hpp"
+#include "offline.hpp"
 #include "remote.hpp"
 #include "download.hpp"
 #include "auto_download.hpp"
@@ -1757,7 +1763,7 @@ struct Hub {
         closedir(dir);
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
-        show(path.substr(path.rfind('/')+1),downloads?"Cross opens a file. Options removes a saved copy.":allFiles?"Cross opens a video, audio file or publication.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
+        show(downloads && path==downloadsRoot()?"Downloads":path.substr(path.rfind('/')+1),downloads?"Cross opens a file. Options removes a saved copy.":allFiles?"Cross opens a video, audio file or publication.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
         if(downloads){
             page.downloadsDir=path;page.downloadFilter=filter;
             static const char* names[]={"All files","Videos","Audio","Reading","In progress"};
@@ -1768,7 +1774,7 @@ struct Hub {
                 });
                 page.pos=filter;
             });
-            if(path==evo_data_path("Downloads"))
+            if(path==downloadsRoot())
                 add("Download queue","Review active subscriptions and pending transfers",this->downloads.active?"Active":"Idle",
                     [this]{downloadQueue();});
         }
@@ -1782,7 +1788,9 @@ struct Hub {
             groupActions(songs);
             if(!songs->empty())page.hint="Cross plays a track. Options opens queue and playlist actions.";
         }
-        if(downloads && path==evo_data_path("Downloads"))
+        if(downloads && path==downloadsRoot())
+            add("Sync playback","Review offline progress and send it to the original account","",[this]{offlineMenu();});
+        if(downloads && path==downloadsRoot())
             add("Automatic downloads","Manage rules and check for new episodes","",[this]{downloadRules();});
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,downloads,allFiles]{folder(path+"/"+name,audio,downloads,true,allFiles);});
         for(auto& name:files){
@@ -1873,6 +1881,7 @@ struct Hub {
                 show("Recent videos","Choose a preview");
                 for(int i=0;i<recent_file_count;++i){
                     string s=recent_files[i].path;
+                    if(!visibleDownload(s))continue;
                     if(!s.compare(0,6,"evo://")){
                         string title=recent_files[i].title;
                         add(title.empty()?pleazyng::origin(s.c_str()):title,pleazyng::origin(s.c_str()),"Add",[this,s,title]{
@@ -1949,7 +1958,7 @@ struct Hub {
             if(id=="explore")add("Explore","Browse libraries and discover new titles","icon_globe",[this]{explore();});
             if(id=="search")add("Search","Search libraries and local files.","icon_keyboard",[this]{search();});
             if(id=="downloads")add("Downloads","Movies, episodes, books and audio saved on this console","icon_download",[this]{
-                string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
+                string root=downloadsRoot();mkdir(root.c_str(),0700);folder(root,false,true);
             });
             if(id=="games")add("Games","Moonlight and Steam Remote Play","icon_gamepad",[this]{streaming();});
             if(id=="profile")add("Profiles",profileStore.active()?"Active: "+profileStore.active()->name:"Manage local profiles",
@@ -2117,6 +2126,7 @@ struct Hub {
             string title=game.large?"Touchpad + Options  Close":
                 "Hold Touchpad    Triangle  Fullscreen    L1 / R1  Pane    Left  Mix    L2 / R2  Volume  "+
                 std::to_string(mosaic.gain[mosaic.focus])+"%";
+            if(game.suspended)title="Input suspended    Touchpad + L3  Resume    Touchpad + Options  Close";
             if(game.direct && pw>0 && ph>0)
                 title+="   "+std::to_string(pw)+" × "+std::to_string(ph)+(computer.hardware()?"  Native":"  FFmpeg");
             p.title=title.c_str();
