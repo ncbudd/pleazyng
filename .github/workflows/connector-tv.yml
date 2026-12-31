@@ -1,4 +1,6 @@
+# ng-runner-policy: private-jit-only-v1
 name: Connector TV checks
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('action:{0}:pool:{1}', inputs.action_tag, inputs.runner_pool_tag) || github.workflow }}
 
 on:
   push:
@@ -10,18 +12,37 @@ on:
       - assets/provider_marks/**
       - test/screens/settings/connector_grid_test.dart
   workflow_dispatch:
+    inputs:
+      action_tag:
+        description: Render and test Connectors at 1080p
+        required: true
+        type: choice
+        options: [ci]
+        default: ci
+      runner_pool_tag:
+        description: Private ephemeral JIT runners only
+        required: true
+        type: choice
+        options: [private]
+        default: private
 
 permissions:
   contents: read
 
 concurrency:
   group: check-connector-tv-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+  cancel-in-progress: false
 
 jobs:
   connector-tv:
     name: Connectors at 1080p and remote input
-    runs-on: ubuntu-24.04
+    if: >-
+      github.repository == 'snapetech-org/pleazyng' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' &&
+        inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private'))
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-connector-tv"]}}', github.run_id)) }}
     timeout-minutes: 25
     env:
       PLEAZYNG_CONNECTOR_TV_CAPTURE: connector-tv-1080p.png
@@ -38,10 +59,7 @@ jobs:
           cache: true
           pub-cache: false
       - name: Install Flutter test dependencies
-        env:
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
-          sudo python3 scripts/configure_hosted_apt.py "$RUNNER_ENVIRONMENT"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang build-essential
           flutter pub get --enforce-lockfile
