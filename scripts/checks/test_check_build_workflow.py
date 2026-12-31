@@ -50,46 +50,6 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertIn("startsWith(inputs.macos_compilation_job_id, 'retry-after:')", run_name)
         self.assertIn("format(':{0}', inputs.macos_compilation_job_id)", run_name)
 
-    def test_rosetta_candidate_uses_blobless_sparse_checkout(self):
-        jobs = yaml.safe_load(self._workflow())['jobs']
-        steps = jobs['candidate-intel']['steps']
-        checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
-
-        self.assertEqual(checkout['with']['filter'], 'blob:none')
-        self.assertIs(checkout['with']['sparse-checkout-cone-mode'], False)
-        self.assertEqual(
-            set(checkout['with']['sparse-checkout'].splitlines()),
-            {
-                '/native/elf_exports.cmake',
-                '/native/games/romm/',
-                '/scripts/games/',
-                '/shared/process/',
-                '/test/native/',
-            },
-        )
-
-    def test_standalone_containment_uses_private_native_runners(self):
-        path = ROOT / ".github/workflows/native-emulator-isolation.yml"
-        job = yaml.safe_load(path.read_text())["jobs"]["containment"]
-        self.assertIn('["linux-x64","windows-x64","macos-arm64"]', job["strategy"]["matrix"]["os"])
-        for group in ("packer-windows", "private-apple-builds", "ng-shared-main-jit"):
-            self.assertIn(f'"group":"{group}"', job["runs-on"])
-        self.assertEqual(job["runs-on"].count("gha-{0}-{1}-containment"), 3)
-
-    def test_rosetta_candidate_requires_private_apple_jit_capacity(self):
-        job = yaml.safe_load(self._workflow())['jobs']['candidate-intel']
-
-        self.assertIn("needs.select-runners.outputs.intel_rosetta == 'private'", job['if'])
-        self.assertIn('private-apple-builds', job['runs-on'])
-        self.assertNotIn("macos-26", job['runs-on'])
-        self.assertEqual(
-            job['concurrency'],
-            {
-                'group': 'xcode-private-${{ github.run_id }}-intel-rosetta',
-                'queue': 'max',
-            },
-        )
-
     def test_private_apple_flutter_sdk_uses_verified_nfs_task_storage(self):
         action = yaml.safe_load(
             (ROOT / '.github/actions/setup-flutter-apple/action.yml').read_text()
@@ -439,7 +399,6 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         verify = steps['ios-store-preflight']
         self.assertTrue(verify['continue-on-error'])
         self.assertIn('scripts/preflight_ios_store_profile.py', verify['run'])
-        self.assertNotIn('IOS_ROMMWORKER_PROVISIONING_PROFILE_BASE64', verify['env'])
         ios = jobs['build-ios']
         self.assertIn('preflight-ios-store-signing', ios['needs'])
         self.assertNotIn("needs.preflight-ios-store-signing.result == 'success'", ios['if'])
@@ -568,8 +527,8 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         for invalid in (job.replace("github.ref == 'refs/heads/main'", 'true'),
                         job.replace('macos-26-intel', 'ubuntu-24.04'),
                         job.replace('timeout-minutes: 10', 'timeout-minutes: 100'),
-                        job.replace('--prepare-ios-worker-profile --public-report', '--platform ios'),
-                        job.replace('          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}\n', ''),
+                        job.replace('--verify-ios-profile --public-report', '--platform ios'),
+                        job.replace('          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}\n', ''),
                         job.replace("inputs.action == 'apple-signing-preflight'", "inputs.action == 'apple-signing-preflight' || true"),
                         job + '      - run: xcodebuild build\n'):
             with self.subTest(invalid=invalid):
@@ -716,16 +675,12 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
                 result = self._run(workflow)
                 self.assertNotEqual(result.returncode, 0)
 
-    def test_ios_recovery_cannot_skip_fresh_success_or_locked_worker_prebuild(self):
+    def test_ios_recovery_cannot_skip_fresh_success_or_locked_pods(self):
         original = self._workflow()
         skipped = original.replace("inputs.rebuild_ios && needs.build-ios.result == 'success'",
                                    "inputs.rebuild_ios && needs.build-ios.result == 'skipped'")
-        unstaged = original.replace('-scheme Pods-RommWorker', '-scheme Pods-Runner')
-        wrong_lipo_order = original.replace(
-            "['xcrun', 'lipo', str(binary), '-verify_arch', 'arm64']",
-            "['xcrun', 'lipo', '-verify_arch', 'arm64', str(binary)]",
-        )
-        for workflow in (skipped, unstaged, wrong_lipo_order):
+        unstaged = original.replace('pod install --deployment', 'pod install')
+        for workflow in (skipped, unstaged):
             with self.subTest(skipped=workflow is skipped):
                 result = self._run(workflow)
                 self.assertNotEqual(result.returncode, 0)

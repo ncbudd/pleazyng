@@ -1,8 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/games/romm/romm_capabilities.dart';
 import 'package:plezy/games/romm/romm_client.dart';
 import 'package:plezy/games/romm/romm_link.dart';
 import 'package:plezy/games/romm/romm_models.dart';
+import 'package:plezy/games/romm/romm_player_proxy.dart';
+import 'package:plezy/games/romm/romm_stream_session.dart';
 
 RommGame game({int id = 42, String hash = ''}) => RommGame(
   connectionId: 'library_0001',
@@ -65,42 +70,103 @@ void main() {
     expect(client.requireCurrent, throwsA(isA<RommFailure>()));
   });
 
-  test('cached server capabilities cannot enable a browser player', () {
-    final fresh = RommCapabilities(
+  test('play requires a matching container, current server and room receiver', () {
+    final caps = RommCapabilities(
       observedAt: DateTime.now(),
-      emulation: const {'DISABLE_EMULATOR_JS': false},
-      scopes: const ['firmware.read'],
+      streams: const [
+        {'platform': 'gb', 'emulator': 'server1'},
+        {'platform': 'other', 'emulator': 'server2'},
+      ],
     );
-    expect(fresh.routes(game(), browserAvailable: true).single.available, isTrue);
-    final cached = RommCapabilities.cached(fresh.toJson());
+    final route = caps.routes(game(), browserAvailable: true).single;
+    expect(route.core, 'server1');
+    expect(route.available, isTrue);
+    expect(caps.routes(game(), browserAvailable: false).single.available, isFalse);
+    final cached = RommCapabilities.cached(caps.toJson());
     expect(cached.routes(game(), browserAvailable: true).single.available, isFalse);
-    expect(
-      cached
-          .routes(
-            game(),
-            browserAvailable: false,
-            nativeCores: {'gambatte'},
-            offlineAvailable: true,
-            offlineFileName: 'game.gb',
-          )
-          .where((r) => r.engine == RommEngine.native)
-          .single
-          .available,
-      isTrue,
+    expect(RommCapabilities(observedAt: DateTime.now()).routes(game(), browserAvailable: true), isEmpty);
+  });
+
+  test('resuming a copy and saving on exit use the claimed server session only', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <String>[];
+    const claim = '2026-12-01T12:00:00Z';
+    const sessions = '/api/streaming/sessions';
+    server.listen((request) async {
+      final path = request.uri.path;
+      requests.add('${request.method} $path');
+      final body = await utf8.decoder.bind(request).join();
+      if (path != sessions) {
+        expect(request.uri.queryParameters['claimed_at'], claim);
+      }
+      if (path == sessions) {
+        expect(jsonDecode(body), {'rom_id': 42, 'save_id': 7, 'multiplayer': false});
+      } else if (path == '$sessions/gb/save-and-exit') {
+        expect(request.uri.queryParameters['container'], 'slot-1');
+        expect(jsonDecode(body), {'wait': true, 'slot': 0});
+      }
+      final reply = switch (path) {
+        sessions => {'platform': 'gb', 'container': 'slot-1', 'claimed_at': claim},
+        '$sessions/gb/status' => {'status': 'active', 'host': '/room/1'},
+        '$sessions/gb/heartbeat' => {'status': 'active'},
+        '$sessions/gb/save-and-exit' => {'saved': true, 'released': true},
+        _ => {'status': 'unknown'},
+      };
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(reply));
+      await request.response.close();
+    });
+    final api = RommClient(Uri.parse('http://127.0.0.1:${server.port}/'));
+    addTearDown(api.close);
+    final stream = RommStreamSession(api, () => true);
+    addTearDown(stream.dispose);
+    await stream.start(game(), saveId: 7);
+    expect(stream.room, api.base.resolve('/room/1'));
+    await stream.finish();
+    expect(stream.active, isFalse);
+    expect(requests, [
+      'POST $sessions',
+      'GET $sessions/gb/status',
+      'POST $sessions/gb/heartbeat',
+      'POST $sessions/gb/save-and-exit',
+    ]);
+  });
+
+  test('stream room opens once and only receives its own session cookies', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final cookies = <String?>[];
+    server.listen((request) async {
+      expect(request.headers.value('authorization'), isNull);
+      cookies.add(request.headers.value('cookie'));
+      request.response.cookies.add(Cookie('room', 'id'));
+      request.response.write('stream');
+      await request.response.close();
+    });
+    final proxy = await RommPlayerProxy.start(
+      upstream: Uri.parse('http://127.0.0.1:${server.port}/'),
+      current: () => true,
     );
-    expect(
-      cached
-          .routes(
-            game(),
-            browserAvailable: false,
-            nativeCores: {'gambatte'},
-            offlineAvailable: true,
-            offlineFileName: 'game.zip',
-          )
-          .where((r) => r.engine == RommEngine.native)
-          .single
-          .available,
-      isFalse,
-    );
+    addTearDown(proxy.close);
+    final browser = HttpClient();
+    addTearDown(() => browser.close(force: true));
+    final start = proxy.bootstrap('/room');
+    final first = await browser.getUrl(start);
+    first.followRedirects = false;
+    final session = await first.close();
+    expect(session.statusCode, HttpStatus.seeOther);
+    final cookie = session.cookies.single;
+    await session.drain<void>();
+    for (final path in ['/room', '/control']) {
+      final request = await browser.getUrl(proxy.origin.resolve(path));
+      request.cookies.add(cookie);
+      request.headers.set('authorization', 'Bearer unrelated');
+      expect(await utf8.decoder.bind(await request.close()).join(), 'stream');
+    }
+    expect(cookies, [null, 'room=id']);
+    final replay = await (await browser.getUrl(start)).close();
+    expect(replay.statusCode, HttpStatus.forbidden);
+    await replay.drain<void>();
   });
 }

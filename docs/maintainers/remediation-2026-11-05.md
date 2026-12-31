@@ -29,7 +29,7 @@ release qualification. Changes are committed directly to `main` in small batches
 | G03 | Live/DVR subtitle capture | Implemented: decoded-route capability gate; two-hour cue history; explicit DVR seeks preserve cues; unexplained live clock rollback clears the old epoch; same-channel server DVR reopen suspends/rebases capture; channel/audio changes invalidate it | Dart clock/seek/format regressions pass; native route, rollover and server-DVR device execution remain pending |
 | G04 | P2P storage policy for large media | Implemented: per-profile 4/16/64/128/256 GiB choices, 64 GiB default, aggregate lease reservations, known-size checks and 512 MiB free-space reserve; native metadata checks the actual file requirement | Linux native metadata and verified reads across the 4 GiB boundary pass using a sparse fixture; Dart storage policy regressions pass. Physical low-space, mobile throughput and concurrent-device qualification remain pending |
 | G05 | Dedicated karaoke implementation | Reconciled the previously unmerged PR #110 with current main: host/singer rotation, requests, lyrics/CD+G, rendition packages, practice, microphone/scoring/private takes, LAN room and opt-in preparation companion; fixed restored filler filtering and tempo-adjusted wait estimates | Companion protocol/recovery and Flutter format/CD+G/MIDI regressions pass. Native microphone/device execution, external licensed catalogs, hosted sharing, proprietary karaoke formats and live mic monitor buses remain open |
-| G06 | RomM and emulator integration | Reconciled PR #111 source: profile-scoped authorization/catalog, exact-copy routes, embedded browser/stream/native host, isolated player proxy, durable save journals/conflicts, offline download recovery and core build recipes | Dart URL/copy/auth/capability regressions and Linux host/core build/loading pass. Normal package recipes include the three default cores and source. Full app packages, Apple signing and server/device execution remain pending |
+| G06 | RomM streaming | Profile-scoped catalog, exact copies and server sessions | Verify streaming on a compatible host and device |
 | G07 | Full theme packages | Implemented v1 native package schema with color, geometry, typography and adaptive/sidebar/bottom flow; bounded import/export, preview, persistence, reset and corrupt-package fallback; TV/automotive retain their navigation contracts | Dart schema, geometry, typography, import/export and navigation regressions pass. All-locale/RTL widget checks pass; physical TV/native focus and full theme device qualification remain pending |
 | G08 | Remaining podcast functions | Per-show automatic downloads/retention, restart-safe discovery and opt-in alerts implemented; manual downloads protected; foreground worker integrated with profile/lifecycle/download owners. Archive pagination and transcript search/seek with encrypted offline caching added; opt-in gpodder API v2 sync integrated with HTTPS configuration, unique device IDs, independent revision acknowledgments, deferred active-session changes and explicit progress conflicts. Known-duration RSS episodes supported; HTTP imports remain queued for manual setup | Dart policy, private archive identity/restart, transcript, gpodder protocol and acknowledgment regressions pass; native worker/server/device execution remains pending |
 | G09 | Remaining Steam transport/presentation scope | Reconciled PR #81/#111 source: desktop/Apple receivers, HDR/surround, cloud/family actions, internet tunnel/relay, controller mapping/feedback/motion, touch editor, microphone ownership, SDK preparation and package inspection. Kept current Opus patches and Android direct-egress setup while adding Granite patches and SDK layout recovery | Games Flutter tests, 37 SDK recipe tests and 15 Android SDK setup tests pass; companion checks pass with recorded socket skips. Native SDK packages, live account/network/device acceptance and optional-service deployment remain pending |
@@ -56,8 +56,8 @@ information messages remain. After preserving main’s newer `1ceb0db` visual ch
 all **136 appearance/theme cases**, including visual baselines and responsive
 geometry, pass. The final analyzer at the combined caption/visual tree again
 reports zero errors and zero warnings. These checks are recorded after
-`bd782e8`; platform binaries and device qualification remain separate. The Go suites, native torrent tests, Linux RomM
-host/cores and MilkRust GL/GLES render checks also pass as recorded below.
+`bd782e8`; platform binaries and device qualification remain separate. The Go suites, native torrent tests
+and MilkRust GL/GLES render checks also pass as recorded below.
 
 Build-configured relay/store/availability hosts retain system-only certificate
 trust, while user-entered media servers retain owner-installed CA support.
@@ -120,14 +120,6 @@ focus-button assumption that scoped Material themes always contain MonoTokens;
 the synchronized main control now supplies a fallback when that extension is absent.
 
 
-Normal RomM packaging now builds Gambatte, mGBA and FCEUmm from one canonical
-pin file across app toolchains. Linux builds and dynamic loading pass for the
-host and all three cores. Fixed desktop install ordering, added Android ABI/
-export/dependency/source checks, Apple atomic four-framework delivery and cache
-validation, and TV core/source staging. Nineteen package checks and nineteen
-Tizen recipe tests pass. The package includes exact core source archives plus
-host headers, notices and build recipe; no platform/device qualification is
-inferred from those checks.
 
 Flutter 3.47.1 dependencies now resolve on this host. Full analysis of `lib` and
 `test` found 22 compile errors in the integrated karaoke, caption and detached
@@ -142,16 +134,14 @@ themes and podcast policy/archive/sync now pass across the focused reruns. Linux
 CJK font fallbacks remain covered. The 327 Python check cases pass across the
 full run and the two compiler-dependent icon-check reruns.
 
-The Dart parser exposed three authored-source blockers: the Games screen had
+The Dart parser exposed two authored-source blockers: the Games screen had
 been truncated at 24,000 bytes, the visualizer content validator contained a
-duplicated function body inside an unterminated regular expression, and RomM's
-save-key expression was ambiguous. Restored the missing Games actions from the
+duplicated function body inside an unterminated regular expression. Restored the Games actions from the
 complete PR #111 blob (`2efe2096ece75bb9ca79c2bd0cf29c492d92a005`), verified the
-blob hash and preserved the current prefix. Repaired both expressions and kept
+blob hash and preserved the current prefix. Repaired the expression and kept
 the image-budget checks. The production visualizer validator passes standalone
 Dart checks for engine-profile markers, shader includes and truncated PNGs;
-its targeted analyzer reports no diagnostics. The Linux RomM native host also
-compiles and links with the pinned libretro/miniaudio sources on this host.
+its targeted analyzer reports no diagnostics.
 
 The full Python check suite exposed an undeclared RomM WebKit runtime in Linux
 package metadata and stale recovery tests that still expected webOS omission.

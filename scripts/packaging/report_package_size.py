@@ -43,7 +43,7 @@ def canonical_name(name):
 
 def source_file(name):
     parts = PurePosixPath(name).parts
-    return (any(part in {'notices', 'romm-notices', 'PleazyngRommNotices.bundle', 'build-recipe', 'licenses'}
+    return (any(part in {'notices', 'build-recipe', 'licenses'}
                 or part.endswith('-notices') for part in parts)
             or '/tools/dv/sources/' in '/' + name
             or '/data/experimental-dv/sources/' in '/' + name)

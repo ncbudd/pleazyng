@@ -133,7 +133,6 @@ class RommGame {
     this.screenshots = const [],
     this.missing = false,
     this.physical = false,
-    this.easyRpg = false,
     this.lastPlayed,
     this.igdbId = 0,
     this.achievementId = 0,
@@ -159,7 +158,7 @@ class RommGame {
   final List<String> regions, languages, tags, screenshots;
   final List<RommFile> files;
   final List<int> siblingIds;
-  final bool missing, physical, easyRpg;
+  final bool missing, physical;
   final DateTime? lastPlayed;
   final Map<String, dynamic> userData, achievements;
   final List<RommSave> saves, states;
@@ -237,7 +236,6 @@ class RommGame {
       screenshots: rommStrings(j['merged_screenshots']),
       missing: j['missing_from_fs'] == true || j['has_file_on_disk'] == false,
       physical: j['is_physical'] == true,
-      easyRpg: j['is_easyrpg_game'] == true,
       lastPlayed: DateTime.tryParse(rommString(user['last_played'], 64)),
       igdbId: rommInt(j['igdb_id']),
       achievementId: rommInt(j['ra_id']),
@@ -245,7 +243,7 @@ class RommGame {
       achievements: rommMap(j['merged_ra_metadata']),
       manual: rommString(j['path_manual'], 2048),
       saves: rommList(j['user_saves']).take(500).map((e) => RommSave.fromJson(rommMap(e))).toList(),
-      states: rommList(j['user_states']).take(500).map((e) => RommSave.fromJson(rommMap(e), state: true)).toList(),
+      states: rommList(j['user_states']).take(500).map((e) => RommSave.fromJson(rommMap(e))).toList(),
     );
   }
   Map<String, dynamic> toJson() => {
@@ -270,7 +268,6 @@ class RommGame {
     'merged_screenshots': screenshots,
     'missing_from_fs': missing,
     'is_physical': physical,
-    'is_easyrpg_game': easyRpg,
     'igdb_id': igdbId,
     'ra_id': achievementId,
     'rom_user': userData,
@@ -285,50 +282,19 @@ class RommSave {
     required this.romId,
     required this.userId,
     required this.name,
-    required this.size,
     required this.emulator,
-    required this.core,
-    required this.slot,
-    required this.hash,
-    required this.updatedAt,
-    required this.state,
     this.missing = false,
-    this.screenshot = '',
   });
-  final int id, romId, userId, size;
-  final String name, emulator, core, slot, hash, screenshot;
-  final DateTime? updatedAt;
-  final bool state, missing;
-
-  // RomM dates an upload when it arrives. A retried capture retains its
-  // original timestamp in the filename on every device, including after restart.
-  static final _captureName = RegExp(r'^plezy-([0-9]{14,17})-[0-9a-f-]{36}\.(?:state|srm)$');
-  DateTime get capturedAt {
-    final stamp = _captureName.firstMatch(name)?.group(1);
-    return stamp == null
-        ? updatedAt ?? DateTime.utc(1970)
-        : DateTime.fromMicrosecondsSinceEpoch(int.parse(stamp), isUtc: true);
-  }
-
-  factory RommSave.fromJson(Map<String, dynamic> j, {bool state = false}) => RommSave(
+  final int id, romId, userId;
+  final String name, emulator;
+  final bool missing;
+  factory RommSave.fromJson(Map<String, dynamic> j) => RommSave(
     id: rommInt(j['id']),
     romId: rommInt(j['rom_id']),
     userId: rommInt(j['user_id']),
     name: rommString(j['file_name'], 255),
-    size: rommInt(j['file_size_bytes']),
     emulator: rommString(j['emulator'], 128),
-    core: rommString(j['core'], 128).isNotEmpty
-        ? rommString(j['core'], 128)
-        : rommList(
-                j['labels'],
-              ).whereType<String>().where((label) => label.startsWith('Plezy core: ')).firstOrNull?.substring(12) ??
-              '',
-    slot: rommString(j['slot'], 255),
-    hash: rommHash(j['content_hash'], 32),
-    updatedAt: DateTime.tryParse(rommString(j['updated_at'], 64)),
-    state: state,
     missing: j['missing_from_fs'] == true,
-    screenshot: rommString(rommMap(j['screenshot'])['download_path'], 2048),
   );
 }
 
@@ -364,23 +330,9 @@ class RommPage {
   final int? nextOffset;
 }
 
-enum RommEngine { emulatorJs, ruffle, jsDos, pico8, easyRpg, stream, native }
-
-extension RommEnginePath on RommEngine {
-  String get path => switch (this) {
-    RommEngine.emulatorJs => 'ejs',
-    RommEngine.jsDos => 'jsdos',
-    RommEngine.pico8 => 'pico8',
-    RommEngine.easyRpg => 'easyrpg',
-    RommEngine.ruffle => 'ruffle',
-    RommEngine.stream => 'stream',
-    RommEngine.native => 'native',
-  };
-}
-
 class RommRoute {
-  const RommRoute(this.engine, {this.core = '', this.reason = '', this.available = true});
-  final RommEngine engine;
+  const RommRoute({this.core = '', this.reason = '', this.available = true});
+
   final String core, reason;
   final bool available;
 }
@@ -391,15 +343,4 @@ class RommFailure implements Exception {
   final int status;
   @override
   String toString() => code; // Never expose response bodies, tokens or URLs.
-}
-
-String rommSafeFileName(String value) {
-  if (value.isEmpty ||
-      value.length > 255 ||
-      value == '.' ||
-      value == '..' ||
-      RegExp(r'[/\\\x00-\x1f]').hasMatch(value)) {
-    throw const RommFailure('romm.invalidFile');
-  }
-  return value;
 }

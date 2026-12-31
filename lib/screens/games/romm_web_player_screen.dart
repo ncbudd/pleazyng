@@ -3,7 +3,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import '../../games/romm/romm_controller.dart';
@@ -24,7 +23,6 @@ class RommWebPlayerScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.game,
-    required this.route,
     this.stateId,
     this.saveId,
     this.memoryCardId,
@@ -34,7 +32,6 @@ class RommWebPlayerScreen extends StatefulWidget {
   });
   final RommController controller;
   final RommGame game;
-  final RommRoute route;
   final int? stateId, saveId, memoryCardId;
   final bool multiplayer;
   final String? joinContainer, joinPlatform;
@@ -42,21 +39,18 @@ class RommWebPlayerScreen extends StatefulWidget {
   State<RommWebPlayerScreen> createState() => _RommWebPlayerScreenState();
 }
 
-class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsBindingObserver {
+class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> {
   RommPlayerProxy? _proxy;
   RommStreamSession? _stream;
   Uri? _url;
-  String _error = '', _lastCapture = '';
-  bool _busy = true, _closing = false, _canPop = false, _capturing = false, _controls = false;
+  String _error = '';
+  bool _busy = true, _closing = false, _canPop = false, _controls = false;
   bool _exitPrompt = false, _retrying = false, _retiring = false;
   final _web = GlobalKey<RommWebSurfaceState>();
-  Timer? _snapshot;
   bool get _live => mounted && widget.controller.current && widget.controller.hasConnection(widget.game.connectionId);
-  bool get _ejs => widget.route.engine == RommEngine.emulatorJs;
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     widget.controller.retainPlayer(this, widget.game.connectionId);
     widget.controller.addListener(_sessionChanged);
     // Native gamepad events must not navigate the library behind the webview.
@@ -68,7 +62,6 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
   void _sessionChanged() {
     if (!_live && !_retiring) {
       _retiring = true;
-      _snapshot?.cancel();
       GamepadService.instance.releaseWorkspaceInputOwner(this);
       unawaited(_proxy?.close());
       _stream?.dispose();
@@ -85,13 +78,6 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
     }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _ejs) {
-      unawaited(_capture().catchError((_) {}));
-    }
-  }
-
   Future<void> _start() async {
     try {
       await PlaybackCoordinator.instance.claimVideo();
@@ -102,77 +88,61 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
       if (!mounted || !context.mounted || !_live) {
         return;
       }
-      if (widget.route.engine == RommEngine.stream) {
-        final stream = _stream = RommStreamSession(api, () => _live);
-        stream.addListener(_streamChanged);
-        if (widget.joinContainer != null) {
-          await stream.join(widget.joinPlatform!, widget.joinContainer!);
-        } else {
-          try {
-            await stream.start(
-              widget.game,
-              stateId: widget.stateId,
-              saveId: widget.saveId,
-              memoryCardId: widget.memoryCardId,
-              multiplayer: widget.multiplayer,
-            );
-          } on RommFailure catch (failure) {
-            if (failure.status != 428 || !mounted || !_live) {
-              rethrow;
-            }
-            GamepadService.instance.releaseWorkspaceInputOwner(this);
-            final choice = await rommDialog<String>(
-              context: context,
-              controller: widget.controller,
-              connectionId: widget.game.connectionId,
-              builder: (dialog) => AlertDialog(
-                title: Text(rommText(dialog, 'memoryCard')),
-                content: Text(rommText(dialog, failure.code)),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(dialog), child: Text(rommText(dialog, 'cancel'))),
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog, 'discard'),
-                    child: Text(rommText(dialog, 'discardContainerCard')),
-                  ),
-                  if (failure.code != 'romm.cardUnreadable')
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialog, 'adopt'),
-                      child: Text(rommText(dialog, 'adoptCard')),
-                    ),
-                ],
-              ),
-            );
-            if (!_live || choice == null) {
-              throw const RommFailure('romm.cancelled');
-            }
-            GamepadService.instance.setWorkspaceInputOwner(this);
-            await stream.start(
-              widget.game,
-              stateId: widget.stateId,
-              saveId: widget.saveId,
-              memoryCardId: widget.memoryCardId,
-              multiplayer: widget.multiplayer,
-              cardImport: choice,
-            );
-          }
-        }
-        if (mounted && context.mounted && _live) {
-          await _streamChanged();
-        }
+      final stream = _stream = RommStreamSession(api, () => _live);
+      stream.addListener(_streamChanged);
+      if (widget.joinContainer != null) {
+        await stream.join(widget.joinPlatform!, widget.joinContainer!);
       } else {
-        final proxy = await _openProxy(upstream: api.base, token: api.token, owner: widget.game.connectionId);
-        _proxy = proxy;
-        if (!mounted || !context.mounted || !_live) {
-          await proxy.close();
-          return;
+        try {
+          await stream.start(
+            widget.game,
+            stateId: widget.stateId,
+            saveId: widget.saveId,
+            memoryCardId: widget.memoryCardId,
+            multiplayer: widget.multiplayer,
+          );
+        } on RommFailure catch (failure) {
+          if (failure.status != 428 || !mounted || !_live) {
+            rethrow;
+          }
+          GamepadService.instance.releaseWorkspaceInputOwner(this);
+          final choice = await rommDialog<String>(
+            context: context,
+            controller: widget.controller,
+            connectionId: widget.game.connectionId,
+            builder: (dialog) => AlertDialog(
+              title: Text(rommText(dialog, 'memoryCard')),
+              content: Text(rommText(dialog, failure.code)),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog), child: Text(rommText(dialog, 'cancel'))),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, 'discard'),
+                  child: Text(rommText(dialog, 'discardContainerCard')),
+                ),
+                if (failure.code != 'romm.cardUnreadable')
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, 'adopt'),
+                    child: Text(rommText(dialog, 'adoptCard')),
+                  ),
+              ],
+            ),
+          );
+          if (!_live || choice == null) {
+            throw const RommFailure('romm.cancelled');
+          }
+          GamepadService.instance.setWorkspaceInputOwner(this);
+          await stream.start(
+            widget.game,
+            stateId: widget.stateId,
+            saveId: widget.saveId,
+            memoryCardId: widget.memoryCardId,
+            multiplayer: widget.multiplayer,
+            cardImport: choice,
+          );
         }
-        setState(() {
-          _url = proxy.bootstrap('/rom/${widget.game.id}/${widget.route.engine.path}');
-          _busy = false;
-        });
-        if (_ejs) {
-          _snapshot = Timer.periodic(const Duration(seconds: 45), (_) => unawaited(_capture().catchError((_) {})));
-        }
+      }
+      if (mounted && context.mounted && _live) {
+        await _streamChanged();
       }
       if (mounted && context.mounted && _live) {
         try {
@@ -191,7 +161,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
     }
   }
 
-  Future<RommPlayerProxy> _openProxy({required Uri upstream, required String owner, String token = ''}) async {
+  Future<RommPlayerProxy> _openProxy({required Uri upstream, required String owner}) async {
     for (var attempt = 0; attempt < 12; attempt++) {
       if (!mounted || !context.mounted || !_live) {
         throw const RommFailure('romm.cancelled');
@@ -200,8 +170,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
       try {
         candidate = await RommPlayerProxy.start(
           upstream: upstream,
-          token: token,
-          port: attempt == 0 ? widget.controller.storage.browserPorts[owner] ?? 0 : 0,
+          port: attempt == 0 ? widget.controller.roomOrigins.browserPorts[owner] ?? 0 : 0,
           current: () => _live,
         );
       } on SocketException {
@@ -214,7 +183,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
         if (!mounted || !context.mounted || !_live) {
           throw const RommFailure('romm.cancelled');
         }
-        if (await widget.controller.storage.rememberBrowserPort(owner, candidate.origin.port)) {
+        if (await widget.controller.roomOrigins.rememberBrowserPort(owner, candidate.origin.port)) {
           return candidate;
         }
       } catch (_) {
@@ -231,16 +200,8 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
     if (!_live || _retrying || _closing || _openingRoom) {
       return;
     }
-    if (_capturing) {
-      setState(() => _error = 'romm.saveInProgress');
-      return;
-    }
     _retrying = true;
     try {
-      if (_ejs) {
-        await _capture().catchError((_) {});
-      }
-      _snapshot?.cancel();
       final proxy = _proxy;
       _proxy = null;
       setState(() {
@@ -299,9 +260,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
     _openingRoom = true;
     try {
       final room = stream.room!;
-      // The room is a separate trust boundary: never pass the RomM API token.
-      // Room pages also persist browser data. Reserve their origins separately
-      // from the library and from rooms belonging to other connected servers.
+      // Isolate each room from other connected servers and their browser data.
       final owner = '${widget.game.connectionId}:room:${sha256.convert(utf8.encode(room.origin))}';
       final proxy = await _openProxy(
         upstream: room.replace(path: '/', query: null),
@@ -329,81 +288,6 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
     }
   }
 
-  Future<void> _capture({bool state = false}) async {
-    if (!_live || !_ejs || _capturing || _web.currentState == null) {
-      if (state) {
-        throw RommFailure(_capturing ? 'romm.saveInProgress' : 'romm.saveFailed');
-      }
-      return;
-    }
-    _capturing = true;
-    try {
-      final raw = await _web.currentState!
-          .evaluate('''(() => {
-        const e = window.EJS_emulator, g = e && e.gameManager;
-        if (!g || !window.EJS_core) return null;
-        if (Number(window.EJS_gameID) !== ${widget.game.id}) return JSON.stringify({mismatch:true});
-        const value = ${state ? 'g.getState()' : 'g.getSaveFile(true)'};
-        if (!value) return null;
-        const a = new Uint8Array(value.buffer || value, value.byteOffset || 0, value.byteLength);
-        if (!a.length || a.length > 33554432) return null;
-        let s = ''; for (let i=0;i<a.length;i+=16384) s += String.fromCharCode(...a.subarray(i,i+16384));
-        return JSON.stringify({core:String(window.EJS_core),bytes:btoa(s)});
-      })()''')
-          .timeout(const Duration(seconds: 15));
-      if (!mounted || !context.mounted || !_live) {
-        return;
-      }
-      final data = rommMap(raw is String ? jsonDecode(raw) : raw);
-      // RomM is an SPA: its own navigation can switch games without changing
-      // this Flutter route. Never label those bytes with the original ROM ID.
-      if (data['mismatch'] == true) {
-        throw const RommFailure('romm.copyMismatch');
-      }
-      final encoded = rommString(data['bytes'], 48 * 1024 * 1024);
-      if (encoded.isEmpty) {
-        if (state) {
-          throw const RommFailure('romm.saveFailed');
-        }
-        return;
-      }
-      final bytes = Uint8List.fromList(base64Decode(encoded));
-      final hash = sha256.convert(bytes).toString();
-      if (!state && hash == _lastCapture) {
-        return;
-      }
-      final core = rommString(data['core'], 100);
-      if (!RegExp(r'^[A-Za-z0-9_.-]{1,50}$').hasMatch(core)) {
-        throw const RommFailure('romm.saveFailed');
-      }
-      final slot = 'plezy-$core-backup';
-      final saves = widget.game.saves.where((s) => s.emulator == core && s.slot == slot).toList()
-        ..sort((a, b) => (b.updatedAt ?? DateTime(1970)).compareTo(a.updatedAt ?? DateTime(1970)));
-      final id = await widget.controller.storage.enqueue(
-        game: widget.game,
-        bytes: bytes,
-        emulator: core,
-        core: core,
-        state: state,
-        slot: slot,
-        baseHash: saves.firstOrNull?.hash ?? '',
-      );
-      if (!state) {
-        _lastCapture = hash;
-      }
-      // The fsynced local version survives a failed upload and a profile switch.
-      unawaited(
-        widget.controller.storage.sync(id).catchError((_) {
-          if (mounted && context.mounted && _live && _closing) {
-            showSnackBar(context, rommText(context, 'savedLocally'));
-          }
-        }),
-      );
-    } finally {
-      _capturing = false;
-    }
-  }
-
   Future<void> _finish(bool save) async {
     if (_closing || !_live) {
       return;
@@ -415,24 +299,12 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
     try {
       if (_stream != null) {
         await _stream!.finish(save: save);
-      } else if (save && _ejs) {
-        if (_capturing) {
-          throw const RommFailure('romm.saveInProgress');
-        }
-        // State snapshot also preserves games without battery-backed SRAM.
-        await _capture(state: true);
-        await _capture();
       }
       if (!mounted || !context.mounted || !_live) {
         return;
       }
-      // RomM's browser player and streaming lifecycle own their play history.
-      // Recording this Flutter page's lifetime double-counts those sessions and
-      // counts time spent in the launch screen as gameplay.
-      if (mounted && context.mounted && _live) {
-        setState(() => _canPop = true);
-        Navigator.pop(context);
-      }
+      setState(() => _canPop = true);
+      Navigator.pop(context);
     } catch (error) {
       if (mounted && context.mounted && _live) {
         setState(() => _error = error is RommFailure ? error.code : 'romm.saveFailed');
@@ -461,14 +333,14 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
         connectionId: widget.game.connectionId,
         builder: (dialog) => AlertDialog(
           title: Text(rommText(dialog, 'exitConfirm')),
-          content: Text(rommText(dialog, _ejs || _stream != null ? 'saveExitHelp' : 'browserSaveHelp')),
+          content: Text(rommText(dialog, _stream?.owned == true ? 'saveExitHelp' : 'close')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: Text(rommText(dialog, 'continue'))),
             TextButton(
               onPressed: () => Navigator.pop(dialog, 'discard'),
-              child: Text(rommText(dialog, _ejs || _stream != null ? 'exitWithoutSaving' : 'savedClose')),
+              child: Text(rommText(dialog, _stream?.owned == true ? 'exitWithoutSaving' : 'close')),
             ),
-            if (_ejs || _stream != null)
+            if (_stream?.owned == true)
               FilledButton(
                 onPressed: () => Navigator.pop(dialog, 'save'),
                 child: Text(rommText(dialog, 'saveAndExit')),
@@ -505,9 +377,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
   void dispose() {
     widget.controller.releasePlayer(this);
     widget.controller.removeListener(_sessionChanged);
-    WidgetsBinding.instance.removeObserver(this);
     GamepadService.instance.unregisterWorkspaceInputHandler(this);
-    _snapshot?.cancel();
     _stream?.dispose();
     unawaited(_proxy?.close());
     super.dispose();
@@ -558,17 +428,6 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    if (_ejs)
-                      TextButton(
-                        onPressed: _closing
-                            ? null
-                            : () => _capture(state: true).catchError((_) {
-                                if (mounted && context.mounted && _live) {
-                                  showErrorSnackBar(context, rommText(context, 'saveFailed'));
-                                }
-                              }),
-                        child: Text(rommText(context, 'saveState')),
-                      ),
                     if (stream?.owned == true && config?['supports_live_states'] == true)
                       for (var slot = 1; slot <= rommInt(cap['max_slots']).clamp(0, 10); slot++) ...[
                         TextButton(
@@ -595,6 +454,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> with WidgetsB
                   ? Center(child: Text(rommText(context, _stream == null ? 'starting' : 'connectingStream')))
                   : RommWebSurface(
                       key: _web,
+                      remotePlayer: true,
                       url: _url!,
                       partition: '${widget.controller.profileId}:${widget.game.connectionId}',
                       permits: (uri) => _proxy?.permits(uri) == true,

@@ -1543,38 +1543,6 @@ android {
       checkOnly += setOf("NewApi")
     }
   }
-
-  // Each CMake ABI produces its own receipt. The asset stage keeps one
-  // complete common source tree and only the requested ABI receipts.
-  if (!automotiveMediaBuild) {
-    buildTypes.configureEach {
-      val variant = name.replaceFirstChar { it.uppercase() }
-      val noticesDir = layout.buildDirectory.dir("generated/rommNotices/$name").get().asFile
-      val stagedDir = layout.buildDirectory.dir("generated/rommNoticeAssets/$name").get().asFile
-      val stageNotices = tasks.register<Exec>("stage${variant}RommNotices") {
-        val script = rootProject.file("../scripts/games/stage_android_romm_notices.py")
-        inputs.file(script)
-        inputs.dir(noticesDir)
-        inputs.property("abis", androidPackageAbis.sorted())
-        outputs.dir(stagedDir)
-        dependsOn(tasks.matching { it.name == "externalNativeBuild$variant" })
-        val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
-        commandLine(
-          python,
-          script.absolutePath,
-          "--input",
-          noticesDir.absolutePath,
-          "--output",
-          stagedDir.absolutePath,
-          "--abis",
-          androidPackageAbis.sorted().joinToString(",")
-        )
-      }
-      externalNativeBuild.cmake.arguments.add("-DPLEZY_ROMM_NOTICES_ROOT=${noticesDir.absolutePath}")
-      sourceSets.maybeCreate(name).assets.srcDir(stagedDir)
-      tasks.matching { it.name == "merge${variant}Assets" }.configureEach { dependsOn(stageNotices) }
-    }
-  }
 }
 
 androidComponents {

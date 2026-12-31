@@ -352,12 +352,6 @@ def strip_native_outputs(output, names, arch):
         if len(matches) != 1 or matches[0].endswith('-NOTFOUND'):
             raise ValueError(f'Tizen native build has no target CMAKE_{name}')
         commands[name] = tool_command(shlex.quote(matches[0]), name.lower())
-    manifest = output / 'romm-notices/romm-cores.json'
-    receipt = json.loads(manifest.read_text()) if manifest.is_file() else None
-    if receipt is not None:
-        for core in receipt.get('cores', []):
-            if core['library'] in names and core['sha256'] != sha256(output / core['library']):
-                raise ValueError('Tizen core differs from its pre-strip build receipt')
     records = []
     for name in names:
         path = output / name
@@ -366,15 +360,6 @@ def strip_native_outputs(output, names, arch):
                            strip=commands['STRIP'], objcopy=commands['OBJCOPY'],
                            machine=ELF_TARGETS[arch][1])
         records.append({'path': name, 'debugPath': debug_relative if record['changed'] else None, **record})
-    if receipt is not None:
-        changed = {row['path']: row for row in records if row['changed']}
-        for core in receipt.get('cores', []):
-            row = changed.get(core['library'])
-            if row is not None:
-                core['prePackagingSha256'] = row['inputSha256']
-                core['sha256'] = row['sha256']
-        receipt['hashStage'] = 'after-release-stripping-before-app-signing'
-        manifest.write_text(json.dumps(receipt, indent=2) + '\n')
     result = {'schemaVersion': 1, 'target': f'tizen-{arch}', 'files': records,
               'physicalDeviceQualified': False}
     (output / 'native-symbols.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -454,20 +439,6 @@ target_link_options(plezy_sqlite3 PRIVATE "-Wl,-Bsymbolic-functions")
     run('cmake', '--build', out / 'torrent-build', '--parallel', args.jobs)
     shutil.copyfile(out / 'torrent-build/libplezy_torrent.so', out / 'libplezy_torrent.so')
 
-    run('cmake', '-S', ROOT / 'native/games/romm', '-B', out / 'romm-build',
-        f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', '-DCMAKE_BUILD_TYPE=Release',
-        '-DPLEZY_ROMM_DESCRIPTOR_SANDBOX=ON',
-        f'-DFETCHCONTENT_BASE_DIR={sources / "romm-dependencies"}')
-    run('cmake', '--build', out / 'romm-build', '--target', 'plezy_retro', '--parallel', args.jobs)
-    shutil.copyfile(out / 'romm-build/libplezy_retro.so', out / 'libplezy_retro.so')
-    shutil.copy2(out / 'romm-build/plezy_retro_worker', out / 'plezy_retro_worker')
-    romm_cores = ('gambatte', 'mgba', 'fceumm')
-    for core in romm_cores:
-        libraries = list((out / 'romm-build/cores').rglob(f'{core}_libretro.so'))
-        if len(libraries) != 1:
-            raise ValueError(f'Expected one Tizen core library: {core}')
-        shutil.copyfile(libraries[0], out / libraries[0].name)
-    shutil.copytree(out / 'romm-build/cores/notices', out / 'romm-notices', dirs_exist_ok=True)
 
     whisper_source = fetch_locked_whisper_source(sources)
     run('cmake', '-S', whisper_source / 'src', '-B', out / 'whisper-build',
@@ -493,8 +464,8 @@ target_link_options(plezy_sqlite3 PRIVATE "-Wl,-Bsymbolic-functions")
     run('cmake', '-S', ROOT / 'native/private_network', '-B', network, f'-DCMAKE_TOOLCHAIN_FILE={toolchain}')
     run('cmake', '--build', network)
     shutil.copyfile(network / 'libpleazyng_network.so', out / 'libpleazyng_network.so')
-    library_names = ('libpleazyng_network.so', 'libplezy_sqlite3.so', 'libdart_smb2.so', 'libplezy_torrent.so', 'libplezy_retro.so', 'plezy_retro_worker',
-                     'libflutter_whisper_plugin.so', 'libpleazyng_moonlight.so', *(f'{core}_libretro.so' for core in romm_cores))
+    library_names = ('libpleazyng_network.so', 'libplezy_sqlite3.so', 'libdart_smb2.so', 'libplezy_torrent.so',
+                     'libflutter_whisper_plugin.so', 'libpleazyng_moonlight.so')
     symbols = strip_native_outputs(out, library_names, args.arch)
     report = {
         'architecture': args.arch,
@@ -508,8 +479,6 @@ target_link_options(plezy_sqlite3 PRIVATE "-Wl,-Bsymbolic-functions")
         if elf_arch(path.read_bytes()[:64]) != args.arch:
             raise ValueError('Toolchain produced the wrong architecture')
         report['libraries'][name] = sha256(path)
-    report['rommNotices'] = {path.relative_to(out / 'romm-notices').as_posix(): sha256(path)
-                            for path in (out / 'romm-notices').rglob('*') if path.is_file()}
     (out / 'native-build.json').write_text(json.dumps(report, indent=2) + '\n')
     # Freeze the exact prepared sources now. A later app build may reuse these
     # native binaries on another host without the original .dart_tool cache.
@@ -578,23 +547,6 @@ def stage(source, destination, native_dir, arch, *, visualizer_native=None, visu
     native_library_names = ['libdart_smb2.so', 'libplezy_sqlite3.so', 'libplezy_torrent.so']
     if (source / 'native/private_network/go.mod').exists():
         native_library_names.append('libpleazyng_network.so')
-    if 'libplezy_retro.so' in report['libraries']:
-        native_library_names.append('libplezy_retro.so')
-        native_library_names.append('plezy_retro_worker')
-        native_library_names.extend(f'{core}_libretro.so' for core in ('gambatte', 'mgba', 'fceumm'))
-        notices = report.get('rommNotices', {})
-        if 'romm-cores.json' not in notices:
-            raise ValueError('The Tizen RomM runtime requires matching core source and notices')
-        for relative, digest in notices.items():
-            path = Path(relative)
-            if path.is_absolute() or '..' in path.parts or '\\' in relative:
-                raise ValueError('Invalid RomM notice path')
-            source_notice = native_dir / 'romm-notices' / path
-            if source_notice.is_symlink() or sha256(source_notice) != digest:
-                raise ValueError('RomM notice digest mismatch')
-            target = native_target / 'romm-notices' / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source_notice, target)
     if 'libpleazyng_moonlight.so' in report['libraries']:
         native_library_names.append('libpleazyng_moonlight.so')
     if 'libflutter_whisper_plugin.so' in report['libraries']:
@@ -606,8 +558,6 @@ def stage(source, destination, native_dir, arch, *, visualizer_native=None, visu
         dest = destination / 'build-inputs' / name if name in {'libdart_smb2.so', 'libpleazyng_network.so'} else native_target / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, dest)
-        if name == 'plezy_retro_worker':
-            dest.chmod(0o755)
     if bool(visualizer_native) != bool(visualizer_manifest_sha256):
         raise ValueError('Specify both the MilkRust bundle and its reviewed manifest SHA-256')
     if visualizer_native:

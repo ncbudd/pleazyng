@@ -85,7 +85,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/games/build_romm_apple.py macos
           python3 scripts/p2p/build_apple.py macos
           if [[ -f scripts/apple/build_sherpa_macos.py ]]; then
             python3 scripts/apple/build_sherpa_macos.py --path-file build/macos-sherpa-native/plugin-path.txt

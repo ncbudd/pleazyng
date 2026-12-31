@@ -324,10 +324,6 @@ class SupplementalAppleQualificationTests(unittest.TestCase):
             if name in failed_names:
                 job['status'], job['conclusion'] = failed_names[name]
         original_jobs.extend(
-            {'id': 900 + i, 'run_attempt': 3, 'name': f'Candidate isolation / guard {i}',
-             'status': 'completed', 'conclusion': 'success'} for i in range(4)
-        )
-        original_jobs.extend(
             {'id': 910 + i, 'run_attempt': 3, 'name': f'Candidate security / guard {i}',
              'status': 'completed', 'conclusion': 'success'} for i in range(2)
         )

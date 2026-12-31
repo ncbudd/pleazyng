@@ -1368,10 +1368,10 @@ require(
     "    if: github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' && inputs.action == 'apple-signing-preflight'" in profile_preflight.splitlines()
     and "    runs-on: macos-26-intel" in profile_preflight.splitlines()
     and "    timeout-minutes: 10" in profile_preflight.splitlines()
-    and '        run: python3 scripts/build_apple_store_archive.py --prepare-ios-worker-profile --public-report "$RUNNER_TEMP/ios-profile-public-report.json"' in profile_preflight.splitlines()
+    and '        run: python3 scripts/build_apple_store_archive.py --verify-ios-profile --public-report "$RUNNER_TEMP/ios-profile-public-report.json"' in profile_preflight.splitlines()
     and all(f"          {name}: ${{{{ secrets.{name} }}}}" in profile_preflight_step.splitlines() for name in (
         "APPLE_TEAM_ID", "APPLE_DISTRIBUTION_CERTIFICATE_BASE64", "APPLE_CERTIFICATE_PASSWORD",
-        "APPLE_API_KEY_ID", "APPLE_API_ISSUER_ID", "APPLE_API_PRIVATE_KEY", "IOS_PROVISIONING_PROFILE_BASE64",
+        "IOS_PROVISIONING_PROFILE_BASE64",
     ))
     and len(re.findall(r'(?m)^(?:        run:|      - run:)', profile_preflight)) == 1
     and 'persist-credentials: false' in profile_preflight
@@ -1386,10 +1386,8 @@ ios_store_preflight = job("preflight-ios-store-signing")
 ios_store_entitlements = named_step(ios_store_preflight, "Check actual iOS Store entitlements")
 require(
     "id: ios-store-preflight" in ios_store_entitlements
-    and "scripts/preflight_ios_store_profile.py" in ios_store_entitlements
-    and "IOS_ROMMWORKER_PROVISIONING_PROFILE_BASE64" not in ios_store_preflight
-    and "--prepare-ios-worker-profile" not in ios_store_preflight,
-    "restricted iOS Store signing must preflight only the shipped app profile; the removed game worker must not require a profile",
+    and "scripts/preflight_ios_store_profile.py" in ios_store_entitlements,
+    "restricted iOS Store signing must preflight the shipped app profile",
 )
 require(
     re.search(
@@ -1571,31 +1569,6 @@ captured_ci = job("release-ci")
 freeze_source = job("freeze-qualified-source")
 capture_request = job("capture-candidate")
 trusted_gate = job("validate-trusted-ref")
-candidate_intel = job("candidate-intel")
-native_isolation = (ROOT / ".github/workflows/native-emulator-isolation.yml").read_text(encoding="utf-8")
-containment = job_block(native_isolation, "containment")
-apple_runner = json.dumps({
-    "group": "private-apple-builds",
-    "labels": ["self-hosted", "macOS", "ARM64", "private-apple", "ng-shared-main-pleazyng",
-               "ng-main-run-{0}", "gha-{0}-{1}-containment"],
-}, separators=(",", ":"))
-apple_route = (
-    "matrix.os == 'macos-arm64' && fromJSON(format('{"
-    + apple_runner + "}', github.run_id, strategy.job-index))"
-)
-require(
-    "needs.select-runners.outputs.intel_rosetta == 'private'" in candidate_intel
-    and "|| 'macos-26' }}" not in candidate_intel
-    and '"group":"private-apple-builds"' in candidate_intel
-    and "group: xcode-private-${{ github.run_id }}-intel-rosetta" in candidate_intel
-    and "queue: max" in candidate_intel
-    and '["linux-x64","windows-x64","macos-arm64"]' in containment
-    and apple_route in containment
-    and '"group":"ng-shared-main-jit"' in native_isolation
-    and '"group":"packer-windows"' in native_isolation
-    and '"group":"private-apple-builds"' in native_isolation,
-    "Rosetta and isolation lanes must require compatible private JIT capacity",
-)
 require(
     "uses: ./.github/workflows/ci.yml" in captured_ci
     and "name: Release CI" in captured_ci
@@ -1611,9 +1584,9 @@ require(
     "Captured release CI must reuse the exact local suite on validated main with minimal permissions",
 )
 require(
-    "needs: [capture-candidate, release-ci, build-linux, candidate-isolation, candidate-intel, candidate-security]" in job("record-qualified-source")
+    "needs: [capture-candidate, release-ci, build-linux, candidate-security]" in job("record-qualified-source")
     and all(f"needs.{lane}.result == 'success'" in job("record-qualified-source") for lane in
-            ("capture-candidate", "release-ci", "build-linux", "candidate-isolation", "candidate-intel", "candidate-security"))
+            ("capture-candidate", "release-ci", "build-linux", "candidate-security"))
     and "--qualification-only --proof" in job("record-qualified-source")
     and "needs: record-qualified-source" in freeze_source
     and "needs.record-qualified-source.result == 'success'" in freeze_source
@@ -2523,7 +2496,7 @@ require(
     and 'if python3 scripts/games/prepare_steam.py; then' in ios_steam
     and 'if (( attempt == 3 )); then' in ios_steam and 'exit 1' in ios_steam
     and job("build-ios").index('Prepare pinned iOS Steam sources before Xcode')
-        < job("build-ios").index('Stage locked iOS worker frameworks for Release'),
+        < job("build-ios").index('Configure locked iOS pods'),
     "non-Store iOS builds must prepare pinned Steam sources in the compiler workspace with bounded retries before Xcode",
 )
 require(
@@ -2576,7 +2549,7 @@ require(
     and '--repaired-run "$REPAIRED_RUN"' in recovery_gate,
     "artifact recovery must distinguish unsigned iOS reuse, signed TV reuse, and legacy Linux/Mac repair reuse",
 )
-ios_worker_stage = named_step(job("build-ios"), "Configure locked iOS worker pods") + named_step(job("build-ios"), "Stage locked iOS worker frameworks for Release")
+ios_pods = named_step(job("build-ios"), "Configure locked iOS pods")
 require(
     "(inputs.reuse_platform_run_id == '' || inputs.rebuild_ios)" in job("build-ios")
     and "needs.select-runners.outputs.macos_arm64 == 'private' && fromJSON(format(" in job("build-ios")
@@ -2584,14 +2557,8 @@ require(
     and "inputs.rebuild_ios && needs.build-ios.result == 'success'" in release_condition
     and "!inputs.rebuild_ios && needs.build-ios.result == 'skipped'" in release_condition
     and "inputs.rebuild_ios" in named_step(release, "Download iOS artifact")
-    and all(value in ios_worker_stage for value in (
-        "--config-only", "pod install --deployment", "-scheme Pods-RommWorker",
-        'GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0',
-        "Password for 'https://x-access-token@github.com': ",
-        '-configuration Release -sdk iphoneos', 'BUILD_DIR="$products_root"',
-        "PODS_XCFRAMEWORKS_BUILD_DIR", "PlezyRetroWorker.framework/PlezyRetroWorker",
-        "['xcrun', 'lipo', str(binary), '-verify_arch', 'arm64']")),
-    "iOS recovery must stage the locked device worker and require a successful fresh artifact",
+    and all(value in ios_pods for value in ("--config-only", "pod install --deployment")),
+    "iOS recovery must stage the locked pods and require a successful fresh artifact",
 )
 require(
     "github.run_id)) || 'xcode-27' }}" in job("build-tvos").split("permissions:", 1)[0]

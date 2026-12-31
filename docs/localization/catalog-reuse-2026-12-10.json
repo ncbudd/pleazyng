@@ -5,8 +5,8 @@
   "deviceTested": false,
   "method": "Reviewed equivalent UI labels; case/punctuation variants, existing translated frame-rate units and exact international identifiers are distinguished by kind. Existing translations retain their original language quality.",
   "counts": {
-    "existing-translation-reuse": 2015,
-    "nonlinguistic-shared-term": 904,
+    "existing-translation-reuse": 1983,
+    "nonlinguistic-shared-term": 840,
     "existing-frame-rate-unit": 256
   },
   "changes": [
@@ -306,13 +306,6 @@
     },
     {
       "locale": "ar",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "ar",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -457,20 +450,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ar",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "ar",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "ar",
@@ -985,13 +964,6 @@
     },
     {
       "locale": "az",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "az",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -1136,20 +1108,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "az",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "az",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "az",
@@ -1664,13 +1622,6 @@
     },
     {
       "locale": "bg",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "bg",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -1815,20 +1766,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "bg",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "bg",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "bg",
@@ -2343,13 +2280,6 @@
     },
     {
       "locale": "bn",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "bn",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -2494,20 +2424,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "bn",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "bn",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "bn",
@@ -3022,13 +2938,6 @@
     },
     {
       "locale": "cs",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "cs",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -3173,20 +3082,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "cs",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "cs",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "cs",
@@ -3701,13 +3596,6 @@
     },
     {
       "locale": "da",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "da",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -3852,20 +3740,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "da",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "da",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "da",
@@ -4380,13 +4254,6 @@
     },
     {
       "locale": "de",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "de",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -4531,20 +4398,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "de",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "de",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "de",
@@ -5045,13 +4898,6 @@
     },
     {
       "locale": "es",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "es",
       "destination": "videoSettings.subtitleAutoSearchAgain",
       "source": "videoControls.searchSubtitles",
       "kind": "existing-translation-reuse",
@@ -5140,20 +4986,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "es",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "es",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "es",
@@ -5668,13 +5500,6 @@
     },
     {
       "locale": "fa",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "fa",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -5819,20 +5644,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "fa",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "fa",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "fa",
@@ -6347,13 +6158,6 @@
     },
     {
       "locale": "fr",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "fr",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -6498,20 +6302,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "fr",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "fr",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "fr",
@@ -7026,13 +6816,6 @@
     },
     {
       "locale": "he",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "he",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -7177,20 +6960,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "he",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "he",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "he",
@@ -7705,13 +7474,6 @@
     },
     {
       "locale": "hi",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "hi",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -7856,20 +7618,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "hi",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "hi",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "hi",
@@ -8384,13 +8132,6 @@
     },
     {
       "locale": "hu",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "hu",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -8535,20 +8276,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "hu",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "hu",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "hu",
@@ -9063,13 +8790,6 @@
     },
     {
       "locale": "id",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "id",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -9214,20 +8934,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "id",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "id",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "id",
@@ -9742,13 +9448,6 @@
     },
     {
       "locale": "it",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "it",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -9893,20 +9592,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "it",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "it",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "it",
@@ -10421,13 +10106,6 @@
     },
     {
       "locale": "ja",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "ja",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -10572,20 +10250,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ja",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "ja",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "ja",
@@ -11100,13 +10764,6 @@
     },
     {
       "locale": "kk",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "kk",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -11251,20 +10908,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "kk",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "kk",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "kk",
@@ -11779,13 +11422,6 @@
     },
     {
       "locale": "ko",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "ko",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -11930,20 +11566,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ko",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "ko",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "ko",
@@ -12458,13 +12080,6 @@
     },
     {
       "locale": "ms",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "ms",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -12609,20 +12224,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ms",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "ms",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "ms",
@@ -13137,13 +12738,6 @@
     },
     {
       "locale": "nb",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "nb",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -13288,20 +12882,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "nb",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "nb",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "nb",
@@ -13816,13 +13396,6 @@
     },
     {
       "locale": "nl",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "nl",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -13967,20 +13540,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "nl",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "nl",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "nl",
@@ -14495,13 +14054,6 @@
     },
     {
       "locale": "pl",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "pl",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -14646,20 +14198,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "pl",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "pl",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "pl",
@@ -15174,13 +14712,6 @@
     },
     {
       "locale": "pt",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "pt",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -15325,20 +14856,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "pt",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "pt",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "pt",
@@ -15853,13 +15370,6 @@
     },
     {
       "locale": "ru",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "ru",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -16004,20 +15514,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ru",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "ru",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "ru",
@@ -16532,13 +16028,6 @@
     },
     {
       "locale": "sv",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "sv",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -16683,20 +16172,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "sv",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "sv",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "sv",
@@ -17211,13 +16686,6 @@
     },
     {
       "locale": "th",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "th",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -17362,20 +16830,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "th",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "th",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "th",
@@ -17890,13 +17344,6 @@
     },
     {
       "locale": "tr",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "tr",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -18041,20 +17488,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "tr",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "tr",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "tr",
@@ -18569,13 +18002,6 @@
     },
     {
       "locale": "uk",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "uk",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -18720,20 +18146,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "uk",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "uk",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "uk",
@@ -19248,13 +18660,6 @@
     },
     {
       "locale": "uz",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "uz",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -19399,20 +18804,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "uz",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "uz",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "uz",
@@ -19927,13 +19318,6 @@
     },
     {
       "locale": "vi",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "vi",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -20078,20 +19462,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "vi",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "vi",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "vi",
@@ -20606,13 +19976,6 @@
     },
     {
       "locale": "zh",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "zh",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -20757,20 +20120,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "zh",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "zh",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "zh",
@@ -21285,13 +20634,6 @@
     },
     {
       "locale": "zh-Hant",
-      "destination": "subtitleAiUi.export",
-      "source": "romm.exportSave",
-      "kind": "existing-translation-reuse",
-      "translationSha256": "3664895579f0a7e68c4aa09c91316e20239bc74499010e6423ece40cad7c28f7"
-    },
-    {
-      "locale": "zh-Hant",
       "destination": "bonusExtras.all",
       "source": "libraries.all",
       "kind": "existing-translation-reuse",
@@ -21436,20 +20778,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "zh-Hant",
-      "destination": "games.gib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "5f3e1f0890f1c48a4e646d10ad57741b566c2fcc99ed4d0fa4389e553911f9a0"
-    },
-    {
-      "locale": "zh-Hant",
-      "destination": "games.gib_da17b9f0",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "da17b9f046ae42119b697254cb76918db5ccf1d1fa29802fe3e53c9502817a77"
     },
     {
       "locale": "zh-Hant",

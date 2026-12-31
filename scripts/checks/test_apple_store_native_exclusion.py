@@ -200,11 +200,6 @@ class AppleStoreNativeExclusionTests(unittest.TestCase):
         self.assertIn("assets/licenses/Libtorrent.txt", main)
 
     def test_native_sources_and_store_capture_builds_use_the_restriction(self):
-        app_delegate = (ROOT / "ios/Runner/AppDelegate.swift").read_text(encoding="utf-8")
-        self.assertIn(
-            "#if !APPLE_STORE_RESTRICTED\n      RommAppleBroker.install()\n    #endif",
-            app_delegate,
-        )
         for filename in (
             "native/games/apple/PlezySteamPlugin.mm",
             "native/games/apple/PlezyMoonlightPlugin.mm",
@@ -229,13 +224,6 @@ class AppleStoreNativeExclusionTests(unittest.TestCase):
         self.assertIn("python3 scripts/apple_store_compile_profile.py ios", screenshots)
         self.assertIn("python3 scripts/apple_store_compile_profile.py tvos", screenshots)
         self.assertNotIn("python3 scripts/games/prepare_steam.py", screenshots)
-
-    def test_macos_store_profile_skips_romm_worker_and_cores(self):
-        installer = (ROOT / "scripts/games/install_macos_worker.sh").read_text(encoding="utf-8")
-        self.assertIn('if [[ "${APPLE_STORE_RESTRICTED:-0}" == 1 ]]; then', installer)
-        self.assertIn('rm -f "$destination"', installer)
-        self.assertIn("Skipping RomM worker and cores", installer)
-        self.assertLess(installer.index("APPLE_STORE_RESTRICTED"), installer.index('[[ -f "$source"'))
 
     def test_store_cocoapods_filter_excludes_only_the_torrent_ffi_pod(self):
         root = ROOT

@@ -5,7 +5,7 @@ import 'dart:math';
 import 'romm_client.dart';
 import 'romm_models.dart';
 
-/// A private loopback origin per player. Only native code sees the RomM token.
+/// An isolated loopback origin for a streaming room, without library credentials.
 /// An expiring, one-use bootstrap installs a session cookie; Host, Origin and
 /// Fetch Metadata checks prevent other websites from borrowing this authority.
 class RommPlayerProxy {
@@ -24,19 +24,14 @@ class RommPlayerProxy {
   bool get live => !_closed && current();
   static String _random() =>
       base64Url.encode(List.generate(32, (_) => Random.secure().nextInt(256))).replaceAll('=', '');
-  static Future<RommPlayerProxy> start({
-    required Uri upstream,
-    String token = '',
-    int port = 0,
-    required bool Function() current,
-  }) async {
+  static Future<RommPlayerProxy> start({required Uri upstream, int port = 0, required bool Function() current}) async {
     if (!{'http', 'https'}.contains(upstream.scheme) || upstream.host.isEmpty || upstream.userInfo.isNotEmpty) {
       throw const RommFailure('romm.invalidAddress');
     }
     final base = upstream.replace(path: upstream.path.endsWith('/') ? upstream.path : '/', query: null, fragment: null);
     final proxy = RommPlayerProxy._(
       base,
-      RommClient(base, token: token, http: HttpClient()..autoUncompress = false),
+      RommClient(base, http: HttpClient()..autoUncompress = false),
       current,
       _random(),
     );
@@ -101,7 +96,7 @@ class RommPlayerProxy {
         return;
       }
       // Browser service workers cannot survive this session and intercept the
-      // next account's player; native storage owns durable pending progress.
+      // next account's player.
       if (request.headers.value('service-worker') == 'script') {
         request.response.statusCode = 403;
         return;
@@ -111,13 +106,6 @@ class RommPlayerProxy {
           : path.replaceFirst(RegExp('^/'), '');
       final target = _api.uri(relative).replace(query: request.uri.hasQuery ? request.uri.query : null);
       if (WebSocketTransformer.isUpgradeRequest(request)) {
-        // RomM's browser netplay needs a cookie session, not this API token.
-        // It is intentionally disabled; only credential-isolated stream rooms
-        // use the websocket relay.
-        if (_api.token.isNotEmpty) {
-          request.response.statusCode = 403;
-          return;
-        }
         final remote = await WebSocket.connect(
           target.replace(scheme: target.scheme == 'https' ? 'wss' : 'ws').toString(),
           headers: {
@@ -163,7 +151,7 @@ class RommPlayerProxy {
         }
       }
       forwarded.headers.set('accept-encoding', 'identity');
-      if (_api.token.isEmpty && _roomCookies.isNotEmpty) {
+      if (_roomCookies.isNotEmpty) {
         forwarded.headers.set('cookie', _roomCookies.entries.map((e) => '${e.key}=${e.value}').join('; '));
       }
       if (incomingOrigin != null) {
@@ -186,17 +174,13 @@ class RommPlayerProxy {
       if (!live) {
         return;
       }
-      // RomM resolves a session cookie before a bearer token. A page must not
-      // replace the native connection's account by setting a web login cookie.
-      if (_api.token.isEmpty) {
-        for (final cookie in response.cookies) {
-          if (cookie.maxAge == 0 || cookie.expires?.isBefore(DateTime.now()) == true) {
-            _roomCookies.remove(cookie.name);
-          } else if ((_roomCookies.length < 32 || _roomCookies.containsKey(cookie.name)) &&
-              cookie.name.length < 128 &&
-              cookie.value.length < 4096) {
-            _roomCookies[cookie.name] = cookie.value;
-          }
+      for (final cookie in response.cookies) {
+        if (cookie.maxAge == 0 || cookie.expires?.isBefore(DateTime.now()) == true) {
+          _roomCookies.remove(cookie.name);
+        } else if ((_roomCookies.length < 32 || _roomCookies.containsKey(cookie.name)) &&
+            cookie.name.length < 128 &&
+            cookie.value.length < 4096) {
+          _roomCookies[cookie.name] = cookie.value;
         }
       }
       request.response.statusCode = response.statusCode;

@@ -42,7 +42,6 @@ class GameLibraryView extends StatefulWidget {
     this.additionalGames = const [],
     this.includePrimaryGames = true,
     this.additionalFavorites = const {},
-    this.additionalInstalled = const {},
     this.additionalRecent = const [],
     this.additionalCardBuilder,
     this.onSearchChanged,
@@ -61,7 +60,6 @@ class GameLibraryView extends StatefulWidget {
   final List<LibraryGame> additionalGames;
   final bool includePrimaryGames;
   final Set<String> additionalFavorites;
-  final Set<String> additionalInstalled;
   final List<String> additionalRecent;
   final Widget Function(LibraryGame game, FocusNode? focus)? additionalCardBuilder;
   final ValueChanged<String>? onSearchChanged;
@@ -199,7 +197,7 @@ class _GameLibraryViewState extends State<GameLibraryView> {
         return false;
       }
       if (game.romm != null) {
-        return _computerFilter == null && (!_installedOnly || widget.additionalInstalled.contains(game.key));
+        return _computerFilter == null && !_installedOnly;
       }
       if (game.routes.isEmpty) {
         return _computerFilter == null && !_installedOnly;

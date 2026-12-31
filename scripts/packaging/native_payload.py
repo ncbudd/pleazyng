@@ -33,7 +33,7 @@ def development_artifact(relative: PurePosixPath | str) -> bool:
     parts = path.parts
     if not parts or path.is_absolute() or ".." in parts:
         raise ValueError(f"Invalid runtime path: {relative}")
-    if any(part in {"notices", "romm-notices", "licenses", "build-recipe"} for part in parts):
+    if any(part in {"notices", "licenses", "build-recipe"} for part in parts):
         return False
     if parts[0] == "include":
         return True

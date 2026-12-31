@@ -59,9 +59,6 @@ import Intents
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    #if !APPLE_STORE_RESTRICTED
-      RommAppleBroker.install()
-    #endif
     DownloadBackupPolicy.refreshExistingRoots()
     PlezyPreparationPlugin.registerBackgroundTasks { registry in
       GeneratedPluginRegistrant.register(with: registry)

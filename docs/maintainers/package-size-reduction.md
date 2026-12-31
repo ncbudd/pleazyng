@@ -43,21 +43,11 @@ distribution format at a time. Measurements below isolate individual changes.
 - **Apple** size targets, link-map accounting and native build changes are in
   [Apple app size](apple-app-size.md). The processed warning remains open.
 
-## Shared source headers and TV downloads
+## TV downloads
 
 The 3.0.60 webOS ARM IPK measured 79,836,482 bytes and the Tizen ARM tester
 TPK measured 73,811,102 bytes. Both sizes exclude surrounding artifact ZIPs
-and separate developer handoffs. Those releases, the Fire TV APK and the Linux
-x64 portable bundle carried identical libretro and miniaudio headers.
-
-Distributions with the RomM core host now stage both complete headers in
-`host/include.tar.xz` beside the notices. Extraction recreates both original
-`include/` paths. The pinned headers occupied 4,386,956 bytes before packing
-and 519,616 bytes afterward. The Tizen and Fire TV ZIP members previously
-occupied 721,067 bytes and the new archive took 519,776 bytes with raw DEFLATE
-level 6. That comparison isolates the headers and excludes package metadata.
-The restricted iOS build does not carry these headers.
-
+and separate developer handoffs.
 ## webOS desktop model exclusion
 
 The Linux Flutter build stages the desktop ANVIL graph on webOS.
@@ -79,7 +69,7 @@ with the updated Dart code can be used for device testing or distribution.
 
 | Platform | Change | Features and delivery retained |
 | --- | --- | --- |
-| Android phones/tablets | Three directly installable per-ABI APKs; ABI-specific native asset stages; common RomM source storage; bundled XZ motion packs; selected-provider extraction | ARM64, ARMv7, x86_64; existing update archives; all normal video, games, offline models and source notices |
+| Android phones/tablets | Three directly installable per-ABI APKs; ABI-specific native asset stages; bundled XZ motion packs; selected-provider extraction | ARM64, ARMv7, x86_64; existing update archives; all normal video, games, offline models and source notices |
 | Fire TV | Physical ARMv7/ARM64 package; separate x86_64 emulator package and provenance; QA resolves the emulator sidecar | Physical TV support; emulator coverage; package, signer and version verification |
 | Android Automotive | Dedicated audio entry point and native dependency profile; remove unreachable game, reader, video, visualizer and transcription payloads | Profile/PIN authorization, setup, music, podcasts, audiobooks, source connectors, downloads, Cast and native audio decoding |
 | iOS | Shared emulator corresponding sources, existing verified speech profiles and final native bundle optimization | Device compatibility, runtime symbols, source notices and debug artifacts outside the IPA |
@@ -208,27 +198,6 @@ No new on-demand native payload service was introduced. Bundled offline motion f
 Following the [Android NDK symbol visibility guidance](https://developer.android.com/ndk/guides/symbol-visibility),
 optimized ELF builds use target-specific anonymous export maps and section
 garbage collection. They preserve Java entry points, library lifecycle hooks,
-the LiteRT motion interface, the public emulator proxy and libretro functions.
-The worker retains its JNI entry point. Its internal audio functions are linked
-inside the worker. The emulator host already receives decoded PCM, so miniaudio
-builds the device layer, conversion, resampling and platform backends without
-the independent file readers, writers, synthesis and node graph.
-
-Linux x64 paired measurements used GCC 14 Release builds, the header and core
-sources from the 3.0.60 Fire package, and identical stripping. The Gambatte
-comparison compiled the corresponding target and visibility settings in
-isolation. Both libraries loaded and returned the same API versions. All 20
-proxy functions and 25 libretro exports remained present.
-
-| Stripped component | Before (bytes) | After (bytes) | Raw DEFLATE level 6 saving (bytes) |
-| --- | ---: | ---: | ---: |
-| Emulator proxy | 819,712 | 228,392 | 266,999 |
-| Gambatte | 3,155,680 | 2,215,416 | 89,752 |
-
-These are component results. The Android symbol inventory of the nine
-affected libraries in the prior Fire APK matched 146 public exports per ABI
-out of 15,454 definitions on ARM64 and 15,479 on ARMv7. It cannot predict
-the final linked APK size. Recheck the packaged symbols, JNI startup,
+and the LiteRT motion interface.
+Recheck the packaged symbols, JNI startup,
 subtitles, playback, motion, visualizer and game sessions on each target.
-The Linux packaged-worker test requires Landlock ABI 3 or later. A failed
-probe on a host without Landlock does not qualify emulator playback.

@@ -603,34 +603,6 @@
       }
     }
   ],
-  "corresponding_source_compression": {
-    "scope": "RomM-enabled ordinary products; absent from the audited App Store profile",
-    "preservation": "Decompressed tar stream byte-for-byte equal for each original archive; all source, tests and license files retained.",
-    "xz": "LZMA2 preset 9 with 8 MiB dictionary and CRC64",
-    "files": [
-      {
-        "source": "fceumm-ac0d00a7fc01166f84c7bac01d1084ebfd2b865e.tar.gz",
-        "before": 1129593,
-        "after": 810024,
-        "compressedBefore": 1118154,
-        "compressedAfter": 810274
-      },
-      {
-        "source": "gambatte-7809bb68ee96c3e6c74e9d9c4c8bb09aa7c6801d.tar.gz",
-        "before": 1074077,
-        "after": 435224,
-        "compressedBefore": 1047775,
-        "compressedAfter": 435359
-      },
-      {
-        "source": "mgba-7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6.tar.gz",
-        "before": 16246056,
-        "after": 12622692,
-        "compressedBefore": 16087905,
-        "compressedAfter": 12624579
-      }
-    ]
-  },
   "media_framework_inventory": {
     "baseline": {
       "Aether FFmpeg frameworks": {

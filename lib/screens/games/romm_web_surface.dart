@@ -60,7 +60,6 @@ class RommWebSurface extends StatefulWidget {
 class RommWebSurfaceState extends State<RommWebSurface> {
   static final _surfaces = <String, RommWebSurfaceState>{};
   static final _listening = <MethodChannel>{};
-  InAppWebViewController? _controller;
   bool get _native => !(Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows);
   final _bounds = GlobalKey();
   final _owner = const Uuid().v4();
@@ -95,9 +94,6 @@ class RommWebSurfaceState extends State<RommWebSurface> {
     }
   }
 
-  Future<Object?> evaluate(String source) => _native
-      ? _channel.invokeMethod<Object?>('evaluate', {'owner': _owner, 'script': source})
-      : _controller?.evaluateJavascript(source: source) ?? Future.value();
   Future<void> _layout() async {
     if (!mounted || !_native || _opening) {
       return;
@@ -169,9 +165,6 @@ class RommWebSurfaceState extends State<RommWebSurface> {
   @override
   void didUpdateWidget(RommWebSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) {
-      _controller = null;
-    }
     if (oldWidget.nativeVisible != widget.nativeVisible) {
       visible(_visible).catchError((_) {});
     }
@@ -215,11 +208,6 @@ class RommWebSurfaceState extends State<RommWebSurface> {
         javaScriptBridgeForMainFrameOnly: true,
         javaScriptBridgeOriginAllowList: {widget.url.origin},
       ),
-      onWebViewCreated: (controller) {
-        if (mounted && expectedUrl == widget.url) {
-          _controller = controller;
-        }
-      },
       shouldOverrideUrlLoading: (_, action) async {
         final uri = Uri.tryParse(action.request.url?.toString() ?? '');
         return uri != null && widget.permits(uri) ? NavigationActionPolicy.ALLOW : NavigationActionPolicy.CANCEL;

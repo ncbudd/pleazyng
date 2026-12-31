@@ -41,7 +41,6 @@ _PROHIBITED_FEATURE_MARKERS = (
     b"moonlightgameworkspacesession", b"moonlightwebinvite@",
     b"stremioaddonclient", b"stremioaccountclient", b"rommclient", b"rommstreamsession",
     b"rommplayerproxy", b"rommlink", b"plezy/games/",
-    b"plezyretroworker", b"rommworker",
 )
 _PROHIBITED_IPTV_PRESET_MARKERS = (
     b"https://iptv-org.github.io/iptv/countries/us.m3u",
@@ -257,20 +256,20 @@ def verify_ipa(
         if not frameworks:
             raise AppleStoreIPAError("IPA does not contain any embedded frameworks")
         prohibited_framework_names = (
-            "PlezyTorrent.framework", "plezy_torrent", "plezy_romm", "PlezyRetroWorker", "RommWorker"
+            "PlezyTorrent.framework", "plezy_torrent", "romm"
         )
         prohibited_frameworks = [root for root in frameworks
                                  if any(token.casefold() in PurePosixPath(root).name.casefold()
                                         for token in prohibited_framework_names)]
         if prohibited_frameworks:
-            raise AppleStoreIPAError("App Store IPA includes removed torrent or ROM/emulator frameworks")
+            raise AppleStoreIPAError("App Store IPA includes restricted torrent or game frameworks")
         embedded_info = {}
         for bundle_root in [*frameworks, *extensions]:
             info = _read_plist(archive, f"{bundle_root}/Info.plist")
             _require_versions(info, bundle_root)
             bundle_id = str(info.get("CFBundleIdentifier", "")).casefold()
             if "torrent" in bundle_id or "romm" in bundle_id:
-                raise AppleStoreIPAError("App Store IPA includes a removed ROM/emulator or torrent bundle")
+                raise AppleStoreIPAError("App Store IPA includes a restricted game or torrent bundle")
             embedded_info[bundle_root] = info
 
         for bundle_root, info in [(app_root, app_info), *embedded_info.items()]:
@@ -297,10 +296,6 @@ def verify_ipa(
         torrent = [root for root in frameworks if PurePosixPath(root).name == "PlezyTorrent.framework"]
         if torrent:
             raise AppleStoreIPAError("App Store IPA includes the removed BitTorrent framework")
-        if any(info.get("CFBundleIdentifier") == "org.snapetech.pleazyng.RommWorker"
-               for info in extension_infos):
-            raise AppleStoreIPAError("App Store IPA includes the removed ROM/emulator worker extension")
-
         native_profiles = None
         if native_profile_source is not None:
             from apple.verify_native_profiles import verify_native_profiles

@@ -602,7 +602,6 @@ install(FILES "${VULKAN_RT_DIR}/vulkan-1.dll" "${VULKAN_RT_DIR}/VulkanRT-License
 # Optional qualified MilkRust artifacts and their exact corresponding source.
 include("${CMAKE_SOURCE_DIR}/../native/visualizer/milkrust.cmake")
 plezy_install_milkrust("milkrust_native.dll")
-plezy_install_romm()
 
 # Check the complete installed tree before MSIX/portable/installer signing.
 # Opaque 7z and installer files cannot expose their native payload to the

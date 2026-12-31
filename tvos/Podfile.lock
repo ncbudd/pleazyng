@@ -2,7 +2,6 @@ PODS:
   - Flutter (1.0.0)
   - os_media_controls (0.2.4):
     - Flutter
-  - plezy_romm_tvos (1.0.0)
   - plezy_torrent_tvos (1.0.0)
   - universal_gamepad (1.5.8):
     - Flutter
@@ -12,7 +11,6 @@ PODS:
 DEPENDENCIES:
   - Flutter (from `Flutter`)
   - os_media_controls (from `../ios/.symlinks/plugins/os_media_controls/ios`)
-  - plezy_romm_tvos (from `../native/games/romm/apple`)
   - plezy_torrent_tvos (from `../packages/plezy_torrent/ios`)
   - universal_gamepad (from `../ios/.symlinks/plugins/universal_gamepad/ios`)
   - wakelock_plus (from `../ios/.symlinks/plugins/wakelock_plus/ios`)
@@ -22,8 +20,6 @@ EXTERNAL SOURCES:
     :path: Flutter
   os_media_controls:
     :path: "../ios/.symlinks/plugins/os_media_controls/ios"
-  plezy_romm_tvos:
-    :path: "../native/games/romm/apple"
   plezy_torrent_tvos:
     :path: "../packages/plezy_torrent/ios"
   universal_gamepad:
@@ -34,11 +30,10 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   Flutter: f241167288a285322faa6d3e8a9c29c5bdb725ef
   os_media_controls: 10677b8012bf315d313649822324cc0bd03f3bb8
-  plezy_romm_tvos: 7a03f492ef5789aefd17bc689bed1c6bd938911c
   plezy_torrent_tvos: 4806c174cbb984555450bb72eeb9795b529a21ed
   universal_gamepad: 7c0cc0c2e3909dfb803d325387e42963b3ed842c
   wakelock_plus: 5aaa6a7ccaf4749a96a7d8ff0721d68061ad62cf
 
-PODFILE CHECKSUM: b5e04c98a4e3457ed4defe362650fb353c980a33
+PODFILE CHECKSUM: 3558153be60b00540d7732f85166b610a605b931
 
 COCOAPODS: 1.17.0

@@ -12,16 +12,12 @@ abort 'Usage: ruby scripts/check_podspec_locks.rb [--update]' unless ARGV.empty?
 specs = {
   'ios' => [
     'packages/plezy_preparation/ios/plezy_preparation.podspec',
-    'native/games/romm/apple/plezy_romm_ios.podspec',
-    'native/games/romm/apple/plezy_romm_worker.podspec',
     'packages/plezy_torrent/ios/plezy_torrent.podspec',
   ],
   'macos' => [
-    'native/games/romm/apple/plezy_romm_macos.podspec',
     'packages/plezy_torrent/macos/plezy_torrent.podspec',
   ],
   'tvos' => [
-    'native/games/romm/apple/plezy_romm_tvos.podspec',
     'packages/plezy_torrent/ios/plezy_torrent_tvos.podspec',
   ],
 }

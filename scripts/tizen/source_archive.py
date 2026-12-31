@@ -26,7 +26,7 @@ def digest(path: Path) -> str:
 
 def _fetchcontent_build(path: Path, root: Path) -> bool:
     relative = path.relative_to(root)
-    if len(relative.parts) != 2 or relative.parts[0] not in {"torrent-dependencies", "romm-dependencies"}:
+    if len(relative.parts) != 2 or relative.parts[0] not in {"torrent-dependencies"}:
         return False
     for suffix in ("-build", "-subbuild"):
         if path.name.endswith(suffix):
@@ -135,7 +135,7 @@ def package_native_sources(native: Path, output: Path, arch: str, *, repository:
             excluded.append({"path": archive_name, "reason": "verified-complete-extracted-source", "sha256": expected})
     # Archive the actual downstream build recipes and C/C++ bridges too. Git
     # supplies the bounded file list; working-tree bytes include applied edits.
-    prefixes = ("scripts/tizen", "packages/plezy_torrent/src", "native/games/romm",
+    prefixes = ("scripts/tizen", "packages/plezy_torrent/src",
                 "native/games/moonlight", "native/games/steam", "native/video",
                 "shared/process", "shared/tv_mpv", "scripts/tv_mpv", "scripts/games",
                 "scripts/packaging/native_payload.py", "scripts/packaging/native_flutter_assets.py",

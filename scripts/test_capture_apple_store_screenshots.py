@@ -29,7 +29,6 @@ from capture_apple_store_screenshots import (
     VERSION,
     bundle_executable,
     code_executable_inventory,
-    derive_nested_bundle_simulator_entitlements,
     derive_ios_simulator_entitlements,
     ios_simulator_app_signing_entitlements,
     simulator_app_signature_entitlements_match,
@@ -79,12 +78,9 @@ class SimulatorSigningTests(unittest.TestCase):
         receipt = {"build_defines": ["APPLE_STORE_RESTRICTED=true"]}
         self.assertIsNone(product_extension_for_simulator_signing([], receipt))
 
-        with self.assertRaisesRegex(RuntimeError, "restricted Apple Store app unexpectedly embeds"):
-            product_extension_for_simulator_signing([(Path("RommWorker.appex"), "appex")], receipt)
+        with self.assertRaisesRegex(RuntimeError, "simulator capture unexpectedly embeds"):
+            product_extension_for_simulator_signing([(Path("Fixture.appex"), "appex")], receipt)
 
-    def test_non_store_capture_can_sign_the_single_romm_extension(self) -> None:
-        extension = Path("RommWorker.appex")
-        self.assertEqual(extension, product_extension_for_simulator_signing([(extension, "appex")], {}))
 
     def make_derived_data(self, temporary: str, simulated: dict, signed: dict) -> tuple[Path, Path]:
         derived_data = Path(temporary)
@@ -256,46 +252,18 @@ class SimulatorSigningTests(unittest.TestCase):
                 )
 
 
-    def test_nested_extension_keeps_its_source_entitlements_and_own_identity(self) -> None:
-        source = {
-            "com.apple.security.hardened-process": True,
-            "com.apple.security.hardened-process.dyld-ro": True,
-        }
-
-        actual = derive_nested_bundle_simulator_entitlements(
-            source,
-            TEAM_PREFIX,
-            "org.snapetech.pleazyng.RommWorker",
-        )
-
-        self.assertEqual(actual, {
-            **source,
-            "application-identifier": f"{TEAM_PREFIX}org.snapetech.pleazyng.RommWorker",
-        })
-
-    def test_nested_extension_rejects_inherited_or_sharing_identities(self) -> None:
-        for key in (
-            "application-identifier",
-            "keychain-access-groups",
-            "com.apple.developer.team-identifier",
-            "com.apple.security.application-groups",
-        ):
-            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "identity or sharing grants"):
-                derive_nested_bundle_simulator_entitlements(
-                    {key: "unexpected"}, TEAM_PREFIX, "org.snapetech.pleazyng.RommWorker"
-                )
 
     def test_nested_codesign_command_never_deep_signs_and_generates_der_for_entitlements(self) -> None:
         no_entitlements = simulator_codesign_command(Path("/tmp/Foo.framework"))
         with_entitlements = simulator_codesign_command(
-            Path("/tmp/RommWorker.appex"), Path("/tmp/RommWorker.entitlements.plist")
+            Path("/tmp/Fixture.appex"), Path("/tmp/Fixture.entitlements.plist")
         )
 
         self.assertNotIn("--deep", no_entitlements)
         self.assertNotIn("--entitlements", no_entitlements)
         self.assertIn("--generate-entitlement-der", with_entitlements)
         self.assertEqual(with_entitlements[-3:], [
-            "--entitlements", "/tmp/RommWorker.entitlements.plist", "/tmp/RommWorker.appex"
+            "--entitlements", "/tmp/Fixture.entitlements.plist", "/tmp/Fixture.appex"
         ])
         self.assertNotIn("--deep", with_entitlements)
 
@@ -304,7 +272,7 @@ class SimulatorSigningTests(unittest.TestCase):
             app = Path(temporary) / "Pleazyng.app"
             parent = app / "Frameworks" / "Outer.framework"
             child = parent / "Frameworks" / "Inner.framework"
-            extension = app / "PlugIns" / "RommWorker.appex"
+            extension = app / "PlugIns" / "Fixture.appex"
             dylib = app / "Frameworks" / "libNative.dylib"
             for path in (child, parent, extension):
                 path.mkdir(parents=True, exist_ok=True)
@@ -354,13 +322,13 @@ class SimulatorSigningTests(unittest.TestCase):
 
     def test_app_extension_executable_must_keep_execute_mode(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            extension = Path(temporary) / "RommWorker.appex"
+            extension = Path(temporary) / "Fixture.appex"
             extension.mkdir()
             (extension / "Info.plist").write_bytes(plistlib.dumps({
-                "CFBundleIdentifier": f"{BUNDLE_ID}.RommWorker",
-                "CFBundleExecutable": "RommWorker",
+                "CFBundleIdentifier": f"{BUNDLE_ID}.Fixture",
+                "CFBundleExecutable": "Fixture",
             }))
-            executable = extension / "RommWorker"
+            executable = extension / "Fixture"
             executable.write_bytes(b"extension")
             executable.chmod(0o644)
 
@@ -874,7 +842,6 @@ class ListingCaptureMetadataTests(unittest.TestCase):
             "capture_apple_store_screenshots.py", "capture-ios-in-use",
             "--product-root", "product", "--app", "Pleazyng.app",
             "--build-receipt", "receipt.json", "--simulator-entitlements", "sim.entitlements",
-            "--extension-entitlements", "extension.entitlements",
             "--device-category", "ipad", "--localtest-trial", "--output-dir", "output",
         ]
         with patch("sys.argv", argv):

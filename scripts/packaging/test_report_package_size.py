@@ -74,7 +74,7 @@ class PackageSizeTests(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 entries = {prefix + 'lib/arm64-v8a/libapp.so': b'app',
                            prefix + 'lib/x86/libapp.so': b'unexpected native code',
-                           prefix + 'assets/romm-notices/shared/source/lib/mips/example.so': b'source fixture'}
+                           prefix + 'assets/notices/shared/source/lib/mips/example.so': b'source fixture'}
                 report = sizes.measure(self.zip(entries, 'app' + suffix), expected_abis=['arm64-v8a'])
                 self.assertEqual(report['abis'], ['arm64-v8a', 'x86'])
                 self.assertTrue(any('ABI set differs' in error for error in report['violations']))
@@ -82,9 +82,9 @@ class PackageSizeTests(unittest.TestCase):
 
     def test_duplicate_sources_use_sha_not_name_or_size(self):
         payload = b'x' * 65536
-        path = self.zip({'assets/romm-notices/arm64-v8a/core.tar.xz': payload,
-                         'assets/romm-notices/x86_64/core.tar.xz': payload,
-                         'assets/romm-notices/shared/other.tar.xz': b'y' * len(payload)})
+        path = self.zip({'assets/notices/arm64-v8a/core.tar.xz': payload,
+                         'assets/notices/x86_64/core.tar.xz': payload,
+                         'assets/notices/shared/other.tar.xz': b'y' * len(payload)})
         report = sizes.measure(path)
         self.assertEqual(len(report['duplicates']), 1)
         self.assertEqual(report['duplicates'][0]['redundant_bytes'], len(payload))
@@ -194,7 +194,7 @@ class PackageSizeTests(unittest.TestCase):
         try:
             sizes.MAX_PAYLOAD = 5
             with self.assertRaisesRegex(ValueError, 'bounds'):
-                sizes.measure(self.zip({'assets/romm-notices/a': b'x' * 10}))
+                sizes.measure(self.zip({'assets/notices/a': b'x' * 10}))
         finally:
             sizes.MAX_PAYLOAD = old
 

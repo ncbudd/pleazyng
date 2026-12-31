@@ -50,7 +50,7 @@ tests (eight). These are separate suites, with overlapping coverage.
 Android native compilation passed against the fork's pinned engine; eight
 Gradle tests covered hold lifecycle and stale-player ownership. The native
 source was verified against `0bc258ca3`. Renderer policy tests passed separately.
-The real Linux descriptor worker/proxy fault tests passed. The real pinned
+The real pinned
 AppImage packager produced a matching update pair and accepted a legacy image
 through the explicit historical-artifact path. Windows engine +2's published
 SHA-256 and its single source-commit delta were verified; its ABI stamp remains

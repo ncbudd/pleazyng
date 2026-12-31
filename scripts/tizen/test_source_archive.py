@@ -34,7 +34,7 @@ class NativeSourceArchiveTests(unittest.TestCase):
             'torrent-dependencies/libtorrent-src/build/recipe.cmake': b'legitimate source build recipe',
             'torrent-dependencies/libtorrent-build/libtorrent.a': b'link archive',
             'torrent-dependencies/libtorrent-subbuild/download.tar.gz': b'duplicate input archive',
-            'romm-dependencies/unknown-build/retained.c': b'no paired source: keep it',
+            'torrent-dependencies/unknown-build/retained.c': b'no paired source: keep it',
             'sqlite/sqlite3.c': b'SQLite C source',
             'sqlite/sqlite3.h': b'SQLite header',
             'sqlite/sqlite3ext.h': b'SQLite extension header',
@@ -56,7 +56,7 @@ class NativeSourceArchiveTests(unittest.TestCase):
             names = set(archive.getnames())
             self.assertIn('sources/libsmb2/lib/smb.c', names)
             self.assertIn('sources/torrent-dependencies/libtorrent-src/build/recipe.cmake', names)
-            self.assertIn('sources/romm-dependencies/unknown-build/retained.c', names)
+            self.assertIn('sources/torrent-dependencies/unknown-build/retained.c', names)
             self.assertIn('build-recipe/packages/plezy_torrent/src/CMakeLists.txt', names)
             self.assertFalse(any('/.git/' in name or '/libtorrent-build/' in name or '/libtorrent-subbuild/' in name for name in names))
             self.assertNotIn('sources/sqlite.zip', names)

@@ -1,7 +1,7 @@
 {
   "locale": "pl",
   "inherits": null,
-  "catalogSha256": "2e0333b3fd1e316d340d59870083b0a8d9f561ed617aeca0f833277b59e9371d",
+  "catalogSha256": "8e1063e8a1ad5af4e3bc770abae415f1f4abe750da6874c598cc8b19ba8be0f0",
   "nativeSpeakerReviewed": false,
   "messages": {
     "app.title": "nonlinguistic",
@@ -3770,8 +3770,6 @@
     "discover.findNext.openLibraryName": "nonlinguistic-reviewed-2026-12-10",
     "externalAccessUi.appleMusic": "nonlinguistic-reviewed-2026-12-10",
     "games.familySteamId": "nonlinguistic-reviewed-2026-12-10",
-    "games.gib": "nonlinguistic-reviewed-2026-12-10",
-    "games.gib_da17b9f0": "nonlinguistic-reviewed-2026-12-10",
     "games.mib": "nonlinguistic-reviewed-2026-12-10",
     "games.moonlightWeb": "nonlinguistic-reviewed-2026-12-10",
     "games.steamAppID": "nonlinguistic-reviewed-2026-12-10",

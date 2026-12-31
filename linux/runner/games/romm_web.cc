@@ -224,30 +224,6 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     respond(call);
     return;
   }
-  if (g_strcmp0(name, "evaluate") == 0) {
-    g_object_ref(call);
-    webkit_web_view_evaluate_javascript(
-        surface->web, text(args, "script"), -1, nullptr, nullptr, nullptr,
-        +[](GObject* object, GAsyncResult* result, gpointer value) {
-          auto* call = FL_METHOD_CALL(value);
-          GError* error = nullptr;
-          auto* js = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object), result, &error);
-          if (error) {
-            g_error_free(error);
-            fail(call);
-          } else {
-            gchar* string =
-                js && !jsc_value_is_null(js) && !jsc_value_is_undefined(js) ? jsc_value_to_string(js) : nullptr;
-            g_autoptr(FlValue) output = string ? fl_value_new_string(string) : fl_value_new_null();
-            respond(call, output);
-            g_free(string);
-            if (js) g_object_unref(js);
-          }
-          g_object_unref(call);
-        },
-        call);
-    return;
-  }
   fl_method_call_respond_not_implemented(call, nullptr);
 }
 }  // namespace

@@ -533,7 +533,7 @@ Set up a private media server before sign-in with WireGuard, Tailscale, Headscal
 - Optional profile-scoped Games library with paired computers, favorites, recent games, LAN discovery, manual addresses and explicit Wake-on-LAN
 - Embedded Android Moonlight/GameStream engine for compatible hosts, with PIN pairing, certificate trust, host application lists and touch/controller input
 - Experimental Steam receivers in Android, Linux, Windows and Apple source, with secure pairing, H.264/HEVC/HDR paths, surround preferences, controller feedback, editable touch layouts, explicit microphone sharing and connection diagnostics. Internet relay and Cloud/Family actions require their configured services and live acceptance checks
-- RomM catalog, exact-copy selection, in-app browser/stream/native play routes, offline files and durable save synchronization are integrated in source; native cores and signing remain platform build inputs. See the [RomM integration](docs/games/ROMM_INTEGRATION.md)
+- Browse RomM libraries, choose a game copy and stream it from your server with multiplayer, server saves and disc controls. See the [RomM integration](docs/games/ROMM_INTEGRATION.md)
 - Supported Steam quality/audio preferences, reconnect controls, account-linked reference catalogs and host-bound game activity
 - Separately permissioned Companion Remote game-session and host actions
 - See the [Games architecture](docs/games/ARCHITECTURE.md) and [validation record](docs/games/VALIDATION.md). HDR presentation and paired internet traversal are implemented in source; native build coverage and real host/controller/device/network qualification vary by platform.
@@ -692,7 +692,7 @@ lacks music, subtitles, recommendations or file playback in general.
 | [Importable projectM/MilkRust visualizer preset packs](docs/plezyng/visualizations/USER_GUIDE.md) | **Built-in Plexamp visuals, not this preset-pack workflow** | **—** | **Experimental**<br>*(native engine/PCM/runtime requirements apply)* |
 | [Embedded GameStream/Moonlight game receiver](docs/games/ARCHITECTURE.md) | **Plex Arcade retired**<br>*(not a GameStream client)* | **—** | **Experimental**<br>*(Android and compatible hosts)* |
 | [Embedded Steam receivers and game-session controls](docs/games/ARCHITECTURE.md) | **—** | **—** | **Experimental**<br>*(host, SDK and network qualification varies)* |
-| [RomM catalogs, play routes, offline games and save sync](docs/games/ROMM_INTEGRATION.md) | **—** | **—** | **Partial**<br>*(core/signing/device limits documented)* |
+| [RomM library browsing, server streaming and saves](docs/games/ROMM_INTEGRATION.md) | **—** | **—** | **Partial**<br>*(requires a compatible server and device)* |
 | [App-owned floating / side-by-side Multiview workspace](docs/plezyng/multiview/DELIVERY.md) | **—** | **—** | **Partial**<br>*(two video slots and detached desktop windows are implemented in source; concurrent decoding/composition remain unverified)* |
 | [Local PIN gates for Settings, download deletion and Explore](docs/plezyng/HANDOFF.md#implemented-in-this-work-branch) | **Plex Home PIN is a different account control** | **—** | **Yes**<br>*(profile-local gates and Explore visibility)* |
 | [Portable settings backup/restore through HTTPS WebDAV](docs/plezyng/HANDOFF.md#remaining-work-and-platform-limits) | **—** | **Local settings import/export only** | **Yes**<br>*(excludes credentials, media and history)* |

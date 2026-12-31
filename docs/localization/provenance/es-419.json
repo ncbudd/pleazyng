@@ -1,7 +1,7 @@
 {
   "locale": "es-419",
   "inherits": "es",
-  "catalogSha256": "c61e8abd7840e79982201dfde6bd9446ea4f263def08733c8d41b2f0febc6ce2",
+  "catalogSha256": "0f5731f088646294527856cd9a0f4fa51e4e04fae5d477671dc9caf109deecd9",
   "nativeSpeakerReviewed": false,
   "messages": {
     "cast.castToDevice": "jellyfin-web:ButtonCast",

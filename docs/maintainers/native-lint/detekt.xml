@@ -851,19 +851,6 @@
     <ID>MagicNumber:PresentedFrameRate.kt$PresentedFrameRate$2.3</ID>
     <ID>MagicNumber:ResumeStallPolicy.kt$ResumeStallPolicy$0.25f</ID>
     <ID>MagicNumber:ResumeStallPolicy.kt$ResumeStallPolicy$1000f</ID>
-    <ID>MagicNumber:RommIsolatedService.kt$RommIsolatedService$10000</ID>
-    <ID>MagicNumber:RommIsolatedService.kt$RommIsolatedService$100000</ID>
-    <ID>MagicNumber:RommIsolatedService.kt$RommIsolatedService$65</ID>
-    <ID>MagicNumber:RommIsolatedService.kt$RommIsolatedService$90000</ID>
-    <ID>MagicNumber:RommIsolatedService.kt$RommIsolatedService$99999</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker$8</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$1024</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$128L</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$255</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$256L</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$64</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$65</ID>
-    <ID>MagicNumber:RommProcessBroker.kt$RommProcessBroker.Worker$8</ID>
     <ID>MagicNumber:SafUtilPlugin.kt$SafUtilPlugin$100</ID>
     <ID>MagicNumber:SafUtilPlugin.kt$SafUtilPlugin$1001</ID>
     <ID>MagicNumber:SafUtilPlugin.kt$SafUtilPlugin$1002</ID>
@@ -1392,7 +1379,6 @@
     <ID>NestedBlockDepth:Notifications.kt$NotificationReceiver$private suspend fun handleAction( context: Context, intent: Intent, bundle: Bundle, taskId: String )</ID>
     <ID>NestedBlockDepth:Notifications.kt$NotificationService$@SuppressLint("MissingPermission") private suspend fun displayNotification( taskWorker: TaskJobContext, notificationType: NotificationType, builder: Builder )</ID>
     <ID>NestedBlockDepth:Notifications.kt$NotificationService$private suspend fun updateGroupNotification( taskWorker: TaskJobContext, groupNotificationId: String, notificationType: NotificationType )</ID>
-    <ID>NestedBlockDepth:RommProcessBroker.kt$RommProcessBroker.Worker$internal fun sendInputs()</ID>
     <ID>NestedBlockDepth:SafUtilPlugin.kt$SafUtilPlugin$override fun onMethodCall( call: MethodCall, result: Result )</ID>
     <ID>NestedBlockDepth:SafUtilPlugin.kt$SafUtilPlugin$private fun onActivityResult( requestCode: Int, resultCode: Int, data: Intent? ): Boolean</ID>
     <ID>NestedBlockDepth:SharedStorage.kt$suspend fun moveToSharedStorage( context: Context, filePathOrUriString: String, destination: SharedStorage, directory: String, mimeType: String?, asUriString: Boolean ): String?</ID>
@@ -1774,8 +1760,6 @@
     <ID>TooGenericExceptionCaught:ParallelDownloadTaskRunner.kt$ParallelDownloadTaskRunner$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PlezyActivity.kt$PlezyActivity$e: Exception</ID>
     <ID>TooGenericExceptionCaught:QueueService.kt$QueueService$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:RommProcessBroker.kt$RommProcessBroker$error: Throwable</ID>
-    <ID>TooGenericExceptionCaught:RommProcessBroker.kt$RommProcessBroker.Worker$error: Throwable</ID>
     <ID>TooGenericExceptionCaught:SafUtilPlugin.kt$SafUtilPlugin$err: Exception</ID>
     <ID>TooGenericExceptionCaught:SharedStorage.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SteamStreamPlatformViewFactory.kt$SteamStreamPlatformViewFactory.Session$error: Exception</ID>

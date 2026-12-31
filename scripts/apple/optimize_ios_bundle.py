@@ -423,7 +423,7 @@ def _bundle_bytes(path: Path) -> int:
 def _is_source_notice(path: str) -> bool:
     parts = PurePosixPath(path).parts
     return (
-        any(part in {"notices", "romm-notices", "PleazyngRommNotices.bundle", "build-recipe", "licenses"}
+        any(part in {"notices", "build-recipe", "licenses"}
             or part.endswith("-notices") for part in parts)
         or "/tools/dv/sources/" in "/" + path
         or "/data/experimental-dv/sources/" in "/" + path

@@ -7,18 +7,6 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../packages/plezy_torrent/src" "${CMAKE_CURRENT_BINARY_DIR}/torrent")
 install(TARGETS plezy_torrent LIBRARY DESTINATION lib)
 
-# Older TV kernels use a descriptor-only, default-deny worker.
-set(PLEZY_ROMM_DESCRIPTOR_SANDBOX ON CACHE BOOL "Isolate webOS bundled cores" FORCE)
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../native/games/romm" "${CMAKE_CURRENT_BINARY_DIR}/romm_native")
-target_link_libraries(plezy_retro PRIVATE atomic)
-target_link_libraries(plezy_retro_worker PRIVATE atomic)
-install(TARGETS plezy_retro LIBRARY DESTINATION lib)
-install(TARGETS plezy_retro_worker RUNTIME DESTINATION lib)
-if(PLEZY_ROMM_BUILD_CORES)
-  install(TARGETS gambatte_libretro mgba_libretro fceumm_libretro LIBRARY DESTINATION lib)
-  install(DIRECTORY "${ROMM_NOTICES_DIR}/" DESTINATION lib/romm-notices)
-endif()
-
 # The app-owned checkout is available when building against a qualified WPE
 # 2.54+ webOS sysroot. A paid candidate can require the component explicitly.
 find_package(PkgConfig QUIET)

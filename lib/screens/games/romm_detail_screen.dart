@@ -9,14 +9,11 @@ import 'romm_manual_view.dart';
 import '../../games/romm/romm_controller.dart';
 import '../../games/romm/romm_link.dart';
 import '../../games/romm/romm_models.dart';
-import '../../games/romm/romm_native.dart';
 import '../../games/romm/romm_text.dart';
 import '../../i18n/presentation_formats.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
-import 'romm_native_player_screen.dart';
-import 'romm_saves_screen.dart';
 import 'romm_session_page.dart';
 import 'romm_web_player_screen.dart';
 import 'romm_web_surface.dart';
@@ -32,7 +29,6 @@ class RommDetailScreen extends StatefulWidget {
 class _RommDetailScreenState extends State<RommDetailScreen> {
   late RommGame _game = widget.game;
   bool _loading = false, _browser = false, _launching = false;
-  Set<String> _cores = {};
   String _error = '';
   bool get live => mounted && widget.controller.current && widget.controller.hasConnection(_game.connectionId);
   @override
@@ -64,7 +60,6 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
 
   Future<void> _refresh() => _run(() async {
     _browser = await RommWebSurface.available();
-    _cores = await RommNative.available();
     final game = await widget.controller.detail(_game);
     await widget.controller.refreshCapabilities(_game.connectionId);
     if (mounted && context.mounted && live) {
@@ -77,180 +72,120 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
     }
     setState(() => _launching = true);
     try {
-      if (route.engine != RommEngine.native && widget.controller.capabilities[_game.connectionId]?.fresh != true) {
+      if (widget.controller.capabilities[_game.connectionId]?.fresh != true) {
         await _refresh();
-        return;
-      }
-      if (route.engine == RommEngine.native) {
-        final resume = await rommDialog<String>(
-          context: context,
-          controller: widget.controller,
-          connectionId: _game.connectionId,
-          builder: (dialog) => SimpleDialog(
-            title: Text(rommText(dialog, 'native')),
-            children: [
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, 'resume'),
-                child: Text(rommText(dialog, 'nativeCloudResume')),
-              ),
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, 'fresh'),
-                child: Text(rommText(dialog, 'startFresh')),
-              ),
-              for (final save in [..._game.saves, ..._game.states].where(
-                (save) =>
-                    save.id > 0 &&
-                    save.userId == widget.controller.connection(_game.connectionId).userId &&
-                    save.romId == _game.id &&
-                    save.emulator.startsWith(rommNativeEmulatorPrefix(route.core)) &&
-                    !save.missing,
-              ))
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(dialog, '${save.state ? 't' : 's'}:${save.id}'),
-                  child: Text(
-                    '${rommText(dialog, save.state ? 'loadState' : 'resume')} · ${isolateDisplayText(save.name)}',
-                  ),
-                ),
-            ],
-          ),
-        );
-        if (!mounted || resume == null || !live) {
-          return;
-        }
-        await rommPush<void>(
-          context,
-          widget.controller,
-          RommNativePlayerScreen(
-            controller: widget.controller,
-            game: _game,
-            core: route.core,
-            resume: resume != 'fresh',
-            saveId: resume.startsWith('s:') ? int.tryParse(resume.substring(2)) : null,
-            stateId: resume.startsWith('t:') ? int.tryParse(resume.substring(2)) : null,
-          ),
-          connectionId: _game.connectionId,
-        );
-        if (mounted && context.mounted && live) {
-          unawaited(_refresh());
-        }
         return;
       }
       int? stateId, saveId, memoryCardId;
       var multiplayer = false;
-      if (route.engine == RommEngine.stream) {
-        await _run(() async {
-          final api = await widget.controller.client(_game.connectionId);
-          final picks = await api.getMap('streaming/states/${_game.id}');
-          final ids = rommList(picks['pickable']).map((v) => rommInt(v)).where((id) => id > 0).toSet();
-          final capabilities = widget.controller.capabilities[_game.connectionId];
-          final platform = capabilities?.slug(_game);
-          final config = capabilities?.streams
-              .where((c) => c['emulator'] == route.core && c['platform'] == platform)
-              .firstOrNull;
-          final userId = widget.controller.connection(_game.connectionId).userId;
-          final cards = config?['supports_memory_cards'] == true
-              ? (await api.getList('memory-cards', query: {'emulator': route.core}))
-                    .map(rommMap)
-                    .where(
-                      (card) => rommInt(card['id']) > 0 && card['user_id'] == userId && card['emulator'] == route.core,
-                    )
-                    .toList()
-              : <Map<String, dynamic>>[];
-          if (!mounted || !live) {
-            return;
-          }
-          final result = await rommDialog<bool>(
-            context: context,
-            controller: widget.controller,
-            connectionId: _game.connectionId,
-            builder: (dialog) => StatefulBuilder(
-              builder: (dialog, update) => AlertDialog(
-                title: Text(rommText(dialog, 'stream')),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(rommText(dialog, 'compatibilityHelp')),
+      await _run(() async {
+        final api = await widget.controller.client(_game.connectionId);
+        final picks = await api.getMap('streaming/states/${_game.id}');
+        final ids = rommList(picks['pickable']).map((v) => rommInt(v)).where((id) => id > 0).toSet();
+        final capabilities = widget.controller.capabilities[_game.connectionId];
+        final platform = capabilities?.slug(_game);
+        final config = capabilities?.streams
+            .where((c) => c['emulator'] == route.core && c['platform'] == platform)
+            .firstOrNull;
+        final userId = widget.controller.connection(_game.connectionId).userId;
+        final cards = config?['supports_memory_cards'] == true
+            ? (await api.getList('memory-cards', query: {'emulator': route.core}))
+                  .map(rommMap)
+                  .where(
+                    (card) => rommInt(card['id']) > 0 && card['user_id'] == userId && card['emulator'] == route.core,
+                  )
+                  .toList()
+            : <Map<String, dynamic>>[];
+        if (!mounted || !live) {
+          return;
+        }
+        final result = await rommDialog<bool>(
+          context: context,
+          controller: widget.controller,
+          connectionId: _game.connectionId,
+          builder: (dialog) => StatefulBuilder(
+            builder: (dialog, update) => AlertDialog(
+              title: Text(rommText(dialog, 'stream')),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<int>(
+                      initialValue: 0,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: rommText(dialog, 'resume')),
+                      items: [
+                        DropdownMenuItem(value: 0, child: Text(rommText(dialog, 'startFresh'))),
+                        for (final state in _game.states.where(
+                          (s) => ids.contains(s.id) && s.userId == userId && s.romId == _game.id && !s.missing,
+                        ))
+                          DropdownMenuItem(
+                            value: state.id,
+                            child: Text(isolateDisplayText(state.name), overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (value) => update(() => stateId = value == 0 ? null : value),
+                    ),
+                    if (config?['supports_save_picker'] == true)
                       DropdownButtonFormField<int>(
                         initialValue: 0,
                         isExpanded: true,
-                        decoration: InputDecoration(labelText: rommText(dialog, 'resume')),
+                        decoration: InputDecoration(labelText: rommText(dialog, 'saves')),
                         items: [
-                          DropdownMenuItem(value: 0, child: Text(rommText(dialog, 'startFresh'))),
-                          for (final state in _game.states.where(
-                            (s) => ids.contains(s.id) && s.userId == userId && s.romId == _game.id && !s.missing,
+                          DropdownMenuItem(value: 0, child: Text(rommText(dialog, 'automatic'))),
+                          for (final save in _game.saves.where(
+                            (s) =>
+                                s.id > 0 &&
+                                s.userId == userId &&
+                                s.romId == _game.id &&
+                                !s.missing &&
+                                s.emulator == route.core,
                           ))
                             DropdownMenuItem(
-                              value: state.id,
-                              child: Text(isolateDisplayText(state.name), overflow: TextOverflow.ellipsis),
+                              value: save.id,
+                              child: Text(isolateDisplayText(save.name), overflow: TextOverflow.ellipsis),
                             ),
                         ],
-                        onChanged: (value) => update(() => stateId = value == 0 ? null : value),
+                        onChanged: (value) => update(() => saveId = value == 0 ? null : value),
                       ),
-                      if (config?['supports_save_picker'] == true)
-                        DropdownButtonFormField<int>(
-                          initialValue: 0,
-                          isExpanded: true,
-                          decoration: InputDecoration(labelText: rommText(dialog, 'saves')),
-                          items: [
-                            DropdownMenuItem(value: 0, child: Text(rommText(dialog, 'automatic'))),
-                            for (final save in _game.saves.where(
-                              (s) =>
-                                  s.id > 0 &&
-                                  s.userId == userId &&
-                                  s.romId == _game.id &&
-                                  !s.missing &&
-                                  s.emulator == route.core,
-                            ))
-                              DropdownMenuItem(
-                                value: save.id,
-                                child: Text(isolateDisplayText(save.name), overflow: TextOverflow.ellipsis),
+                    if (config?['supports_memory_cards'] == true)
+                      DropdownButtonFormField<int>(
+                        initialValue: 0,
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: rommText(dialog, 'memoryCard')),
+                        items: [
+                          DropdownMenuItem(value: 0, child: Text(rommText(dialog, 'automatic'))),
+                          for (final card in cards)
+                            DropdownMenuItem(
+                              value: rommInt(card['id']),
+                              child: Text(
+                                isolateDisplayText(rommString(card['name'], 255)),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                          ],
-                          onChanged: (value) => update(() => saveId = value == 0 ? null : value),
-                        ),
-                      if (config?['supports_memory_cards'] == true)
-                        DropdownButtonFormField<int>(
-                          initialValue: 0,
-                          isExpanded: true,
-                          decoration: InputDecoration(labelText: rommText(dialog, 'memoryCard')),
-                          items: [
-                            DropdownMenuItem(value: 0, child: Text(rommText(dialog, 'automatic'))),
-                            for (final card in cards)
-                              DropdownMenuItem(
-                                value: rommInt(card['id']),
-                                child: Text(
-                                  isolateDisplayText(rommString(card['name'], 255)),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (value) => update(() => memoryCardId = value == 0 ? null : value),
-                        ),
-                      SwitchListTile(
-                        title: Text(rommText(dialog, 'multiplayer')),
-                        value: multiplayer,
-                        onChanged: (v) => update(() => multiplayer = v),
+                            ),
+                        ],
+                        onChanged: (value) => update(() => memoryCardId = value == 0 ? null : value),
                       ),
-                    ],
-                  ),
+                    SwitchListTile(
+                      title: Text(rommText(dialog, 'multiplayer')),
+                      value: multiplayer,
+                      onChanged: (v) => update(() => multiplayer = v),
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(rommText(dialog, 'cancel'))),
-                  FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(rommText(dialog, 'play'))),
-                ],
               ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(rommText(dialog, 'cancel'))),
+                FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(rommText(dialog, 'play'))),
+              ],
             ),
-          );
-          if (result != true) {
-            throw const RommFailure('romm.cancelled');
-          }
-        });
-        if (!mounted || !live || _error.isNotEmpty) {
-          return;
+          ),
+        );
+        if (result != true) {
+          throw const RommFailure('romm.cancelled');
         }
-      }
-      if (!mounted || !live) {
+      });
+      if (!mounted || !live || _error.isNotEmpty) {
         return;
       }
       await rommPush<void>(
@@ -259,7 +194,6 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
         RommWebPlayerScreen(
           controller: widget.controller,
           game: _game,
-          route: route,
           stateId: stateId,
           saveId: saveId,
           memoryCardId: memoryCardId,
@@ -275,31 +209,6 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
         setState(() => _launching = false);
       }
     }
-  }
-
-  Future<void> _download() async {
-    RommFile? selected;
-    if (_game.files.length > 1) {
-      selected = await rommDialog<RommFile>(
-        context: context,
-        controller: widget.controller,
-        connectionId: _game.connectionId,
-        builder: (dialog) => SimpleDialog(
-          title: Text(rommText(dialog, 'chooseFile')),
-          children: [
-            for (final file in _game.files)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, file),
-                child: Text(isolateDisplayText(file.name)),
-              ),
-          ],
-        ),
-      );
-      if (selected == null || !live) {
-        return;
-      }
-    }
-    await widget.controller.storage.download(_game, selected: selected);
   }
 
   Future<void> _manual() async {
@@ -358,7 +267,6 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
         RommWebPlayerScreen(
           controller: widget.controller,
           game: game,
-          route: const RommRoute(RommEngine.stream),
           joinPlatform: rommString(selected['platform'], 128),
           joinContainer: rommString(selected['container'], 512),
         ),
@@ -371,20 +279,11 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.controller,
     builder: (context, _) {
-      final c = widget.controller, storage = c.storage;
+      final c = widget.controller;
       if (!c.current || !c.hasConnection(_game.connectionId)) {
         return const SizedBox.shrink();
       }
-      final routes =
-          c.capabilities[_game.connectionId]?.routes(
-            _game,
-            browserAvailable: _browser,
-            nativeCores: _cores,
-            offlineAvailable: storage.available(_game),
-            offlineFileName: rommString(storage.downloads[_game.key]?['name'], 1024),
-          ) ??
-          <RommRoute>[];
-      final downloading = storage.progress.containsKey(_game.key), offline = storage.available(_game);
+      final routes = c.capabilities[_game.connectionId]?.routes(_game, browserAvailable: _browser) ?? <RommRoute>[];
       final achievements = rommList(_game.achievements['achievements']).map(rommMap).toList();
       final earned = rommList(
         c.achievementProgress[_game.connectionId]?['results'],
@@ -438,15 +337,6 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
                           c.favorites.contains(_game.key) ? Symbols.favorite_rounded : Symbols.favorite_border_rounded,
                         ),
                         label: Text(rommText(context, 'favorite')),
-                      ),
-                      OutlinedButton(
-                        onPressed: () => rommPush<void>(
-                          context,
-                          c,
-                          RommSavesScreen(controller: c, game: _game),
-                          connectionId: _game.connectionId,
-                        ),
-                        child: Text(rommText(context, 'saves')),
                       ),
                       if (_game.manual.isNotEmpty)
                         OutlinedButton(
@@ -530,77 +420,12 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
                   if (routes.isEmpty) Text(rommText(context, _game.hasBytes ? 'noRoute' : 'missing')),
                   for (final route in routes)
                     ListTile(
-                      title: Text(
-                        '${rommText(context, route.engine.name)}${route.core.isEmpty ? '' : ' · ${route.core}'}',
-                      ),
+                      title: Text('${rommText(context, 'stream')}${route.core.isEmpty ? '' : ' · ${route.core}'}'),
                       subtitle: route.available ? null : Text(rommText(context, route.reason)),
                       leading: const AppIcon(Symbols.play_circle_rounded),
                       onTap: !route.available || _loading || _launching ? null : () => _play(route),
                     ),
                   const SizedBox(height: 16),
-                  Text(rommText(context, 'firmwareHelp')),
-                  const SizedBox(height: 8),
-                  Text(rommText(context, 'netplayHelp')),
-                  const SizedBox(height: 20),
-                  Text(rommText(context, 'storage'), style: Theme.of(context).textTheme.titleLarge),
-                  Text(
-                    l10n.t.games.gib(
-                      value1: ((storage.used / 1073741824).toStringAsFixed(1)).toString(),
-                      value2: ((storage.quota / 1073741824).round()).toString(),
-                    ),
-                  ),
-                  DropdownButton<int>(
-                    value: [5, 10, 25, 50, 100, 250].contains(storage.quota ~/ 1073741824)
-                        ? storage.quota ~/ 1073741824
-                        : 10,
-                    items: [
-                      for (final size in [5, 10, 25, 50, 100, 250])
-                        DropdownMenuItem(
-                          value: size,
-                          child: Text(l10n.t.games.gib_da17b9f0(value1: (size).toString())),
-                        ),
-                    ],
-                    onChanged: (size) {
-                      if (size != null) {
-                        unawaited(_run(() => storage.setQuota(size * 1073741824)));
-                      }
-                    },
-                  ),
-                  if (downloading) LinearProgressIndicator(value: storage.progress[_game.key]),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      OutlinedButton(
-                        onPressed: downloading
-                            ? () => storage.cancel(_game.key)
-                            : _loading || !_game.hasBytes
-                            ? null
-                            : () => _run(_download),
-                        child: Text(
-                          rommText(
-                            context,
-                            downloading
-                                ? 'cancelDownload'
-                                : offline
-                                ? 'downloadAgain'
-                                : 'download',
-                          ),
-                        ),
-                      ),
-                      if (storage.downloads.containsKey(_game.key) || storage.hasPartial(_game))
-                        OutlinedButton(
-                          onPressed: _loading || downloading ? null : () => _run(() => storage.remove(_game)),
-                          child: Text(rommText(context, 'removeOffline')),
-                        ),
-                    ],
-                  ),
-                  if (offline)
-                    Text(
-                      rommText(
-                        context,
-                        storage.downloads[_game.key]?['serverVerified'] == true ? 'offline' : 'offlineUnverified',
-                      ),
-                    ),
                   const SizedBox(height: 20),
                   Text(rommText(context, 'files'), style: Theme.of(context).textTheme.titleLarge),
                   for (final file in _game.files)
@@ -613,7 +438,6 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
                   if (_game.achievementId > 0) ...[
                     const SizedBox(height: 20),
                     Text(rommText(context, 'achievements'), style: Theme.of(context).textTheme.titleLarge),
-                    Text(rommText(context, 'achievementsHelp')),
                     Text(
                       '${rommText(context, 'achievementCount')}: ${rommInt(earned?['num_awarded'])} / ${achievements.length}',
                     ),

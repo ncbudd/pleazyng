@@ -57,11 +57,7 @@ job's Xcode/runtime requirements. `--tvos-runner-pool hosted|private`,
 `--apple-arm-runner-pool hosted|private`, and `--ios-runner-pool hosted|private`
 are explicit overrides; `auto` follows the capacity selector. Each private
 native CI job uses its run-scoped
-`gha-<run-id>-apple-native-test` label. The Intel emulator containment check
-uses admitted private Apple capacity when the fresh receipt selects it and
-otherwise uses hosted Apple Silicon with Rosetta. It builds x86_64 binaries and
-checks their architecture before running packaged tests. The job has read-only
-access and no signing inputs.
+`gha-<run-id>-apple-native-test` label.
 Hosted Apple compilation selects the newest installed stable Xcode 27.x
 starting at 27.1. Private iOS tests require Xcode and simulator SDK 27.1 or newer.
 
@@ -69,7 +65,7 @@ starting at 27.1. Private iOS tests require Xcode and simulator SDK 27.1 or newe
 
 For a trusted hybrid release with confirmed Mac capacity, pass
 `--tvos-runner-pool private` to `scripts/release_all_platforms.py`. This
-selects the Mac for iOS, tvOS, macOS, native qualification and Rosetta.
+selects the Mac for iOS, tvOS, macOS and native qualification.
 It does not enable signing. The shared broker assigns one job at a time
 with a literal platform suffix and the current run ID. Leave the local
 signing launcher off for unsigned releases.
@@ -104,12 +100,6 @@ provisioning, and reassess it when the pinned engine's host tools change.
 
 ## Automatic queue handling
 
-The shared runner broker owns automatic Rosetta jobs on captured releases.
-The orchestrator watches their GitHub status without launching a second runner
-or querying the organization runner group. The workflow still requires a fresh
-capacity receipt, trusted main source and a run-scoped label. Use the local
-controller for selected private Apple lanes so each admitted job is tied to
-its exact run and job label.
 
 The release orchestrator starts `scripts/launch_queued_apple_jit_jobs.py` for
 selected private Apple jobs. The controller watches

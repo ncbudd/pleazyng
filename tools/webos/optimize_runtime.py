@@ -16,9 +16,8 @@ from native_flutter_assets import prune_assets  # noqa: E402
 # The Flutter engine, TV mpv and MilkRust inputs carry independently pinned
 # producer hashes. Never modify them here. These files are app build outputs.
 APP_NATIVE = (
-    "pleazyng", "lib/libapp.so", "lib/libplezy_torrent.so", "lib/libplezy_retro.so",
-    "lib/plezy_retro_worker", "lib/gambatte_libretro.so", "lib/mgba_libretro.so",
-    "lib/fceumm_libretro.so", "lib/pleazyng_lg_checkout",
+    "pleazyng", "lib/libapp.so", "lib/libplezy_torrent.so",
+    "lib/pleazyng_lg_checkout",
 )
 
 
@@ -40,30 +39,6 @@ def _unused_desktop_assets(app: Path) -> tuple[str, ...]:
 
 def _tree_bytes(root: Path) -> int:
     return sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
-
-
-def _refresh_core_receipts(app: Path, records: list[dict]) -> None:
-    changed = {Path(row["path"]).name: row for row in records if row["changed"]}
-    for path in sorted((app / "lib/romm-notices").rglob("romm-cores.json")):
-        if path.is_symlink() or path.stat().st_size > 1024 * 1024:
-            raise ValueError("Invalid staged RomM receipt")
-        receipt = json.loads(path.read_text())
-        updated = False
-        for core in receipt.get("cores", []):
-            library = core.get("library")
-            if library not in changed:
-                continue
-            record = changed[library]
-            # CMake installation may already have changed RPATH since the
-            # producer receipt. Keep both the build and pre-strip identities;
-            # only the final packaged digest becomes the runtime identity.
-            core["buildSha256"] = core.get("buildSha256", core["sha256"])
-            core["prePackagingSha256"] = record["inputSha256"]
-            core["sha256"] = record["sha256"]
-            updated = True
-        if updated:
-            receipt["hashStage"] = "after-install-and-strip-before-app-signing"
-            path.write_text(json.dumps(receipt, indent=2) + "\n")
 
 
 def optimize(app: Path, symbols: Path | None = None, *, strip: str | None = None, objcopy: str | None = None) -> dict:
@@ -97,7 +72,6 @@ def optimize(app: Path, symbols: Path | None = None, *, strip: str | None = None
             record = strip_elf(path, symbols / debug_relative,
                                strip=strip_command, objcopy=objcopy_command, machine=40)
             records.append({"path": relative, "debugPath": debug_relative if record["changed"] else None, **record})
-        _refresh_core_receipts(app, records)
     report = {"schemaVersion": 1, "target": "webos-arm", "beforeBytes": before,
               "afterBytes": _tree_bytes(app), "removedBuildInputs": removed,
               "nativeFiles": records, "flutterAssets": asset_report,

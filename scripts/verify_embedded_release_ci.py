@@ -267,13 +267,14 @@ def verify_jobs(run, jobs, sha, run_id, attempt, required, *, require_candidate_
             raise GateError(f'Required embedded CI job did not pass uniquely: {name}')
         records.append(record)
     if require_candidate_guards or any(job.get('name') == 'Record qualified source' for job in jobs):
-        for prefix, minimum in (('Candidate isolation / ', 4), ('Candidate security / ', 2)):
-            guards = sorted((job for job in jobs if job['name'].startswith(prefix)), key=lambda job: job['name'])
-            if len(guards) < minimum or any(job.get('status') != 'completed' or job.get('conclusion') != 'success'
-                                            or type(job.get('id')) is not int for job in guards):
-                raise GateError(f'Candidate qualification is incomplete: {prefix.rstrip(" /")}')
-            records.extend({'id': job['id'], 'name': job['name'], 'attempt': job['run_attempt'],
-                            'status': job['status'], 'conclusion': job['conclusion']} for job in guards)
+        prefix = 'Candidate security / '
+        guards = sorted((job for job in jobs if job['name'].startswith(prefix)), key=lambda job: job['name'])
+        if len(guards) < 2 or any(
+                job.get('status') != 'completed' or job.get('conclusion') != 'success'
+                or type(job.get('id')) is not int for job in guards):
+            raise GateError(f'Candidate qualification is incomplete: {prefix.rstrip(" /")}')
+        records.extend({'id': job['id'], 'name': job['name'], 'attempt': job['run_attempt'],
+                        'status': job['status'], 'conclusion': job['conclusion']} for job in guards)
     replaceable_names = {PREFIX + name for name in APPLE_PLATFORM_JOBS if name in replaced_apple_jobs}
     if supplemental_jobs is not None and set(APPLE_PLATFORM_JOBS) <= qualified_apple_jobs:
         replaceable_names.add(PREFIX + APPLE_AGGREGATE_JOB)

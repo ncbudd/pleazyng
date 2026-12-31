@@ -983,10 +983,6 @@ class PlezyActivity : FlutterActivity() {
     if (!flutterEngine.plugins.has(com.edde746.plezy.music.MusicNfcPlugin::class.java)) flutterEngine.plugins.add(com.edde746.plezy.music.MusicNfcPlugin())
     if (!flutterEngine.plugins.has(com.edde746.plezy.music.CastMusicQueuePlugin::class.java)) flutterEngine.plugins.add(com.edde746.plezy.music.CastMusicQueuePlugin())
     com.edde746.plezy.widgets.MusicWidgetProvider.attach(applicationContext)
-    if (!BuildConfig.AUTOMOTIVE_MEDIA) {
-      runCatching { com.edde746.plezy.games.RommProcessBroker.attach(applicationContext) }
-        .onFailure { android.util.Log.w("RomM", "Isolated emulator service is unavailable") }
-    }
     FlutterEngineCache.getInstance().put(MusicBrowserService.ENGINE_ID, flutterEngine)
     if (!flutterEngine.plugins.has(MusicBackgroundPlatformPlugin::class.java)) flutterEngine.plugins.add(MusicBackgroundPlatformPlugin())
     (flutterEngine.plugins.get(MusicBackgroundPlatformPlugin::class.java) as? MusicBackgroundPlatformPlugin)?.suspendForActivity()

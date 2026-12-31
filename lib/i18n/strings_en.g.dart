@@ -1,4 +1,4 @@
-// Packed translations v3; inputs-sha256: 70c9843d6122ac615d40df16ca86ddbb83f9f90d1a7e4215d88534aeb1b2d2bf
+// Packed translations v3; inputs-sha256: 01977c2216ab1fa5f08df4cc604a6fac67ff74cb29803cad1d71f8d12c8c294d
 ///
 /// Generated file. Do not edit.
 ///
@@ -13186,20 +13186,14 @@ class Translations$games$en {
 	/// en: 'Steam'
 	String get steam_f71a8503 => appleStoreRestricted ? '' : (_root.$packedRestrictedText(465, 'Steam'));
 
-	/// en: '${value1} / ${value2} GiB'
-	String gib({required Object value1, required Object value2}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(26, const <Object>["", 0, " / ", 1, " GiB"]), <Object>[value1, value2]));
-
-	/// en: '${value1} GiB'
-	String gib_da17b9f0({required Object value1}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(27, const <Object>["", 0, " GiB"]), <Object>[value1]));
-
 	/// en: '${value1} · ${value2} MiB'
-	String mib({required Object value1, required Object value2}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(28, const <Object>["", 0, " · ", 1, " MiB"]), <Object>[value1, value2]));
+	String mib({required Object value1, required Object value2}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(26, const <Object>["", 0, " · ", 1, " MiB"]), <Object>[value1, value2]));
 
 	/// en: 'Steam AppID: ${value1}'
-	String steamAppID({required Object value1}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(29, const <Object>["Steam AppID: ", 0, ""]), <Object>[value1]));
+	String steamAppID({required Object value1}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(27, const <Object>["Steam AppID: ", 0, ""]), <Object>[value1]));
 
 	/// en: '${value1} · Vulkan'
-	String vulkan({required Object value1}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(30, const <Object>["", 0, " · Vulkan"]), <Object>[value1]));
+	String vulkan({required Object value1}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(28, const <Object>["", 0, " · Vulkan"]), <Object>[value1]));
 
 	/// en: 'Nearby computers'
 	String get nearby => appleStoreRestricted ? '' : (_root.$packedRestrictedText(466, 'Nearby computers'));
@@ -13253,7 +13247,7 @@ class Translations$games$en {
 	String get disableAccountCloud => appleStoreRestricted ? '' : (_root.$packedRestrictedText(482, 'Disable Steam Cloud'));
 
 	/// en: 'Change Steam Cloud for all games in the signed-in Steam account on $computer? Close games and let syncing finish first. Other computers may apply this setting later. This does not delete Cloud saves.'
-	String cloudAccountConfirm({required Object computer}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(31, const <Object>["Change Steam Cloud for all games in the signed-in Steam account on ", 0, "? Close games and let syncing finish first. Other computers may apply this setting later. This does not delete Cloud saves."]), <Object>[computer]));
+	String cloudAccountConfirm({required Object computer}) => appleStoreRestricted ? '' : (formatPackedTranslation(_root.$packedRestrictedTemplate(29, const <Object>["Change Steam Cloud for all games in the signed-in Steam account on ", 0, "? Close games and let syncing finish first. Other computers may apply this setting later. This does not delete Cloud saves."]), <Object>[computer]));
 
 	/// en: 'Steam confirmed the Cloud setting on this computer.'
 	String get cloudAccountObserved => appleStoreRestricted ? '' : (_root.$packedRestrictedText(483, 'Steam confirmed the Cloud setting on this computer.'));
@@ -14431,509 +14425,353 @@ class Translations$romm$en {
 
 	// Translations
 
-	/// en: 'Choose a game file'
-	String get chooseFile => appleStoreRestricted ? '' : (_root.$packedRestrictedText(486, 'Choose a game file'));
-
 	/// en: 'Choose an exact game copy'
-	String get chooseCopy => appleStoreRestricted ? '' : (_root.$packedRestrictedText(487, 'Choose an exact game copy'));
+	String get chooseCopy => appleStoreRestricted ? '' : (_root.$packedRestrictedText(486, 'Choose an exact game copy'));
 
 	/// en: 'Favorite'
-	String get favorite => appleStoreRestricted ? '' : (_root.$packedRestrictedText(488, 'Favorite'));
+	String get favorite => appleStoreRestricted ? '' : (_root.$packedRestrictedText(487, 'Favorite'));
 
 	/// en: 'Start from the beginning'
-	String get startFresh => appleStoreRestricted ? '' : (_root.$packedRestrictedText(489, 'Start from the beginning'));
+	String get startFresh => appleStoreRestricted ? '' : (_root.$packedRestrictedText(488, 'Start from the beginning'));
 
 	/// en: 'Automatic'
-	String get automatic => appleStoreRestricted ? '' : (_root.$packedRestrictedText(490, 'Automatic'));
+	String get automatic => appleStoreRestricted ? '' : (_root.$packedRestrictedText(489, 'Automatic'));
 
 	/// en: 'No games are accepting players.'
-	String get noJoinable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(491, 'No games are accepting players.'));
-
-	/// en: 'Download again'
-	String get downloadAgain => appleStoreRestricted ? '' : (_root.$packedRestrictedText(492, 'Download again'));
-
-	/// en: 'Saved offline. This server did not provide a checksum; only the local file fingerprint is available.'
-	String get offlineUnverified => appleStoreRestricted ? '' : (_root.$packedRestrictedText(493, 'Saved offline. This server did not provide a checksum; only the local file fingerprint is available.'));
+	String get noJoinable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(490, 'No games are accepting players.'));
 
 	/// en: 'Achievements'
-	String get achievementCount => appleStoreRestricted ? '' : (_root.$packedRestrictedText(494, 'Achievements'));
-
-	/// en: 'A save is still being captured. Keep the game open and try again.'
-	String get saveInProgress => appleStoreRestricted ? '' : (_root.$packedRestrictedText(495, 'A save is still being captured. Keep the game open and try again.'));
-
-	/// en: 'Use the player’s save and exit controls first. Then close this screen. Pending browser saves remain in this profile’s player storage.'
-	String get browserSaveHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(496, 'Use the player’s save and exit controls first. Then close this screen. Pending browser saves remain in this profile’s player storage.'));
-
-	/// en: 'I saved; close the player'
-	String get savedClose => appleStoreRestricted ? '' : (_root.$packedRestrictedText(497, 'I saved; close the player'));
+	String get achievementCount => appleStoreRestricted ? '' : (_root.$packedRestrictedText(491, 'Achievements'));
 
 	/// en: 'The streaming computer has an existing memory card. Keep it in your RomM account before playing, or explicitly erase that card.'
-	String get cardImportRequired => appleStoreRestricted ? '' : (_root.$packedRestrictedText(498, 'The streaming computer has an existing memory card. Keep it in your RomM account before playing, or explicitly erase that card.'));
+	String get cardImportRequired => appleStoreRestricted ? '' : (_root.$packedRestrictedText(492, 'The streaming computer has an existing memory card. Keep it in your RomM account before playing, or explicitly erase that card.'));
 
 	/// en: 'The existing memory card could not be read. Cancel to recover it in RomM, or explicitly erase it to continue.'
-	String get cardUnreadable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(499, 'The existing memory card could not be read. Cancel to recover it in RomM, or explicitly erase it to continue.'));
+	String get cardUnreadable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(493, 'The existing memory card could not be read. Cancel to recover it in RomM, or explicitly erase it to continue.'));
 
 	/// en: 'Keep existing card'
-	String get adoptCard => appleStoreRestricted ? '' : (_root.$packedRestrictedText(500, 'Keep existing card'));
+	String get adoptCard => appleStoreRestricted ? '' : (_root.$packedRestrictedText(494, 'Keep existing card'));
 
 	/// en: 'Erase existing card'
-	String get discardContainerCard => appleStoreRestricted ? '' : (_root.$packedRestrictedText(501, 'Erase existing card'));
-
-	/// en: 'This state belongs to another core version. Use a compatible in-game save or start from the beginning.'
-	String get coreVersionDifferent => appleStoreRestricted ? '' : (_root.$packedRestrictedText(502, 'This state belongs to another core version. Use a compatible in-game save or start from the beginning.'));
-
-	/// en: 'Resume saved progress'
-	String get nativeCloudResume => appleStoreRestricted ? '' : (_root.$packedRestrictedText(503, 'Resume saved progress'));
+	String get discardContainerCard => appleStoreRestricted ? '' : (_root.$packedRestrictedText(495, 'Erase existing card'));
 
 	/// en: 'The server is saving. Wait for it to finish before exiting.'
-	String get streamSaving => appleStoreRestricted ? '' : (_root.$packedRestrictedText(504, 'The server is saving. Wait for it to finish before exiting.'));
-
-	/// en: 'There is no compatible local progress to restore.'
-	String get noLocalSave => appleStoreRestricted ? '' : (_root.$packedRestrictedText(505, 'There is no compatible local progress to restore.'));
+	String get streamSaving => appleStoreRestricted ? '' : (_root.$packedRestrictedText(496, 'The server is saving. Wait for it to finish before exiting.'));
 
 	/// en: 'Completed 100%'
-	String get completedAll => appleStoreRestricted ? '' : (_root.$packedRestrictedText(506, 'Completed 100%'));
+	String get completedAll => appleStoreRestricted ? '' : (_root.$packedRestrictedText(497, 'Completed 100%'));
 
 	/// en: 'Progress'
-	String get status => appleStoreRestricted ? '' : (_root.$packedRestrictedText(507, 'Progress'));
+	String get status => appleStoreRestricted ? '' : (_root.$packedRestrictedText(498, 'Progress'));
 
 	/// en: 'In backlog'
-	String get backlogged => appleStoreRestricted ? '' : (_root.$packedRestrictedText(508, 'In backlog'));
+	String get backlogged => appleStoreRestricted ? '' : (_root.$packedRestrictedText(499, 'In backlog'));
 
 	/// en: 'Now playing'
-	String get nowPlaying => appleStoreRestricted ? '' : (_root.$packedRestrictedText(509, 'Now playing'));
+	String get nowPlaying => appleStoreRestricted ? '' : (_root.$packedRestrictedText(500, 'Now playing'));
 
 	/// en: 'Completed'
-	String get completed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(510, 'Completed'));
+	String get completed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(501, 'Completed'));
 
 	/// en: 'Playing'
-	String get playing => appleStoreRestricted ? '' : (_root.$packedRestrictedText(511, 'Playing'));
+	String get playing => appleStoreRestricted ? '' : (_root.$packedRestrictedText(502, 'Playing'));
 
 	/// en: 'Unplayed'
-	String get unplayed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(512, 'Unplayed'));
-
-	/// en: 'Saves synchronized'
-	String get syncComplete => appleStoreRestricted ? '' : (_root.$packedRestrictedText(513, 'Saves synchronized'));
-
-	/// en: 'Shared server sessions support joining. Browser netplay requires RomM’s own session authentication and is not enabled by device-token pairing.'
-	String get netplayHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(514, 'Shared server sessions support joining. Browser netplay requires RomM’s own session authentication and is not enabled by device-token pairing.'));
+	String get unplayed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(503, 'Unplayed'));
 
 	/// en: 'RomM'
-	String get title => appleStoreRestricted ? '' : (_root.$packedRestrictedText(515, 'RomM'));
+	String get title => appleStoreRestricted ? '' : (_root.$packedRestrictedText(504, 'RomM'));
 
 	/// en: 'Connect RomM'
-	String get connect => appleStoreRestricted ? '' : (_root.$packedRestrictedText(516, 'Connect RomM'));
+	String get connect => appleStoreRestricted ? '' : (_root.$packedRestrictedText(505, 'Connect RomM'));
 
 	/// en: 'RomM libraries'
-	String get connections => appleStoreRestricted ? '' : (_root.$packedRestrictedText(517, 'RomM libraries'));
+	String get connections => appleStoreRestricted ? '' : (_root.$packedRestrictedText(506, 'RomM libraries'));
 
 	/// en: 'Browse your RomM collection and play supported games here.'
-	String get connectionHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(518, 'Browse your RomM collection and play supported games here.'));
+	String get connectionHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(507, 'Browse your RomM collection and play supported games here.'));
 
 	/// en: 'Server address'
-	String get serverAddress => appleStoreRestricted ? '' : (_root.$packedRestrictedText(519, 'Server address'));
+	String get serverAddress => appleStoreRestricted ? '' : (_root.$packedRestrictedText(508, 'Server address'));
 
 	/// en: 'Library name'
-	String get serverName => appleStoreRestricted ? '' : (_root.$packedRestrictedText(520, 'Library name'));
+	String get serverName => appleStoreRestricted ? '' : (_root.$packedRestrictedText(509, 'Library name'));
 
 	/// en: 'Client API token'
-	String get token => appleStoreRestricted ? '' : (_root.$packedRestrictedText(521, 'Client API token'));
+	String get token => appleStoreRestricted ? '' : (_root.$packedRestrictedText(510, 'Client API token'));
 
 	/// en: 'Pair this device'
-	String get pair => appleStoreRestricted ? '' : (_root.$packedRestrictedText(522, 'Pair this device'));
+	String get pair => appleStoreRestricted ? '' : (_root.$packedRestrictedText(511, 'Pair this device'));
 
 	/// en: 'Open the approval page on a signed-in device, review the requested access, and approve this code.'
-	String get pairHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(523, 'Open the approval page on a signed-in device, review the requested access, and approve this code.'));
+	String get pairHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(512, 'Open the approval page on a signed-in device, review the requested access, and approve this code.'));
 
 	/// en: 'Open approval page'
-	String get openApproval => appleStoreRestricted ? '' : (_root.$packedRestrictedText(524, 'Open approval page'));
+	String get openApproval => appleStoreRestricted ? '' : (_root.$packedRestrictedText(513, 'Open approval page'));
 
 	/// en: 'Use a client token'
-	String get manualToken => appleStoreRestricted ? '' : (_root.$packedRestrictedText(525, 'Use a client token'));
+	String get manualToken => appleStoreRestricted ? '' : (_root.$packedRestrictedText(514, 'Use a client token'));
 
 	/// en: 'Create a personal client token in RomM with library, save and device permissions.'
-	String get manualTokenHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(526, 'Create a personal client token in RomM with library, save and device permissions.'));
+	String get manualTokenHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(515, 'Create a personal client token in RomM with library, save and device permissions.'));
 
 	/// en: 'Waiting for approval…'
-	String get pairing => appleStoreRestricted ? '' : (_root.$packedRestrictedText(527, 'Waiting for approval…'));
+	String get pairing => appleStoreRestricted ? '' : (_root.$packedRestrictedText(516, 'Waiting for approval…'));
 
 	/// en: 'Cancel'
-	String get cancel => appleStoreRestricted ? '' : (_root.$packedRestrictedText(528, 'Cancel'));
+	String get cancel => appleStoreRestricted ? '' : (_root.$packedRestrictedText(517, 'Cancel'));
 
 	/// en: 'Save'
-	String get save => appleStoreRestricted ? '' : (_root.$packedRestrictedText(529, 'Save'));
+	String get save => appleStoreRestricted ? '' : (_root.$packedRestrictedText(518, 'Save'));
 
 	/// en: 'Close'
-	String get close => appleStoreRestricted ? '' : (_root.$packedRestrictedText(530, 'Close'));
+	String get close => appleStoreRestricted ? '' : (_root.$packedRestrictedText(519, 'Close'));
 
 	/// en: 'Disconnect'
-	String get remove => appleStoreRestricted ? '' : (_root.$packedRestrictedText(531, 'Disconnect'));
+	String get remove => appleStoreRestricted ? '' : (_root.$packedRestrictedText(520, 'Disconnect'));
 
 	/// en: 'Remove this connection from this profile? Your server library and saves will remain available in RomM.'
-	String get removeHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(532, 'Remove this connection from this profile? Your server library and saves will remain available in RomM.'));
+	String get removeHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(521, 'Remove this connection from this profile? Your server library and saves will remain available in RomM.'));
 
 	/// en: 'Refresh'
-	String get refresh => appleStoreRestricted ? '' : (_root.$packedRestrictedText(533, 'Refresh'));
+	String get refresh => appleStoreRestricted ? '' : (_root.$packedRestrictedText(522, 'Refresh'));
 
 	/// en: 'Reconnect'
-	String get reconnect => appleStoreRestricted ? '' : (_root.$packedRestrictedText(534, 'Reconnect'));
+	String get reconnect => appleStoreRestricted ? '' : (_root.$packedRestrictedText(523, 'Reconnect'));
 
 	/// en: 'Signed in for this session. Sign in again after restarting this device.'
-	String get sessionOnly => appleStoreRestricted ? '' : (_root.$packedRestrictedText(535, 'Signed in for this session. Sign in again after restarting this device.'));
+	String get sessionOnly => appleStoreRestricted ? '' : (_root.$packedRestrictedText(524, 'Signed in for this session. Sign in again after restarting this device.'));
 
 	/// en: 'All libraries'
-	String get allLibraries => appleStoreRestricted ? '' : (_root.$packedRestrictedText(536, 'All libraries'));
+	String get allLibraries => appleStoreRestricted ? '' : (_root.$packedRestrictedText(525, 'All libraries'));
 
 	/// en: 'All platforms'
-	String get allPlatforms => appleStoreRestricted ? '' : (_root.$packedRestrictedText(537, 'All platforms'));
+	String get allPlatforms => appleStoreRestricted ? '' : (_root.$packedRestrictedText(526, 'All platforms'));
 
 	/// en: 'All collections'
-	String get allCollections => appleStoreRestricted ? '' : (_root.$packedRestrictedText(538, 'All collections'));
+	String get allCollections => appleStoreRestricted ? '' : (_root.$packedRestrictedText(527, 'All collections'));
 
 	/// en: 'Load more games'
-	String get more => appleStoreRestricted ? '' : (_root.$packedRestrictedText(539, 'Load more games'));
+	String get more => appleStoreRestricted ? '' : (_root.$packedRestrictedText(528, 'Load more games'));
 
 	/// en: 'No games found'
-	String get noGames => appleStoreRestricted ? '' : (_root.$packedRestrictedText(540, 'No games found'));
+	String get noGames => appleStoreRestricted ? '' : (_root.$packedRestrictedText(529, 'No games found'));
 
 	/// en: 'Showing saved library information.'
-	String get cached => appleStoreRestricted ? '' : (_root.$packedRestrictedText(541, 'Showing saved library information.'));
+	String get cached => appleStoreRestricted ? '' : (_root.$packedRestrictedText(530, 'Showing saved library information.'));
 
 	/// en: 'Other copies'
-	String get variants => appleStoreRestricted ? '' : (_root.$packedRestrictedText(542, 'Other copies'));
+	String get variants => appleStoreRestricted ? '' : (_root.$packedRestrictedText(531, 'Other copies'));
 
 	/// en: 'Game files'
-	String get files => appleStoreRestricted ? '' : (_root.$packedRestrictedText(543, 'Game files'));
+	String get files => appleStoreRestricted ? '' : (_root.$packedRestrictedText(532, 'Game files'));
 
 	/// en: 'Saves and states'
-	String get saves => appleStoreRestricted ? '' : (_root.$packedRestrictedText(544, 'Saves and states'));
-
-	/// en: 'No saves yet'
-	String get noSaves => appleStoreRestricted ? '' : (_root.$packedRestrictedText(545, 'No saves yet'));
+	String get saves => appleStoreRestricted ? '' : (_root.$packedRestrictedText(533, 'Saves and states'));
 
 	/// en: 'Play'
-	String get play => appleStoreRestricted ? '' : (_root.$packedRestrictedText(546, 'Play'));
+	String get play => appleStoreRestricted ? '' : (_root.$packedRestrictedText(534, 'Play'));
 
 	/// en: 'Resume'
-	String get resume => appleStoreRestricted ? '' : (_root.$packedRestrictedText(547, 'Resume'));
+	String get resume => appleStoreRestricted ? '' : (_root.$packedRestrictedText(535, 'Resume'));
 
 	/// en: 'Play with'
-	String get playWith => appleStoreRestricted ? '' : (_root.$packedRestrictedText(548, 'Play with'));
-
-	/// en: 'Keep offline'
-	String get download => appleStoreRestricted ? '' : (_root.$packedRestrictedText(549, 'Keep offline'));
-
-	/// en: 'Available offline'
-	String get offline => appleStoreRestricted ? '' : (_root.$packedRestrictedText(550, 'Available offline'));
-
-	/// en: 'Downloading…'
-	String get downloadProgress => appleStoreRestricted ? '' : (_root.$packedRestrictedText(551, 'Downloading…'));
-
-	/// en: 'Cancel download'
-	String get cancelDownload => appleStoreRestricted ? '' : (_root.$packedRestrictedText(552, 'Cancel download'));
-
-	/// en: 'Remove offline copy'
-	String get removeOffline => appleStoreRestricted ? '' : (_root.$packedRestrictedText(553, 'Remove offline copy'));
-
-	/// en: 'Offline storage'
-	String get storage => appleStoreRestricted ? '' : (_root.$packedRestrictedText(554, 'Offline storage'));
-
-	/// en: 'Storage limit (GiB)'
-	String get storageLimit => appleStoreRestricted ? '' : (_root.$packedRestrictedText(555, 'Storage limit (GiB)'));
-
-	/// en: 'In-app browser player'
-	String get browser => appleStoreRestricted ? '' : (_root.$packedRestrictedText(556, 'In-app browser player'));
+	String get playWith => appleStoreRestricted ? '' : (_root.$packedRestrictedText(536, 'Play with'));
 
 	/// en: 'Stream from server'
-	String get stream => appleStoreRestricted ? '' : (_root.$packedRestrictedText(557, 'Stream from server'));
-
-	/// en: 'On this device'
-	String get native => appleStoreRestricted ? '' : (_root.$packedRestrictedText(558, 'On this device'));
-
-	/// en: 'EmulatorJS'
-	String get emulatorJs => appleStoreRestricted ? '' : (_root.$packedRestrictedText(559, 'EmulatorJS'));
-
-	/// en: 'Ruffle'
-	String get ruffle => appleStoreRestricted ? '' : (_root.$packedRestrictedText(560, 'Ruffle'));
-
-	/// en: 'js-dos'
-	String get jsDos => appleStoreRestricted ? '' : (_root.$packedRestrictedText(561, 'js-dos'));
-
-	/// en: 'PICO-8'
-	String get pico8 => appleStoreRestricted ? '' : (_root.$packedRestrictedText(562, 'PICO-8'));
-
-	/// en: 'EasyRPG'
-	String get easyRpg => appleStoreRestricted ? '' : (_root.$packedRestrictedText(563, 'EasyRPG'));
+	String get stream => appleStoreRestricted ? '' : (_root.$packedRestrictedText(537, 'Stream from server'));
 
 	/// en: 'An embedded browser player is not available in this build.'
-	String get browserUnavailable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(564, 'An embedded browser player is not available in this build.'));
-
-	/// en: 'The native emulator core is not installed in this build.'
-	String get nativeUnavailable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(565, 'The native emulator core is not installed in this build.'));
+	String get browserUnavailable => appleStoreRestricted ? '' : (_root.$packedRestrictedText(538, 'An embedded browser player is not available in this build.'));
 
 	/// en: 'Refresh this library to check available players.'
-	String get refreshBeforePlay => appleStoreRestricted ? '' : (_root.$packedRestrictedText(566, 'Refresh this library to check available players.'));
+	String get refreshBeforePlay => appleStoreRestricted ? '' : (_root.$packedRestrictedText(539, 'Refresh this library to check available players.'));
 
 	/// en: 'This copy has no game files on the server.'
-	String get missing => appleStoreRestricted ? '' : (_root.$packedRestrictedText(567, 'This copy has no game files on the server.'));
+	String get missing => appleStoreRestricted ? '' : (_root.$packedRestrictedText(540, 'This copy has no game files on the server.'));
 
 	/// en: 'No compatible in-app player is available for this copy.'
-	String get noRoute => appleStoreRestricted ? '' : (_root.$packedRestrictedText(568, 'No compatible in-app player is available for this copy.'));
-
-	/// en: 'Firmware'
-	String get firmware => appleStoreRestricted ? '' : (_root.$packedRestrictedText(569, 'Firmware'));
-
-	/// en: 'Some systems need firmware. Manage it in RomM; the selected emulator reports any missing requirements at launch.'
-	String get firmwareHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(570, 'Some systems need firmware. Manage it in RomM; the selected emulator reports any missing requirements at launch.'));
+	String get noRoute => appleStoreRestricted ? '' : (_root.$packedRestrictedText(541, 'No compatible in-app player is available for this copy.'));
 
 	/// en: 'RetroAchievements'
-	String get achievements => appleStoreRestricted ? '' : (_root.$packedRestrictedText(571, 'RetroAchievements'));
-
-	/// en: 'Achievement information comes from RomM. The browser player does not earn new achievements.'
-	String get achievementsHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(572, 'Achievement information comes from RomM. The browser player does not earn new achievements.'));
+	String get achievements => appleStoreRestricted ? '' : (_root.$packedRestrictedText(542, 'RetroAchievements'));
 
 	/// en: 'Screenshots'
-	String get screenshots => appleStoreRestricted ? '' : (_root.$packedRestrictedText(573, 'Screenshots'));
+	String get screenshots => appleStoreRestricted ? '' : (_root.$packedRestrictedText(543, 'Screenshots'));
 
 	/// en: 'Manual'
-	String get manual => appleStoreRestricted ? '' : (_root.$packedRestrictedText(574, 'Manual'));
-
-	/// en: 'Import save'
-	String get importSave => appleStoreRestricted ? '' : (_root.$packedRestrictedText(575, 'Import save'));
-
-	/// en: 'Export'
-	String get exportSave => appleStoreRestricted ? '' : (_root.$packedRestrictedText(576, 'Export'));
-
-	/// en: 'Import state'
-	String get importState => appleStoreRestricted ? '' : (_root.$packedRestrictedText(577, 'Import state'));
-
-	/// en: 'Save imported'
-	String get saveImported => appleStoreRestricted ? '' : (_root.$packedRestrictedText(578, 'Save imported'));
-
-	/// en: 'Save exported'
-	String get saveExported => appleStoreRestricted ? '' : (_root.$packedRestrictedText(579, 'Save exported'));
-
-	/// en: 'Emulator identity'
-	String get engine => appleStoreRestricted ? '' : (_root.$packedRestrictedText(580, 'Emulator identity'));
-
-	/// en: 'Save slot'
-	String get slot => appleStoreRestricted ? '' : (_root.$packedRestrictedText(581, 'Save slot'));
-
-	/// en: 'Core identity'
-	String get core => appleStoreRestricted ? '' : (_root.$packedRestrictedText(582, 'Core identity'));
-
-	/// en: 'Save states require the same emulator and compatible core version. Choose the exact game copy before importing.'
-	String get compatibilityHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(583, 'Save states require the same emulator and compatible core version. Choose the exact game copy before importing.'));
-
-	/// en: 'Both copies changed. Keep both versions, use the server copy, or explicitly replace it.'
-	String get saveConflict => appleStoreRestricted ? '' : (_root.$packedRestrictedText(584, 'Both copies changed. Keep both versions, use the server copy, or explicitly replace it.'));
-
-	/// en: 'Keep both'
-	String get keepBoth => appleStoreRestricted ? '' : (_root.$packedRestrictedText(585, 'Keep both'));
-
-	/// en: 'Use server copy'
-	String get useServer => appleStoreRestricted ? '' : (_root.$packedRestrictedText(586, 'Use server copy'));
-
-	/// en: 'Replace server copy'
-	String get replaceServer => appleStoreRestricted ? '' : (_root.$packedRestrictedText(587, 'Replace server copy'));
-
-	/// en: 'Saves waiting to sync'
-	String get pendingSaves => appleStoreRestricted ? '' : (_root.$packedRestrictedText(588, 'Saves waiting to sync'));
-
-	/// en: 'Sync saves'
-	String get sync => appleStoreRestricted ? '' : (_root.$packedRestrictedText(589, 'Sync saves'));
-
-	/// en: 'Progress kept on this device; upload is pending.'
-	String get savedLocally => appleStoreRestricted ? '' : (_root.$packedRestrictedText(590, 'Progress kept on this device; upload is pending.'));
+	String get manual => appleStoreRestricted ? '' : (_root.$packedRestrictedText(544, 'Manual'));
 
 	/// en: 'Pause'
-	String get pause => appleStoreRestricted ? '' : (_root.$packedRestrictedText(591, 'Pause'));
+	String get pause => appleStoreRestricted ? '' : (_root.$packedRestrictedText(545, 'Pause'));
 
 	/// en: 'Continue'
-	String get kContinue => appleStoreRestricted ? '' : (_root.$packedRestrictedText(592, 'Continue'));
+	String get kContinue => appleStoreRestricted ? '' : (_root.$packedRestrictedText(546, 'Continue'));
 
 	/// en: 'Save state'
-	String get saveState => appleStoreRestricted ? '' : (_root.$packedRestrictedText(593, 'Save state'));
+	String get saveState => appleStoreRestricted ? '' : (_root.$packedRestrictedText(547, 'Save state'));
 
 	/// en: 'Load state'
-	String get loadState => appleStoreRestricted ? '' : (_root.$packedRestrictedText(594, 'Load state'));
+	String get loadState => appleStoreRestricted ? '' : (_root.$packedRestrictedText(548, 'Load state'));
 
 	/// en: 'Save and exit'
-	String get saveAndExit => appleStoreRestricted ? '' : (_root.$packedRestrictedText(595, 'Save and exit'));
+	String get saveAndExit => appleStoreRestricted ? '' : (_root.$packedRestrictedText(549, 'Save and exit'));
 
 	/// en: 'Exit without saving'
-	String get exitWithoutSaving => appleStoreRestricted ? '' : (_root.$packedRestrictedText(596, 'Exit without saving'));
+	String get exitWithoutSaving => appleStoreRestricted ? '' : (_root.$packedRestrictedText(550, 'Exit without saving'));
 
 	/// en: 'Finish this game session?'
-	String get exitConfirm => appleStoreRestricted ? '' : (_root.$packedRestrictedText(597, 'Finish this game session?'));
+	String get exitConfirm => appleStoreRestricted ? '' : (_root.$packedRestrictedText(551, 'Finish this game session?'));
 
 	/// en: 'Save your progress before leaving. Keep this screen open until saving finishes.'
-	String get saveExitHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(598, 'Save your progress before leaving. Keep this screen open until saving finishes.'));
+	String get saveExitHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(552, 'Save your progress before leaving. Keep this screen open until saving finishes.'));
 
 	/// en: 'Starting game…'
-	String get starting => appleStoreRestricted ? '' : (_root.$packedRestrictedText(599, 'Starting game…'));
+	String get starting => appleStoreRestricted ? '' : (_root.$packedRestrictedText(553, 'Starting game…'));
 
 	/// en: 'Connecting…'
-	String get connecting => appleStoreRestricted ? '' : (_root.$packedRestrictedText(600, 'Connecting…'));
+	String get connecting => appleStoreRestricted ? '' : (_root.$packedRestrictedText(554, 'Connecting…'));
 
 	/// en: 'The streaming computer is occupied.'
-	String get busy => appleStoreRestricted ? '' : (_root.$packedRestrictedText(601, 'The streaming computer is occupied.'));
+	String get busy => appleStoreRestricted ? '' : (_root.$packedRestrictedText(555, 'The streaming computer is occupied.'));
 
 	/// en: 'The streaming session ended.'
-	String get streamEnded => appleStoreRestricted ? '' : (_root.$packedRestrictedText(602, 'The streaming session ended.'));
+	String get streamEnded => appleStoreRestricted ? '' : (_root.$packedRestrictedText(556, 'The streaming session ended.'));
 
 	/// en: 'Try again'
-	String get retry => appleStoreRestricted ? '' : (_root.$packedRestrictedText(603, 'Try again'));
+	String get retry => appleStoreRestricted ? '' : (_root.$packedRestrictedText(557, 'Try again'));
 
 	/// en: 'Change disc'
-	String get disc => appleStoreRestricted ? '' : (_root.$packedRestrictedText(604, 'Change disc'));
+	String get disc => appleStoreRestricted ? '' : (_root.$packedRestrictedText(558, 'Change disc'));
 
 	/// en: 'Memory card'
-	String get memoryCard => appleStoreRestricted ? '' : (_root.$packedRestrictedText(605, 'Memory card'));
+	String get memoryCard => appleStoreRestricted ? '' : (_root.$packedRestrictedText(559, 'Memory card'));
 
 	/// en: 'Allow players to join'
-	String get multiplayer => appleStoreRestricted ? '' : (_root.$packedRestrictedText(606, 'Allow players to join'));
+	String get multiplayer => appleStoreRestricted ? '' : (_root.$packedRestrictedText(560, 'Allow players to join'));
 
 	/// en: 'Join game'
-	String get join => appleStoreRestricted ? '' : (_root.$packedRestrictedText(607, 'Join game'));
+	String get join => appleStoreRestricted ? '' : (_root.$packedRestrictedText(561, 'Join game'));
 
 	/// en: 'Copy game link'
-	String get copyLink => appleStoreRestricted ? '' : (_root.$packedRestrictedText(608, 'Copy game link'));
+	String get copyLink => appleStoreRestricted ? '' : (_root.$packedRestrictedText(562, 'Copy game link'));
 
 	/// en: 'Game link copied'
-	String get linkCopied => appleStoreRestricted ? '' : (_root.$packedRestrictedText(609, 'Game link copied'));
+	String get linkCopied => appleStoreRestricted ? '' : (_root.$packedRestrictedText(563, 'Game link copied'));
 
 	/// en: 'Open game link'
-	String get openLink => appleStoreRestricted ? '' : (_root.$packedRestrictedText(610, 'Open game link'));
+	String get openLink => appleStoreRestricted ? '' : (_root.$packedRestrictedText(564, 'Open game link'));
 
 	/// en: 'Paste a Pleazyng game link. Connect the matching RomM server before opening it.'
-	String get linkHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(611, 'Paste a Pleazyng game link. Connect the matching RomM server before opening it.'));
+	String get linkHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(565, 'Paste a Pleazyng game link. Connect the matching RomM server before opening it.'));
 
 	/// en: 'This link identifies a different copy. Choose the intended game from your library.'
-	String get copyMismatch => appleStoreRestricted ? '' : (_root.$packedRestrictedText(612, 'This link identifies a different copy. Choose the intended game from your library.'));
+	String get copyMismatch => appleStoreRestricted ? '' : (_root.$packedRestrictedText(566, 'This link identifies a different copy. Choose the intended game from your library.'));
 
 	/// en: 'Library indexing'
-	String get requestStatus => appleStoreRestricted ? '' : (_root.$packedRestrictedText(613, 'Library indexing'));
+	String get requestStatus => appleStoreRestricted ? '' : (_root.$packedRestrictedText(567, 'Library indexing'));
 
 	/// en: 'The requested game is not indexed in this library yet.'
-	String get notIndexed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(614, 'The requested game is not indexed in this library yet.'));
+	String get notIndexed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(568, 'The requested game is not indexed in this library yet.'));
 
 	/// en: 'Touch controls'
-	String get touchControls => appleStoreRestricted ? '' : (_root.$packedRestrictedText(615, 'Touch controls'));
+	String get touchControls => appleStoreRestricted ? '' : (_root.$packedRestrictedText(569, 'Touch controls'));
 
 	/// en: 'Controls'
-	String get controls => appleStoreRestricted ? '' : (_root.$packedRestrictedText(616, 'Controls'));
+	String get controls => appleStoreRestricted ? '' : (_root.$packedRestrictedText(570, 'Controls'));
 
 	/// en: 'Reset controls'
-	String get resetControls => appleStoreRestricted ? '' : (_root.$packedRestrictedText(617, 'Reset controls'));
+	String get resetControls => appleStoreRestricted ? '' : (_root.$packedRestrictedText(571, 'Reset controls'));
 
 	/// en: 'Player 1'
-	String get playerOne => appleStoreRestricted ? '' : (_root.$packedRestrictedText(618, 'Player 1'));
+	String get playerOne => appleStoreRestricted ? '' : (_root.$packedRestrictedText(572, 'Player 1'));
 
 	/// en: 'Select'
-	String get select => appleStoreRestricted ? '' : (_root.$packedRestrictedText(619, 'Select'));
+	String get select => appleStoreRestricted ? '' : (_root.$packedRestrictedText(573, 'Select'));
 
 	/// en: 'Start'
-	String get start => appleStoreRestricted ? '' : (_root.$packedRestrictedText(620, 'Start'));
+	String get start => appleStoreRestricted ? '' : (_root.$packedRestrictedText(574, 'Start'));
 
 	/// en: 'Up'
-	String get up => appleStoreRestricted ? '' : (_root.$packedRestrictedText(621, 'Up'));
+	String get up => appleStoreRestricted ? '' : (_root.$packedRestrictedText(575, 'Up'));
 
 	/// en: 'Down'
-	String get down => appleStoreRestricted ? '' : (_root.$packedRestrictedText(622, 'Down'));
+	String get down => appleStoreRestricted ? '' : (_root.$packedRestrictedText(576, 'Down'));
 
 	/// en: 'Left'
-	String get left => appleStoreRestricted ? '' : (_root.$packedRestrictedText(623, 'Left'));
+	String get left => appleStoreRestricted ? '' : (_root.$packedRestrictedText(577, 'Left'));
 
 	/// en: 'Right'
-	String get right => appleStoreRestricted ? '' : (_root.$packedRestrictedText(624, 'Right'));
+	String get right => appleStoreRestricted ? '' : (_root.$packedRestrictedText(578, 'Right'));
 
 	/// en: 'Waiting for the server emulator…'
-	String get connectingStream => appleStoreRestricted ? '' : (_root.$packedRestrictedText(625, 'Waiting for the server emulator…'));
+	String get connectingStream => appleStoreRestricted ? '' : (_root.$packedRestrictedText(579, 'Waiting for the server emulator…'));
 
 	/// en: 'Saving did not finish. Keep this session open and try again.'
-	String get saveFailed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(626, 'Saving did not finish. Keep this session open and try again.'));
+	String get saveFailed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(580, 'Saving did not finish. Keep this session open and try again.'));
 
 	/// en: 'This server uses unencrypted HTTP. Connect on a network you trust.'
-	String get httpHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(627, 'This server uses unencrypted HTTP. Connect on a network you trust.'));
+	String get httpHelp => appleStoreRestricted ? '' : (_root.$packedRestrictedText(581, 'This server uses unencrypted HTTP. Connect on a network you trust.'));
 
 	/// en: 'Enter an HTTP or HTTPS server address without a password, query or fragment.'
-	String get invalidAddress => appleStoreRestricted ? '' : (_root.$packedRestrictedText(628, 'Enter an HTTP or HTTPS server address without a password, query or fragment.'));
+	String get invalidAddress => appleStoreRestricted ? '' : (_root.$packedRestrictedText(582, 'Enter an HTTP or HTTPS server address without a password, query or fragment.'));
 
 	/// en: 'This connection is invalid. Connect the server again.'
-	String get invalidConnection => appleStoreRestricted ? '' : (_root.$packedRestrictedText(629, 'This connection is invalid. Connect the server again.'));
+	String get invalidConnection => appleStoreRestricted ? '' : (_root.$packedRestrictedText(583, 'This connection is invalid. Connect the server again.'));
 
 	/// en: 'Enter a valid client token.'
-	String get invalidToken => appleStoreRestricted ? '' : (_root.$packedRestrictedText(630, 'Enter a valid client token.'));
+	String get invalidToken => appleStoreRestricted ? '' : (_root.$packedRestrictedText(584, 'Enter a valid client token.'));
 
 	/// en: 'The server returned an unsupported response.'
-	String get invalidResponse => appleStoreRestricted ? '' : (_root.$packedRestrictedText(631, 'The server returned an unsupported response.'));
+	String get invalidResponse => appleStoreRestricted ? '' : (_root.$packedRestrictedText(585, 'The server returned an unsupported response.'));
 
 	/// en: 'The server response exceeded the supported size.'
-	String get responseTooLarge => appleStoreRestricted ? '' : (_root.$packedRestrictedText(632, 'The server response exceeded the supported size.'));
+	String get responseTooLarge => appleStoreRestricted ? '' : (_root.$packedRestrictedText(586, 'The server response exceeded the supported size.'));
 
 	/// en: 'Sign in to this library again.'
-	String get signInAgain => appleStoreRestricted ? '' : (_root.$packedRestrictedText(633, 'Sign in to this library again.'));
+	String get signInAgain => appleStoreRestricted ? '' : (_root.$packedRestrictedText(587, 'Sign in to this library again.'));
 
 	/// en: 'Your RomM account or client token does not permit this action.'
-	String get permissionDenied => appleStoreRestricted ? '' : (_root.$packedRestrictedText(634, 'Your RomM account or client token does not permit this action.'));
+	String get permissionDenied => appleStoreRestricted ? '' : (_root.$packedRestrictedText(588, 'Your RomM account or client token does not permit this action.'));
 
 	/// en: 'This item is no longer available.'
-	String get notFound => appleStoreRestricted ? '' : (_root.$packedRestrictedText(635, 'This item is no longer available.'));
+	String get notFound => appleStoreRestricted ? '' : (_root.$packedRestrictedText(589, 'This item is no longer available.'));
 
 	/// en: 'The RomM server could not complete this request.'
-	String get serverError => appleStoreRestricted ? '' : (_root.$packedRestrictedText(636, 'The RomM server could not complete this request.'));
+	String get serverError => appleStoreRestricted ? '' : (_root.$packedRestrictedText(590, 'The RomM server could not complete this request.'));
 
 	/// en: 'Could not connect to RomM. Check the server and try again.'
-	String get connectionFailed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(637, 'Could not connect to RomM. Check the server and try again.'));
+	String get connectionFailed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(591, 'Could not connect to RomM. Check the server and try again.'));
 
 	/// en: 'Cancelled'
-	String get cancelled => appleStoreRestricted ? '' : (_root.$packedRestrictedText(638, 'Cancelled'));
+	String get cancelled => appleStoreRestricted ? '' : (_root.$packedRestrictedText(592, 'Cancelled'));
 
 	/// en: 'Connect this RomM library first.'
-	String get notConnected => appleStoreRestricted ? '' : (_root.$packedRestrictedText(639, 'Connect this RomM library first.'));
+	String get notConnected => appleStoreRestricted ? '' : (_root.$packedRestrictedText(593, 'Connect this RomM library first.'));
 
 	/// en: 'This connection belongs to a different RomM account. Add it as a separate library.'
-	String get accountMismatch => appleStoreRestricted ? '' : (_root.$packedRestrictedText(640, 'This connection belongs to a different RomM account. Add it as a separate library.'));
+	String get accountMismatch => appleStoreRestricted ? '' : (_root.$packedRestrictedText(594, 'This connection belongs to a different RomM account. Add it as a separate library.'));
 
 	/// en: 'This profile already has the maximum number of RomM connections.'
-	String get connectionLimit => appleStoreRestricted ? '' : (_root.$packedRestrictedText(641, 'This profile already has the maximum number of RomM connections.'));
+	String get connectionLimit => appleStoreRestricted ? '' : (_root.$packedRestrictedText(595, 'This profile already has the maximum number of RomM connections.'));
 
 	/// en: 'The server copy changed. Review both versions before replacing anything.'
-	String get conflict => appleStoreRestricted ? '' : (_root.$packedRestrictedText(642, 'The server copy changed. Review both versions before replacing anything.'));
+	String get conflict => appleStoreRestricted ? '' : (_root.$packedRestrictedText(596, 'The server copy changed. Review both versions before replacing anything.'));
 
 	/// en: 'This file cannot be used here.'
-	String get invalidFile => appleStoreRestricted ? '' : (_root.$packedRestrictedText(643, 'This file cannot be used here.'));
-
-	/// en: 'The save could not be uploaded.'
-	String get saveUploadFailed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(644, 'The save could not be uploaded.'));
-
-	/// en: 'There is not enough space within the offline storage limit.'
-	String get quotaExceeded => appleStoreRestricted ? '' : (_root.$packedRestrictedText(645, 'There is not enough space within the offline storage limit.'));
-
-	/// en: 'The downloaded file did not match the server checksum.'
-	String get checksumFailed => appleStoreRestricted ? '' : (_root.$packedRestrictedText(646, 'The downloaded file did not match the server checksum.'));
-
-	/// en: 'This game file changed during the download. Refresh and try again.'
-	String get downloadChanged => appleStoreRestricted ? '' : (_root.$packedRestrictedText(647, 'This game file changed during the download. Refresh and try again.'));
-
-	/// en: 'Native play needs extracted game files. Choose an extracted copy or use the browser player.'
-	String get unsupportedArchive => appleStoreRestricted ? '' : (_root.$packedRestrictedText(648, 'Native play needs extracted game files. Choose an extracted copy or use the browser player.'));
-
-	/// en: 'The emulator could not start this copy. Check its core and firmware requirements.'
-	String get nativeError => appleStoreRestricted ? '' : (_root.$packedRestrictedText(649, 'The emulator could not start this copy. Check its core and firmware requirements.'));
+	String get invalidFile => appleStoreRestricted ? '' : (_root.$packedRestrictedText(597, 'This file cannot be used here.'));
 
 	/// en: 'Waiting for approval…'
-	String get authorization_pending => appleStoreRestricted ? '' : (_root.$packedRestrictedText(650, 'Waiting for approval…'));
+	String get authorization_pending => appleStoreRestricted ? '' : (_root.$packedRestrictedText(598, 'Waiting for approval…'));
 
 	/// en: 'Waiting for approval…'
-	String get slow_down => appleStoreRestricted ? '' : (_root.$packedRestrictedText(651, 'Waiting for approval…'));
+	String get slow_down => appleStoreRestricted ? '' : (_root.$packedRestrictedText(599, 'Waiting for approval…'));
 
 	/// en: 'Device access was declined.'
-	String get access_denied => appleStoreRestricted ? '' : (_root.$packedRestrictedText(652, 'Device access was declined.'));
+	String get access_denied => appleStoreRestricted ? '' : (_root.$packedRestrictedText(600, 'Device access was declined.'));
 
 	/// en: 'This pairing code expired. Start pairing again.'
-	String get expired_token => appleStoreRestricted ? '' : (_root.$packedRestrictedText(653, 'This pairing code expired. Start pairing again.'));
+	String get expired_token => appleStoreRestricted ? '' : (_root.$packedRestrictedText(601, 'This pairing code expired. Start pairing again.'));
 }
 
 // Path: subtitleCapture

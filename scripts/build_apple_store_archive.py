@@ -55,18 +55,6 @@ CAR_RELEASE_CAPABILITIES = dict(zip(('audio', 'siri', 'video'), ALL_CAR_CAPABILI
 MUSIC_NFC_ENTITLEMENT = 'com.apple.developer.nfc.readersession.formats'
 MUSIC_NFC_FILE = 'Runner/MusicNFC.entitlements'
 RELEASE_ENTITLEMENTS_FILE = 'Runner/Release.entitlements'
-WORKER_ENTITLEMENTS = SOURCE_ROOT / 'native/games/romm/apple/extension/RommWorker.entitlements'
-
-
-def worker_security_requirements() -> tuple[dict, str]:
-    raw = WORKER_ENTITLEMENTS.read_bytes()
-    required = plistlib.loads(raw)
-    if (not isinstance(required, dict) or not required
-            or any(not isinstance(key, str) or not key.startswith('com.apple.security.hardened-process')
-                   or type(value) not in (bool, str) for key, value in required.items())):
-        raise ValueError('Worker Enhanced Security entitlement requirements are invalid')
-    return required, hashlib.sha256(raw).hexdigest()
-
 
 def music_nfc_allowed(profile: dict, platform: str) -> bool:
     formats = profile.get('Entitlements', {}).get(MUSIC_NFC_ENTITLEMENT)
@@ -98,17 +86,7 @@ def validate_profile(profile: dict, *, bundle: str, platform: str, team: str, ce
     if (entitlements.get('get-task-allow', False) or profile.get('ProvisionedDevices')
             or profile.get('ProvisionsAllDevices', False)):
         raise ValueError('Archive requires an App Store distribution profile')
-    # The enhanced-security worker does not use the host's shared app group.
-    worker = platform == 'ios' and bundle == BUNDLE + '.RommWorker'
-    if worker:
-        required, _ = worker_security_requirements()
-        for key, expected_value in required.items():
-            granted = entitlements.get(key)
-            allowed = (granted is expected_value if type(expected_value) is bool else
-                       isinstance(granted, str) and granted in (expected_value, '*'))
-            if not allowed:
-                raise ValueError('Worker profile does not authorize required Enhanced Security entitlement: ' + key)
-    if not worker and GROUP not in entitlements.get('com.apple.security.application-groups', []):
+    if GROUP not in entitlements.get('com.apple.security.application-groups', []):
         raise ValueError('Profile does not include the Pleazyng app group')
     uuid = profile.get('UUID', '')
     if not re.fullmatch(r'[0-9a-fA-F-]{36}', uuid):
@@ -176,7 +154,7 @@ def _archive_environment(source_packages: Path | None) -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if key not in (
         'APPLE_DISTRIBUTION_CERTIFICATE_BASE64', 'APPLE_CERTIFICATE_PASSWORD',
         'APPLE_API_PRIVATE_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER_ID',
-        'IOS_PROVISIONING_PROFILE_BASE64', 'IOS_ROMMWORKER_PROVISIONING_PROFILE_BASE64',
+        'IOS_PROVISIONING_PROFILE_BASE64',
         'TVOS_PROVISIONING_PROFILE_BASE64',
         'TVOS_TOPSHELF_PROVISIONING_PROFILE_BASE64',
         WIDGET_PROFILE_KEY,
@@ -235,8 +213,6 @@ def archive(platform: str, archive_path: Path, export_path: Path, derived_data: 
     source_root = project_source_root()
     report = {'app_build_qualified': False, 'archive_export_verified': False,
               'ipa_metadata_verified': False, 'store_purchase_verified': False}
-    if platform == 'ios' and os.environ.get('APPLE_STORE_RESTRICTED') == '1':
-        run(['ruby', 'scripts/games/remove_romm_extension.rb'])
     project_path = Path(platform) / 'Runner.xcodeproj/project.pbxproj'
     original_project = project_path.read_bytes()
     pubspec_path = source_root / 'pubspec.yaml'
@@ -539,73 +515,6 @@ class AppleProfileAPI:
         return values
 
 
-def _worker_profile(api, stage: Path, certificate: bytes, team: str, report: dict | None = None) -> tuple[bytes, str]:
-    worker_bundle = BUNDLE + '.RommWorker'
-    bundles = api.items('/v1/bundleIds?' + urllib.parse.urlencode({'filter[identifier]': worker_bundle, 'limit': 200}))
-    bundles = [item for item in bundles
-               if same_bundle_identifier(item.get('attributes', {}).get('identifier'), worker_bundle)]
-    if not bundles and worker_bundle.lower() != worker_bundle:
-        # Some API filters preserve case even though bundle identity does not.
-        bundles = api.items('/v1/bundleIds?' + urllib.parse.urlencode({
-            'filter[identifier]': worker_bundle.lower(), 'limit': 200}))
-        bundles = [item for item in bundles
-                   if same_bundle_identifier(item.get('attributes', {}).get('identifier'), worker_bundle)]
-    # Match the already imported certificate; never create or rotate identities.
-    certificates = []
-    for item in api.items('/v1/certificates?limit=200'):
-        attributes = item.get('attributes', {})
-        if attributes.get('certificateType') not in ('DISTRIBUTION', 'IOS_DISTRIBUTION'):
-            continue
-        try:
-            content = base64.b64decode(attributes.get('certificateContent', ''), validate=True)
-        except ValueError:
-            continue
-        if content == certificate:
-            certificates.append(item)
-    if len(certificates) != 1:
-        raise ValueError('Expected one Apple API certificate matching the existing distribution identity')
-
-    if not bundles:
-        bundles = [api.request('/v1/bundleIds', {'data': {'type': 'bundleIds', 'attributes': {
-            'identifier': worker_bundle, 'name': 'Pleazyng RommWorker', 'platform': 'IOS'}}}).get('data', {})]
-    if (len(bundles) != 1
-            or not same_bundle_identifier(bundles[0].get('attributes', {}).get('identifier'), worker_bundle)
-            or bundles[0].get('attributes', {}).get('platform') not in ('IOS', 'UNIVERSAL')):
-        raise ValueError('Expected one exact iOS-capable RommWorker bundle identity')
-    attributes = bundles[0]['attributes']
-    registration = {'bundle': worker_bundle, 'resource_platform': attributes['platform'],
-                    'identifier_case_matches': attributes['identifier'] == worker_bundle}
-    if report is not None:
-        report['worker_registration'] = registration
-    print('Validated Apple worker registration: ' + json.dumps(registration, sort_keys=True))
-    bundle_id = bundles[0]['id']
-
-    def decode(item):
-        attributes = item.get('attributes', {})
-        if attributes.get('profileType') != 'IOS_APP_STORE' or attributes.get('profileState') != 'ACTIVE':
-            raise ValueError('Worker requires an active iOS App Store profile')
-        data = base64.b64decode(attributes.get('profileContent', ''), validate=True)
-        profile_path = stage / 'RommWorker.mobileprovision'
-        profile_path.write_bytes(data)
-        profile_path.chmod(0o600)
-        profile = plistlib.loads(run(['security', 'cms', '-D', '-i', str(profile_path)]))
-        uuid = validate_profile(profile, bundle=worker_bundle, platform='ios', team=team, certificate=certificate)
-        return data, uuid
-
-    profiles = api.items(f'/v1/bundleIds/{urllib.parse.quote(bundle_id, safe="")}/profiles?limit=200')
-    for item in sorted(profiles, key=lambda value: value.get('attributes', {}).get('expirationDate', ''), reverse=True):
-        try:
-            return decode(item)
-        except ValueError:
-            continue
-    created = api.request('/v1/profiles', {'data': {'type': 'profiles', 'attributes': {
-        'name': 'Pleazyng RommWorker App Store ' + hashlib.sha256(certificate).hexdigest()[:12] + ' ' + str(time.time_ns()),
-        'profileType': 'IOS_APP_STORE'}, 'relationships': {
-        'bundleId': {'data': {'type': 'bundleIds', 'id': bundle_id}},
-        'certificates': {'data': [{'type': 'certificates', 'id': certificates[0]['id']}]}}}})
-    return decode(created.get('data', {}))
-
-
 def _ensure_tvos_store_profile(api, stage: Path, certificate: bytes, team: str,
                                bundle: str, certificate_id: str) -> tuple[bytes, str, bool]:
     bundle_items = api.items('/v1/bundleIds?' + urllib.parse.urlencode({
@@ -695,13 +604,8 @@ def prepare_tvos_store_profiles(public_report: Path | None = None) -> None:
             public_report.write_text(json.dumps(report, indent=2) + '\n')
 
 
-def prepare_ios_worker_profile(public_report: Path | None = None) -> None:
-    """Create/reuse the worker profile, validate both targets, export only masked data."""
-    output = os.environ.get('GITHUB_ENV')
-    if not output:
-        raise ValueError('Worker profile preparation requires the current GitHub job environment')
-    report = {'profile_bootstrap_qualified': False, 'app_build_qualified': False,
-              'worker_security_qualified': False}
+def verify_ios_profile(public_report: Path | None = None) -> None:
+    report = {'profile_bootstrap_qualified': False, 'app_build_qualified': False}
     try:
         with signing_identity(report) as (stage, certificate, _fingerprint, team, _keychain):
             host_path = stage / 'Runner.mobileprovision'
@@ -709,16 +613,7 @@ def prepare_ios_worker_profile(public_report: Path | None = None) -> None:
             host_path.chmod(0o600)
             host = plistlib.loads(run(['security', 'cms', '-D', '-i', str(host_path)]))
             validate_profile(host, bundle=BUNDLE, platform='ios', team=team, certificate=certificate)
-            data, uuid = _worker_profile(AppleProfileAPI(_apple_api_token(stage)), stage, certificate, team, report)
-            required, security_source_sha256 = worker_security_requirements()
-            report.update(worker_security_qualified=True, worker_security_required_entitlements=sorted(required),
-                          worker_security_source_sha256=security_source_sha256)
-            encoded = base64.b64encode(data).decode()
-            print(f'::add-mask::{encoded}', flush=True)
-            with Path(output).open('a') as stream:
-                stream.write('IOS_ROMMWORKER_PROVISIONING_PROFILE_BASE64=' + encoded + '\n')
-            report.update(profile_bootstrap_qualified=True, worker_profile_uuid=uuid)
-            print('Validated separate iOS Runner and RommWorker App Store profiles against the existing distribution identity.')
+            report.update(profile_bootstrap_qualified=True)
     finally:
         if public_report is not None:
             public_report.parent.mkdir(parents=True, exist_ok=True)
@@ -727,7 +622,7 @@ def prepare_ios_worker_profile(public_report: Path | None = None) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--prepare-ios-worker-profile', action='store_true')
+    parser.add_argument('--verify-ios-profile', action='store_true')
     parser.add_argument('--prepare-tvos-store-profiles', action='store_true')
     parser.add_argument('--public-report', type=Path)
     parser.add_argument('--platform', choices=PROFILE_KEYS)
@@ -743,8 +638,8 @@ def main() -> None:
     if args.store_version and (not re.fullmatch(r'\d+\.\d+\.\d+', args.store_version)
                                or not re.fullmatch(r'[1-9][0-9]*', args.store_build_number)):
         parser.error('App Store version must be MAJOR.MINOR.PATCH and build number must be positive')
-    if args.prepare_ios_worker_profile:
-        prepare_ios_worker_profile(args.public_report)
+    if args.verify_ios_profile:
+        verify_ios_profile(args.public_report)
         return
     if args.prepare_tvos_store_profiles:
         prepare_tvos_store_profiles(args.public_report)

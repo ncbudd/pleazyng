@@ -20,11 +20,7 @@ branches attached to other worktrees were preserved.
 | #280 | Closed: Rollup was superseded by the tested esbuild replacement. |
 | #286 | Closed: native Pigeon/provenance contract requires a complete coordinated refresh. |
 
-The remaining audit-remediation branch commits were integrated, including
-Android isolated-UID containment, worker packaging checks, correct Apple pod
-locks and removal of unsafe native-core fallback. Native RomM emulation is
-unavailable on iOS/tvOS/webOS/Tizen until an OS-isolated helper exists there;
-capability-checked browser and streaming routes remain. This is recorded in the
+The remaining integrated audit work is listed in the
 [security ledger](../security/audit-remediation-2026-11-09.md).
 
 The mutable appcast branch writer is retired. An immutable annotated `appcast`
@@ -57,11 +53,6 @@ security ledger.
   exporter tests. Qualified CPU/Python/platform limits remain documented.
 - Music integration: **285 tests passed**, full analysis, canonical maintained
   formatting, strict localization/translation checks and isolated codegen check.
-- Containment: Linux real worker/protocol faults and all three production CTest
-  cases pass; 25 packaging tests, three Dart boundary tests and Apple checksum
-  locks pass. All four Android test ABIs compile; API-36 x86_64 headless emulator
-  passes production service file/network denial, firmware VFS, frames/save,
-  crash/hang/oversized-state/stuck-close/suspension/restart tests and lint.
 
 Hosted security and native-platform validation remain queued/running independently;
 no active build was cancelled to consolidate branches. Physical automotive,
@@ -72,9 +63,8 @@ Apple signing and other device acceptance retain their explicit open status.
 A fresh task-owned checkout bypassed the stale canonical shared Moonlight cache
 without modifying it. Full app Kotlin compilation passed; after fast-forwarding
 the checkout to current main `74e8d63d2`, the complete 3.0.19 debug APK assembled.
-Its actual Flutter application ABI set is arm64-v8a, armeabi-v7a and x86_64
-(the separate containment test target also compiles x86). Final package checks
-verify Steam JNI exports, parent/worker/core libraries and exports, corresponding
+Its Flutter application ABIs are arm64-v8a, armeabi-v7a and x86_64.
+Final package checks verify Steam JNI exports,
 source receipts, dependency packaging and 16 KiB ZIP alignment. The verified
 APK and machine-readable checker report are retained with the local QA evidence.
 This is a debug build/package result, not a signed release or physical-car claim.

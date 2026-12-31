@@ -1846,10 +1846,6 @@ class _GamesScreenState extends State<GamesScreen> with FocusableTab, TabVisibil
             LibraryGame(key: game.key, name: game.name, routes: const [], romm: game),
       ],
       additionalFavorites: _romm?.favorites ?? const {},
-      additionalInstalled: {
-        for (final game in _romm?.visibleGames ?? <RommGame>[])
-          if (_romm!.storage.available(game)) game.key,
-      },
       additionalRecent: _romm?.recent ?? const [],
       onSearchChanged: (query) {
         _rommSearch?.cancel();

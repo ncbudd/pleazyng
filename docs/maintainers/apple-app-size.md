@@ -80,7 +80,7 @@ The next signed archive and processed download remain unmeasured.
   remain, and other providers use the existing Brandfetch or monogram fallback.
 - All 37 translation locales retain their typed getters, plural rules and
   regional/English fallbacks. Slang's unused global dynamic lookup maps are
-  disabled in `slang.yaml`. RomM's 168 message IDs use a separate generated
+  disabled in `slang.yaml`. RomM's message IDs use a separate generated
   typed lookup, including Slang's sanitized reserved-word getters. The normal
   `scripts/codegen.sh` pipeline regenerates both catalogs and that lookup.
   Plain literals and safely tokenized parameterized text share inherited typed
@@ -487,12 +487,6 @@ build products and license notices remain.
 
 ### Corresponding source stays complete, with better compression
 
-Ordinary products that include the RomM native cores also include their exact
-corresponding source. Those three source tar streams now use XZ with an 8 MiB
-dictionary and CRC64. Every decompressed tar byte is preserved, including
-licenses, build inputs and tests. Receipts retain hashes of the packaged
-archives, and a verified migration removes obsolete gzip copies after the new
-archives are written. Unverified old outputs fail validation.
 
 On the 3.0.57 source archives, the change saves **4,581,786 raw resource bytes**,
 or **4,383,622 bytes** when both sides use raw DEFLATE level 6. These resources
@@ -544,7 +538,7 @@ as Apple's processed download size.
   builds and `AMAZON_STORE=true`, with iOS retaining its Apple purchase route.
 - The production localization comparison matched **3,324,006 returned values**
   across both profiles and reproduced canonical generated files exactly.
-  Packing checks, all 38 files' Store gates and the 168-message RomM lookup pass.
+  Packing checks, all 38 files' Store gates and the RomM lookup pass.
 - The unchanged published Sherpa Dart wrappers produce identical full JSON in
   six CPU speech/silence/repeated-stream scenarios for both native builds.
   Independent review mapped all 30 FFI fields used by the offline/VAD wrappers
@@ -797,7 +791,7 @@ removed on that evidence alone.
   AOT comparison continues to exercise three formatting locales.
 - Full translation outputs, stateful/throwing parameter conversions, gated
   payload elimination and all CLDR values/orders match their paired baselines.
-- Canonical packing checks, all 38 files' Store gates and the 168-message RomM
+- Canonical packing checks, all 38 files' Store gates and the RomM
   lookup pass. The quantities generator changes zero translation catalogs.
 - CocoaPods core 1.17.0 reproduces the local podspec checksums in all three
   Apple lockfiles. Maintained Dart formatting and whitespace checks pass.

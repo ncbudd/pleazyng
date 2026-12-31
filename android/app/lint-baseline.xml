@@ -3491,38 +3491,8 @@
             file="src/main/res/drawable-v21"/>
     </issue>
 
-    <issue
-        id="StaticFieldLeak"
-        message="Do not place Android context classes in static fields (static reference to `RommProcessBroker` which has field `context` pointing to `Context`); this is a memory leak"
-        errorLine1="/** The app owns input descriptors and audio. Only this private service may load cores. */"
-        errorLine2="^">
-        <location
-            file="src/main/kotlin/com/edde746/plezy/games/RommProcessBroker.kt"
-            line="21"
-            column="1"/>
-    </issue>
 
-    <issue
-        id="StaticFieldLeak"
-        message="Do not place Android context classes in static fields; this is a memory leak"
-        errorLine1="  private var context: Context? = null"
-        errorLine2="  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/edde746/plezy/games/RommProcessBroker.kt"
-            line="24"
-            column="3"/>
-    </issue>
 
-    <issue
-        id="StaticFieldLeak"
-        message="Do not place Android context classes in static fields (static reference to `Worker` which has field `app` pointing to `Context`); this is a memory leak"
-        errorLine1="  private var active: Worker? = null"
-        errorLine2="  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/edde746/plezy/games/RommProcessBroker.kt"
-            line="25"
-            column="3"/>
-    </issue>
 
     <issue
         id="UnusedResources"

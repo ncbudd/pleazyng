@@ -20,9 +20,9 @@ Machine fixes by `gpt-6-luna` were applied: 4,474 translations changed. 17 liste
 | Corrupted text | 7 | 4 |
 | Text in another alphabet | 1 | 1 |
 | Placeholders differ | 1 | 1 |
-| Left in English or wrong script | 4,254 | 148 |
+| Left in English or wrong script | 3,246 | 120 |
 | Suspiciously long | 5 | 5 |
-| Model review: high | 223 | |
+| Model review: high | 195 | |
 | Model review: medium | 67 | |
 | Model review: low | 10 | |
 
@@ -47,65 +47,49 @@ Machine fixes by `gpt-6-luna` were applied: 4,474 translations changed. 17 liste
 | high | cs | `automation / noActivePlayback` | `There is no active video session to control.` | `Neexistuje žádná aktivní videozáznamy k ovládání.` | The plural noun conflicts with the singular construction and is ungrammatical. | `Není k dispozici žádná aktivní relace videa k ovládání.` |
 | high | cs | `music / sleepTimerEndOfTrack` | `End of track` | `Konec trasy` | “Trasa” means route, not a music track. | `Konec skladby` |
 | high | cs | `profiles / copyAutomationLinkDescription` | `Select this profile from an Android intent or automation. Profile PIN checks still apply.` | `Vyberte tento profil z účelu nebo automatizace Android.` | “Účel” means purpose; Android intent is a technical concept here. | `Vyberte tento profil pomocí intentu Androidu nebo automatizace. Kontrola PINu profilu stál…` |
-| high | cs | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The entire string remains in English. | `Uložené položky čekající na synchronizaci` |
-| high | cs | `romm / savedLocally` | `Progress kept on this device; upload is pending.` | `Progress kept on this device; upload is pending.` | The entire string remains in English. | `Postup uložen v tomto zařízení; čeká se na nahrání.` |
 | high | cs | `settings / deinterlaceDescription` | `Remove combing artifacts from interlaced video (mpv player only)` | `Odstranění smíšených artefaktů z interlaceného videa (mpv hráčů pouze)` | “Smíšené artefakty” means mixed artifacts, and the parenthetical is ungrammatical. | `Odstranit hřebenové artefakty z prokládaného videa (pouze přehrávač mpv)` |
 | high | cs | `universalMedia / files` | `Device files` | `Přístrojové soubory` | “Přístrojové soubory” means instrument files, not files on the device. | `Soubory v zařízení` |
 | high | cs | `universalMedia / title` | `Open media` | `Otevřené média` | The adjective is plural feminine, while “média” is neuter plural. | `Otevřít média` |
 | high | da | `automation / noActivePlayback` | `There is no active video session to control.` | `Der er ingen aktive video sessioner til at styre.` | The compound is split, and the plural adjective does not agree with the noun. | `Der er ingen aktive videosessioner at styre.` |
 | high | da | `fileSources / lineHeight` | `Line spacing` | `Line af rum` | This is a malformed literal translation of “line spacing.” | `Linjeafstand` |
 | high | da | `profiles / copyAutomationLinkDescription` | `Select this profile from an Android intent or automation. Profile PIN checks still apply.` | `Vælg denne profil fra en Android intention eller automatisering. profil PIN-kontroller gæl…` | “Intention” means an intention, not an Android intent; the PIN sentence is also malformed. | `Vælg denne profil via et Android-intent eller automatisering. Profilens PIN-kontrol gælder…` |
-| high | da | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The entire string remains in English. | `Gemte elementer, der venter på synkronisering` |
-| high | da | `romm / savedLocally` | `Progress kept on this device; upload is pending.` | `Progress kept on this device; upload is pending.` | The entire string remains in English. | `Fremskridt gemt på denne enhed; afventer upload.` |
 | high | da | `universalMedia / extensionReplaceTitle` | `Update this search service?` | `Opdaterer du denne søgstjeneste?` | The verb form makes this an ungrammatical question. | `Opdater denne søgetjeneste?` |
 | high | da | `universalMedia / files` | `Device files` | `Enheder filer` | The words are ungrammatical and do not express “device files.” | `Filer på enheden` |
 | high | da | `videoControls / frameCount / other` | `${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} frames` | `${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} rammer` | “Rammer” means frames as structures, not video frames. | `${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} billeder` |
 | high | de | `fileSources / lineHeight` | `Line spacing` | `Line Spaziergang` | “Line Spaziergang” means “line walk,” not line spacing. | `Zeilenabstand` |
 | high | de | `profiles / copyAutomationLinkDescription` | `Select this profile from an Android intent or automation. Profile PIN checks still apply.` | `Wählen Sie dieses Profil aus einer Android Absicht oder Automatisierung aus. Profil-PIN-Ch…` | “Absicht” means intention, not an Android intent; “Checks gelten noch” is also incorrect. | `Wählen Sie dieses Profil über einen Android-Intent oder eine Automatisierung aus. Die Prof…` |
-| high | de | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The entire string remains in English. | `Gespeicherte Elemente warten auf Synchronisierung` |
-| high | de | `romm / savedLocally` | `Progress kept on this device; upload is pending.` | `Progress kept on this device; upload is pending.` | The entire string remains in English. | `Fortschritt auf diesem Gerät gespeichert; Upload ausstehend.` |
 | high | de | `settings / alwaysShowSubtitlesOnDevice` | `Always show subtitles on this device` | `Sie zeigen immer Untertitel auf diesem Gerät` | This says “You always show subtitles,” not that subtitles should always be shown. | `Untertitel auf diesem Gerät immer anzeigen` |
 | high | de | `universalMedia / title` | `Open media` | `Öffnete Medien` | “Öffnete Medien” means “you opened media,” not the command “Open media.” | `Medien öffnen` |
 | high | es | `fileSources / lineHeight` | `Line spacing` | `Línia de espacio` | This is malformed and uses Catalan “Línia”; the Spanish term is “interlineado.” | `Interlineado` |
 | high | es | `liveTv / timelineUnavailable` | `Timeline unavailable` | `Tima de tiempo inaccesible` | “Tima de tiempo” is malformed; the Spanish term is “línea de tiempo.” | `Línea de tiempo no disponible` |
 | high | es | `profiles / copyAutomationLinkDescription` | `Select this profile from an Android intent or automation. Profile PIN checks still apply.` | `Seleccione este perfil desde una intención o automatización Android.` | It omits the important note that profile PIN checks still apply. | `Selecciona este perfil desde un intent de Android o una automatización. La comprobación de…` |
-| high | es | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The entire string remains in English. | `Elementos guardados a la espera de sincronización` |
-| high | es | `romm / savedLocally` | `Progress kept on this device; upload is pending.` | `Progress kept on this device; upload is pending.` | The entire string remains in English. | `Progreso guardado en este dispositivo; carga pendiente.` |
 | high | es-419 | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The label is still in English. | `Esperando aprobación…` |
 | high | es-419 | `romm / cardImportRequired` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | The full message is still in English. | `La computadora de transmisión ya tiene una tarjeta de memoria. Guárdala en tu cuenta de Ro…` |
 | high | es-419 | `romm / chooseCopy` | `Choose an exact game copy` | `Choose an exact game copy` | The label is still in English. | `Elige una copia exacta del juego` |
-| high | es-419 | `romm / downloadAgain` | `Download again` | `Download again` | The label is still in English. | `Descargar de nuevo` |
 | high | es-419 | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The message is still in English. | `Este archivo no se puede usar aquí.` |
 | high | es-419 | `romm / multiplayer` | `Allow players to join` | `Allow players to join` | The label is still in English. | `Permitir que los jugadores se unan` |
 | high | es-419 | `romm / resetControls` | `Reset controls` | `Reset controls` | The label is still in English. | `Restablecer controles` |
-| high | es-419 | `romm / slot` | `Save slot` | `Save slot` | The label is still in English. | `Ranura de guardado` |
 | high | es-419 | `romm / token` | `Client API token` | `Client API token` | The label is still in English. | `Token de API del cliente` |
 | high | fa | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The label is still in English. | `در انتظار تأیید…` |
 | high | fa | `romm / cardImportRequired` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | The full message is still in English. | `رایانهٔ پخش از قبل کارت حافظه دارد. پیش از بازی آن را در حساب RomM خود نگه دارید یا صریحاً…` |
 | high | fa | `romm / chooseCopy` | `Choose an exact game copy` | `Choose an exact game copy` | The label is still in English. | `یک نسخهٔ دقیق از بازی انتخاب کنید` |
-| high | fa | `romm / downloadAgain` | `Download again` | `Download again` | The label is still in English. | `بارگیری دوباره` |
 | high | fa | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The message is still in English. | `از این فایل نمی‌توان در اینجا استفاده کرد.` |
 | high | fa | `romm / multiplayer` | `Allow players to join` | `Allow players to join` | The label is still in English. | `اجازهٔ پیوستن به بازیکنان` |
 | high | fa | `romm / resetControls` | `Reset controls` | `Reset controls` | The label is still in English. | `بازنشانی کنترل‌ها` |
-| high | fa | `romm / slot` | `Save slot` | `Save slot` | The label is still in English. | `جایگاه ذخیره` |
 | high | fa | `romm / token` | `Client API token` | `Client API token` | The label is still in English. | `توکن API کلاینت` |
 | high | fr | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The label is still in English. | `En attente d’approbation…` |
 | high | fr | `romm / cardImportRequired` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | The full message is still in English. | `L’ordinateur de diffusion possède déjà une carte mémoire. Conservez-la dans votre compte R…` |
 | high | fr | `romm / chooseCopy` | `Choose an exact game copy` | `Choose an exact game copy` | The label is still in English. | `Choisir une copie exacte du jeu` |
-| high | fr | `romm / downloadAgain` | `Download again` | `Download again` | The label is still in English. | `Télécharger à nouveau` |
 | high | fr | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The message is still in English. | `Ce fichier ne peut pas être utilisé ici.` |
 | high | fr | `romm / multiplayer` | `Allow players to join` | `Allow players to join` | The label is still in English. | `Autoriser les joueurs à rejoindre` |
 | high | fr | `romm / resetControls` | `Reset controls` | `Reset controls` | The label is still in English. | `Réinitialiser les commandes` |
-| high | fr | `romm / slot` | `Save slot` | `Save slot` | The label is still in English. | `Emplacement de sauvegarde` |
 | high | fr | `romm / token` | `Client API token` | `Client API token` | The label is still in English. | `Jeton API du client` |
 | high | fr-CA | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The label is still in English. | `En attente d’approbation…` |
 | high | fr-CA | `romm / cardImportRequired` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | The full message is still in English. | `L’ordinateur de diffusion possède déjà une carte mémoire. Conservez-la dans votre compte R…` |
 | high | fr-CA | `romm / chooseCopy` | `Choose an exact game copy` | `Choose an exact game copy` | The label is still in English. | `Choisir une copie exacte du jeu` |
-| high | fr-CA | `romm / downloadAgain` | `Download again` | `Download again` | The label is still in English. | `Télécharger à nouveau` |
 | high | fr-CA | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The message is still in English. | `Ce fichier ne peut pas être utilisé ici.` |
 | high | fr-CA | `romm / multiplayer` | `Allow players to join` | `Allow players to join` | The label is still in English. | `Autoriser les joueurs à se joindre` |
 | high | fr-CA | `romm / resetControls` | `Reset controls` | `Reset controls` | The label is still in English. | `Réinitialiser les commandes` |
-| high | fr-CA | `romm / slot` | `Save slot` | `Save slot` | The label is still in English. | `Emplacement de sauvegarde` |
 | high | fr-CA | `romm / token` | `Client API token` | `Client API token` | The label is still in English. | `Jeton API du client` |
 | high | he | `common / moveToSessionTrayHint` | `Keeps this session available without showing its window.` | `הקלד את הפגישה הזאת זמינה ללא הצגת החלון שלה.` | This says “type the meeting,” rather than keeping the session available. | `הפגישה הזו נשארת זמינה בלי להציג את החלון שלה.` |
 | high | he | `common / resizeWindow` | `Resize window` | `מחדש חלון` | This means “new window,” not “resize window.” | `שינוי גודל החלון` |
@@ -175,72 +159,60 @@ Machine fixes by `gpt-6-luna` were applied: 4,474 translations changed. 17 liste
 | high | pt | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The status message is left in English. | `A aguardar aprovação…` |
 | high | pt | `romm / connectionLimit` | `This profile already has the maximum number of RomM connections.` | `This profile already has the maximum number of RomM connections.` | The sentence is left in English. | `Este perfil já atingiu o número máximo de ligações RomM.` |
 | high | pt | `romm / disc` | `Change disc` | `Change disc` | The label is left in English. | `Mudar disco` |
-| high | pt | `romm / download` | `Keep offline` | `Keep offline` | The label is left in English. | `Manter offline` |
 | high | pt | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The sentence is left in English. | `Este ficheiro não pode ser usado aqui.` |
 | high | pt | `romm / noGames` | `No games found` | `No games found` | The message is left in English. | `Não foram encontrados jogos` |
 | high | pt | `romm / openApproval` | `Open approval page` | `Open approval page` | The label is left in English. | `Abrir página de aprovação` |
 | high | pt | `romm / openLink` | `Open game link` | `Open game link` | The label is left in English. | `Abrir link do jogo` |
-| high | pt | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The label is left in English. | `Guardados à espera de sincronização` |
 | high | pt | `romm / playWith` | `Play with` | `Play with` | The label is left in English. | `Reproduzir com` |
 | high | pt-BR | `iptv / moveUp` | `Move channel up` | `Move em cima` | This means “move above,” omitting the channel and direction context. | `Mover canal para cima` |
 | high | pt-BR | `romm / accountMismatch` | `This connection belongs to a different RomM account. Add it as a separate library.` | `This connection belongs to a different RomM account. Add it as a separate library.` | The sentence is left in English. | `Esta conexão pertence a outra conta RomM. Adicione-a como uma biblioteca separada.` |
 | high | pt-BR | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The status message is left in English. | `Aguardando aprovação…` |
 | high | pt-BR | `romm / connectionLimit` | `This profile already has the maximum number of RomM connections.` | `This profile already has the maximum number of RomM connections.` | The sentence is left in English. | `Este perfil já atingiu o número máximo de conexões RomM.` |
 | high | pt-BR | `romm / disc` | `Change disc` | `Change disc` | The label is left in English. | `Trocar disco` |
-| high | pt-BR | `romm / download` | `Keep offline` | `Keep offline` | The label is left in English. | `Manter offline` |
 | high | pt-BR | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The sentence is left in English. | `Este arquivo não pode ser usado aqui.` |
 | high | pt-BR | `romm / noGames` | `No games found` | `No games found` | The message is left in English. | `Nenhum jogo encontrado` |
 | high | pt-BR | `romm / openApproval` | `Open approval page` | `Open approval page` | The label is left in English. | `Abrir página de aprovação` |
 | high | pt-BR | `romm / openLink` | `Open game link` | `Open game link` | The label is left in English. | `Abrir link do jogo` |
-| high | pt-BR | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The label is left in English. | `Salvados aguardando sincronização` |
 | high | pt-BR | `romm / playWith` | `Play with` | `Play with` | The label is left in English. | `Reproduzir com` |
 | high | pt-PT | `iptv / moveUp` | `Move channel up` | `Move em cima` | This means “move above,” omitting the channel and direction context. | `Mover canal para cima` |
 | high | pt-PT | `romm / accountMismatch` | `This connection belongs to a different RomM account. Add it as a separate library.` | `This connection belongs to a different RomM account. Add it as a separate library.` | The sentence is left in English. | `Esta ligação pertence a outra conta RomM. Adicione-a como uma biblioteca separada.` |
 | high | pt-PT | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The status message is left in English. | `A aguardar aprovação…` |
 | high | pt-PT | `romm / connectionLimit` | `This profile already has the maximum number of RomM connections.` | `This profile already has the maximum number of RomM connections.` | The sentence is left in English. | `Este perfil já atingiu o número máximo de ligações RomM.` |
 | high | pt-PT | `romm / disc` | `Change disc` | `Change disc` | The label is left in English. | `Mudar disco` |
-| high | pt-PT | `romm / download` | `Keep offline` | `Keep offline` | The label is left in English. | `Manter offline` |
 | high | pt-PT | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The sentence is left in English. | `Este ficheiro não pode ser usado aqui.` |
 | high | pt-PT | `romm / noGames` | `No games found` | `No games found` | The message is left in English. | `Não foram encontrados jogos` |
 | high | pt-PT | `romm / openApproval` | `Open approval page` | `Open approval page` | The label is left in English. | `Abrir página de aprovação` |
 | high | pt-PT | `romm / openLink` | `Open game link` | `Open game link` | The label is left in English. | `Abrir ligação do jogo` |
-| high | pt-PT | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The label is left in English. | `Guardados à espera de sincronização` |
 | high | pt-PT | `romm / playWith` | `Play with` | `Play with` | The label is left in English. | `Reproduzir com` |
 | high | ru | `iptv / moveUp` | `Move channel up` | `Перемещаться` | This means “move around,” not moving the channel up. | `Переместить канал вверх` |
 | high | ru | `romm / accountMismatch` | `This connection belongs to a different RomM account. Add it as a separate library.` | `This connection belongs to a different RomM account. Add it as a separate library.` | The sentence is left in English. | `Это подключение относится к другой учётной записи RomM. Добавьте его как отдельную библиот…` |
 | high | ru | `romm / authorization_pending` | `Waiting for approval…` | `Waiting for approval…` | The status message is left in English. | `Ожидание подтверждения…` |
 | high | ru | `romm / connectionLimit` | `This profile already has the maximum number of RomM connections.` | `This profile already has the maximum number of RomM connections.` | The sentence is left in English. | `В этом профиле уже достигнуто максимальное число подключений RomM.` |
 | high | ru | `romm / disc` | `Change disc` | `Change disc` | The label is left in English. | `Сменить диск` |
-| high | ru | `romm / download` | `Keep offline` | `Keep offline` | The label is left in English. | `Оставить офлайн` |
 | high | ru | `romm / invalidFile` | `This file cannot be used here.` | `This file cannot be used here.` | The sentence is left in English. | `Этот файл нельзя использовать здесь.` |
 | high | ru | `romm / noGames` | `No games found` | `No games found` | The message is left in English. | `Игры не найдены` |
 | high | ru | `romm / openApproval` | `Open approval page` | `Open approval page` | The label is left in English. | `Открыть страницу подтверждения` |
 | high | ru | `romm / openLink` | `Open game link` | `Open game link` | The label is left in English. | `Открыть ссылку на игру` |
-| high | ru | `romm / pendingSaves` | `Saves waiting to sync` | `Saves waiting to sync` | The label is left in English. | `Сохранённые данные ожидают синхронизации` |
 | high | ru | `romm / playWith` | `Play with` | `Play with` | The label is left in English. | `Воспроизвести с помощью` |
 | high | sv | `audiobook / undoSeek` | `Undo last seek` | `Senaste sökningen` | This means “latest search” and omits the undo action. | `Ångra senaste sökningen` |
 | high | sv | `common / resizeWindowHint` | `Drag this handle or use the arrow keys to resize the window.` | `Dra den här handtaget eller använd pilnycklarna för att återställa fönstret.` | The translation says to restore the window, not resize it; “handtaget” also has the wrong gender. | `Dra i det här handtaget eller använd piltangenterna för att ändra fönstrets storlek.` |
 | high | sv | `games / steamEnginePending` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | The full English sentence is untranslated. | `Den här versionen innehåller ingen inbyggd Steam-mottagare för den här enheten. Du kan blä…` |
-| high | sv | `romm / offline` | `Available offline` | `Available offline` | The full English label is untranslated. | `Tillgänglig offline` |
 | high | th | `audiobook / undoSeek` | `Undo last seek` | `ล่าสุด ค้นหา` | This means “latest search” and omits the undo action. | `เลิกทำการข้ามล่าสุด` |
 | high | th | `common / resizeWindowHint` | `Drag this handle or use the arrow keys to resize the window.` | `ลวดมือนี้หรือใช้คีย์ปืนเพื่อรีไซเคิลหน้าต่าง` | The translation is garbled and does not convey dragging a handle to resize a window. | `ลากที่จับนี้หรือใช้ปุ่มลูกศรเพื่อปรับขนาดหน้าต่าง` |
 | high | th | `games / steamEnginePending` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | The full English sentence is untranslated. | `บิลด์นี้ไม่มีตัวรับ Steam ในตัวสำหรับอุปกรณ์นี้ คุณสามารถเรียกดูคลังและจัดการคอมพิวเตอร์ได…` |
 | high | th | `mediaMenu / deleteEpisodeCountWarning / other` | `This deletes all ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)}…` | `นี้ลบทั้งหมด ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocaleName)} epi…` | The translation leaves “episodes” in English and makes the sentence ungrammatical. | `รายการนี้จะลบตอนทั้งหมด ${n: NumberFormat.decimalPattern(LocalePreferences.formattingLocal…` |
 | high | th | `podcasts / oldest` | `Oldest first` | `เก่าที่สุดครั้งแรก` | “ครั้งแรก” means first time, not first in sort order. | `เก่าที่สุดก่อน` |
-| high | th | `romm / offline` | `Available offline` | `Available offline` | The full English label is untranslated. | `ใช้งานแบบออฟไลน์ได้` |
 | high | th | `subtitlingStyling / borderSize` | `Border Size` | `ขนาดชายแดน` | “ชายแดน” means a national border, not a visual border. | `ขนาดเส้นขอบ` |
 | high | th | `universalMedia / stream` | `Stream address` | `หมายเลข Stream` | This means “Stream number,” not “Stream address.” | `ที่อยู่สตรีม` |
 | high | tr | `audiobook / undoSeek` | `Undo last seek` | `Son arama` | This means “last search” and omits the undo action. | `Son atlamayı geri al` |
 | high | tr | `common / resizeWindowHint` | `Drag this handle or use the arrow keys to resize the window.` | `Bu elini çekmek veya pencereyi yeniden şekillendirmek için kurşun anahtarlarını kullanın.` | The translation is garbled and does not convey dragging a handle to resize a window. | `Pencereyi yeniden boyutlandırmak için bu tutamacı sürükleyin veya ok tuşlarını kullanın.` |
 | high | tr | `companionRemote / errors / serverStartFailed` | `Failed to start remote server: ${error}` | `Uzaktan kumanda sunucusu başlatılamadı: ${error}` | “Uzaktan kumanda” means remote control, not remote. | `Uzak sunucu başlatılamadı: ${error}` |
 | high | tr | `games / steamEnginePending` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | The full English sentence is untranslated. | `Bu derlemede bu cihaz için yerleşik bir Steam alıcısı bulunmuyor. Kitaplığınıza göz atabil…` |
-| high | tr | `romm / offline` | `Available offline` | `Available offline` | The full English label is untranslated. | `Çevrimdışı kullanılabilir` |
 | high | uk | `audiobook / undoSeek` | `Undo last seek` | `Останній пошук` | This means “last search” and omits the undo action. | `Скасувати останнє перемотування` |
 | high | uk | `common / resizeWindowHint` | `Drag this handle or use the arrow keys to resize the window.` | `Витягніть цю ручку або використовуйте ключі стрілки, щоб відновити вікно.` | The translation says to restore the window, not resize it, and misnames the arrow keys. | `Перетягніть цей маркер або скористайтеся клавішами зі стрілками, щоб змінити розмір вікна.` |
 | high | uk | `downloads / syncingFile` | `${file} (syncing ${status})` | `${file} (синціонує ${status})` | “Синціонує” is not the correct term for syncing and reads as an error. | `${file} (синхронізація: ${status})` |
 | high | uk | `games / steamEnginePending` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | `This build does not include an embedded Steam receiver for this device. You can browse you…` | The full English sentence is untranslated. | `Ця збірка не містить вбудованого приймача Steam для цього пристрою. Ви можете переглядати …` |
 | high | uk | `metadataEdit / metadataUpdated` | `Metadata updated` | `Актуальні метастази` | “Метастази” means metastases, not metadata. | `Метадані оновлено` |
-| high | uk | `romm / offline` | `Available offline` | `Available offline` | The full English label is untranslated. | `Доступно офлайн` |
 | high | uz | `fileSources / advancedSetup` | `App registration` | `App Registration` | The entire label is left in English. | `Ilova roʻyxatdan oʻtkazilishi` |
 | high | uz | `homeLayout / addRowHint` | `Use Add Home row to create one.` | `U'zadi'ni birini yaratmaq üçün Home Row'ni qo‘zadi.` | The translation is corrupted and does not convey the instruction. | `Bitta mục tạo qilish uchun Add Home qatoridan foydalaning.` |
 | high | uz | `settings / autoDownloadPreferredSubtitle` | `Fetch missing preferred-language subtitles` | `Yiyiyiyiyiz, preferlik-language subtitles qurtlar` | This is corrupted text and does not convey the English meaning. | `Afzal til uchun yetishmayotgan subtitrlarni olish` |
@@ -374,20 +346,14 @@ By locale: kk 141, uz 131, az 125, ja 124, ko 123, ru 122, nl 122, hi 122, he 12
 | --- | --- | --- | --- |
 | `flutter` | `romm / access_denied` | `Device access was declined.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / accountMismatch` | `This connection belongs to a different RomM account. Add it as a separate library.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / achievementsHelp` | `Achievement information comes from RomM. The browser player does not earn new achievements…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / adoptCard` | `Keep existing card` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / authorization_pending` | `Waiting for approval…` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / browser` | `In-app browser player` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / browserSaveHelp` | `Use the player’s save and exit controls first. Then close this screen. Pending browser sav…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / browserUnavailable` | `An embedded browser player is not available in this build.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / busy` | `The streaming computer is occupied.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / cached` | `Showing saved library information.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / cardImportRequired` | `The streaming computer has an existing memory card. Keep it in your RomM account before pl…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / cardUnreadable` | `The existing memory card could not be read. Cancel to recover it in RomM, or explicitly er…` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / checksumFailed` | `The downloaded file did not match the server checksum.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / chooseCopy` | `Choose an exact game copy` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / chooseFile` | `Choose a game file` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / compatibilityHelp` | `Save states require the same emulator and compatible core version. Choose the exact game c…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / conflict` | `The server copy changed. Review both versions before replacing anything.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / connectingStream` | `Waiting for the server emulator…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / connectionFailed` | `Could not connect to RomM. Check the server and try again.` | ar, az, bg, bn, cs, da, de, es +28 |
@@ -395,13 +361,10 @@ By locale: kk 141, uz 131, az 125, ja 124, ko 123, ru 122, nl 122, hi 122, he 12
 | `flutter` | `romm / connectionLimit` | `This profile already has the maximum number of RomM connections.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / copyLink` | `Copy game link` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / copyMismatch` | `This link identifies a different copy. Choose the intended game from your library.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / coreVersionDifferent` | `This state belongs to another core version. Use a compatible in-game save or start from th…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / discardContainerCard` | `Erase existing card` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / downloadChanged` | `This game file changed during the download. Refresh and try again.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / exitConfirm` | `Finish this game session?` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / exitWithoutSaving` | `Exit without saving` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / expired_token` | `This pairing code expired. Start pairing again.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / firmwareHelp` | `Some systems need firmware. Manage it in RomM; the selected emulator reports any missing r…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / httpHelp` | `This server uses unencrypted HTTP. Connect on a network you trust.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / invalidAddress` | `Enter an HTTP or HTTPS server address without a password, query or fragment.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / invalidConnection` | `This connection is invalid. Connect the server again.` | ar, az, bg, bn, cs, da, de, es +28 |
@@ -415,41 +378,24 @@ By locale: kk 141, uz 131, az 125, ja 124, ko 123, ru 122, nl 122, hi 122, he 12
 | `flutter` | `romm / missing` | `This copy has no game files on the server.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / more` | `Load more games` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / multiplayer` | `Allow players to join` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / native` | `On this device` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / nativeCloudResume` | `Resume saved progress` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / nativeError` | `The emulator could not start this copy. Check its core and firmware requirements.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / nativeUnavailable` | `The native emulator core is not installed in this build.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / netplayHelp` | `Shared server sessions support joining. Browser netplay requires RomM’s own session authen…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / noGames` | `No games found` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / noJoinable` | `No games are accepting players.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / noLocalSave` | `There is no compatible local progress to restore.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / noRoute` | `No compatible in-app player is available for this copy.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / noSaves` | `No saves yet` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / notConnected` | `Connect this RomM library first.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / notFound` | `This item is no longer available.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / notIndexed` | `The requested game is not indexed in this library yet.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / offlineUnverified` | `Saved offline. This server did not provide a checksum; only the local file fingerprint is …` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / openApproval` | `Open approval page` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / openLink` | `Open game link` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / pair` | `Pair this device` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / pairHelp` | `Open the approval page on a signed-in device, review the requested access, and approve thi…` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / pairing` | `Waiting for approval…` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / pendingSaves` | `Saves waiting to sync` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / permissionDenied` | `Your RomM account or client token does not permit this action.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / quotaExceeded` | `There is not enough space within the offline storage limit.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / refreshBeforePlay` | `Refresh this library to check available players.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / removeHelp` | `Remove this connection from this profile? Your server library and saves will remain availa…` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / removeOffline` | `Remove offline copy` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / replaceServer` | `Replace server copy` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / responseTooLarge` | `The server response exceeded the supported size.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / saveAndExit` | `Save and exit` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / saveConflict` | `Both copies changed. Keep both versions, use the server copy, or explicitly replace it.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / saveExitHelp` | `Save your progress before leaving. Keep this screen open until saving finishes.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / saveFailed` | `Saving did not finish. Keep this session open and try again.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / saveInProgress` | `A save is still being captured. Keep the game open and try again.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / saveUploadFailed` | `The save could not be uploaded.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / savedClose` | `I saved; close the player` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / savedLocally` | `Progress kept on this device; upload is pending.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / saves` | `Saves and states` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / serverError` | `The RomM server could not complete this request.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / sessionOnly` | `Signed in for this session. Sign in again after restarting this device.` | ar, az, bg, bn, cs, da, de, es +28 |
@@ -459,8 +405,6 @@ By locale: kk 141, uz 131, az 125, ja 124, ko 123, ru 122, nl 122, hi 122, he 12
 | `flutter` | `romm / stream` | `Stream from server` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / streamEnded` | `The streaming session ended.` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `romm / streamSaving` | `The server is saving. Wait for it to finish before exiting.` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / unsupportedArchive` | `Native play needs extracted game files. Choose an extracted copy or use the browser player…` | ar, az, bg, bn, cs, da, de, es +28 |
-| `flutter` | `romm / useServer` | `Use server copy` | ar, az, bg, bn, cs, da, de, es +28 |
 | `flutter` | `games / addGame` | `Add game shortcut` | ar, az, bg, bn, cs, da, de, es +24 |
 | `flutter` | `games / address` | `IP address or hostname` | ar, az, bg, bn, cs, da, de, es +24 |
 | `flutter` | `games / enable` | `Show Games for this profile` | ar, az, bg, bn, cs, da, de, es +24 |

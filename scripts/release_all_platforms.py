@@ -1014,7 +1014,7 @@ def captured_release_uses_private_ci(
 ) -> bool:
     """Only explicitly private Apple CI needs the local JIT launcher.
 
-    The shared broker owns automatic Rosetta jobs. Starting a second launcher
+    The shared broker owns automatic Apple jobs. Starting a second launcher
     races its scoped assignment and requires unnecessary org runner access.
     """
     if not candidate_ref or signing_unavailable or apple_route == "hosted":

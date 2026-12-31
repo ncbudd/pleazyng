@@ -1000,7 +1000,6 @@ def validate_entitlements_data(entitlements: dict) -> None:
 
 
 STORE_HELPERS = ("plezy_visualizer_helper",)
-EXCLUDED_STORE_HELPERS = ("plezy_retro_worker",)
 STORE_HELPER_ENTITLEMENTS = {
     "com.apple.security.app-sandbox": True,
     "com.apple.security.inherit": True,
@@ -1008,10 +1007,6 @@ STORE_HELPER_ENTITLEMENTS = {
 
 
 def verify_store_helpers(app_path: Path) -> None:
-    for name in EXCLUDED_STORE_HELPERS:
-        helper = app_path / "Contents/MacOS" / name
-        if helper.exists() or helper.is_symlink():
-            raise ValueError(f"Mac App Store app contains excluded ROM/emulator helper executable: {name}")
     for name in STORE_HELPERS:
         helper = app_path / "Contents/MacOS" / name
         if helper.is_symlink() or not helper.is_file():
@@ -1270,9 +1265,9 @@ def build_signed_package(source_dir: Path, source: dict[str, str], output_dir: P
         app_info, architectures = inspect_app(app_path)
         archive_info_plist = app_path / "Contents/Info.plist"
         category_receipt = store_category_receipt(store_info_plist, archive_info_plist)
-        prohibited = ["PlezyTorrent.framework", "plezy_romm_macos.framework"]
+        prohibited = ["PlezyTorrent.framework"]
         if any((frameworks / name).exists() for name in prohibited):
-            raise ValueError("Mac App Store archive contains torrent or ROM/emulator native code")
+            raise ValueError("Mac App Store archive contains restricted torrent native code")
         if (app_info["version"] != expected_version
                 or str(app_info["build_number"]) != expected_build):
             raise ValueError("Built Mac app version/build differs from the requested App Store package identity")

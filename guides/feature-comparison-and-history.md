@@ -107,7 +107,7 @@ lacks music, subtitles, recommendations or file playback in general.
 | [Importable projectM/MilkRust visualizer preset packs](../docs/plezyng/visualizations/USER_GUIDE.md) | **Built-in Plexamp visuals, not this preset-pack workflow** | **—** | **Experimental**<br>*(native engine/PCM/runtime requirements apply)* |
 | [Embedded GameStream/Moonlight game receiver](../docs/games/ARCHITECTURE.md) | **Plex Arcade retired**<br>*(not a GameStream client)* | **—** | **Experimental**<br>*(Android and compatible hosts)* |
 | [Embedded Steam receivers and game-session controls](../docs/games/ARCHITECTURE.md) | **—** | **—** | **Experimental**<br>*(host, SDK and network qualification varies)* |
-| [RomM catalogs, play routes, offline games and save sync](../docs/games/ROMM_INTEGRATION.md) | **—** | **—** | **Partial**<br>*(core/signing/device limits documented)* |
+| [RomM library browsing, server streaming and saves](../docs/games/ROMM_INTEGRATION.md) | **—** | **—** | **Partial**<br>*(requires a compatible server and device)* |
 | [App-owned floating / side-by-side Multiview workspace](../docs/plezyng/multiview/DELIVERY.md) | **—** | **—** | **Partial**<br>*(two video slots and detached desktop windows are implemented in source; concurrent decoding/composition remain unverified)* |
 | [Local PIN gates for Settings, download deletion and Explore](../docs/plezyng/HANDOFF.md#implemented-in-this-work-branch) | **Plex Home PIN is a different account control** | **—** | **Yes**<br>*(profile-local gates and Explore visibility)* |
 | [Portable settings backup/restore through HTTPS WebDAV](../docs/plezyng/HANDOFF.md#remaining-work-and-platform-limits) | **—** | **Local settings import/export only** | **Yes**<br>*(excludes credentials, media and history)* |

@@ -99,7 +99,4 @@ if(EXISTS "${LITERT_RUNTIME_LIBRARY}" AND EXISTS "${LITERT_COMPILED_MODEL_HEADER
     target_link_libraries(plezy_litert_motion litert_runtime android log)
 endif()
 
-# Software libretro runtime; Android core .so files live in the ABI's jniLibs directory.
-add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/games/romm" "${CMAKE_CURRENT_BINARY_DIR}/romm_native")
-
 endif()

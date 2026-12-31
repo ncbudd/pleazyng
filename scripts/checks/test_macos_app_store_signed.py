@@ -169,18 +169,14 @@ class MacAppStoreHelperTests(unittest.TestCase):
         (path / "Contents/MacOS/plezy_visualizer_helper").write_bytes(b"visualizer")
         return path
 
-    def test_signing_requires_only_visualizer_and_rejects_removed_retro_worker(self):
+    def test_signing_accepts_the_visualizer(self):
         entitlements = plistlib.dumps(store.STORE_HELPER_ENTITLEMENTS)
         with tempfile.TemporaryDirectory() as temporary:
             path = self.app(Path(temporary))
             with patch.object(store, "_capture", return_value=entitlements):
                 store.verify_store_helpers(path)
 
-            (path / "Contents/MacOS/plezy_retro_worker").write_bytes(b"excluded")
-            with self.assertRaisesRegex(ValueError, "excluded ROM/emulator helper"):
-                store.verify_store_helpers(path)
-
-    def test_signing_does_not_try_to_sign_the_removed_emulator_worker(self):
+    def test_signing_signs_only_the_visualizer(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = self.app(Path(temporary))
             stage = Path(temporary) / "stage"
@@ -192,7 +188,6 @@ class MacAppStoreHelperTests(unittest.TestCase):
                             if "--identifier" in call.args[0]]
             self.assertEqual(len(helper_calls), 1)
             self.assertIn("org.snapetech.pleazyng.plezy_visualizer_helper", helper_calls[0])
-            self.assertNotIn("plezy_retro_worker", " ".join(helper_calls[0]))
 
 
 class MacAppStoreSigningGuardTests(unittest.TestCase):
@@ -255,14 +250,13 @@ class MacAppStoreSigningGuardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.validate_entitlements_data(entitlements)
 
-    def test_store_archive_rejects_removed_torrent_and_romm_frameworks(self):
+    def test_store_archive_rejects_torrent_framework(self):
         with tempfile.TemporaryDirectory() as temporary:
             frameworks = Path(temporary) / "Pleazyng.app/Contents/Frameworks"
             frameworks.mkdir(parents=True)
             (frameworks / "PlezyTorrent.framework").mkdir()
-            (frameworks / "plezy_romm_macos.framework").mkdir()
             source = Path(store.__file__).read_text()
-            self.assertIn('"PlezyTorrent.framework", "plezy_romm_macos.framework"', source)
+            self.assertIn('"PlezyTorrent.framework"', source)
 
     def test_productsign_diagnostic_redacts_identity_paths_and_tokens(self):
         identity_name = "3rd Party Mac Developer Installer: Pleazyng (DM9A59DC85)"
@@ -445,7 +439,7 @@ class MacAppStoreSigningGuardTests(unittest.TestCase):
         self.assertIn("_safe_productsign_diagnostic", signed_builder)
         package_builder = signed_builder.split("def build_signed_package(", 1)[1].split("\ndef _write_receipt", 1)[0]
         package_export = package_builder.index('"xcodebuild", "-exportArchive"')
-        self.assertIn("Mac App Store archive contains torrent or ROM/emulator native code", package_builder)
+        self.assertIn("Mac App Store archive contains restricted torrent native code", package_builder)
         self.assertIn('"apple_store_restricted_profile": True', signed_builder)
         self.assertIn("prepare_store_info_plist(source_dir, source_sha)", package_builder)
         self.assertIn('info_plist_file=str(store_info_plist["derived_xcode_path"])', package_builder)

@@ -80,7 +80,7 @@ class PackageIpkTests(unittest.TestCase):
             paths = {"lib/libtorrent-rasterbar.a": b"unused archive",
                      "include/libtorrent/session.hpp": b"unused SDK header",
                      "lib/cmake/LibtorrentRasterbar/config.cmake": b"unused SDK config",
-                     "lib/romm-notices/host/include/miniaudio.h": b"corresponding source",
+                     "lib/notices/host/include/miniaudio.h": b"corresponding source",
                      "share/plezy/licenses/libtorrent.txt": b"license"}
             for relative, contents in paths.items():
                 destination = app / relative

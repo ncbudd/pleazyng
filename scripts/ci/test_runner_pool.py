@@ -149,11 +149,6 @@ class RunnerPoolTests(unittest.TestCase):
 
     def test_workflows_keep_native_architectures_and_fail_closed_on_missing_capacity(self):
         root = Path(__file__).resolve().parents[2]
-        build_jobs = yaml.safe_load((root / '.github/workflows/build.yml').read_text())['jobs']
-        candidate_intel = build_jobs['candidate-intel']
-        self.assertIn("needs.select-runners.outputs.intel_rosetta == 'private'", candidate_intel['if'])
-        self.assertIn('private-apple-builds', candidate_intel['runs-on'])
-        self.assertNotIn('macos-26', candidate_intel['runs-on'])
         for workflow in ('build', 'ci', 'tizen'):
             jobs = yaml.safe_load((root / f'.github/workflows/{workflow}.yml').read_text())['jobs']
             controller = jobs['select-runners']
@@ -196,7 +191,6 @@ class RunnerPoolTests(unittest.TestCase):
                 sys, 'argv', ['runner_pool.py', '--workflow', '.github/workflows/build.yml', '--output', str(result_path)]
             ):
                 main()
-            self.assertIn('intel_rosetta=unavailable', output_path.read_text())
             self.assertTrue(result_path.is_file())
 
 

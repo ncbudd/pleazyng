@@ -256,7 +256,7 @@ class ProfileTest(unittest.TestCase):
         removed = [
             "libLiteRt.so", "libLiteRtDispatch_Samsung.so", "libLiteCore.so",
             "libplezy_litert_motion.so", "libQnnHtp.so", "libopenvino.so.2620", "libtbb.so.12",
-            "libdovi_bridge.so", "libmgba_libretro.so", "libplezy_retro_worker.so",
+            "libdovi_bridge.so",
             "libmoonlight-core.so", "libplezy_steam.so", "libmilkrust_native.so", "libplezy_milkrust_host.so",
             "libflutter_whisper_plugin.so", "libonnxruntime.so", "libsherpa-onnx-c-api.so",
             "libtranslate_jni.so", "libmlkit_google_ocr_pipeline.so", "libpdfium.so", "libpdfrx_pdfium_gate.so",
@@ -267,7 +267,7 @@ class ProfileTest(unittest.TestCase):
                 errors = module.automotive_payload_violations(names)
                 self.assertEqual(len(errors), 1)
                 self.assertIn(filename, errors[0])
-        for asset in ["litert/models/gpu.xz", "anvil/contexts/model.bin", "romm-notices/shared/source.tar.xz",
+        for asset in ["litert/models/gpu.xz", "anvil/contexts/model.bin",
                       "visualizer/preset.rmpack", "mlkit-google-ocr-models/model.bin",
                       "flutter_assets/assets/reader/index.html", "flutter_assets/assets/shaders/packed/test.xz",
                       "flutter_assets/assets/visualizer/preset.rmpack", "flutter_assets/packages/pdfrx/pdfium.wasm"]:

@@ -105,27 +105,12 @@ Right-to-left navigation preserves the authored sequence. Splash pages and
 pages without authored frames remain full-page views. Invalid or out-of-image
 frames fall back safely; there is no automatic panel guessing.
 
-## Rewind a native RomM game
-
-Hold **Left Trigger**, **Backspace**, or the on-screen rewind control. Release
-to continue from the selected moment. Recent core states live only in a bounded
-16 MiB session buffer, with at most 60 snapshots. Permanent save slots are not
-rewritten while previewing the past. Loading a saved state clears rewind
-history. Pause, controller disconnect and lifecycle changes release rewind.
-
-Cores without state serialization, very large states, and serialization that
-exceeds a frame budget disable capture for the session. The control reflects
-whether rewind history is available. Snapshot frequency adapts to measured
-capture cost. The practical history length depends on the core and device.
-The native worker checks a state's size before allocating or transferring it
-for rewind. Games with states larger than 8 MiB retain ordinary manual saves.
-
 ## Verification and packaging
 
 The maintained tests cover destination collisions and writer/journal failures,
 async buffer startup/stop, unequal episode bounds, profile/cut separation,
 queue navigation, CUE frame offsets and shared fingerprints, folder content
-verification, ACBF parsing, attachment restoration and rewind memory limits.
+verification, ACBF parsing and attachment restoration.
 
 `python3 scripts/checks/verify_native_media_tools.py --libmpv /path/to/libmpv`
 executes generated commentary pulses before and after seeking, episode/CUE

@@ -60,11 +60,6 @@ for guard_test in scripts/test_*.py scripts/*/test_*.py tools/dv-engine/test_app
   if [[ "$guard_test" == "scripts/aerynos/test_guest_ui.py" ]]; then
     continue
   fi
-  # This compiles and executes the native descriptor worker against libretro
-  # headers provisioned by its dedicated workflow; it is not a unit guard.
-  if [[ "$guard_test" == "scripts/games/test_romm_descriptor_worker.py" ]]; then
-    continue
-  fi
   PYTHONPATH="$ROOT_DIR:$ROOT_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" python3 "$guard_test"
 done
 

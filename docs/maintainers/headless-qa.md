@@ -289,10 +289,9 @@ not qualification of a minified production APK or every Android ABI.
 | Vendored plugin VM / browser wakelock | 68 / 21 passed |
 | Karaoke / lending / extras / OAuth worker | 10 / 12 / 20 / 14 passed |
 | Final Android JVM, including Steam | 735 passed across 71 suites |
-| Final Android package inspection | Steam/RomM exports, dependencies, source receipts and 16 KB APK alignment passed; Moonlight/Steam classes and activities present |
+| Final Android package inspection | Steam exports, dependencies, source receipts and 16 KB APK alignment passed; Moonlight/Steam classes and activities present |
 | Final Android baseline at 320 logical pixels | 9/9 flows passed in 6m12s |
 | Final controlled offline download/playback | Passed after the fixture proxy denied server access |
-| RomM source staging regressions | 11 passed |
 
 An intermediate wider-phone run completed all eight original flows; final
 acceptance above uses the receiver-complete APK. Responsive widget
@@ -320,9 +319,6 @@ Repairs made during this pass:
   the app. Both receivers are now packaged by default. Removed the duplicate
   exclusive JitPack declaration and aligned desugaring with Moonlight's 2.1.5.
   Actual streaming against paired hosts remains unqualified.
-- AAPT expanded `.gz` assets and removed their suffix, invalidating RomM source
-  receipts. Android staging now uses `.tar.gzip`, preserves the compressed bytes
-  and retires only legacy archives identified by their own prior receipts.
 - Removed two obsolete karaoke locale entries, regenerated canonical outputs,
   and passed strict localization checks for all 37 locales. Authentication QA
   uses the setup Back control rather than an extra keyboard/navigation Back;

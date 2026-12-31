@@ -68,7 +68,7 @@ class IntegrationWorkflowConcurrencyTests(unittest.TestCase):
         self.assertEqual(events["pull_request"].get("types"), ["opened", "synchronize", "reopened"])
 
     def test_automatic_checks_do_not_displace_manual_or_release_work(self):
-        for name in ("apple-compile", "android-native-checks", "security-regressions", "native-emulator-isolation"):
+        for name in ("apple-compile", "android-native-checks", "security-regressions"):
             with self.subTest(workflow=name):
                 data = yaml.load((WORKFLOWS / f"{name}.yml").read_text(), Loader=yaml.BaseLoader)
                 group = data["concurrency"]["group"]

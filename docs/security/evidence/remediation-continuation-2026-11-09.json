@@ -49,16 +49,6 @@
     "failed": 0
   },
   "nativeValidation": {
-    "descriptorTvWorker": "passed local file/network denial, saves, crash/hang recovery and restart",
-    "malformedWorkerProtocol": {
-      "passed": 7
-    },
-    "rommPackaging": {
-      "passed": 25
-    },
-    "iosExtensionPackagingRun": 42735407265,
-    "iosExtensionPackagingJob": 129563300381,
-    "iosExtensionPackaging": "passed SDK contract, production compilation, real extension linkage, embedding/idempotency and bundle metadata",
     "desktopViewRun": 42734123451,
     "windowsViewJob": 129559071460,
     "macosViewJob": 129559071720,
@@ -67,8 +57,6 @@
   },
   "remainingBoundaries": [
     "44,422 English fallback locale entries and native-speaker/device language review",
-    "Signed iOS worker and physical-device containment acceptance",
-    "Supported tvOS native-core containment API remains unavailable; native cores stay disabled",
     "Fixed-SDK Windows engine builds and release-pin promotion",
     "Linux native-window qualification and the device/provider/deployment acceptance items in the audit ledger"
   ]

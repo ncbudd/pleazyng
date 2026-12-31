@@ -19,8 +19,8 @@ class DevelopmentPayloadTests(unittest.TestCase):
             root = Path(temporary)
             removed = ("lib/libtorrent-rasterbar.a", "lib/cmake/libtorrent/config.cmake",
                        "include/libtorrent/session.hpp", "lib/pkgconfig/libtorrent.pc")
-            retained = ("lib/libplezy_torrent.so", "lib/romm-notices/host/include/miniaudio.h",
-                        "lib/romm-notices/build-recipe/source.a", "assets/story.a")
+            retained = ("lib/libplezy_torrent.so", "lib/notices/host/include/miniaudio.h",
+                        "lib/notices/build-recipe/source.a", "assets/story.a")
             for relative in (*removed, *retained):
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)

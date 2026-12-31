@@ -79,7 +79,6 @@ PODS:
   - pdfium_flutter (0.1.5):
     - Flutter
     - FlutterMacOS
-  - plezy_romm_macos (1.0.0)
   - plezy_torrent (1.0.0)
   - PromisesObjC (2.4.1)
   - PromisesSwift (2.4.1):
@@ -126,7 +125,6 @@ DEPENDENCIES:
   - os_media_controls (from `Flutter/ephemeral/.symlinks/plugins/os_media_controls/macos`)
   - package_info_plus (from `Flutter/ephemeral/.symlinks/plugins/package_info_plus/macos`)
   - pdfium_flutter (from `Flutter/ephemeral/.symlinks/plugins/pdfium_flutter/darwin`)
-  - plezy_romm_macos (from `../native/games/romm/apple`)
   - plezy_torrent (from `Flutter/ephemeral/.symlinks/plugins/plezy_torrent/macos`)
   - record_macos (from `Flutter/ephemeral/.symlinks/plugins/record_macos/macos`)
   - screen_retriever_macos (from `Flutter/ephemeral/.symlinks/plugins/screen_retriever_macos/macos`)
@@ -192,8 +190,6 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/package_info_plus/macos
   pdfium_flutter:
     :path: Flutter/ephemeral/.symlinks/plugins/pdfium_flutter/darwin
-  plezy_romm_macos:
-    :path: "../native/games/romm/apple"
   plezy_torrent:
     :path: Flutter/ephemeral/.symlinks/plugins/plezy_torrent/macos
   record_macos:
@@ -240,7 +236,6 @@ SPEC CHECKSUMS:
   os_media_controls: 83545e10a15d14636f39b412655b21700eddcec9
   package_info_plus: f0052d280d17aa382b932f399edf32507174e870
   pdfium_flutter: f29beeb612293cc42df95beee223a4925ce2458e
-  plezy_romm_macos: 3bfdb5fe620e22dea66a99b3ee29c598057ee382
   plezy_torrent: ee52d4465ecc7ffd8d1d6dbbb45280bfa1eb7817
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
@@ -254,6 +249,6 @@ SPEC CHECKSUMS:
   wakelock_plus: 917609be14d812ddd9e9528876538b2263aaa03b
   window_manager: b729e31d38fb04905235df9ea896128991cad99e
 
-PODFILE CHECKSUM: 01417877cd8fd308adee527d017be850bacad041
+PODFILE CHECKSUM: 2d5fa593ce44785949f3be1848e143bae0bad474
 
 COCOAPODS: 1.17.0

@@ -86,14 +86,14 @@ class AppleStoreIPAMetadataTests(unittest.TestCase):
                 )
             else:
                 archive.writestr(
-                    "Payload/Pleazyng.app/PlugIns/RommWorker.appex/Info.plist",
+                    "Payload/Pleazyng.app/PlugIns/Unexpected.appex/Info.plist",
                     plistlib.dumps({
-                        "CFBundleIdentifier": "org.snapetech.pleazyng.RommWorker",
-                        "CFBundleShortVersionString": "3.0.37", "CFBundleVersion": "196",
+                        "CFBundleIdentifier": "org.snapetech.pleazyng.Unexpected",
+                        "CFBundleVersion": "196",
                     }),
                 )
 
-    def test_accepts_store_ipa_without_torrent_or_romm_extension(self):
+    def test_accepts_store_ipa_with_required_extension(self):
         for platform in ("ios", "tvos"):
             with self.subTest(platform=platform):
                 self.write_ipa(platform=platform)
@@ -205,7 +205,7 @@ class AppleStoreIPAMetadataTests(unittest.TestCase):
 
     def test_rejects_removed_torrent_framework(self):
         self.write_ipa(torrent=True)
-        with self.assertRaisesRegex(AppleStoreIPAError, "removed torrent"):
+        with self.assertRaisesRegex(AppleStoreIPAError, "restricted torrent"):
             verify_ipa(self.ipa, platform="ios")
 
     def test_rejects_embedded_steam_or_moonlight_native_game_payload(self):
@@ -258,12 +258,7 @@ class AppleStoreIPAMetadataTests(unittest.TestCase):
             "CFBundleShortVersionString": "2.4.0",
             "CFBundleVersion": "2.4.0",
         })
-        with self.assertRaisesRegex(AppleStoreIPAError, "removed ROM/emulator or torrent"):
-            verify_ipa(self.ipa, platform="ios")
-
-    def test_rejects_romm_worker_extension(self):
-        self.write_ipa(extension=False)
-        with self.assertRaisesRegex(AppleStoreIPAError, "removed ROM/emulator"):
+        with self.assertRaisesRegex(AppleStoreIPAError, "restricted game or torrent"):
             verify_ipa(self.ipa, platform="ios")
 
     def test_rejects_app_version_build_or_platform_mismatch(self):

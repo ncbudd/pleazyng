@@ -137,8 +137,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   review/revision and server-attachment workflows still have no native
   equivalent or bundled speech model/runtime.
 - **Games:** Flutter TV includes the Games library and its settings. The native
-  entry exposes Steam and Sunshine streaming; no native RomM catalog or
-  save-sync workflow was found.
+  entry exposes Steam and Sunshine streaming. The RomM catalog and server sessions remain outstanding.
 - **Saved picks:** native picks and Watchlist are separate per-profile lists.
   Discovery family, familiarity and decision history also follow the active
   profile, with a one-time migration from the legacy library file. The Circle

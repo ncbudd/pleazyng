@@ -6,16 +6,11 @@ import '../../sources/source_database.dart';
 import 'romm_capabilities.dart';
 import 'romm_client.dart';
 import 'romm_models.dart';
-import 'romm_storage.dart';
+import 'romm_room_origins.dart';
 
 class RommController extends ChangeNotifier {
   RommController({required this.repository, required this.profileId, required this.sessionCurrent});
-  late final storage = RommStorage(
-    profileId: profileId,
-    current: () => current,
-    client: client,
-    connection: connection,
-  );
+  late final roomOrigins = RommRoomOrigins(profileId, requireCurrent);
   final SourceRepository repository;
   final String profileId;
   final bool Function() sessionCurrent;
@@ -55,19 +50,6 @@ class RommController extends ChangeNotifier {
     // Failed refreshes retain cached rows, but a changed filter must still hide
     // games from a different platform or collection while the server is down.
     final result = <String, RommGame>{for (final game in games.where(matches)) game.key: game};
-    // A refreshed first page is not the entire library. Keep downloads,
-    // interrupted transfers and unsynced progress reachable after a refresh.
-    for (final row in [...storage.downloads.values, ...storage.partialGames, ...storage.pending.values]) {
-      final id = rommString(row['connectionId'], 128);
-      if (!hasConnection(id) || source.isNotEmpty && source != id) {
-        continue;
-      }
-      final game = RommGame.fromJson(id, rommMap(row['game']));
-      if (!matches(game) || query.isNotEmpty && !game.name.toLowerCase().contains(query.toLowerCase())) {
-        continue;
-      }
-      result.putIfAbsent(game.key, () => game);
-    }
     return result.values.toList();
   }
 
@@ -122,20 +104,6 @@ class RommController extends ChangeNotifier {
     for (final id in ids) {
       capabilities[id] = RommCapabilities.cached(rommMap(cached[id]));
     }
-    await storage.load();
-    requireCurrent();
-    final cachedKeys = games.map((g) => g.key).toSet();
-    for (final row in storage.downloads.values) {
-      final id = rommString(row['connectionId'], 128);
-      if (!ids.contains(id)) {
-        continue;
-      }
-      final game = RommGame.fromJson(id, rommMap(row['game']));
-      if (cachedKeys.add(game.key)) {
-        games.add(game);
-      }
-    }
-    storage.addListener(changed);
     changed();
   }
 
@@ -274,7 +242,6 @@ class RommController extends ChangeNotifier {
     if (_players.containsValue(id)) {
       throw const RommFailure('romm.saveExitHelp');
     }
-    storage.requireNoPendingWork(id);
     if (!_disconnecting.add(id)) {
       return;
     }
@@ -282,7 +249,6 @@ class RommController extends ChangeNotifier {
     busy = false;
     changed();
     try {
-      await storage.forgetConnectionDownloads(id);
       requireCurrent();
       _queryGeneration++;
       busy = false;
@@ -337,11 +303,9 @@ class RommController extends ChangeNotifier {
     achievementProgress[id] = rommMap(me['ra_progression']);
     capabilities[id] = RommCapabilities(
       version: rommString(rommMap(beat['SYSTEM'])['VERSION'], 64),
-      emulation: rommMap(beat['EMULATION']),
       config: config,
       streams: stream['enabled'] == true ? rommList(stream['containers']).take(500).map(rommMap).toList() : [],
       platforms: platforms,
-      scopes: rommStrings(me['oauth_scopes']),
       observedAt: DateTime.now(),
     );
     collections[id] = lists;
@@ -424,7 +388,6 @@ class RommController extends ChangeNotifier {
       }
       if (current && epoch == _queryGeneration) {
         await persist();
-        unawaited(storage.syncAll().catchError((_) {}));
       }
     } finally {
       if (current && epoch == _queryGeneration) {
@@ -523,8 +486,6 @@ class RommController extends ChangeNotifier {
     _disposed = true;
     _queryGeneration++;
     notifyListeners(); // Retire nested player routes before destroying owned clients.
-    storage.removeListener(changed);
-    storage.dispose();
     for (final api in _clients.values) {
       api.close();
     }

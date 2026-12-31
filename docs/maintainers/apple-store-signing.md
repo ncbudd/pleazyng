@@ -1,6 +1,6 @@
 # Apple Store signing
 
-The existing Apple Distribution identity passed native macOS qualification: the configured PKCS12 was imported, its private key verified against the certificate, and a small executable signed and verified strictly. No certificate was issued or revoked. The [2026-11-05 native preflight](https://github.com/snapetech-org/pleazyng/actions/runs/42169674435) passed the three host/Top Shelf profiles and both projects' signing bindings; its [bounded report](qualification/apple-signing-20261105.json) is historical evidence. It does not qualify the subsequently added iOS RommWorker profile, a complete app archive, App Store processing or purchase behavior.
+The existing Apple Distribution identity passed native macOS qualification: the configured PKCS12 was imported, its private key verified against the certificate, and a small executable signed and verified strictly. No certificate was issued or revoked. The [2026-11-05 native preflight](https://github.com/snapetech-org/pleazyng/actions/runs/42169674435) passed the three host/Top Shelf profiles and both projects' signing bindings; its [bounded report](qualification/apple-signing-20261105.json) is historical evidence. It does not qualify a complete app archive, App Store processing or purchase behavior.
 
 The original PKCS12 required a compatible SHA1/3DES re-encoding for Security.framework. The isolated keychain also needs the checksum-pinned official Apple WWDR G3 intermediate and membership in the user keychain search list. `scripts/apple_signing_material.py` provides the same verified context for the preflight and release jobs, restores the original search list, deletes its keychain and removes task-owned temporary material. It never changes the default keychain or system trust.
 
@@ -12,15 +12,12 @@ The original PKCS12 required a compatible SHA1/3DES re-encoding for Security.fra
 - `IOS_PROVISIONING_PROFILE_BASE64`
 - `TVOS_PROVISIONING_PROFILE_BASE64`
 - `TVOS_TOPSHELF_PROVISIONING_PROFILE_BASE64`
-- `APPLE_API_ISSUER_ID` (iOS worker profile preflight)
-- `APPLE_API_KEY_ID` (iOS worker profile preflight)
-- `APPLE_API_PRIVATE_KEY` (iOS worker profile preflight)
 
 Profiles must name `org.snapetech.pleazyng` for iOS/tvOS and `org.snapetech.pleazyng.TopShelfExtension` for Top Shelf, the correct platform, the imported certificate, and `group.org.snapetech.pleazyng`. Expired, development, ad-hoc, enterprise, other-team and old-bundle profiles fail validation. The old PlezyNG profiles are preserved for dependency review.
 
 The App Store restriction profile is enabled only by signed iOS, tvOS and Mac
-App Store build paths. It removes the Stremio/debrid/BitTorrent and game or
-emulator entry points, native payloads, and the public IPTV preset, while
+App Store build paths. It removes the Stremio/debrid/BitTorrent and game
+entry points, native payloads, and the public IPTV preset, while
 retaining user-configured IPTV and personal media-server playback. The normal
 unsigned iOS/tvOS developer IPAs and unsigned macOS developer package keep the
 full cross-platform feature set; their build steps do not define
@@ -28,13 +25,7 @@ full cross-platform feature set; their build steps do not define
 
 `apple-signing-preflight.yml` is manual, restricted to main and runs on hosted native macOS. Its artifact contains only bounded public certificate/profile fields. It checks the actual three profile bindings and the selected Release target settings. Do not upload keys, PKCS12 files, profile payloads or private working directories as artifacts.
 
-## iOS worker profile preflight
-
-The iOS extension also needs a distinct App Store profile for
-`org.snapetech.pleazyng.RommWorker`. Enable its required Enhanced Security
-capability through Apple's supported Developer portal before regenerating that
-profile with the existing distribution certificate. Preserve the host and tvOS
-identities, the certificate and the checked-in worker entitlements.
+## iOS signing preflight
 
 Use the current `build.yml` signing-only action to check this profile before
 retrying a failed archive:
@@ -45,22 +36,7 @@ gh workflow run build.yml --repo snapetech-org/pleazyng --ref main \
   -f execution_profile=hybrid -f mode=release
 ```
 
-This action selects hosted `macos-26-intel` and separate concurrency; it does
-not build an app or launch the release matrix. It validates the host profile
-and creates or reuses a worker profile bound to the same team and existing
-certificate. The worker must authorize all seven requirements from
-`native/games/romm/apple/extension/RommWorker.entitlements`; an active profile
-missing those grants is insufficient. The legacy three-profile check above
-does not establish this requirement.
-
-Require a successful run and its bounded `ios-profile-public-report` artifact
-with both `profile_bootstrap_qualified` and `worker_security_qualified` true,
-the expected entitlement names/source hash, and the expected certificate/team.
-`app_build_qualified` remains false. An invalid fresh profile fails the check;
-repair the capability before trying again. Keep profile payloads and signing
-secrets out of artifacts. After qualification, retry only the failed original
-archive and dependent release assembly, preserving successful platform outputs
-and their original provenance.
+The preflight verifies the Runner profile against the current team, distribution certificate, app group and bundle identifier. Check the public report for `profile_bootstrap_qualified`. The action does not build an archive.
 
 ## Store archive path
 
@@ -112,9 +88,7 @@ the receipt says `productsign_allowed`. It does not modify the original
 keychain, delete or replace identities, create certificates or profiles, build
 Pleazyng, or call App Store Connect. The normal workflow mode performs the
 signed app build and upload after preflight succeeds. The restricted Mac App
-Store archive fails if the excluded `PlezyTorrent.framework` or
-`plezy_romm_macos.framework` is present. The signed iOS/tvOS IPA verifier also
-rejects torrent or emulator frameworks and the removed RomM worker extension.
+Store archive rejects the excluded torrent framework. The signed iOS and tvOS package checks also enforce the Store feature restrictions.
 
 The workflow creates or reuses a `MAC_APP_STORE` profile only after checking the
 exact team, bundle ID, macOS platform, selected certificate and expiration. It

@@ -3,11 +3,11 @@
 ## iOS signing preflight
 
 `build.yml` action `apple-signing-preflight` qualifies the existing distribution
-identity and the distinct Runner/RommWorker App Store profiles on native hosted
+identity and the Runner App Store profile on native hosted
 macOS without compiling an application or changing a release. It is main-only,
 has a ten-minute limit and uses a separate concurrency group; normal core builds
 remain serialized. The retained report contains public certificate checks,
-worker registration platform/case status and profile UUID, never a profile
+without any provisioning profile
 payload or API credential. A successful preflight does not qualify an archive,
 App Store processing, purchase/restore or device playback.
 
@@ -162,8 +162,8 @@ failed-jobs retry on the same immutable run. GitHub reruns the affected
 dependents. Console output includes the run URL.
 
 Hybrid recovery accepts shared Linux, Android, and webOS JIT jobs only from
-`ng-shared-main-jit`. Apple native reliability, Apple platform builds, and
-Intel Rosetta qualification may use `private-apple-builds`. Each private job
+`ng-shared-main-jit`. Apple native reliability and Apple platform builds
+may use `private-apple-builds`. Each private job
 must retain an unexpired source-bound runner-selection receipt for its CI,
 build, or Tizen lane; other groups and cross-lane assignments are rejected.
 
@@ -303,8 +303,8 @@ Apple native reliability runs iOS, macOS, and tvOS as separate matrix jobs with
 `Apple native reliability` aggregate passes only when all three platform jobs
 pass. Trusted hybrid runs select compatible hosted/private capacity from the
 fresh runner receipt and reported hosted allowance. When a private Apple slot
-is ready and hosted allowance is unknown or exhausted, native qualification,
-unsigned Apple packaging, and the Intel Rosetta check can use the private Apple
+is ready and hosted allowance is unknown or exhausted, native qualification
+and unsigned Apple packaging can use the private Apple
 runner group. Hosted Xcode 27 runners remain the fallback when private capacity
 is absent or stale. The private Mac currently serializes Apple work while
 retaining selective reruns. The iOS 26.5 compatibility launch uses the runner
@@ -321,8 +321,8 @@ hands that same Apple submission to a hosted Mac for polling and stapling withou
 or submitting a duplicate archive. The normal signed artifact and Gatekeeper
 checks still run after stapling.
 
-For signed iOS Store releases, a short hosted Mac preflight prepares the worker
-profile when needed and runs the same CarPlay Audio and Siri entitlement check
+For signed iOS Store releases, a short hosted Mac preflight checks the app
+profile and runs the same CarPlay Audio and Siri entitlement check
 used by the build. It starts before native iOS compilation and gates only signed
 iOS work; unsigned Apple and unrelated platform builds continue independently.
 The in-build entitlement check remains as defense in depth.
@@ -371,12 +371,7 @@ The hosted tvOS release job uses an ARM macOS host, matching the pinned
 ARM-host `gen_snapshot_arm64` cross-compiler. Simulator Debug/JIT tests do not
 prove that Release AOT compilation can execute its host tool.
 
-iOS Release packaging configures Flutter first, installs locked Pods, and
-prebuilds `Pods-RommWorker` for device ARM64 using Flutter's same absolute
-`BUILD_DIR`. Before app linking it resolves the worker's framework search
-paths, verifies the staged native binary and records its digest. Keep the
-verbose device link output: simulator success alone cannot establish the
-device framework's availability.
+iOS Release packaging configures Flutter, installs locked pods and builds the device app for ARM64.
 
 The iOS and macOS mpv contract suites use a ten-second
 `nativeCompletionTimeout` for eventual native replies and scheduler barriers.
@@ -686,13 +681,6 @@ runtime's framework graph. The parent environment remains available for app
 signing and embedding; verify the embedded non-system framework dependency
 closure when changing this build boundary.
 
-Xcode embeds `${EFFECTIVE_PLATFORM_NAME}` in CMake target-file arguments for
-embedded SDKs, as described in the
-[CMake property documentation](https://cmake.org/cmake/help/latest/prop_gbl/XCODE_EMIT_EFFECTIVE_PLATFORM_NAME.html).
-The RomM source packager resolves that one placeholder from the active Xcode
-phase environment, retaining separate device/simulator paths and strict checks
-that every built core, source archive, licence and checksum exists. Do not work
-around this by dropping a core or disabling its notices target.
 
 The dependency job also verifies the current public release ledger live. A
 documented absence requires a missing latest/tag response and a successful
@@ -965,12 +953,7 @@ successful recovery job.
 Use `--rebuild-ios` for a failed iOS package, independently or alongside the
 other explicit rebuild flags. Fresh iOS and tvOS artifacts must come from
 successful jobs in the recovery run. A failed original webOS job remains a
-fresh build; do not pass it as `--reuse-webos-run`. The webOS-only SDK
-atomic link repair is accepted solely as exact additive CMake statements on
-the existing worker targets; arbitrary flags, source edits and native pin
-changes still reject reuse. Both worker targets use the SDK's shared `libatomic` ABI, which LG's
-generated runner already links. The SDK contains no static atomic archive;
-the native preflight verifies the shared ABI before the full build.
+fresh build. The webOS reuse check allows only the exact Flutter interface link repair.
 
 Add `--rebuild-linux` to the recovery driver when a Linux job failed: both native
 Linux matrix entries build again, their old artifacts are excluded, and every
@@ -1073,13 +1056,6 @@ webOS and other successful jobs from the original release run. Do not dispatch a
 second all-platform build. Native-fork HEAD movement does not invalidate unchanged
 pins in an explicitly approved frozen repair.
 
-For the historical `v3.0.33` Apple recovery, validate the RommWorker App Store profile
-against every checked-in Enhanced Security entitlement before archiving. A
-stale active profile is not sufficient merely because its bundle, team and
-certificate match. That recovery predates the current capacity-selection policy.
-New releases use fresh admitted capacity; preserve successful artifacts when
-recovering a hosted queue failure and select a private route only when its
-current receipt confirms the required Apple runner is ready.
 
 The assembly publishes a schema-2 `platform-reuse-provenance.json` bound by the
 attested SHA256SUMS manifest. It identifies product, packaging and workflow SHAs,
@@ -1183,21 +1159,11 @@ Apple gate succeeded or was skipped. If either retry fails, stop and diagnose
 it before starting another run.
 
 
-Before iOS compilation, signed releases validate the Runner App Store profile and
-prepare a separate `org.snapetech.pleazyng.RommWorker` App Store profile through
-the existing Apple API key. The API certificate must exactly match the imported
-Apple Distribution identity before any bundle/profile creation. Reuse a valid
-worker profile; create only the explicit worker bundle/profile when needed.
-Never rotate certificates or overwrite another target's profile. The worker does
-not request the host app group; Runner and TopShelf retain that requirement.
+Signed iOS releases validate the Runner App Store profile before compilation.
 All targets still require exact bundle/team/certificate, unexpired Store profiles,
 matching platforms, and no development, ad hoc or enterprise provisioning.
 
-The generated worker profile is masked and passed only through the current job's
-environment; API keys and installed temporary profiles are cleaned up. API access
-failure stops before expensive compilation. A locked human Apple web login does
-not establish whether the independently authorized API key works. The unsigned
-iOS IPA is attested and uploaded as `ios-unsigned-checkpoint` before Store
+The unsigned iOS IPA is attested and uploaded as `ios-unsigned-checkpoint` before Store
 packaging; it does not substitute for the complete final `ios-ipa` artifact or
 qualify Store distribution. Final assembly still requires the signed archive.
 

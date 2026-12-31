@@ -13,9 +13,6 @@ BASE = Path("docs/maintainers/native-lint")
 # These translation units also compile on the native host. SDK-specific units
 # can be checked with a database produced by the corresponding target build.
 HOST_UNITS = {
-    "native/games/romm/retro_unavailable.cpp": ["-std=c++17"],
-    "native/games/romm/retro_proxy.cpp": ["-std=c++17", "-Ipackages/webos_plugins/audioplayers_soloud/src/soloud/src/backend/miniaudio"],
-    "native/games/romm/retro_worker.cpp": ["-std=c++17"],
     "native/games/steam/steam_h26x.cpp": ["-std=c++17"],
     "native/visualizer/tv_helper.cc": ["-std=c++17", "-Ipackages/tizen_plugins/video_player_videohole/tizen/inc"],
     "scripts/tv_mpv/opencl_blend.h": ["-x", "c", "-std=gnu11", "-Ishared/tv_mpv"],

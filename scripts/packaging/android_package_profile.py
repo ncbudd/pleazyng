@@ -192,12 +192,12 @@ _AUDIO_LIBRARIES = frozenset({
 _REMOVED_NATIVE_FAMILIES = (
     "libLiteRt*.so*", "libLiteCore*.so*", "libplezy_litert_motion.so", "libQnn*.so*",
     "libopenvino*.so*", "libtbb*.so*", "libhwloc*.so*", "libdovi_bridge.so",
-    "lib*_libretro.so", "libplezy_retro*.so", "libmoonlight*.so", "libplezy_steam.so",
+    "libmoonlight*.so", "libplezy_steam.so",
     "libmilkrust*.so", "libplezy_milkrust*.so", "libflutter_whisper*.so",
     "libonnxruntime*.so*", "libsherpa-onnx*.so*", "libtranslate_jni.so",
     "libmlkit_google_ocr_pipeline.so", "libpdfium.so", "libpdfrx_pdfium_gate.so",
 )
-_NATIVE_ASSET_PREFIXES = ("litert/", "anvil/", "romm-notices/", "visualizer/", "mlkit-google-ocr-models/")
+_NATIVE_ASSET_PREFIXES = ("litert/", "anvil/", "visualizer/", "mlkit-google-ocr-models/")
 _LIBRARY_PATH = re.compile(r"^(?:[^/]+/)?lib/(?P<abi>[^/]+)/(?P<library>[^/]+\.so(?:\.[^/]+)?)$")
 _ASSET_PATH = re.compile(r"^(?:[^/]+/)?assets/(?P<asset>.+)$")
 

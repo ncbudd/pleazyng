@@ -606,86 +606,13 @@ class PackagingRepairControllerTests(unittest.TestCase):
                 build.assert_not_called()
 
 
-class WorkerSigningTests(unittest.TestCase):
-    team, certificate = 'A1B2C3D4E5', b'fixture distribution certificate'
-    worker = apple.BUNDLE + '.RommWorker'
-    uuid = '00000000-0000-0000-0000-000000000001'
-
-    def profile(self, bundle, platform='ios', group=False):
-        entitlements = {'application-identifier': self.team + '.' + bundle}
-        if platform == 'ios' and bundle == self.worker:
-            entitlements.update(plistlib.loads(apple.WORKER_ENTITLEMENTS.read_bytes()))
-        if group:
-            entitlements['com.apple.security.application-groups'] = [apple.GROUP]
-        return {'Entitlements': entitlements, 'TeamIdentifier': [self.team],
-                'DeveloperCertificates': [self.certificate], 'Platform': ['iOS' if platform == 'ios' else 'tvOS'],
-                'ExpirationDate': datetime.now() + timedelta(days=1), 'UUID': self.uuid}
-
-    def validate(self, profile, bundle=None, platform='ios'):
-        return apple.validate_profile(profile, bundle=bundle or self.worker, platform=platform,
-                                      team=self.team, certificate=self.certificate)
-
-    def test_ios_store_profile_binding_only_requires_the_shipped_app_profile(self):
-        self.assertEqual(apple.PROFILE_KEYS['ios'], [('Runner', apple.BUNDLE, 'IOS_PROVISIONING_PROFILE_BASE64')])
-        self.assertEqual(self.validate(self.profile(apple.BUNDLE, group=True), apple.BUNDLE), self.uuid)
-
-    def test_only_the_ios_worker_can_omit_the_shared_app_group(self):
-        for platform, bundle in (('ios', apple.BUNDLE), ('tvos', apple.BUNDLE),
-                                 ('tvos', apple.BUNDLE + '.TopShelfExtension'), ('tvos', self.worker),
-                                 ('ios', apple.BUNDLE + '.OtherExtension')):
-            with self.subTest(platform=platform, bundle=bundle):
-                with self.assertRaisesRegex(ValueError, 'app group'):
-                    self.validate(self.profile(bundle, platform), bundle, platform)
-                self.assertEqual(self.validate(self.profile(bundle, platform, group=True), bundle, platform), self.uuid)
-
-    def test_worker_profile_keeps_identity_certificate_platform_and_distribution_checks(self):
-        original = self.profile(self.worker)
-        mutations = [
-            ('Entitlements', {'application-identifier': self.team + '.' + apple.BUNDLE}),
-            ('TeamIdentifier', ['OTHERTEAM']), ('DeveloperCertificates', [b'another certificate']),
-            ('Platform', ['tvOS']), ('ExpirationDate', datetime.now() - timedelta(days=1)),
-            ('UUID', 'invalid'), ('ProvisionedDevices', ['fixture device']), ('ProvisionsAllDevices', True),
-            ('Entitlements', {**original['Entitlements'], 'get-task-allow': True}),
-        ]
-        for key, value in mutations:
-            with self.subTest(key=key, value=value):
-                profile = copy.deepcopy(original)
-                profile[key] = value
-                with self.assertRaises(ValueError):
-                    self.validate(profile)
-
-    def test_archive_configures_worker_team_identity_and_distinct_profile(self):
-        objects = {'root': {'targets': ['runner', 'worker']}}
-        bindings = {}
-        for key, name, bundle, uuid in (('runner', 'Runner', apple.BUNDLE, self.uuid),
-                                        ('worker', 'RommWorker', self.worker,
-                                         '00000000-0000-0000-0000-000000000002')):
-            objects[key] = {'isa': 'PBXNativeTarget', 'name': name, 'buildConfigurationList': key + '-configs'}
-            objects[key + '-configs'] = {'buildConfigurations': [key + '-release']}
-            objects[key + '-release'] = {'name': 'Release', 'buildSettings': {'CODE_SIGN_ENTITLEMENTS': key + '.entitlements'}}
-            bindings[name] = {'bundle': bundle, 'uuid': uuid}
-        apple.configure_project({'rootObject': 'root', 'objects': objects}, bindings,
-                                self.team, 'f' * 40, Path('/fixture/signing.keychain'))
-        for key, name in (('runner', 'Runner'), ('worker', 'RommWorker')):
-            settings = objects[key + '-release']['buildSettings']
-            self.assertEqual(settings['DEVELOPMENT_TEAM'], self.team)
-            self.assertEqual(settings['CODE_SIGN_STYLE'], 'Manual')
-            self.assertEqual(settings['CODE_SIGN_IDENTITY'], 'f' * 40)
-            self.assertEqual(settings['PROVISIONING_PROFILE_SPECIFIER'], bindings[name]['uuid'])
-            self.assertEqual(settings['PRODUCT_BUNDLE_IDENTIFIER'], bindings[name]['bundle'])
-            self.assertEqual(settings['CODE_SIGN_ENTITLEMENTS'], key + '.entitlements')
-            self.assertIn('--keychain "/fixture/signing.keychain"', settings['OTHER_CODE_SIGN_FLAGS'])
-
-    def test_ios_store_preflight_does_not_require_the_removed_worker_profile(self):
+    def test_ios_store_preflight_checks_app_profile(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build.yml').read_text()
         preflight = job_block(workflow, 'preflight-ios-store-signing')
         ios = job_block(workflow, 'build-ios')
         configure = ios.split('      - name: Configure optional iOS App Store signing', 1)[1].split('      - name:', 1)[0]
         self.assertIn('scripts/preflight_ios_store_profile.py', preflight)
-        self.assertNotIn('IOS_ROMMWORKER_PROVISIONING_PROFILE_BASE64', preflight)
-        self.assertNotIn('--prepare-ios-worker-profile', preflight)
         self.assertIn('IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}', configure)
-        self.assertNotIn('IOS_ROMMWORKER_PROVISIONING_PROFILE_BASE64', configure)
 
 
 if __name__ == '__main__':

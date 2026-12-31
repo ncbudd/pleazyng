@@ -83,12 +83,6 @@
             android:process=":milkrust_visualizer"
             android:exported="false"
             android:stopWithTask="true" />
-        <service
-            android:name="com.edde746.plezy.games.RommIsolatedService"
-            android:process=":romm_isolated"
-            android:isolatedProcess="true"
-            android:exported="false"
-            android:stopWithTask="true" />
 
         <uses-library android:name="android.car" android:required="false" />
         <!-- LiteRT can load the vendor OpenCL runtime on Android and Fire OS. -->

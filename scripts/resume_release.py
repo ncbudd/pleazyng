@@ -16,7 +16,6 @@ WORKFLOW = '.github/workflows/build.yml'
 PRIVATE_RUNNER_GROUP = 'ng-shared-main-jit'
 PRIVATE_APPLE_RUNNER_GROUP = 'private-apple-builds'
 PRIVATE_APPLE_JOB_NAMES = {
-    'Intel macOS isolation under Rosetta',
     'build-ios',
     'build-macos',
     'Build tvOS developer package (arm64)',

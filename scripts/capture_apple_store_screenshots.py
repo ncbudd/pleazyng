@@ -1772,28 +1772,6 @@ def simulator_app_signature_entitlements_match(
     return signed == expected
 
 
-def derive_nested_bundle_simulator_entitlements(
-    source_entitlements: dict[str, Any],
-    prefix: str,
-    bundle_id: str,
-) -> dict[str, Any]:
-    if re.fullmatch(r"[A-Za-z0-9]{10}\.", prefix) is None:
-        raise ValueError("The nested Simulator bundle has an invalid Xcode-derived prefix")
-    if not re.fullmatch(r"[A-Za-z0-9.-]+", bundle_id):
-        raise ValueError("The nested Simulator bundle has an invalid verified bundle identifier")
-    identity_keys = {
-        "application-identifier",
-        "keychain-access-groups",
-        "com.apple.developer.team-identifier",
-        "com.apple.security.application-groups",
-    }
-    if identity_keys.intersection(source_entitlements):
-        raise ValueError("The nested entitlement source already contains identity or sharing grants")
-    result = dict(source_entitlements)
-    result["application-identifier"] = f"{prefix}{bundle_id}"
-    return result
-
-
 def nested_code_paths(app: Path) -> list[tuple[Path, str]]:
     candidates: list[tuple[Path, str]] = []
     for path in app.rglob("*"):
@@ -1899,7 +1877,6 @@ def capture_ios_simulator_launch_diagnostics(
     service_predicate = " OR ".join(f'process == "{name}"' for name in dict.fromkeys(services))
     relevant_text = (
         'eventMessage CONTAINS[c] "org.snapetech.pleazyng" '
-        'OR eventMessage CONTAINS[c] "RommWorker" '
         'OR eventMessage CONTAINS[c] "FAKETEAMID" '
         'OR eventMessage CONTAINS[c] "spawn" '
         'OR eventMessage CONTAINS[c] "deny" '
@@ -2063,12 +2040,8 @@ def product_extension_for_simulator_signing(
     nested: list[tuple[Path, str]], build_receipt: dict[str, Any]
 ) -> Path | None:
     extensions = [path for path, kind in nested if kind == "appex"]
-    restricted_store_build = "APPLE_STORE_RESTRICTED=true" in build_receipt.get("build_defines", [])
-    if restricted_store_build and extensions:
-        raise RuntimeError("The restricted Apple Store app unexpectedly embeds an app extension")
-    if len(extensions) > 1:
-        raise RuntimeError(f"Expected at most one product app extension to sign independently; found {len(extensions)}")
-    return extensions[0] if extensions else None
+    if extensions:
+        raise RuntimeError("The simulator capture unexpectedly embeds an app extension")
 
 
 def sign_ios_app_for_simulator(
@@ -2080,7 +2053,6 @@ def sign_ios_app_for_simulator(
     build_receipt: dict[str, Any],
     receipt_digest: str,
     base_entitlements_path: Path,
-    extension_entitlements_source_path: Path | None,
     runner_xcent: Path,
     runner_entitlements: dict[str, Any],
     runner_bundle_id: str,
@@ -2103,38 +2075,17 @@ def sign_ios_app_for_simulator(
             raise ValueError("The restored iOS app changed before simulator-only signing")
         before_inventory = code_executable_inventory(app)
         nested = nested_code_paths(app)
-        extension = product_extension_for_simulator_signing(nested, build_receipt)
-        extension_bundle_id = None
-        extension_executable = None
-        extension_entitlements = None
-        extension_entitlements_path = None
-        if extension is not None:
-            if extension_entitlements_source_path is None:
-                raise ValueError("The product extension entitlement source is required when an extension is embedded")
-            extension_bundle_id, extension_executable, _ = bundle_executable(extension)
-            if extension_bundle_id != f"{BUNDLE_ID}.RommWorker":
-                raise RuntimeError(f"The embedded product extension has an unexpected identity: {extension_bundle_id}")
-            with extension_entitlements_source_path.open("rb") as source:
-                extension_source_entitlements = plistlib.load(source)
-            if not isinstance(extension_source_entitlements, dict):
-                raise ValueError("The product extension's source entitlements are not a plist dictionary")
-            extension_entitlements = derive_nested_bundle_simulator_entitlements(
-                extension_source_entitlements, prefix, extension_bundle_id
-            )
-            extension_entitlements_path = output / f"{Path(filename).stem}.simulator-extension-entitlements.plist"
-            extension_entitlements_path.write_bytes(
-                plistlib.dumps(extension_entitlements, fmt=plistlib.FMT_XML, sort_keys=True)
-            )
+        product_extension_for_simulator_signing(nested, build_receipt)
 
         signing_actions: list[dict[str, Any]] = []
         for code_path, kind in nested:
-            action_entitlements = extension_entitlements_path if extension is not None and code_path == extension else None
+            action_entitlements = None
             command = simulator_codesign_command(code_path, action_entitlements)
             run(command, timeout=600)
             signing_actions.append({
                 "code_path": code_path.relative_to(app).as_posix(),
                 "kind": kind,
-                "bundle_id": extension_bundle_id if code_path == extension else (
+                "bundle_id": (
                     bundle_executable(code_path)[0] if kind in ("app", "appex", "framework", "xpc")
                     else code_path.stem
                 ),
@@ -2159,16 +2110,12 @@ def sign_ios_app_for_simulator(
             raise RuntimeError("Ad-hoc Simulator app signature does not match the approved entitlement policy")
         if (app / "embedded.mobileprovision").exists() or any(app.rglob("embedded.mobileprovision")):
             raise RuntimeError("The Simulator-only app unexpectedly contains a provisioning profile")
-        if extension is not None and codesign_entitlements(extension) != extension_entitlements:
-            raise RuntimeError("The Simulator extension signature does not match its own source entitlements and bundle identity")
 
         signature_inventory: list[dict[str, Any]] = []
         for code_path, kind in [(app, "app"), *nested]:
             actual_entitlements = codesign_entitlements(code_path)
             if code_path == app:
                 expected_entitlements = signing_entitlements
-            elif extension is not None and code_path == extension:
-                expected_entitlements = extension_entitlements
             else:
                 expected_entitlements = {}
             if actual_entitlements != expected_entitlements:
@@ -2203,9 +2150,7 @@ def sign_ios_app_for_simulator(
             "after_executables": after_inventory,
             "signed_code": signature_inventory,
             "nested_code_entitlements_policy": (
-                "The restricted Apple Store app contains no app extensions; frameworks and dylibs have no entitlements."
-                if restricted_store_build else
-                "Frameworks and dylibs have no entitlements; the RommWorker extension retains only its own source entitlement payload and derived application identifier, with no Keychain or app-group sharing grant."
+                "Simulator capture uses no app extensions. Frameworks and dylibs have no entitlements."
             ),
             "main_app_entitlements_policy": (
                 "The restricted Apple Store Simulator copy has no app entitlements; the producer artifact remains unchanged."
@@ -2232,16 +2177,10 @@ def sign_ios_app_for_simulator(
             "runner_signed_keychain_access_groups": runner_signed_entitlements.get("keychain-access-groups"),
             "runner_simulated_keychain_group_source": "Xcode-generated -Simulated.xcent; application-identifier may be absent",
             "runner_bundle_id": runner_bundle_id,
-            "extension_bundle_id": extension_bundle_id,
-            "extension_executable": extension_executable,
-            "extension_source_entitlements_sha256": sha256_file(extension_entitlements_source_path) if extension_entitlements_source_path else None,
-            "extension_simulator_entitlements_sha256": sha256_file(extension_entitlements_path) if extension_entitlements_path else None,
             "signing_inventory_filename": inventory_path.name,
             "signing_inventory_sha256": sha256_file(inventory_path),
             "signing_mode": (
                 "ad-hoc Simulator-only (-); nested frameworks/dylibs signed without entitlements, no product app extension, main app signed last with DER; producer artifact remains unchanged"
-                if restricted_store_build else
-                "ad-hoc Simulator-only (-); nested code signed inside-out, frameworks/dylibs without entitlements, source extension scope retained, main app signed last with DER; producer artifact remains unchanged"
             ),
             "signature_verified": True,
         }
@@ -2319,7 +2258,6 @@ def run_app_in_use_ui_test(
     build_receipt: dict[str, Any] | None,
     build_receipt_digest: str | None,
     simulator_entitlements: Path | None,
-    extension_entitlements_source_path: Path | None,
     signing_state: dict[str, Any] | None,
     skip_project_inventory: bool = False,
 ) -> tuple[Path, dict[str, Any], dict[str, Any] | None]:
@@ -2434,10 +2372,10 @@ def run_app_in_use_ui_test(
                 "org.snapetech.pleazyng.capture-ui-tests",
                 output,
             )
-            if (simulator_entitlements is None or extension_entitlements_source_path is None
+            if (simulator_entitlements is None
                     or build_receipt is None or build_receipt_digest is None
                     or runner_signed_entitlements_path is None):
-                raise ValueError("iOS Keychain capture requires both product entitlement sources and the producer receipt")
+                raise ValueError("iOS Keychain capture requires the app entitlement source and the producer receipt")
             signing_state = sign_ios_app_for_simulator(
                 app,
                 output,
@@ -2447,7 +2385,6 @@ def run_app_in_use_ui_test(
                 build_receipt,
                 build_receipt_digest,
                 simulator_entitlements,
-                extension_entitlements_source_path,
                 runner_xcent,
                 runner_entitlements,
                 runner_bundle_id,
@@ -3220,7 +3157,6 @@ def capture_simulator(
     build_receipt: dict[str, Any] | None = None,
     build_receipt_digest: str | None = None,
     simulator_entitlements: Path | None = None,
-    extension_entitlements_source_path: Path | None = None,
     signing_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     minimum_os_version = app_minimum_os_version(app) if platform == "iOS" and category == "ipad" else None
@@ -3252,7 +3188,6 @@ def capture_simulator(
                 build_receipt=build_receipt,
                 build_receipt_digest=build_receipt_digest,
                 simulator_entitlements=simulator_entitlements,
-                extension_entitlements_source_path=extension_entitlements_source_path,
                 signing_state=signing_state,
                 skip_project_inventory=should_skip_xcode_project_inventory(platform, category),
             )
@@ -3501,15 +3436,6 @@ def capture_ios_in_use(args: argparse.Namespace) -> None:
     simulator_entitlements = args.simulator_entitlements.resolve(strict=True)
     if simulator_entitlements.is_symlink() or not simulator_entitlements.is_file():
         raise ValueError("The approved iOS simulator entitlement source must be a regular file")
-    extension_entitlements_source_path = None
-    if args.extension_entitlements is not None:
-        extension_entitlements_source_path = args.extension_entitlements.resolve(strict=True)
-        if extension_entitlements_source_path.is_symlink() or not extension_entitlements_source_path.is_file():
-            raise ValueError("The product extension entitlement source must be a regular file")
-        try:
-            extension_entitlements_source_path.relative_to(product_root)
-        except ValueError as error:
-            raise ValueError("The product extension entitlement source must remain under the exact source checkout") from error
     captures = []
     signing_state = None
     categories = (
@@ -3526,7 +3452,6 @@ def capture_ios_in_use(args: argparse.Namespace) -> None:
             build_receipt=build_receipt,
             build_receipt_digest=receipt_digest,
             simulator_entitlements=simulator_entitlements,
-            extension_entitlements_source_path=extension_entitlements_source_path,
             signing_state=signing_state,
         )
         signing_state = capture.get("simulator_signing")
@@ -5097,7 +5022,6 @@ def parse_args() -> argparse.Namespace:
             command.add_argument("--build-receipt", required=True, type=Path)
         if name == "capture-ios-in-use":
             command.add_argument("--simulator-entitlements", required=True, type=Path)
-            command.add_argument("--extension-entitlements", type=Path)
             command.add_argument("--device-category", choices=("both", "iphone", "ipad"), default="both")
             command.add_argument("--localtest-trial", action="store_true")
         command.set_defaults(handler=handler)
