@@ -18,7 +18,7 @@ class IOSPodfileLockQualificationWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:\n\npermissions:", workflow)
         self.assertIn("source_sha: ${{ github.sha }}", dispatcher)
         self.assertIn('[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]', workflow)
-        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"group":"ng-shared-main-jit"', workflow)
         self.assertIn('"labels":["self-hosted","macOS","ARM64","private-apple"', workflow)
         self.assertNotIn("runs-on: macos-26", workflow)
         self.assertIn("scripts/flutter/load_sdk_pin.py --github-env", workflow)

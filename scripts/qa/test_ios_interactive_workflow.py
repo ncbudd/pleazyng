@@ -98,6 +98,10 @@ class IOSInteractiveWorkflowTests(unittest.TestCase):
             "action:${{ inputs.action || 'interactive-qa' }}:pool:${{ inputs.runner_pool || 'private' }}",
         )
 
+    def test_apple_jobs_use_the_main_private_jit_runner_group(self) -> None:
+        self.assertEqual(self.workflow.count('"group":"ng-shared-main-jit"'), 2)
+        self.assertNotIn('"group":"private-apple-builds"', self.workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

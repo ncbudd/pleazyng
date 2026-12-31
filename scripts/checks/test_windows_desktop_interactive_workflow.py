@@ -78,7 +78,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
                 (("x64", "action"),),
             },
         )
-        self.assertIn('"group":"packer-windows"', job["runs-on"])
+        self.assertIn('"group":"ng-shared-main-jit"', job["runs-on"])
         self.assertIn('"gha-{0}-{1}-windows-desktop-ui"', job["runs-on"])
         self.assertNotIn("windows-2025", job["runs-on"])
         self.assertNotIn("windows-11-vs2026-arm", job["runs-on"])

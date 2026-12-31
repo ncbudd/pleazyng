@@ -89,7 +89,7 @@ class CreateAutomotiveAvdTests(unittest.TestCase):
         self.assertIn('"variant":"amazon","route":"private-apple-arm64"', workflow)
         self.assertIn('"variant":"universal","route":"private-linux-x64"', workflow)
         self.assertIn("matrix.route == 'private-apple-arm64'", workflow)
-        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"group":"ng-shared-main-jit"', workflow)
         self.assertNotIn("matrix.runner", workflow)
         self.assertIn('test "$RUNNER_ENVIRONMENT" = self-hosted', workflow)
         self.assertNotIn("github-hosted", workflow)

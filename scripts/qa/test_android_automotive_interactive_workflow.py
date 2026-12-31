@@ -148,6 +148,8 @@ class AndroidAutomotiveInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("inputs.variant == 'amazon'", workflow)
         self.assertIn('"route":"private-linux-x64"', workflow)
         self.assertIn('"route":"private-apple-arm64"', workflow)
+        self.assertEqual(workflow.count('"group":"ng-shared-main-jit"'), 2)
+        self.assertNotIn('"group":"private-apple-builds"', workflow)
         self.assertNotIn('"runner":"ubuntu-24.04"', workflow)
         self.assertNotIn('"runner":"macos-26"', workflow)
         self.assertIn('test "$(uname -m)" = arm64', workflow)

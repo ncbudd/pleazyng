@@ -117,7 +117,7 @@ class AndroidTabletInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("- tablet", dispatcher)
         self.assertIn("inputs.target == 'all' || inputs.target == 'tablet'", dispatcher)
         self.assertIn("uses: ./.github/workflows/android-tablet-interactive-qa.yml", dispatcher)
-        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"group":"ng-shared-main-jit"', workflow)
         self.assertIn('"labels":["self-hosted","macOS","ARM64","private-apple"', workflow)
         self.assertIn('test "$RUNNER_ENVIRONMENT" = self-hosted', workflow)
         self.assertIn('test "$(uname -m)" = arm64', workflow)

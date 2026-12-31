@@ -57,7 +57,7 @@ jobs:
               && '[{"arch":"arm64","flutter_setup":"git"}]'
               || '[{"arch":"x64","flutter_setup":"action"}]'
           ) }}
-    runs-on: ${{ fromJSON(format('{{"group":"packer-windows","labels":["self-hosted","Windows",{2},"on-demand","packer-windows","PlezyNG","gha-{0}-{1}-windows-desktop-ui"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch == 'arm64' && 'ARM64' || 'X64'))) }}
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","Windows",{2},"on-demand","packer-windows","PlezyNG","gha-{0}-{1}-windows-desktop-ui"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch == 'arm64' && 'ARM64' || 'X64'))) }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
