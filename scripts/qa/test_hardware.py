@@ -163,6 +163,13 @@ class Counters(unittest.TestCase):
         self.assertTrue(hardware.ps5_counters(measured, "neural", provider="gpu"))
         model.update(cpuApplied=43200, gpuApplied=0)
         self.assertFalse(hardware.ps5_counters(measured, "neural", provider="cpu"))
+        pixel = dict(data, pixel=dict(model, quality=5))
+        del pixel["anvil"]
+        self.assertFalse(hardware.ps5_counters(pixel, "neural-pixel", provider="cpu"))
+        self.assertTrue(hardware.ps5_counters(pixel, "neural"))
+        self.assertTrue(hardware.ps5_counters(measured, "neural-pixel"))
+        for change in (dict(quality=1), dict(graphWidth=240), dict(late=1), dict(cpuApplied=0, gpuApplied=43200)):
+            self.assertTrue(hardware.ps5_counters(dict(pixel, pixel=dict(pixel["pixel"], **change)), "neural-pixel"))
         model.update(unavailable=1)
         self.assertTrue(hardware.ps5_counters(measured, "neural"))
         model.update(cpuApplied=43199)

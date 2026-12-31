@@ -464,20 +464,21 @@ struct Hub {
         if(measured && sample.frames){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
             string model=sample.quality==2 || sample.quality==4?"ANVIL-M":"ANVIL-S";
-            if(sample.quality>=3)model+=" Fast";
+            if(sample.quality==PLZ_PIXEL_QUALITY)model="Neural Pixel";
+            else if(sample.quality>=3)model+=" Fast";
             add(model+"  "+std::to_string(sample.width)+" x "+std::to_string(sample.height),
                 ms(sample.latest)+" last attempt  /  "+ms(sample.interval)+" source interval",
                 sample.latest>sample.interval?"Late":"In budget",refresh);
             if(sample.graph_width && sample.graph_height)
-                add("Model input","Padded dimensions used for inference",
+                add("Model input",sample.quality==PLZ_PIXEL_QUALITY?"Source dimensions used for inference":"Padded dimensions used for inference",
                     std::to_string(sample.graph_width)+" x "+std::to_string(sample.graph_height),refresh);
-            add("ANVIL timing",ms(sample.total/sample.frames)+" average per attempt  /  "+ms(sample.maximum)+" slowest",
+            add(sample.quality==PLZ_PIXEL_QUALITY?"Pixel timing":"ANVIL timing",ms(sample.total/sample.frames)+" average per attempt  /  "+ms(sample.maximum)+" slowest",
                 std::to_string(sample.aborted)+" stopped  /  "+std::to_string(sample.late)+" late of "+std::to_string(sample.frames),refresh);
-            add("ANVIL corrections",std::to_string(sample.frames-sample.aborted)+" applied",
+            add(sample.quality==PLZ_PIXEL_QUALITY?"Pixel blends":"ANVIL corrections",std::to_string(sample.frames-sample.aborted)+" applied",
                 std::to_string(sample.skipped)+" skipped during recovery",refresh);
         }else if(!measured)add("ANVIL","No model attempts measured this session","",refresh);
         if(measured){
-            add("ANVIL providers",std::to_string(sample.gpu_applied)+" GPU  /  "+
+            add(sample.quality==PLZ_PIXEL_QUALITY?"Pixel provider":"ANVIL providers",std::to_string(sample.gpu_applied)+" GPU  /  "+
                 std::to_string(sample.cpu_applied)+" CPU corrections",
                 std::to_string(sample.unavailable)+" unavailable",refresh);
         }
@@ -824,7 +825,7 @@ struct Hub {
         if(a.frames || a.unavailable){
             auto *o=cJSON_CreateObject();
             if(!o){page.hint="Unable to prepare measurements";return;}
-            cJSON_AddItemToObject(root.get(),"anvil",o);
+            cJSON_AddItemToObject(root.get(),a.quality==PLZ_PIXEL_QUALITY?"pixel":"anvil",o);
             number(o,"quality",a.quality);number(o,"width",a.width);number(o,"height",a.height);
             number(o,"graphWidth",a.graph_width);number(o,"graphHeight",a.graph_height);
             number(o,"frames",a.frames);number(o,"aborted",a.aborted);number(o,"skipped",a.skipped);number(o,"late",a.late);number(o,"slowestUs",a.maximum);

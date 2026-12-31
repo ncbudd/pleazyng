@@ -17,7 +17,7 @@ void plz_agc_compute_detach(plz_compute *compute){
     (void)compute;
 }
 
-static void test_surface(int width,int height,int trc,int dovi){
+static void test_surface(int width,int height,int trc,int dovi,int quality){
     int pitch=width+32;
     uint16_t *y=av_calloc(pitch,height*2),*uv=av_calloc(pitch,height);
     assert(y && uv);
@@ -29,7 +29,7 @@ static void test_surface(int width,int height,int trc,int dovi){
         .planes={(uint8_t*)y,(uint8_t*)uv},.dovi=dovi?&rpu:NULL,.dovi_size=dovi?sizeof(rpu):0};
     for(int i=0;i<pitch*height/2;i+=2){uv[i]=517;uv[i+1]=507;}
     for(int i=0;i<pitch*height;i++)y[i]=513;
-    plz_post p={0};p.motion.quality=1;
+    plz_post p={0};p.motion.quality=quality;
     assert(!plz_post_frame(&p,&src,NULL));
     for(int i=0;i<pitch*height;i++)y[i]=517;
     src.pts_us=41666;
@@ -44,6 +44,11 @@ static void test_surface(int width,int height,int trc,int dovi){
         assert(((const evo_dovi_params*)out.dovi)->plz_base_trc==AVCOL_TRC_ARIB_STD_B67);
     }
     assert(!p.motion.anvil_used);
+    assert(p.motion.pixel_used==(quality==PLZ_PIXEL_QUALITY));
+    if(p.motion.pixel_used){
+        assert(p.metrics.frames==1 && p.metrics.cpu_applied==1 && !p.metrics.gpu_applied);
+        assert(p.metrics.graph_width==width && p.metrics.graph_height==height);
+    }
     for(int c=0;c<3;c++)for(int row=0;row<(height>>!!c);row++){
         const uint16_t *pixels=(const uint16_t*)(out.planes[c]+row*out.strides[c]);
         for(int x=0;x<(width>>!!c);x++)assert(pixels[x]==(c==0?515:c==1?517:507));
@@ -134,8 +139,14 @@ int main(int argc,char **argv){
     plz_measure(&timed,3840,2160);
     assert(timed.metrics.graph_width==128 && timed.metrics.skipped==1);
     plz_post_reset(&timed);assert(!timed.metrics.frames);
-    test_surface(102,94,AVCOL_TRC_ARIB_STD_B67,0);
-    test_surface(3840,2160,AVCOL_TRC_SMPTE2084,1);
+    timed.motion.quality=PLZ_PIXEL_QUALITY;timed.motion.pixel_used=1;
+    plz_measure(&timed,102,94);
+    assert(timed.metrics.graph_width==102 && timed.metrics.graph_height==94 &&
+           timed.metrics.cpu_applied==1 && !timed.metrics.gpu_applied);
+    plz_post_reset(&timed);
+    test_surface(102,94,AVCOL_TRC_ARIB_STD_B67,0,1);
+    test_surface(3840,2160,AVCOL_TRC_SMPTE2084,1,1);
+    test_surface(3840,2160,AVCOL_TRC_SMPTE2084,1,PLZ_PIXEL_QUALITY);
     plz_post p={0};p.motion.quality=1;
     AVFrame *f=av_frame_alloc();
     f->width=102;f->height=94;f->format=AV_PIX_FMT_YUV420P10LE;

@@ -30,7 +30,10 @@ static void plz_measure(plz_post *s,int w,int h){
     m->graph_width=(plz_anvil_extent(w,factor)+15)&~15;
     m->graph_height=(plz_anvil_extent(h,factor)+15)&~15;
     if(s->motion.anvil_unavailable){++m->unavailable;return;}
-    if(s->motion.anvil_used){
+    if(s->motion.pixel_used){
+        m->graph_width=w;m->graph_height=h;
+        ++m->cpu_applied;
+    }else if(s->motion.anvil_used){
         if(s->motion.anvil_gpu)++m->gpu_applied;
         else ++m->cpu_applied;
     }
@@ -141,14 +144,14 @@ static int plz_post_frame(plz_post *s,pp_frame *out,const AVFrame *decoded){
         surface->color_range=b?b->color_range:AVCOL_RANGE_UNSPECIFIED;
         b=surface;
     }
-    if(!s->compute.owner)plz_agc_compute_attach(&s->compute);
+    if(m->quality!=PLZ_PIXEL_QUALITY && !s->compute.owner)plz_agc_compute_attach(&s->compute);
     m->compute=s->compute.owner?&s->compute:NULL;
     if(!plz_interpolate(m,b,pts,start))return 0;
     s->midpoint_us=av_gettime_relative()-start;
     s->interval_us=(int64_t)gap;
     // A single late worker wakeup is common during a seek or decoder
     // startup. Back off only for sustained overruns of the lighter path.
-    if(m->anvil_used || m->anvil_deadline || m->anvil_skipped || m->anvil_unavailable)plz_measure(s,b->width,b->height);
+    if(m->pixel_used || m->anvil_used || m->anvil_deadline || m->anvil_skipped || m->anvil_unavailable)plz_measure(s,b->width,b->height);
     if(!m->anvil_used && !m->anvil_deadline){
         s->budget+=(int64_t)gap;
         s->elapsed+=s->midpoint_us;

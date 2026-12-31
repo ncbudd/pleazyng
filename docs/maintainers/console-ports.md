@@ -377,11 +377,16 @@ Reference checkouts (pinned commits):
 `nx/include/switch2/video/decoder.h`, over the GSV1 root and the `viddec`
 service (`nx/include/switch2/services/viddec.h`). Measured facts:
 
-- **Codecs**: `ViddecCodec_H264=0`, `Vp9=1`, `Av1=3`, `Vp8=4`. **There is no
-  HEVC/H.265 case.** This is the definitive answer to "hardware HEVC": the
-  service does not advertise it.
+- **Codecs**: `ViddecCodec_H264=0`, `Vp9=1`, `Av1=3`, `Vp8=4`. The [libounce decoder](https://github.com/ouncebrew/libounce/blob/ce810490341568f10c9ee895c5d576b8ae6e5beb/nx/include/switch2/services/viddec.h)
+  exposes no HEVC case. The [platform tracking issue](https://github.com/ouncebrew/libounce/issues/20)
+  remains open. The branch named `hevc_decode` at `00c8347` also lacks
+  the interface. Keep software HEVC active until a supported decoder can
+  open and return validated pictures.
 - **Output formats**: `ViddecOutputFormat_Rgba=2`, `Nv12=3`,
-  `RgbaHdr=4` (RGBA HDR, "Only VP9 and AV1").
+  `RgbaHdr=4` (RGBA HDR, "Only VP9 and AV1"). This is a decoder
+  format. VI2 reports capabilities and the [Switch Vulkan presenter](https://github.com/ouncebrew/ouncevk/blob/97d70925dcd8ccab07f308e9dfd0ee5812e4a01c/src/vulkan/wsi/wsi_switch_native.c#L887)
+  accepts only nonlinear sRGB. Native HDR requires a supported HDR
+  presentation path and independent display confirmation.
 - **Tiling**: pitch-linear or block-linear. Block-linear (the GPU's tiled
   layout) is required for AV1 and must be copied out with
   `videoDecoderCopyFrame` / `viddecImagePoolReadNv12`.

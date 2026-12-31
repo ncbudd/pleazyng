@@ -2,6 +2,8 @@
 #pragma once
 #include <stdint.h>
 
+enum { PLZ_PIXEL_QUALITY=5 };
+
 // Shared by the C decoder and C++ diagnostics. All times are microseconds.
 typedef struct {
     int width,height,quality;
