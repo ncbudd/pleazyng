@@ -91,6 +91,24 @@ static GLuint compile(const char *path){
     return program;
 }
 
+// Keep the original order until we have distinguished startup misses from
+// interruptions later in the stream. Every measured frame counts.
+template<class T>
+static long reportCadence(char model,const char *path,const std::vector<T>& times,T budget){
+    long late=0,lastMiss=0,longest=0;
+    for(long i=1;i<=long(times.size());++i){
+        if(times[i-1]>budget){
+            ++late;
+            lastMiss=i;
+        }else{
+            longest=std::max(longest,i-lastMiss);
+        }
+    }
+    std::printf("ANVIL-%c 4K %s longest on-time streak %ld, last miss %ld (1-based, 0 if none)\n",
+                model,path,longest,lastMiss);
+    return late;
+}
+
 static int reflect(int x,int n){return x<n?x:2*n-2-x;}
 
 static void check(GLuint program,const plz_spec &spec,GLuint weights,const char *modelPath,
@@ -135,10 +153,15 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     long runs=1;
     if(w==3840 && h==2160){
         if(const char *requested=std::getenv("PLZ_ANVIL_4K_RUNS")){
+            const char *target=std::getenv("PLZ_ANVIL_4K_MODEL");
+            require(!target || std::string(target)=="S" || std::string(target)=="M",
+                    "PLZ_ANVIL_4K_MODEL must be S or M");
             char *end=nullptr;
             runs=std::strtol(requested,&end,10);
             require(end!=requested && !*end && runs>=1 && runs<=7200,
                     "PLZ_ANVIL_4K_RUNS must be between 1 and 7200");
+            // Retain both models' numerical checks even for a single-model soak.
+            if(target && *target!=model)runs=1;
         }
     }
     // Optional graph-only diagnostic. Keep a pristine input on the GPU
@@ -184,10 +207,10 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     glDeleteQueries(1,&query);
     if(resident)glDeleteBuffers(1,&resident);
     if(runs>1){
+        const long late=reportCadence(model,"graph",times,GLuint64(1000000000/24));
         std::sort(times.begin(),times.end());
-        const auto late=std::count_if(times.begin(),times.end(),[](GLuint64 ns){return ns>1000000000ULL/24;});
         std::printf("ANVIL-%c 4K graph over %ld runs (%s), median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
-                    model,runs,resident?"resident input":"host upload",(times[(runs-1)/2]+times[runs/2])/2e6,times[(95*runs-1)/100]/1e6,long(late));
+                    model,runs,resident?"resident input":"host upload",(times[(runs-1)/2]+times[runs/2])/2e6,times[(95*runs-1)/100]/1e6,late);
     }
     if(profile){
         GLuint64 previous=0;
@@ -264,10 +287,10 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
             },nullptr,nullptr,nullptr,nullptr};
         std::vector<int64_t> us(n);
         measure_playback(&compute,n,us.data());
+        const long late=reportCadence(model,"host midpoint",us,int64_t(1000000/24));
         std::sort(us.begin(),us.end());
-        const auto late=std::count_if(us.begin(),us.end(),[](int64_t t){return t>1000000/24;});
         std::printf("ANVIL-%c 4K 10-bit host midpoint over %ld pairs, median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
-                    model,n,(us[(n-1)/2]+us[n/2])/2e3,us[(95*n-1)/100]/1e3,long(late));
+                    model,n,(us[(n-1)/2]+us[n/2])/2e3,us[(95*n-1)/100]/1e3,late);
     }
     glDeleteBuffers(1,&arena);
 }

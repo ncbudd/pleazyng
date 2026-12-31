@@ -385,7 +385,16 @@ Graph timing excludes alignment, upload, readback and the final YUV correction. 
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
 default run for whole-graph timing comparisons. Set `PLZ_ANVIL_4K_RUNS=30`
 to report median, 95th percentile and over-budget count for each model after
-one warmup. The benchmark repeats the same input. Both GPU backends combine
+one warmup. The benchmark repeats the same input. The graph and playback
+reports also give the longest consecutive run within budget and the index
+of the last missed deadline. Index 1 is the first measured frame. Zero
+means no misses. Startup misses remain in every statistic.
+
+Set `PLZ_ANVIL_4K_MODEL=S` or `M` to repeat only that graph. Both models
+still run the numerical checks. This setting leaves the separate playback
+timings unchanged. Omit it to repeat both graphs.
+
+Both GPU backends combine
 the last 16-channel convolution and RGB projection into one dispatch, giving
 35 dispatches for S and 45 for M. They share intermediate values within each
 workgroup, avoiding a 506.25 MiB write and read at 3840 × 2160.
@@ -429,11 +438,15 @@ against the complete CPU output at 102 × 94, including reflected padding.
 Build the shader and playback code together because both layouts changed.
 
 AVX2 processes eight input pixels at a time for widths divisible
-by eight. Aligned, unpadded rows at least 1920 pixels wide use streaming
+by eight. A 16 × 2 tile shares eight pairs of U and V samples. AVX2
+aligns and scales them once per source before expanding them across
+the four luma positions. A worker handles a single row when a tile crosses
+its assigned slice or reaches reflected padding. Aligned, unpadded rows at least 1920 pixels wide use streaming
 stores and each worker fences its writes before returning. Residual
 conversion handles eight 2 × 2 chroma blocks at a time. Narrow edges and
-CPUs without AVX2 use the SSE2 or scalar paths. Workers check the deadline
-every eight rows before committing the correction to a frame.
+CPUs without AVX2 use the SSE2 or scalar paths. AVX2 input workers check
+the deadline before each group of one or two rows. The correction pass
+checks every eight rows and again before committing the frame.
 
 The motion tests cover tight 8-bit and 10-bit rows, reflected edges, both
 color ranges, clipping and BT.601/BT.709. The controller fixture also runs
@@ -458,24 +471,38 @@ avoided staging buffers total 284.77 MiB. The arena itself is unchanged.
 The generic OpenAGC test checks mapped lifetime and synchronization.
 Use console measurements to evaluate bandwidth and cadence.
 
-The convolution stages four regular loads per lane before loading the
-extra edge samples separately. It clamps the address for each fetch and
-zeros taps outside the image. The 128 × 64 fixture compares every output
-against the CPU across an internal tile seam and at an exact stride-two
-tile boundary. The 102 × 94 fixture covers partial tiles.
+The stride-one convolution stages aligned 64-pixel spans directly from
+the input. The first two lanes load the left and right neighbours into
+slots 0 and 65. Only a partial span needs bounds checks for its centre
+pixels. The 128 × 64 fixture compares every output against the CPU across
+an internal tile seam and at an exact stride-two tile boundary. The
+102 × 94 fixture covers partial tiles.
 
-On an RX 9070 XT, two 120-run comparisons at 3840 × 2160 used resident
+On an RX 9070 XT, two 180-run comparisons at 3840 × 2160 used resident
 input and reversed the shader order for the second comparison. The
-baseline was 1f27c00c1. Each pair of values below follows run order.
+baseline was c3736929f. Each pair of values below follows run order.
 
-| Model | Baseline median (ms) | Fixed loads median (ms) | Fixed loads p95 (ms) | Late before → after (of 240) |
+| Model | Baseline median (ms) | Aligned median (ms) | Aligned p95 (ms) | Late before → after (of 360) |
 | --- | --- | --- | --- | --- |
-| ANVIL-S | 42.20 / 42.18 | 41.16 / 41.16 | 47.31 / 47.21 | 234 → 19 |
-| ANVIL-M | 74.76 / 74.58 | 72.94 / 72.82 | 73.22 / 73.07 | 240 → 240 |
+| ANVIL-S | 41.06 / 41.15 | 40.73 / 40.61 | 41.16 / 40.94 | 16 → 16 |
+| ANVIL-M | 72.98 / 72.87 | 71.91 / 71.84 | 72.15 / 72.07 | 360 → 360 |
 
-Both models still missed the 41.67 ms deadline. With fresh inputs, all
-16 complete 10-bit host midpoints per model were late. Median times were
-136.33 ms for S and 184.10 ms for M. Console timing remains unverified.
+In both comparisons S missed the first eight measured deadlines and then
+met the next 172. M missed every deadline.
+
+A longer resident-input run of S missed the first eight deadlines and
+met the next 7,192 consecutively. Across all 7,200 measured graphs the
+median was 40.79 ms and p95 was 40.95 ms. To repeat on a compatible host
+with the RX 9070 XT at renderD128, run from the repository root
+
+```sh
+PLZ_ANVIL_RENDER_NODE=/dev/dri/renderD128 PLZ_ANVIL_RESIDENT_INPUT=1 \
+  PLZ_ANVIL_4K_MODEL=S PLZ_ANVIL_4K_RUNS=7200 bash ps5/tests/anvil_gpu.sh
+```
+
+With fresh inputs, all 16 complete 10-bit host midpoints per model were
+late. Median times were 122.93 ms for S and 138.65 ms for M. Console
+timing remains unverified.
 
 The normal PS5 build compiles the gfx1013 shader and validates both models
 before packaging. The app and source archive carry the same `anvil.sb`,

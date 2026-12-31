@@ -171,21 +171,24 @@ void main() {
     // Layout validation guarantees full 16-channel tiles after the RGB pair.
     // Each lane handles one pixel in each 16-pixel span. Neighbouring
     // lanes read consecutive vectors and share the same cached weights.
-    for (int dy = 0; dy < 3; ++dy) {
-        int sy = y * layer.y - 1 + dy;
-        if (sy < 0 || sy >= inputShape.y)
-            continue;
-        // A stride-one row needs only 64 pixels plus its two neighbours.
-        // Load that span once per channel tile and share it across all taps.
+    int top = y * layer.y - 1;
+    for (int dy = max(-top, 0); dy < min(3, inputShape.y - top); ++dy) {
+        int sy = top + dy;
+        // Keep the 64 centre reads aligned. Slots 0 and 65 hold the
+        // neighbours, so only the last partial tile needs masked centres.
         if (layer.y == 1) {
+            bool full = tileX + 64 <= inputShape.x;
             int tap = base + dy * 3 * inputShape.z * 4;
             for (int channel = 0; channel < inputShape.z; channel += 16) {
                 int row = vecIndex(0, sy, channel / 4 + quad, inputShape);
-                int sx = tileX + lane - 1;
-                for (int p = 0; p < 4; ++p)
-                    samples[quad][lane + p * 16] = readTap(row, sx + p * 16);
+                int sx = tileX + lane;
+                for (int p = 0; p < 4; ++p) {
+                    int pixel = sx + p * 16;
+                    samples[quad][lane + p * 16 + 1] =
+                        full ? inputData[row + pixel] : readTap(row, pixel);
+                }
                 if (lane < 2)
-                    samples[quad][lane + 64] = readTap(row, sx + 64);
+                    samples[quad][lane * 65] = readTap(row, tileX + lane * 65 - 1);
                 barrier();
                 // Consume a complete input vector before advancing to the
                 // next four channels. Reuse its components across outputs.
