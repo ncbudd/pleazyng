@@ -731,6 +731,74 @@ static void check_uhd_motion(int pairs){
     }
 }
 
+// Advertise compact input only at prepare time on the reference path.
+// Both providers consume the same bytes and return a zero correction.
+static int compact_prepare(plz_compute *gpu,int quality,int w,int h,int64_t dt,int64_t (*now)(void)){
+    (void)quality;(void)w;(void)h;(void)dt;(void)now;
+    gpu->accepts_yuv=1;
+    return PLZ_REFINE_APPLIED;
+}
+static int compact_run(plz_compute *gpu,int64_t dt,int64_t (*now)(void)){
+    (void)dt;(void)now;
+    assert(gpu->pair_format && gpu->delta_flags);
+    return gpu->context?PLZ_REFINE_DEADLINE:PLZ_REFINE_APPLIED;
+}
+
+static void check_compact_blend(int w,int h,int ten,int pairs){
+    if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return;
+    AVFrame *f[2];
+    plz_motion m[2]={{0}};
+    plz_compute gpu[2];
+    int64_t total[2]={0};
+    for(int i=0;i<2;i++){
+        AVFrame *a=f[i]=av_frame_alloc();
+        assert(a);a->width=w;a->height=h;a->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
+        assert(av_frame_get_buffer(a,32)>=0);
+        for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+            uint8_t *row=a->data[c]+y*a->linesize[c];
+            for(int x=0;x<(w>>!!c);x++){
+                int code=pattern(x+(4*i>>!!c),y+c*3);
+                if(ten)((uint16_t*)row)[x]=4*code+((x+y+i)&3);
+                else row[x]=code;
+            }
+        }
+        gpu[i]=(plz_compute){.width=w,.height=h,.quality=1,.input_bytes=(size_t)w*h*24,
+            .output_bytes=(size_t)w*h*12,.prepare=compact_prepare,.run=compact_run,.accepts_delta=1};
+        gpu[i].input=av_malloc(gpu[i].input_bytes);
+        gpu[i].output=av_mallocz(gpu[i].output_bytes);
+        assert(gpu[i].input && gpu[i].output);
+        m[i]=(plz_motion){.enabled=1,.quality=1,.compute=&gpu[i]};
+        assert(!plz_interpolate(&m[i],f[0],0,0));
+    }
+    // Also cover expired motion, failed preparation and a late dispatch.
+    for(int n=1;n<=pairs+4;n++){
+        int failure=n-pairs-1;
+        for(int pass=0;pass<2;pass++){
+            int i=pass^(n&1);
+            gpu[i].accepts_yuv=i;
+            m[i].anvil_cooldown=0;
+            if(i && failure==2)gpu[i].prepare=prepare_deadline;
+            else gpu[i].prepare=compact_prepare;
+            gpu[i].context=i && failure==3?&m[i]:NULL;
+            int64_t start=av_gettime_relative();
+            assert(plz_interpolate(&m[i],f[n%2],(int64_t)n*1000000/24,i && failure==1?start-100000:0));
+            if(n>1 && failure<=0)total[i]+=av_gettime_relative()-start;
+            assert(!m[i].refine->pending_blend);
+            if(i && failure>0)assert(m[i].anvil_deadline && !m[i].anvil_gpu);
+            else assert(m[i].anvil_gpu);
+        }
+        if(failure<=0)assert(!memcmp(gpu[0].input,gpu[1].input,plz_pair_bytes(&gpu[0])));
+        AVFrame *a=m[0].middle,*b=m[1].middle;
+        for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)
+            assert(!memcmp(a->data[c]+y*a->linesize[c],b->data[c]+y*b->linesize[c],(w>>!!c)*(1+ten)));
+    }
+    printf("%dx%d %d-bit motion, packing and zero correction over %d pairs: separate %.2f ms, fused %.2f ms, identical input and YUV\n",
+           w,h,ten?10:8,pairs,total[0]/(1000.*pairs),total[1]/(1000.*pairs));
+    for(int i=0;i<2;i++){
+        plz_motion_reset(&m[i]);av_frame_free(&f[i]);av_free(gpu[i].input);av_free(gpu[i].output);
+    }
+}
+
 int main(int argc,char **argv){
     assert(argc==3);
     check_pixel();
@@ -748,6 +816,9 @@ int main(int argc,char **argv){
         check_uhd_upload(n);
     }
     check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();check_setup_retry();check_fused_correction();
+    check_compact_blend(112,96,0,2);
+    check_compact_blend(112,96,1,2);
+    if(uploads)check_compact_blend(3840,2160,1,atoi(uploads));
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);

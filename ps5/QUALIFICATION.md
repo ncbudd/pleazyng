@@ -582,6 +582,29 @@ clips both RGB triplets once per shared tile using BT.601 (flag 16)
 or BT.709 (flag 32), range and bit depth. RGB fallback capacity stays
 unchanged. Changing input format invalidates recorded commands.
 
+For ANVIL-S and M, once the provider advertises packed YUV support,
+the AVX2 packer also builds the confidence midpoint from the two
+weighted samples. It adds the predictions before rounding. This saves
+one pass over the source planes. An expired motion search or unavailable
+GPU input range reuses the stored vectors to finish the confidence
+picture. A timeout during packing still completes every row of that
+picture before skipping inference. A late dispatch leaves it intact.
+
+The motion fixture compares the separate and fused paths byte for byte
+at 8 and 10 bits. Set `PLEAZYNG_UPLOAD_PAIRS` to include the moving
+3840 × 2160 case. Its zero correction isolates CPU work from GPU latency.
+Two RX 7900 XT comparisons with 48 mapped 10-bit pairs per model against
+`825910270` reversed the order on the second run. Times are milliseconds.
+
+| Model | Separate medians | Fused medians | Fused p95 |
+| --- | --- | --- | --- |
+| S | 58.05 / 57.36 | 56.94 / 57.30 | 67.69 / 66.65 |
+| M | 78.66 / 80.73 | 80.35 / 73.02 | 91.94 / 80.12 |
+
+The M results varied with run order. All measured moving pairs missed
+41.67 ms. Neither graph-only timing nor zero-correction timing measures
+complete playback on a console.
+
 At 4K, the input upload or mapped cache flush now covers 47.46 MiB
 for 8-bit and 55.37 MiB for 10-bit instead of 94.92 MiB for the
 previous compact FP32 input. The RX 7900 XT host comparison against

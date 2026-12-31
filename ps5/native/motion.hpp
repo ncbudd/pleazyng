@@ -20,6 +20,7 @@
 typedef struct { int8_t dx,dy; uint16_t confidence; } plz_flow;
 typedef struct {
     plz_anvil net;
+    int pending_blend;
     plz_flow field[256*135];
     AVFrame *corrected;
     int16_t *delta;
@@ -297,6 +298,18 @@ static inline __m256i plz_store_codes(float *out,__m256i a,__m256i b,int stream)
     return _mm256_or_si256(_mm256_srli_epi32(a,16),_mm256_slli_epi32(_mm256_srli_epi32(b,16),2));
 }
 
+__attribute__((target("avx2")))
+static inline void plz_blend_codes(AVFrame *m,int c,int x,int y,int ten,__m256i a,__m256i b){
+    // The two unclipped aligned predictions still carry all eight
+    // fractional bits. Round their mean once, exactly as plz_blend8.
+    __m256i sum=_mm256_add_epi32(a,b);
+    __m256i pixels=_mm256_srli_epi32(_mm256_add_epi32(sum,_mm256_set1_epi32(256)),9);
+    __m128i v=_mm_packus_epi32(_mm256_castsi256_si128(pixels),_mm256_extracti128_si256(pixels,1));
+    uint8_t *dst=m->data[c]+y*m->linesize[c]+x*(1+ten);
+    if(ten)_mm_storeu_si128((__m128i*)dst,v);
+    else _mm_storel_epi64((__m128i*)dst,_mm_packus_epi16(v,v));
+}
+
 // Keep the integer motion blend before normalization. Each Y, U and V
 // word holds the low 16 bits of both frames. Ten-bit sources need an
 // extra word per chroma cell for six high nibbles (TL, TR, BL, BR, U, V).
@@ -305,9 +318,11 @@ static void plz_pack_codes(plz_refine_job *p,int first,int end){
     int w=p->gpu->width,n=w*p->gpu->height,ten=p->scale==4;
     float *out=p->gpu->input;
     int stream=w>=1920 && !((uintptr_t)out&31);
+    AVFrame *blend=p->r->pending_blend?p->m:NULL;
     // Give both rows of a chroma cell to one worker at odd slice boundaries.
     for(int y=(first+1)&~1;y<end;y+=2){
-        if(plz_anvil_expired(p->deadline))break;
+        // Complete the base picture even when inference runs out of time.
+        if(!blend && plz_anvil_expired(p->deadline))break;
         for(int x=0;x<w;x+=16){
             plz_flow flow=p->r->field[(y/16)*(w/16)+x/16];
             __m256i weights=_mm256_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
@@ -317,6 +332,7 @@ static void plz_pack_codes(plz_refine_job *p,int first,int end){
                 int dx=flow.dx/2,dy=flow.dy/2;
                 __m256i a=plz_weighted8(p->a,c,x/2,y/2,-dx,-dy,ten,0,weights);
                 __m256i b=plz_weighted8(p->b,c,x/2,y/2,dx,dy,ten,0,weights);
+                if(blend)plz_blend_codes(blend,c,x/2,y/2,ten,a,b);
                 __m256i bits=plz_store_codes(out+n+(c-1)*(n/4)+cell,a,b,stream);
                 if(ten)high=_mm256_or_si256(high,_mm256_sll_epi32(bits,_mm_cvtsi32_si128(12+c*4)));
             }
@@ -326,6 +342,7 @@ static void plz_pack_codes(plz_refine_job *p,int first,int end){
                     int xx=x+k*8;
                     __m256i a=plz_weighted8(p->a,0,xx,y+j,-flow.dx,-flow.dy,ten,0,weights);
                     __m256i b=plz_weighted8(p->b,0,xx,y+j,flow.dx,flow.dy,ten,0,weights);
+                    if(blend)plz_blend_codes(blend,0,xx,y+j,ten,a,b);
                     bits[k]=plz_store_codes(out+(y+j)*w+xx,a,b,stream);
                 }
                 if(ten){
@@ -832,8 +849,10 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
                          ?(hd?PLZ_PAIR_709:PLZ_PAIR_601)|(full?PLZ_FULL:0)|(scale==4?PLZ_TEN:0):PLZ_PAIR_RGB;
         gpu->delta_flags=target && gpu->pair_format && gpu->accepts_delta
                          ?PLZ_DELTA:0;
+        if(r->pending_blend && !gpu->pair_format)return PLZ_REFINE_UNAVAILABLE;
         job.count=ph;
         plz_prepare_input(&job);
+        r->pending_blend=0;
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
         int result=gpu->run(gpu,deadline,av_gettime_relative);
         if(plz_anvil_expired(deadline) || result==PLZ_REFINE_DEADLINE)return PLZ_REFINE_DEADLINE;
@@ -873,7 +892,7 @@ typedef struct {
     AVFrame *m;
     plz_refinement *r;
     int tiles[PLZ_FLOW_BANDS],poor[PLZ_FLOW_BANDS];
-    int cpu_flags,pixel;
+    int cpu_flags,pixel,blend_only;
 } plz_flow_job;
 
 typedef struct {
@@ -1094,7 +1113,10 @@ static void plz_motion_rows(void *arg,int job,int jobs){
     for(int y=16*(rows*job/jobs);y<16*(rows*(job+1)/jobs);y+=16)for(int x=0;x<b->width;x+=16){
         int dx=0,dy=0;
         unsigned w=0;
-        if(x>=4 && y>=4 && x+20<=b->width && y+20<=b->height){
+        if(ctx->blend_only){
+            plz_flow flow=r->field[(y/16)*(b->width/16)+x/16];
+            dx=flow.dx;dy=flow.dy;w=flow.confidence;
+        }else if(x>=4 && y>=4 && x+20<=b->width && y+20<=b->height){
             int zero=plz_sad(a,b,x,y,0,0),best=zero,second=4096;
             if(zero>32){
                 if(ctx->cpu_flags&AV_CPU_FLAG_AVX2)
@@ -1116,7 +1138,10 @@ static void plz_motion_rows(void *arg,int job,int jobs){
             ++tiles;
             if(best>16*28)++poor;
         }
-        if(r)r->field[(y/16)*((b->width+15)/16)+x/16]=(plz_flow){dx,dy,w};
+        if(r && !ctx->blend_only){
+            r->field[(y/16)*((b->width+15)/16)+x/16]=(plz_flow){dx,dy,w};
+            if(r->pending_blend)continue;
+        }
         for(int c=0;c<3;c++){
             int sub=!!c;
             int ox=x>>sub,oy=y>>sub,maxx=b->width>>sub,maxy=b->height>>sub;
@@ -1235,11 +1260,16 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
                            .pixel=pixel_blend,.cpu_flags=av_get_cpu_flags()};
+    // Aligned full-size GPU input already computes the two weighted
+    // predictions. Avoid reading the same decoder planes twice per pair.
+    if(s->work.r)s->work.r->pending_blend=s->compute && s->compute->accepts_yuv &&
+        s->quality<=2 && !((b->width|b->height)&15) && (s->work.cpu_flags&AV_CPU_FLAG_AVX2);
     plz_motion_stage(s,b->height,plz_motion_rows,&s->work);
     int tiles=0,poor=0;
     for(int i=0;i<PLZ_FLOW_BANDS;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.
     ok=tiles && poor*3<tiles;
+    if(!ok && s->work.r)s->work.r->pending_blend=0;
     s->pixel_used=ok && pixel_blend;
     if(ok && eligible && s->anvil_cooldown){
         --s->anvil_cooldown;
@@ -1255,14 +1285,21 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         plz_refinement *r=s->refine;
         int motion_late=plz_anvil_expired(deadline);
         if(motion_late)result=PLZ_REFINE_DEADLINE;
-        else if(r){
-            if(s->compute){
+        if(r){
+            if(!motion_late && s->compute){
                 result=plz_refine(r,a,b,&s->middle,deadline,s->compute,modelQuality,factor);
                 // Release borrowed GPU ranges after the final CPU reader,
                 // including invalid output, deadline and allocation failures.
                 if(s->compute->end_frame)s->compute->end_frame(s->compute);
                 // A rejected dispatch may still succeed through CPU fallback.
                 s->anvil_gpu=result==PLZ_REFINE_APPLIED;
+            }
+            // A deadline or refused GPU lease before packing still needs
+            // the ordinary confidence picture. Reuse the completed search.
+            if(r->pending_blend){
+                r->pending_blend=0;
+                s->work.blend_only=1;
+                plz_motion_stage(s,b->height,plz_motion_rows,&s->work);
             }
             if(result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline) &&
                plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
