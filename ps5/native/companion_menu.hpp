@@ -5,7 +5,7 @@
     using Identity=CompanionProtocol::Identity;
     using Backend=CompanionProtocol::Backend;
     Companion companion;
-    string companionAccount,companionSource,companionCode;
+    string companionAccount,companionSource,companionCode,companionServer;
     HomeClock::time_point companionUntil{},companionCheck{};
     unsigned companionPage=0;
     bool companionShowing()const{
@@ -18,6 +18,7 @@
         companionUntil=HomeClock::now()+std::chrono::minutes(2);
     }
     void stopCompanion(){
+        resetMusicPeer(true);companionServer.clear();
         hideCompanion();companion.stop();companionAccount.clear();companionSource.clear();
         OPENSSL_cleanse(companionCode.data(),companionCode.size());companionCode.clear();
     }
@@ -100,6 +101,7 @@
         if(fresh && pleazyng_profile_credentials_write("companion",record.data(),record.size())){
             stopCompanion();page.hint="Could not save the pairing on this profile.";return;
         }
+        resetMusicPeer(true);companionServer=identity.server;
         companionAccount=a.binding;companionSource=a.source;companionCode=code;
         companionSettings(false);
         if(fresh)showCompanion();
@@ -156,13 +158,18 @@
             }
         }
         if(connected!=companion.connected() || broadcast!=companion.broadcasting()){
+            if(connected!=companion.connected())resetMusicPeer(false);
             if(companion.connected())hideCompanion();
             if(page.companionMenu)page.hint=companionStatus();
         }
-        if(busy || sensitive || submit || page.route==Route::StartupPicker || evo_keyboard_is_open() ||
-           pairing.provider || !privatePairCode.empty() || game.live() || hdmiControl.running() ||
-           pleazyng_dv_bars_active() || companionShowing() || (page.companionMenu && event.action!=Companion::Back))return {};
+        if(event.action==Companion::MusicConnect)return event;
+        if(companionBlocked() || (page.companionMenu && event.action!=Companion::Back))return {};
         return event;
+    }
+    bool companionBlocked()const{
+        return busy || sensitive || submit || page.route==Route::StartupPicker || evo_keyboard_is_open() ||
+           pairing.provider || !privatePairCode.empty() || game.live() || hdmiControl.running() ||
+           pleazyng_dv_bars_active() || companionShowing();
     }
     static uint32_t companionButton(Companion::Action action){
         switch(action){

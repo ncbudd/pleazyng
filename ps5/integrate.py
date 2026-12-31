@@ -973,11 +973,17 @@ extern "C" void pleazyng_background(){
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
     using Remote=plz::CompanionHost;
     auto event=h.companionTick();
-    if(event.action==Remote::None || app.isPlaybackStarting())return;
+    if(event.action==Remote::None && !h.companion.enabled())return;
     auto sm=app.getScreenManager();
     if(!sm)return;
     auto current=sm->getCurrentScreenId();
     auto p=app.getPlaybackController();
+    if(h.musicPeerTick(p,event,app.isPlaybackStarting(),current==evo::ScreenId::Player,
+                       current==evo::ScreenId::MainMenu && h.visible,!evo_pt_is_active())){
+        if(current==evo::ScreenId::Player)sm->returnFromPlayback();
+        return;
+    }
+    if(event.action==Remote::None || event.action==Remote::MusicConnect || app.isPlaybackStarting())return;
     if(current==evo::ScreenId::MainMenu && !h.visible)return;
     if(auto key=h.companionButton(event.action)){
         sm->handleInput(key,key,0);

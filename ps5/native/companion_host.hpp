@@ -4,7 +4,7 @@
 
 namespace plz {
 // One controller per active profile. All descriptors and counters have a
-// single owner. Each UI tick reads at most 8 KiB and dispatches one message.
+// single owner. Each UI tick reads at most 24 KiB and dispatches one message.
 class CompanionHost {
     using Text=std::string;
     using Clock=std::chrono::steady_clock;
@@ -111,7 +111,7 @@ private:
             if(opcode!=1 || !protocol.authenticate(data))return false;
             phase=Ready;failures=0;deadline=now+std::chrono::seconds(90);
             return sendJson(R"({"type":"authSuccess"})") &&
-                sendJson(R"({"t":36,"d":{"name":"Pleazyng PS5","id":"ps5","platform":"ps5","role":"host"}})");
+                sendJson(R"({"t":36,"d":{"name":"Pleazyng PS5","id":"ps5","platform":"ps5","role":"host","musicConnectVersion":1}})");
         }
         Text clear;
         if(opcode!=2 || !protocol.packet(false,data,clear))return false;
@@ -166,6 +166,7 @@ public:
     CompanionHost()=default;
     ~CompanionHost(){stop();}
     bool enabled()const{return server>=0;}
+    bool writable()const{return connected() && tx.size()<32000;}
     bool connected()const{return phase==Ready;}
     bool broadcasting()const{return advertised;}
     Text address()const{return ip+":"+std::to_string(port);}
@@ -214,7 +215,7 @@ public:
         if(sock<0)return event;
         if(now>=deadline || !writeSome()){disconnect();return event;}
         if(rx.size()<65544){
-            char buffer[8192];
+            char buffer[24576];
             auto n=recv(sock,buffer,std::min(sizeof buffer,65544-rx.size()),0);
             if(!n || (n<0 && !again())){disconnect();return event;}
             if(n>0)rx.append(buffer,size_t(n));

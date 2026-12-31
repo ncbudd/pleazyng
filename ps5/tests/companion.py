@@ -42,6 +42,51 @@ def receive(file):
     return file.read(struct.unpack('>H', file.read(2))[0] if size == 126 else size)
 
 
+def music_exchange(sock, send, read):
+    sent, received = 1, 3
+
+    def request(op, **fields):
+        nonlocal sent, received
+        token = os.urandom(16).hex()
+        raw = json.dumps(dict(op=op, **fields), ensure_ascii=False, separators=(',', ':')).encode()
+        chunks = [raw[i:i+16384] for i in range(0, len(raw), 16384)]
+        for i, data in enumerate(chunks):
+            sock.sendall(send(sent, 47, dict(v=1, id=token, reply=False, i=i, n=len(chunks),
+                                           data=base64.b64encode(data).decode())))
+            sent += 1
+            assert read(received)['t'] == 38
+            received += 1
+        total, parts = None, []
+        while total is None or len(parts) < total:
+            message = read(received)
+            received += 1
+            frame = message['d']
+            assert message['t'] == 47 and frame['v'] == 1 and frame['id'] == token and frame['reply'] is True
+            if total is None:
+                total = frame['n']
+            assert 1 <= total == frame['n'] <= 256 and frame['i'] == len(parts)
+            parts.append(base64.b64decode(frame['data'], validate=True))
+        return json.loads(b''.join(parts))
+
+    assert request('state')['empty']
+    tracks = [dict(id='22' if i % 2 else '11', server='ServerA', backend='jellyfin',
+                   title=f'Track {i} 🎧', album='Session', duration=9000) for i in range(500)]
+    queue = dict(version=1, items=tracks, order=list(range(499, -1, -1)), cursor=2,
+                 repeat='all', shuffled=True, playing=True, position=1250)
+    ready = request('prepare', queue=queue)
+    assert ready['ok'] and request('state')['empty']
+    assert request('commit', ticket=ready['ticket'], position=1250, playing=False)['ok']
+    state = request('state')
+    assert state['position'] == 1250 and state['playing'] is False
+    assert state['queue'] == dict(queue, playing=False)
+    rev = state['revision']
+    assert 'queue' not in request('state', revision=rev)
+    paused = request('control', revision=rev, action='play', args={})
+    assert paused['ok'] and paused['state']['playing']
+    assert not request('control', revision=rev, action='stop', args={})['ok']
+    assert request('control', revision=paused['state']['revision'], action='stop', args={})['state']['empty']
+
+
 def test(host, backend):
     address, code, installation = host.stdout.readline().split()
     if backend == 'home':
@@ -49,7 +94,7 @@ def test(host, backend):
     elif backend == 'direct':
         ikm, label = b'office', b'direct-plex-discovery'
     else:
-        ikm, label = fields('servera', 'userb'), b'jellyfin-secret'
+        ikm, label = fields('servera', 'user1' if backend == 'music-peer' else 'userb'), b'jellyfin-secret'
     identity = derive(ikm, b'plezy-remote-v1', label)
     discovery = derive(identity, b'', b'discovery')
     beacon = json.loads(host.stdout.readline())
@@ -59,7 +104,7 @@ def test(host, backend):
     assert beacon['hmac'] == mac(discovery, fields('1', tag, 'Pleazyng PS5', 'ps5', client, '5151', '192.168.1.2')).hex()
     context = 'v1.' + base64.urlsafe_b64encode(mac(identity, b'auth-context-id')[:16]).decode().rstrip('=')
     old_frame = None
-    for attempt in ('unpaired', 'other-user', 'first', 'second'):
+    for attempt in (('music',) if backend == 'music-peer' else ('unpaired', 'other-user', 'first', 'second')):
         with socket.create_connection(('127.0.0.1', int(address.split(':')[1])), timeout=4) as sock, sock.makefile('rb') as file:
             key = base64.b64encode(os.urandom(16))
             sock.sendall(b'GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n'
@@ -80,6 +125,8 @@ def test(host, backend):
             nonce = os.urandom(32)
             salt = base64.b64decode(challenge['nonce']) + nonce
             user = 'plex-direct' if backend == 'direct' else 'UserB'
+            if attempt == 'music':
+                user = 'user1'
             if attempt == 'other-user':
                 user = 'Unrelated'
             secret = derive(os.urandom(16) if attempt == 'unpaired' else bytes.fromhex(code), identity, b'plezy-remote-pairing-v2')
@@ -94,13 +141,16 @@ def test(host, backend):
             enc = AESGCM(derive(derive(secret, salt, b'plezy-session-v1'), b'', b'encryption'))
             def read(index):
                 return json.loads(enc.decrypt(struct.pack('>IQ', 1, index), receive(file), None))
-            def send(index, cmd):
-                return frame(2, enc.encrypt(struct.pack('>IQ', 2, index), json.dumps({'t': cmd, 'd': None}).encode(), None))
+            def send(index, cmd, data=None):
+                return frame(2, enc.encrypt(struct.pack('>IQ', 2, index), json.dumps({'t': cmd, 'd': data}).encode(), None))
             assert read(0)['type'] == 'authSuccess'
-            assert read(1)['t'] == 36
+            info = read(1)
+            assert info['t'] == 36 and info['d']['musicConnectVersion'] == 1
             sock.sendall(frame(9, b'ok') + send(0, 34))
             assert receive(file) == b'ok' and read(2)['t'] == 35
-            if attempt == 'first':
+            if attempt == 'music':
+                music_exchange(sock, send, read)
+            elif attempt == 'first':
                 old_frame = send(1, 0)
                 sock.sendall(old_frame + send(2, 4))
                 assert read(3)['t'] == 38 and read(4)['t'] == 38
@@ -115,6 +165,15 @@ def test(host, backend):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == 'music-peer':
+        with subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, text=True) as process:
+            try:
+                test(process, 'music-peer')
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+        print('Encrypted Music Connect queue handoff and control passed')
+        sys.exit(0)
     for backend in ('home', 'direct', 'media'):
         with subprocess.Popen([sys.argv[1], backend], stdout=subprocess.PIPE, text=True) as process:
             try:

@@ -82,7 +82,7 @@
     void loadMusic(){
         if(music.loaded)return;
         music.loaded=true;
-        auto raw=readSmall(musicFile(),4u<<20);
+        auto raw=readSmall(musicFile(),8u<<20);
         if(raw.empty())return;
         Json j(cJSON_Parse(raw.c_str()),cJSON_Delete);
         auto read=[this](cJSON *a,vector<Song>& out,size_t limit){
@@ -93,7 +93,7 @@
                 if(safeSong(s))out.push_back(s);
             }
         };
-        read(prop(j.get(),"queue"),music.queue,1500);
+        read(prop(j.get(),"queue"),music.queue,4096);
         read(prop(j.get(),"history"),music.history,100);
         music.repeat=cJSON_IsTrue(prop(j.get(),"repeat"));
         music.one=!music.repeat && cJSON_IsTrue(prop(j.get(),"repeatOne"));
@@ -108,7 +108,7 @@
                 music.original.push_back(size_t(entry->valueint));
             }
         }
-        auto i=Party::number(j.get(),"index",1500);
+        auto i=Party::number(j.get(),"index",4095);
         if(i>=0 && size_t(i)<music.queue.size())music.index=size_t(i);
         auto lists=prop(j.get(),"playlists");
         if(cJSON_IsArray(lists))for(auto a=lists->child;a && music.lists.size()<64;a=a->next){
@@ -145,7 +145,7 @@
             cJSON_AddItemToObject(o,"tracks",write(pair.second));cJSON_AddItemToArray(lists,o);
         }
         string raw=asJson(j.get()),file=musicFile(),tmp=file+".tmp";
-        if(raw.empty() || raw.size()>(4u<<20)){page.hint="Music library exceeds save capacity.";return false;}
+        if(raw.empty() || raw.size()>(8u<<20)){page.hint="Music library exceeds save capacity.";return false;}
         auto f=std::fopen(tmp.c_str(),"wb");
         bool ok=f && std::fwrite(raw.data(),1,raw.size(),f)==raw.size();
         if(f && std::fclose(f))ok=false;
@@ -219,7 +219,7 @@
         return true;
     }
     void enqueue(vector<Song> songs,bool next){
-        if(songs.empty() || songs.size()+music.queue.size()>1500){page.hint="A queue holds up to 1500 tracks.";return;}
+        if(songs.empty() || songs.size()+music.queue.size()>4096){page.hint="A queue holds up to 4096 tracks.";return;}
         auto at=next && !music.queue.empty()?music.queue.begin()+music.index+1:music.queue.end();
         music.original.clear();music.queue.insert(at,songs.begin(),songs.end());music.exhausted=false;
         page.hint="Added "+std::to_string(songs.size())+" to the queue";saveMusic();

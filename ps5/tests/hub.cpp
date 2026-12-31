@@ -1383,6 +1383,60 @@ static int levelFixture=100;
 int pleazyng_volume(){return levelFixture;}
 void pleazyng_set_volume(int level){levelFixture=level;}
 
+struct CompanionPlayer {
+    struct Source {std::string provider,item_id;} source;
+    bool paused=true,live=false,active=true;
+    double pos=2;
+    bool isActive(){return active;}
+    bool isPaused(){return paused;}
+    bool isMusicMode(){return audio;}
+    bool audio=true;
+    void setPaused(bool value){paused=value;}
+    std::string getCurrentFilePath(){return {};}
+    bool isScrubbing(){return false;}
+    bool isLiveSource(){return live;}
+    double getDurationSeconds(){return 9;}
+    double getPositionSeconds(){return pos;}
+    Source& getSource(){return source;}
+    void seekTo(double target){pos=target;}
+    void togglePause(){paused=!paused;}
+    void stopPlayback(){active=false;}
+    bool playNextVideo(){return false;}
+    void jumpChapter(int){}
+};
+
+static void musicPeerFixture(){
+    using namespace plz;
+    Hub h;h.home();
+    auto code=CompanionProtocol::randomId(),install=CompanionProtocol::randomId();
+    CompanionProtocol::Identity account{Hub::Backend::MediaBrowser,"ServerA","user1",{}};
+    h.companionSource="jellyfin";h.companionServer=account.server;
+    h.companionAccount=h.companionCredentials("jellyfin").binding;
+    assert(!h.companionAccount.empty() && h.companion.start("127.0.0.1",account,code,install));
+    CompanionProtocol protocol;assert(protocol.configure(account,code,install));
+    std::printf("%s %s %s\n%s\n",h.companion.address().c_str(),code.c_str(),install.c_str(),
+                protocol.beacon("192.168.1.2",5151,1800000000).c_str());
+    std::fflush(stdout);
+    CompanionPlayer p;p.active=false;
+    bool stopped=false;
+    auto until=Hub::HomeClock::now()+std::chrono::seconds(20);
+    while(Hub::HomeClock::now()<until){
+        auto event=h.companionTick();
+        if(stopped && !h.companion.connected())return;
+        if(h.musicPeerTick(&p,event,false,p.active,!p.active,true))stopped=true;
+        if(callback){
+            assert(url.find("IncludeItemTypes=Audio&Ids=11,22")!=string::npos);
+            reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Audio"}]})");
+        }
+        if(!h.startingMusic.offer.songs.empty()){
+            assert(evo::ProviderHostScreen::promoted=="evo://jellyfin/a:22");
+            p.active=true;p.source={"jellyfin","a:22"};
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    assert(false && "Music Connect transaction did not complete");
+}
+
 static void companionChecks(){
     using namespace plz;
     using R=CompanionHost;
@@ -1431,32 +1485,131 @@ static void companionChecks(){
     h.companionVolume({R::Volume,R"({"d":{"volume":101}})"});assert(levelFixture==37);
     assert(h.companionButton(R::Select)==evo::PadButtons::Cross);
     assert(h.companionButton(R::Back)==evo::PadButtons::Circle);
-    struct Player {
-        struct Source {string provider,item_id;} source;
-        bool paused=true,live=false,active=true;
-        double pos=2;
-        bool isActive(){return active;}
-        bool isPaused(){return paused;}
-        bool isScrubbing(){return false;}
-        bool isLiveSource(){return live;}
-        double getDurationSeconds(){return 9;}
-        double getPositionSeconds(){return pos;}
-        Source& getSource(){return source;}
-        void seekTo(double target){pos=target;}
-        void togglePause(){paused=!paused;}
-        void stopPlayback(){active=false;}
-        bool playNextVideo(){return false;}
-        void jumpChapter(int){}
-    } p;
+    CompanionPlayer p;
     h.companionTransport(&p,R::Play);h.companionTransport(&p,R::Play);assert(!p.paused);
     h.companionTransport(&p,R::Pause);h.companionTransport(&p,R::Pause);assert(p.paused);
     h.companionTransport(&p,R::Forward);assert(p.pos==9);
     p.live=true;h.companionTransport(&p,R::Rewind);assert(p.pos==9);
     p.live=false;h.companionTransport(&p,R::Rewind);assert(!p.pos);
     assert(h.companionTransport(&p,R::Stop) && !p.active);
+    // Dart MusicConnectChannel sends ordered 16 KiB fragments. Check a split
+    // through a multi-byte codepoint, interleaving, stale and short frames.
+    string id(32,'a'),token,body;
+    using Channel=Hub::MusicChannel;
+    auto now=Hub::HomeClock::now();
+    auto incoming=[](string s){
+        auto i=s.find("\"reply\":true");assert(i!=string::npos);
+        s.replace(i,12,"\"reply\":false");return s;
+    };
+    Channel tx,rx;
+    auto large=string(Channel::chunk-1,'x')+"🎧"+string(Channel::chunk,'y');
+    tx.answer(id,large);
+    auto first=incoming(tx.pull()),second=incoming(tx.pull()),last=incoming(tx.pull());
+    assert(tx.pull().empty() && !rx.receive(second,token,body,now));
+    assert(!rx.receive(first,token,body,now));
+    assert(!rx.receive(last,token,body,now) && rx.request.empty());
+    assert(!rx.receive(first,token,body,now));
+    assert(!rx.receive(second,token,body,now+std::chrono::seconds(16)) && rx.request.empty());
+    assert(!rx.receive(first,token,body,now) && !rx.receive(second,token,body,now));
+    assert(rx.receive(last,token,body,now) && token==id && body==large);
+    auto malformed=first.substr(0,first.find("\"data\":"))+R"("data":"eA=="}})";
+    assert(!rx.receive(malformed,token,body,now) && rx.request.empty());
+
+    h.companionSource="jellyfin";h.companionServer="jelly-one";
+    bool stopped=false;
+    auto parse=[](const string& data){return CompanionProtocol::parse(data);};
+    auto call=[&](const string& data,bool allowed=true){
+        auto msg=parse(data);assert(msg);
+        return h.musicRequest(&p,id,msg.get(),allowed,true,stopped);
+    };
+    auto accepted=[&](const string& text){return bool(cJSON_IsTrue(prop(parse(text).get(),"ok")));};
+    auto result=[&](){
+        auto value=h.channel.body;assert(!h.channel.pull().empty() && h.channel.reply.empty());
+        return value;
+    };
+    string state=R"({"op":"state"})";
+    assert(!accepted(call(state,false)) && str(parse(call(state)).get(),"revision")=="idle");
+    const string queue=R"({"version":1,"items":[{"id":"11","server":"jelly-one","backend":"jellyfin","title":"Alpha","duration":9000},{"id":"22","server":"jelly-one","backend":"jellyfin","title":"Beta"},{"id":"11","server":"jelly-one","backend":"jellyfin","title":"Again"}],"order":[2,1,0],"cursor":1,"repeat":"all","shuffled":true,"position":1234,"playing":false})";
+    auto prepare=R"({"op":"prepare","queue":)"+queue+"}";
+    for(auto change:std::vector<std::pair<string,string>>{{"2,1,0","1,1,0"},{"jelly-one","unpaired"},
+           {"Alpha","https://server/path"},{"\"duration\":9000","\"url\":\"file\""},{"\"11\"","\"..\""}}){
+        auto invalid=prepare;invalid.replace(invalid.find(change.first),change.first.size(),change.second);
+        assert(!accepted(call(invalid)) && !callback);
+    }
+    assert(call(prepare).empty());
+    assert(url=="https://jelly.example.org/media/Users/user1/Items?IncludeItemTypes=Audio&Ids=11,22");
+    reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Movie"}]})");
+    h.pumpCheck(&p,true);assert(!accepted(result()) && h.readyMusic.ticket.empty());
+    auto verified=R"({"Items":[{"Id":"22","Type":"Audio"},{"Id":"11","Type":"Audio"}]})";
+    assert(call(prepare).empty());
+    h.resetMusicPeer(false);reply(verified);
+    assert(h.readyMusic.ticket.empty() && !h.checking);
+    assert(call(prepare).empty());reply(verified);switchedAccount=true;
+    h.pumpCheck(&p,true);assert(!accepted(result()));switchedAccount=false;
+    auto reserve=[&](){
+        assert(call(prepare).empty());reply(verified);h.pumpCheck(&p,true);
+        auto value=parse(result());auto ticket=str(value.get(),"ticket");
+        assert(CompanionProtocol::validHex(ticket));return ticket;
+    };
+    auto commit=[](string ticket){
+        return R"({"op":"commit","position":1250,"playing":false,"ticket":")"+ticket+R"("})";
+    };
+    auto ticket=reserve();
+    assert(accepted(call(R"({"op":"cancel","ticket":")"+ticket+R"("})")) && !accepted(call(commit(ticket))));
+    ticket=reserve();h.readyMusic.until={};assert(!accepted(call(commit(ticket))));
+    ticket=reserve();assert(h.music.queue.empty() && call(commit(ticket)).empty());
+    assert(evo::ProviderHostScreen::promoted=="evo://jellyfin/a:22");
+    assert(call(commit(ticket))==R"({"pending":true})");
+    p.active=true;p.paused=false;p.source={"jellyfin","a:11"};
+    h.confirmMusic(&p,false,true);assert(h.music.queue.empty() && h.channel.body.empty());
+    p.source.item_id="a:22";p.audio=false;h.confirmMusic(&p,false,true);assert(!h.music.bound);
+    p.audio=true;h.confirmMusic(&p,false,true);h.confirmMusic(&p,false,true);
+    assert(accepted(result()) && h.music.bound && p.paused && p.pos==1.25);
+    assert(h.music.queue.front().title=="Again" && h.music.index==1 && h.music.repeat);
+    auto serial=h.music.serial;h.resetMusicPeer(false);
+    assert(accepted(call(commit(ticket))) && serial==h.music.serial);
+    auto snapshot=call(state);auto doc=parse(snapshot);
+    assert(snapshot.find("evo://")==string::npos && snapshot.find("Authorization")==string::npos);
+    auto q=prop(doc.get(),"queue");
+    assert(str(prop(q,"items")->child,"title")=="Alpha" && prop(q,"order")->child->valueint==2);
+    auto rev=str(doc.get(),"revision");
+    assert(!prop(parse(call(R"({"op":"state","revision":")"+rev+R"("})")).get(),"queue"));
+    auto control=[&](string action,string args="{}",string known=""){
+        if(known.empty())known=h.musicRevision(&p);
+        return call(R"({"op":"control","revision":")"+known+R"(","action":")"+action+R"(","args":)"+args+"}");
+    };
+    assert(accepted(control("play")) && !p.paused && !accepted(control("pause","{}",rev)));
+    auto held=parse(call(R"({"op":"freeze","revision":")"+h.musicRevision(&p)+R"("})"));
+    auto resume=R"({"op":"resume","ticket":")"+str(held.get(),"ticket")+R"("})";
+    assert(p.paused && accepted(call(resume)) && !p.paused && !accepted(call(resume)));
+    assert(accepted(control("volume",R"({"volume":32.8})")) && levelFixture==33);
+    assert(accepted(control("sleep",R"({"endOfTrack":true})")) && plztv::playbackTools.endSleep);
+    assert(accepted(control("sleep",R"({"endOfTrack":false,"milliseconds":5000})")));
+    assert(Party::number(parse(call(state)).get(),"sleepMs",5000)>0);
+    assert(accepted(control("sleep",R"({"endOfTrack":false})")));
+    assert(accepted(control("reorder",R"({"index":1,"to":0})")) && !h.music.index);
+    assert(accepted(control("remove",R"({"index":2})")) && h.music.queue.size()==2);
+    assert(accepted(control("shuffle")) && h.music.original.empty() && h.music.index==0);
+    assert(accepted(control("repeat",R"({"mode":"one"})")) && h.music.one);
+    assert(accepted(control("clear")) && h.music.queue.size()==1);
+    assert(control("addNext",R"({"tracks":)"+queue+"}").empty());
+    reply(verified);h.pumpCheck(&p,true);assert(accepted(result()) && h.music.queue[1].title=="Alpha");
+    assert(control("jump",R"({"index":1})").empty());
+    p.source.item_id="a:11";h.confirmMusic(&p,false,true);h.confirmMusic(&p,false,true);
+    assert(accepted(result()) && h.music.bound && h.music.index==1);
+    assert(accepted(control("stop")) && stopped && !p.active);
+    h.resetMusicPeer(true);assert(!accepted(call(commit(ticket))));
+    h.companionSource="direct";h.companionServer="first";
+    auto plex=R"({"op":"prepare","queue":{"version":1,"items":[{"id":"33","server":"first","backend":"plex"}],"order":[0],"cursor":0,"repeat":"off","shuffled":false,"position":0,"playing":true}})";
+    assert(call(plex).empty() && url=="https://plex.example/library/metadata/33");
+    reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"33","type":"track"}]}})");
+    h.pumpCheck(&p,true);assert(accepted(result()));
+    h.companionServer="other";assert(!accepted(call(plex)) && !callback);
+    std::remove(h.musicFile().c_str());levelFixture=100;
 }
 
 int main(int argc,char** argv){
+    if(argc==2 && !std::strcmp(argv[1],"music-peer")){musicPeerFixture();return 0;}
     companionChecks();
     subtitleStoreChecks();
     subtitleUploadChecks();

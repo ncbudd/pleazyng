@@ -72,6 +72,10 @@ The normal controller suite simulates account responses. It exercises the app HT
 3. Check play, pause, seek limits, intro and credits markers, track menus, stream quality, previous and next songs, volume, mute and stop. Verify that a live source ignores seeks, room controls respect the host policy and bitstream audio remains untouched.
 4. Stop receiving and enable the same source. Confirm the remembered phone reconnects. Forget the pairing and confirm the old phone needs a new code. Switch profiles, sign out and restart separately. Confirm the listener closes, no code appears in saved history or logs, and the receiver stays off on cold launch. Check Wi-Fi loss, recovery and a LAN with broadcast blocked.
 
+5. Choose the PS5 in the phone's music output picker. Send a paused, shuffled playlist with duplicates and a nonzero position. Check that the console starts the right occurrence, preserves pause and does not display a resume prompt. Repeat while playing. Test the same item on a different server and an unavailable item. A failed preparation must leave the original queue untouched.
+6. On the phone, move an occurrence across the current track, remove it, add tracks next and at the end, clear upcoming, change repeat and toggle shuffle. Confirm the PS5 queue and displayed position update. Test pause, resume, seek, sleep, volume and stop. Try an edit on the console while the phone has a stale revision. Verify the phone refreshes.
+7. Pull playback from the PS5. Check source pause, destination position and resumption on failed delivery. Drop the LAN after commit and reconnect without restarting the receiver. Check that the same transaction cannot start a second track. Test account switching, expired tickets and delayed metadata replies. Confirm that local files, mixed backends and video IDs cannot be transferred.
+
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.

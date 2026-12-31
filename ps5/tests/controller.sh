@@ -196,6 +196,9 @@ with zipfile.ZipFile(d / 'illustrated.epub', 'w', zipfile.ZIP_DEFLATED) as z:
         z.write(d / 'play.jpg', f'OPS/{name}.jpg')
 PYFIX
 (cd "$tmp" && ./controller)
+mkdir -p "$tmp/music-peer"
+music_peer="$(realpath ps5/tests/companion.py)"
+(cd "$tmp/music-peer" && "$peer_python" -B "$music_peer" "$tmp/controller" music-peer)
 python3 ps5/tests/grid.py "$tmp/controller"
 for color in red blue; do
   hz=440
