@@ -1573,13 +1573,6 @@ capture_request = job("capture-candidate")
 trusted_gate = job("validate-trusted-ref")
 candidate_intel = job("candidate-intel")
 native_isolation = (ROOT / ".github/workflows/native-emulator-isolation.yml").read_text(encoding="utf-8")
-require(
-    "|| 'macos-26' }}" in candidate_intel
-    and "|| 'xcode-27' }}" not in candidate_intel
-    and "group: xcode-hosted-${{ github.run_id }}-${{ needs.select-runners.outputs.intel_rosetta == 'private' && 'intel-rosetta' || 'hosted' }}" in candidate_intel
-    and "queue: max" in candidate_intel,
-    "The Rosetta candidate must serialize with hosted Apple jobs when using hosted capacity",
-)
 containment = job_block(native_isolation, "containment")
 apple_runner = json.dumps({
     "group": "private-apple-builds",
@@ -1591,8 +1584,17 @@ apple_route = (
     + apple_runner + "}', github.run_id, strategy.job-index))"
 )
 require(
-    '["linux-x64","windows-x64","macos-arm64"]' in containment and apple_route in containment,
-    "Standalone containment must include the private Apple Silicon JIT job with run and matrix labels",
+    "needs.select-runners.outputs.intel_rosetta == 'private'" in candidate_intel
+    and "|| 'macos-26' }}" not in candidate_intel
+    and '"group":"private-apple-builds"' in candidate_intel
+    and "group: xcode-private-${{ github.run_id }}-intel-rosetta" in candidate_intel
+    and "queue: max" in candidate_intel
+    and '["linux-x64","windows-x64","macos-arm64"]' in containment
+    and apple_route in containment
+    and '"group":"ng-shared-main-jit"' in native_isolation
+    and '"group":"packer-windows"' in native_isolation
+    and '"group":"private-apple-builds"' in native_isolation,
+    "Rosetta and isolation lanes must require compatible private JIT capacity",
 )
 require(
     "uses: ./.github/workflows/ci.yml" in captured_ci

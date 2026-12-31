@@ -5,7 +5,7 @@ run-name: headless-ui-qa:${{ github.sha }}
 on:
   push:
     branches:
-      - qa/headless-build-qualification-20261218
+      - main
     paths:
       - ".maestro/**"
       - "android/**"

@@ -174,7 +174,7 @@ def main():
                              repository=result['repository'], event=os.environ.get('GITHUB_EVENT_NAME', ''),
                              ref=result['source_ref'], actor=os.environ.get('GITHUB_ACTOR', ''),
                              workflow=args.workflow, apple_pool='private')
-                route = 'private' if intel['routes']['macos_arm64'] == 'private' else 'public'
+                route = 'private' if intel['routes']['macos_arm64'] == 'private' else 'unavailable'
                 output.write(f'intel_rosetta={route}\n')
             for key, route in result['routes'].items():
                 output.write(f'{key}={route}\n')

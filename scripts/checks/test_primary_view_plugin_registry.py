@@ -65,16 +65,20 @@ class PrimaryViewPluginRegistryTest(unittest.TestCase):
 
     def test_workspace_probe_covers_every_desktop_release_architecture(self) -> None:
         for entry in (
-            '"platform":"linux","arch":"x64","runner":"ubuntu-24.04"',
-            '"platform":"linux","arch":"arm64","runner":"ubuntu-24.04-arm"',
-            '"platform":"windows","arch":"x64","runner":"windows-2025"',
-            '"platform":"windows","arch":"arm64","runner":"windows-11-vs2026-arm"',
-            '"platform":"macos","arch":"x64","runner":"macos-26-intel"',
-            '"platform":"macos","arch":"arm64","runner":"macos-26"',
+            '"platform":"linux","arch":"x64"',
+            '"platform":"linux","arch":"arm64"',
+            '"platform":"windows","arch":"x64","flutter_setup":"action"',
+            '"platform":"windows","arch":"arm64","flutter_setup":"git"',
+            '"platform":"macos","arch":"x64"',
+            '"platform":"macos","arch":"arm64"',
         ):
             with self.subTest(entry=entry):
                 self.assertIn(entry, self.workflow)
         self.assertIn("include: ${{ fromJSON(inputs.lane", self.workflow)
+        self.assertIn('"group":"ng-shared-main-jit"', self.workflow)
+        self.assertIn('"group":"packer-windows"', self.workflow)
+        self.assertIn('"group":"private-apple-builds"', self.workflow)
+        self.assertIn('"gha-{0}-{1}-desktop-workspace-views"', self.workflow)
         self.assertIn("scripts/checks/test_qualify_workspace_views.py", self.workflow)
 
     def test_linux_arm64_bootstraps_the_pinned_flutter_source_revision(self) -> None:

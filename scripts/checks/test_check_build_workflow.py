@@ -76,18 +76,16 @@ class BuildWorkflowGuardTest(unittest.TestCase):
             self.assertIn(f'"group":"{group}"', job["runs-on"])
         self.assertEqual(job["runs-on"].count("gha-{0}-{1}-containment"), 3)
 
-    def test_rosetta_candidate_serializes_with_hosted_apple_jobs(self):
+    def test_rosetta_candidate_requires_private_apple_jit_capacity(self):
         job = yaml.safe_load(self._workflow())['jobs']['candidate-intel']
 
-        self.assertIn("|| 'macos-26' }}", job['runs-on'])
+        self.assertIn("needs.select-runners.outputs.intel_rosetta == 'private'", job['if'])
+        self.assertIn('private-apple-builds', job['runs-on'])
+        self.assertNotIn("macos-26", job['runs-on'])
         self.assertEqual(
             job['concurrency'],
             {
-                'group': (
-                    "xcode-hosted-${{ github.run_id }}-"
-                    "${{ needs.select-runners.outputs.intel_rosetta == 'private' "
-                    "&& 'intel-rosetta' || 'hosted' }}"
-                ),
+                'group': 'xcode-private-${{ github.run_id }}-intel-rosetta',
                 'queue': 'max',
             },
         )

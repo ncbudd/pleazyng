@@ -40,10 +40,10 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("opus.dll", verify["run"])
         self.assertIn("Windows Steam Opus runtime was not installed", verify["run"])
 
-    def test_push_is_limited_to_the_qa_branch_and_relevant_sources(self) -> None:
+    def test_push_is_limited_to_main_and_relevant_sources(self) -> None:
         self.assertEqual(
             self.workflow["on"]["push"]["branches"],
-            ["qa/headless-build-qualification-20261218"],
+            ["main"],
         )
         paths = self.workflow["on"]["push"]["paths"]
         self.assertIn("integration_test/**", paths)
@@ -65,18 +65,22 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         matrix_variants = [json.loads(value) for value in re.findall(r"'(\[.*?\])'", matrix_include)]
         self.assertEqual(
             {
-                tuple(sorted((entry["arch"], entry["runner"], entry["flutter_setup"]) for entry in variant))
+                tuple(sorted((entry["arch"], entry["flutter_setup"]) for entry in variant))
                 for variant in matrix_variants
             },
             {
                 (
-                    ("arm64", "windows-11-vs2026-arm", "git"),
-                    ("x64", "windows-2025", "action"),
+                    ("arm64", "git"),
+                    ("x64", "action"),
                 ),
-                (("arm64", "windows-11-vs2026-arm", "git"),),
-                (("x64", "windows-2025", "action"),),
+                (("arm64", "git"),),
+                (("x64", "action"),),
             },
         )
+        self.assertIn('"group":"packer-windows"', job["runs-on"])
+        self.assertIn('"gha-{0}-{1}-windows-desktop-ui"', job["runs-on"])
+        self.assertNotIn("windows-2025", job["runs-on"])
+        self.assertNotIn("windows-11-vs2026-arm", job["runs-on"])
         steps = job["steps"]
         identity = next(step for step in steps if step.get("name") == "Record source and app identity")
         precache = next(step for step in steps if step.get("name") == "Precache Flutter Windows engine")

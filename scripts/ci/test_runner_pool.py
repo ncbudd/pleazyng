@@ -1,10 +1,14 @@
 import json
+import os
 from datetime import datetime, timedelta, timezone
-import unittest
 from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
 import yaml
 
-from runner_pool import PLATFORMS, REPOSITORY, capacity_receipt, plan
+from runner_pool import PLATFORMS, REPOSITORY, capacity_receipt, main, plan
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
@@ -145,6 +149,11 @@ class RunnerPoolTests(unittest.TestCase):
 
     def test_workflows_keep_native_architectures_and_fail_closed_on_missing_capacity(self):
         root = Path(__file__).resolve().parents[2]
+        build_jobs = yaml.safe_load((root / '.github/workflows/build.yml').read_text())['jobs']
+        candidate_intel = build_jobs['candidate-intel']
+        self.assertIn("needs.select-runners.outputs.intel_rosetta == 'private'", candidate_intel['if'])
+        self.assertIn('private-apple-builds', candidate_intel['runs-on'])
+        self.assertNotIn('macos-26', candidate_intel['runs-on'])
         for workflow in ('build', 'ci', 'tizen'):
             jobs = yaml.safe_load((root / f'.github/workflows/{workflow}.yml').read_text())['jobs']
             controller = jobs['select-runners']
@@ -157,21 +166,6 @@ class RunnerPoolTests(unittest.TestCase):
                 dependencies = [dependencies] if isinstance(dependencies, str) else dependencies
                 self.assertIn('select-runners', dependencies, (workflow, jobid))
                 if 'select-runners' in str(job.get('runs-on', '')):
-                    if jobid == 'candidate-intel':
-                        # The shared broker checks literal action and pool gates on the job itself.
-                        self.assertEqual(job['if'], jobs['release-ci']['if'])
-                        self.assertIn("inputs.action == 'release'", job['if'])
-                        self.assertIn("inputs.runner_pool == 'hybrid'", job['if'])
-                        # A caller prefix also matches its reusable workflow in broker admission.
-                        for caller in jobs.values():
-                            if 'uses' in caller and 'name' in caller:
-                                self.assertFalse(job['name'].startswith(caller['name'] + ' / '))
-                        self.assertIn("outputs.intel_rosetta == 'private'", job['runs-on'])
-                        self.assertIn("|| 'macos-26'", job['runs-on'])
-                        self.assertIn("github.actor == 'snapetech'", job['runs-on'])
-                        self.assertIn('capture-candidate', dependencies)
-                        self.assertEqual(job['permissions'], {'contents': 'read'})
-                        continue
                     self.assertEqual(job['steps'][0]['name'], 'Require available runner capacity', (workflow, jobid))
                     self.assertIn("== 'unavailable'", job['steps'][0]['if'])
         for jobid in ('build-windows', 'windows-store-native', 'windows-native-test'):
@@ -185,6 +179,25 @@ class RunnerPoolTests(unittest.TestCase):
     def test_invalid_pool_is_not_silently_replaced(self):
         with self.assertRaises(ValueError):
             self.plan('anything')
+
+    def test_rosetta_output_is_unavailable_without_fresh_private_apple_capacity(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            output_path = Path(scratch) / 'github-output'
+            result_path = Path(scratch) / 'runner-selection.json'
+            env = {
+                'GITHUB_REPOSITORY': REPOSITORY,
+                'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                'GITHUB_REF': 'refs/heads/main',
+                'GITHUB_ACTOR': 'snapetech',
+                'REQUESTED_RUNNER_POOL': 'hybrid',
+                'GITHUB_OUTPUT': str(output_path),
+            }
+            with patch.dict(os.environ, env, clear=True), patch.object(
+                sys, 'argv', ['runner_pool.py', '--workflow', '.github/workflows/build.yml', '--output', str(result_path)]
+            ):
+                main()
+            self.assertIn('intel_rosetta=unavailable', output_path.read_text())
+            self.assertTrue(result_path.is_file())
 
 
 if __name__ == '__main__':

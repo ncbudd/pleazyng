@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class IOSPodfileLockQualificationWorkflowTests(unittest.TestCase):
-    def test_exact_source_and_hosted_pinned_pod_resolution_are_preserved(self) -> None:
+    def test_exact_source_and_private_pinned_pod_resolution_are_preserved(self) -> None:
         workflow = (ROOT / ".github/workflows/ios-podfile-lock-qualification.yml").read_text()
         dispatcher = (ROOT / ".github/workflows/foldable-android.yml").read_text()
 
@@ -17,7 +17,9 @@ class IOSPodfileLockQualificationWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:\n\npermissions:", workflow)
         self.assertIn("source_sha: ${{ github.sha }}", dispatcher)
         self.assertIn('[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]', workflow)
-        self.assertIn("runs-on: macos-26", workflow)
+        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"labels":["self-hosted","macOS","ARM64","private-apple"', workflow)
+        self.assertNotIn("runs-on: macos-26", workflow)
         self.assertIn("scripts/flutter/load_sdk_pin.py --github-env", workflow)
         self.assertIn("gem install cocoapods --version 1.17.0", workflow)
         self.assertIn("flutter pub get --enforce-lockfile --no-example", workflow)

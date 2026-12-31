@@ -4,7 +4,7 @@ run-name: linux-ui-qa:${{ github.sha }}
 on:
   push:
     branches:
-      - qa/headless-build-qualification-20261218
+      - main
     paths:
       - ".maestro/jellyfin-demo/**"
       - "assets/**"
@@ -34,10 +34,8 @@ jobs:
       matrix:
         include:
           - arch: x64
-            runner: ubuntu-24.04
           - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{2},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-linux-desktop-ui"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch))) }}
     timeout-minutes: 100
     env:
       JELLYFIN_CONTAINER: pleazyng-linux-ui-${{ github.run_id }}-${{ matrix.arch }}

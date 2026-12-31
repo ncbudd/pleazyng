@@ -13,10 +13,10 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.steps = self.workflow["jobs"]["macos-ui"]["steps"]
 
-    def test_push_is_scoped_to_the_qa_branch_and_read_only_token(self) -> None:
+    def test_push_is_scoped_to_main_and_read_only_token(self) -> None:
         self.assertEqual(
             self.workflow["on"]["push"]["branches"],
-            ["qa/headless-build-qualification-20261218"],
+            ["main"],
         )
         self.assertIn(".github/workflows/macos-desktop-interactive-qa.yml", self.workflow["on"]["push"]["paths"])
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})

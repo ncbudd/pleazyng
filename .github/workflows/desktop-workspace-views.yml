@@ -1,7 +1,7 @@
 name: Desktop workspace views
 on:
   push:
-    branches: [qa/headless-build-qualification-20261218]
+    branches: [main]
     paths:
       - lib/main.dart
       - lib/utils/native_primary_view.dart
@@ -43,8 +43,8 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.lane == 'linux-x64' && '[{"platform":"linux","arch":"x64","runner":"ubuntu-24.04"}]' || inputs.lane == 'linux-arm64' && '[{"platform":"linux","arch":"arm64","runner":"ubuntu-24.04-arm"}]' || inputs.lane == 'windows-x64' && '[{"platform":"windows","arch":"x64","runner":"windows-2025","flutter_setup":"action"}]' || inputs.lane == 'windows-arm64' && '[{"platform":"windows","arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"}]' || inputs.lane == 'macos-x64' && '[{"platform":"macos","arch":"x64","runner":"macos-26-intel"}]' || inputs.lane == 'macos-arm64' && '[{"platform":"macos","arch":"arm64","runner":"macos-26"}]' || '[{"platform":"linux","arch":"x64","runner":"ubuntu-24.04"},{"platform":"linux","arch":"arm64","runner":"ubuntu-24.04-arm"},{"platform":"windows","arch":"x64","runner":"windows-2025","flutter_setup":"action"},{"platform":"windows","arch":"arm64","runner":"windows-11-vs2026-arm","flutter_setup":"git"},{"platform":"macos","arch":"x64","runner":"macos-26-intel"},{"platform":"macos","arch":"arm64","runner":"macos-26"}]') }}
-    runs-on: ${{ matrix.runner }}
+        include: ${{ fromJSON(inputs.lane == 'linux-x64' && '[{"platform":"linux","arch":"x64"}]' || inputs.lane == 'linux-arm64' && '[{"platform":"linux","arch":"arm64"}]' || inputs.lane == 'windows-x64' && '[{"platform":"windows","arch":"x64","flutter_setup":"action"}]' || inputs.lane == 'windows-arm64' && '[{"platform":"windows","arch":"arm64","flutter_setup":"git"}]' || inputs.lane == 'macos-x64' && '[{"platform":"macos","arch":"x64"}]' || inputs.lane == 'macos-arm64' && '[{"platform":"macos","arch":"arm64"}]' || '[{"platform":"linux","arch":"x64"},{"platform":"linux","arch":"arm64"},{"platform":"windows","arch":"x64","flutter_setup":"action"},{"platform":"windows","arch":"arm64","flutter_setup":"git"},{"platform":"macos","arch":"x64"},{"platform":"macos","arch":"arm64"}]') }}
+    runs-on: ${{ matrix.platform == 'macos' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS",{2},"private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-desktop-workspace-views"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch == 'arm64' && 'ARM64' || 'X64'))) || matrix.platform == 'windows' && fromJSON(format('{{"group":"packer-windows","labels":["self-hosted","Windows",{2},"on-demand","packer-windows","PlezyNG","gha-{0}-{1}-desktop-workspace-views"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch == 'arm64' && 'ARM64' || 'X64'))) || fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{2},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-desktop-workspace-views"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch))) }}
     name: Native workspace views (${{ matrix.platform }} / ${{ matrix.arch }})
     timeout-minutes: 35
     steps:

@@ -25,6 +25,7 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
         self.assertNotIn("runs-on: macos-26", workflow)
         self.assertIn('"group":"private-apple-builds"', workflow)
         self.assertIn('"private-apple"', workflow)
+        self.assertIn('"labels":["self-hosted","macOS","ARM64","private-apple"', workflow)
         self.assertIn("build_source:\n        description:", workflow)
         self.assertIn("type: boolean", workflow)
         self.assertNotIn("inputs.source_sha", workflow)
@@ -32,6 +33,7 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
         source_build = workflow.split("  ios-source-build:\n", maxsplit=1)[1].split("  ios:\n", maxsplit=1)[0]
         self.assertIn("gha-{0}-ios-source-build", source_build)
         self.assertIn("apple-scratch-job: ios", source_build)
+        self.assertIn('"group":"private-apple-builds"', source_build)
         self.assertIn("hosted-xcode-version: '26.5'", source_build)
         self.assertNotIn("require-duo-sdk: 'true'", source_build)
         self.assertNotIn("runs-on: xcode-27", source_build)

@@ -203,11 +203,11 @@ class ParseConfigTests(unittest.TestCase):
         )
         self.assertIn("include: ${{ fromJSON(inputs.variant == 'universal'", workflow)
         self.assertNotIn("inputs.variant == matrix.variant", workflow)
-        self.assertIn("runs-on: ${{ matrix.runner == 'macos-26' && fromJSON(format(", workflow)
+        self.assertIn("runs-on: ${{ matrix.route == 'private-apple-arm64' && fromJSON(format(", workflow)
         self.assertIn('"group":"private-apple-builds"', workflow)
         self.assertIn('"group":"ng-shared-main-jit"', workflow)
-        self.assertIn('"variant":"universal","runner":"ubuntu-24.04"', workflow)
-        self.assertIn('"variant":"amazon","runner":"macos-26"', workflow)
+        self.assertIn('"variant":"universal","route":"private-linux-x64"', workflow)
+        self.assertIn('"variant":"amazon","route":"private-apple-arm64"', workflow)
         self.assertIn('system-images;android-36.1;android-automotive;x86_64', workflow)
         self.assertIn(
             'system-images;android-36.1;android-automotive;arm64-v8a', workflow

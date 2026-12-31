@@ -17,9 +17,12 @@ class WindowsUiaProviderProbeTests(unittest.TestCase):
         cls.script = SCRIPT.read_text(encoding="utf-8")
         cls.integration_probe = INTEGRATION_PROBE.read_text(encoding="utf-8")
 
-    def test_probe_is_pinned_to_stock_hosted_x64_with_read_only_permissions(self):
+    def test_probe_is_pinned_to_stock_private_x64_with_read_only_permissions(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
-        self.assertEqual(self.workflow["jobs"]["probe"]["runs-on"], "windows-2025")
+        runner = self.workflow["jobs"]["probe"]["runs-on"]
+        self.assertIn('"group":"packer-windows"', runner)
+        self.assertIn('"X64"', runner)
+        self.assertNotIn("windows-2025", runner)
         self.assertIn("subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc", self.workflow["jobs"]["probe"]["steps"][2]["uses"])
         self.assertNotIn("install-patched-engine", self.workflow["jobs"]["probe"]["steps"][2]["run"] if "run" in self.workflow["jobs"]["probe"]["steps"][2] else "")
 

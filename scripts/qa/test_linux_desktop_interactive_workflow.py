@@ -22,18 +22,22 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         cls.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         cls.steps = cls.workflow["jobs"]["linux-ui"]["steps"]
 
-    def test_push_scope_is_the_qa_branch_and_permissions_are_read_only(self):
+    def test_push_scope_is_main_and_permissions_are_read_only(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         self.assertEqual(
             self.workflow["on"]["push"]["branches"],
-            ["qa/headless-build-qualification-20261218"],
+            ["main"],
         )
         self.assertTrue(self.workflow["on"]["push"]["paths"])
 
     def test_native_x64_and_arm64_lanes_are_distinct(self):
         lanes = self.workflow["jobs"]["linux-ui"]["strategy"]["matrix"]["include"]
         self.assertEqual([lane["arch"] for lane in lanes], ["x64", "arm64"])
-        self.assertEqual([lane["runner"] for lane in lanes], ["ubuntu-24.04", "ubuntu-24.04-arm"])
+        self.assertTrue(self.workflow["jobs"]["linux-ui"]["runs-on"].startswith("${{ fromJSON(format("))
+        self.assertIn('"group":"ng-shared-main-jit"', self.workflow["jobs"]["linux-ui"]["runs-on"])
+        self.assertIn('"gha-{0}-{1}-linux-desktop-ui"', self.workflow["jobs"]["linux-ui"]["runs-on"])
+        self.assertEqual(set(lanes[0]), {"arch"})
+        self.assertEqual(set(lanes[1]), {"arch"})
 
     def test_guest_ui_unit_tests_run_after_native_atspi_dependencies_are_installed(self):
         dependency_step = next(

@@ -16,6 +16,7 @@
 
 - On PS5, ANVIL Fast retries a smaller model input immediately after an inference overrun and waits for sustained spare time before increasing resolution.
 
+- Route platform qualification through native private JIT runners only, including Intel macOS, iOS, and desktop Linux/Windows UI checks; run interactive qualification from main.
 - Match Xbox HDMI refresh rates to playback when the display supports it. Briefly pause motion smoothing after repeated late frames and retry a failed hardware decoder in the affected Multiview pane.
 - Keep whole HLS segments within recording timers even when playlists specify fractions of a millisecond.
 - Show foreground FEL and neural processing counts and timing in PS5 playback diagnostics. Switch 2 and Xbox reports now link each playback session to its timing measurements.

@@ -32,13 +32,13 @@ permissions:
 jobs:
   automotive:
     name: Android Automotive / ${{ matrix.variant }}
-    runs-on: ${{ matrix.runner == 'macos-26' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-automotive"]}}', github.run_id, strategy.job-index)) || fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-automotive"]}}', github.run_id, strategy.job-index)) }}
+    runs-on: ${{ matrix.route == 'private-apple-arm64' && fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-automotive"]}}', github.run_id, strategy.job-index)) || fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-automotive"]}}', github.run_id, strategy.job-index)) }}
     timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.variant == 'universal' && '[{"variant":"universal","runner":"ubuntu-24.04","artifact":"android-apk","apk":"pleazyng-automotive-music.apk"}]' || inputs.variant == 'amazon' && '[{"variant":"amazon","runner":"macos-26","artifact":"android-variant-automotive","apk":"pleazyng-amazon-automotive.apk"}]' || '[{"variant":"universal","runner":"ubuntu-24.04","artifact":"android-apk","apk":"pleazyng-automotive-music.apk"},{"variant":"amazon","runner":"macos-26","artifact":"android-variant-automotive","apk":"pleazyng-amazon-automotive.apk"}]') }}
+        include: ${{ fromJSON(inputs.variant == 'universal' && '[{"variant":"universal","route":"private-linux-x64","artifact":"android-apk","apk":"pleazyng-automotive-music.apk"}]' || inputs.variant == 'amazon' && '[{"variant":"amazon","route":"private-apple-arm64","artifact":"android-variant-automotive","apk":"pleazyng-amazon-automotive.apk"}]' || '[{"variant":"universal","route":"private-linux-x64","artifact":"android-apk","apk":"pleazyng-automotive-music.apk"},{"variant":"amazon","route":"private-apple-arm64","artifact":"android-variant-automotive","apk":"pleazyng-amazon-automotive.apk"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
