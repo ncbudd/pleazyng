@@ -727,6 +727,8 @@ typedef struct {
 
 typedef struct {
     plz_flow_job work;
+    void (*stage)(void *,int,int);
+    void *stage_context;
     plz_compute *compute;
     int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped, anvil_factor;
     int anvil_gpu, anvil_unavailable, pixel_used, retried_setup;
@@ -930,8 +932,7 @@ static inline __m128i plz_blend8(__m128i still,__m128i warp,unsigned weight){
                            _mm_srli_epi32(_mm_add_epi32(hi,round),9));
 }
 
-static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
-    (void)thread;(void)threads;
+static void plz_motion_rows(void *arg,int job,int jobs){
     plz_flow_job *ctx=arg;
     const AVFrame *a=ctx->a,*b=ctx->b;
     AVFrame *m=ctx->m;
@@ -1022,6 +1023,28 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
     ctx->tiles[job]=tiles;ctx->poor[job]=poor;
 }
 
+static void plz_motion_worker(void *arg,int job,int thread,int jobs,int threads){
+    (void)thread;(void)threads;
+    plz_motion *s=arg;
+    s->stage(s->stage_context,job,jobs);
+}
+
+// Snapshot and search are sequential. Reuse one worker pool per decoder.
+// Slice execution joins every job before the caller releases its context.
+static void plz_motion_stage(plz_motion *s,int height,void (*stage)(void *,int,int),void *context){
+    if(height>=480 && !s->workers)
+        avpriv_slicethread_create(&s->workers,s,plz_motion_worker,NULL,height>=2160?6:4);
+    if(!s->workers || height<480){
+        stage(context,0,1);
+        return;
+    }
+    s->stage=stage;
+    s->stage_context=context;
+    avpriv_slicethread_execute(s->workers,PLZ_FLOW_BANDS,0);
+    s->stage=NULL;
+    s->stage_context=NULL;
+}
+
 static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t started){
     s->pixel_used=s->anvil_gpu=s->anvil_unavailable=0;
     s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_factor=0;
@@ -1066,9 +1089,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
                            .pixel=pixel_blend,.cpu_flags=av_get_cpu_flags()};
-    if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,b->height>=2160?6:4);
-    if(s->workers)avpriv_slicethread_execute(s->workers,PLZ_FLOW_BANDS,0);
-    else plz_motion_rows(&s->work,0,0,1,1);
+    plz_motion_stage(s,b->height,plz_motion_rows,&s->work);
     int tiles=0,poor=0;
     for(int i=0;i<PLZ_FLOW_BANDS;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.

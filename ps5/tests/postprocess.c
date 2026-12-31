@@ -103,8 +103,42 @@ static void check_snapshot(void){
     plz_post_reset(&p);
 }
 
+// An odd number of chroma rows splits unevenly across the worker bands.
+// Include padded strides and a final partial SIMD group in every format.
+static void check_parallel_snapshot(void){
+    plz_post p={0};
+    AVSliceThread *pool=NULL;
+    const int w=514,h=482;
+    for(int nv=0;nv<2;nv++)for(int ten=0;ten<2;ten++){
+        int bytes=1+ten;
+        pp_frame src={.width=w,.height=h,
+            .format=nv?(ten?PP_FRAME_NV12_10:PP_FRAME_NV12):(ten?PP_FRAME_YUV420P10:PP_FRAME_YUV420P)};
+        for(int c=0;c<(nv?2:3);c++){
+            src.strides[c]=((w>>(c && !nv))+2*(c+1))*bytes;
+            int size=src.strides[c]*(h>>!!c);
+            uint8_t *data=av_malloc(size);assert(data);
+            for(int i=0;i<size;i++)data[i]=(i*17+i/251+c*77)&255;
+            src.planes[c]=data;
+        }
+        AVFrame *copy=plz_snapshot(&p,&src);assert(copy && p.motion.workers);
+        if(!pool)pool=p.motion.workers;
+        assert(pool==p.motion.workers && !p.motion.stage && !p.motion.stage_context);
+        for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+            int plane=nv && c?1:c;
+            const uint8_t *row=src.planes[plane]+src.strides[plane]*y;
+            for(int x=0;x<(w>>!!c);x++){
+                int pos=nv && c?2*x+c-1:x;
+                assert(!memcmp(copy->data[c]+copy->linesize[c]*y+x*bytes,row+pos*bytes,bytes));
+            }
+        }
+        for(int c=0;c<(nv?2:3);c++)av_free((void*)src.planes[c]);
+    }
+    plz_post_reset(&p);
+    assert(!p.motion.workers);
+}
+
 int main(int argc,char **argv){
-    check_snapshot();
+    check_snapshot();check_parallel_snapshot();
     assert(argc==2);model_path=argv[1];
     plz_post timed={.motion={.quality=1,.anvil_used=1,.anvil_gpu=1},.midpoint_us=40000,.interval_us=41667};
     plz_measure(&timed,3840,2160);

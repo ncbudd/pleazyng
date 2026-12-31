@@ -151,7 +151,11 @@ The `pixel` object uses quality 5 and the exact source dimensions. The
 **ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (128 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. Fast tries the smaller graph on the next pair and keeps the active model weights in memory. If motion alone exhausts the budget or the smallest graph still misses, it backs off for up to 24 eligible midpoints. Restoring one resolution step requires 120 consecutive corrections using at most three quarters of the interval. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
 
 The motion search divides pictures into 24 bands for the four- and
-six-worker pools. AVX2 compares eight horizontal candidates for two
+six-worker pools. At heights of 480 or more, decoder surface copies and
+NV12 unpacking use that same pool before motion search. Each worker owns
+complete pairs of luma rows with their chroma row. The copy finishes
+before the decoder can reuse the source surface. Smaller frames and
+worker creation failures use the serial path. AVX2 compares eight horizontal candidates for two
 sample positions at once. It computes the ninth candidate from four
 samples per row in two overlapping windows. SSSE3 handles one position
 per vector and keeps the ninth candidate scalar. Neither path requires
@@ -373,8 +377,12 @@ two adjacent source pixels. All intermediate values and accumulations
 remain float32.
 
 Run `bash ps5/tests/anvil_gpu.sh` on a Linux host with a hardware OpenGL 4.3
-EGL render node and the EGL, GL and FFmpeg libavutil development headers. Set
-`PLZ_ANVIL_RENDER_NODE` to select an exact DRM render node. The test verifies
+EGL render node and the EGL, GL and FFmpeg libavutil development headers.
+With multiple render nodes the script requires bubblewrap and an explicit
+`PLZ_ANVIL_RENDER_NODE`. Prefer the intended card’s stable PCI symlink in
+`/dev/dri/by-path/` ending in `-render`. The script resolves the symlink and
+exposes only that device to EGL. A missing selection on a multi-GPU host
+or an invalid device stops the test before compilation. The test verifies
 both pinned graphs against the same ONNX reference as the CPU test at
 102 × 94, the 240 × 144 Fast inference size, 1080p and 4K. It compares every
 Fast-size feature value against the CPU graph and reports that graph's timing.
@@ -506,11 +514,12 @@ met the next 172. M missed every deadline.
 
 A longer resident-input run of S missed the first eight deadlines and
 met the next 7,192 consecutively. Across all 7,200 measured graphs the
-median was 40.79 ms and p95 was 40.95 ms. To repeat on a compatible host
-with the RX 9070 XT at renderD128, run from the repository root
+median was 40.79 ms and p95 was 40.95 ms. To repeat on an authorized host, export
+`PLZ_ANVIL_RENDER_NODE` for the selected adapter first, then run from
+the repository root
 
 ```sh
-PLZ_ANVIL_RENDER_NODE=/dev/dri/renderD128 PLZ_ANVIL_RESIDENT_INPUT=1 \
+PLZ_ANVIL_RESIDENT_INPUT=1 \
   PLZ_ANVIL_4K_MODEL=S PLZ_ANVIL_4K_RUNS=7200 bash ps5/tests/anvil_gpu.sh
 ```
 
@@ -522,6 +531,12 @@ exceeded 41.67 ms. Console timing remains unverified.
 | --- | --- | --- |
 | ANVIL-S | 128.10 / 120.80 | 94.61 / 94.91 |
 | ANVIL-M | 182.28 / 177.74 | 100.20 / 103.10 |
+
+A separate RX 7900 XT run at 3840 × 2160 measured median resident graph
+times of 48.61 ms for S and 80.49 ms for M. Of 32 measured frames per
+model, 29 and 32 respectively exceeded budget. All eight mapped host
+midpoints per model were late. This host fixture uses planar frames and
+does not measure the native decoder surface copy.
 
 The normal PS5 build compiles the gfx1013 shader and validates both models
 before packaging. The app and source archive carry the same `anvil.sb`,

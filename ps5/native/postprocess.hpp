@@ -59,6 +59,41 @@ static void plz_post_reset(plz_post *s){
     *s=(plz_post){0};
 }
 
+typedef struct {
+    const pp_frame *src;
+    AVFrame *dst;
+    int nv,ten;
+} plz_snapshot_job;
+
+static void plz_snapshot_rows(void *opaque,int job,int jobs){
+    const plz_snapshot_job *copy=opaque;
+    const pp_frame *src=copy->src;
+    AVFrame *f=copy->dst;
+    int w=f->width,h=f->height,nv=copy->nv,ten=copy->ten,bytes=1+ten;
+    // Assign each chroma row and its two luma rows to the same worker.
+    int first=2*((h/2)*job/jobs),end=2*((h/2)*(job+1)/jobs);
+    if(nv && ten){
+        plz_main10_view view={src->planes[0],src->planes[1],src->strides[0],src->strides[1],NULL,0};
+        for(int y=first;y<end;y+=2)plz_read_main10_pair(&view,f,y);
+    }else{
+        for(int c=0;c<(nv?1:3);c++)for(int y=first>>!!c;y<(end>>!!c);y++)
+            memcpy(f->data[c]+y*f->linesize[c],src->planes[c]+(ptrdiff_t)y*src->strides[c],bytes*(w>>!!c));
+        if(nv)for(int y=first/2;y<end/2;y++){
+            const uint8_t *uv=src->planes[1]+(ptrdiff_t)y*src->strides[1];
+            uint8_t *u=f->data[1]+y*f->linesize[1],*v=f->data[2]+y*f->linesize[2];
+            int x=0;
+            for(;x+16<=w/2;x+=16){
+                __m128i lo=_mm_loadu_si128((const __m128i*)(uv+2*x));
+                __m128i hi=_mm_loadu_si128((const __m128i*)(uv+2*x+16));
+                __m128i mask=_mm_set1_epi16(255);
+                _mm_storeu_si128((__m128i*)(u+x),_mm_packus_epi16(_mm_and_si128(lo,mask),_mm_and_si128(hi,mask)));
+                _mm_storeu_si128((__m128i*)(v+x),_mm_packus_epi16(_mm_srli_epi16(lo,8),_mm_srli_epi16(hi,8)));
+            }
+            for(;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
+        }
+    }
+}
+
 // Decoder slots can be recycled at the very next send, including between
 // a midpoint and the following original. Retain independent planar surfaces.
 static AVFrame *plz_snapshot(plz_post *s,const pp_frame *src){
@@ -80,26 +115,8 @@ static AVFrame *plz_snapshot(plz_post *s,const pp_frame *src){
         if(av_frame_get_buffer(f,32)<0){av_frame_free(slot);return NULL;}
     }
     if(av_frame_make_writable(f)<0)return NULL;
-    if(nv && ten){
-        plz_main10_view view={src->planes[0],src->planes[1],src->strides[0],src->strides[1],NULL,0};
-        for(int y=0;y<h;y+=2)plz_read_main10_pair(&view,f,y);
-    }else{
-        for(int c=0;c<(nv?1:3);c++)for(int y=0;y<(h>>!!c);y++)
-            memcpy(f->data[c]+y*f->linesize[c],src->planes[c]+(ptrdiff_t)y*src->strides[c],bytes*(w>>!!c));
-        if(nv)for(int y=0;y<h/2;y++){
-            const uint8_t *uv=src->planes[1]+(ptrdiff_t)y*src->strides[1];
-            uint8_t *u=f->data[1]+y*f->linesize[1],*v=f->data[2]+y*f->linesize[2];
-            int x=0;
-            for(;x+16<=w/2;x+=16){
-                __m128i lo=_mm_loadu_si128((const __m128i*)(uv+2*x));
-                __m128i hi=_mm_loadu_si128((const __m128i*)(uv+2*x+16));
-                __m128i mask=_mm_set1_epi16(255);
-                _mm_storeu_si128((__m128i*)(u+x),_mm_packus_epi16(_mm_and_si128(lo,mask),_mm_and_si128(hi,mask)));
-                _mm_storeu_si128((__m128i*)(v+x),_mm_packus_epi16(_mm_srli_epi16(lo,8),_mm_srli_epi16(hi,8)));
-            }
-            for(;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
-        }
-    }
+    plz_snapshot_job copy={src,f,nv,ten};
+    plz_motion_stage(&s->motion,h,plz_snapshot_rows,&copy);
     f->color_trc=src->color_trc;
     return f;
 }
