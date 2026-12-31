@@ -9,7 +9,15 @@
 #include <vector>
 
 namespace plz {
+inline const std::vector<std::string>& optionalSidebarTabs(){
+    static const std::vector<std::string> ids={
+        "music","liveTv","explore","find-next","saved-picks","requests","connectors","games","downloads","multiview"
+    };
+    return ids;
+}
 struct PortableSettings {
+    std::string homeKeys="0123";
+    std::vector<std::string> foldedTabs;
     std::string appLanguage="en";
     bool catalogList=false;
     int libraryDensity=3;
@@ -95,6 +103,16 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("autoFel",next.autoFel) &&
         boolean("groupByServer",next.groupByServer) &&
         boolean("rotateHome",next.rotateHome);
+    if(auto keys=cJSON_GetObjectItemCaseSensitive(settings,"homeKeys")){
+        if(!cJSON_IsString(keys) || !keys->valuestring || std::strlen(keys->valuestring)!=4)valid=false;
+        else{
+            next.homeKeys=keys->valuestring;
+            std::string copy=next.homeKeys;std::sort(copy.begin(),copy.end());
+            if(copy!="0123")valid=false;
+        }
+    }
+    if(cJSON_GetObjectItemCaseSensitive(settings,"foldedTabs"))
+        valid=valid && portableStringArray(settings,"foldedTabs",optionalSidebarTabs(),next.foldedTabs,true);
     cJSON *language=cJSON_GetObjectItemCaseSensitive(settings,"appLanguage");
     if(language){
         if(!cJSON_IsString(language) || !language->valuestring ||
@@ -136,6 +154,11 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddStringToObject(root,"format","org.snapetech.pleazyng.ps5-settings");
     cJSON_AddItemToObject(root,"settings",settings);
     cJSON_AddStringToObject(settings,"appLanguage",value.appLanguage.c_str());
+    cJSON_AddStringToObject(settings,"homeKeys",value.homeKeys.c_str());
+    cJSON *folded=cJSON_CreateArray();
+    if(!folded){cJSON_Delete(root);return {};}
+    for(const auto& id:value.foldedTabs)cJSON_AddItemToArray(folded,cJSON_CreateString(id.c_str()));
+    cJSON_AddItemToObject(settings,"foldedTabs",folded);
     cJSON_AddItemToObject(settings,"catalogList",cJSON_CreateBool(value.catalogList));
     cJSON_AddNumberToObject(settings,"libraryDensity",value.libraryDensity);
     cJSON_AddNumberToObject(settings,"textSize",value.textSize);

@@ -24,6 +24,25 @@
             catalogGrant=profileStore.activeId();action();
         });
     }
+    bool askAtStart=false;
+    void entryProfiles(){
+        overlay=false;history.clear();catalogGrant.clear();
+        show("Who is watching?","Choose a profile to open Pleazyng.",false,Route::StartupPicker);
+        for(const auto& p:profileStore.profiles()){
+            const bool active=p.id==profileStore.activeId();
+            add(p.name,active?"Last used on this console":"",p.pinHash.empty()?"":"PIN",
+                [this,id=p.id]{activateProfile(id);},{},nullptr,"Profile");
+            if(active)page.pos=int(page.rows.size())-1;
+        }
+    }
+    void finishEntry(const string& id){
+        if(page.route!=Route::StartupPicker){switchProfile(id);return;}
+        if(profileStore.activeId()!=id)switchProfile(id);
+        if(profileStore.activeId()!=id){
+            auto error=page.hint;entryProfiles();page.hint=error;return;
+        }
+        selectDestination(tabIndex(startup),true);
+    }
     void profileMenu(bool remember=true){
         const auto* active=profileStore.active();
         show("Profiles",active?"Active profile: "+active->name+
@@ -48,6 +67,13 @@
             add(profile.name,selected?"Active on this console · "+detail:detail,
                 selected?"Active":"Switch",[this,id]{activateProfile(id);},{},nullptr,"Profile");
         }
+        add("Choose profile at startup","Profiles with a PIN always require it at startup.",askAtStart?"On":"Off",[this]{
+            activeProfileAction([this]{
+                askAtStart=!askAtStart;
+                if(!save()){askAtStart=!askAtStart;page.hint="Unable to save the startup preference.";return;}
+                page.rows[page.pos].badge=askAtStart?"On":"Off";
+            });
+        });
         add("Add profile","Create a local profile with its own saved picks and Watchlist","",
             [this]{addLocalProfile();});
         add("Manage profiles","Rename profiles, set PINs or remove inactive profiles","",
@@ -58,16 +84,16 @@
     void activateProfile(const string& id){
         const auto* profile=profileStore.find(id);
         if(!profile){page.hint="That profile is no longer available.";return;}
-        if(id==profileStore.activeId()){profileMenu(false);return;}
-        if(profile->pinHash.empty()){switchProfile(id);return;}
+        if(id==profileStore.activeId() && page.route!=Route::StartupPicker){profileMenu(false);return;}
+        if(profile->pinHash.empty()){finishEntry(id);return;}
         const auto name=profile->name;
         const auto title="PIN for "+name;
-        prompt(title.c_str(),[this,id](string pin){
+        prompt(title.c_str(),[this,id,version=generation](string pin){
             const auto* target=profileStore.find(id);
-            const bool accepted=target && parental::verifyPin(pin,target->pinHash);
+            const bool accepted=generation==version && target && parental::verifyPin(pin,target->pinHash);
             if(!pin.empty())OPENSSL_cleanse(pin.data(),pin.size());
             if(!accepted){page.hint="Incorrect PIN. Try again.";return;}
-            switchProfile(id);
+            finishEntry(id);
         },true);
     }
 
@@ -96,6 +122,8 @@
     void applyNativeProfilePreferences(const PortableSettings& value){
         appLanguage=value.appLanguage;
         catalogList=value.catalogList;
+        homeKeys=value.homeKeys;
+        foldedTabs=std::set<string>(value.foldedTabs.begin(),value.foldedTabs.end());
         appearance.density=value.libraryDensity;
         appearance.textSize=value.textSize;
         appearance.solid=value.reduceTransparency;

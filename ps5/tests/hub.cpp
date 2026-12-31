@@ -819,6 +819,10 @@ static void profileSwitchChecks(){
            h.watchlist.front().title=="Child queue");
     assert((h.recentQueries==std::vector<std::string>{"Kids search"}));
     assert(h.positions.empty() && h.feeds.size()==1 && h.feeds.front()=="https://example.org/child.rss");
+    h.start();h.update();assert(h.page.route==plz::Route::StartupPicker);
+    h.input(evo::PadButtons::Square);h.input(evo::PadButtons::Circle);assert(!h.overlay && h.page.route==plz::Route::StartupPicker);
+    h.input(evo::PadButtons::Cross);assert(kb && secret);enter("1234");assert(h.page.route==plz::Route::StartupPicker);
+    h.input(evo::PadButtons::Cross);assert(kb && secret);enter("2468");assert(h.page.route!=plz::Route::StartupPicker);
     h.home();const int last=h.section;
     h.activateTab(h.tabIndex("watchlist"));assert(kb && secret);enter("1234");
     assert(h.rail() && last==h.section);
@@ -997,6 +1001,7 @@ int main(int argc,char** argv){
     {
         plz::PortableSettings original;
         original.appLanguage="fr-CA";
+        original.homeKeys="1023";original.foldedTabs={"games","liveTv"};
         original.catalogList=true;original.libraryDensity=5;original.textSize=2;
         original.reduceTransparency=true;original.reduceMotion=true;original.strongFocus=true;
         original.homeClock=false;original.clockFormat=2;original.posterBadges=false;
@@ -1010,6 +1015,11 @@ int main(int argc,char** argv){
         std::string encoded=plz::portableSettingsJson(original);
         plz::PortableSettings restored;
         assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
+        assert(restored.homeKeys=="1023" && restored.foldedTabs==original.foldedTabs);
+        auto invalidButtons=original;invalidButtons.homeKeys="0023";
+        assert(!plz::parsePortableSettings(plz::portableSettingsJson(invalidButtons),restored));
+        invalidButtons=original;invalidButtons.foldedTabs={"settings"};
+        assert(!plz::parsePortableSettings(plz::portableSettingsJson(invalidButtons),restored));
         assert(restored.catalogList && restored.libraryDensity==5 && restored.textSize==2 &&
                restored.appLanguage=="fr-CA" &&
                restored.reduceTransparency && restored.reduceMotion && restored.strongFocus &&
@@ -1563,7 +1573,22 @@ int main(int argc,char** argv){
     click("Restore appearance");assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.appearance.still &&
                                          h.appearance.clockFormat==plztv::ClockFormat::System);
     {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
-    h.back();click("Home and sidebar");click("Startup section");click("Libraries");
+    h.back();click("Remote and buttons");click("Home shortcuts");
+    click("Search");click("Options");click("Cancel");assert(h.homeKeys=="0123");
+    click("Options");click("Swap");assert(h.homeKeys=="1023");
+    {plz::Hub restored;restored.start();restored.update();assert(restored.homeKeys=="1023");
+        restored.openHome();assert(restored.mapHomeButtons(PadButtons::Options)==PadButtons::Triangle);
+        restored.controller(PadButtons::Options,PadButtons::Options,0,1600);
+        assert(restored.page.route==plz::Route::Search && restored.mapHomeButtons(PadButtons::Options)==PadButtons::Options);}
+    click("Reset shortcuts");click("Reset");assert(h.homeKeys=="0123");
+    h.back();h.back();click("Home and sidebar");click("Sidebar shortcuts");
+    click("Music");click("Multiview");assert(h.foldedTabs.size()==2);
+    {plz::Hub restored;restored.home();restored.openDrawer();assert(restored.foldedTabs.size()==2);
+        for(auto id:{"music","multiview"})
+            assert(restored.drawerRow(restored.drawerPosition(restored.tabIndex(id))).label=="More");
+        assert(restored.drawerRow(restored.drawerCount()-1).label=="Settings");}
+    click("Restore sidebar");assert(h.foldedTabs.empty());h.back();
+    click("Startup section");click("Libraries");
     plz::Hub boot;boot.start();boot.update();
     assert(boot.visible && boot.page.title=="Libraries");
     click("Startup section");click("Home");

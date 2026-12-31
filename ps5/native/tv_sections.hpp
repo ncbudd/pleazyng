@@ -31,6 +31,7 @@
         add("Home and sidebar","Startup destination, visible rows and library order","",[this]{
             show("Home and sidebar","Personalize your starting screen");
             add("Startup section","Choose where Pleazyng opens",destinations.rows[tabIndex(startup)].label,[this]{startupMenu();});
+            add("Sidebar shortcuts","Move destinations under More","",[this]{sidebarMenu();});
             add("Home layout","Show, hide and reorder shelves","",[this]{customizeHome();});
             if(!dashboard)beginFeed();
             add("Library layout","Order and hide library shortcuts","",[this]{libraryLayout();});
@@ -44,7 +45,8 @@
         add("Remote and buttons","Controller navigation and shortcuts","",[this]{
             show("Remote and buttons","DualSense controls");
             add("Square","Open or close the navigation menu","",[this]{openDrawer();});
-            add("Triangle","Search from Home","",[this]{search();});
+            add("Home shortcuts","Change or reset the four buttons on Home","",[this]{homeButtonMenu();});
+            add("Search from Home","Open the TV keyboard","",[this]{search();});
             add("Options","Manage a selected title or filter the current library","",[this]{help();});
             add("Multiview","Switch panes, move a picture and mix audio","",[this]{paneMenu();});
             add("Player settings","Adjust playback controls","",[this]{playerPreferences();});

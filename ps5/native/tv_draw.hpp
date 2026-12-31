@@ -383,7 +383,7 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
     Rect btn{x,heroHeight-buttonHeight-8,156,buttonHeight};
     list.rounded_rect(btn,buttonHeight/2,open?kWhite:kWhite.with_alpha(.13f));
     ui::text(list,f.semibold,"Open",btn.cx(),btn.cy()+8,23,open?p.bg_top:kWhite,Align::center);
-    ui::text(list,f.regular,"Triangle   Search       Options   Home",x+188,btn.cy()+8,21,p.text_muted);
+    ui::text(list,f.regular,fit(f.regular,home->shortcuts,21,990),x+188,btn.cy()+8,21,p.text_muted);
     if(!home->clock.empty()){
         list.rounded_rect({right-112,42,112,54},27,Color::rgb(canvas,.68f));
         ui::text(list,f.semibold,home->clock,right-56,78,25,kWhite,Align::center);

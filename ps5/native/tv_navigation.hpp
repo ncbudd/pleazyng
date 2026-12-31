@@ -72,6 +72,7 @@
             if(i==saved || i==play || i==links)continue;
             if(i==downloads){
                 auto place=[&](int route,bool configured){
+                    if(route<int(destinations.rows.size()) && foldedTabs.count(pleazyng_tv_tabs[route]))configured=false;
                     (configured?drawerTabs:secondaryTabs).push_back(route);
                 };
                 bool files=false;
@@ -89,8 +90,9 @@
                 place(play,games);
                 place(links,sources || files);
             }
-            drawerTabs.push_back(i);
-            if(i==downloads && !secondaryTabs.empty()){
+            if(foldedTabs.count(pleazyng_tv_tabs[i]))secondaryTabs.push_back(i);
+            else drawerTabs.push_back(i);
+            if(i==downloads && (!secondaryTabs.empty() || foldedTabs.count("multiview"))){
                 moreIndex=int(drawerTabs.size());
                 drawerTabs.push_back(-1);
                 moreRow.label="More";

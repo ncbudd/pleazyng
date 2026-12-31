@@ -375,6 +375,9 @@
         auto &band=d.bands[d.visible[d.selected]];
         int n=int(band.cards.size());
         auto &view=d.view;
+        view.shortcuts=homeKeyLabel(0)+"   "+i18n::text("Search",appLanguage)+"       "+
+            homeKeyLabel(1)+"   "+i18n::text("Home",appLanguage)+"       "+
+            homeKeyLabel(3)+"   "+i18n::text("Watchlist",appLanguage);
         page.pos=band.cursor;
         for(int r=0;r<d.selected;r++)page.pos+=int(d.bands[d.visible[r]].cards.size());
         d.spot=std::clamp(d.spot,0,n-1);
@@ -487,6 +490,7 @@
             return true;
         }
         if(keys&Triangle){search();return true;}
+        if(keys&TouchPad){selectDestination(tabIndex("watchlist"),false);return true;}
         if(keys&Cross){
             auto fn=b.cards[d.onHero?std::clamp(d.spot,0,n-1):b.cursor].row.choose;
             if(fn)fn();

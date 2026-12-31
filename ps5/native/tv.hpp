@@ -196,7 +196,7 @@ struct Spotlight {
 struct HomeView {
     std::vector<ShelfView> rows;
     Spotlight hero,previous;
-    std::string clock,notice;
+    std::string clock,notice,shortcuts;
     float fade=1;
     bool onHero=false,hiddenFocus=false;
 };

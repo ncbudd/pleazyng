@@ -142,7 +142,7 @@ struct Browse {
     int number=0;
 };
 enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
-                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults };
+                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
@@ -199,6 +199,7 @@ struct Hub {
 #include "picks.hpp"
 #include "parental.hpp"
 #include "profile_menu.hpp"
+#include "home_controls.hpp"
 #include "tv_navigation.hpp"
 #include "home_feed.hpp"
 #include "find_next.hpp"
@@ -881,6 +882,8 @@ struct Hub {
         PortableSettings value;
         value.appLanguage=appLanguage;
         value.catalogList=catalogList;
+        value.homeKeys=homeKeys;
+        value.foldedTabs.assign(foldedTabs.begin(),foldedTabs.end());
         value.libraryDensity=appearance.density;
         value.textSize=appearance.textSize;
         value.reduceTransparency=appearance.solid;
@@ -1037,6 +1040,7 @@ struct Hub {
         }
     }
     bool resetNativeSettings(){
+        homeKeys="0123";foldedTabs.clear();
         appearance={};catalogList=false;pcQuality={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
         hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
@@ -1232,6 +1236,7 @@ struct Hub {
         }
         Json j(cJSON_CreateObject(),cJSON_Delete);
         cJSON_AddStringToObject(j.get(),"appLanguage",appLanguage.c_str());
+        cJSON_AddItemToObject(j.get(),"chooseProfileAtStart",cJSON_CreateBool(askAtStart));
         cJSON_AddItemToObject(j.get(),"catalogList",cJSON_CreateBool(catalogList));
         cJSON_AddNumberToObject(j.get(),"libraryDensity",appearance.density);
         cJSON_AddNumberToObject(j.get(),"textSize",appearance.textSize);
@@ -1349,6 +1354,7 @@ struct Hub {
             return;
         }
         Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+        askAtStart=cJSON_IsTrue(prop(j.get(),"chooseProfileAtStart"));
         string savedLanguage=str(j.get(),"appLanguage");
         if(i18n::supportsLanguage(savedLanguage.c_str()))appLanguage=std::move(savedLanguage);
         mosaic.keepPictures=!cJSON_IsFalse(prop(j.get(),"keepPictures"));
@@ -1431,6 +1437,7 @@ struct Hub {
         if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed,icon});
     }
     void back(){
+        if(page.route==Route::StartupPicker)return;
         runningSelection.reset();
         hdmiControl.cancel(hdmiClock());
         cancelPairing();
@@ -1510,6 +1517,9 @@ struct Hub {
         }
         if(startPending){
             startPending=false;
+            if(profileStoreReady && profileStore.active() && (askAtStart || !profileStore.active()->pinHash.empty())){
+                entryProfiles();return;
+            }
             if(firstRun && startup=="discover" && connected(false).empty() && connected(true).empty()){
                 welcome();return;
             }
@@ -1950,6 +1960,7 @@ struct Hub {
     // reader and Multiview continue to own their button edges directly.
     bool controller(uint32_t pressed,uint32_t held,uint32_t released,int64_t now){
         using namespace PadButtons;
+        pressed=mapHomeButtons(pressed);
         if(crossPending && (generation!=crossVersion || page.pos!=crossPos ||
            overlay || busy || (pressed&~Cross) || game.live() || evo_keyboard_is_open()))crossPending=false;
         if(crossPending){
@@ -1995,6 +2006,13 @@ struct Hub {
             return true;
         }
         if(evo_keyboard_is_open())return true;
+        if(page.route==Route::StartupPicker){
+            if(page.rows.empty() || submit)return true;
+            if(keys&PadButtons::Up)page.pos=std::max(0,page.pos-1);
+            if(keys&PadButtons::Down)page.pos=std::min(int(page.rows.size())-1,page.pos+1);
+            if(keys&PadButtons::Cross){auto fn=page.rows[page.pos].choose;fn();}
+            return true;
+        }
         if(auto p=pairing.provider){
             if(keys&PadButtons::Circle)back();
             else if(!busy && (keys&PadButtons::Triangle))startPairing(p,false);
