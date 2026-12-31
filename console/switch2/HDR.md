@@ -41,6 +41,10 @@ not treated as a failure. If the app stops abnormally first, the next launch
 removes the marker and skips HDR for that run, then retries.
 `Settings -> Display -> Native HDR output` disables the path. A GSV format
 rejection or presentation refusal falls back to SDR for the session.
+Both EGL interval changes must succeed before the player accepts HDR,
+even if GSV allocated an image. If the return to SDR fails, the player
+retries at the next render boundary before allowing another HDR trial.
+This also covers a lost display during compositor failure.
 
 ## Qualification still needed
 
@@ -54,7 +58,8 @@ A missing texture plane or a GLES error during composition retires the HDR
 surface. The fixture exercises a missing UV plane and an invalid Y texture
 binding. Neither can advance the 30-frame trial. The host test in
 `console/tests/native_hdr.c` simulates the display and swapchain to verify
-trial markers, recovery after a failed draw, a change in peak brightness
+trial markers, failure of either interval change, display loss during
+recovery after a failed draw, a change in peak brightness
 and a refused VI2 presentation. `console/switch2/build.sh` also validates the video, GLES and native
 HDR shaders with `glslangValidator` and builds the checked source with the
 wrapped GSV symbols.

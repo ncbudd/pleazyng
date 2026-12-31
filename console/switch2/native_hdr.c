@@ -47,7 +47,7 @@ static HdrState g_state = HDR_NO_HDR_YET;
 static bool g_initialized, g_enabled = true, g_render_ready;
 static bool g_content;
 static unsigned g_trial_frames, g_swaps, g_swap_failures;
-static bool g_composited;
+static bool g_composited, g_restore_pending;
 static unsigned g_swap_streak;
 static int g_wanted;
 static int g_screen_hdr;
@@ -116,11 +116,18 @@ static void replace_images(bool hdr) {
     __atomic_store_n(&g_wanted, hdr ? 1 : 0, __ATOMIC_RELEASE);
     glFinish();
     EGLDisplay display = eglGetCurrentDisplay();
+    bool changed = false;
     if (display != EGL_NO_DISPLAY) {
-        eglSwapInterval(display, 0);
-        eglSwapInterval(display, 1);
+        // Always restore interval 1, even when the first change failed.
+        // Creating an image alone does not confirm EGL accepted the chain.
+        bool reset = eglSwapInterval(display, 0);
+        bool restored = eglSwapInterval(display, 1);
+        changed = reset && restored;
     }
-    if (!hdr)
+    if (hdr && !changed)
+        __atomic_store_n(&g_present_refused, 1, __ATOMIC_RELEASE);
+    g_restore_pending = !hdr && !changed;
+    if (!hdr && changed)
         __atomic_store_n(&g_screen_hdr, 0, __ATOMIC_RELEASE);
 }
 
@@ -138,6 +145,7 @@ void plzHdrInit(const char *config_folder) {
     g_last_query = 0;
     g_trial_frames = 0;
     g_swap_streak = 0;
+    g_restore_pending = false;
     g_wanted = 0;
     g_screen_hdr = 0;
     g_present_refused = 0;
@@ -255,6 +263,12 @@ void plzHdrPoll(int width, int height) {
         replace_images(false);
         return;
     }
+    // A missing display or rejected interval can also interrupt the
+    // return to SDR. Retry even when the compositor is disabled.
+    if (g_restore_pending) {
+        replace_images(false);
+        return;
+    }
     if (__atomic_load_n(&g_render_failed, __ATOMIC_ACQUIRE))
         return;
 
@@ -279,9 +293,9 @@ void plzHdrPoll(int width, int height) {
     if (want_hdr != (__atomic_load_n(&g_wanted, __ATOMIC_ACQUIRE) != 0) ||
         want_hdr != (__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE) != 0)) {
         replace_images(want_hdr);
-        if (want_hdr && (!__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE) ||
-                         __atomic_load_n(&g_present_refused, __ATOMIC_ACQUIRE))) {
-            // GSV rejected the HDR image format. Keep the trial file so the
+        if (want_hdr && (__atomic_exchange_n(&g_present_refused, 0, __ATOMIC_ACQ_REL) ||
+                         !__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE))) {
+            // EGL or GSV rejected the HDR surface. Keep the trial file so the
             // next launch starts in SDR, and use SDR for this session.
             g_state = HDR_SKIP_THIS_RUN;
             replace_images(false);
@@ -290,8 +304,8 @@ void plzHdrPoll(int width, int height) {
 }
 
 bool plzHdrActive(void) {
-    if (!g_initialized || !g_enabled || !g_render_ready || __atomic_load_n(&g_render_failed, __ATOMIC_ACQUIRE) ||
-        __atomic_load_n(&g_present_refused, __ATOMIC_ACQUIRE))
+    if (!g_initialized || !g_enabled || !g_render_ready || g_restore_pending ||
+        __atomic_load_n(&g_render_failed, __ATOMIC_ACQUIRE) || __atomic_load_n(&g_present_refused, __ATOMIC_ACQUIRE))
         return false;
     if (!__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE))
         return false;

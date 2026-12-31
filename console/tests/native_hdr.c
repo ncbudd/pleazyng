@@ -20,6 +20,7 @@ typedef struct { int pixel_format; } GsvImageLayout;
 #define EGL_NO_DISPLAY 0
 
 static int current_format, present_result;
+static int display_ready = 1, fail_interval = -1, intervals[2];
 static u64 ticks = 1;
 static u16 peak = 1000;
 static u64 armGetSystemTick(void) { return ticks; }
@@ -45,8 +46,8 @@ static Result query(int command, void *data, size_t size) {
 }
 #define tipcDispatchInOut(session, command, name, data) query(command, &(data), sizeof(data))
 static void glFinish(void) {}
-static EGLDisplay eglGetCurrentDisplay(void) { return 1; }
-static void eglSwapInterval(EGLDisplay display, int interval);
+static EGLDisplay eglGetCurrentDisplay(void) { return display_ready; }
+static int eglSwapInterval(EGLDisplay display, int interval);
 
 #include "../switch2/native_hdr.c"
 
@@ -55,13 +56,20 @@ Result __real_gsvCreateImage(const GsvImageLayout *layout, u32 memory, u32 *imag
     *image = memory;
     return 0;
 }
-static void eglSwapInterval(EGLDisplay display, int interval) {
+static int eglSwapInterval(EGLDisplay display, int interval) {
     assert(display == 1);
+    ++intervals[interval];
     if (interval) {
         GsvImageLayout layout = {0};
         u32 image;
         assert(!__wrap_gsvCreateImage(&layout, 1, &image));
     }
+    // Some images may already have been created when EGL returns false.
+    if (interval == fail_interval) {
+        fail_interval = -1;
+        return 0;
+    }
+    return 1;
 }
 Result __real_vi2PresentLayer(Vi2Layer *layer, u8 slot, u32 image, const Vi2PresentOptions *opts,
                               const Vi2Dependency *producer, u64 *slots, Vi2Dependency *release) {
@@ -127,6 +135,40 @@ int main(void) {
     assert(plzHdrActive() && marker());
     plzHdrShutdown();
     assert(!marker());
+    for (int i = 0; i < 2; ++i) {
+        intervals[0] = intervals[1] = 0;
+        fail_interval = i;
+        start();
+        assert(!plzHdrActive() && marker() && current_format == 0);
+        plzHdrPoll(1920, 1080); // No redundant replacement after successful recovery.
+        assert(intervals[0] == 2 && intervals[1] == 2);
+        plzHdrShutdown();
+        start();
+        assert(!plzHdrActive() && !marker());
+        plzHdrShutdown();
+    }
+    start();
+    assert(plzHdrActive() && current_format == 4);
+    plzHdrNoteContent(false);
+    fail_interval = 1;
+    plzHdrPoll(1920, 1080);
+    assert(!plzHdrActive() && !marker());
+    int calls = intervals[1];
+    plzHdrNoteContent(true);
+    plzHdrPoll(1920, 1080);
+    assert(!plzHdrActive() && current_format == 0 && intervals[1] == calls + 1);
+    plzHdrPoll(1920, 1080);
+    assert(plzHdrActive() && current_format == 4 && marker());
+    display_ready = 0;
+    plzHdrRenderFailed();
+    assert(!plzHdrActive() && current_format == 4 && !marker());
+    plzHdrPoll(1920, 1080);
+    assert(!plzHdrActive() && current_format == 4);
+    display_ready = 1;
+    plzHdrPoll(1920, 1080);
+    assert(!plzHdrActive() && current_format == 0);
+    assert(plzHdrSwapFailures() == 1 && !plzHdrSwaps());
+    plzHdrShutdown();
     assert(chdir("..") == 0 && rmdir(folder) == 0);
-    puts("Switch 2 HDR trial, compositor failure, display change and VI2 refusal passed");
+    puts("Switch 2 HDR trial, EGL recovery, compositor failure, display change and VI2 refusal passed");
 }
