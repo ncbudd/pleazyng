@@ -141,11 +141,14 @@ static uint16_t request_sum(const uint8_t *p, size_t n) {
 static void icc_unquiesce(void);
 
 static int icc_quiesce(int idle_ms) {
-    uint8_t avail = 0, crit = 0;
+    uint8_t avail = 0, flags[4] = {0, 0, 0, 0};
     if (rdk(icc_avail, &avail, 1)) return -EIO;
     if (avail != 1) return -ENOTSUP;
-    if (rdk(icc_state + 0x1082, &crit, 1)) return -EIO;
-    if (crit) return -EBUSY;
+    /* 0x1081 selects the kernel slow path, 0x1082 makes the dispatcher
+     * reject a query and 0x1084 is the crash/power flag. Do not share the
+     * mailbox while any of those states is active. */
+    if (rdk(icc_state + 0x1081, flags, sizeof(flags))) return -EIO;
+    if (flags[0] || flags[1] || flags[3]) return -EBUSY;
 
     /* Only clear the availability gate. Setting 0x1082 here would redirect
      * kernel callers that race with us into icc_query_wait_response, which
@@ -160,13 +163,13 @@ static int icc_quiesce(int idle_ms) {
     const int64_t deadline = ms_since_start() + idle_ms;
     int stable = 0;
     for (;;) {
-        uint8_t busy = 1, now_crit = 0, regs[8] = {0};
+        uint8_t busy = 1, now_flags[4] = {0, 0, 0, 0}, regs[8] = {0};
         uint64_t mutex = 1;
         const int r1 = rdk(icc_state + 0x70, &mutex, sizeof(mutex));
         const int r2 = rdk(icc_state + 0x1080, &busy, 1);
-        const int r3 = rdk(icc_state + 0x1082, &now_crit, 1);
+        const int r3 = rdk(icc_state + 0x1081, now_flags, sizeof(now_flags));
         const int r4 = rdk(icc_base + 0x7f0, regs, sizeof(regs));
-        if (now_crit) {
+        if (now_flags[0] || now_flags[1] || now_flags[3]) {
             icc_unquiesce();
             return -EBUSY;
         }
