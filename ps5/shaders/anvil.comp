@@ -100,6 +100,13 @@ void upsampleTile(int x, int y, int group, int base, vec4 bias) {
     storeOutput(x + 3, y, group, d);
 }
 
+// Clamp the address before the fetch, then zero the out-of-image taps.
+// Every lane issues the four regular loads, even on a partial tile.
+vec4 readTap(int row, int sx) {
+    vec4 value = inputData[row + clamp(sx, 0, inputShape.x - 1)];
+    return sx >= 0 && sx < inputShape.x ? value : vec4(0.0);
+}
+
 void main() {
     int tileX = int(gl_WorkGroupID.x) * 64;
     int y = int(gl_WorkGroupID.z);
@@ -173,15 +180,12 @@ void main() {
         if (layer.y == 1) {
             int tap = base + dy * 3 * inputShape.z * 4;
             for (int channel = 0; channel < inputShape.z; channel += 16) {
-                for (int loadPixel = lane; loadPixel < 66; loadPixel += 16) {
-                    int sx = tileX + loadPixel - 1;
-                    vec4 value = vec4(0.0);
-                    if (sx >= 0 && sx < inputShape.x)
-                        value = inputData[vecIndex(sx, sy, channel / 4 + quad, inputShape)];
-                    samples[quad][loadPixel] = value;
-                }
-                // lane covers 0..15 for each group. The last
-                // iteration already owns both halo pixels (64 and 65).
+                int row = vecIndex(0, sy, channel / 4 + quad, inputShape);
+                int sx = tileX + lane - 1;
+                for (int p = 0; p < 4; ++p)
+                    samples[quad][lane + p * 16] = readTap(row, sx + p * 16);
+                if (lane < 2)
+                    samples[quad][lane + 64] = readTap(row, sx + 64);
                 barrier();
                 // Consume a complete input vector before advancing to the
                 // next four channels. Reuse its components across outputs.
@@ -206,13 +210,12 @@ void main() {
         for (int parity = 0; parity < 2; ++parity) {
             int tap = base + (dy * 3 + parity) * inputShape.z * 4;
             for (int channel = 0; channel < inputShape.z; channel += 16) {
-                for (int pos = lane; pos < 65 - parity; pos += 16) {
-                    int sx = (tileX + pos) * 2 - 1 + parity;
-                    vec4 value = vec4(0.0);
-                    if (sx >= 0 && sx < inputShape.x)
-                        value = inputData[vecIndex(sx, sy, channel / 4 + quad, inputShape)];
-                    samples[quad][pos] = value;
-                }
+                int row = vecIndex(0, sy, channel / 4 + quad, inputShape);
+                int sx = (tileX + lane) * 2 - 1 + parity;
+                for (int p = 0; p < 4; ++p)
+                    samples[quad][lane + p * 16] = readTap(row, sx + p * 32);
+                if (parity == 0 && lane == 0)
+                    samples[quad][64] = readTap(row, sx + 128);
                 barrier();
                 for (int j = 0; j < 2 - parity; ++j) {
                     for (int i = 0; i < 16; ++i) {

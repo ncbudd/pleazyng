@@ -458,11 +458,24 @@ avoided staging buffers total 284.77 MiB. The arena itself is unchanged.
 The generic OpenAGC test checks mapped lifetime and synchronization.
 Use console measurements to evaluate bandwidth and cadence.
 
-Earlier paired RX 9070 XT host runs measured direct weight reads before
-the six-float input change. Median 4K graph time fell from
-86.60 to 73.57 ms for ANVIL-S and from 156.51 to 131.85 ms for ANVIL-M.
-Both exceed the 41.67 ms interval at 24 fps. PS5 timing still requires a
-console run.
+The convolution stages four regular loads per lane before loading the
+extra edge samples separately. It clamps the address for each fetch and
+zeros taps outside the image. The 128 × 64 fixture compares every output
+against the CPU across an internal tile seam and at an exact stride-two
+tile boundary. The 102 × 94 fixture covers partial tiles.
+
+On an RX 9070 XT, two 120-run comparisons at 3840 × 2160 used resident
+input and reversed the shader order for the second comparison. The
+baseline was 1f27c00c1. Each pair of values below follows run order.
+
+| Model | Baseline median (ms) | Fixed loads median (ms) | Fixed loads p95 (ms) | Late before → after (of 240) |
+| --- | --- | --- | --- | --- |
+| ANVIL-S | 42.20 / 42.18 | 41.16 / 41.16 | 47.31 / 47.21 | 234 → 19 |
+| ANVIL-M | 74.76 / 74.58 | 72.94 / 72.82 | 73.22 / 73.07 | 240 → 240 |
+
+Both models still missed the 41.67 ms deadline. With fresh inputs, all
+16 complete 10-bit host midpoints per model were late. Median times were
+136.33 ms for S and 184.10 ms for M. Console timing remains unverified.
 
 The normal PS5 build compiles the gfx1013 shader and validates both models
 before packaging. The app and source archive carry the same `anvil.sb`,

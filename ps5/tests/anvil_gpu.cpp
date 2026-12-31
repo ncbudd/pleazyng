@@ -218,10 +218,10 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
                 "Full GPU feature tensor differs from the CPU reference");
         std::printf("ANVIL-%c %dx%d %s projection matches full CPU tensor\n",model,w,h,
                     layout.fused?"fused":"standalone");
-    }else if(w==240 && h==144){
+    }else if(ref<0){
         require(check_anvil_feature_output(&spec,modelPath,pw,ph,input.data(),result.data()),
-                "Fast-size GPU feature tensor differs from the CPU reference");
-        std::printf("ANVIL-%c %dx%d fast-size GPU feature tensor matches CPU reference\n",model,w,h);
+                "GPU feature tensor differs from the CPU reference");
+        std::printf("ANVIL-%c %dx%d GPU feature tensor matches CPU reference\n",model,w,h);
         std::printf("ANVIL-%c %dx%d GPU graph %.2f ms\n",model,w,h,elapsed/1e6);
         std::printf("ANVIL-%c %dx%d feature arena %.2f MiB\n",model,w,h,layout.bytes/1048576.);
         glDeleteBuffers(1,&arena);
@@ -303,6 +303,9 @@ int main(int argc,char **argv){
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S',nullptr,false);
+        // Exercise the internal 64-pixel seam and a stride-two row ending
+        // exactly at a tile boundary, without reflection padding.
+        check(program,spec,buffer,argv[i+2],128,64,-1,i?'M':'S');
         check(program,spec,buffer,argv[i+2],240,144,-1,i?'M':'S');
         check(program,spec,buffer,argv[i+2],1920,1080,2+i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],3840,2160,4+i,i?'M':'S');
