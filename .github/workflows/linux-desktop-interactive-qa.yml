@@ -123,6 +123,14 @@ jobs:
           --architectures "${{ matrix.arch }}"
           --output build/visualizer-native
 
+      - name: Set up pinned Microsoft OpenJDK for Linux JNI
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          verify-signature: true
+          force-download: true
+
       - name: Build same-source Linux desktop debug app
         shell: bash
         env:
