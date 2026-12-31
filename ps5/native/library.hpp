@@ -89,18 +89,70 @@ template<class Fn> void visit(xmlNode* node, const Fn& fn) {
         if(n->type==XML_ELEMENT_NODE && fn(n)) visit(n->children,fn);
     }
 }
-struct Episode {string title,url,date,mime;size_t bytes=0;};
-inline vector<Episode> episodes(const string& src) {
+inline bool publicSubscription(const string& url){
+    return web(url) && !url.compare(0,8,"https://") && url.find_first_of("?#")==string::npos;
+}
+struct PodcastImport {
+    vector<std::pair<string,string>> feeds;
+    size_t skipped=0;
+    bool valid=false;
+};
+inline PodcastImport podcastImport(const string& src,const vector<string>& current){
+    PodcastImport out;
+    auto doc=xml(src);
+    if(!doc || !tag(xmlDocGetRootElement(doc.get()),"opml"))return out;
+    out.valid=true;
+    visit(xmlDocGetRootElement(doc.get()),[&](xmlNode *n){
+        if(!tag(n,"outline"))return true;
+        auto url=attr(n,"xmlUrl");
+        if(url.empty())return true;
+        if(!publicSubscription(url) || current.size()+out.feeds.size()>=64 ||
+           std::find(current.begin(),current.end(),url)!=current.end() ||
+           std::any_of(out.feeds.begin(),out.feeds.end(),[&](const auto& row){return row.first==url;})){
+            ++out.skipped;return true;
+        }
+        string title=attr(n,"text");
+        if(title.empty())title=attr(n,"title");
+        out.feeds.emplace_back(url,title.size()>300?"":title);
+        return true;
+    });
+    return out;
+}
+inline string podcastExport(const vector<string>& feeds,const std::map<string,string>& names){
+    string data="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\"><head><title>Pleazyng</title></head><body>\n";
+    for(const auto& url:feeds){
+        if(!publicSubscription(url))continue;
+        auto it=names.find(url);
+        string title=it==names.end() || it->second.empty()?url:it->second;
+        auto escaped=[](const string& s){return takeXml(xmlEncodeSpecialChars(nullptr,BAD_CAST s.c_str()));};
+        data+="<outline type=\"rss\" text=\""+escaped(title)+"\" xmlUrl=\""+escaped(url)+"\"/>\n";
+    }
+    return data+"</body></opml>\n";
+}
+struct Episode {string title,url,date,mime;size_t bytes=0;string notes{},duration{};};
+inline vector<Episode> episodes(const string& src,string *name=nullptr) {
     vector<Episode> out;
     auto doc=xml(src);
     if(!doc) return out;
     visit(xmlDocGetRootElement(doc.get()),[&](xmlNode* n){
+        if(name && (tag(n,"channel") || tag(n,"feed"))){
+            for(auto c=n->children;c;c=c->next)if(tag(c,"title")){
+                auto title=takeXml(xmlNodeGetContent(c));
+                if(!title.empty() && title.size()<=300)*name=title;
+                break;
+            }
+        }
         if(!tag(n,"item") && !tag(n,"entry")) return true;
         if(out.size()>=500) return false;
         Episode e;
         for(auto c=n->children;c;c=c->next) {
             if(tag(c,"title")) e.title=takeXml(xmlNodeGetContent(c));
             if(tag(c,"pubDate") || tag(c,"published")) e.date=takeXml(xmlNodeGetContent(c));
+            if(name && tag(c,"duration"))e.duration=takeXml(xmlNodeGetContent(c));
+            if(name && e.notes.empty() && (tag(c,"description") || tag(c,"summary") || tag(c,"encoded"))){
+                e.notes=takeXml(xmlNodeGetContent(c));
+                if(e.notes.size()>32768)e.notes.clear();
+            }
             bool link=tag(c,"link") && attr(c,"rel")=="enclosure";
             if(tag(c,"enclosure") || (tag(c,"content") && attr(c,"type").find("audio/")==0) || link){
                 e.url=attr(c,link?"href":"url");e.mime=attr(c,"type");

@@ -148,7 +148,7 @@ struct Browse {
     int number=0;
 };
 enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
-                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker, LiveSources, LiveGrid };
+                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker, LiveSources, LiveGrid, Podcasts };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     std::shared_ptr<plztv::Guide> guide=nullptr;
@@ -948,8 +948,8 @@ struct Hub {
         return !stat(root.c_str(),&st) && S_ISDIR(st.st_mode) &&
                access(root.c_str(),writing?W_OK:R_OK)==0;
     }
-    static bool writeSettingsBackupFile(const string& path,const string& data){
-        if(data.empty() || data.size()>16384)return false;
+    static bool writeSettingsBackupFile(const string& path,const string& data,size_t maximum=16384){
+        if(data.empty() || data.size()>maximum)return false;
         string pattern=path+".tmp.XXXXXX";
         vector<char> name(pattern.begin(),pattern.end());name.push_back('\0');
         int fd=mkstemp(name.data());
@@ -968,11 +968,11 @@ struct Hub {
         unlink(name.data());
         return false;
     }
-    static bool readSettingsBackupFile(const string& path,string& data){
+    static bool readSettingsBackupFile(const string& path,string& data,size_t maximum=16384){
         int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW);
         if(fd<0)return false;
         struct stat st{};
-        bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=16384;
+        bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 && size_t(st.st_size)<=maximum;
         if(ok){
             string next(static_cast<size_t>(st.st_size),'\0');
             size_t offset=0;
@@ -1283,7 +1283,13 @@ struct Hub {
         for(const auto& ref:parentalLockedChannels)cJSON_AddItemToArray(channelLocks,cJSON_CreateString(ref.c_str()));
         cJSON_AddStringToObject(j.get(),"server",server.c_str());
         cJSON_AddStringToObject(j.get(),"startup",startup.c_str());
-        for(auto& url:feeds)cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
+        auto *shows=cJSON_CreateObject();
+        cJSON_AddItemToObject(personal.get(),"podcastTitles",shows);
+        cJSON_AddStringToObject(personal.get(),"podcastCountry",podcastCountry.c_str());
+        for(auto& url:feeds){
+            cJSON_AddItemToArray(urls,cJSON_CreateString(url.c_str()));
+            if(feedNames.count(url))cJSON_AddStringToObject(shows,url.c_str(),feedNames.at(url).c_str());
+        }
         for(auto& v:positions){
             auto* mark=cJSON_CreateObject();
             cJSON_AddStringToObject(mark,"path",v.first.c_str());
@@ -1317,13 +1323,19 @@ struct Hub {
     static constexpr size_t libraryLimit=16u<<20;
     std::map<string,string> personalLibraries;
     void restorePersonalLibrary(cJSON* root){
-        feeds.clear();positions.clear();bookmarks.clear();downloads={};savedGrid={};
+        feeds.clear();feedNames.clear();podcastCountry="US";positions.clear();bookmarks.clear();downloads={};savedGrid={};
         readHomePrefs(root);
         gridRead(prop(root,"multiview"));readMarks(root);
         auto* urls=prop(root,"subscriptions");auto* marks=prop(root,"progress");
         for(auto* u=urls?urls->child:nullptr;u && feeds.size()<64;u=u->next)
             if(cJSON_IsString(u) && u->valuestring && web(u->valuestring) &&
                !std::strncmp(u->valuestring,"https://",8) && !std::strpbrk(u->valuestring,"?#"))feeds.emplace_back(u->valuestring);
+        auto country=str(root,"podcastCountry");
+        if(country.size()==2 && country.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ")==string::npos)podcastCountry=country;
+        for(const auto& url:feeds){
+            auto name=str(prop(root,"podcastTitles"),url.c_str());
+            if(!name.empty() && name.size()<=300)feedNames[url]=name;
+        }
         readRules(root);
         for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
             auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
@@ -1692,43 +1704,7 @@ struct Hub {
             if(pages && pages->valueint>number)add("Next page","","",[this,term,number]{discover(term,number+1);});
         });
     }
-    void podcasts(bool remember=true){
-        show("Podcasts","Public RSS and Atom feeds",remember);
-        add("Subscribe","Add a public HTTPS feed","",[this]{
-            prompt("Public podcast feed URL",[this](string url){
-                if(!web(url) || url.compare(0,8,"https://") || url.find_first_of("?#")!=string::npos || feeds.size()>=64){
-                    page.hint="Use a public HTTPS feed without a query. Maximum 64 feeds.";return;
-                }
-                feed(url,true);
-            });
-        });
-        for(auto url:feeds)add(url,"Open latest episodes","RSS",[this,url]{feed(url,false);});
-        if(!feeds.empty())add("Manage feeds","Select a feed to unsubscribe","",[this]{
-            show("Unsubscribe","Choose a subscription to remove");
-            for(auto url:feeds)add(url,"Remove from library","",[this,url]{
-                feeds.erase(std::remove(feeds.begin(),feeds.end(),url),feeds.end());removeRule("rss/"+url);save();back();podcasts(false);
-            });
-        });
-    }
-    void feed(string url,bool subscribe){
-        fetch(url,"","",[this,url,subscribe](const string& data){
-            auto items=episodes(data);
-            if(items.empty()){page.hint="No playable episodes in this feed";return;}
-            if(subscribe && std::find(feeds.begin(),feeds.end(),url)==feeds.end()){
-                feeds.push_back(url);podcasts(false);save();
-            }
-            show("Episodes","Cross plays an episode. Choose Save episodes for offline playback.");
-            if(std::any_of(items.begin(),items.end(),canSaveEpisode)){
-                autoAction("rss",url,url);
-                add("Save episodes","Choose an episode to save in Downloads","",[this,items]{
-                    show("Save episodes","Choose an episode. Circle cancels an active download.");
-                    for(auto &e:items)if(canSaveEpisode(e))
-                        add(e.title,e.date,"Save",[this,e]{saveEpisode(e);});
-                });
-            }
-            for(auto& e:items)add(e.title,e.date,"Play",[this,e]{play(e.url,e.title);});
-        },false);
-    }
+#include "podcasts.hpp"
     void shelf(string name,bool audio,bool allFiles=false){
         show(name,"Browse the console or a USB drive");
         string base=evo_data_dir();

@@ -2235,7 +2235,24 @@ int main(int argc,char** argv){
     assert(!callback && plz::readSmall(path,3000000).size()==2097155);
     h.back();h.back();h.back();click("Disconnect");
     assert(h.remoteAuth.empty() && h.remoteBase.empty());
-    click("Podcasts");click("Subscribe");enter("https://example.org/feed");
+    click("Podcasts");click("Directory country");enter("ca");
+    click("Search podcasts");enter("private.example.org/feed?secret=sensitive");assert(!callback);
+    click("Search podcasts");enter("Host & show");assert(header.empty() && post.empty());
+    assert(url=="https://itunes.apple.com/search?term=Host%20%26%20show&country=CA&media=podcast&entity=podcast&limit=40");
+    reply(R"({"results":[{"collectionName":"Show","feedUrl":"https://example.org/sample"},{"collectionName":"Dup","feedUrl":"https://example.org/sample"},{"collectionName":"Secret","feedUrl":"https://example.org/other?secret=42"}]})");
+    assert(h.page.rows.size()==1);click("Show");click("Browse episodes");
+    reply(R"(<rss><channel><title>Host &amp; show</title><item><title>Preview</title><description>Mountain talk</description><enclosure url="https://example.org/preview.mp3"/></item></channel></rss>)");
+    assert(h.page.title=="Host & show" && h.feeds.empty());
+    click("Search episodes");enter("Mountain");h.page.pos=int(h.page.rows.size())-1;
+    h.input(PadButtons::Options);click("Show notes");assert(h.page.rows[0].label=="Mountain talk");
+    h.back();h.back();h.back();h.back();h.back();
+    click("Import or export OPML");click("Import from URL");enter("https://example.org/podcasts.opml");
+    reply(R"(<opml><body><outline text="Imported" xmlUrl="https://example.org/new"/><outline xmlUrl="https://example.org/new"/></body></opml>)");
+    assert(h.page.rows.size()==3 && h.page.rows.front().label=="Cancel" && h.feeds.empty());
+    click("Import");assert(h.feeds.size()==1 && h.feedName(h.feeds[0])=="Imported");
+    {plz::Hub fresh;fresh.load();assert(fresh.feedName("https://example.org/new")=="Imported" && fresh.podcastCountry=="CA");}
+    click("Manage feeds");click("Imported");click("Unsubscribe");assert(h.feeds.empty());
+    click("Subscribe");enter("https://example.org/feed");
     assert(header.empty() && post.empty());
     reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item></channel></rss>)");
     click("Save episodes");click("Test");assert(url=="https://example.org/e.mp3" && header.empty());
