@@ -40,15 +40,16 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("opus.dll", verify["run"])
         self.assertIn("Windows Steam Opus runtime was not installed", verify["run"])
 
-    def test_push_is_limited_to_main_and_relevant_sources(self) -> None:
-        self.assertEqual(
-            self.workflow["on"]["push"]["branches"],
-            ["main"],
-        )
-        paths = self.workflow["on"]["push"]["paths"]
-        self.assertIn("integration_test/**", paths)
-        self.assertIn(".github/workflows/windows-desktop-interactive-qa.yml", paths)
+    def test_manual_dispatch_uses_the_private_jit_admission_contract(self) -> None:
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
+        self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
+        self.assertEqual(
+            self.workflow["run-name"],
+            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
+        )
+        self.assertNotIn("push", self.workflow["on"])
 
     def test_manual_engine_probe_selects_one_native_architecture(self) -> None:
         dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
@@ -193,7 +194,6 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("WWAHost", prepare_desktop["run"])
         self.assertIn("CASCADIA_HOSTING_WINDOW_CLASS", prepare_desktop["run"])
         self.assertLess(steps.index(stage), steps.index(integration))
-        self.assertIn("scripts/qa/windows_desktop_interactive_qa.ps1", self.workflow["on"]["push"]["paths"])
         self.assertIn("windows_desktop_interactive_qa.ps1", native_probe["run"])
         self.assertIn("integration_test/windows_desktop_interactive_qa_test.dart", integration["run"])
 
@@ -222,7 +222,6 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertRegex(label, settings_selector)
         self.assertIn("flutter test --verbose --no-pub -d windows --reporter expanded", integration["run"])
-        self.assertIn("integration_test/**", self.workflow["on"]["push"]["paths"])
 
     def test_windows_flow_drives_the_built_bundle_with_ui_automation(self) -> None:
         for required in (

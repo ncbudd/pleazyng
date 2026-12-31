@@ -36,6 +36,18 @@ class AndroidMinifiedInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("phone", targets)
         self.assertEqual(android["with"]["minified_qa"], "${{ matrix.target == 'phone' }}")
 
+    def test_headless_manual_dispatch_uses_the_private_jit_admission_contract(self):
+        dispatch = self.headless["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
+        self.assertEqual(dispatch["action"]["default"], "interactive-qa")
+        self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
+        self.assertEqual(dispatch["runner_pool"]["default"], "private")
+        self.assertEqual(
+            self.headless["run-name"],
+            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
+        )
+        self.assertNotIn("push", self.headless["on"])
+
     def test_headless_dispatch_resumes_one_android_target_or_the_full_matrix(self):
         dispatch = self.headless["on"]["workflow_dispatch"]["inputs"]
         targets = dispatch["target"]["options"]

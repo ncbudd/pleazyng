@@ -102,6 +102,7 @@ against a verified build:
 
 ```bash
 gh workflow run headless-interactive-qa.yml --ref main \
+  -f action=interactive-qa -f runner_pool=private \
   -f mode=release-apk -f release_run=BUILD_RUN_ID -f target=fold
 ```
 
@@ -122,6 +123,7 @@ emulator lane on `main` with:
 
 ```bash
 gh workflow run headless-interactive-qa.yml --ref main \
+  -f action=interactive-qa -f runner_pool=private \
   -f mode=source-only -f target=fold
 ```
 
@@ -136,9 +138,21 @@ source-level emulator evidence; it does not qualify a release package or
 signed/store behavior.
 
 The root workflow's manual `target` selector runs one Android form factor at a
-time or the full sequential matrix. Set `include_ios=true` to add the iOS
-simulator and CocoaPods lock lanes. On a push to `main`, the existing full
-Android and iOS source-only matrix still runs.
+time or the full sequential matrix. Every manual dispatch must select
+`action=interactive-qa` and `runner_pool=private`; these values place the run
+inside the private JIT admission policy. Set `include_ios=true` to add the iOS
+simulator and CocoaPods lock lanes.
+
+The isolated desktop interaction lanes use the same admission inputs:
+
+```bash
+gh workflow run linux-desktop-interactive-qa.yml --ref main \
+  -f action=interactive-qa -f runner_pool=private
+gh workflow run macos-desktop-interactive-qa.yml --ref main \
+  -f action=interactive-qa -f runner_pool=private
+gh workflow run windows-desktop-interactive-qa.yml --ref main \
+  -f action=interactive-qa -f runner_pool=private -f arch=both -f engine=patched
+```
 
 The iOS lane has different source selection. With `build_source=true`, it builds
 and checkpoints a simulator app from the dispatch ref using the Apple native

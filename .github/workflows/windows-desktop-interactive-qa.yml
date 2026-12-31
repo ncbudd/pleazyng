@@ -1,28 +1,21 @@
 name: Windows desktop interactive QA
-run-name: windows-ui-qa:${{ github.sha }}:${{ inputs.engine || 'patched' }}:${{ inputs.arch || 'both' }}
+run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "assets/**"
-      - "lib/**"
-      - "native/**"
-      - "packages/**"
-      - "pubspec.*"
-      - "integration_test/**"
-      - "scripts/checks/test_windows_desktop_interactive_workflow.py"
-      - "scripts/qa/windows_desktop_interactive_qa.ps1"
-      - "test/utils/pointer_scroll_axis_test.dart"
-      - "scripts/visualizer/**"
-      - "windows/**"
-      - "lib/utils/pointer_scroll_axis.dart"
-      - ".github/actions/setup-flutter-git/**"
-      - ".github/actions/setup-flutter-windows/**"
-      - ".github/workflows/windows-desktop-interactive-qa.yml"
   workflow_dispatch:
     inputs:
+      action:
+        description: Interactive application qualification action.
+        required: true
+        type: choice
+        default: interactive-qa
+        options: [interactive-qa]
+      runner_pool:
+        description: Require private ephemeral JIT runners.
+        required: true
+        type: choice
+        default: private
+        options: [private]
       engine:
         description: Windows Flutter engine used by this QA run
         required: true

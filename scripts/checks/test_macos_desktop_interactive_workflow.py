@@ -13,13 +13,16 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.steps = self.workflow["jobs"]["macos-ui"]["steps"]
 
-    def test_push_is_scoped_to_main_and_read_only_token(self) -> None:
-        self.assertEqual(
-            self.workflow["on"]["push"]["branches"],
-            ["main"],
-        )
-        self.assertIn(".github/workflows/macos-desktop-interactive-qa.yml", self.workflow["on"]["push"]["paths"])
+    def test_manual_dispatch_uses_the_private_jit_admission_contract(self) -> None:
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
+        self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
+        self.assertEqual(
+            self.workflow["run-name"],
+            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
+        )
+        self.assertNotIn("push", self.workflow["on"])
 
     def test_build_uses_the_private_apple_jit_toolchain_and_proves_universal_slices(self) -> None:
         runner = self.workflow["jobs"]["macos-ui"]["runs-on"]

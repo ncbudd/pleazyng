@@ -22,13 +22,16 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         cls.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         cls.steps = cls.workflow["jobs"]["linux-ui"]["steps"]
 
-    def test_push_scope_is_main_and_permissions_are_read_only(self):
+    def test_manual_dispatch_uses_the_private_jit_admission_contract(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
+        self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
         self.assertEqual(
-            self.workflow["on"]["push"]["branches"],
-            ["main"],
+            self.workflow["run-name"],
+            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
         )
-        self.assertTrue(self.workflow["on"]["push"]["paths"])
+        self.assertNotIn("push", self.workflow["on"])
 
     def test_native_x64_and_arm64_lanes_are_distinct(self):
         lanes = self.workflow["jobs"]["linux-ui"]["strategy"]["matrix"]["include"]

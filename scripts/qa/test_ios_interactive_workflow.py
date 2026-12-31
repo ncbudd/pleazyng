@@ -3,6 +3,8 @@
 from pathlib import Path
 import unittest
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ios-interactive-qa.yml"
@@ -85,6 +87,16 @@ class IOSInteractiveWorkflowTests(unittest.TestCase):
         )[1].split("- name: Verify the successful iOS app producer attempt", maxsplit=1)[0]
         self.assertIn("SOURCE_APP_RUN_ID: ${{ inputs.source_app_run_id }}", source_gate)
         self.assertIn("not source_app_run_id", source_gate)
+
+    def test_manual_dispatch_uses_the_private_jit_admission_contract(self) -> None:
+        workflow = yaml.load(self.workflow, Loader=yaml.BaseLoader)
+        dispatch = workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
+        self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
+        self.assertEqual(
+            workflow["run-name"],
+            "action:${{ inputs.action || 'interactive-qa' }}:pool:${{ inputs.runner_pool || 'private' }}",
+        )
 
 
 if __name__ == "__main__":

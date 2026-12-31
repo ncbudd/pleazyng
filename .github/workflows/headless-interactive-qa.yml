@@ -1,32 +1,24 @@
 # ng-runner-policy: private-jit-only-v1
 name: Headless interactive QA
-run-name: headless-ui-qa:${{ github.sha }}
+run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".maestro/**"
-      - "android/**"
-      - "assets/**"
-      - "ios/**"
-      - "lib/**"
-      - "macos/**"
-      - "native/**"
-      - "packages/**"
-      - "pubspec.*"
-      - "scripts/maestro/**"
-      - "scripts/qa/**"
-      - "test/**"
-      - ".github/actions/**"
-      - ".github/workflows/android-*-interactive-qa.yml"
-      - ".github/workflows/foldable-android.yml"
-      - ".github/workflows/headless-interactive-qa.yml"
-      - ".github/workflows/ios-interactive-qa.yml"
-      - ".github/workflows/ios-podfile-lock-qualification.yml"
   workflow_dispatch:
     inputs:
+      action:
+        description: Interactive application qualification action.
+        required: true
+        type: choice
+        default: interactive-qa
+        options:
+          - interactive-qa
+      runner_pool:
+        description: Require private ephemeral JIT runners.
+        required: true
+        type: choice
+        default: private
+        options:
+          - private
       target:
         description: Run all Android form factors or resume one device class.
         required: true
@@ -71,7 +63,7 @@ permissions:
 
 concurrency:
   group: headless-interactive-qa-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 jobs:
   android:

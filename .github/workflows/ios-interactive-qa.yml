@@ -1,9 +1,21 @@
 # ng-runner-policy: private-jit-only-v1
 name: iOS simulator interaction qualification
-run-name: ios-ui-qa:${{ inputs.release_run }}:${{ inputs.build_source && 'source-build' || 'release-apk' }}
+run-name: action:${{ inputs.action || 'interactive-qa' }}:pool:${{ inputs.runner_pool || 'private' }}
 on:
   workflow_dispatch:
     inputs:
+      action:
+        description: Interactive application qualification action.
+        type: choice
+        required: true
+        default: interactive-qa
+        options: [interactive-qa]
+      runner_pool:
+        description: Require private ephemeral JIT runners.
+        type: choice
+        required: true
+        default: private
+        options: [private]
       build_source:
         description: Build and qualify the exact source commit as an iOS simulator app.
         type: boolean

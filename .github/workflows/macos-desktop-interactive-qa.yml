@@ -1,34 +1,29 @@
 # ng-runner-policy: private-jit-only-v1
 name: macOS desktop interactive QA
-run-name: macos-ui-qa:${{ github.sha }}
+run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "assets/**"
-      - "lib/**"
-      - "macos/**"
-      - "native/**"
-      - "packages/**"
-      - "pubspec.*"
-      - "scripts/apple/**"
-      - "scripts/capture_apple_store_screenshots.py"
-      - "scripts/games/**"
-      - "scripts/p2p/**"
-      - "scripts/prepare_native_downloads.py"
-      - "scripts/visualizer/**"
-      - ".github/actions/setup-flutter-apple/**"
-      - ".github/workflows/macos-desktop-interactive-qa.yml"
   workflow_dispatch:
+    inputs:
+      action:
+        description: Interactive application qualification action.
+        required: true
+        type: choice
+        default: interactive-qa
+        options: [interactive-qa]
+      runner_pool:
+        description: Require private ephemeral JIT runners.
+        required: true
+        type: choice
+        default: private
+        options: [private]
 
 permissions:
   contents: read
 
 concurrency:
   group: macos-desktop-interactive-qa-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 jobs:
   macos-ui:
