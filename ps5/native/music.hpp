@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Hub members. Only local audio files and server-bound item references
 // survive a restart. Playback always goes through the normal player.
-    struct Song {string ref,title,scope;};
+    struct Song {
+        string ref,title,scope;
+        string detail{};
+        int seconds=0;
+        void describe(const string& description,int64_t duration){
+            if(Party::validText(description,256) && description.find("://")==string::npos)detail=description;
+            if(duration>0 && duration<=86400)seconds=int(duration);
+        }
+    };
     struct Music {
         vector<Song> queue,history;
         std::map<string,vector<Song>> lists;
         size_t index=0;
+        vector<size_t> original;
+        bool one=false;
         string expected,moveRequested;
         unsigned serial=0;
         long long ticks=0;
@@ -79,12 +89,25 @@
             if(!cJSON_IsArray(a))return;
             for(auto p=a->child;p && out.size()<limit;p=p->next){
                 Song s{str(p,"ref"),str(p,"title"),str(p,"scope")};
+                s.describe(str(p,"detail"),Party::number(p,"seconds",86400));
                 if(safeSong(s))out.push_back(s);
             }
         };
         read(prop(j.get(),"queue"),music.queue,1500);
         read(prop(j.get(),"history"),music.history,100);
         music.repeat=cJSON_IsTrue(prop(j.get(),"repeat"));
+        music.one=!music.repeat && cJSON_IsTrue(prop(j.get(),"repeatOne"));
+        auto order=prop(j.get(),"original");
+        if(cJSON_IsArray(order) && cJSON_GetArraySize(order)==int(music.queue.size())){
+            std::set<int> seen;
+            for(auto entry=order->child;entry;entry=entry->next){
+                if(!cJSON_IsNumber(entry) || entry->valuedouble!=entry->valueint ||
+                   size_t(entry->valueint)>=music.queue.size() || !seen.insert(entry->valueint).second){
+                    music.original.clear();break;
+                }
+                music.original.push_back(size_t(entry->valueint));
+            }
+        }
         auto i=Party::number(j.get(),"index",1500);
         if(i>=0 && size_t(i)<music.queue.size())music.index=size_t(i);
         auto lists=prop(j.get(),"playlists");
@@ -101,12 +124,20 @@
                 if(!safeSong(song))continue;
                 auto o=cJSON_CreateObject();
                 cJSON_AddStringToObject(o,"ref",song.ref.c_str());cJSON_AddStringToObject(o,"title",song.title.c_str());
+                if(!song.detail.empty())cJSON_AddStringToObject(o,"detail",song.detail.c_str());
+                if(song.seconds>0)cJSON_AddNumberToObject(o,"seconds",song.seconds);
                 if(!song.scope.empty())cJSON_AddStringToObject(o,"scope",song.scope.c_str());
                 cJSON_AddItemToArray(list,o);
             }
             return list;
         };
         cJSON_AddItemToObject(j.get(),"queue",write(music.queue));cJSON_AddItemToObject(j.get(),"history",write(music.history));
+        cJSON_AddItemToObject(j.get(),"repeatOne",cJSON_CreateBool(music.one));
+        if(!music.original.empty()){
+            auto order=cJSON_CreateArray();
+            for(auto i:music.original)cJSON_AddItemToArray(order,cJSON_CreateNumber(i));
+            cJSON_AddItemToObject(j.get(),"original",order);
+        }
         cJSON_AddItemToObject(j.get(),"repeat",cJSON_CreateBool(music.repeat));cJSON_AddNumberToObject(j.get(),"index",music.index);
         auto lists=cJSON_CreateArray();cJSON_AddItemToObject(j.get(),"playlists",lists);
         for(auto &pair:music.lists){
@@ -180,7 +211,7 @@
     bool musicFinished(){
         if(music.expected.empty())return false;
         if(!music.bound || music.exhausted)return true;
-        size_t next=music.index+1;
+        size_t next=music.index+(music.one?0:1);
         if(next==music.queue.size() && music.repeat)next=0;
         // playback_finished stays true at EOF. Do not keep opening a
         // disconnected drive or an expired server account every tick.
@@ -190,17 +221,21 @@
     void enqueue(vector<Song> songs,bool next){
         if(songs.empty() || songs.size()+music.queue.size()>1500){page.hint="A queue holds up to 1500 tracks.";return;}
         auto at=next && !music.queue.empty()?music.queue.begin()+music.index+1:music.queue.end();
-        music.queue.insert(at,songs.begin(),songs.end());music.exhausted=false;
+        music.original.clear();music.queue.insert(at,songs.begin(),songs.end());music.exhausted=false;
         page.hint="Added "+std::to_string(songs.size())+" to the queue";saveMusic();
     }
     void playSongs(vector<Song> tracks,size_t first,bool shuffle){
         if(first>=tracks.size())return;
+        auto order=std::move(music.original);music.original.clear();
         if(shuffle){
             std::mt19937 rng(unsigned(HomeClock::now().time_since_epoch().count()));
-            std::shuffle(tracks.begin(),tracks.end(),rng);first=0;
+            for(size_t i=0;i<tracks.size();++i)music.original.push_back(i);
+            std::shuffle(music.original.begin(),music.original.end(),rng);first=0;
+            auto copy=std::move(tracks);tracks.clear();
+            for(auto i:music.original)tracks.push_back(std::move(copy[i]));
         }
         auto old=std::move(music.queue);music.queue=std::move(tracks);
-        if(!startSong(first))music.queue=std::move(old);
+        if(!startSong(first)){music.queue=std::move(old);music.original=std::move(order);}
     }
     void newPlaylist(vector<Song> tracks){
         if(music.lists.size()>=64){page.hint="Remove a playlist first.";return;}
@@ -230,7 +265,9 @@
     void musicActions(const TitlePtr& item){
         if(!isSong(item))return;
         loadMusic();auto ref=pickRef(item);
-        songActions({ref,item->title,songIdentity(ref)});
+        Song song{ref,item->title,songIdentity(ref)};
+        song.describe(item->facts,item->duration);
+        songActions(song);
     }
     void groupActions(std::shared_ptr<vector<Song>> songs){
         if(songs->empty())return;
@@ -248,6 +285,7 @@
             auto ref=pickRef(r.item);
             if(!scopes.count(key))scopes[key]=songIdentity(ref);
             Song track{ref,item.title,scopes[key]};
+            track.describe(item.facts,item.duration);
             if(safeSong(track))songs->push_back(track);
         }
         if(songs->empty())return;
@@ -265,12 +303,12 @@
         }
         if(key.empty()){
             add("Repeat queue","Restart when the last track ends",music.repeat?"On":"Off",[this]{
-                music.repeat=!music.repeat;saveMusic();trackList("",false);
+                music.one=false;music.repeat=!music.repeat;saveMusic();trackList("",false);
             });
             if(!tracks.empty()){
                 add("Save as playlist","Save the current queue","",[this]{newPlaylist(music.queue);});
                 add("Clear queue","Stop automatic advance","",[this]{
-                    detachQueue();music.queue.clear();music.index=0;saveMusic();trackList("",false);
+                    detachQueue();music.original.clear();music.queue.clear();music.index=0;saveMusic();trackList("",false);
                 });
             }
         }else{
@@ -302,6 +340,7 @@
                         if(i>=list.size() || dest>=list.size())return;
                         if(delta)std::swap(list[i],list[dest]);else list.erase(list.begin()+i);
                         if(key.empty()){
+                            music.original.clear();
                             if(delta && music.index==dest)music.index=i;
                             else if(delta && music.index==i)music.index=dest;
                             else if(!delta && i==music.index){detachQueue();music.index=std::min(i,list.empty()?size_t(0):list.size()-1);}

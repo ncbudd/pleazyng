@@ -24,6 +24,9 @@ static void plz_tool_icon(DrawList& list,int item,float cx,float cy,Color color)
             const float tri[]={x(6),y(6),x(14),cy,x(6),y(18)};
             list.polygon(tri,3,color);line(17,6,17,18);break;
         }
+        case T::LyricPanel:
+            line(4,5,20,5);line(4,10,13,10);line(4,15,10,15);
+            list.circle(x(15),y(17),3.2f*u,color);line(18,17,18,9);line(18,9,21,10);break;
         case T::Zoom:
             line(4.5f,9.5f,4.5f,4.5f);line(4.5f,4.5f,9.5f,4.5f);
             line(19.5f,14.5f,19.5f,19.5f);line(19.5f,19.5f,14.5f,19.5f);
@@ -155,3 +158,5 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
     }
     list.pop_opacity();
 }
+
+#include "music_draw.hpp"

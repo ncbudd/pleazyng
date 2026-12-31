@@ -77,6 +77,38 @@ int main(int argc,char** argv){
         language=locale;
         for(float size:{1.f,1.2f,1.4f}){
             scale=size;t.choice=-1;
+            t.showLyrics=true;t.lyrics=std::make_shared<Lyrics>();
+            t.lyrics->parseText("[0:1]<0:1>A <0:2>B\n[0:3]"+std::string(300,'X'));
+            t.lyrics->update(1.5);
+            for(int i=0;i<2;i++){
+                hui::gfx::DrawList sheet;
+                overlay::plz_music_draw(sheet,ctx,0,0,0,t.title);
+                assert(sheet.instances().size()>18);
+                for(const auto& q:sheet.instances()){
+                    assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
+                    assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+                }
+                t.lyrics->move(1);
+            }
+            t.lyrics.reset();
+            auto& m=musicPanel;
+            m.signal="FLAC 44.1 kHz";m.active=true;m.title=t.title;m.artist=t.title;m.album=t.title;
+            m.total=15;m.index=2;m.first=3;m.selected=4;m.seconds=75;m.duration=235;m.clock="8:41 PM";
+            m.rows.fill(t.title);m.details.fill(t.title);m.lengths.fill(210);
+            for(auto focus:{MusicPanel::Controls,MusicPanel::Bar,MusicPanel::List,MusicPanel::Upcoming}){
+                m.focus=focus;
+                hui::gfx::DrawList sheet;
+                overlay::plz_music_draw(sheet,ctx,12,512,512,t.title,13);
+                bool art=false;
+                for(const auto& q:sheet.instances()){
+                    if(q.rect[0]==112 && q.rect[2]==560 && q.rect[3]==560)art=true;
+                    if(q.params[3]!=float(hui::gfx::Shape::glyph))continue;
+                    assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
+                    assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+                }
+                assert(art);
+            }
+            m={};
             for(int selected=0;selected<=12;selected++){
                 Panel welcome;
                 welcome.setup=true;welcome.total=12;welcome.policy=selected==12;

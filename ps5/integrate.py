@@ -931,6 +931,22 @@ int evo_agc_runtime_hdr_output_active(void)
     replace(app / 'core/src/screens/LaunchScreen.cpp','#include "pleazyng/hub.hpp"','''#include "pleazyng/hub.hpp"
 #include "pleazyng/dv_output.hpp"
 #include "pleazyng/subtitle_upload.hpp"
+#include "pleazyng/lyric_source.hpp"
+#include "pleazyng/music_panel.hpp"
+bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command command){
+    auto& h=plz::hub();
+    if(command==plztv::MusicPanel::Refresh){
+        panel.clock.clear();
+        if(h.appearance.clock){
+            auto now=std::time(nullptr);std::tm local{};
+            if(localtime_r(&now,&local))panel.clock=plztv::formatClock(local,h.appearance.clockFormat);
+        }
+    }
+    return panel.act(h,command);
+}
+plztv::LyricView pleazyng_lyrics(const std::string& provider,const std::string& id){
+    return plz::LyricSource::open(plz::hub(),provider,id);
+}
 plztv::SubtitleUpload pleazyng_upload_target(const std::string& provider,const std::string& id){
     plztv::SubtitleUpload upload;
     upload.resolve<plz::Hub>(provider,id,plz::hub().profileStore.activeId());
@@ -1062,6 +1078,8 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
 #include "pleazyng/subtitle_store.hpp"
 #include "pleazyng/subtitle_upload.hpp"
 #include "evo_langpref.h"
+bool pleazyng_music_panel(plztv::MusicPanel&,plztv::MusicPanel::Command);
+plztv::LyricView pleazyng_lyrics(const std::string&,const std::string&);
 plztv::SubtitleUpload pleazyng_upload_target(const std::string&,const std::string&);
 extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
 extern "C" unsigned pleazyng_subtitle_track(void);
@@ -1096,12 +1114,14 @@ extern "C" bool pleazyng_queue_finished();''')
 }
 void PlayerScreen::setFolderQueue(''')
     replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
-    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};pleazyng_set_speed(100);pleazyng_zoom(100);')
+    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};plztv::musicPanel={};pleazyng_set_speed(100);pleazyng_zoom(100);')
     replace(screen,'    /* #238: a Rewind/Forward double tap on the PS5 Media Remote. */',
             '    if(plz_player_input(playback,pressed))return true;')
     replace(screen,'    playback->tickScrubAutoCommit();','''    playback->tickScrubAutoCommit();
     PlzEngine engine{playback};
-    plztv::playbackTools.update(engine,NowMs());''')
+    plztv::playbackTools.update(engine,NowMs());
+    if(playback->isMusicMode() && !playback->isLiveSource())plz_music_update(engine);
+    else if(plztv::musicPanel.active)plztv::musicPanel={};''')
     replace(screen,'    bool wantsControls = playback->isMusicMode()',
             '    bool wantsControls = plztv::playbackTools.opened || playback->isMusicMode()')
     osd=app/'ui_kit/src/evo_hui_osd.cpp'
@@ -1110,8 +1130,19 @@ void PlayerScreen::setFolderQueue(''')
 #include "pleazyng/tv_tokens.hpp"''')
     replace(osd,'void OsdScreen::draw(DrawList &list, const Context &ctx) const',
             '#include "pleazyng/player_draw.hpp"\nvoid OsdScreen::draw(DrawList &list, const Context &ctx) const')
+    replace(osd,'    if (raw_.music_mode)\n        draw_music(list, ctx);','''    if (raw_.music_mode && plztv::musicPanel.active){
+        const auto art=cover_.empty()?0:ctx.textures.pixels(cover_.data(),cover_w_,cover_h_,cover_gen_);
+        auto& panel=plztv::musicPanel;
+        std::uint32_t backdrop=0;
+        if(art && !plztv::playbackTools.lyrics){
+            panel.sample(cover_.data(),cover_w_,cover_h_,cover_gen_);
+            backdrop=ctx.textures.pixels(panel.backdrop.data(),16,9,cover_gen_);
+        }
+        plz_music_draw(list,ctx,art,cover_w_,cover_h_,title_,backdrop);
+        if(plztv::playbackTools.lyrics)return;
+    }else if(raw_.music_mode)draw_music(list,ctx);''')
     replace(osd,'    const float chrome = chrome_.value;',
-            '    if(plztv::playbackTools.opened){plz_player_draw(list,ctx);return;}\n    const float chrome = chrome_.value;')
+            '    if(plztv::playbackTools.opened){plz_player_draw(list,ctx);return;}\n    const float chrome = raw_.music_mode && plztv::musicPanel.active?0.f:chrome_.value;')
     replace(osd,'    hints[n++] = {ui::Button::square, "Info"};',
             '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "More"};')
     replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',

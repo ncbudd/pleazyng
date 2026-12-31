@@ -53,6 +53,8 @@ struct ProviderHostScreen {
 #define PLZ_COMPANION_LOOPBACK_TEST
 #include "pleazyng/hub.hpp"
 #include "pleazyng/subtitle_upload.hpp"
+#include "pleazyng/lyric_source.hpp"
+#include "pleazyng/music_panel.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
 const char* pleazyng_plex_pin_client(){return "pleazyng-ps5-0123456789abcdef";}
 static int pmsWrites=0;
@@ -676,6 +678,46 @@ static void dashboardChecks(){
     grant();reply(list);reply(R"([{"sharedSourceId":310}])");assert(!callback && h.page.hint.find("acknowledged")!=std::string::npos);
     server=original;rowLimit=0;
 }
+static void lyricChecks(plz::Hub& h){
+    using namespace plz;
+    using Source=LyricSource;
+    assert(Source::open(h,"emby","a:abc")->lines.empty() && !callback);
+    assert(Source::open(h,"jellyfin","a:../other")->lines.empty() && !callback);
+    auto view=Source::open(h,"jellyfin","a:abc");
+    assert(url=="https://jelly.example.org/media/Audio/abc/Lyrics" && header=="Authorization: MediaBrowser test");
+    reply(R"({"Lyrics":[{"Start":15000000,"Text":"A"},{"Start":"23100000","Text":"B"}]})");
+    assert(view->lines.size()==2 && view->lines[0].start==1500 && view->lines[1].start==2310);
+    view->update(1.6);assert(view->active==0);
+    view->adjust(100);
+    view=Source::open(h,"jellyfin","a:abc");assert(view->offset==100);
+    switchedAccount=true;reply(R"({"Lyrics":[{"Text":"old"}]})");
+    assert(view->lines.empty());switchedAccount=false;
+    const auto metadata=R"({"MediaContainer":{"Metadata":[{"ratingKey":"9","Media":[{"Part":[{"Stream":[
+        {"streamType":4,"key":"https://external.example/private","format":"lrc"},
+        {"streamType":4,"key":"/library/streams/8","format":"txt"},
+        {"streamType":"4","key":"/library/streams/11","codec":"lrc"}]}]}]}]}})";
+    assert(Source::plexStream(metadata,"8").empty());
+    view=Source::open(h,"plex","track:@first:9");
+    assert(url=="https://plex.example/library/metadata/9?checkFiles=1&includeStreams=1");
+    reply(metadata);
+    assert(url=="https://plex.example/library/streams/11?format=xml" && header=="X-Plex-Token: sample");
+    reply(R"(<MediaContainer><Lyrics><Line><Span startOffset="1000" text="A "/><Span startOffset="1700" text="B"/></Line></Lyrics></MediaContainer>)");
+    assert(view->lines.size()==1 && view->lines.front().text=="A B" && view->lines.front().words.size()==2);
+    assert(view->lines[0].start==1000 && view->lines[0].words[1].start==1700);
+    view=Source::open(h,"plex","track:@first:9");view.reset();reply(metadata);
+    assert(!callback);
+    plztv::Lyrics plain;
+    Source::parsePlex(plain,R"({"MediaContainer":{"Lyrics":[{"Line":["one",{"Span":[{"text":"two","startOffset":450}]}]}]}})");
+    assert(plain.lines.size()==2 && plain.lines[1].start==450);
+    std::ofstream("Music/2.lrc")<<"[00:10][0:4.26]A\n[0:8.7]<0:8.7>B <0:9.02>C\n[OFFSET:+100]";
+    view=Source::open(h,"","./Music/2.flac");
+    assert(view->lines.size()==3 && view->lines[0].start==4160 && view->lines[2].start==9900);
+    assert(view->lines[1].text=="B C" && view->lines[1].words[1].start==8920);
+    std::remove("Music/2.lrc");
+    assert(!symlink("2.flac","Music/2.lrc"));
+    assert(Source::open(h,"","./Music/2.flac")->lines.empty());
+    std::remove("Music/2.lrc");
+}
 static void musicChecks(){
     using namespace plz;
     Hub h;h.home();
@@ -686,6 +728,7 @@ static void musicChecks(){
     };
     click("Music");
     std::ofstream("Music/10.flac")<<"file10";std::ofstream("Music/2.flac")<<"file2";
+    lyricChecks(h);
     assert(!h.musicPath("./Music/../2.flac",false) && !h.musicPath("https://invalid/audio.mp3",false));
     assert(!h.musicPath("/mnt/usb0/.hidden/work.mp3",false));
     click("Console");click("Play all");
@@ -701,6 +744,19 @@ static void musicChecks(){
         Source& getSource(){return source;}
     } player;
     h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==1);
+    {
+        using Panel=plztv::MusicPanel;
+        Panel panel;
+        assert(panel.act(h,Panel::ChangeShuffle) && panel.shuffled && panel.total==2);
+        assert(panel.act(h,Panel::CycleRepeat) && h.music.repeat);
+        assert(panel.act(h,Panel::CycleRepeat) && h.music.one);
+        Hub restored;restored.home();restored.loadMusic();
+        assert(restored.music.original.size()==2 && restored.music.one && !restored.music.repeat);
+        assert(h.musicFinished() && !h.music.index);
+        h.musicTick(&player,false);assert(h.music.bound);
+        assert(panel.act(h,Panel::CycleRepeat) && !h.music.repeat && !h.music.one);
+        assert(panel.act(h,Panel::ChangeShuffle) && !panel.shuffled && !h.music.index);
+    }
     assert(h.musicFinished() && h.music.index==1 && player.getCurrentFilePath()=="./Music/10.flac");
     h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==2);
     assert(h.musicFinished() && h.music.index==1);h.back();

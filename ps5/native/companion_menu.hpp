@@ -234,7 +234,10 @@
         if(p->isLiveSource() || p->isScrubbing())return false;
         if(!party.bound && (action==Companion::Next || action==Companion::Previous)){
             if(music.bound && !music.queue.empty()){
-                if(action==Companion::Next)musicFinished();
+                if(action==Companion::Next){
+                    if(music.index+1<music.queue.size())startSong(music.index+1);
+                    else if(music.repeat)startSong(0);
+                }
                 else if(music.index)startSong(music.index-1);
                 else if(music.repeat)startSong(music.queue.size()-1);
                 else p->seekTo(0);

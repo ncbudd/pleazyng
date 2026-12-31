@@ -59,6 +59,8 @@
         for(auto o=cJSON_IsArray(songs)?songs->child:nullptr;o && tracks->size()<500;o=o->next){
             auto id=safeId(str(o,"id")),name=sonicTitle(o);
             Song song{"evo://subsonic/"+id,name,sonic.owner};
+            auto artist=str(o,"artist"),album=str(o,"album");
+            song.describe(artist+(artist.empty() || album.empty()?"":"  ·  ")+album,Party::number(o,"duration",86400));
             if(id.empty() || !safeSong(song))continue;
             tracks->push_back(song);
         }

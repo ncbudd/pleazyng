@@ -4,6 +4,8 @@
 #include "equalizer.h"
 #include "parametric_editor.hpp"
 #include "subtitle_review.hpp"
+#include "lyrics.hpp"
+#include "music_panel.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,10 +15,10 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Volume, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, LyricPanel, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Volume, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
-        static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
+        static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Lyrics","Zoom",
                                      "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume","Volume boost","Equalizer","Parametric EQ","Subtitle editor",
                                      "Audio track","Subtitles","Chapters","File information","Playback statistics","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
@@ -27,6 +29,8 @@ struct PlaybackTools {
     bool opened=false,canSeek=false,inRoom=false;
     int selection=Speed,choice=-1,chosen=-1,minutes=0,items=0;
     bool endSleep=false,showSpeed=true,showNext=true,showChapters=false;
+    LyricView lyrics;
+    bool showLyrics=false;
     int redirect=-1;
     uint64_t openedAt=0;
     float reveal=1;
@@ -42,7 +46,7 @@ struct PlaybackTools {
         return lo*lo*(3-2*lo);
     }
     bool visible(int row)const{
-        return (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
+        return (row!=LyricPanel || showLyrics) && (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
     }
     // Leave space for section headings, the preview and the help footer.
     // The same visibility rules apply to drawing and D-pad traversal.
@@ -65,6 +69,8 @@ struct PlaybackTools {
         return view;
     }
     template<class Engine> void availability(Engine& e){
+        showLyrics=e.music() && !e.live();
+        if(!showLyrics)lyrics.reset();
         showSpeed=!e.live() && !inRoom;
         showNext=!e.live() && e.episodeOrQueue();
         showChapters=!e.live() && e.hasChapters();
@@ -193,6 +199,7 @@ struct PlaybackTools {
         }
         if(!opened)return;
         availability(e);
+        if(lyrics)lyrics->update(e.position());
         reveal=e.reduceMotion()?1:transition(now-openedAt);
         auto time=[this](double seconds)->std::string{
             if(inRoom)return "Watch Together";
@@ -236,12 +243,25 @@ struct PlaybackTools {
         redirect=-1;
         if(action==Toggle){
             if(!e.active() || e.busy())return false;
-            opened=!opened;choice=-1;target=e.position();hint.clear();
+            lyrics.reset();opened=!opened;choice=-1;target=e.position();hint.clear();
             if(opened){openedAt=now;update(e,now);}
             return true;
         }
         if(!opened)return false;
         hint.clear();
+        if(lyrics){
+            if(action==Back)lyrics.reset();
+            else if(action==Next || action==Previous)lyrics->move(action==Next?1:-1);
+            else if(action==Increase || action==Decrease || action==Reset)
+                lyrics->adjust(action==Increase?100:action==Decrease?-100:0);
+            else if(action==Select){
+                auto seconds=lyrics->target();
+                if(!canSeek || e.busy())hint=inRoom?"Controlled by Watch Together":"Seeking unavailable";
+                else if(seconds<0)hint="This line has no timing";
+                else{e.seek(std::min(duration,seconds));lyrics->follow=true;}
+            }
+            return true;
+        }
         if(action==Back){
             if(choice>=0 && selection==Review && review.sending){
                 review.sending=false;review.confirm=-1;items=review.size();
@@ -363,6 +383,7 @@ struct PlaybackTools {
             e.setSpeed(reset?100:plz_speeds[std::clamp(i+sign,0,PLZ_SPEED_COUNT-1)]);
             break;
         }
+        case LyricPanel:if(select && showLyrics)lyrics=e.lyrics();break;
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
         case Subtitle:e.nudge(reset?-e.subtitle():sign*100);break;
@@ -389,4 +410,5 @@ struct PlaybackTools {
     }
 };
 inline PlaybackTools playbackTools;
+inline MusicPanel musicPanel;
 }

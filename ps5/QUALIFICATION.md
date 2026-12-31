@@ -58,6 +58,12 @@ For Help → Problem report, verify the phone link on the same network while Ple
 
 The normal controller suite simulates account responses. It exercises the app HTTPS client against a loopback server for Plex pairing, sign-out, DVR HTTP methods and private byte ranges. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. Use `PLEAZYNG_LIVE_PLEX=native` on a host with direct internet access to exercise the generated provider, app HTTPS worker and packaged certificate bundle together. This mode requires direct HTTPS to plex.tv. The libcurl mode uses the host proxy settings. Console networking, display and account approval still need step 1.
 
+## Music on the TV
+
+1. Play an album and a local folder. Check cover crop, metadata, codec, sample rate, bit depth when reported, time, focus and the four upcoming tracks. Compare the Now Playing and Lyrics screens with the matching Flutter TV captures at the same viewport. Include a missing cover, long titles, large text and a second language.
+2. Press Up from the transport to seek. Move down into Up next and start a later track. Open Queue, use L1 and R1 to reorder, Square to remove a different track and Cross to jump. Try a disconnected source. Shuffle and unshuffle a queue containing duplicate titles. Verify that the exact current occurrence keeps playing. Cycle repeat through queue, track and off. Check order and repeat after restart.
+3. Test lyrics with a matching .lrc or .txt beside a local audio file, a Plex track with a lyrics stream, a Jellyfin track and an Emby track. Verify that the Emby track makes no lyrics request. Leave a pending request and start another song. Check highlighting, D-pad line selection, Cross to seek, Triangle then Cross to follow, L1 and R1 for 100 ms adjustments, Square to reset, and isolation after switching profiles.
+
 ## Companion remote
 
 1. In Settings → Remote and buttons → Companion remote, choose the same account as the phone. Use a private IPv4 network. Test Plex Home, direct Plex, Jellyfin and Emby separately. Check discovery and manual connection to the displayed address and port. Enter the eight groups of four hexadecimal digits. Confirm that connecting hides the code, Circle hides it early and it disappears after two minutes. The pairing itself lasts until forgotten or replaced.

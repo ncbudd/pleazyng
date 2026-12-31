@@ -3,6 +3,13 @@
 #include <cassert>
 
 struct Engine {
+    bool audio=false;
+    bool music()const{return audio;}
+    plztv::LyricView lyrics()const{
+        auto sheet=std::make_shared<plztv::Lyrics>();
+        sheet->parseText("[00:03.20]First\n[00:20]Second");
+        return sheet;
+    }
     bool room=false,stream=false,bitstream=false,paused=false,scrub=false;
     std::string name="movie";
     int boost=0,offset=0,delay=0,seeks=0;
@@ -106,12 +113,89 @@ struct Engine {
     void nudge(int v){delay+=v;}
 };
 
+namespace audio_fixture {
+namespace PadButtons {
+enum { Cross=1,Circle=2,Left=4,Right=8,Up=16,Down=32,L1=64,R1=128,L3=256,Triangle=512,Square=1024 };
+}
+using M=plztv::MusicPanel;
+struct Fixture {
+    struct Song {std::string title;int occurrence;std::string detail{};int seconds=0;};
+    struct Queue {
+        std::vector<Song> queue={{"repeat",1},{"B",2},{"repeat",3},{"D",4},{"E",5},{"F",6}};
+        std::vector<size_t> original;
+        size_t index=2;
+        bool one=false,repeat=false,bound=true,exhausted=false;
+    } music;
+    struct Room {bool bound=false;} party;
+    bool save=true;
+    bool startSong(size_t i){music.index=i;return true;}
+    bool saveMusic(){return save;}
+} hub;
+struct PlzEngine:Engine {
+    PlzEngine* p=this;
+    bool isPaused()const{return paused;}
+    void togglePause(){paused=!paused;}
+    bool playNextVideo(){return false;}
+};
+struct Tag {const char *value;};
+static Tag* av_dict_get(void*,const char*,void*,int){return nullptr;}
+struct Format {void* metadata;} *play_fmt=nullptr;
+static struct Audio {int codec_id=1,sample_rate=44100,bits_per_raw_sample=16;} audio,*audio_ctx=&audio;
+constexpr int AV_CODEC_ID_NONE=0;
+static const char* avcodec_get_name(int){return "flac";}
+static bool pleazyng_music_panel(M& panel,M::Command command){return panel.act(hub,command);}
+#include "../native/music_input.hpp"
+
+void test(){
+    using namespace PadButtons;
+    auto& panel=plztv::musicPanel;
+    auto& tools=plztv::playbackTools;
+    auto& q=hub.music;
+    PlzEngine e;e.audio=true;
+    auto press=[&](uint32_t key){
+        tools.update(e,1);assert(plz_music_input(e,key,1));
+    };
+    press(Cross);assert(e.paused && panel.index==2);
+    press(Left);press(Left);press(Cross);
+    assert(panel.shuffled && q.index==0 && q.queue[0].occurrence==3);
+    press(Cross);assert(!panel.shuffled && q.index==2 && q.queue[2].occurrence==3);
+    for(int i=0;i<4;++i)press(Right);
+    press(Cross);assert(panel.repeat==2 && q.repeat);
+    press(Cross);assert(panel.repeat==1 && q.one && !q.repeat);
+    press(Cross);assert(panel.repeat==0 && !q.repeat && !q.one);
+    press(Right);press(Cross);assert(tools.lyrics && panel.focus==M::Lines);
+    press(Down);press(Cross);assert(e.position()==20);
+    press(L1);assert(tools.lyrics->offset==-100);
+    press(Left);press(Cross);assert(!e.paused);
+    press(Circle);assert(!tools.opened && !tools.lyrics);
+    press(Right);press(Cross);assert(panel.focus==M::List);
+    press(L1);assert(q.index==1 && q.queue[1].occurrence==3);
+    press(Square);assert(q.queue.size()==6);
+    press(Up);press(Square);assert(q.queue.size()==5 && !q.index && q.queue[0].occurrence==3);
+    hub.save=false;press(R1);assert(!q.index && q.queue[0].occurrence==3);
+    hub.save=true;press(Down);press(Cross);assert(q.index==1 && panel.focus==M::Controls);
+    press(Down);press(Down);press(Cross);assert(q.index==3);
+    press(Up);press(Left);assert(e.position()==10);
+    press(Circle);assert(!plz_music_input(e,Circle,1));
+    hub.party.bound=true;assert(!panel.act(hub,M::ChangeShuffle));
+    hub.music.bound=false;panel.refresh(hub);assert(!panel.total && panel.button==M::Play);
+}
+} // namespace audio_fixture
+
 int main(){
+    audio_fixture::test();
     using T=plztv::PlaybackTools;
     T menu;Engine e;
     uint64_t now=1000;
     auto press=[&](T::Key k){menu.update(e,now);assert(menu.input(e,k,now));};
     press(T::Toggle);press(T::Next);press(T::Next);press(T::Select);assert(e.next);
+    assert(!menu.visible(T::LyricPanel));
+    e.audio=true;menu.selection=T::LyricPanel;press(T::Select);
+    assert(menu.lyrics && menu.visible(T::LyricPanel));
+    press(T::Increase);press(T::Next);assert(menu.lyrics->offset==100 && menu.lyrics->focus==1);
+    press(T::Select);assert(e.pos==20.1 && menu.lyrics->follow);
+    press(T::Back);assert(!menu.lyrics && menu.opened);
+    e.audio=false;e.pos=12.5;e.seeks=0;
     menu.selection=T::Speed;press(T::Select);assert(menu.choice==2);
     press(T::Next);press(T::Select);assert(e.rate==125 && menu.choice<0);
     for(int i=0;i<20;++i)press(T::Increase);

@@ -2,6 +2,11 @@
 // Included in the player translation unit inside namespace evo.
 struct PlzEngine {
     IPlaybackController *p;
+    bool music()const{return p->isMusicMode();}
+    plztv::LyricView lyrics()const{
+        const auto& source=p->getSource();
+        return pleazyng_lyrics(source.provider,source.provider.empty()?p->getCurrentFilePath():source.item_id);
+    }
     bool active()const{return p->isActive();}
     std::string key()const{
         const auto& source=p->getSource();
@@ -159,14 +164,17 @@ struct PlzEngine {
     int gain()const{return evo_audio_gain_get_boost();}
     void setGain(int v)const{evo_audio_gain_set_boost(v);}
 };
+#include "music_input.hpp"
 static bool plz_player_input(IPlaybackController *p,uint32_t& pressed){
     using namespace PadButtons;
     using Tools=plztv::PlaybackTools;
     auto& tools=plztv::playbackTools;
-    if(!tools.opened && !(pressed&L3))return false;
+    bool song=p->isMusicMode() && !p->isLiveSource();
+    if(!song && !tools.opened && !(pressed&L3))return false;
     PlzEngine engine{p};
     auto now=NowMs();
     tools.update(engine,now);
+    if(song && (!tools.opened || tools.lyrics))return plz_music_input(engine,pressed,now);
     if(pressed&L3)return tools.input(engine,Tools::Toggle,now);
     if(!tools.opened)return false;
     if(pressed&Circle)tools.input(engine,Tools::Back,now);
