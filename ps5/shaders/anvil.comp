@@ -25,10 +25,16 @@ uniform ivec4 layer;
 // Keep each four-channel texture load together in shared memory.
 shared vec4 samples[4][66];
 
+// Keep adjacent pixels of each four-channel group contiguous within a row.
+// The packed RGB pair input and single-vector RGB output keep their host ABI.
+int vecIndex(int x, int y, int group, ivec4 shape) {
+    return (y * shape.w + group) * shape.x + x;
+
+}
 void storeOutput(int x, int y, int group, vec4 value) {
     if (x >= outputShape.x)
         return;
-    int index = (y * outputShape.x + x) * outputShape.w + group;
+    int index = vecIndex(x,y,group,outputShape);
     if ((layer.w & 1) != 0)
         value += residual[index];
     if ((layer.w & 2) != 0)
@@ -37,7 +43,6 @@ void storeOutput(int x, int y, int group, vec4 value) {
 }
 
 vec4 project(int x, int y, bool fused) {
-    int start = (y * inputShape.x + x) * inputShape.w;
     // Each block of four RGB coefficients occupies three contiguous vectors.
     // Fused RGB coefficients follow 16 biases and a 3x3x16x16 filter.
     int offset = layer.z / 4 + (fused ? 580 : 0);
@@ -45,7 +50,7 @@ vec4 project(int x, int y, bool fused) {
     vec3 sum = header.xyz;
     int k = offset + 1;
     for (int i = 0; i < inputShape.w; ++i, k += 3) {
-        vec4 rgb = fused ? samples[i][x] : inputData[start + i];
+        vec4 rgb = fused ? samples[i][x] : inputData[vecIndex(x, y, i, inputShape)];
         vec4 a = weights[k], b = weights[k + 1], c = weights[k + 2];
         sum = fma(vec3(rgb.x), vec3(header.w, a.xy), sum);
         sum = fma(vec3(rgb.y), vec3(a.zw, b.x), sum);
@@ -57,7 +62,6 @@ vec4 project(int x, int y, bool fused) {
 }
 
 void upsampleTile(int x, int y, int group, int base, vec4 bias) {
-    int inputIndex = ((y / 2) * inputShape.x + x / 2) * inputShape.w;
     int span = inputShape.z * 4;
     int k = base + (y & 1) * 2 * span;
     bool hasNext = x + 2 < outputShape.x;
@@ -65,8 +69,8 @@ void upsampleTile(int x, int y, int group, int base, vec4 bias) {
     // Both adjacent source pixels use the same two subpixel kernels.
     // Transpose layers use complete vec4 input groups.
     for (int i = 0; i < inputShape.w; ++i, k += 16) {
-        vec4 first = inputData[inputIndex + i];
-        vec4 next = hasNext ? inputData[inputIndex + inputShape.w + i] : vec4(0.0);
+        vec4 first = inputData[vecIndex(x / 2, y / 2, i, inputShape)];
+        vec4 next = hasNext ? inputData[vecIndex(x / 2 + 1, y / 2, i, inputShape)] : vec4(0.0);
         for (int lane = 0; lane < 4; ++lane) {
             vec4 left = weights[k + lane * 4];
             vec4 right = weights[k + span + lane * 4];
@@ -86,8 +90,8 @@ void main() {
     int tileX = int(gl_WorkGroupID.x) * 64;
     int y = int(gl_WorkGroupID.z);
     int block = int(gl_WorkGroupID.y);
-    int lane = int(gl_LocalInvocationIndex) % 16;
-    int quad = int(gl_LocalInvocationIndex) / 16;
+    int lane = int(gl_LocalInvocationID.x);
+    int quad = int(gl_LocalInvocationID.y);
     int x = tileX + lane * 4;
     int group = block * 4 + quad;
     if (layer.x == 1) {
@@ -140,8 +144,6 @@ void main() {
     // Layout validation guarantees full 16-channel tiles after the RGB pair.
     // Each lane handles one pixel in each 16-pixel span. Neighbouring
     // lanes read consecutive vectors and share the same cached weights.
-    int loadQuad = lane % 4;
-    int loadStart = quad * 4 + lane / 4;
     for (int dy = 0; dy < 3; ++dy) {
         int sy = y * layer.y - 1 + dy;
         if (sy < 0 || sy >= inputShape.y)
@@ -151,15 +153,14 @@ void main() {
         if (layer.y == 1) {
             int tap = base + dy * 3 * inputShape.z * 4;
             for (int channel = 0; channel < inputShape.z; channel += 16) {
-                for (int loadPixel = loadStart; loadPixel < 66; loadPixel += 16) {
+                for (int loadPixel = lane; loadPixel < 66; loadPixel += 16) {
                     int sx = tileX + loadPixel - 1;
                     vec4 value = vec4(0.0);
                     if (sx >= 0 && sx < inputShape.x)
-                        value = inputData[(sy * inputShape.x + sx) * inputShape.w +
-                                          channel / 4 + loadQuad];
-                    samples[loadQuad][loadPixel] = value;
+                        value = inputData[vecIndex(sx, sy, channel / 4 + quad, inputShape)];
+                    samples[quad][loadPixel] = value;
                 }
-                // loadStart covers 0..15 for each group. The last
+                // lane covers 0..15 for each group. The last
                 // iteration already owns both halo pixels (64 and 65).
                 barrier();
                 // Consume a complete input vector before advancing to the
@@ -180,22 +181,25 @@ void main() {
             }
             continue;
         }
-        for (int dx = 0; dx < 3; ++dx) {
-            int tap = base + (dy * 3 + dx) * inputShape.z * 4;
+        // With stride two, tap 2 of one pixel is tap 0 of the next.
+        // Stage the 65 shared outside samples, then the 64 centre samples.
+        for (int parity = 0; parity < 2; ++parity) {
+            int tap = base + (dy * 3 + parity) * inputShape.z * 4;
             for (int channel = 0; channel < inputShape.z; channel += 16) {
-                for (int loadPixel = loadStart; loadPixel < 64; loadPixel += 16) {
-                    int sx = (tileX + loadPixel) * layer.y - 1 + dx;
+                for (int pos = lane; pos < 65 - parity; pos += 16) {
+                    int sx = (tileX + pos) * 2 - 1 + parity;
                     vec4 value = vec4(0.0);
                     if (sx >= 0 && sx < inputShape.x)
-                        value = inputData[(sy * inputShape.x + sx) * inputShape.w +
-                                          channel / 4 + loadQuad];
-                    samples[loadQuad][loadPixel] = value;
+                        value = inputData[vecIndex(sx, sy, channel / 4 + quad, inputShape)];
+                    samples[quad][pos] = value;
                 }
                 barrier();
-                for (int i = 0; i < 16; ++i) {
-                    vec4 weight = weights[tap + (channel + i) * 4 + quad];
-                    for (int p = 0; p < 4; ++p)
-                        sum[p] = fma(vec4(samples[i / 4][lane + p * 16][i % 4]), weight, sum[p]);
+                for (int j = 0; j < 2 - parity; ++j) {
+                    for (int i = 0; i < 16; ++i) {
+                        vec4 weight = weights[tap + (j * 2 * inputShape.z + channel + i) * 4 + quad];
+                        for (int p = 0; p < 4; ++p)
+                            sum[p] = fma(vec4(samples[i / 4][lane + p * 16 + j][i % 4]), weight, sum[p]);
+                    }
                 }
                 barrier();
             }
@@ -209,7 +213,7 @@ void main() {
             int pixel = tileX + localX;
             vec4 value = sum[p];
             if ((layer.w & 1) != 0 && pixel < outputShape.x)
-                value += residual[(y * outputShape.x + pixel) * 4 + quad];
+                value += residual[vecIndex(pixel, y, quad, outputShape)];
             samples[quad][localX] = (layer.w & 2) != 0 ? max(value, vec4(0.0)) : value;
         }
         barrier();

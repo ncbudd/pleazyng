@@ -6,9 +6,7 @@ static const char *model_path;
 #include <assert.h>
 #include <string.h>
 
-static int pattern(int x,int y){
-    return ((x*117+y*79+x*y*13)^(x*x+5*y))&255;
-}
+#include "anvil_uhd.h"
 
 static AVFrame *picture(int offset){
     AVFrame *f=av_frame_alloc();
@@ -352,17 +350,8 @@ static void check_pixel(void){
 // Time the whole midpoint including motion search and the selected model.
 static void check_uhd(int quality,int count){
     plz_motion m={.enabled=1,.quality=quality};
-    AVFrame *f[2]={av_frame_alloc(),av_frame_alloc()};
-    for(int i=0;i<2;i++){
-        AVFrame *a=f[i];assert(a);
-        a->width=3840;a->height=2160;a->format=AV_PIX_FMT_YUV420P10LE;
-        assert(av_frame_get_buffer(a,32)>=0);
-        for(int c=0;c<3;c++)for(int y=0;y<(a->height>>!!c);y++){
-            uint16_t *row=(uint16_t*)(a->data[c]+y*a->linesize[c]);
-            for(int x=0;x<(a->width>>!!c);x++)
-                row[x]=c?512:4*pattern(x+4*i,y)+((x+y)&3);
-        }
-    }
+    AVFrame *f[2];
+    init_uhd_pair(f);
     assert(!plz_interpolate(&m,f[0],0,0));
     if(quality==1 || quality==2){
         plz_compute compute={.prepare=prepare_deadline};

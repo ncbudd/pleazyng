@@ -357,7 +357,12 @@ memory. Each lane reads weights directly and handles four pixels spaced
 16 positions apart on the hidden 3 × 3 layers. Adjacent lanes read
 consecutive input vectors and write consecutive pixels. The initial
 six-channel convolution uses its own kernel. Stride-one convolutions
-reuse one input span for all three horizontal taps. Transpose convolutions
+reuse one input span for all three horizontal taps. Stride-two convolutions
+share the right tap of each pixel with the left tap of the next, staging
+129 samples instead of 192 per 64-pixel span for each row and channel.
+Intermediate rows store each group of four channels contiguously across
+the width. Both endpoints keep their original packed RGB layout.
+Transpose convolutions
 load each group of four input channels together and reuse weights across
 two adjacent source pixels. All intermediate values and accumulations
 remain float32.
@@ -388,6 +393,16 @@ requiring another 253.125 MiB. It removes the repeated host upload between
 samples and can change clock behavior. Keep these measurements separate
 from the default host upload results. Neither timing includes the rest of
 playback or establishes the console frame rate.
+
+Set `PLZ_ANVIL_PLAYBACK_PAIRS=12` (1–7200) to time complete host midpoints
+on an alternating pair of moving 3840 × 2160 10-bit frames at 24 fps.
+After one warmup, wall time includes motion search, alignment, upload,
+GPU dispatch, readback and YUV reconstruction. It excludes decoding and
+presentation. This test always uploads fresh inputs, even if the separate
+graph diagnostic uses resident input. Deadline backoff is disabled for
+measurement only. Each midpoint must use the requested full-resolution
+GPU model. Compare the median, p95 and late count with the 41.67 ms budget.
+The host transfers differ from the console's mapped arena.
 
 The GPU grid uses X for 64-pixel spans, Y for blocks of 16 output channels
 and Z for rows. This keeps channel blocks that read the same row close

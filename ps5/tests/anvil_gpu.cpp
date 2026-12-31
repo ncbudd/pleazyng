@@ -18,6 +18,7 @@
 #include "anvil_graph.hpp"
 #include "anvil_reference.h"
 #include "../native/anvil_compute.h"
+extern "C" void measure_playback(plz_compute*,int,int64_t*);
 extern "C" void check_playback(plz_compute*,const char*);
 extern "C" int check_anvil_feature_output(const plz_spec*,const char*,int,int,
                                             const float*,const float*);
@@ -149,6 +150,23 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         glBufferData(GL_SHADER_STORAGE_BUFFER,tensors[0].bytes(),input.data(),GL_STATIC_DRAW);
         require(resident && glGetError()==GL_NO_ERROR,"Cannot allocate resident ANVIL input");
     }
+    auto dispatch=[&](GLuint cachedInput,bool stamp){
+        for(int i=0;i<layout.passes;i++){
+            const auto pass=layout.dispatch(spec.layers[i]);
+            if(cachedInput && pass.tensors[0]==0)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,cachedInput);
+            else bind(0,tensors[pass.tensors[0]]);
+            bind(2,tensors[pass.tensors[1]]);
+            bind(3,tensors[pass.tensors[2]]);
+            glUniform4iv(inputShape,1,pass.params[0].data());
+            glUniform4iv(outputShape,1,pass.params[1].data());
+            glUniform4iv(layerAttrs,1,pass.params[2].data());
+            if(stamp)glQueryCounter(timestamps[i],GL_TIMESTAMP);
+            glDispatchCompute(pass.groups[0],pass.groups[1],pass.groups[2]);
+            glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+        }
+        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+        if(stamp)glQueryCounter(timestamps.back(),GL_TIMESTAMP);
+    };
     std::vector<GLuint64> times;
     for(int repetition=0;repetition<=runs;repetition++){
         // Earlier inference may have reused this input range.
@@ -156,21 +174,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         if(!resident)glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
         glFinish();
         glBeginQuery(GL_TIME_ELAPSED,query);
-        for(int i=0;i<layout.passes;i++){
-            const auto pass=layout.dispatch(spec.layers[i]);
-            if(resident && pass.tensors[0]==0)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,resident);
-            else bind(0,tensors[pass.tensors[0]]);
-            bind(2,tensors[pass.tensors[1]]);
-            bind(3,tensors[pass.tensors[2]]);
-            glUniform4iv(inputShape,1,pass.params[0].data());
-            glUniform4iv(outputShape,1,pass.params[1].data());
-            glUniform4iv(layerAttrs,1,pass.params[2].data());
-            if(profile && repetition==1)glQueryCounter(timestamps[i],GL_TIMESTAMP);
-            glDispatchCompute(pass.groups[0],pass.groups[1],pass.groups[2]);
-            glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-        }
-        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-        if(profile && repetition==1)glQueryCounter(timestamps.back(),GL_TIMESTAMP);
+        dispatch(resident,profile && repetition==1);
         glEndQuery(GL_TIME_ELAPSED);
         glGetQueryObjectui64v(query,GL_QUERY_RESULT,&elapsed);
         require(glGetError()==GL_NO_ERROR,"ANVIL GPU dispatch failed");
@@ -236,6 +240,33 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     require(std::abs(total-reference[ref].total)<count*.000001,"GPU output sum differs from the ONNX reference");
     std::printf("ANVIL-%c %dx%d GPU reference OK, %.2f ms for the graph\n",model,w,h,elapsed/1e6);
     std::printf("ANVIL-%c %dx%d feature arena %.2f MiB\n",model,w,h,layout.bytes/1048576.);
+    const char *pairs=std::getenv("PLZ_ANVIL_PLAYBACK_PAIRS");
+    if(w==3840 && h==2160 && pairs){
+        char *end=nullptr;
+        long n=std::strtol(pairs,&end,10);
+        require(end!=pairs && !*end && n>=1 && n<=7200,
+                "PLZ_ANVIL_PLAYBACK_PAIRS must be between 1 and 7200");
+        // Reuse the validated arena, but upload each freshly aligned pair.
+        auto run=[&](plz_compute *f){
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+            glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),f->input);
+            dispatch(0,false);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),f->output);
+            require(glGetError()==GL_NO_ERROR,"ANVIL playback dispatch failed");
+            return PLZ_REFINE_APPLIED;
+        };
+        plz_compute compute{model=='S'?1:2,w,h,input.data(),result.data(),tensors[0].bytes(),output.bytes(),&run,
+            [](plz_compute *f,int64_t,int64_t (*)())->int{
+                return (*static_cast<decltype(run)*>(f->context))(f);
+            },nullptr,nullptr,nullptr,nullptr};
+        std::vector<int64_t> us(n);
+        measure_playback(&compute,n,us.data());
+        std::sort(us.begin(),us.end());
+        const auto late=std::count_if(us.begin(),us.end(),[](int64_t t){return t>1000000/24;});
+        std::printf("ANVIL-%c 4K 10-bit host midpoint over %ld pairs, median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
+                    model,n,(us[(n-1)/2]+us[n/2])/2e3,us[(95*n-1)/100]/1e3,long(late));
+    }
     glDeleteBuffers(1,&arena);
 }
 

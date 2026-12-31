@@ -4,6 +4,7 @@ static const char *path;
 #define PLZ_ANVIL_M_PATH path
 #include "../native/motion.hpp"
 #include <assert.h>
+#include "anvil_uhd.h"
 
 int check_anvil_feature_output(const plz_spec *spec,const char *model,int width,int height,
                                const float *input,const float *gpu){
@@ -78,4 +79,23 @@ void check_playback(plz_compute *compute,const char *model){
         plz_motion_reset(&gpu);
     }
     puts("ANVIL GPU and CPU playback agree within one code value at 8 and 10 bits");
+}
+
+
+void measure_playback(plz_compute *compute,int count,int64_t *times){
+    plz_motion m={.enabled=1,.quality=compute->quality,.compute=compute};
+    AVFrame *f[2];
+    init_uhd_pair(f);
+    assert(!plz_interpolate(&m,f[0],0,0));
+    for(int i=1;i<=count+1;i++){
+        // Disable deadline backoff to measure every complete GPU midpoint.
+        int64_t start=av_gettime_relative();
+        int ok=plz_interpolate(&m,f[i%2],(int64_t)i*1000000/24,0);
+        int64_t elapsed=av_gettime_relative()-start;
+        assert(ok && m.anvil_used && m.anvil_gpu && m.anvil_factor==1 && !m.anvil_skipped);
+        if(i>1)times[i-2]=elapsed;
+    }
+    plz_motion_reset(&m);
+    av_frame_free(&f[0]);
+    av_frame_free(&f[1]);
 }
