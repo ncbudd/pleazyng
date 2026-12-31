@@ -19,3 +19,24 @@ live HDR status. A future hardware probe can use the GSV1 root creator and
 and then locate the bitmask in the matching GSV1 build. That work must keep
 the CPU HEVC decoder as the shipping fallback until a privileged, versioned
 allowance is implemented and qualified.
+
+
+## Offline firmware status (2026-12-30)
+
+The public 23.0.1 system update (`Firmware.23.0.1.zip`) contains encrypted
+`NHR0` NCAs. Its header magic is plaintext at offset `0x200`, but the header
+body and payload are encrypted; the key generation is ahead of the public
+`prod.keys` sets (which stop at `master_key_16`), and `THZoria/Ounce_Firmware`
+issue #1 confirms no keyset is available. `beetool`/hactool only handle the
+older NCA3/Switch 1 hierarchy; Eglantine has no `NHR0` parser. The public
+`ns2jb dump-firmware`/`OunceCake` tools dump decrypted code from a running
+console, and `nx2_qemu` can boot those dumps under QEMU, but no public
+decrypted dump was found.
+
+Eglantine's Linux release can run a Switch 2 homebrew NRO without firmware (build/run steps are in `console/switch2/emulation/README.md`).
+`console/switch2/emulation/probe` builds with `ounce-devkit:local` and ran
+under `xvfb-run eden-cli`; its `s2probe.log` reported `hdrDisplay=none` and
+`hevc=gated(...)`, with GSV TIPC 906 `OpenVideoSession` calls logged. Eglantine
+is an HLE model, however, and has no H.265 decoder or GSV1 bitmask, so it
+cannot test the hardware gate. Use it for build/NRO behaviour and API flow;
+use the real GSV1 module or a console run for the gate itself.
