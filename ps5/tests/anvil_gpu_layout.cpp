@@ -10,7 +10,7 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
     const auto layout=Layout::plan(spec,w,h,alignment);
     assert(layout.bytes && layout.fused && layout.passes==spec.count-1);
     assert(layout.tensors[0].bytes()==size_t(w)*h*6*sizeof(float));
-    assert(layout.tensors[spec.count].bytes()==size_t(w)*h*4*sizeof(float));
+    assert(layout.tensors[spec.count].bytes()==size_t(w)*h*3*sizeof(float));
     const auto& conv=spec.layers[layout.passes-1];
     const auto pass=layout.dispatch(conv);
     assert(pass.tensors[2]==spec.count && (pass.params[2][3]&4));

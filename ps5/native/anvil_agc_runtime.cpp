@@ -236,7 +236,7 @@ class Runtime {
     if (ready != PLZ_REFINE_APPLIED) return ready;
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
     size_t inputBytes = size_t(width) * height * 6 * sizeof(float);
-    size_t outputBytes = size_t(width) * height * 4 * sizeof(float);
+    size_t outputBytes = size_t(width) * height * 3 * sizeof(float);
     if (session_.mapped) {
       float *input = nullptr, *output = nullptr;
       int result = session_.graph->borrow(input, output);

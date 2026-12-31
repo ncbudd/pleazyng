@@ -37,8 +37,8 @@ static int reject(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
     for(int i=0;i<112*96;i++){
         for(int j=0;j<6;j++)assert(frame->input[i*6+j]>=0 && frame->input[i*6+j]<=1);
     }
-    for(int i=0;i<112*96*4;i++)frame->output[i]=0.1f;
-    if(calls==2)frame->output[(93*112+101)*4]=NAN;
+    for(int i=0;i<112*96*3;i++)frame->output[i]=0.1f;
+    if(calls==2)frame->output[plz_rgb_index(112,101,93,0)]=NAN;
     return calls==1?PLZ_REFINE_DEADLINE:PLZ_REFINE_APPLIED;
 }
 
@@ -144,10 +144,10 @@ static void check_gpu_staging(int w){
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
     r->delta=av_malloc(3*w*h);assert(r->delta);
     plz_compute gpu={.width=pw,.height=ph,.input=av_malloc(pw*ph*6*sizeof(float)),
-                     .output=av_malloc(pw*ph*4*sizeof(float))};
+                     .output=av_malloc(pw*ph*3*sizeof(float))};
     float *expected=av_malloc(pw*ph*6*sizeof(float));
     assert(gpu.input && gpu.output && expected);
-    for(int i=0;i<pw*ph*4;i++)gpu.output[i]=((i*31%257)-128)/512.f;
+    for(int i=0;i<pw*ph*3;i++)gpu.output[i]=((i*31%257)-128)/512.f;
     for(int i=0;i<42;i++)if(i%7 && i%7<6 && i/7 && i/7<5)
         r->field[i]=(plz_flow){i%2?-3:4,i%3?2:-1,i==8?256:(i*67)%257};
     for(int ten=0;ten<=1;ten++){
@@ -190,7 +190,8 @@ static void check_gpu_staging(int w){
             for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
                 float u=0,v=0;
                 for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
-                    const float *s=gpu.output+4*((y+dy)*pw+x+dx);
+                    float s[3];
+                    for(int c=0;c<3;c++)s[c]=gpu.output[plz_rgb_index(pw,x+dx,y+dy,c)];
                     float l=j.kr*s[0]+(1-j.kr-j.kb)*s[1]+j.kb*s[2];
                     assert(r->delta[(y+dy)*w+x+dx]==plz_delta(l*j.yscale,j.scale));
                     u+=s[2]-l;v+=s[0]-l;
@@ -219,12 +220,12 @@ static void check_gpu_staging(int w){
                 }
                 free(copy.data[c]);
             }
-            gpu.output[4*(pw+15)]=INFINITY;
+            gpu.output[plz_rgb_index(pw,15,1,0)]=INFINITY;
             plz_residual(&j,0,1);assert(j.invalid[0]);
-            gpu.output[4*(pw+15)]=0;j.invalid[0]=0;
-            gpu.output[4*(pw+7)+2]=NAN;
+            gpu.output[plz_rgb_index(pw,15,1,0)]=0;j.invalid[0]=0;
+            gpu.output[plz_rgb_index(pw,7,1,2)]=NAN;
             plz_residual(&j,0,1);assert(j.invalid[0]);
-            gpu.output[4*(pw+7)+2]=0;
+            gpu.output[plz_rgb_index(pw,7,1,2)]=0;
         }
         for(int k=0;k<2;k++)for(int c=0;c<3;c++)free(f[k].data[c]);
     }
@@ -475,7 +476,7 @@ static void check_uhd_upload(int samples){
         // The two staging allocations are no longer live. Reuse their
         // storage for a signed RGB correction and two full YUV delta maps.
         gpu.output=buffers[0];
-        for(int n=0;n<w*h*4;n++)gpu.output[n]=((n*47%257)-128)/1024.f;
+        for(int n=0;n<w*h*3;n++)gpu.output[n]=((n*47%257)-128)/1024.f;
         int16_t *maps=(int16_t*)buffers[1];
         const int codes=w*h*3/2;
         j.count=h/2;
@@ -659,9 +660,9 @@ int main(int argc,char **argv){
     plz_motion_reset(&m);
     // No CPU weights. An expired job and a nonfinite last pixel must
     // both leave every sample of the fallback picture intact.
-    float *input=av_malloc(112*96*6*sizeof(float)),*output=av_malloc(112*96*4*sizeof(float));
+    float *input=av_malloc(112*96*6*sizeof(float)),*output=av_malloc(112*96*3*sizeof(float));
     assert(input && output);
-    plz_compute frame={1,112,96,input,output,112*96*6*sizeof(float),112*96*4*sizeof(float),NULL,reject};
+    plz_compute frame={1,112,96,input,output,112*96*6*sizeof(float),112*96*3*sizeof(float),NULL,reject};
     frame.end_frame=finished_frame;
     assert(!plz_compute_matches(&frame,2,112,96) && !plz_compute_matches(&frame,1,96,96));
     for(int i=0;i<3;i++){

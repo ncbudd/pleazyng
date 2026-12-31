@@ -379,7 +379,7 @@ Fast-size feature value against the CPU graph and reports that graph's timing.
 It times the GPU graph after uploading the model and
 input. A playback test at widths 102, 104 and 112 and height 94 runs the motion estimator, packs
 the two aligned RGB images into six floats per padded pixel, executes the
-graph and converts the four-float residual back to YUV. Each 8-bit and 10-bit
+graph and converts the planar RGB residual back to YUV. Each 8-bit and 10-bit
 sample must match CPU playback within one code value for both models.
 Graph timing excludes alignment, upload, readback and the final YUV correction. Set `PLZ_ANVIL_PROFILE=1`
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
@@ -420,7 +420,14 @@ Full-resolution GPU playback prepares both motion-aligned RGB inputs in
 one pass. Each pair of adjacent pixels occupies three FP32 vectors. The
 first convolution unpacks both RGB triplets directly. This removes 63.28 MiB
 of input writes per 4K midpoint without changing inference resolution.
-Build the shader and playback code together because the input stride changed.
+The final projection writes three FP32 values per pixel. Each row holds
+the red, green and blue spans for even columns, then the same spans for
+odd columns. This saves 31.64 MiB of output per 4K midpoint and lets the
+CPU load one position across adjacent chroma blocks without transposing
+the RGB data. The GPU fixture checks both fused and standalone projection
+against the complete CPU output at 102 × 94, including reflected padding.
+Build the shader and playback code together because both layouts changed.
+
 AVX2 processes eight input pixels at a time for widths divisible
 by eight. Aligned, unpadded rows at least 1920 pixels wide use streaming
 stores and each worker fences its writes before returning. Residual
@@ -442,7 +449,7 @@ and invalidates the output after the fence. A timeout keeps the arena
 unavailable until the previous submission retires. Another decoder must
 wait for its next attempt. The ordinary copy path remains available on
 smaller graphs and when mapping or placement fails. At UHD the two
-avoided staging buffers total 316.41 MiB. The arena itself is unchanged.
+avoided staging buffers total 284.77 MiB. The arena itself is unchanged.
 The generic OpenAGC test checks mapped lifetime and synchronization.
 Use console measurements to evaluate bandwidth and cadence.
 

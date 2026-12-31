@@ -19,8 +19,9 @@ struct Tensor {
     size_t offset=0;
     int blocks()const{return (channels+3)/4;}
     // Two adjacent six-channel input pixels fill exactly three vec4s.
-    // Intermediate features and final RGB still use whole vec4 blocks.
-    size_t bytes()const{return size_t(w)*h*(channels==6?6:blocks()*4)*sizeof(float);}
+    // Hidden channels are multiples of 16 and final RGB uses three spans
+    // per parity. None of the accepted shapes needs channel padding.
+    size_t bytes()const{return size_t(w)*h*channels*sizeof(float);}
 };
 
 struct Dispatch {
@@ -55,7 +56,7 @@ struct Layout {
 
     // A layer reads both input ranges until its destination is written.
     // Even a tensor at its last consumer cannot alias that destination.
-    static Layout plan(const plz_spec& graph,int width,int height,size_t alignment){
+    static Layout plan(const plz_spec& graph,int width,int height,size_t alignment,bool fuseProjection=true){
         if(!graph.layers || graph.count<1 || graph.count>=maxTensors || graph.floats<1 ||
            width<16 || width>4096 || height<16 || height>2160 || ((width|height)&15) || !alignment)
             return {};
@@ -72,7 +73,10 @@ struct Layout {
             dst={width/l.w,height/l.h,l.oc};
             if(l.ic!=src.channels) return {};
             if(l.k==1){
-                if(l.stride!=1 || l.oc!=3 || l.ic%4 || l.weights%4 || dst.w!=src.w || dst.h!=src.h) return {};
+                // Only the terminal projection writes planar RGB. The parity
+                // split needs an even row width and no interleaved skip.
+                if(i!=graph.count || (dst.w&1) || l.skip>=0 || l.stride!=1 || l.oc!=3 ||
+                   l.ic%4 || l.weights%4 || dst.w!=src.w || dst.h!=src.h) return {};
             }else{
                 if((l.k!=2 && l.k!=3) || l.oc%16 || l.weights%4) return {};
                 if(l.k==2){
@@ -96,7 +100,7 @@ struct Layout {
             order[i]=i;
         }
         layout.passes=graph.count;
-        if(graph.count>=2){
+        if(fuseProjection && graph.count>=2){
             const auto& conv=graph.layers[graph.count-2];
             const auto& rgb=graph.layers[graph.count-1];
             if(conv.k==3 && conv.stride==1 && conv.ic==16 && conv.oc==16 &&

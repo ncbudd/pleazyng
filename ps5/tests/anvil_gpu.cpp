@@ -94,15 +94,16 @@ static GLuint compile(const char *path){
 static int reflect(int x,int n){return x<n?x:2*n-2-x;}
 
 static void check(GLuint program,const plz_spec &spec,GLuint weights,const char *modelPath,
-                  int w,int h,int ref,char model,plz_compute *frame=nullptr){
+                  int w,int h,int ref,char model,plz_compute *frame=nullptr,bool fuseProjection=true){
     const int pw=(w+15)&~15,ph=(h+15)&~15;
     GLint alignment=0;
     GLint64 limit=0;
     glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT,&alignment);
     glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&limit);
     require(alignment>0 && limit>0,"GPU buffer requirements unavailable");
-    const auto layout=plzanvil::Layout::plan(spec,pw,ph,std::max(16,alignment));
+    const auto layout=plzanvil::Layout::plan(spec,pw,ph,std::max(16,alignment),fuseProjection);
     require(layout.bytes>0,"Cannot plan ANVIL feature buffers");
+    require(layout.fused==fuseProjection,"Unexpected ANVIL projection path");
     const auto& tensors=layout.tensors;
     for(int i=0;i<=spec.count;i++)
         require(tensors[i].bytes()<=size_t(limit),"GPU storage binding limit is too small for this graph");
@@ -215,7 +216,8 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     if(w==102 && h==94){
         require(check_anvil_feature_output(&spec,modelPath,pw,ph,input.data(),result.data()),
                 "Full GPU feature tensor differs from the CPU reference");
-        std::printf("ANVIL-%c %dx%d full GPU feature tensor matches CPU reference\n",model,w,h);
+        std::printf("ANVIL-%c %dx%d %s projection matches full CPU tensor\n",model,w,h,
+                    layout.fused?"fused":"standalone");
     }else if(w==240 && h==144){
         require(check_anvil_feature_output(&spec,modelPath,pw,ph,input.data(),result.data()),
                 "Fast-size GPU feature tensor differs from the CPU reference");
@@ -229,7 +231,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     const int count=w*h*3,step=count/10+1;
     for(int y=0;y<h;y++)for(int x=0;x<w;x++)for(int c=0;c<3;c++){
         const int i=(y*w+x)*3+c;
-        const float value=result[(size_t(y)*pw+x)*4+c];
+        const float value=result[plz_rgb_index(pw,x,y,c)];
         if(i%step==0 && std::abs(value-reference[ref].sample[i/step])>=.00015f){
             std::fprintf(stderr,"ANVIL-%c %dx%d sample %d: %.8f expected %.8f\n",
                          model,w,h,i,value,reference[ref].sample[i/step]);
@@ -289,7 +291,7 @@ int main(int argc,char **argv){
         glBufferData(GL_SHADER_STORAGE_BUFFER,weights.size()*sizeof(float),weights.data(),GL_STATIC_DRAW);
         struct Context {GLuint program,weights;const plz_spec *spec;const char *modelPath;}
             ctx{program,buffer,&spec,argv[i+2]};
-        std::vector<float> src(112*96*6),dst(112*96*4);
+        std::vector<float> src(112*96*6),dst(112*96*3);
         plz_compute frame{i+1,112,96,src.data(),dst.data(),src.size()*sizeof(float),
                           dst.size()*sizeof(float),&ctx,
             [](plz_compute *f,int64_t,int64_t (*)())->int{
@@ -300,6 +302,7 @@ int main(int argc,char **argv){
             },nullptr,nullptr,nullptr,nullptr};
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
+        check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S',nullptr,false);
         check(program,spec,buffer,argv[i+2],240,144,-1,i?'M':'S');
         check(program,spec,buffer,argv[i+2],1920,1080,2+i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],3840,2160,4+i,i?'M':'S');

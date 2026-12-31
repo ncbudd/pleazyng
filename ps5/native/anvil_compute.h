@@ -33,10 +33,16 @@ void plz_agc_compute_detach(plz_compute *compute);
 }
 #endif
 
+// Each output row holds even R/G/B spans followed by odd R/G/B spans.
+// A SIMD load then covers one sample from each adjacent 2x2 chroma block.
+static inline size_t plz_rgb_index(int width,int x,int y,int channel){
+    return ((size_t)y*6+(x&1)*3+channel)*(width/2)+x/2;
+}
+
 static inline int plz_compute_matches(const plz_compute *c,int quality,int w,int h){
     return c && c->run && c->quality==quality && c->width==w && c->height==h &&
            w>=16 && h>=16 && w<=4096 && h<=2160 && !((w|h)&15) &&
            c->input && c->output && c->input!=c->output &&
            c->input_bytes==(size_t)w*h*6*sizeof(float) &&
-           c->output_bytes==(size_t)w*h*4*sizeof(float);
+           c->output_bytes==(size_t)w*h*3*sizeof(float);
 }

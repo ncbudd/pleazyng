@@ -24,8 +24,8 @@ int check_anvil_feature_output(const plz_spec *spec,const char *model,int width,
         for(int y=begin[cpu.output];ok && y<end[cpu.output];y++)
             for(int x=0;x<width;x++)for(int c=0;c<3;c++){
                 float expected=plz_anvil_row(&cpu,cpu.output,y)[(x+1)*3+c];
-                float actual=gpu[((size_t)y*width+x)*4+c];
-                if(fabsf(actual-expected)>0.0002f){
+                float actual=gpu[plz_rgb_index(width,x,y,c)];
+                if(!isfinite(actual) || fabsf(actual-expected)>0.0002f){
                     fprintf(stderr,"CPU/GPU feature mismatch at %d,%d,%d: %.8f expected %.8f\n",
                             x,y,c,actual,expected);
                     ok=0;

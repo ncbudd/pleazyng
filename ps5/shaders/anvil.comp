@@ -5,7 +5,7 @@ layout(local_size_x = 16, local_size_y = 4) in;
 layout(std430, binding = 0) readonly buffer Input { vec4 inputData[]; };
 layout(std430, binding = 1) readonly buffer Weights { vec4 weights[]; };
 layout(std430, binding = 2) readonly buffer Residual { vec4 residual[]; };
-layout(std430, binding = 3) writeonly buffer Output { vec4 outputData[]; };
+layout(std430, binding = 3) writeonly buffer Output { float outputData[]; };
 
 #ifdef PLZ_VULKAN
 layout(push_constant) uniform LayerParams {
@@ -26,11 +26,11 @@ uniform ivec4 layer;
 shared vec4 samples[4][66];
 
 // Keep adjacent pixels of each four-channel group contiguous within a row.
-// The packed RGB pair input and single-vector RGB output use separate indexing.
+// The packed RGB pair input and planar RGB output use separate indexing.
 int vecIndex(int x, int y, int group, ivec4 shape) {
     return (y * shape.w + group) * shape.x + x;
-
 }
+
 void storeOutput(int x, int y, int group, vec4 value) {
     if (x >= outputShape.x)
         return;
@@ -39,10 +39,24 @@ void storeOutput(int x, int y, int group, vec4 value) {
         value += residual[index];
     if ((layer.w & 2) != 0)
         value = max(value, vec4(0.0));
-    outputData[index] = value;
+    for (int c = 0; c < 4; ++c)
+        outputData[index * 4 + c] = value[c];
 }
 
-vec4 project(int x, int y, bool fused) {
+// The CPU consumes the same position across adjacent 2x2 chroma blocks.
+// Keep even and odd columns in separate, contiguous per-channel spans.
+int projectionX(int lane, int quad) {
+    return (quad & 1) * 32 + lane * 2 + quad / 2;
+}
+
+void storeRGB(int x, int y, vec3 rgb) {
+    int pitch = outputShape.x / 2;
+    int index = (y * 6 + (x & 1) * 3) * pitch + x / 2;
+    for (int c = 0; c < 3; ++c)
+        outputData[index + c * pitch] = rgb[c];
+}
+
+vec3 project(int x, int y, bool fused) {
     // Each block of four RGB coefficients occupies three contiguous vectors.
     // Fused RGB coefficients follow 16 biases and a 3x3x16x16 filter.
     int offset = layer.z / 4 + (fused ? 580 : 0);
@@ -58,7 +72,7 @@ vec4 project(int x, int y, bool fused) {
         sum = fma(vec3(rgb.w), c.xyz, sum);
         header = c;
     }
-    return vec4(sum, 0.0);
+    return sum;
 }
 
 void upsampleTile(int x, int y, int group, int base, vec4 bias) {
@@ -96,9 +110,11 @@ void main() {
     int group = block * 4 + quad;
     if (layer.x == 1) {
         // The final RGB projection needs one invocation per pixel.
-        int pixel = tileX + quad * 16 + lane;
-        if (pixel < outputShape.x)
-            storeOutput(pixel, y, 0, project(pixel, y, false));
+        int pixel = tileX + projectionX(lane, quad);
+        if (pixel < outputShape.x) {
+            vec3 rgb = project(pixel, y, false);
+            storeRGB(pixel, y, (layer.w & 2) != 0 ? max(rgb, vec3(0.0)) : rgb);
+        }
         return;
     }
 
@@ -221,9 +237,9 @@ void main() {
             samples[quad][localX] = (layer.w & 2) != 0 ? max(value, vec4(0.0)) : value;
         }
         barrier();
-        int localX = quad * 16 + lane;
+        int localX = projectionX(lane, quad);
         if (tileX + localX < outputShape.x)
-            outputData[y * outputShape.x + tileX + localX] = project(localX, y, true);
+            storeRGB(tileX + localX, y, project(localX, y, true));
         return;
     }
     for (int p = 0; p < 4; ++p)

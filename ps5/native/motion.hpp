@@ -379,10 +379,11 @@ static int plz_gpu_residual8(const plz_refine_job *p,const float *lines[2],int x
     for(int j=0;j<2;j++){
         __m128i codes[2];
         for(int i=0;i<2;i++){
-            const float *src=lines[j]+4*(x+i);
-            __m128 red=_mm_loadu_ps(src),green=_mm_loadu_ps(src+8);
-            __m128 blue=_mm_loadu_ps(src+16),pad=_mm_loadu_ps(src+24);
-            _MM_TRANSPOSE4_PS(red,green,blue,pad);
+            const int pitch=p->gpu->width/2;
+            const float *src=lines[j]+i*3*pitch+x/2;
+            __m128 red=_mm_loadu_ps(src);
+            __m128 green=_mm_loadu_ps(src+pitch);
+            __m128 blue=_mm_loadu_ps(src+2*pitch);
             __m128 l=_mm_add_ps(_mm_mul_ps(red,_mm_set1_ps(p->kr)),
                                 _mm_mul_ps(green,_mm_set1_ps(1-p->kr-p->kb)));
             l=_mm_add_ps(l,_mm_mul_ps(blue,_mm_set1_ps(p->kb)));
@@ -424,15 +425,11 @@ static int plz_gpu_residual_row(const plz_refine_job *p,const float *lines[2],in
         for(int j=0;j<2;j++){
             __m256i codes[2];
             for(int i=0;i<2;i++){
-                const float *s=lines[j]+4*(x+i);
-                __m256 a=_mm256_set_m128(_mm_loadu_ps(s+32),_mm_loadu_ps(s));
-                __m256 b=_mm256_set_m128(_mm_loadu_ps(s+40),_mm_loadu_ps(s+8));
-                __m256 c=_mm256_set_m128(_mm_loadu_ps(s+48),_mm_loadu_ps(s+16));
-                __m256 d=_mm256_set_m128(_mm_loadu_ps(s+56),_mm_loadu_ps(s+24));
-                __m256 ab=_mm256_unpacklo_ps(a,b),cd=_mm256_unpacklo_ps(c,d);
-                __m256 red=_mm256_shuffle_ps(ab,cd,0x44);
-                __m256 green=_mm256_shuffle_ps(ab,cd,0xee);
-                __m256 blue=_mm256_shuffle_ps(_mm256_unpackhi_ps(a,b),_mm256_unpackhi_ps(c,d),0x44);
+                const int pitch=p->gpu->width/2;
+                const float *src=lines[j]+i*3*pitch+x/2;
+                __m256 red=_mm256_loadu_ps(src);
+                __m256 green=_mm256_loadu_ps(src+pitch);
+                __m256 blue=_mm256_loadu_ps(src+2*pitch);
                 __m256 l=_mm256_add_ps(_mm256_mul_ps(red,_mm256_set1_ps(p->kr)),
                                        _mm256_mul_ps(green,_mm256_set1_ps(1-p->kr-p->kb)));
                 l=_mm256_add_ps(l,_mm256_mul_ps(blue,_mm256_set1_ps(p->kb)));
@@ -471,7 +468,7 @@ static void plz_residual(void *arg,int job,int jobs){
         if(!((y-first)&7) && plz_anvil_expired(p->deadline))return;
         const float *lines[2];
         for(int j=0;j<2;j++)
-            lines[j]=p->gpu?p->gpu->output+(size_t)(y+j)*p->gpu->width*4:
+            lines[j]=p->gpu?p->gpu->output+(size_t)(y+j)*p->gpu->width*3:
                            plz_anvil_row(&r->net,last,y+j)+3;
         int x=avx2?plz_gpu_residual_row(p,lines,y):0;
         if(x<0){p->invalid[job]=1;return;}
@@ -480,11 +477,12 @@ static void plz_residual(void *arg,int job,int jobs){
         for(;x<w;x+=2){
             float u=0,v=0;
             for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-                const float *raw=lines[j]+(x+i)*(p->gpu?4:3);
-                float l=kr*raw[0]+(1-kr-kb)*raw[1]+kb*raw[2];
+                int step=p->gpu?p->gpu->width/2:1;
+                const float *raw=lines[j]+(p->gpu?i*3*step+x/2:(x+i)*3);
+                float l=kr*raw[0]+(1-kr-kb)*raw[step]+kb*raw[2*step];
                 if(!isfinite(l)){p->invalid[job]=1;return;}
                 r->delta[(y+j)*w+x+i]=plz_delta(l*yscale,scale);
-                u+=raw[2]-l;v+=raw[0]-l;
+                u+=raw[2*step]-l;v+=raw[0]-l;
             }
             if(!isfinite(u)||!isfinite(v)){p->invalid[job]=1;return;}
             int uv=w*h+(y/2)*(w/2)+x/2;
