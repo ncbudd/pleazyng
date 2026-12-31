@@ -11,6 +11,9 @@ enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE,PLZ_REFINE_S
 // either reusable host spans or borrowed arena ranges until end_frame.
 // An outstanding fence prevents the next borrower from touching the arena.
 // The clock and deadline use the same monotonic microseconds as the decoder.
+// The first convolution can consume aligned FP32 4:2:0 pairs. These
+// values also occupy the input format bits of the first dispatch.
+enum { PLZ_PAIR_RGB=0, PLZ_PAIR_601=16, PLZ_PAIR_709=32 };
 typedef struct plz_compute {
     int quality,width,height;
     float *input,*output;
@@ -22,7 +25,13 @@ typedef struct plz_compute {
                    int64_t deadline,int64_t (*now)(void));
     void (*release)(struct plz_compute *);
     void (*end_frame)(struct plz_compute *);
+    int accepts_yuv, pair_format;
 } plz_compute;
+
+// input_bytes is always the capacity of the ordinary RGB fallback.
+static inline size_t plz_pair_bytes(const plz_compute *c){
+    return c->pair_format==PLZ_PAIR_RGB?c->input_bytes:c->input_bytes/2;
+}
 
 // These bind a per-decoder span to the process-owned PS5 compute runtime.
 // Binding is lazy: a missing or unsupported runtime leaves CPU ANVIL active.

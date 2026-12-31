@@ -290,6 +290,13 @@ static inline void plz_store_pair8(float *dst,__m256 rgb[6],int stream){
 }
 
 __attribute__((target("avx2")))
+static inline void plz_store_planes(float *out,__m256 a,__m256 b,int step,int stream){
+    __m256 lo=_mm256_permute2f128_ps(a,b,0x20),hi=_mm256_permute2f128_ps(a,b,0x31);
+    if(stream){_mm256_stream_ps(out,lo);_mm256_stream_ps(out+step,hi);}
+    else{_mm256_storeu_ps(out,lo);_mm256_storeu_ps(out+step,hi);}
+}
+
+__attribute__((target("avx2")))
 static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
     const int width=p->a->width,pitch=(width+15)/16,ten=p->a->format==AV_PIX_FMT_YUV420P10LE;
     const __m256 unit=_mm256_set1_ps(ten?1.f/1024:1.f/256);
@@ -318,6 +325,21 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                     chroma[side][c]=_mm256_mul_ps(_mm256_set1_ps(2*(1-(c?p->kr:p->kb))),value);
                 }
             }
+            // One vec4 per chroma position stores both frames' blue
+            // and red offsets. The even row owns this chroma row even
+            // when workers split a pair of luma rows.
+            int compact=p->gpu->pair_format!=PLZ_PAIR_RGB;
+            if(compact && !(row&1)){
+                float *uv=p->gpu->input+((size_t)p->gpu->height*width+(size_t)(row/2)*width+tile)*2;
+                __m256 u0=_mm256_unpacklo_ps(chroma[0][0],chroma[1][0]);
+                __m256 u1=_mm256_unpackhi_ps(chroma[0][0],chroma[1][0]);
+                __m256 v0=_mm256_unpacklo_ps(chroma[0][1],chroma[1][1]);
+                __m256 v1=_mm256_unpackhi_ps(chroma[0][1],chroma[1][1]);
+                __m256 blocks[4]={_mm256_shuffle_ps(u0,v0,0x44),_mm256_shuffle_ps(u0,v0,0xee),
+                                  _mm256_shuffle_ps(u1,v1,0x44),_mm256_shuffle_ps(u1,v1,0xee)};
+                plz_store_planes(uv,blocks[0],blocks[1],16,stream);
+                plz_store_planes(uv+8,blocks[2],blocks[3],16,stream);
+            }
             for(int x=tile;x<tile+16 && x<width;x+=8){
                 __m256i select=x==tile?_mm256_setr_epi32(0,0,1,1,2,2,3,3):_mm256_setr_epi32(4,4,5,5,6,6,7,7);
                 for(int j=0;j<rows;j++){
@@ -328,6 +350,7 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                         int sign=side?1:-1;
                         __m256 value=plz_weighted8(f,0,x,y+j,sign*flow.dx,sign*flow.dy,ten,0,weights,unit);
                         __m256 l=_mm256_div_ps(_mm256_sub_ps(value,_mm256_set1_ps(p->black)),_mm256_set1_ps(p->yscale));
+                        if(compact){rgb[side]=l;continue;}
                         __m256 u=chroma[side][0],v=chroma[side][1];
                         __m256 red=_mm256_add_ps(l,_mm256_permutevar8x32_ps(v,select));
                         __m256 blue=_mm256_add_ps(l,_mm256_permutevar8x32_ps(u,select));
@@ -336,7 +359,11 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                         rgb[3*side+1]=_mm256_div_ps(green,_mm256_set1_ps(1-p->kr-p->kb));
                         rgb[3*side+2]=blue;
                     }
-                    plz_store_pair8(dst+x*6,rgb,stream);
+                    if(compact){
+                        float *out=p->gpu->input+((size_t)(row+j)*width+x)*2;
+                        __m256 lo=_mm256_unpacklo_ps(rgb[0],rgb[1]),hi=_mm256_unpackhi_ps(rgb[0],rgb[1]);
+                        plz_store_planes(out,lo,hi,8,stream);
+                    }else plz_store_pair8(dst+x*6,rgb,stream);
                 }
             }
         }
@@ -737,6 +764,10 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         // Both input alignment and final correction touch the full frame.
         if(!r->net.pool && m->height>=480)
             avpriv_slicethread_create(&r->net.pool,&r->net,plz_anvil_rows,NULL,8);
+        // Reflection and reduced-resolution inference keep the RGB path.
+        gpu->pair_format=gpu->accepts_yuv && factor==1 && a->width==pw && a->height==ph &&
+                         (av_get_cpu_flags()&AV_CPU_FLAG_AVX2)
+                         ?(hd?PLZ_PAIR_709:PLZ_PAIR_601):PLZ_PAIR_RGB;
         job.count=ph;
         plz_prepare_input(&job);
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;

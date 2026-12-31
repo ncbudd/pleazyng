@@ -286,6 +286,8 @@ class Runtime {
     frame->quality = quality;
     frame->width = width;
     frame->height = height;
+    frame->accepts_yuv = 1;
+    frame->pair_format = PLZ_PAIR_RGB;
     frame->input_bytes = inputBytes;
     frame->output_bytes = outputBytes;
     frame->context = this;

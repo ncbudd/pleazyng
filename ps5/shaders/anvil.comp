@@ -212,6 +212,21 @@ void main() {
             vec4 u[6],v[6];
             for(int i=0;i<6;++i){
                 int sx=x+i-1;
+                if ((layer.w & 48) != 0) {
+                    u[i] = v[i] = vec4(0.0);
+                    if (sx >= 0 && sx < inputShape.x) {
+                        int pitch = inputShape.x / 2;
+                        vec4 pair = inputData[sy * pitch + sx / 2];
+                        vec2 l = (sx & 1) == 0 ? pair.xy : pair.zw;
+                        vec4 uv = inputData[(inputShape.y + sy / 2) * pitch + sx / 2];
+                        vec2 rb = (layer.w & 32) != 0 ? vec2(.2126, .0722) : vec2(.299, .114);
+                        vec2 r = l + uv.zw, b = l + uv.xy;
+                        vec2 g = (l - rb.x * r - rb.y * b) / (1.0 - rb.x - rb.y);
+                        u[i] = clamp(vec4(r.x, g.x, b.x, r.y), 0.0, 1.0);
+                        v[i] = clamp(vec4(g.y, b.y, 0.0, 0.0), 0.0, 1.0);
+                    }
+                    continue;
+                }
                 // x is a multiple of four. Even taps start on the
                 // odd pixel of a pair, halfway through a vec4.
                 int n=(sy*inputShape.x+sx)*3/2;

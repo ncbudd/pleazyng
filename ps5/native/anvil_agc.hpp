@@ -68,7 +68,7 @@ public:
 // Weights and intermediate storage stay on the compute queue.
 inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
                            AgcBuffer model,AgcBuffer arena,const plz_spec& spec,
-                           int width,int height,bool reuse){
+                           int width,int height,bool reuse,int format=PLZ_PAIR_RGB){
     const auto layout=Layout::plan(spec,width,height,256);
     if(!layout.bytes || !cmd || !pipeline || !model || !arena || model==arena)
         return AGC_ERROR_INVALID_ARGUMENT;
@@ -101,7 +101,8 @@ inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
         PLZ_AGC_TRY(transition(arena,0,layout.bytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
     }
     for(int i=0;i<layout.passes;i++){
-        const auto pass=layout.dispatch(spec.layers[i]);
+        auto pass=layout.dispatch(spec.layers[i]);
+        if(i==0)pass.params[2][3]|=format;
         const auto& out=layout.tensors[pass.tensors[2]];
         PLZ_AGC_TRY(transition(arena,out.offset,out.bytes(),kAgcResourceUsageShaderRead,kAgcResourceUsageShaderWrite));
         AgcDescriptorWrite writes[4];
@@ -142,6 +143,7 @@ class GraphQueue {
     const Layout layout;
     AgcMemory memory;
     uint8_t *mapped;
+    int recordedFormat=PLZ_PAIR_RGB;
     bool busy=false,reuse=false,recorded=false,failed=false,late=false;
     int32_t fail(int32_t code){failed=true;return code;}
     int32_t retire(float *dst,uint64_t timeoutNs,int64_t deadline=0,int64_t (*now)()=nullptr){
@@ -201,7 +203,7 @@ public:
             return PLZ_REFINE_UNAVAILABLE;
         if(graph.busy && graph.drain(0)!=AGC_OK)return PLZ_REFINE_DEADLINE;
         if(deadline && now()>=deadline)return PLZ_REFINE_DEADLINE;
-        int32_t submitted=graph.submit(frame->input,frame->input_bytes,deadline,now);
+        int32_t submitted=graph.submit(frame->input,plz_pair_bytes(frame),deadline,now,frame->pair_format);
         if(submitted==AGC_ERROR_TIMEOUT)return PLZ_REFINE_DEADLINE;
         if(submitted!=AGC_OK)return PLZ_REFINE_UNAVAILABLE;
         // Charge upload, recording and submission against the same deadline.
@@ -211,19 +213,29 @@ public:
         if(rc==AGC_ERROR_TIMEOUT || graph.busy || (deadline && now()>=deadline))return PLZ_REFINE_DEADLINE;
         return rc==AGC_OK?PLZ_REFINE_APPLIED:PLZ_REFINE_UNAVAILABLE;
     }
-    int32_t submit(const float *src,size_t bytes,int64_t deadline=0,int64_t (*now)()=nullptr){
+    int32_t submit(const float *src,size_t bytes,int64_t deadline=0,int64_t (*now)()=nullptr,
+                   int format=PLZ_PAIR_RGB){
         if(deadline && !now)return AGC_ERROR_INVALID_ARGUMENT;
         if(busy)return AGC_ERROR_BUSY;
         if(failed)return AGC_ERROR_INVALID_STATE;
         const auto& in=layout.tensors[0];
         if(!queue || !fence || !cmd || !pipeline || !model || !arena || model==arena ||
-           !layout.bytes || !src || bytes!=in.bytes())return AGC_ERROR_INVALID_ARGUMENT;
+           !layout.bytes || !src ||
+           (format!=PLZ_PAIR_RGB && format!=PLZ_PAIR_601 && format!=PLZ_PAIR_709) ||
+           bytes!=(format==PLZ_PAIR_RGB?in.bytes():in.bytes()/2))return AGC_ERROR_INVALID_ARGUMENT;
         int32_t code=mapped && src==static_cast<void*>(mapped+in.offset)
             ?agcFlushMemory(memory,in.offset,bytes)
             :agcWriteBuffer(arena,in.offset,src,bytes);
         if(code!=AGC_OK)return fail(code);
+        // An RGB fallback or colour matrix change alters the first pass
+        // push constants even when the buffer bindings stay the same.
+        if(recorded && recordedFormat!=format){
+            if((code=agcResetCommandBuffer(cmd))!=AGC_OK)return fail(code);
+            recorded=false;
+        }
         if(!recorded){
-            code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse);
+            code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse,format);
+            recordedFormat=format;
             if(code!=AGC_OK)return fail(code);
             recorded=true;
         }

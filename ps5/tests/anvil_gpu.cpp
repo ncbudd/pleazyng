@@ -174,9 +174,10 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         glBufferData(GL_SHADER_STORAGE_BUFFER,tensors[0].bytes(),input.data(),GL_STATIC_DRAW);
         require(resident && glGetError()==GL_NO_ERROR,"Cannot allocate resident ANVIL input");
     }
-    auto dispatch=[&](GLuint cachedInput,bool stamp,GLuint mappedOutput=0){
+    auto dispatch=[&](GLuint cachedInput,bool stamp,GLuint mappedOutput=0,int format=0){
         for(int i=0;i<layout.passes;i++){
-            const auto pass=layout.dispatch(spec.layers[i]);
+            auto pass=layout.dispatch(spec.layers[i]);
+            if(!i)pass.params[2][3]|=frame?frame->pair_format:format;
             if(cachedInput && pass.tensors[0]==0)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,cachedInput);
             else bind(0,tensors[pass.tensors[0]]);
             bind(2,tensors[pass.tensors[1]]);
@@ -273,7 +274,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         require(end!=pairs && !*end && n>=1 && n<=7200,
                 "PLZ_ANVIL_PLAYBACK_PAIRS must be between 1 and 7200");
         // Keep the ordinary GL 4.3 upload/readback benchmark available.
-        // Mapped playback writes fresh aligned pairs into a transfer buffer.
+        // Mapped playback writes fresh aligned pairs to a directly bound buffer.
         // The graph can reuse its input range after the first pass.
         const char *option=std::getenv("PLZ_ANVIL_MAPPED_PLAYBACK");
         const bool mapped=option && std::string(option)=="1";
@@ -298,16 +299,14 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         }
         auto run=[&](plz_compute *f){
             if(mapped){
-                glBindBuffer(GL_COPY_READ_BUFFER,io[0]);
-                glBindBuffer(GL_COPY_WRITE_BUFFER,arena);
-                glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,tensors[0].offset,tensors[0].bytes());
-                dispatch(0,false,io[1]);
+                // The first pass is the sole consumer of the aligned pair.
+                dispatch(io[0],false,io[1],f->pair_format);
                 // CPU correction reads the coherent output after all writes retire.
                 glFinish();
             }else{
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
-                glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),f->input);
-                dispatch(0,false);
+                glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,plz_pair_bytes(f),f->input);
+                dispatch(0,false,0,f->pair_format);
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
                 glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),f->output);
             }
@@ -317,13 +316,14 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         plz_compute compute{model=='S'?1:2,w,h,src,dst,tensors[0].bytes(),output.bytes(),&run,
             [](plz_compute *f,int64_t,int64_t (*)())->int{
                 return (*static_cast<decltype(run)*>(f->context))(f);
-            },nullptr,nullptr,nullptr,nullptr};
+            },nullptr,nullptr,nullptr,nullptr,1,0};
         if(mapped){
             std::copy(input.begin(),input.end(),src);
             run(&compute);
             require(std::equal(result.begin(),result.end(),dst),"Mapped ANVIL output differs from the ordinary path");
             std::printf("ANVIL-%c mapped playback matches all %zu reference values\n",model,result.size());
         }
+        if(std::getenv("PLZ_ANVIL_RGB_INPUT"))compute.accepts_yuv=0;
         std::vector<int64_t> us(n);
         measure_playback(&compute,n,us.data());
         if(mapped){
@@ -372,7 +372,7 @@ int main(int argc,char **argv){
                 check(c.program,*c.spec,c.weights,c.modelPath,f->width,f->height,0,
                       f->quality==1?'S':'M',f);
                 return PLZ_REFINE_APPLIED;
-            },nullptr,nullptr,nullptr,nullptr};
+            },nullptr,nullptr,nullptr,nullptr,1,0};
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S',nullptr,false);

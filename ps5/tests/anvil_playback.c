@@ -42,15 +42,15 @@ void check_playback(plz_compute *compute,const char *model){
     path=model;
     // All widths share the same padded 112x96 tensor. Exercise the SSE
     // tail, AVX2 with reflected edges, and a complete AVX2 tile.
-    const int widths[]={102,104,112};
-    for(int i=0;i<3;i++)for(int ten=0;ten<=1;ten++){
+    const int widths[]={102,104,112,112};
+    for(int i=0;i<4;i++)for(int ten=0;ten<=1;ten++){
         const int width=widths[i];
         plz_motion cpu={.enabled=1,.quality=compute->quality};
         plz_motion gpu={.enabled=1,.quality=compute->quality,.compute=compute};
         for(int k=0;k<2;k++){
             AVFrame *f=av_frame_alloc();
             f->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
-            f->width=width;f->height=94;
+            f->width=width;f->height=i==3?96:94;
             f->colorspace=ten?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
             f->color_range=ten?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
             assert(av_frame_get_buffer(f,32)>=0);
@@ -65,8 +65,10 @@ void check_playback(plz_compute *compute,const char *model){
             assert(plz_interpolate(&gpu,f,k*41666,0)==k);
             av_frame_free(&f);
         }
+        if(compute->accepts_yuv && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))
+            assert(compute->pair_format==(i==3?(ten?PLZ_PAIR_709:PLZ_PAIR_601):PLZ_PAIR_RGB));
         assert(cpu.anvil_used && gpu.anvil_used && !gpu.refine->net.model);
-        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++){
+        for(int c=0;c<3;c++)for(int y=0;y<(cpu.middle->height>>!!c);y++){
             const uint8_t *a=cpu.middle->data[c]+y*cpu.middle->linesize[c];
             const uint8_t *b=gpu.middle->data[c]+y*gpu.middle->linesize[c];
             for(int x=0;x<(width>>!!c);x++){
@@ -85,6 +87,18 @@ void measure_playback(plz_compute *compute,int count,int64_t *times){
     plz_motion m={.enabled=1,.quality=compute->quality,.compute=compute};
     AVFrame *f[2];
     init_uhd_pair(f);
+    float *reference=NULL;
+    if(compute->accepts_yuv && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2)){
+        plz_motion rgb={.enabled=1,.quality=compute->quality,.compute=compute};
+        compute->accepts_yuv=0;
+        assert(!plz_interpolate(&rgb,f[0],0,0));
+        assert(plz_interpolate(&rgb,f[1],1000000/24,0) && rgb.anvil_gpu);
+        assert(compute->pair_format==PLZ_PAIR_RGB);
+        reference=av_memdup(compute->output,compute->output_bytes);
+        assert(reference);
+        plz_motion_reset(&rgb);
+        compute->accepts_yuv=1;
+    }
     assert(!plz_interpolate(&m,f[0],0,0));
     for(int i=1;i<=count+1;i++){
         // Disable deadline backoff to measure every complete GPU midpoint.
@@ -92,6 +106,14 @@ void measure_playback(plz_compute *compute,int count,int64_t *times){
         int ok=plz_interpolate(&m,f[i%2],(int64_t)i*1000000/24,0);
         int64_t elapsed=av_gettime_relative()-start;
         assert(ok && m.anvil_used && m.anvil_gpu && m.anvil_factor==1 && !m.anvil_skipped);
+        if(i==1 && reference){
+            assert(compute->pair_format==PLZ_PAIR_709);
+            for(size_t j=0;j<compute->output_bytes/sizeof(float);j++)
+                assert(fabsf(compute->output[j]-reference[j])<=0.0002f);
+            av_freep(&reference);
+            printf("4K compact pair agrees with RGB input across all %zu output values\n",
+                   compute->output_bytes/sizeof(float));
+        }
         if(i>1)times[i-2]=elapsed;
     }
     plz_motion_reset(&m);

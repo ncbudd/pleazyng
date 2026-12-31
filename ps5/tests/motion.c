@@ -162,10 +162,34 @@ static void check_adaptive_sampling(void){
     }
 }
 
+// Reconstruct all six first-layer values from the two packed planes.
+// Compare with the independent RGB staging path, including clipping.
+static void check_compact(plz_refine_job *j,const float *reference,int parts){
+    plz_compute *gpu=j->gpu;
+    int w=gpu->width,h=gpu->height;
+    gpu->pair_format=j->kr==.2126f?PLZ_PAIR_709:PLZ_PAIR_601;
+    gpu->input_bytes=(size_t)w*h*6*sizeof(float);
+    assert(plz_pair_bytes(gpu)==gpu->input_bytes/2);
+    memset(gpu->input,0xff,gpu->input_bytes);
+    if(parts)for(int i=0;i<parts;i++)plz_prepare_pair(j,i,parts);
+    else plz_prepare_input(j);
+    for(int y=0;y<h;y++)for(int x=0;x<w;x++)for(int k=0;k<2;k++){
+        int i=(y*w+x)*2+k;
+        float l=gpu->input[i];
+        float *uv=gpu->input+2*w*h+4*((y/2)*(w/2)+x/2)+k;
+        float red=l+uv[2],blue=l+uv[0],green=(l-j->kr*red-j->kb*blue)/(1-j->kr-j->kb);
+        assert(fabsf(plz_unit(red)-reference[i*3])<1e-6f);
+        assert(fabsf(plz_unit(green)-reference[i*3+1])<1e-6f);
+        assert(fabsf(plz_unit(blue)-reference[i*3+2])<1e-6f);
+    }
+    for(int i=w*h*3;i<w*h*6;i++)assert(isnan(gpu->input[i]));
+    gpu->pair_format=PLZ_PAIR_RGB;
+}
+
 // Compare the GPU staging kernels with the scalar formulas on unpadded
 // decoder rows, including a two-pixel tail, chroma motion and reflection.
-static void check_gpu_staging(int w){
-    const int h=94,pw=112,ph=96;
+static void check_gpu_staging(int w,int h){
+    const int pw=112,ph=96;
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
     r->delta=av_malloc(3*w*h);assert(r->delta);
     plz_compute gpu={.width=pw,.height=ph,.input=av_malloc(pw*ph*6*sizeof(float)),
@@ -209,6 +233,8 @@ static void check_gpu_staging(int w){
             j.deadline=0;j.count=ph;
             plz_prepare_input(&j);
             for(int i=0;i<pw*ph*6;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
+            if(w==pw && h==ph && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))
+                check_compact(&j,expected,5);
             // Split at odd rows and include the reflected bottom rows.
             // A worker must never write the other half of a split pair.
             for(int i=0;i<pw*ph*6;i++)gpu.input[i]=-1;
@@ -593,6 +619,8 @@ static void check_uhd_upload(int samples){
         assert(!memcmp(buffers[0],buffers[1],bytes));
         printf("4K %d-bit aligned input over %d pairs, SSE2 %.2f ms, AVX2 %.2f ms, %zu bytes identical\n",
                ten?10:8,samples,total[0]/(1000.*samples),total[1]/(1000.*samples),bytes);
+        gpu.input=buffers[1];
+        check_compact(&j,buffers[0],0);
         // The two staging allocations are no longer live. Reuse their
         // storage for a signed RGB correction and two full YUV delta maps.
         gpu.output=buffers[0];
@@ -685,7 +713,7 @@ int main(int argc,char **argv){
     assert(samples>=1 && samples<=43200);
     check_uhd(PLZ_PIXEL_QUALITY,samples);
     check_search();check_search_edge();
-    check_gpu_staging(102);check_gpu_staging(104);check_gpu_staging(112);
+    check_gpu_staging(102,94);check_gpu_staging(104,94);check_gpu_staging(112,94);check_gpu_staging(112,96);
     const char *uploads=getenv("PLEAZYNG_UPLOAD_PAIRS");
     if(uploads){
         int n=atoi(uploads);
@@ -697,7 +725,7 @@ int main(int argc,char **argv){
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);
-        check_expansion();check_gpu_staging(104);
+        check_expansion();check_gpu_staging(104,94);
         av_force_cpu_flags(flags);
     }
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");

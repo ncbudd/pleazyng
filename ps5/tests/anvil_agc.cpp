@@ -117,11 +117,18 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
         std::fprintf(stderr,"%dx%d: graph did not recover after drain\n",w,h);
         std::exit(1);
     }
+    // Reuse the same queue across matrix changes, then return to RGB.
+    frame.pair_format=48;
+    if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())std::exit(1);
+    for(int format:{PLZ_PAIR_709,PLZ_PAIR_709,PLZ_PAIR_601,PLZ_PAIR_RGB}){
+        frame.pair_format=format;
+        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())std::exit(1);
+    }
     CHECK(agcDestroyFence(fence));
     CHECK(agcDestroyCommandBuffer(cmd));
     CHECK(agcDestroyBuffer(arena));
     CHECK(agcDestroyBuffer(model));
-    std::printf("OpenAGC validated 7 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
+    std::printf("OpenAGC validated 11 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
 }
 
 // Exercise actual per-decoder bindings against the command validator.

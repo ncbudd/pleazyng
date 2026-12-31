@@ -452,10 +452,13 @@ GPU model. Compare the median, p95 and late count with the 41.67 ms budget.
 The host transfers differ from the console's mapped arena.
 
 For an OpenGL 4.4 host comparison, add `PLZ_ANVIL_MAPPED_PLAYBACK=1`.
-The CPU writes aligned pairs into a persistent transfer buffer and the
-GPU copies them into the arena. The final pass writes to a separate
-coherent buffer that the CPU reads after completion. Before timing, the
-fixture checks all 24,883,200 output values against the ordinary path.
+The first pass reads the CPU's persistent coherent buffer directly.
+The final pass writes to a separate coherent buffer that the CPU reads
+after completion. Before timing, the fixture checks all 24,883,200
+output values against the ordinary path. With AVX2 it also compares
+the first moving pair against the RGB input path within 0.0002 per
+output value. Set `PLZ_ANVIL_RGB_INPUT=1` to time RGB input
+with the same graph and transfer method.
 This still transfers fresh data every frame and requires about 285 MiB
 of additional buffer space. The default benchmark uses OpenGL 4.3.
 
@@ -519,10 +522,32 @@ S and 135.31 ms for M. All eight pairs per model missed the deadline.
 Each mapped output matched all 24,883,200 values of its ordinary GPU path.
 These results cover host inference and playback only.
 
-Full-resolution GPU playback prepares both motion-aligned RGB inputs in
-one pass. Each pair of adjacent pixels occupies three FP32 vectors. The
-first convolution unpacks both RGB triplets directly. This removes 63.28 MiB
-of input writes per 4K midpoint without changing inference resolution.
+The following RX 7900 XT measurements used 24 fresh 10-bit 4K pairs per
+model in each order. The baseline was `7d30f4a68`. The new host path
+combined compact inputs with direct binding of the mapped input buffer.
+
+| Model | Baseline medians (ms) | Compact medians (ms) | Compact p95 (ms) |
+| --- | --- | --- | --- |
+| S | 104.48 / 126.85 | 91.18 / 85.83 | 103.30 / 89.04 |
+| M | 146.95 / 126.83 | 109.10 / 108.82 | 115.25 / 114.11 |
+
+Every playback pair exceeded 41.67 ms. The host transfer improvement
+does not predict console latency. The PS5 runtime already borrows its
+input range directly when the mapped arena is available.
+
+For unpadded full-resolution GPU playback on AVX2, the CPU writes the
+motion-aligned pair as two FP32 planes. Each luma vector holds two
+adjacent pixels interleaved by frame. Each chroma vector holds both
+blue offsets followed by both red offsets for a 2 × 2 block. The
+first convolution reconstructs and clips the two RGB triplets using
+BT.601 (flag 16) or BT.709 (flag 32). The prepared input, upload and
+mapped cache flush shrink from 189.84 to 94.92 MiB per 4K pair.
+The reserved capacity stays unchanged for RGB fallback. Changing
+the input format invalidates the recorded dispatch commands.
+
+Reflected edges, reduced resolution, CPUs without AVX2 and backends
+without compact input support keep the six-channel RGB layout.
+Each pair of adjacent pixels occupies three FP32 vectors.
 The final projection writes three FP32 values per pixel. Each row holds
 the red, green and blue spans for even columns, then the same spans for
 odd columns. This saves 31.64 MiB of output per 4K midpoint and lets the
@@ -533,8 +558,8 @@ Build the shader and playback code together because both layouts changed.
 
 AVX2 processes eight input pixels at a time for widths divisible
 by eight. A 16 × 2 tile shares eight pairs of U and V samples. AVX2
-aligns and scales them once per source before expanding them across
-the four luma positions. A worker handles a single row when a tile crosses
+aligns and scales them once per source. The worker handling the even
+luma row writes the corresponding compact chroma row. A worker handles a single row when a tile crosses
 its assigned slice or reaches reflected padding. Aligned, unpadded rows at least 1920 pixels wide use streaming
 stores and each worker fences its writes before returning. Residual
 conversion handles eight 2 × 2 chroma blocks at a time. Narrow edges and
