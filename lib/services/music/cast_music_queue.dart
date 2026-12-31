@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -18,8 +19,12 @@ import 'music_account_scope.dart';
 class CastMusicQueue {
   CastMusicQueue._(this.items, this._snapshot, this.token, this.authorized, this._accounts);
 
-  static const maxTracks = 32;
+  static const maxTracks = 4096;
+  static const maxChunkTracks = 32;
   static const maxRequestBytes = 48 * 1024;
+  static const maxRecoveryBytes = 4 * 1024 * 1024;
+  static const resolveConcurrency = 4;
+  static const resolveTimeout = Duration(minutes: 5);
   static const ownerKey = 'pleazyngOwner';
   static const occurrenceKey = 'pleazyngOccurrence';
 
@@ -32,9 +37,50 @@ class CastMusicQueue {
 
   int get cursor => _snapshot.queue.cursor;
 
+  List<({int start, List<GoogleCastQueueItem> items})> _batches(Duration position) {
+    final result = <({int start, List<GoogleCastQueueItem> items})>[];
+    var start = 0;
+    var current = <GoogleCastQueueItem>[];
+    for (var index = 0; index < items.length; index++) {
+      final candidate = [...current, items[index]];
+      final loadBytes = utf8
+          .encode(
+            jsonEncode({
+              'queueItems': [
+                for (final item in candidate) {...item.toMap(), 'autoPlay': item.autoPlay},
+              ],
+              'options': GoogleCastQueueLoadOptions(startIndex: 0, playPosition: position).toMap(android: true),
+            }),
+          )
+          .length;
+      if (current.isNotEmpty && (candidate.length > maxChunkTracks || loadBytes > maxRequestBytes)) {
+        result.add((start: start, items: List.unmodifiable(current)));
+        start = index;
+        current = [items[index]];
+      } else {
+        current = candidate;
+      }
+      if (current.length == 1) {
+        final singleBytes = utf8
+            .encode(
+              jsonEncode({
+                'queueItems': [
+                  {...current.single.toMap(), 'autoPlay': current.single.autoPlay},
+                ],
+                'options': GoogleCastQueueLoadOptions(startIndex: 0, playPosition: position).toMap(android: true),
+              }),
+            )
+            .length;
+        if (singleBytes > maxRequestBytes) throw StateError('A Cast item exceeds the message budget');
+      }
+    }
+    if (current.isNotEmpty) result.add((start: start, items: List.unmodifiable(current)));
+    return List.unmodifiable(result);
+  }
+
   Map<String, dynamic> recoveryDocument(CastReceiverKey connection, {DateTime? now}) {
     if (_mediaSessionId == null || !authorized()) throw StateError('Cast queue is not acknowledged');
-    return {
+    final document = {
       'version': 1,
       'token': token,
       'session': connection.session,
@@ -44,6 +90,10 @@ class CastMusicQueue {
       'accounts': _accounts,
       'snapshot': _snapshot.toJson(itemLimit: maxTracks),
     };
+    if (utf8.encode(jsonEncode(document)).length > maxRecoveryBytes) {
+      throw StateError('Cast recovery queue exceeds the local storage budget');
+    }
+    return document;
   }
 
   /// Recovers control only. No streams are resolved or loaded into the receiver.
@@ -55,7 +105,7 @@ class CastMusicQueue {
     DateTime? now,
   }) {
     try {
-      if (utf8.encode(jsonEncode(document)).length > maxRequestBytes) return null;
+      if (utf8.encode(jsonEncode(document)).length > maxRecoveryBytes) return null;
       final token = document['token'], mediaSession = document['mediaSession'], created = document['created'];
       final clock = (now ?? DateTime.now()).millisecondsSinceEpoch;
       if (document['version'] != 1 ||
@@ -72,7 +122,7 @@ class CastMusicQueue {
         return null;
       }
       final snapshot = MusicTransferSnapshot.tryParse(document['snapshot'], itemLimit: maxTracks);
-      if (snapshot == null || snapshot.queue.items.length > maxTracks) {
+      if (snapshot == null || snapshot.queue.items.length > maxTracks || snapshot.queue.order.length > maxTracks) {
         return null;
       }
       final accounts = Map<String, String>.from(document['accounts'] as Map);
@@ -138,8 +188,71 @@ class CastMusicQueue {
     _ => null,
   };
 
-  GoogleCastQueueLoadOptions options(Duration position) =>
-      GoogleCastQueueLoadOptions(startIndex: cursor, playPosition: position, repeatMode: _repeat);
+  GoogleCastQueueLoadOptions options(Duration position, {int? startIndex}) =>
+      GoogleCastQueueLoadOptions(startIndex: startIndex ?? cursor, playPosition: position, repeatMode: _repeat);
+
+  bool _matchesQueueItems(List<GoogleCastQueueItem> received, List<int> occurrences) {
+    if (received.length != occurrences.length) return false;
+    final ids = <int>{};
+    for (final (index, item) in received.indexed) {
+      final occurrence = occurrences[index];
+      final media = item.mediaInformation;
+      final itemId = item.itemId;
+      if (itemId == null ||
+          itemId <= 0 ||
+          !ids.add(itemId) ||
+          media.contentId != items[occurrence].mediaInformation.contentId ||
+          media.customData?[ownerKey] != token ||
+          media.customData?[occurrenceKey] != occurrence.toString()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _waitForQueueItems({
+    required List<int> occurrences,
+    required List<GoogleCastQueueItem> Function() receiverItems,
+    required Stream<List<GoogleCastQueueItem>> queueItems,
+    required Stream<void> invalidated,
+    required bool Function() current,
+  }) async {
+    bool matches(List<GoogleCastQueueItem> value) => current() && _matchesQueueItems(value, occurrences);
+    final acknowledged = Completer<void>();
+    final queueSubscription = queueItems.listen(
+      (value) {
+        if (acknowledged.isCompleted) return;
+        try {
+          if (matches(value)) acknowledged.complete();
+        } catch (error, stack) {
+          acknowledged.completeError(error, stack);
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!acknowledged.isCompleted) acknowledged.completeError(error, stack);
+      },
+      onDone: () {
+        if (!acknowledged.isCompleted) acknowledged.completeError(StateError('Cast queue stream closed'));
+      },
+    );
+    final invalidationSubscription = invalidated.listen((_) {
+      if (!acknowledged.isCompleted) acknowledged.completeError(StateError('Cast queue was invalidated'));
+    });
+    final deadline = Timer(const Duration(seconds: 15), () {
+      if (!acknowledged.isCompleted) {
+        acknowledged.completeError(TimeoutException('Cast queue update was not acknowledged'));
+      }
+    });
+    try {
+      if (matches(receiverItems()) && !acknowledged.isCompleted) acknowledged.complete();
+      await acknowledged.future;
+    } finally {
+      deadline.cancel();
+      await queueSubscription.cancel();
+      await invalidationSubscription.cancel();
+    }
+    if (!matches(receiverItems())) throw StateError('Cast did not acknowledge the complete queue chunk');
+  }
 
   /// The native SDK clones only the acknowledged current queue item. No media
   /// URLs cross this channel and the receiver must remain paused throughout.
@@ -239,20 +352,74 @@ class CastMusicQueue {
     required Stream<void> invalidated,
     required Future<void> Function(List<GoogleCastQueueItem>, GoogleCastQueueLoadOptions) load,
     required Future<void> Function() play,
+    List<GoogleCastQueueItem> Function()? receiverItems,
+    Stream<List<GoogleCastQueueItem>>? queueItems,
+    Future<void> Function(List<GoogleCastQueueItem>, {int? beforeItemWithId})? insert,
     Future<bool> Function(GoggleCastMediaStatus)? armRepeat,
     required Future<bool> Function(MusicTransferOffer) finish,
   }) async {
     bool valid() => current() && authorized();
     if (!valid()) return false;
+    final batches = _batches(offer.snapshot.position);
+    if (batches.isEmpty) return false;
+    if (batches.length > 1 && (receiverItems == null || queueItems == null || insert == null)) return false;
+    final currentBatchIndex = batches.indexWhere(
+      (batch) => cursor >= batch.start && cursor < batch.start + batch.items.length,
+    );
+    if (currentBatchIndex < 0) return false;
+    final currentBatch = batches[currentBatchIndex];
     await loadAcknowledgedCastMedia(
       statuses: statuses,
       invalidated: invalidated,
       acknowledge: (value) => valid() && acknowledges(value, CastMediaPlayerState.paused),
-      load: () => load(items, options(offer.snapshot.position)),
+      load: () => load(currentBatch.items, options(offer.snapshot.position, startIndex: cursor - currentBatch.start)),
     );
     final loaded = status();
     if (!valid() || !acknowledges(loaded, CastMediaPlayerState.paused)) return false;
     _mediaSessionId = loaded!.mediaSessionID;
+    if (batches.length > 1) {
+      final loadedOccurrences = [
+        for (var index = currentBatch.start; index < currentBatch.start + currentBatch.items.length; index++) index,
+      ];
+      await _waitForQueueItems(
+        occurrences: loadedOccurrences,
+        receiverItems: receiverItems!,
+        queueItems: queueItems!,
+        invalidated: invalidated,
+        current: valid,
+      );
+      for (final batchIndex in List.generate(currentBatchIndex, (index) => currentBatchIndex - index - 1)) {
+        if (!valid()) return false;
+        final anchor = receiverItems().firstOrNull?.itemId;
+        if (anchor == null || anchor <= 0) return false;
+        final batch = batches[batchIndex];
+        final occurrences = [for (var index = batch.start; index < batch.start + batch.items.length; index++) index];
+        await insert!(batch.items, beforeItemWithId: anchor);
+        await _waitForQueueItems(
+          occurrences: [...occurrences, ...loadedOccurrences],
+          receiverItems: receiverItems,
+          queueItems: queueItems,
+          invalidated: invalidated,
+          current: valid,
+        );
+        loadedOccurrences.insertAll(0, occurrences);
+      }
+      for (var batchIndex = currentBatchIndex + 1; batchIndex < batches.length; batchIndex++) {
+        if (!valid()) return false;
+        final batch = batches[batchIndex];
+        final occurrences = [for (var index = batch.start; index < batch.start + batch.items.length; index++) index];
+        await insert!(batch.items);
+        await _waitForQueueItems(
+          occurrences: [...loadedOccurrences, ...occurrences],
+          receiverItems: receiverItems,
+          queueItems: queueItems,
+          invalidated: invalidated,
+          current: valid,
+        );
+        loadedOccurrences.addAll(occurrences);
+      }
+      if (loadedOccurrences.length != items.length || !canReturn(status(), receiverItems())) return false;
+    }
     if (_repeat != GoogleCastMediaRepeatMode.off) {
       if (armRepeat == null ||
           !await armRepeat(loaded) ||
@@ -350,7 +517,9 @@ class CastMusicQueue {
   }) async {
     snapshot.toJson(itemLimit: maxTracks);
     final queue = snapshot.queue;
+    if (queue.order.length > maxTracks) throw StateError('Receiver queue exceeds the occurrence limit');
     final tracks = [for (final index in queue.order) queue.items[index]];
+    if (tracks.isEmpty) throw StateError('Receiver queue is empty');
     final sources = <ServerId, ({MediaServerClient client, Object? authentication, String account})>{};
     for (final track in tracks) {
       final id = ServerId(track.serverId!);
@@ -378,39 +547,46 @@ class CastMusicQueue {
       if (!current() || !authorized()) throw StateError('Receiver queue source changed');
     }
 
-    final items = <GoogleCastQueueItem>[];
-    final resolved = <String, Uri>{};
-    for (final (index, track) in tracks.indexed) {
-      verify();
-      final uri = resolved[track.globalKey] ??= await _resolve(sources[ServerId(track.serverId!)]!.client, track);
-      verify();
-      items.add(
-        GoogleCastQueueItem(
-          autoPlay: index != queue.cursor,
-          mediaInformation: GoogleCastMediaInformation(
-            contentId: 'pleazyng:$token:$index',
-            contentUrl: uri,
-            contentType: castMusicContentType(uri, container: track.mediaVersions?.firstOrNull?.container),
-            streamType: CastMediaStreamType.buffered,
-            duration: track.durationMs == null ? null : Duration(milliseconds: track.durationMs!),
-            metadata: GoogleCastGenericMediaMetadata(title: track.displayTitle, subtitle: track.trackArtistTitle),
-            customData: {ownerKey: token, occurrenceKey: index.toString()},
-          ),
-        ),
-      );
+    final resolved = <String, Future<Uri>>{};
+    final items = List<GoogleCastQueueItem?>.filled(tracks.length, null);
+    var nextIndex = 0;
+    var interrupted = false;
+    Future<void> resolveWorker() async {
+      while (!interrupted) {
+        final index = nextIndex++;
+        if (index >= tracks.length) return;
+        try {
+          verify();
+          final track = tracks[index];
+          final client = sources[ServerId(track.serverId!)]!.client;
+          final uri = await resolved.putIfAbsent(track.globalKey, () => _resolve(client, track));
+          verify();
+          items[index] = GoogleCastQueueItem(
+            autoPlay: index != queue.cursor,
+            mediaInformation: GoogleCastMediaInformation(
+              contentId: 'pleazyng:$token:$index',
+              contentUrl: uri,
+              contentType: castMusicContentType(uri, container: track.mediaVersions?.firstOrNull?.container),
+              streamType: CastMediaStreamType.buffered,
+              duration: track.durationMs == null ? null : Duration(milliseconds: track.durationMs!),
+              metadata: GoogleCastGenericMediaMetadata(title: track.displayTitle, subtitle: track.trackArtistTitle),
+              customData: {ownerKey: token, occurrenceKey: index.toString()},
+            ),
+          );
+        } catch (_) {
+          interrupted = true;
+          rethrow;
+        }
+      }
     }
-    final prepared = CastMusicQueue._(List.unmodifiable(items), snapshot, token, authorized, {
+
+    final workerCount = resolveConcurrency < tracks.length ? resolveConcurrency : tracks.length;
+    await Future.wait(List.generate(workerCount, (_) => resolveWorker()));
+    final preparedItems = items.cast<GoogleCastQueueItem>();
+    final prepared = CastMusicQueue._(List.unmodifiable(preparedItems), snapshot, token, authorized, {
       for (final source in sources.entries) source.key.value: source.value.account,
     });
-    final size = utf8
-        .encode(
-          jsonEncode({
-            'items': [for (final item in items) item.toMap()],
-            'options': prepared.options(snapshot.position).toMap(),
-          }),
-        )
-        .length;
-    if (size > maxRequestBytes) throw StateError('Receiver queue exceeds the Cast message budget');
+    prepared._batches(snapshot.position);
     return prepared;
   }
 

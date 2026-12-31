@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:drift/native.dart';
 
 import 'package:flutter/services.dart';
@@ -222,16 +223,16 @@ void main() {
     expect(client.resolved, ['two']);
   });
 
-  test('rejects non-HTTP sources and an oversized encoded request', () async {
+  test('rejects non-HTTP sources and an oversized stream URL', () async {
     client.resolve = (_) async => const ExternalPlaybackTarget(url: 'file:///download.flac');
     await expectLater(prepare(_snapshot()), throwsStateError);
-    client.resolve = (_) async => ExternalPlaybackTarget(url: 'https://server/file.flac?padding=${'a' * 7000}');
+    client.resolve = (_) async => ExternalPlaybackTarget(url: 'https://server/file.flac?padding=${'a' * 9000}');
     await expectLater(
       prepare(
         MusicTransferSnapshot(
           queue: MusicQueueState(
-            items: List.generate(8, (index) => musicTrack('track$index')),
-            order: List.generate(8, (index) => index),
+            items: [musicTrack('track')],
+            order: [0],
             cursor: 0,
             shuffled: false,
             repeatMode: MusicRepeatMode.off,
@@ -243,6 +244,120 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('rejects a Cast queue with more than 4096 occurrences before resolving sources', () async {
+    final snapshot = MusicTransferSnapshot(
+      queue: MusicQueueState(
+        items: [musicTrack('repeat')],
+        order: List.filled(CastMusicQueue.maxTracks + 1, 0),
+        cursor: 0,
+        shuffled: false,
+        repeatMode: MusicRepeatMode.off,
+      ),
+      position: Duration.zero,
+      playing: false,
+    );
+    await expectLater(prepare(snapshot), throwsStateError);
+    expect(client.resolved, isEmpty);
+  });
+
+  test(
+    'large Cast queues load around the cursor and insert ordered bounded chunks before ownership transfer',
+    () async {
+      final snapshot = MusicTransferSnapshot(
+        queue: MusicQueueState(
+          items: List.generate(70, (index) => musicTrack('track$index')),
+          order: List.generate(70, (index) => index),
+          cursor: 40,
+          shuffled: false,
+          repeatMode: MusicRepeatMode.off,
+        ),
+        position: const Duration(seconds: 9),
+        playing: false,
+      );
+      final queue = await prepare(snapshot);
+      final events = StreamController<GoggleCastMediaStatus?>.broadcast(sync: true);
+      final queueEvents = StreamController<List<GoogleCastQueueItem>>.broadcast(sync: true);
+      addTearDown(events.close);
+      addTearDown(queueEvents.close);
+      var remoteItems = <GoogleCastQueueItem>[];
+      GoggleCastMediaStatus? status;
+      var insertions = 0;
+      final accepted = await queue.handoff(
+        offer: MusicTransferOffer(snapshot, 1, 2, 3, 4),
+        current: () => true,
+        status: () => status,
+        statuses: events.stream,
+        invalidated: const Stream<void>.empty(),
+        load: (items, options) async {
+          expect(items.length, 32);
+          expect(options.startIndex, 8);
+          expect(
+            utf8
+                .encode(
+                  jsonEncode({
+                    'queueItems': [
+                      for (final item in items) {...item.toMap(), 'autoPlay': item.autoPlay},
+                    ],
+                    'options': options.toMap(android: true),
+                  }),
+                )
+                .length,
+            lessThanOrEqualTo(CastMusicQueue.maxRequestBytes),
+          );
+          remoteItems = [
+            for (final item in items)
+              GoogleCastQueueItem(
+                itemId: int.parse(item.mediaInformation.customData![CastMusicQueue.occurrenceKey] as String) + 1,
+                mediaInformation: item.mediaInformation,
+              ),
+          ];
+          queueEvents.add(remoteItems);
+          status = _status(queue, 40, CastMediaPlayerState.paused);
+          events.add(status);
+        },
+        receiverItems: () => remoteItems,
+        queueItems: queueEvents.stream,
+        insert: (items, {beforeItemWithId}) async {
+          insertions++;
+          expect(items.length, lessThanOrEqualTo(CastMusicQueue.maxChunkTracks));
+          expect(
+            utf8.encode(
+              jsonEncode({
+                'items': [for (final item in items) item.toMap()],
+                'beforeItemWithId': beforeItemWithId,
+              }),
+            ),
+            lessThanOrEqualTo(CastMusicQueue.maxRequestBytes),
+          );
+          final index = beforeItemWithId == null
+              ? remoteItems.length
+              : remoteItems.indexWhere((item) => item.itemId == beforeItemWithId);
+          expect(index, greaterThanOrEqualTo(0));
+          final updatedItems = List<GoogleCastQueueItem>.of(remoteItems)
+            ..insertAll(index, [
+              for (final item in items)
+                GoogleCastQueueItem(
+                  itemId: int.parse(item.mediaInformation.customData![CastMusicQueue.occurrenceKey] as String) + 1,
+                  mediaInformation: item.mediaInformation,
+                ),
+            ]);
+          await Future<void>.delayed(Duration.zero);
+          remoteItems = updatedItems;
+          queueEvents.add(List.of(remoteItems));
+        },
+        play: () async => fail('paused offer must stay paused'),
+        finish: (_) async => true,
+      );
+      expect(accepted, isTrue);
+      expect(insertions, 2);
+      expect(remoteItems.length, 70);
+      expect(
+        remoteItems.map((item) => item.mediaInformation.customData![CastMusicQueue.occurrenceKey]),
+        List.generate(70, (index) => index.toString()),
+      );
+    },
+  );
 
   for (final android in [true, false]) {
     test('sends the paused queue item through the ${android ? 'Android' : 'iOS'} bridge', () async {

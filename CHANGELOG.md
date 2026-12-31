@@ -4,6 +4,8 @@
 
 - Roku and Vega now browse OpenSubsonic artists, albums and recent albums, open album tracks, and keep track search and playback. The API key stays in the active connection session.
 
+- Standalone Cast music handoff now sends queues up to 4,096 tracks in acknowledged 32-item, 48 KiB chunks. Playback starts at the selected occurrence, and Pleazyng keeps the sender playing until the complete receiver queue is confirmed.
+
 - PS5 Playback now has separate forward and back intervals, automatic next episode and an intro switch that leaves credits unchanged. Choose Advanced for playback diagnostics and Multiview buffering.
 
 - PS5 profiles can prioritize up to 12 subtitle languages from 30 choices. Automatic selection checks the order for embedded, online and sidecar subtitles. Clearing the list restores the player preference.

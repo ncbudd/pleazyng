@@ -63,7 +63,7 @@ reconnection status.
 | Older paired builds | Existing version-1 transfer remains available with its 128-entry bound |
 | Remembered devices | 32 most recently used players per profile |
 | Discovery | Nearby discovery uses the local network, remembered relay invitations allow cross-network control |
-| Cast | The same picker offers supported Cast receivers, with Cast's existing playback and queue limits |
+| Cast | The same picker offers supported Cast receivers. Standalone handoff transfers up to 4,096 ordered occurrences in acknowledged 32-item chunks under the 48 KiB command budget. |
 | Phone and TV receiving | Availability follows the running app and platform lifecycle |
 | Synchronized groups | The separate Sync controls manage simultaneous playback and retain their own protocol limits |
 | Local effects | The receiving player applies its own audio settings |

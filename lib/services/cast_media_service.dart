@@ -435,7 +435,7 @@ class CastMediaService extends ChangeNotifier {
           manager: manager,
           token: generateSessionIdentifier(),
           current: () => latest() != null && idle(),
-        ).timeout(const Duration(seconds: 25));
+        ).timeout(CastMusicQueue.resolveTimeout);
         final offer = latest();
         if (offer == null || !idle()) return MusicTransferResult.superseded;
         final prepared = _DetachedMusicQueue(queue, connection);
@@ -451,6 +451,9 @@ class CastMediaService extends ChangeNotifier {
               .where((value) => castReceiverKey(value) != connection)
               .map<void>((_) {}),
           load: (items, options) => dispatchCastQueue(items, options, android: Platform.isAndroid),
+          receiverItems: () => _remote.queueItems,
+          queueItems: _remote.queueItemsStream,
+          insert: (items, {beforeItemWithId}) => _remote.queueInsertItems(items, beforeItemWithId: beforeItemWithId),
           play: _remote.play,
           armRepeat: (status) => queue.armRepeat(connection, status),
           finish: session.finishTransfer,
