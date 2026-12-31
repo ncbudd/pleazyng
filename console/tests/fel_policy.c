@@ -23,6 +23,23 @@ int main(void) {
         assert(plz_fel_decide(&p, 7, pts + 2*fps, pts, fps, noclk) == PLZ_FEL_SKIP);
     assert(plz_fel_decide(&p, 7, pts + 2*fps, pts, fps, noclk) == PLZ_FEL_SUSPEND);
     assert(plz_fel_decide(&p, 7, pts, pts, fps, noclk) == PLZ_FEL_SUSPEND);
+    // Exercise 30 minutes of 24 fps timestamps with repeated overloads.
+    for (int i = 0; i < 43200; ++i) {
+        int64_t t = pts + i*fps;
+        int phase = i % 240;
+        if (phase == 0) {
+            for (int j = 0; j < 16; ++j)
+                plz_fel_decide(&p, 7, t + 2*fps, t, fps, noclk);
+            assert(p.suspended);
+        }
+        plz_fel_observe_base(&p, phase == 20 ? noclk : t, t, noclk);
+        assert(plz_fel_resume(&p, phase % 12 == 0) == (phase == 48));
+        assert(p.suspended == (phase < 48));
+        if (!p.suspended) assert(plz_fel_decide(&p, 7, t, t, fps, noclk) == PLZ_FEL_PROCESS);
+    }
+    assert(plz_fel_decide(&p, 7, INT64_MAX, INT64_MIN+1, fps, noclk) == PLZ_FEL_SKIP);
+    for (int j=0; j<15; ++j) plz_fel_decide(&p,7,pts+2*fps,pts,fps,noclk);
+    assert(p.suspended);
     // A seek re-arms the enhanced path.
     plz_fel_pacer_reset(&p);
     assert(plz_fel_decide(&p, 7, pts, pts, fps, noclk) == PLZ_FEL_PROCESS);

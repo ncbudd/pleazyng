@@ -5,6 +5,14 @@
 #include <math.h>
 #include <stdint.h>
 
+// A failed EGL swap need not generate a VI2 refusal. Tolerate a single
+// transient miss, then retire the HDR surface at the next render boundary.
+static inline int plz_hdr_swap_failed(unsigned *streak, int success) {
+    if (success) *streak = 0;
+    else if (*streak < 2) ++*streak;
+    return *streak >= 2;
+}
+
 #define PLZ_HDR_M1 0.1593017578125f
 #define PLZ_HDR_M2 78.84375f
 #define PLZ_HDR_C1 0.8359375f

@@ -8,6 +8,17 @@
 static int near(float a, float b, float eps) { return fabsf(a - b) <= eps; }
 
 int main(void) {
+    unsigned streak = 0;
+    if (plz_hdr_swap_failed(&streak, 0) || plz_hdr_swap_failed(&streak, 1) ||
+        plz_hdr_swap_failed(&streak, 0) || !plz_hdr_swap_failed(&streak, 0) ||
+        !plz_hdr_swap_failed(&streak, 0) || plz_hdr_swap_failed(&streak, 1)) return 20;
+    for (int i=0;i<=1023;++i) {
+        float pq = i / 1023.0f;
+        float roundtrip = plz_hdr_nits_to_pq(plz_hdr_pq_to_nits(pq));
+        uint32_t word = plz_hdr_pack_rgb10(roundtrip, 1.0f-pq, pq);
+        if ((word & 1023u) != (unsigned)i || ((word >> 10) & 1023u) != 1023u-i ||
+            ((word >> 20) & 1023u) != (unsigned)i || word >> 30 != 3u) return 21;
+    }
     if (!near(plz_hdr_nits_to_pq(10000.0f), 1.0f, 1e-6f)) return 1;
     if (!near(plz_hdr_nits_to_pq(0.0f), 0.0f, 1e-6f)) return 1;
     if (!near(plz_hdr_pq_to_nits(plz_hdr_nits_to_pq(203.0f)), 203.0f, 0.05f)) return 2;

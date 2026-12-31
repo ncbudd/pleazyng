@@ -157,7 +157,11 @@ edit("video.c", "    if (v->software && !max_threads)", r"""
         snprintf(v->description + len, sizeof(v->description) - len, " / P%d base", v->dv_profile);
     }
     if (v->software && !max_threads)""")
-edit("video.c", "    if (last)\n        avcodec_send_packet(v->software, NULL);", """    if (sent == 0) plz_layers_send(&v->layers, p, v->time_base);
+edit("video.c", "    if (last)\n        avcodec_send_packet(v->software, NULL);", """    if (sent == 0 && v->fel_available && plz_fel_resume(&v->fel_policy, p->flags & AV_PKT_FLAG_KEY)) {
+        v->map_rpu = true;
+        v->layers.enabled = v->dv_profile == 7;
+    }
+    if (sent == 0) plz_layers_send(&v->layers, p, v->time_base);
     if (last) plz_layers_send(&v->layers, NULL, v->time_base);
     if (last)
         avcodec_send_packet(v->software, NULL);""")
@@ -193,6 +197,11 @@ static bool plzColor(PlzColor *out, const AVFrame *f) {
 
 static bool takeSoftwareFrames(Video *v)""")
 edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """        v->transform.used = false;
+        if (v->fel_policy.suspended && pts_ns >= v->skip_until_ns) {
+            pthread_mutex_lock(&v->lock);
+            plz_fel_observe_base(&v->fel_policy, v->clock_ns, pts_ns, SWFRAME_NO_CLOCK);
+            pthread_mutex_unlock(&v->lock);
+        }
         if (v->map_rpu && (v->dv_profile==5 || pts_ns >= v->skip_until_ns)) {
             pthread_mutex_lock(&v->lock);
             int64_t clock = v->clock_ns;

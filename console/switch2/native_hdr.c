@@ -46,6 +46,7 @@ static bool g_initialized, g_enabled = true, g_render_ready;
 static bool g_content;
 static unsigned g_trial_frames, g_swaps, g_swap_failures;
 static bool g_composited;
+static unsigned g_swap_streak;
 static int g_wanted;
 static int g_screen_hdr;
 static int g_present_refused;
@@ -109,6 +110,7 @@ static void query_display(void) {
 }
 
 static void replace_images(bool hdr) {
+    g_swap_streak = 0;
     __atomic_store_n(&g_wanted, hdr ? 1 : 0, __ATOMIC_RELEASE);
     glFinish();
     EGLDisplay display = eglGetCurrentDisplay();
@@ -133,6 +135,7 @@ void plzHdrInit(const char *config_folder) {
     g_content_until = 0;
     g_last_query = 0;
     g_trial_frames = 0;
+    g_swap_streak = 0;
     g_wanted = 0;
     g_screen_hdr = 0;
     g_present_refused = 0;
@@ -187,6 +190,8 @@ void plzHdrSwap(bool success) {
     if (!g_composited)
         return;
     g_composited = false;
+    if (plz_hdr_swap_failed(&g_swap_streak, success))
+        __atomic_store_n(&g_present_refused, 1, __ATOMIC_RELEASE);
     if (!success || !plzHdrActive()) {
         ++g_swap_failures;
         g_trial_frames = 0;
@@ -223,13 +228,11 @@ void plzHdrPoll(int width, int height) {
         g_last_query = now;
     }
     int refused = __atomic_exchange_n(&g_present_refused, 0, __ATOMIC_ACQ_REL);
-    if (refused && g_state != HDR_FINE) {
+    if (refused) {
         // Leave the trial marker so the next launch skips HDR once and then
         // retries, avoiding a crash loop from a refused HDR presentation.
         g_state = HDR_SKIP_THIS_RUN;
         g_trial_frames = 0;
-    }
-    if (refused) {
         g_content = false;
         g_render_ready = false;
         replace_images(false);
@@ -259,7 +262,8 @@ void plzHdrPoll(int width, int height) {
     if (want_hdr != (__atomic_load_n(&g_wanted, __ATOMIC_ACQUIRE) != 0) ||
         want_hdr != (__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE) != 0)) {
         replace_images(want_hdr);
-        if (want_hdr && !__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE)) {
+        if (want_hdr && (!__atomic_load_n(&g_screen_hdr, __ATOMIC_ACQUIRE) ||
+                         __atomic_load_n(&g_present_refused, __ATOMIC_ACQUIRE))) {
             // GSV rejected the HDR image format. Keep the trial file so the
             // next launch starts in SDR, and use SDR for this session.
             g_state = HDR_SKIP_THIS_RUN;
@@ -296,6 +300,8 @@ Result __wrap_gsvCreateImage(const GsvImageLayout *layout, u32 memory_id, u32 *o
             __atomic_store_n(&g_screen_hdr, 1, __ATOMIC_RELEASE);
             return rc;
         }
+        // A later allocation in this swapchain must not hide a mixed format.
+        __atomic_store_n(&g_present_refused, 1, __ATOMIC_RELEASE);
         __atomic_store_n(&g_screen_hdr, 0, __ATOMIC_RELEASE);
     }
     return __real_gsvCreateImage(layout, memory_id, out_image_id);

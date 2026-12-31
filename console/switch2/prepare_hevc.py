@@ -40,6 +40,11 @@ def prepare_hevc(src, edit):
     edit("video.c", "    return v->shown.plz.used ?",
          """    if (__atomic_load_n(&v->retried_hevc, __ATOMIC_ACQUIRE)) return v->retry_description;
     return v->shown.plz.used ?""")
+    # Seek preroll confirms decoder progress even though no slot is queued.
+    edit("video.c", "        if (f.timestamp_ns < v->skip_until_ns || f.timestamp_ns > v->submitted_max_ns) {",
+         """        if (v->hevc.reserved && f.timestamp_ns < v->skip_until_ns &&
+            f.timestamp_ns <= v->submitted_max_ns) v->hevc.since_output = 0;
+        if (f.timestamp_ns < v->skip_until_ns || f.timestamp_ns > v->submitted_max_ns) {""")
     # Queued pictures can outlive the decoder that produced them.
     edit("video.c", "    bool tried_wide, wide_room;", "    bool tried_wide, wide_room, hardware;")
     edit("video.c", "        v->count++;\n        v->stats.decoded++;", """        v->slots[(v->head + v->count) % VIDEO_QUEUE].hardware = v->decoder_open;

@@ -173,6 +173,10 @@ static void run(const char *file){
         v.decoder_open=true;
         AVPacket *pkt=av_packet_alloc();
         sent=delivered=0;
+        if(failure==11){
+            v.skip_until_ns=frameTime(40);
+            v.frames=40; // First expected presentation timestamp after seek.
+        }
         int count=0;
         while(av_read_frame(v.fmt,pkt)>=0){
             assert(!av_bsf_send_packet(v.bsf,pkt));
@@ -181,7 +185,7 @@ static void run(const char *file){
             av_packet_unref(pkt);
         }
         assert(count==64 && finish(&v,true) && v.frames==64);
-        if(!failure){
+        if(!failure || failure==11){
             assert(sent==64 && !v.software && !v.hevc.pending);
             assert(v.hevc.count==16 && v.hevc.packets[0]->flags&AV_PKT_FLAG_KEY);
             plzHevcClear(&v.hevc);
@@ -221,6 +225,6 @@ static void checkHistoryLimits(void){
 int main(int argc,char **argv){
     checkHistoryLimits();
     assert(argc==2);
-    for(failure=0;failure<=10;++failure) run(argv[1]);
+    for(failure=0;failure<=11;++failure) run(argv[1]);
     puts("HEVC service simulation: startup, midstream refusal, timeout, copy failure, stall and tail recovery passed");
 }
