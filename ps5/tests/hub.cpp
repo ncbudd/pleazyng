@@ -662,6 +662,18 @@ static void musicChecks(){
     switchedAccount=true;click("Remote mix");assert(!callback);switchedAccount=false;
     click("Remote mix");assert(verb=="POST" && url=="https://jelly.example.org/media/Playlists/4/Items?Ids=1234&UserId=user1");
     reply("",204);h.back();
+    h.home();
+    auto localMovie=std::make_shared<TitleItem>();
+    localMovie->id="video:@first:42";localMovie->provider="plex";localMovie->movie=true;
+    localMovie->title="Another film";localMovie->name="Plex";
+    h.titleScreen(localMovie);click("Service watchlists");assert(!callback);
+    click("Search Plex Discover");assert(url.find("/library/search?query=Another%20film")!=string::npos);
+    reply(R"({"MediaContainer":{"SearchResults":[{"SearchResult":[{"Metadata":{"ratingKey":"cloud7","type":"movie","title":"Another film","year":2020}}]}]}})");
+    click("Another film");click("Add to watchlist");click("Confirm");
+    assert(url.find("addToWatchlist?ratingKey=cloud7")!=string::npos);
+    reply("",204);click("Another film");click("Remove from watchlist");click("Confirm");
+    assert(url.find("removeFromWatchlist?ratingKey=cloud7")!=string::npos);
+    reply("",204);
     h.home();h.watchSources();click("Plex Discover");
     assert(header=="X-Plex-Token: cloud" && url.find("https://discover.provider.plex.tv/library/sections/watchlist/all?")==0);
     reply(R"({"MediaContainer":{"totalSize":2,"Metadata":[{"ratingKey":"film1","type":"movie","title":"Cloud film"},{"ratingKey":"../bad","type":"show","title":"Bad"}]}})");

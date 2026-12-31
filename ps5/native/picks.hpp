@@ -172,8 +172,16 @@
         if(item->live || !validBookmark(p))return;
         add(bookmarked(p.ref)?"Remove from Watchlist":"Add to Watchlist","On this console","",[this,p]{
             bool keep=!bookmarked(p.ref);
-            if(setBookmark(p,keep))page.rows[page.pos].label=keep?"Remove from Watchlist":"Add to Watchlist";
+            if(setBookmark(p,keep))page.rows[page.pos].label=i18n::text(keep?"Remove from Watchlist":"Add to Watchlist",appLanguage);
         });
+        string title=item->series.empty()?item->title:item->series;
+        if(!title.empty() && title.find("://")==string::npos && title.size()<=200)
+            add("Service watchlists","Choose a service and confirm a matching movie or show","",[this,title]{
+                show("Service watchlists","Choose where to search for "+title);
+                add("Search Plex Discover",title,"",[this,title]{loadTracking(false,title,0,true);});
+                if(!traktAccess.empty())add("Search Trakt",title,"",[this,title]{loadTracking(true,title,0,true);});
+                else add("Connect Trakt","Sign in with a device code","",[this]{traktConnect();});
+            });
     }
     void showWatchlist(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{showWatchlist(remember);});return;}

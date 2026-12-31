@@ -96,7 +96,7 @@ mkdir "$tmp/profile-credentials-data"
 (cd "$tmp/profile-credentials-data" && ../profile-credentials)
 gcc -std=gnu11 -I"$player/addons/src" "${flags[@]}" -c ps5/tests/plex.c -o "$tmp/plex.o"
 g++ "$tmp/plex.o" "$tmp/json.o" "$tmp/profile-credentials-provider.o" -lm -lcrypto -pthread -o "$tmp/plex"
-"$tmp/plex"
+(cd "$tmp" && ./plex)
 mkdir "$tmp/https"
 openssl req -new -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -days 1 -keyout "$tmp/https/key.pem" -out "$tmp/https/root.pem" 2>/dev/null

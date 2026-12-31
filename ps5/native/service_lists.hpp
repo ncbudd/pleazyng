@@ -6,6 +6,7 @@
     struct TrackingItem {
         string name,id,kind,overview,cover;
         int year=0;
+        bool saved=false;
     };
     struct TrackingPage {
         bool trakt=false,more=false;
@@ -95,13 +96,14 @@
             auto take=[feed](cJSON* v){
                 if(!v || feed->items.size()>=100)return;
                 TrackingItem t;
-                t.kind=str(v,"type");
+                t.kind=str(v,"type");t.saved=feed->query.empty();
                 if(t.kind!="movie" && t.kind!="show")return;
                 if(feed->trakt){
                     v=prop(v,t.kind.c_str());
                     int id=intField(prop(v,"ids"),"trakt");
                     if(id>0)t.id=std::to_string(id);
                 }else t.id=safeId(str(v,"ratingKey"));
+                if(!feed->trakt && intField(v,"watchlistedAt",0)>0)t.saved=true;
                 t.name=str(v,"title");t.year=intField(v,"year",0);
                 t.overview=str(v,feed->trakt?"overview":"summary");
                 if(!feed->trakt){
@@ -142,7 +144,7 @@
         }
     }
     void trackingChange(Tracking feed,TrackingItem item){
-        bool addItem=!feed->query.empty();
+        bool addItem=!item.saved;
         string action=addItem?"Add to watchlist":"Remove from watchlist";
         confirmed(action,item.name+"   ·   "+(feed->trakt?"Trakt":"Plex Discover"),[this,feed,item,addItem]{
             string scope,auth,device;
@@ -157,11 +159,13 @@
                     }
                 }
                 back();
-                if(!addItem){
-                    auto &rows=feed->items;
-                    rows.erase(std::remove_if(rows.begin(),rows.end(),[&](auto& v){return v.id==item.id && v.kind==item.kind;}),rows.end());
-                    trackingGrid(feed,false);
-                }
+                auto matches=[&item](const auto& v){return v.id==item.id && v.kind==item.kind;};
+                auto &rows=feed->items;
+                if(feed->query.empty())rows.erase(std::remove_if(rows.begin(),rows.end(),matches),rows.end());
+                else for(auto& v:rows)if(matches(v))v.saved=addItem;
+                int focus=page.pos;
+                trackingGrid(feed,false);
+                page.pos=std::clamp(focus,0,std::max(0,int(page.rows.size())-1));
                 page.hint=addItem?"Added to the service watchlist":"Removed from the service watchlist";
             };
             if(feed->trakt)traktRequest("POST",addItem?"/sync/watchlist":"/sync/watchlist/remove",
@@ -202,10 +206,13 @@
         for(auto& item:rows){
             if(!feed->kind.empty() && feed->kind!=item.kind)continue;
             if(!feed->filter.empty() && matchAt(item.name,feed->filter)==string::npos)continue;
-            add(item.name,item.kind=="movie"?"Movie":"TV show",service,[this,feed,item]{
-                show(item.name,item.overview);
+            string context=item.kind=="movie"?"Movie":"TV show";
+            if(item.year>0)context+="   ·   "+std::to_string(item.year);
+            if(item.saved && !feed->query.empty())context+="   ·   Saved";
+            add(item.name,context,service,[this,feed,item,context]{
+                show(item.name,context+(item.overview.empty()?"":"   ·   "+item.overview));
                 add("Find in libraries","Check connected servers","",[this,item]{submitSearch(item.name,true);});
-                add(feed->query.empty()?"Remove from watchlist":"Add to watchlist",feed->trakt?"Trakt":"Plex Discover","",
+                add(item.saved?"Remove from watchlist":"Add to watchlist",feed->trakt?"Trakt":"Plex Discover","",
                     [this,feed,item]{trackingChange(feed,item);});
             },item.cover,nullptr,"Service",item.year);
         }
