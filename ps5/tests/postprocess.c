@@ -101,8 +101,10 @@ static void check_snapshot(void){
 int main(int argc,char **argv){
     check_snapshot();
     assert(argc==2);model_path=argv[1];
-    plz_post timed={.motion={.quality=1},.midpoint_us=40000,.interval_us=41667};
+    plz_post timed={.motion={.quality=1,.anvil_used=1,.anvil_gpu=1},.midpoint_us=40000,.interval_us=41667};
     plz_measure(&timed,3840,2160);
+    assert(timed.metrics.gpu_applied==1 && !timed.metrics.cpu_applied);
+    timed.motion.anvil_used=timed.motion.anvil_gpu=0;
     timed.midpoint_us=50000;timed.motion.anvil_deadline=1;plz_measure(&timed,3840,2160);
     assert(timed.metrics.frames==2 && timed.metrics.late==1 && timed.metrics.maximum==50000);
     assert(timed.metrics.aborted==1);timed.motion.anvil_deadline=0;
@@ -110,8 +112,13 @@ int main(int argc,char **argv){
     timed.motion.anvil_skipped=1;plz_measure(&timed,3840,2160);
     assert(timed.metrics.skipped==1 && timed.metrics.frames==2 && timed.metrics.total==90000);
     timed.motion.anvil_skipped=0;
+    timed.motion.anvil_unavailable=1;
+    plz_measure(&timed,3840,2160);
+    assert(timed.metrics.unavailable==1 && timed.metrics.frames==2 && timed.metrics.total==90000);
+    timed.motion.anvil_unavailable=0;timed.motion.anvil_used=1;
     timed.motion.quality=2;plz_measure(&timed,3840,2160);assert(timed.metrics.frames==1);
-    assert(!timed.metrics.skipped);
+    assert(!timed.metrics.skipped && !timed.metrics.unavailable);
+    assert(timed.metrics.cpu_applied==1 && !timed.metrics.gpu_applied);
     plz_measure(&timed,1920,1080);assert(timed.metrics.frames==1 && timed.metrics.width==1920);
     assert(timed.metrics.graph_width==1920 && timed.metrics.graph_height==1088);
     for(int mode=3;mode<=4;mode++){

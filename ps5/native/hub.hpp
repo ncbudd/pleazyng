@@ -451,7 +451,8 @@ struct Hub {
             output.ready()?"Ready":output.state==plzdv::sony::State::Submitted?"Submitted":
             output.state==plzdv::sony::State::Armed?"Armed":"Unavailable",refresh);
         plz_anvil_stats sample{};
-        if(pleazyng_anvil_sample(&sample)){
+        const bool measured=pleazyng_anvil_sample(&sample);
+        if(measured && sample.frames){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
             string model=sample.quality==2 || sample.quality==4?"ANVIL-M":"ANVIL-S";
             if(sample.quality>=3)model+=" Fast";
@@ -465,7 +466,12 @@ struct Hub {
                 std::to_string(sample.aborted)+" stopped  /  "+std::to_string(sample.late)+" late of "+std::to_string(sample.frames),refresh);
             add("ANVIL corrections",std::to_string(sample.frames-sample.aborted)+" applied",
                 std::to_string(sample.skipped)+" skipped during recovery",refresh);
-        }else add("ANVIL","No model attempts measured this session","",refresh);
+        }else if(!measured)add("ANVIL","No model attempts measured this session","",refresh);
+        if(measured){
+            add("ANVIL providers",std::to_string(sample.gpu_applied)+" GPU  /  "+
+                std::to_string(sample.cpu_applied)+" CPU corrections",
+                std::to_string(sample.unavailable)+" unavailable",refresh);
+        }
         bool found=false;
         for(int i=0;i<4;i++){
             auto s=mosaic.stats(i);
@@ -803,13 +809,15 @@ struct Hub {
             const uint64_t span=uint64_t(src.last_pts)-uint64_t(src.first_pts);
             number(o,"sourceSpanUs",span<(UINT64_C(1)<<53)?span:0);
         }
-        if(a.frames){
+        if(a.frames || a.unavailable){
             auto *o=cJSON_CreateObject();
             if(!o){page.hint="Unable to prepare measurements";return;}
             cJSON_AddItemToObject(root.get(),"anvil",o);
             number(o,"quality",a.quality);number(o,"width",a.width);number(o,"height",a.height);
             number(o,"graphWidth",a.graph_width);number(o,"graphHeight",a.graph_height);
             number(o,"frames",a.frames);number(o,"aborted",a.aborted);number(o,"skipped",a.skipped);number(o,"late",a.late);number(o,"slowestUs",a.maximum);
+            number(o,"gpuApplied",a.gpu_applied);number(o,"cpuApplied",a.cpu_applied);
+            number(o,"unavailable",a.unavailable);
             number(o,"totalUs",a.total);number(o,"budgetUs",a.budget);
         }
         for(int i=0;i<4;i++){

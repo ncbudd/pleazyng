@@ -182,7 +182,7 @@ extern "C" int pleazyng_source_sample(plz_source_stats* s,plz_anvil_stats* a){
 }
 extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
     if(!displayMode)return 0;
-    *v={3840,2160,4,5000000,41666,3,1,5000000,5080000,124998,1,240,144,2};return 1;
+    *v={3840,2160,4,5000000,41666,3,1,5000000,5080000,124998,1,240,144,2,1,1,4};return 1;
 }
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
@@ -1060,6 +1060,7 @@ int main(int argc,char** argv){
         assert(view.page.rows[6].badge=="240 x 144");
         assert(view.page.rows[7].badge=="1 stopped  /  1 late of 3");
         assert(view.page.rows[8].detail=="2 applied" && view.page.rows[8].badge=="2 skipped during recovery");
+        assert(view.page.rows[9].detail=="1 GPU  /  1 CPU corrections" && view.page.rows[9].badge=="4 unavailable");
         assert(view.page.rows[3].label=="Test Dolby Vision carrier");
         view.page.pos=3;view.input(evo::PadButtons::Cross);
         assert(dvReport.state==PLZ_DV_ARMED && view.page.rows[4].badge=="Unavailable");
@@ -1254,6 +1255,9 @@ int main(int argc,char** argv){
         assert(plz::prop(anvil,"skipped")->valueint==2);
         assert(plz::prop(anvil,"late")->valueint==1);
         assert(plz::prop(anvil,"aborted")->valueint==1);
+        assert(plz::prop(anvil,"gpuApplied")->valueint==1);
+        assert(plz::prop(anvil,"cpuApplied")->valueint==1);
+        assert(plz::prop(anvil,"unavailable")->valueint==4);
         assert(cJSON_IsArray(plz::prop(saved.get(),"panes")));
         assert(plz::prop(saved.get(),"dvCarrierPackets")->valueint==2);
         assert(plz::prop(saved.get(),"dvEdidLiveRead")->valueint==PLZ_EDID_READ);

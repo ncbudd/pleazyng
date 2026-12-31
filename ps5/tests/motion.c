@@ -37,7 +37,7 @@ static int reject(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
         assert(!frame->input[i*8+6] && !frame->input[i*8+7]);
     }
     for(int i=0;i<112*96*4;i++)frame->output[i]=0.1f;
-    frame->output[(93*112+101)*4]=NAN;
+    if(calls==2)frame->output[(93*112+101)*4]=NAN;
     return calls==1?PLZ_REFINE_DEADLINE:PLZ_REFINE_APPLIED;
 }
 
@@ -374,6 +374,7 @@ int main(int argc,char **argv){
         assert(!plz_interpolate(&base,a,0,0) && !plz_interpolate(&m,a,0,0));
         assert(plz_interpolate(&base,b,41666,0) && plz_interpolate(&m,b,41666,0));
         assert(!m.anvil_used && m.anvil_deadline==(i==0));
+        assert(!m.anvil_gpu && m.anvil_unavailable==(i!=0));
         for(int c=0;c<3;c++)for(int y=0;y<(b->height>>!!c);y++)
             assert(!memcmp(m.middle->data[c]+y*m.middle->linesize[c],
                            base.middle->data[c]+y*base.middle->linesize[c],b->width>>!!c));
@@ -381,6 +382,21 @@ int main(int argc,char **argv){
         assert(!m.compute);
     }
     assert(calls==2);
+    ++frame.input_bytes;
+    m.compute=&frame;
+    assert(!plz_interpolate(&m,a,0,0));
+    assert(plz_interpolate(&m,b,41666,0) && m.anvil_used && m.anvil_gpu && !m.anvil_unavailable);
+    plz_motion_reset(&m);
+    assert(!m.anvil_gpu && !m.anvil_unavailable);
+    // A descriptor mismatch rejects the GPU. Attribute the retry to the CPU.
+    --frame.input_bytes;
+    model_path=argv[1];
+    m.compute=&frame;
+    assert(!plz_interpolate(&m,a,0,0));
+    assert(plz_interpolate(&m,b,41666,0) && !m.anvil_gpu);
+    assert(m.anvil_used==((av_get_cpu_flags()&requires)==requires));
+    assert(m.anvil_unavailable==!m.anvil_used);
+    plz_motion_reset(&m);
     av_free(input);av_free(output);
     av_frame_free(&a);av_frame_free(&b);av_frame_free(&cut);
 }

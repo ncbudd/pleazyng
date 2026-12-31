@@ -8,6 +8,7 @@ typedef struct {
     int64_t latest,interval,frames,late,maximum,total,budget,aborted;
     int graph_width,graph_height;
     int64_t skipped;
+    int64_t gpu_applied,cpu_applied,unavailable;
 } plz_anvil_stats;
 
 // One foreground decoder, sampled once per original picture. Generated

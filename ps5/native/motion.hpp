@@ -409,6 +409,7 @@ typedef struct {
     plz_flow_job work;
     plz_compute *compute;
     int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped, anvil_factor;
+    int anvil_gpu, anvil_unavailable;
     plz_anvil_fast_policy fast;
     AVSliceThread *workers;
     plz_refinement *refine;
@@ -426,6 +427,7 @@ static void plz_motion_reset(plz_motion *s){
     }
     s->compute=NULL;
     s->fast=(plz_anvil_fast_policy){0};
+    s->anvil_gpu=s->anvil_unavailable=s->anvil_factor=0;
     s->queued=s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=s->backoff=0;
 }
 
@@ -591,6 +593,7 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
 }
 
 static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t started){
+    s->anvil_gpu=s->anvil_unavailable=0;
     s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_factor=0;
     if(!s->enabled)return 0;
     if(pts==AV_NOPTS_VALUE || (b->format!=AV_PIX_FMT_YUV420P && b->format!=AV_PIX_FMT_YUV420P10LE) ||
@@ -650,12 +653,17 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         int motion_late=plz_anvil_expired(deadline);
         if(motion_late)result=PLZ_REFINE_DEADLINE;
         else if(r){
-            if(s->compute)
+            if(s->compute){
                 result=plz_refine(r,a,b,m,deadline,s->compute,modelQuality,factor);
+                // A rejected dispatch may still succeed through CPU fallback.
+                s->anvil_gpu=result==PLZ_REFINE_APPLIED;
+            }
             if(result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline) &&
                plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
                 result=plz_refine(r,a,b,m,deadline,NULL,modelQuality,factor);
         }
+        if(result==PLZ_REFINE_UNAVAILABLE && plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
+        s->anvil_unavailable=result==PLZ_REFINE_UNAVAILABLE;
         s->anvil_used=result==PLZ_REFINE_APPLIED;
         s->anvil_deadline=result==PLZ_REFINE_DEADLINE;
         int missed=s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline));

@@ -803,7 +803,7 @@ int pleazyng_anvil_sample(plz_anvil_stats *out){
     if(atomic_flag_test_and_set(&plz_sampling))return 0;
     *out=plz_anvil_measurement;
     atomic_flag_clear(&plz_sampling);
-    return out->frames>0;
+    return out->frames>0 || out->unavailable>0;
 }
 unsigned pleazyng_anvil_count(void){return atomic_load(&plz_anvil_frames);}
 void pleazyng_neural_set(int mode){atomic_store(&plz_neural,mode);}

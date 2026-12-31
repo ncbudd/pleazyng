@@ -64,7 +64,7 @@ exclusive claim, packet submission and handback on hardware. Use the
 [onboard capture check](hdmi/vendor-path.md#platform-integration-boundary)
 for reception. A rehearsal can exercise all five transactions in memory.
 
-- Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. The current renderer has SDR and HDR10 scanout modes.
+- Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. Record the native Sony OS driver and transport state separately from the SDR or HDR10 compatibility scanout. Match the active playback interval to the HDMI capture.
 - With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S and ANVIL-M separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.
 - Start four independent 3840 × 2160 titles, first AVC, then HEVC Main10, then mixed providers. Use a known input frame count. Record the per-pane decoder, resolution and submitted and decoded counts. Compare both with the source and verify wall time, actual display cadence and audio sync. Keep all four panes visible during the count. An intentionally hidden pane continues decoding without being submitted.
 - In a separate run, switch audio, mix, reorder, promote, exit and reconnect. Check playback position after promotion, including recovery from a decoder failure. Verify that a game session and a promoted movie can regain the decoder when the grid closes.
@@ -72,6 +72,16 @@ for reception. A rehearsal can exercise all five transactions in memory.
 Use **Save measurements** to write `pleazyng-playback.json` in the app data folder. Each save replaces the last export. The file contains numerical counters only. It covers the last observed ANVIL segment, the last grid and session-wide FEL counts, which may come from different titles. A decoder reset, resolution change or model change starts a fresh timing segment. Compare `totalUs` with `budgetUs` and inspect `late` and `aborted`. The `frames` count includes all measured ANVIL attempts. `aborted` counts attempts that kept the confidence midpoint after reaching the deadline. Pane `spanMs` and `longestGapMs` start at submission two to exclude initial surface allocation. Compare the span with `sourceSpanMs`, the difference in media timestamps between those same two submissions. Verify picture counts separately. A seek or timestamp discontinuity can invalidate a span comparison. Hidden panes and intentional pauses can affect the result.
 
 In schema 1, `playerMode` is 0 for unobserved, 1 for HDR10, 2 for SDR after an unavailable HDR10 request, 3 for SDR with HDR disabled and 4 for normal SDR. `videoOutRange` is 0 for unknown, 1 for SDR and 2 for HDR. ANVIL `quality` is 1 for S, 2 for M, 3 for S Fast and 4 for M Fast. The `frames` count includes completed and aborted attempts. The separate `skipped` count covers eligible midpoints during recovery. The source dimensions are `width` and `height`. The padded inference dimensions are `graphWidth` and `graphHeight`. Inspect the TV independently for actual input signalling.
+
+The ANVIL provider counts record completed corrections. `gpuApplied` and
+`cpuApplied` sum to `frames - aborted`. A rejected GPU dispatch followed by
+successful CPU inference counts once under CPU. The separate `unavailable`
+count covers eligible attempts where neither provider could apply a correction
+and the deadline had not expired. For a sustained GPU run, use
+`python3 scripts/qa/hardware.py ps5 pleazyng-playback.json --expect neural --provider gpu`.
+Use `--expect neural-fast` for Fast or `--provider cpu` to check CPU operation.
+Older exports without these counters can still be checked for cadence.
+Provider-specific checks require the new counters.
 
 Set `PLEAZYNG_UHD_CYCLES=50` on a test host for approximately five minutes of four independent 4K Main10 streams. The suite loops four six-second encodes with different image orientations and tones. Compare against 7,200 input pictures per pane. The test reports unique uploads and the longest interval between uploads after warm-up. Give the host at least 5 GiB of temporary storage. Add `PLEAZYNG_UHD_HTTP=1` to serve those same four files over loopback HTTP with byte ranges. Both modes work with `PLEAZYNG_REQUIRE_NO_DROPS=1`. Set `PLEAZYNG_REQUIRE_REALTIME=1` to additionally require the second-to-final span to be within one source interval of the expected span, and no gap longer than two source intervals. A complete count can still include visible pauses. Check the longest gap and elapsed time as well.
 

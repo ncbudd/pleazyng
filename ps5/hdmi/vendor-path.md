@@ -281,7 +281,8 @@ metadata prefixes and picture references as the Dolby OUI mode.
 The renderer accepts a platform owner through
 [`dv_owner.h`](../native/dv_owner.h). A linked driver calls
 `pleazyng_dv_bind_videoout` once with its process-lifetime operations.
-The normal Sony OS build has no confirmed provider for this interface.
+The [Sony OS driver](../native/dv_sony_driver.hpp) registers this interface
+on eligible firmware. Binding and a live display grant are separate checks.
 The linked driver must own the display policy and the managed ICC service. It must return
 zero from `claim` only after atomically reserving the same live generation
 for this application. The inspect callback receives the existing VideoOut
@@ -527,11 +528,10 @@ See [the timing measurements](#check-frame-deadlines-with-real-decoding).
 
 ## Check an automatic onboard session against an HDMI analyzer
 
-This is an acceptance procedure, not evidence that the route is presently
-bound. The app-side request and generation checks exist, but no concrete Sony
-OS adapter currently installs and publishes the generic DisplayArbiter. Until
-that adapter exists, an exported or synthetic controller result cannot prove a
-Sony HDMI packet.
+Use this procedure to match an automatic session to the physical HDMI signal.
+The bundled Sony OS driver registers the owner. Confirm a live controller
+offer and matching generation for this session. An exported or synthetic
+controller result alone cannot prove a Sony HDMI packet.
 
 When a bound display grant is available, this check rejects rehearsals,
 external controllers and captures with an unconfirmed stop or restoration.

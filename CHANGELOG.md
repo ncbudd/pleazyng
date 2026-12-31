@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 playback diagnostics now show how many ANVIL corrections ran on GPU or CPU and how often neither provider was available.
+
 - PS5 motion smoothing now reuses the active model when changing resolution and preserves the previous buffers if a resize fails.
 
 - On PS5, ANVIL Fast retries a smaller model input immediately after an inference overrun and waits for sustained spare time before increasing resolution.

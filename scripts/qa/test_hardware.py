@@ -142,6 +142,26 @@ class Counters(unittest.TestCase):
                              frames=43200, aborted=0, late=0, skipped=0, slowestUs=34000, totalUs=1200000000, budgetUs=1800000000)
         self.assertFalse(hardware.ps5_counters(data, "neural"))
         self.assertTrue(hardware.ps5_counters(data, "neural-fast"))
+        self.assertTrue(hardware.ps5_counters(data, "neural", provider="gpu"))
+        model = dict(data["anvil"], gpuApplied=43200, cpuApplied=0, unavailable=0)
+        measured = dict(data, anvil=model)
+        self.assertFalse(hardware.ps5_counters(measured, "neural", provider="gpu"))
+        self.assertTrue(hardware.ps5_counters(measured, "neural", provider="cpu"))
+        model.update(cpuApplied=1, gpuApplied=43199)
+        self.assertFalse(hardware.ps5_counters(measured, "neural"))
+        self.assertTrue(hardware.ps5_counters(measured, "neural", provider="gpu"))
+        model.update(cpuApplied=43200, gpuApplied=0)
+        self.assertFalse(hardware.ps5_counters(measured, "neural", provider="cpu"))
+        model.update(unavailable=1)
+        self.assertTrue(hardware.ps5_counters(measured, "neural"))
+        model.update(cpuApplied=43199)
+        with self.assertRaises(ValueError):
+            hardware.ps5_counters(measured, "neural")
+        del model["cpuApplied"]
+        with self.assertRaises(ValueError):
+            hardware.ps5_counters(measured, "neural")
+        with self.assertRaises(ValueError):
+            hardware.ps5_counters(data, "fel", provider="gpu")
         for width, height in ((240, 144), (128, 80), (64, 48)):
             fast = dict(data, anvil=dict(data["anvil"], quality=4, graphWidth=width, graphHeight=height))
             self.assertFalse(hardware.ps5_counters(fast, "neural-fast"))

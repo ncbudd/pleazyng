@@ -693,12 +693,14 @@ def check_single(data, timing, route, fps=24, require=()):
     return issues
 
 
-def ps5_counters(data, route, fps=24):
+def ps5_counters(data, route, fps=24, provider=None):
     """Check foreground source throughput or the four independent pane uploads."""
     def integers(obj, fields):
         if not isinstance(obj, dict) or any(type(obj.get(k)) is not int or not 0 <= obj[k] < 2**53 for k in fields):
             raise ValueError("Missing or invalid PS5 counters")
 
+    if provider is not None and (provider not in ("cpu", "gpu") or route not in ("neural", "neural-fast")):
+        raise ValueError("Provider checks require a PS5 neural route and a CPU or GPU provider")
     integers(data, ("schema", "felReconstructed", "felBase", "displayWidth", "displayHeight"))
     if data["schema"] != 1 or not 19 <= fps <= 61 or route not in ("grid", "neural", "neural-fast", "fel"):
         raise ValueError("Invalid PS5 measurement request")
@@ -738,6 +740,19 @@ def ps5_counters(data, route, fps=24):
             raise ValueError("Inconsistent ANVIL statistics")
         if (model["width"], model["height"]) != (3840, 2160):
             issues.append("source is not UHD")
+        # Older schema 1 exports can establish cadence, but cannot identify the provider.
+        counters = ("gpuApplied", "cpuApplied", "unavailable")
+        if any(field in model for field in counters):
+            integers(model, counters)
+            applied = model["frames"] - model["aborted"]
+            if model["gpuApplied"] + model["cpuApplied"] != applied:
+                raise ValueError("Inconsistent ANVIL provider counts")
+            if model["unavailable"]:
+                issues.append("ANVIL unavailable on eligible midpoints")
+            if provider and (not applied or model[provider + "Applied"] != applied):
+                issues.append(f"expected all corrections on {provider.upper()}")
+        elif provider:
+            issues.append("missing ANVIL provider counts")
         graph = model["graphWidth"], model["graphHeight"]
         if route == "neural-fast":
             # Round each scaled input up to a whole 16-pixel dispatch tile.
@@ -892,6 +907,7 @@ def main():
     ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
     ps5.add_argument("file", type=Path)
     ps5.add_argument("--expect", choices=("fel", "neural", "neural-fast", "grid"), required=True)
+    ps5.add_argument("--provider", choices=("gpu", "cpu"), help="Require all neural corrections from one provider")
     ps5.add_argument("--fps", type=float, default=24, help="Source frame rate for the foreground title or all four panes")
     single = commands.add_parser("single", help="Compare single-player processing counters with a continuous UHD run")
     single.add_argument("counters", type=Path)
@@ -945,9 +961,10 @@ def main():
         return 2 if any(value["status"] != "recorded" for value in results.values()) else 0
     elif args.action == "ps5":
         data = json.loads(args.file.read_text(encoding="utf-8-sig"))
-        issues = ps5_counters(data, args.expect, args.fps)
+        issues = ps5_counters(data, args.expect, args.fps, args.provider)
         evidence = "Pane submissions and timing" if args.expect == "grid" else "Foreground decoder timing and source picture counts"
-        print(json.dumps({"review": issues, "route": args.expect, "evidence": evidence, "physicalOutputVerified": False}, indent=2))
+        print(json.dumps({"review": issues, "route": args.expect, "provider": args.provider,
+                          "evidence": evidence, "physicalOutputVerified": False}, indent=2))
         return 2 if issues else 0
     elif args.action == "single":
         data = json.loads(args.counters.read_text(encoding="utf-8-sig"))
