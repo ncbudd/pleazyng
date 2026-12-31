@@ -326,6 +326,11 @@ Graph timing excludes alignment, upload, readback and the final YUV correction. 
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
 default run for whole-graph timing comparisons.
 
+Keeping four input channels together in shared memory reduced median 4K
+graph time in three paired RX 9070 XT host runs. ANVIL-S went from 89.69
+to 86.64 ms and ANVIL-M from 162.05 to 156.35 ms. Both exceed the
+41.67 ms interval at 24 fps. PS5 timing still requires a console run.
+
 The normal PS5 build compiles the gfx1013 shader and validates both models
 before packaging. The app and source archive carry the same `anvil.sb`,
 `anvil.reflection` and `anvil.sha256` under `assets/pleazyng`. From that

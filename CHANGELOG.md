@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 neural motion smoothing now processes four input channels together to reduce GPU work.
+
 - PS5 Multiview now reports how long all four panes played together. Hardware checks flag non-UHD frames, missing source timing and Xbox decoder retries.
 
 - Switch 2 motion smoothing now tolerates early display refreshes and discards in-flight midpoints when seeking.
