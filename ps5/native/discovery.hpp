@@ -85,6 +85,7 @@
                 auto prev=*c;
                 h.add("More from "+name,"Next page",name,[&h,prev,name]{
                     auto filters=h.page.browse;
+                    if(filters && filters->receivedPage){filters->receivedPage(prev.page+1);return;}
                     h.singleCatalog(name,prev.provider,prev.query,prev.parent,prev.page+1);
                     h.inheritFilters(filters);
                 },{},nullptr,"Next page");
@@ -108,6 +109,7 @@
     void retryBrowse(){
         auto old=page.browse;
         if(!old)return;
+        if(old->receivedPage){old->receivedPage(old->number);return;}
         if(old->tab==0){openLibraryTab(old->libraryName,old->provider,old->library,0,"",false);return;}
         const string name=page.title;
         const bool split=page.splitSearch;

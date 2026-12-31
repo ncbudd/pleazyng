@@ -123,7 +123,7 @@ For a visual check, capture both clients at the same pixel dimensions, language 
 | --- | --- | --- |
 | M01 | Music Home, artist and album | Open an album from Home, Search and an artist. Play disc two, leave Music and return via the rail without losing playback or focus. |
 | M02 | Now playing, lyrics and queue | Advance across gapless tracks while browsing. Open lyrics, seek and reorder next. Close and restore without restarting the current track. |
-| M03 | Music services, stations and sharing | Try artist search, a new station and a shared playlist. Deny edits, revoke an invitation, reconnect and verify correct ownership. |
+| M03 | Music services, stations and sharing | Try artist search, a new station and a shared playlist. Deny edits, revoke an invitation, reconnect and verify correct ownership. Compare a whole Plex invitation with single-item revocation. Switch accounts or rename the playlist during confirmation, interrupt the acknowledgement, and verify that received playlists are read-only and scoped to their original server. |
 | M04 | Sound, speakers and visualization | Move playback between two clients. Fail the transfer and keep the original active. Change a preset and verify persistence plus reduced motion. |
 | M05 | Podcast discovery and subscriptions | Import duplicates, search the directory, follow a show, load old episodes and export with confirmation. Test a feed that requires renewed access. |
 | M06 | Podcast listening and storage | Switch between stream and offline copy, follow a transcript cue and resume after restart. Retention must preserve pinned items. |

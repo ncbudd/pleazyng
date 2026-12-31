@@ -148,6 +148,7 @@ struct Browse {
     // A library owns the two recommendation shelves and the current tab.
     // Artwork still lives only in the visible gallery window.
     string library,libraryName,listScope;
+    std::function<void(int)> receivedPage;
     int tab=1,control=-1,split=-1,settling=-1;
     std::chrono::steady_clock::time_point settleAt;
     vector<Row> ranked;
@@ -1700,6 +1701,7 @@ struct Hub {
 #include "request_inbox.hpp"
 #include "service_lists.hpp"
 #include "server_playlists.hpp"
+#include "plex_sharing.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);

@@ -86,7 +86,7 @@
         });
     }
     void playlistEntryActions(const std::shared_ptr<Browse>& b,const Page& previous){
-        if(b->parent.rfind("plzplaylist:",0)!=0 || size_t(previous.pos)>=previous.rows.size())return;
+        if(b->receivedPage || b->parent.rfind("plzplaylist:",0)!=0 || size_t(previous.pos)>=previous.rows.size())return;
         auto title=previous.rows[previous.pos].item;
         if(!title)return;
         auto list=safeId(b->parent.substr(b->parent.rfind(':')+1));

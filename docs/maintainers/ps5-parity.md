@@ -62,7 +62,7 @@ fixtures that need a matching test harness.
 | D01–D03 | Per-profile download roots, file-linked progress for new server downloads, resumable original files with a strong server validator, server snapshot comparison, sequential batch sync with conflict review, revalidation before overwrite, account matching, retry and concurrent playback protection. | Verify Plex timeline and Jellyfin-family stop reports on live services. Existing files lack a reliable source link. Servers can still change between the last check and the write. Cross-device download management, downloads without a strong validator and non-library enclosure resume remain open. |
 | G01–G02 | Per-profile host pairing directory and controller settings, bitrate requests wired to both direct clients, input suspension, neutral input, per-button mapping, stick and trigger exchange, dead zones, camera sensitivity and direct feedback controls. | Measure negotiated rate and latency with real hosts. Exercise motion, touch, reconnects, rumble, trigger effects and host-side input profiles. |
 | V02, V07, V09 | L3 OSD, profile bookmarks, A/B loop, playback position, sleep timer, audio and subtitle offsets, decoded volume boost, per-profile ten-band PCM equalizer with preamp and headroom compensation, a separate 32-band parametric editor with peak and shelf filters and profile backups, pitch-preserving PCM speed control, renderer zoom, dialogue navigation, two-point external subtitle correction and USB SRT export. | Test A/V sync, decoder throughput at high rates, exports and the HDMI receiver on hardware. Frame stepping, speech translation, group audio correction and shader workflows remain open. |
-| F04, B04, M03 | Library tabs follow the Flutter settle interval, type size, padding and selected indicator. The music client handles OpenSubsonic API keys, library and radio queries, playlist editing and server-wide visibility. Jellyfin and Emby support session discovery, play, queue and current-track transfer with playback confirmation. | Check rapid focus movement on real controllers, verify direct OpenSubsonic playback against authenticated servers and compare actual reference frames. Companion pairing, Cast, group playback and individual share invitations remain open. |
+| F04, B04, M03 | Library tabs follow the Flutter settle interval, type size, padding and selected indicator. The music client handles OpenSubsonic API keys, library and radio queries, playlist editing and server-wide visibility. Jellyfin and Emby support session discovery, play, queue and current-track transfer with playback confirmation. Plex music supports received playlists, whole-invitation decisions and owner-verified individual grants and revocation. | Check rapid focus movement on real controllers, verify direct OpenSubsonic playback against authenticated servers and compare actual reference frames. Verify sharing with a real Plex Home administrator, restricted member and second server. Companion pairing, Cast and group playback remain open. |
 | F01, D01, M02, V09 | Download actions above a full-width list, live queue progress, separate local playlist actions and track list, full-height More drawer with automatic advance and aspect controls. The drawer reads its width, fill and dimming from Flutter and follows the reference grouping, switch, glyphs and choice lists. | Compare to the matching Flutter states with identical assets, including artwork, fonts, focus transitions and service-specific choices. The layouts and control sets still differ. |
 | V10, L07, X06 | Host-side checks only in this change set | Collect console captures, HDMI observations, input latency, sustained frame pacing and simultaneous stream measurements. |
 
@@ -167,7 +167,8 @@ tests. Keep device-only qualifications in the console acceptance section of
 - **Subtitle tools:** Flutter exposes local speech recognition, translation,
   cue synchronization, review, revision history and supported server
   attachment. The native player already has embedded, downloaded and sidecar
-  track selection, manual delay/scale correction, and local-file Auto-Sync that
+  track selection, dialogue navigation, two-point timing correction, USB
+  export of corrected external cues and local-file Auto-Sync that
   compares subtitle timing with audio-derived speech activity. Auto-Sync does
   not recognize or translate speech. The Flutter transcript, translation,
   review/revision and server-attachment workflows still have no native
@@ -188,8 +189,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   playback. OpenSubsonic supports a session API key, artist and album search,
   recent albums, songs, editable playlists, server-wide sharing, favorites
   and similar-song stations. Jellyfin and Emby support current-track handoff
-  to a controllable session for the same user. Legacy password authentication,
-  Companion and Cast handoff, visualization, individual playlist invites and other provider-specific workflows remain open.
+  to a controllable session for the same user. Plex music libraries support
+  accepted playlists, account invitations and owner-managed grants. Verify
+  Plex Home roles and actual delivery against live accounts. OpenSubsonic
+  legacy password authentication, Companion and Cast handoff, visualization
+  and other provider-specific workflows remain open.
 - **Media conversion:** Flutter's local conversion/remux workflow is described
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.

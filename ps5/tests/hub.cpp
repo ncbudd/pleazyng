@@ -52,8 +52,9 @@ struct ProviderHostScreen {
 }
 #include "pleazyng/hub.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
+static bool otherCloudAccount=false;
 int pleazyng_plex_discover_auth(char *auth,size_t,char *device,size_t){
-    std::strcpy(auth,"X-Plex-Token: cloud");std::strcpy(device,"X-Plex-Client-Identifier: fixture");return 1;
+    std::strcpy(auth,otherCloudAccount?"X-Plex-Token: switched":"X-Plex-Token: cloud");std::strcpy(device,"X-Plex-Client-Identifier: fixture");return 1;
 }
 int pleazyng_plex_album(const char *id,char *base,size_t,char *auth,size_t){
     if(std::string(id)!="first")return 0;
@@ -600,6 +601,63 @@ static void dashboardChecks(){
     h.syncGallery();assert(h.gallery.grid.height==h.gallery.grid.width);
     h.input(Cross);assert(jobs.back().parent=="plzview:artist:8:lib:music:abc");
     answer(int(jobs.size())-1,nullptr,0);
+    server.id="plex";server.name="Plex";
+    auto user=R"({"id":"89","home":false,"restricted":false})";
+    auto owned=R"([{"clientIdentifier":"first","owned":true}])";
+    auto access=R"([{"id":410,"invited":{"id":37,"title":"Kai"},"sharedItems":[{"uri":"server://first/com.plexapp.plugins.library/playlists/55/items","id":405},{"uri":"server://first/com.plexapp.plugins.library/playlists/56/items","id":404}]}])";
+    auto list=R"({"MediaContainer":{"Metadata":[{"playlistType":"audio","ratingKey":"55","title":"Work mix","smart":false}]}})";
+    auto invite=R"([{"id":27,"owner":{"id":"3","title":"Alex"},"invited":{"id":89},"status":"pending"}])";
+    auto received=R"([{"id":34,"status":"accepted","owner":{"id":21,"title":"Jay"},"sharedItems":[{"id":20,"title":"Travel","uri":"server://first/com.plexapp.plugins.library/playlists/55/items"},{"id":22,"title":"Wrong host","uri":"server://first@foreign/com.plexapp.plugins.library/playlists/55/items"},{"id":23,"title":"Wrong type","uri":"https://first/com.plexapp.plugins.library/playlists/55/items"}]},{"id":35,"status":"pending","owner":{"id":23,"title":"Guest"},"sharedItems":[{"id":19,"uri":"server://first/com.plexapp.plugins.library/playlists/44/items"}]}])";
+    h.openLibrary("Records","plex","lib:@first:2","Music");
+    choose("Shared playlists");assert(url=="https://plex.tv/api/v2/user");
+    reply(R"({"id":89,"home":true})");assert(url=="https://plex.tv/api/v2/home/users");
+    reply(R"({"users":[{"id":89,"admin":false}]})");assert(!callback && h.page.hint.find("administrator")!=std::string::npos);
+    choose("Shared playlists");otherCloudAccount=true;reply(user);otherCloudAccount=false;
+    assert(!callback && h.page.hint.find("Account or server changed")!=std::string::npos);
+    choose("Shared playlists");reply(R"({"id":89,"home":true})");
+    reply(R"({"users":[{"id":89,"admin":true,"restricted":false}]})");
+    choose("Sharing invitations");assert(url=="https://plex.tv/api/v2/shared_sources/invites/received/pending");
+    reply(R"([{"id":27,"owner":{"id":"3","title":"Alex"},"invited":{"id":90}}])");
+    assert(!callback && h.page.hint.find("verify")!=std::string::npos);
+    choose("Sharing invitations");reply(invite);choose("Alex");choose("Accept invitation");choose("Cancel");assert(!callback);
+    choose("Accept invitation");choose("Confirm");reply(user);
+    reply(R"([{"id":27,"owner":{"id":4,"title":"Alex"},"invited":{"id":89}}])");
+    assert(!callback && h.page.hint.find("changed")!=std::string::npos);
+    choose("Accept invitation");choose("Confirm");reply(user);reply(invite);
+    assert(verb=="POST" && url=="https://plex.tv/api/v2/shared_sources/27/accept");
+    reply("",204);reply("[]");choose("Refresh");reply(invite);
+    choose("Alex");choose("Decline invitation");choose("Confirm");reply(user);reply(invite);
+    assert(verb=="DELETE" && url=="https://plex.tv/api/v2/shared_sources/27");
+    reply("",204);reply("[]");h.back();
+    choose("Received playlists");reply(received);
+    assert(h.page.rows.size()==2);
+    choose("Travel");reply("[]");assert(!callback && h.page.hint.find("changed")!=std::string::npos);
+    choose("Travel");reply(received);assert(header=="X-Plex-Token: sample" && url=="https://plex.example/playlists/55");
+    reply(list);assert(jobs.back().parent=="plzplaylist:@first:55");
+    auto song=first;std::strcpy(song.id,"track:@first:123");std::strcpy(song.plz_entry,"7");
+    answer(int(jobs.size())-1,&song,1);assert(h.page.browse->receivedPage && h.page.browse->musicView);
+    h.input(Options);
+    for(auto& row:h.page.rows)assert(row.label!="Remove from server playlist");
+    h.back();h.back();h.back();
+    choose("Playlist access");reply(user);reply(R"([{"clientIdentifier":"first","owned":false}])");
+    assert(!callback && h.page.hint.find("owner")!=std::string::npos);
+    choose("Playlist access");reply(user);reply(owned);reply(list);
+    choose("Work mix");reply(list);reply(access);choose("Kai");choose("Confirm");
+    reply(user);reply(owned);reply(list);reply("[]");assert(!callback);
+    choose("Kai");choose("Confirm");reply(user);reply(owned);reply(list);reply(access);
+    assert(verb=="DELETE" && url=="https://plex.tv/api/v2/shared_items/405" && header=="X-Plex-Token: cloud");
+    reply("",204);reply("[]");
+    auto grant=[&]{
+        choose("Invite someone");assert(kb);kb(" guest@example.org ",context);kb=nullptr;h.update();
+        choose("Confirm");reply(user);reply(owned);
+    };
+    grant();reply(R"({"MediaContainer":{"Metadata":[{"playlistType":"audio","ratingKey":"55","title":"Renamed"}]}})");
+    assert(!callback);
+    grant();reply(list);assert(verb=="POST" && url=="https://plex.tv/api/v2/shared_items");
+    assert(post.find("guest@example.org")!=std::string::npos && post.find("server://first/com.plexapp.plugins.library/playlists/55/items")!=std::string::npos);
+    assert(post.find("Token")==std::string::npos);
+    reply("",503);assert(!callback && h.page.hint.find("unconfirmed")!=std::string::npos);
+    grant();reply(list);reply(R"([{"sharedSourceId":310}])");assert(!callback && h.page.hint.find("acknowledged")!=std::string::npos);
     server=original;rowLimit=0;
 }
 static void musicChecks(){

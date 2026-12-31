@@ -329,6 +329,8 @@
         section("Recently added","newmusic");
         section("Artists","artists");section("Albums","albums");section("Tracks","songs");
         section("Most played","popular");section("Random mix","mix");section("Server playlists","audiolists");
+        if(provider=="plex" && !plexScope(id).empty())
+            add("Shared playlists","Received playlists, invitations and access","Plex",[this,id]{plexSharing(plexScope(id));});
         add("Browse folders","Open the original library view","",[this,name,provider,id]{singleCatalog(name,provider,"",id,0);});
     }
     void playlistCopy(string key,bool rename){
