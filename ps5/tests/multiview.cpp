@@ -29,7 +29,43 @@ static void recoverUploads(const char* clip){
     assert(!s.uhdSubmitted && !s.sourceBreaks && !plz::Mosaic::overlap(movie.gridStats()));
     movie.close();
 }
+// One blocked pane must not stop the other three clocks or consume
+// their pending pictures. All four decoders use independently reordered input.
+static void recoverGrid(const char* clip,unsigned frames=48){
+    using namespace std::chrono;
+    plz::Mosaic grid;
+    assert(grid.open({clip,clip,clip,clip}));
+    auto start=steady_clock::now(),release=start;
+    std::array<unsigned,4> last{};
+    bool stalled=false,independent=false;
+    unsigned finished=0;
+    while(finished!=15){
+        assert(steady_clock::now()-start<seconds(15));
+        grid.visitChecked([&](int i,const uint32_t* p,int,int,int,int,int,int,bool,bool,unsigned version,bool done){
+            if(!p)return false;
+            if(i==0 && !stalled && version>=5){
+                stalled=true;release=steady_clock::now()+milliseconds(450);
+            }
+            if(steady_clock::now()<release){
+                if(i==0)return false;
+                if(version>last[0]+3)independent=true;
+            }
+            assert(!last[i] || version==last[i] || version==last[i]+1);
+            last[i]=version;
+            if(done)finished|=1u<<i;
+            return true;
+        });
+        std::this_thread::sleep_for(milliseconds(3));
+    }
+    assert(stalled && independent);
+    for(auto& pane:grid.gridStats()){
+        assert(pane.decoded==frames && pane.submitted==frames && !pane.sourceBreaks);
+        if(frames==144)assert(pane.uhdSubmitted==frames);
+    }
+    grid.close();
+}
 int main(int argc, char** argv){
+    if(argc==2){recoverGrid(argv[1],144);return 0;}
     assert(argc==5);
     std::array<plz::Mosaic::Stats,4> panes{};
     for(int i=0;i<4;i++){
@@ -41,6 +77,7 @@ int main(int argc, char** argv){
     panes[3].firstUpload=10000;panes[3].submitted=2;
     assert(!plz::Mosaic::overlap(panes));
     recoverUploads(argv[4]);
+    recoverGrid(argv[4]);
     {
         plz::PreviewAudio audio;
         const int16_t left[]={30000,-30000,1000,-1000},right[]={24000,-24000,-1000,1000};

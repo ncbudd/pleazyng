@@ -8,7 +8,7 @@ using namespace plzdv;
 static auto edid=fixture::standard();
 static unsigned claims,returns,inspections;
 static int inspectRc;
-static bool readFailed,changedDuringRead;
+static bool readFailed,changedDuringRead,refreshDuringRead;
 static bool reject,disconnect;
 static plz_dv_snapshot offer{};
 
@@ -36,6 +36,7 @@ static void restore(void*,uint64_t generation,int clean){
 static int readSink(uint8_t *reply){
     if(readFailed)return PLZ_EDID_READ_FAILED;
     if(changedDuringRead)return PLZ_EDID_LINK_CHANGED;
+    if(refreshDuringRead)pleazyng_dv_refresh_videoout();
     *reply=2;
     std::copy(edid.begin(),edid.end(),reply+1);
     return PLZ_EDID_READ;
@@ -94,6 +95,17 @@ int main(){
     offer.properties=PLZ_OWNER_REQUIRED;
     assert(!repeat());
     assert(poll() && repeat() && repeat());
+    refreshDuringRead=true;
+    assert(!repeat() && pleazyng_dv_owner_requested() && !claims);
+    refreshDuringRead=false;
+    assert(boundary() && !pleazyng_dv_owner_requested());
+    // A never-published offer must also expire when EDID retries run out.
+    ++offer.generation;
+    readFailed=true;
+    assert(!repeat());
+    for(int i=0;i<128;++i) assert(!boundary());
+    readFailed=false;
+    assert(!repeat() && poll());
     changedDuringRead=true;
     assert(!poll());
     changedDuringRead=false;

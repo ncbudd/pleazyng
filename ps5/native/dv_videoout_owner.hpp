@@ -89,7 +89,14 @@ public:
         }
         uint8_t reply[PLZ_VIDEOOUT_EDID_BYTES]{};
         rc=readEdid(reply);
-        if(rc==PLZ_EDID_READ_FAILED){retry();return;}
+        // A display refresh can arrive while the blocking EDID read runs.
+        // Keep the port withdrawn until the new request is inspected. A
+        // transient failure may reuse a generation only during backoff.
+        if(rc==PLZ_EDID_READ_FAILED){
+            if(attempts>=6)reject();
+            else retry();
+            return;
+        }
         if(rc!=PLZ_EDID_READ){reject();return;}
         try{
             const Sink tv=parseVideoOutEdid(reply,sizeof(reply));
@@ -97,6 +104,7 @@ public:
                !std::equal(tv.edid.begin(),tv.edid.end(),fresh.edid)){
                 reject();return;
             }
+            if(requested.load())return;
             service->publish({fresh.generation,Converter::Flava3,vic,8,true,true,true,true},tv,mode);
         }catch(const std::bad_alloc&){service->withdraw();}
     }

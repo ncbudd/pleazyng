@@ -549,10 +549,14 @@ class Mosaic {
 #ifdef PLZ_NATIVE_PANE
                                 preallocate=!pixels.mapping;
 #endif
+                                // Hidden panes can allocate on demand. Snapshot
+                                // visibility while the compositor lock is held.
+                                const bool warmQueue=preallocate && preserve && interval<=50 &&
+                                                     now()-lastVisit<visitWindow();
                                 guard.unlock();
                                 if(preallocate)buf.bytes.resize(size_t(w)*h+videoPadding);
                                 // First-touch the spare buffer before starting playback.
-                                if(preallocate && preserve && interval<=50){
+                                if(warmQueue){
                                     for(auto& surface:upcoming){
                                         if(stop)break;
                                         surface.pixels.bytes.resize(size_t(w)*h+videoPadding);
@@ -844,7 +848,9 @@ public:
             bool uploaded=paint(i,Feed::surface(f.pixels,f.pixelWidth,f.pixelHeight),f.pixelWidth,f.pixelHeight,
                   x,y,w,h,i==focus,!muted && (i==audible || i==mixed) && gain[i]>0,f.version.load(),f.done.load());
             f.lastVisit=Feed::now();
-            if(f.priming && !--f.priming)f.visited.notify_one();
+            // A busy upload ring has not prepared a display surface yet.
+            // Keep the four-second timeout for panes hidden at startup.
+            if(uploaded && f.priming && !--f.priming)f.visited.notify_one();
             if(uploaded && f.viewed!=f.version){
                 // Exclude initial texture allocation. Timing starts at picture 2.
                 if(f.submitted==1){f.firstSource=f.timestamp;f.firstUpload=f.lastUpload=f.lastVisit;}
