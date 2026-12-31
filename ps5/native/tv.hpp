@@ -94,6 +94,9 @@ struct Panel {
     struct Line {std::string title,description,badge;bool selected=false;};
     std::string title,hint,heading,query;
     std::vector<Line> sections,rows,actions;
+    std::vector<std::string> steps;
+    std::string clock;
+    bool setup=false,policy=false;
     bool downloads=false,queue=false;
     int percent=-1;
     int first=0,total=0,key=0;
@@ -111,7 +114,7 @@ struct LinkView {
     std::string clock;
     int seconds=0;
     Mode mode=Mode::Active;
-    bool password=false,plex=false,newCode=false;
+    bool password=false,plex=false,newCode=false,address=false;
 };
 // NgCardFrame uses the row scroll duration and an ease-out cubic.
 // Keep the current interpolation on reversal when the user repeats a key.

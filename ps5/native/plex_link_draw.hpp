@@ -78,5 +78,6 @@ static void pleazyngPlexLink(DrawList& list,const ui::Fonts& f,const plztv::Link
         label(f.semibold,text,r.cx()+(refresh?13:0),r.y+35,20.8f,width-(refresh?67:32),color,Align::center);
     };
     button(81.6f,233.6f,v.newCode,failed?tr("Try again"):tr("Get a new code"),true);
-    button(344,268.8f,!v.newCode,tr("Other ways to connect"),false);
+    if(failed)button(344,310,v.address,tr("Add a server by address"),false);
+    button(failed?682.f:344.f,268.8f,!v.newCode && !v.address,tr("Other ways to connect"),false);
 }

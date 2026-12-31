@@ -21,6 +21,7 @@ static std::string fit(const ui::FontRef& f,const std::string& value,float size,
 }
 #include "pleazyng/player_draw.hpp"
 #include "pleazyng/plex_link_draw.hpp"
+#include "pleazyng/welcome_draw.hpp"
 }
 
 static void load(hui::gfx::Font& font,const char *path){
@@ -76,6 +77,33 @@ int main(int argc,char** argv){
         language=locale;
         for(float size:{1.f,1.2f,1.4f}){
             scale=size;t.choice=-1;
+            for(int selected=0;selected<=12;selected++){
+                Panel welcome;
+                welcome.setup=true;welcome.total=12;welcome.policy=selected==12;
+                welcome.first=std::max(0,selected-9);
+                welcome.query="Privacy policy";welcome.hint=std::string(200,'W');
+                welcome.heading="With Plex, what happens next";
+                welcome.steps={"Sign in with a code or your phone",std::string(100,'W'),"Choose a library"};
+                const char *types[]={"plex","address","server","server","files","music","radio","live","game","private","other","skip"};
+                for(int i=welcome.first;i<12;i++){
+                    bool caption=i<5 || i>=10;
+                    welcome.rows.push_back({"Plex",caption?"Sign in with a code or your phone":"","",i==selected});
+                    welcome.rows.back().badge=types[i];
+                }
+                hui::gfx::DrawList list;
+                overlay::pleazyngWelcome(list,ctx.fonts,welcome,false);
+                int focused=0,panels=0;
+                for(const auto& q:list.instances()){
+                    auto& r=q.rect;
+                    if(q.params[3]==float(hui::gfx::Shape::glyph))
+                        assert(r[0]>=0 && r[0]+r[2]<=1920 && r[1]>=0 && r[1]+r[3]<=1080);
+                    if(std::abs(r[0]-870.4f)<.1f && std::abs(r[1]-297.6f)<.1f)++panels;
+                    if(std::abs(r[2]-729.6f)<.1f && q.color_top[3]>.95f){
+                        ++focused;assert(r[1]>=297 && r[1]+r[3]<1026);
+                    }
+                }
+                assert(panels==1 && focused==!welcome.policy);
+            }
             for(auto mode:{LinkView::Mode::Active,LinkView::Mode::Expired,LinkView::Mode::Failed}){
                 LinkView link;
                 link.plex=true;link.mode=mode;link.seconds=872;link.clock="8:31 PM";
@@ -99,7 +127,7 @@ int main(int argc,char** argv){
                         if(r[0]==864 && r[1]==256 && std::abs(r[2]-403.2f)<.1f)++tiles;
                         if(r[0]>=894 && r[1]>=286 && r[0]+r[2]<=1237 && r[1]+r[3]<=629)++modules;
                         if(std::abs(r[3]-54.4f)<.1f && q.color_top[3]>.95f){
-                            ++actions;assert(std::abs(r[0]-(selected?81.6f:344.f))<.1f);
+                            ++actions;assert(std::abs(r[0]-(selected?81.6f:mode==LinkView::Mode::Failed?682.f:344.f))<.1f);
                         }
                     }
                     assert(pins==(mode==LinkView::Mode::Failed?0:4));

@@ -19,6 +19,7 @@
 #include "settings_backup.hpp"
 #include "subtitle_store.hpp"
 #include "playlist_edit.hpp"
+#include "plex_address.h"
 #include "stream_shortcuts.hpp"
 #if __has_include("trakt_client.h")
 #include "trakt_client.h"
@@ -70,6 +71,7 @@ extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
 extern "C" int pleazyng_media_server(int,char*,size_t,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_pin_seconds(void);
 extern "C" const char* pleazyng_plex_pin_client(void);
+extern "C" int pleazyng_plex_save_address(const char*,const char*,const char*);
 extern "C" int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_download(const char*,const char*);
@@ -2098,8 +2100,8 @@ struct Hub {
         }
         if(page.plexLink!=plztv::LinkView::Mode::Active && !busy){
             if(keys&PadButtons::Circle)back();
-            else if(keys&(PadButtons::Left|PadButtons::Up))page.pos=0;
-            else if(keys&(PadButtons::Right|PadButtons::Down))page.pos=int(page.rows.size())-1;
+            else if(keys&(PadButtons::Left|PadButtons::Up))page.pos=std::max(0,page.pos-1);
+            else if(keys&(PadButtons::Right|PadButtons::Down))page.pos=std::min(page.pos+1,int(page.rows.size())-1);
             else if(keys&(PadButtons::Cross|PadButtons::Triangle)){
                 auto fn=page.rows[keys&PadButtons::Triangle?0:page.pos].choose;fn();
             }

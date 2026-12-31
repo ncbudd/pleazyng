@@ -38,7 +38,7 @@
             std::time_t now=std::time(nullptr);
             std::tm local{};
             if(appearance.clock && localtime_r(&now,&local))v.clock=plztv::formatClock(local,appearance.clockFormat);
-            if(!p){v.notice=page.hint;v.newCode=page.pos==0;return true;}
+            if(!p){v.notice=page.hint;v.newCode=page.pos==0;v.address=page.pos==1 && page.rows.size()==3;return true;}
             v.newCode=pairing.newCode;
         }
         v.service=p->name;v.instructions=page.hint;v.code=pairing.code;
@@ -110,6 +110,8 @@
         if(string(p->id)=="plex" && p->qc_start && !p->sign_in)
             page.plexLink=expired?plztv::LinkView::Mode::Expired:plztv::LinkView::Mode::Failed;
         if(p->qc_start)add("Request a new code","Try linking this console again","",[this,p]{startPairing(p,false);});
+        if(page.plexLink==plztv::LinkView::Mode::Failed)
+            add("Add a server by address","Connect without a Plex account","",[this,p]{plexAddress(p,false);});
         if(p->sign_in)add("Use password","Enter your server credentials","",[this,p]{passwordLogin(p,false);});
         add("Back","Return to Connectors","",[this]{back();});
     }
@@ -208,6 +210,53 @@
             singleCatalog(p->name?p->name:id,id,"","",0);
         }else openSource(p->id);
     }
+    void verifyPlexAddress(const evo_provider_t* p,string base,string key){
+        if(!plz_pms_address(base.c_str()) || !plz_pms_secret(key.c_str())){
+            page.hint="Check your server address and token.";return;
+        }
+        const auto profile=profileStore.activeId();
+        string auth=key.empty()?"":"X-Plex-Token: "+key;
+        // Confirm both the stable media identity and permission to list
+        // libraries before writing the profile. Back invalidates both calls.
+        fetch(base+"/?format=json","",auth,[this,p,base,key,auth,profile](const string& data){
+            if(profileStore.activeId()!=profile)return;
+            Json root(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+            auto id=safeId(str(prop(root.get(),"MediaContainer"),"machineIdentifier"));
+            if(id.empty() || id.size()>120){page.hint="This address did not identify a Plex Media Server.";return;}
+            fetch(base+"/library/sections?format=json","",auth,[this,p,base,key,id,profile](const string& data){
+                if(profileStore.activeId()!=profile)return;
+                Json root(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+                auto container=prop(root.get(),"MediaContainer");
+                if(!cJSON_IsArray(prop(container,"Directory")) &&
+                   !(cJSON_IsNumber(prop(container,"size")) && prop(container,"size")->valuedouble==0)){
+                    page.hint="Could not read libraries. Check server access.";return;
+                }
+                if(pleazyng_plex_save_address(base.c_str(),id.c_str(),key.c_str())){
+                    page.hint="Could not save this server. Check the active Plex connection.";return;
+                }
+                connectionDone(p);
+            },true,4u<<20,"Accept: application/json");
+        },true,1u<<20,"Accept: application/json");
+    }
+    void plexAddress(const evo_provider_t* p,bool remember=true){
+        show("Plex server by address","Connect directly to Plex Media Server over HTTPS",remember);
+        add("Server address","Enter the HTTPS address and port","",[this,p]{
+            prompt("Plex server HTTPS address",[this,p](string base){
+                if(!base.empty() && base.back()=='/')base.pop_back();
+                if(!plz_pms_address(base.c_str())){page.hint="Enter an HTTPS hostname and optional port.";return;}
+                show("Plex server by address",base,false);
+                add("Connect without a token","For a server that allows this device","",[this,p,base]{
+                    verifyPlexAddress(p,base,"");
+                });
+                add("Enter access token","Use a token for this server only","",[this,p,base]{
+                    prompt("Plex server access token",[this,p,base](string key){
+                        if(!key.empty())verifyPlexAddress(p,base,key);
+                    },true);
+                });
+                add("Change address",base,"",[this,p]{plexAddress(p,false);});
+            });
+        });
+    }
     void chooseConnector(const evo_provider_t *p){
         string id=p->id;
         if(p->is_signed_in && p->is_signed_in()){openConnectedCatalog(p);return;}
@@ -291,6 +340,8 @@
                 id=="jellyfin"?"Quick Connect or password":id=="emby"?"Sign in with your server account":
                 id=="xtream"?"Xtream Codes server and account":id=="iptv"?"M3U playlist URL or USB file":"Configure Nuvio or add a manifest";
             add(p->name,linked?"Open your library":description,linked?"Connected":"",[this,p]{chooseConnector(p);});
+            if(id=="plex" && !linked)add("Plex server by address","For a server you reach without a Plex account","",
+                [this,p]{plexAddress(p);});
         }
         add("Test configured sources","Check a source with a read-only catalog request","",[this]{sourceConnections();});
         add("Manage sources","Edit addresses, discover LAN servers, add manifests or sign out","",[this]{openSource("");});

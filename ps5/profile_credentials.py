@@ -24,6 +24,7 @@ def wire(app: Path, replace) -> None:
             '#include "evo_data_path.h"\n#include "pleazyng/profile_credentials.h"')
     replace(plex, 'static char token[1024];\n',
             'static char token[1024];\nstatic unsigned pleazyng_profile_generation;\n'
+            'static int plz_plex_direct;\nstatic void plz_restore_direct(char *base);\n'
             'static void plz_clear_servers(void);\n')
     replace_section(plex, "static void save_token(void) {", "static void plex_shutdown(void)", r'''static int save_token(void) {
     return token[0]
@@ -35,17 +36,45 @@ static int plex_init(void) {
     plz_clear_servers();
     plex_qc_cancel();
     token[0] = 0;
+    char stored[sizeof token];
     const int loaded = pleazyng_profile_credentials_read(
-        "plex", "plex.conf", NULL, token, sizeof token);
+        "plex", "plex.conf", NULL, stored, sizeof stored);
     if (loaded < 0) {
         token[0] = 0;
         EVO_LOGW("plex", "profile credential could not be opened; sign in again");
         return 0;
     }
-    if (loaded > 0) token[strcspn(token, "\r\n")] = 0;
+    if (loaded > 0) {
+        if (!strncmp(stored,"PMS1\n",5)) plz_restore_direct(stored+5);
+        else {
+            stored[strcspn(stored,"\r\n")]=0;
+            memcpy(token,stored,strlen(stored)+1);
+            if (*token && !*plex_device_header) load_plex_device();
+        }
+        memset(stored,0,sizeof stored);
+    }
     return 0;
 }
 ''')
+
+    replace_count(plex, 'return token[0] != 0;', 'return token[0] != 0 || plz_plex_direct;', 2)
+    replace(plex, '#include "pleazyng/plex_identity.h"',
+            '#include "pleazyng/plex_identity.h"\n#include "pleazyng/plex_direct.h"')
+    replace(plex, 'static void plex_sign_out(void) { plz_clear_servers();',
+            'static void plex_sign_out(void) { ++pleazyng_profile_generation; plz_clear_servers();')
+    replace_count(plex, '!server->access_token[0]', '(!server->access_token[0] && !plz_plex_direct)', 5)
+    # Never fall through to plex.tv discovery for an unknown direct server.
+    marker = '    plex_catalog_ctx_t *ctx ='
+    data = plex.read_text()
+    at = data.index(marker, data.index('static int plex_list_catalog('))
+    plex.write_text(data[:at] +
+                    '    if (plz_plex_direct) return parent_id && *parent_id ? -1 : plz_direct_root(cb,ud);\n\n' +
+                    data[at:])
+    # Absolute artwork must have a matching origin, including the port.
+    replace(plex, 'if (strstr(thumb, server->uri) && !strstr(thumb, "X-Plex-Token")) {',
+            'size_t base_len=strlen(server->uri);\n'
+            '        if (base_len && !strncmp(thumb,server->uri,base_len) && thumb[base_len]==\'/\' && '
+            '!strstr(thumb, "X-Plex-Token")) {')
 
     # Provider callbacks may outlive a profile switch. Fence their response
     # before it can repopulate the old profile's Plex server cache or call a

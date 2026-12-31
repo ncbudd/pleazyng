@@ -14,8 +14,10 @@ int pleazyng_plex_album(const char *id,char *base,size_t n,char *auth,size_t cap
     int index=plz_server_for_id(id,strlen(id));
     if(index<0)return 0;
     const plex_server_t *s=&plex_servers[index];
-    if(strncmp(s->uri,"https://",8) || !*s->access_token)return 0;
-    int a=snprintf(base,n,"%s",s->uri),b=snprintf(auth,cap,"X-Plex-Token: %s",s->access_token);
+    if(strncmp(s->uri,"https://",8) || (!*s->access_token && !plz_plex_direct))return 0;
+    int a=snprintf(base,n,"%s",s->uri);
+    int b=*s->access_token?snprintf(auth,cap,"X-Plex-Token: %s",s->access_token):
+        snprintf(auth,cap,"%s",PLEX_HEADERS);
     return a>0 && (size_t)a<n && b>0 && (size_t)b<cap;
 }
 

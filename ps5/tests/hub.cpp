@@ -54,6 +54,12 @@ struct ProviderHostScreen {
 #include "pleazyng/subtitle_upload.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
 const char* pleazyng_plex_pin_client(){return "pleazyng-ps5-0123456789abcdef";}
+static int pmsWrites=0;
+int pleazyng_plex_save_address(const char* base,const char* id,const char* credential){
+    assert(std::string(base)=="https://library.example:32400");
+    assert(std::string(id)=="server-A" && std::string(credential)=="server-key");
+    ++pmsWrites;return 0;
+}
 static bool otherCloudAccount=false;
 int pleazyng_plex_discover_auth(char *auth,size_t,char *device,size_t){
     std::strcpy(auth,otherCloudAccount?"X-Plex-Token: switched":"X-Plex-Token: cloud");std::strcpy(device,"X-Plex-Client-Identifier: fixture");return 1;
@@ -1843,6 +1849,38 @@ int main(int argc,char** argv){
     server.qc_poll=[](evo_provider_qc_cb done,void* arg){
         linked=++polls==2;done(linked,"",arg);return 0;
     };
+    h.home();h.welcome();
+    plztv::Panel setup;
+    assert(h.panelView(setup) && setup.setup && setup.rows.front().badge=="plex" && setup.steps.size()==3);
+    for(int i=0;i<setup.total;i++){
+        assert(h.panelView(setup) && setup.key==i && i>=setup.first);
+        float offset=0;
+        for(int row=0;row<=i-setup.first;row++)offset+=setup.rows[row].description.empty()?67.2f:76.8f;
+        assert(offset<=728.1f && setup.rows[i-setup.first].selected);
+        h.input(PadButtons::Down);
+    }
+    assert(h.panelView(setup) && setup.policy && setup.key==setup.total-1);
+    h.input(PadButtons::Left);
+    for(int i=setup.total-1;i>1;--i)h.input(PadButtons::Up);
+    h.input(PadButtons::Right);
+    assert(h.panelView(setup) && setup.policy && setup.key==1);
+    h.input(PadButtons::Left);assert(h.page.pos==1);
+    click("Plex server by address");click("Server address");enter("https://user@library.example");
+    assert(!callback && h.page.hint.find("HTTPS")!=std::string::npos);
+    click("Server address");enter("https://library.example:32400/");
+    click("Connect without a token");
+    assert(url=="https://library.example:32400/?format=json" && header=="Accept: application/json");
+    reply("{}",401);assert(pmsWrites==0);
+    click("Enter access token");assert(secret);enter("server-key");
+    assert(header=="X-Plex-Token: server-key" && url.find("server-key")==std::string::npos);
+    reply(R"({"MediaContainer":{"machineIdentifier":"server-A"}})");
+    assert(url=="https://library.example:32400/library/sections?format=json" && header=="X-Plex-Token: server-key");
+    h.back();reply(R"({"MediaContainer":{"Directory":[]}})");
+    assert(!pmsWrites && h.page.route==plz::Route::Setup);
+    click("Plex server by address");click("Server address");enter("https://library.example:32400");
+    click("Enter access token");enter("server-key");
+    reply(R"({"MediaContainer":{"machineIdentifier":"server-A"}})");
+    reply(R"({"MediaContainer":{"Directory":[]}})");assert(pmsWrites==1);
     // A callback from the previous code must not enter the replacement session.
     const auto initialStart=server.qc_start;
     static std::vector<std::pair<evo_provider_qc_code_cb,void*>> pendingLinks;
@@ -1856,6 +1894,8 @@ int main(int argc,char** argv){
     h.home();click("Connectors");click("Plex");assert(h.page.hint=="Unable to request code");
     plztv::LinkView link;
     assert(h.linkView(link) && link.mode==plztv::LinkView::Mode::Failed && !link.qr && link.newCode);
+    h.input(PadButtons::Right);assert(h.linkView(link) && link.address);
+    h.input(PadButtons::Left);
     h.input(PadButtons::Cross);h.render(nullptr,3840,2160);
     assert(h.linkView(link) && link.service=="Plex" && link.code=="C0DE" && link.seconds>90 && link.seconds<=93);
     assert(presentedCode=="C0DE" && pairingHint.find("plex.tv/link")!=std::string::npos);

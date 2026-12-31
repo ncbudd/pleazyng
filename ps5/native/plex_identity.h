@@ -10,6 +10,7 @@ static int plz_server_for_id(const char *id,size_t n){
 }
 
 static void plz_clear_servers(void){
+    plz_plex_direct=0;
     plex_server_count=0;
     memset(plex_servers,0,sizeof plex_servers);
 }

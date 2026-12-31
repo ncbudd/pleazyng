@@ -2,16 +2,37 @@
 // Included by Hub. The input model and renderer share the same page and cursor.
     bool firstRun=false;
     void welcome(){
-        show("Welcome to Pleazyng","Choose a media server or explore the app without signing in.",true,Route::Setup);
+        show("Welcome to Pleazyng","Your movies, shows and music on the big screen. Connect a library to begin.",true,Route::Setup);
+        auto choice=[this](string kind,string title,string description,Action open){
+            add(title,description,"",std::move(open));
+            page.rows.back().kind=std::move(kind);
+        };
         for(string id:{"plex","jellyfin","emby"}){
             auto p=evo_provider_find(id.c_str());
             if(!p || !p->id || id!=p->id || !p->is_configured || !p->name)continue;
-            add(p->name,id=="plex"?"Link this console at plex.tv/link":"Connect to your media server","",
-                [this,p]{chooseConnector(p);});
+            if(id=="plex"){
+                choice("plex","Plex","Sign in with a code or your phone’s camera",[this,p]{chooseConnector(p);});
+                if(!p->is_signed_in || !p->is_signed_in())
+                    choice("address","Plex server by address","For a server you reach without a Plex account",
+                           [this,p]{plexAddress(p);});
+            }else choice("server",id=="jellyfin"?"Connect to Jellyfin":"Connect to Emby",
+                         "Server address, then your name and password",[this,p]{chooseConnector(p);});
         }
-        add("Other services","Streaming, live TV, books and remote libraries","",[this]{connectors();});
-        add("Continue without a server","You can add a connection later in Settings","",[this]{
+        choice("files","Files on this TV or your network","Folders, USB drives and shared folders",[this]{
+            shelf("Files",false,true);
+            add("Remote libraries","Browse a remote catalog","",[this]{remote();});
+        });
+        choice("music","Music","",[this]{musicHome();});
+        choice("radio","Podcasts","",[this]{podcasts();});
+        choice("live","Live TV","",[this]{liveSources();});
+        choice("game","Games","",[this]{streaming();});
+        choice("private","Private connections","",[this]{privateConnection();});
+        choice("other","Other services","Streaming, live TV, books and remote libraries",[this]{connectors();});
+        choice("skip","Continue without a server","You can add a connection later in Settings",[this]{
             firstRun=false;save();selectDestination(tabIndex("discover"),true);
+        });
+        choice("privacy","Privacy policy","",[this]{
+            legalDocument("Privacy policy","/app0/assets/licenses/pleazyng/PRIVACY.md");
         });
     }
     void settingsRoot(){
@@ -110,6 +131,15 @@
         });
     }
     bool sectionInput(uint32_t keys){
+        if(page.route==Route::Setup && !overlay && !page.rows.empty()){
+            int policy=int(page.rows.size())-1;
+            if(page.pos==policy){
+                if(keys&(PadButtons::Left|PadButtons::Up)){page.pos=page.listFocus;return true;}
+            }else{
+                if(keys&PadButtons::Right){page.listFocus=page.pos;page.pos=policy;return true;}
+                if((keys&PadButtons::Down) && page.pos==policy-1)page.listFocus=page.pos;
+            }
+        }
         if(page.listStart>0 && !overlay){
             int n=int(page.rows.size()),split=page.listStart;
             bool horizontal=page.transferList || !page.downloadsDir.empty();
@@ -187,7 +217,7 @@
         if(!history.empty() && history.back().route==Route::Settings && (keys&Left) &&
            !page.gallery && !page.homeFeed && !page.details){back();return true;}
         if(page.route==Route::Settings || page.route==Route::Profiles ||
-           page.route==Route::Setup || page.route==Route::Libraries){
+           page.route==Route::Libraries){
             if(keys&Left){openDrawer();return true;}
             if((keys&Right) && size_t(page.pos)<page.rows.size()){
                 Action fn=page.rows[page.pos].choose;fn();return true;
@@ -202,6 +232,48 @@
            (reading && !toolsOpen) || mosaic.active)return false;
         out={};
         out.title=page.title;out.hint=page.hint;
+        if(page.route==Route::Setup && page.rows.size()>1){
+            out.setup=true;
+            out.total=int(page.rows.size())-1;
+            out.policy=page.pos==out.total;
+            out.key=out.policy?page.listFocus:page.pos;
+            out.query=page.rows.back().label;
+            std::time_t now=std::time(nullptr);std::tm local{};
+            if(appearance.clock && localtime_r(&now,&local))out.clock=plztv::formatClock(local,appearance.clockFormat);
+            float available=728;
+            for(int i=out.key;i>=0;i--){
+                available-=page.rows[i].detail.empty()?67.2f:76.8f;
+                if(available<0){out.first=i+1;break;}
+            }
+            for(int i=out.first;i<out.total;i++){
+                const auto &row=page.rows[i];
+                out.rows.push_back({row.label,row.detail,row.kind,i==page.pos});
+            }
+            const auto &kind=page.rows[out.key].kind;
+            auto step=[&](string value){out.steps.push_back(i18n::text(value,appLanguage));};
+            if(kind=="plex"){
+                out.heading="With Plex, what happens next";
+                step("Sign in with a code or your phone");
+                step("Pick the server to watch from");
+                step("Choose a library");
+            }else if(kind=="address"){
+                out.heading="With a server address, what happens next";
+                step("Enter the HTTPS server address");
+                step("Add an access token if the server asks");
+                step("Choose a library");
+            }else if(kind=="server"){
+                out.heading="With Jellyfin or Emby, what happens next";
+                step("Type the server address");
+                step("Sign in with your name and password, or Quick Connect");
+                step("Choose a library");
+            }else if(kind=="files"){
+                out.heading="With files, what happens next";
+                step("Choose a folder, USB drive or remote library");
+                step("Select a file to open");
+            }
+            out.heading=i18n::text(out.heading,appLanguage);
+            return true;
+        }
         if(page.listStart>0 && size_t(page.listStart)<=page.rows.size()){
             out.queue=page.transferList;out.downloads=out.queue || !page.downloadsDir.empty();
             out.total=int(page.rows.size())-page.listStart;

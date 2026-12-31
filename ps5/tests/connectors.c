@@ -18,6 +18,9 @@ static int item_callbacks;
 const char *evo_data_path(const char *name){return name;}
 int pleazyng_plex_pin_seconds(void);
 const char *pleazyng_plex_pin_client(void);
+int pleazyng_plex_save_address(const char*,const char*,const char*);
+int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
+int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
 static int transport_error;
 int evo_net_callback_error(void){return transport_error;}
 int evo_net_request_async(const char *m,const char *url,const char *post,const char **hdr,
@@ -47,6 +50,10 @@ static void finish(int ok,const char *msg,void *arg){
 }
 static void items(int ok,const evo_provider_item_t *items,int n,int more,void *arg){
     (void)ok;(void)items;(void)n;(void)more;(void)arg;++item_callbacks;
+}
+static void directRoot(int ok,const evo_provider_item_t *items,int n,int more,void *arg){
+    assert(ok && n==1 && !more && !strcmp(items[0].id,"srv:server-A") && items[0].is_folder);
+    ++*(int*)arg;
 }
 static void plex(void){
     const evo_provider_t* p=evo_provider_find("plex");
@@ -115,6 +122,35 @@ static void plex(void){
     assert(!pleazyng_profile_credentials_set_active_profile("default"));
     evo_provider_mgr_rebind();
     assert(!p->init() && p->is_signed_in());p->sign_out();assert(!p->is_signed_in());
+    const char *address="https://media.example:32400";
+    assert(pleazyng_plex_save_address("https://user@media.example","server-A","secret"));
+    assert(pleazyng_plex_save_address("http://media.example","server-A","secret"));
+    assert(pleazyng_plex_save_address(address,"server-A","secret\r\nInjected: no"));
+    for(int withKey=0;withKey<2;withKey++){
+        assert(!pleazyng_plex_save_address(address,"server-A",withKey?"server-key":""));
+        assert(pleazyng_plex_save_address("https://other.example","server-B",""));
+        assert(!p->init() && p->is_signed_in() && !p->needs_sign_in());
+        int roots=0;
+        assert(!p->list_catalog("",0,directRoot,&roots) && !pending && roots==1);
+        assert(p->list_catalog("srv:other",0,items,NULL) && !pending);
+        char auth[256],device[256];
+        assert(!pleazyng_plex_discover_auth(auth,sizeof auth,device,sizeof device));
+        assert(pleazyng_plex_album("server-A",device,sizeof device,auth,sizeof auth));
+        assert(!strcmp(device,address));
+        if(withKey)assert(!strcmp(auth,"X-Plex-Token: server-key"));
+        else assert(strstr(auth,"X-Plex-Client-Identifier: pleazyng-ps5-"));
+        assert(!pleazyng_profile_credentials_set_active_profile("11111111111111111111111111111111"));
+        evo_provider_mgr_rebind();
+        assert(!pleazyng_plex_album("server-A",device,sizeof device,auth,sizeof auth));
+        assert(!pleazyng_profile_credentials_set_active_profile("default"));
+        evo_provider_mgr_rebind();
+        assert(!p->list_catalog("srv:server-A",0,items,NULL) && pending);
+        assert(!strcmp(path,"https://media.example:32400/library/sections?format=json"));
+        assert((strstr(fields,"X-Plex-Token: server-key")!=NULL)==withKey);
+        reply(200,"{\"MediaContainer\":{\"Directory\":[]}}");
+        p->sign_out();
+        assert(!p->init() && !p->is_signed_in());
+    }
 }
 static int tested_sources;
 static void rendition(int ok,const evo_stream_choice_t *ch,int n,void *arg){

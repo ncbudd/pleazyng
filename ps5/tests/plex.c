@@ -69,6 +69,13 @@ int main(void){
     }
     const evo_provider_t *p=&evo_provider_plex;
     assert(p->caps&EVO_PROVIDER_CAP_SEARCH);
+    char preview[512];
+    plex_build_thumb_url(0,"https://other.example/?next=https://plex.example",preview,sizeof preview);
+    assert(!strstr(preview,"X-Plex-Token"));
+    plex_build_thumb_url(0,"https://plex.example.invalid/library/metadata/42/thumb",preview,sizeof preview);
+    assert(!strstr(preview,"X-Plex-Token"));
+    plex_build_thumb_url(0,"https://plex.example/library/metadata/42/thumb",preview,sizeof preview);
+    assert(strstr(preview,"X-Plex-Token=example"));
     expected="/hubs?identifier=home.continue&count=24";
     assert(!p->list_catalog("plz:resume:srv:first",0,items,NULL));
     expected="/hubs?identifier=home.ondeck&count=24";
