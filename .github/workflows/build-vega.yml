@@ -48,7 +48,7 @@ jobs:
           && startsWith(github.ref, 'refs/heads/qa/')
         )
       )
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-package"]}}', github.run_id)) }}
     timeout-minutes: 45
     env:
       NONINTERACTIVE: 'true'
