@@ -68,6 +68,8 @@ The normal controller suite simulates account responses. It exercises the app HT
 5. Play a track twice with repeat-one. Open Music → Listening history and check both entries, times and the play count. Press Up, select Most played and verify a single row. Check Options and held Cross, play all, local paging, cancel and confirm clearing. Verify the queue is unchanged and the history stays cleared after relaunch. Compare the layout at all three text sizes with the Flutter TV History page.
 6. Open Listening history from an owned Plex music library. Select Everywhere. Compare a second page and a repeated track with Plex history, then switch libraries. Test another account and a non-owner. Check that an old response cannot populate the new view, that an unavailable song fails safely and that clearing local history leaves the server unchanged.
 
+7. Open Sleep timer in Now Playing and check Off, 15 minutes, 30 minutes, 60 minutes and End of track. Start a timed sleep, advance automatically and jump with both the controller and phone. Check that the deadline survives without restarting. Test End of track with repeat enabled. Stop and play an unrelated video or switch profiles and confirm the sleep setting does not follow.
+
 ## Companion remote
 
 1. In Settings → Remote and buttons → Companion remote, choose the same account as the phone. Use a private IPv4 network. Test Plex Home, direct Plex, Jellyfin and Emby separately. Check discovery and manual connection to the displayed address and port. Enter the eight groups of four hexadecimal digits. Confirm that connecting hides the code, Circle hides it early and it disappears after two minutes. The pairing itself lasts until forgotten or replaced.

@@ -947,6 +947,7 @@ bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command co
         return !pleazyng_profile_credentials_write("visualizer",data.c_str(),data.size());
     }
     if(command==plztv::MusicPanel::Refresh){
+        h.restoreQueueSleep();
         panel.clock.clear();
         if(h.appearance.clock){
             auto now=std::time(nullptr);std::tm local{};

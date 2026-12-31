@@ -21,6 +21,7 @@
         bool one=false;
         string expected,moveRequested,occurrence;
         size_t activeListen=0;
+        plztv::PlaybackTools::TimedSleep sleep;
         unsigned serial=0;
         long long ticks=0;
         bool pauseOnAck=false;
@@ -179,9 +180,17 @@
     }
     void detachQueue(){
         if(auto song=activeListen();song && song->listened && !song->finished)saveMusic();
-        music.occurrence.clear();
+        music.occurrence.clear();music.sleep={};
         ++music.serial;music.pauseOnAck=false;music.moveRequested.clear();music.ticks=0;
         music.expected.clear();music.bound=false;
+    }
+    plztv::PlaybackTools::TimedSleep queueSleep()const{
+        if(!music.bound || party.bound)return {};
+        return plztv::playbackTools.carrySleep(profileStore.activeId());
+    }
+    void restoreQueueSleep(){
+        if(music.bound && !party.bound && music.sleep.until)
+            plztv::playbackTools.restoreSleep(music.sleep,profileStore.activeId());
     }
     bool startSong(size_t index){
         if(index>=music.queue.size())return false;
@@ -190,6 +199,7 @@
         if(!safeSong(s) || !(server?songIdentity(s.ref)==s.scope:musicPath(s.ref,true))){
             page.hint="Reconnect this library or drive to play "+s.title;return false;
         }
+        auto sleep=queueSleep();
         bool started;
         if(s.ref.rfind("evo://subsonic/",0)==0){
             auto id=s.ref.substr(s.ref.rfind('/')+1);
@@ -198,7 +208,7 @@
         }else started=server?ProviderHostScreen::launchRecent(s.ref.c_str(),s.title.c_str(),0):
             Application::getInstance().startPlaybackAsync(s.ref.c_str(),0,s.title.c_str());
         if(!started){page.hint="Could not start this track.";return false;}
-        detachQueue();music.index=index;music.expected=s.ref;music.bound=false;music.exhausted=false;
+        detachQueue();music.sleep=sleep;music.index=index;music.expected=s.ref;music.bound=false;music.exhausted=false;
         music.deadline=HomeClock::now()+std::chrono::seconds(45);
         saveMusic();return true;
     }

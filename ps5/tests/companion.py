@@ -70,9 +70,10 @@ def music_exchange(sock, send, read):
         return json.loads(b''.join(parts))
 
     assert request('state')['empty']
+    # Exercise the full transfer limit, including duplicate catalog items.
     tracks = [dict(id='22' if i % 2 else '11', server='ServerA', backend='jellyfin',
-                   title=f'Track {i} 🎧', album='Session', duration=9000) for i in range(500)]
-    queue = dict(version=1, items=tracks, order=list(range(499, -1, -1)), cursor=2,
+                   title=f'Track {i} 🎧', album='Session', duration=9000) for i in range(4096)]
+    queue = dict(version=1, items=tracks, order=list(reversed(range(len(tracks)))), cursor=2,
                  repeat='all', shuffled=True, playing=True, position=1250)
     ready = request('prepare', queue=queue)
     assert ready['ok'] and request('state')['empty']

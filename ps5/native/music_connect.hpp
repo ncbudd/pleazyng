@@ -366,13 +366,14 @@
                                             const string& revision,int position,bool play,const string& ticket={}){
         if(!validOffer(offer))return outcome(false);
         auto& song=offer.songs[offer.index];
+        const auto sleep=ticket.empty()?queueSleep():plztv::PlaybackTools::TimedSleep{};
         const bool same=p && p->isActive() && music.bound && music.expected==song.ref;
         if(!same && !ProviderHostScreen::launchRecent(song.ref.c_str(),song.title.c_str(),0))return outcome(false);
         if(!ticket.empty()){
             if(musicReceipts.size()>=32)musicReceipts.pop_front();
             musicReceipts.emplace_back(ticket,-1);
         }
-        detachQueue();
+        detachQueue();music.sleep=sleep;
         startingMusic={std::move(offer),ticket,id,revision,position,play,music.serial,
                        HomeClock::now()+std::chrono::seconds(13),false};
         return {};
@@ -403,7 +404,7 @@
             else{
                 auto delay=Party::number(args,"milliseconds",musicDay);
                 if(delay<=0 || cJSON_IsTrue(end))return outcome(false);
-                tools.timer(0,0);tools.sleepAt=musicNow()+delay;
+                tools.timedSleep(musicNow(),uint64_t(delay));
             }
         }else if(action=="stop" || (action=="remove" && !at && n==1)){
             if(action=="remove"){

@@ -209,6 +209,21 @@ int main(){
     press(T::Increase);press(T::Next);assert(menu.lyrics->offset==100 && menu.lyrics->focus==1);
     press(T::Select);assert(e.pos==20.1 && menu.lyrics->follow);
     press(T::Back);assert(!menu.lyrics && menu.opened);
+    menu.selection=T::Sleep;press(T::Select);
+    assert(menu.items==5 && menu.choices[0]=="Off" && menu.choices[1]=="15 minutes" &&
+           menu.choices[2]=="30 minutes" && menu.choices[3]=="60 minutes" && menu.choices[4]=="End of track");
+    press(T::Next);press(T::Select);assert(menu.sleepAt==now+900000);
+    auto timer=menu.carrySleep(e.owner);
+    assert(timer.until && !menu.carrySleep("other").until);
+    T nextSong;nextSong.key="next";nextSong.owner=e.owner;
+    nextSong.restoreSleep(timer,e.owner);
+    assert(!timer.until && nextSong.sleepAt==menu.sleepAt && nextSong.minutes==15);
+    press(T::Select);assert(menu.choice==1);
+    press(T::Next);press(T::Next);press(T::Next);press(T::Select);
+    menu.update(e,now);assert(menu.value[T::Sleep]=="End of track" && !menu.carrySleep(e.owner).until);
+    assert(menu.atEnd(e) && e.paused && !menu.atEnd(e));e.paused=false;
+    menu.timedSleep(now,4300);assert(menu.sleepAt==now+4300);
+    press(T::Reset);assert(!menu.endSleep && !menu.sleepAt);
     e.audio=false;e.pos=12.5;e.seeks=0;
     menu.selection=T::Speed;press(T::Select);assert(menu.choice==2);
     press(T::Next);press(T::Select);assert(e.rate==125 && menu.choice<0);

@@ -752,8 +752,14 @@ static void musicChecks(){
         assert(panel.act(h,Panel::CycleRepeat) && h.music.one);
         Hub restored;restored.home();restored.loadMusic();
         assert(restored.music.original.size()==2 && restored.music.one && !restored.music.repeat);
+        auto& tools=plztv::playbackTools;
+        tools.owner=h.profileStore.activeId();tools.key="Music/2.flac";tools.timer(30,7000);
         assert(h.musicFinished() && !h.music.index);
+        tools={};h.restoreQueueSleep();assert(!tools.sleepAt);
         h.musicTick(&player,false);assert(h.music.bound);
+        tools.owner=h.profileStore.activeId();tools.key="Music/2.flac";
+        h.restoreQueueSleep();assert(tools.sleepAt==1807000 && tools.minutes==30 && !h.music.sleep.until);
+        tools={};
         assert(panel.act(h,Panel::CycleRepeat) && !h.music.repeat && !h.music.one);
         assert(panel.act(h,Panel::ChangeShuffle) && !panel.shuffled && !h.music.index);
     }

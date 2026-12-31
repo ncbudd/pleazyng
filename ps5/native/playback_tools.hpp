@@ -106,6 +106,23 @@ struct PlaybackTools {
         e.applyCurve(curve);eqLabels();
     }
     static constexpr int sleeps[]={0,-1,5,10,15,30,45,60,90,120};
+    static constexpr int songSleeps[]={0,15,30,60,-1};
+    static int sleepCount(bool song){return int(song?std::size(songSleeps):std::size(sleeps));}
+    static int sleepValue(bool song,int i){return song?songSleeps[i]:sleeps[i];}
+    struct TimedSleep {uint64_t until=0;int minutes=0;};
+    TimedSleep carrySleep(const std::string& profile)const{
+        return owner==profile && !profile.empty() && sleepAt?TimedSleep{sleepAt,minutes}:TimedSleep{};
+    }
+    void restoreSleep(TimedSleep& saved,const std::string& profile){
+        if(!saved.until || key.empty() || owner!=profile || profile.empty())return;
+        if(!inRoom && !endSleep && !sleepAt){sleepAt=saved.until;minutes=saved.minutes;}
+        saved={};
+    }
+    void timedSleep(uint64_t now,uint64_t delay){
+        timer(0,0);
+        sleepAt=now+delay;
+        minutes=delay%60000?0:int(delay/60000);
+    }
     static constexpr int zooms[]={50,75,90,100,110,120,130,140,150,175,200};
     static std::string speedText(int v){
         if(v==100)return "Normal";
@@ -154,11 +171,13 @@ struct PlaybackTools {
                 if(e.speed()==plz_speeds[i])chosen=i;
             }
         }else if(selection==Sleep){
-            items=int(std::size(sleeps));
+            items=sleepCount(e.music());
             for(int i=0;i<items;i++){
-                choices[i]=i==0?"Off":i==1?"End of video":sleeps[i]==60?"1 hour":sleeps[i]==90?"1 hour 30 minutes":
-                           sleeps[i]==120?"2 hours":std::to_string(sleeps[i])+" minutes";
-                if(sleeps[i]==minutes)chosen=i;
+                int m=sleepValue(e.music(),i);
+                choices[i]=!m?"Off":m<0?(e.music()?"End of track":"End of video"):
+                    !e.music() && m==60?"1 hour":m==90?"1 hour 30 minutes":
+                    m==120?"2 hours":std::to_string(m)+" minutes";
+                if(m==minutes && (m || !sleepAt))chosen=i;
             }
         }else{
             items=int(std::size(zooms))+1;choices[0]="Reset";
@@ -209,7 +228,7 @@ struct PlaybackTools {
         value[Step]=!canSeek?time(target):e.busy()?"Seeking":Dialogue::stamp(e.position());
         value[Jump]=time(target);value[Save]=time(e.position());value[Recall]=time(mark);
         value[LoopStart]=time(a);value[LoopEnd]=time(b);
-        value[Sleep]=inRoom?"Watch Together":endSleep?"End of video":sleepAt?remaining(sleepAt-now):"Off";
+        value[Sleep]=inRoom?"Watch Together":endSleep?(e.music()?"End of track":"End of video"):sleepAt?remaining(sleepAt-now):"Off";
         value[AutoNext]=e.autoNext()?"On":"Off";
         value[Speed]=inRoom?"Watch Together":!canSeek?"Unavailable":e.pcm()?speedText(e.speed()):"PCM required";
         value[Zoom]=std::to_string(e.zoom())+"%";
@@ -319,8 +338,10 @@ struct PlaybackTools {
                 else hint="Choose a seekable title with decoded audio";
             }else if(selection==Zoom)e.setZoom(!choice || reset?100:zooms[choice-1]);
             else if(selection==Sleep){
-                if(choice==1 && !canSeek && !reset){hint="This stream has no end time";return true;}
-                timer(reset?0:sleeps[choice],now);
+                if(choice>=sleepCount(e.music())){choice=-1;return true;}
+                int m=reset?0:sleepValue(e.music(),choice);
+                if(m<0 && !canSeek){hint="This stream has no end time";return true;}
+                timer(m,now);
             }
             choice=-1;return true;
         }
@@ -367,11 +388,13 @@ struct PlaybackTools {
             }
             break;
         case Sleep:{
-            int i=0;
-            while(i<int(std::size(sleeps))-1 && sleeps[i]!=minutes)++i;
-            i=std::clamp(i+sign,0,int(std::size(sleeps))-1);
-            if(i==1 && !canSeek)i+=sign;
-            timer(reset?0:sleeps[i],now);break;
+            int i=0,last=sleepCount(e.music())-1;
+            while(i<last && sleepValue(e.music(),i)!=minutes)++i;
+            if(sleepValue(e.music(),i)!=minutes)i=0;
+            int next=std::clamp(i+sign,0,last);
+            if(sleepValue(e.music(),next)<0 && !canSeek)
+                next=next+sign<=last && next+sign>=0?next+sign:i;
+            timer(reset?0:sleepValue(e.music(),next),now);break;
         }
         case AutoNext:
             if(!e.setAutoNext(reset || !e.autoNext()))hint="Cannot save this preference";
