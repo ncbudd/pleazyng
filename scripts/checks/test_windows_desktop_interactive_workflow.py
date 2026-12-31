@@ -8,6 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = ROOT / ".github/workflows/windows-desktop-interactive-qa.yml"
+WINDOWS_UIA_WORKFLOW_PATH = ROOT / ".github/workflows/windows-uia-provider-probe.yml"
 INTERACTIVE_QA_PATH = ROOT / "scripts/qa/windows_desktop_interactive_qa.ps1"
 WINDOWS_RUNNER_CMAKE_PATH = ROOT / "windows/runner/CMakeLists.txt"
 WINDOWS_CMAKE_PATH = ROOT / "windows/CMakeLists.txt"
@@ -15,7 +16,12 @@ WINDOWS_CMAKE_PATH = ROOT / "windows/CMakeLists.txt"
 
 class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        self.workflow_source = WORKFLOW_PATH.read_text(encoding="utf-8")
+        self.workflow = yaml.load(self.workflow_source, Loader=yaml.BaseLoader)
+        self.windows_uia_source = WINDOWS_UIA_WORKFLOW_PATH.read_text(encoding="utf-8")
+        self.windows_uia_workflow = yaml.load(
+            self.windows_uia_source, Loader=yaml.BaseLoader
+        )
         self.interactive_qa = INTERACTIVE_QA_PATH.read_text(encoding="utf-8")
         self.windows_runner_cmake = WINDOWS_RUNNER_CMAKE_PATH.read_text(encoding="utf-8")
         self.windows_cmake = WINDOWS_CMAKE_PATH.read_text(encoding="utf-8")
@@ -41,6 +47,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("Windows Steam Opus runtime was not installed", verify["run"])
 
     def test_manual_dispatch_uses_the_private_jit_admission_contract(self) -> None:
+        self.assertTrue(self.workflow_source.startswith("# packer-windows-jit-v1\n"))
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
         self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
@@ -78,7 +85,7 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
                 (("x64", "action"),),
             },
         )
-        self.assertIn('"group":"ng-shared-main-jit"', job["runs-on"])
+        self.assertIn('"group":"packer-windows"', job["runs-on"])
         self.assertIn('"gha-{0}-{1}-windows-desktop-ui"', job["runs-on"])
         self.assertNotIn("windows-2025", job["runs-on"])
         self.assertNotIn("windows-11-vs2026-arm", job["runs-on"])
@@ -201,6 +208,13 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("steps.flutter_integration.outcome", outcomes["run"])
         self.assertIn("steps.native_accessibility.outcome", outcomes["run"])
         self.assertLess(steps.index(native_probe), steps.index(outcomes))
+
+    def test_windows_uia_probe_uses_the_manual_private_windows_jit_route(self) -> None:
+        self.assertTrue(self.windows_uia_source.startswith("# packer-windows-jit-v1\n"))
+        self.assertEqual(set(self.windows_uia_workflow["on"]), {"workflow_dispatch"})
+        job = self.windows_uia_workflow["jobs"]["probe"]
+        self.assertIn('"group":"packer-windows"', job["runs-on"])
+        self.assertIn('"gha-{0}-windows-uia-provider-probe"', job["runs-on"])
 
     def test_windows_interaction_uses_isolated_flutter_integration_runner(self) -> None:
         steps = self.workflow["jobs"]["windows-ui"]["steps"]

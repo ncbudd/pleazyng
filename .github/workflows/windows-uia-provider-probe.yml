@@ -1,15 +1,8 @@
+# packer-windows-jit-v1
 name: Windows Flutter UI Automation provider probe
 run-name: action:windows-uia-probe:pool:private
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/windows-uia-provider-probe.yml"
-      - "scripts/windows_qa/**"
-      - "scripts/flutter/sdk-pin.json"
-      - "scripts/flutter/load_sdk_pin.py"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +11,7 @@ permissions:
 jobs:
   probe:
     name: Stock Flutter semantics on Windows x64
-    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","Windows","X64","on-demand","packer-windows","PlezyNG","gha-{0}-windows-uia-provider-probe"]}}', github.run_id)) }}
+    runs-on: ${{ fromJSON(format('{{"group":"packer-windows","labels":["self-hosted","Windows","X64","on-demand","packer-windows","PlezyNG","gha-{0}-windows-uia-provider-probe"]}}', github.run_id)) }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
