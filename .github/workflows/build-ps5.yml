@@ -140,7 +140,8 @@ jobs:
           docker info > /dev/null
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends \
-            imagemagick nasm glslang-tools spirv-tools python3-mako python3-yaml
+            clang cmake xz-utils imagemagick nasm glslang-tools spirv-tools python3-mako python3-yaml
+          for tool in clang++ cmake xz convert nasm glslangValidator spirv-val; do command -v "$tool"; done
           /usr/bin/python3 -c 'import mako, yaml'
       - name: Build native PS5 and PS5 Pro app, image and corresponding source
         if: steps.mode.outputs.append_only != 'true'
