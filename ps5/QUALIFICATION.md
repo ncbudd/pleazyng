@@ -790,6 +790,18 @@ It loads the binary and reflection, uploads both models separately and records
 acquires the arena and model. The second records the transitions needed
 between frames. Subsequent submissions reuse those commands only after the
 fence retires and while the model, buffers and dimensions stay fixed.
+When only the resolution changes, the runtime retires the old fence and
+rebuilds the arena and commands while retaining the GPU model. It frees
+the packed CPU weights immediately after upload. The first completed
+submission establishes compute ownership of the weights. Preparing a
+session without submitting work does not establish ownership.
+
+The host test counts one 17,997,904-byte ANVIL-M upload and one model
+acquisition across 128 × 80, 64 × 48 and 240 × 144 dispatches. A model
+switch must upload new weights. The fixture injects a failed upload and
+requires a fresh attempt on retry. The last decoder detaching releases
+the model once its fence retires.
+
 The test checks descriptor ranges, ownership transitions, submission, fence
 and output readback API. The second frame deliberately has no remaining time.
 It must retain its buffers until the fence completes, skip readback and leave

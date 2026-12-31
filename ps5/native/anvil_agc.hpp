@@ -68,7 +68,7 @@ public:
 // Weights and intermediate storage stay on the compute queue.
 inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
                            AgcBuffer model,AgcBuffer arena,const plz_spec& spec,
-                           int width,int height,bool reuse,int format=PLZ_PAIR_RGB){
+                           int width,int height,bool reuse,int format=PLZ_PAIR_RGB,bool modelReady=false){
     const auto layout=Layout::plan(spec,width,height,256);
     if(!layout.bytes || !cmd || !pipeline || !model || !arena || model==arena)
         return AGC_ERROR_INVALID_ARGUMENT;
@@ -97,7 +97,10 @@ inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
         PLZ_AGC_TRY(transition(arena,input.offset,input.bytes(),kAgcResourceUsageHostWrite,kAgcResourceUsageShaderRead));
         PLZ_AGC_TRY(transition(arena,output.offset,output.bytes(),kAgcResourceUsageHostRead,kAgcResourceUsageShaderRead));
     }else{
-        PLZ_AGC_TRY(transition(model,0,modelBytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
+        // Resizing replaces the arena. A retained model has already
+        // transitioned to compute ownership on its first completed use.
+        if(!modelReady)
+            PLZ_AGC_TRY(transition(model,0,modelBytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
         PLZ_AGC_TRY(transition(arena,0,layout.bytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
     }
     for(int i=0;i<layout.passes;i++){
@@ -142,6 +145,7 @@ class GraphQueue {
     const Layout layout;
     AgcMemory memory;
     uint8_t *mapped;
+    bool modelReady;
     int recordedFormat=PLZ_PAIR_RGB;
     bool busy=false,reuse=false,recorded=false,failed=false,late=false;
     int32_t fail(int32_t code){failed=true;return code;}
@@ -153,6 +157,7 @@ class GraphQueue {
             return code;
         }
         busy=false;
+        modelReady=true;
         const auto& out=layout.tensors[spec.count];
         // A successful wait may return after the decoder deadline. Retire
         // the fence normally but skip the 4K readback or cache invalidation.
@@ -178,10 +183,10 @@ class GraphQueue {
 public:
     GraphQueue(AgcQueue q,AgcCommandBuffer c,AgcComputePipeline p,AgcBuffer weights,AgcBuffer storage,
                AgcFence f,const plz_spec& graph,int width,int height,
-               AgcMemory backing=nullptr,void *address=nullptr)
+               AgcMemory backing=nullptr,void *address=nullptr,bool retainedModel=false)
         :queue(q),cmd(c),pipeline(p),model(weights),arena(storage),fence(f),spec(graph),
          w(width),h(height),layout(Layout::plan(graph,width,height,256)),
-         memory(backing),mapped(static_cast<uint8_t*>(address)){}
+         memory(backing),mapped(static_cast<uint8_t*>(address)),modelReady(retainedModel){}
     int borrow(float*& input,float*& output){
         if(!memory || !mapped || !layout.bytes || failed)return PLZ_REFINE_UNAVAILABLE;
         // A timed-out dispatch retains exclusive GPU ownership until retirement.
@@ -193,6 +198,8 @@ public:
     GraphQueue(const GraphQueue&)=delete;
     GraphQueue& operator=(const GraphQueue&)=delete;
     bool inFlight()const{return busy;}
+    bool modelAcquired()const{return modelReady;}
+    bool healthy()const{return !failed;}
     // The graph owner must outlive the decoder binding and drain() before
     // releasing the arena. A previous overrun is polled without blocking.
     static int execute(plz_compute *frame,int64_t deadline,int64_t (*now)()){
@@ -238,7 +245,7 @@ public:
             recorded=false;
         }
         if(!recorded){
-            code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse,format);
+            code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse,format,modelReady);
             recordedFormat=format;
             if(code!=AGC_OK)return fail(code);
             recorded=true;

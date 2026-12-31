@@ -41,8 +41,7 @@ bool readAsset(const char* name, size_t limit, void** bytes, size_t* size) {
 
 struct Session {
   int quality = 0, width = 0, height = 0;
-  const plz_spec* spec = nullptr;
-  AgcBuffer model = nullptr, arena = nullptr;
+  AgcBuffer arena = nullptr;
   AgcMemory backing = nullptr;
   void* mapped = nullptr;
   AgcCommandBuffer command = nullptr;
@@ -59,10 +58,11 @@ class Runtime {
   // Protected by mutex_. Only one decoder may write the shared arena or
   // consume its output between prepare and end_frame.
   plz_compute* borrower_ = nullptr;
-  // One packed model per runtime. Changing Fast resolution rebuilds the
-  // queue resources but does not need to read the same weights from disk.
+  // The model layout depends on the network alone. Keep its immutable
+  // GPU buffer across arena resizes and release the host copy after upload.
   const plz_spec* cachedSpec_ = nullptr;
-  void* weights_ = nullptr;
+  AgcBuffer model_ = nullptr;
+  bool modelReady_ = false;
   unsigned clients_ = 0;
   bool disabled_ = false;
 
@@ -101,9 +101,19 @@ class Runtime {
     return true;
   }
 
+  bool closeModel() {
+    if (model_ && agcDestroyBuffer(model_) != AGC_OK) return false;
+    model_ = nullptr;
+    cachedSpec_ = nullptr;
+    modelReady_ = false;
+    return true;
+  }
+
   bool closeSession(uint64_t timeoutNs) {
     if (session_.graph) {
       if (session_.graph->inFlight() && session_.graph->drain(timeoutNs) != AGC_OK) return false;
+      modelReady_ = session_.graph->modelAcquired();
+      if (!session_.graph->healthy()) cachedSpec_ = nullptr;
       delete session_.graph;
       session_.graph = nullptr;
     }
@@ -127,10 +137,6 @@ class Runtime {
       if (agcDestroyMemory(session_.backing) != AGC_OK) return false;
       session_.backing = nullptr;
     }
-    if (session_.model) {
-      if (agcDestroyBuffer(session_.model) != AGC_OK) return false;
-      session_.model = nullptr;
-    }
     session_ = Session{};
     return true;
   }
@@ -142,6 +148,8 @@ class Runtime {
     if (!layout.bytes) return false;
     const size_t weightBytes = size_t(spec->floats) * sizeof(float);
     const size_t uploadBytes = layout.modelBytes;
+    AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;
+    desc.usage = AGC_BUFFER_USAGE_STORAGE_BIT;
     if (cachedSpec_ != spec) {
       const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
       void* weights = nullptr;
@@ -157,17 +165,23 @@ class Runtime {
       }
       layout.packWeights(*spec, static_cast<const float*>(weights), packed);
       std::free(weights);
-      std::free(weights_);
-      weights_ = packed;
+      // No command references the old buffer after closeSession. Only
+      // publish the new model after every byte was uploaded successfully.
+      if (!closeModel()) {
+        std::free(packed);
+        return false;
+      }
+      desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT;
+      desc.size = uploadBytes;
+      int32_t result = agcCreateBuffer(device_, &desc, &model_);
+      if (result == AGC_OK) result = agcWriteBuffer(model_, 0, packed, uploadBytes);
+      std::free(packed);
+      if (result != AGC_OK) {
+        closeModel();
+        return false;
+      }
       cachedSpec_ = spec;
     }
-    AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;
-    desc.usage = AGC_BUFFER_USAGE_STORAGE_BIT;
-    desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT;
-    desc.size = uploadBytes;
-    int32_t result = agcCreateBuffer(device_, &desc, &session_.model);
-    if (result == AGC_OK) result = agcWriteBuffer(session_.model, 0, weights_, uploadBytes);
-    if (result != AGC_OK) return false;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT | AGC_BUFFER_CREATE_READBACK_BIT;
     desc.size = layout.bytes;
     // At UHD the two host mirrors would cost 284.77 MiB and two copies
@@ -191,7 +205,7 @@ class Runtime {
     AgcCommandBufferDesc commandDesc = AGC_COMMAND_BUFFER_DESC_INIT;
     commandDesc.queue_type = kAgcQueueCompute;
     commandDesc.capacity_dwords = 65536;
-    result = agcCreateCommandBuffer(device_, &commandDesc, &session_.command);
+    int32_t result = agcCreateCommandBuffer(device_, &commandDesc, &session_.command);
     if (result != AGC_OK) return false;
     AgcFenceDesc fenceDesc = AGC_FENCE_DESC_INIT;
     result = agcCreateFence(device_, &fenceDesc, &session_.fence);
@@ -199,10 +213,9 @@ class Runtime {
     session_.quality = quality;
     session_.width = width;
     session_.height = height;
-    session_.spec = spec;
     session_.graph = new (std::nothrow) plzanvil::GraphQueue(
-        queue_, session_.command, pipeline_.get(), session_.model, session_.arena, session_.fence, *spec, width,
-        height, session_.backing, session_.mapped);
+        queue_, session_.command, pipeline_.get(), model_, session_.arena, session_.fence, *spec, width,
+        height, session_.backing, session_.mapped, modelReady_);
     return session_.graph != nullptr;
   }
 
@@ -217,7 +230,8 @@ class Runtime {
   }
 
   bool matchesSession(int quality, int width, int height) const {
-    return session_.quality == quality && session_.width == width && session_.height == height && session_.graph;
+    return session_.quality == quality && session_.width == width && session_.height == height &&
+           session_.graph && session_.graph->healthy();
   }
 
   int ensureSession(int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
@@ -286,7 +300,6 @@ class Runtime {
     frame->quality = quality;
     frame->width = width;
     frame->height = height;
-    frame->accepts_yuv = frame->accepts_delta = 1;
     frame->delta_flags = 0;
     frame->pair_format = PLZ_PAIR_RGB;
     frame->input_bytes = inputBytes;
@@ -325,12 +338,7 @@ class Runtime {
     if (self) {
       std::lock_guard<std::mutex> guard(self->mutex_);
       if (self->clients_) --self->clients_;
-      if (!self->clients_) {
-        std::free(self->weights_);
-        self->weights_ = nullptr;
-        self->cachedSpec_ = nullptr;
-      }
-      if (!self->clients_ && self->closeSession(100000000)) {
+      if (!self->clients_ && self->closeSession(100000000) && self->closeModel()) {
         if (self->pipeline_.get()) self->pipeline_.close();
         if (self->queue_ && agcDestroyQueue(self->queue_) == AGC_OK) self->queue_ = nullptr;
         if (self->device_ && agcDestroyDevice(self->device_) == AGC_OK) self->device_ = nullptr;
@@ -349,6 +357,8 @@ class Runtime {
     if (frame->owner) return 0;
     ++clients_;
     frame->owner = this;
+    // Let the very first motion search defer blending to the packer.
+    frame->accepts_yuv = frame->accepts_delta = 1;
     frame->prepare = prepare;
     frame->release = release;
     return 1;

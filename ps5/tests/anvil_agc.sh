@@ -31,5 +31,6 @@ python3 -B ps5/anvil.py "$tmp"
 cp ps5/native/{anvil_agc.hpp,anvil_compute.h,anvil_gpu_layout.hpp,anvil_spec.h} "$tmp/include/pleazyng/"
 cp "$artifacts/anvil.sb" "$tmp/assets/pleazyng/"
 clang++ -DPLZ_ANVIL_ASSET_ROOT=\""$tmp/assets/pleazyng"\" -O2 -std=c++17 -I"$runtime/include" -I"$artifacts" -I"$tmp/include" -I"$tmp/include/pleazyng" \
-    ps5/tests/anvil_agc.cpp ps5/native/anvil_agc_runtime.cpp "$tmp/build/libopenagc.a" -lm -pthread -o "$tmp/dispatch"
+    ps5/tests/anvil_agc.cpp ps5/native/anvil_agc_runtime.cpp "$tmp/build/libopenagc.a" -lm -pthread \
+    -Wl,--wrap=agcWriteBuffer,--wrap=agcCmdTransitionResources -o "$tmp/dispatch"
 "$tmp/dispatch" "$artifacts/anvil.sb" "$tmp"/assets/pleazyng/anvil-{s,m}.bin "${extra[@]}"

@@ -142,6 +142,27 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     std::printf("OpenAGC validated 14 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
 }
 
+// The generic runtime still performs real uploads and records real
+// transitions. Count model writes separately from per-frame input writes.
+static thread_local bool preparing=false;
+static bool failUpload=false;
+static unsigned uploads=0,acquisitions=0;
+static AgcBuffer tracked=nullptr;
+extern "C" int32_t __real_agcWriteBuffer(AgcBuffer,uint64_t,const void*,uint64_t);
+extern "C" int32_t __wrap_agcWriteBuffer(AgcBuffer dst,uint64_t offset,const void *data,uint64_t bytes){
+    if(preparing){
+        ++uploads;
+        if(failUpload)return AGC_ERROR_INVALID_STATE;
+        tracked=dst;
+    }
+    return __real_agcWriteBuffer(dst,offset,data,bytes);
+}
+extern "C" int32_t __real_agcCmdTransitionResources(AgcCommandBuffer,uint32_t,const AgcResourceTransition*);
+extern "C" int32_t __wrap_agcCmdTransitionResources(AgcCommandBuffer cmd,uint32_t n,const AgcResourceTransition *t){
+    for(uint32_t i=0;i<n;i++)if(tracked && t[i].buffer==tracked)++acquisitions;
+    return __real_agcCmdTransitionResources(cmd,n,t);
+}
+
 // Exercise actual per-decoder bindings against the command validator.
 // All file changes here are confined to the generated test assets.
 static void checkResize(const AgcShaderReflection& ref){
@@ -157,7 +178,10 @@ static void checkResize(const AgcShaderReflection& ref){
     auto tick=[]()->int64_t{return ++clock;};
     auto prepare=[&](int quality,int w,int h,int deadline){
         clock=0;
-        return frame.prepare(&frame,quality,w,h,deadline,tick);
+        preparing=true;
+        int result=frame.prepare(&frame,quality,w,h,deadline,tick);
+        preparing=false;
+        return result;
     };
     // Ticks 1/2 precede setup, 3 follows teardown and 4 follows creation.
     // An expired cache hit must not receive another setup retry.
@@ -174,9 +198,19 @@ static void checkResize(const AgcShaderReflection& ref){
         std::memset(frame.input,0,frame.input_bytes);
         if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
     }
-    if(prepare(1,112,96,0)!=PLZ_REFINE_APPLIED || prepare(2,64,48,0)!=PLZ_REFINE_UNAVAILABLE ||
+    // Resizes before and after the first dispatch need exactly one
+    // upload and one transfer of the model to compute ownership.
+    if(uploads!=1 || acquisitions!=1)std::exit(1);
+    std::printf("One model upload and acquisition across three Fast sizes (%zu packed bytes)\n",
+                plzanvil::Layout::plan(plz_m,240,144,256).modelBytes);
+    tracked=nullptr;
+    failUpload=true;
+    if(prepare(1,112,96,0)!=PLZ_REFINE_UNAVAILABLE || uploads!=2)std::exit(1);
+    failUpload=false;
+    if(prepare(1,112,96,0)!=PLZ_REFINE_APPLIED || uploads!=3 || prepare(2,64,48,0)!=PLZ_REFINE_UNAVAILABLE ||
        !plz_compute_matches(&frame,1,112,96))std::exit(1);
-    if(std::rename(hidden,model) || prepare(2,64,48,0)!=PLZ_REFINE_APPLIED)std::exit(1);
+    if(std::rename(hidden,model) || prepare(2,64,48,0)!=PLZ_REFINE_APPLIED || uploads!=4)std::exit(1);
+    tracked=nullptr;
     // The host validator executes ownership transitions and fences only.
     // A second decoder must not change models under the first one's CPU
     // writers or readers, including after a command has finished.
@@ -229,6 +263,12 @@ static void checkResize(const AgcShaderReflection& ref){
     plz_agc_compute_detach(&frame);
     if(other.prepare(&other,2,240,144,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
     plz_agc_compute_detach(&other);
+    // The last detach releases the device and its model. A new client
+    // must acquire fresh storage even for the same quality and size.
+    unsigned before=uploads;
+    if(!plz_agc_compute_attach(&frame) || prepare(2,240,144,0)!=PLZ_REFINE_APPLIED ||
+       uploads!=before+1 || frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
+    plz_agc_compute_detach(&frame);
     std::puts("Mapped 4K arena, timeout retirement, decoder exclusion and early detach passed");
     std::puts("ANVIL resize, timeout, model reuse and failed switch recovery passed");
 }
@@ -236,10 +276,11 @@ static void checkResize(const AgcShaderReflection& ref){
 int main(int argc,char **argv){
     if(argc!=4 && argc!=5)return 2;
     plz_compute attached{};
-    if(!plz_agc_compute_attach(&attached) || !attached.owner || !attached.prepare || !attached.release)
+    if(!plz_agc_compute_attach(&attached) || !attached.owner || !attached.prepare || !attached.release ||
+       !attached.accepts_yuv || !attached.accepts_delta)
         return 1;
     plz_agc_compute_detach(&attached);
-    if(attached.owner || attached.prepare || attached.release)return 1;
+    if(attached.owner || attached.prepare || attached.release || attached.accepts_yuv || attached.accepts_delta)return 1;
     auto binary=load(argv[1]);
     AgcShaderReflection ref{};
     static_assert(sizeof(ref)==sizeof(pleazyng_anvil_reflection_bytes));
