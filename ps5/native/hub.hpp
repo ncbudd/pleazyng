@@ -1604,6 +1604,7 @@ struct Hub {
             page.hint=login+(cJSON_IsTrue(flag)?" / Lifetime access":cJSON_IsFalse(flag)?" / No lifetime purchase found":" / Status unavailable");
         });
     }
+#include "tv_requests.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);
@@ -1642,7 +1643,7 @@ struct Hub {
                 }
             });
         });
-        add("Disconnect","Forget the API key","",[this]{apiKey.clear();seerr(false);});
+        add("Disconnect","Forget the API key","",[this]{apiKey.clear();requestPermissions=0;seerr(false);});
     }
     void key(){
         prompt("Seerr API key",[this](string token){
@@ -1650,6 +1651,9 @@ struct Hub {
             fetch(server+"/api/v1/auth/me","","X-Api-Key: "+token,[this,token](const string& s){
                 Json reply(cJSON_ParseWithLength(s.data(),s.size()),cJSON_Delete);
                 if(!cJSON_IsNumber(prop(reply.get(),"id"))){page.hint="Could not verify Seerr user";return;}
+                auto mask=prop(reply.get(),"permissions");
+                requestPermissions=cJSON_IsNumber(mask) && mask->valuedouble>=0 && mask->valuedouble<=9007199254740991.0?
+                    static_cast<uint64_t>(mask->valuedouble):0;
                 apiKey=token;seerr(false);
             });
         },true);
@@ -1670,17 +1674,10 @@ struct Hub {
                 auto id=prop(row,"id");string type=str(row,"mediaType");
                 if(!cJSON_IsNumber(id)||id->valueint<1||(type!="movie"&&type!="tv"))continue;
                 string title=str(row,type=="tv"?"name":"title"),key=std::to_string(id->valueint);
-                auto info=prop(prop(row,"mediaInfo"),"status");
-                bool known=info && info->valueint>=2;
-                add(title,str(row,"overview"),known?"In Seerr":type=="tv"?"TV":"Film",[this,title,type,key,known]{
-                    if(known){page.hint="Already requested or available";return;}
-                    show(title,"Confirm your Seerr request");
-                    add("Cancel","Go back without sending","",[this]{back();});
-                    add(type=="tv"?"Request all seasons":"Request movie",title,"Send",[this,type,key]{
-                        string body="{\"mediaType\":\""+type+"\",\"mediaId\":"+key+(type=="tv"?",\"seasons\":\"all\"}":"}");
-                        api("request",body,[this](const string&){back();page.hint="Request sent to Seerr";});
-                    });
-                });
+                int status=intField(prop(row,"mediaInfo"),"status");
+                string badge=status==4?"Partially available":status==5?"Available":
+                    status==2 || status==3?"Requested":type=="tv"?"TV":"Film";
+                add(title,str(row,"overview"),badge,[this,title,type,key]{requestOptions(title,type,key);},{},nullptr,"Request");
             }
             if(pages && pages->valueint>number)add("Next page","","",[this,term,number]{discover(term,number+1);});
         });

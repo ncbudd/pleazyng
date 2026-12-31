@@ -2,9 +2,38 @@
 
 **Status: in progress.** The native homebrew app and the PS5 Linux package are
 separate clients. PS5 Linux already runs the Flutter app. This ledger tracks
-parity work for the native homebrew app against the Flutter client at
-`4f8d1c938f5ff626c17d4570d919fc6b11944040`, the latest commit changing Flutter
-source in this checkout. Update that baseline when the Flutter client advances.
+parity work for the native app. The 30 December 2026 source audit used
+Flutter TV at `f8bbe8ca40744b671e19ba60c2775db592fc6f71` as its reference.
+
+## Controller and screen checks
+
+The native UI kit now draws settings categories, list and action panels and
+the Search keyboard in the same stage as Home, posters and detail screens.
+The settings root uses the sixteen Flutter TV categories. Some categories
+still open the embedded player or a native activity list. The Search editor
+and results are separate focusable screens. Neither change establishes a
+pixel match. Onboarding and connection approval can lead directly to the
+provider catalog. Check provider discovery, account selection, playback and
+Back with real accounts.
+
+The controller fixture in `ps5/tests/hub.cpp` exercises translated Home
+reordering, per-profile state, canceled and stale sign-in responses, the
+settings focus path, typed searches, held Cross, and standard and 4K Seerr
+season payloads. Confirm the full engine with `ps5/tests/controller.sh` on
+a prepared build host. A simulated controller run cannot measure input lag,
+verify live pairing, prove HDR output or qualify frame pacing.
+
+For a frame comparison install Pillow and run
+`python3 ps5/compare_tv.py /path/to/captures --screen onb-01-welcome-1200.png`.
+Use the same filename, pixel dimensions, focus, media fixture, theme, language
+and idle animation point as the corresponding Flutter reference. A filename
+suffix describes the test case and may differ from the actual PNG dimensions.
+Use `--references` for a reference set captured at the target viewport.
+Omit `--screen` to check all supplied references. Missing, unreadable,
+different-sized or changed frames return a failure and a JSON report.
+This compares pixel values only. Preserve capture provenance and run the
+controller path separately. The default reference set also contains component
+fixtures that need a matching test harness.
 
 ## Completion rule
 

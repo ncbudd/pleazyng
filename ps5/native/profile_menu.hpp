@@ -250,7 +250,7 @@
         if(recorder.active())recorder.finish(false);
         party.leave();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
         remoteAuth.clear();remoteBase.clear();remotePages.clear();
-        apiKey.clear();login.clear();session.clear();
+        apiKey.clear();requestPermissions=0;login.clear();session.clear();
         abandonResolution();panes.clear();restorePending=false;
         history.clear();libraryLinks.clear();shelfLinks.clear();gallery={};dashboard.reset();
     }
