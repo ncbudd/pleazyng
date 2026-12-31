@@ -17,6 +17,7 @@
 #include "direct.hpp"
 #include "game_shelf.h"
 #include "settings_backup.hpp"
+#include "subtitle_store.hpp"
 #if __has_include("trakt_client.h")
 #include "trakt_client.h"
 #else

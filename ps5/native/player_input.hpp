@@ -70,6 +70,41 @@ struct PlzEngine {
         }
         return c;
     }
+    unsigned track()const{return pleazyng_subtitle_track();}
+    inline static std::string draft;
+    void editText(const std::string& text)const{
+        draft.clear();
+        evo_keyboard_open("Edit subtitle",text.c_str(),511,[](const char *value,void*){
+            draft=value?value:"";
+        },nullptr);
+    }
+    bool keyboard()const{return evo_keyboard_is_open();}
+    std::string submittedText()const{return std::move(draft);}
+    static bool convert(const plztv::DialogueCue& line,ProsperoSubtitleCue& cue){
+        if(!plztv::SubtitleReview::valid(line) || line.text.size()>=sizeof(cue.text))return false;
+        cue.start_seconds=line.start;cue.end_seconds=line.end;
+        std::copy(line.text.begin(),line.text.end(),cue.text);
+        cue.text[line.text.size()]=0;
+        return true;
+    }
+    bool changeLine(int i,const plztv::DialogueCue& line)const{
+        ProsperoSubtitleCue cue{};
+        return convert(line,cue) && pleazyng_edit_cue(i,&cue);
+    }
+    bool attach(const plztv::SubtitleReview::Cues& lines)const{
+        if(lines.empty() || lines.size()>8192)return false;
+        std::vector<ProsperoSubtitleCue> raw(lines.size());
+        for(size_t i=0;i<lines.size();i++)if(!convert(lines[i],raw[i]))return false;
+        return pleazyng_restore_cues(raw.data(),int(raw.size()));
+    }
+    plztv::SubtitleStore versions()const{
+        const auto& src=p->getSource();
+        return pleazyng_subtitles(src.provider,src.item_id.empty()?p->getCurrentFilePath():src.item_id);
+    }
+    auto revisions()const{return versions().list();}
+    std::string readVersion(const std::string& name)const{return pleazyng_read_subtitles(versions(),name);}
+    bool writeVersion(const std::string& raw)const{return pleazyng_save_subtitles(versions(),raw);}
+    bool deleteVersion(const std::string& name)const{return versions().remove(name);}
     void sync(double scale,int delay)const{
         if(external())prospero_subtitle_time_scale=scale;
         nudge(delay-subtitle());

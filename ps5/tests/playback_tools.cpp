@@ -47,14 +47,32 @@ struct Engine {
     void setZoom(int v){magnification=v;}
     double factor=1.;
     double scale()const{return factor;}
-    int cues()const{return 2;}
+    plztv::SubtitleReview::Cues lines{{10,11,"First"},{32,34,"Second"}};
+    int cues()const{return int(lines.size());}
     bool external()const{return externalTrack;}
     bool externalTrack=true;
     plztv::DialogueCue cue(int i)const{
-        if(i==0)return {10,11,"First"};
-        if(i==1)return {32,34,"Second"};
+        if(i>=0 && i<cues())return lines[i];
         return {};
     }
+    unsigned generation=1;
+    unsigned track()const{return generation;}
+    bool typing=false;
+    std::string text,copy;
+    void editText(const std::string&){typing=true;text.clear();}
+    bool keyboard()const{return typing;}
+    std::string submittedText()const{return text;}
+    bool changeLine(int i,const plztv::DialogueCue& c){lines.at(i)=c;return true;}
+    bool attach(const plztv::SubtitleReview::Cues& v){
+        lines=v;generation++;factor=1;delay=0;externalTrack=true;return true;
+    }
+    std::vector<std::string> revisions()const{
+        if(copy.empty())return {};
+        return {"one"};
+    }
+    bool writeVersion(const std::string& data){copy=data;return true;}
+    std::string readVersion(const std::string&)const{return copy;}
+    bool deleteVersion(const std::string&){copy.clear();return true;}
     std::string saved;
     std::string saveSrt(const std::string& data){saved=data;return "Saved";}
     void sync(double v,int ms){factor=v;delay=ms;}
@@ -162,6 +180,37 @@ int main(){
     assert(e.pos==10 && !menu.opened);
     e.name="different";e.mark=-1;menu.update(e,now);
     assert(menu.mark==-1 && !menu.opened && menu.selection==T::Speed);
+    using R=plztv::SubtitleReview;
+    e.sync(1,0);e.externalTrack=true;e.pos=10;
+    press(T::Toggle);menu.selection=T::Review;press(T::Select);
+    assert(menu.choice==R::Line && menu.preview=="First");
+    press(T::Next);press(T::Select);assert(e.typing);
+    e.text="Bienvenue\nà tous";e.typing=false;menu.update(e,now);
+    assert(e.lines[0].text==e.text);
+    menu.choice=R::Start;press(T::Decrease);assert(e.cue(0).start==9.9);
+    menu.choice=R::End;press(T::Increase);assert(e.cue(0).end==11.1);
+    menu.choice=R::Undo;press(T::Select);assert(e.cue(0).end==11);
+    menu.choice=R::Redo;press(T::Select);assert(e.cue(0).end==11.1);
+    menu.choice=R::Save;e.delay=500;press(T::Select);
+    assert(e.copy.find("00:00:10,400 --> 00:00:11,600")!=std::string::npos);
+    auto before=e.copy;
+    menu.choice=R::Export;press(T::Select);assert(e.saved==before);
+    e.copy.pop_back();menu.choice=R::Load;press(T::Select);press(T::Select);
+    assert(e.track()==1 && e.delay==500);
+    e.copy=before;e.externalTrack=false;press(T::Select);
+    press(T::Next);press(T::Previous);press(T::Select);assert(e.track()==1);
+    press(T::Select);assert(e.track()==2 && e.cue(0).start==10.4 && !e.delay && menu.review.changes.empty());
+    menu.choice=R::Delete;press(T::Select);assert(!e.copy.empty());
+    press(T::Select);assert(e.copy.empty() && e.cue(0).text=="Bienvenue\nà tous");
+    menu.choice=R::Edit;press(T::Select);e.text="late";e.typing=false;e.generation++;menu.update(e,now);
+    assert(e.cue(0).text!="late");menu.update(e,now);
+    press(T::Select);e.typing=false;menu.update(e,now);assert(e.cue(0).text=="Bienvenue\nà tous");
+    assert(!R::valid({1,2,"\xc0\xaf"}) && !R::valid({1,2,"a\n\nb"}) && !R::valid({1,2,"\xf0\x9f"}));
+    assert(!R::valid({1,2,std::string(512,'x')}) && R::valid({1,2,"👍"}));
+    auto original=e.cue(0);
+    assert(menu.review.change(e,original,{40,50,"out of order"})=="Keep lines in time order");
+    assert(e.cue(0).text==original.text);
+    press(T::Back);press(T::Toggle);
     e.scrub=true;assert(!menu.input(e,T::Toggle,now));
     e.name.clear();menu.update(e,now);assert(menu.key.empty());
 }

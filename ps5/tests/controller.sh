@@ -12,6 +12,11 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I"$player/addons/include" -Ic
     ps5/tests/recording.cpp -lssl -lcrypto -o "$tmp/recording"
 python3 ps5/tests/recording.py "$tmp/recording"
 read -ra media <<< "$(pkg-config --cflags --libs libxml-2.0 libavformat libavcodec libavutil libswscale libswresample zlib)"
+gcc -std=gnu11 -O2 -pthread -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I"$player/media/include" -I"$player/pp/include" -I"$player/include" \
+    ps5/tests/subtitle_loader.c "$player/media/src/evo_subtitle.c" "$player/media/src/evo_charset.c" \
+    "${media[@]}" -lm -o "$tmp/subtitle-loader"
+"$tmp/subtitle-loader" "$tmp/subtitles.srt"
 g++ -std=c++17 -O2 ps5/tests/rgba10.cpp "${media[@]}" -o "$tmp/rgba10"
 "$tmp/rgba10"
 gcc -std=c11 -O2 -pthread -I"$player/media/include" -I"$player/pp/include" -I"$player/include" \

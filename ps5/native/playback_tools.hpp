@@ -3,7 +3,7 @@
 #include "tempo.h"
 #include "equalizer.h"
 #include "parametric_editor.hpp"
-#include "dialogue.hpp"
+#include "subtitle_review.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,11 +13,11 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Step, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Review, Step, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
         static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
-                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Frame step","Set bookmark",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Subtitle editor","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
@@ -28,6 +28,7 @@ struct PlaybackTools {
     bool endSleep=false;
     std::string choices[PLZ_SPEED_COUNT],preview;
     Dialogue dialogue;
+    SubtitleReview review;
     ParametricEditor param;
     std::string owner;
     std::array<int,PLZ_EQ_VALUES> curve{},savedCurve{};
@@ -68,6 +69,10 @@ struct PlaybackTools {
     }
     template<class Engine> void picker(Engine& e){
         chosen=-1;choice=0;preview.clear();
+        if(selection==Review){
+            static_assert(int(SubtitleReview::Count)<=int(PLZ_SPEED_COUNT));
+            items=SubtitleReview::Count;review.open(e);review.update(e,choices,preview);return;
+        }
         if(selection==Parametric){
             static_assert(int(ParametricEditor::Count)<=int(PLZ_SPEED_COUNT));
             param.open();items=ParametricEditor::Count;param.labels(choices);return;
@@ -149,6 +154,10 @@ struct PlaybackTools {
             choices[0]=line.valid()?"Line "+std::to_string(dialogue.index+1)+" of "+std::to_string(n)+
                 "    "+stamp(Dialogue::time(line.start,e.scale(),e.subtitle())):"Dialogue";
         }
+        if(choice>=0 && selection==Review){
+            auto msg=review.update(e,choices,preview);
+            if(!msg.empty())hint=msg;
+        }
         value[Aspect]=e.aspect();
         value[Sound]=std::to_string(e.sound())+" ms";
         char subtitle[24];
@@ -173,6 +182,7 @@ struct PlaybackTools {
             return true;
         }
         if(action==Next || action==Previous){
+            review.confirm=-1;
             int delta=action==Next?1:-1;
             if(choice>=0)choice=(choice+items+delta)%items;
             else{
@@ -189,6 +199,7 @@ struct PlaybackTools {
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
         if(choice>=0){
+            if(selection==Review){hint=review.input(e,choice,select,reset,sign);return true;}
             if(selection==Parametric){
                 if(!e.pcm())hint="Choose decoded audio to adjust EQ";
                 else hint=param.edit(e,owner,choice,select,reset,sign);
@@ -274,6 +285,7 @@ struct PlaybackTools {
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
         case Subtitle:e.nudge(reset?-e.subtitle():sign*100);break;
+        case Review:if(select)picker(e);break;
         case Parametric:
             if(!e.pcm())hint="Choose decoded audio to adjust EQ";
             else if(select)picker(e);

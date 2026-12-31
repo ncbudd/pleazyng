@@ -45,10 +45,10 @@ struct Dialogue {
     }
     // Only a complete external track can be exported. The decoder's rolling
     // embedded cue cache is useful for navigation but never a complete SRT.
-    template<class Engine> std::string exportSrt(Engine& e)const{
+    template<class Engine> std::string serialize(Engine& e,std::string& output)const{
+        output.clear();
         int n=e.cues();
         if(!e.external() || n<=0 || n>100000)return "Choose an external subtitle file";
-        std::string output;
         int lines=0;
         for(int i=0;i<n;i++){
             auto cue=e.cue(i);
@@ -60,7 +60,12 @@ struct Dialogue {
             if(output.size()>(8u<<20))return "Subtitles exceed 8 MiB";
         }
         if(output.empty())return "No lines after timing changes";
-        return e.saveSrt(output);
+        return {};
+    }
+    template<class Engine> std::string exportSrt(Engine& e)const{
+        std::string output;
+        auto error=serialize(e,output);
+        return error.empty()?e.saveSrt(output):error;
     }
     template<class Engine> std::string apply(Engine& e,int action,bool seekable){
         if(action==Reset){e.sync(1,0);firstIndex=-1;return "Timing reset";}

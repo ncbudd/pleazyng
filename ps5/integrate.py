@@ -42,6 +42,88 @@ def replace(path, needle, replacement):
     path.write_text(data.replace(needle, replacement))
 
 
+def install_subtitle_editor(app):
+    source = app / "media/src/evo_subtitle.c"
+    replace(source, "#define PROSPERO_SUBTITLE_MAX_CUES 2048",
+            "#define PROSPERO_SUBTITLE_MAX_CUES 8192\nstatic unsigned plz_subtitle_track;")
+    replace(source, "    evo_subsync_cancel();\n    prospero_subtitle_count = 0;",
+            "    evo_subsync_cancel();\n    ++plz_subtitle_track;\n    prospero_subtitle_count = 0;")
+    replace(source, "    fclose(file);\n\nhave_raw:", """    if (fgetc(file) != EOF || ferror(file)) {
+        free(raw);
+        raw = NULL;
+    }
+    fclose(file);
+
+have_raw:""")
+    # Parse in a staging buffer. An empty or oversized sidecar must not
+    # replace the user's edited track with an incomplete set of lines.
+    replace(source, """    prospero_subtitle_count = 0;
+
+    char line[1024];
+
+    while (
+        prospero_subtitle_count <
+            PROSPERO_SUBTITLE_MAX_CUES &&
+        subtitle_text_gets(line, sizeof(line), &src)
+    ) {""", """    int count = 0;
+    ProsperoSubtitleCue *draft = calloc(PROSPERO_SUBTITLE_MAX_CUES, sizeof(*draft));
+    if (!draft) {
+        subtitle_text_close(&src);
+        return 0;
+    }
+    char line[1024];
+    while (subtitle_text_gets(line, sizeof(line), &src)) {""")
+    replace(source, """        ProsperoSubtitleCue *cue =
+            &prospero_subtitle_cues[
+                prospero_subtitle_count
+            ];""", """        if (count >= PROSPERO_SUBTITLE_MAX_CUES) {
+            subtitle_text_close(&src);
+            free(draft);
+            return 0;
+        }
+        ProsperoSubtitleCue *cue = &draft[count];""")
+    replace(source, """            prospero_subtitle_count++;
+        }
+    }
+
+    subtitle_text_close(&src);
+
+    if (prospero_subtitle_count <= 0) {
+        return 0;
+    }""", """            ++count;
+        }
+    }
+    subtitle_text_close(&src);
+    if (!count) {
+        free(draft);
+        return 0;
+    }
+    evo_subsync_cancel();
+    memcpy(prospero_subtitle_cues, draft, count * sizeof(*draft));
+    free(draft);
+    ++plz_subtitle_track;
+    prospero_subtitle_count = count;""")
+    marker = "int prospero_subtitle_get_cue_count(int is_secondary) {"
+    replace(source, marker, """unsigned pleazyng_subtitle_track(void){return plz_subtitle_track;}
+int pleazyng_edit_cue(int i,const ProsperoSubtitleCue *cue){
+    if(!cue || !pleazyng_external_cue(i))return 0;
+    evo_subsync_cancel();
+    prospero_subtitle_cues[i]=*cue;
+    return 1;
+}
+int pleazyng_restore_cues(const ProsperoSubtitleCue *cues,int n){
+    if(!cues || n<1 || n>PROSPERO_SUBTITLE_MAX_CUES)return 0;
+    prospero_subtitle_clear();
+    memcpy(prospero_subtitle_cues,cues,n*sizeof(*cues));
+    prospero_subtitle_count=n;
+    snprintf(prospero_subtitle_external_label,sizeof(prospero_subtitle_external_label),"Saved version");
+    prospero_subtitle_requested_stream=-1;
+    return prospero_subtitle_select_primary(-1);
+}
+
+"""+marker)
+
+
 def install_pause_audio(app):
     # Use the same output format as the existing soft-underrun branch.
     # Do not consume a grain, change the media clock, or bypass scrub/seek.
@@ -816,6 +898,7 @@ def motion(app, decoder):
 }
 
 """+marker)
+    install_subtitle_editor(app)
     replace(runtime, '#include "evo_dovi.h"', '#include "evo_dovi.h"\n#include "pleazyng/dv_output.h"')
     replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''// UI thread only. Retain the last reading after the player closes.
 static int plz_scanout,plz_range,plz_width,plz_height;
@@ -856,6 +939,23 @@ extern "C" void pleazyng_background(){
 }
 #include "pleazyng/equalizer.h"
 const std::string& pleazyng_audio_profile(){return plz::hub().profileStore.activeId();}
+plztv::SubtitleStore pleazyng_subtitles(const std::string& provider,const std::string& id){
+    auto& h=plz::hub();
+    auto owner=h.profileStore.activeId();
+    if(owner.empty() || id.empty())return {};
+    std::string scope;
+    if(provider=="plex" || provider=="jellyfin" || provider=="emby"){
+        scope=h.offlineIdentity(provider,id);
+        if(scope.empty())return {};
+    }
+    return {h.subtitleDirectory(owner),h.serviceScope(provider+"\\n"+scope+"\\n"+id)};
+}
+bool pleazyng_save_subtitles(const plztv::SubtitleStore& store,const std::string& raw){
+    return store.save<plz::Hub>(raw);
+}
+std::string pleazyng_read_subtitles(const plztv::SubtitleStore& store,const std::string& name){
+    return store.read<plz::Hub>(name);
+}
 PlzParametric pleazyng_correction(){return plz::hub().correction;}
 bool pleazyng_save_correction(const std::string& owner,const PlzParametric& value){
     return plz::hub().saveCorrection(owner,value);
@@ -925,7 +1025,15 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
 #include "pleazyng/playback_tools.hpp"
 #include "pleazyng/frame_step.h"
 #include "evo_subtitle.h"
+#include "evo_keyboard.h"
+#include "pleazyng/subtitle_store.hpp"
 extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
+extern "C" unsigned pleazyng_subtitle_track(void);
+extern "C" int pleazyng_edit_cue(int,const ProsperoSubtitleCue*);
+extern "C" int pleazyng_restore_cues(const ProsperoSubtitleCue*,int);
+plztv::SubtitleStore pleazyng_subtitles(const std::string&,const std::string&);
+bool pleazyng_save_subtitles(const plztv::SubtitleStore&,const std::string&);
+std::string pleazyng_read_subtitles(const plztv::SubtitleStore&,const std::string&);
 extern "C" int pleazyng_export_srt(const char*,const char*,size_t);
 extern "C" int pleazyng_zoom(int);
 const std::string& pleazyng_audio_profile();

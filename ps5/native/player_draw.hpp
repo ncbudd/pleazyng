@@ -52,7 +52,7 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
     list.rounded_rect({panel.x,16,1.6f,panel.h-32},0,fg.with_alpha(glassBorder));
     const float left=panel.x+35.2f;
     const bool picking=tools.choice>=0,advanced=tools.selection>T::Advanced;
-    const bool top=!picking && !advanced,dialogue=picking && tools.selection==T::Subtitle;
+    const bool top=!picking && !advanced,dialogue=picking && (tools.selection==T::Subtitle || tools.selection==T::Review);
     const char* heading=picking?tools.label(tools.selection):advanced?"Advanced":"More";
     ui::text(list,f.semibold,heading,left,65,28,fg);
     if(top)ui::text(list,f.regular,fit(f.regular,tools.title,17,panel.w-70.4f),left,98,17,quiet);
@@ -103,12 +103,37 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
         if(!value.empty())ui::text(list,f.regular,fit(f.regular,value,19.2f,amount),edge,cy+7,19.2f,focus?ink:secondary,Align::right);
         y+=row.h+3.2f;
     }
-    if(dialogue)ui::text(list,f.regular,fit(f.regular,tools.preview,22,panel.w-72),left,y+60,22,fg);
+    if(dialogue){
+        auto rest=tools.preview;
+        for(int i=0;i<6 && !rest.empty();++i){
+            size_t cut=rest.size();
+            if(i<5 && f.regular.font->measure(rest,22)>panel.w-72){
+                // Never split a multibyte glyph. Prefer the last word boundary.
+                size_t stop=0,space=0;
+                while(stop<rest.size()){
+                    size_t next=stop+1;
+                    while(next<rest.size() && (rest[next]&0xc0)==0x80)++next;
+                    if(rest[stop]==' ')space=stop;
+                    if(stop && f.regular.font->measure(rest.substr(0,next),22)>panel.w-72)break;
+                    stop=next;
+                }
+                cut=space?space:stop;
+            }
+            ui::text(list,f.regular,fit(f.regular,rest.substr(0,cut),22,panel.w-72),left,y+44+i*30,22,fg);
+            rest.erase(0,cut);
+            if(!rest.empty() && rest[0]==' ')rest.erase(0,1);
+        }
+    }
     if(!tools.hint.empty() || !top){
         auto note=tools.hint.empty()?(dialogue?"Left / Right for lines     Cross to apply":
                          "Left / Right to adjust     Cross to apply"):tools.hint;
+        if(picking && tools.selection==T::Review && tools.hint.empty()){
+            if(tools.choice==SubtitleReview::Start || tools.choice==SubtitleReview::End)note="Left / Right to adjust by 0.1 s";
+            else if(tools.choice==SubtitleReview::Version)note="Left / Right to choose a version";
+            else if(tools.choice!=SubtitleReview::Line)note="Cross to apply";
+        }
         if(picking && tools.selection==T::Parametric && tools.hint.empty())note=tools.param.help(tools.choice);
         ui::text(list,f.regular,fit(f.regular,note,19,panel.w-72),left,984,19,fg);
     }
-    if(!top)ui::text(list,f.regular,"Square to reset     Circle to return",left,1022,19,quiet);
+    if(!top)ui::text(list,f.regular,picking && tools.selection==T::Review?"Circle to return":"Square to reset     Circle to return",left,1022,19,quiet);
 }

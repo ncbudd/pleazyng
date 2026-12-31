@@ -1222,7 +1222,37 @@ static void pickPersistenceChecks(){
     std::filesystem::remove_all(dir);
 }
 
+static void subtitleStoreChecks(){
+    using Store=plztv::SubtitleStore;
+    using H=plz::Hub;
+    auto path=H::subtitleDirectory("one");
+    Store movie{path,H::serviceScope("movie")};
+    Store other{path,H::serviceScope("other")};
+    Store profile{H::subtitleDirectory("two"),movie.media};
+    assert(path!=profile.root && movie.list().empty());
+    assert(movie.save<H>("one") && movie.save<H>("two"));
+    auto versions=movie.list();
+    assert(versions.size()==2 && movie.read<H>(versions.front())=="two");
+    assert(movie.read<H>(versions.back())=="one");
+    assert(other.list().empty() && profile.list().empty());
+    assert(!other.remove(versions[0]) && !profile.remove(versions[0]));
+    assert(!movie.remove("../test") && movie.read<H>("../test").empty());
+    auto first=movie.path(versions.back());
+    assert(H::writeSettingsBackupFile(first,"tampered"));
+    assert(movie.read<H>(versions.back()).empty());
+    assert(movie.remove(versions.back()));
+    assert(!symlink("target",first.c_str()));
+    assert(!movie.remove(versions.back()) && movie.list().size()==1);
+    assert(!unlink(first.c_str()));
+    for(int i=1;i<20;i++)assert(movie.save<H>("copy"));
+    assert(movie.list().size()==20 && !movie.save<H>("too many"));
+    assert(other.save<H>("different title") && profile.save<H>("different owner"));
+    assert(movie.purge() && movie.list().empty() && other.list().empty());
+    assert(profile.list().size()==1 && profile.purge());
+}
+
 int main(int argc,char** argv){
+    subtitleStoreChecks();
     profileStoreChecks();
     profilePreferenceMigrationChecks();
     profileSwitchChecks();

@@ -46,7 +46,7 @@
     void profileMenu(bool remember=true){
         const auto* active=profileStore.active();
         show("Profiles",active?"Active profile: "+active->name+
-             ". Saved picks, Watchlist and server sign-ins stay with each local profile.":
+             ". Saved picks, Watchlist, subtitle versions and server sign-ins stay with each local profile.":
              "Local profile storage could not be opened.",remember,Route::Profiles);
         if(!profileStoreReady){
             add("Profile storage unavailable","Saved profile data was preserved. Check console storage before retrying.","Error",[]{});
@@ -322,7 +322,7 @@
             [this,id]{setProfilePin(id);});
         if(protectedProfile)add("Remove profile PIN","Allow profile switching without a PIN","",
             [this,id]{removeProfilePin(id);});
-        if(id!=profileStore.activeId())add("Remove profile","Remove this profile, saved picks, Watchlist and server sign-ins","",
+        if(id!=profileStore.activeId())add("Remove profile","Remove this profile, saved picks, Watchlist, subtitle versions and server sign-ins","",
             [this,id]{removeProfile(id);});
         else add("Remove profile","Switch to another profile before removing this one","Unavailable",[]{});
         add("Manage profiles","Return to the profile list","",[this]{manageProfiles();});
@@ -387,18 +387,27 @@
         });
     }
 
+    static string subtitleDirectory(const string& id){
+        const auto owner=serviceScope(id);
+        if(owner.empty())return {};
+        string leaf="pleazyng-subtitles-"+owner;
+        string path=evo_data_path(leaf.c_str());
+        return path.substr(path.rfind('/')+1)==leaf?path:string{};
+    }
     void removeProfile(const string& id){
         requireProfileAction(id,[this,id]{
             const auto* profile=profileStore.find(id);
             if(!profile || id==profileStore.activeId()){page.hint="Switch away from this profile before removing it.";return;}
             const auto name=profile->name;
-            confirmed("Remove "+name,"Its saved games, picks, Watchlist and server sign-ins will be deleted.",[this,id]{
+            confirmed("Remove "+name,"Its saved games, picks, Watchlist, subtitle versions and server sign-ins will be deleted.",[this,id]{
                 if(!profileStore.remove(id)){page.hint="Could not remove that profile.";return;}
                 const bool gameError=std::remove(gameFile(id).c_str())!=0&&errno!=ENOENT;
                 const auto eqFile="pleazyng-eq-"+id+".json";
+                const bool subtitleError=!plztv::SubtitleStore{subtitleDirectory(id),{}}.purge();
                 const bool eqError=std::remove(evo_data_path(eqFile.c_str()))!=0&&errno!=ENOENT;
                 const int credentialsRemoved=pleazyng_profile_credentials_purge_profile(id.c_str());
                 manageProfiles();
+                if(subtitleError)page.hint="Profile removed, but some subtitle versions could not be cleared.";
                 if(eqError)page.hint="Profile removed, but the equalizer could not be cleared.";
                 if(gameError)page.hint="Profile removed, but the saved game list could not be cleared.";
                 if(credentialsRemoved!=0)
