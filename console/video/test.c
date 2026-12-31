@@ -85,7 +85,31 @@ static void test_single(void) {
     puts("Profile 5, Profile 7 MEL, Profile 8 mapping and missing FEL rejection passed");
 }
 
+static void test_main10(void) {
+    AVFrame *f=frame(34,0,0);
+    uint8_t y[37*34*2],uv[37*17*2];
+    memset(y,0xa5,sizeof y);memset(uv,0xa5,sizeof uv);
+    for(int c=0;c<3;c++)for(int j=0;j<(34>>!!c);j++)
+        for(int x=0;x<(34>>!!c);x++)plz_row(f,c,j)[x]=(34*j+x+257*c)&1023;
+    assert(!plz_pack_main10(f,y,uv,33));
+    f->flags|=AV_FRAME_FLAG_CORRUPT;
+    assert(!plz_pack_main10(f,y,uv,37));
+    f->flags&=~AV_FRAME_FLAG_CORRUPT;
+    assert(plz_pack_main10(f,y,uv,37));
+    for(int plane=0;plane<2;plane++)for(int j=0;j<(34>>plane);j++){
+        const uint8_t *row=(plane?uv:y)+j*74;
+        for(int x=0;x<34;x++){
+            unsigned value=plz_row(f,plane?1+(x&1):0,j)[x>>plane];
+            assert(row[2*x]==(uint8_t)(value<<6) && row[2*x+1]==(value>>2));
+        }
+        for(int i=68;i<74;i++)assert(row[i]==0xa5);
+    }
+    av_frame_free(&f);
+    puts("Pitched Main10 base retained all 1024 luma codes and interleaved UV");
+}
+
 int main(void) {
+    test_main10();
     test_single();
     game_test();
     AVDOVIDecoderConfigurationRecord cfg = {

@@ -96,7 +96,29 @@ edit("video.c", "char description[96];", """char description[96], enhanced[128],
     int dv_profile;
     bool map_rpu, fel_available;
     PlzFelPacer fel_policy;""")
-edit("video.c", "s->pts_ns = pts_ns;\n    *copy_ms", "s->plz = v->transform;\n    s->pts_ns = pts_ns;\n    *copy_ms")
+edit("video.c", "static void convertSoftwareFrame(", """static bool plzWideSlot(Slot *slot,int width,int height)
+{
+    // Capacity follows the buffers through display and preview swaps.
+    if(!slot->tried_wide) {
+        slot->tried_wide=true;
+        size_t pixels=(size_t)width*height;
+        uint8_t *y=realloc(slot->y,2*pixels);
+        if(y) {
+            slot->y=y;
+            uint8_t *uv=realloc(slot->uv,pixels);
+            if(uv) { slot->uv=uv;slot->wide_room=true; }
+        }
+    }
+    return slot->wide_room;
+}
+
+static void convertSoftwareFrame(""")
+edit("video.c", "    swframeToNv12(planes, lines, width, height, bits, s->y, s->uv, v->width);", """    s->plz = v->transform;
+    s->plz.wide = bits == 10 && v->hdr_convert && v->hdr != HDR_NONE && plzHdrShaderReady() &&
+        f->width == v->width && f->height == v->height && s != &v->preview &&
+        plzWideSlot(s,v->width,v->height) && plz_pack_main10(f,s->y,s->uv,v->width);
+    if (!s->plz.wide)
+        swframeToNv12(planes, lines, width, height, bits, s->y, s->uv, v->width);""")
 edit("video.c", ".hdr = hdr, .hdr_peak = hdr_peak,", ".hdr = hdr, .hdr_peak = hdr_peak, .plz = v->shown.plz,")
 edit("video.c", "return v->description;", "return v->shown.plz.used ? (v->shown.plz.residual ? v->enhanced : v->mapped) : v->description;")
 edit("video.c", "    openHdr(v, par);", r"""
@@ -189,18 +211,7 @@ edit("video.c", "        bool ok = handleSoftwareFrame(v, f, pts_ns);", """     
                         Slot *slot=waitForSlot(v);
                         if(!slot){av_frame_unref(f);return false;}
                         u64 began=armGetSystemTick();
-                        // This producer owns the slot until commit. Capacity
-                        // follows the buffers through display and preview swaps.
-                        if(!slot->tried_wide) {
-                            slot->tried_wide=true;
-                            size_t pixels=(size_t)v->width*v->height;
-                            uint8_t *y=realloc(slot->y,2*pixels);
-                            if(y) {
-                                slot->y=y;
-                                uint8_t *uv=realloc(slot->uv,pixels);
-                                if(uv) { slot->uv=uv;slot->wide_room=true; }
-                            }
-                        }
+                        plzWideSlot(slot,v->width,v->height);
                         mode=plz_process_packed(&v->layers,f,v->dv_profile,slot->y,slot->uv,v->width,slot->wide_room);
                         if(mode) {
                             v->preview_wanted=false;
@@ -435,14 +446,14 @@ edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)
 
 # Count what reached the presenter, excluding previews, stale queue entries
 # and skipped midpoints. The standalone JSON never includes source paths.
-edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, midpoints, budget_misses;
+edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, base_ten_bit, midpoints, budget_misses;
     unsigned shown;""")
 edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
         if (v->shown.plz.used) {
             if (v->shown.plz.wide) ++v->stats.ten_bit;
             if (v->shown.plz.residual) ++v->stats.fel;
             else ++v->stats.rpu;
-        }""")
+        } else if (v->shown.plz.wide) ++v->stats.base_ten_bit;""")
 
 edit("video.c","v->mid.id=++v->frame_id;","v->mid.id=++v->frame_id;++v->stats.midpoints;")
 edit("video.c","    VideoStats s = v->stats;", """    pthread_mutex_t *lock = (pthread_mutex_t *)&v->lock;
@@ -462,10 +473,10 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
     if(stats_file) {
         fprintf(stats_file,
             "{\"schema\":1,\"platform\":\"switch2\",\"session\":%lld,\"decoded\":%u,\"shown\":%u,"
-            "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"tenBit\":%u,\"midpoints\":%u,"
+            "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"tenBit\":%u,\"baseTenBit\":%u,\"midpoints\":%u,"
             "\"midpointMisses\":%u,\"seeks\":%u,\"rebuffers\":%u,\"serverConverted\":%d,"
             "\"elapsedMs\":%llu,\"error\":%d}\n",
-            (long long)plzSoak.session,s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.midpoints,s.budget_misses,
+            (long long)plzSoak.session,s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.base_ten_bit,s.midpoints,s.budget_misses,
             app->seeks,playerRebuffers(app->player),!!app->playing_converted,
             (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
         fclose(stats_file);

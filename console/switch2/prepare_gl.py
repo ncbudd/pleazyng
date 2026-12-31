@@ -186,7 +186,10 @@ void gfxDrawVideo(const GfxVideoFrame *frame, float x, float y, float w, float h
         glUniform3f(vp->scale, 255.f/256, 255.f/256, 255.f/256);
     } else if (frame->full_range) {
         glUniform3f(vp->offset, 0.0f, 128.0f / 255.0f, 128.0f / 255.0f);
-        glUniform3f(vp->scale, 1.0f, 1.0f, 1.0f);
+        // Packed 10-bit samples decode as code / 1020. Full range spans
+        // 0..1023, while limited range uses exact multiples of four.
+        float scale = frame->plz.wide ? 1020.f / 1023.f : 1.f;
+        glUniform3f(vp->scale, scale, scale, scale);
     } else {
         glUniform3f(vp->offset, 16.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f);
         glUniform3f(vp->scale, 255.0f / 219.0f, 255.0f / 224.0f, 255.0f / 224.0f);

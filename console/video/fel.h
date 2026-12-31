@@ -148,6 +148,27 @@ static inline void plz_store_code(uint8_t *dst,ptrdiff_t i,uint16_t v,int wide) 
     } else dst[i]=(uint8_t)(v>>2);
 }
 
+// Preserve the base picture's low bits through the same P010 texture path
+// when no enhancement was applied. Pitch is measured in luma samples.
+static inline bool plz_pack_main10(const AVFrame *f,uint8_t *luma,uint8_t *uv,int pitch) {
+    if(!luma || !uv || !plz_fel_pair_valid(f,f) || pitch<f->width)return false;
+    for(int y=0;y<f->height;y++) {
+        const uint16_t *row=(const uint16_t *)(f->data[0]+(ptrdiff_t)y*f->linesize[0]);
+        uint8_t *dst=luma+(ptrdiff_t)y*pitch*2;
+        for(int x=0;x<f->width;x++)plz_store_code(dst,x,row[x],1);
+    }
+    for(int y=0;y<f->height/2;y++) {
+        const uint16_t *u=(const uint16_t *)(f->data[1]+(ptrdiff_t)y*f->linesize[1]);
+        const uint16_t *v=(const uint16_t *)(f->data[2]+(ptrdiff_t)y*f->linesize[2]);
+        uint8_t *dst=uv+(ptrdiff_t)y*pitch*2;
+        for(int x=0;x<f->width/2;x++) {
+            plz_store_code(dst,2*x,u[x],1);
+            plz_store_code(dst,2*x+1,v[x],1);
+        }
+    }
+    return true;
+}
+
 static inline int plz_render_picture(AVFrame *b,AVFrame *e,plz_curve *t,
                                      uint8_t *luma,uint8_t *chroma,int pitch,int wide,
                                      uint16_t **reuse,size_t *reuse_count) {

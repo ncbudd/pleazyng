@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Switch 2 keeps ten-bit colour through HDR-to-SDR tone mapping for software-decoded Main10 video when memory allows.
+
 - PS5 neural motion smoothing now processes four input channels together to reduce GPU work.
 
 - PS5 Multiview now reports how long all four panes played together. Hardware checks flag non-UHD frames, missing source timing and Xbox decoder retries.

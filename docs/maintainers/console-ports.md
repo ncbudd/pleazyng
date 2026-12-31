@@ -253,7 +253,15 @@ to four enhancement rows at the corrected base-width scratch size. Each slot
 tries once to grow to P010, which costs some 11.9 MiB extra at UHD. If
 allocation fails, that slot keeps the NV12 path. The shader combines both
 bytes before applying the matrices and tone mapping to SDR. Check the tenBit
-count against displayed frames. A seek clears pending enhancement frames and
+count against displayed frames on enhanced clips.
+
+When HDR-to-SDR conversion is active, full-size software-decoded Main10
+PQ and HLG base pictures also use P010. The shader scales full-range
+samples across all 1024 codes. Previews, mismatched sizes and slots that
+cannot grow keep the NV12 path. The baseTenBit count covers displayed
+ten-bit base pictures only, including compatible fallback pictures.
+
+A seek clears pending enhancement frames and
 re-arms the enhanced path. A frame more than one frame interval late uses its
 compatible base and keeps enhancement timestamp pairing intact; a later
 on-time frame resumes FEL, and sixteen consecutive late frames suspend the

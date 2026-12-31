@@ -23,7 +23,7 @@ static inline uint64_t plz_video_estimate(int w, int h, int pane) {
     if (w < 2 || h < 2) return 0;
     uint64_t pixels = (uint64_t)w * h;
     uint64_t buffers = pixels * (UINT64_C(12) + 3); // four wide slots + motion
-    if (!pane) buffers += pixels * 3 / 2;          // main preview
+    if (!pane) buffers += pixels * 3;              // preview can inherit a wide slot
     uint64_t codec = pixels >= UINT64_C(3840) * 2160 ? (UINT64_C(256) << 20) :
                      pixels >= UINT64_C(1920) * 1080 ? (UINT64_C(64) << 20) : (UINT64_C(24) << 20);
     return buffers + codec;
