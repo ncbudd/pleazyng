@@ -27,6 +27,7 @@ static void panelFrame(const std::string& name,hui::gfx::DrawList& list,const hu
     }else if(name.rfind("set-",0)==0){
         std::ifstream file(name);
         assert(file>>std::quoted(v.title)>>std::quoted(v.heading)>>std::quoted(v.hint)>>std::quoted(v.version)>>v.settings>>v.first>>v.total);
+        assert(file>>v.example.size>>v.example.color>>v.example.face>>v.example.background>>v.example.lift);
         for(auto rows:{&v.sections,&v.rows}){
             size_t count=0;
             assert(file>>count && count<=64);

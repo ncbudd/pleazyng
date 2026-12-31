@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--onboarding", action="store_true", help="Compare welcome, sign-in and profile picker states")
     parser.add_argument("--settings-controller", type=Path, metavar="CONTROLLER",
                         help="Execute the native host controller in a clean directory and compare all TV settings categories")
+    parser.add_argument("--review", type=Path, help="Also write a new self-contained HTML comparison")
     args = parser.parse_args()
     player = args.player.resolve()
     ui = player.parents[1] / "third_party/ps5-homebrew-ui"
@@ -78,6 +79,7 @@ def main():
             subprocess.run([args.settings_controller.resolve(), "settings-panels"], check=True, cwd=build)
             settings = {
                 1: "01-root-profiles", 3: "04-playback", 4: "06-audio-subs", 5: "09-home-sidebar",
+                "video": "05-playback-video", "sound": "04-sound-output", "style": "07-subtitle-style",
                 6: "10-appearance", 7: "15-remote-buttons", 8: "16-live-tv", 9: "20-downloads",
                 10: "21-services", 11: "25-parental", 12: "14-language", 13: "27-notifications",
                 14: "28-system", 15: "31-help", 16: "34-about",
@@ -110,6 +112,9 @@ def main():
                     delta = ImageChops.difference(expected.convert("RGB"), capture.convert("RGB"))
                     result["mean_absolute_rgb_error"] = sum(ImageStat.Stat(delta).mean) / (3 * 255)
                     delta.save(args.out / ("diff-" + name))
+        if args.review:
+            from ps5.tests.frame_review import write_review
+            write_review(REFERENCE, args.out, report, args.review)
         print(json.dumps(report, indent=2))
         return int(any(row["outcome"] != "equal" for row in report.values()))
 

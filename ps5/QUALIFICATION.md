@@ -120,6 +120,16 @@ The normal controller suite simulates account responses. It exercises the app HT
    a server and use Back to return to it. Check a direct HTTPS connection
    and the option to start a new sign-in.
 
+5. Under Audio and subtitles → Subtitle languages, in order, add two
+   languages and move the second to the top. Verify a title with both,
+   another with only the second choice and a sidecar with an alternate
+   language code. Switch profiles, restore the first profile and clear the
+   list. Audio track preferences must be unchanged.
+6. In Playback → Video and HDR, change motion smoothing. In Sound output
+   change the channel preference. In Audio and subtitles → Subtitle style
+   change size. Confirm each choice survives a restart and that Left
+   returns focus to the originating control.
+
 ## Music frame comparison without a console
 
 On Linux with Mesa software OpenGL 4.5, EGL development headers, g++ and
@@ -148,8 +158,12 @@ PS5_TV_FRAME_DIR="$out" bash ps5/tests/controller.sh "$player"
 ```
 
 Use a fresh output directory. The controller runs in a temporary profile.
-The renderer reads deployed assets and test inputs. Only the comparator
-opens the reference images. Settings and onboarding render at 1920×1080
+This covers 34 states, including Video and HDR, Sound output and Subtitle
+style. The renderer reads deployed assets and test inputs. Reference images
+are opened only after rendering for comparison and review. Open the generated
+`review.html` to inspect side-by-side frames, a draggable overlay, RGB
+differences and actual pixels. The standalone command also accepts
+`--review path/to/new-file.html`. Settings and onboarding render at 1920×1080
 and music and downloads at 2400×1350.
 
 Any pixel difference returns a nonzero status. Keep host results separate

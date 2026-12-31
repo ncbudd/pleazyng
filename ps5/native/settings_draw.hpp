@@ -65,6 +65,32 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
     for(size_t i=0;i<v.rows.size();i++){
         const auto& r=v.rows[i];
         const int index=v.first+int(i);
+        if(v.example.size>=0 && i+1==v.rows.size()){
+            const auto& s=v.example;
+            const float h=a.textSize?188.f:235.2f;
+            text(f.semibold,ui::pleazyngLocalizedText("Preview"),pane+16,y+23,20.8f,right-pane-32,secondary);
+            Rect preview{pane+16,y+40,right-pane-32,h};
+            const auto shade=Color::rgb(0x202938),light=Color::rgb(0x8995a9);
+            list.gradient_rect_h(preview,12,shade,light);
+            list.gradient_rect_h({preview.cx(),preview.y,preview.w/2,preview.h},12,shade.with_alpha(0),shade);
+            auto line=std::string(ui::pleazyngLocalizedText("The quick brown fox jumps over the lazy dog"));
+            const auto& font=s.face==3?f.semibold:f.regular;
+            const float size=(24.f+6.f*std::clamp(s.size,0,3))/factor;
+            float baseline=preview.y+h-22-std::clamp(s.lift,0,2)*h*.22f;
+            float span=std::min(preview.w-32,font.measure(line,size)+24);
+            if(s.background==0)
+                list.rounded_rect({preview.cx()-span/2,baseline-size*factor,span,size*factor*1.4f},4,ink.with_alpha(.78f));
+            if(s.background==1 || s.background==2){
+                for(float offset:{-1.8f,1.8f}){
+                    if(s.background==1 && offset<0)continue;
+                    text(font,line,preview.cx()+offset,baseline+2,size,span-16,ink,Align::center);
+                    if(s.background==2)text(font,line,preview.cx()+offset,baseline-2,size,span-16,ink,Align::center);
+                }
+            }
+            const int colors[]={0xffffff,0xffed56,0x5aebff,0x7afd78};
+            text(font,line,preview.cx(),baseline,size,span-16,Color::rgb(colors[std::clamp(s.color,0,3)]),Align::center);
+            y+=h+60;
+        }
         const bool caption=(current==4 && r.toggle>=0) || (current==12 && index==2) ||
             (current==1 && index==2);
         const float extra=caption && !a.textSize?11.2f:0;

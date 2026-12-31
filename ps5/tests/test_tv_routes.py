@@ -55,7 +55,10 @@ class TvRoutes(unittest.TestCase):
         adapter = (ROOT / "ps5/integrate.py").read_text()
         keys = re.findall(r'^\s*\{"(\w+)",".*?",(?:languages|sizes|backgrounds|delays|\{)', options, re.MULTILINE)
         switches = re.findall(r'toggle\("(\w+)",', options)
-        self.assertEqual(len(set(keys + switches)), 23)
+        self.assertEqual(len(set(keys + switches)), 32)
+        self.assertFalse(set(keys).intersection(switches))
+        self.assertTrue({"motionSmoothing", "hdrOutputMode", "decoderPreference", "hdrPeak"} <= set(keys))
+        self.assertTrue({"aiRestore", "matchVideoRate", "audioPassthrough"} <= set(switches))
         for kind, fields in (("INT", keys), ("BOOL", switches)):
             for key in fields:
                 with self.subTest(field=key):

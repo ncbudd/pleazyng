@@ -33,6 +33,15 @@ int main(int argc,char** argv){
                 assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
             }
         }
+        for(int bg=0;bg<4;bg++){
+            Panel sample;sample.title="Settings";sample.heading="Subtitle style";
+            sample.example={3,bg,bg,bg,2};
+            sample.rows.assign(6,{"Subtitle size","","Extra large"});
+            hui::gfx::DrawList draw;
+            overlay::pleazyngSettings(draw,ctx.fonts,sample,a,[](const std::string&){return 0u;});
+            for(const auto& q:draw.instances())if(q.params[3]==float(hui::gfx::Shape::glyph))
+                assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920 && q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+        }
         for(bool category:{true,false}){
             Panel pane;pane.title="Settings";pane.heading="Playback";pane.clock="11:59 PM";
             pane.settings=category;pane.total=80;pane.first=6;

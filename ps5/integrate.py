@@ -44,6 +44,32 @@ def replace(path, needle, replacement):
 
 def install_subtitle_editor(app):
     source = app / "media/src/evo_subtitle.c"
+    # Keep the stock player's audio and automatic subtitle defaults unless a
+    # profile explicitly supplies an ordered set of subtitle languages.
+    prefs=app / "media/src/evo_langpref.c"
+    replace(prefs, '#include "evo_langpref.h"',
+            '#include "evo_langpref.h"\n#define PLZ_SUB_ORDER_IMPLEMENTATION\n#include "pleazyng/subtitle_order.h"')
+    replace(prefs, '{ return g_subtitle; }', '{ return plz_first_subtitle(g_subtitle); }')
+    replace(prefs, '    if (pref[0]) {', """    if (kind == 's') {
+        int rank=plz_rank_language(c);
+        if (rank>=0) return rank;
+    }
+    if (pref[0]) {""")
+    replace(source, '    if (rank == 2)\n        score += 100;',
+            '    if (rank >= 2)\n        score += 100 + (rank-2)*50;')
+    replace(source,'prospero_subtitle_audio_in(want) && rank == 2',
+            'prospero_subtitle_audio_in(want) && rank >= 2 && evo_lang_is(language ? language->value : NULL, want)')
+    replace(source,'prospero_subtitle_stream_rank(format->streams[best_pgs]) == 2 &&',
+            'prospero_subtitle_stream_rank(format->streams[best_pgs]) >= 2 &&')
+    replace(source,'prospero_subtitle_stream_rank(format->streams[best_stream]) < 2',
+            'prospero_subtitle_stream_rank(format->streams[best_stream]) < prospero_subtitle_stream_rank(format->streams[best_pgs])')
+    replace(source,'if (have_pref && evo_lang_is(tag, pref3))',
+            "if (have_pref && evo_langpref_rank(tag,'s')>=2)")
+    replace(source,'_r = 20;',"_r = 20 + evo_langpref_rank(tag,'s');")
+    # A lower-priority embedded language can be replaced by an explicitly
+    # preferred online one. Respect manual tracks, forced tracks and sidecars.
+    controller=app / "core/src/services/PlaybackController.cpp"
+    replace(controller,'    if (embRank >= 2)',"""    if (embRank >= 2 && embRank >= evo_langpref_rank(evo_langpref_subtitle(), 's'))""")
     replace(source, "#define PROSPERO_SUBTITLE_MAX_CUES 2048",
             "#define PROSPERO_SUBTITLE_MAX_CUES 8192\nstatic unsigned plz_subtitle_track;")
     replace(source, "    evo_subsync_cancel();\n    prospero_subtitle_count = 0;",

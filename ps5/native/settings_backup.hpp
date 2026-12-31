@@ -3,6 +3,7 @@
 
 #include "cJSON.h"
 #include "equalizer.h"
+#include "subtitle_order.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -113,6 +114,7 @@ inline bool writeCorrection(cJSON *settings,const PlzParametric& p){
 struct PortableSettings {
     PlzParametric correction{};
     bool nightMode=false;
+    std::string subtitleOrder;
     StreamControls streaming;
     std::string homeKeys="0123";
     std::vector<std::string> foldedTabs;
@@ -202,6 +204,11 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("groupByServer",next.groupByServer) &&
         boolean("rotateHome",next.rotateHome);
     if(cJSON_GetObjectItemCaseSensitive(settings,"nightMode"))valid=valid && boolean("nightMode",next.nightMode);
+    if(auto order=cJSON_GetObjectItemCaseSensitive(settings,"subtitleOrder")){
+        uint64_t packed=0;
+        if(!cJSON_IsString(order) || !plz_pack_languages(order->valuestring,&packed))valid=false;
+        else next.subtitleOrder=order->valuestring;
+    }
     if(auto keys=cJSON_GetObjectItemCaseSensitive(settings,"homeKeys")){
         if(!cJSON_IsString(keys) || !keys->valuestring || std::strlen(keys->valuestring)!=4)valid=false;
         else{
@@ -268,6 +275,7 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
     cJSON_AddItemToObject(settings,"nightMode",cJSON_CreateBool(value.nightMode));
+    cJSON_AddStringToObject(settings,"subtitleOrder",value.subtitleOrder.c_str());
     if(!writeCorrection(settings,value.correction)){cJSON_Delete(root);return {};}
     value.streaming.writeTo(settings);
     cJSON_AddNumberToObject(settings,"directHeight",value.directHeight);

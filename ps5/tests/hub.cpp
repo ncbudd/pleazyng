@@ -189,6 +189,8 @@ static void reply(const std::string& body,int code=200){
 }
 extern "C" unsigned pleazyng_neural_count(){return 0;}
 extern "C" unsigned pleazyng_anvil_count(){return 0;}
+static std::string appliedOrder;
+extern "C" void pleazyng_subtitle_order(const char* codes){appliedOrder=codes;}
 static bool nightEnabled=false;
 extern "C" void pleazyng_set_night(int enabled){nightEnabled=enabled!=0;}
 static int displayMode=0;
@@ -1339,12 +1341,14 @@ static void profileSwitchChecks(){
 
     PlzParametric correction{1,-20,1,{{1,60,-50,74}}};
     assert(h.saveCorrection("default",correction));
+    assert(h.changeSubtitleOrder("engfra") && appliedOrder=="engfra");
     h.lastRemoval={"evo://plex/video:0:999","Removed in Default"};
     h.removalOwner="default";h.feeds={"https://example.org/default.rss"};
     h.positions["Default book"]={2,10};
     h.parentalUnlockedUntil=std::chrono::steady_clock::now()+std::chrono::hours(1);
     h.home();h.profileMenu();click("Child");
     assert(!h.correction.count && !h.saveCorrection("default",correction));
+    assert(appliedOrder.empty() && h.subtitleOrder.empty());
     assert(h.lastRemoval.title.empty() && h.removalOwner.empty());
     assert(h.feeds.empty() && h.positions.empty() && h.parentalUnlockedUntil.time_since_epoch().count()==0);
     h.savedPicks();
@@ -1379,6 +1383,7 @@ static void profileSwitchChecks(){
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
     assert(h.correction.count==1 && h.correction.bands[0].hz==60);
+    assert(h.subtitleOrder=="engfra" && appliedOrder=="engfra");
     assert(h.feeds.size()==1 && h.feeds.front()=="https://example.org/default.rss" && h.positions.at("Default book").second==10);
     assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
@@ -2110,6 +2115,8 @@ static void settingsPanels(){
     evo::Application::getInstance().settings.portable=R"({
         "schema":1,"resumePlayback":true,"autoPlayNext":true,"skipSegments":0,
         "networkBuffer":0,"matchVideoRate":false,"askStream":true,
+        "decoderPreference":0,"upscaler":1,"aiNetwork":0,"aiRestore":false,"motionSmoothing":0,
+        "hdrOutputMode":0,"hdrPeak":0,"deepBlacks":0,"refreshRateMode":0,
         "audioLanguage":0,"audioOutputChannels":0,"audioPassthrough":false,
         "stereoUpmix":false,"volumeBoost":0,"audioDelayMs":0,"autoSubtitles":true,
         "subtitleLanguage":0,"subtitleFontFace":0,"subtitleSize":1,"subtitleColor":0,
@@ -2122,19 +2129,36 @@ static void settingsPanels(){
         if(category==2)continue; // Connection management has its own route.
         hub.page.pos=category;
         if(category!=1)hub.input(evo::PadButtons::Right);
-        plztv::Panel panel;
-        assert(hub.panelView(panel) && panel.sections.size()==17);
-        assert(panel.settings==(category==1));
-        std::ofstream file("set-"+std::to_string(category));
-        file<<std::quoted(panel.title)<<' '<<std::quoted(panel.heading)<<' '<<std::quoted(panel.hint)<<' '<<std::quoted(panel.version)
-            <<' '<<panel.settings<<' '<<panel.first<<' '<<panel.total<<'\n';
-        for(auto rows:{&panel.sections,&panel.rows}){
-            file<<rows->size()<<'\n';
-            for(const auto& row:*rows)
-                file<<std::quoted(row.title)<<' '<<std::quoted(row.description)<<' '<<std::quoted(row.badge)
-                    <<' '<<row.selected<<' '<<row.toggle<<'\n';
-        }
-        assert(file.good());
+        auto capture=[&](const std::string& name){
+            plztv::Panel panel;
+            assert(hub.panelView(panel) && panel.sections.size()==17);
+            assert(panel.settings==(category==1));
+            std::ofstream file("set-"+name);
+            file<<std::quoted(panel.title)<<' '<<std::quoted(panel.heading)<<' '<<std::quoted(panel.hint)<<' '<<std::quoted(panel.version)
+                <<' '<<panel.settings<<' '<<panel.first<<' '<<panel.total<<'\n';
+            auto& sample=panel.example;
+            file<<sample.size<<' '<<sample.color<<' '<<sample.face<<' '<<sample.background<<' '<<sample.lift<<'\n';
+            for(auto rows:{&panel.sections,&panel.rows}){
+                file<<rows->size()<<'\n';
+                for(const auto& row:*rows)
+                    file<<std::quoted(row.title)<<' '<<std::quoted(row.description)<<' '<<std::quoted(row.badge)
+                        <<' '<<row.selected<<' '<<row.toggle<<'\n';
+            }
+            assert(file.good());
+        };
+        capture(std::to_string(category));
+        auto subpage=[&](const std::string& label,const char* name){
+            int pos=0;
+            while(pos<int(hub.page.rows.size()) && hub.page.rows[pos].label!=label)++pos;
+            assert(pos<int(hub.page.rows.size()));hub.page.pos=pos;
+            hub.input(evo::PadButtons::Cross);assert(hub.page.settingsChild);
+            plztv::Panel view;assert(hub.panelView(view));
+            if(label=="Subtitle style")assert(view.example.size==1 && view.rows.size()==6);
+            if(label=="Video and HDR")assert(view.rows.at(2).toggle==-1 && view.rows.at(3).toggle==0);
+            capture(name);hub.input(evo::PadButtons::Left);assert(hub.page.pos==pos);
+        };
+        if(category==3){subpage("Video and HDR","video");subpage("Sound output","sound");}
+        if(category==4)subpage("Subtitle style","style");
         if(category!=1)hub.input(evo::PadButtons::Left);
         assert(hub.page.route==plz::Route::Settings && hub.page.pos==category);
     }
@@ -2172,7 +2196,7 @@ int main(int argc,char** argv){
         original.hiddenBands={"recent","saved"};
         original.hasPlayerSettings=true;
         original.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6,\"subtitleSize\":3}";
-        original.nightMode=true;
+        original.nightMode=true;original.subtitleOrder="deufraeng";
         original.correction.enabled=1;original.correction.db10=-45;original.correction.count=2;
         original.correction.bands[0]={2,18000,-113,123};
         original.correction.bands[1]={0,50,30,10};
@@ -2180,7 +2204,7 @@ int main(int argc,char** argv){
         plz::PortableSettings restored;
         assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
         assert(restored.homeKeys=="1023" && restored.foldedTabs==original.foldedTabs);
-        assert(restored.nightMode && restored.correction.enabled && restored.correction.count==2 && restored.correction.db10==-45 &&
+        assert(restored.subtitleOrder=="deufraeng" && restored.nightMode && restored.correction.enabled && restored.correction.count==2 && restored.correction.db10==-45 &&
                restored.correction.bands[0].type==2 && restored.correction.bands[0].q100==123 &&
                restored.correction.bands[1].hz==50 && restored.correction.bands[1].db10==30);
         auto corruptBand=encoded;
@@ -2904,12 +2928,21 @@ int main(int argc,char** argv){
         click("Send sound untouched to the receiver");
         click("Advanced");click("Preferred audio");click("French");
         assert(prefs.portable.find("\"audioLanguage\":4")!=std::string::npos);
-        h.back();click("Subtitle languages");click("Automatic subtitles");click("Off");assert(prefs.portable.find("\"autoSubtitles\":false")!=std::string::npos);
-        h.back();click("Advanced");click("Audio delay");click("-50 ms");assert(prefs.portable.find("\"audioDelayMs\":-50")!=std::string::npos);
+        h.back();click("Subtitle languages, in order");click("Add language");click("French");
+        click("Add language");click("Japanese");assert(appliedOrder=="frajpn");
+        click("Japanese");click("Move up");assert(appliedOrder=="jpnfra" && h.portableSettings().subtitleOrder==appliedOrder);
+        click("French");click("Remove");assert(appliedOrder=="jpn");
+        assert(!h.changeSubtitleOrder("engeng") && appliedOrder=="jpn");
+        click("Use player default");assert(appliedOrder.empty());
+        click("Automatic subtitles");click("Automatic subtitles");click("Off");assert(prefs.portable.find("\"autoSubtitles\":false")!=std::string::npos);
+        h.back();h.back();click("Advanced");click("Audio delay");click("-50 ms");assert(prefs.portable.find("\"audioDelayMs\":-50")!=std::string::npos);
         h.back();click("Subtitle style");click("Subtitle size");auto snapshot=prefs.portable;
         prefs.failNextImport=true;click("Large");
         assert(prefs.portable==snapshot && h.page.title=="Subtitle size");
-        h.back();h.back();h.back();click("Playback");click("Playback behavior");click("Intros and credits");click("Ask");
+        h.back();h.back();h.back();click("Playback");click("Video and HDR");
+        click("Motion smoothing");click("ANVIL-S");assert(prefs.portable.find("\"motionSmoothing\":4")!=std::string::npos);
+        click("Motion smoothing");click("ANVIL-M");h.back();click("Sound output");
+        assert(h.page.settingsChild);h.back();click("Playback behavior");click("Intros and credits");click("Ask");
         assert(prefs.portable.find("\"skipSegments\":1")!=std::string::npos);
         assert(prefs.portable.find("\"motionSmoothing\":5")!=std::string::npos);
         prefs.portable=before;h.save();h.back();

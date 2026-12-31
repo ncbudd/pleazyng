@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- PS5 profiles can prioritize up to 12 subtitle languages from 30 choices. Automatic selection checks the order for embedded, online and sidecar subtitles. Clearing the list restores the player preference.
+- PS5 Settings keeps the sidebar open for Video and HDR, Sound output and Subtitle style. The new video controls include the decoder, frame rate, HDR output, motion smoothing and upscaling.
+
 - PS5 now has a Plex server picker with cancel and retry, and separate subtitle, audio and music controls. Night mode reduces peaks in decoded audio.
 - PS5 can show new episode alerts when Home is open. Turn them on in Settings → Notifications for each profile.
 - PS5 adds read-only lists for Simkl, AniList, MyAnimeList, MDBList and Hardcover. Select a title to search connected libraries. Sign-in stays in memory unless you choose to save it in the encrypted profile store.

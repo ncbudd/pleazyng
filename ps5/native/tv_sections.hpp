@@ -358,6 +358,7 @@
             }
             return true;
         }
+        if(page.settingsChild && (keys&Left)){back();return true;}
         if(!history.empty() && history.back().route==Route::Settings && (keys&Left) &&
            !page.gallery && !page.homeFeed && !page.details){back();return true;}
         if(page.route==Route::Settings || page.route==Route::Profiles ||
@@ -541,6 +542,7 @@
         out.search=page.route==Route::Search || page.splitSearch;
         out.keyboard=page.keyboard;out.key=page.key;out.query=page.queryText;
         const Page* categories=page.route==Route::Settings?&page:
+            page.settingsChild && history.size()>=2?&history[history.size()-2]:
             (!history.empty() && history.back().route==Route::Settings?&history.back():nullptr);
         out.settings=categories==&page;
         if(categories && !out.search && size_t(categories->pos)<categories->rows.size()){
@@ -559,6 +561,8 @@
                 out.sections.push_back({categoryTitle(r.label),r.detail,badge,int(i)==categories->pos});
             }
             out.heading=out.sections[categories->pos].title;
+            out.example=page.subtitleSample;
+            if(page.settingsChild)out.heading+="  ·  "+page.title;
             if(categories->pos==16){
                 out.version="PPSA98637";
 #ifdef EVO_PLAYER_VERSION
@@ -584,7 +588,9 @@
                 }
             }
             for(auto& row:out.rows){
-                if(categories->pos==10 || categories->pos==12 || categories->pos==14 ||
+                if(categories->pos==4 && !page.settingsChild && !out.settings && !out.first && &row==&out.rows.front())
+                    row.badge=orderLabel(subtitleOrder);
+                if(categories->pos==10 || (categories->pos==12 && row.title!=i18n::text("Reduce motion",appLanguage)) || categories->pos==14 ||
                    (categories->pos==1 && row.badge.empty() && row.title!=i18n::text("Household setup",appLanguage)))
                     row.description.clear();
                 if(categories->pos==10){
@@ -592,6 +598,7 @@
                         if(row.title==i18n::text(shelfName(Shelf(i)),appLanguage))
                             row.badge=i18n::text(shelves[i].token.empty()?"Not connected":"Connected",appLanguage);
                 }
+                if(!out.settings && page.rows[out.first+size_t(&row-out.rows.data())].settingChoice)continue;
                 if(row.badge==i18n::text("On",appLanguage))row.toggle=1;
                 if(row.badge==i18n::text("Off",appLanguage))row.toggle=0;
             }

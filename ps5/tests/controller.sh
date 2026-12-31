@@ -8,6 +8,9 @@ gcc -std=gnu11 -O2 -pthread -ffunction-sections -fdata-sections -Wl,--gc-section
   -I"$player/pp/include" -I"$player/include" -I"$player/media/include" \
   ps5/tests/frame_step.c "$player/pp/src/pp_playback.c" "$player/pp/src/pp_clock.c" -o "$tmp/frame-step"
 "$tmp/frame-step"
+gcc -std=gnu11 -O2 -Wall -Wextra -Werror -I"$player/include" -I"$player/media/include" \
+    ps5/tests/subtitle_order.c "$player/media/src/evo_langpref.c" -o "$tmp/subtitle-order"
+"$tmp/subtitle-order"
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$player/core/include" \
     ps5/tests/stream_shortcuts.cpp -o "$tmp/stream-shortcuts"
 "$tmp/stream-shortcuts"
@@ -203,7 +206,7 @@ mkdir -p "$tmp/native-settings"
 (cd "$tmp/native-settings" && "$tmp/controller" settings-panels)
 if [[ -n "${PS5_TV_FRAME_DIR:-}" ]]; then
     python3 -B ps5/tests/music_frames.py "$player" "$PS5_TV_FRAME_DIR" \
-        --panels --onboarding --settings-controller "$tmp/controller"
+        --panels --onboarding --settings-controller "$tmp/controller" --review "$PS5_TV_FRAME_DIR/review.html"
 fi
 music_peer="$(realpath ps5/tests/companion.py)"
 for backend in music-peer emby-peer plex-peer; do

@@ -142,8 +142,8 @@ Music, download and sign-in fixtures use test data. The displayed Plex QR
 uses the Flutter test URL. Production pairing uses the server sign-in session.
 Settings and onboarding use 1920×1080. Music and downloads use 2400×1350.
 
-The strict comparison found **0 exact matches out of 31 tested**. The
-remaining 219 reference images, including component and layout variants,
+The strict comparison found **0 exact matches out of 34 tested**. The
+remaining 216 reference images, including component and layout variants,
 have no corresponding frame in this run. A changed pixel differs in at
 least one RGBA channel. Mean absolute RGB error is a fraction of full scale.
 The average can conceal missing actions, different content and focus changes.
@@ -168,11 +168,14 @@ Companion transitions and authentication flows have separate controller tests.
 | onb-11-pin | 594,404 / 2,073,600 | 0.00689 |
 | onb-12-pin-wrong | 595,247 / 2,073,600 | 0.00730 |
 | set-01-root-profiles | 90,612 / 2,073,600 | 0.01240 |
-| set-04-playback | 490,591 / 2,073,600 | 0.03168 |
-| set-06-audio-subs | 199,775 / 2,073,600 | 0.01543 |
+| set-04-playback | 333,249 / 2,073,600 | 0.02804 |
+| set-04-sound-output | 103,712 / 2,073,600 | 0.01400 |
+| set-05-playback-video | 596,632 / 2,073,600 | 0.03780 |
+| set-06-audio-subs | 199,820 / 2,073,600 | 0.01536 |
+| set-07-subtitle-style | 461,761 / 2,073,600 | 0.03694 |
 | set-09-home-sidebar | 199,182 / 2,073,600 | 0.02020 |
 | set-10-appearance | 316,183 / 2,073,600 | 0.02563 |
-| set-14-language | 149,983 / 2,073,600 | 0.01551 |
+| set-14-language | 150,110 / 2,073,600 | 0.01516 |
 | set-15-remote-buttons | 605,720 / 2,073,600 | 0.02823 |
 | set-16-live-tv | 416,495 / 2,073,600 | 0.02079 |
 | set-20-downloads | 282,018 / 2,073,600 | 0.02129 |
@@ -183,11 +186,25 @@ Companion transitions and authentication flows have separate controller tests.
 | set-31-help | 470,597 / 2,073,600 | 0.03733 |
 | set-34-about | 377,772 / 2,073,600 | 0.02539 |
 
-The music backdrop, font rasterization, action icons and grouping in
-Downloads still differ. The two Settings implementations also have
-different category badges, controls, platform options and help text.
-The profile and PIN layouts use the native font atlas. Their account
-details and error messages depend on the actual profile state.
+### Differences visible in the current frames
+
+| Screen group | What still differs |
+| --- | --- |
+| Sign-in | Plex account captions and the server summary omit library counts and connection state when the provider returns only a name. QR alignment, text and focus outlines differ. |
+| Profile picker | Avatar lettering, lock badges, PIN feedback and the profile subtitle use the local profile model. The reference includes server roles. |
+| Playback and Video and HDR | The console leads with the two player subpages. Flutter leads with Play behaviour, then home and away quality. Decoder, HDR and motion choices depend on the player. |
+| Audio and subtitles | PS5 has a separate Advanced row. The sample uses the controller font atlas. Flutter has additional outline, background, sizing and position controls. |
+| Appearance, Home and remote | The number and order of poster, navigation, display and shortcut controls differ. Button assignment currently covers the four Home commands. |
+| Services and accounts | Token-based lists, service status and the visibility of Hardcover differ from the Flutter sign-in states. |
+| Live TV, Downloads and parental controls | Source routing, queue controls and channel or rating locks use different groups and defaults. |
+| Language and notifications | The console exposes Show clock directly. The active PS5 profile can enable episode checks. The unbound Flutter notification fixture shows a disabled switch. |
+| System, Help and About | Backup, troubleshooting, license and platform diagnostics have additional rows and different text. |
+| Music and transfers | The album backdrop, glyphs, action buttons and transfer filters still differ. |
+
+The strict exit code is useful for acceptance. The HTML review keeps the
+unscaled inputs so a reviewer can distinguish layout changes from font,
+test-state and artwork differences. Dynamic playback and live service
+behaviour must be checked independently of these static states.
 
 ## Regression coverage for the December audit
 
@@ -396,8 +413,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   still differ from Flutter. The tests use simulated service responses.
 - **Audio and subtitles** separates language, style, channel, passthrough and
   music preferences. Night mode uses linked gain across the 48 kHz PCM mix
-  and skips the bitstream path. The embedded player exposes a single preferred
-  subtitle language. The ordered fallback list still needs a native equivalent.
+  and skips the bitstream path. Each profile can order up to 12 of the 30 languages
+  understood by the player. The list is portable and applies to language
+  ranking for embedded, online and sidecar subtitles. Existing manual
+  selections and loaded sidecars retain priority. Clearing the list restores
+  the embedded player's default language handling.
 - **Subscription playback** uses the authorized player's audio output. Under
   Music → Apple Music, pair an iPhone through the companion remote and enable
   the music button on that phone. Access ends on disconnect. The phone searches

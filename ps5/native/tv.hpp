@@ -109,7 +109,11 @@ struct Picker {
         return profileColors[index];
     }
 };
+struct SubtitleSample {
+    int size=-1,color=0,face=0,background=0,lift=0;
+};
 struct Panel {
+    SubtitleSample example;
     struct Line {std::string title,description,badge;bool selected=false;int toggle=-1;bool failed=false,queued=false;};
     std::string title,hint,heading,query;
     std::vector<Line> sections,rows,actions;

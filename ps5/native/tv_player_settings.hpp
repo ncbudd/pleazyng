@@ -7,13 +7,13 @@
         int start=0,step=1;
         bool toggle=false;
     };
+    static PlayerChoice toggle(const char* key,const char* label){
+        return PlayerChoice{key,label,{"Off","On"},0,1,true};
+    }
     static vector<PlayerChoice> playerFields(bool sound){
         const vector<string> languages={"Automatic","Italian","English","Spanish","French","German","Portuguese","Japanese"};
         const vector<string> sizes={"Small","Medium","Large","Extra large"};
         const vector<string> backgrounds={"Box","Shadow","Outline","None"};
-        auto toggle=[](const char* key,const char* label){
-            return PlayerChoice{key,label,{"Off","On"},0,1,true};
-        };
         if(!sound)return {
             toggle("resumePlayback","Resume playback"),toggle("autoPlayNext","Play next episode automatically"),
             {"skipSegments","Intros and credits",{"Off","Ask","Automatic"}},
@@ -66,8 +66,83 @@
         else page.hint="Could not save this change. Previous settings restored.";
         return false;
     }
+    string subtitleOrder;
+    static string orderLabel(const string& codes){
+        string result;
+        for(size_t i=0;i+3<=codes.size();i+=3){
+            if(i)result+=", ";
+            result+=codes.substr(i,3);
+        }
+        return result;
+    }
+    bool changeSubtitleOrder(const string& next){
+        uint64_t packed;
+        if(!plz_pack_languages(next.c_str(),&packed))return false;
+        auto previous=subtitleOrder;subtitleOrder=next;
+        if(!persistActiveProfilePreferences()){
+            subtitleOrder=previous;page.hint="Could not save subtitle languages.";return false;
+        }
+        pleazyng_subtitle_order(next.c_str());return true;
+    }
+    void editSubtitleOrder(bool remember=true,int focus=0){
+        show("Subtitle languages, in order","Choose the languages to try first",remember);
+        for(size_t at=0;at<subtitleOrder.size();at+=3){
+            auto code=subtitleOrder.substr(at,3);
+            for(auto& entry:plz_languages)if(code==entry.code){
+                string title=entry.label;
+                add(title,"",std::to_string(1+at/3),[this,at,title]{
+                    show(title,"Change subtitle priority");
+                    auto change=[this,at](int delta){
+                        auto next=subtitleOrder;
+                        if(at+3>next.size())return;
+                        size_t dest=at;
+                        if(!delta)next.erase(at,3);
+                        else{
+                            if((delta<0 && !at) || (delta>0 && at+3>=next.size()))return;
+                            dest=delta>0?at+3:at-3;
+                            for(int i=0;i<3;i++)std::swap(next[dest+i],next[at+i]);
+                        }
+                        if(changeSubtitleOrder(next)){back();editSubtitleOrder(false,int(dest/3));}
+                    };
+                    if(at)add("Move up","","",[change]{change(-1);});
+                    if(at+3<subtitleOrder.size())add("Move down","","",[change]{change(1);});
+                    add("Remove","","",[change]{change(0);});
+                });
+            }
+        }
+        if(subtitleOrder.size()<PLZ_SUB_LIMIT*3)add("Add language","Try another language when earlier choices are unavailable","",[this]{
+            show("Add language","Choose a subtitle language");
+            for(auto& entry:plz_languages){
+                string code=entry.code;bool present=false;
+                for(size_t i=0;i<subtitleOrder.size();i+=3)if(!subtitleOrder.compare(i,3,code))present=true;
+                if(!present)add(entry.label,"",code,[this,code]{
+                    if(changeSubtitleOrder(subtitleOrder+code)){back();editSubtitleOrder(false,int(subtitleOrder.size()/3)-1);}
+                });
+            }
+        });
+        if(!subtitleOrder.empty())add("Use player default","Clear the ordered list","",[this]{
+            if(changeSubtitleOrder(""))editSubtitleOrder(false);
+        });
+        add("Automatic subtitles","Change automatic selection and the default player language","",
+            [this]{playerOptions(true,true,0,SoundGroup::Languages);});
+        page.pos=std::clamp(focus,0,int(page.rows.size())-1);
+    }
     bool nightMode=false;
-    enum class SoundGroup { Root, Languages, Style, Music, Advanced };
+    enum class SoundGroup { Root, Languages, Style, Music, Advanced, Video, Output, Secondary };
+    static vector<PlayerChoice> pictureFields(){
+        return {
+            {"decoderPreference","Decoder",{"Automatic","Hardware","Software"}},
+            {"hdrOutputMode","HDR output",{"Automatic","Off"}},
+            {"hdrPeak","HDR peak brightness",{"Off","800 nits","1000 nits","1500 nits","2000 nits","3000 nits"}},
+            toggle("matchVideoRate","Match the TV to the video's frame rate"),
+            {"refreshRateMode","Refresh rate",{"Off","Always","During playback"}},
+            {"motionSmoothing","Motion smoothing",{"Off","Low","High","Neural","ANVIL-S","ANVIL-M","ANVIL-S Fast","ANVIL-M Fast","Neural Pixel"}},
+            {"upscaler","Upscaler",{"Off","Sharp","AI"}},
+            {"aiNetwork","AI network",{"Automatic","Standard","Large","Maximum","Live"}},
+            toggle("aiRestore","AI restoration"),
+            {"deepBlacks","Deep blacks",{"Off","Low","High"}}
+        };
+    }
     void playerOptions(bool sound,bool remember=true,int focus=0,SoundGroup group=SoundGroup::Root){
         auto* service=Application::getInstance().getSettingsService();
         string data;
@@ -76,33 +151,54 @@
         if(!doc){page.hint="Could not load player preferences.";return;}
         const char* title=!sound?"Playback behavior":group==SoundGroup::Root?"Audio and subtitles":
             group==SoundGroup::Languages?"Subtitle languages":group==SoundGroup::Style?"Subtitle style":
-            group==SoundGroup::Music?"Music sound":"Advanced";
+            group==SoundGroup::Music?"Music sound":group==SoundGroup::Video?"Video and HDR":
+            group==SoundGroup::Output?"Sound output":group==SoundGroup::Secondary?"Secondary subtitles":"Advanced";
         show(title,"Changes apply to this profile when you next start playback.",remember);
         const bool top=sound && group==SoundGroup::Root;
+        page.settingsChild=!top && history.size()>=2 && history[history.size()-2].route==Route::Settings;
         if(top){
-            add("Subtitle languages","","",[this]{playerOptions(true,true,0,SoundGroup::Languages);});
+            add("Subtitle languages, in order","",orderLabel(subtitleOrder),[this]{editSubtitleOrder();});
             add("Subtitle style","","",[this]{playerOptions(true,true,0,SoundGroup::Style);});
         }
-        for(const auto& field:playerFields(sound)){
+        if(group==SoundGroup::Style){
+            auto field=[&](const char* key,int max,int fallback=0){
+                return std::clamp(intField(doc.get(),key,fallback),0,max);
+            };
+            page.subtitleSample={field("subtitleSize",3,1),field("subtitleColor",3),field("subtitleFontFace",3),
+                                 field("subtitleBackground",3),field("subtitleLift",2)};
+        }
+        auto choices=group==SoundGroup::Video?pictureFields():playerFields(sound);
+        if(group==SoundGroup::Style || group==SoundGroup::Output){
+            const vector<string> order=group==SoundGroup::Style?
+                vector<string>{"subtitleSize","subtitleColor","subtitleFontFace","subtitleBackground","subtitleLift"}:
+                vector<string>{"audioPassthrough","stereoUpmix","audioOutputChannels","volumeBoost"};
+            std::stable_sort(choices.begin(),choices.end(),[&](const PlayerChoice& a,const PlayerChoice& b){
+                return std::find(order.begin(),order.end(),a.key)<std::find(order.begin(),order.end(),b.key);
+            });
+        }
+        for(const auto& field:choices){
             int current=playerChoiceIndex(doc.get(),field);
             if(current<0)continue;
-            if(sound){
+            if(sound && group!=SoundGroup::Video){
                 const auto& key=field.key;
                 auto target=key=="subtitleLanguage" || key=="autoSubtitles"?SoundGroup::Languages:
-                    key.rfind("subtitle",0)==0 || key.rfind("secondarySubtitle",0)==0?SoundGroup::Style:
+                    key.rfind("subtitle",0)==0?SoundGroup::Style:
+                    key.rfind("secondarySubtitle",0)==0?SoundGroup::Secondary:
                     key=="volumeBoost" || key=="stereoUpmix"?SoundGroup::Music:
                     key=="audioOutputChannels" || key=="audioPassthrough"?SoundGroup::Root:SoundGroup::Advanced;
-                if(group!=target)continue;
+                if(group==SoundGroup::Output){
+                    if(target!=SoundGroup::Root && target!=SoundGroup::Music)continue;
+                }else if(group!=target)continue;
                 if(key=="audioPassthrough"){
                     add("Send sound untouched to the receiver","Only when the receiver supports it",current?"On":"Off",
-                        [this,field,current]{
+                        [this,field,current,group]{
                             if(!current && nightMode){page.hint="Turn off Night mode first.";return;}
-                            if(changePlayerChoice(field,!current))playerOptions(true,false,page.pos);
+                            if(changePlayerChoice(field,!current))playerOptions(true,false,page.pos,group);
                         });
                     continue;
                 }
             }
-            add(top?"Sound channels":field.label,"",field.options[current],[this,field,current,sound,group]{
+            add(field.key=="audioOutputChannels"?"Sound channels":field.label,"",field.options[current],[this,field,current,sound,group]{
                 const int prior=page.pos;
                 show(field.label,"Choose a value. Circle keeps the existing preference.");
                 for(size_t i=0;i<field.options.size();++i){
@@ -113,7 +209,10 @@
                 }
                 page.pos=current;
             });
+            page.rows.back().settingChoice=!field.toggle;
         }
+        if(group==SoundGroup::Style)
+            add("More options","Secondary subtitle style","",[this]{playerOptions(true,true,0,SoundGroup::Secondary);});
         if(top){
             add("Night mode","Quieter peaks and clearer dialogue",nightMode?"On":"Off",[this]{
                 auto* service=Application::getInstance().getSettingsService();

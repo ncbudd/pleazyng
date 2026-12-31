@@ -148,7 +148,7 @@ struct Row {
     int index=-1,year=0;
     bool completed=false;
     const char* icon="../icons/icon_folder.png";
-    bool plexArt=false;
+    bool plexArt=false,settingChoice=false;
     bool watched()const{
         if(!item)return completed;
         return !item->live && item->played && !(item->resume>0 && item->resume<item->duration);
@@ -201,7 +201,8 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool keyboard=true,splitSearch=false;
     Action options{},find{},hold{};
     string galleryHelp{};
-    bool plexServers=false;
+    bool plexServers=false,settingsChild=false;
+    plztv::SubtitleSample subtitleSample{};
     std::chrono::steady_clock::time_point plexRetry{};
     plztv::LinkView::Mode plexLink=plztv::LinkView::Mode::Active;
 };
@@ -928,6 +929,10 @@ struct Hub {
     }
     void playbackSettings(bool remember=true){
         show("Playback","Changes take effect when opening a video",remember);
+        if(projectingSettings || (!history.empty() && history.back().route==Route::Settings)){
+            add("Video and HDR","","",[this]{playerOptions(true,true,0,SoundGroup::Video);});
+            add("Sound output","","",[this]{playerOptions(true,true,0,SoundGroup::Output);});
+        }
         add("Playback diagnostics","Display mode, ANVIL timing and Multiview frame counts","",[this]{playbackDiagnostics();});
         add("Dolby Vision","Reconstruct Profile 7 FEL and request onboard Dolby Vision when available",autoFel?"Auto":"Off",[this]{
             autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
@@ -967,7 +972,7 @@ struct Hub {
         value.clockFormat=static_cast<int>(appearance.clockFormat);
         value.posterBadges=appearance.badges;
         value.streaming=padControls;
-        value.correction=correction;value.nightMode=nightMode;
+        value.correction=correction;value.nightMode=nightMode;value.subtitleOrder=subtitleOrder;
         value.directHeight=pcQuality.height;
         value.directFps=pcQuality.fps;
         value.directHevc=pcQuality.hevc;
@@ -1119,6 +1124,7 @@ struct Hub {
     }
     bool resetNativeSettings(){
         homeKeys="0123";foldedTabs.clear();
+        subtitleOrder.clear();pleazyng_subtitle_order("");
         nightMode=false;pleazyng_set_night(0);
         appearance={};catalogList=false;pcQuality={};padControls={};correction={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
