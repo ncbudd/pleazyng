@@ -12,6 +12,9 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
     assert(layout.bytes && layout.fused && layout.passes==spec.count-1);
     assert(layout.tensors[0].bytes()==size_t(w)*h*6*sizeof(float));
     assert(layout.tensors[spec.count].bytes()==size_t(w)*h*3*sizeof(float));
+    const auto& input=layout.tensors[0];
+    const auto& output=layout.tensors[spec.count];
+    assert(input.offset+input.bytes()<=output.offset || output.offset+output.bytes()<=input.offset);
     const auto& conv=spec.layers[layout.passes-1];
     const auto pass=layout.dispatch(conv);
     assert(pass.tensors[2]==spec.count && (pass.params[2][3]&4));

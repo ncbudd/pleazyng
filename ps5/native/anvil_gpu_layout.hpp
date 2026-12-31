@@ -208,6 +208,23 @@ struct Layout {
             placed[insert]=id;
             ++count;
         }
+        // The frame buffer input and final RGB output use different host
+        // ownership transitions. Keep them disjoint even when the graph's
+        // neural tensors would otherwise allow the terminal result to reuse
+        // the input allocation after the first layer has consumed it.
+        Tensor& input=layout.tensors[0];
+        Tensor& output=layout.tensors[graph.count];
+        if(input.offset<output.offset+output.bytes() && output.offset<input.offset+input.bytes()){
+            size_t offset=layout.bytes;
+            const size_t remainder=offset%alignment;
+            if(remainder){
+                if(offset>std::numeric_limits<size_t>::max()-(alignment-remainder))return {};
+                offset+=alignment-remainder;
+            }
+            if(offset>std::numeric_limits<size_t>::max()-output.bytes())return {};
+            output.offset=offset;
+            layout.bytes=offset+output.bytes();
+        }
         return layout;
     }
 };

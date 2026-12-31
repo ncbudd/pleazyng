@@ -141,7 +141,7 @@ class GraphQueue {
     AgcBuffer model,arena;
     AgcFence fence;
     const plz_spec& spec;
-    const int w,h;
+    const int quality,w,h;
     const Layout layout;
     AgcMemory memory;
     uint8_t *mapped;
@@ -182,10 +182,10 @@ class GraphQueue {
     }
 public:
     GraphQueue(AgcQueue q,AgcCommandBuffer c,AgcComputePipeline p,AgcBuffer weights,AgcBuffer storage,
-               AgcFence f,const plz_spec& graph,int width,int height,
+               AgcFence f,const plz_spec& graph,int modelQuality,int width,int height,
                AgcMemory backing=nullptr,void *address=nullptr,bool retainedModel=false)
         :queue(q),cmd(c),pipeline(p),model(weights),arena(storage),fence(f),spec(graph),
-         w(width),h(height),layout(Layout::plan(graph,width,height,256)),
+         quality(modelQuality),w(width),h(height),layout(Layout::plan(graph,width,height,256)),
          memory(backing),mapped(static_cast<uint8_t*>(address)),modelReady(retainedModel){}
     int borrow(float*& input,float*& output){
         if(!memory || !mapped || !layout.bytes || failed)return PLZ_REFINE_UNAVAILABLE;
@@ -205,8 +205,7 @@ public:
     static int execute(plz_compute *frame,int64_t deadline,int64_t (*now)()){
         if(!frame || !frame->context || !now)return PLZ_REFINE_UNAVAILABLE;
         auto& graph=*static_cast<GraphQueue*>(frame->context);
-        if((graph.spec.count!=36 && graph.spec.count!=46) ||
-           !plz_compute_matches(frame,graph.spec.count==36?1:2,graph.w,graph.h))
+        if(!plz_compute_matches(frame,graph.quality,graph.w,graph.h))
             return PLZ_REFINE_UNAVAILABLE;
         if(graph.busy && graph.drain(0)!=AGC_OK)return PLZ_REFINE_DEADLINE;
         if(deadline && now()>=deadline)return PLZ_REFINE_DEADLINE;

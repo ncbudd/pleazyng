@@ -1284,7 +1284,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     const int pixel_blend=pixel || (eligible && s->anvil_cooldown);
     if(try_anvil && !s->refine && !plz_anvil_expired(deadline))
         s->refine=av_mallocz(sizeof(*s->refine));
-    // Both ANVIL models target SDR. Preserve HDR transfer and gamut
+    // ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
                            .pixel=pixel_blend,.cpu_flags=av_get_cpu_flags()};

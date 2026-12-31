@@ -215,7 +215,7 @@ class Runtime {
     session_.width = width;
     session_.height = height;
     session_.graph = new (std::nothrow) plzanvil::GraphQueue(
-        queue_, session_.command, pipeline_.get(), model_, session_.arena, session_.fence, *spec, width,
+        queue_, session_.command, pipeline_.get(), model_, session_.arena, session_.fence, *spec, quality, width,
         height, session_.backing, session_.mapped, modelReady_);
     return session_.graph != nullptr;
   }

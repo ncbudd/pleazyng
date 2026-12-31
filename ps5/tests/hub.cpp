@@ -2969,6 +2969,7 @@ int main(int argc,char** argv){
         click("Skip forward");click("30 s");
         click("Video and HDR");
         click("Motion smoothing");click("ANVIL-S");assert(prefs.portable.find("\"motionSmoothing\":4")!=std::string::npos);
+        click("Motion smoothing");click("ANVIL-Compact");assert(prefs.portable.find("\"motionSmoothing\":9")!=std::string::npos);
         click("Motion smoothing");click("ANVIL-M");h.back();click("Sound output");
         assert(h.page.settingsChild);h.back();click("Advanced");click("Playback behavior");click("Intros and credits");click("Ask");
         assert(prefs.portable.find("\"skipSegments\":1")!=std::string::npos);

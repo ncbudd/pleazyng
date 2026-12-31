@@ -24,10 +24,14 @@ static std::vector<char> load(const char *path){
 }
 
 static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
-                const plz_spec& spec,const char *path,int w,int h){
+                const plz_spec& spec,int quality,const char *path,int w,int h){
+    auto fail=[&](const char *where){
+        std::fprintf(stderr,"ANVIL quality %d at %dx%d: %s\n",quality,w,h,where);
+        std::exit(1);
+    };
     const auto layout=plzanvil::Layout::plan(spec,w,h,256);
     auto weights=load(path);
-    if(!layout.bytes || weights.size()!=size_t(spec.floats)*4)std::exit(1);
+    if(!layout.bytes || weights.size()!=size_t(spec.floats)*4)fail("invalid graph or weights");
     AgcBufferDesc desc=AGC_BUFFER_DESC_INIT;
     desc.usage=AGC_BUFFER_USAGE_STORAGE_BIT;
     desc.flags=AGC_BUFFER_CREATE_UPLOAD_BIT;
@@ -53,36 +57,47 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     CHECK(agcCreateFence(device,&fenceDesc,&fence));
     const auto& output=layout.tensors[spec.count];
     std::vector<float> pixels(output.bytes()/sizeof(float),-5.f);
-    plzanvil::GraphQueue graph(queue,cmd,pipeline,model,arena,fence,spec,w,h);
+    plzanvil::GraphQueue graph(queue,cmd,pipeline,model,arena,fence,spec,quality,w,h);
     if(plzanvil::recordGraph(cmd,pipeline,model,arena,spec,w-1,h,false)!=AGC_ERROR_INVALID_ARGUMENT ||
-       graph.submit(source.data(),input.bytes()-1)!=AGC_ERROR_INVALID_ARGUMENT)std::exit(1);
+       graph.submit(source.data(),input.bytes()-1)!=AGC_ERROR_INVALID_ARGUMENT)fail("invalid-input rejection");
     // The first upload can expire before the initial arena acquisition.
     // Its recording must remain valid for the next pair, without a fence.
-    if(graph.submit(source.data(),input.bytes(),1,[]()->int64_t{return 1;})!=AGC_ERROR_TIMEOUT ||
-       graph.inFlight())std::exit(1);
+    const int32_t expired=graph.submit(source.data(),input.bytes(),1,[]()->int64_t{return 1;});
+    if(expired!=AGC_ERROR_TIMEOUT || graph.inFlight()){
+        std::fprintf(stderr,"pre-submit result=%d inFlight=%d\n",expired,int(graph.inFlight()));
+        fail("pre-submit timeout");
+    }
     AgcCommandBufferState initial{};
     CHECK(agcGetCommandBufferState(cmd,&initial));
-    if(initial!=AGC_COMMAND_BUFFER_STATE_EXECUTABLE)std::exit(1);
+    if(initial!=AGC_COMMAND_BUFFER_STATE_EXECUTABLE)fail("initial command state");
     for(int frame=0;frame<3;frame++){
         source[0]=float(frame);
         CHECK(graph.submit(source.data(),input.bytes()));
         if(!graph.inFlight() || graph.submit(source.data(),input.bytes())!=AGC_ERROR_BUSY ||
-           graph.finish(pixels.data(),output.bytes()-1,1000000)!=AGC_ERROR_INVALID_ARGUMENT)std::exit(1);
+           graph.finish(pixels.data(),output.bytes()-1,1000000)!=AGC_ERROR_INVALID_ARGUMENT)fail("in-flight exclusion");
         if(frame==1){
             pixels[0]=-5.f;
             if(graph.finish(pixels.data(),output.bytes(),0)!=AGC_ERROR_TIMEOUT ||
                graph.finish(pixels.data(),output.bytes(),1000000)!=AGC_ERROR_INVALID_STATE ||
-               graph.submit(source.data(),input.bytes())!=AGC_ERROR_BUSY)std::exit(1);
+               graph.submit(source.data(),input.bytes())!=AGC_ERROR_BUSY)fail("timed-out fence exclusion");
             CHECK(graph.drain(1000000));
-            if(pixels[0]!=-5.f)std::exit(1);
+            if(pixels[0]!=-5.f)fail("timeout changed output");
         }else CHECK(graph.finish(pixels.data(),output.bytes(),1000000));
-        if(graph.inFlight())std::exit(1);
+        if(graph.inFlight())fail("fence not retired");
         AgcCommandBufferState state{};
         CHECK(agcGetCommandBufferState(cmd,&state));
-        if(state!=(frame?AGC_COMMAND_BUFFER_STATE_EXECUTABLE:AGC_COMMAND_BUFFER_STATE_INITIAL))std::exit(1);
+        if(state!=(frame?AGC_COMMAND_BUFFER_STATE_EXECUTABLE:AGC_COMMAND_BUFFER_STATE_INITIAL))fail("command reset state");
     }
-    plz_compute frame{spec.count==36?1:2,w,h,source.data(),pixels.data(),
+    plz_compute frame{quality,w,h,source.data(),pixels.data(),
                       input.bytes(),output.bytes(),&graph,plzanvil::GraphQueue::execute};
+    if(quality==PLZ_ANVIL_COMPACT_QUALITY){
+        // A compact graph must be checked against the compact runtime key,
+        // not inferred from an older S/M layer-count convention.
+        frame.quality=2;
+        if(frame.run(&frame,0,[]()->int64_t{return 0;})!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())
+            fail("compact rejected the wrong model key");
+        frame.quality=quality;
+    }
     // Each model and resolution starts its own submission window.
     static thread_local int64_t elapsed;
     elapsed=0;
@@ -90,18 +105,18 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     pixels[0]=-8.f;
     if(frame.run(&frame,1,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight()){
         std::fprintf(stderr,"%dx%d: expired frame reached submission\n",w,h);
-        std::exit(1);
+        fail("expired frame reached submission");
     }
     elapsed=0;
     if(frame.run(&frame,2,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight() || pixels[0]!=-8.f){
         std::fprintf(stderr,"%dx%d: expired upload reached submission\n",w,h);
-        std::exit(1);
+        fail("expired upload reached submission");
     }
     elapsed=0;
     if(frame.run(&frame,3,tick)!=PLZ_REFINE_DEADLINE || !graph.inFlight() || pixels[0]!=-8.f){
         std::fprintf(stderr,"%dx%d: post-submit timeout failed (tick=%lld, pending=%d)\n",
                      w,h,static_cast<long long>(elapsed),int(graph.inFlight()));
-        std::exit(1);
+        fail("post-submit timeout failed");
     }
     CHECK(graph.drain(1000000));
     // The fence signaled, but the remaining budget elapsed before the
@@ -109,31 +124,31 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     elapsed=0;
     if(frame.run(&frame,4,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight() || pixels[0]!=-8.f){
         std::fprintf(stderr,"%dx%d: expired fence copied stale output or retained ownership\n",w,h);
-        std::exit(1);
+        fail("expired fence copied stale output or retained ownership");
     }
     elapsed=0;
-    if(frame.run(&frame,5,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight())std::exit(1);
+    if(frame.run(&frame,5,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight())fail("fence retirement timeout");
     if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight()){
         std::fprintf(stderr,"%dx%d: graph did not recover after drain\n",w,h);
-        std::exit(1);
+        fail("graph did not recover after drain");
     }
     // Reuse the same queue across matrix changes, then return to RGB.
     frame.pair_format=48;
-    if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())std::exit(1);
+    if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())fail("invalid matrix accepted");
     for(int format:{PLZ_PAIR_709,PLZ_PAIR_709,PLZ_PAIR_601,PLZ_PAIR_RGB}){
         frame.pair_format=format;
-        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())std::exit(1);
+        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())fail("matrix switch dispatch");
     }
     frame.delta_flags=PLZ_DELTA;
-    if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())std::exit(1);
+    if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())fail("RGB delta rejected");
     frame.pair_format=PLZ_PAIR_709;
     for(int flags:{int(PLZ_DELTA),PLZ_DELTA|PLZ_FULL|PLZ_TEN,0}){
         frame.pair_format=PLZ_PAIR_709|(flags&(PLZ_FULL|PLZ_TEN));
         frame.delta_flags=flags&PLZ_DELTA;
         std::memset(frame.output,0x55,frame.output_bytes);
-        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())std::exit(1);
+        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())fail("YUV projection dispatch");
         if(flags && reinterpret_cast<unsigned char*>(frame.output)[plz_result_bytes(&frame)]!=0x55)
-            std::exit(1);
+            fail("delta projection wrote beyond its result span");
     }
     CHECK(agcDestroyFence(fence));
     CHECK(agcDestroyCommandBuffer(cmd));
@@ -185,8 +200,10 @@ static void checkResize(const AgcShaderReflection& ref){
     };
     // Ticks 1/2 precede setup, 3 follows teardown and 4 follows creation.
     // An expired cache hit must not receive another setup retry.
-    if(prepare(2,240,144,4)!=PLZ_REFINE_SESSION_READY_LATE || frame.input || frame.output ||
-       frame.end_frame || prepare(2,240,144,3)!=PLZ_REFINE_DEADLINE)std::exit(1);
+    const int setup=prepare(2,240,144,4);
+    if(setup!=PLZ_REFINE_SESSION_READY_LATE || frame.input || frame.output || frame.end_frame)std::exit(1);
+    const int cached=prepare(2,240,144,3);
+    if(cached!=PLZ_REFINE_DEADLINE)std::exit(1);
     if(prepare(2,240,144,0)!=PLZ_REFINE_APPLIED || !plz_compute_matches(&frame,2,240,144))std::exit(1);
     float *input=frame.input,*output=frame.output;
     if(prepare(2,128,80,3)!=PLZ_REFINE_DEADLINE || frame.input!=input || frame.output!=output ||
@@ -222,7 +239,7 @@ static void checkResize(const AgcShaderReflection& ref){
     static std::promise<void> locked,release;
     static int ticks=0;
     auto holder=std::async(std::launch::async,[&](){
-        return other.prepare(&other,2,64,48,100,[]()->int64_t{
+        int result=other.prepare(&other,2,64,48,100,[]()->int64_t{
             if(++ticks==2){
                 locked.set_value();
                 if(release.get_future().wait_for(std::chrono::seconds(5))!=std::future_status::ready)
@@ -230,14 +247,16 @@ static void checkResize(const AgcShaderReflection& ref){
             }
             return ticks;
         });
+        return result;
     });
-    if(locked.get_future().wait_for(std::chrono::seconds(5))!=std::future_status::ready)std::exit(1);
+    auto lockStatus=locked.get_future().wait_for(std::chrono::seconds(5));
+    if(lockStatus!=std::future_status::ready)std::exit(1);
     if(prepare(2,64,48,100)!=PLZ_REFINE_DEADLINE ||
        frame.run(&frame,100,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
     release.set_value();
     if(holder.get()!=PLZ_REFINE_APPLIED || prepare(2,64,48,0)!=PLZ_REFINE_APPLIED)std::exit(1);
     std::puts("Contended playback preparation and dispatch skipped without blocking");
-    for(int quality:{1,2}){
+    for(int quality:{1,2,int(PLZ_ANVIL_COMPACT_QUALITY)}){
         if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||
            !plz_compute_matches(&frame,quality,3840,2160))std::exit(1);
         frame.input[0]=0.5f;
@@ -257,10 +276,9 @@ static void checkResize(const AgcShaderReflection& ref){
         frame.end_frame(&frame);
         if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_APPLIED || other.end_frame)std::exit(1);
     }
-    if(prepare(PLZ_ANVIL_COMPACT_QUALITY,112,96,0)!=PLZ_REFINE_APPLIED ||
+    if(prepare(PLZ_ANVIL_COMPACT_QUALITY,112,96,0)!=PLZ_REFINE_APPLIED || frame.end_frame ||
        !plz_compute_matches(&frame,PLZ_ANVIL_COMPACT_QUALITY,112,96) ||
        frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
-    frame.end_frame(&frame);
     // Releasing a decoder between alignment and submission must unlock
     // the arena without attempting to free the borrowed ranges.
     if(prepare(1,640,480,0)!=PLZ_REFINE_APPLIED || !frame.end_frame)std::exit(1);
@@ -309,8 +327,9 @@ int main(int argc,char **argv){
     const plz_spec *specs[]={&plz_s,&plz_m,&plz_l};
     for(int i=0;i<3;i++){
         const auto& spec=*specs[i];
-        run(device,queue,pipeline.get(),spec,argv[i+2],112,96);
-        run(device,queue,pipeline.get(),spec,argv[i+2],3840,2160);
+        const int quality=i==0?1:i==1?2:PLZ_ANVIL_COMPACT_QUALITY;
+        run(device,queue,pipeline.get(),spec,quality,argv[i+2],112,96);
+        run(device,queue,pipeline.get(),spec,quality,argv[i+2],3840,2160);
     }
     CHECK(pipeline.close());
     CHECK(agcDestroyQueue(queue));

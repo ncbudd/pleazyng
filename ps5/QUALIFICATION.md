@@ -281,7 +281,7 @@ The `pixel` object uses quality 5 and the exact source dimensions. The
 
 **ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (128 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. Fast tries the smaller graph on the next pair and keeps the active model weights in memory. If motion alone exhausts the budget or the smallest graph still misses, it backs off for up to 24 eligible midpoints. Restoring one resolution step requires 120 consecutive corrections using at most three quarters of the interval. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
 
-**ANVIL-Compact** is a separate full-resolution model choice backed by the upstream D-unet-s-nomv capacity-sweep checkpoint (129K parameters). It keeps source dimensions for inference and does not use the Fast downscaling path. Its checkpoint uses the upstream basic prealignment training path, while the existing S/M models use smoothed prealignment, so equivalent output quality is not claimed. The ONNX graph, packed weights, CPU reference samples and GPU layouts are source checked. Its 4K 41.67 ms target and physical console behavior remain unqualified; the upstream mobile 1080p latency is not PS5 or 4K evidence.
+**ANVIL-Compact** is a separate full-resolution model choice backed by the upstream D-unet-s-nomv capacity-sweep checkpoint (129K parameters). Select it in PS5 Settings → Video and HDR → Motion smoothing. It keeps source dimensions for inference and does not use the Fast downscaling path. Its checkpoint uses the upstream basic prealignment training path, while the existing S/M models use smoothed prealignment, so equivalent output quality is not claimed. The ONNX graph, packed weights, CPU reference samples and GPU layouts are source checked. Its 4K 41.67 ms target and physical console behavior remain unqualified; the upstream mobile 1080p latency is not PS5 or 4K evidence.
 
 The motion search divides pictures into 24 bands. At heights of 480 or
 more, decoder surface copies and NV12 unpacking use the same workers
@@ -1022,9 +1022,14 @@ after submission must drain before the next successful frame. The pipeline
 must reject truncated reflection data and a mismatched address window
 before creating a shader.
 Generic OpenAGC does not execute shaders. Use the desktop reference test for
-pixel accuracy. The embedded player lazily binds each decoder to a
+pixel accuracy. Its runtime test also covers 4K mapped-arena borrow and
+release for S, M and Compact. The graph carries the explicit model quality
+key, so Compact is not inferred from S/M layer counts. The layout reserves a
+separate final RGB range when graph liveness would otherwise place it over the
+decoder input range; the command validator requires separate ownership
+transitions for those ranges. The embedded player lazily binds each decoder to a
 process-owned OpenAGC device and direct Prospero compute queue. It creates the
-matching S or M graph, model buffer, arena, command buffer and fence on demand,
+matching S, M or Compact graph, model buffer, arena, command buffer and fence on demand,
 dispatches both Normal and Fast modes, and keeps CPU ANVIL as the fallback when
 the runtime, capability, allocation or dispatch is unavailable. The queue and
 all buffers remain owned until a submitted fence is retired. The packaged game

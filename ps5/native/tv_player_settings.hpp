@@ -142,7 +142,7 @@
             {"hdrPeak","HDR peak brightness",{"Off","800 nits","1000 nits","1500 nits","2000 nits","3000 nits"}},
             toggle("matchVideoRate","Match the TV to the video's frame rate"),
             {"refreshRateMode","Refresh rate",{"Off","Always","During playback"}},
-            {"motionSmoothing","Motion smoothing",{"Off","Low","High","Neural","ANVIL-S","ANVIL-M","ANVIL-S Fast","ANVIL-M Fast","Neural Pixel"}},
+            {"motionSmoothing","Motion smoothing",{"Off","Low","High","Neural","ANVIL-S","ANVIL-M","ANVIL-S Fast","ANVIL-M Fast","Neural Pixel","ANVIL-Compact"}},
             {"upscaler","Upscaler",{"Off","Sharp","AI"}},
             {"aiNetwork","AI network",{"Automatic","Standard","Large","Maximum","Live"}},
             toggle("aiRestore","AI restoration"),
