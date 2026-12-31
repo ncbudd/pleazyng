@@ -8,6 +8,9 @@ gcc -std=gnu11 -O2 -pthread -ffunction-sections -fdata-sections -Wl,--gc-section
   -I"$player/pp/include" -I"$player/include" -I"$player/media/include" \
   ps5/tests/frame_step.c "$player/pp/src/pp_playback.c" "$player/pp/src/pp_clock.c" -o "$tmp/frame-step"
 "$tmp/frame-step"
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$player/core/include" \
+    ps5/tests/stream_shortcuts.cpp -o "$tmp/stream-shortcuts"
+"$tmp/stream-shortcuts"
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I"$player/addons/include" -Iconsole/common \
     ps5/tests/recording.cpp -lssl -lcrypto -o "$tmp/recording"
 python3 ps5/tests/recording.py "$tmp/recording"

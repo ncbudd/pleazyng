@@ -6,7 +6,7 @@
     PcStream::Quality pcQuality;
     StreamControls padControls;
     void streamingControls(bool remember=true){
-        show("Streaming controls","Touchpad + L3 suspends or resumes game input. Touchpad + Options closes the session.",remember);
+        show("Streaming controls","Touchpad + L3 pauses input. Use Touchpad + R3 in Multiview. Touchpad + Options closes the session.",remember);
         auto refresh=[this]{
             int pos=page.pos;pcQuality.mbps=padControls.mbps;bool saved=save();
             streamingControls(false);page.pos=pos;

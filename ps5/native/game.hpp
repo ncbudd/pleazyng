@@ -3,13 +3,11 @@
 // /roku media endpoints serve both Steam and Moonlight workers.
     ConsoleVideo gameDecoder;
     uint32_t gameVersion=0;
-    struct Game {
+    struct Game : StreamShortcuts {
         string base,key,lastInput;
         uint64_t frame=0,audio=0;
         bool avc=false,stereo=false,analog=false,videoPending=false,audioPending=false,padPending=false;
         bool alongside=false,large=true,direct=false;
-        uint32_t lastButtons=0;
-        bool suspended=false,consumeChord=false;
         vector<string> input;
         bool live()const{return direct || !key.empty();}
     } game;
@@ -112,23 +110,18 @@
     bool gamePad(uint32_t keys,int lx,int ly,int rx,int ry,int lt,int rt,const PcStream::Pad* extra=nullptr){
         using namespace PadButtons;
         if(!visible || !game.live())return false;
-        uint32_t pressed=keys & ~game.lastButtons;game.lastButtons=keys;
-        if((keys&TouchPad) && (keys&Options)){endGame("Game closed");abandonResolution();return true;}
-        if((keys&TouchPad) && (keys&L3) && (pressed&(TouchPad|L3)) && !game.consumeChord){
-            game.suspended=!game.suspended;game.consumeChord=true;
-            if(game.suspended){
-                if(game.direct)PcStream::feedback().motors=0;
-                else{game.input.clear();game.lastInput.clear();}
-            }
+        uint32_t pressed=0;
+        const bool wasSuspended=game.suspended;
+        auto route=game.route(keys,lt,rt,game.direct,game.alongside,pressed);
+        if(route==StreamShortcuts::Route::Close){endGame("Game closed");abandonResolution();return true;}
+        if(game.suspended && !wasSuspended){
+            if(game.direct)PcStream::feedback().motors=0;
+            else{game.input.clear();game.lastInput.clear();}
         }
-        if(!(keys&(TouchPad|L3)))game.consumeChord=false;
-        if(game.suspended || game.consumeChord){
-            keys=0;lx=ly=rx=ry=128;lt=rt=0;extra=nullptr;
-        }
-        if((keys&TouchPad) && (!game.direct || (keys&Options) || game.alongside)){
+        if(route==StreamShortcuts::Route::Layout){
             if(mosaic.active){
                 if(pressed&Triangle){
-                    game.large=!game.large;
+                    game.large=!game.large;mosaic.editing=false;
                     if(game.large)mosaic.move(int(panes.size())-mosaic.focus);
                 }
                 if(!game.large && !editStack(pressed)){
@@ -142,6 +135,8 @@
                     if(pressed&Down)mosaic.mute();
                 }
             }
+        }
+        if(route!=StreamShortcuts::Route::Forward){
             keys=0;lx=ly=rx=ry=128;lt=rt=0;extra=nullptr;
         }
         keys=gameButtons(keys);

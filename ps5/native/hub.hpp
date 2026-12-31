@@ -19,6 +19,7 @@
 #include "settings_backup.hpp"
 #include "subtitle_store.hpp"
 #include "playlist_edit.hpp"
+#include "stream_shortcuts.hpp"
 #if __has_include("trakt_client.h")
 #include "trakt_client.h"
 #else
@@ -2169,7 +2170,10 @@ struct Hub {
             string title=game.large?"Touchpad + Options  Close":
                 "Hold Touchpad    Triangle  Fullscreen    L1 / R1  Pane    Left  Mix    L2 / R2  Volume  "+
                 std::to_string(mosaic.gain[mosaic.focus])+"%";
-            if(game.suspended)title="Input suspended    Touchpad + L3  Resume    Touchpad + Options  Close";
+            if(!game.large && mosaic.editing)title="Hold Touchpad    D-pad  Move    L1 / R1  Resize    Cross  Done";
+            else if(!game.large && mosaic.floating)title="Hold Touchpad    L3  Move / resize    Triangle  Fullscreen    L1 / R1  Pane";
+            if(game.suspended)title=string("Input suspended    Touchpad + ")+(game.alongside?"R3":"L3")+
+                "  Resume    Touchpad + Options  Close";
             if(game.direct && pw>0 && ph>0)
                 title+="   "+std::to_string(pw)+" × "+std::to_string(ph)+(computer.hardware()?"  Native":"  FFmpeg");
             p.title=title.c_str();
