@@ -33,6 +33,8 @@ cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/motio
 "$tmp/motion-pacing"
 cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/switch2 console/tests/pane_budget.c -o "$tmp/pane-budget"
 "$tmp/pane-budget"
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/switch2 console/tests/hdr_policy.c -lm -o "$tmp/hdr-policy"
+"$tmp/hdr-policy"
 cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/pane_output.c -o "$tmp/pane-output"
 "$tmp/pane-output"
 cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/grid_stats.c -o "$tmp/grid-stats"

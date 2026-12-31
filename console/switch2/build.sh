@@ -38,14 +38,25 @@ if cc -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -I"$app/source"
     -o "$work/fel-test-sanitize" 2>/dev/null; then
   ASAN_OPTIONS=detect_leaks=0 "$work/fel-test-sanitize"
 fi
-python3 - "$app/source/gfx_gl.c" "$work/hdr.frag" <<'PY'
-import ast, pathlib, sys
+python3 - "$app/source/gfx_gl.c" "$app/source/hdr_output.c" "$work" <<'PY'
+import ast, pathlib, re, sys
 source = pathlib.Path(sys.argv[1]).read_text()
-literals = source.split('const char *const VIDEO_HDR_FRAGMENT_SHADER =', 1)[1].split('// A video program',1)[0]
+literals = source.split('const char *const VIDEO_HDR_FRAGMENT_SHADER =', 1)[1].split('// A video program', 1)[0]
 shader = ''.join(ast.literal_eval(line.split('//')[0].strip().rstrip(';')) for line in literals.splitlines() if line.strip().startswith('"'))
-pathlib.Path(sys.argv[2]).write_text(shader)
+out = pathlib.Path(sys.argv[3])
+(out / 'hdr.frag').write_text(shader)
+native = pathlib.Path(sys.argv[2]).read_text()
+def strings_between(start, end):
+    part = native.split(start, 1)[1].split(end, 1)[0]
+    return ''.join(ast.literal_eval(x) for x in re.findall(r'"(?:\\.|[^"\\])*"', part))
+(out / 'hdrout.vert').write_text(strings_between('const char *const HDR_VERTEX_SHADER =', 'static const char *const HDR_FRAGMENT_HEAD'))
+(out / 'hdrout.frag').write_text(
+    strings_between('const char *const HDR_FRAGMENT_HEAD =', 'static const char *const HDR_FRAGMENT_TAIL') +
+    strings_between('const char *const HDR_FRAGMENT_TAIL =', 'typedef struct {'))
 PY
-glslangValidator "$work/hdr.frag"
+glslangValidator "$work/hdr.frag" "$work/hdrout.vert" "$work/hdrout.frag"
+grep -Fq -- '-Wl,--wrap=gsvCreateImage' "$app/Makefile"
+grep -Fq -- '-Wl,--wrap=vi2PresentLayer' "$app/Makefile"
 convert assets/branding/pleazyng-approved.png -background '#101218' -alpha remove -alpha off \
   -resize '256x256!' -strip -interlace none -quality 94 "$app/icon.jpg"
 convert assets/branding/pleazyng-approved.png -resize '144x144!' -strip "PNG32:$app/data/about_icon.png"

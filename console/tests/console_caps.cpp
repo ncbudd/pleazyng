@@ -10,7 +10,7 @@ int main(){
     assert(Switch2Viddec::hasHardware(Codec::Vp9));
     assert(Switch2Viddec::hasHardware(Codec::Av1));
     assert(Switch2Viddec::hasHardware(Codec::Vp8));
-    assert(!Switch2Viddec::hasHardware(Codec::Hevc)); // no HEVC in the service
+    assert(!Switch2Viddec::hasHardware(Codec::Hevc)); // GSV1 rejects HEVC before decode; not exposed by viddec
     assert(Switch2Viddec::hasHdrOutput(Codec::Vp9) && Switch2Viddec::hasHdrOutput(Codec::Av1));
     assert(!Switch2Viddec::hasHdrOutput(Codec::H264));
     assert(Switch2Viddec::requiresBlockLinear(Codec::Av1));

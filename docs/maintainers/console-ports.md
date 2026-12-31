@@ -44,9 +44,9 @@ Select a library and a title. Use A to select and B to return.
 | Saved games | Press L for the library. Save a paired Sunshine app list with Y, or add Steam titles with Plus | Choose Saved games or enter a PC address, numeric Steam app ID and game name to save |
 | Game streaming | Direct Moonlight and Steam LAN pairing, optional gateway | Direct Moonlight and Steam LAN pairing, optional gateway |
 | Watch Together | ZL + Y to host, join or leave a room on a public relay | Host or join a room on a public Open Watch Party relay. Match title and duration, rejoin manually |
-| HDR | PQ and HLG mapped to SDR | Query Main10 and HDR. Request a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restore the default on exit |
+| HDR | PQ and HLG mapped to SDR by default; native PQ/HLG output when VI2 reports an HDR display (Settings → Display → Native HDR output, first-run trial, pending hardware qualification) | Query Main10 and HDR. Request a supported HDMI mode up to 60 Hz for identified UHD/PQ sources and restore the default on exit |
 | Profile 5 | Eligible HEVC with RPU mapping and SDR output or refusal | Eligible HEVC with RPU conversion to PQ. Request server conversion or stop on failure |
-| Profile 7 | Compatible base with optional nested FEL reconstruction before tone mapping | Compatible base with optional nested FEL reconstruction to 10-bit PQ, then system or server recovery |
+| Profile 7 | Compatible base with optional nested FEL reconstruction before SDR tone mapping or native PQ composition | Compatible base with optional nested FEL reconstruction to 10-bit PQ, then system or server recovery |
 | Profile 8 | RPU processing on compatible 8.1, compatible PQ, SDR or HLG base otherwise | Eligible 8.1 RPU processing or identified compatible PQ or SDR base. Request conversion for incompatible library items |
 | Dolby Vision HDMI | No native signaling | Guarded P5 and P8.1 playback requests on supported tracks. HDMI output unverified |
 
@@ -365,6 +365,8 @@ Reference checkouts (pinned commits):
 | [mizuiroame/kaivideo](https://github.com/mizuiroame/kaivideo) | Switch 2 media player | `e68c4e016a50e3eb0ca37251271dced4f11440ec` |
 | [ouncebrew/libounce](https://github.com/ouncebrew/libounce) | Switch 2 libnx-compatible library | `ce810490341568f10c9ee895c5d576b8ae6e5beb` |
 | [ouncebrew/kaihen](https://github.com/ouncebrew/kaihen) | Switch 2 homebrew enabler | `06cebd58840ec691919f2cd509a69a965ee418e6` |
+| [nx2-stremio](https://github.com/capibawa/nx2-stremio) | Switch 2 HDR VI2/GSV protocol reference | `074bcfa98e63997a6b48f35a06915ab7db4e1a6b` |
+| [ouncebrew/FFmpeg](https://github.com/ouncebrew/FFmpeg) | Switch 2 GSV H.265 gate analysis | `d598c6d553b32cf0d7825951c35ce3fb285eebc4` |
 | [TheElixZammuto/moonlight-xbox](https://github.com/TheElixZammuto/moonlight-xbox) | Xbox Developer Mode game streaming | `353ebdde73df2c4067a5d118fdc611ff8dac155d` |
 | [jellyfin/jellyfin-xbox](https://github.com/jellyfin/jellyfin-xbox) | Xbox media client | `44c3118e6d0ed592f7b3fe47f1ead6e90b9a2879` |
 | [sharktie/nuvio-uwp-vlc](https://github.com/sharktie/nuvio-uwp-vlc) | Xbox Developer Mode LibVLC player | `395d48780804f1a1289b610baf92ab9a85640fc1` |
@@ -380,13 +382,20 @@ service (`nx/include/switch2/services/viddec.h`). Measured facts:
 - **Codecs**: `ViddecCodec_H264=0`, `Vp9=1`, `Av1=3`, `Vp8=4`. The [libounce decoder](https://github.com/ouncebrew/libounce/blob/ce810490341568f10c9ee895c5d576b8ae6e5beb/nx/include/switch2/services/viddec.h)
   exposes no HEVC case. The [platform tracking issue](https://github.com/ouncebrew/libounce/issues/20)
   remains open. The branch named `hevc_decode` at `00c8347` also lacks
-  the interface. Keep software HEVC active until a supported decoder can
-  open and return validated pictures.
+  the interface. The enum omits `2`, the H.265/HEVC slot; further reverse
+  engineering of the Switch 2 GSV stack shows H.265 is implemented in GSV1
+  and the Tegra decoder hardware, but GSV1 rejects H.265 before the decode
+  path through a codec bitmask. `kaiHEN`'s RO service patches application/FS
+  processes and does not hand out the GSV1 process handle, so bypassing the
+  gate needs new GSV1/root-service work, not a client API. Keep software HEVC
+  active until a supported decoder can open and return validated pictures.
 - **Output formats**: `ViddecOutputFormat_Rgba=2`, `Nv12=3`,
   `RgbaHdr=4` (RGBA HDR, "Only VP9 and AV1"). This is a decoder
   format. VI2 reports capabilities and the [Switch Vulkan presenter](https://github.com/ouncebrew/ouncevk/blob/97d70925dcd8ccab07f308e9dfd0ee5812e4a01c/src/vulkan/wsi/wsi_switch_native.c#L887)
-  accepts only nonlinear sRGB. Native HDR requires a supported HDR
-  presentation path and independent display confirmation.
+  accepts only nonlinear sRGB, so the stock presenter cannot output HDR.
+  Pleazyng's GLES overlay bypasses that presenter restriction by wrapping
+  GSV image creation with `pixel_format=4` (`RGB10A2_PQ`); this remains an
+  experimental path requiring independent display confirmation.
 - **Tiling**: pitch-linear or block-linear. Block-linear (the GPU's tiled
   layout) is required for AV1 and must be copied out with
   `videoDecoderCopyFrame` / `viddecImagePoolReadNv12`.
@@ -416,13 +425,20 @@ decode path for H.264/VP9/AV1/VP8 only.
   `framebufferCreate(&g_fb, nwindowGetDefault(), ..., RGBA_8888, 2)` in
   `gfx_switch.c`, with a GL/GPU path (`gfx_gl_switch.c`) behind
   `#ifdef KAI_GPU`.
-- **HDR is converted to SDR, never output natively**: `video.c:1058`
-  `int hdr = v->hdr_convert ? (int)v->hdr : HDR_NONE;` and `hdr.h` opens
-  "HDR video shown on an SDR screen". PQ and HLG are detected
-  (`hdrDetect` on transfer/primaries/mastering), peak is read from MaxCLL or
-  mastering metadata, and a BT.2390 curve maps light down to the SDR white
-  (203 nits). KaiVideo therefore demonstrates **SDR output with an HDR
-  source**, not HDR10 output.
+- **HDR output**: upstream KaiVideo `video.c:1058` keeps HDR for SDR
+  tone mapping (`int hdr = v->hdr_convert ? (int)v->hdr : HDR_NONE;`), and
+  `hdr.h` maps PQ/HLG to 203-nit SDR. Pleazyng's Switch 2 overlay adds a
+  separate native path in `console/switch2/native_hdr.c`, `hdr_output.c`, and
+  `prepare_hdr.py`: VI2 commands `104`/`105` report the HDR mode and paper
+  white, GSV image creation is wrapped to select `pixel_format=4`
+  (`RGB10A2_PQ`), the UI is rendered to an RGBA8 target, and a final GLES3
+  pass composes up to four HDR video panes in linear BT.2020, overlays the UI
+  at the display paper white, tone-maps to the reported peak, and packs 10-bit
+  PQ into the RGB10A2 scanout bytes. A marker file (`hdr.trial` in the app
+  folder) gives the first HDR run a 30-frame trial and forces one SDR retry on
+  the next launch if the app stopped early; `Settings → Display → Native HDR
+  output` can disable it. The swapchain and shader path compile in the overlay;
+  the hardware trial/fallback still needs a console run.
 
 ### Homebrew environment
 
@@ -441,9 +457,10 @@ adds plugin hot-reload and crash reports.
   service-wide.
 - **HEVC**: software via FFmpeg, demonstrated by KaiVideo at several times
   real time for 1080p10; 4K HEVC on the CPU needs separate qualification.
-- **HDR10 output**: not demonstrated. The reference player tone-maps HDR to
-  SDR on an SDR framebuffer. The console hardware may be HDR-capable, but no
-  homebrew path is shown in these sources.
+- **HDR10 output**: implemented in Pleazyng's Switch 2 overlay through the
+  VI2/GSV RGB10A2_PQ path with a persisted frame trial, SDR fallback, and
+  native PQ/HLG composition; a console hardware qualification run is still
+  required to establish the actual display handshake and sustained output.
 - **Dolby Vision / FEL**: no evidence anywhere in the checked sources.
 
 ## Xbox Series S/X
@@ -523,10 +540,10 @@ paths and their qualification status are described above.
 | --- | --- | --- |
 | Native homebrew | kaiHEN (firmware 23.0.1 route) | Developer Mode (official) |
 | H.264 HW | `viddec` (proven) | D3D11VA/MF (proven) |
-| HEVC HW | **none exposed**; SW only | **proven** (4K60 Main10) |
+| HEVC HW | GSV1/HW H.265 exists but is rejected by GSV1 codec bitmask; public `viddec` has no case, SW only | **proven** (4K60 Main10) |
 | VP9 HW | `viddec` (proven) | MF (8/10-bit, documented) |
 | AV1 HW | `viddec` (proven) | unverified |
-| HDR10 output | **not demonstrated**; SDR tone-map only | **proven** (Moonlight) |
+| HDR10 output | native VI2/GSV RGB10A2_PQ path implemented with trial/SDR fallback; console qualification pending | **proven** (Moonlight) |
 | Dolby Vision output | unestablished | unestablished |
 | FEL reconstruction | Pleazyng-side only | Pleazyng-side only |
 | Presentation | CPU framebuffer / GL / Vulkan | D3D11 (swapchain) |

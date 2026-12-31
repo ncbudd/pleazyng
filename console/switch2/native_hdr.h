@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Native Switch 2 HDR output: VI2 HDR status, RC10A2 swapchain selection
+// through GSV image creation, persisted trial state, and frame accounting.
+#pragma once
+#include <stdbool.h>
+
+void plzHdrInit(const char *config_folder);
+void plzHdrPoll(int width, int height);
+void plzHdrSetEnabled(bool enabled);
+void plzHdrSetRenderReady(bool ready);
+void plzHdrNoteContent(bool hdr);
+void plzHdrFrameShown(void);
+void plzHdrRenderFailed(void);
+bool plzHdrActive(void);
+float plzHdrPeak(void);
+float plzHdrWhite(void);

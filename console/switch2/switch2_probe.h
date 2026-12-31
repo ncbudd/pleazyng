@@ -4,22 +4,39 @@
 #pragma once
 #include "console_caps.hpp"
 
-namespace plz::console::switch2probe {
-
 #if defined(__SWITCH2__)
+#include <switch.h>
+#include <switch2/services/vi2.h>
 #include <switch2/video/decoder.h>
 #endif
+
+namespace plz::console::switch2probe {
 
 inline ProbeResult probeSwitch2(bool onConsole){
     ProbeResult r=expectedSwitch2();
     (void)onConsole;
 #if defined(__SWITCH2__)
+    {
+        NWindow *window=nwindowGetDefault();
+        Vi2Display *display=nullptr;
+        if(window && R_SUCCEEDED(nwindowGetVi2Display(window,&display)) && display){
+            struct { u64 format; u16 peak, unknown[3]; } status={0};
+            u16 white=0;
+            Result hrc=tipcDispatchInOut(vi2GetServiceSession(),104,display->name,status);
+            Result wrc=R_SUCCEEDED(hrc)?tipcDispatchInOut(vi2GetServiceSession(),105,display->name,white):hrc;
+            if(R_SUCCEEDED(hrc)&&R_SUCCEEDED(wrc))
+                r.detail+="hdrStatus="+std::to_string(status.format)+",peak="+std::to_string(status.peak)+
+                          ",white="+std::to_string(white)+"; ";
+            else
+                r.detail+="hdrStatusErr="+std::to_string(hrc)+"/"+std::to_string(wrc)+"; ";
+        }else r.detail+="hdrDisplay=none; ";
+    }
     if(gsvInitialize()==0 && viddecInitialize()==0){
         Dimensions fourK{3840,2160,30};
         for(size_t i=0;i<static_cast<size_t>(Codec::Count);++i){
             Codec c=static_cast<Codec>(i);
             if(!Switch2Viddec::hasHardware(c)){
-                r.detail+="hevc no-hardware; ";
+                r.detail+="hevc=gated(in GSV1, no public codec case); ";
                 continue;
             }
             VideoDecoder decoder{};

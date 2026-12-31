@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -61,7 +62,7 @@ typedef struct __attribute__((packed)) {
 
 static FILE *logf;
 static uint64_t icc_state, icc_base, icc_dbreg, icc_avail;
-static uint8_t icc_saved_avail = 1, icc_saved_crit = 0;
+static uint8_t icc_saved_avail = 1;
 static struct timespec start_ts;
 
 static void logline(const char *fmt, ...) {
@@ -145,27 +146,33 @@ static int icc_quiesce(int idle_ms) {
     if (avail != 1) return -ENOTSUP;
     if (rdk(icc_state + 0x1082, &crit, 1)) return -EIO;
     if (crit) return -EBUSY;
-    const uint8_t one = 1, zero = 0;
-    /* The kernel's dispatcher sets its busy byte before checking the
-     * 0x1082 critical flag. With that flag set, no new kernel request can
-     * pass the check and reach the mailbox; all requests already past it
-     * are visible through the busy byte and drained below. */
+
+    /* Only clear the availability gate. Setting 0x1082 here would redirect
+     * kernel callers that race with us into icc_query_wait_response, which
+     * ignores that flag and still sends through the mailbox. Leaving the
+     * flag alone keeps dispatcher mode intact and blocks new callers at the
+     * availability check while existing ones drain through the busy byte.
+     * We also require the kernel ICC mutex (state+0x70) to stay unlocked for
+     * a short quiet period before taking the mailbox. */
     icc_saved_avail = avail;
-    icc_saved_crit = crit;
+    const uint8_t zero = 0;
     if (wrk(icc_avail, &zero, 1)) return -EIO;
-    if (wrk(icc_state + 0x1082, &one, 1)) {
-        wrk(icc_avail, &icc_saved_avail, 1);
-        return -EIO;
-    }
     const int64_t deadline = ms_since_start() + idle_ms;
     int stable = 0;
     for (;;) {
-        uint8_t busy = 1, regs[8] = {0};
-        const int r1 = rdk(icc_state + 0x1080, &busy, 1);
-        const int r2 = rdk(icc_base + 0x7f0, regs, sizeof(regs));
-        if (!r1 && !r2 && !busy && rd16(regs) == 0 && rd16(regs + 4) != 0) {
-            if (++stable >= 2) return 0;
-            usleep(100);
+        uint8_t busy = 1, now_crit = 0, regs[8] = {0};
+        uint64_t mutex = 1;
+        const int r1 = rdk(icc_state + 0x70, &mutex, sizeof(mutex));
+        const int r2 = rdk(icc_state + 0x1080, &busy, 1);
+        const int r3 = rdk(icc_state + 0x1082, &now_crit, 1);
+        const int r4 = rdk(icc_base + 0x7f0, regs, sizeof(regs));
+        if (now_crit) {
+            icc_unquiesce();
+            return -EBUSY;
+        }
+        if (!r1 && !r2 && !r3 && !r4 && mutex == 0 && !busy &&
+            rd16(regs) == 0 && rd16(regs + 4) != 0) {
+            if (++stable >= 15) return 0;
         } else {
             stable = 0;
         }
@@ -173,12 +180,12 @@ static int icc_quiesce(int idle_ms) {
             icc_unquiesce();
             return -EBUSY;
         }
+        usleep(100);
     }
 }
 
 static void icc_unquiesce(void) {
     if (!icc_state) return;
-    wrk(icc_state + 0x1082, &icc_saved_crit, 1);
     wrk(icc_avail, &icc_saved_avail, 1);
 }
 
@@ -281,6 +288,13 @@ int main(void) {
     logline("=== start %s helper fw=0x%08x ===", ICC_SERIES_NAME, kernel_get_fw_version());
     int rc = icc_setup();
     if (rc) { logline("icc setup failed: %d", rc); if (logf) fclose(logf); return 1; }
+    int owner_fd = open("/tmp/pleazyng-icc-helper.lock", O_RDWR | O_CREAT, 0600);
+    if (owner_fd < 0 || flock(owner_fd, LOCK_EX | LOCK_NB) != 0) {
+        logline("another ICC helper owns the mailbox: %s", strerror(errno));
+        if (owner_fd >= 0) close(owner_fd);
+        if (logf) fclose(logf);
+        return 1;
+    }
 
 #ifdef DV_HELPER_SELFTEST
     uint8_t req[32] = {0};

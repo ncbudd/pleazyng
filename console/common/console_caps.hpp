@@ -30,7 +30,9 @@ inline uint64_t pixelsPerSecond(const Dimensions& d){
 }
 
 // Switch 2 hardware decoder (libounce viddec, measured).
-// Codecs exposed: H264, VP9, AV1, VP8. No HEVC.
+// Codecs exposed: H264, VP9, AV1, VP8. GSV1/HW contains H.265, but GSV1
+// rejects it through a codec bitmask before decode; the public viddec API
+// therefore has no HEVC case.
 // Service-wide pixel rate cap: 3840x2160@30 exactly.
 // Per-decoder frame rate cap: 60.
 // HDR (RGBA) output is VP9/AV1 only.

@@ -468,21 +468,29 @@ completion acknowledgement.
 
 Each submission first quiesces the normal kernel ICC entry points. The helper
 requires the driver's availability byte to be 1 and state flag `0x1082` to be
-0, sets `0x1082=1` and the availability byte to 0, then waits for the busy byte
-to clear with SOW=0 and SOR!=0 using two stable samples. The kernel dispatcher
-sets its busy byte before checking `0x1082`, so a request already in flight
-finishes and a later request returns status 6 before writing the mailbox. The
-helper then reserves the query buffer with SOR=0, performs the transaction,
-and restores both flags in the same exit path. No blocking client I/O occurs
-while the flags are altered; each transaction window is sub-millisecond in
-normal operation and bounded by a short reply timeout for the one retry.
-Shutdown and suspend critical senders bypass those flags, but they run only
-during power transitions. The helper still does not share the kernel's
-transaction-ID sequence; it relies on the kernel rejecting or retrying around
-the quiesced window. The app-side driver logs state transitions (`dv owner:`
-lines for bind, helper connection, inspect reason, offer, claim, query
-id/length/status and release) to the normal Evo log so a later captured run
-can show why an offer did or did not form.
+0, clears only the availability byte to 0, and waits for the kernel ICC mutex
+(`state+0x70`), busy byte, SOW and SOR to stay idle for fifteen 100-us
+samples. The 13.60 dispatch path at `0xffffffff8b3ff490` uses the same flags
+and locks `state+0x70`; the 14.22 dispatcher routes callers that
+observe `0x1082`, `0x1081` or `0x1084` to `icc_query_wait_response`, which
+does not treat `0x1082` as a gate and still submits to the mailbox. Leaving
+it unchanged keeps racing callers in the locked dispatcher path while the
+availability check blocks new callers with status 6. The helper then reserves
+the query buffer with SOR=0, performs the transaction, and restores the
+availability byte in the same exit path. A process-lifetime `flock` on
+`/tmp/pleazyng-icc-helper.lock` prevents two Pleazyng helpers from owning the
+mailbox at once. No blocking client I/O occurs while the flags are altered;
+each transaction window is bounded by a short reply timeout for the one
+retry. Kernel slow-path callers and shutdown/suspend senders that have already
+passed the availability check can still overlap this window; the quiet
+mutex/busy check narrows that race but true in-kernel arbitration would need
+the kernel dispatcher itself (no caller-reachable service-0x10 type-0 ioctl).
+The helper still does not share the kernel's transaction-ID sequence; it relies
+on the kernel rejecting or retrying around the quiesced window. The app-side
+driver logs state transitions (`dv owner:` lines for bind, helper connection,
+inspect reason, offer, claim, query id/length/status and release) to the
+normal Evo log so a later captured run can show why an offer did or did not
+form.
 
 Observed on the 13.60 test console (FW build `0x13600007`, LG C6 on HDMI 3):
 
