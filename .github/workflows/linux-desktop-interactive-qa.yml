@@ -83,26 +83,36 @@ jobs:
           "$root/bin/flutter" --version
           "$root/bin/flutter" --version --machine | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["frameworkVersion"] == sys.argv[1] and d["frameworkRevision"] == sys.argv[2]' "$version" "$expected_commit"
 
-      - name: Install desktop and accessibility dependencies
+      - name: Verify desktop and accessibility dependencies
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev \
-            libstdc++-12-dev libmpv-dev libepoxy-dev libcurl4-openssl-dev libevdev-dev \
-            libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            python3-gi gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11 \
-            gnome-keyring
+          set -euo pipefail
+          required=(
+            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev
+            libstdc++-12-dev libmpv-dev libepoxy-dev libcurl4-openssl-dev libevdev-dev
+            libwayland-dev libdrm-dev libegl-dev libvulkan-dev mesa-vulkan-drivers
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev python3-gi
+            gir1.2-atspi-2.0 at-spi2-core xdotool imagemagick xvfb dbus-x11
+            gnome-keyring rustup
+          )
+          missing=()
+          for package in "${required[@]}"; do
+            if ! dpkg-query --show --showformat='${db:Status-Status}' "$package" 2>/dev/null | grep -qx installed; then
+              missing+=("$package")
+            fi
+          done
+          if ((${#missing[@]})); then
+            printf 'Private JIT bootstrap is missing required packages: %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
 
       - name: Test the native AT-SPI guest UI helper
         run: python3 scripts/aerynos/test_guest_ui.py -v
 
-      - name: Ensure Rust launcher for MilkRust
+      - name: Verify Rust launcher for MilkRust
         shell: bash
         run: |
-          if ! command -v rustup >/dev/null; then
-            sudo apt-get install -y --no-install-recommends rustup
-          fi
+          command -v rustup
           rustup --version
 
       - name: Build the pinned Linux MilkRust runtime

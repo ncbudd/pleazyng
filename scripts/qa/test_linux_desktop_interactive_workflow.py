@@ -44,7 +44,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
 
     def test_guest_ui_unit_tests_run_after_native_atspi_dependencies_are_installed(self):
         dependency_step = next(
-            i for i, step in enumerate(self.steps) if step.get("name") == "Install desktop and accessibility dependencies"
+            i for i, step in enumerate(self.steps) if step.get("name") == "Verify desktop and accessibility dependencies"
         )
         test_step = next(
             i for i, step in enumerate(self.steps) if step.get("name") == "Test the native AT-SPI guest UI helper"
@@ -54,6 +54,17 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(self.steps[test_step]["run"], "python3 scripts/aerynos/test_guest_ui.py -v")
         guard_script = (ROOT / "scripts/ci_guard_checks.sh").read_text(encoding="utf-8")
         self.assertIn('if [[ "$guard_test" == "scripts/aerynos/test_guest_ui.py" ]]', guard_script)
+
+    def test_linux_prerequisites_are_prebootstrapped_without_guest_sudo(self):
+        dependencies = next(
+            step for step in self.steps if step.get("name") == "Verify desktop and accessibility dependencies"
+        )
+        rust = next(step for step in self.steps if step.get("name") == "Verify Rust launcher for MilkRust")
+        self.assertIn("dpkg-query", dependencies["run"])
+        self.assertNotIn("sudo", dependencies["run"])
+        self.assertNotIn("apt-get", dependencies["run"])
+        self.assertNotIn("sudo", rust["run"])
+        self.assertNotIn("apt-get", rust["run"])
 
     def test_native_download_token_is_scoped_to_build_step(self):
         build = next(step for step in self.steps if step.get("name") == "Build same-source Linux desktop debug app")
@@ -82,10 +93,10 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn("org.freedesktop.secrets", ui["run"])
         self.assertIn('export PLEAZYNG_APP="$app"', ui["run"])
         self.assertIn('--app "$PLEAZYNG_APP"', ui["run"])
-        install = next(step for step in self.steps if step.get("name") == "Install desktop and accessibility dependencies")
-        self.assertIn("gnome-keyring", install["run"])
-        self.assertIn("gir1.2-atspi-2.0", install["run"])
-        self.assertNotIn("gir1.2-at-spi-2.0", install["run"])
+        dependencies = next(step for step in self.steps if step.get("name") == "Verify desktop and accessibility dependencies")
+        self.assertIn("gnome-keyring", dependencies["run"])
+        self.assertIn("gir1.2-atspi-2.0", dependencies["run"])
+        self.assertNotIn("gir1.2-at-spi-2.0", dependencies["run"])
 
     def test_fresh_desktop_profile_selects_start_fresh_before_server_onboarding(self):
         harness = (ROOT / "scripts/qa/linux_desktop_interactive_qa.py").read_text(encoding="utf-8")
