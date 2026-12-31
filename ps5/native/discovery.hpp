@@ -11,7 +11,7 @@
             *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
             !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live,!!item.plz_movie,
             item.plz_series,item.plz_year,item.plz_season1-1,item.plz_episode1-1});
-        result->rating=item.rating;
+        result->rating=item.rating;result->entry=safeId(item.plz_entry);
         result->video=item.is_live || item.kind==EVO_MEDIA_VIDEO || item.detail==1 || item.detail==2;
         return result;
     }
@@ -222,6 +222,17 @@
         if(!p){page.hint="Server is unavailable";return;}
         show(title,"Browsing "+id);page.gallery=true;page.browse=std::make_shared<Browse>();page.browse->query=query;looking=1;errors=0;busy=true;
         page.browse->provider=id;page.browse->parent=parent;page.browse->number=number;
+        for(string op:{"artists","artist","albums","songs","mix","newmusic","popular","audiolists"})
+            if(parent.rfind("plzview:"+op+":",0)==0)page.browse->musicView=true;
+        if(!history.empty() && history.back().browse && history.back().browse->musicView &&
+           (parent.rfind("fol:",0)==0 || parent.rfind("folder:",0)==0 || parent.rfind("plzplaylist:",0)==0))
+            page.browse->musicView=true;
+        if(parent.rfind("plzplaylist:",0)==0){
+            ListTarget target{id,{},{}};
+            if(id=="plex" && parent.rfind("plzplaylist:@",0)==0)
+                target.machine=safeId(parent.substr(13,parent.rfind(':')-13));
+            if(target.bind())page.browse->listScope=target.scope;
+        }
         catalog(p,query,parent,number);
     }
     vector<const evo_provider_t*> connected(bool search){

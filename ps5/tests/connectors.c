@@ -128,6 +128,7 @@ static void rendition(int ok,const evo_stream_choice_t *ch,int n,void *arg){
 static void library_items(int ok,const evo_provider_item_t *items,int n,int more,void *expected){
     assert(ok && n==1 && !more && !strcmp(items[0].id,(const char*)expected));
     assert(items[0].is_folder == (strncmp(expected,"i:",2)!=0));
+    if(!strcmp(expected,"i:8"))assert(!strcmp(items[0].plz_entry,"abc42"));
 }
 static void room_titles(int ok,const evo_provider_item_t *items,int n,int more,void *done){
     assert(ok && n==3 && items[0].plz_movie && items[0].plz_year==2010);
@@ -169,7 +170,13 @@ static void media(void){
         assert(!p->list_catalog("plzview:genres::lib:movies:abc",0,library_items,"plzgenre:7"));
         assert(strstr(path,"/Genres?") && strstr(path,"ParentId=abc") && strstr(path,"IncludeItemTypes=Movie"));
         reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"Drama\",\"Type\":\"Genre\"}]}");
-        const char *film="{\"Items\":[{\"Id\":\"8\",\"Name\":\"Film\",\"Type\":\"Movie\"}]}";
+        const char *film="{\"Items\":[{\"PlaylistItemId\":\"abc42\",\"Id\":\"8\",\"Name\":\"Film\",\"Type\":\"Movie\"}]}";
+        assert(!p->list_catalog("plzview:artists::lib:music:10",0,library_items,"plzartist:204"));
+        assert(strstr(path,"/Artists?") && strstr(path,"ParentId=10"));
+        reply(200,"{\"Items\":[{\"Id\":\"204\",\"Name\":\"Singer\",\"Type\":\"MusicArtist\"}]}");
+        assert(!p->list_catalog("plzview:artist:204:lib:music:10",0,library_items,"fol:88"));
+        assert(strstr(path,"ArtistIds=204") && strstr(path,"IncludeItemTypes=MusicAlbum"));
+        reply(200,"{\"Items\":[{\"Id\":\"88\",\"Name\":\"Album\",\"Type\":\"MusicAlbum\"}]}");
         assert(!p->list_catalog("plzview:genre:7:lib:movies:abc",0,library_items,"i:8"));
         assert(strstr(path,"GenreIds=7"));reply(200,film);
         assert(!p->list_catalog("plzview:playlists::lib:tvshows:def",0,library_items,"plzplaylist:46"));

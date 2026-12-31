@@ -65,6 +65,16 @@
            (id.rfind("lib:photos:",0)==0 || id.rfind("lib:homevideos:",0)==0)){
             serverAlbum(title,provider,id.substr(id.rfind(':')+1),true,0);return;
         }
+        if((provider=="plex" && id.rfind("lib:",0)==0 && detail=="Music") ||
+           ((provider=="jellyfin" || provider=="emby") && id.rfind("lib:music:",0)==0)){
+            musicLibrary(title,provider,id);return;
+        }
+        if(id.rfind("plzartist:",0)==0 && page.browse){
+            auto pos=page.browse->parent.find("lib:music:");
+            if(pos==string::npos){page.hint="Open Artists in a music library.";return;}
+            singleCatalog(title,provider,"","plzview:artist:"+id.substr(10)+":"+page.browse->parent.substr(pos),0);
+            return;
+        }
         if(id.rfind("plzgenre:",0)==0 && page.browse && !page.browse->library.empty()){
             singleCatalog(title,provider,"","plzview:genre:"+id.substr(id.rfind(':')+1)+":"+page.browse->library,0);
             return;

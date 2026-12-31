@@ -61,6 +61,7 @@ extern "C" {
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
 extern "C" int pleazyng_media_server(int,char*,size_t,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_pin_seconds(void);
+extern "C" int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_download(const char*,const char*);
 extern "C" void pleazyng_secret_input(const char*,evo_keyboard_cb,void*);
@@ -118,6 +119,7 @@ struct TitleItem {
     int year=0,season=-1,episode=-1;
     string rating;
     bool video=false;
+    string entry{};
 };
 using TitlePtr=std::shared_ptr<TitleItem>;
 #include "party.hpp"
@@ -140,14 +142,14 @@ struct Browse {
     string kind,source,state,term,query,notice,summary,provider,parent;
     // A library owns the two recommendation shelves and the current tab.
     // Artwork still lives only in the visible gallery window.
-    string library,libraryName;
+    string library,libraryName,listScope;
     int tab=1,control=-1,split=-1;
     vector<Row> ranked;
     // Only opaque catalog identities and positions survive a tab change.
     struct Anchor {string id;int index=0;};
     std::array<Anchor,6> anchors{};
     int sort=0;
-    bool errors=false;
+    bool errors=false,musicView=false;
     int number=0;
 };
 enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
@@ -1587,13 +1589,17 @@ struct Hub {
         request(patch?"PATCH":body.empty()?"GET":"POST",url,body,credential,std::move(done),privateCall,limit,extraHeader,video);
     }
     void request(const char* method,const string& url,const string& body,const string& credential,Result done,
-                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false){
+                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={}){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
-        const char* headers[4]={"X-Pleazyng-Private: 1",credential.c_str(),extraHeader.c_str(),nullptr};
+        const char* headers[10]={"X-Pleazyng-Private: 1",credential.c_str(),nullptr};
         int count=privateCall?(credential.empty()?1:2):0;
         if(!extraHeader.empty())headers[count++]=extraHeader.c_str();
         if(video)headers[count++]="X-Pleazyng-Codec: h264";
+        for(const auto& h:otherHeaders){
+            if(count>=9 || h.empty() || h.find_first_of("\r\n")!=string::npos){page.hint="Invalid request header";return;}
+            headers[count++]=h.c_str();
+        }
         auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0};
         busy=true;
         int status=evo_net_request_async(method,url.c_str(),body.empty()?nullptr:body.c_str(),
@@ -1649,6 +1655,8 @@ struct Hub {
     }
 #include "tv_requests.hpp"
 #include "request_inbox.hpp"
+#include "service_lists.hpp"
+#include "server_playlists.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);
@@ -1894,7 +1902,7 @@ struct Hub {
         show("Switch to game streaming","Reopen Pleazyng to return to your media.");
         add("Cancel","Keep browsing","",[this]{back();});
         add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
-            session.clear();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
+            session.clear();forgetTracking();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
             int code=sceSystemServiceLoadExec(path,nullptr);
             home();
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";

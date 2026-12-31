@@ -221,6 +221,7 @@
                 [this,episodes,item]{seasonBrowser(episodes,item);});
         }
         musicActions(item);
+        serverPlaylistAction(item);
         partyAction(item);
         pickAction(item);
         if(src && src->item_action && !item->live){

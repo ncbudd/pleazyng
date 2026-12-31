@@ -108,6 +108,10 @@
     void syncGallery(){
         if(!hasGallery()){gallery={};return;}
         plztv::GridLayout grid(appearance.scale(),!page.albumSource.empty());
+        if(page.browse && page.browse->musicView){
+            grid.height=grid.width;
+            grid.top=181;grid.pitch=grid.height+91;
+        }
         const bool shelves=libraryShelves();
         if(shelves){
             grid=plztv::GridLayout(.9f);
