@@ -1,5 +1,6 @@
 """Install the Pleazyng controller and library into the pinned player."""
 from pathlib import Path
+import os
 import shutil
 import re
 import sys
@@ -280,6 +281,11 @@ def integrate(app):
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
     images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
+    client=os.environ.get("PLEAZYNG_TRAKT_CLIENT_ID","").strip()
+    if client and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",client):
+        raise ValueError("Check PLEAZYNG_TRAKT_CLIENT_ID")
+    (app / "include/pleazyng/trakt_client.h").write_text(
+        f'#pragma once\ninline constexpr char plz_trakt_client[]="{client}";\n')
     for shared in ("game_shelf.h", "record_ts.h", "record_hls.h", "record_window.h"):
         shutil.copyfile(Path(__file__).resolve().parents[1] / "console/common" / shared, app / "include/pleazyng" / shared)
     if __package__:
@@ -860,8 +866,8 @@ extern "C" bool pleazyng_queue_finished();''')
 #include "pleazyng/tv_tokens.hpp"''')
     replace(osd,'void OsdScreen::draw(DrawList &list, const Context &ctx) const',
             '#include "pleazyng/player_draw.hpp"\nvoid OsdScreen::draw(DrawList &list, const Context &ctx) const')
-    replace(osd,'    if (hud_on_)\n        draw_stats(list, ctx);',
-            '    if (hud_on_)draw_stats(list,ctx);\n    plz_player_draw(list,ctx);')
+    replace(osd,'    const float chrome = chrome_.value;',
+            '    if(plztv::playbackTools.opened){plz_player_draw(list,ctx);return;}\n    const float chrome = chrome_.value;')
     replace(osd,'    hints[n++] = {ui::Button::square, "Info"};',
             '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "Tools"};')
     replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',
@@ -1789,6 +1795,16 @@ def gaming(app):
     launch=app / "core/src/screens/LaunchScreen.cpp"
     with launch.open("a") as out:
         out.write("""
+extern "C" void pleazyng_feedback_limits(int *motors,int *rgb,int *motion){
+    auto &h=plz::hub();
+    auto &controls=h.padControls;
+    if(*motors>=0){
+        int scale=h.game.suspended?0:controls.rumble;
+        *motors=(((*motors>>8)*scale/100)<<8)|((*motors&255)*scale/100);
+    }
+    if(!controls.light && *rgb>=0)*rgb=0x1000000;
+    if(!controls.motion && *motion>=0)*motion=0;
+}
 extern "C" bool pleazyng_game_input(const plz::PcStream::Pad* p){
     return plz::hub().gamePad(p->keys,p->lx,p->ly,p->rx,p->ry,p->lt,p->rt,p);
 }
@@ -1802,10 +1818,12 @@ extern "C" int scePadSetVibration(int,const void*);
 extern "C" int scePadSetLightBar(int,const void*);
 extern "C" int scePadResetLightBar(int);
 extern "C" int scePadSetMotionSensorState(int,bool);
+extern "C" void pleazyng_feedback_limits(int*,int*,int*);
 static void pleazyng_feedback(int handle){
     if(handle<0)return;
     auto& f=plz::PcStream::feedback();
     int motors=f.motors.exchange(-1),rgb=f.light.exchange(-1),motion=f.sensors.exchange(-1);
+    if(motors>=0 || rgb>=0 || motion>=0)pleazyng_feedback_limits(&motors,&rgb,&motion);
     if(motors>=0){
         const uint8_t values[]={uint8_t(motors>>8),uint8_t(motors)};
         scePadSetVibrationMode(handle,2);

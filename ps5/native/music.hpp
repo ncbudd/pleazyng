@@ -6,11 +6,15 @@
         vector<Song> queue,history;
         std::map<string,vector<Song>> lists;
         size_t index=0;
-        string expected;
+        string expected,moveRequested;
+        unsigned serial=0;
+        long long ticks=0;
+        bool pauseOnAck=false;
         bool bound=false,repeat=false,loaded=false,exhausted=false;
         HomeClock::time_point deadline;
     } music;
 #include "subsonic.hpp"
+#include "speakers.hpp"
     static bool isSong(const TitlePtr& item){
         return item && !item->folder && !item->live &&
             ((item->provider=="plex" && item->id.rfind("track:@",0)==0 && !plexScope(item->id).empty()) ||
@@ -119,7 +123,10 @@
         }
         return true;
     }
-    void detachQueue(){music.expected.clear();music.bound=false;}
+    void detachQueue(){
+        ++music.serial;music.pauseOnAck=false;music.moveRequested.clear();music.ticks=0;
+        music.expected.clear();music.bound=false;
+    }
     bool startSong(size_t index){
         if(index>=music.queue.size())return false;
         const auto &s=music.queue[index];
@@ -135,7 +142,7 @@
         }else started=server?ProviderHostScreen::launchRecent(s.ref.c_str(),s.title.c_str(),0):
             Application::getInstance().startPlaybackAsync(s.ref.c_str(),0,s.title.c_str());
         if(!started){page.hint="Could not start this track.";return false;}
-        music.index=index;music.expected=s.ref;music.bound=false;music.exhausted=false;
+        detachQueue();music.index=index;music.expected=s.ref;music.bound=false;music.exhausted=false;
         music.deadline=HomeClock::now()+std::chrono::seconds(45);
         saveMusic();return true;
     }
@@ -150,6 +157,13 @@
         if(!same){
             if(music.bound || HomeClock::now()>music.deadline)detachQueue();
             return;
+        }
+        double seconds=player->getPositionSeconds();
+        music.ticks=seconds>=0 && seconds<=31536000?static_cast<long long>(seconds*10000000.):0;
+        if(music.pauseOnAck){
+            music.pauseOnAck=false;music.moveRequested.clear();
+            if(music.index<music.queue.size() && songIdentity(music.expected)==music.queue[music.index].scope)
+                player->setPaused(true);
         }
         if(music.bound || music.index>=music.queue.size())return;
         music.bound=true;
@@ -209,6 +223,9 @@
         add("Play next","Insert after the current track","",[this,song]{enqueue({song},true);});
         add("Add to queue","Append to the current queue","",[this,song]{enqueue({song},false);});
         add("Add to playlist","Save a reference on this console","",[this,song]{saveTrack(song);});
+        speakerLink(song);
+        if(song.ref.rfind("evo://subsonic/",0)==0)
+            add("Add to server playlist","OpenSubsonic","",[this,song]{sonicPicker(song);});
     }
     void musicActions(const TitlePtr& item){
         if(!isSong(item))return;
@@ -276,6 +293,7 @@
                 add("Play from here","Continue in order","",[this,key,i]{
                     if(key.empty())startSong(i);else playSongs(music.lists.at(key),i,false);
                 });
+                speakerLink(tracks[i]);
                 for(int delta:{-1,1,0}){
                     if((delta<0 && !i) || (delta>0 && i+1>=tracks.size()))continue;
                     add(!delta?"Remove":delta<0?"Move up":"Move down","Keep the original file","",[this,key,i,delta]{
@@ -331,6 +349,7 @@
         loadMusic();shelf("Music",true);
         add("Play queue",music.queue.empty()?"Start with a track or album":music.queue[music.index].title,
             std::to_string(music.queue.size()),[this]{trackList("");});
+        if(music.index<music.queue.size())speakerLink(music.queue[music.index]);
         add("Playlists","Saved on this console","",[this]{playlists();});
         add("Listening history","Tracks played from the queue","",[this]{
             show("Listening history","Choose a track to play or save it.");

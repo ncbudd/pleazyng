@@ -115,7 +115,9 @@ struct PlaybackTools {
         }
         value[Aspect]=e.aspect();
         value[Sound]=std::to_string(e.sound())+" ms";
-        value[Subtitle]=std::to_string(e.subtitle())+" ms";
+        char subtitle[24];
+        std::snprintf(subtitle,sizeof subtitle,"%.1f s",e.subtitle()/1000.);
+        value[Subtitle]=subtitle;
         value[Gain]=e.passthrough()?"Bitstream":"+"+std::to_string(e.gain())+"%";
     }
     template<class Engine> bool input(Engine& e,Key action,uint64_t now){

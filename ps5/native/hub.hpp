@@ -17,6 +17,11 @@
 #include "direct.hpp"
 #include "game_shelf.h"
 #include "settings_backup.hpp"
+#if __has_include("trakt_client.h")
+#include "trakt_client.h"
+#else
+inline constexpr char plz_trakt_client[]="";
+#endif
 #include <fcntl.h>
 #include <cerrno>
 #include <chrono>
@@ -1536,6 +1541,7 @@ struct Hub {
     }
     void update(){
         settleLibraryTab();
+        traktTick();
         if(visible && !busy && !overlay && page.transferList && page.queueStamp!=downloads.serial){
             int index=page.pos;
             string label=size_t(index)<page.rows.size()?page.rows[index].label:"";
@@ -1611,12 +1617,12 @@ struct Hub {
         }
     }
     using Result=std::function<void(const string&)>;
-    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged; };
+    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged;std::function<void(int)> failure; };
     void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false,bool video=false){
         request(patch?"PATCH":body.empty()?"GET":"POST",url,body,credential,std::move(done),privateCall,limit,extraHeader,video);
     }
     void request(const char* method,const string& url,const string& body,const string& credential,Result done,
-                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={}){
+                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={},std::function<void(int)> failure=nullptr){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
         const char* headers[10]={"X-Pleazyng-Private: 1",credential.c_str(),nullptr};
@@ -1627,7 +1633,7 @@ struct Hub {
             if(count>=9 || h.empty() || h.find_first_of("\r\n")!=string::npos){page.hint="Invalid request header";return;}
             headers[count++]=h.c_str();
         }
-        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0};
+        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0,std::move(failure)};
         busy=true;
         int status=evo_net_request_async(method,url.c_str(),body.empty()?nullptr:body.c_str(),
             headers,count,
@@ -1645,6 +1651,7 @@ struct Hub {
                     h->page.hint="The server ignored the requested byte range";return;
                 }
                 if(!ok || code<200 || code>=300 || size>r->limit || (!bytes && size)){
+                    if(r->failure){r->failure(code);return;}
                     h->page.hint=code>0?"Request failed (HTTP "+std::to_string(code)+")":"Could not connect. Check the address and certificate.";
                     return;
                 }

@@ -56,7 +56,8 @@
         if(title.empty())title=str(item,"name");
         return Party::validText(title,180) && title.find("://")==string::npos?title:"";
     }
-    void sonicTracks(cJSON *songs,string title,string albumArtist=""){
+#include "sonic_lists.hpp"
+    void sonicTracks(cJSON *songs,string title,string albumArtist="",SonicListPtr list=nullptr,bool remember=true){
         auto tracks=std::make_shared<vector<Song>>();
         for(auto o=cJSON_IsArray(songs)?songs->child:nullptr;o && tracks->size()<500;o=o->next){
             auto id=safeId(str(o,"id")),name=sonicTitle(o);
@@ -64,15 +65,18 @@
             if(id.empty() || !safeSong(song))continue;
             tracks->push_back(song);
         }
-        if(tracks->empty()){page.hint="No playable tracks returned.";return;}
-        show(title,albumArtist.empty()?std::to_string(tracks->size())+" tracks":albumArtist);
-        groupActions(tracks);
+        if(!list && tracks->empty()){page.hint="No playable tracks returned.";return;}
+        if(list && list->ids.size()!=tracks->size()){page.hint="Incomplete playlist. Reopen it.";return;}
+        show(title,albumArtist.empty()?std::to_string(tracks->size())+" tracks":albumArtist,remember);
+        if(list)sonicListActions(list);
+        if(!tracks->empty())groupActions(tracks);
         for(size_t i=0;i<tracks->size();++i){
             auto song=(*tracks)[i];
-            add(song.title,"OpenSubsonic",std::to_string(i+1),[this,song,tracks,i]{
+            add(song.title,"OpenSubsonic",std::to_string(i+1),[this,song,tracks,i,list]{
                 show(song.title,"OpenSubsonic");
                 add("Play","Continue through this list","",[this,tracks,i]{playSongs(*tracks,i,false);});
                 songActions(song);
+                if(list)sonicEntryActions(list,i);
                 auto id=song.ref.substr(song.ref.rfind('/')+1);
                 add("Start station","Similar tracks from this server","",[this,song,id]{
                     if(sonic.owner!=song.scope){page.hint="Reconnect this music server.";return;}
@@ -96,9 +100,9 @@
             ++count;
             auto artist=str(row,"artist");
             add(name,artist,playlists?"Playlist":"Album",[this,id,name,artist,playlists]{
-                sonicRequest(playlists?"getPlaylist":"getAlbum","&id="+encode(id),[this,name,artist,playlists](cJSON *o){
-                    auto collection=prop(o,playlists?"playlist":"album");
-                    sonicTracks(prop(collection,playlists?"entry":"song"),name,artist);
+                if(playlists){openSonicList(id);return;}
+                sonicRequest("getAlbum","&id="+encode(id),[this,name,artist](cJSON *o){
+                    sonicTracks(prop(prop(o,"album"),"song"),name,artist);
                 });
             });
         }

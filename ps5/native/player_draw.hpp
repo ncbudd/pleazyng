@@ -1,44 +1,113 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included inside evo::kit. Use the Flutter More sheet width and video scrim.
+// Included inside evo::kit. Coordinates follow the 24-unit glyphs from
+// lib/ng/tv/kit/ng_glyph_data.dart, scaled to NgRow's 16 logical pixels.
+static void plz_tool_icon(DrawList& list,int item,float cx,float cy,Color color){
+    using T=plztv::PlaybackTools;
+    constexpr float u=25.6f/24.f,weight=1.8f*u;
+    auto x=[=](float p){return cx+(p-12)*u;};
+    auto y=[=](float p){return cy+(p-12)*u;};
+    auto line=[&](float a,float b,float c,float d){list.line(x(a),y(b),x(c),y(d),weight,color);};
+    // SVG circular arcs expressed as start, end, radius and sweep flags.
+    auto arc=[&](float a,float b,float c,float d,float r,bool large,bool clockwise){
+        float dx=(a-c)*.5f,dy=(b-d)*.5f,q=dx*dx+dy*dy;
+        float k=std::sqrt(std::max(0.f,(r*r-q)/q))*(large==clockwise?-1.f:1.f);
+        float ox=(a+c)*.5f+k*dy,oy=(b+d)*.5f-k*dx;
+        float start=std::atan2(b-oy,a-ox),end=std::atan2(d-oy,c-ox);
+        if(!clockwise)std::swap(start,end);
+        if(end<start)end+=6.2831853f;
+        list.arc(x(ox),y(oy),r*u+weight*.5f,weight,start,end-start,color);
+    };
+    switch(item){
+        case T::Speed:arc(5,17,19,17,8,true,true);line(12,13,15.5f,9);break;
+        case T::Sleep:arc(19,13.5f,10.5f,5,7.5f,false,true);arc(10.5f,5,19,13.5f,7.5f,true,false);break;
+        case T::AutoNext:{
+            const float tri[]={x(6),y(6),x(14),cy,x(6),y(18)};
+            list.polygon(tri,3,color);line(17,6,17,18);break;
+        }
+        case T::Zoom:
+            line(4.5f,9.5f,4.5f,4.5f);line(4.5f,4.5f,9.5f,4.5f);
+            line(19.5f,14.5f,19.5f,19.5f);line(19.5f,19.5f,14.5f,19.5f);
+            line(4.5f,4.5f,10.5f,10.5f);line(19.5f,19.5f,13.5f,13.5f);break;
+        case T::Subtitle:
+            list.ring(cx,cy,8*u+weight*.5f,weight,color);line(12,7.5f,12,12);line(12,12,15,14);break;
+        case T::Sound:
+            line(5,10,5,14);line(5,14,8,14);line(8,14,12,17.5f);line(12,17.5f,12,6.5f);
+            line(12,6.5f,8,10);line(8,10,5,10);
+            arc(15.5f,9,15.5f,15,4,false,true);arc(18,6.5f,18,17.5f,7.5f,false,true);break;
+        case T::Advanced:for(int i:{6,12,18})list.circle(x(i),cy,1.3f*u,color);break;
+    }
+}
+
 static void plz_player_draw(DrawList& list,const Context& ctx){
     using namespace plztv;
+    using T=PlaybackTools;
     const auto& tools=playbackTools;
     if(!tools.opened)return;
     const auto& f=ctx.fonts;
-    const Color fg=Color::rgb(platinum),quiet=Color::rgb(textBody),bg=Color::rgb(playerSurface);
+    const Color fg=Color::rgb(platinum),quiet=Color::rgb(textTertiary),bg=Color::rgb(playerSurface);
+    const Color ink=Color::rgb(canvas),body=Color::rgb(textBody),secondary=Color::rgb(textSecondary);
     const Rect panel{1920-playerSheetWidth,0,playerSheetWidth,1080};
     list.rounded_rect({0,0,1920,1080},0,Color::rgb(sheetDim).with_alpha(sheetDimOpacity));
-    list.rounded_rect(panel,0,bg);
-    list.rounded_rect({panel.x,0,1.6f,panel.h},0,fg.with_alpha(glassBorder));
-    const float left=panel.x+36,right=panel.x+panel.w-36;
-    const bool picking=tools.choice>=0,advanced=tools.selection>PlaybackTools::Advanced;
-    const bool dialogue=picking && tools.selection==PlaybackTools::Subtitle;
+    list.rounded_rect({panel.x,0,panel.w+16,panel.h},16,bg);
+    list.rounded_rect({panel.x,16,1.6f,panel.h-32},0,fg.with_alpha(glassBorder));
+    const float left=panel.x+35.2f;
+    const bool picking=tools.choice>=0,advanced=tools.selection>T::Advanced;
+    const bool top=!picking && !advanced,dialogue=picking && tools.selection==T::Subtitle;
     const char* heading=picking?tools.label(tools.selection):advanced?"Advanced":"More";
-    ui::text(list,f.semibold,heading,left,65,30,fg);
-    ui::text(list,f.regular,fit(f.regular,tools.title,19,panel.w-72),left,98,19,quiet);
-    list.rounded_rect({panel.x,115,panel.w,1.6f},0,fg.with_alpha(glassBorder));
-    float y=119;
-    int start=picking?0:advanced?PlaybackTools::Jump:PlaybackTools::Speed;
-    int end=picking?tools.items:advanced?PlaybackTools::Count:PlaybackTools::Advanced+1;
+    ui::text(list,f.semibold,heading,left,65,28,fg);
+    if(top)ui::text(list,f.regular,fit(f.regular,tools.title,17,panel.w-70.4f),left,98,17,quiet);
+    const float header=top?121.6f:92.8f;
+    list.rounded_rect({panel.x,header-9.6f,panel.w,1.6f},0,fg.with_alpha(.07f));
+    float y=header+6.4f;
+    int start=picking?0:advanced?T::Jump:T::Speed;
+    int end=picking?tools.items:advanced?T::Count:T::Advanced+1;
     for(int i=start;i<end;++i){
-        if(!picking && (i==PlaybackTools::Speed || i==PlaybackTools::Zoom || i==PlaybackTools::Save)){
-            const char* group=i==PlaybackTools::Speed?"Playback":i==PlaybackTools::Zoom?"Picture and sync":"Bookmarks and repeat";
-            ui::text(list,f.semibold,group,left,y+33,17,quiet);
-            y+=49;
+        if((top && (i==T::Speed || i==T::Zoom || i==T::Advanced)) || (advanced && i==T::Save)){
+            if(i!=start)y+=19.2f;
+            const char* group=i==T::Speed?"Playback":i==T::Zoom?"Picture and sync":
+                              i==T::Save?"Bookmarks and repeat":"Advanced";
+            ui::text(list,f.semibold,group,panel.x+41.6f,y+16,15.52f,quiet);
+            y+=30.4f;
         }
-        const bool focus=i==(picking?tools.choice:tools.selection);
-        const std::string value=picking?(i==tools.chosen?"Selected":""):tools.value[i];
-        const Rect row{panel.x+22,y,panel.w-44,51.2f};
-        if(focus)list.rounded_rect(row,rowRadius,fg);
-        const float amount=std::min(183.f,f.regular.font->measure(value,20)+2);
-        ui::text(list,f.semibold,fit(f.semibold,picking?tools.choices[i]:std::string(tools.label(i)),20,right-left-amount-24),
-                 left,row.y+33,20,focus?bg:fg);
-        ui::text(list,f.regular,fit(f.regular,value,20,amount),right,row.y+33,20,focus?bg:quiet,Align::right);
-        y+=54.4f;
+        const bool focus=i==(picking?tools.choice:tools.selection),chosen=picking && i==tools.chosen;
+        const bool toggle=top && i==T::AutoNext,more=top && i==T::Advanced;
+        const Rect row{panel.x+22.4f,y,panel.w-44.8f,more?70.4f:51.2f};
+        if(focus || chosen)list.rounded_rect(row,rowRadius,focus?fg:fg.with_alpha(.06f));
+        const float cy=row.cy(),right=row.x+row.w-19.2f;
+        float x=row.x+19.2f;
+        auto color=focus?ink:quiet;
+        if(top){
+            plz_tool_icon(list,i,x+12.8f,cy,color);x+=41.6f;
+            if(toggle){
+                bool on=tools.value[i]=="On";
+                Color track=on?(focus?ink:fg):focus?ink.with_alpha(.25f):fg.with_alpha(.2f);
+                list.rounded_rect({right-60.8f,cy-17.6f,60.8f,35.2f},17.6f,track);
+                list.circle(right-(on?17.6f:43.2f),cy,12.8f,on?(focus?fg:ink):(focus?ink:secondary));
+            }else{
+                list.line(right-14,cy-6,right-8,cy,1.9f,color);
+                list.line(right-8,cy,right-14,cy+6,1.9f,color);
+            }
+        }
+        const float edge=right-(toggle?64.f:top?32.f:0.f);
+        const std::string value=picking || toggle?"":tools.value[i];
+        const float amount=value.empty()?0.f:std::min(180.f,f.regular.font->measure(value,19.2f)+2);
+        const auto& font=focus || chosen || more?f.semibold:f.regular;
+        auto label=picking?tools.choices[i]:more?std::string("All player options"):std::string(tools.label(i));
+        ui::text(list,font,fit(font,label,20,edge-x-amount-16),x,cy+(more?-2.f:7.f),20,focus?ink:chosen || more?fg:body);
+        if(more)ui::text(list,f.regular,fit(f.regular,"Seek, aspect ratio, audio, bookmarks and repeat",16,edge-x),
+                         x,cy+21,16,focus?ink:quiet);
+        if(chosen){
+            list.line(right-20,cy,right-13,cy+7,2.4f,color);
+            list.line(right-13,cy+7,right,cy-7,2.4f,color);
+        }
+        if(!value.empty())ui::text(list,f.regular,fit(f.regular,value,19.2f,amount),edge,cy+7,19.2f,focus?ink:secondary,Align::right);
+        y+=row.h+3.2f;
     }
     if(dialogue)ui::text(list,f.regular,fit(f.regular,tools.preview,22,panel.w-72),left,y+60,22,fg);
-    const auto note=tools.hint.empty()?(dialogue?"Left / Right for lines     Cross to apply":
-                     "Left / Right to adjust     Cross to apply"):tools.hint;
-    ui::text(list,f.regular,fit(f.regular,note,19,panel.w-72),left,984,19,fg);
-    ui::text(list,f.regular,picking || advanced?"Square to reset     Circle to return":"Square to reset     Circle to close",left,1022,19,quiet);
+    if(!tools.hint.empty() || !top){
+        auto note=tools.hint.empty()?(dialogue?"Left / Right for lines     Cross to apply":
+                         "Left / Right to adjust     Cross to apply"):tools.hint;
+        ui::text(list,f.regular,fit(f.regular,note,19,panel.w-72),left,984,19,fg);
+    }
+    if(!top)ui::text(list,f.regular,"Square to reset     Circle to return",left,1022,19,quiet);
 }

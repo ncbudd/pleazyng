@@ -620,6 +620,9 @@ static void musicChecks(){
         struct Source {string provider,item_id;} source;
         bool isActive(){return true;}
         bool isLiveSource(){return false;}
+        bool paused=false;
+        void setPaused(bool p){paused=p;}
+        double getPositionSeconds(){return 12.5;}
         string getCurrentFilePath(){return evo::Application::getInstance().played;}
         Source& getSource(){return source;}
     } player;
@@ -649,6 +652,18 @@ static void musicChecks(){
     player.source={"plex","track:@first:777"};h.musicTick(&player,false);
     assert(h.music.bound && h.musicFinished() && evo::ProviderHostScreen::promoted=="evo://jellyfin/a:1234");
     player.source={"jellyfin","a:1234"};h.musicTick(&player,false);assert(h.music.bound);
+    const char *receiver=R"([{"Id":"session","UserId":"user1","DeviceId":"one","DeviceName":"Lounge","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"]},{"Id":"blocked","UserId":"user2","DeviceId":"two","DeviceName":"Other user","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"]}])";
+    h.speakers(h.music.queue[3]);assert(url=="https://jelly.example.org/media/Sessions?ControllableByUserId=user1");
+    reply(receiver);assert(h.page.rows.size()==2);click("Lounge");click("Move playback");
+    reply("[]");assert(!callback && !player.paused);
+    click("Move playback");reply(receiver);
+    assert(verb=="POST" && url=="https://jelly.example.org/media/Sessions/session/Playing?PlayCommand=PlayNow&ItemIds=1234&StartPositionTicks=125000000&ControllingUserId=user1");
+    reply("",204);reply(receiver);h.musicTick(&player,false);assert(!player.paused);
+    click("Check playback");
+    reply(R"([{"Id":"session","UserId":"user1","DeviceId":"one","DeviceName":"Lounge","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"],"NowPlayingItem":{"Id":"1234"},"PlayState":{"IsPaused":false}}])");
+    h.musicTick(&player,false);assert(player.paused);
+    click("Stop");reply(receiver);assert(!callback);
+    switchedAccount=true;click("Play next");assert(!callback);switchedAccount=false;h.back();h.back();
     player.source.item_id="i:other";h.musicTick(&player,false);assert(!h.musicFinished());
     switchedAccount=true;assert(!h.startSong(3));switchedAccount=false;
     Hub restored;restored.loadMusic();
@@ -682,17 +697,30 @@ static void musicChecks(){
     click("Remove from watchlist");click("Confirm");
     assert(verb=="PUT" && url=="https://discover.provider.plex.tv/actions/removeFromWatchlist?ratingKey=film1");
     reply("",204);assert(!h.page.gallery);h.back();
-    click("Connect Trakt");assert(kb);kb("trakt-client",context);kb=nullptr;h.update();
+    click("Connect Trakt");
+    if(!*plz_trakt_client){assert(kb);kb("trakt-client",context);kb=nullptr;h.update();}
     assert(url=="https://api.trakt.tv/oauth/device/code");
     reply(R"({"user_code":"ABC1","device_code":"device","expires_in":100})");
-    click("Check sign-in");reply(R"({"access_token":"private-token"})");
+    h.update();assert(!callback);
+    h.traktPair.next={};h.update();assert(url=="https://api.trakt.tv/oauth/device/token");
+    reply("",400);h.update();assert(!callback && h.traktPair.interval==5);
+    h.traktPair.next={};h.update();reply("",429);assert(h.traktPair.interval==10);
+    h.traktPair.next={};h.update();reply(R"({"access_token":"private-token"})");
+    assert(h.traktPair.code.empty());
     click("Trakt");assert(header=="Authorization: Bearer private-token");
     reply(R"([{"type":"show","show":{"title":"Test series","ids":{"trakt":11}}}])");
     h.input(evo::PadButtons::TouchPad);assert(kb);kb("series",context);kb=nullptr;h.update();
-    reply(R"([{"type":"show","show":{"title":"Next series","ids":{"trakt":12}}}])");
+    reply(R"([{"type":"show","show":{"title":"Next series","ids":{"trakt":12}}},{"type":"show","show":{"title":"Test series","ids":{"trakt":11}}}])");
+    assert(url=="https://api.trakt.tv/sync/watchlist" && verb=="GET");
+    reply(R"([{"type":"movie","movie":{"ids":{"trakt":12}}},{"type":"show","show":{"ids":{"trakt":11}}}])");
+    click("Test series");click("Remove from watchlist");click("Cancel");h.back();
     click("Next series");click("Add to watchlist");click("Confirm");
     assert(post==R"({"shows":[{"ids":{"trakt":12}}]})");reply(R"({"added":{"shows":1}})");
     h.back();click("Disconnect Trakt");assert(h.traktAccess.empty());
+    click("Connect Trakt");if(kb){kb("client",context);kb=nullptr;h.update();}
+    reply(R"({"user_code":"ABC2","device_code":"cancel","expires_in":60})");
+    h.traktPair.next={};h.update();h.back();reply(R"({"access_token":"late"})");h.update();
+    assert(h.traktAccess.empty() && h.traktPair.code.empty());
     h.home();click("Music");click("OpenSubsonic");assert(kb);
     kb("https://music.example/media/rest/",context);kb=nullptr;h.update();assert(kb && secret);
     kb("private-sonic-key",context);kb=nullptr;h.update();
@@ -704,7 +732,24 @@ static void musicChecks(){
     reply(R"({"subsonic-response":{"status":"ok","artist":{"album":[{"id":"7","name":"Live album"}]}}})");
     click("Live album");
     reply(R"({"subsonic-response":{"status":"ok","album":{"song":[{"id":"99","title":"Opening"},{"id":"../broken","title":"Bad"}]}}})");
-    click("Opening");click("Start station");assert(post.find("id=99")!=string::npos);
+    click("Opening");click("Add to server playlist");
+    reply(R"({"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"88","name":"Drive"}]}}})");
+    click("Drive");assert(url.find("/updatePlaylist.view")!=string::npos && post.find("playlistId=88&songIdToAdd=99")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok"}})");
+    const char *sonicList=R"({"subsonic-response":{"status":"ok","playlist":{"id":"88","name":"Drive","songCount":3,"public":false,"entry":[{"id":"4","title":"One"},{"id":"6","title":"Two"},{"id":"4","title":"One again"}]}}})";
+    const char *shorter=R"({"subsonic-response":{"status":"ok","playlist":{"id":"88","name":"Drive","songCount":2,"public":true,"entry":[{"id":"4","title":"One"},{"id":"6","title":"Two"}]}}})";
+    h.openSonicList("88");reply(sonicList);click("Share with server users");click("Confirm");reply(sonicList);
+    assert(post.find("playlistId=88&public=true")!=string::npos);reply(R"({"subsonic-response":{"status":"ok"}})");reply(sonicList);
+    click("One again");click("Move up");reply(sonicList);
+    assert(url.find("/createPlaylist.view")!=string::npos && post.find("playlistId=88&songId=4&songId=4&songId=6")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok"}})");reply(sonicList);
+    click("One again");click("Remove from server playlist");click("Confirm");reply(shorter);
+    assert(!callback && h.page.hint.find("changed")!=string::npos);
+    click("Remove from server playlist");click("Confirm");reply(sonicList);
+    assert(post.find("playlistId=88&songIndexToRemove=2")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok"}})");reply(shorter);
+    click("Make private");click("Cancel");h.back();
+    click("Start station");assert(post.find("id=99")!=string::npos);
     reply(R"({"subsonic-response":{"status":"ok","similarSongs2":{"song":[{"id":"111","title":"Second"}]}}})");
     click("Play all");
     assert(h.music.expected=="evo://subsonic/111" && evo::Application::getInstance().subsonicItem=="111");
@@ -2631,9 +2676,15 @@ int main(int argc,char** argv){
     assert(h.pcQuality.height==2160 && h.pcQuality.fps==60 && h.pcQuality.hevc);
     click("Direct stream quality");assert(h.pcQuality.height==1440);
     click("Frame rate");click("Video codec");click("Stream bitrate");click("50 Mbps");
-    click("Streaming controls");click("Swap Cross and Circle");click("Stick dead zone");click("Invert right stick Y");h.back();
+    click("Streaming controls");click("Swap Cross and Circle");click("Stick dead zone");click("Invert right stick Y");
+    click("Button mapping");click("Square");click("R3");click("Up");click("Disabled");h.back();
+    click("Swap sticks");click("Swap triggers");click("Trigger dead zone");
+    click("Vibration");click("Host light bar");click("Camera sensitivity");h.back();
     {plz::Hub restored;restored.load();
         assert(restored.pcQuality.bitrate()==50000 && restored.padControls.swap && restored.padControls.deadZone==5 && restored.padControls.invert);
+        assert(restored.gameButtons(PadButtons::Square|PadButtons::Up|PadButtons::Down)==(PadButtons::R3|PadButtons::Down));
+        auto &pad=restored.padControls;
+        assert(pad.rumble==75 && !pad.light && pad.sensitivity==125 && pad.sticks && pad.triggers && pad.triggerZone==5);
         assert(restored.pcQuality.height==1440 && restored.pcQuality.fps==120 && !restored.pcQuality.hevc);}
     click("Stream bitrate");click("Automatic");click("Streaming controls");click("Reset controls");h.back();
     for(int height:{1080,720,2160}){click("Direct stream quality");assert(h.pcQuality.height==height);}
@@ -2671,6 +2722,11 @@ int main(int argc,char** argv){
     h.padControls.swap=true;h.padControls.invert=true;h.padControls.deadZone=15;
     h.gamePad(PadButtons::Cross,138,128,128,255,0,0);h.pumpGame();
     assert(post==R"({"mask":2,"axes":[0,0,0,-32766,0,0]})");reply("",204);
+    h.padControls.sticks=h.padControls.triggers=true;
+    h.padControls.triggerZone=10;h.padControls.sensitivity=150;
+    h.gamePad(PadButtons::R2,160,128,128,128,255,20);h.pumpGame();
+    assert(post==R"({"mask":0,"axes":[0,0,12384,0,0,32767]})");reply("",204);
+    h.gamePad(PadButtons::Triangle,128,128,128,128,0,0);assert(!h.game.input.empty());
     h.gamePad(PadButtons::TouchPad|PadButtons::L3,0,128,128,128,255,0);h.pumpGame();
     assert(h.game.suspended && post==R"({"mask":0,"axes":[0,0,0,0,0,0]})");reply("",204);
     h.gamePad(PadButtons::Cross,0,128,128,128,0,0);assert(h.game.input.empty());

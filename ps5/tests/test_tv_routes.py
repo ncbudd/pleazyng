@@ -7,6 +7,28 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TvRoutes(unittest.TestCase):
+    def test_more_sheet_choices(self):
+        flutter = (ROOT / "lib/ng/tv/player/ng_player_more.dart").read_text()
+        native = (ROOT / "ps5/native/playback_tools.hpp").read_text()
+        tempo = (ROOT / "ps5/native/tempo.h").read_text()
+
+        def choices(source, pattern):
+            match = re.search(pattern, source)
+            self.assertIsNotNone(match)
+            return [float(value) for value in match.group(1).split(",") if value.strip()]
+
+        for name, local, source in (("speeds", "plz_speeds", tempo),
+                                    ("zooms", "zooms", native),
+                                    ("sleepMinutes", "sleeps", native)):
+            with self.subTest(name=name):
+                expected = choices(flutter, rf"\b{name} = \[([^\]]+)\]")
+                actual = choices(source, rf"\b{local}\[\]=\{{([^}}]+)\}}")
+                if name == "sleepMinutes":
+                    expected = [0, -1] + expected  # Off and end of video
+                else:
+                    expected = [round(v * 100) for v in expected]
+                self.assertEqual(actual, expected)
+
     def test_settings_categories(self):
         flutter = (ROOT / "lib/ng/tv/settings/ng_settings.dart").read_text()
         enum = flutter.split("enum NgSettingsCategory {", 1)[1].split(";", 1)[0]

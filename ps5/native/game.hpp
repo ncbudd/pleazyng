@@ -95,6 +95,20 @@
             game.padPending=true;poll(Pad,"input",state);
         }
     }
+    static constexpr const char* streamButtons[]={"Cross","Circle","Square","Triangle","L1","R1",
+                                                   "L3","R3","Up","Right","Down","Left","Disabled"};
+    int buttonTarget(int i)const{
+        auto target=std::strchr(StreamControls::keys,padControls.map[i]);
+        return target?int(target-StreamControls::keys):12;
+    }
+    uint32_t gameButtons(uint32_t physical)const{
+        using namespace PadButtons;
+        static constexpr uint32_t buttons[]={Cross,Circle,Square,Triangle,L1,R1,L3,R3,Up,Right,Down,Left,0};
+        uint32_t mapped=physical;
+        for(auto button:buttons)mapped&=~button;
+        for(int i=0;i<12;i++)if(physical&buttons[i])mapped|=buttons[buttonTarget(i)];
+        return mapped;
+    }
     bool gamePad(uint32_t keys,int lx,int ly,int rx,int ry,int lt,int rt,const PcStream::Pad* extra=nullptr){
         using namespace PadButtons;
         if(!visible || !game.live())return false;
@@ -102,6 +116,10 @@
         if((keys&TouchPad) && (keys&Options)){endGame("Game closed");abandonResolution();return true;}
         if((keys&TouchPad) && (keys&L3) && (pressed&(TouchPad|L3)) && !game.consumeChord){
             game.suspended=!game.suspended;game.consumeChord=true;
+            if(game.suspended){
+                if(game.direct)PcStream::feedback().motors=0;
+                else{game.input.clear();game.lastInput.clear();}
+            }
         }
         if(!(keys&(TouchPad|L3)))game.consumeChord=false;
         if(game.suspended || game.consumeChord){
@@ -126,11 +144,29 @@
             }
             keys=0;lx=ly=rx=ry=128;lt=rt=0;extra=nullptr;
         }
+        keys=gameButtons(keys);
+        if(padControls.sticks){std::swap(lx,rx);std::swap(ly,ry);}
+        if(padControls.triggers){
+            std::swap(lt,rt);
+            if(bool(keys&L2)!=bool(keys&R2))keys^=L2|R2;
+        }
+        if(padControls.triggerZone){
+            auto adjust=[this,&keys](int& v,uint32_t button){
+                int zone=255*padControls.triggerZone/100;
+                v=std::max(0,v-zone)*255/(255-zone);
+                if(!v)keys&=~button;
+            };
+            adjust(lt,L2);adjust(rt,R2);
+        }
         if(padControls.swap && bool(keys&Cross)!=bool(keys&Circle))keys^=Cross|Circle;
         if(padControls.invert && ry!=128)ry=std::clamp(256-ry,0,255);
         if(padControls.deadZone){
             auto centre=[this](int& v){if(std::abs(v-128)*100<128*padControls.deadZone)v=128;};
             centre(lx);centre(ly);centre(rx);centre(ry);
+        }
+        if(padControls.sensitivity!=100){
+            auto scale=[this](int v){return std::clamp(128+(v-128)*padControls.sensitivity/100,0,255);};
+            rx=scale(rx);ry=scale(ry);
         }
         if(game.direct){
             PcStream::Pad pad=extra?*extra:PcStream::Pad{};

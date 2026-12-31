@@ -18,6 +18,19 @@
         add("Stick dead zone","Ignore small movements around the centre",padControls.deadZone?std::to_string(padControls.deadZone)+"%":"Default",[this,refresh]{
             padControls.deadZone=(padControls.deadZone+5)%35;refresh();
         });
+        add("Button mapping","Assign face buttons, shoulders, sticks and D-pad","",[this]{buttonMapper();});
+        toggle("Swap sticks","Exchange movement and camera sticks",&padControls.sticks);
+        toggle("Swap triggers","Exchange L2 and R2 including analog pressure",&padControls.triggers);
+        add("Trigger dead zone","Ignore light pressure",std::to_string(padControls.triggerZone)+"%",[this,refresh]{
+            padControls.triggerZone=(padControls.triggerZone+5)%35;refresh();
+        });
+        add("Camera sensitivity","Right stick after swaps",std::to_string(padControls.sensitivity)+"%",[this,refresh]{
+            padControls.sensitivity=padControls.sensitivity==200?50:padControls.sensitivity+25;refresh();
+        });
+        add("Vibration","Strength of direct host feedback",std::to_string(padControls.rumble)+"%",[this,refresh]{
+            padControls.rumble=padControls.rumble?padControls.rumble-25:100;refresh();
+        });
+        toggle("Host light bar","Allow the host to set the controller colour",&padControls.light);
         toggle("Swap Cross and Circle","Change the buttons sent to the host",&padControls.swap);
         toggle("Invert right stick Y","Reverse vertical camera input",&padControls.invert);
         toggle("Touch input","Forward touch contacts on supported direct streams",&padControls.touch);
@@ -25,6 +38,20 @@
         add("Reset controls","Restore controller defaults","",[this,refresh]{
             int rate=padControls.mbps;padControls={};padControls.mbps=rate;refresh();
         });
+    }
+    void buttonMapper(bool remember=true){
+        show("Button mapping","Local shortcuts always use the original buttons. Cross and Circle swap applies last.",remember);
+        for(int i=0;i<12;i++){
+            add(streamButtons[i],"Sent to the host",streamButtons[buttonTarget(i)],[this,i]{
+                show(streamButtons[i],"Choose a host button");
+                for(int j=0;j<=12;j++)add(streamButtons[j],"",j==buttonTarget(i)?"Selected":"",[this,i,j]{
+                    padControls.map[i]=j==12?'-':StreamControls::keys[j];
+                    bool saved=save();back();buttonMapper(false);page.pos=i;
+                    if(!saved)page.hint="Mapping changed for this session only.";
+                });
+                page.pos=buttonTarget(i);
+            });
+        }
     }
     string sunshine;
     static bool pcAddress(const string& value,string& host,int& port){

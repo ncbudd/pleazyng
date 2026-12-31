@@ -18,10 +18,22 @@ inline const std::vector<std::string>& optionalSidebarTabs(){
 struct StreamControls {
     int mbps=0,deadZone=0;
     bool swap=false,invert=false,touch=true,motion=true;
+    bool sticks=false,triggers=false,light=true;
+    int rumble=100,sensitivity=100,triggerZone=0;
+    // Target per physical button. Multiple sources may share a target.
+    static constexpr const char* keys="0123456789AB";
+    std::string map=keys;
     void writeTo(cJSON* dest)const{
         auto *o=cJSON_CreateObject();cJSON_AddItemToObject(dest,"streamControls",o);
         cJSON_AddNumberToObject(o,"mbps",mbps);
         cJSON_AddNumberToObject(o,"deadZone",deadZone);
+        cJSON_AddStringToObject(o,"buttons",map.c_str());
+        cJSON_AddItemToObject(o,"sticks",cJSON_CreateBool(sticks));
+        cJSON_AddItemToObject(o,"triggers",cJSON_CreateBool(triggers));
+        cJSON_AddItemToObject(o,"light",cJSON_CreateBool(light));
+        cJSON_AddNumberToObject(o,"rumble",rumble);
+        cJSON_AddNumberToObject(o,"sensitivity",sensitivity);
+        cJSON_AddNumberToObject(o,"triggerZone",triggerZone);
         cJSON_AddItemToObject(o,"swap",cJSON_CreateBool(swap));cJSON_AddItemToObject(o,"invert",cJSON_CreateBool(invert));
         cJSON_AddItemToObject(o,"touch",cJSON_CreateBool(touch));cJSON_AddItemToObject(o,"motion",cJSON_CreateBool(motion));
     }
@@ -35,6 +47,23 @@ struct StreamControls {
            zone->valueint!=zone->valuedouble || zone->valueint<0 || zone->valueint>30 ||
            (rate->valueint!=0 && (rate->valueint<5 || rate->valueint>150)))return false;
         for(auto k:{"swap","invert","touch","motion"})if(!cJSON_IsBool(field(k)))return false;
+        auto optionalNumber=[&](const char* k,int& v,int fallback,int lo,int hi,int step){
+            auto *p=field(k);v=fallback;
+            if(!p)return true;
+            if(!cJSON_IsNumber(p) || p->valueint!=p->valuedouble || p->valueint<lo ||
+               p->valueint>hi || p->valueint%step)return false;
+            v=p->valueint;return true;
+        };
+        for(auto k:{"sticks","triggers","light"})if(field(k) && !cJSON_IsBool(field(k)))return false;
+        if(!optionalNumber("rumble",rumble,100,0,100,25) ||
+           !optionalNumber("sensitivity",sensitivity,100,50,200,25) ||
+           !optionalNumber("triggerZone",triggerZone,0,0,30,5))return false;
+        sticks=cJSON_IsTrue(field("sticks"));triggers=cJSON_IsTrue(field("triggers"));
+        light=!cJSON_IsFalse(field("light"));
+        auto *buttons=field("buttons");
+        if(buttons && !cJSON_IsString(buttons))return false;
+        map=buttons?buttons->valuestring:keys;
+        if(map.size()!=12 || map.find_first_not_of("0123456789AB-")!=std::string::npos)return false;
         mbps=rate->valueint;deadZone=zone->valueint;
         swap=cJSON_IsTrue(field("swap"));invert=cJSON_IsTrue(field("invert"));
         touch=cJSON_IsTrue(field("touch"));motion=cJSON_IsTrue(field("motion"));
