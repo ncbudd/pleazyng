@@ -52,5 +52,8 @@ int main(){
     bad.skip=1;
     const plz_spec invalid{&bad,1,plz_s.floats};
     assert(!Layout::plan(invalid,112,96,256).bytes);
+    bad=plz_s.layers[0];
+    bad.stride=bad.w=bad.h=2;
+    assert(!Layout::plan(invalid,112,96,256).bytes);
     std::puts("ANVIL GPU layouts match the 4K liveness bound and preserve every live tensor");
 }

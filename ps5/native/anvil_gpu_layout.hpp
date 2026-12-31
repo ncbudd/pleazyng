@@ -62,6 +62,10 @@ struct Layout {
                 if((l.k!=2 && l.k!=3) || l.oc%16 || l.weights%4) return {};
                 if(l.k==2){
                     if(l.stride!=2 || l.ic%4 || dst.w!=src.w*2 || dst.h!=src.h*2) return {};
+                }else if(l.ic%16 && !(l.ic==6 && l.stride==1)){
+                    // The initial RGB pair has a dedicated kernel. All other
+                    // 3x3 passes read weights in complete 16-channel tiles.
+                    return {};
                 }else if((l.stride!=1 && l.stride!=2) || dst.w*l.stride!=src.w || dst.h*l.stride!=src.h){
                     return {};
                 }

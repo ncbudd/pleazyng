@@ -340,8 +340,11 @@ convolution or skip consumer. The harness reuploads the fixture before each
 timed run because a later layer can reuse the input range. At 3840 × 2160,
 the arena uses 1,518.75 MiB for either model, matching the peak simultaneously
 live tensor size at 256-byte alignment. This excludes weights, driver
-overhead and playback buffers. The shader tiles input and weights in
-workgroup memory and uses float32 accumulation. Stride-one convolutions
+overhead and playback buffers. The shader shares input tiles in workgroup
+memory. Each lane reads weights directly and handles four pixels spaced
+16 positions apart on the hidden 3 × 3 layers. Adjacent lanes read
+consecutive input vectors and write consecutive pixels. The initial
+six-channel convolution uses its own kernel. Stride-one convolutions
 reuse one input span for all three horizontal taps. Transpose convolutions
 load each group of four input channels together and reuse weights across
 two adjacent source pixels. All intermediate values and accumulations
@@ -362,10 +365,11 @@ Graph timing excludes alignment, upload, readback and the final YUV correction. 
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
 default run for whole-graph timing comparisons.
 
-Keeping four input channels together in shared memory reduced median 4K
-graph time in three paired RX 9070 XT host runs. ANVIL-S went from 89.69
-to 86.64 ms and ANVIL-M from 162.05 to 156.35 ms. Both exceed the
-41.67 ms interval at 24 fps. PS5 timing still requires a console run.
+Three paired RX 9070 XT host runs compared the previous shader with the
+new input layout and direct weight reads. Median 4K graph time fell from
+86.60 to 73.57 ms for ANVIL-S and from 156.51 to 131.85 ms for ANVIL-M.
+Both exceed the 41.67 ms interval at 24 fps. PS5 timing still requires a
+console run.
 
 The normal PS5 build compiles the gfx1013 shader and validates both models
 before packaging. The app and source archive carry the same `anvil.sb`,
