@@ -30,6 +30,12 @@
             if(page.browse){
                 auto current=page.browse;
                 current->errors=errors!=0;
+                if(current->tab==0){
+                    current->split=int(page.rows.size());
+                    for(auto &row:current->ranked)page.rows.push_back(std::move(row));
+                    current->ranked.clear();
+                    if(page.rows.empty())current->split=-1;
+                }
                 if(current->errors && page.rows.empty())add("Retry","Try unavailable sources again","",[this]{retryBrowse();},{},nullptr,"Retry");
                 finishBrowse();
             }
@@ -44,7 +50,12 @@
             string provider=c->provider;
             const auto *src=evo_provider_find(provider.c_str());
             string name=src && src->name?src->name:provider;
-            if(ok && items)for(int i=0;i<count && i<500;i++){
+            auto browse=h.page.browse;
+            const bool shelves=browse && browse->tab==0;
+            // Either network call may finish first. Keep the two shelf orders independent.
+            const bool ranked=shelves && c->parent.rfind("plzview:rated:",0)==0;
+            if(ranked)h.page.rows.swap(browse->ranked);
+            if(ok && items)for(int i=0;i<count && i<(shelves?24:500);i++){
                 auto &item=items[i];
                 if(!*item.id || !*item.title)continue;
                 string title=item.title,id=item.id,detail=item.subtitle;
@@ -55,7 +66,8 @@
                 auto data=toTitle(item,provider,name);
                 h.add(title,detail,name,[&h,data]{h.titleScreen(data);},*item.art_url?item.art_url:item.backdrop_url,data,resultType(item));
             }
-            if(ok && more && c->page<1000){
+            if(ranked)h.page.rows.swap(browse->ranked);
+            if(!shelves && ok && more && c->page<1000){
                 auto prev=*c;
                 h.add("More from "+name,"Next page",name,[&h,prev,name]{
                     auto filters=h.page.browse;
@@ -73,18 +85,113 @@
     void inheritFilters(const std::shared_ptr<Browse>& old){
         if(!old || !page.browse || old==page.browse)return;
         auto& b=*page.browse;
+        b.library=old->library;b.libraryName=old->libraryName;b.tab=old->tab;
+        if(!b.library.empty())page.title=b.libraryName;
         b.kind=old->kind;b.source=old->source;b.state=old->state;b.term=old->term;b.sort=old->sort;
         if(!busy)applyBrowse();
     }
     void retryBrowse(){
         auto old=page.browse;
         if(!old)return;
+        if(old->tab==0){openLibraryTab(old->libraryName,old->provider,old->library,0,"",false);return;}
         const string name=page.title;
         const bool split=page.splitSearch;
         if(!history.empty())back();
         if(!old->provider.empty())singleCatalog(name,old->provider,old->query,old->parent,old->number);
         else if(!old->query.empty())submitSearch(old->query,split);
         inheritFilters(old);
+    }
+    inline static const char* libraryTabs[]={"Recommended","Browse","Collections","Playlists","Genres","Search","Sort and filter","More"};
+    void openLibraryTab(string title,string provider,string library,int tab,string term,bool remember){
+        static const char* views[]={"recent","","collections","playlists","genres","search"};
+        auto *p=evo_provider_find(provider.c_str());
+        if(!p || !p->list_catalog || tab<0 || tab>5){page.hint="Server is unavailable";return;}
+        string arg=encode(term);
+        if(arg.size()>398){page.hint="Search is too long";return;}
+        string parent=tab==1?library:"plzview:"+string(views[tab])+":"+arg+":"+library;
+        show(title,"Browsing "+provider,remember);
+        page.gallery=true;
+        auto b=page.browse=std::make_shared<Browse>();
+        b->library=library;b->libraryName=title;b->provider=provider;b->parent=parent;b->tab=tab;
+        b->control=tab;b->notice=term;
+        looking=tab==0?2:1;errors=0;busy=true;
+        const int previous=evo_provider_row_limit();
+        if(tab==0)evo_provider_set_row_limit(24);
+        catalog(p,"",parent,0);
+        if(tab==0){
+            catalog(p,"","plzview:rated::"+library,0);
+            evo_provider_set_row_limit(previous);
+        }
+    }
+    void chooseLibraryControl(int index){
+        auto b=page.browse;
+        if(!b || b->library.empty())return;
+        if(index==5){
+            prompt("Search this library",[this,b](string q){
+                if(b==page.browse && !q.empty())openLibraryTab(b->libraryName,b->provider,b->library,5,q,false);
+            });
+        }else if(index==6)browseMenu();
+        else if(index==7)libraryMore();
+        else if(index==b->tab && !page.rows.empty())b->control=-1;
+        else openLibraryTab(b->libraryName,b->provider,b->library,index,"",false);
+    }
+    void libraryMore(){
+        auto b=page.browse;
+        show("Library",b->libraryName);
+        for(int i=0;i<=6;++i)add(libraryTabs[i],i==3?"Server playlists":"",i==b->tab?"Selected":"",
+            [this,b,i]{back();if(page.browse==b)chooseLibraryControl(i);});
+        add("Refresh","Reload this view","",[this]{back();retryBrowse();});
+        add("Appearance","Poster size and artwork","",[this]{appearanceMenu();});
+        if(dashboard)add("Library layout","Order and visibility","",[this]{libraryLayout();});
+        add("Switch library","Choose from the sidebar","",[this]{back();openDrawer();});
+        page.pos=b->tab;
+    }
+    bool libraryShelves()const{
+        auto b=page.browse;
+        return b && b->tab==0 && b->split>=0 && b->sort==0 && b->kind.empty() &&
+            b->state.empty() && b->term.empty() && b->source.empty() && hasGallery();
+    }
+    bool libraryInput(uint32_t keys){
+        using namespace PadButtons;
+        auto b=page.browse;
+        if(!b || b->library.empty() || (hasGallery() && gallery.letter>=0))return false;
+        if(keys&TouchPad){chooseLibraryControl(5);return true;}
+        if(keys&Options){browseMenu();return true;}
+        if(!hasGallery()){
+            if((keys&Up) && page.pos==0){libraryMore();return true;}
+            if((keys&Cross) && page.rows.empty()){libraryMore();return true;}
+            return false;
+        }
+        int &control=b->control;
+        if(control>=0){
+            if(keys&Circle)openDrawer();
+            else if(keys&Down)control=-1;
+            else if(keys&Left){if(control==0)openDrawer();else --control;}
+            else if(keys&Right)control=std::min(7,control+1);
+            else if(keys&Cross)chooseLibraryControl(control);
+            else if(keys&Triangle){control=-1;return false;}
+            return true;
+        }
+        if(keys&Circle){control=b->tab;return true;}
+        if(libraryShelves()){
+            int &pos=page.pos,split=b->split,n=int(page.rows.size());
+            bool lower=pos>=split;
+            if(keys&Up){
+                if(lower && split)pos=std::min(pos-split,split-1);else control=b->tab;
+            }else if(keys&Down){if(!lower && n>split)pos=std::min(n-1,split+pos);}
+            else if(keys&(Left|L1)){
+                if(pos==(lower?split:0) && (keys&Left))openDrawer();
+                else pos=std::max(lower?split:0,pos-((keys&L1)?6:1));
+            }else if(keys&(Right|R1))pos=std::min((lower?n:split)-1,pos+((keys&R1)?6:1));
+            else return false;
+            return true;
+        }
+        const int cols=plztv::GridLayout(appearance.scale()).columns;
+        if((keys&Up) && page.pos<cols){
+            control=page.pos<5?b->tab:std::min(7,page.pos);
+            return true;
+        }
+        return false;
     }
     void singleCatalog(const string& title,const string& id,string query,string parent,int number){
         auto *p=evo_provider_find(id.c_str());

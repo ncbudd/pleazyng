@@ -212,6 +212,10 @@ struct Gallery {
     std::array<int,27> jumps{};
     int letter=-1;
     int first=0,total=0,focus=0;
+    int tab=0,control=-1,second=-1,slot=0;
+    std::vector<std::string> tabs;
+    std::vector<int> indices;
+    std::string recentTitle,ratedTitle;
     bool album=false;
     std::string title,hint,currentKind;
     std::vector<std::string> kinds;

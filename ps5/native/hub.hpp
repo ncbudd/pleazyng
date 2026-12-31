@@ -137,6 +137,11 @@ struct Row {
 struct Browse {
     vector<Row> original;
     string kind,source,state,term,query,notice,summary,provider,parent;
+    // A library owns the two recommendation shelves and the current tab.
+    // Artwork still lives only in the visible gallery window.
+    string library,libraryName;
+    int tab=1,control=-1,split=-1;
+    vector<Row> ranked;
     int sort=0;
     bool errors=false;
     int number=0;
@@ -2044,6 +2049,7 @@ struct Hub {
             return true;
         }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
+        if(!overlay && !reading && !busy && !mosaic.active && libraryInput(keys))return true;
         if(letterInput(keys) || railInput(keys) || deckInput(keys))return true;
         if(!reading && !mosaic.active && !busy && page.guide && guideInput(keys))return true;
         if(!reading && !mosaic.active && !busy && sectionInput(keys))return true;

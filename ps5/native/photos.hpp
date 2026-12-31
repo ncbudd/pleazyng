@@ -65,6 +65,16 @@
            (id.rfind("lib:photos:",0)==0 || id.rfind("lib:homevideos:",0)==0)){
             serverAlbum(title,provider,id.substr(id.rfind(':')+1),true,0);return;
         }
+        if(id.rfind("plzgenre:",0)==0 && page.browse && !page.browse->library.empty()){
+            singleCatalog(title,provider,"","plzview:genre:"+id.substr(id.rfind(':')+1)+":"+page.browse->library,0);
+            return;
+        }
+        if((provider=="plex" && id.rfind("lib:",0)==0 && detail!="Music") ||
+           ((provider=="jellyfin" || provider=="emby") &&
+            (id.rfind("lib:movies:",0)==0 || id.rfind("lib:tvshows:",0)==0))){
+            openLibraryTab(title,provider,id,0,"",true);
+            return;
+        }
         singleCatalog(title,provider,"",id,0);
     }
     static bool albumAuth(const string& source,string& base,string& credential,string& user){
