@@ -10,13 +10,21 @@ _Static_assert(PLZ_GRAIN==AUDIO_BLOCK_SAMPLES && PLZ_CHANNELS==EVO_AUDIO_MAX_CH,
 
 static PlzTempo plz_pcm;
 static PlzEqualizer plz_eq;
+static PlzParametric plz_param;
 static int plz_rate=100;
 static unsigned plz_audio_epoch;
 static pthread_mutex_t plz_pcm_lock=PTHREAD_MUTEX_INITIALIZER;
 
 void pleazyng_set_curve(const int *v){
     pthread_mutex_lock(&plz_pcm_lock);
-    plz_eq_configure(&plz_eq,v);
+    plz_eq_configure(&plz_eq,v,&plz_param);
+    pthread_mutex_unlock(&plz_pcm_lock);
+}
+void pleazyng_set_parametric(const PlzParametric *p){
+    if(!plz_valid_param(p))return;
+    pthread_mutex_lock(&plz_pcm_lock);
+    plz_param=*p;
+    plz_eq_configure(&plz_eq,plz_eq.controls,&plz_param);
     pthread_mutex_unlock(&plz_pcm_lock);
 }
 

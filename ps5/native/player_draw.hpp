@@ -107,6 +107,7 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
     if(!tools.hint.empty() || !top){
         auto note=tools.hint.empty()?(dialogue?"Left / Right for lines     Cross to apply":
                          "Left / Right to adjust     Cross to apply"):tools.hint;
+        if(picking && tools.selection==T::Parametric && tools.hint.empty())note=tools.param.help(tools.choice);
         ui::text(list,f.regular,fit(f.regular,note,19,panel.w-72),left,984,19,fg);
     }
     if(!top)ui::text(list,f.regular,"Square to reset     Circle to return",left,1022,19,quiet);

@@ -812,6 +812,11 @@ extern "C" void pleazyng_background(){
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
 }
 #include "pleazyng/equalizer.h"
+const std::string& pleazyng_audio_profile(){return plz::hub().profileStore.activeId();}
+PlzParametric pleazyng_correction(){return plz::hub().correction;}
+bool pleazyng_save_correction(const std::string& owner,const PlzParametric& value){
+    return plz::hub().saveCorrection(owner,value);
+}
 extern "C" bool pleazyng_profile_curve(int *v,bool save){
     auto &h=plz::hub();
     std::string filename="pleazyng-eq-"+h.profileStore.activeId()+".json";
@@ -879,6 +884,9 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
 extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
 extern "C" int pleazyng_export_srt(const char*,const char*,size_t);
 extern "C" int pleazyng_zoom(int);
+const std::string& pleazyng_audio_profile();
+PlzParametric pleazyng_correction();
+bool pleazyng_save_correction(const std::string&,const PlzParametric&);
 extern "C" bool pleazyng_profile_curve(int*,bool);
 #include "evo_audio_gain.h"
 extern "C" double pleazyng_bookmark(const char*,double);

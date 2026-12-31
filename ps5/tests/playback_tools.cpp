@@ -29,6 +29,16 @@ struct Engine {
     void readCurve(int* v){std::copy(stored.begin(),stored.end(),v);}
     bool saveCurve(std::array<int,PLZ_EQ_VALUES> v){stored=v;return true;}
     void applyCurve(std::array<int,PLZ_EQ_VALUES> v){activeCurve=v;}
+    std::string owner="one";
+    PlzParametric preset{},applied{};
+    bool writable=true;
+    const std::string& profile()const{return owner;}
+    PlzParametric readCorrection()const{return preset;}
+    bool saveCorrection(const std::string& id,const PlzParametric& p){
+        if(owner!=id || !writable || !plz_valid_param(&p))return false;
+        preset=p;return true;
+    }
+    void applyCorrection(const PlzParametric& p){applied=p;}
     int magnification=100;
     int zoom()const{return magnification;}
     void setZoom(int v){magnification=v;}
@@ -113,6 +123,31 @@ int main(){
     menu.choice=13;press(T::Select);assert(e.stored==e.activeCurve);
     menu.choice=11;press(T::Select);assert(e.activeCurve[1]==0);
     press(T::Next);press(T::Select);assert(e.activeCurve[1]==12);press(T::Back);
+    using P=plztv::ParametricEditor;
+    menu.selection=T::Parametric;press(T::Select);
+    menu.choice=P::Enable;press(T::Select);menu.choice=P::Add;press(T::Select);
+    menu.choice=P::Type;press(T::Decrease);
+    menu.choice=P::Frequency;press(T::Select);press(T::Increase);
+    menu.choice=P::Level;press(T::Decrease);
+    menu.choice=P::Q;press(T::Increase);
+    auto& band=menu.param.draft.bands[0];
+    assert(band.hz==1010 && band.type==2 && band.db10==-10 && band.q100==110);
+    assert(!e.preset.enabled && !e.applied.count);
+    menu.choice=P::Save;e.writable=false;press(T::Select);
+    assert(!e.applied.count && !menu.hint.empty());
+    e.writable=true;press(T::Select);
+    assert(e.applied.enabled && e.applied.count==1 && e.applied.bands[0].hz==1010);
+    menu.choice=P::Add;
+    for(int i=0;i<34;i++)press(T::Select);
+    assert(menu.param.draft.count==32 && !menu.hint.empty());
+    menu.choice=P::Band;press(T::Increase);assert(menu.param.index==0);
+    menu.choice=P::Remove;press(T::Select);assert(menu.param.draft.bands[0].hz==1000);
+    press(T::Back);press(T::Select);assert(menu.param.draft.count==1 && band.hz==1010);
+    menu.choice=P::Remove;press(T::Select);assert(!menu.param.draft.count);
+    menu.choice=P::Restore;press(T::Select);assert(menu.param.draft.count==1);
+    e.owner="two";e.preset={};menu.update(e,now);
+    assert(!menu.opened && !e.applied.enabled && !e.applied.count);
+    press(T::Toggle);
     e.room=true;e.pos=80;menu.selection=T::Jump;press(T::Select);
     assert(e.pos==80 && menu.a<0 && menu.b<0);
     e.room=false;e.stream=true;press(T::Select);assert(e.pos==80);

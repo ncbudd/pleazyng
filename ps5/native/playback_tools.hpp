@@ -2,6 +2,7 @@
 #pragma once
 #include "tempo.h"
 #include "equalizer.h"
+#include "parametric_editor.hpp"
 #include "dialogue.hpp"
 #include <algorithm>
 #include <array>
@@ -12,11 +13,11 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
         static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
-                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Set bookmark",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
@@ -27,6 +28,8 @@ struct PlaybackTools {
     bool endSleep=false;
     std::string choices[PLZ_SPEED_COUNT],preview;
     Dialogue dialogue;
+    ParametricEditor param;
+    std::string owner;
     std::array<int,PLZ_EQ_VALUES> curve{},savedCurve{};
     void eqLabels(){
         static const char* names[]={"Preamp","31.25 Hz","62.5 Hz","125 Hz","250 Hz","500 Hz",
@@ -65,6 +68,10 @@ struct PlaybackTools {
     }
     template<class Engine> void picker(Engine& e){
         chosen=-1;choice=0;preview.clear();
+        if(selection==Parametric){
+            static_assert(int(ParametricEditor::Count)<=int(PLZ_SPEED_COUNT));
+            param.open();items=ParametricEditor::Count;param.labels(choices);return;
+        }
         if(selection==Equalizer){items=14;eqLabels();return;}
         if(selection==Subtitle){
             dialogue.nearest(e);items=Dialogue::Actions;
@@ -102,8 +109,9 @@ struct PlaybackTools {
     }
     template<class Engine> void update(Engine& e,uint64_t now){
         if(!e.active()){if(e.speed()!=100)e.setSpeed(100);if(e.zoom()!=100)e.setZoom(100);*this={};return;}
-        if(key!=e.key()){
+        if(key!=e.key() || owner!=e.profile()){
             e.setSpeed(100);e.setZoom(100);*this={};key=e.key();title=e.title();mark=e.bookmark();
+            owner=e.profile();param.current=e.readCorrection();e.applyCorrection(param.current);
             e.readCurve(curve.data());savedCurve=curve;e.applyCurve(curve);
         }
         duration=e.duration();
@@ -143,6 +151,7 @@ struct PlaybackTools {
         char subtitle[24];
         std::snprintf(subtitle,sizeof subtitle,"%.1f s",e.subtitle()/1000.);
         value[Subtitle]=subtitle;
+        value[Parametric]=!e.pcm()?"PCM required":param.current.enabled?"On":"Off";
         value[Equalizer]=!e.pcm()?"PCM required":curve!=savedCurve?"Unsaved":
             std::any_of(curve.begin(),curve.end(),[](int value){return value!=0;})?"Custom":"Flat";
         value[Gain]=e.passthrough()?"Bitstream":"+"+std::to_string(e.gain())+"%";
@@ -177,6 +186,11 @@ struct PlaybackTools {
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
         if(choice>=0){
+            if(selection==Parametric){
+                if(!e.pcm())hint="Choose decoded audio to adjust EQ";
+                else hint=param.edit(e,owner,choice,select,reset,sign);
+                param.labels(choices);return true;
+            }
             if(selection==Equalizer){adjustEq(e,select,reset,sign);return true;}
             if(selection==Subtitle){
                 if(select || reset){
@@ -252,6 +266,10 @@ struct PlaybackTools {
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
         case Subtitle:e.nudge(reset?-e.subtitle():sign*100);break;
+        case Parametric:
+            if(!e.pcm())hint="Choose decoded audio to adjust EQ";
+            else if(select)picker(e);
+            break;
         case Equalizer:
             if(!e.pcm())hint="Choose decoded audio to adjust EQ";
             else if(select)picker(e);

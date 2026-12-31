@@ -911,6 +911,13 @@ struct Hub {
         });
         add("Playback behavior","Resume, next episode, intros, credits and buffering","",[this]{playerOptions(false);});
     }
+    PlzParametric correction{};
+    bool saveCorrection(const string& profile,const PlzParametric& next){
+        if(!profileStoreReady || profile.empty() || profile!=profileStore.activeId() || !plz_valid_param(&next))return false;
+        auto previous=correction;correction=next;
+        if(persistActiveProfilePreferences())return true;
+        correction=previous;return false;
+    }
     PortableSettings portableSettings()const{
         PortableSettings value;
         value.appLanguage=appLanguage;
@@ -926,6 +933,7 @@ struct Hub {
         value.clockFormat=static_cast<int>(appearance.clockFormat);
         value.posterBadges=appearance.badges;
         value.streaming=padControls;
+        value.correction=correction;
         value.directHeight=pcQuality.height;
         value.directFps=pcQuality.fps;
         value.directHevc=pcQuality.hevc;
@@ -1075,7 +1083,7 @@ struct Hub {
     }
     bool resetNativeSettings(){
         homeKeys="0123";foldedTabs.clear();
-        appearance={};catalogList=false;pcQuality={};padControls={};startup="discover";appLanguage="en";
+        appearance={};catalogList=false;pcQuality={};padControls={};correction={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
         hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
         groupByServer=true;rotateHome=true;

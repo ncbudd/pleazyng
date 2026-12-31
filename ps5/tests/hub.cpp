@@ -937,11 +937,14 @@ static void profileSwitchChecks(){
     assert(h.profileStore.create("Child", "", &child));
     assert(!h.profileStore.find(child)->preferencesPresent);
 
+    PlzParametric correction{1,-20,1,{{1,60,-50,74}}};
+    assert(h.saveCorrection("default",correction));
     h.lastRemoval={"evo://plex/video:0:999","Removed in Default"};
     h.removalOwner="default";h.feeds={"https://example.org/default.rss"};
     h.positions["Default book"]={2,10};
     h.parentalUnlockedUntil=std::chrono::steady_clock::now()+std::chrono::hours(1);
     h.home();h.profileMenu();click("Child");
+    assert(!h.correction.count && !h.saveCorrection("default",correction));
     assert(h.lastRemoval.title.empty() && h.removalOwner.empty());
     assert(h.feeds.empty() && h.positions.empty() && h.parentalUnlockedUntil.time_since_epoch().count()==0);
     h.savedPicks();
@@ -975,6 +978,7 @@ static void profileSwitchChecks(){
     const auto pin=plz::parental::hashPin("2468");assert(h.profileStore.setPinHash(child,pin));
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
+    assert(h.correction.count==1 && h.correction.bands[0].hz==60);
     assert(h.feeds.size()==1 && h.feeds.front()=="https://example.org/default.rss" && h.positions.at("Default book").second==10);
     assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
@@ -1185,10 +1189,22 @@ int main(int argc,char** argv){
         original.hiddenBands={"recent","saved"};
         original.hasPlayerSettings=true;
         original.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6,\"subtitleSize\":3}";
+        original.correction.enabled=1;original.correction.db10=-45;original.correction.count=2;
+        original.correction.bands[0]={2,18000,-113,123};
+        original.correction.bands[1]={0,50,30,10};
         std::string encoded=plz::portableSettingsJson(original);
         plz::PortableSettings restored;
         assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
         assert(restored.homeKeys=="1023" && restored.foldedTabs==original.foldedTabs);
+        assert(restored.correction.enabled && restored.correction.count==2 && restored.correction.db10==-45 &&
+               restored.correction.bands[0].type==2 && restored.correction.bands[0].q100==123 &&
+               restored.correction.bands[1].hz==50 && restored.correction.bands[1].db10==30);
+        auto corruptBand=encoded;
+        auto hzAt=corruptBand.find("18000");assert(hzAt!=std::string::npos);
+        corruptBand.replace(hzAt,5,"22001");
+        assert(!plz::parsePortableSettings(corruptBand,restored));
+        corruptBand.replace(hzAt,5,"123.5");
+        assert(!plz::parsePortableSettings(corruptBand,restored));
         auto invalidButtons=original;invalidButtons.homeKeys="0023";
         assert(!plz::parsePortableSettings(plz::portableSettingsJson(invalidButtons),restored));
         invalidButtons=original;invalidButtons.foldedTabs={"settings"};

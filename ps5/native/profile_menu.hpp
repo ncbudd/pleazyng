@@ -133,6 +133,7 @@
         appearance.clockFormat=static_cast<plztv::ClockFormat>(value.clockFormat);
         appearance.badges=value.posterBadges;
         padControls=value.streaming;
+        correction=value.correction;
         pcQuality.mbps=padControls.mbps;
         pcQuality.height=value.directHeight;
         pcQuality.fps=value.directFps;
@@ -394,8 +395,11 @@
             confirmed("Remove "+name,"Its saved games, picks, Watchlist and server sign-ins will be deleted.",[this,id]{
                 if(!profileStore.remove(id)){page.hint="Could not remove that profile.";return;}
                 const bool gameError=std::remove(gameFile(id).c_str())!=0&&errno!=ENOENT;
+                const auto eqFile="pleazyng-eq-"+id+".json";
+                const bool eqError=std::remove(evo_data_path(eqFile.c_str()))!=0&&errno!=ENOENT;
                 const int credentialsRemoved=pleazyng_profile_credentials_purge_profile(id.c_str());
                 manageProfiles();
+                if(eqError)page.hint="Profile removed, but the equalizer could not be cleared.";
                 if(gameError)page.hint="Profile removed, but the saved game list could not be cleared.";
                 if(credentialsRemoved!=0)
                     page.hint="Profile removed, but encrypted server sign-ins could not be cleared from console storage.";

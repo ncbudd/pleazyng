@@ -73,7 +73,39 @@ static void verify_equalizer(void){
     memset(curve,0,sizeof curve);pleazyng_set_curve(curve);
 }
 
+static double response(int type,double hz){
+    PlzParametric p={1,0,1,{{type,1000,-120,71}}};
+    pleazyng_set_parametric(&p);
+    int16_t pcm[PLZ_GRAIN*2]={0};
+    double input=0,output=0;
+    for(int i=0;i<PLZ_GRAIN;i++){
+        pcm[2*i]=(int16_t)(12000*sin(6.283185307179586*hz*i/48000.));
+        if(i>=1024)input+=(double)pcm[2*i]*pcm[2*i];
+    }
+    plz_eq_process(&plz_eq,pcm,PLZ_GRAIN,2);
+    for(int i=1024;i<PLZ_GRAIN;i++){
+        assert(pcm[2*i+1]==0);
+        output+=(double)pcm[2*i]*pcm[2*i];
+    }
+    return sqrt(output/input);
+}
+static void verify_parametric(void){
+    assert(fabs(response(0,1000)-.25119)<.001);
+    assert(fabs(response(1,50)-.25119)<.005 && fabs(response(1,15000)-1)<.005);
+    assert(fabs(response(2,50)-1)<.005 && fabs(response(2,15000)-.25119)<.005);
+    int v[PLZ_EQ_VALUES]={0};v[6]=-12;pleazyng_set_curve(v);
+    assert(plz_eq.count==2);
+    PlzParametric p={1,-60,0,{{0}}};
+    pleazyng_set_parametric(&p);assert(plz_eq.count==1 && plz_eq.controls[6]==-12);
+    v[6]=0;pleazyng_set_curve(v);
+    int16_t pcm[2]={20000,0};plz_eq_process(&plz_eq,pcm,1,2);assert(pcm[0]==10024);
+    p.count=1;p.bands[0]=(PlzParamBand){0,22001,60,100};
+    assert(!plz_valid_param(&p));pleazyng_set_parametric(&p);assert(!plz_eq.count);
+    p.count=33;assert(!plz_valid_param(&p));
+    memset(&p,0,sizeof p);pleazyng_set_parametric(&p);
+}
 int main(void){
+    verify_parametric();
     verify_equalizer();
     for(int i=0;i<PLZ_SPEED_COUNT;i++){
         verify(plz_speeds[i],2);

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "cJSON.h"
+#include "equalizer.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -70,7 +71,47 @@ struct StreamControls {
         return true;
     }
 };
+// [enabled, gain in 0.1 dB, (type, Hz, 0.1 dB, 0.01 Q)...].
+inline bool parseCorrection(const cJSON *settings,PlzParametric& p){
+    const auto *a=cJSON_GetObjectItemCaseSensitive(settings,"parametricEq");
+    if(!a){p={};return true;}
+    if(!cJSON_IsArray(a))return false;
+    int size=cJSON_GetArraySize(a);
+    if(size<2 || size>2+PLZ_PARAM_MAX*4 || (size-2)%4)return false;
+    PlzParametric next{};
+    next.count=(size-2)/4;
+    auto *cursor=a->child;
+    auto take=[&](int& value){
+        if(!cJSON_IsNumber(cursor) || cursor->valuedouble!=cursor->valueint)return false;
+        value=cursor->valueint;cursor=cursor->next;return true;
+    };
+    if(!take(next.enabled) || !take(next.db10))return false;
+    for(int i=0;i<next.count;i++){
+        auto& b=next.bands[i];
+        if(!take(b.type) || !take(b.hz) || !take(b.db10) || !take(b.q100))return false;
+    }
+    if(!plz_valid_param(&next))return false;
+    p=next;
+    return true;
+}
+inline bool writeCorrection(cJSON *settings,const PlzParametric& p){
+    if(!plz_valid_param(&p))return false;
+    auto *a=cJSON_CreateArray();
+    if(!a || !cJSON_AddItemToObject(settings,"parametricEq",a)){cJSON_Delete(a);return false;}
+    auto put=[&](int v){
+        auto *n=cJSON_CreateNumber(v);
+        if(n && cJSON_AddItemToArray(a,n))return true;
+        cJSON_Delete(n);return false;
+    };
+    if(!put(p.enabled) || !put(p.db10))return false;
+    for(int i=0;i<p.count;i++){
+        const auto& b=p.bands[i];
+        if(!put(b.type) || !put(b.hz) || !put(b.db10) || !put(b.q100))return false;
+    }
+    return true;
+}
 struct PortableSettings {
+    PlzParametric correction{};
     StreamControls streaming;
     std::string homeKeys="0123";
     std::vector<std::string> foldedTabs;
@@ -154,7 +195,7 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         (next.directHeight==720 || next.directHeight==1080 || next.directHeight==1440 || next.directHeight==2160) &&
         integer("directFps",next.directFps,30,120) &&
         (next.directFps==30 || next.directFps==60 || next.directFps==120) &&
-        boolean("directHevc",next.directHevc) && next.streaming.readFrom(settings) &&
+        boolean("directHevc",next.directHevc) && next.streaming.readFrom(settings) && parseCorrection(settings,next.correction) &&
         boolean("keepPictures",next.keepPictures) &&
         boolean("autoFel",next.autoFel) &&
         boolean("groupByServer",next.groupByServer) &&
@@ -224,6 +265,7 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddItemToObject(settings,"homeClock",cJSON_CreateBool(value.homeClock));
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
+    if(!writeCorrection(settings,value.correction)){cJSON_Delete(root);return {};}
     value.streaming.writeTo(settings);
     cJSON_AddNumberToObject(settings,"directHeight",value.directHeight);
     cJSON_AddNumberToObject(settings,"directFps",value.directFps);

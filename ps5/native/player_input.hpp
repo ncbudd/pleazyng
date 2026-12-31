@@ -36,6 +36,12 @@ struct PlzEngine {
     int subtitle()const{return prospero_subtitle_delay_ms;}
     void nudge(int v)const{prospero_subtitle_nudge_delay(v);}
     bool passthrough()const{return evo_pt_is_active();}
+    const std::string& profile()const{return pleazyng_audio_profile();}
+    PlzParametric readCorrection()const{return pleazyng_correction();}
+    bool saveCorrection(const std::string& owner,const PlzParametric& value)const{
+        return pleazyng_save_correction(owner,value);
+    }
+    void applyCorrection(const PlzParametric& value)const{pleazyng_set_parametric(&value);}
     void readCurve(int *values)const{pleazyng_profile_curve(values,false);}
     bool saveCurve(std::array<int,PLZ_EQ_VALUES>& values)const{return pleazyng_profile_curve(values.data(),true);}
     void applyCurve(const std::array<int,PLZ_EQ_VALUES>& values)const{pleazyng_set_curve(values.data());}
