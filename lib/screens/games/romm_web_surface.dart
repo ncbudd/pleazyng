@@ -66,6 +66,9 @@ class RommWebSurfaceState extends State<RommWebSurface> {
   bool _attached = false, _opening = false;
   bool _visible = true;
   MethodChannel get _channel => widget.publication ? RommWebSurface.publicationChannel : RommWebSurface.channel;
+  // Only the remote game player needs to signal the gateway before closing.
+  InAppWebViewController? _remoteController;
+  InAppWebViewController? get remoteController => widget.remotePlayer && !widget.publication ? _remoteController : null;
   Uri? _loadedUrl;
   Rect? _lastBounds;
   @override
@@ -165,6 +168,9 @@ class RommWebSurfaceState extends State<RommWebSurface> {
   @override
   void didUpdateWidget(RommWebSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url || oldWidget.remotePlayer != widget.remotePlayer) {
+      _remoteController = null;
+    }
     if (oldWidget.nativeVisible != widget.nativeVisible) {
       visible(_visible).catchError((_) {});
     }
@@ -208,6 +214,11 @@ class RommWebSurfaceState extends State<RommWebSurface> {
         javaScriptBridgeForMainFrameOnly: true,
         javaScriptBridgeOriginAllowList: {widget.url.origin},
       ),
+      onWebViewCreated: (controller) {
+        if (mounted && widget.remotePlayer && !widget.publication && expectedUrl == widget.url) {
+          _remoteController = controller;
+        }
+      },
       shouldOverrideUrlLoading: (_, action) async {
         final uri = Uri.tryParse(action.request.url?.toString() ?? '');
         return uri != null && widget.permits(uri) ? NavigationActionPolicy.ALLOW : NavigationActionPolicy.CANCEL;

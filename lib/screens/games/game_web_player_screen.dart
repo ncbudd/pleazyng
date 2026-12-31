@@ -53,16 +53,17 @@ class _GameWebPlayerScreenState extends State<GameWebPlayerScreen> {
   Future<void> _leave() async {
     if (_leaving) return;
     _leaving = true;
-    final evaluate = _tizenSurface.currentState?.evaluate ?? _surface.currentState?.evaluate;
-    if (evaluate != null) {
+    final tizen = _tizenSurface.currentState;
+    final controller = _surface.currentState?.remoteController;
+    if (tizen != null || controller != null) {
       final gateway = widget.steam || _invite?.path == '/moonlight';
+      final script = gateway
+          ? 'document.getElementById("disconnect")?.click()'
+          : 'navigator.sendBeacon("/api/share/player/leave", '
+                'new Blob(["{}"], {type:"application/json"}))';
       try {
-        await evaluate(
-          gateway
-              ? 'document.getElementById("disconnect")?.click()'
-              : 'navigator.sendBeacon("/api/share/player/leave", '
-                    'new Blob(["{}"], {type:"application/json"}))',
-        ).timeout(const Duration(seconds: 1));
+        final leave = tizen != null ? tizen.evaluate(script) : controller!.evaluateJavascript(source: script);
+        await leave.timeout(const Duration(seconds: 1));
       } catch (_) {
         // Closing the surface still disconnects the media transport.
       }

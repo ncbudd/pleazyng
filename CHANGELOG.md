@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Steam and Moonlight web players can send a disconnect request again when you leave a game.
 - PS5 adds Neural Pixel motion smoothing. It adjusts the blend at source resolution around moving edges and reports its timing separately from ANVIL.
 
 - PS5 motion smoothing distributes work more evenly across CPU cores. Dolby Vision playback reuses memory for per-frame mapping tables.
