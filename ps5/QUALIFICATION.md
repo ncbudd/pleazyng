@@ -109,7 +109,7 @@ a new output directory.
 python3 -B ps5/tests/music_frames.py "$player" "$out" >music-frame-report.json
 ```
 
-The fixture renders Now Playing and Lyrics using the native draw list, font
+The fixture renders Now Playing, Lyrics, Play on and History using the native draw list, font
 atlases and OpenGL batch renderer at the Flutter reference size of 2400×1350.
 It reads the same cover and timed text as the Flutter test. The report counts
 changed pixels across RGBA and measures the mean absolute RGB channel error

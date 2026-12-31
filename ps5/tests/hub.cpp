@@ -1682,13 +1682,14 @@ static void castTransferChecks(){
     assert(h.sender.phase==CastSender::Failed && p.paused);
 }
 
-static void musicPeerFixture(bool plex){
+static void musicPeerFixture(const std::string& provider){
+    bool plex=provider=="plex",emby=provider=="emby";
     using namespace plz;
     Hub h;h.home();
     auto code=CompanionProtocol::randomId(),install=CompanionProtocol::randomId();
-    CompanionProtocol::Identity account{Hub::Backend::MediaBrowser,"ServerA","user1",{}};
+    CompanionProtocol::Identity account{Hub::Backend::MediaBrowser,"ServerA",emby?"user2":"user1",{}};
     if(plex){account={Hub::Backend::PlexHome,"12","owner",{"owner","other"}};h.companionListener="owner";}
-    h.companionSource=plex?"plex":"jellyfin";h.companionServer=account.server;
+    h.companionSource=provider;h.companionServer=account.server;
     h.companionAccount=h.companionCredentials(h.companionSource).binding;
     assert(!h.companionAccount.empty() && h.companion.start("127.0.0.1",account,code,install,h.companionListener));
     CompanionProtocol protocol;assert(protocol.configure(account,code,install));
@@ -1742,6 +1743,7 @@ static void musicPeerFixture(bool plex){
             reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"11","type":"track"},{"ratingKey":"22","type":"track"}]}})");
         }else if(callback){
             assert(url.find("IncludeItemTypes=Audio&Ids=11,22")!=string::npos);
+            if(emby)assert(url.find("https://emby.example.org/emby/")==0 && header=="X-Emby-Token: test");
             reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Audio"}]})");
         }
         if(!h.startingMusic.offer.songs.empty()){
@@ -1951,8 +1953,9 @@ static void companionChecks(){
 }
 
 int main(int argc,char** argv){
-    if(argc==2 && !std::strcmp(argv[1],"music-peer")){musicPeerFixture(false);return 0;}
-    if(argc==2 && !std::strcmp(argv[1],"plex-peer")){musicPeerFixture(true);return 0;}
+    if(argc==2 && !std::strcmp(argv[1],"music-peer")){musicPeerFixture("jellyfin");return 0;}
+    if(argc==2 && !std::strcmp(argv[1],"emby-peer")){musicPeerFixture("emby");return 0;}
+    if(argc==2 && !std::strcmp(argv[1],"plex-peer")){musicPeerFixture("plex");return 0;}
     companionChecks();
     subtitleStoreChecks();
     subtitleUploadChecks();

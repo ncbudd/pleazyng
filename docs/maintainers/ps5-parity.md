@@ -52,8 +52,8 @@ The follower verifies the catalog, opens paused and estimates the clock
 offset before accepting anchors. It corrects drift over 250 ms and leaves
 after five seconds without alignment. The group protocol uses a single
 frame. A queue too large for that frame can still use Music Connect.
-The encrypted Plex and Jellyfin loopback tests cover both leadership directions, stale
-anchors, retired sessions and a changed queue. It does not measure speaker
+The encrypted Plex, Jellyfin and Emby loopback tests cover both leadership directions, stale
+anchors, retired sessions and a changed queue. These tests do not measure speaker
 latency or provide sample-accurate synchronization.
 
 Music → Play on and Now Playing → More → Speakers share the TV output
@@ -300,7 +300,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   fallback requires matching artist and album. Check live artwork coverage
   and compare equivalent frames before claiming a pixel match.
   The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
-  compares Now Playing and Lyrics against the Flutter reference images.
+  compares Now Playing, Lyrics, Play on and History against the Flutter reference images.
   The native renderer still differs in glyph rasterization, icons and blur.
 - **Subscription playback** uses the authorized player's audio output. Under
   Music → Apple Music, pair an iPhone through the companion remote and enable

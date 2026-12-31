@@ -51,7 +51,12 @@ def main():
             assert art.size == (200, 300)
             pixels = art.convert("RGBA").tobytes()
         report = {}
-        for name, extra in [("mus-02-now-playing-1200.png", []), ("mus-03-lyrics-1200.png", [lyrics])]:
+        for name, extra in [
+            ("mus-02-now-playing-1200.png", []),
+            ("mus-03-lyrics-1200.png", [lyrics]),
+            ("mus-07-speakers-1200.png", ["speakers"]),
+            ("mus-09-history-1200.png", ["history"]),
+        ]:
             raw = subprocess.check_output([binary, *fonts, *extra], input=pixels,
                                           env=dict(os.environ, EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1"))
             capture = Image.frombytes("RGBA", (2400, 1350), raw)

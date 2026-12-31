@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host rasterization of the production music draw list using the Flutter
-// fixture in test/ng/b11/player_test.dart. No window or console is needed.
+// fixtures in test/ng/b11/{player,speakers_history}_test.dart.
 #include "draw_fixture.hpp"
 #include "gfx/gl_batch.hpp"
 #include "gfx/gl_program.hpp"
@@ -52,16 +52,40 @@ int main(int argc,char** argv){
     m.source="Sunday morning";m.total=9;m.index=3;m.first=4;m.seconds=74;m.duration=178;
     m.rows={"Vertigo","I Saw the Light","Honey, Honey","Astral Levitation"};
     m.details.fill("Example Artist  ·  Life Is People");m.lengths={311,207,284,189};
-    if(argc==4){
-        std::ifstream input(argv[3]);
-        std::string lrc((std::istreambuf_iterator<char>(input)),{});
-        auto& lyrics=plztv::playbackTools.lyrics;
-        lyrics=std::make_shared<plztv::Lyrics>();lyrics->parseText(lrc);
-        lyrics->update(m.seconds);assert(lyrics->active==3);
-        m.focus=plztv::MusicPanel::Lines;
-    }
     DrawList list;
-    overlay::plz_music_draw(list,ctx,cover,200,300,m.title,bg);
+    std::string screen=argc==4?argv[3]:"";
+    if(screen=="speakers"){
+        plztv::Panel output;
+        output.title="Play on";output.hint="Choose where the music plays";
+        output.rows={{"This TV","Playing here","tv-current",true},{"Kitchen display","Android","speaker"},
+            {"Office desktop","Linux","speaker"},{"Cast to a device","","cast"},
+            {"Advanced","Manual connection, allow playback on this device","advanced"}};
+        output.total=int(output.rows.size());
+        overlay::pleazyngSpeakers(list,ctx.fonts,output,plztv::Appearance{});
+    }else if(screen=="history"){
+        plztv::Panel v;
+        v.title="History";v.clock="9:00 PM";v.historyCount="5 songs";v.historyTab=0;v.historyTabs=3;
+        v.actions={{"On this TV",{},{}},{"Everywhere (Tower)",{},{}},{"Most played",{},{}},
+                   {"Play all again",{},{}},{"Clear",{},{}},{"More",{},{}}};
+        v.rows={{"Sky Songs","Example Artist · today, 9:12 AM","14 plays",true},
+                {"Paper Moon","Second Artist · today, 8:00 AM","9 plays"},
+                {"Hollow Meadows","Third Artist · yesterday","6 plays"},
+                {"Life Is People","Fourth Artist · Monday","3 plays"},
+                {"Ghost Hours","Fifth Artist · Sat, Nov 28","2 plays"}};
+        v.total=int(v.rows.size());
+        list.rounded_rect({0,0,1920,1080},0,Color::rgb(plztv::canvas));
+        overlay::pleazyngHistory(list,ctx.fonts,v,plztv::Appearance{});
+    }else{
+        if(argc==4){
+            std::ifstream input(argv[3]);
+            std::string lrc((std::istreambuf_iterator<char>(input)),{});
+            auto& lyrics=plztv::playbackTools.lyrics;
+            lyrics=std::make_shared<plztv::Lyrics>();lyrics->parseText(lrc);
+            lyrics->update(m.seconds);assert(lyrics->active==3);
+            m.focus=plztv::MusicPanel::Lines;
+        }
+        overlay::plz_music_draw(list,ctx,cover,200,300,m.title,bg);
+    }
     batch.draw(list,fit_viewport(w,h),w,h);
     pixels.resize(w*h);
     glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());

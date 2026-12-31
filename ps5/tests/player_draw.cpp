@@ -22,7 +22,7 @@ int main(int argc,char** argv){
         hui::gfx::DrawList list;
         v.albumArt[0]=std::make_shared<Poster>();
         v.albumArt[0]->width=128;v.albumArt[0]->height=72;v.albumTexture[0]=17;
-        overlay::pleazyngHistory(list,ctx.fonts,v,a,3,4);
+        overlay::pleazyngHistory(list,ctx.fonts,v,a);
         bool focus=false;
         for(auto& q:list.instances()){
             if(q.params[3]==float(hui::gfx::Shape::glyph)){

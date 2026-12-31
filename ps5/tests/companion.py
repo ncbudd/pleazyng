@@ -42,8 +42,16 @@ def receive(file):
     return file.read(struct.unpack('>H', file.read(2))[0] if size == 126 else size)
 
 
-def music_exchange(sock, send, read, plex):
-    machine, provider = ('first', 'plex') if plex else ('ServerA', 'jellyfin')
+MUSIC_PEERS = {
+    'music-peer': ('jellyfin', 'ServerA', 'user1'),
+    'emby-peer': ('emby', 'ServerA', 'user2'),
+    'plex-peer': ('plex', 'first', 'owner'),
+}
+
+
+def music_exchange(sock, send, read, backend):
+    provider, machine, user = MUSIC_PEERS[backend]
+    plex = provider == 'plex'
     sock.sendall(send(1, 36, dict(name='Phone', musicHistoryVersion=1, musicGroupVersion=1, musicCastPickerVersion=1)))
     sent, received = 2, 3
 
@@ -108,7 +116,7 @@ def music_exchange(sock, send, read, plex):
     paused = request('control', revision=rev, action='play', args={})
     assert paused['ok'] and paused['state']['playing']
     assert not request('control', revision=rev, action='stop', args={})['ok']
-    identity = [provider, machine, 'plex.owner', 'owner'] if plex else [provider, machine, 'user1']
+    identity = [provider, machine, 'plex.owner', 'owner'] if plex else [provider, machine, user]
     scope = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
 
     def history(accounts):
@@ -216,7 +224,7 @@ def test(host, backend):
     elif backend == 'direct':
         ikm, label = b'office', b'direct-plex-discovery'
     else:
-        ikm, label = fields('servera', 'user1' if backend == 'music-peer' else 'userb'), b'jellyfin-secret'
+        ikm, label = fields('servera', MUSIC_PEERS[backend][2] if backend in MUSIC_PEERS else 'userb'), b'jellyfin-secret'
     identity = derive(ikm, b'plezy-remote-v1', label)
     discovery = derive(identity, b'', b'discovery')
     beacon = json.loads(host.stdout.readline())
@@ -226,7 +234,7 @@ def test(host, backend):
     assert beacon['hmac'] == mac(discovery, fields('1', tag, 'Pleazyng PS5', 'ps5', client, '5151', '192.168.1.2')).hex()
     context = 'v1.' + base64.urlsafe_b64encode(mac(identity, b'auth-context-id')[:16]).decode().rstrip('=')
     old_frame = None
-    for attempt in (('music',) if backend in ('music-peer', 'plex-peer') else ('unpaired', 'other-user', 'first', 'second')):
+    for attempt in (('music',) if backend in MUSIC_PEERS else ('unpaired', 'other-user', 'first', 'second')):
         with socket.create_connection(('127.0.0.1', int(address.split(':')[1])), timeout=4) as sock, sock.makefile('rb') as file:
             key = base64.b64encode(os.urandom(16))
             sock.sendall(b'GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n'
@@ -248,7 +256,7 @@ def test(host, backend):
             salt = base64.b64decode(challenge['nonce']) + nonce
             user = 'plex-direct' if backend == 'direct' else 'UserB'
             if attempt == 'music':
-                user = 'owner' if backend == 'plex-peer' else 'user1'
+                user = MUSIC_PEERS[backend][2]
             if attempt == 'other-user':
                 user = 'Unrelated'
             secret = derive(os.urandom(16) if attempt == 'unpaired' else bytes.fromhex(code), identity, b'plezy-remote-pairing-v2')
@@ -269,11 +277,11 @@ def test(host, backend):
             info = read(1)
             assert info['d']['musicGroupVersion'] == 1 and info['d']['appleMusicRemoteVersion'] == 1
             assert info['t'] == 36 and info['d']['musicConnectVersion'] == 1
-            assert (info['d'].get('musicHistoryVersion') == 1) == (backend in ('home', 'media', 'music-peer', 'plex-peer'))
+            assert (info['d'].get('musicHistoryVersion') == 1) == (backend in ('home', 'media', *MUSIC_PEERS))
             sock.sendall(frame(9, b'ok') + send(0, 34))
             assert receive(file) == b'ok' and read(2)['t'] == 35
             if attempt == 'music':
-                music_exchange(sock, send, read, backend == 'plex-peer')
+                music_exchange(sock, send, read, backend)
             elif attempt == 'first':
                 old_frame = send(1, 0)
                 sock.sendall(old_frame + send(2, 4))
@@ -289,7 +297,7 @@ def test(host, backend):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('music-peer', 'plex-peer'):
+    if len(sys.argv) == 3 and sys.argv[2] in MUSIC_PEERS:
         with subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, text=True) as process:
             try:
                 test(process, sys.argv[2])

@@ -569,8 +569,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
             if(image && !image->pixels.empty())
                 v.albumTexture[i]=ctx.textures.pixels(image->pixels.data(),image->width,image->height);
         }
-        pleazyngHistory(list,f,v,a,ctx.textures.icon("../icons/icon_trash.png"),
-                        ctx.textures.icon("../icons/icon_speaker.png"));
+        pleazyngHistory(list,f,v,a);
         pleazyngRail(list,ctx);return true;
     }
     if(!v.actions.empty()){

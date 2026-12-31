@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../../lib/services/music/apple_music_remote.dart';
+import 'package:plezy/services/music/apple_music_remote.dart';
 
 Future<void> main() async {
   final result = Completer<List<String>>();

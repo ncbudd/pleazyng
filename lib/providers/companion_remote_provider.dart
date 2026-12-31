@@ -476,8 +476,9 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
       try {
         if (!await client.hasNativeSupport() ||
             (!await client.isAuthorized() && !await client.requestAuthorization()) ||
-            !await client.canPlayCatalogContent())
+            !await client.canPlayCatalogContent()) {
           return false;
+        }
       } on Object {
         return false;
       }
@@ -488,13 +489,15 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
         describe: (song) => {'title': song.title, 'artist': song.artist},
         play: (songs, index) async {
           await playback.play(songs, start: index);
-          if (playback.current == null || playback.errorCode != null || playback.queue.isEmpty)
+          if (playback.current == null || playback.errorCode != null || playback.queue.isEmpty) {
             throw StateError('Playback failed');
+          }
           queueOwner = playback.queue.first;
         },
         command: (action) async {
-          if (queueOwner == null || playback.queue.isEmpty || !identical(queueOwner, playback.queue.first))
+          if (queueOwner == null || playback.queue.isEmpty || !identical(queueOwner, playback.queue.first)) {
             throw StateError('Queue changed');
+          }
           switch (action) {
             case 'toggle':
               await playback.toggle();
@@ -1965,8 +1968,9 @@ class CompanionRemoteProvider with ChangeNotifier, DisposableChangeNotifierMixin
           if (endpoint == null || !current()) return;
           unawaited(
             endpoint.handle(command.data, current).then((reply) {
-              if (reply != null && current())
+              if (reply != null && current()) {
                 peer.sendCommand(RemoteCommand(type: RemoteCommandType.appleMusicRemote, data: reply));
+              }
             }),
           );
           return;

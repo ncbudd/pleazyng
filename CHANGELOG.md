@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 History uses the TV music and action icons, with updated tab spacing and clearer play counts. The Play on picker follows the TV typography.
+
 - PS5 Music adds Apple Music through a paired iPhone and Spotify Connect through a session access token. Search and control playback from the console while the selected device plays the audio.
 
 - PS5 adds Play on during server video playback, timed text subtitles, server-side casting conversion and encrypted receiver recovery from Libraries or Music.

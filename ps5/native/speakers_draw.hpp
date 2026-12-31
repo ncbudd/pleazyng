@@ -13,7 +13,7 @@ static void pleazyngSpeakers(DrawList& list,const ui::Fonts& fonts,const View& p
     list.rounded_rect({x,12,1.6f,1056},0,color(0x24272c));
     list.rounded_rect({x,112,width,1.6f},0,color(0x202328));
     auto text=[&](const ui::FontRef& font,const std::string& value,float dx,float y,float size,float width,Color c){
-        ui::text(list,font,fit(font,value,size,width),x+dx,y,size,c);
+        ui::text(list,font,fit(font,value,size,width),x+dx,y,size,c,Align::left,-size*.02f);
     };
     text(fonts.display,panel.title,35.2f,65.6f,28,width-70.4f,white);
     text(fonts.regular,panel.hint,35.2f,97.6f,16.96f,width-70.4f,dim);
@@ -30,8 +30,8 @@ static void pleazyngSpeakers(DrawList& list,const ui::Fonts& fonts,const View& p
         float mid=r.cy();
         bool chosen=row.badge=="tv-current" || row.badge=="speaker-current";
         float available=r.w-(chosen?143.2f:85.2f);
-        text(fonts.semibold,row.title,83.2f,mid+(detail?-5:7.5f),20.8f,available,fg);
-        if(detail)text(fonts.regular,row.description,83.2f,mid+(a.textSize?26:20),19.2f,available,secondary);
+        text(fonts.semibold,row.title,83.2f,mid+(detail?-5:7.5f),20.f,available,fg);
+        if(detail)text(fonts.regular,row.description,83.2f,mid+(a.textSize?26:20.8f),19.2f,available,secondary);
         float cx=x+54.4f;
         auto icon=row.selected?ink:dim;
         auto line=[&](float l,float y,float e,float d){list.line(cx+l,mid+y,cx+e,mid+d,1.9f,icon);};

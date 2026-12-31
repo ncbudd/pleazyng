@@ -84,23 +84,26 @@ class _MobileRemoteScreenState extends State<MobileRemoteScreen> {
                 if (!provider.canOfferAppleRemote) return const SizedBox.shrink();
                 final enabled = provider.appleRemoteEnabled;
                 return IconButton(
-                  icon: Icon(enabled ? Icons.music_note : Icons.music_off),
+                  icon: AppIcon(enabled ? Symbols.music_note_rounded : Symbols.music_off_rounded),
                   tooltip: enabled ? 'Stop sharing Apple Music' : 'Share Apple Music with the paired TV',
                   onPressed: () async {
                     if (!enabled &&
                         !await showConfirmDialog(
                           context,
                           title: 'Share Apple Music?',
-                          message: 'The paired TV can search Apple Music and control the queue it starts on this iPhone until you disconnect.',
+                          message:
+                              'The paired TV can search Apple Music and control the queue it starts on this iPhone until you disconnect.',
                           confirmText: 'Share',
-                        ))
+                        )) {
                       return;
+                    }
                     if (!context.mounted) return;
                     final ok = await provider.setAppleRemote(!enabled);
-                    if (!ok && context.mounted)
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Check the Apple Music subscription and paired connection.')),
-                      );
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(t.services.appleMusicUnavailable)));
+                    }
                   },
                 );
               },
@@ -217,8 +220,9 @@ class _RemoteControlContentState extends State<_RemoteControlContent> {
       _sendCommand(RemoteCommandType.tabSearch);
     }
     final provider = context.read<CompanionRemoteProvider>();
-    OverlaySheetController.of(context)
-        .show(showDragHandle: true, builder: (_) => _SearchBottomSheet(provider: provider));
+    OverlaySheetController.of(
+      context,
+    ).show(showDragHandle: true, builder: (_) => _SearchBottomSheet(provider: provider));
   }
 
   void _sendCommand(RemoteCommandType type) {
@@ -250,13 +254,15 @@ class _RemoteControlContentState extends State<_RemoteControlContent> {
                       children: [
                         Text(
                           device.name,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer),
                         ),
                         Text(
                           device.platform,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer),
                         ),
                       ],
                     ),

@@ -3,7 +3,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-if command -v dart >/dev/null; then dart --enable-asserts ps5/tests/apple_remote.dart; fi
+if command -v dart >/dev/null; then
+    # The native build can have Dart without a Flutter package installation.
+    python3 - "$tmp/package_config.json" <<'PYCONFIG'
+import json
+from pathlib import Path
+import sys
+
+package = {"name": "plezy", "rootUri": Path.cwd().as_uri() + "/", "packageUri": "lib/"}
+Path(sys.argv[1]).write_text(json.dumps({"configVersion": 2, "packages": [package]}))
+PYCONFIG
+    dart --packages="$tmp/package_config.json" --enable-asserts ps5/tests/apple_remote.dart
+fi
 # Test the real converter command serializer on push. Local runs can supply
 # the same pinned patch (or a prepared kernel tree) without network access.
 hdmi_source=${PS5_LINUX_PATCH:-}
