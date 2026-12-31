@@ -128,6 +128,13 @@ static double medianMs(std::vector<int64_t> values){
 static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std::vector<int64_t>& current){
     const int n=int(current.size());
     std::vector<int64_t> reference(n),delta(n),outside(n),dispatch(n);
+    // Record absolute tails separately. The p95 of paired differences
+    // cannot tell us which stage produced the slowest midpoints.
+    std::vector<int64_t> deviceTimes[2],hostTimes[2];
+    for(int b=0;b<2;b++){
+        deviceTimes[b].reserve(n);
+        hostTimes[b].reserve(n);
+    }
     int wins[2]={};
     auto run=std::array{pair_reference,pair_current};
     constexpr int warmup=10;
@@ -155,6 +162,10 @@ static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std:
                                      (3840>>!!c)*sizeof(uint16_t)),"Paired YUV samples differ");
         }
         if(index<0)continue;
+        for(int b=0;b<2;b++){
+            deviceTimes[b].push_back(device[b]);
+            hostTimes[b].push_back(total[b]-device[b]);
+        }
         reference[index]=total[0];
         current[index]=total[1];
         delta[index]=total[1]-total[0];
@@ -163,6 +174,16 @@ static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std:
         wins[first]+=delta[index]<0;
     }
     for(auto f:run)f(&gpu,-1,nullptr);
+    for(int b=0;b<2;b++){
+        auto report=[&](const char *stage,std::vector<int64_t>& times){
+            std::sort(times.begin(),times.end());
+            std::printf("ANVIL-%c %s %s median %.2f ms, p95 %.2f ms\n",model,
+                        b?"current":"reference",stage,(times[(n-1)/2]+times[n/2])/2000.,
+                        times[(95*n-1)/100]/1e3);
+        };
+        report("dispatch",deviceTimes[b]);
+        report("outside dispatch",hostTimes[b]);
+    }
     long late=reportCadence(model,"reference midpoint",reference,int64_t(1000000/24));
     double median=medianMs(reference);
     std::sort(reference.begin(),reference.end());

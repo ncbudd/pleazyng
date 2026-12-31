@@ -225,7 +225,10 @@ more, decoder surface copies and NV12 unpacking use the same workers
 before motion search. A decoder starts with four workers or six at UHD.
 Once the decoder has eight ANVIL workers, the next snapshot or motion
 search releases the initial pool and uses the ANVIL pool for all 24
-bands. A model reset can drop the pool. The next motion stage then
+bands. At heights of 480 or more, full-resolution packed GPU input
+and correction also use 24 bands. The correction reads each plane in
+order and checks every band's status before swapping frames. An invalid
+sample leaves the confidence midpoint intact. A model reset can drop the pool. The next motion stage then
 creates ordinary workers again. Each worker owns
 complete pairs of luma rows with their chroma row. The copy finishes
 before the decoder can reuse the source surface. Smaller frames and
@@ -534,6 +537,10 @@ Negative paired changes mean the checkout took less time on the same
 input. The median of individual differences can differ from the difference
 of the medians. Dispatch includes transfers and GPU synchronization.
 The time outside dispatch includes CPU search, packing and reconstruction.
+The comparison also reports the median and p95 for each stage in each
+version. Compare those separately. The slowest dispatch and the slowest
+CPU work can occur on different frames, so adding their p95 times does
+not give the p95 for a complete midpoint.
 
 On the RX 7900 XT, comparing the shared worker pool and fused blend
 against `825910270` on 180 mapped 4K pairs per model gave the following
@@ -549,6 +556,29 @@ alone improved the median paired M time by 1.54 ms. The M p95 increased
 from 93.52 to 94.07 ms in that run. Every timed midpoint in these
 comparisons exceeded the 41.67 ms budget. The tests exclude decode and
 display and cannot measure the console's OpenAGC backend.
+
+The next comparison used 240 mapped pairs per model against `78440bacc`
+on the RX 7900 XT. It isolated the change from eight to 24 bands for
+packed input and correction, including sequential reads of each plane.
+Times in ms show reference / checkout.
+
+| Model | Median | p95 | Outside dispatch p95 | Checkout faster |
+| --- | --- | --- | --- | --- |
+| S | 69.72 / 69.01 | 74.31 / 73.24 | 16.59 / 15.64 | 147/240 |
+| M | 80.93 / 80.39 | 136.20 / 135.37 | 43.35 / 40.74 | 132/240 |
+
+M dispatch p95 rose from 92.85 to 92.91 ms. Both versions had longer
+tails than in the earlier tests. All 240 midpoints per model and version
+missed the deadline. With input already resident, the unchanged graph
+alone took 38.12 ms median and 39.02 ms p95 for S (0/96 late), and
+61.37 ms median and 62.04 ms p95 for M (96/96 late).
+
+With ordinary upload and readback on 180 additional M pairs, the median
+was effectively unchanged (102.27 / 102.26 ms). The p95 was 133.55 /
+130.02 ms. The checkout was faster on 97 pairs. Both versions missed
+every deadline. These tests show a modest reduction in CPU work and
+substantial variation between runs. They do not establish sustained
+24 fps playback.
 
 For an OpenGL 4.4 host comparison, add `PLZ_ANVIL_MAPPED_PLAYBACK=1`.
 The first pass reads the CPU's persistent coherent buffer directly.

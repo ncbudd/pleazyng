@@ -420,9 +420,9 @@ static int synthetic_residual(plz_compute *frame,int64_t deadline,int64_t (*now)
     if(frame->accepts_delta){
         if(frame->delta_flags){
             int8_t *codes=(int8_t *)frame->output;
-            assert(plz_result_bytes(frame)==112*96*3/2);
+            assert(plz_result_bytes(frame)==(size_t)frame->width*frame->height*3/2);
             memset(codes,0,plz_result_bytes(frame));
-            memset(codes,(frame->pair_format&PLZ_TEN)?64:16,112*96);
+            memset(codes,(frame->pair_format&PLZ_TEN)?64:16,frame->width*frame->height);
             if(frame->context)codes[plz_result_bytes(frame)-1]=INT8_MIN;
         }else for(int i=0;i<frame->width*frame->height*3;i++)frame->output[i]=1.f;
         return PLZ_REFINE_APPLIED;
@@ -432,19 +432,62 @@ static int synthetic_residual(plz_compute *frame,int64_t deadline,int64_t (*now)
     return PLZ_REFINE_APPLIED;
 }
 
+// Check signed corrections independently of the RGB projection. The
+// last vector of each chroma row has only eight samples at this width.
+static void check_packed_rows(void){
+    if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return;
+    enum { w=48,h=4,n=w*h };
+    _Alignas(float) int8_t codes[n*3/2];
+    plz_compute gpu={.output=(float *)(void *)codes};
+    for(int ten=0;ten<=1;ten++){
+        int scale=ten?4:1,peak=ten?1023:255;
+        AVFrame *src=av_frame_alloc(),*dst=av_frame_alloc();
+        assert(src && dst);
+        src->width=dst->width=w;src->height=dst->height=h;
+        src->format=dst->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
+        assert(av_frame_get_buffer(src,32)>=0 && av_frame_get_buffer(dst,32)>=0);
+        plz_refine_job job={.width=w,.height=h,.m=src,.target=dst,.gpu=&gpu,.scale=scale};
+        int k=0;
+        for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+            uint8_t *row=src->data[c]+y*src->linesize[c];
+            for(int x=0;x<(w>>!!c);x++,k++){
+                int v=k*137&peak;
+                if(ten)((uint16_t*)row)[x]=v;else row[x]=v;
+                codes[k]=(k%33-16)*scale;
+            }
+        }
+        for(int y=0;y<h;y+=2)assert(plz_apply_delta_rows(&job,y));
+        k=0;
+        for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+            uint8_t *row=dst->data[c]+y*dst->linesize[c];
+            for(int x=0;x<(w>>!!c);x++,k++){
+                int v=(k*137&peak)+codes[k];
+                assert((ten?((uint16_t*)row)[x]:row[x])==(v<0?0:v>peak?peak:v));
+                int8_t saved=codes[k];
+                codes[k]=INT8_MIN;
+                assert(!plz_apply_delta_rows(&job,c?2*y:y&~1));
+                codes[k]=saved;
+                assert(plz_apply_delta_rows(&job,c?2*y:y&~1));
+            }
+        }
+        av_frame_free(&src);av_frame_free(&dst);
+    }
+}
+
 // Exercise the same correction through the fused path and the separate
 // delta/commit passes. A corrupt last sample must leave the source intact.
-static void check_fused_correction(void){
+static void check_fused_correction(int ph){
     int flags=av_get_cpu_flags();
     if(!(flags&AV_CPU_FLAG_AVX2))return;
-    plz_compute gpu={.quality=1,.width=112,.height=96,.run=synthetic_residual,
-        .input_bytes=112*96*6*sizeof(float),.output_bytes=112*96*3*sizeof(float)};
+    plz_compute gpu={.quality=1,.width=112,.height=ph,.run=synthetic_residual,
+        .input_bytes=112*ph*6*sizeof(float),.output_bytes=112*ph*3*sizeof(float)};
     gpu.input=av_malloc(gpu.input_bytes);gpu.output=av_malloc(gpu.output_bytes);
     assert(gpu.input && gpu.output);
     plz_motion owner={.refine=av_mallocz(sizeof(plz_refinement))};
     assert(owner.refine);
     for(int packed=0;packed<=1;packed++)for(int ten=0;ten<=1;ten++){
-        int height=packed?96:94;
+        if(!packed && ph!=96)continue;
+        int height=packed?ph:94;
         gpu.accepts_yuv=gpu.accepts_delta=packed;
         AVFrame *src=av_frame_alloc();assert(src);
         src->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
@@ -464,6 +507,7 @@ static void check_fused_correction(void){
         AVFrame *original=out;
         gpu.context=&owner;
         assert(plz_refine(owner.refine,src,src,&out,0,&gpu,1,1)==PLZ_REFINE_UNAVAILABLE);
+        if(ph>=480)assert(owner.refine->net.pool);
         assert(out==original);
         for(int c=0;c<3;c++)for(int y=0;y<(height>>!!c);y++)
             assert(!memcmp(out->data[c]+y*out->linesize[c],src->data[c]+y*src->linesize[c],(112>>!!c)*(1+ten)));
@@ -819,7 +863,11 @@ int main(int argc,char **argv){
         check_uhd_motion(n);
         check_uhd_upload(n);
     }
-    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();check_setup_retry();check_fused_correction();
+    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();check_setup_retry();check_fused_correction(96);
+    // 248 chroma rows split unevenly over 24 bands. Corrupt the last
+    // short vector of V in the final band before retrying a clean frame.
+    check_fused_correction(496);
+    check_packed_rows();
     check_compact_blend(112,96,0,2);
     check_compact_blend(112,96,1,2);
     if(uploads)check_compact_blend(3840,2160,1,atoi(uploads));

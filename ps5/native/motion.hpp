@@ -154,13 +154,17 @@ static int16_t plz_delta(float x,int scale){
     return (int16_t)lrintf((x>16?16:x< -16?-16:x)*scale);
 }
 
+// Split motion and full-frame GPU transfers into more bands than workers
+// so a delayed worker need not hold up an entire eighth of the frame.
+enum { PLZ_FLOW_BANDS=24 };
+
 typedef struct {
     plz_refinement *r;
     const AVFrame *a,*b;
     AVFrame *m;
     float kr,kb,yscale,cscale,black;
     AVFrame *target;
-    int scale,first,count,invalid[8],factor,width,height;
+    int scale,first,count,invalid[PLZ_FLOW_BANDS],factor,width,height;
     int64_t deadline;
     plz_compute *gpu;
 } plz_refine_job;
@@ -444,6 +448,10 @@ static void plz_prepare_input(plz_refine_job *p){
     plz_anvil *net=&p->r->net;
     int rows=(p->a->height+p->factor-1)/p->factor;
     int height=p->gpu?p->gpu->height:net->h;
+    if(net->pool && p->gpu && p->gpu->pair_format && height>=480){
+        plz_anvil_jobs(net,plz_prepare_pair,p,PLZ_FLOW_BANDS);
+        return;
+    }
     if(p->first || p->count!=height || rows>=height){
         plz_anvil_phase(net,plz_prepare_pair,p,p->count);
         return;
@@ -606,24 +614,33 @@ static int plz_apply_delta_rows(const plz_refine_job *p,int y){
     const int w=p->width,h=p->height;
     const int8_t *data=(const int8_t *)p->gpu->output;
     const __m128i invalid=_mm_set1_epi8(INT8_MIN);
-    for(int x=0;x<w;x+=16){
-        __m128i uv=_mm_loadl_epi64((const __m128i *)(data+w*h+y/2*(w/2)+x/2));
-        __m128i v=_mm_loadl_epi64((const __m128i *)(data+w*h+w*h/4+y/2*(w/2)+x/2));
-        uv=_mm_unpacklo_epi64(uv,v);
-        __m128i bad=_mm_cmpeq_epi8(uv,invalid);
-        for(int j=0;j<2;j++){
-            __m128i l=_mm_loadu_si128((const __m128i *)(data+(y+j)*w+x));
-            bad=_mm_or_si128(bad,_mm_cmpeq_epi8(l,invalid));
-            int off=p->scale==4?2*x:x;
-            plz_correct16(p->m->data[0]+(y+j)*p->m->linesize[0]+off,
-                          p->target->data[0]+(y+j)*p->target->linesize[0]+off,
-                          _mm256_cvtepi8_epi16(l),p->scale);
+    // Consume each mapped plane sequentially. Accumulate the invalid
+    // marker across both luma rows and chroma before testing once.
+    __m128i bad=_mm_setzero_si128();
+    for(int c=0;c<3;c++){
+        const int width=c?w/2:w;
+        const int first=c?y/2:y;
+        const int8_t *plane=data+(c?w*h+(c-1)*(w*h/4):0);
+        for(int row=first;row<first+(c?1:2);row++){
+            const int8_t *codes=plane+row*width;
+            const uint8_t *src=p->m->data[c]+row*p->m->linesize[c];
+            uint8_t *dst=p->target->data[c]+row*p->target->linesize[c];
+            int x=0;
+            for(;x+16<=width;x+=16){
+                __m128i v=_mm_loadu_si128((const __m128i *)(codes+x));
+                bad=_mm_or_si128(bad,_mm_cmpeq_epi8(v,invalid));
+                int off=p->scale==4?2*x:x;
+                plz_correct16(src+off,dst+off,_mm256_cvtepi8_epi16(v),p->scale);
+            }
+            // Packed luma is a multiple of 16. Chroma can end in eight codes.
+            if(x<width){
+                __m128i v=_mm_loadl_epi64((const __m128i *)(codes+x));
+                bad=_mm_or_si128(bad,_mm_cmpeq_epi8(v,invalid));
+                plz_correct8(p,c,x,row,_mm_cvtepi8_epi16(v));
+            }
         }
-        if(_mm_movemask_epi8(bad))return 0;
-        plz_correct8(p,1,x/2,y/2,_mm_cvtepi8_epi16(uv));
-        plz_correct8(p,2,x/2,y/2,_mm_cvtepi8_epi16(_mm_srli_si128(uv,8)));
     }
-    return 1;
+    return !_mm_movemask_epi8(bad);
 }
 
 // A job owns whole pairs of rows, including the shared chroma samples.
@@ -858,8 +875,10 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         if(plz_anvil_expired(deadline) || result==PLZ_REFINE_DEADLINE)return PLZ_REFINE_DEADLINE;
         if(result!=PLZ_REFINE_APPLIED)return PLZ_REFINE_UNAVAILABLE;
         job.count=h/2;
-        plz_anvil_phase(&r->net,plz_residual,&job,job.count);
-        for(int i=0;i<8;i++)if(job.invalid[i])return PLZ_REFINE_UNAVAILABLE;
+        if(r->net.pool && gpu->delta_flags && h>=480)
+            plz_anvil_jobs(&r->net,plz_residual,&job,PLZ_FLOW_BANDS);
+        else plz_anvil_phase(&r->net,plz_residual,&job,job.count);
+        for(int i=0;i<PLZ_FLOW_BANDS;i++)if(job.invalid[i])return PLZ_REFINE_UNAVAILABLE;
     }else for(int step=1;step<=r->net.steps;step++){
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
         const int *begin=r->net.stop[step-1],*end=r->net.stop[step];
@@ -882,10 +901,6 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     }else plz_anvil_phase(&r->net,factor==1?plz_commit_pair:plz_commit_fast,&job,m->height/2);
     return PLZ_REFINE_APPLIED;
 }
-
-// Split evenly across four, six or eight workers. Extra bands
-// let idle workers take moving regions when other tiles are stationary.
-enum { PLZ_FLOW_BANDS=24 };
 
 typedef struct {
     const AVFrame *a,*b;
