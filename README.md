@@ -486,7 +486,7 @@ Set up a private media server before sign-in with WireGuard, Tailscale, Headscal
 - Paired music transfer to compatible Pleazyng sessions, with a [managed Linux ARM64 / Raspberry Pi endpoint](scripts/music_endpoint/README.md)
 - Offline playback of downloaded albums and tracks
 - Streaming quality presets — Original, 320, 192, or 128 kbps
-- OpenSubsonic/Subsonic artist, album, track and recent-album browsing, search and shared-player playback; progress is profile-local, with optional WebDAV state sync
+- OpenSubsonic/Subsonic artist, album, track and recent-album browsing, search and shared-player playback; progress is profile-local, with optional WebDAV state sync. Roku and Vega currently provide API-key sign-in, track search and playback.
 - Visualizer preset library with offline starter pack, local preset/texture-pack imports, search, favorites, playlists, shuffle, lock and fullscreen controls. Native projectM/MilkRust rendering is experimental and needs matching engine/PCM dependencies; see the [visualizer guide](docs/plezyng/visualizations/USER_GUIDE.md).
 
 ### Podcasts
@@ -671,7 +671,7 @@ lacks music, subtitles, recommendations or file playback in general.
 | [Debrid cloud-file libraries and durable preparation jobs](docs/plezyng/remote-streams/README.md) | **—** | **—** | **Implemented**<br>*(Real-Debrid, AllDebrid, Premiumize and TorBox; live-provider qualification remains open)* |
 | [Stremio add-on catalogs and stream selection](docs/plezyng/remote-streams/README.md) | **—** | **—** | **Implemented**<br>*(HTTPS add-ons, account import and source-local resume)* |
 | [Native libtorrent source streaming](docs/plezyng/remote-streams/IMPLEMENTATION.md) | **—** | **—** | **Requires the compatible packaged runtime**<br>*(provider/device limits apply)* |
-| [OpenSubsonic/Subsonic music-server browsing and playback](docs/FILES_AND_BOOKS.md) | **Plex music servers only** | **—** | **Yes**<br>*(configured server; local resume, no provider-side scrobbling)* |
+| [OpenSubsonic/Subsonic music-server browsing and playback](docs/FILES_AND_BOOKS.md) | **Plex music servers only** | **—** | **Partial**<br>*(configured server; Roku and Vega support API-key search and playback; local resume, no provider-side scrobbling)* |
 | [RSS/Atom podcasts, directory discovery, OPML and podcast chapters](docs/plezyng/podcasts/IMPLEMENTATION.md) | **Native podcast service retired** | **—** | **Yes**<br>*(Apple Podcasts / optional Podcast Index / Audiobookshelf)* |
 | [Podcast auto-download/retention and optional gpodder sync](docs/plezyng/podcasts/CLIENT_CONTRACT.md) | **—** | **—** | **Implemented**<br>*(protocol/device qualification limits apply)* |
 | [Karaoke songbook, singer rotation and CD+G/timed-lyric workflows](docs/plezyng/karaoke/PLAN.md) | **—** | **—** | **Partial**<br>*(licensed catalogs, OS kiosk hardening, room reservations and native microphone monitoring remain open)* |

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Roku and Vega can connect to an OpenSubsonic server with an API key, search tracks and play the results. The key stays in the active connection session.
+
 - PS5 Playback now has separate forward and back intervals, automatic next episode and an intro switch that leaves credits unchanged. Choose Advanced for playback diagnostics and Multiview buffering.
 
 - PS5 profiles can prioritize up to 12 subtitle languages from 30 choices. Automatic selection checks the order for embedded, online and sidecar subtitles. Clearing the list restores the player preference.

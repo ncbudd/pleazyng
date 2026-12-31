@@ -68,6 +68,7 @@ export async function connect(provider, address, username, password, privateProx
     base = route.href.replace(/\/$/, "") + serverPath;
   }
   const plex = provider === "Plex";
+  const openSubsonic = provider === "OpenSubsonic";
   const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
   const device = randomId();
   const headers = { Accept: "application/json" };
@@ -81,7 +82,14 @@ export async function connect(provider, address, username, password, privateProx
   }
 
   let token, user;
-  if (plex) {
+  if (openSubsonic) {
+    token = password.trim();
+    if (!token || token.length > 1800) throw new Error("Missing or oversized OpenSubsonic API key");
+    const params = new URLSearchParams({apiKey:token, v:"1.16.1", c:"Pleazyng-Vega", f:"json"});
+    const response = await request("/rest/ping.view?" + params.toString());
+    const envelope = (await response.json())["subsonic-response"];
+    if (envelope?.status !== "ok") throw new Error("OpenSubsonic authentication failed");
+  } else if (plex) {
     token = password.trim();
     if (!token) throw new Error("Missing Plex token");
     headers["X-Plex-Token"] = token;
@@ -126,8 +134,35 @@ export async function connect(provider, address, username, password, privateProx
     return {title, path, watched: finished.has(path) || (played && !resuming)};
   }
   const tracks = new WeakMap();
-  async function music(start = 0) {
+  async function music(start = 0, query = "") {
     if (!token || !Number.isSafeInteger(start) || start < 0) throw new Error("Invalid music session");
+    if (openSubsonic) {
+      const term = query.trim();
+      if (!term) return {items:[], more:false, queryRequired:true};
+      if (term.length > 200) throw new Error("Music search is too long");
+      const params = new URLSearchParams({
+        apiKey:token, v:"1.16.1", c:"Pleazyng-Vega", f:"json", query:term,
+        songCount:String(pageSize), songOffset:String(start), artistCount:"0", albumCount:"0",
+      });
+      const data = await (await request("/rest/search3.view?" + params.toString())).json();
+      const envelope = data?.["subsonic-response"];
+      if (envelope?.status !== "ok") throw new Error("OpenSubsonic music search failed");
+      const raw = envelope.searchResult3?.song;
+      const rows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      const items = [];
+      if (!token) throw new Error("Music session closed");
+      for (const row of rows.slice(0, pageSize)) {
+        if (typeof row?.id !== "string" || !row.id || row.id.length > 2048 || /[\u0000-\u001f\u007f]/.test(row.id)) continue;
+        const title = typeof row.title === "string" ? row.title.trim() : "";
+        if (!title) continue;
+        const artist = typeof row.artist === "string" ? row.artist.trim() : "";
+        const item = {title:artist ? artist + " — " + title : title};
+        const stream = new URLSearchParams({v:"1.16.1", c:"Pleazyng-Vega", id:row.id, format:"mp3"});
+        tracks.set(item, "/rest/stream.view?" + stream.toString() + "&apiKey=");
+        items.push(item);
+      }
+      return {items, more:rows.length === pageSize};
+    }
     const path = plex
       ? "/library/all?type=10&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize
       : "/Items?userId=" + user + "&Recursive=true&IncludeItemTypes=Audio&SortBy=SortName&Limit=" + pageSize + "&StartIndex=" + start;
@@ -158,6 +193,7 @@ export async function connect(provider, address, username, password, privateProx
     return {items, more: total == null ? rows?.length === pageSize : start + pageSize < total};
   }
   async function videos(start = 0) {
+    if (openSubsonic) throw new Error("OpenSubsonic is a music-only connection");
     const items = [];
     if (plex) {
       const res = await request("/library/all?type=1,4&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize);
@@ -218,7 +254,7 @@ export async function connect(provider, address, username, password, privateProx
       if (!token || !tracks.has(item)) throw new Error("Invalid track");
       return base + tracks.get(item) + encodeURIComponent(token);
     },
-    dvr: plex ? null : createDvr(request, user, () => !!token),
+    dvr: provider === "Jellyfin" || provider === "Emby" ? createDvr(request, user, () => !!token) : null,
     complete(item) {
       if (!token) return;
       finished.add(item.path);
@@ -234,7 +270,7 @@ export async function connect(provider, address, username, password, privateProx
     async logout() {
       finished.clear();
       token = "";
-      if (!plex) await request("/Sessions/Logout", "POST").catch(() => {});
+      if (provider === "Jellyfin" || provider === "Emby") await request("/Sessions/Logout", "POST").catch(() => {});
     },
   };
 }
@@ -252,6 +288,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   const demo = byId("demo"), message = byId("message"), list = byId("videos");
   const previous = byId("previous"), next = byId("next"), submit = byId("signin");
   let provider, session, page, privateToken, privateProxy = "", privateRouteKey = "", privateRouteConfig = "", start = 0;
+  let musicQuery = "";
   let formSavedProfile = null;
   let pairingToken = "", pairingGeneration = 0;
   function stopPairing() {
@@ -270,7 +307,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
   const switchLibrary = byId("switch-library");
   function busy(value) {
     switchLibrary.disabled = value;
-    for (const control of [...login.elements, previous, next, byId("logout")]) control.disabled = value;
+    for (const control of [...login.elements, ...byId("music-search").elements, previous, next, byId("logout")]) control.disabled = value;
   }
   const resetDvr = setupDvr(() => session);
   function reset() {
@@ -285,6 +322,9 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     session?.logout();
     session = page = undefined;
     playingMusic = false;
+    musicQuery = "";
+    byId("music-search").hidden = true;
+    byId("music-query").value = "";
     list.replaceChildren();
     login.reset();
     privateAuth.hidden = true;
@@ -373,10 +413,12 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       providers.hidden = true;
       login.hidden = false;
       byId("service").textContent = provider;
-      byId("user-row").hidden = user.disabled = provider === "Plex";
-      user.required = provider !== "Plex";
-      secret.required = provider === "Plex";
-      byId("secret-label").textContent = secret.required ? "Plex access token" : "Password (optional)";
+      const musicOnly = provider === "OpenSubsonic";
+      byId("user-row").hidden = user.disabled = provider === "Plex" || musicOnly;
+      user.required = provider !== "Plex" && !musicOnly;
+      secret.required = provider === "Plex" || musicOnly;
+      byId("secret-label").textContent = provider === "Plex" ? "Plex access token" : musicOnly ? "OpenSubsonic API key" : "Password (optional)";
+      secret.autocomplete = musicOnly ? "new-password" : "off";
       demo.hidden = provider !== "Jellyfin";
       const saved = await savedProfile;
       if (saved) {
@@ -406,9 +448,11 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     busy(true);
     message.textContent = music ? "Loading music…" : "Loading videos…";
     try {
-      const result = await (music ? session.music(offset) : session.videos(offset));
+      const result = await (music ? session.music(offset, musicQuery) : session.videos(offset));
       playingMusic = music;
+      switchLibrary.hidden = provider === "OpenSubsonic";
       switchLibrary.textContent = music ? "Videos" : "Music";
+      byId("music-search").hidden = !(music && provider === "OpenSubsonic");
       byId("library-label").textContent = music ? "Tracks" : "Videos";
       byId("watch").textContent = music ? "Play track" : "Play video";
       page = result;
@@ -420,7 +464,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       previous.hidden = start === 0;
       next.hidden = !page.more;
       byId("watch").disabled = list.disabled = !page.items.length;
-      message.textContent = page.items.length ? "" : music ? "No playable tracks on this page." : "No videos found on this page.";
+      message.textContent = page.items.length ? "" : music && page.queryRequired ? "Search for an artist, album, or track." : music ? "No playable tracks on this page." : "No videos found on this page.";
     } catch {
       message.textContent = music ? "Could not load music." : "Could not load videos. Check the server and library access.";
       if (!page) {
@@ -517,7 +561,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       }
       privateConfig.value = "";
       privateRouteConfig = "";
-      await showPage(0);
+      await showPage(0, provider === "OpenSubsonic");
     } catch {
       if (privateToken) privateRequest({op:"stop",token:privateToken}).catch(() => {});
       privateToken = undefined;
@@ -535,6 +579,17 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     privateAuth.onclick = event => { event.preventDefault(); privateRequest({op:"openExternal",url}); };
   }
   switchLibrary.onclick = () => showPage(0, !playingMusic);
+  byId("music-search").onsubmit = event => {
+    event.preventDefault();
+    const query = byId("music-query").value.trim();
+    if (!query) {
+      message.textContent = "Enter an artist, album, or track to search.";
+      byId("music-query").focus();
+      return;
+    }
+    musicQuery = query;
+    showPage(0, true);
+  };
   previous.onclick = () => showPage(start - pageSize);
   next.onclick = () => showPage(start + pageSize);
   byId("cancel").onclick = byId("logout").onclick = reset;

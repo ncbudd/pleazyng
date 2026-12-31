@@ -50,6 +50,7 @@ sub Init()
     m.storeBusy = false
     m.mediaPage = 0
     m.mediaRows = []
+    m.musicQuery = ""
     m.request = invalid
     ShowHome("Connect a media server or sign in to Pleazyng lifetime access.")
     AccountRequest("capabilities", invalid)
@@ -113,7 +114,7 @@ end sub
 
 sub ShowHome(message as string)
     m.dvr = invalid
-    entries = [{title:"Connect to Jellyfin", action:"jellyfin"}, {title:"Connect to Emby", action:"emby"}, {title:"Connect a Plex server", action:"plex"}, {title:"Play an HTTPS MP4 or HLS stream", action:"stream"}]
+    entries = [{title:"Connect to Jellyfin", action:"jellyfin"}, {title:"Connect to Emby", action:"emby"}, {title:"Connect a Plex server", action:"plex"}, {title:"Connect to OpenSubsonic music", action:"openSubsonic"}, {title:"Play an HTTPS MP4 or HLS stream", action:"stream"}]
     entries.Push({title:"Saved media and playlists", action:"saved"})
     entries.Push({title:"Read an HTTPS text file", action:"textBook"})
     if m.nextCaption=""
@@ -148,8 +149,12 @@ sub ShowHome(message as string)
     end if
     if m.episodes.Count() > 0 then entries.Push({title:"Return to podcast episodes", action:"episodes"})
     if m.mediaToken <> ""
-        entries.Push({title:"Browse connected library", action:"library"})
-        if m.mediaSource <> "plex"
+        if m.mediaSource = "opensubsonic"
+            entries.Push({title:"Search OpenSubsonic music", action:"musicSearch"})
+        else
+            entries.Push({title:"Browse connected library", action:"library"})
+        end if
+        if m.mediaSource <> "opensubsonic" and m.mediaSource <> "plex"
             entries.Push({title:"Music", action:"musicPage", page:0})
             entries.Push({title:"TV guide", action:"dvrGuide"})
             entries.Push({title:"Scheduled recordings", action:"dvrTimers"})
@@ -199,19 +204,26 @@ sub OnMenuSelection(event as object)
     else if action = "plex"
         m.pendingSource = "plex"
         Prompt("plexServer", "Plex HTTPS server")
+    else if action = "openSubsonic"
+        m.pendingSource = "opensubsonic"
+        Prompt("openSubsonicServer", "OpenSubsonic HTTPS server")
     else if action = "quality"
         m.highBitrate = not m.highBitrate
         ShowHome("Applies to the next Jellyfin or Emby video. Use 8 Mbps if playback buffers.")
     else if action = "disconnect"
         m.highBitrate = false
         m.mediaToken = ""
+        m.pendingToken = ""
         m.finishedMedia = {}
         m.server = ""
         m.musicRows = invalid
+        m.musicQuery = ""
         ShowHome("Media server disconnected.")
     else if action = "musicPage"
         if entry.id <> invalid then m.plexSection = entry.id
         LoadMusic(entry.page)
+    else if action = "musicSearch"
+        Prompt("musicSearch", "Search artist, album, or track")
     else if action = "musicTrack"
         StartMusic(index)
     else if action = "musicSkip"
@@ -327,7 +339,7 @@ sub Prompt(field as string, title as string)
     dialog = CreateObject("roSGNode", "KeyboardDialog")
     dialog.title = title
     dialog.buttons = ["Continue", "Cancel"]
-    if field = "passphrase" or field = "mediaPassword" or field = "plexToken" or field = "gamesInvite" or field = "steam" or field = "moonlight"
+    if field = "passphrase" or field = "mediaPassword" or field = "plexToken" or field = "openSubsonicKey" or field = "gamesInvite" or field = "steam" or field = "moonlight"
         dialog.keyboard.textEditBox.secureMode = true
     end if
     dialog.ObserveField("buttonSelected", "OnPrompt")
@@ -339,11 +351,17 @@ sub OnPrompt(event as object)
     input = dialog.text
     dialog.text = ""
     m.top.dialog = invalid
+    field = m.promptField
     if event.GetData() <> 0 then
         m.email = ""
+        if field = "openSubsonicServer" or field = "openSubsonicKey"
+            m.pendingSource = ""
+            m.pendingServer = ""
+            m.pendingToken = ""
+            ShowHome("")
+        end if
         return
     end if
-    field = m.promptField
     if field = "clipDelay" or field = "clipDuration"
         OfflinePrompt(field, input.Trim())
     else if Left(field, 5) = "games"
@@ -352,7 +370,7 @@ sub OnPrompt(event as object)
         RoomPrompt(field, input.Trim())
     else if Left(field, 4) = "save"
         SavedMediaPrompt(field, input.Trim())
-    else if field = "server" or field = "plexServer"
+    else if field = "server" or field = "plexServer" or field = "openSubsonicServer"
         base = input.Trim()
         if not IsServerOrigin(base) then
             ShowHome("Enter an HTTPS server without a query string or credentials.")
@@ -362,9 +380,31 @@ sub OnPrompt(event as object)
         m.pendingServer = base
         if field = "plexServer"
             Prompt("plexToken", "Plex server access token")
+        else if field = "openSubsonicServer"
+            Prompt("openSubsonicKey", "OpenSubsonic API key")
         else
             Prompt("mediaUser", "Media server user name")
         end if
+    else if field = "openSubsonicKey"
+        key = input.Trim()
+        if not SafeOpenSubsonicValue(key, 1800) or Instr(1, key, " ") > 0
+            m.pendingSource = ""
+            m.pendingServer = ""
+            m.pendingToken = ""
+            ShowHome("Enter a valid OpenSubsonic API key.")
+            return
+        end if
+        m.pendingToken = key
+        ping = m.pendingServer + "/rest/ping.view?apiKey=" + key.EncodeUriComponent() + "&v=1.16.1&c=Pleazyng-Roku&f=json"
+        SendRequest("openSubsonicLogin", ping, invalid, {"Accept":"application/json"})
+    else if field = "musicSearch"
+        query = input.Trim()
+        if not SafeOpenSubsonicValue(query, 200)
+            ShowHome("Enter a search of up to 200 characters without control characters.")
+            return
+        end if
+        m.musicQuery = query
+        LoadMusic(0)
     else if field = "plexToken"
         token = input.Trim()
         if not RokuID(token, 256) then
@@ -532,7 +572,11 @@ sub OnResponse(event as object)
     end if
     if result.status <> 200 and result.status <> 204
         if operation = "plexLogin" then m.pendingToken = ""
-        if operation = "music"
+        if operation = "openSubsonicLogin"
+            m.pendingToken = ""
+            m.pendingServer = ""
+            ShowHome("OpenSubsonic sign-in failed. Check the HTTPS server and API key.")
+        else if operation = "music"
             m.status.text = "Music could not be loaded. Check the server and try again."
         else if operation = "podcast" or operation = "playlist"
             m.status.text = "The feed or playlist could not be reached."
@@ -571,6 +615,25 @@ sub OnResponse(event as object)
         m.token = ""
         m.registry = invalid
         ShowHome("Signed out.")
+    else if operation = "openSubsonicLogin"
+        envelope = invalid
+        if GetInterface(data, "ifAssociativeArray") <> invalid then envelope = data.Lookup("subsonic-response")
+        if GetInterface(envelope, "ifAssociativeArray") = invalid or envelope.status <> "ok" or m.pendingToken = ""
+            m.pendingToken = ""
+            m.pendingServer = ""
+            ShowHome("OpenSubsonic sign-in failed. Check the HTTPS server and API key.")
+            return
+        end if
+        m.server = m.pendingServer
+        m.pendingServer = ""
+        m.mediaSource = "opensubsonic"
+        m.mediaUserId = ""
+        m.finishedMedia = {}
+        m.mediaToken = m.pendingToken
+        m.pendingToken = ""
+        m.musicQuery = ""
+        ShowHome("Connected to OpenSubsonic. Search for an artist, album, or track.")
+        Prompt("musicSearch", "Search artist, album, or track")
     else if operation = "state"
         if data <> invalid and data.owned = true
             ShowHome("This account has lifetime access.")
@@ -589,7 +652,7 @@ sub OnResponse(event as object)
         m.mediaToken = data.AccessToken
         LoadLibrary(0)
     else if operation = "music"
-        m.musicRows = MusicRows(data, m.mediaSource = "plex", m.musicPage)
+        m.musicRows = MusicRows(data, m.mediaSource = "plex", m.musicPage, m.mediaSource = "opensubsonic")
         m.musicIndex = 0
         label = "Select a track to start listening."
         if m.musicRows[0].action = "musicPage" and m.musicPage > 0 then m.musicIndex = 1

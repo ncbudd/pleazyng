@@ -121,6 +121,7 @@
         <button data-provider="Jellyfin" autofocus>Connect to Jellyfin</button>
         <button data-provider="Emby">Connect to Emby</button>
         <button data-provider="Plex">Connect to a Plex server</button>
+        <button data-provider="OpenSubsonic">Connect to OpenSubsonic</button>
       </div>
       <form id="login" hidden autocomplete="off">
         <div class="actions">
@@ -149,6 +150,10 @@
       </form>
       <div id="library" hidden>
         <button id="switch-library">Music</button>
+        <form id="music-search" hidden autocomplete="off">
+          <label><span>Search artist, album, or track</span><input id="music-query" type="search" maxlength="200" /></label>
+          <button>Search music</button>
+        </form>
         <label id="library-label" for="videos">Videos</label>
         <button id="previous">Previous</button>
         <select id="videos"></select>

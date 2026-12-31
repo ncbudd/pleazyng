@@ -544,7 +544,7 @@ and native-language review remain open.
 | C05 | Voice commands | Siri and Android search resolve the bound catalog, including tracks, artists, albums, playlists, stations, audiobooks and episodes. Android also supports genre and empty-query requests. | On-device recognition, locale and assistant behavior require qualification. |
 | C06 | Car lifecycle | Connection never autoplays; detach pauses/closes automatic route. Session-scoped opaque IDs and queue-shape revisions reject stale commands. Cold/warm engine boot retains profile/PIN and AAOS restriction gates. | Dart connection/profile/background tests pass; wired/wireless, interruption and physical vehicle matrix remain. |
 | X01 | External/retired services | Retired TIDAL is excluded from current parity. No new commercial service integration is claimed. | Scope decision, not a shipped feature. |
-| X02 | Non-Plex sources | Common mix/download/playback contracts reused. Sonic capability is optional and unsupported servers remain explicit. No independent analysis added. | Backend-neutral recipe tests; provider/device parity pending. |
+| X02 | Non-Plex sources | Common mix/download/playback contracts reused. The OpenSubsonic source supports API-key sign-in, track search and playback on Roku and Vega; artist/album browsing, legacy password auth and other OpenSubsonic operations remain client-specific. Sonic capability is optional and unsupported servers remain explicit. | Roku/Vega API-key, search, URL-safety and playback-route tests; named-server and physical-device qualification remain. |
 
 ## Validation record
 

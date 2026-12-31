@@ -44,6 +44,53 @@ test("invalid addresses never receive credentials", async t => {
   assert.equal(calls.length, 0);
 });
 
+test("OpenSubsonic authenticates with an API key and searches playable tracks through its own server", async t => {
+  const key = "api+/secret?&";
+  const calls = mockServer(t,
+    {"subsonic-response":{status:"ok", version:"1.16.1"}},
+    {"subsonic-response":{status:"ok", searchResult3:{song:[
+      {id:"track/1", title:"Blue Train", artist:"John Coltrane"},
+      {id:"", title:"Invalid"}, {id:"bad\nkey", title:"Invalid"},
+    ]}}});
+  const client = await connect("OpenSubsonic", "https://music.example.test/subsonic", "", key);
+  assert.equal(new URL(calls[0].url).pathname, "/subsonic/rest/ping.view");
+  assert.equal(new URL(calls[0].url).searchParams.get("apiKey"), key);
+  assert.equal(new URL(calls[0].url).searchParams.has("u"), false);
+  assert.equal(client.dvr, null);
+  const page = await client.music(40, "Blue + Train");
+  const request = new URL(calls[1].url);
+  assert.equal(request.pathname, "/subsonic/rest/search3.view");
+  assert.equal(request.searchParams.get("query"), "Blue + Train");
+  assert.equal(request.searchParams.get("songOffset"), "40");
+  assert.deepEqual(page, {items:[{title:"John Coltrane — Blue Train"}], more:false});
+  const audio = new URL(client.audio(page.items[0]));
+  assert.equal(audio.origin, "https://music.example.test");
+  assert.equal(audio.pathname, "/subsonic/rest/stream.view");
+  assert.equal(audio.searchParams.get("apiKey"), key);
+  assert.equal(audio.searchParams.get("id"), "track/1");
+  assert.equal(audio.searchParams.get("format"), "mp3");
+  await assert.rejects(client.videos());
+  await client.logout();
+  assert.equal(calls.length, 2);
+  assert.throws(() => client.audio(page.items[0]));
+});
+
+test("OpenSubsonic search requires a query and rejects failed API-key authentication", async t => {
+  const calls = mockServer(t,
+    {"subsonic-response":{status:"ok", version:"1.16.1"}},
+    {"subsonic-response":{status:"failed", error:{code:40}}});
+  const client = await connect("OpenSubsonic", "https://music.example.test", "", "test-key");
+  assert.deepEqual(await client.music(), {items:[], more:false, queryRequired:true});
+  assert.equal(calls.length, 1);
+  await assert.rejects(client.music(0, "query"));
+  await client.logout();
+  assert.throws(() => client.audio({}));
+
+  const failed = mockServer(t, {"subsonic-response":{status:"failed", error:{code:40}}});
+  await assert.rejects(connect("OpenSubsonic", "https://music.example.test", "", "bad-key"));
+  assert.equal(failed.length, 1);
+});
+
 test("authentication failure and malformed sessions cannot start browsing", async t => {
   mockServer(t, new Response("", {status: 401}), {User:{Id:"1"}});
   for (let i = 0; i < 2; i++) await assert.rejects(connect("Jellyfin", demoServer, "demo", ""));
