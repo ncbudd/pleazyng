@@ -8,6 +8,7 @@
 #include <switch.h>
 #include <switch2/services/vi2.h>
 #include <switch2/video/decoder.h>
+#include <switch/kernel/tmem.h>
 #endif
 
 namespace plz::console::switch2probe {
@@ -32,7 +33,64 @@ inline ProbeResult probeSwitch2(bool onConsole){
         }else r.detail+="hdrDisplay=none; ";
     }
     const bool root=R_SUCCEEDED(gsvInitialize());
-    if(root && R_SUCCEEDED(viddecInitialize())){
+    if(root){
+        // Root commands 904/921/922 are the ForSystem video decoder path.
+        // Probe whether an application can acquire it, what the u32 argument
+        // means, and whether its decoder accepts codec slot 2 (HEVC).
+        u64 program_id=0;
+        svcGetInfo(&program_id, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0);
+        const u32 program_low=static_cast<u32>(program_id);
+        const u32 aruid_low=static_cast<u32>(appletGetAppletResourceUserId());
+        const u32 forSystemArgs[]={0,1,2,3,4,0xFFFFFFFFu,program_low,aruid_low};
+        for(u32 arg:forSystemArgs){
+            Result r901=gsvCheckVideoDecoderAccess();
+            Result r904=r901, r201=r901;
+            Handle h=INVALID_HANDLE;
+            if(R_SUCCEEDED(r901)){
+                u32 in=arg;
+                r904=tipcDispatchIn(gsvGetServiceSession(),904,in,
+                    .out_handle_attrs={SfOutHandleAttr_HipcMove},
+                    .out_handles=&h);
+            }
+            if(R_SUCCEEDED(r904)&&h!=INVALID_HANDLE){
+                TipcService creator{}, dec{};
+                tipcCreate(&creator,h);
+                Handle dh=INVALID_HANDLE;
+                Result ropen=tipcDispatch(&creator,1,
+                    .out_handle_attrs={SfOutHandleAttr_HipcMove},
+                    .out_handles=&dh);
+                if(R_SUCCEEDED(ropen)&&dh!=INVALID_HANDLE){
+                    tipcCreate(&dec,dh);
+                    constexpr u64 wsize=320ull*1024*1024;
+                    void *work=std::aligned_alloc(0x1000,wsize);
+                    if(work){
+                        armDCacheFlush(work,wsize);
+                        TransferMemory tmem{};
+                        Result rt=tmemCreateFromMemory(&tmem,work,wsize,Perm_None);
+                        if(R_SUCCEEDED(rt)){
+                            struct { u64 work_size; u32 codec,input_format,output_format,output_mode; } in={
+                                wsize,2,3,(u32)ViddecOutputFormat_Nv12,1
+                            };
+                            r201=tipcDispatchIn(&dec,201,in,
+                                .in_num_handles=1,
+                                .in_handles={tmem.handle});
+                            tmemCloseHandle(&tmem);
+                        }else r201=rt;
+                        if(R_SUCCEEDED(r201))tipcDispatchWithoutResult(&dec,115);
+                        if(R_FAILED(r201))std::free(work);
+                    }else r201=MAKERESULT(Module_Libnx,LibnxError_OutOfMemory);
+                    tipcClose(&dec);
+                }else r201=ropen;
+                tipcClose(&creator);
+            }else{
+                if(R_SUCCEEDED(r904))r904=MAKERESULT(Module_Libnx,LibnxError_BadInput);
+                r201=r904;
+            }
+            if(R_SUCCEEDED(r901))gsvReleaseVideoDecoderAccess();
+            r.detail+="gsv904["+std::to_string(arg)+"]="+std::to_string(r904)+
+                      ",h265="+std::to_string(r201)+"; ";
+        }
+        if(R_SUCCEEDED(viddecInitialize())){
         Dimensions fourK{3840,2160,30};
         for(size_t i=0;i<static_cast<size_t>(Codec::Count);++i){
             Codec c=static_cast<Codec>(i);
@@ -109,7 +167,8 @@ inline ProbeResult probeSwitch2(bool onConsole){
         viddecExit();
         r.detail+="hevcRaw codec=2 init="+std::to_string(hinit)+" open="+std::to_string(hopen)+"; ";
     }else r.detail+="gsv/viddec initialize failed";
-    if(root)gsvExit();
+        gsvExit();
+    }
 #endif
     return r;
 }

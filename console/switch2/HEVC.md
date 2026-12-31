@@ -57,3 +57,17 @@ under `xvfb-run eden-cli`; its `s2probe.log` reported `hdrDisplay=none` and
 is an HLE model, however, and has no H.265 decoder or GSV1 bitmask, so it
 cannot test the hardware gate. Use it for build/NRO behaviour and API flow;
 use the real GSV1 module or a console run for the gate itself.
+
+
+## Root command 904 (ForSystem decoder path)
+
+The GSV root has a separate `InitializeVideoDecoderContextForSystem` command
+(904) that takes a `u32` and returns a `VideoDecoderCreatorSession`, plus
+ForSystem image-pool commands 921/922. The public libounce client uses command
+906 instead. `switch2_probe.h` now calls 901 (access), 904 with several
+candidate inputs (0..4, `0xffffffff`, the low program ID and low ARUID), then
+opens a decoder session and sends command 201 with codec slot 2. If any input
+is accepted, the probe records the 201 result and finalizes the session. This
+is the first test of whether the system decoder path bypasses the normal
+codec bitmask. Eglantine stubs command 904 (result `0x1759`, no handle), so a
+console run is required to tell whether this path is available to homebrew.

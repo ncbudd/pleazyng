@@ -43,6 +43,11 @@ The observed 2026-12-30 run reached the app and logged:
 detail=hdrDisplay=none; h264 hw4k30=fail rc=0x58369; hevc=gated(in GSV1, no public codec case); vp9 hw4k30=fail rc=0x58369; av1 hw4k30=fail rc=0x58369; vp8 hw4k30=fail rc=0x58369; 4k60=rejected rc=0x58369; hevcRaw codec=2 init=0x58369 open=0x58369;
 ```
 
+The probe also exercises GSV root command 904
+(`InitializeVideoDecoderContextForSystem`) with candidate inputs and tries
+codec slot 2 on any returned creator. Eglantine stubs 904 with result
+`0x1759`/no handle, so those fields are meaningful only on a console.
+
 Eglantine is an HLE emulator: it logs `OpenVideoSession`, `OpenViSession`, and
 `OpenNvsrvSession`, but does not implement the H.265 codec case or the full
 GSV1 codec bitmask. In the bare probe, `nwindowGetVi2Display` is also stubbed
