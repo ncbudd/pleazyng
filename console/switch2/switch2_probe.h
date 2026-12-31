@@ -77,7 +77,7 @@ inline ProbeResult probeSwitch2(bool onConsole){
         r.pixelRateFits4k60=false;
         r.detail+=created?"4k60=accepted":"4k60=rejected";
         r.detail+=" rc=0x"+std::to_string(rc60);
-    }else r.detail="gsv/viddec initialize failed";
+    }else r.detail+="gsv/viddec initialize failed";
 #endif
     return r;
 }
