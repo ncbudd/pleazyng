@@ -101,8 +101,7 @@ inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
         PLZ_AGC_TRY(transition(arena,0,layout.bytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
     }
     for(int i=0;i<layout.passes;i++){
-        auto pass=layout.dispatch(spec.layers[i]);
-        if(i==0)pass.params[2][3]|=format;
+        const auto pass=layout.dispatch(spec.layers[i],format);
         const auto& out=layout.tensors[pass.tensors[2]];
         PLZ_AGC_TRY(transition(arena,out.offset,out.bytes(),kAgcResourceUsageShaderRead,kAgcResourceUsageShaderWrite));
         AgcDescriptorWrite writes[4];
@@ -159,9 +158,10 @@ class GraphQueue {
         // the fence normally but skip the 4K readback or cache invalidation.
         const bool expired=deadline && now()>=deadline;
         if(dst && !expired){
+            const size_t bytes=(recordedFormat&PLZ_DELTA)?out.bytes()/8:out.bytes();
             code=mapped && dst==static_cast<void*>(mapped+out.offset)
-                ?agcInvalidateMemory(memory,out.offset,out.bytes())
-                :agcReadBuffer(arena,out.offset,dst,out.bytes());
+                ?agcInvalidateMemory(memory,out.offset,bytes)
+                :agcReadBuffer(arena,out.offset,dst,bytes);
             if(code!=AGC_OK)return fail(code);
         }
         // Only the first dispatch acquires the whole arena. Subsequent
@@ -203,7 +203,7 @@ public:
             return PLZ_REFINE_UNAVAILABLE;
         if(graph.busy && graph.drain(0)!=AGC_OK)return PLZ_REFINE_DEADLINE;
         if(deadline && now()>=deadline)return PLZ_REFINE_DEADLINE;
-        int32_t submitted=graph.submit(frame->input,plz_pair_bytes(frame),deadline,now,frame->pair_format);
+        int32_t submitted=graph.submit(frame->input,plz_pair_bytes(frame),deadline,now,frame->pair_format|frame->delta_flags);
         if(submitted==AGC_ERROR_TIMEOUT)return PLZ_REFINE_DEADLINE;
         if(submitted!=AGC_OK)return PLZ_REFINE_UNAVAILABLE;
         // Charge upload, recording and submission against the same deadline.
@@ -219,15 +219,18 @@ public:
         if(busy)return AGC_ERROR_BUSY;
         if(failed)return AGC_ERROR_INVALID_STATE;
         const auto& in=layout.tensors[0];
+        const int pair=format&(PLZ_PAIR_601|PLZ_PAIR_709);
+        const int flags=format^pair;
         if(!queue || !fence || !cmd || !pipeline || !model || !arena || model==arena ||
            !layout.bytes || !src ||
-           (format!=PLZ_PAIR_RGB && format!=PLZ_PAIR_601 && format!=PLZ_PAIR_709) ||
-           bytes!=(format==PLZ_PAIR_RGB?in.bytes():in.bytes()/2))return AGC_ERROR_INVALID_ARGUMENT;
+           (pair!=PLZ_PAIR_RGB && pair!=PLZ_PAIR_601 && pair!=PLZ_PAIR_709) ||
+           (flags && (!layout.fused || !pair || !(flags&PLZ_DELTA) || (flags&~(PLZ_DELTA|PLZ_FULL|PLZ_TEN)))) ||
+           bytes!=(pair==PLZ_PAIR_RGB?in.bytes():in.bytes()/2))return AGC_ERROR_INVALID_ARGUMENT;
         int32_t code=mapped && src==static_cast<void*>(mapped+in.offset)
             ?agcFlushMemory(memory,in.offset,bytes)
             :agcWriteBuffer(arena,in.offset,src,bytes);
         if(code!=AGC_OK)return fail(code);
-        // An RGB fallback or colour matrix change alters the first pass
+        // An RGB fallback or colour matrix change alters the dispatch
         // push constants even when the buffer bindings stay the same.
         if(recorded && recordedFormat!=format){
             if((code=agcResetCommandBuffer(cmd))!=AGC_OK)return fail(code);

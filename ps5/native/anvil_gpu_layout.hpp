@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "anvil_spec.h"
+#include "anvil_compute.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -80,20 +81,23 @@ struct Layout {
 
     int passes=0;
     bool fused=false;
-    Dispatch dispatch(const plz_layer& layer)const{
+    Dispatch dispatch(const plz_layer& layer,int format=0)const{
         const auto& src=tensors[layer.src];
         const auto& dst=tensors[layer.dst];
         // The final convolution still uses its 16-channel shape for the
-        // residual, but only packed RGB leaves the workgroup.
+        // residual. Compact output groups two rows for 4:2:0 chroma.
         const bool project=fused && layer.dst==passes;
         const bool tile=winograd[layer.dst];
+        const bool delta=project && (format&PLZ_DELTA);
+        const int flags=delta?format:(layer.dst==1?format&(PLZ_PAIR_601|PLZ_PAIR_709):0);
+        const bool twoRows=tile || delta;
         return {{layer.src,layer.skip>=0?layer.skip:layer.src,layer.dst+int(project)},
                 // Schedule the channel blocks of each row together so they
                 // can reuse source samples before the next row is read.
-                {tile?(dst.w+31)/32:(dst.w+63)/64,(dst.channels+15)/16,tile?(dst.h+1)/2:dst.h},
+                {twoRows?(dst.w+31)/32:(dst.w+63)/64,(dst.channels+15)/16,twoRows?(dst.h+1)/2:dst.h},
                 {{{src.w,src.h,src.channels,src.blocks()},
                   {dst.w,dst.h,dst.channels,dst.blocks()},
-                  {layer.k,layer.stride,weightOffset[layer.dst],(tile?8:0)|(layer.skip>=0?1:0)|(layer.relu?2:0)|(project?4:0)}}}};
+                  {layer.k,layer.stride,weightOffset[layer.dst],flags|(tile?8:0)|(layer.skip>=0?1:0)|(layer.relu?2:0)|(project?4:0)}}}};
     }
 
     // A layer reads both input ranges until its destination is written.

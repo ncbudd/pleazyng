@@ -14,6 +14,9 @@ enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE,PLZ_REFINE_S
 // The first convolution can consume aligned FP32 4:2:0 pairs. These
 // values also occupy the input format bits of the first dispatch.
 enum { PLZ_PAIR_RGB=0, PLZ_PAIR_601=16, PLZ_PAIR_709=32 };
+// The final projection may return one signed byte per Y/U/V sample.
+// A scaled correction is in [-64,64]. -128 marks an invalid prediction.
+enum { PLZ_DELTA=64, PLZ_FULL=128, PLZ_TEN=256 };
 typedef struct plz_compute {
     int quality,width,height;
     float *input,*output;
@@ -26,11 +29,16 @@ typedef struct plz_compute {
     void (*release)(struct plz_compute *);
     void (*end_frame)(struct plz_compute *);
     int accepts_yuv, pair_format;
+    int accepts_delta, delta_flags;
 } plz_compute;
 
 // input_bytes is always the capacity of the ordinary RGB fallback.
 static inline size_t plz_pair_bytes(const plz_compute *c){
     return c->pair_format==PLZ_PAIR_RGB?c->input_bytes:c->input_bytes/2;
+}
+
+static inline size_t plz_result_bytes(const plz_compute *c){
+    return (c->delta_flags&PLZ_DELTA)?c->output_bytes/8:c->output_bytes;
 }
 
 // These bind a per-decoder span to the process-owned PS5 compute runtime.

@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -176,8 +177,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     }
     auto dispatch=[&](GLuint cachedInput,bool stamp,GLuint mappedOutput=0,int format=0){
         for(int i=0;i<layout.passes;i++){
-            auto pass=layout.dispatch(spec.layers[i]);
-            if(!i)pass.params[2][3]|=frame?frame->pair_format:format;
+            const auto pass=layout.dispatch(spec.layers[i],frame?frame->pair_format|frame->delta_flags:format);
             if(cachedInput && pass.tensors[0]==0)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,cachedInput);
             else bind(0,tensors[pass.tensors[0]]);
             bind(2,tensors[pass.tensors[1]]);
@@ -234,7 +234,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),result.data());
     require(glGetError()==GL_NO_ERROR,"ANVIL GPU readback failed");
     if(frame){
-        std::copy(result.begin(),result.end(),frame->output);
+        std::memcpy(frame->output,result.data(),plz_result_bytes(frame));
         glDeleteBuffers(1,&arena);
         return;
     }
@@ -300,15 +300,15 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         auto run=[&](plz_compute *f){
             if(mapped){
                 // The first pass is the sole consumer of the aligned pair.
-                dispatch(io[0],false,io[1],f->pair_format);
+                dispatch(io[0],false,io[1],f->pair_format|f->delta_flags);
                 // CPU correction reads the coherent output after all writes retire.
                 glFinish();
             }else{
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
                 glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,plz_pair_bytes(f),f->input);
-                dispatch(0,false,0,f->pair_format);
+                dispatch(0,false,0,f->pair_format|f->delta_flags);
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
-                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),f->output);
+                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,plz_result_bytes(f),f->output);
             }
             require(glGetError()==GL_NO_ERROR,"ANVIL playback dispatch failed");
             return PLZ_REFINE_APPLIED;
@@ -316,7 +316,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         plz_compute compute{model=='S'?1:2,w,h,src,dst,tensors[0].bytes(),output.bytes(),&run,
             [](plz_compute *f,int64_t,int64_t (*)())->int{
                 return (*static_cast<decltype(run)*>(f->context))(f);
-            },nullptr,nullptr,nullptr,nullptr,1,0};
+            },nullptr,nullptr,nullptr,nullptr,1,0,1,0};
         if(mapped){
             std::copy(input.begin(),input.end(),src);
             run(&compute);
@@ -372,7 +372,7 @@ int main(int argc,char **argv){
                 check(c.program,*c.spec,c.weights,c.modelPath,f->width,f->height,0,
                       f->quality==1?'S':'M',f);
                 return PLZ_REFINE_APPLIED;
-            },nullptr,nullptr,nullptr,nullptr,1,0};
+            },nullptr,nullptr,nullptr,nullptr,1,0,1,0};
         check_playback(&frame,argv[i+2]);
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
         check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S',nullptr,false);

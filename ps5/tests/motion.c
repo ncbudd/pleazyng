@@ -403,6 +403,16 @@ static void check_setup_retry(void){
 
 static int synthetic_residual(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
     (void)deadline;(void)now;
+    if(frame->accepts_delta){
+        if(frame->delta_flags){
+            int8_t *codes=(int8_t *)frame->output;
+            assert(plz_result_bytes(frame)==112*96*3/2);
+            memset(codes,0,plz_result_bytes(frame));
+            memset(codes,(frame->delta_flags&PLZ_TEN)?64:16,112*96);
+            if(frame->context)codes[plz_result_bytes(frame)-1]=INT8_MIN;
+        }else for(int i=0;i<frame->width*frame->height*3;i++)frame->output[i]=1.f;
+        return PLZ_REFINE_APPLIED;
+    }
     for(int i=0;i<frame->width*frame->height*3;i++)frame->output[i]=((i*17%253)-126)/512.f;
     if(frame->context)frame->output[plz_rgb_index(frame->width,111,93,2)]=NAN;
     return PLZ_REFINE_APPLIED;
@@ -419,14 +429,16 @@ static void check_fused_correction(void){
     assert(gpu.input && gpu.output);
     plz_motion owner={.refine=av_mallocz(sizeof(plz_refinement))};
     assert(owner.refine);
-    for(int ten=0;ten<=1;ten++){
+    for(int packed=0;packed<=1;packed++)for(int ten=0;ten<=1;ten++){
+        int height=packed?96:94;
+        gpu.accepts_yuv=gpu.accepts_delta=packed;
         AVFrame *src=av_frame_alloc();assert(src);
         src->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
-        src->width=112;src->height=94;src->color_range=ten?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
+        src->width=112;src->height=height;src->color_range=ten?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
         src->colorspace=ten?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
         src->color_trc=AVCOL_TRC_BT709;src->pts=123456;
         assert(av_frame_get_buffer(src,32)>=0);
-        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++){
+        for(int c=0;c<3;c++)for(int y=0;y<(height>>!!c);y++){
             uint8_t *row=src->data[c]+y*src->linesize[c];
             for(int x=0;x<(112>>!!c);x++){
                 int v=(x*37+y*73+c*87)&255;
@@ -439,7 +451,7 @@ static void check_fused_correction(void){
         gpu.context=&owner;
         assert(plz_refine(owner.refine,src,src,&out,0,&gpu,1,1)==PLZ_REFINE_UNAVAILABLE);
         assert(out==original);
-        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++)
+        for(int c=0;c<3;c++)for(int y=0;y<(height>>!!c);y++)
             assert(!memcmp(out->data[c]+y*out->linesize[c],src->data[c]+y*src->linesize[c],(112>>!!c)*(1+ten)));
         gpu.context=NULL;
         assert(plz_refine(owner.refine,src,src,&out,0,&gpu,1,1)==PLZ_REFINE_APPLIED);
@@ -449,7 +461,7 @@ static void check_fused_correction(void){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);
         assert(plz_refine(owner.refine,src,src,&ref,0,&gpu,1,1)==PLZ_REFINE_APPLIED);
         av_force_cpu_flags(flags);
-        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++)
+        for(int c=0;c<3;c++)for(int y=0;y<(height>>!!c);y++)
             assert(!memcmp(out->data[c]+y*out->linesize[c],ref->data[c]+y*ref->linesize[c],(112>>!!c)*(1+ten)));
         av_frame_free(&src);av_frame_free(&ref);av_frame_free(&out);
     }

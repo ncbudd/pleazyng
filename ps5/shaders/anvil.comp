@@ -5,7 +5,7 @@ layout(local_size_x = 16, local_size_y = 4) in;
 layout(std430, binding = 0) readonly buffer Input { vec4 inputData[]; };
 layout(std430, binding = 1) readonly buffer Weights { vec4 weights[]; };
 layout(std430, binding = 2) readonly buffer Residual { vec4 residual[]; };
-layout(std430, binding = 3) writeonly buffer Output { float outputData[]; };
+layout(std430, binding = 3) writeonly buffer Output { uint outputData[]; };
 
 #ifdef PLZ_VULKAN
 layout(push_constant) uniform LayerParams {
@@ -23,7 +23,7 @@ uniform ivec4 layer;
 // layer is kernel size, stride, weight offset (floats), flags.
 
 // Keep each four-channel texture load together in shared memory.
-shared vec4 samples[4][66];
+shared vec4 samples[4][68];
 
 // Keep adjacent pixels of each four-channel group contiguous within a row.
 // The packed RGB pair input and planar RGB output use separate indexing.
@@ -40,7 +40,7 @@ void storeOutput(int x, int y, int group, vec4 value) {
     if ((layer.w & 2) != 0)
         value = max(value, vec4(0.0));
     for (int c = 0; c < 4; ++c)
-        outputData[index * 4 + c] = value[c];
+        outputData[index * 4 + c] = floatBitsToUint(value[c]);
 }
 
 // The CPU consumes the same position across adjacent 2x2 chroma blocks.
@@ -53,7 +53,7 @@ void storeRGB(int x, int y, vec3 rgb) {
     int pitch = outputShape.x / 2;
     int index = (y * 6 + (x & 1) * 3) * pitch + x / 2;
     for (int c = 0; c < 3; ++c)
-        outputData[index + c * pitch] = rgb[c];
+        outputData[index + c * pitch] = floatBitsToUint(rgb[c]);
 }
 
 vec3 project(int x, int y, bool fused) {
@@ -167,6 +167,49 @@ void winogradTile(int lane, int quad, int group, int start, vec4 bias) {
     }
 }
 
+// Corrections are rounded to integer video codes only after chroma
+// reduction. Reserve -128 for invalid predictions, outside the +/-64 range.
+uint deltaByte(float value) {
+    if (isnan(value) || isinf(value)) return 128u;
+    float scale = (layer.w & 256) != 0 ? 4.0 : 1.0;
+    return uint(int(roundEven(clamp(value, -16.0, 16.0) * scale))) & 255u;
+}
+
+void projectDelta(int lane, int quad, int tileX, int y) {
+    int i = quad * 16 + lane;
+    vec3 rgb = project(i, y, true);
+    vec2 rb = (layer.w & 32) != 0 ? vec2(.2126, .0722) : vec2(.299, .114);
+    precise float l = rgb.r * rb.x + rgb.g * (1.0 - rb.x - rb.y) + rgb.b * rb.y;
+    // Finish reading all 16 features before repurposing their storage.
+    barrier();
+    samples[0][i] = vec4(l, rgb.b - l, rgb.r - l, 0.0);
+    barrier();
+    int width = outputShape.x;
+    bool full = (layer.w & 128) != 0;
+    if (quad == 0) {
+        int x = tileX + (lane % 8) * 4;
+        if (x >= width) return;
+        uint word = 0u;
+        for (int j = 0; j < 4; j++)
+            word |= deltaByte(samples[0][lane*4+j].x * (full ? 255.0 : 219.0)) << (8*j);
+        outputData[((y + lane/8)*width+x)/4] = word;
+    } else if (quad == 1 && lane < 8) {
+        int x = tileX + (lane % 4) * 8;
+        if (x >= width) return;
+        int plane = lane / 4;
+        uint word = 0u;
+        for (int j = 0; j < 4; j++) {
+            int p = (lane % 4) * 8 + 2*j;
+            precise float sum = samples[0][p][plane+1] + samples[0][p+1][plane+1]
+                              + samples[0][p+32][plane+1] + samples[0][p+33][plane+1];
+            float k = plane == 0 ? rb.y : rb.x;
+            word |= deltaByte(sum * (full ? 255.0 : 224.0) / (8.0 * (1.0 - k))) << (8*j);
+        }
+        int base = width * outputShape.y;
+        outputData[(base + plane*(base/4) + (y/2)*(width/2) + x/2)/4] = word;
+    }
+}
+
 void main() {
     int tileX = int(gl_WorkGroupID.x) * 64;
     int y = int(gl_WorkGroupID.z);
@@ -250,8 +293,15 @@ void main() {
     // Layout validation guarantees full 16-channel tiles after the RGB pair.
     // Each lane handles one pixel in each 16-pixel span. Neighbouring
     // lanes read consecutive vectors and share the same cached weights.
+    // The fused correction needs both rows of each chroma block. Keep
+    // 64 pixels per group and use a separate halo on each 32-pixel span.
+    bool delta = (layer.w & 64) != 0;
+    if (delta) {
+        tileX = int(gl_WorkGroupID.x) * 32;
+        y *= 2;
+    }
     int top = y * layer.y - 1;
-    for (int dy = max(-top, 0); dy < min(3, inputShape.y - top); ++dy) {
+    for (int dy = delta ? 0 : max(-top, 0); dy < min(3, inputShape.y - top); ++dy) {
         int sy = top + dy;
         // Keep the 64 centre reads aligned. Slots 0 and 65 hold the
         // neighbours, so only the last partial tile needs masked centres.
@@ -259,15 +309,28 @@ void main() {
             bool full = tileX + 64 <= inputShape.x;
             int tap = base + dy * 3 * inputShape.z * 4;
             for (int channel = 0; channel < inputShape.z; channel += 16) {
-                int row = vecIndex(0, sy, channel / 4 + quad, inputShape);
-                int sx = tileX + lane;
-                for (int p = 0; p < 4; ++p) {
-                    int pixel = sx + p * 16;
-                    samples[quad][lane + p * 16 + 1] =
-                        full ? inputData[row + pixel] : readTap(row, pixel);
+                if (delta) {
+                    for (int r = 0; r < 2; r++) {
+                        int row = vecIndex(0, clamp(sy+r, 0, inputShape.y-1), channel/4+quad, inputShape);
+                        bool valid = sy+r >= 0 && sy+r < inputShape.y;
+                        for (int j = 0; j < 2; j++) {
+                            int sx = lane + j*16;
+                            samples[quad][34*r+sx+1] = valid ? readTap(row, tileX+sx) : vec4(0);
+                        }
+                        if (lane < 2)
+                            samples[quad][34*r+lane*33] = valid ? readTap(row, tileX+lane*33-1) : vec4(0);
+                    }
+                } else {
+                    int row = vecIndex(0, sy, channel / 4 + quad, inputShape);
+                    int sx = tileX + lane;
+                    for (int p = 0; p < 4; ++p) {
+                        int pixel = sx + p * 16;
+                        samples[quad][lane + p * 16 + 1] =
+                            full ? inputData[row + pixel] : readTap(row, pixel);
+                    }
+                    if (lane < 2)
+                        samples[quad][lane * 65] = readTap(row, tileX + lane * 65 - 1);
                 }
-                if (lane < 2)
-                    samples[quad][lane * 65] = readTap(row, tileX + lane * 65 - 1);
                 barrier();
                 // Consume a complete input vector before advancing to the
                 // next four channels. Reuse its components across outputs.
@@ -275,7 +338,7 @@ void main() {
                     for (int dx = 0; dx < 3; ++dx) {
                         vec4 pixels[4];
                         for (int p = 0; p < 4; ++p)
-                            pixels[p] = samples[i / 4][lane + p * 16 + dx];
+                            pixels[p] = samples[i / 4][lane + p * 16 + dx + (delta ? 2*(p/2) : 0)];
                         for (int c = 0; c < 4; ++c) {
                             vec4 weight = weights[tap + (dx * inputShape.z + channel + i + c) * 4 + quad];
                             for (int p = 0; p < 4; ++p)
@@ -315,13 +378,18 @@ void main() {
         // lane participates, including the masked end of a partial row.
         for (int p = 0; p < 4; ++p) {
             int localX = lane + p * 16;
-            int pixel = tileX + localX;
+            int pixel = tileX + (delta ? localX % 32 : localX);
+            int row = y + (delta ? localX / 32 : 0);
             vec4 value = sum[p];
             if ((layer.w & 1) != 0 && pixel < outputShape.x)
-                value += residual[vecIndex(pixel, y, quad, outputShape)];
+                value += residual[vecIndex(pixel, row, quad, outputShape)];
             samples[quad][localX] = (layer.w & 2) != 0 ? max(value, vec4(0.0)) : value;
         }
         barrier();
+        if (delta) {
+            projectDelta(lane, quad, tileX, y);
+            return;
+        }
         int localX = projectionX(lane, quad);
         if (tileX + localX < outputShape.x)
             storeRGB(tileX + localX, y, project(localX, y, true));

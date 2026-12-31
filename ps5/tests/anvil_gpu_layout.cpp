@@ -15,6 +15,12 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
     const auto& conv=spec.layers[layout.passes-1];
     const auto pass=layout.dispatch(conv);
     assert(pass.tensors[2]==spec.count && (pass.params[2][3]&4));
+    constexpr int format=PLZ_PAIR_709|PLZ_DELTA|PLZ_TEN;
+    const auto packed=layout.dispatch(conv,format);
+    assert(packed.groups[0]==(w+31)/32 && packed.groups[2]==h/2);
+    assert(packed.params[2][3]==(pass.params[2][3]|format));
+    assert((layout.dispatch(spec.layers[0],format).params[2][3]&format)==PLZ_PAIR_709);
+    assert((layout.dispatch(spec.layers[1],format).params[2][3]&format)==0);
     assert(pass.groups[1]==1 && pass.params[1][2]==16);
     assert(spec.layers[spec.count-1].weights==conv.weights+580*4);
     std::array<int,Layout::maxTensors> last{};

@@ -124,11 +124,21 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
         frame.pair_format=format;
         if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())std::exit(1);
     }
+    frame.delta_flags=PLZ_DELTA;
+    if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())std::exit(1);
+    frame.pair_format=PLZ_PAIR_709;
+    for(int flags:{int(PLZ_DELTA),PLZ_DELTA|PLZ_FULL|PLZ_TEN,0}){
+        frame.delta_flags=flags;
+        std::memset(frame.output,0x55,frame.output_bytes);
+        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())std::exit(1);
+        if(flags && reinterpret_cast<unsigned char*>(frame.output)[plz_result_bytes(&frame)]!=0x55)
+            std::exit(1);
+    }
     CHECK(agcDestroyFence(fence));
     CHECK(agcDestroyCommandBuffer(cmd));
     CHECK(agcDestroyBuffer(arena));
     CHECK(agcDestroyBuffer(model));
-    std::printf("OpenAGC validated 11 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
+    std::printf("OpenAGC validated 14 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
 }
 
 // Exercise actual per-decoder bindings against the command validator.
@@ -204,7 +214,10 @@ static void checkResize(const AgcShaderReflection& ref){
         frame.end_frame(&frame);
         if(frame.input || frame.output || frame.run || frame.end_frame)std::exit(1);
         if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||
-           frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
+           !frame.accepts_delta || frame.delta_flags)std::exit(1);
+        frame.pair_format=PLZ_PAIR_709;
+        frame.delta_flags=PLZ_DELTA|PLZ_TEN;
+        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
         if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
         frame.end_frame(&frame);
         if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_APPLIED || other.end_frame)std::exit(1);

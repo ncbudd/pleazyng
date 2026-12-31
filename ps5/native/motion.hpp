@@ -551,6 +551,33 @@ static int plz_gpu_residual_row(const plz_refine_job *p,const float *lines[2],in
     return x;
 }
 
+// Decode one packed YUV420 correction. Only the scratch frame is written.
+// Reject invalid samples before the caller swaps it with the midpoint.
+__attribute__((target("avx2")))
+static int plz_apply_delta_rows(const plz_refine_job *p,int y){
+    const int w=p->width,h=p->height;
+    const int8_t *data=(const int8_t *)p->gpu->output;
+    const __m128i invalid=_mm_set1_epi8(INT8_MIN);
+    for(int x=0;x<w;x+=16){
+        __m128i uv=_mm_loadl_epi64((const __m128i *)(data+w*h+y/2*(w/2)+x/2));
+        __m128i v=_mm_loadl_epi64((const __m128i *)(data+w*h+w*h/4+y/2*(w/2)+x/2));
+        uv=_mm_unpacklo_epi64(uv,v);
+        __m128i bad=_mm_cmpeq_epi8(uv,invalid);
+        for(int j=0;j<2;j++){
+            __m128i l=_mm_loadu_si128((const __m128i *)(data+(y+j)*w+x));
+            bad=_mm_or_si128(bad,_mm_cmpeq_epi8(l,invalid));
+            int off=p->scale==4?2*x:x;
+            plz_correct16(p->m->data[0]+(y+j)*p->m->linesize[0]+off,
+                          p->target->data[0]+(y+j)*p->target->linesize[0]+off,
+                          _mm256_cvtepi8_epi16(l),p->scale);
+        }
+        if(_mm_movemask_epi8(bad))return 0;
+        plz_correct8(p,1,x/2,y/2,_mm_cvtepi8_epi16(uv));
+        plz_correct8(p,2,x/2,y/2,_mm_cvtepi8_epi16(_mm_srli_si128(uv,8)));
+    }
+    return 1;
+}
+
 // A job owns whole pairs of rows, including the shared chroma samples.
 // Record invalid output separately so that no partial correction is visible.
 static void plz_residual(void *arg,int job,int jobs){
@@ -562,6 +589,10 @@ static void plz_residual(void *arg,int job,int jobs){
     int first=p->first+2*(p->count*job/jobs),end=p->first+2*(p->count*(job+1)/jobs);
     for(int y=first;y<end;y+=2){
         if(!((y-first)&7) && plz_anvil_expired(p->deadline))return;
+        if(p->gpu && p->gpu->delta_flags){
+            if(!plz_apply_delta_rows(p,y)){p->invalid[job]=1;return;}
+            continue;
+        }
         const float *lines[2];
         for(int j=0;j<2;j++)
             lines[j]=p->gpu?p->gpu->output+(size_t)(y+j)*p->gpu->width*3:
@@ -768,6 +799,8 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         gpu->pair_format=gpu->accepts_yuv && factor==1 && a->width==pw && a->height==ph &&
                          (av_get_cpu_flags()&AV_CPU_FLAG_AVX2)
                          ?(hd?PLZ_PAIR_709:PLZ_PAIR_601):PLZ_PAIR_RGB;
+        gpu->delta_flags=target && gpu->pair_format && gpu->accepts_delta
+                         ?PLZ_DELTA|(full?PLZ_FULL:0)|(scale==4?PLZ_TEN:0):0;
         job.count=ph;
         plz_prepare_input(&job);
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;

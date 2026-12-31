@@ -404,7 +404,7 @@ including when RGB projection is fused. Stride-two convolutions
 share the right tap of each pixel with the left tap of the next, staging
 129 samples instead of 192 per 64-pixel span for each row and channel.
 Intermediate rows store each group of four channels contiguously across
-the width. Both endpoints keep their original packed RGB layout.
+the width. RGB inputs and outputs remain available for comparison and fallback.
 Transpose convolutions
 load each group of four input channels together and reuse weights across
 two adjacent source pixels. All intermediate values and accumulations
@@ -423,7 +423,9 @@ Fast-size feature value against the CPU graph and reports that graph's timing.
 It times the GPU graph after uploading the model and
 input. A playback test at widths 102, 104 and 112 and height 94 runs the motion estimator, packs
 the two aligned RGB images into six floats per padded pixel, executes the
-graph and converts the planar RGB residual back to YUV. Each 8-bit and 10-bit
+graph and converts the planar RGB residual back to YUV. A 112 × 96
+case checks compact input and packed output across a partial tile.
+Each 8-bit and 10-bit
 sample must match CPU playback within one code value for both models.
 Graph timing excludes alignment, upload, readback and the final YUV correction. Set `PLZ_ANVIL_PROFILE=1`
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
@@ -466,13 +468,15 @@ The final pass writes to a separate coherent buffer that the CPU reads
 after completion. Before timing, the fixture checks all 24,883,200
 output values against the ordinary path. With AVX2 it also compares
 the first moving pair against the RGB input path within 0.0002 per
-output value. Set `PLZ_ANVIL_RGB_INPUT=1` to time RGB input
+output value. The fixture then checks every corrected YUV sample
+against both the RGB and compact-input runs using CPU correction.
+Set `PLZ_ANVIL_RGB_INPUT=1` to time RGB input
 with the same graph and transfer method.
 This still transfers fresh data every frame and requires about 285 MiB
 of additional buffer space. The default benchmark uses OpenGL 4.3.
 
-The GPU grid uses X and Z for 32 × 2 Winograd tiles or 64 × 1 direct
-tiles. Y selects blocks of 16 output channels. Build the shader and the
+The GPU grid uses X and Z for 32 × 2 Winograd and packed correction
+tiles or 64 × 1 direct RGB tiles. Y selects blocks of 16 output channels. Build the shader and the
 dispatch code from the same revision. Flag 8 selects transformed weights
 and changes the dispatch geometry. Check numerical
 agreement against the ONNX and CPU references after any change to this
@@ -557,7 +561,34 @@ the input format invalidates the recorded dispatch commands.
 Reflected edges, reduced resolution, CPUs without AVX2 and backends
 without compact input support keep the six-channel RGB layout.
 Each pair of adjacent pixels occupies three FP32 vectors.
-The final projection writes three FP32 values per pixel. Each row holds
+For unpadded AVX2 playback with a spare correction frame, the final
+convolution and projection cover two adjacent rows. After projection
+the shader converts the FP32 residuals to luma and chroma. It sums all
+four chroma contributions in each 2 × 2 block before scaling, clipping
+and rounding to the nearest even integer. Flag 64 selects packed output,
+128 selects full range and 256 selects 10-bit scaling. The shader returns
+one signed byte per Y, U and V sample in planar order. The maximum
+correction magnitude is 64, leaving -128 to signal invalid data.
+A failed validation or missed deadline discards the scratch frame.
+The 4K output readback or mapped invalidation shrinks from 94.92 MiB
+to 11.87 MiB. Allocation sizes stay unchanged for RGB fallback.
+
+On the RX 7900 XT, two comparisons with 24 fresh 10-bit 4K pairs per
+model and mapped buffers reversed the order against `942364334`.
+Both versions used compact inputs. Times are milliseconds.
+
+| Model | CPU conversion medians | GPU conversion medians | GPU conversion p95 |
+| --- | --- | --- | --- |
+| S | 88.54 / 87.47 | 72.08 / 70.89 | 76.22 / 74.57 |
+| M | 114.04 / 108.66 | 93.36 / 92.51 | 98.41 / 97.67 |
+
+For the first moving pair all 12,441,600 corrected YUV samples matched
+CPU output conversion exactly for each model. Against the separate RGB
+input reference, 91 samples for S and 8 for M differed by one code.
+Every timed playback pair exceeded the 41.67 ms budget. These measurements
+exclude decoding and display and do not qualify console performance.
+
+The RGB fallback projection writes three FP32 values per pixel. Each row holds
 the red, green and blue spans for even columns, then the same spans for
 odd columns. This saves 31.64 MiB of output per 4K midpoint and lets the
 CPU load one position across adjacent chroma blocks without transposing
