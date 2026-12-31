@@ -51,7 +51,10 @@ static void panelFrame(const std::string& name,hui::gfx::DrawList& list,const hu
     }else if(name=="album"){
         v.actionGrid=true;v.title="Life Is People";v.subtitle="Example Artist";v.duration="40 min";v.clock="8:41 PM";
         v.albumYear=2012;v.albumFormat="FLAC 44.1 kHz · 16 bit";v.playingTrack=6;
-        v.actions={{"Play all",{},{},true},{"Shuffle",{},{}},{"Queue all",{},{}},{"Save as playlist",{},{}}};
+        v.actions={{"Play",{},{},true,-1,false,false,false,"@play"},
+            {"Shuffle",{},{},false,-1,false,false,false,"@shuffle"},
+            {"Download",{},{},false,-1,false,false,false,"@download"},
+            {"More",{},{},false,-1,false,false,false,"@more"}};
         v.rows={{"There Is a Valley",{},"3:00"},{"Big Painter",{},"4:17"},{"The Never Ending Happening",{},"5:34"},
             {"This World",{},"3:51"},{"The Healing Day",{},"4:08"},{"City of Dreams",{},"5:25"},
             {"Be at Peace with Yourself",{},"3:42"},{"Empires","Guest Singer","4:59"},{"Cosmic Concerto",{},"5:16"}};

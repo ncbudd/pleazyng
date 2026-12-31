@@ -57,14 +57,56 @@ static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Pa
         int rows=(int(v.actions.size())+1)/2;
         start=2*std::clamp(selected/2-visible/4,0,std::max(0,rows-visible/2));
     }else start=std::clamp(selected-visible/2,0,std::max(0,int(v.actions.size())-visible));
+    auto actionWidth=[](const plztv::Panel::Line& r){
+        if(r.iconPath=="@play")return 126.f;
+        if(r.iconPath=="@shuffle")return 156.f;
+        if(r.iconPath=="@download")return 184.f;
+        if(r.iconPath=="@more")return 138.f;
+        return 188.f;
+    };
+    auto actionIcon=[&](const std::string& kind,float px,float py,Color tint){
+        if(kind=="@play"){
+            const float points[]={px+4,py+2,px+4,py+20,px+19,py+11};
+            list.polygon(points,3,tint);
+        }else if(kind=="@shuffle"){
+            list.line(px+2,py+16,px+17,py+5,2.3f,tint);
+            list.line(px+2,py+5,px+17,py+16,2.3f,tint);
+            list.line(px+13,py+5,px+18,py+5,2.3f,tint);
+            list.line(px+18,py+5,px+18,py+10,2.3f,tint);
+            list.line(px+13,py+16,px+18,py+16,2.3f,tint);
+            list.line(px+18,py+16,px+18,py+11,2.3f,tint);
+        }else if(kind=="@download"){
+            list.line(px+11,py+2,px+11,py+14,2.3f,tint);
+            list.line(px+6,py+10,px+11,py+15,2.3f,tint);
+            list.line(px+11,py+15,px+16,py+10,2.3f,tint);
+            list.line(px+3,py+17,px+3,py+20,2.3f,tint);
+            list.line(px+3,py+20,px+19,py+20,2.3f,tint);
+            list.line(px+19,py+20,px+19,py+17,2.3f,tint);
+        }else if(kind=="@more"){
+            list.circle(px+4,py+11,1.8f,tint);
+            list.circle(px+11,py+11,1.8f,tint);
+            list.circle(px+18,py+11,1.8f,tint);
+        }
+    };
     for(int i=start;i<std::min(start+visible,int(v.actions.size()));i++){
         const auto& r=v.actions[i];
         int columns=v.actionGrid?2:1;
-        float width=v.actionGrid?188.f:388.f;
-        Rect button{x+((i-start)%columns)*(width+12),first+((i-start)/columns)*step,width,controlHeight};
+        float width=v.actionGrid?actionWidth(r):388.f;
+        int column=(i-start)%columns,row=(i-start)/columns;
+        float left=x;
+        if(column){
+            const int firstInRow=start+row*columns;
+            left+=actionWidth(v.actions[firstInRow])+12.f;
+        }
+        Rect button{left,first+row*step,width,controlHeight};
         tile(button,r.selected);
         float badge=r.badge.empty()?0:std::min(100.f,f.regular.measure(r.badge,19.2f)+14);
-        if(v.actionGrid && !badge)
+        if(v.actionGrid && !r.iconPath.empty()){
+            auto tint=r.selected?ink:white;
+            actionIcon(r.iconPath,button.x+14,button.cy()-11,tint);
+            label(r.title,button.x+43,button.cy()+7*factor,20,width-52-badge,tint);
+            if(badge)label(r.badge,button.x+width-12,button.cy()+7*factor,19.2f,badge, r.selected?ink:muted,false,Align::right);
+        }else if(v.actionGrid && !badge)
             label(r.title,button.cx(),button.cy()+7*factor,20,width-20,r.selected?ink:white,true,Align::center);
         else{
             label(r.title,button.x+19,button.cy()+7*factor,20,width-38-badge,r.selected?ink:white);

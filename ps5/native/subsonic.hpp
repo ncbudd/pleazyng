@@ -25,6 +25,12 @@
             string url=root+"/rest/stream.view?"+query+"&id="+encode(id);
             return web(url)?url:string{};
         }
+        string download(const string& id)const{
+            if(owner.empty() || safeId(id).empty())return {};
+            auto query=params();if(query.empty())return {};
+            string url=root+"/rest/download.view?"+query+"&id="+encode(id);
+            return web(url)?url:string{};
+        }
     } sonic;
     using SonicResult=std::function<void(cJSON*)>;
     void sonicRequest(string method,string fields,SonicResult done){

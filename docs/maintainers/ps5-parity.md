@@ -406,8 +406,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   Pass `--panels` to include the profile settings, album and download queue
   fixtures. Add `--onboarding` for ten welcome, sign-in, server and profile states.
   Use `--settings-controller` with the host controller for the other Settings categories.
-  The native renderer still differs in typography, icons, cover
-  processing, category badges, action choices and grouping of downloads.
+  Album and folder actions now follow the shared Play, Shuffle, Download and
+  More layout; queue and playlist actions live under More. The pinned host
+  comparison renders these controls but still reports pixel differences in
+  typography, cover processing, gradients and other screen details. This is
+  automated host-renderer evidence, not physical-console qualification.
   The comparison returns a failure on any pixel difference.
 - **Service lists** in Settings and Watchlist sources include Simkl, AniList,
   MyAnimeList, MDBList and Hardcover. A masked access token opens the list.

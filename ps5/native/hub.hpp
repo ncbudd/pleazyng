@@ -1591,6 +1591,10 @@ struct Hub {
     void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0,bool completed=false) {
         // Icons belong to actions, never to translated labels or provider titles.
         const char* icon=label=="Games"?"../icons/icon_gamepad.png":
+            label=="Play"?"@play":
+            label=="Shuffle"?"@shuffle":
+            label=="Download"?"@download":
+            label=="More"?"@more":
             label=="Downloads"?"../icons/icon_download.png":
             label=="Pleazyng account"?"../icons/icon_link.png":
             label=="Player settings"?"../icons/icon_settings.png":

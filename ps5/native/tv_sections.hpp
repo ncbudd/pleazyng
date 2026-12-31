@@ -534,7 +534,7 @@
             if(out.queue)out.title=i18n::text("Downloads",appLanguage);
             for(int i=0;i<page.listStart;i++){
                 const auto& r=page.rows[i];
-                out.actions.push_back({r.label,r.detail,r.badge,i==page.pos});
+                out.actions.push_back({r.label,r.detail,r.badge,i==page.pos,-1,false,false,false,r.icon});
                 if(i==page.pos)out.heading=r.detail;
             }
             for(int i=out.first;i<std::min(out.first+count,out.total);++i){

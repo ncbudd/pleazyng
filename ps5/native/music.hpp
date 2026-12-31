@@ -418,12 +418,45 @@
         for(const auto& track:tracks)page.collectionIds->emplace_back(track.scope,track.ref);
         page.historyImages=[this,first=tracks.front()](plztv::Panel& out){collectionCover(first,out);};
     }
-    void groupActions(std::shared_ptr<vector<Song>> songs,bool station=false){
-        if(songs->empty())return;
-        add("Play all",std::to_string(songs->size())+" tracks in this view","",[this,songs]{playSongs(*songs,0,false);});
-        add("Shuffle","Play this view in random order","",[this,songs]{playSongs(*songs,0,true);});
+    bool musicDownloadItemCurrent(const TitleItem& item){
+        if(item.entry.empty() || item.provider.empty() || item.id.empty())return false;
+        if(item.provider=="subsonic")return item.entry==sonic.owner;
+        return songIdentity("evo://"+item.provider+"/"+item.id)==item.entry;
+    }
+    void downloadMusicSelection(const vector<Song>& songs){
+        if(musicDownloads.active || downloads.active){page.hint="Wait for the current Downloads queue to finish.";return;}
+        if(!downloader)downloader=std::make_unique<Hub>();
+        if(downloader->busy){page.hint="Wait for the current download request to finish.";return;}
+        vector<TitlePtr> items;
+        items.reserve(songs.size());
+        for(const auto& song:songs){
+            string provider,id;
+            if(!safeSong(song) || songIdentity(song.ref)!=song.scope || !splitSource(song.ref,provider,id))continue;
+            auto item=std::make_shared<TitleItem>();
+            item->provider=std::move(provider);item->id=std::move(id);item->entry=song.scope;
+            item->title=song.title;item->name=item->provider;item->duration=int64_t(song.seconds)*1000;
+            item->resume=0;item->played=false;item->favorite=false;item->folder=false;item->live=false;
+            if(canDownload(*item))items.push_back(std::move(item));
+        }
+        if(items.empty()){page.hint="This server does not expose original audio downloads.";return;}
+        musicDownloads={};musicDownloads.items=std::move(items);musicDownloads.owner=profileStore.activeId();
+        musicDownloads.active=true;++downloads.serial;
+        show("Album download",std::to_string(musicDownloads.items.size())+" tracks queued");
+        add("Cancel remaining downloads","Completed files stay on this console","",[this]{cancelMusicDownloads();});
+        for(const auto& item:musicDownloads.items)add(item->title,"Queued for local storage","",[]{});
+        page.hint="Saving tracks to Downloads";
+    }
+    void collectionMore(std::shared_ptr<vector<Song>> songs,bool station){
+        show("More",station?"Station actions":"Album actions");
         add(station?"Add to queue":"Queue all","Append these tracks","",[this,songs]{enqueue(*songs,false);});
         add("Save as playlist","Keep this order","",[this,songs]{newPlaylist(*songs);});
+    }
+    void groupActions(std::shared_ptr<vector<Song>> songs,bool station=false){
+        if(songs->empty())return;
+        add("Play",std::to_string(songs->size())+" tracks in this view","",[this,songs]{playSongs(*songs,0,false);});
+        add("Shuffle","Play this view in random order","",[this,songs]{playSongs(*songs,0,true);});
+        add("Download","Save tracks on this console","",[this,songs]{downloadMusicSelection(*songs);});
+        add("More","Queue, save and other actions","",[this,songs,station]{collectionMore(songs,station);});
     }
     void browseSongs(const vector<Row>& rows){
         auto songs=std::make_shared<vector<Song>>();

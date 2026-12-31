@@ -22,6 +22,7 @@
     }
     static bool canDownload(const TitleItem& item){
         if(item.provider=="plex")return item.id.rfind("video:@",0)==0 || item.id.rfind("track:@",0)==0;
+        if(item.provider=="subsonic")return !safeId(item.id).empty() && item.id.size()<=128;
         return (item.provider=="jellyfin" || item.provider=="emby") &&
                (item.id.rfind("i:",0)==0 || item.id.rfind("a:",0)==0) &&
                !safeId(item.id.substr(2)).empty();
@@ -29,6 +30,35 @@
     void downloadTitle(TitlePtr item){
         if(busy || !item || item->folder || item->live || !canDownload(*item))return;
         if(item->provider=="plex"){downloadPlex(item);return;}
+        if(item->provider=="subsonic"){
+            if(item->entry.empty() || item->entry!=sonic.owner || item->entry.size()!=64 ||
+               item->entry.find_first_not_of("0123456789abcdef")!=string::npos){
+                page.hint="Reconnect the original OpenSubsonic account.";return;
+            }
+            string url=sonic.download(item->id);
+            if(url.empty() || origin(url)!=origin(sonic.root)){
+                page.hint="Reconnect the original OpenSubsonic server.";return;
+            }
+            sonicRequest("getSong","&id="+encode(item->id),[this,item,url](cJSON* response){
+                auto song=prop(response,"song");
+                string suffix=str(song,"suffix");
+                for(auto& c:suffix)if(c>='A' && c<='Z')c=char(c-'A'+'a');
+                if(suffix.empty()){
+                    const auto type=str(song,"contentType");
+                    suffix=type=="audio/flac"?"flac":type=="audio/ogg"?"ogg":type=="audio/opus"?"opus":
+                        type=="audio/mp4"?"m4a":type=="audio/aac"?"aac":type=="audio/wav"?"wav":
+                        type=="audio/mpeg"?"mp3":type=="audio/x-ms-wma"?"wma":"";
+                }
+                auto size=prop(song,"size");
+                if(str(song,"id")!=item->id || !audible(suffix) || !cJSON_IsNumber(size) ||
+                   !(size->valuedouble>0 && size->valuedouble<=double(1ull<<43)) ||
+                   double(size_t(size->valuedouble))!=size->valuedouble){
+                    page.hint="The server did not provide a safe original audio file.";return;
+                }
+                startTransfer(url,item->title,suffix,size_t(size->valuedouble),"",false,item);
+            });
+            return;
+        }
         char base[512]={},auth[1536]={},user[80]={};
         if(!pleazyng_media_server(item->provider=="emby",base,sizeof base,auth,sizeof auth,user,sizeof user) ||
            origin(base).empty() || !*auth || safeId(user).empty()){

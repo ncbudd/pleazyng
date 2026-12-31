@@ -30,6 +30,14 @@
         TitlePtr activeItem{};
         unsigned serial=0;
     } downloads;
+    struct MusicDownloadBatch {
+        vector<TitlePtr> items;
+        size_t next=0;
+        int saved=0,alreadyPresent=0,failed=0;
+        bool active=false,waiting=false;
+        string owner,note;
+        TitlePtr current{};
+    } musicDownloads;
     std::unique_ptr<Hub> downloader;
     std::function<bool()> transferAllowed;
     enum class Delivery {Failed,Catalog,Saved,Present};
@@ -100,7 +108,7 @@
         downloads.due=HomeClock::now()+std::chrono::seconds(30);
     }
     void cancelDownloads(){
-        if(downloader){++downloader->generation;downloader->busy=false;}
+        if(downloads.active && downloader){++downloader->generation;downloader->busy=false;downloader->transferAllowed={};}
         auto &d=downloads;
         d.pending.clear();d.visited.clear();d.waiting=d.active=d.paused=false;
         d.failedRules.clear();d.retryRules.clear();d.activeItem.reset();++d.serial;
@@ -109,7 +117,7 @@
     }
     void startDownloads(bool retry=false){
         if(retry && downloads.failedRules.empty())return;
-        if(downloads.active || downloads.rules.empty())return;
+        if(downloads.active || downloads.rules.empty() || musicDownloads.active)return;
         if(!downloader)downloader=std::make_unique<Hub>();
         downloader->downloadOwner=profileStore.activeId();
         downloader->visible=true;
@@ -178,6 +186,10 @@
         if(rc<0){delete req;worker.busy=false;}
     }
     void syncTick(){
+        if(musicDownloads.active){
+            syncMusicDownloads();
+            return;
+        }
         auto &d=downloads;
         if(!d.active){
             if(d.rules.empty() || HomeClock::now()<d.due)return;
@@ -224,6 +236,59 @@
         else if(++d.pages<=512)scanDirectory(r,task);
         else d.remaining=0;
     }
+    void syncMusicDownloads(){
+        auto& batch=musicDownloads;
+        if(!downloader){
+            batch.active=false;batch.failed+=int(batch.items.size()-batch.next);
+            batch.note=std::to_string(batch.saved)+" saved, "+std::to_string(batch.alreadyPresent)+
+                " already saved, "+std::to_string(batch.failed)+" failed";
+            ++downloads.serial;return;
+        }
+        auto& worker=*downloader;
+        if(worker.busy)return;
+        if(batch.owner!=profileStore.activeId()){
+            ++worker.generation;worker.busy=false;worker.transferAllowed={};
+            batch.active=false;batch.waiting=false;batch.current.reset();batch.items.clear();
+            batch.note="Download stopped because the active profile changed.";
+            ++downloads.serial;page.hint=batch.note;return;
+        }
+        if(batch.waiting){
+            switch(worker.delivered){
+                case Delivery::Saved:++batch.saved;break;
+                case Delivery::Present:++batch.alreadyPresent;break;
+                case Delivery::Failed:++batch.failed;break;
+                case Delivery::Catalog:++batch.failed;break;
+            }
+            batch.waiting=false;batch.current.reset();++downloads.serial;
+        }
+        if(batch.next>=batch.items.size()){
+            batch.active=false;worker.transferAllowed={};
+            batch.note=std::to_string(batch.saved)+" saved, "+std::to_string(batch.alreadyPresent)+
+                " already saved, "+std::to_string(batch.failed)+" failed";
+            page.hint=batch.note;
+            batch.items.clear();++downloads.serial;return;
+        }
+        auto item=batch.items[batch.next++];
+        if(!item || !musicDownloadItemCurrent(*item)){
+            ++batch.failed;++downloads.serial;return;
+        }
+        batch.current=item;batch.waiting=true;
+        ++downloads.serial;
+        worker.visible=true;worker.downloadOwner=batch.owner;worker.sonic=sonic;
+        worker.delivered=Delivery::Failed;worker.transferPercent=-1;
+        worker.transferAllowed=[this,owner=batch.owner]{
+            const auto& current=musicDownloads.current;
+            return musicDownloads.active && musicDownloads.owner==owner && profileStore.activeId()==owner &&
+                current && musicDownloadItemCurrent(*current);
+        };
+        worker.downloadTitle(std::move(item));
+    }
+    void cancelMusicDownloads(){
+        if(!musicDownloads.active)return;
+        if(downloader){++downloader->generation;downloader->busy=false;downloader->transferAllowed={};}
+        musicDownloads={};musicDownloads.note="Stopped. Completed downloads stay on this console.";
+        ++downloads.serial;page.hint=musicDownloads.note;
+    }
     void removeRule(const string& key){
         auto &rules=downloads.rules;
         auto it=std::find_if(rules.begin(),rules.end(),[&](auto &r){return r.key()==key;});
@@ -240,7 +305,10 @@
         cancelDownloads();
         if(it!=rules.end())*it=r;else rules.push_back(r);
         back();save();
-        if(r.enabled)startDownloads();
+        if(r.enabled){
+            if(musicDownloads.active)downloads.due=HomeClock::now();
+            else startDownloads();
+        }
         if(page.route==Route::Rules)downloadRules(false);
         else page.hint=r.enabled?"Rule saved. Progress is in Downloads.":"Rule paused";
     }
@@ -269,10 +337,27 @@
     }
     void downloadQueue(bool remember=true){
         const auto& d=downloads;
-        const string summary=std::to_string(d.saved)+" saved   ·   "+std::to_string(d.existing)+
-            " already present   ·   "+std::to_string(d.errors)+" failed";
-        show("Download queue",d.active?summary:d.note.empty()?"No automatic transfers running.":d.note,remember);
-        add("Refresh queue",summary,d.paused?"Paused":d.active?"Active":"Idle",[this]{downloadQueue(false);});
+        const auto& batch=musicDownloads;
+        const string summary=batch.active?
+            std::to_string(batch.saved)+" saved   ·   "+std::to_string(batch.alreadyPresent)+
+                " already present   ·   "+std::to_string(batch.failed)+" failed":
+            std::to_string(d.saved)+" saved   ·   "+std::to_string(d.existing)+
+                " already present   ·   "+std::to_string(d.errors)+" failed";
+        const string note=batch.active?"Saving album tracks in source order":!batch.note.empty()?batch.note:
+            d.active?summary:d.note.empty()?"No automatic transfers running.":d.note;
+        show("Download queue",note,remember);
+        add("Refresh queue",summary,batch.active?"Active":d.paused?"Paused":d.active?"Active":"Idle",
+            [this]{downloadQueue(false);});
+        if(batch.active){
+            add("Stop album downloads","Keep files already saved","",[this]{cancelMusicDownloads();downloadQueue(false);});
+            if(batch.current)add(batch.current->title,"Saving this original track",batch.current->provider,
+                [this]{downloadQueue(false);},batch.current->art,nullptr,"Pending");
+            for(size_t i=batch.next;i<batch.items.size();++i){
+                const auto& item=batch.items[i];
+                if(item)add(item->title,"Waiting in the album download",item->provider,
+                    [this]{downloadQueue(false);},item->art,nullptr,"Pending");
+            }
+        }
         if(d.active){
             add("Stop remaining transfers","Keep saved copies and automatic rules","",[this]{
                 cancelDownloads();downloadQueue(false);
@@ -282,7 +367,7 @@
                 if(downloads.active){downloads.paused=!downloads.paused;++downloads.serial;}
                 downloadQueue(false);page.pos=std::min(pos,int(page.rows.size())-1);
             });
-        }else if(!d.rules.empty()){
+        }else if(!d.rules.empty() && !batch.active){
             if(!d.failedRules.empty())add("Retry failed","Recheck failed sources and keep existing copies",
                 std::to_string(d.failedRules.size()),[this]{startDownloads(true);downloadQueue(false);});
             add("Run now","Check all enabled rules","",[this]{startDownloads();downloadQueue(false);});
