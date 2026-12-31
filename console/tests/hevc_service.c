@@ -114,14 +114,15 @@ typedef struct {
     char description[96], retry_description[96], error[128];
     int64_t submitted_max_ns, frame_ns, previous, skip_until_ns;
 } Video;
-static int sent, delivered, outstanding;
+static int sent, delivered, outstanding, stale;
+static u64 clock_ns;
 typedef struct { int64_t timestamp_ns; } VideoFrame;
 typedef struct { int64_t pts_ns; } Slot;
 static Slot slot;
 #define TAIL_TIMEOUT_NS 1000
 #define interrupted(v) false
 #define fail(v,m) do {fprintf(stderr,"%s\n",m); abort();} while(0)
-#define armGetSystemTick() 0
+#define armGetSystemTick() clock_ns
 #define armTicksToNs(t) (t)
 #define videoDecoderReleaseFrame(d,f) do { assert(outstanding==1); outstanding=0; } while(0)
 #define videoDecoderCopyFrame(d,f,y,w,u,p) (failure==8 && delivered==20)
@@ -139,10 +140,36 @@ static Result sendPacket(void){
 #define videoDecoderSubmit(d,b,n,t,l,timeout) sendPacket()
 static Result videoDecoderGetFrame(VideoDecoder *d,VideoFrame *f,u64 timeout){
     assert(d->started && !outstanding);
+    if(failure==23 && sent==30){
+        assert(++stale<=PLZ_HEVC_TRIAL_PACKETS+1);
+        outstanding=1;
+        f->timestamp_ns=frameTime(20);
+        return 0;
+    }
+    if(failure==22 && sent==30){
+        assert(++stale<=PLZ_HEVC_TRIAL_PACKETS);
+        outstanding=1;
+        f->timestamp_ns=frameTime(63);
+        return 0;
+    }
+    if(failure==19 && !sent && !stale){
+        // A decoder can return an old zero timestamp before the first submit.
+        stale=outstanding=1;
+        f->timestamp_ns=0;
+        return 0;
+    }
+    if((failure==18 || failure==21) && sent==64){
+        // Delayed drain. All waits combined must fit the original timeout.
+        assert(timeout<=TAIL_TIMEOUT_NS-clock_ns);
+        if(delivered==64)assert(timeout==0);
+        if(!timeout)return 2;
+        u64 delay=failure==18?100:400;
+        if(timeout<delay){clock_ns+=timeout;return 2;}
+        clock_ns+=delay;
+    }
     // Model reordering by holding four pictures until the end-of-stream drain.
     int ready=sent==64 && failure!=10 ? sent : sent-4;
     if(failure==5 || (failure==9 && delivered==21) || delivered>=ready) return 2;
-    (void)timeout;
     // Simulate successful service calls with missing or repeated output.
     // Picture 32 starts a new GOP, so dropping 31 tests history retention.
     if((failure==12 && delivered==31) || (failure==13 && delivered==51) ||
@@ -150,12 +177,13 @@ static Result videoDecoderGetFrame(VideoDecoder *d,VideoFrame *f,u64 timeout){
        (failure==17 && delivered==40))++delivered;
     outstanding=1;
     f->timestamp_ns=frameTime(failure==15 && delivered==23 ? 22 : delivered);
+    if(failure==20 && delivered==23)--f->timestamp_ns;
     ++delivered;
     return 0;
 }
 static bool commitSlot(Video *v,double ms){
     (void)ms;
-    assert(slot.pts_ns==frameTime(v->frames));
+    assert(sent>0 && slot.pts_ns==frameTime(v->frames));
     ++v->frames;
     return true;
 }
@@ -233,8 +261,9 @@ static void run(const char *file){
             assert(!rc && reserved && v.decoder.started);
             v.decoder_open=true;
             AVPacket *pkt=av_packet_alloc();
-            sent=delivered=0;
-            if(failure==11 || failure==13 || failure==17){
+            sent=delivered=stale=0;
+            clock_ns=0;
+            if(failure==11 || failure==13 || failure==17 || failure==23){
                 v.skip_until_ns=frameTime(40);
                 v.frames=40; // First expected presentation timestamp after seek.
             }
@@ -246,7 +275,12 @@ static void run(const char *file){
                 av_packet_unref(pkt);
             }
             assert(count==64 && finish(&v,true) && v.frames==64 && !outstanding);
-            if(!failure || failure==11){
+            if(failure==18)assert(clock_ns==500);
+            if(failure==19)assert(stale);
+            if(failure==22)assert(stale==PLZ_HEVC_TRIAL_PACKETS);
+            if(failure==23)assert(stale==PLZ_HEVC_TRIAL_PACKETS+1);
+            if(failure==21)assert(clock_ns==TAIL_TIMEOUT_NS);
+            if(!failure || failure==11 || failure==18 || failure==19){
                 assert(sent==64 && !v.software && !v.hevc.pending);
                 assert(v.hevc.count==16 && v.hevc.packets[0]->flags&AV_PKT_FLAG_KEY);
                 plzHevcClear(&v.hevc);
@@ -254,7 +288,7 @@ static void run(const char *file){
                 videoDecoderClose(&v.decoder);
             }else{
                 if(failure==16) assert(v.skip_until_ns==0);
-                else if(failure==17) assert(v.skip_until_ns==frameTime(40));
+                else if(failure==17 || failure==23) assert(v.skip_until_ns==frameTime(40));
                 else if(failure>=6) assert(v.skip_until_ns>frameTime(16));
                 assert(v.retried_hevc && !v.decoder_open && !reserved && !v.hevc.count);
             }
@@ -279,14 +313,18 @@ static void checkHistoryLimits(void){
     assert(plzHevcHold(&trial,pkt));
     // No assumed frame interval. Gaps without an expected picture are valid.
     assert(!plzHevcMissedPicture(&trial,frameTime(4),0,tb));
+    pkt->pts=8;
+    assert(plzHevcHold(&trial,pkt));
     assert(plzHevcMissedPicture(&trial,frameTime(8),0,tb));
     assert(!plzHevcMissedPicture(&trial,frameTime(8),frameTime(5),tb));
     trial.packets[0]->flags|=AV_PKT_FLAG_DISCARD;
     assert(!plzHevcMissedPicture(&trial,frameTime(8),0,tb));
     plzHevcClear(&trial);
     pkt->pts=AV_NOPTS_VALUE;
+    pkt->dts=8;
     assert(plzHevcHold(&trial,pkt));
     assert(!plzHevcMissedPicture(&trial,frameTime(8),0,tb));
+    assert(plzHevcMissedPicture(&trial,frameTime(7),0,tb));
     plzHevcClear(&trial);
     for(unsigned i=0;i<PLZ_HEVC_HISTORY;++i){
         assert(plzHevcHold(&trial,pkt));
@@ -304,6 +342,6 @@ static void checkHistoryLimits(void){
 int main(int argc,char **argv){
     checkHistoryLimits();
     assert(argc==2);
-    for(failure=-1;failure<=17;++failure) run(argv[1]);
-    puts("HEVC service simulation: startup, midstream refusal, timeout, copy failure, stall, missing and repeated pictures, seek and tail recovery passed with matching YUV checksums");
+    for(failure=-1;failure<=23;++failure) run(argv[1]);
+    puts("HEVC service simulation: startup, midstream refusal, timeout, copy failure, stall, missing and repeated pictures, seek, stale output and bounded delayed drain passed with matching YUV checksums");
 }

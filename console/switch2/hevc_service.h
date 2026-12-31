@@ -36,14 +36,19 @@ static bool plzHevcMissedPicture(const PlzHevcTrial *t, int64_t pts_ns, int64_t 
                                  AVRational time_base)
 {
     if (!t->pending && pts_ns <= t->last_output_ns) return true;
+    bool matched = false;
     for (unsigned i = 0; i < t->count; ++i) {
         const AVPacket *p = t->packets[i];
-        if (p->pts == AV_NOPTS_VALUE || (p->flags & AV_PKT_FLAG_DISCARD)) continue;
-        int64_t expected = av_rescale_q(p->pts, time_base, (AVRational){1, 1000000000});
-        if (expected >= skip_until_ns && expected < pts_ns &&
+        if (p->flags & AV_PKT_FLAG_DISCARD) continue;
+        // Match the timestamp actually passed to videoDecoderSubmit.
+        // DTS can identify an output but cannot predict presentation order.
+        int64_t ts = p->pts != AV_NOPTS_VALUE ? p->pts : p->dts != AV_NOPTS_VALUE ? p->dts : 0;
+        int64_t expected = av_rescale_q(ts, time_base, (AVRational){1, 1000000000});
+        if (expected == pts_ns) matched = true;
+        if (p->pts != AV_NOPTS_VALUE && expected >= skip_until_ns && expected < pts_ns &&
             (t->pending || expected > t->last_output_ns)) return true;
     }
-    return false;
+    return !matched;
 }
 
 // Keep the previous keyframe until the next one reaches the presentation

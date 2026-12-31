@@ -92,13 +92,22 @@ route is admitted.
 FFmpeg converts stream configuration and samples to Annex B. A failed open
 keeps the original FFmpeg route. After startup, the player keeps
 compressed packets back to the most recent keyframe that reached the
-display queue. Before accepting each hardware picture, the player checks
-for earlier presentation timestamps in retained packets. It ignores seek
-preroll, discard-only packets and packets without a presentation timestamp.
-This catches a missing picture even when the decoder continues returning
-success. Checking before advancing the keyframe preserves the previous
+display queue. Only a successful submission advances the timestamp limit
+and enters replay history. A refused packet goes to FFmpeg exactly once,
+after the retained packets. The player checks that each returned timestamp
+matches an accepted packet and that no earlier displayable picture is
+missing. Discard-only packets cannot establish a match. When a packet lacks
+PTS, its submitted timestamp (DTS or zero) can identify it but cannot
+establish presentation order. Seek preroll is excluded from the missing
+picture check. Checking before advancing the keyframe preserves the previous
 group of pictures for replay. Repeated or backward output timestamps also
 trigger recovery. This check makes no fixed frame rate assumption.
+
+During the final drain, delayed pictures share one 300 ms wait budget.
+Time spent queuing frames reduces the remaining wait. Once the latest
+timestamp arrives, the player polls without waiting. It releases stale
+images before copying them. A burst of 24 stale images in one drain
+triggers replay, including repeated preroll after a seek.
 
 A refused submission, timeout, failed copy, incomplete drain or 24 packets without
 output triggers software replay. Reaching the history limit (256 packets
@@ -114,8 +123,10 @@ compiles the generated submission path with a fake service and real FFmpeg
 HEVC packets, covering admission, refusal at command `201`, partial image
 setup, submit refusal, timeout, copy failure, stalled output and incomplete
 drain. The fixture also injects missing pictures at startup, before a
-keyframe, after a seek and during drain, plus a repeated timestamp. It
-checks presentation order across four groups of B-frame video and verifies
+keyframe, after a seek and during drain, plus a repeated timestamp.
+It tests output before the first submit, a timestamp between valid pictures,
+a flood of stale or repeated preroll frames and delayed output both within
+and beyond a simulated wait budget. It checks presentation order across four groups of B-frame video and verifies
 that the decoder releases every acquired image. Every software-recovered
 picture must match the Y, U and V checksums from an uninterrupted FFmpeg
 decode of the original MP4. Set `PLZ_HEVC_UHD=1` to run the same cases at

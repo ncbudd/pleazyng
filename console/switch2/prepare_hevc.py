@@ -40,10 +40,40 @@ def prepare_hevc(src, edit):
     edit("video.c", "    return v->shown.plz.used ?",
          """    if (__atomic_load_n(&v->retried_hevc, __ATOMIC_ACQUIRE)) return v->retry_description;
     return v->shown.plz.used ?""")
+    # The last few reordered pictures can arrive in separate bursts. Share
+    # a single deadline across the drain, including time spent queuing.
+    edit("video.c", """    VideoFrame f;
+    while (R_SUCCEEDED(videoDecoderGetFrame(&v->decoder, &f, timeout_ns))) {
+        timeout_ns = 0;""", """    VideoFrame f;
+    unsigned stale = 0;
+    int64_t preroll_ns = INT64_MIN;
+    u64 budget = v->hevc.reserved && v->hevc.count ? timeout_ns : 0;
+    u64 start = budget ? armGetSystemTick() : 0;
+    for (;;) {
+        if (v->hevc.reserved && interrupted(v)) return false;
+        if (budget) {
+            u64 elapsed = armTicksToNs(armGetSystemTick() - start);
+            bool more = v->hevc.pending || v->hevc.last_output_ns < v->submitted_max_ns;
+            timeout_ns = more && elapsed < budget ? budget - elapsed : 0;
+        }
+        if (R_FAILED(videoDecoderGetFrame(&v->decoder, &f, timeout_ns))) break;
+        timeout_ns = 0;
+        if (v->hevc.reserved && (!v->hevc.count || f.timestamp_ns > v->submitted_max_ns ||
+            (f.timestamp_ns < v->skip_until_ns && (f.timestamp_ns <= preroll_ns ||
+             plzHevcMissedPicture(&v->hevc, f.timestamp_ns, v->skip_until_ns, v->time_base))))) {
+            videoDecoderReleaseFrame(&v->decoder, &f);
+            if (++stale >= PLZ_HEVC_TRIAL_PACKETS) {
+                v->hevc.replay_needed = true;
+                break;
+            }
+            continue;
+        }""")
     # Seek preroll confirms decoder progress even though no slot is queued.
     edit("video.c", "        if (f.timestamp_ns < v->skip_until_ns || f.timestamp_ns > v->submitted_max_ns) {",
-         """        if (v->hevc.reserved && f.timestamp_ns < v->skip_until_ns &&
-            f.timestamp_ns <= v->submitted_max_ns) v->hevc.since_output = 0;
+         """        if (v->hevc.reserved && f.timestamp_ns < v->skip_until_ns) {
+            preroll_ns = f.timestamp_ns;
+            v->hevc.since_output = 0;
+        }
         if (f.timestamp_ns < v->skip_until_ns || f.timestamp_ns > v->submitted_max_ns) {""")
     edit("video.c", "        Slot *s = waitForSlot(v);\n        if (!s) {\n            videoDecoderReleaseFrame",
          """        if (v->hevc.reserved &&
@@ -95,19 +125,29 @@ static bool retryHevc(Video *v, const AVPacket *extra, bool last)
 }
 
 static bool submit(Video *v, const AVPacket *p, bool last)""")
-    edit("video.c", "    for (int tries = 0; tries < SUBMIT_TRIES; tries++) {", """    if (v->hevc.reserved) {
-        if (!takeFrames(v, 0)) return false;
-        if (v->hevc.replay_needed || !plzHevcHold(&v->hevc, p)) return retryHevc(v, p, last);
-    }
-    for (int tries = 0; tries < SUBMIT_TRIES; tries++) {""")
-    edit("video.c", "        Result rc = videoDecoderSubmit(", """        if (v->hevc.replay_needed) return retryHevc(v, NULL, last);
+    # Only accepted packets can account for hardware output. Until then
+    # the caller owns the packet and supplies it once as the replay tail.
+    edit("video.c", """    if (ns > v->submitted_max_ns)
+        v->submitted_max_ns = ns;""", """    if (!v->hevc.reserved && ns > v->submitted_max_ns)
+        v->submitted_max_ns = ns;""")
+    edit("video.c", "        Result rc = videoDecoderSubmit(", """        if (v->hevc.replay_needed) return retryHevc(v, p, last);
         Result rc = videoDecoderSubmit(""")
+    edit("video.c", """        if (R_SUCCEEDED(rc))
+            return true;
+        if (rc != KERNELRESULT(TimedOut)""", """        if (R_SUCCEEDED(rc)) {
+            if (v->hevc.reserved) {
+                if (ns > v->submitted_max_ns) v->submitted_max_ns = ns;
+                if (!plzHevcHold(&v->hevc, p)) return retryHevc(v, p, last);
+            }
+            return true;
+        }
+        if (rc != KERNELRESULT(TimedOut)""")
     edit("video.c", "            char message[96];\n            snprintf(message, sizeof(message), T(\"The video decoder refused",
-         """            if (v->hevc.reserved) return retryHevc(v, NULL, last);
+         """            if (v->hevc.reserved) return retryHevc(v, p, last);
             char message[96];
             snprintf(message, sizeof(message), T("The video decoder refused""")
     edit("video.c", "    if (!interrupted(v))\n        fail(v, T(\"The video decoder stopped",
-         """    if (v->hevc.reserved && !interrupted(v)) return retryHevc(v, NULL, last);
+         """    if (v->hevc.reserved && !interrupted(v)) return retryHevc(v, p, last);
     if (!interrupted(v))
         fail(v, T("The video decoder stopped""")
     edit("video.c", "    return ok && takeFrames(v, TAIL_TIMEOUT_NS);", """    if (!ok || !takeFrames(v, TAIL_TIMEOUT_NS)) return false;
