@@ -9,6 +9,7 @@
 #include <switch2/services/vi2.h>
 #include <switch2/video/decoder.h>
 #include <switch/kernel/tmem.h>
+#include <switch/services/set.h>
 #endif
 
 namespace plz::console::switch2probe {
@@ -34,6 +35,15 @@ inline ProbeResult probeSwitch2(bool onConsole){
     }
     const bool root=R_SUCCEEDED(gsvInitialize());
     if(root){
+        SetSysFirmwareVersion fw{};
+        if(R_SUCCEEDED(setsysInitialize())){
+            if(R_SUCCEEDED(setsysGetFirmwareVersion(&fw))){
+                size_t n=0;
+                while(n<sizeof(fw.display_version)&&fw.display_version[n])++n;
+                r.detail+="fw="+std::string(fw.display_version,n)+"|"+fw.platform+"; ";
+            }
+            setsysExit();
+        }
         // Root commands 904/921/922 are the ForSystem video decoder path.
         // Probe whether an application can acquire it, what the u32 argument
         // means, and whether its decoder accepts codec slot 2 (HEVC).

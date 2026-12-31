@@ -65,3 +65,22 @@ code from a running console, and `nx2_qemu` can run such a dump under QEMU,
 but neither path works without console-derived data. Keep these two lanes
 separate: Eglantine validates homebrew logic/API calls, while GSV1 bitmask
 research needs a console dump or a future image format/key release.
+
+
+## Full player build and smoke run
+
+`console/switch2/build.sh` was also run locally to produce the complete
+30 MiB `pleazyng-switch2.nro` (all host HEVC/FEL/podcast/party/HDR fixture
+tests passed during the build). Launching it with the same Eglantine command
+reaches the player's startup: GSV, VI2/GSV child sessions and fonts initialize,
+then the app writes `sdmc:/config/pleazyng/pleazyng.log` with:
+
+```text
+Files in sdmc:/config/pleazyng
+The GPU or the fonts couldn't start.
+```
+
+The emulator log shows the blocking HLE stubs (`nx2:gsv` TIPC 4/101 and
+`OpenNvsrvSession` TIPC 1402) rather than a player build failure. Eglantine is
+therefore usable as a fast build/probe harness; running the full UI requires
+either richer GSV/GPU HLE or the console.

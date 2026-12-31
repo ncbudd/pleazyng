@@ -56,7 +56,8 @@ false. Use the synchronized capture checks above to test actual HDMI output.
 ## Offline 14.22 kernel emulation
 
 `ps5/hdmi/emulation.md` records a reproducible QEMU rehost of the genuine
-14.22 kernel. It reaches the kernel banner with build ID
+14.22 kernel, and `ps5/hdmi/icc-14.22.md` maps its ICC dispatcher, ioctls and
+the userland arbitration constraints. It reaches the kernel banner with build ID
 `dc496d74ef9d4813`, registers the Titania HPET (`quality 950`), and prints
 `Device configuration finished.` before the expected missing-root double
 fault. The service-0x10 config-ioctl patch bytes were boot-tested there; the
