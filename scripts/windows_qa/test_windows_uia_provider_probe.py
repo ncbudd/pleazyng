@@ -19,6 +19,7 @@ class WindowsUiaProviderProbeTests(unittest.TestCase):
 
     def test_probe_is_pinned_to_stock_private_x64_with_read_only_permissions(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        self.assertEqual(self.workflow["run-name"], "action:windows-uia-probe:pool:private")
         runner = self.workflow["jobs"]["probe"]["runs-on"]
         self.assertIn('"group":"ng-shared-main-jit"', runner)
         self.assertIn('"X64"', runner)

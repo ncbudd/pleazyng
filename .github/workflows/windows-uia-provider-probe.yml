@@ -1,5 +1,5 @@
 name: Windows Flutter UI Automation provider probe
-run-name: windows-uia-probe:${{ github.sha }}
+run-name: action:windows-uia-probe:pool:private
 
 on:
   push:
