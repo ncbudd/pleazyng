@@ -936,12 +936,38 @@ plztv::SubtitleUpload pleazyng_upload_target(const std::string& provider,const s
     upload.resolve<plz::Hub>(provider,id,plz::hub().profileStore.activeId());
     return upload;
 }
+#include "evo_pt.h"
+extern "C" void pleazyng_remote_skip(evo::IPlaybackController*,bool);
 extern "C" void pleazyng_background(){
     auto &h=plz::hub();h.syncTick();
     auto &app=evo::Application::getInstance();
     h.partyTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
+    using Remote=plz::CompanionHost;
+    auto event=h.companionTick();
+    if(event.action==Remote::None || app.isPlaybackStarting())return;
+    auto sm=app.getScreenManager();
+    if(!sm)return;
+    auto current=sm->getCurrentScreenId();
+    auto p=app.getPlaybackController();
+    if(current==evo::ScreenId::MainMenu && !h.visible)return;
+    if(auto key=h.companionButton(event.action)){
+        sm->handleInput(key,key,0);
+        sm->handleInput(0,0,key);
+        return;
+    }
+    if(current==evo::ScreenId::MainMenu)h.companionNavigate(event);
+    if(!p || !p->isActive())return;
+    if(!evo_pt_is_active())h.companionVolume(event);
+    if(current!=evo::ScreenId::Player)return;
+    if(h.companionTransport(p,event.action)){sm->returnFromPlayback();return;}
+    if(p->isScrubbing())return;
+    if(event.action==Remote::Subtitles)sm->navigateTo(evo::ScreenId::SubtitlePicker);
+    if(event.action==Remote::Audio || event.action==Remote::Quality)
+        sm->navigateTo(evo::ScreenId::AudioTrackPicker);
+    if(!h.party.bound && (event.action==Remote::Intro || event.action==Remote::Credits))
+        pleazyng_remote_skip(p,event.action==Remote::Credits);
 }
 #include "pleazyng/equalizer.h"
 const std::string& pleazyng_audio_profile(){return plz::hub().profileStore.activeId();}
@@ -1022,7 +1048,7 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController *player,double targ
     return plz::hub().partyInput(player,target);
 }
 extern "C" void pleazyng_stop_background(){
-    auto &h=plz::hub();h.flushOffline();h.cancelDownloads();h.recorder.shutdown();h.party.leave();h.party.socket.shutdown();
+    auto &h=plz::hub();h.stopCompanion();h.flushOffline();h.cancelDownloads();h.recorder.shutdown();h.party.leave();h.party.socket.shutdown();
 }''')
     controller=app / 'core/src/services/PlaybackController.cpp'
     replace(controller,'#include "evo/services/PlaybackController.hpp"','''#include "evo/services/PlaybackController.hpp"
@@ -1055,6 +1081,20 @@ extern "C" double pleazyng_bookmark(const char*,double);
 extern "C" bool pleazyng_set_auto_next(bool);\nextern "C" bool pleazyng_room_bound();
 extern "C" bool pleazyng_reduce_motion();
 extern "C" bool pleazyng_queue_finished();''')
+    replace(screen,'void PlayerScreen::setFolderQueue(','''extern "C" void pleazyng_remote_skip(IPlaybackController *p,bool credits){
+    if(!p || p->isLiveSource() || p->isMusicMode())return;
+    const auto& src=p->getSource();
+    const auto key=src.isProvider()?src.item_id:p->getCurrentFilePath();
+    if(key!=g_skip.key)return;
+    int i=active_segment(p->getPositionSeconds());
+    const auto& segments=skip_segments();
+    if(i<0 || i>=int(segments.size()) || i>=int(g_skip.flags.size()))return;
+    const auto segment=segments[i];
+    if(segment.kind!=(credits?EVO_SEGMENT_OUTRO:EVO_SEGMENT_INTRO))return;
+    g_skip.shown=-1;g_skip.flags[i].handled=true;
+    skip_past(p,src,segment);
+}
+void PlayerScreen::setFolderQueue(''')
     replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
     replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};pleazyng_set_speed(100);pleazyng_zoom(100);')
     replace(screen,'    /* #238: a Rewind/Forward double tap on the PS5 Media Remote. */',

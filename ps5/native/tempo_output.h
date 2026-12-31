@@ -12,6 +12,13 @@ static PlzTempo plz_pcm;
 static PlzEqualizer plz_eq;
 static PlzParametric plz_param;
 static int plz_rate=100;
+static int plz_volume=100;
+int pleazyng_volume(void){
+    return __atomic_load_n(&plz_volume,__ATOMIC_RELAXED);
+}
+void pleazyng_set_volume(int percent){
+    if(percent>=0 && percent<=100)__atomic_store_n(&plz_volume,percent,__ATOMIC_RELAXED);
+}
 static unsigned plz_audio_epoch;
 static pthread_mutex_t plz_pcm_lock=PTHREAD_MUTEX_INITIALIZER;
 
@@ -64,7 +71,13 @@ static int plz_audio_pull(unsigned *epoch){
         used=plz_render_audio(&plz_pcm,audio_queue,AUDIO_QUEUE_BLOCKS,audio_queue_read,
                               count,evo_audio_channels,speed,&released);
     }
-    if(used)plz_eq_process(&plz_eq,plz_pcm.output,PLZ_GRAIN,evo_audio_channels);
+    if(used){
+        plz_eq_process(&plz_eq,plz_pcm.output,PLZ_GRAIN,evo_audio_channels);
+        // Attenuate decoded PCM only. The bitstream path never enters this ring.
+        int level=pleazyng_volume();
+        if(level!=100)for(int i=0;i<PLZ_GRAIN*evo_audio_channels && i<PLZ_GRAIN*PLZ_CHANNELS;++i)
+            plz_pcm.output[i]=(int16_t)((int)plz_pcm.output[i]*level/100);
+    }
     audio_queue_read=(audio_queue_read+released)%AUDIO_QUEUE_BLOCKS;
     if(released)__atomic_fetch_sub(&audio_queue_count,released,__ATOMIC_RELEASE);
     pthread_mutex_unlock(&plz_pcm_lock);

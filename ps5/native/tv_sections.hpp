@@ -71,6 +71,7 @@
             add("Options","Manage a selected title or filter the current library","",[this]{help();});
             add("Multiview","Switch panes, move a picture and mix audio","",[this]{paneMenu();});
             add("Player settings","Adjust playback controls","",[this]{playerPreferences();});
+            add("Companion remote","Control this console from another device","",[this]{companionSettings();});
         });
         add("Live TV","Manage sources, schedules and recordings","",[this]{liveSources();});
         add("Downloads","Manage saved copies, rules and active transfers",std::to_string(downloads.rules.size()),[this]{

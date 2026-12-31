@@ -31,6 +31,12 @@
         v={};
         auto *p=pairing.provider;
         if(busy || !visible)return false;
+        if(companionShowing()){
+            v.companion=true;v.code=companionCode;v.service="Companion remote";
+            v.instructions="Choose Pleazyng PS5 on your device or connect to "+companion.address();
+            v.notice="Enter this code only on devices you trust. Press Circle to hide it.";
+            return true;
+        }
         v.mode=page.plexLink;
         if(v.mode==plztv::LinkView::Mode::Active && (!p || !sensitive))return false;
         v.plex=!p || string(p->id)=="plex";

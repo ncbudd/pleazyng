@@ -33,6 +33,18 @@ static bool pleazyngLink(DrawList &list,const Context &ctx){
     ui::text(list,f.semibold,"PLEAZYNG",960,123,24,p.text_muted,Align::center);
     ui::text(list,f.display,"Connect "+v.service,960,248,68,kWhite,Align::center);
     ui::text(list,f.regular,fit(f.regular,v.instructions,31,1580),960,327,31,p.text_muted,Align::center);
+    if(v.companion){
+        for(int line=0;line<2;++line){
+            std::string text;
+            for(int group=0;group<4;++group){
+                if(group)text+="   ";
+                text+=v.code.substr(line*16+group*4,4);
+            }
+            ui::text(list,f.semibold,text,960,507+line*128,83,kWhite,Align::center);
+        }
+        ui::text(list,f.regular,v.notice,960,782,28,p.text_muted,Align::center);
+        return true;
+    }
     if(v.code.empty()){
         ui::text(list,f.semibold,v.notice.empty()?"Contacting "+v.service+"…":v.notice,
                  960,574,36,kWhite,Align::center);

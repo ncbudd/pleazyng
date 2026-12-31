@@ -30,6 +30,16 @@ season payloads. Confirm the full engine with `ps5/tests/controller.sh` on
 a prepared build host. A simulated controller run cannot measure input lag,
 verify live pairing, prove HDR output or qualify frame pacing.
 
+Settings → Remote and buttons → Companion remote enables one LAN controller
+for the active profile. The native receiver implements Companion v2 discovery,
+manual pairing, navigation, search and playback control. Its encrypted pairing
+record is separate from provider credentials. Switching accounts replaces the
+pairing. Stopping the listener preserves it. The host tests use an independent
+Python peer with the cryptography package and a loopback-only test build.
+Check actual Flutter phone pairing and reconnection using the matrix in
+`ps5/QUALIFICATION.md`. Acting as the phone, simultaneous controllers and
+device-to-device transfer are separate flows.
+
 For a frame comparison install Pillow and run
 `python3 ps5/compare_tv.py /path/to/captures --screen onb-01-welcome-1200.png`.
 Use the same filename, pixel dimensions, focus, media fixture, theme, language

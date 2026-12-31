@@ -95,6 +95,9 @@ struct Engine {
     int speed()const{return rate;}
     bool pcm()const{return !bitstream;}
     void setSpeed(int v){rate=v;}
+    int level=100;
+    int volume()const{return level;}
+    void setVolume(int v){level=v;}
     int gain()const{return boost;}
     void setGain(int v){boost=v;}
     int sound()const{return offset;}
@@ -150,6 +153,8 @@ int main(){
     e.externalTrack=false;e.saved.clear();press(T::Select);assert(e.saved.empty());
     e.externalTrack=true;press(T::Reset);assert(e.factor==1. && !e.delay);
     press(T::Back);assert(menu.opened && menu.selection==T::Subtitle);
+    menu.selection=T::Volume;press(T::Decrease);assert(e.level==95);
+    press(T::Reset);assert(e.level==100);
     menu.selection=T::Gain;press(T::Increase);assert(e.boost==10);
     e.bitstream=true;press(T::Increase);assert(e.boost==10);
     menu.selection=T::Equalizer;press(T::Select);assert(menu.choice<0);

@@ -13,11 +13,11 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Volume, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
         static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
-                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Subtitle editor",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume","Volume boost","Equalizer","Parametric EQ","Subtitle editor",
                                      "Audio track","Subtitles","Chapters","File information","Playback statistics","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
@@ -229,6 +229,7 @@ struct PlaybackTools {
         value[Parametric]=!e.pcm()?"PCM required":param.current.enabled?"On":"Off";
         value[Equalizer]=!e.pcm()?"PCM required":curve!=savedCurve?"Unsaved":
             std::any_of(curve.begin(),curve.end(),[](int value){return value!=0;})?"Custom":"Flat";
+        value[Volume]=e.passthrough()?"Bitstream":std::to_string(e.volume())+"%";
         value[Gain]=e.passthrough()?"Bitstream":"+"+std::to_string(e.gain())+"%";
     }
     template<class Engine> bool input(Engine& e,Key action,uint64_t now){
@@ -374,6 +375,10 @@ struct PlaybackTools {
             if(!e.pcm())hint="Choose decoded audio to adjust EQ";
             else if(select)picker(e);
             else if(reset){curve={};e.applyCurve(curve);}
+            break;
+        case Volume:
+            if(e.passthrough())hint="Volume requires decoded audio";
+            else e.setVolume(reset?100:std::clamp(e.volume()+sign*5,0,100));
             break;
         case Gain:
             if(e.passthrough())hint="Volume boost requires decoded audio";

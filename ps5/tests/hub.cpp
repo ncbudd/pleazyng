@@ -50,11 +50,13 @@ struct ProviderHostScreen {
     static bool launchRecent(const char* ref,const char*,double start){promoted=ref;at=start;return true;}
     static void setPendingProvider(const std::string&){}};
 }
+#define PLZ_COMPANION_LOOPBACK_TEST
 #include "pleazyng/hub.hpp"
 #include "pleazyng/subtitle_upload.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
 const char* pleazyng_plex_pin_client(){return "pleazyng-ps5-0123456789abcdef";}
 static int pmsWrites=0;
+const char *pleazyng_direct_plex_id(void){return "";}
 int pleazyng_plex_save_address(const char* base,const char* id,const char* credential){
     assert(std::string(base)=="https://library.example:32400");
     assert(std::string(id)=="server-A" && std::string(credential)=="server-key");
@@ -1321,7 +1323,85 @@ static void subtitleStoreChecks(){
     assert(profile.list().size()==1 && profile.purge());
 }
 
+static int levelFixture=100;
+int pleazyng_volume(){return levelFixture;}
+void pleazyng_set_volume(int level){levelFixture=level;}
+
+static void companionChecks(){
+    using namespace plz;
+    using R=CompanionHost;
+    Hub h;h.home();
+    const auto oldAddress=localAddress;
+    localAddress="127.0.0.1";
+    auto click=[&](std::string name){
+        auto row=std::find_if(h.page.rows.begin(),h.page.rows.end(),[&](const auto& r){return r.label==name;});
+        assert(row!=h.page.rows.end());h.page.pos=int(row-h.page.rows.begin());h.input(evo::PadButtons::Cross);
+    };
+    assert(!h.companion.enabled());
+    h.settingsMenu();click("Remote and buttons");click("Companion remote");click("Plex Home");
+    assert(verb=="GET" && url=="https://clients.plex.tv/api/v2/home/users" && header=="X-Plex-Token: cloud");
+    reply(R"({"id":1,"users":[{"uuid":"guest"}]})");
+    assert(!h.companion.enabled());
+    click("Plex Home");
+    auto home=R"({"id":1,"users":[{"uuid":"owner","admin":true},{"uuid":"user"}]})";
+    otherCloudAccount=true;reply(home);assert(!h.companion.enabled());
+    otherCloudAccount=false;click("Plex Home");reply(home);
+    plztv::LinkView view;
+    assert(h.companion.enabled() && h.linkView(view) && view.companion && view.code.size()==32);
+    auto code=view.code;
+    assert(h.page.hint.find(code)==std::string::npos);
+    h.input(evo::PadButtons::Circle);
+    assert(!h.linkView(view) && h.page.companionMenu);
+    click("Stop receiving");assert(!h.companion.enabled());
+    click("Plex Home");reply(home);
+    assert(h.companion.enabled() && !h.companionShowing());
+    click("Show pairing code");assert(h.linkView(view) && code==view.code);
+    h.companionUntil=Hub::HomeClock::now();assert(!h.linkView(view));
+    otherCloudAccount=true;h.companionCheck={};h.companionTick();
+    assert(!h.companion.enabled());otherCloudAccount=false;
+    click("Jellyfin");assert(url.find("/System/Info/Public")!=std::string::npos);
+    reply(R"({"Id":"jelly-one"})");
+    assert(h.linkView(view) && view.code!=code);code=view.code;
+    h.input(evo::PadButtons::Cross);click("Forget paired devices");
+    assert(!h.companion.enabled() && !pleazyng_profile_credentials_has(h.profileStore.activeId().c_str(),"companion"));
+    click("Jellyfin");reply(R"({"Id":"jelly-one"})");assert(h.linkView(view) && view.code!=code);
+    h.input(evo::PadButtons::Circle);click("Forget paired devices");
+    click("Emby");h.back();reply(R"({"Id":"late"})");assert(!h.companion.enabled());
+    localAddress=oldAddress;
+    h.companionVolume({R::Quieter,{}});assert(levelFixture==95);
+    h.companionVolume({R::Mute,{}});assert(!levelFixture);
+    h.companionVolume({R::Mute,{}});assert(levelFixture==95);
+    h.companionVolume({R::Volume,R"({"d":{"volume":37}})"});assert(levelFixture==37);
+    h.companionVolume({R::Volume,R"({"d":{"volume":101}})"});assert(levelFixture==37);
+    assert(h.companionButton(R::Select)==evo::PadButtons::Cross);
+    assert(h.companionButton(R::Back)==evo::PadButtons::Circle);
+    struct Player {
+        struct Source {string provider,item_id;} source;
+        bool paused=true,live=false,active=true;
+        double pos=2;
+        bool isActive(){return active;}
+        bool isPaused(){return paused;}
+        bool isScrubbing(){return false;}
+        bool isLiveSource(){return live;}
+        double getDurationSeconds(){return 9;}
+        double getPositionSeconds(){return pos;}
+        Source& getSource(){return source;}
+        void seekTo(double target){pos=target;}
+        void togglePause(){paused=!paused;}
+        void stopPlayback(){active=false;}
+        bool playNextVideo(){return false;}
+        void jumpChapter(int){}
+    } p;
+    h.companionTransport(&p,R::Play);h.companionTransport(&p,R::Play);assert(!p.paused);
+    h.companionTransport(&p,R::Pause);h.companionTransport(&p,R::Pause);assert(p.paused);
+    h.companionTransport(&p,R::Forward);assert(p.pos==9);
+    p.live=true;h.companionTransport(&p,R::Rewind);assert(p.pos==9);
+    p.live=false;h.companionTransport(&p,R::Rewind);assert(!p.pos);
+    assert(h.companionTransport(&p,R::Stop) && !p.active);
+}
+
 int main(int argc,char** argv){
+    companionChecks();
     subtitleStoreChecks();
     subtitleUploadChecks();
     profileStoreChecks();

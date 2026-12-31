@@ -29,6 +29,10 @@ static int plz_bind_direct(const char *base,const char *id,const char *key,int p
     return 0;
 }
 
+const char *pleazyng_direct_plex_id(void) {
+    return plz_plex_direct && plex_server_count==1 ? plex_servers[0].id : "";
+}
+
 int pleazyng_plex_save_address(const char *base,const char *id,const char *key) {
     return plz_bind_direct(base,id,key,1);
 }

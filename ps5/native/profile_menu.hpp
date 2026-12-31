@@ -227,6 +227,7 @@
             page.hint="Could not activate that profile's server connections.";
             profileMenu(false);return;
         }
+        stopCompanion();
         evo_provider_mgr_rebind();
         cancelDownloads();
         readPersonalLibrary(nullptr);

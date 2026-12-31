@@ -114,7 +114,7 @@ struct LinkView {
     std::string clock;
     int seconds=0;
     Mode mode=Mode::Active;
-    bool password=false,plex=false,newCode=false,address=false;
+    bool password=false,plex=false,newCode=false,address=false,companion=false;
 };
 // NgCardFrame uses the row scroll duration and an ease-out cubic.
 // Keep the current interpolation on reversal when the user repeats a key.

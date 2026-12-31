@@ -11,6 +11,8 @@ static const int plz_speeds[]={50,75,100,125,150,175,200,225,250,300,350,400,500
 extern "C" {
 #endif
 int pleazyng_speed(void);
+int pleazyng_volume(void);
+void pleazyng_set_volume(int percent);
 void pleazyng_set_speed(int percent);
 void pleazyng_audio_reset(void);
 #ifdef __cplusplus

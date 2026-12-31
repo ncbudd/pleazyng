@@ -47,6 +47,8 @@ inline constexpr char plz_trakt_client[]="";
 #include "evo_provider.h"
 #include "cJSON.h"
 #include "private_gateway.hpp"
+#include "companion_host.hpp"
+#include "tempo.h"
 #include "find_next_state.hpp"
 #include "qrcodegen.h"
 extern "C" {
@@ -71,6 +73,7 @@ extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
 extern "C" int pleazyng_media_server(int,char*,size_t,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_pin_seconds(void);
 extern "C" const char* pleazyng_plex_pin_client(void);
+extern "C" const char *pleazyng_direct_plex_id(void);
 extern "C" int pleazyng_plex_save_address(const char*,const char*,const char*);
 extern "C" int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
@@ -177,7 +180,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     std::shared_ptr<Browse> browse=nullptr;
     Route route=Route::Other;
     int section=-1;
-    bool sectionRoot=false;
+    bool sectionRoot=false,companionMenu=false;
     string queryText{};
     int key=0;
     bool keyboard=true,splitSearch=false;
@@ -1700,6 +1703,7 @@ struct Hub {
 #include "download.hpp"
 #include "auto_download.hpp"
 #include "party_menu.hpp"
+#include "companion_menu.hpp"
 #include "music.hpp"
 #include "live.hpp"
 #include "photos.hpp"
@@ -2062,6 +2066,10 @@ struct Hub {
         return input(pressed);
     }
     bool input(uint32_t keys){
+        if(companionShowing()){
+            if(keys&(PadButtons::Circle|PadButtons::Cross))hideCompanion();
+            return true;
+        }
         finishDisplayCheck();
         if(hdmiControl.running()){
             if(keys&PadButtons::Circle)closeControl();

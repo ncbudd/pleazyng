@@ -58,6 +58,13 @@ For Help → Problem report, verify the phone link on the same network while Ple
 
 The normal controller suite simulates account responses. It exercises the app HTTPS client against a loopback server for Plex pairing, sign-out, DVR HTTP methods and private byte ranges. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. Use `PLEAZYNG_LIVE_PLEX=native` on a host with direct internet access to exercise the generated provider, app HTTPS worker and packaged certificate bundle together. This mode requires direct HTTPS to plex.tv. The libcurl mode uses the host proxy settings. Console networking, display and account approval still need step 1.
 
+## Companion remote
+
+1. In Settings → Remote and buttons → Companion remote, choose the same account as the phone. Use a private IPv4 network. Test Plex Home, direct Plex, Jellyfin and Emby separately. Check discovery and manual connection to the displayed address and port. Enter the eight groups of four hexadecimal digits. Confirm that connecting hides the code, Circle hides it early and it disappears after two minutes. The pairing itself lasts until forgotten or replaced.
+2. Check arrows, Select, Back, context actions, section changes and a text search. The console keyboard, PIN entry, connector approval, pairing controls and game input remain local. Try a second phone while the first controls the console. Confirm that only one controller can connect.
+3. Check play, pause, seek limits, intro and credits markers, track menus, stream quality, previous and next songs, volume, mute and stop. Verify that a live source ignores seeks, room controls respect the host policy and bitstream audio remains untouched.
+4. Stop receiving and enable the same source. Confirm the remembered phone reconnects. Forget the pairing and confirm the old phone needs a new code. Switch profiles, sign out and restart separately. Confirm the listener closes, no code appears in saved history or logs, and the receiver stays off on cold launch. Check Wi-Fi loss, recovery and a LAN with broadcast blocked.
+
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.

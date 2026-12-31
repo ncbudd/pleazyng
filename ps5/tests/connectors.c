@@ -18,6 +18,7 @@ static int item_callbacks;
 const char *evo_data_path(const char *name){return name;}
 int pleazyng_plex_pin_seconds(void);
 const char *pleazyng_plex_pin_client(void);
+const char *pleazyng_direct_plex_id(void);
 int pleazyng_plex_save_address(const char*,const char*,const char*);
 int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
 int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
@@ -137,11 +138,13 @@ static void plex(void){
         assert(!pleazyng_plex_discover_auth(auth,sizeof auth,device,sizeof device));
         assert(pleazyng_plex_album("server-A",device,sizeof device,auth,sizeof auth));
         assert(!strcmp(device,address));
+        assert(!strcmp(pleazyng_direct_plex_id(),"server-A"));
         if(withKey)assert(!strcmp(auth,"X-Plex-Token: server-key"));
         else assert(strstr(auth,"X-Plex-Client-Identifier: pleazyng-ps5-"));
         assert(!pleazyng_profile_credentials_set_active_profile("11111111111111111111111111111111"));
         evo_provider_mgr_rebind();
         assert(!pleazyng_plex_album("server-A",device,sizeof device,auth,sizeof auth));
+        assert(!*pleazyng_direct_plex_id());
         assert(!pleazyng_profile_credentials_set_active_profile("default"));
         evo_provider_mgr_rebind();
         assert(!p->list_catalog("srv:server-A",0,items,NULL) && pending);

@@ -154,6 +154,8 @@ struct PlzEngine {
     bool pcm()const{return audio_stream_index>=0 && audio_handle>=1 && !passthrough();}
     int speed()const{return pleazyng_speed();}
     void setSpeed(int v)const{pleazyng_set_speed(v);}
+    int volume()const{return pleazyng_volume();}
+    void setVolume(int level)const{pleazyng_set_volume(level);}
     int gain()const{return evo_audio_gain_get_boost();}
     void setGain(int v)const{evo_audio_gain_set_boost(v);}
 };
