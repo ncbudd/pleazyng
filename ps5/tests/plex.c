@@ -105,6 +105,9 @@ int main(void){
     assert(pleazyng_plex_album("first",base,sizeof base,auth,sizeof auth));
     assert(!strcmp(base,"https://plex.example") && !strcmp(auth,"X-Plex-Token: example"));
     assert(!pleazyng_plex_album("other",base,sizeof base,auth,sizeof auth));
+    char cloud[1200],device[128];
+    assert(pleazyng_plex_discover_auth(cloud,sizeof cloud,device,sizeof device));
+    assert(strstr(cloud,"X-Plex-Token: ") && strstr(device,"X-Plex-Client-Identifier: "));
     const char *groups="<MediaContainer><Directory type=\"collection\" ratingKey=\"145\" title=\"Films\"/>"
         "<Playlist ratingKey=\"367\" title=\"TV\"/><Directory key=\"12\" title=\"Action\"/></MediaContainer>";
     evo_provider_item_t library[3];
@@ -118,10 +121,11 @@ int main(void){
     assert(plex_parse_xml_media(ep,strlen(ep),0,&special,1)==1);
     assert(!special.plz_movie && !strcmp(special.plz_series,"City Limits") &&
         special.plz_season1==1 && special.plz_episode1==4);
-    const char *album="<MediaContainer><Track title=\"One\" grandparentTitle=\"Artist\" parentTitle=\"Album\""
+    const char *album="<MediaContainer><Track playlistItemID=\"589\" title=\"One\" grandparentTitle=\"Artist\" parentTitle=\"Album\""
         " duration=\"153000\" ratingKey=\"777\"/><TrackList ratingKey=\"125\" title=\"Ignore\"/></MediaContainer>";
     evo_provider_item_t songs[2];
     assert(plex_parse_xml_media(album,strlen(album),0,songs,2)==1 && songs[0].kind==EVO_MEDIA_AUDIO);
+    assert(!strcmp(songs[0].plz_entry,"589"));
     assert(!strcmp(songs[0].id,"track:@first:777") && !strcmp(songs[0].subtitle,"Artist · Album") && songs[0].duration_sec==153);
     expected="/library/metadata/777";
     assert(!p->resolve(songs[0].id,track,NULL) && finished==11);

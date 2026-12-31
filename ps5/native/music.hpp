@@ -86,7 +86,7 @@
             read(prop(a,"tracks"),music.lists[name],1500);
         }
     }
-    void saveMusic(){
+    bool saveMusic(){
         Json j(cJSON_CreateObject(),cJSON_Delete);
         auto write=[](const vector<Song>& songs){
             auto list=cJSON_CreateArray();
@@ -107,13 +107,14 @@
             cJSON_AddItemToObject(o,"tracks",write(pair.second));cJSON_AddItemToArray(lists,o);
         }
         string raw=asJson(j.get()),file=musicFile(),tmp=file+".tmp";
-        if(raw.empty() || raw.size()>(4u<<20)){page.hint="Music library exceeds save capacity.";return;}
+        if(raw.empty() || raw.size()>(4u<<20)){page.hint="Music library exceeds save capacity.";return false;}
         auto f=std::fopen(tmp.c_str(),"wb");
         bool ok=f && std::fwrite(raw.data(),1,raw.size(),f)==raw.size();
         if(f && std::fclose(f))ok=false;
         if(!ok || std::rename(tmp.c_str(),file.c_str())){
-            std::remove(tmp.c_str());page.hint="Music changes are available for this session only.";
+            std::remove(tmp.c_str());page.hint="Could not save the music library.";return false;
         }
+        return true;
     }
     void detachQueue(){music.expected.clear();music.bound=false;}
     bool startSong(size_t index){
@@ -249,6 +250,8 @@
             }
         }else{
             add("Queue all","Add this playlist to the end","",[this,key]{enqueue(music.lists.at(key),false);});
+            add("Rename playlist","Change the name on this console","",[this,key]{playlistCopy(key,true);});
+            add("Duplicate playlist","Keep both copies","",[this,key]{playlistCopy(key,false);});
             add("Delete playlist","Keep all media files","",[this,key]{
                 confirmed("Delete playlist","Remove "+key+" from this console?",[this,key]{
                     music.lists.erase(key);back();playlists(false);saveMusic();
@@ -289,6 +292,32 @@
         for(auto &list:music.lists)add(list.first,std::to_string(list.second.size())+" tracks","",[this,key=list.first]{trackList(key);});
         add("Play queue","Save or play the current queue","",[this]{trackList("");});
     }
+    void musicLibrary(string name,string provider,string id){
+        show(name,"Choose a music view.");
+        auto section=[this,provider,id](string label,string op){
+            add(label,"","",[this,provider,id,label,op]{
+                singleCatalog(label,provider,"","plzview:"+op+"::"+id,0);
+            });
+        };
+        section("Recently added","newmusic");
+        section("Artists","artists");section("Albums","albums");section("Tracks","songs");
+        section("Most played","popular");section("Random mix","mix");section("Server playlists","audiolists");
+        add("Browse folders","Open the original library view","",[this,name,provider,id]{singleCatalog(name,provider,"",id,0);});
+    }
+    void playlistCopy(string key,bool rename){
+        prompt(rename?"Rename playlist":"Copy playlist",[this,key,rename](string name){
+            if(!listName(name) || !music.lists.count(key) || music.lists.count(name) || (!rename && music.lists.size()>=64)){
+                page.hint="Choose an unused playlist name. Maximum 64 playlists.";return;
+            }
+            music.lists[name]=music.lists.at(key);
+            if(rename)music.lists.erase(key);
+            if(!saveMusic()){
+                if(rename)music.lists[key]=std::move(music.lists[name]);
+                music.lists.erase(name);return;
+            }
+            back();playlists(false);trackList(name);
+        });
+    }
     void musicHome(){
         loadMusic();shelf("Music",true);
         add("Play queue",music.queue.empty()?"Start with a track or album":music.queue[music.index].title,
@@ -302,6 +331,7 @@
             });
             if(!music.history.empty())add("Clear history","Forget these tracks","",[this]{music.history.clear();saveMusic();back();});
         });
+        if(!music.history.empty())add("Mix from history","Shuffle recently played tracks","",[this]{playSongs(music.history,0,true);});
         if(dashboard)for(auto &c:dashboard->libraries)
             if(c.row.detail=="Music" || c.key.find("/lib:music:")!=string::npos)add(c.row.label,c.row.badge,"Server",c.row.choose);
         add("Browse servers","Open a music library or album","",[this]{explore();});

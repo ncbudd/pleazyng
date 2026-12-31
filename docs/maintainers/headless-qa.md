@@ -101,7 +101,8 @@ physical foldables, tablets or automotive head units. To rerun the smoke
 against a verified build:
 
 ```bash
-gh workflow run foldable-android.yml --ref main -f release_run=BUILD_RUN_ID -f target=fold
+gh workflow run headless-interactive-qa.yml --ref main \
+  -f mode=release-apk -f release_run=BUILD_RUN_ID -f target=fold
 ```
 
 The selected run must contain the `android-apk` artifact. The workflow uses a
@@ -120,7 +121,8 @@ When a canonical release build is blocked, run a single source-only Android
 emulator lane on `main` with:
 
 ```bash
-gh workflow run foldable-android.yml --ref main -f target=fold -f source_only=true
+gh workflow run headless-interactive-qa.yml --ref main \
+  -f mode=source-only -f target=fold
 ```
 
 The `fold`, `phone`, `firetv`, `tablet`, `tablet-universal`, `android-legacy`,
@@ -132,6 +134,11 @@ tablet, Fire TV, Fire Tablet, and API 28 run their listed Maestro journeys;
 Automotive runs its service-first media and parked setup checks. This is
 source-level emulator evidence; it does not qualify a release package or
 signed/store behavior.
+
+The root workflow's manual `target` selector runs one Android form factor at a
+time or the full sequential matrix. Set `include_ios=true` to add the iOS
+simulator and CocoaPods lock lanes. On a push to `main`, the existing full
+Android and iOS source-only matrix still runs.
 
 The iOS lane has different source selection. With `build_source=true`, it builds
 and checkpoints a simulator app from the dispatch ref using the Apple native

@@ -15,6 +15,16 @@ def wire(app, replace):
         raise ValueError("Check Plex cancellation")
     plex.write_text(data.replace('pending = 0;', 'plex_qc_cancel();'))
 
+    replace(plex, "static int plex_signed_in(void) { return token[0] != 0; }", r"""
+static int plex_signed_in(void) { return token[0] != 0; }
+int pleazyng_plex_discover_auth(char *auth, size_t cap, char *device, size_t len) {
+    if (!*token || strpbrk(token,"\r\n") || !auth || !device) return 0;
+    if (!*plex_device_header) load_plex_device();
+    int n = snprintf(auth,cap,"X-Plex-Token: %s",token);
+    int m = snprintf(device,len,"%s",plex_device_header);
+    return n>0 && (size_t)n<cap && m>0 && (size_t)m<len;
+}
+""")
     net = addons / "evo_net.c"
     # Honor one negotiated response format. The generic wildcard otherwise
     # precedes both the JSON requested by sign-in and Plex's catalog XML.
@@ -66,10 +76,11 @@ static char   g_code[16];''')
     # display prefixes. The all-zero provider struct means "unknown", so
     # encode episode/season as n+1 to preserve actual series specials.
     replace(app / "addons/include/evo_provider.h", "} evo_provider_item_t;", """
-    char plz_series[192];
+    char plz_series[192],plz_entry[96];
     int plz_movie,plz_year,plz_season1,plz_episode1;
 } evo_provider_item_t;""")
     replace(plex, '        /* PLEX_EPISODE_TITLE_PREFIX:', """
+        plex_xml_attribute(tag+prefix_len,tag_end,"playlistItemID",it->plz_entry,sizeof it->plz_entry);
         if(strlen(year)==4 && strspn(year,"0123456789")==4)it->plz_year=atoi(year);
         if(!directory && !strcmp(type,"movie")){
             it->plz_movie=1;
@@ -84,6 +95,8 @@ static char   g_code[16];''')
         }
         /* PLEX_EPISODE_TITLE_PREFIX:""")
     replace(ms, '    it->duration_sec = runtime;', """
+    const char *entry=jstr(o,"PlaylistItemId");
+    if(*entry && strlen(entry)<sizeof it->plz_entry)strcpy(it->plz_entry,entry);
     if(year>0 && year<=9999)it->plz_year=year;
     if(!strcmp(type,"Movie")){
         it->plz_movie=1;
@@ -240,7 +253,15 @@ static int plz_view_parts(const char *route, char op[24], char arg[400], const c
             int server;
             if (!plz_view_parts(parent_id+8,op,arg,&library) ||
                 !plex_parse_media_id(library,"lib:",&server,key,sizeof key)) return -1;
-            if (!strcmp(op,"collections"))
+            if (!strcmp(op,"artists") || !strcmp(op,"albums") || !strcmp(op,"songs") ||
+                !strcmp(op,"mix") || !strcmp(op,"newmusic") || !strcmp(op,"popular")) {
+                int type=!strcmp(op,"artists")?8:!strcmp(op,"albums") || !strcmp(op,"newmusic")?9:10;
+                const char *order=!strcmp(op,"mix")?"random":!strcmp(op,"newmusic")?"addedAt:desc":
+                                  !strcmp(op,"popular")?"viewCount:desc":"titleSort:asc";
+                snprintf(path,sizeof path,"/library/sections/%s/all?type=%d&sort=%s",key,type,order);
+            } else if (!strcmp(op,"audiolists"))
+                snprintf(path,sizeof path,"/playlists?playlistType=audio");
+            else if (!strcmp(op,"collections"))
                 snprintf(path,sizeof path,"/library/sections/%s/collections",key);
             else if (!strcmp(op,"playlists"))
                 snprintf(path,sizeof path,"/playlists?playlistType=video&sectionID=%s",key);
@@ -298,9 +319,30 @@ static int plz_view_parts(const char *route, char op[24], char arg[400], const c
         if (!*id || id[strspn(id,valid)]) return -1;
         const char *type = !strncmp(library,"lib:tvshows:",12) ? "Series" :
                            !strncmp(library,"lib:movies:",11) ? "Movie" : NULL;
-        if (!type) return -1;
+        int music=!strncmp(library,"lib:music:",10);
         int ctx = CTX_MIXED, written;
-        if (!strcmp(op,"genres")) {
+        if (music && !strcmp(op,"artists")) {
+            written=snprintf(path,sizeof path,"/Artists?UserId=%s&ParentId=%s&Recursive=true&SortBy=SortName&StartIndex=%d&Limit=%d&%s",
+                             uid,id,start,limit,MS_FIELDS);
+        } else if (music && !strcmp(op,"audiolists")) {
+            written=snprintf(path,sizeof path,
+                "/Items?UserId=%s&IncludeItemTypes=Playlist&Recursive=true%s&StartIndex=%d&Limit=%d&%s",
+                uid,c->kind==MS_JELLYFIN?"&MediaTypes=Audio":"",start,limit,MS_FIELDS);
+        } else if (music) {
+            const char *sort="SortName";
+            if (!strcmp(op,"albums") || !strcmp(op,"newmusic") || !strcmp(op,"artist")) type="MusicAlbum";
+            else if (!strcmp(op,"songs") || !strcmp(op,"popular") || !strcmp(op,"mix")) type="Audio";
+            else return -1;
+            if (!strcmp(op,"mix")) sort="Random";
+            if (!strcmp(op,"newmusic")) sort="DateCreated&SortOrder=Descending";
+            if (!strcmp(op,"popular")) sort="PlayCount&SortOrder=Descending";
+            int artist=!strcmp(op,"artist");
+            if (artist && (!*arg || arg[strspn(arg,valid)])) return -1;
+            written=snprintf(path,sizeof path,
+                "/Users/%s/Items?ParentId=%s&Recursive=true&IncludeItemTypes=%s&SortBy=%s%s%s&StartIndex=%d&Limit=%d&%s",
+                uid,id,type,sort,artist?"&ArtistIds=":"",artist?arg:"",start,limit,MS_FIELDS);
+        } else if (!type) return -1;
+        else if (!strcmp(op,"genres")) {
             written=snprintf(path,sizeof path,"/Genres?UserId=%s&ParentId=%s&Recursive=true&IncludeItemTypes=%s&StartIndex=%d&Limit=%d",
                              uid,id,type,start,limit);
             ctx=CTX_PLZ_GENRE;
@@ -334,8 +376,10 @@ static int plz_view_parts(const char *route, char op[24], char arg[400], const c
 ''' + marker)
     replace(ms, 'CTX_MIXED = 2 };', 'CTX_MIXED = 2, CTX_PLZ_GENRE = 3 };')
     marker = '    if (!strcmp(type, "Series")) {\n        snprintf(it->id, sizeof it->id, "ser:%s", id);'
-    replace(ms, marker, '''    if (ctx==CTX_PLZ_GENRE || !strcmp(type,"BoxSet") || !strcmp(type,"Playlist")) {
-        const char *prefix=ctx==CTX_PLZ_GENRE?"plzgenre":!strcmp(type,"Playlist")?"plzplaylist":"fol";
+    replace(ms, marker, '''    if (ctx==CTX_PLZ_GENRE || !strcmp(type,"BoxSet") || !strcmp(type,"Playlist") ||
+        !strcmp(type,"MusicAlbum") || !strcmp(type,"MusicArtist")) {
+        const char *prefix=ctx==CTX_PLZ_GENRE?"plzgenre":!strcmp(type,"Playlist")?"plzplaylist":
+            !strcmp(type,"MusicArtist")?"plzartist":"fol";
         if (!*id || id[strspn(id,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")]) return;
         snprintf(it->id,sizeof it->id,"%s:%s",prefix,id);
         it->kind=EVO_MEDIA_FOLDER;

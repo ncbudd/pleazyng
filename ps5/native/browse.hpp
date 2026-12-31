@@ -185,6 +185,7 @@
         show("Sort and filter","Applies to the loaded results. L2 and R2 switch media types.");
         if(!b->library.empty())add("Library tabs","Change view or search this library","",[this]{back();libraryMore();});
         if(b->errors)add("Retry","Refresh unavailable sources","",[this]{back();retryBrowse();});
+        playlistEntryActions(b,history.back());
         auto episodes=episodeGroups(*b);
         if(!episodes.empty()){
             const auto& previous=history.back();

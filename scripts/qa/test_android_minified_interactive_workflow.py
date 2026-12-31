@@ -31,9 +31,47 @@ class AndroidMinifiedInteractiveWorkflowTests(unittest.TestCase):
 
     def test_headless_android_phone_runs_minified_instrumentation(self):
         android = self.headless["jobs"]["android"]
-        targets = android["strategy"]["matrix"]["target"]
+        dispatch = self.headless["on"]["workflow_dispatch"]["inputs"]
+        targets = dispatch["target"]["options"]
         self.assertIn("phone", targets)
         self.assertEqual(android["with"]["minified_qa"], "${{ matrix.target == 'phone' }}")
+
+    def test_headless_dispatch_resumes_one_android_target_or_the_full_matrix(self):
+        dispatch = self.headless["on"]["workflow_dispatch"]["inputs"]
+        targets = dispatch["target"]["options"]
+        self.assertEqual(
+            targets,
+            [
+                "all",
+                "fold",
+                "phone",
+                "firetv",
+                "tablet",
+                "tablet-universal",
+                "automotive-universal",
+                "automotive-amazon",
+                "android-legacy",
+            ],
+        )
+        matrix_target = self.headless["jobs"]["android"]["strategy"]["matrix"]["target"]
+        self.assertIn("format('[\"{0}\"]', inputs.target)", matrix_target)
+        for target in targets[1:]:
+            self.assertIn(f'"{target}"', matrix_target)
+        self.assertEqual(dispatch["mode"]["default"], "source-only")
+        self.assertEqual(dispatch["include_ios"]["default"], "false")
+
+    def test_manual_release_mode_uses_the_selected_producer_run(self):
+        android = self.headless["jobs"]["android"]
+        self.assertIn("inputs.release_run", android["with"]["release_run"])
+        self.assertIn("inputs.build_source", android["with"]["build_source"])
+        self.assertEqual(
+            android["with"]["source_only"],
+            "${{ github.event_name != 'workflow_dispatch' || inputs.mode == 'source-only' }}",
+        )
+        self.assertEqual(
+            self.headless["jobs"]["ios"]["if"],
+            "${{ github.event_name != 'workflow_dispatch' || inputs.include_ios }}",
+        )
 
     def test_minified_instrumentation_runs_on_the_owned_emulator(self):
         steps = self.universal["jobs"]["tablet"]["steps"]

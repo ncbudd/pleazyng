@@ -51,6 +51,9 @@ struct ProviderHostScreen {
 }
 #include "pleazyng/hub.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
+int pleazyng_plex_discover_auth(char *auth,size_t,char *device,size_t){
+    std::strcpy(auth,"X-Plex-Token: cloud");std::strcpy(device,"X-Plex-Client-Identifier: fixture");return 1;
+}
 int pleazyng_plex_album(const char *id,char *base,size_t,char *auth,size_t){
     if(std::string(id)!="first")return 0;
     std::strcpy(base,"https://plex.example");std::strcpy(auth,"X-Plex-Token: sample");return 1;
@@ -571,6 +574,27 @@ static void dashboardChecks(){
     h.input(Options);h.input(Cross);assert(jobs.size()==16);
     h.home();answer(15,episodes,2);
     assert(!h.dashboard && h.rail());
+    h.singleCatalog("Test playlist","jellyfin","","plzplaylist:1",0);
+    auto first=episodes[0],second=first;
+    std::strcpy(first.plz_entry,"E1");std::strcpy(second.plz_entry,"E2");
+    evo_provider_item_t duplicate[]={first,second};
+    answer(int(jobs.size())-1,duplicate,2);h.page.pos=1;h.input(Options);
+    auto choose=[&](std::string label){
+        auto it=std::find_if(h.page.rows.begin(),h.page.rows.end(),[&](auto& row){return row.label==label;});
+        assert(it!=h.page.rows.end());h.page.pos=int(it-h.page.rows.begin());h.input(Cross);
+    };
+    choose("Move up");assert(verb=="POST" && url.find("/Playlists/1/Items/E2/Move/0")!=std::string::npos);
+    reply("",204);answer(int(jobs.size())-1,duplicate,2);
+    h.page.pos=0;h.input(Options);choose("Remove from server playlist");choose("Confirm");
+    assert(verb=="DELETE" && url.find("/Playlists/1/Items?entryIds=E1")!=std::string::npos);
+    reply("",403);assert(h.page.hint.find("403")!=std::string::npos);
+    h.back();assert(h.page.rows.size()==2);
+    h.openLibrary("Tunes","jellyfin","lib:music:abc","Music");choose("Artists");
+    assert(jobs.back().parent=="plzview:artists::lib:music:abc");
+    std::strcpy(genre.id,"plzartist:8");answer(int(jobs.size())-1,&genre,1);
+    h.syncGallery();assert(h.gallery.grid.height==h.gallery.grid.width);
+    h.input(Cross);assert(jobs.back().parent=="plzview:artist:8:lib:music:abc");
+    answer(int(jobs.size())-1,nullptr,0);
     server=original;rowLimit=0;
 }
 static void musicChecks(){
@@ -619,6 +643,34 @@ static void musicChecks(){
     switchedAccount=true;assert(!h.startSong(3));switchedAccount=false;
     Hub restored;restored.loadMusic();
     assert(restored.music.queue.size()==4 && restored.music.lists.at("Favorites").size()==1 && restored.music.repeat);
+    click("Duplicate playlist");assert(kb);kb("New mix",context);kb=nullptr;h.update();
+    click("Rename playlist");assert(kb);kb("Road mix",context);kb=nullptr;h.update();
+    assert(!h.music.lists.count("New mix") && h.music.lists.at("Road mix").size()==1 && h.music.lists.count("Favorites"));
+    h.titleScreen(t);click("Add to server playlist");
+    assert(url.find("IncludeItemTypes=Playlist")!=string::npos && url.find("MediaTypes=Audio")!=string::npos);
+    reply(R"({"Items":[{"Id":"4","Type":"Playlist","Name":"Remote mix"}]})");
+    switchedAccount=true;click("Remote mix");assert(!callback);switchedAccount=false;
+    click("Remote mix");assert(verb=="POST" && url=="https://jelly.example.org/media/Playlists/4/Items?Ids=1234&UserId=user1");
+    reply("",204);h.back();
+    h.home();h.watchSources();click("Plex Discover");
+    assert(header=="X-Plex-Token: cloud" && url.find("https://discover.provider.plex.tv/library/sections/watchlist/all?")==0);
+    reply(R"({"MediaContainer":{"totalSize":2,"Metadata":[{"ratingKey":"film1","type":"movie","title":"Cloud film"},{"ratingKey":"../bad","type":"show","title":"Bad"}]}})");
+    assert(h.page.gallery && h.page.rows.size()==1);
+    click("Cloud film");click("Remove from watchlist");click("Cancel");assert(!callback);
+    click("Remove from watchlist");click("Confirm");
+    assert(verb=="PUT" && url=="https://discover.provider.plex.tv/actions/removeFromWatchlist?ratingKey=film1");
+    reply("",204);assert(!h.page.gallery);h.back();
+    click("Connect Trakt");assert(kb);kb("trakt-client",context);kb=nullptr;h.update();
+    assert(url=="https://api.trakt.tv/oauth/device/code");
+    reply(R"({"user_code":"ABC1","device_code":"device","expires_in":100})");
+    click("Check sign-in");reply(R"({"access_token":"private-token"})");
+    click("Trakt");assert(header=="Authorization: Bearer private-token");
+    reply(R"([{"type":"show","show":{"title":"Test series","ids":{"trakt":11}}}])");
+    h.input(evo::PadButtons::TouchPad);assert(kb);kb("series",context);kb=nullptr;h.update();
+    reply(R"([{"type":"show","show":{"title":"Next series","ids":{"trakt":12}}}])");
+    click("Next series");click("Add to watchlist");click("Confirm");
+    assert(post==R"({"shows":[{"ids":{"trakt":12}}]})");reply(R"({"added":{"shows":1}})");
+    h.back();click("Disconnect Trakt");assert(h.traktAccess.empty());
     auto raw=readSmall("pleazyng-music.json",65536);
     for(auto value:{"example.org","Authorization","X-Plex","MediaBrowser","https://","sample"})assert(raw.find(value)==string::npos);
     std::remove("Music/10.flac");std::remove("Music/2.flac");std::remove("pleazyng-music.json");

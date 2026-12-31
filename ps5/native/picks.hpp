@@ -195,6 +195,7 @@
             return watchlistSort==2?x>y:x<y;
         });
         for(const auto& p:matches)savedCard(p,true);
+        add("Watchlist sources","Plex Discover, Trakt and connected server favorites","",[this]{watchSources();});
         if(!removedBookmark.ref.empty())add("Undo removal",removedBookmark.title,"",[this]{
             if(setBookmark(removedBookmark,true))showWatchlist(false);
         });
