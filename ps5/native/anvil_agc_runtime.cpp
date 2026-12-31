@@ -163,7 +163,7 @@ class Runtime {
     if (result != AGC_OK) return false;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT | AGC_BUFFER_CREATE_READBACK_BIT;
     desc.size = layout.bytes;
-    // At UHD the two host mirrors would cost 379.7 MiB and two copies
+    // At UHD the two host mirrors would cost 284.77 MiB and two copies
     // per attempt. Keep the ordinary upload/readback path for tiny Fast
     // graphs and for backends that cannot place a mapped arena.
     AgcMemoryDesc memory = AGC_MEMORY_DESC_INIT;
@@ -209,8 +209,12 @@ class Runtime {
     return static_cast<Runtime*>(frame->owner)->execute(frame, deadline, now);
   }
 
+  bool matchesSession(int quality, int width, int height) const {
+    return session_.quality == quality && session_.width == width && session_.height == height && session_.graph;
+  }
+
   int ensureSession(int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
-    if (session_.quality == quality && session_.width == width && session_.height == height && session_.graph)
+    if (matchesSession(quality, width, height))
       return PLZ_REFINE_APPLIED;
     if (!closeSession(0)) return PLZ_REFINE_DEADLINE;
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
@@ -241,9 +245,10 @@ class Runtime {
     if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;
     // Do not publish smaller buffers with the previous dimensions when
     // draining the old queue or preparing the new session fails.
+    const bool cached = matchesSession(quality, width, height);
     int ready = ensureSession(quality, width, height, deadline, now);
     if (ready != PLZ_REFINE_APPLIED) return ready;
-    if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
+    if (deadline && now() >= deadline) return cached ? PLZ_REFINE_DEADLINE : PLZ_REFINE_SESSION_READY_LATE;
     // Check copied sessions before doing CPU alignment too. A late command
     // must release the shared arena before either path can use it again.
     if (session_.graph->inFlight() && session_.graph->drain(0) != AGC_OK) return PLZ_REFINE_DEADLINE;

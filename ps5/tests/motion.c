@@ -42,6 +42,31 @@ static int reject(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
     return calls==1?PLZ_REFINE_DEADLINE:PLZ_REFINE_APPLIED;
 }
 
+// Force dx=4 to win at both vertical extremes on the smallest valid
+// search window. Neither decoder plane has a guard row or row padding.
+static void check_search_edge(void){
+    if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return;
+    for(int ten=0;ten<=1;ten++)for(int dy=-4;dy<=4;dy+=8){
+        AVFrame f[2]={0};
+        for(int k=0;k<2;k++){
+            f[k].format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
+            f[k].linesize[0]=24*(1+ten);
+            f[k].data[0]=malloc(24*f[k].linesize[0]);
+            assert(f[k].data[0]);
+            for(int i=0;i<24*24;i++){
+                int v=pattern(i%24+8-8*k,i/24+8-2*dy*k);
+                if(ten)((uint16_t*)f[k].data[0])[i]=v*4+(v&3);
+                else f[k].data[0][i]=v;
+            }
+        }
+        int best=plz_sad(f,f+1,4,4,0,0),second=4096,x=0,y=0;
+        plz_search_avx2(f,f+1,4,4,&best,&second,&x,&y);
+        assert(best==0 && second>0 && x==4 && y==dy);
+        free(f[0].data[0]);
+        free(f[1].data[0]);
+    }
+}
+
 static void check_search(void){
     for(int ten=0;ten<=1;ten++){
         // No right or bottom padding. Use distinct strides and exercise
@@ -320,6 +345,36 @@ static void check_expansion(void){
     av_free(r);
 }
 
+static int late_session(plz_compute *frame,int quality,int width,int height,
+                        int64_t deadline,int64_t (*now)(void)){
+    (void)quality;(void)width;(void)height;(void)deadline;(void)now;
+    ++*(int*)frame->context;
+    return PLZ_REFINE_SESSION_READY_LATE;
+}
+
+static void check_setup_retry(void){
+    AVFrame *a=picture(-1);
+    for(int quality=1;quality<=4;quality++){
+        int attempts=0;
+        plz_compute compute={.prepare=late_session,.context=&attempts};
+        plz_motion motion={.enabled=1,.quality=quality,.compute=&compute};
+        assert(!plz_interpolate(&motion,a,0,0));
+        if(quality>=3)motion.fast.on_time=119;
+        assert(plz_interpolate(&motion,a,41666,0));
+        assert(attempts==1 && motion.anvil_deadline && !motion.anvil_used &&
+               !motion.anvil_gpu && !motion.anvil_cooldown && !motion.fast.factor && !motion.fast.on_time);
+        int factor=motion.anvil_factor;
+        assert(plz_interpolate(&motion,a,83332,0));
+        assert(attempts==2 && motion.anvil_deadline && motion.anvil_factor==factor);
+        if(quality<3)assert(motion.anvil_cooldown==24);
+        else assert(motion.fast.factor==factor*2);
+        assert(!plz_interpolate(&motion,a,1000000,0));
+        assert(!motion.retried_setup && !motion.anvil_cooldown);
+        plz_motion_reset(&motion);
+    }
+    av_frame_free(&a);
+}
+
 static void check_fast_prepare(void){
     AVFrame *a=av_frame_alloc(),*b=av_frame_alloc();assert(a && b);
     for(int i=0;i<2;i++){
@@ -549,7 +604,7 @@ int main(int argc,char **argv){
     int samples=pixel?atoi(pixel):4;
     assert(samples>=1 && samples<=43200);
     check_uhd(PLZ_PIXEL_QUALITY,samples);
-    check_search();
+    check_search();check_search_edge();
     check_gpu_staging(102);check_gpu_staging(104);check_gpu_staging(112);
     const char *uploads=getenv("PLEAZYNG_UPLOAD_PAIRS");
     if(uploads){
@@ -558,7 +613,7 @@ int main(int argc,char **argv){
         check_uhd_motion(n);
         check_uhd_upload(n);
     }
-    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
+    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();check_setup_retry();
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);

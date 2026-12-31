@@ -3,7 +3,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE};
+// SESSION_READY_LATE is a prepare-only result. No input was borrowed or
+// work submitted, but the requested session is cached for the next pair.
+enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE,PLZ_REFINE_SESSION_READY_LATE};
 
 // Bound to a decoder while motion smoothing is enabled. Input and output are
 // either reusable host spans or borrowed arena ranges until end_frame.

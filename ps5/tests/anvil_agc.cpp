@@ -139,6 +139,10 @@ static void checkResize(const AgcShaderReflection& ref){
         clock=0;
         return frame.prepare(&frame,quality,w,h,deadline,tick);
     };
+    // Ticks 1/2 precede setup, 3 follows teardown and 4 follows creation.
+    // An expired cache hit must not receive another setup retry.
+    if(prepare(2,240,144,4)!=PLZ_REFINE_SESSION_READY_LATE || frame.input || frame.output ||
+       frame.end_frame || prepare(2,240,144,3)!=PLZ_REFINE_DEADLINE)std::exit(1);
     if(prepare(2,240,144,0)!=PLZ_REFINE_APPLIED || !plz_compute_matches(&frame,2,240,144))std::exit(1);
     float *input=frame.input,*output=frame.output;
     if(prepare(2,128,80,3)!=PLZ_REFINE_DEADLINE || frame.input!=input || frame.output!=output ||

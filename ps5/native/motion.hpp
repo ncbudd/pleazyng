@@ -729,7 +729,7 @@ typedef struct {
     plz_flow_job work;
     plz_compute *compute;
     int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped, anvil_factor;
-    int anvil_gpu, anvil_unavailable, pixel_used;
+    int anvil_gpu, anvil_unavailable, pixel_used, retried_setup;
     plz_anvil_fast_policy fast;
     AVSliceThread *workers;
     plz_refinement *refine;
@@ -748,7 +748,7 @@ static void plz_motion_reset(plz_motion *s){
     s->compute=NULL;
     s->fast=(plz_anvil_fast_policy){0};
     s->pixel_used=s->anvil_gpu=s->anvil_unavailable=s->anvil_factor=0;
-    s->queued=s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=s->backoff=0;
+    s->queued=s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=s->backoff=s->retried_setup=0;
 }
 
 static unsigned plz_weight(int zero,int best,int second,int motion){
@@ -816,26 +816,34 @@ static inline void plz_sad_row(const AVFrame *a,const AVFrame *b,int x,int y,int
 
 // Each half of a 256-bit load covers eight candidates for a sample
 // eight pixels apart from its partner. Reverse A within each half.
-// The ninth candidate is still scalar to avoid reading row padding.
+// The ninth displacement uses every fourth word of two overlapping
+// windows. Align those words within each 64-bit lane before summing.
 __attribute__((target("avx2")))
 static void plz_sad_row_avx2(const AVFrame *a,const AVFrame *b,int x,int y,int dy,uint16_t costs[9]){
     const int ten=b->format==AV_PIX_FMT_YUV420P10LE;
     const __m256i reverse=_mm256_broadcastsi128_si256(
         _mm_setr_epi8(14,15,12,13,10,11,8,9,6,7,4,5,2,3,0,1));
     __m256i sum=_mm256_setzero_si256();
-    int edge=0;
+    __m256i edge=_mm256_setzero_si256();
     for(int j=2;j<16;j+=4){
         const uint8_t *p=a->data[0]+(y+j-dy)*a->linesize[0];
         const uint8_t *q=b->data[0]+(y+j+dy)*b->linesize[0];
+        __m256i l4,r4;
+        if(ten){
+            l4=_mm256_loadu_si256((const __m256i*)((const uint16_t*)p+x-2));
+            r4=_mm256_loadu_si256((const __m256i*)((const uint16_t*)q+x+3));
+        }else{
+            l4=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p+x-2)));
+            r4=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(q+x+3)));
+        }
+        edge=_mm256_add_epi16(edge,_mm256_abs_epi16(_mm256_sub_epi16(l4,_mm256_srli_epi64(r4,48))));
         for(int i=x+2;i<x+8;i+=4){
             __m256i left,right;
             if(ten){
                 const uint16_t *l=(const uint16_t*)p+i,*r=(const uint16_t*)q+i;
-                edge+=abs(l[-4]-r[4])+abs(l[4]-r[12]);
                 left=_mm256_loadu_si256((const __m256i*)(l-3));
                 right=_mm256_loadu_si256((const __m256i*)(r-4));
             }else{
-                edge+=abs(p[i-4]-q[i+4])+abs(p[i+4]-q[i+12]);
                 left=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p+i-3)));
                 right=_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(q+i-4)));
             }
@@ -846,7 +854,9 @@ static void plz_sad_row_avx2(const AVFrame *a,const AVFrame *b,int x,int y,int d
     __m128i total=_mm_add_epi16(_mm256_castsi256_si128(sum),_mm256_extracti128_si256(sum,1));
     if(ten)total=_mm_srli_epi16(_mm_add_epi16(total,_mm_set1_epi16(2)),2);
     _mm_storeu_si128((__m128i*)costs,total);
-    costs[8]=(uint16_t)(ten?(edge+2)>>2:edge);
+    __m128i ends=_mm_add_epi16(_mm256_castsi256_si128(edge),_mm256_extracti128_si256(edge,1));
+    int last=_mm_extract_epi16(ends,0)+_mm_extract_epi16(ends,4);
+    costs[8]=(uint16_t)(ten?(last+2)>>2:last);
 }
 
 // PHMINPOSUW chooses the first minimum, preserving left-to-right ties.
@@ -1028,7 +1038,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     if(!a || !s->previous || a->format!=b->format || a->color_trc!=b->color_trc ||
        a->color_range!=b->color_range || a->colorspace!=b->colorspace || a->width!=b->width || a->height!=b->height || pts<=prev ||
        (uint64_t)pts-(uint64_t)prev<32000 || (uint64_t)pts-(uint64_t)prev>51000){
-        s->anvil_cooldown=s->backoff=0;
+        s->anvil_cooldown=s->backoff=s->retried_setup=0;
         s->fast=(plz_anvil_fast_policy){0};
         goto done;
     }
@@ -1094,9 +1104,16 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         if(result==PLZ_REFINE_UNAVAILABLE && plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
         s->anvil_unavailable=result==PLZ_REFINE_UNAVAILABLE;
         s->anvil_used=result==PLZ_REFINE_APPLIED;
-        s->anvil_deadline=result==PLZ_REFINE_DEADLINE;
+        int setup_late=result==PLZ_REFINE_SESSION_READY_LATE;
+        s->anvil_deadline=setup_late || result==PLZ_REFINE_DEADLINE;
         int missed=s->anvil_deadline || (s->anvil_used && plz_anvil_expired(deadline));
-        if(missed){
+        // A one-time setup cost says nothing about inference speed. Keep
+        // this missed frame in telemetry and retry the same graph once.
+        // Repeated session eviction must still trigger normal backoff.
+        if(setup_late && !s->retried_setup){
+            s->retried_setup=1;
+            s->fast.on_time=0;
+        }else if(missed){
             // Retry the smaller graph on the next pair. Only throttle when
             // there is no cheaper graph left or motion alone ran out of time.
             int reduced=s->quality>=3 && factor<baseFactor*4 && r &&
@@ -1108,6 +1125,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
             // Do not reopen missing weights or a failed provider on every pair.
             s->anvil_cooldown=24;
         }else if(s->anvil_used){
+            s->retried_setup=0;
             s->backoff=0;
             if(s->quality>=3){
                 int64_t elapsed=started?av_gettime_relative()-started:0;
