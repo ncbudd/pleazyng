@@ -133,6 +133,10 @@ struct Panel {
 };
 struct LinkView {
     std::string service,instructions,code,notice,server;
+    struct Server {std::string title,detail;bool action=false;};
+    std::vector<Server> servers;
+    bool selecting=false,finding=false;
+    int selected=0;
     enum class Mode { Active, Expired, Failed };
     struct Qr {
         struct Run { int x,y,length; };

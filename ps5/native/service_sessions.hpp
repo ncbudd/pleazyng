@@ -43,7 +43,7 @@
         return true;
     }
     void restoreServices(){
-        forgetTracking();sonic={};keepSonic=false;
+        forgetTracking();sonic={};keepSonic=false;restoreShelves();loadAlerts();
         if(!vaultReady())return;
         for(bool trakt:{true,false}){
             const char* name=trakt?"trakt":"opensubsonic";

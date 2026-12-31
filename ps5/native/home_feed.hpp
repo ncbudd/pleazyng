@@ -13,7 +13,7 @@
         int cursor=0;
         bool landscape=false;
     };
-    struct HomeQuery {string provider,display,parent,band;};
+    struct HomeQuery {string provider,display,parent,band;unsigned epoch=0;string snapshot{};};
     using HomeClock=std::chrono::steady_clock;
     struct HomeState {
         std::map<string,HomeBand> bands;
@@ -24,10 +24,12 @@
         plztv::HomeView view;
         int selected=0,pending=0,errors=0,cycles=0,spot=0;
         bool dirty=true,touched=false,onHero=false;
-        string lastHero,message;
+        string lastHero,message,episodeNotice;
+        std::set<std::pair<string,string>> alertSources;
         HomeClock::time_point lastInput=HomeClock::now(),rotated=lastInput,transition=lastInput;
     };
     std::shared_ptr<HomeState> dashboard;
+#include "episode_alerts.hpp"
     vector<string> homeOrder{"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
     std::set<string> hiddenBands,hiddenLibraries;
     vector<string> libraryOrder,editingLibraries;
@@ -187,12 +189,14 @@
     }
     void homeCatalog(const HomeQuery& q,const evo_provider_item_t* items,int count){
         auto& d=*dashboard;
+        if(q.band=="episodes" || q.band=="alert-next"){alertResponse(q,items,count);return;}
         for(int i=0;items && i<count && i<128;i++){
             const auto& item=items[i];
             if(!*item.title || !*item.id)continue;
             string id=item.id,title=item.title;
             if(q.band=="servers"){
                 if(id.rfind("srv:",0)!=0 || i>=32)continue;
+                d.alertSources.emplace(q.provider,id);
                 d.todo.push_back({q.provider,title,id,"libraries"});
                 d.todo.push_back({q.provider,title,"plz:resume:"+id,"resume"});
                 d.todo.push_back({q.provider,title,"plz:latest:"+id,"latest"});
@@ -230,7 +234,7 @@
         auto d=dashboard;
         if(d->pending>=2 || d->todo.empty())return;
         auto q=std::move(d->todo.front());d->todo.pop_front();
-        if(hiddenBands.count(q.band))return;
+        if(hiddenBands.count(q.band) || (q.epoch && (!episodeAlerts || q.epoch!=alertGeneration)))return;
         auto *provider=evo_provider_find(q.provider.c_str());
         if(!provider || !provider->list_catalog || !provider->is_configured || !provider->is_configured()){
             ++d->errors;return;
@@ -247,7 +251,7 @@
         };
         const int previous=evo_provider_row_limit();
         const auto &category=request->query.band;
-        evo_provider_set_row_limit(category=="servers" || category=="libraries"?0:24);
+        evo_provider_set_row_limit(request->query.epoch?100:category=="servers" || category=="libraries"?0:24);
         string parent=request->query.parent;
         int status=provider->list_catalog(parent.c_str(),0,callback,request);
         evo_provider_set_row_limit(previous);
@@ -287,6 +291,7 @@
             string id=p->id,name=p->name?p->name:p->id;
             if(id=="plex")d.todo.push_back({id,name,"","servers"});
             else if(id=="jellyfin" || id=="emby"){
+                d.alertSources.emplace(id,"");
                 d.todo.push_back({id,name,"v:resume","resume"});
                 d.todo.push_back({id,name,"v:nextup","nextup"});
                 d.todo.push_back({id,name,"v:latest","latest"});
@@ -370,7 +375,7 @@
         }
         if(!page.homeFeed || !dashboard || reading || busy || game.live() || mosaic.active)return;
         auto &d=*dashboard;
-        if(!overlay && !evo_keyboard_is_open())pumpHome();
+        if(!overlay && !evo_keyboard_is_open()){scheduleAlerts(now);pumpHome();}
         if(d.dirty)syncHomeRows();
         if(d.visible.empty())return;
         auto &band=d.bands[d.visible[d.selected]];
@@ -403,7 +408,7 @@
         view.fade=appearance.still?1.f:std::clamp(std::chrono::duration<float>(now-d.transition).count()/plztv::heroCrossfade,0.f,1.f);
         if(view.fade>=1)view.previous={};
         view.onHero=d.onHero;view.hiddenFocus=overlay;
-        view.notice=!d.message.empty()?d.message:d.pending || !d.todo.empty()?"Updating libraries":d.errors?"Some libraries are offline":"";
+        view.notice=!d.message.empty()?d.message:!d.episodeNotice.empty() && !needsCatalogPin()?d.episodeNotice:d.pending || !d.todo.empty()?"Updating libraries":d.errors?"Some libraries are offline":"";
         std::time_t seconds=std::time(nullptr);std::tm local{};
         view.hero.watched=card.row.watched();
         view.clock.clear();
@@ -470,7 +475,7 @@
         if(d.visible.empty())return false;
         auto& b=d.bands[d.visible[d.selected]];
         int n=int(b.cards.size());
-        d.lastInput=d.rotated=HomeClock::now();d.cycles=0;d.touched=true;d.message.clear();
+        d.lastInput=d.rotated=HomeClock::now();d.cycles=0;d.touched=true;d.message.clear();d.episodeNotice.clear();
         if(keys&Options){
             auto &selected=b.cards[d.onHero?std::clamp(d.spot,0,n-1):b.cursor];
             string ref=selected.key,label=selected.row.label;

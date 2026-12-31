@@ -125,6 +125,16 @@ static void verify_meter(void){
 }
 int main(void){
     verify_meter();
+    int16_t sample[8]={INT16_MIN,16384,-8192,2048,0,0,0,0};
+    plz_compress(sample,1,8);assert(sample[0]==INT16_MIN);
+    pleazyng_set_night(1);plz_compress(sample,1,8);
+    assert(sample[0]==-13312 && sample[1]==6656 && sample[2]==-3328 && sample[3]==832);
+    int16_t quiet[2]={2048,-2048};
+    plz_compress(quiet,1,2);assert(quiet[0]<1024 && quiet[0]==-quiet[1]);
+    pleazyng_audio_reset();assert(plz_night_gain==1.f);
+    for(int i=0;i<24000;i++){quiet[0]=2000;plz_compress(quiet,1,1);}
+    assert(quiet[0]>2900 && quiet[0]<=3000);
+    pleazyng_set_night(0);
     verify_parametric();
     verify_equalizer();
     for(int i=0;i<PLZ_SPEED_COUNT;i++){

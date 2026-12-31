@@ -153,7 +153,7 @@ void evo_keyboard_open(const char*,const char*,int,evo_keyboard_cb callback,void
     assert(!kb);kb=callback;context=user;secret=false;
 }
 void pleazyng_secret_input(const char* title,evo_keyboard_cb callback,void* user,int limit){
-    assert(limit==(std::string(title)=="Spotify access token"?2048:256));
+    assert(limit==(std::string(title)=="Spotify access token" || std::string(title)=="Service access token"?2048:256));
     assert(!kb);kb=callback;context=user;secret=true;
 }
 static evo_net_cb callback;
@@ -189,6 +189,8 @@ static void reply(const std::string& body,int code=200){
 }
 extern "C" unsigned pleazyng_neural_count(){return 0;}
 extern "C" unsigned pleazyng_anvil_count(){return 0;}
+static bool nightEnabled=false;
+extern "C" void pleazyng_set_night(int enabled){nightEnabled=enabled!=0;}
 static int displayMode=0;
 extern "C" int pleazyng_last_display(int* range,int* w,int* h){
     if(displayMode){*range=2;*w=3840;*h=2160;}
@@ -1664,6 +1666,101 @@ struct CompanionPlayer {
     void jumpChapter(int){}
 };
 
+static void trackerChecks(){
+    using namespace plz;
+    using Shelf=Hub::Shelf;
+    Hub h;h.home();
+    auto click=[&](const string& name){
+        for(const auto& r:h.page.rows)if(r.label==name){auto run=r.choose;run();return;}
+        std::fprintf(stderr,"Missing %s in %s\n",name.c_str(),h.page.title.c_str());assert(false);
+    };
+    auto enter=[&](const char* input){assert(kb);kb(input,context);kb=nullptr;h.update();};
+    assert(h.vaultReady() && !h.needsCatalogPin());
+    {
+        using namespace evo::PadButtons;
+        auto prior=server;
+        static evo_provider_items_cb result;
+        static void* data;
+        server.id="plex";server.name="Plex";server.caps=EVO_PROVIDER_CAP_CATALOG;
+        server.list_catalog=[](const char*,int,evo_provider_items_cb cb,void* user){result=cb;data=user;return 0;};
+        plztv::LinkView view;
+        h.openConnectedCatalog(&server);
+        assert(h.linkView(view) && view.selecting && view.finding);
+        h.input(Cross);result(0,nullptr,0,0,data);assert(!h.page.plexServers);
+        h.openConnectedCatalog(&server);result(0,nullptr,0,0,data);
+        assert(h.linkView(view) && !view.finding && view.servers.front().title=="Try again");
+        h.input(Cross);assert(h.linkView(view) && view.finding);
+        evo_provider_item_t row{};row.is_folder=1;
+        std::strcpy(row.title,"Tower");std::strcpy(row.id,"srv:1");
+        result(1,&row,1,0,data);
+        assert(h.linkView(view) && !view.finding && view.servers.front().title=="Tower");
+        h.input(Down);assert(h.linkView(view) && view.selected==1 && view.servers[1].action);
+        h.input(Up);h.input(Cross);assert(!h.page.plexServers && h.busy);
+        result(1,nullptr,0,0,data);h.back();assert(h.page.plexServers);
+        h.input(Circle);server=prior;
+    }
+    h.settingsMenu();click("Notifications");assert(!h.episodeAlerts);
+    click("New episodes of shows I follow");h.loadAlerts();assert(h.episodeAlerts);
+    h.dashboard=std::make_shared<Hub::HomeState>();
+    auto& home=*h.dashboard;home.alertSources.emplace("jellyfin","");
+    auto check=[&](const char* id,bool swap=false){
+        evo_provider_item_t ep{};
+        std::strcpy(ep.plz_series,"Show");std::strcpy(ep.id,id);ep.plz_episode1=2;
+        h.alertDue={};h.scheduleAlerts(Hub::HomeClock::now());
+        assert(home.todo.size()==1);
+        auto query=home.todo.front();home.todo.pop_front();
+        h.alertResponse(query,&ep,1);assert(home.todo.size()==1);
+        query=home.todo.front();home.todo.pop_front();
+        switchedAccount=swap;h.alertResponse(query,&ep,1);switchedAccount=false;
+    };
+    check("i:1");assert(home.episodeNotice.empty());
+    check("i:2",true);assert(home.episodeNotice.empty());
+    check("i:2");assert(home.episodeNotice.find("Show")!=string::npos);
+    home.episodeNotice.clear();check("i:2");assert(home.episodeNotice.empty());
+    h.scheduleAlerts(Hub::HomeClock::now());assert(home.todo.empty());
+    assert(h.enableAlerts(false) && h.enableAlerts(true));check("i:3");assert(home.episodeNotice.empty());
+    assert(h.enableAlerts(false));h.loadAlerts();assert(!h.episodeAlerts);
+    h.back();click("Services");assert(h.page.rows.size()==10 && !callback);
+    click("Simkl");click("Connect");enter("bad&key");assert(!callback && !kb);
+    click("Connect");enter("client");assert(secret);enter("sample.token");
+    assert(verb=="GET" && url.find("https://api.simkl.com/sync/all-items/all/plantowatch?client_id=client")==0 &&
+           url.find("sample.token")==string::npos && header=="Authorization: Bearer sample.token" && range=="simkl-api-key: client");
+    reply(R"({"movies":[{"movie":{"title":"Film"}}],"shows":[{"show":{"title":"Season"}}],"anime":[{"show":{"title":"Anime"}}]})");
+    assert(h.page.rows.size()==3 && h.page.rows[2].label=="Anime");
+    h.back();click("Remember sign-in");h.restoreShelves();
+    assert(h.shelves[0].token=="sample.token" && h.shelves[0].remember);
+    click("Disconnect");h.restoreShelves();assert(h.shelves[0].token.empty());
+    h.watchSources();click("MyAnimeList");click("Connect");assert(secret);enter("token");
+    assert(url.find("https://api.myanimelist.net/v2/users/@me/animelist?status=plan_to_watch")==0);
+    reply(R"({"data":[{"node":{"title":"One"}}],"paging":{"next":"https://other.example/test"}})");
+    click("Next page");assert(url.find("https://api.myanimelist.net/")==0 && url.find("&offset=100")!=string::npos);
+    h.back();reply(R"({"data":[{"node":{"title":"Stale"}}]})");
+    assert(h.page.rows[0].label=="Watchlist" && !h.busy);
+    click("Watchlist");reply("{}",401);assert(h.shelves[size_t(Shelf::Mal)].token.empty());
+    h.watchSources();click("AniList");click("Connect");enter("token");
+    assert(verb=="POST" && url=="https://graphql.anilist.co" && post.find("Viewer")!=string::npos);
+    reply(R"({"data":{"Viewer":{"id":12}}})");
+    assert(post.find("userId:12")!=string::npos && post.find("chunk:1,")!=string::npos);
+    reply(R"({"data":{"MediaListCollection":{"hasNextChunk":true,"lists":[{"entries":[{"media":{"title":{"romaji":"First"}}}]},{"isCustomList":true,"entries":[{"media":{"title":{"english":"Duplicate"}}}]}]}}})");
+    assert(h.page.rows.size()==2 && h.page.rows.front().label=="First");
+    click("Next page");assert(post.find("chunk:2,")!=string::npos);
+    reply(R"({"errors":[{"message":"error"}]})");assert(h.page.hint=="Could not read the service list.");
+    h.watchSources();click("MDBList");click("Connect");enter("token");
+    assert(url=="https://api.mdblist.com/watchlist/items?limit=100&offset=0");
+    reply(R"({"movies":[{"title":"Movie"}],"shows":[],"pagination":{"has_more":true}})");
+    click("Next page");assert(url.find("offset=100")!=string::npos);reply("{}",429);
+    assert(h.page.hint=="Service busy. Try again later.");
+    h.watchSources();click("Hardcover");click("Connect");enter("token");
+    assert(url=="https://api.hardcover.app/v1/graphql" && post.find("me(limit:1)")!=string::npos);
+    reply(R"({"data":{"me":[{"id":23}]}})");assert(post.find("user_id:{_eq:23}")!=string::npos);
+    reply(R"({"data":{"user_books":[{"book":{"title":"A book"},"user_book_status":{"status":"Reading"}}]}})");
+    assert(h.page.rows.size()==1 && h.page.rows[0].detail=="Reading");
+    auto stale=h.page.rows[0].choose;
+    h.restoreShelves();stale();assert(!callback && h.page.rows.front().label=="A book");
+    for(auto& a:h.shelves)assert(a.token.empty() && !a.remember && !a.user);
+    assert(!Hub::validShelfAccess(Shelf::Mdb,"a\nb","") && !Hub::validShelfAccess(Shelf::Simkl,"key",""));
+}
+
 static void subscriptionChecks(){
     using namespace plz;
     Hub h;h.home();
@@ -2007,7 +2104,19 @@ static void companionChecks(){
 // real route builders and focus transitions, without parsing screenshot text.
 static void settingsPanels(){
     plz::Hub hub;
-    hub.home();hub.settingsMenu();
+    hub.home();
+    // Exercise the fields exported by the embedded settings service on a
+    // clean profile. Its minimal test double otherwise has only smoothing.
+    evo::Application::getInstance().settings.portable=R"({
+        "schema":1,"resumePlayback":true,"autoPlayNext":true,"skipSegments":0,
+        "networkBuffer":0,"matchVideoRate":false,"askStream":true,
+        "audioLanguage":0,"audioOutputChannels":0,"audioPassthrough":false,
+        "stereoUpmix":false,"volumeBoost":0,"audioDelayMs":0,"autoSubtitles":true,
+        "subtitleLanguage":0,"subtitleFontFace":0,"subtitleSize":1,"subtitleColor":0,
+        "subtitleBackground":0,"subtitleLift":0,"secondarySubtitlePosition":0,
+        "secondarySubtitleSize":1,"secondarySubtitleColor":0,"secondarySubtitleBackground":0
+    })";
+    hub.settingsMenu();
     assert(hub.page.categories.size()==16);
     for(int category=1;category<=16;++category){
         if(category==2)continue; // Connection management has its own route.
@@ -2063,6 +2172,7 @@ int main(int argc,char** argv){
         original.hiddenBands={"recent","saved"};
         original.hasPlayerSettings=true;
         original.playerSettingsJson="{\"schema\":1,\"motionSmoothing\":6,\"subtitleSize\":3}";
+        original.nightMode=true;
         original.correction.enabled=1;original.correction.db10=-45;original.correction.count=2;
         original.correction.bands[0]={2,18000,-113,123};
         original.correction.bands[1]={0,50,30,10};
@@ -2070,7 +2180,7 @@ int main(int argc,char** argv){
         plz::PortableSettings restored;
         assert(!encoded.empty() && plz::parsePortableSettings(encoded,restored));
         assert(restored.homeKeys=="1023" && restored.foldedTabs==original.foldedTabs);
-        assert(restored.correction.enabled && restored.correction.count==2 && restored.correction.db10==-45 &&
+        assert(restored.nightMode && restored.correction.enabled && restored.correction.count==2 && restored.correction.db10==-45 &&
                restored.correction.bands[0].type==2 && restored.correction.bands[0].q100==123 &&
                restored.correction.bands[1].hz==50 && restored.correction.bands[1].db10==30);
         auto corruptBand=encoded;
@@ -2711,7 +2821,7 @@ int main(int argc,char** argv){
     assert(!access.bind("plex","http://media.example/library/parts/1/file","X-Plex-Token: a",2,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath,"X-Plex-Token: a",0,evo_net_http_get_sync));
     assert(!access.bind("plex",directPath+"?a=1","X-Plex-Token: a",2,evo_net_http_get_sync));
-    dashboardChecks();discoveryChecks();musicChecks();castTransferChecks();subscriptionChecks();
+    dashboardChecks();discoveryChecks();musicChecks();castTransferChecks();subscriptionChecks();trackerChecks();
     h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     {
@@ -2784,20 +2894,29 @@ int main(int argc,char** argv){
     {
         auto& prefs=evo::Application::getInstance().settings;
         auto before=prefs.portable;
-        prefs.portable=R"({"schema":1,"audioLanguage":2,"subtitleSize":1,"audioDelayMs":0,"autoSubtitles":true,"skipSegments":0,"autoPlayNext":true,"motionSmoothing":5})";
-        h.back();click("Audio and subtitles");click("Preferred audio");click("French");
+        prefs.portable=R"({"schema":1,"audioLanguage":2,"audioPassthrough":false,"subtitleSize":1,"audioDelayMs":0,"autoSubtitles":true,"skipSegments":0,"autoPlayNext":true,"motionSmoothing":5})";
+        h.back();click("Audio and subtitles");
+        click("Night mode");assert(h.nightMode && nightEnabled && h.portableSettings().nightMode);
+        click("Send sound untouched to the receiver");assert(h.page.hint=="Turn off Night mode first.");
+        click("Night mode");assert(!h.nightMode && !nightEnabled);
+        click("Send sound untouched to the receiver");click("Night mode");
+        assert(!h.nightMode && h.page.hint=="Turn off audio passthrough first.");
+        click("Send sound untouched to the receiver");
+        click("Advanced");click("Preferred audio");click("French");
         assert(prefs.portable.find("\"audioLanguage\":4")!=std::string::npos);
-        click("Automatic subtitles");click("Off");assert(prefs.portable.find("\"autoSubtitles\":false")!=std::string::npos);
-        click("Audio delay");click("-50 ms");assert(prefs.portable.find("\"audioDelayMs\":-50")!=std::string::npos);
-        click("Subtitle size");auto snapshot=prefs.portable;
+        h.back();click("Subtitle languages");click("Automatic subtitles");click("Off");assert(prefs.portable.find("\"autoSubtitles\":false")!=std::string::npos);
+        h.back();click("Advanced");click("Audio delay");click("-50 ms");assert(prefs.portable.find("\"audioDelayMs\":-50")!=std::string::npos);
+        h.back();click("Subtitle style");click("Subtitle size");auto snapshot=prefs.portable;
         prefs.failNextImport=true;click("Large");
         assert(prefs.portable==snapshot && h.page.title=="Subtitle size");
-        h.back();h.back();click("Playback");click("Playback behavior");click("Intros and credits");click("Ask");
+        h.back();h.back();h.back();click("Playback");click("Playback behavior");click("Intros and credits");click("Ask");
         assert(prefs.portable.find("\"skipSegments\":1")!=std::string::npos);
         assert(prefs.portable.find("\"motionSmoothing\":5")!=std::string::npos);
         prefs.portable=before;h.save();h.back();
     }
     h.back();click("Language");assert(h.page.route==plz::Route::Locale);
+    h.page.pos=1;h.input(PadButtons::Right);assert(h.appearance.textSize==1 && h.page.pos==1);
+    h.input(PadButtons::Left);assert(h.appearance.textSize==0 && h.page.route==plz::Route::Locale);
     click("Text size");click("Large");assert(h.appearance.textSize==1 && h.page.pos==1);
     click("Text size");click("Default");assert(h.appearance.textSize==0);
     bool priorFocus=h.appearance.strongFocus;

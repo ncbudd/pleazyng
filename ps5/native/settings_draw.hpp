@@ -53,7 +53,7 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
         text(f.regular,r.badge,x+w-19.2f,baseline,19.2f,badge-10,on?ink:secondary,Align::right);
     }
     if(v.rows.empty())text(f.regular,v.hint,pane,166,22.4f,right-pane,muted);
-    const float rowPitch=a.textSize?109.f:76.8f;
+    const float rowPitch=a.textSize?109.f:v.settings || !v.version.empty()?72.f:76.8f;
     float y=plztv::settingsTop+(v.settings?12.8f:0.f);
     if(!v.version.empty()){
         auto logo=icon("../icons/icon_pleazyng_compact.png");
@@ -64,13 +64,32 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
     }
     for(size_t i=0;i<v.rows.size();i++){
         const auto& r=v.rows[i];
-        Rect box{pane,y+i*rowPitch,right-pane,rowPitch-6.4f};
+        const int index=v.first+int(i);
+        const bool caption=(current==4 && r.toggle>=0) || (current==12 && index==2) ||
+            (current==1 && index==2);
+        const float extra=caption && !a.textSize?11.2f:0;
+        Rect box{pane,y,right-pane,(a.textSize?102.6f:68.8f)+extra};
+        y+=rowPitch+extra;
         const auto color=r.selected?ink:white,sub=r.selected?ink:muted;
-        if(r.selected)focus(box.inset(-3.2f),10);
+        if(r.selected)focus(box,10);
         else list.bordered_rect(box,10,Color::rgb(0x111215),1.6f,Color::rgb(0x222326));
         const float cy=box.cy(),end=right-19.2f;
         float padding=58;
-        if(r.toggle>=0){
+        const bool segment=v.sections.size()>12 && v.sections[12].selected && (index==1 || index==5);
+        if(segment){
+            float at=end;
+            for(int j=2;j>=0;j--){
+                const char* key=index==1?plztv::textSizeName(j):plztv::clockFormatName(plztv::ClockFormat(j));
+                auto label=std::string(ui::pleazyngLocalizedText(key));
+                float width=std::clamp(f.semibold.measure(label,20.8f)+38.f,120.f,210.f);
+                Rect option{at-width,cy-21.f*factor,width,42.f*factor};
+                bool chosen=label==r.badge;
+                if(chosen)list.rounded_rect(option,option.h/2, color.with_alpha(.14f));
+                text(chosen?f.semibold:f.regular,label,option.cx(),cy+8*factor,20.8f,width-16,color,Align::center);
+                at-=width+6;
+            }
+            padding=end-at+32;
+        }else if(r.toggle>=0){
             const auto track=r.toggle?color:color.with_alpha(.21f);
             list.rounded_rect({end-60.8f,cy-17.6f,60.8f,35.2f},17.6f,track);
             list.circle(end-(r.toggle?17.6f:43.2f),cy,12.8f,r.toggle?(r.selected?white:ink):color);
@@ -85,12 +104,12 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
         }
         // Keep descriptions for choices that need context. A switch's
         // value already has a visual representation on the right.
-        bool detail=!r.description.empty() && r.toggle<0 && r.description!=r.badge;
+        bool detail=!segment && !r.description.empty() && (r.toggle<0 || caption) && r.description!=r.badge;
         text(f.semibold,r.title,pane+19.2f,cy+(detail?-4:8)*factor,22.4f,box.w-padding-27,color);
         if(detail)text(f.regular,r.description,pane+19.2f,cy+21*factor,20.8f,box.w-padding-27,sub);
     }
     if(v.total>int(v.rows.size())){
         const float track=v.rows.size()*rowPitch-6.4f;
-        list.rounded_rect({right+13,y+track*v.first/v.total,4,track*v.rows.size()/v.total},2,muted);
+        list.rounded_rect({right+13,plztv::settingsTop+track*v.first/v.total,4,track*v.rows.size()/v.total},2,muted);
     }
 }

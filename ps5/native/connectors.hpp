@@ -30,6 +30,16 @@
     bool linkView(plztv::LinkView& v)const{
         v={};
         auto *p=pairing.provider;
+        if(visible && page.plexServers && !overlay && !reading && !mosaic.active){
+            v.selecting=true;v.finding=busy;v.selected=page.pos;
+            std::time_t now=std::time(nullptr);std::tm local{};
+            if(appearance.clock && localtime_r(&now,&local))v.clock=plztv::formatClock(local,appearance.clockFormat);
+            if(!busy){
+                v.notice=page.hint;
+                for(auto& row:page.rows)v.servers.push_back({row.label,row.detail,row.kind=="Action"});
+            }
+            return true;
+        }
         if(busy || !visible)return false;
         if(companionShowing()){
             v.companion=true;v.code=companionCode;v.service="Companion remote";
@@ -244,7 +254,7 @@
         string id=p->id;
         if((id=="plex" || id=="jellyfin" || id=="emby") && p->list_catalog &&
            (p->caps&EVO_PROVIDER_CAP_CATALOG)){
-            singleCatalog(p->name?p->name:id,id,"","",0);
+            singleCatalog(p->name?p->name:id,id,"","",0,{},id=="plex");
         }else openSource(p->id);
     }
     void verifyPlexAddress(const evo_provider_t* p,string base,string key){

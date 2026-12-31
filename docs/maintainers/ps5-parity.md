@@ -142,8 +142,8 @@ Music, download and sign-in fixtures use test data. The displayed Plex QR
 uses the Flutter test URL. Production pairing uses the server sign-in session.
 Settings and onboarding use 1920×1080. Music and downloads use 2400×1350.
 
-The strict comparison found **0 exact matches out of 29 tested**. The
-remaining 221 reference images, including component and layout variants,
+The strict comparison found **0 exact matches out of 31 tested**. The
+remaining 219 reference images, including component and layout variants,
 have no corresponding frame in this run. A changed pixel differs in at
 least one RGBA channel. Mean absolute RGB error is a fraction of full scale.
 The average can conceal missing actions, different content and focus changes.
@@ -161,25 +161,27 @@ Companion transitions and authentication flows have separate controller tests.
 | onb-02-plex-link | 138,139 / 2,073,600 | 0.01574 |
 | onb-03-plex-link-expired | 295,426 / 2,073,600 | 0.01254 |
 | onb-04-plex-link-error | 76,356 / 2,073,600 | 0.00934 |
+| onb-05-finding-servers | 257,419 / 2,073,600 | 0.00983 |
+| onb-06-server-picker | 184,868 / 2,073,600 | 0.01634 |
 | onb-08-quick-connect | 127,796 / 2,073,600 | 0.00906 |
 | onb-10-profiles | 75,308 / 2,073,600 | 0.00908 |
 | onb-11-pin | 594,404 / 2,073,600 | 0.00689 |
 | onb-12-pin-wrong | 595,247 / 2,073,600 | 0.00730 |
-| set-01-root-profiles | 92,611 / 2,073,600 | 0.01250 |
-| set-04-playback | 515,512 / 2,073,600 | 0.03692 |
-| set-06-audio-subs | 546,070 / 2,073,600 | 0.02982 |
-| set-09-home-sidebar | 220,713 / 2,073,600 | 0.02545 |
-| set-10-appearance | 350,129 / 2,073,600 | 0.03133 |
-| set-14-language | 278,859 / 2,073,600 | 0.02751 |
-| set-15-remote-buttons | 629,595 / 2,073,600 | 0.03323 |
-| set-16-live-tv | 434,334 / 2,073,600 | 0.02562 |
-| set-20-downloads | 300,755 / 2,073,600 | 0.02630 |
-| set-21-services | 346,359 / 2,073,600 | 0.03179 |
-| set-25-parental | 357,184 / 2,073,600 | 0.02355 |
-| set-27-notifications | 336,495 / 2,073,600 | 0.05306 |
-| set-28-system | 309,163 / 2,073,600 | 0.02808 |
-| set-31-help | 464,966 / 2,073,600 | 0.03657 |
-| set-34-about | 447,347 / 2,073,600 | 0.03042 |
+| set-01-root-profiles | 90,612 / 2,073,600 | 0.01240 |
+| set-04-playback | 490,591 / 2,073,600 | 0.03168 |
+| set-06-audio-subs | 199,775 / 2,073,600 | 0.01543 |
+| set-09-home-sidebar | 199,182 / 2,073,600 | 0.02020 |
+| set-10-appearance | 316,183 / 2,073,600 | 0.02563 |
+| set-14-language | 149,983 / 2,073,600 | 0.01551 |
+| set-15-remote-buttons | 605,720 / 2,073,600 | 0.02823 |
+| set-16-live-tv | 416,495 / 2,073,600 | 0.02079 |
+| set-20-downloads | 282,018 / 2,073,600 | 0.02129 |
+| set-21-services | 205,708 / 2,073,600 | 0.01550 |
+| set-25-parental | 339,242 / 2,073,600 | 0.01863 |
+| set-27-notifications | 149,325 / 2,073,600 | 0.04369 |
+| set-28-system | 269,345 / 2,073,600 | 0.01749 |
+| set-31-help | 470,597 / 2,073,600 | 0.03733 |
+| set-34-about | 377,772 / 2,073,600 | 0.02539 |
 
 The music backdrop, font rasterization, action icons and grouping in
 Downloads still differ. The two Settings implementations also have
@@ -255,7 +257,7 @@ set has not been audited end to end against Flutter behavior.
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. Per-channel PIN locks are persisted for IPTV, Xtream, Jellyfin and Emby; the provider player gates direct channel activation and Hub routes gate Multiview, saved picks and Watch Together. | Compare remaining feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Versioned USB backup/restore now includes portable Hub and embedded-player presentation, playback, subtitle and audio preferences, validates the full file before applying it, and preserves compatibility with older Hub-only backups. | App localization, profile-scoped episode notifications and cloud sync for embedded-player preferences remain open. Player server/listener setup stays local to the console. The TV remote editor is in scope. Native remapping currently covers four Home commands. Player, game and general shortcuts are separate. Parental playback and channel locks still need console acceptance. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Versioned USB backup/restore now includes portable Hub and embedded-player presentation, playback, subtitle and audio preferences, validates the full file before applying it, and preserves compatibility with older Hub-only backups. | App localization, per-library episode alert checks and cloud sync for embedded-player preferences remain open. Player server/listener setup stays local to the console. The TV remote editor is in scope. Native remapping currently covers four Home commands. Player, game and general shortcuts are separate. Parental playback and channel locks still need console acceptance. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -274,7 +276,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   profiles rebinds the provider registry and invalidates pending sign-ins;
   deleting a profile removes its encrypted provider records and any claimed
   legacy file. Parental controls remain console-wide. Multiple connections per
-  provider, Plex Home member switching, episode notifications and ownership
+  provider, Plex Home member switching and ownership
   of downloaded files and player recents are still open. PIN-protected active
   profiles require selection on startup. Other profiles can opt into the
   chooser through the Profiles screen.
@@ -299,8 +301,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   remains open. The same 37 catalogs now cover matching native Hub, embedded
   player UI-kit, settings-row labels and static RML page copy. Dynamic media
   titles and provider text bypass translation; catalog-missing or ambiguous
-  strings remain open. Native equivalents remain open for profile-scoped episode
-  notifications. Home button swaps and resets are available from Remote
+  strings remain open. Home can show a profile-specific episode notice after a
+  successful baseline. Every 30 minutes while Home is active, the console
+  checks recently added episodes against Next Up for the same server account.
+  It stores opaque show and episode keys in the profile vault. It does not
+  enumerate all seasons to verify watch history or poll each library separately. Home button swaps and resets are available from Remote
   and buttons. Shortcuts outside Home still need comparison. The native Help
   pages cover controller basics, playback diagnostics, recent local activity
   and problem reports. The activity viewer reapplies the embedded player's
@@ -377,11 +382,22 @@ tests. Keep device-only qualifications in the console acceptance section of
   The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
   compares Now Playing, Lyrics, Play on and History against the Flutter reference images.
   Pass `--panels` to include the profile settings, album and download queue
-  fixtures. Add `--onboarding` for eight welcome, sign-in and profile states.
+  fixtures. Add `--onboarding` for ten welcome, sign-in, server and profile states.
   Use `--settings-controller` with the host controller for the other Settings categories.
   The native renderer still differs in typography, icons, cover
   processing, category badges, action choices and grouping of downloads.
   The comparison returns a failure on any pixel difference.
+- **Service lists** in Settings and Watchlist sources include Simkl, AniList,
+  MyAnimeList, MDBList and Hardcover. A masked access token opens the list.
+  Simkl also needs its client ID. The first four show saved or planned titles.
+  Hardcover shows books with their reading status. Selecting a title searches
+  the console and connected libraries. These five adapters are read-only.
+  Interactive provider authorization, automatic renewal, edits and scrobbling
+  still differ from Flutter. The tests use simulated service responses.
+- **Audio and subtitles** separates language, style, channel, passthrough and
+  music preferences. Night mode uses linked gain across the 48 kHz PCM mix
+  and skips the bitstream path. The embedded player exposes a single preferred
+  subtitle language. The ordered fallback list still needs a native equivalent.
 - **Subscription playback** uses the authorized player's audio output. Under
   Music → Apple Music, pair an iPhone through the companion remote and enable
   the music button on that phone. Access ends on disconnect. The phone searches

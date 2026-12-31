@@ -201,6 +201,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool keyboard=true,splitSearch=false;
     Action options{},find{},hold{};
     string galleryHelp{};
+    bool plexServers=false;
     std::chrono::steady_clock::time_point plexRetry{};
     plztv::LinkView::Mode plexLink=plztv::LinkView::Mode::Active;
 };
@@ -966,7 +967,7 @@ struct Hub {
         value.clockFormat=static_cast<int>(appearance.clockFormat);
         value.posterBadges=appearance.badges;
         value.streaming=padControls;
-        value.correction=correction;
+        value.correction=correction;value.nightMode=nightMode;
         value.directHeight=pcQuality.height;
         value.directFps=pcQuality.fps;
         value.directHevc=pcQuality.hevc;
@@ -1118,6 +1119,7 @@ struct Hub {
     }
     bool resetNativeSettings(){
         homeKeys="0123";foldedTabs.clear();
+        nightMode=false;pleazyng_set_night(0);
         appearance={};catalogList=false;pcQuality={};padControls={};correction={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
         hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
@@ -1752,6 +1754,7 @@ struct Hub {
 #include "request_inbox.hpp"
 #include "service_lists.hpp"
 #include "service_sessions.hpp"
+#include "tracker_shelves.hpp"
 #include "server_playlists.hpp"
 #include "plex_sharing.hpp"
 #include "music_history.hpp"
@@ -2026,7 +2029,7 @@ struct Hub {
         show("Switch to game streaming","Reopen Pleazyng to return to your media.");
         add("Cancel","Keep browsing","",[this]{back();});
         add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
-            session.clear();sonic={};keepSonic=false;forgetTracking();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
+            session.clear();sonic={};keepSonic=false;forgetTracking();shelves={};forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
             int code=sceSystemServiceLoadExec(path,nullptr);
             home();
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";
@@ -2143,6 +2146,15 @@ struct Hub {
         }
         if(evo_keyboard_is_open())return true;
         if(page.profileGrid && !overlay && !reading && !mosaic.active)return pickerInput(keys);
+        if(page.plexServers && !overlay && !reading && !mosaic.active){
+            if((keys&PadButtons::Circle) || (busy && (keys&PadButtons::Cross)))back();
+            else if(!busy && !page.rows.empty()){
+                if(keys&PadButtons::Up)page.pos=std::max(0,page.pos-1);
+                else if(keys&PadButtons::Down)page.pos=std::min(int(page.rows.size())-1,page.pos+1);
+                else if(keys&PadButtons::Cross){auto fn=page.rows[page.pos].choose;fn();}
+            }
+            return true;
+        }
         if(auto p=pairing.provider){
             if(keys&PadButtons::Circle)back();
             else if(!busy && (keys&PadButtons::Triangle))startPairing(p,false);

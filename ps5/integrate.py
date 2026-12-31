@@ -360,7 +360,8 @@ def plex_home(app):
             static const struct { const char *prefix, *path; } homes[] = {
                 {"plz:resume:", "/hubs?identifier=home.continue&count=24"},
                 {"plz:nextup:", "/hubs?identifier=home.ondeck&count=24"},
-                {"plz:latest:", "/library/recentlyAdded"}
+                {"plz:latest:", "/library/recentlyAdded"},
+                {"plz:episodes:", "/library/recentlyAdded?type=4"}
             };
             for (size_t i=0; i<sizeof homes/sizeof homes[0]; ++i) {
                 size_t length=strlen(homes[i].prefix);
@@ -401,6 +402,13 @@ def integrate(app):
     # Ask the server for its source image, including the backdrop. The TV
     # renderer fits artwork to its final bounds after decoding it.
     images=app / "addons/src/addon_emby.c"
+    replace(images,'    if (!strcmp(parent_id, "v:latest")) {', """    if (!strcmp(parent_id, "plz:episodes")) {
+        if (page > 0) return -1;
+        snprintf(path, sizeof path, "/Users/%s/Items/Latest?Limit=100&GroupItems=false&IncludeItemTypes=Episode&%s",
+                 uid, MS_FIELDS);
+        return items_request(c, path, CTX_MIXED, 0, 0, cb, ud);
+    }
+    if (!strcmp(parent_id, "v:latest")) {""")
     source=images.read_text()
     source,n=re.subn(r'(/Images/(?:Primary|Backdrop|Thumb|Logo))\?max(?:Height|Width)=\d+(?:&quality=\d+&format=jpg)?',r'\1',source)
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")

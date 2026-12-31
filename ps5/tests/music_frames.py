@@ -86,7 +86,7 @@ def main():
             cases.extend((f"set-{label}-1200.png", [f"set-{index}"], icons[0 if index == 1 else 1:] + (["pleazyng_compact"] if index == 16 else [])) for index, label in settings.items())
         if args.onboarding:
             for screen in ("01-welcome", "02-plex-link", "03-plex-link-expired", "04-plex-link-error",
-                           "08-quick-connect", "10-profiles", "11-pin", "12-pin-wrong"):
+                           "05-finding-servers", "06-server-picker", "08-quick-connect", "10-profiles", "11-pin", "12-pin-wrong"):
                 name = "onb-" + screen
                 icons = ["pleazyng_compact"] if int(screen[:2]) < 10 else []
                 cases.append((name + "-1200.png", [name], icons))

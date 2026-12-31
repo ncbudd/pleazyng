@@ -123,6 +123,7 @@
                 forgetTracking();watchSources(false);
             });
         }
+        shelfRows();
         for(auto* src:connected(false)){
             string id=src->id;
             if(id=="jellyfin" || id=="emby"){

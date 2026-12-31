@@ -44,6 +44,30 @@ static void plz_measure(const int16_t *samples,int frames,int channels){
 static unsigned plz_audio_epoch;
 static pthread_mutex_t plz_pcm_lock=PTHREAD_MUTEX_INITIALIZER;
 
+// Linked-channel compression on decoded PCM. Catch peaks immediately and
+// release over about 160 ms at 48 kHz. Gain stays equal across the speakers.
+static int plz_night;
+static float plz_night_gain=1.f;
+void pleazyng_set_night(int enabled){
+    pthread_mutex_lock(&plz_pcm_lock);
+    plz_night=enabled!=0;
+    plz_night_gain=1.f;
+    pthread_mutex_unlock(&plz_pcm_lock);
+}
+static void plz_compress(int16_t *pcm,int frames,int channels){
+    if(!plz_night || channels<1 || channels>PLZ_CHANNELS)return;
+    for(int i=0;i<frames;i++,pcm+=channels){
+        int peak=0;
+        for(int c=0;c<channels;c++){
+            int v=pcm[c];if(v<0)v=-v;
+            if(v>peak)peak=v;
+        }
+        float target=peak<=4096?1.5f:(6144.f+(peak-4096)*.25f)/peak;
+        if(target<plz_night_gain)plz_night_gain=target;
+        else plz_night_gain+=(target-plz_night_gain)*(1.f/7680.f);
+        for(int c=0;c<channels;c++)pcm[c]=(int16_t)(pcm[c]*plz_night_gain);
+    }
+}
 void pleazyng_set_curve(const int *v){
     pthread_mutex_lock(&plz_pcm_lock);
     plz_eq_configure(&plz_eq,v,&plz_param);
@@ -74,6 +98,7 @@ void pleazyng_audio_reset(void){
     ++plz_audio_epoch;
     __atomic_store_n(&plz_level,0,__ATOMIC_RELAXED);
     plz_eq.channels=0;
+    plz_night_gain=1.f;
     plz_pcm.channels=0;
     plz_pcm.history=plz_pcm.cursor=plz_pcm.waiting=0;
     audio_queue_read=audio_queue_write=0;
@@ -96,6 +121,7 @@ static int plz_audio_pull(unsigned *epoch){
     }
     if(used){
         plz_eq_process(&plz_eq,plz_pcm.output,PLZ_GRAIN,evo_audio_channels);
+        plz_compress(plz_pcm.output,PLZ_GRAIN,evo_audio_channels);
         // Attenuate decoded PCM only. The bitstream path never enters this ring.
         int level=pleazyng_volume();
         if(level!=100)for(int i=0;i<PLZ_GRAIN*evo_audio_channels && i<PLZ_GRAIN*PLZ_CHANNELS;++i)

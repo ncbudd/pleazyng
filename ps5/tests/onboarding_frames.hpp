@@ -47,7 +47,15 @@ static void onboardingFrame(const std::string& name,hui::gfx::DrawList& list,
     }
     plztv::LinkView v;
     v.clock="8:31 PM";
-    if(number==8){
+    if(number==5 || number==6){
+        v.clock="8:33 PM";
+        v.selecting=true;v.finding=number==5;
+        v.notice="You can add or switch servers later in Settings.";
+        v.servers={{"Tower","Yours · On this network"},{"Cabin","Shared by Sam · Away from home"},
+                   {"Garage NAS","Yours · Last seen 3 days ago"},
+                   {"Add a server by address","",true},{"Sign in with a different account","",true}};
+        overlay::pleazyngPlexServers(list,fonts,v,0,true);
+    }else if(number==8){
         v.clock="8:37 PM";v.code="482913";v.service="Jellyfin 10.10";v.server="tower.local:8096";
         v.quick=v.password=true;
         overlay::pleazyngQuickConnect(list,fonts,v);

@@ -136,3 +136,60 @@ static void pleazyngQuickConnect(DrawList& list,const ui::Fonts& f,const plztv::
     if(v.password)button(81.6f,318.4f,"Use a password instead",!v.newCode);
     button(v.password?420.8f:81.6f,208.f,"Get a new code",v.newCode || !v.password);
 }
+
+static void pleazyngPlexServers(DrawList& list,const ui::Fonts& f,const plztv::LinkView& v,
+                               float now,bool still){
+    const auto bg=Color::rgb(plztv::canvas),fg=Color::rgb(plztv::platinum);
+    const auto muted=Color::rgb(plztv::textSecondary);
+    auto tr=[](const char* s){return std::string(ui::pleazyngLocalizedText(s));};
+    auto text=[&](const ui::FontRef& font,const std::string& s,float x,float y,float size,float width,Color color){
+        ui::text(list,font,fit(font,s,size,width),x,y,size,color);
+    };
+    list.rounded_rect({0,0,1920,1080},0,bg);
+    text(f.semibold,"Pleazyng",129,72,25.6f,600,fg);
+    if(!v.clock.empty())ui::text(list,f.semibold,v.clock,1843,68,20.8f,fg,Align::right);
+    text(f.semibold,tr(v.finding?"Sign in to Plex":"Choose a server"),76.8f,174,41.6f,1610,fg);
+    if(v.finding){
+        list.line(79,232,86,239,2,fg);list.line(86,239,100,222,2,fg);
+        text(f.semibold,tr("Signed in to Plex"),113,240,22.4f,1100,fg);
+        list.circle(111,330,32,fg.with_alpha(.16f));list.circle(111,330,28,bg);
+        list.arc(111,330,30,4,still?0:now*4,1.9f,fg);
+        text(f.semibold,tr("Finding your servers"),164,320,28.8f,1350,fg);
+        text(f.regular,tr("Looking for available Plex Media Servers."),164,361,22.4f,1470,muted);
+        for(int i=0;i<3;i++)list.rounded_rect({76.8f,417.6f+94.4f*i,832,83.2f},14,fg.with_alpha(.095f));
+        list.rounded_rect({81.6f,718.4f,122,57.6f},10,fg);
+        text(f.semibold,tr("Cancel"),104,756,20.8f,95,bg);
+        return;
+    }
+    text(f.regular,tr(v.notice.c_str()),76.8f,215,22.4f,1690,muted);
+    const int count=int(v.servers.size());
+    const int first=std::clamp(v.selected-4,0,std::max(0,count-9));
+    float y=257.6f;
+    for(int i=first;i<std::min(first+9,count);++i){
+        const auto& r=v.servers[i];
+        bool on=v.selected==i;
+        Color color=on?bg:fg;
+        if(r.action && i>0 && !v.servers[i-1].action){
+            y+=22;
+            list.rounded_rect({76.8f,y,832,1.6f},0,fg.with_alpha(.14f));y+=14;
+        }
+        Rect box{76.8f,y,832,r.action?56.f:70.4f};
+        if(on)list.rounded_rect(box,11,fg);
+        float cy=box.cy();
+        if(r.action){
+            list.line(99,cy,117,cy,1.8f,color);list.line(108,cy-9,108,cy+9,1.8f,color);
+            text(f.semibold,r.title,138,cy+8,22.4f,695,color);
+        }else{
+            for(int n:{-1,1})list.bordered_rect({98,cy+n*6-4.4f,21,8.8f},2,bg.with_alpha(0),1.6f,color);
+            text(f.semibold,r.title,138,cy-3,22.4f,695,color);
+            text(f.regular,r.detail,138,cy+21,19.2f,695,on?bg:muted);
+            if(on){
+                list.rounded_rect({953.6f,257.6f,505.6f,147.2f},18,fg.with_alpha(.075f));
+                text(f.semibold,r.title,984,318,28.8f,440,fg);
+                text(f.regular,r.detail,984,364,20.8f,440,muted);
+            }
+        }
+        list.line(875,cy-6,881,cy,1.7f,color);list.line(881,cy,875,cy+6,1.7f,color);
+        y+=box.h+6.4f;
+    }
+}

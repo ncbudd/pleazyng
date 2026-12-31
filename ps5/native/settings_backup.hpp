@@ -112,6 +112,7 @@ inline bool writeCorrection(cJSON *settings,const PlzParametric& p){
 }
 struct PortableSettings {
     PlzParametric correction{};
+    bool nightMode=false;
     StreamControls streaming;
     std::string homeKeys="0123";
     std::vector<std::string> foldedTabs;
@@ -200,6 +201,7 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("autoFel",next.autoFel) &&
         boolean("groupByServer",next.groupByServer) &&
         boolean("rotateHome",next.rotateHome);
+    if(cJSON_GetObjectItemCaseSensitive(settings,"nightMode"))valid=valid && boolean("nightMode",next.nightMode);
     if(auto keys=cJSON_GetObjectItemCaseSensitive(settings,"homeKeys")){
         if(!cJSON_IsString(keys) || !keys->valuestring || std::strlen(keys->valuestring)!=4)valid=false;
         else{
@@ -265,6 +267,7 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddItemToObject(settings,"homeClock",cJSON_CreateBool(value.homeClock));
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
+    cJSON_AddItemToObject(settings,"nightMode",cJSON_CreateBool(value.nightMode));
     if(!writeCorrection(settings,value.correction)){cJSON_Delete(root);return {};}
     value.streaming.writeTo(settings);
     cJSON_AddNumberToObject(settings,"directHeight",value.directHeight);

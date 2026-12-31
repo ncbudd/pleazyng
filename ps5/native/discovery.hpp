@@ -27,6 +27,21 @@
         if(--looking==0){
             loading="Connecting";busy=false;
             page.hint=errors?"Some servers were unavailable. Check Media servers.":"Select a result to browse, play or add to Multiview.";
+            if(page.plexServers){
+                page.browse.reset();
+                page.hint=errors?"Could not reach Plex. Try again.":page.rows.empty()?"No servers found.":
+                    "You can add or switch servers later in Settings.";
+                if(errors || page.rows.empty())add("Try again","","",[this]{
+                    back();
+                    if(auto p=evo_provider_find("plex"))openConnectedCatalog(p);
+                },{},nullptr,"Action");
+                if(auto p=evo_provider_find("plex")){
+                    add("Add a server by address","","",[this,p]{back();plexAddress(p);},{},nullptr,"Action");
+                    if(p->qc_start && p->qc_poll && p->qc_cancel)
+                        add("Sign in with a different account","","",[this,p]{back();startPairing(p);},{},nullptr,"Action");
+                }
+                return;
+            }
             if(page.browse){
                 auto current=page.browse;
                 current->errors=errors!=0;
@@ -244,11 +259,13 @@
         }
         return false;
     }
-    void singleCatalog(const string& title,const string& id,string query,string parent,int number,string focusEntry={}){
+    void singleCatalog(const string& title,const string& id,string query,string parent,int number,string focusEntry={},bool servers=false){
         auto *p=evo_provider_find(id.c_str());
         if(!p){page.hint="Server is unavailable";return;}
         show(title,"Browsing "+id);page.gallery=true;page.browse=std::make_shared<Browse>();page.browse->query=query;looking=1;errors=0;busy=true;
         page.browse->provider=id;page.browse->parent=parent;page.browse->number=number;
+        page.plexServers=servers && id=="plex" && parent.empty() && query.empty();
+        if(page.plexServers)page.gallery=false;
         page.browse->focusEntry=std::move(focusEntry);
         for(string op:{"artists","artist","albums","songs","mix","newmusic","popular","audiolists"})
             if(parent.rfind("plzview:"+op+":",0)==0)page.browse->musicView=true;

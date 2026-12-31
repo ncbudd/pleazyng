@@ -99,6 +99,27 @@ The normal controller suite simulates account responses. It exercises the app HT
 16. Enable Apple Music on a paired iPhone and allow MusicKit access. Search twice from Music on PS5, try a stale selection and start a current result. Check pause, previous, next and stop on the handset. Replace the queue locally and verify that remote controls lose ownership. Reconnect and confirm a fresh opt-in is needed.
 17. In Music → Spotify Connect enter a temporary Premium user access token, select an available player and search. Verify playback on that device. Check expired credentials, unavailable devices, restrictions and rate limits. Disconnect and switch profiles. Confirm the token is absent from saved state and logs.
 
+## TV settings and services
+
+1. In Settings → Services and accounts, open Simkl, AniList, MyAnimeList,
+   MDBList and Hardcover. Use a service access token. For Simkl first enter
+   the matching client ID. Choose a title to search, return to the same page
+   and check pagination. Verify that Back during a request cannot replace the
+   new screen. Repeat from Watchlist sources. Check expiry, profile changes,
+   opt-in saved sign-in, forgetting the saved copy and disconnecting.
+2. Turn on new episode alerts in Settings → Notifications. Open Home, let
+   it finish loading and verify a quiet first scan. Add a new episode of a
+   previously seen show that the server also reports as Next Up. Select
+   Check now, return to Home and look for a single notice. Repeat with an
+   unchanged list, another account and after disabling and re-enabling.
+3. Toggle Night mode on decoded audio, change profile, then return. Check
+   that audio passthrough cannot be enabled in this menu at the same time.
+   Back up the settings and check restoration. The compressor uses the same
+   gain for all decoded channels and resets after seeking.
+4. Open Plex after sign-in. Cancel discovery, retry a failed lookup, choose
+   a server and use Back to return to it. Check a direct HTTPS connection
+   and the option to start a new sign-in.
+
 ## Music frame comparison without a console
 
 On Linux with Mesa software OpenGL 4.5, EGL development headers, g++ and
@@ -116,7 +137,8 @@ changed pixels across RGBA and measures the mean absolute RGB channel error
 as a fraction of full scale. Each capture has a separate RGB difference image.
 For coverage of the profile settings, album and queued download renderers,
 pass `--panels`. This also needs the deployed icons in the prepared player.
-Pass `--onboarding` to include Welcome, three Plex sign-in states, Jellyfin
+Pass `--onboarding` to include Welcome, three Plex sign-in states,
+server discovery and selection, Jellyfin
 Quick Connect, profile selection and two PIN states. The QR data and codes
 come from the Flutter test. No live account is used. To also navigate and
 project each comparable Settings category with the native controller, run

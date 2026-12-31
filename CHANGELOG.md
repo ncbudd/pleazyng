@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- PS5 now has a Plex server picker with cancel and retry, and separate subtitle, audio and music controls. Night mode reduces peaks in decoded audio.
+- PS5 can show new episode alerts when Home is open. Turn them on in Settings → Notifications for each profile.
+- PS5 adds read-only lists for Simkl, AniList, MyAnimeList, MDBList and Hardcover. Select a title to search connected libraries. Sign-in stays in memory unless you choose to save it in the encrypted profile store.
+
 - PS5 shows profile tiles and a controller PIN pad at sign-in. Jellyfin Quick Connect shows its code on a dedicated screen. Plex sign-in offers a timed retry after a connection failure.
 - PS5 Settings groups language and accessibility controls together, adds a shortcut reset and exposes startup and service actions in their TV categories.
 

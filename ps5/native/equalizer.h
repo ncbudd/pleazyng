@@ -32,6 +32,7 @@ static inline int plz_valid_param(const PlzParametric *p){
 #ifdef __cplusplus
 extern "C" {
 #endif
+void pleazyng_set_night(int enabled);
 void pleazyng_set_curve(const int *v);
 void pleazyng_set_parametric(const PlzParametric *p);
 #ifdef __cplusplus

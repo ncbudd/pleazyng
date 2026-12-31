@@ -197,7 +197,7 @@
         appearance.clockFormat=static_cast<plztv::ClockFormat>(value.clockFormat);
         appearance.badges=value.posterBadges;
         padControls=value.streaming;
-        correction=value.correction;
+        correction=value.correction;nightMode=value.nightMode;pleazyng_set_night(nightMode);
         pcQuality.mbps=padControls.mbps;
         pcQuality.height=value.directHeight;
         pcQuality.fps=value.directFps;

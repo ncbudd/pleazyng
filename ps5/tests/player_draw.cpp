@@ -23,6 +23,11 @@ int main(int argc,char** argv){
             overlay::pleazyngPicker(layer,ctx.fonts,panel,a);
             LinkView link;link.password=true;link.quick=true;link.code="482913";link.server=panel.query;
             overlay::pleazyngQuickConnect(layer,ctx.fonts,link);
+            link.servers.assign(18,{panel.query,panel.query,false});link.selected=selected;
+            link.servers.back().action=true;
+            for(bool loading:{false,true}){
+                link.finding=loading;overlay::pleazyngPlexServers(layer,ctx.fonts,link,0,true);
+            }
             for(const auto& q:layer.instances())if(q.params[3]==float(hui::gfx::Shape::glyph)){
                 assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
                 assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
@@ -43,8 +48,8 @@ int main(int argc,char** argv){
                     assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
                     if(q.rect[0]<settingsDivider)assert(q.rect[0]+q.rect[2]<=settingsDivider);
                 }
-                if(std::abs(q.rect[0]-(category?settingsCategoryLeft:settingsPaneLeft-3.2f))<.1f &&
-                   std::abs(q.rect[2]-(category?settingsCategoryWidth:1920-settingsRightInset-settingsPaneLeft+6.4f))<.1f &&
+                if(std::abs(q.rect[0]-(category?settingsCategoryLeft:settingsPaneLeft))<.1f &&
+                   std::abs(q.rect[2]-(category?settingsCategoryWidth:1920-settingsRightInset-settingsPaneLeft))<.1f &&
                    (category?q.rect[1]>850:q.rect[1]>190 && q.rect[1]<240))focus=true;
             }
             assert(focus);

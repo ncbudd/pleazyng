@@ -19,8 +19,9 @@ extern "C" bool pleazyng_link_view(plztv::LinkView*);
 static bool pleazyngLink(DrawList &list,const Context &ctx){
     plztv::LinkView v;
     if(!pleazyng_link_view(&v))return false;
-    if(v.plex || v.quick){
-        if(v.quick)pleazyngQuickConnect(list,ctx.fonts,v);
+    if(v.selecting || v.plex || v.quick){
+        if(v.selecting)pleazyngPlexServers(list,ctx.fonts,v,ctx.time,pleazyng_appearance()->still);
+        else if(v.quick)pleazyngQuickConnect(list,ctx.fonts,v);
         else pleazyngPlexLink(list,ctx.fonts,v,ctx.time,pleazyng_appearance()->still);
         if(auto logo=ctx.textures.icon("../icons/icon_pleazyng_compact.png"))
             list.image(logo,{76.8f,43.2f,36.8f,36.8f},::hui::gfx::kFullUv,kWhite);

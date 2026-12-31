@@ -187,22 +187,21 @@
             add("Trakt","Connect, browse or manage the Trakt watchlist",traktAccess.empty()?"Not connected":"Connected",
                 [this]{if(traktAccess.empty())traktConnect();else watchSources();});
             add("Seerr requests","Discover and request movies or series",apiKey.empty()?"Not connected":"Connected",[this]{seerr();});
+            shelfRows();
             add("Files and podcasts","Local and network sources","",[this]{connectors();});
-            add("Streaming and cast","Music services, speakers and Cast","",[this]{musicHome();});
-            add("Pleazyng account","Account and lifetime access","",[this]{account();});
-            add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
-            add("Watch Together","Rooms and relay settings","",[this]{partyMenu();});
-            add("Games","Moonlight and Steam Remote Play","",[this]{streaming();});
-            add("Remote libraries","Connect a book or audiobook catalog","",[this]{remote();});
+            add("Streaming add-ons","Music services, speakers and Cast","",[this]{musicHome();});
+            add("Advanced","Accounts, private connections and remote libraries","",[this]{
+                show("Services","Advanced");
+                add("Pleazyng account","Account and lifetime access","",[this]{account();});
+                add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
+                add("Watch Together","Rooms and relay settings","",[this]{partyMenu();});
+                add("Games","Moonlight and Steam Remote Play","",[this]{streaming();});
+                add("Remote libraries","Connect a book or audiobook catalog","",[this]{remote();});
+            });
         });
         category("Parental controls","Rating limits, unrated content and channel locks",parentalEnabled?"On":"Off",[this]{parentalSettings();});
         category("Language","Display language, text size, motion, focus and clock",languageName(),[this]{languageSettings();});
-        category("Notifications","Review automatic downloads, recordings and activity","",[this]{
-            show("Notifications","Activity on this console");
-            add("Automatic downloads",downloads.note.empty()?"Review download status":downloads.note,"",[this]{downloadRules();});
-            add("Recordings","Review recording status",recorder.active()?"Recording":"",[this]{recordingMenu();});
-            add("Activity log","Review recent activity","",[this]{activityLog();});
-        });
+        category("Notifications","New episodes of shows I follow",episodeAlerts?"On":"Off",[this]{notificationSettings();});
         category("System","Player preferences, backup and reset","",[this]{
             show("System","Manage preferences on this console");
             add("Pleazyng opens on","Choose where Pleazyng opens",destinations.rows[tabIndex(startup)].label,[this]{startupMenu();});
@@ -345,6 +344,18 @@
         if(page.route==Route::SearchResults && page.browse && (keys&Left) &&
            (!hasGallery() || page.pos%plztv::GridLayout(appearance.scale()).columns==0)){
             page.splitSearch=true;page.keyboard=true;page.queryText=page.browse->query;
+            return true;
+        }
+        if(page.route==Route::Locale && !history.empty() && history.back().route==Route::Settings &&
+           (page.pos==1 || page.pos==5) && (keys&(Left|Right))){
+            int current=page.pos==1?appearance.textSize:int(appearance.clockFormat);
+            if(current==0 && (keys&Left)){back();return true;}
+            int next=std::clamp(current+((keys&Right)?1:-1),0,2);
+            if(next!=current){
+                if(page.pos==1)appearance.textSize=next;
+                else appearance.clockFormat=plztv::ClockFormat(next);
+                save();languageSettings(false,page.pos);
+            }
             return true;
         }
         if(!history.empty() && history.back().route==Route::Settings && (keys&Left) &&
@@ -542,6 +553,7 @@
                 const auto& r=categories->rows[i];
                 string badge=r.badge;
                 if(i==12)badge=languageName();
+                if(i==13)badge=i18n::text(episodeAlerts?"On":"Off",appLanguage);
                 if(i==11)badge=i18n::text(parentalEnabled?"On":"Off",appLanguage);
                 if(i==6)badge=appearance.badges?i18n::text("Badges on",appLanguage):i18n::text("Badges off",appLanguage);
                 out.sections.push_back({categoryTitle(r.label),r.detail,badge,int(i)==categories->pos});
@@ -572,6 +584,14 @@
                 }
             }
             for(auto& row:out.rows){
+                if(categories->pos==10 || categories->pos==12 || categories->pos==14 ||
+                   (categories->pos==1 && row.badge.empty() && row.title!=i18n::text("Household setup",appLanguage)))
+                    row.description.clear();
+                if(categories->pos==10){
+                    for(size_t i=0;i<shelves.size();i++)
+                        if(row.title==i18n::text(shelfName(Shelf(i)),appLanguage))
+                            row.badge=i18n::text(shelves[i].token.empty()?"Not connected":"Connected",appLanguage);
+                }
                 if(row.badge==i18n::text("On",appLanguage))row.toggle=1;
                 if(row.badge==i18n::text("Off",appLanguage))row.toggle=0;
             }
