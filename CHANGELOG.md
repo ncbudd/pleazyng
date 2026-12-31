@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Screen readers can identify the seek direction when you swipe through a video on mobile.
 - Steam and Moonlight web players can send a disconnect request again when you leave a game.
 - PS5 adds Neural Pixel motion smoothing. It adjusts the blend at source resolution around moving edges and reports its timing separately from ANVIL.
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/widgets/app_icon.dart';
 
 import '../../../utils/formatters.dart';
@@ -39,7 +40,13 @@ class MobileSeekScrubIndicator extends StatelessWidget {
             Row(
               mainAxisSize: .min,
               children: [
-                AppIcon(icon, fill: 1, color: Colors.white, size: 22),
+                AppIcon(
+                  icon,
+                  fill: 1,
+                  color: Colors.white,
+                  size: 22,
+                  semanticLabel: forward ? t.fileSources.skipForward : t.viewing.rewind,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   '${sign > 0 ? '+' : '-'}${formatDurationTimestamp(magnitude)}',
