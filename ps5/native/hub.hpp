@@ -175,7 +175,9 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     std::shared_ptr<plztv::Guide> guide=nullptr;
     int downloadFilter=0,listStart=-1,listFocus=0;
-    bool transferList=false;
+    bool transferList=false,trackQueue=false;
+    int historyTab=-1,historyTabs=0;
+    string historyCount{};
     unsigned queueStamp=0;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
@@ -1505,7 +1507,7 @@ struct Hub {
         const bool literal=item || !kind.empty() || !cover.empty();
         if(!literal)label=i18n::text(label,appLanguage);
         detail=i18n::text(detail,appLanguage);badge=i18n::text(badge,appLanguage);
-        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed,icon});
+        if(page.rows.size()<(page.trackQueue?4102u:1520u))page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed,icon});
     }
     void back(){
         if(page.route==Route::StartupPicker)return;
@@ -1723,6 +1725,7 @@ struct Hub {
 #include "service_sessions.hpp"
 #include "server_playlists.hpp"
 #include "plex_sharing.hpp"
+#include "music_history.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);

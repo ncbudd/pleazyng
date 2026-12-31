@@ -533,6 +533,7 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
 
 // Draw native navigation inside the same stage as Home, gallery and details.
 // Page owns the rows. Only the visible window is copied across the UI boundary.
+#include "history_draw.hpp"
 extern "C" bool pleazyng_panel_view(plztv::Panel*);
 #include "welcome_draw.hpp"
 static bool pleazyngPanel(DrawList &list,const Context &ctx){
@@ -551,7 +552,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
     const float left=670,split=x+left+56;
     const Color ink=Color::rgb(plztv::canvas),accent=Color::rgb(plztv::neutralAccent);
     list.rounded_rect({0,0,1920,1080},0,ink);
-    if(!a.solid)list.glow({x,-320,left,480},160,580,accent.with_alpha(.14f));
+    if(!a.solid && v.historyTab<0)list.glow({x,-320,left,480},160,580,accent.with_alpha(.14f));
     auto tile=[&](Rect r,bool focus,bool selected=false,float radius=plztv::rowRadius){
         const auto fill=focus?kWhite:(selected?accent.with_alpha(.22f):p.surface);
         list.rounded_rect(r,radius,fill);
@@ -560,6 +561,11 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
     auto label=[&](const std::string& value,float px,float py,float size,float width,Color color){
         ui::text(list,f.semibold,fit(f.semibold,value,size,width),px,py,size,color);
     };
+    if(v.historyTab>=0){
+        pleazyngHistory(list,f,v,a,ctx.textures.icon("../icons/icon_trash.png"),
+                        ctx.textures.icon("../icons/icon_speaker.png"));
+        pleazyngRail(list,ctx);return true;
+    }
     if(!v.actions.empty()){
         const float right=1920-plztv::contentRightInset;
         bool big=a.textSize!=0;

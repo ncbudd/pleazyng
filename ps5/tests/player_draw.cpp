@@ -22,6 +22,7 @@ static std::string fit(const ui::FontRef& f,const std::string& value,float size,
 #include "pleazyng/player_draw.hpp"
 #include "pleazyng/plex_link_draw.hpp"
 #include "pleazyng/welcome_draw.hpp"
+#include "pleazyng/history_draw.hpp"
 }
 
 static void load(hui::gfx::Font& font,const char *path){
@@ -38,6 +39,30 @@ int main(int argc,char** argv){
     load(normal,argv[1]);load(bold,argv[2]);
     overlay::Context ctx{};
     ctx.fonts.regular={&normal,1};ctx.fonts.semibold={&bold,2};
+    ctx.fonts.display=ctx.fonts.semibold;
+    for(int mode=0;mode<3;mode++){
+        Appearance a;a.textSize=mode;a.strongFocus=mode!=0;
+        scale=a.textScale();
+        Panel v;v.title="History";v.historyTab=0;v.historyTabs=3;v.total=4096;
+        v.clock="11:59 PM";v.historyCount="1500 songs";
+        v.actions={{"On this TV",{},{}},{"Everywhere ("+std::string(150,'W')+")",{},{}},
+                   {"Most played",{},{}},{"Play all again",{},{}},{"Clear",{},{}},{"More",{},{}}};
+        for(int i=0;i<(mode?6:9);++i)
+            v.rows.push_back({std::string(185,'W'),std::string(185,'W'),"1500 plays",i==0});
+        hui::gfx::DrawList list;
+        overlay::pleazyngHistory(list,ctx.fonts,v,a,3,4);
+        bool focus=false;
+        for(auto& q:list.instances()){
+            if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                assert(q.rect[0]>=contentLeft-3 && q.rect[0]+q.rect[2]<=1920-contentRightInset+8);
+                assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+            }
+            if(std::abs(q.rect[0]-contentLeft)<.1f && std::abs(q.rect[1]-195.2f)<.1f &&
+               std::abs(q.rect[2]-(1920-contentLeft-contentRightInset))<.1f)focus=true;
+        }
+        assert(focus);
+    }
+    scale=1;
     auto& t=playbackTools;
     t.opened=true;t.title=std::string(200,'W');
     t.value[T::AutoNext]="On";t.value[T::Sleep]="Active (1h 59m 59s)";

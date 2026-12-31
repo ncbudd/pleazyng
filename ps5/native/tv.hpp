@@ -98,6 +98,8 @@ struct Panel {
     std::string clock;
     bool setup=false,policy=false;
     bool downloads=false,queue=false;
+    int historyTab=-1,historyTabs=0;
+    std::string historyCount;
     int percent=-1;
     int first=0,total=0,key=0;
     bool search=false,keyboard=false,settings=false;

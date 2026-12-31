@@ -5,6 +5,7 @@
         string ref,title,scope;
         string detail{};
         int seconds=0;
+        int64_t playedAt=0;
         void describe(const string& description,int64_t duration){
             if(Party::validText(description,256) && description.find("://")==string::npos)detail=description;
             if(duration>0 && duration<=86400)seconds=int(duration);
@@ -90,11 +91,12 @@
             for(auto p=a->child;p && out.size()<limit;p=p->next){
                 Song s{str(p,"ref"),str(p,"title"),str(p,"scope")};
                 s.describe(str(p,"detail"),Party::number(p,"seconds",86400));
+                if(&out==&music.history)s.playedAt=std::max<int64_t>(0,Party::number(p,"playedAt",253402300799LL));
                 if(safeSong(s))out.push_back(s);
             }
         };
         read(prop(j.get(),"queue"),music.queue,4096);
-        read(prop(j.get(),"history"),music.history,100);
+        read(prop(j.get(),"history"),music.history,1500);
         music.repeat=cJSON_IsTrue(prop(j.get(),"repeat"));
         music.one=!music.repeat && cJSON_IsTrue(prop(j.get(),"repeatOne"));
         auto order=prop(j.get(),"original");
@@ -126,6 +128,7 @@
                 cJSON_AddStringToObject(o,"ref",song.ref.c_str());cJSON_AddStringToObject(o,"title",song.title.c_str());
                 if(!song.detail.empty())cJSON_AddStringToObject(o,"detail",song.detail.c_str());
                 if(song.seconds>0)cJSON_AddNumberToObject(o,"seconds",song.seconds);
+                if(&songs==&music.history && song.playedAt>0)cJSON_AddNumberToObject(o,"playedAt",double(song.playedAt));
                 if(!song.scope.empty())cJSON_AddStringToObject(o,"scope",song.scope.c_str());
                 cJSON_AddItemToArray(list,o);
             }
@@ -199,11 +202,10 @@
         if(music.bound || music.index>=music.queue.size())return;
         music.bound=true;
         auto &recent=music.history;
-        recent.erase(std::remove_if(recent.begin(),recent.end(),[this](const Song& s){
-            return s.ref==music.expected;
-        }),recent.end());
+        // Keep occurrences for History and Most played, including repeat-one.
         recent.insert(recent.begin(),music.queue[music.index]);
-        if(recent.size()>100)recent.pop_back();
+        recent.front().playedAt=std::time(nullptr);
+        if(recent.size()>1500)recent.pop_back();
         saveMusic();
     }
     // Called by the player only once buffered audio has finished. A managed
@@ -321,7 +323,7 @@
                 });
             });
         }
-        page.listStart=int(page.rows.size());
+        page.listStart=int(page.rows.size());page.trackQueue=key.empty();
         for(size_t i=0;i<tracks.size();i++){
             auto &s=tracks[i];
             add(s.title,std::to_string(i+1),key.empty() && i==music.index?"Current":"",[this,i,key]{
@@ -370,6 +372,8 @@
         section("Most played","popular");section("Random mix","mix");section("Server playlists","audiolists");
         if(provider=="plex" && !plexScope(id).empty())
             add("Shared playlists","Received playlists, invitations and access","Plex",[this,id]{plexSharing(plexScope(id));});
+        if(provider=="plex" && !plexScope(id).empty())
+            add("Listening history","On this TV and on Plex","",[this,name,id]{listeningHistory(name,id);});
         add("Browse folders","Open the original library view","",[this,name,provider,id]{singleCatalog(name,provider,"",id,0);});
     }
     void playlistCopy(string key,bool rename){
@@ -392,15 +396,12 @@
             std::to_string(music.queue.size()),[this]{trackList("");});
         if(music.index<music.queue.size())speakerLink(music.queue[music.index]);
         add("Playlists","Saved on this console","",[this]{playlists();});
-        add("Listening history","Tracks played from the queue","",[this]{
-            show("Listening history","Choose a track to play or save it.");
-            for(auto &s:music.history)add(s.title,s.scope.empty()?"Local":"Server","",[this,s]{
-                show(s.title,"Listening history");
-                add("Play","Start this track","",[this,s]{playSongs({s},0,false);});songActions(s);
-            });
-            if(!music.history.empty())add("Clear history","Forget these tracks","",[this]{music.history.clear();saveMusic();back();});
+        add("Listening history","Tracks played from the queue","",[this]{listeningHistory();});
+        if(!music.history.empty())add("Mix from history","Shuffle recently played tracks","",[this]{
+            vector<Song> mix;std::set<string> seen;
+            for(auto& track:music.history)if(seen.insert(track.scope+"|"+track.ref).second)mix.push_back(track);
+            playSongs(std::move(mix),0,true);
         });
-        if(!music.history.empty())add("Mix from history","Shuffle recently played tracks","",[this]{playSongs(music.history,0,true);});
         if(dashboard)for(auto &c:dashboard->libraries)
             if(c.row.detail=="Music" || c.key.find("/lib:music:")!=string::npos)add(c.row.label,c.row.badge,"Server",c.row.choose);
         add("OpenSubsonic","Browse music with an API key. Remember sign-in for this profile if desired.","",[this]{

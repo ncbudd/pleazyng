@@ -758,8 +758,51 @@ static void musicChecks(){
         assert(panel.act(h,Panel::ChangeShuffle) && !panel.shuffled && !h.music.index);
     }
     assert(h.musicFinished() && h.music.index==1 && player.getCurrentFilePath()=="./Music/10.flac");
-    h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==2);
+    h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==3);
+    assert(h.music.history[1].title=="2.flac" && h.music.history[2].title=="2.flac");
+    // A running clock and a second tick must not generate new occurrences.
+    h.musicTick(&player,false);assert(h.music.history.size()==3 && h.music.history.front().playedAt>0);
     assert(h.musicFinished() && h.music.index==1);h.back();
+    click("Listening history");
+    {
+        plztv::Panel panel;
+        assert(h.panelView(panel) && panel.historyCount=="3 songs" && panel.historyTabs==2);
+        assert(panel.rows.size()==3 && panel.rows.front().selected && panel.rows[1].badge=="2 plays");
+        assert(panel.rows[1].description.find("today")!=string::npos);
+        h.input(evo::PadButtons::Up);assert(h.page.pos==0);
+        h.input(evo::PadButtons::Right);h.input(evo::PadButtons::Cross);
+        assert(h.panelView(panel) && panel.historyTab==1 && panel.rows.size()==1);
+        assert(panel.rows.front().title=="2.flac" && panel.rows.front().badge=="2 plays");
+        h.input(evo::PadButtons::Options);assert(h.page.title=="2.flac");h.back();
+        click("Clear");click("Cancel");assert(h.music.history.size()==3);
+        Hub persisted;persisted.home();persisted.loadMusic();
+        assert(persisted.music.history.size()==3 && persisted.music.history.front().playedAt==h.music.history.front().playedAt);
+        click("Clear");click("Confirm");assert(h.music.history.empty() && h.music.queue.size()==2);
+        assert(h.panelView(panel) && !panel.total && h.page.pos==1);
+    }
+    h.back();
+    h.listeningHistory("Records","lib:@first:2");
+    {
+        auto owner=R"([{"clientIdentifier":"first","owned":true}])";
+        auto account=R"({"id":89,"home":false})";
+        auto record=R"({"MediaContainer":{"size":1,"offset":0,"totalSize":2,"Metadata":[{"type":"track","accountID":1,"librarySectionID":"2","historyKey":"/status/sessions/history/55","ratingKey":"777","title":"Listen","grandparentTitle":"Artist","viewedAt":1764000000}]}})";
+        click("Everywhere (Records)");reply(account);reply(R"([{"clientIdentifier":"first","owned":false}])");
+        assert(!callback && !h.page.historyTab && h.page.hint.find("owner")!=string::npos);
+        click("Everywhere (Records)");reply(account);reply(owner);
+        assert(url.find("/status/sessions/history/all?accountID=1&librarySectionID=2")!=string::npos);
+        reply(R"({"MediaContainer":{"Metadata":[{"type":"track","accountID":2,"librarySectionID":"2"}]}})");
+        assert(!h.page.historyTab && h.page.hint.find("verify")!=string::npos);
+        click("Everywhere (Records)");reply(account);reply(owner);reply(record);
+        assert(h.page.historyTab==1 && h.page.rows[h.page.pos].label=="Listen");
+        click("Loading more");assert(url.find("Container-Start=1")!=string::npos);
+        reply(R"({"MediaContainer":{"offset":1,"totalSize":2,"Metadata":[{"type":"track","accountID":1,"librarySectionID":2,"historyKey":"/status/sessions/history/55","ratingKey":777,"title":"Duplicate","viewedAt":"1764000000"}]}})");
+        assert(h.page.rows.size()==size_t(h.page.listStart+1) && h.music.history.empty());
+        click("Listen");assert(url=="https://plex.example/library/metadata/777");
+        reply(R"({"MediaContainer":{"librarySectionID":"2","Metadata":[{"ratingKey":"777","type":"movie"}]}})");
+        assert(h.page.hint.find("changed")!=string::npos && h.music.queue.size()==2);
+        click("Everywhere (Records)");reply(account);reply(owner);h.back();reply(record);
+        assert(h.page.title=="Music");
+    }
     click("Play queue");
     {plztv::Panel v;assert(h.panelView(v) && !v.downloads && v.total==2 && v.actions.size()==5);
         h.page.pos=0;h.input(evo::PadButtons::Right);assert(h.page.pos==5);

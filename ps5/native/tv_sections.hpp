@@ -143,7 +143,10 @@
         }
         if(page.listStart>0 && !overlay){
             int n=int(page.rows.size()),split=page.listStart;
-            bool horizontal=page.transferList || !page.downloadsDir.empty();
+            bool horizontal=page.transferList || !page.downloadsDir.empty() || page.historyTab>=0;
+            if(page.historyTab>=0 && page.pos==split && (keys&PadButtons::Up)){
+                page.listFocus=0;page.pos=page.historyTab;return true;
+            }
             if(page.pos>=split)page.listFocus=page.pos-split;
             if(horizontal && page.pos<split){
                 if(keys&PadButtons::Left){if(page.pos>0)--page.pos;else openDrawer();return true;}
@@ -278,7 +281,13 @@
         if(page.listStart>0 && size_t(page.listStart)<=page.rows.size()){
             out.queue=page.transferList;out.downloads=out.queue || !page.downloadsDir.empty();
             out.total=int(page.rows.size())-page.listStart;
-            int count=appearance.textSize?6:out.downloads?8:10;
+            out.historyTab=page.historyTab;out.historyTabs=page.historyTabs;
+            out.historyCount=page.historyCount;
+            if(page.historyTab>=0 && appearance.clock){
+                std::time_t now=std::time(nullptr);std::tm local{};
+                if(localtime_r(&now,&local))out.clock=plztv::formatClock(local,appearance.clockFormat);
+            }
+            int count=appearance.textSize?6:page.historyTab>=0?9:out.downloads?8:10;
             out.first=std::clamp(page.pos-page.listStart-count/2,0,std::max(0,out.total-count));
             for(int i=0;i<page.listStart;i++){
                 const auto& r=page.rows[i];
