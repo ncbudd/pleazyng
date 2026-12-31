@@ -5,6 +5,7 @@
 #include <libavutil/pixfmt.h>
 #include <stdlib.h>
 #include "motion_weights.hpp"
+#include "pixel_motion.h"
 #include "anvil.hpp"
 #include "anvil_fast_policy.h"
 #include "anvil_compute.h"
@@ -407,14 +408,14 @@ typedef struct {
     AVFrame *m;
     plz_refinement *r;
     int tiles[PLZ_FLOW_BANDS],poor[PLZ_FLOW_BANDS];
-    int ssse3;
+    int ssse3,pixel;
 } plz_flow_job;
 
 typedef struct {
     plz_flow_job work;
     plz_compute *compute;
     int enabled, queued, anvil_used, anvil_deadline, anvil_cooldown, quality, backoff, anvil_skipped, anvil_factor;
-    int anvil_gpu, anvil_unavailable;
+    int anvil_gpu, anvil_unavailable, pixel_used;
     plz_anvil_fast_policy fast;
     AVSliceThread *workers;
     plz_refinement *refine;
@@ -432,7 +433,7 @@ static void plz_motion_reset(plz_motion *s){
     }
     s->compute=NULL;
     s->fast=(plz_anvil_fast_policy){0};
-    s->anvil_gpu=s->anvil_unavailable=s->anvil_factor=0;
+    s->pixel_used=s->anvil_gpu=s->anvil_unavailable=s->anvil_factor=0;
     s->queued=s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_cooldown=s->backoff=0;
 }
 
@@ -591,16 +592,16 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
                         __m128i A=_mm_loadu_si128((const __m128i*)(aa+i));
                         __m128i B=_mm_loadu_si128((const __m128i*)(bb+i));
                         __m128i v=_mm_avg_epu16(A,B);
-                        if(w && (sx || sy)){
+                        if((w || ctx->pixel) && (sx || sy)){
                             __m128i L=_mm_loadu_si128((const __m128i*)(al+i-sx));
                             __m128i R=_mm_loadu_si128((const __m128i*)(br+i+sx));
-                            v=plz_blend8(_mm_add_epi16(A,B),_mm_add_epi16(L,R),w);
+                            v=ctx->pixel?plz_pixel8(A,B,L,R,w,1):plz_blend8(_mm_add_epi16(A,B),_mm_add_epi16(L,R),w);
                         }
                         _mm_storeu_si128((__m128i*)(dst+i),v);
                     }
                     for(;i<end;i++){
                         unsigned still=aa[i]+bb[i],warp=al[i-sx]+br[i+sx];
-                        dst[i]=(still*(256-w)+warp*w+256)>>9;
+                        dst[i]=ctx->pixel?plz_pixel(aa[i],bb[i],al[i-sx],br[i+sx],w,1):(still*(256-w)+warp*w+256)>>9;
                     }
                     continue;
                 }
@@ -609,19 +610,21 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
                     __m128i A=_mm_loadl_epi64((const __m128i*)(p+i));
                     __m128i B=_mm_loadl_epi64((const __m128i*)(q+i));
                     __m128i v=_mm_avg_epu8(A,B);
-                    if(w && (sx || sy)){
+                    if((w || ctx->pixel) && (sx || sy)){
                         __m128i L=_mm_loadl_epi64((const __m128i*)(l+i-sx));
                         __m128i R=_mm_loadl_epi64((const __m128i*)(r+i+sx));
                         __m128i zero=_mm_setzero_si128();
                         __m128i still=_mm_add_epi16(_mm_unpacklo_epi8(A,zero),_mm_unpacklo_epi8(B,zero));
                         __m128i warp=_mm_add_epi16(_mm_unpacklo_epi8(L,zero),_mm_unpacklo_epi8(R,zero));
-                        v=_mm_packus_epi16(plz_blend8(still,warp,w),zero);
+                        __m128i blend=ctx->pixel?plz_pixel8(_mm_unpacklo_epi8(A,zero),_mm_unpacklo_epi8(B,zero),
+                                _mm_unpacklo_epi8(L,zero),_mm_unpacklo_epi8(R,zero),w,0):plz_blend8(still,warp,w);
+                        v=_mm_packus_epi16(blend,zero);
                     }
                     _mm_storel_epi64((__m128i*)(out+i),v);
                 }
                 for(;i<end;i++){
                     unsigned still=p[i]+q[i],warp=l[i-sx]+r[i+sx];
-                    out[i]=(uint8_t)((still*(256-w)+warp*w+256)>>9);
+                    out[i]=ctx->pixel?plz_pixel(p[i],q[i],l[i-sx],r[i+sx],w,0):(uint8_t)((still*(256-w)+warp*w+256)>>9);
                 }
             }
         }
@@ -630,7 +633,7 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
 }
 
 static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t started){
-    s->anvil_gpu=s->anvil_unavailable=0;
+    s->pixel_used=s->anvil_gpu=s->anvil_unavailable=0;
     s->anvil_skipped=s->anvil_used=s->anvil_deadline=s->anvil_factor=0;
     if(!s->enabled)return 0;
     if(pts==AV_NOPTS_VALUE || (b->format!=AV_PIX_FMT_YUV420P && b->format!=AV_PIX_FMT_YUV420P10LE) ||
@@ -659,7 +662,8 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     }
     m->colorspace=b->colorspace;m->color_range=b->color_range;
     m->color_trc=b->color_trc;m->pts=prev+(pts-prev)/2;
-    const int eligible=s->quality &&
+    const int pixel=s->quality==PLZ_PIXEL_QUALITY;
+    const int eligible=!pixel && s->quality &&
         b->color_trc!=AVCOL_TRC_SMPTE2084 && b->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
         b->colorspace!=AVCOL_SPC_BT2020_NCL && b->colorspace!=AVCOL_SPC_BT2020_CL;
     const int try_anvil=eligible && !s->anvil_cooldown;
@@ -668,7 +672,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     // Both ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
     s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
-                           .ssse3=av_get_cpu_flags()&AV_CPU_FLAG_SSSE3};
+                           .pixel=pixel,.ssse3=av_get_cpu_flags()&AV_CPU_FLAG_SSSE3};
     if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,b->height>=2160?6:4);
     if(s->workers)avpriv_slicethread_execute(s->workers,PLZ_FLOW_BANDS,0);
     else plz_motion_rows(&s->work,0,0,1,1);
@@ -676,6 +680,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     for(int i=0;i<PLZ_FLOW_BANDS;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.
     ok=tiles && poor*3<tiles;
+    s->pixel_used=ok && pixel;
     if(ok && eligible && s->anvil_cooldown){
         --s->anvil_cooldown;
         s->anvil_skipped=1;

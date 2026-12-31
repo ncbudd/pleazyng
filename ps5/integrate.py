@@ -691,20 +691,20 @@ def motion(app, decoder):
     service = app / 'core/src/services/SettingsService.cpp'
     settings = app / 'core/src/screens/SettingsScreen.cpp'
     replace(app / "core/include/evo/Common.hpp", "High = 2    // quarter-pel search, full-strength warp",
-            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3, AnvilS = 4, AnvilM = 5, AnvilFastS = 6, AnvilFastM = 7")
+            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3, AnvilS = 4, AnvilM = 5, AnvilFastS = 6, AnvilFastM = 7, NeuralPixel = 8")
     replace(service, 'case MotionSmoothing::High: return "HIGH";',
-            'case MotionSmoothing::High: return "HIGH";\n        case MotionSmoothing::Neural: return "NEURAL";\n        case MotionSmoothing::AnvilS: return "ANVIL-S";\n        case MotionSmoothing::AnvilM: return "ANVIL-M";\n        case MotionSmoothing::AnvilFastS: return "ANVIL-S FAST";\n        case MotionSmoothing::AnvilFastM: return "ANVIL-M FAST";')
-    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 7')
+            'case MotionSmoothing::High: return "HIGH";\n        case MotionSmoothing::Neural: return "NEURAL";\n        case MotionSmoothing::AnvilS: return "ANVIL-S";\n        case MotionSmoothing::AnvilM: return "ANVIL-M";\n        case MotionSmoothing::AnvilFastS: return "ANVIL-S FAST";\n        case MotionSmoothing::AnvilFastM: return "ANVIL-M FAST";\n        case MotionSmoothing::NeuralPixel: return "NEURAL PIXEL";')
+    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 8')
     replace(service, '#include "evo_vdec.h"', '#include "evo_vdec.h"\nextern "C" void pleazyng_neural_set(int);')
     replace(service, 'bool SettingsService::saveSettings() {', '''bool SettingsService::saveSettings() {
     pleazyng_neural_set(int(m_motionSmoothing)>=3 ? int(m_motionSmoothing)-2 : 0);''')
     replace(service, '    if (schema < kSettingsSchema) saveSettings();', '''    pleazyng_neural_set(int(m_motionSmoothing)>=3 ? int(m_motionSmoothing)-2 : 0);
     if (schema < kSettingsSchema) saveSettings();''')
     replace(settings, '24 -> 60 FPS ON THE GPU - SOFT EDGES AND HALOES AROUND FAST MOTION',
-            'ANVIL FOR SDR. FAST USES A SMALLER MODEL INPUT. HDR USES NEURAL.')
+            'NEURAL PIXEL BLENDS AT SOURCE SIZE. ANVIL FAST USES A SMALLER INPUT.')
     replace(settings, '''"../icons/icon_wind.png", 3, static_cast<int>(settings->getMotionSmoothing()));
-        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 8, static_cast<int>(settings->getMotionSmoothing()));
-        for (int i = 0; i < 8; ++i)''')
+        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 9, static_cast<int>(settings->getMotionSmoothing()));
+        for (int i = 0; i < 9; ++i)''')
     if __package__:
         from .videoout import wire_videoout
     else:
@@ -833,7 +833,7 @@ static atomic_int plz_fel_auto=1;''')
             plz_post_reset(&v->post);
         if(measured){
             plz_source_tick(&v->source,out->width,out->height,pts,av_gettime_relative(),
-                            reconstructed,midpoint,midpoint && v->post.motion.anvil_used);
+                            reconstructed,midpoint,midpoint && (v->post.motion.anvil_used || v->post.motion.pixel_used));
             if(!atomic_flag_test_and_set(&plz_sampling)){
                 plz_source_measurement=v->source;
                 plz_anvil_measurement=v->post.metrics;
@@ -1112,7 +1112,7 @@ bool SettingsService::importPortableSettingsInternal(const std::string& data,boo
     PLZ_IMPORT_INT("upscaler",m_upscaler,0,2);
     PLZ_IMPORT_INT("aiNetwork",m_aiNetwork,0,static_cast<int>(AiNetwork::Live));
     PLZ_IMPORT_BOOL("aiRestore",m_aiRestoreEnabled);
-    PLZ_IMPORT_INT("motionSmoothing",m_motionSmoothing,0,static_cast<int>(MotionSmoothing::AnvilFastM));
+    PLZ_IMPORT_INT("motionSmoothing",m_motionSmoothing,0,static_cast<int>(MotionSmoothing::NeuralPixel));
     PLZ_IMPORT_INT("deepBlacks",m_deepBlacks,0,2);
     PLZ_IMPORT_BOOL("debugOverlay",m_debugOverlayEnabled);
     PLZ_IMPORT_INT("refreshRateMode",m_refreshRateMode,0,2);

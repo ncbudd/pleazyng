@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 adds Neural Pixel motion smoothing. It adjusts the blend at source resolution around moving edges and reports its timing separately from ANVIL.
+
 - PS5 motion smoothing distributes work more evenly across CPU cores. Dolby Vision playback reuses memory for per-frame mapping tables.
 - Switch 2 accelerates ten-bit HEVC frame conversion and reports the decoder, HDR conversion and connected display capabilities separately.
 

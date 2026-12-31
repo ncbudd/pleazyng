@@ -232,9 +232,27 @@ static void check_fast_prepare(void){
     plz_motion_reset(&motion);av_frame_free(&a);av_frame_free(&b);
 }
 
-// Time full 4K interpolation, including motion, both aligned inputs, the
-// reduced model and the correction. Report skips separately from timings.
-static void check_fast(int quality,int count){
+static void check_pixel(void){
+    unsigned state=98637;
+    for(int ten=0;ten<2;ten++)for(int w=0;w<=256;w++)for(int n=0;n<64;n++){
+        uint16_t v[4][8],out[8];
+        for(int c=0;c<4;c++)for(int i=0;i<8;i++){
+            state=1664525*state+1013904223;
+            v[c][i]=(state>>16)&(ten?1023:255);
+        }
+        _mm_storeu_si128((__m128i*)out,plz_pixel8(_mm_loadu_si128((__m128i*)v[0]),
+            _mm_loadu_si128((__m128i*)v[1]),_mm_loadu_si128((__m128i*)v[2]),
+            _mm_loadu_si128((__m128i*)v[3]),w,ten));
+        for(int i=0;i<8;i++)
+            assert(out[i]==plz_pixel(v[0][i],v[1][i],v[2][i],v[3][i],w,ten));
+    }
+    // A coherent alternative should outweigh an ambiguous tile prior.
+    assert(plz_pixel(0,200,220,220,128,0)>190);
+    assert(plz_pixel(220,220,0,200,128,0)>190);
+}
+
+// Time the whole midpoint including motion search and the selected model.
+static void check_uhd(int quality,int count){
     plz_motion m={.enabled=1,.quality=quality};
     AVFrame *f[2]={av_frame_alloc(),av_frame_alloc()};
     for(int i=0;i<2;i++){
@@ -255,7 +273,10 @@ static void check_fast(int quality,int count){
         int64_t t=av_gettime_relative();
         assert(plz_interpolate(&m,f[i%2],(int64_t)i*41666,count==1?0:t));
         int64_t dt=av_gettime_relative()-t;
-        if(m.anvil_used){
+        if(quality==PLZ_PIXEL_QUALITY){
+            assert(m.pixel_used && !m.refine && !m.anvil_used && !m.anvil_factor);
+            ++used;total+=dt;
+        }else if(m.anvil_used){
             ++used;total+=dt;
             assert(factor==16 || factor==32 || factor==64);
             if(dt<=41666)++timely[factor==16?0:factor==32?1:2];
@@ -266,6 +287,12 @@ static void check_fast(int quality,int count){
         aborted+=m.anvil_deadline;skipped+=m.anvil_skipped;
         late+=dt>41666;
         if(dt>peak)peak=dt;
+    }
+    if(quality==PLZ_PIXEL_QUALITY){
+        printf("4K 10-bit Neural Pixel: %d/%d applied, %d late, %.2f ms mean, %.2f ms peak\n",
+               used,count,late,total/(1000.*used),peak/1000.);
+        plz_motion_reset(&m);av_frame_free(&f[0]);av_frame_free(&f[1]);
+        return;
     }
     printf("4K 10-bit ANVIL-%c Fast: %d/%d applied, %d stopped, %d skipped, %d late, %.2f ms applied mean, %.2f ms peak\n",
            quality==3?'S':'M',used,count,aborted,skipped,late,used?total/(1000.*used):0.,peak/1000.);
@@ -278,6 +305,11 @@ static void check_fast(int quality,int count){
 
 int main(int argc,char **argv){
     assert(argc==3);
+    check_pixel();
+    const char *pixel=getenv("PLEAZYNG_PIXEL_FRAMES");
+    int samples=pixel?atoi(pixel):4;
+    assert(samples>=1 && samples<=43200);
+    check_uhd(PLZ_PIXEL_QUALITY,samples);
     check_search();check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
@@ -288,8 +320,8 @@ int main(int argc,char **argv){
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");
     int count=frames?atoi(frames):1;
     assert(count>=1 && count<=7200);
-    model_path=argv[1];check_fast(3,count);
-    model_path=argv[2];check_fast(4,count);
+    model_path=argv[1];check_uhd(3,count);
+    model_path=argv[2];check_uhd(4,count);
     // Every confidence value, including exact endpoints and half-way
     // rounding, must match the unvectorized 10-bit formula.
     for(unsigned w=0;w<=256;w++)for(unsigned base=0;base<2047;base+=8){
@@ -303,6 +335,11 @@ int main(int argc,char **argv){
     }
     model_path=argv[1];
     AVFrame *a=picture(4),*b=picture(0),*cut=picture(-1);
+    plz_motion pixelMotion={.enabled=1,.quality=PLZ_PIXEL_QUALITY};
+    assert(!plz_interpolate(&pixelMotion,a,0,0));
+    assert(plz_interpolate(&pixelMotion,b,41666,0) && pixelMotion.pixel_used);
+    assert(!plz_interpolate(&pixelMotion,cut,83332,0) && !pixelMotion.pixel_used);
+    plz_motion_reset(&pixelMotion);
     plz_motion m={0};
     assert(!plz_interpolate(&m,a,0,0) && !m.previous);
     m.enabled=1;m.quality=1;
