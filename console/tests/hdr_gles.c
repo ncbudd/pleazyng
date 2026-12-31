@@ -10,12 +10,12 @@
 #include "native_hdr.h"
 
 static bool ready;
-static int composites;
+static int composites, failures;
 void plzHdrComposited(void) { ++composites; }
 void plzHdrSetRenderReady(bool value) { ready = value; }
 void plzHdrPoll(int w, int h) { assert(w == 16 && h == 16); }
 bool plzHdrActive(void) { return ready; }
-void plzHdrRenderFailed(void) { abort(); }
+void plzHdrRenderFailed(void) { ++failures; ready = false; }
 float plzHdrWhite(void) { return PLZ_HDR_SDR_WHITE; }
 float plzHdrPeak(void) { return 1000; }
 
@@ -108,6 +108,32 @@ int main(void) {
     plzHdrRenderEnd();
     assert(composites == 3);
     check(8, 8, 0);
+    assert(failures == 0);
+
+    // A texture created for another target cannot be bound as a Y plane.
+    // Even if the swap succeeds, this draw must never advance the HDR trial.
+    GLuint incompatible;
+    glGenTextures(1, &incompatible);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, incompatible);
+    assert(plzHdrRenderBegin(16, 16));
+    assert(glGetError() == GL_NO_ERROR);
+    plzHdrRenderPane(incompatible, textures[1], &bright, 0, 0, 1920, 1080);
+    plzHdrRenderEnd();
+    assert(failures == 1 && composites == 3);
+    assert(!plzHdrRenderBegin(16, 16));
+    assert(glGetError() == GL_NO_ERROR);
+    glDeleteTextures(1, &incompatible);
+
+    // A missing UV plane does not itself cause a GLES error.
+    plzHdrRenderTeardown();
+    plzHdrRenderSetup();
+    assert(plzHdrRenderBegin(16, 16));
+    plzHdrRenderPane(textures[0], 0, &bright, 0, 0, 1920, 1080);
+    plzHdrRenderEnd();
+    assert(failures == 2 && composites == 3);
+    GLint target = -1;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &target);
+    assert(target == 0 && glGetError() == GL_NO_ERROR);
     glDeleteTextures(8, textures);
     plzHdrRenderTeardown();
     eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);

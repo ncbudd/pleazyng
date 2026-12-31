@@ -35,6 +35,8 @@ cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/switch2 console/tests/pane
 "$tmp/pane-budget"
 cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/switch2 console/tests/hdr_policy.c -lm -o "$tmp/hdr-policy"
 "$tmp/hdr-policy"
+cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/native_hdr.c -lm -o "$tmp/native-hdr"
+(cd "$tmp" && ./native-hdr)
 cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/pane_output.c -o "$tmp/pane-output"
 "$tmp/pane-output"
 cc -std=c11 -Wall -Wextra -Werror -pedantic console/tests/grid_stats.c -o "$tmp/grid-stats"

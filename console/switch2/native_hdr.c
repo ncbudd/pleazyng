@@ -5,6 +5,7 @@
 // shader packs three 10-bit PQ channels into each pixel. Image creation is
 // wrapped because EGL asks GSV for its swapchain images; changing the swap
 // interval makes EGL recreate them with the selected format.
+#if defined(__SWITCH2__) || defined(PLZ_HDR_HOST_TEST)
 #if defined(__SWITCH2__)
 #define _POSIX_C_SOURCE 200809L
 #include <EGL/egl.h>
@@ -12,6 +13,7 @@
 #include <switch.h>
 #include <switch2/services/gsv.h>
 #include <switch2/services/vi2.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -219,6 +221,10 @@ void plzHdrSwap(bool success) {
 }
 
 void plzHdrRenderFailed(void) {
+    // Retire this presentation once. The following EGL swap may succeed
+    // on the replacement SDR surface and must not count toward HDR.
+    g_composited = false;
+    ++g_swap_failures;
     __atomic_store_n(&g_render_failed, 1, __ATOMIC_RELEASE);
     if (g_state == HDR_ON_TRIAL)
         end_trial();

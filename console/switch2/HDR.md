@@ -49,7 +49,13 @@ RGB10A2 packing. The compositor calculates the linear-light knee once per
 pane and skips the PQ round trip for pixels below it. With EGL/GLES installed,
 `console/tests/hdr_gles.c` reads packed pixels from a Mesa pbuffer. It checks
 four Main10 panes, texture changes, mixed PQ and HLG, source clipping, the
-highlight spline, display peak, SDR UI white and a UI-only frame. `console/switch2/build.sh` also validates the video, GLES and native
+highlight spline, display peak, SDR UI white and a UI-only frame.
+A missing texture plane or a GLES error during composition retires the HDR
+surface. The fixture exercises a missing UV plane and an invalid Y texture
+binding. Neither can advance the 30-frame trial. The host test in
+`console/tests/native_hdr.c` simulates the display and swapchain to verify
+trial markers, recovery after a failed draw, a change in peak brightness
+and a refused VI2 presentation. `console/switch2/build.sh` also validates the video, GLES and native
 HDR shaders with `glslangValidator` and builds the checked source with the
 wrapped GSV symbols.
 
@@ -77,5 +83,5 @@ frame requests a surface change on the next render. The check allows up to
 two startup frames, requires at least 30 native source frames and rejects
 subsequent fallback. `hdrSwaps` counts successful EGL swaps with one or more
 HDR panes, including repeats. UI-only swaps cannot finish the trial.
-`hdrSwapFailures` records failed swaps or refused presentation. Check the
+`hdrSwapFailures` counts failed HDR renders, failed swaps and refused presentations. Check the
 TV and receiver independently for HDR signaling and correct colors.

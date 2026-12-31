@@ -349,6 +349,12 @@ void plzHdrRenderEnd(void) {
 
     for (int i = 0; i < g_pane_count; i++) {
         HdrPane *p = &g_panes[i];
+        // Texture zero is a legal bind but cannot supply a video plane.
+        if (!p->tex[0] || !p->tex[1]) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            plzHdrRenderFailed();
+            return;
+        }
         active[i] = 1;
         meta[i] = p->meta;
         for (int j = 0; j < 4; j++)
@@ -396,7 +402,12 @@ void plzHdrRenderEnd(void) {
     if (dither)
         glEnable(GL_DITHER);
     glEnable(GL_BLEND);
+    // EGL may still swap after a failed upload, bind or draw. A stale
+    // picture must not advance the trial or qualify as an HDR frame.
+    if (glGetError() != GL_NO_ERROR) {
+        plzHdrRenderFailed();
+        return;
+    }
     if (g_pane_count)
         plzHdrComposited();
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
