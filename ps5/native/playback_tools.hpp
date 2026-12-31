@@ -13,11 +13,11 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Step, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
         static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
-                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Set bookmark",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
@@ -114,6 +114,8 @@ struct PlaybackTools {
             owner=e.profile();param.current=e.readCorrection();e.applyCorrection(param.current);
             e.readCurve(curve.data());savedCurve=curve;e.applyCurve(curve);
         }
+        int stepped=e.pollStep(now);
+        if(stepped)hint=stepped>0?"Paused on frame":"Frame unavailable. Try another position.";
         duration=e.duration();
         inRoom=e.inRoom();
         canSeek=!inRoom && !e.live() && duration>0 && duration<=31536000;
@@ -131,6 +133,7 @@ struct PlaybackTools {
             if(!canSeek)return "Unavailable";
             return stamp(seconds);
         };
+        value[Step]=!canSeek?time(target):e.busy()?"Seeking":Dialogue::stamp(e.position());
         value[Jump]=time(target);value[Save]=time(e.position());value[Recall]=time(mark);
         value[LoopStart]=time(a);value[LoopEnd]=time(b);
         value[Sleep]=inRoom?"Watch Together":endSleep?"End of video":sleepAt?std::to_string((sleepAt-now+59999)/60000)+" min":"Off";
@@ -181,7 +184,7 @@ struct PlaybackTools {
         }
         bool reset=action==Reset,select=action==Select;
         int sign=action==Decrease?-1:1;
-        if(((selection==Jump || selection>=Save) && !canSeek) || ((selection==Sleep || selection==AutoNext) && inRoom)){
+        if(((selection==Jump || selection>=Step) && !canSeek) || ((selection==Sleep || selection==AutoNext) && inRoom)){
             hint=inRoom?"Controlled by Watch Together":"This stream has no timeline";return true;
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
@@ -221,6 +224,11 @@ struct PlaybackTools {
             while(i<int(std::size(zooms))-1 && zooms[i]!=e.zoom())++i;
             e.setZoom(reset?100:zooms[std::clamp(i+sign,0,int(std::size(zooms))-1)]);break;
         }
+        case Step:
+            if(reset)break;
+            if(e.step(sign,now)){a=b=-1;repeatAfter=0;hint="Stepping…";}
+            else hint="Choose a video with a seekable timeline";
+            break;
         case Jump:
             if(select){e.seek(std::clamp(target,0.,duration));opened=false;}
             else target=reset?0:std::clamp(target+sign*10.,0.,duration);

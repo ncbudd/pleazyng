@@ -26,7 +26,13 @@ struct PlzEngine {
     bool store(double seconds)const{return pleazyng_bookmark(key().c_str(),seconds)==seconds;}
     bool inRoom()const{return pleazyng_room_bound();}
     bool live()const{return p->isLiveSource();}
-    bool busy()const{return p->isScrubbing() || g_pp_pb.seek_discarding;}
+    bool busy()const{return p->isScrubbing() || g_pp_pb.seek_discarding || plz_frame_busy();}
+    bool step(int direction,uint64_t now)const{
+        if(p->isMusicMode() || !g_pp_pb.gl_ready || !plz_frame_request(direction,now))return false;
+        p->setPaused(true);
+        return true;
+    }
+    int pollStep(uint64_t now)const{return plz_frame_poll(now);}
     double duration()const{return p->getDurationSeconds();}
     double position()const{return p->getPositionSeconds();}
     void pause()const{p->setPaused(true);}

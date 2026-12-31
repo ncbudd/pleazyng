@@ -61,6 +61,48 @@ def install_pause_audio(app):
 
 
 
+def install_frame_step(app):
+    movie = app / "media/src/evo_playback.c"
+    demux = app / "media/src/evo_demux.c"
+    controller = app / "core/src/services/PlaybackController.cpp"
+    playback = app / "pp/src/pp_playback.c"
+    # Keep the frozen frame alive across both seeks. The original decoder
+    # pool slot can already be reused during the reverse scan.
+    replace(playback, "\n    pb->hold_valid = hold_snapshot(pb);\n    if (pb->lock)",
+            "\n    if (!pb->hold_valid) pb->hold_valid = hold_snapshot(pb);\n    if (pb->lock)")
+    replace(movie, 'static int present_pp_frame(const pp_frame *pf);',
+            '#define PLZ_FRAME_IMPLEMENTATION\n#include "pleazyng/frame_step.h"\nstatic int present_pp_frame(const pp_frame *pf);')
+    replace(movie, '    (void)pp_playback_push_frame(&g_pp_pb, (pp_frame *)pf);',
+            '    if (step_decode()) step_present(pf);\n    else (void)pp_playback_push_frame(&g_pp_pb, (pp_frame *)pf);')
+    replace(movie, '            return 0;\n        }\n\n        int64_t send_pts_us',
+            '            if(step_decode()) step_eof();\n            return 0;\n        }\n\n        int64_t send_pts_us')
+    replace(movie, 'if (!video_decode_ready || player_paused) return 0;',
+            'if (!video_decode_ready || (player_paused && !step_decode())) return 0;')
+    replace(movie, 'if (player_paused || video_decode_hold)',
+            'if ((player_paused && !step_decode()) || video_decode_hold)')
+    replace(movie, '            player_paused ||\n            video_decode_hold ||',
+            '            (player_paused && !step_decode()) ||\n            video_decode_hold ||')
+    replace(demux, '#include "evo_demux.h"', '#include "evo_demux.h"\n#include "pleazyng/frame_step.h"')
+    replace(demux, '    pp_playback_notify_seek_end(\n        &g_pp_pb,',
+            '    if (result < 0 && restore_paused >= 2) {\n'
+            '        // Keep the paused snapshot instead of exposing flushed decoder planes.\n'
+            '        g_pp_pb.stats.seek_failures++;\n        g_pp_pb.seek_discarding = 0;\n'
+            '    } else pp_playback_notify_seek_end(\n        &g_pp_pb,')
+    replace(demux, '    if (media_duration_sec > 1.0) {',
+            '    if (restore_paused < 2 && media_duration_sec > 1.0) {')
+    replace(demux, '    if (!restore_paused)\n        pp_playback_resume(&g_pp_pb);',
+            '    if (restore_paused >= 2 && !plz_frame_ready(restore_paused,result >= 0))\n'
+            '        restore_paused = player_paused;\n'
+            '    if (!restore_paused)\n        pp_playback_resume(&g_pp_pb);')
+    replace(controller, '#include "evo/services/PlaybackController.hpp"',
+            '#include "evo/services/PlaybackController.hpp"\n#include "pleazyng/frame_step.h"')
+    for signature in ('void PlaybackController::stopPlayback() {',
+                      'void PlaybackController::seekTo(double targetSeconds) {'):
+        replace(controller, signature, signature+'\n    plz_frame_cancel();')
+    replace(controller, '                player_paused = 0;\n                pp_playback_resume(&g_pp_pb);',
+            '                plz_frame_cancel();\n                player_paused = 0;\n                pp_playback_resume(&g_pp_pb);')
+
+
 def install_tempo(app):
     output = app / "media/src/evo_audio_out.c"
     replace(output, "static void audio_queue_push(int16_t *buf) {",
@@ -262,6 +304,7 @@ def plex_home(app):
 def integrate(app):
     install_pause_audio(app)
     install_tempo(app)
+    install_frame_step(app)
     # Patch only the extracted build tree, keeping the pinned archive intact.
     script = app.parents[1] / "scripts/build-ffmpeg.sh"
     anchor = 'need_file "${SRC_DIR}/configure" "FFmpeg source tree looks wrong."'
@@ -880,6 +923,7 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
     screen=app / 'core/src/screens/PlayerScreen.cpp'
     replace(screen,'#include "evo/screens/PlayerScreen.hpp"','''#include "evo/screens/PlayerScreen.hpp"
 #include "pleazyng/playback_tools.hpp"
+#include "pleazyng/frame_step.h"
 #include "evo_subtitle.h"
 extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
 extern "C" int pleazyng_export_srt(const char*,const char*,size_t);

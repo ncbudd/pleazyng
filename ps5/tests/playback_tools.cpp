@@ -25,6 +25,9 @@ struct Engine {
     bool store(double v){mark=v;return true;}
     void seek(double v){++seeks;pos=v;}
     void pause(){paused=true;}
+    int direction=0;
+    bool step(int sign,uint64_t){paused=true;direction=sign;return true;}
+    int pollStep(uint64_t){return 0;}
     std::array<int,PLZ_EQ_VALUES> stored{},activeCurve{};
     void readCurve(int* v){std::copy(stored.begin(),stored.end(),v);}
     bool saveCurve(std::array<int,PLZ_EQ_VALUES> v){stored=v;return true;}
@@ -148,6 +151,10 @@ int main(){
     e.owner="two";e.preset={};menu.update(e,now);
     assert(!menu.opened && !e.applied.enabled && !e.applied.count);
     press(T::Toggle);
+    menu.selection=T::Step;press(T::Decrease);assert(e.paused && e.direction==-1);
+    press(T::Increase);assert(e.direction==1);
+    e.room=true;press(T::Decrease);assert(e.direction==1);
+    e.room=false;e.stream=true;press(T::Decrease);assert(e.direction==1);e.stream=false;
     e.room=true;e.pos=80;menu.selection=T::Jump;press(T::Select);
     assert(e.pos==80 && menu.a<0 && menu.b<0);
     e.room=false;e.stream=true;press(T::Select);assert(e.pos==80);
