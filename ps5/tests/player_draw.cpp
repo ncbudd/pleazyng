@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Exercise the actual More overlay, font atlases and instanced draw list.
+#include "ui/fonts.hpp"
+#include "pleazyng/playback_tools.hpp"
+#include "pleazyng/tv_tokens.hpp"
+#include <cassert>
+#include <fstream>
+#include <iterator>
+
+static float scale=1.f;
+static const char* language="en";
+extern "C" float pleazyng_text_scale(){return scale;}
+extern "C" const char *pleazyng_app_language(){return language;}
+
+namespace overlay {
+using namespace hui::gfx;
+namespace ui=hui::ui;
+struct Context {ui::Fonts fonts;};
+static std::string fit(const ui::FontRef& f,const std::string& value,float size,float width){
+    return f.fit(value,size,width);
+}
+#include "pleazyng/player_draw.hpp"
+}
+
+static void load(hui::gfx::Font& font,const char *path){
+    std::ifstream file(path,std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(file)),{});
+    assert(font.load(bytes));
+}
+
+int main(int argc,char** argv){
+    assert(argc==3);
+    using namespace plztv;
+    using T=PlaybackTools;
+    hui::gfx::Font normal,bold;
+    load(normal,argv[1]);load(bold,argv[2]);
+    overlay::Context ctx{};
+    ctx.fonts.regular={&normal,1};ctx.fonts.semibold={&bold,2};
+    auto& t=playbackTools;
+    t.opened=true;t.title=std::string(200,'W');
+    t.value[T::AutoNext]="On";t.value[T::Sleep]="Active (1h 59m 59s)";
+    t.value[T::Subtitle]="+100 ms";t.value[T::Speed]="Normal";
+    t.hint=std::string(200,'W');
+    t.preview="Une ligne très longue. "+std::string(440,'W');
+    auto check=[&]{
+        auto win=t.window(scale>1);
+        assert(win.end>win.start && win.end<=win.total);
+        auto lo=win.rows.begin()+win.start,hi=win.rows.begin()+win.end;
+        assert(std::find(lo,hi,t.choice<0?t.selection:t.choice)!=hi);
+        hui::gfx::DrawList list;
+        overlay::plz_player_draw(list,ctx);
+        const auto& all=list.instances();
+        assert(all.size()>20);
+        assert(all[0].rect[2]==1920 && all[0].rect[3]==1080);
+        assert(std::abs(all[0].color_top[3]-sheetDimOpacity)<.001f);
+        assert(all[1].rect[0]==1920-playerSheetWidth);
+        int focus=0;
+        for(auto& q:all){
+            for(auto value:q.rect)assert(std::isfinite(value));
+            if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                if(q.rect[0]<1920-playerSheetWidth || q.rect[0]+q.rect[2]>1920)
+                    std::fprintf(stderr,"scale %.1f, row %d, choice %d glyph x %.1f y %.1f w %.1f\n",
+                                 scale,t.selection,t.choice,q.rect[0],q.rect[1],q.rect[2]);
+                assert(q.rect[0]>=1920-playerSheetWidth && q.rect[0]+q.rect[2]<=1920);
+                assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+            }
+            if(std::abs(q.rect[2]-(playerSheetWidth-44.8f))<.1f && q.color_top[3]>.95f){
+                ++focus;
+                assert(q.rect[1]>=90 && q.rect[1]+q.rect[3]<953);
+            }
+        }
+        assert(focus==1);
+    };
+    for(auto locale:{"en","fr","de"}){
+        language=locale;
+        for(float size:{1.f,1.2f,1.4f}){
+            scale=size;t.choice=-1;
+            for(bool available:{false,true}){
+                t.showNext=t.showSpeed=t.showChapters=available;
+                for(t.selection=0;t.selection<T::Count;++t.selection)if(t.visible(t.selection))check();
+            }
+            for(auto row:{T::Speed,T::Review}){
+                t.selection=row;t.items=row==T::Speed?PLZ_SPEED_COUNT:int(SubtitleReview::Count);
+                for(int i=0;i<t.items;++i)t.choices[i]="Choice "+std::to_string(i);
+                for(t.choice=0;t.choice<t.items;++t.choice){t.chosen=(t.choice+1)%t.items;check();}
+            }
+        }
+    }
+}

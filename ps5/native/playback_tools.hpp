@@ -13,11 +13,12 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Review, Step, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
         static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
-                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Subtitle editor","Frame step","Set bookmark",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Parametric EQ","Subtitle editor",
+                                     "Audio track","Subtitles","Chapters","File information","Playback statistics","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
@@ -25,7 +26,52 @@ struct PlaybackTools {
     std::string key,hint,title;
     bool opened=false,canSeek=false,inRoom=false;
     int selection=Speed,choice=-1,chosen=-1,minutes=0,items=0;
-    bool endSleep=false;
+    bool endSleep=false,showSpeed=true,showNext=true,showChapters=false;
+    int redirect=-1;
+    uint64_t openedAt=0;
+    float reveal=1;
+    // Flutter's NgKit.ease cubic (0.2, 0, 0, 1). Invert its time axis.
+    static float transition(uint64_t elapsed){
+        if(!elapsed)return 0;
+        if(elapsed>=250)return 1;
+        float lo=0,hi=1;
+        for(int i=0;i<14;++i){
+            float t=(lo+hi)/2,u=1-t;
+            if(.6f*u*u*t+t*t*t<elapsed/250.f)lo=t;else hi=t;
+        }
+        return lo*lo*(3-2*lo);
+    }
+    bool visible(int row)const{
+        return (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
+    }
+    // Leave space for section headings, the preview and the help footer.
+    // The same visibility rules apply to drawing and D-pad traversal.
+    struct Window {
+        std::array<int,Count> rows{};
+        int total=0,start=0,end=0;
+    };
+    Window window(bool large)const{
+        Window view;
+        const bool picking=choice>=0,advanced=!picking && selection>Advanced;
+        int first=picking?0:advanced?Jump:Speed,limit=picking?items:advanced?Count:Advanced+1;
+        int selected=picking?choice:selection,focus=0;
+        for(int i=first;i<limit;i++)if(picking || visible(i)){
+            if(i==selected)focus=view.total;
+            view.rows[view.total++]=i;
+        }
+        int fit=advanced?(large?12:14):large?13:15;
+        view.start=std::clamp(focus-fit+2,0,std::max(0,view.total-fit));
+        view.end=std::min(view.total,view.start+fit);
+        return view;
+    }
+    template<class Engine> void availability(Engine& e){
+        showSpeed=!e.live() && !inRoom;
+        showNext=!e.live() && e.episodeOrQueue();
+        showChapters=!e.live() && e.hasChapters();
+        if(!visible(selection)){
+            choice=-1;selection=selection==Chapters?Information:Sleep;
+        }
+    }
     std::string choices[PLZ_SPEED_COUNT],preview;
     Dialogue dialogue;
     SubtitleReview review;
@@ -57,8 +103,20 @@ struct PlaybackTools {
     static constexpr int zooms[]={50,75,90,100,110,120,130,140,150,175,200};
     static std::string speedText(int v){
         if(v==100)return "Normal";
-        char speed[24];std::snprintf(speed,sizeof speed,"%.2fx",v/100.);
+        char speed[24];std::snprintf(speed,sizeof speed,"%.3gx",v/100.);
         return speed;
+    }
+    static std::string offset(int ms){
+        if(ms>-10000 && ms<10000)return (ms>=0?"+":"")+std::to_string(ms)+" ms";
+        char value[32];std::snprintf(value,sizeof value,"%+.1f s",ms/1000.);
+        return value;
+    }
+    static std::string remaining(uint64_t ms){
+        const auto seconds=(ms+999)/1000;
+        std::string value="Active (";
+        if(seconds>=3600)value+=std::to_string(seconds/3600)+"h ";
+        if(seconds>=60)value+=std::to_string(seconds/60%60)+"m ";
+        return value+std::to_string(seconds%60)+"s)";
     }
     void timer(int v,uint64_t now){
         minutes=v;endSleep=v<0;sleepAt=v>0?now+uint64_t(v)*60000:0;
@@ -92,7 +150,8 @@ struct PlaybackTools {
         }else if(selection==Sleep){
             items=int(std::size(sleeps));
             for(int i=0;i<items;i++){
-                choices[i]=i==0?"Off":i==1?"End of video":std::to_string(sleeps[i])+" minutes";
+                choices[i]=i==0?"Off":i==1?"End of video":sleeps[i]==60?"1 hour":sleeps[i]==90?"1 hour 30 minutes":
+                           sleeps[i]==120?"2 hours":std::to_string(sleeps[i])+" minutes";
                 if(sleeps[i]==minutes)chosen=i;
             }
         }else{
@@ -133,6 +192,8 @@ struct PlaybackTools {
             e.seek(a);repeatAfter=now+1000;
         }
         if(!opened)return;
+        availability(e);
+        reveal=e.reduceMotion()?1:transition(now-openedAt);
         auto time=[this](double seconds)->std::string{
             if(inRoom)return "Watch Together";
             if(!canSeek)return "Unavailable";
@@ -141,7 +202,7 @@ struct PlaybackTools {
         value[Step]=!canSeek?time(target):e.busy()?"Seeking":Dialogue::stamp(e.position());
         value[Jump]=time(target);value[Save]=time(e.position());value[Recall]=time(mark);
         value[LoopStart]=time(a);value[LoopEnd]=time(b);
-        value[Sleep]=inRoom?"Watch Together":endSleep?"End of video":sleepAt?std::to_string((sleepAt-now+59999)/60000)+" min":"Off";
+        value[Sleep]=inRoom?"Watch Together":endSleep?"End of video":sleepAt?remaining(sleepAt-now):"Off";
         value[AutoNext]=e.autoNext()?"On":"Off";
         value[Speed]=inRoom?"Watch Together":!canSeek?"Unavailable":e.pcm()?speedText(e.speed()):"PCM required";
         value[Zoom]=std::to_string(e.zoom())+"%";
@@ -163,19 +224,20 @@ struct PlaybackTools {
             if(!msg.empty())hint=msg;
         }
         value[Aspect]=e.aspect();
-        value[Sound]=std::to_string(e.sound())+" ms";
-        char subtitle[24];
-        std::snprintf(subtitle,sizeof subtitle,"%.1f s",e.subtitle()/1000.);
-        value[Subtitle]=subtitle;
+        value[Sound]=offset(e.sound());
+        value[Subtitle]=offset(e.subtitle());
         value[Parametric]=!e.pcm()?"PCM required":param.current.enabled?"On":"Off";
         value[Equalizer]=!e.pcm()?"PCM required":curve!=savedCurve?"Unsaved":
             std::any_of(curve.begin(),curve.end(),[](int value){return value!=0;})?"Custom":"Flat";
         value[Gain]=e.passthrough()?"Bitstream":"+"+std::to_string(e.gain())+"%";
     }
     template<class Engine> bool input(Engine& e,Key action,uint64_t now){
+        redirect=-1;
         if(action==Toggle){
             if(!e.active() || e.busy())return false;
-            opened=!opened;choice=-1;target=e.position();hint.clear();return true;
+            opened=!opened;choice=-1;target=e.position();hint.clear();
+            if(opened){openedAt=now;update(e,now);}
+            return true;
         }
         if(!opened)return false;
         hint.clear();
@@ -196,7 +258,7 @@ struct PlaybackTools {
             else{
                 int first=selection>Advanced?Jump:Speed;
                 int count=(first==Jump?Count:Advanced+1)-first;
-                selection=first+(selection-first+count+delta)%count;
+                do{selection=first+(selection-first+count+delta)%count;}while(!visible(selection));
             }
             return true;
         }
@@ -245,6 +307,9 @@ struct PlaybackTools {
                        (selection==Speed && canSeek && e.pcm()))){picker(e);return true;}
         switch(selection){
         case Advanced:if(select)selection=Jump;break;
+        case AudioTracks:case SubtitleTracks:case Chapters:case Information:case Statistics:
+            if(select){opened=false;redirect=selection;}
+            break;
         case Zoom:{
             int i=0;
             while(i<int(std::size(zooms))-1 && zooms[i]!=e.zoom())++i;

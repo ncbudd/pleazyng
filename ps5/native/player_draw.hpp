@@ -46,7 +46,9 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
     const auto& f=ctx.fonts;
     const Color fg=Color::rgb(platinum),quiet=Color::rgb(textTertiary),bg=Color::rgb(playerSurface);
     const Color ink=Color::rgb(canvas),body=Color::rgb(textBody),secondary=Color::rgb(textSecondary);
-    const Rect panel{1920-playerSheetWidth,0,playerSheetWidth,1080};
+    const bool large=ui::pleazyngTextScale()>1;
+    const Rect panel{1920-playerSheetWidth+48*(1-tools.reveal),0,playerSheetWidth,1080};
+    list.push_opacity(tools.reveal);
     list.rounded_rect({0,0,1920,1080},0,Color::rgb(sheetDim).with_alpha(sheetDimOpacity));
     list.rounded_rect({panel.x,0,panel.w+16,panel.h},16,bg);
     list.rounded_rect({panel.x,16,1.6f,panel.h-32},0,fg.with_alpha(glassBorder));
@@ -54,24 +56,29 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
     const bool picking=tools.choice>=0,advanced=tools.selection>T::Advanced;
     const bool top=!picking && !advanced,dialogue=picking && (tools.selection==T::Subtitle || tools.selection==T::Review);
     const char* heading=picking && tools.selection==T::Review && tools.review.sending?"Attach subtitles":picking?tools.label(tools.selection):advanced?"Advanced":"More";
-    ui::text(list,f.semibold,heading,left,65,28,fg);
-    if(top)ui::text(list,f.regular,fit(f.regular,tools.title,17,panel.w-70.4f),left,98,17,quiet);
-    const float header=top?121.6f:92.8f;
+    ui::text(list,f.semibold,fit(f.semibold,ui::pleazyngLocalizedText(heading),28,panel.w-72),left,65,28,fg);
+    if(top)ui::text(list,f.regular,fit(f.regular,tools.title,17,panel.w-70.4f),left,large?108.f:98.f,17,quiet);
+    const float header=top?(large?136.f:121.6f):92.8f;
     list.rounded_rect({panel.x,header-9.6f,panel.w,1.6f},0,fg.with_alpha(.07f));
     float y=header+6.4f;
-    int start=picking?0:advanced?T::Jump:T::Speed;
-    int end=picking?tools.items:advanced?T::Count:T::Advanced+1;
-    for(int i=start;i<end;++i){
-        if((top && (i==T::Speed || i==T::Zoom || i==T::Advanced)) || (advanced && i==T::Save)){
-            if(i!=start)y+=19.2f;
-            const char* group=i==T::Speed?"Playback":i==T::Zoom?"Picture and sync":
+    auto window=tools.window(large);
+    if(window.total>window.end-window.start){
+        float unit=810.f/window.total;
+        list.rounded_rect({1904.f+48*(1-tools.reveal),y+window.start*unit,4,unit*(window.end-window.start)},
+                          2,fg.with_alpha(.36f));
+    }
+    for(int j=window.start;j<window.end;++j){
+        int i=window.rows[j];
+        if((top && (!j || i==T::Zoom || i==T::Advanced)) || (advanced && i==T::Save)){
+            if(j!=window.start)y+=19.2f;
+            const char* group=!j?"Playback":i==T::Zoom?"Picture and sync":
                               i==T::Save?"Bookmarks and repeat":"Advanced";
-            ui::text(list,f.semibold,group,panel.x+41.6f,y+16,15.52f,quiet);
-            y+=30.4f;
+            ui::text(list,f.semibold,ui::pleazyngLocalizedText(group),panel.x+41.6f,y+16,15.52f,quiet);
+            y+=large?36.f:30.4f;
         }
         const bool focus=i==(picking?tools.choice:tools.selection),chosen=picking && i==tools.chosen;
         const bool toggle=top && i==T::AutoNext,more=top && i==T::Advanced;
-        const Rect row{panel.x+22.4f,y,panel.w-44.8f,more?70.4f:51.2f};
+        const Rect row{panel.x+22.4f,y,panel.w-44.8f,more?(large?80.f:70.4f):(large?57.6f:51.2f)};
         if(focus || chosen)list.rounded_rect(row,rowRadius,focus?fg:fg.with_alpha(.06f));
         const float cy=row.cy(),right=row.x+row.w-19.2f;
         float x=row.x+19.2f;
@@ -89,13 +96,14 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
             }
         }
         const float edge=right-(toggle?64.f:top?32.f:0.f);
-        const std::string value=picking || toggle?"":tools.value[i];
-        const float amount=value.empty()?0.f:std::min(180.f,f.regular.font->measure(value,19.2f)+2);
+        const std::string value=picking || toggle?"":i==T::Subtitle || i==T::Sound?
+            tools.value[i]:ui::pleazyngLocalizedText(tools.value[i].c_str());
+        const float amount=value.empty()?0.f:std::min(180.f,f.regular.measure(value,19.2f)+2);
         const auto& font=focus || chosen || more?f.semibold:f.regular;
         auto label=picking?tools.choices[i]:more?std::string("All player options"):std::string(tools.label(i));
-        ui::text(list,font,fit(font,label,20,edge-x-amount-16),x,cy+(more?-2.f:7.f),20,focus?ink:chosen || more?fg:body);
+        ui::text(list,font,fit(font,ui::pleazyngLocalizedText(label.c_str()),20,edge-x-amount-(chosen?30:16)),x,cy+(more?(large?-4.f:-2.f):7.f),20,focus?ink:chosen || more?fg:body);
         if(more)ui::text(list,f.regular,fit(f.regular,"Seek, aspect ratio, audio, bookmarks and repeat",16,edge-x),
-                         x,cy+21,16,focus?ink:quiet);
+                         x,cy+(large?24.f:21.f),16,focus?ink:quiet);
         if(chosen){
             list.line(right-20,cy,right-13,cy+7,2.4f,color);
             list.line(right-13,cy+7,right,cy-7,2.4f,color);
@@ -104,24 +112,29 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
         y+=row.h+3.2f;
     }
     if(dialogue){
-        auto rest=tools.preview;
-        for(int i=0;i<6 && !rest.empty();++i){
-            size_t cut=rest.size();
-            if(i<5 && f.regular.font->measure(rest,22)>panel.w-72){
-                // Never split a multibyte glyph. Prefer the last word boundary.
-                size_t stop=0,space=0;
-                while(stop<rest.size()){
-                    size_t next=stop+1;
-                    while(next<rest.size() && (rest[next]&0xc0)==0x80)++next;
-                    if(rest[stop]==' ')space=stop;
-                    if(stop && f.regular.font->measure(rest.substr(0,next),22)>panel.w-72)break;
-                    stop=next;
+        int lines=std::clamp(int((946-y-40)/(30*ui::pleazyngTextScale()))+1,1,6);
+        // Font::wrap breaks only at spaces. A single URL or a line in a
+        // script without spaces can be wider than the entire drawer.
+        auto words=f.regular.wrap(tools.preview,22,panel.w-72);
+        float baseline=y+40;
+        for(size_t i=0;i<words.size() && lines>0;++i){
+            std::string_view text(words[i]);
+            while(!text.empty() && lines>0){
+                size_t cut=text.size();
+                if(f.regular.measure(text,22)>panel.w-72){
+                    cut=0;
+                    while(cut<text.size()){
+                        size_t next=cut+1;
+                        while(next<text.size() && (text[next]&0xc0)==0x80)++next;
+                        if(cut && f.regular.measure(text.substr(0,next),22)>panel.w-72)break;
+                        cut=next;
+                    }
                 }
-                cut=space?space:stop;
+                std::string row(text.substr(0,cut));text.remove_prefix(cut);
+                if(--lines==0 && (!text.empty() || i+1<words.size()))row+="…";
+                ui::text(list,f.regular,f.regular.fit(row,22,panel.w-72),left,baseline,22,fg);
+                baseline+=30*ui::pleazyngTextScale();
             }
-            ui::text(list,f.regular,fit(f.regular,rest.substr(0,cut),22,panel.w-72),left,y+44+i*30,22,fg);
-            rest.erase(0,cut);
-            if(!rest.empty() && rest[0]==' ')rest.erase(0,1);
         }
     }
     if(!tools.hint.empty() || !top){
@@ -134,7 +147,11 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
             else if(tools.choice!=SubtitleReview::Line)note="Cross to apply";
         }
         if(picking && tools.selection==T::Parametric && tools.hint.empty())note=tools.param.help(tools.choice);
-        ui::text(list,f.regular,fit(f.regular,note,19,panel.w-72),left,984,19,fg);
+        ui::text(list,f.regular,fit(f.regular,ui::pleazyngLocalizedText(note.c_str()),19,panel.w-72),left,984,19,fg);
     }
-    if(!top)ui::text(list,f.regular,picking && tools.selection==T::Review?"Circle to return":"Square to reset     Circle to return",left,1022,19,quiet);
+    if(!top){
+        const char* help=picking && tools.selection==T::Review?"Circle to return":"Square to reset     Circle to return";
+        ui::text(list,f.regular,fit(f.regular,ui::pleazyngLocalizedText(help),19,panel.w-72),left,1022,19,quiet);
+    }
+    list.pop_opacity();
 }

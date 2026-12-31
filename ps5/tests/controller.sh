@@ -156,6 +156,9 @@ ui_root="$player/../../third_party/ps5-homebrew-ui"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$ui_root/src" -I"$player/include" ps5/tests/text_scale.cpp \
   "$ui_root/src/gfx/font.cpp" -o "$tmp/text-scale"
 "$tmp/text-scale" "$ui_root/assets/fonts/inter-regular.huifont"
+g++ -std=c++20 -Wall -Wextra -Werror -I"$tmp/current" -I"$ui_root/src" -I"$player/include" ps5/tests/player_draw.cpp \
+  "$ui_root/src/gfx/"{font,draw_list,triangulate}.cpp -o "$tmp/player-draw"
+"$tmp/player-draw" "$ui_root/assets/fonts/inter-regular.huifont" "$ui_root/assets/fonts/inter-semibold.huifont"
 gcc -std=gnu11 -ffunction-sections -fdata-sections -I"$player/include" \
   -c "$player/src/evo_boot_log.c" -o "$tmp/boot-log.o"
 gcc -std=c11 -I"$player/include" -c "$player/src/evo_prev_run.c" -o "$tmp/prev-run.o"

@@ -1013,6 +1013,7 @@ extern "C" int pleazyng_export_srt(const char *key,const char *data,size_t bytes
     }
     return -1;
 }
+extern "C" bool pleazyng_reduce_motion(){return plz::hub().appearance.still;}
 extern "C" bool pleazyng_queue_finished(){
     auto &h=plz::hub();
     return h.party.bound || h.musicFinished();
@@ -1052,6 +1053,7 @@ extern "C" bool pleazyng_profile_curve(int*,bool);
 #include "evo_audio_gain.h"
 extern "C" double pleazyng_bookmark(const char*,double);
 extern "C" bool pleazyng_set_auto_next(bool);\nextern "C" bool pleazyng_room_bound();
+extern "C" bool pleazyng_reduce_motion();
 extern "C" bool pleazyng_queue_finished();''')
     replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
     replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};pleazyng_set_speed(100);pleazyng_zoom(100);')
@@ -1071,7 +1073,7 @@ extern "C" bool pleazyng_queue_finished();''')
     replace(osd,'    const float chrome = chrome_.value;',
             '    if(plztv::playbackTools.opened){plz_player_draw(list,ctx);return;}\n    const float chrome = chrome_.value;')
     replace(osd,'    hints[n++] = {ui::Button::square, "Info"};',
-            '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "Tools"};')
+            '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "More"};')
     replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',
             """        const bool atEnd=playback_finished(playback->getPositionSeconds(), now);
         if(atEnd && plztv::playbackTools.atEnd(engine))return;

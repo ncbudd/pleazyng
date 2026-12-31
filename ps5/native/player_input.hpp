@@ -26,6 +26,19 @@ struct PlzEngine {
     bool store(double seconds)const{return pleazyng_bookmark(key().c_str(),seconds)==seconds;}
     bool inRoom()const{return pleazyng_room_bound();}
     bool live()const{return p->isLiveSource();}
+    bool reduceMotion()const{return pleazyng_reduce_motion();}
+    bool episodeOrQueue()const{
+        const auto& src=p->getSource();
+        if(provider_has_next(src) || parse_episode(src.title).ok)return true;
+        if(src.isProvider())return false;
+        const auto& path=p->getCurrentFilePath();
+        return !path.empty() && (folder_next(src,path)>=0 ||
+               parse_episode(last_component(path.front()=='/'?path:url_path(path))).ok);
+    }
+    bool hasChapters()const{
+        auto meta=Application::getInstance().getMediaMetadataService();
+        return meta && meta->getChapterCount()>0;
+    }
     bool busy()const{return p->isScrubbing() || g_pp_pb.seek_discarding || plz_frame_busy();}
     bool step(int direction,uint64_t now)const{
         if(p->isMusicMode() || !g_pp_pb.gl_ready || !plz_frame_request(direction,now))return false;
@@ -144,7 +157,7 @@ struct PlzEngine {
     int gain()const{return evo_audio_gain_get_boost();}
     void setGain(int v)const{evo_audio_gain_set_boost(v);}
 };
-static bool plz_player_input(IPlaybackController *p,uint32_t pressed){
+static bool plz_player_input(IPlaybackController *p,uint32_t& pressed){
     using namespace PadButtons;
     using Tools=plztv::PlaybackTools;
     auto& tools=plztv::playbackTools;
@@ -159,7 +172,18 @@ static bool plz_player_input(IPlaybackController *p,uint32_t pressed){
     else if(pressed&Down)tools.input(engine,Tools::Next,now);
     else if(pressed&Left)tools.input(engine,Tools::Decrease,now);
     else if(pressed&Right)tools.input(engine,Tools::Increase,now);
-    else if(pressed&Cross)tools.input(engine,Tools::Select,now);
+    else if(pressed&Cross){
+        tools.input(engine,Tools::Select,now);
+        // Reuse the player's normal shortcuts, including modal navigation,
+        // chapter checks and statistics state owned by PlayerScreen.
+        switch(tools.redirect){
+        case Tools::AudioTracks:pressed=R2;return false;
+        case Tools::SubtitleTracks:pressed=Down;return false;
+        case Tools::Chapters:pressed=R3;return false;
+        case Tools::Information:pressed=Square;return false;
+        case Tools::Statistics:pressed=Options;return false;
+        }
+    }
     else if(pressed&Square)tools.input(engine,Tools::Reset,now);
     return true;
 }

@@ -16,6 +16,10 @@ struct Engine {
     bool active()const{return !name.empty();}
     bool inRoom()const{return room;}
     bool live()const{return stream;}
+    bool queued=true,chapters=true,still=false;
+    bool reduceMotion()const{return still;}
+    bool hasChapters()const{return chapters;}
+    bool episodeOrQueue()const{return queued;}
     bool busy()const{return scrub;}
     bool passthrough()const{return bitstream;}
     std::string key()const{return name;}
@@ -113,6 +117,7 @@ int main(){
     e.bitstream=true;press(T::Increase);assert(e.rate==100);
     e.bitstream=false;e.room=true;press(T::Increase);assert(e.rate==100);
     e.room=false;e.stream=true;press(T::Increase);assert(e.rate==100);
+    assert(menu.selection==T::Sleep && menu.minutes==5);press(T::Reset);
     e.stream=false;
     menu.selection=T::Zoom;press(T::Select);press(T::Next);press(T::Select);
     assert(e.zoom()==110);press(T::Reset);assert(e.zoom()==100);
@@ -236,4 +241,20 @@ int main(){
     press(T::Back);press(T::Toggle);
     e.scrub=true;assert(!menu.input(e,T::Toggle,now));
     e.name.clear();menu.update(e,now);assert(menu.key.empty());
+    e.name="standalone";e.scrub=false;e.queued=e.chapters=false;
+    press(T::Toggle);assert(menu.reveal==0 && !menu.visible(T::AutoNext));
+    now+=125;menu.update(e,now);assert(menu.reveal>.8f && menu.reveal<1);
+    now+=125;menu.update(e,now);assert(menu.reveal==1);
+    press(T::Next);press(T::Next);assert(menu.selection==T::Zoom);
+    press(T::Previous);assert(menu.selection==T::Sleep);
+    menu.selection=T::SubtitleTracks;press(T::Next);assert(menu.selection==T::Information);
+    press(T::Select);assert(!menu.opened && menu.redirect==T::Information);
+    e.chapters=true;e.still=true;press(T::Toggle);assert(menu.reveal==1);
+    press(T::Previous);press(T::Select);assert(menu.redirect==T::Chapters);
+    menu.selection=T::Speed;e.stream=true;press(T::Toggle);
+    assert(menu.selection==T::Sleep && !menu.visible(T::Speed));
+    press(T::Previous);assert(menu.selection==T::Advanced);
+    assert(T::speedText(125)=="1.25x" && T::speedText(150)=="1.5x");
+    assert(T::offset(100)=="+100 ms" && T::offset(-10500)=="-10.5 s");
+    assert(T::remaining(60001)=="Active (1m 1s)");
 }
