@@ -18,7 +18,9 @@ struct Tensor {
     int w=0,h=0,channels=0;
     size_t offset=0;
     int blocks()const{return (channels+3)/4;}
-    size_t bytes()const{return size_t(w)*h*blocks()*4*sizeof(float);}
+    // Two adjacent six-channel input pixels fill exactly three vec4s.
+    // Intermediate features and final RGB still use whole vec4 blocks.
+    size_t bytes()const{return size_t(w)*h*(channels==6?6:blocks()*4)*sizeof(float);}
 };
 
 struct Dispatch {

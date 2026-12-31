@@ -37,6 +37,6 @@ static inline int plz_compute_matches(const plz_compute *c,int quality,int w,int
     return c && c->run && c->quality==quality && c->width==w && c->height==h &&
            w>=16 && h>=16 && w<=4096 && h<=2160 && !((w|h)&15) &&
            c->input && c->output && c->input!=c->output &&
-           c->input_bytes==(size_t)w*h*8*sizeof(float) &&
+           c->input_bytes==(size_t)w*h*6*sizeof(float) &&
            c->output_bytes==(size_t)w*h*4*sizeof(float);
 }

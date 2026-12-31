@@ -110,7 +110,7 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
     float divisor=ten?1024.f:256.f;
     for(int row=top;row<end;row++){
         int width=gpu?gpu->width:r->net.w;
-        float *input=gpu?gpu->input+(size_t)row*width*8:
+        float *input=gpu?gpu->input+(size_t)row*width*6:
             (side<0?plz_anvil_write_row(&r->net,0,row,6):plz_anvil_row(&r->net,0,row))+6;
         if(side>0)input+=3;
         int y=plz_reflect(row,rows)*factor;
@@ -137,18 +137,14 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
             float l=(value[0]/divisor-black)/yscale;
             float u=(value[1]/divisor-128)/cscale,cr=(value[2]/divisor-128)/cscale;
             float red=l+2*(1-kr)*cr,blue=l+2*(1-kb)*u;
-            float *pixel=input+col*(gpu?8:6);
-            if(gpu && side>0)pixel[3]=pixel[4]=0;
+            float *pixel=input+col*6;
             pixel[0]=plz_unit(red);
             pixel[1]=plz_unit((l-kr*red-kb*blue)/(1-kr-kb));
             pixel[2]=plz_unit(blue);
         }
-        // Reflection happens after motion alignment. Reuse the exact RGB
-        // sample, including the two zero lanes after the second GPU triplet.
-        int step=gpu?8:6;
+        // Reflect only the triplet written by this pass.
         for(int col=cols;col<width;col++)
-            memcpy(input+col*step,input+plz_reflect(col,cols)*step,
-                   (gpu && side>0?5:3)*sizeof(float));
+            memcpy(input+col*6,input+plz_reflect(col,cols)*6,3*sizeof(float));
     }
 }
 
@@ -196,7 +192,7 @@ static void plz_gpu_pair(plz_refine_job *p,int first,int end){
     for(int row=first;row<end;row++){
         if(!((row-first)&7) && plz_anvil_expired(p->deadline))break;
         int y=plz_reflect(row,p->a->height);
-        float *dst=p->gpu->input+(size_t)row*p->gpu->width*8;
+        float *dst=p->gpu->input+(size_t)row*p->gpu->width*6;
         for(int tile=0;tile<width;tile+=16){
             plz_flow flow=p->r->field[(y/16)*pitch+tile/16];
             __m128i weights=_mm_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
@@ -234,14 +230,17 @@ static void plz_gpu_pair(plz_refine_job *p,int first,int end){
                 rgb[6]=rgb[7]=_mm_setzero_ps();
                 _MM_TRANSPOSE4_PS(rgb[0],rgb[1],rgb[2],rgb[3]);
                 _MM_TRANSPOSE4_PS(rgb[4],rgb[5],rgb[6],rgb[7]);
-                for(int j=0;j<(tail?2:4);j++){
-                    _mm_storeu_ps(dst+(x+j)*8,rgb[j]);
-                    _mm_storeu_ps(dst+(x+j)*8+4,rgb[j+4]);
+                // Pack two RGB pairs into three consecutive vectors.
+                for(int j=0;j<(tail?2:4);j+=2){
+                    float *out=dst+(x+j)*6;
+                    _mm_storeu_ps(out,rgb[j]);
+                    _mm_storeu_ps(out+4,_mm_movelh_ps(rgb[j+4],rgb[j+1]));
+                    _mm_storeu_ps(out+8,_mm_shuffle_ps(rgb[j+1],rgb[j+5],0x4e));
                 }
             }
         }
         for(int x=width;x<p->gpu->width;x++)
-            memcpy(dst+x*8,dst+plz_reflect(x,width)*8,8*sizeof(float));
+            memcpy(dst+x*6,dst+plz_reflect(x,width)*6,6*sizeof(float));
     }
 }
 
@@ -269,7 +268,7 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
     for(int row=first;row<end;row++){
         if(!((row-first)&7) && plz_anvil_expired(p->deadline))break;
         int y=plz_reflect(row,p->a->height);
-        float *dst=p->gpu->input+(size_t)row*p->gpu->width*8;
+        float *dst=p->gpu->input+(size_t)row*p->gpu->width*6;
         for(int tile=0;tile<width;tile+=16){
             plz_flow flow=p->r->field[(y/16)*pitch+tile/16];
             __m256i weights=_mm256_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
@@ -298,26 +297,26 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                 }
                 for(int i=0;i<6;i++)
                     rgb[i]=_mm256_min_ps(_mm256_set1_ps(1),_mm256_max_ps(_mm256_setzero_ps(),rgb[i]));
-                // Interleave the two triplets with two zero padding lanes.
+                // Each 128-bit half packs two pixels as ABCD EFAB CDEF.
+                // Join the halves in raster order for six aligned stores.
                 __m256 a=_mm256_unpacklo_ps(rgb[0],rgb[1]),b=_mm256_unpackhi_ps(rgb[0],rgb[1]);
                 __m256 c=_mm256_unpacklo_ps(rgb[2],rgb[3]),d=_mm256_unpackhi_ps(rgb[2],rgb[3]);
                 __m256 e=_mm256_unpacklo_ps(rgb[4],rgb[5]),f=_mm256_unpackhi_ps(rgb[4],rgb[5]);
-                __m256 zero=_mm256_setzero_ps();
-                __m256 lo[]={_mm256_shuffle_ps(a,c,0x44),_mm256_shuffle_ps(a,c,0xee),
-                             _mm256_shuffle_ps(b,d,0x44),_mm256_shuffle_ps(b,d,0xee)};
-                __m256 hi[]={_mm256_shuffle_ps(e,zero,0x44),_mm256_shuffle_ps(e,zero,0xee),
-                             _mm256_shuffle_ps(f,zero,0x44),_mm256_shuffle_ps(f,zero,0xee)};
-                for(int j=0;j<4;j++){
-                    __m256 left=_mm256_permute2f128_ps(lo[j],hi[j],0x20);
-                    __m256 right=_mm256_permute2f128_ps(lo[j],hi[j],0x31);
-                    float *out=dst+(x+j)*8;
-                    if(stream){_mm256_stream_ps(out,left);_mm256_stream_ps(out+32,right);}
-                    else {_mm256_storeu_ps(out,left);_mm256_storeu_ps(out+32,right);}
+                __m256 ac=_mm256_shuffle_ps(a,c,0xee),bd=_mm256_shuffle_ps(b,d,0xee);
+                __m256 packed[]={_mm256_shuffle_ps(a,c,0x44),_mm256_shuffle_ps(e,ac,0x44),
+                                 _mm256_shuffle_ps(ac,e,0xee),_mm256_shuffle_ps(b,d,0x44),
+                                 _mm256_shuffle_ps(f,bd,0x44),_mm256_shuffle_ps(bd,f,0xee)};
+                for(int j=0;j<6;j+=2){
+                    __m256 left=_mm256_permute2f128_ps(packed[j],packed[j+1],0x20);
+                    __m256 right=_mm256_permute2f128_ps(packed[j],packed[j+1],0x31);
+                    float *out=dst+x*6+j*4;
+                    if(stream){_mm256_stream_ps(out,left);_mm256_stream_ps(out+24,right);}
+                    else {_mm256_storeu_ps(out,left);_mm256_storeu_ps(out+24,right);}
                 }
             }
         }
         for(int x=width;x<p->gpu->width;x++)
-            memcpy(dst+x*8,dst+plz_reflect(x,width)*8,8*sizeof(float));
+            memcpy(dst+x*6,dst+plz_reflect(x,width)*6,6*sizeof(float));
     }
     if(stream)_mm_sfence();
 }
@@ -352,7 +351,7 @@ static void plz_prepare_input(plz_refine_job *p){
     for(int y=rows;y<height;y++){
         int src=plz_reflect(y,rows);
         if(p->gpu){
-            size_t pitch=(size_t)p->gpu->width*8;
+            size_t pitch=(size_t)p->gpu->width*6;
             memcpy(p->gpu->input+y*pitch,p->gpu->input+src*pitch,pitch*sizeof(float));
         }else{
             memcpy(plz_anvil_row(net,0,y),plz_anvil_row(net,0,src),net->lines[0].pitch*sizeof(float));

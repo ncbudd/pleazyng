@@ -35,8 +35,7 @@ static int reject(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
     assert(now()>0);
     ++calls;
     for(int i=0;i<112*96;i++){
-        for(int j=0;j<6;j++)assert(frame->input[i*8+j]>=0 && frame->input[i*8+j]<=1);
-        assert(!frame->input[i*8+6] && !frame->input[i*8+7]);
+        for(int j=0;j<6;j++)assert(frame->input[i*6+j]>=0 && frame->input[i*6+j]<=1);
     }
     for(int i=0;i<112*96*4;i++)frame->output[i]=0.1f;
     if(calls==2)frame->output[(93*112+101)*4]=NAN;
@@ -144,9 +143,9 @@ static void check_gpu_staging(int w){
     const int h=94,pw=112,ph=96;
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
     r->delta=av_malloc(3*w*h);assert(r->delta);
-    plz_compute gpu={.width=pw,.height=ph,.input=av_malloc(pw*ph*8*sizeof(float)),
+    plz_compute gpu={.width=pw,.height=ph,.input=av_malloc(pw*ph*6*sizeof(float)),
                      .output=av_malloc(pw*ph*4*sizeof(float))};
-    float *expected=av_malloc(pw*ph*8*sizeof(float));
+    float *expected=av_malloc(pw*ph*6*sizeof(float));
     assert(gpu.input && gpu.output && expected);
     for(int i=0;i<pw*ph*4;i++)gpu.output[i]=((i*31%257)-128)/512.f;
     for(int i=0;i<42;i++)if(i%7 && i%7<6 && i/7 && i/7<5)
@@ -175,16 +174,16 @@ static void check_gpu_staging(int w){
             for(int k=0;k<2;k++)plz_align(r,f+k,k?1:-1,j.kr,j.kb,j.yscale,j.cscale,j.black,0,ph,&gpu,1);
             gpu.input=actual;
             j.deadline=av_gettime_relative()-1;
-            gpu.input[0]=gpu.input[(ph-1)*pw*8]=-1;
+            gpu.input[0]=gpu.input[(ph-1)*pw*6]=-1;
             r->delta[0]=INT16_MIN;
             plz_prepare_input(&j);
-            assert(gpu.input[0]==-1 && gpu.input[(ph-1)*pw*8]==-1);
+            assert(gpu.input[0]==-1 && gpu.input[(ph-1)*pw*6]==-1);
             j.count=h/2;
             plz_residual(&j,0,1);
             assert(r->delta[0]==INT16_MIN);
             j.deadline=0;j.count=ph;
             plz_prepare_input(&j);
-            for(int i=0;i<pw*ph*8;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
+            for(int i=0;i<pw*ph*6;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
             j.count=h/2;
             plz_residual(&j,0,1);
             assert(!j.invalid[0]);
@@ -244,8 +243,8 @@ static void check_reflected_input(void){
         r->net.lines[0]=(plz_lines){0,pitch,h,h};
         r->net.arena=av_malloc((h+1)*pitch*sizeof(float));assert(r->net.arena);
         memset(r->net.arena,0xff,(h+1)*pitch*sizeof(float));
-        plz_compute gpu={.width=w,.height=h,.input=av_malloc(w*h*8*sizeof(float))};
-        assert(gpu.input);memset(gpu.input,0xff,w*h*8*sizeof(float));
+        plz_compute gpu={.width=w,.height=h,.input=av_malloc(w*h*6*sizeof(float))};
+        assert(gpu.input);memset(gpu.input,0xff,w*h*6*sizeof(float));
         plz_refine_job job={.r=r,.a=a,.b=b,.kr=.299f,.kb=.114f,.yscale=219,.cscale=224,
                             .black=16,.factor=factor,.count=h};
         plz_prepare_input(&job);
@@ -254,10 +253,9 @@ static void check_reflected_input(void){
             float *row=plz_anvil_row(&r->net,0,y);
             for(int i=0;i<6;i++)assert(row[i]==0 && row[pitch-1-i]==0);
             for(int x=0;x<w;x++){
-                float *cpu=row+(x+1)*6,*dev=gpu.input+(w*y+x)*8;
+                float *cpu=row+(x+1)*6,*dev=gpu.input+(w*y+x)*6;
                 float *original=plz_anvil_row(&r->net,0,plz_reflect(y,rows))+(plz_reflect(x,cols)+1)*6;
                 for(int c=0;c<6;c++)assert(isfinite(cpu[c]) && cpu[c]==original[c] && cpu[c]==dev[c]);
-                assert(dev[6]==0 && dev[7]==0);
             }
         }
         av_freep(&r->net.arena);av_free(gpu.input);
@@ -431,11 +429,11 @@ static void check_uhd(int quality,int count){
 }
 
 // Exercise the actual large, aligned upload path. Keep the SSE run as
-// a reference and compare the entire buffer, including zero padding.
+// a reference and compare the entire buffer, including both RGB triplets.
 static void check_uhd_upload(int samples){
     if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return;
     const int w=3840,h=2160;
-    size_t bytes=(size_t)w*h*8*sizeof(float);
+    size_t bytes=(size_t)w*h*6*sizeof(float);
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
     assert(avpriv_slicethread_create(&r->net.pool,&r->net,plz_anvil_rows,NULL,8)>=0);
     for(int y=1;y<h/16-1;y++)for(int x=1;x<w/16-1;x++)
@@ -661,9 +659,9 @@ int main(int argc,char **argv){
     plz_motion_reset(&m);
     // No CPU weights. An expired job and a nonfinite last pixel must
     // both leave every sample of the fallback picture intact.
-    float *input=av_malloc(112*96*8*sizeof(float)),*output=av_malloc(112*96*4*sizeof(float));
+    float *input=av_malloc(112*96*6*sizeof(float)),*output=av_malloc(112*96*4*sizeof(float));
     assert(input && output);
-    plz_compute frame={1,112,96,input,output,112*96*8*sizeof(float),112*96*4*sizeof(float),NULL,reject};
+    plz_compute frame={1,112,96,input,output,112*96*6*sizeof(float),112*96*4*sizeof(float),NULL,reject};
     frame.end_frame=finished_frame;
     assert(!plz_compute_matches(&frame,2,112,96) && !plz_compute_matches(&frame,1,96,96));
     for(int i=0;i<3;i++){

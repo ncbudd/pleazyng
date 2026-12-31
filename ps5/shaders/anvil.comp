@@ -26,7 +26,7 @@ uniform ivec4 layer;
 shared vec4 samples[4][66];
 
 // Keep adjacent pixels of each four-channel group contiguous within a row.
-// The packed RGB pair input and single-vector RGB output keep their host ABI.
+// The packed RGB pair input and single-vector RGB output use separate indexing.
 int vecIndex(int x, int y, int group, ivec4 shape) {
     return (y * shape.w + group) * shape.x + x;
 
@@ -125,10 +125,14 @@ void main() {
             vec4 u[6],v[6];
             for(int i=0;i<6;++i){
                 int sx=x+i-1;
-                int n=(sy*inputShape.x+sx)*2;
+                // x is a multiple of four. Even taps start on the
+                // odd pixel of a pair, halfway through a vec4.
+                int n=(sy*inputShape.x+sx)*3/2;
                 bool valid=sx>=0 && sx<inputShape.x;
-                u[i]=valid?inputData[n]:vec4(0.0);
-                v[i]=valid?inputData[n+1]:vec4(0.0);
+                vec4 first=valid?inputData[n]:vec4(0.0);
+                vec4 last=valid?inputData[n+1]:vec4(0.0);
+                u[i]=(i&1)==0?vec4(first.zw,last.xy):first;
+                v[i]=(i&1)==0?last.zwxy:last;
             }
             for(int dx=0;dx<3;++dx){
                 int k=base+(dy*3+dx)*24+quad;

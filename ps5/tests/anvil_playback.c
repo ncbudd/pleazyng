@@ -18,8 +18,7 @@ int check_anvil_feature_output(const plz_spec *spec,const char *model,int width,
         const int *begin=cpu.stop[batch-1],*end=cpu.stop[batch];
         for(int y=begin[0];y<end[0];y++){
             float *row=plz_anvil_write_row(&cpu,0,y,6)+6;
-            for(int x=0;x<width;x++)
-                memcpy(row+(size_t)x*6,input+((size_t)y*width+x)*8,6*sizeof(float));
+            memcpy(row,input+(size_t)y*width*6,(size_t)width*6*sizeof(float));
         }
         if(!plz_anvil_run(&cpu,batch,0)){ok=0;break;}
         for(int y=begin[cpu.output];ok && y<end[cpu.output];y++)

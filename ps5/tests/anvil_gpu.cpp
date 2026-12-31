@@ -118,7 +118,7 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     if(frame)std::copy_n(frame->input,input.size(),input.data());
     else for(int y=0;y<ph;y++)for(int x=0;x<pw;x++){
         const int sample=(reflect(y,h)*w+reflect(x,w))*6;
-        for(int c=0;c<6;c++)input[(size_t(y)*pw+x)*8+c]=((sample+c)*27%251)/250.f;
+        for(int c=0;c<6;c++)input[(size_t(y)*pw+x)*6+c]=((sample+c)*27%251)/250.f;
     }
 
     const GLint inputShape=glGetUniformLocation(program,"inputShape");
@@ -289,7 +289,7 @@ int main(int argc,char **argv){
         glBufferData(GL_SHADER_STORAGE_BUFFER,weights.size()*sizeof(float),weights.data(),GL_STATIC_DRAW);
         struct Context {GLuint program,weights;const plz_spec *spec;const char *modelPath;}
             ctx{program,buffer,&spec,argv[i+2]};
-        std::vector<float> src(112*96*8),dst(112*96*4);
+        std::vector<float> src(112*96*6),dst(112*96*4);
         plz_compute frame{i+1,112,96,src.data(),dst.data(),src.size()*sizeof(float),
                           dst.size()*sizeof(float),&ctx,
             [](plz_compute *f,int64_t,int64_t (*)())->int{

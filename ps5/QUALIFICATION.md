@@ -378,7 +378,7 @@ both pinned graphs against the same ONNX reference as the CPU test at
 Fast-size feature value against the CPU graph and reports that graph's timing.
 It times the GPU graph after uploading the model and
 input. A playback test at widths 102, 104 and 112 and height 94 runs the motion estimator, packs
-the two aligned RGB images into eight floats per padded pixel, executes the
+the two aligned RGB images into six floats per padded pixel, executes the
 graph and converts the four-float residual back to YUV. Each 8-bit and 10-bit
 sample must match CPU playback within one code value for both models.
 Graph timing excludes alignment, upload, readback and the final YUV correction. Set `PLZ_ANVIL_PROFILE=1`
@@ -392,7 +392,7 @@ workgroup, avoiding a 506.25 MiB write and read at 3840 × 2160.
 
 For a second diagnostic, add `PLZ_ANVIL_RESIDENT_INPUT=1` to a repeated
 4K run. This binds a separate immutable copy of the input on the GPU,
-requiring another 253.125 MiB. It removes the repeated host upload between
+requiring another 189.844 MiB. It removes the repeated host upload between
 samples and can change clock behavior. Keep these measurements separate
 from the default host upload results. Neither timing includes the rest of
 playback or establishes the console frame rate.
@@ -417,7 +417,11 @@ order. For timing comparisons, alternate revisions on the same GPU to
 reduce the influence of changing clocks.
 
 Full-resolution GPU playback prepares both motion-aligned RGB inputs in
-one pass. AVX2 processes eight input pixels at a time for widths divisible
+one pass. Each pair of adjacent pixels occupies three FP32 vectors. The
+first convolution unpacks both RGB triplets directly. This removes 63.28 MiB
+of input writes per 4K midpoint without changing inference resolution.
+Build the shader and playback code together because the input stride changed.
+AVX2 processes eight input pixels at a time for widths divisible
 by eight. Aligned, unpadded rows at least 1920 pixels wide use streaming
 stores and each worker fences its writes before returning. Residual
 conversion handles eight 2 × 2 chroma blocks at a time. Narrow edges and
@@ -438,12 +442,12 @@ and invalidates the output after the fence. A timeout keeps the arena
 unavailable until the previous submission retires. Another decoder must
 wait for its next attempt. The ordinary copy path remains available on
 smaller graphs and when mapping or placement fails. At UHD the two
-avoided staging buffers total 379.69 MiB. The arena itself is unchanged.
+avoided staging buffers total 316.41 MiB. The arena itself is unchanged.
 The generic OpenAGC test checks mapped lifetime and synchronization.
 Use console measurements to evaluate bandwidth and cadence.
 
-Three paired RX 9070 XT host runs compared the previous shader with the
-new input layout and direct weight reads. Median 4K graph time fell from
+Earlier paired RX 9070 XT host runs measured direct weight reads before
+the six-float input change. Median 4K graph time fell from
 86.60 to 73.57 ms for ANVIL-S and from 156.51 to 131.85 ms for ANVIL-M.
 Both exceed the 41.67 ms interval at 24 fps. PS5 timing still requires a
 console run.
