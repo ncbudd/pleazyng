@@ -1,5 +1,11 @@
 # Headless feature qualification
 
+> **Current runner policy (2026-12-30):** every new GitHub Actions build, test,
+> scan, package, validation, and delivery job uses private ephemeral JIT
+> capacity with its native OS and architecture. There is no hosted fallback.
+> Historical qualification records below retain the provider that produced
+> their evidence; they do not authorize new hosted runs.
+
 Use the existing suites together: Flutter tests exercise application state and
 rendered widgets; Chromium tests exercise real reader engines; native tests
 exercise compiled runtimes. A passing widget test does not establish native
@@ -85,19 +91,21 @@ Jellyfin fixture in `.maestro/jellyfin-demo`; bind its port to loopback and boun
 its CPU/memory. The synthetic account is for this fixture only.
 
 Run the independent Android qualification workflow against the exact
-`android-apk` artifact from a verified build. It boots a hosted Pixel Fold AVD,
-installs the x86_64 release APK and checks that Pleazyng remains foreground in
-one process through closed, open, half-folded, open and closed states. For artifact reuse,
-select the original producing run. This complements the tablet and Automotive variant builds, package-profile
-checks and responsive geometry tests; it does not qualify physical foldables,
-tablets or automotive head units. To rerun the smoke against a verified build:
+`android-apk` artifact from a verified build. It boots a disposable Pixel Fold
+AVD on a private Linux x64 JIT runner, installs the x86_64 release APK and
+checks that Pleazyng remains foreground in one process through closed, open,
+half-folded, open and closed states. For artifact reuse, select the original
+producing run. This complements the tablet and Automotive variant builds,
+package-profile checks and responsive geometry tests; it does not qualify
+physical foldables, tablets or automotive head units. To rerun the smoke
+against a verified build:
 
 ```bash
 gh workflow run foldable-android.yml --ref main -f release_run=BUILD_RUN_ID -f target=fold
 ```
 
 The selected run must contain the `android-apk` artifact. The workflow uses a
-public GitHub-hosted Ubuntu runner with its own KVM emulator.
+private ephemeral JIT runner and a task-owned emulator.
 
 For Android Fold, phone, Fire TV, Fire Tablet, universal Pixel Tablet and
 Automotive lanes, `build_source=true` builds the interaction-test app from the
@@ -109,30 +117,57 @@ in the dispatch ref match the producer SHA before using this mode. Android API
 28 always uses the selected release APK with the dispatch ref's harness.
 
 When a canonical release build is blocked, run a single source-only Android
-emulator lane with:
+emulator lane on `main` with:
 
 ```bash
-gh workflow run foldable-android.yml --ref BRANCH -f target=fold -f source_only=true
+gh workflow run foldable-android.yml --ref main -f target=fold -f source_only=true
 ```
 
 The `fold`, `phone`, `firetv`, `tablet`, `tablet-universal`, `android-legacy`,
 and `automotive` targets (including `automotive-universal` and
 `automotive-amazon`) build and interact with the workflow's exact source commit
-on disposable hosted emulators without consuming a release artifact. The Fold
-lane also checks posture changes. Phone, Fold, universal tablet, Fire TV, Fire
-Tablet, and API 28 run their listed Maestro journeys; Automotive runs its
-service-first media and parked setup checks. This is source-level emulator
-evidence; it does not qualify a release package or signed/store behavior.
+on disposable emulators in private JIT guests without consuming a release
+artifact. The Fold lane also checks posture changes. Phone, Fold, universal
+tablet, Fire TV, Fire Tablet, and API 28 run their listed Maestro journeys;
+Automotive runs its service-first media and parked setup checks. This is
+source-level emulator evidence; it does not qualify a release package or
+signed/store behavior.
 
 The iOS lane has different source selection. With `build_source=true`, it builds
 and checkpoints a simulator app from the dispatch ref using the Apple native
-reliability action, verifies that producer receipt, and installs it on hosted
-iPhone and iPad simulators. With `build_source=false`, it reuses the iOS
-compatibility app checkpoint from the selected completed release run and uses
-the dispatch ref's interaction harness.
+reliability action, verifies that producer receipt, and installs it on iPhone
+and iPad simulators on a private Apple Silicon JIT runner. With
+`build_source=false`, it reuses the iOS compatibility app checkpoint from the
+selected completed release run and uses the dispatch ref's interaction
+harness.
 
 These debug and simulator builds remain distinct from signed store packages
 and physical-device qualification.
+
+## Current interactive coverage and open gaps
+
+This table describes the automation present in the repository. It does not
+claim that any listed lane has passed for the current source or release
+artifact. Keep platform evidence separate and retain the exact source SHA,
+artifact identity, runner/provider, device class, executed flows, results, and
+logs for each passing run.
+
+| Target | Current interaction lane | Coverage boundary |
+| --- | --- | --- |
+| Android phone, Fold, Fire TV, Fire Tablet, Pixel Tablet, and API 28 | `foldable-android.yml` and its form-factor workflows run the selected Maestro journeys and profile regressions on private disposable emulators. | Source-only interaction and release-APK checks are different evidence. Physical device classes remain unqualified. |
+| Android Automotive | `android-automotive-interactive-qa.yml` checks the service-first media host and the parked setup flow. | The current Maestro set contains one parked setup flow; it does not walk every automotive screen or control. |
+| iOS and iPadOS | `ios-interactive-qa.yml` runs `.maestro/flows` and `.maestro/media_flows` on iPhone and iPad simulators. | The simulator app is not a signed store package, and the flow suite is not a physical-device qualification. |
+| Linux x64 and arm64 | `linux-desktop-interactive-qa.yml` launches the app under Xvfb with a loopback Jellyfin fixture and exercises authentication, search, movie details, settings, Downloads, and Watchlist through AT-SPI and pointer input. | The current walkthrough does not visit every product feature or menu. |
+| Windows x64 and arm64 | `windows-desktop-interactive-qa.yml` runs `integration_test/windows_desktop_interactive_qa_test.dart` and a native accessibility probe in disposable Windows runners. | The integration test covers first use, local files, Settings, theme, and Downloads; it does not walk the connected-media feature set. |
+| Universal macOS | `macos-desktop-interactive-qa.yml` launches and clicks through first-run and Files and Books UI on the private Apple runner. | This currently uses the runner's WindowServer display. It is not a headless desktop session or a physical-device qualification. |
+| tvOS, Tizen, and webOS | Build, native, package, and platform contract checks exist. | No interactive end-to-end app workflow is present for these targets. |
+| PS5 | The PS5 build and native qualification checks produce the required package and source evidence. | The owner excluded a standalone console or capture run as a release gate. |
+| Switch 2, Xbox, and Vega OS | Dedicated build workflows exist for these ports. | No interactive end-to-end workflow is present for these targets. |
+
+The requested exhaustive goal remains open until the uncovered feature and
+platform interactions are exercised on the exact target artifacts, or an owner
+directive explicitly excludes the particular device qualification. A passing
+unit or widget suite does not close an interactive coverage gap.
 
 Test shrinking as well as debug behavior. The `minified` build type is
 debug-signed and uses release Dart artifacts, its matching engine, and R8 with
