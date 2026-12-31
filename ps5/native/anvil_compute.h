@@ -11,7 +11,7 @@ enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE,PLZ_REFINE_S
 // either reusable host spans or borrowed arena ranges until end_frame.
 // An outstanding fence prevents the next borrower from touching the arena.
 // The clock and deadline use the same monotonic microseconds as the decoder.
-// The first convolution can consume aligned FP32 4:2:0 pairs. These
+// The first convolution can consume aligned fixed-point 4:2:0 pairs. These
 // values also occupy the input format bits of the first dispatch.
 enum { PLZ_PAIR_RGB=0, PLZ_PAIR_601=16, PLZ_PAIR_709=32 };
 // The final projection may return one signed byte per Y/U/V sample.
@@ -33,8 +33,12 @@ typedef struct plz_compute {
 } plz_compute;
 
 // input_bytes is always the capacity of the ordinary RGB fallback.
+static inline size_t plz_input_span(size_t capacity,int format){
+    return format==PLZ_PAIR_RGB?capacity:capacity/24*((format&PLZ_TEN)?7:6);
+}
+
 static inline size_t plz_pair_bytes(const plz_compute *c){
-    return c->pair_format==PLZ_PAIR_RGB?c->input_bytes:c->input_bytes/2;
+    return plz_input_span(c->input_bytes,c->pair_format);
 }
 
 static inline size_t plz_result_bytes(const plz_compute *c){

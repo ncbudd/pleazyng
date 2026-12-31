@@ -128,7 +128,8 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     if(frame.run(&frame,0,tick)!=PLZ_REFINE_UNAVAILABLE || graph.inFlight())std::exit(1);
     frame.pair_format=PLZ_PAIR_709;
     for(int flags:{int(PLZ_DELTA),PLZ_DELTA|PLZ_FULL|PLZ_TEN,0}){
-        frame.delta_flags=flags;
+        frame.pair_format=PLZ_PAIR_709|(flags&(PLZ_FULL|PLZ_TEN));
+        frame.delta_flags=flags&PLZ_DELTA;
         std::memset(frame.output,0x55,frame.output_bytes);
         if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight())std::exit(1);
         if(flags && reinterpret_cast<unsigned char*>(frame.output)[plz_result_bytes(&frame)]!=0x55)
@@ -215,8 +216,8 @@ static void checkResize(const AgcShaderReflection& ref){
         if(frame.input || frame.output || frame.run || frame.end_frame)std::exit(1);
         if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||
            !frame.accepts_delta || frame.delta_flags)std::exit(1);
-        frame.pair_format=PLZ_PAIR_709;
-        frame.delta_flags=PLZ_DELTA|PLZ_TEN;
+        frame.pair_format=PLZ_PAIR_709|PLZ_TEN;
+        frame.delta_flags=PLZ_DELTA;
         if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
         if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
         frame.end_frame(&frame);

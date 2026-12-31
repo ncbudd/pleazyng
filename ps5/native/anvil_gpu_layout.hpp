@@ -89,7 +89,7 @@ struct Layout {
         const bool project=fused && layer.dst==passes;
         const bool tile=winograd[layer.dst];
         const bool delta=project && (format&PLZ_DELTA);
-        const int flags=delta?format:(layer.dst==1?format&(PLZ_PAIR_601|PLZ_PAIR_709):0);
+        const int flags=delta?format:(layer.dst==1?format&(PLZ_PAIR_601|PLZ_PAIR_709|PLZ_FULL|PLZ_TEN):0);
         const bool twoRows=tile || delta;
         return {{layer.src,layer.skip>=0?layer.skip:layer.src,layer.dst+int(project)},
                 // Schedule the channel blocks of each row together so they

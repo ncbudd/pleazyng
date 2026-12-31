@@ -550,15 +550,34 @@ Every playback pair exceeded 41.67 ms. The host transfer improvement
 does not predict console latency. The PS5 runtime already borrows its
 input range directly when the mapped arena is available.
 
-For unpadded full-resolution GPU playback on AVX2, the CPU writes the
-motion-aligned pair as two FP32 planes. Each luma vector holds two
-adjacent pixels interleaved by frame. Each chroma vector holds both
-blue offsets followed by both red offsets for a 2 × 2 block. The
-first convolution reconstructs and clips the two RGB triplets using
-BT.601 (flag 16) or BT.709 (flag 32). The prepared input, upload and
-mapped cache flush shrink from 189.84 to 94.92 MiB per 4K pair.
-The reserved capacity stays unchanged for RGB fallback. Changing
-the input format invalidates the recorded dispatch commands.
+For unpadded full-resolution GPU playback on AVX2, the CPU preserves
+the integer motion blend before normalization. Each word in the Y, U
+and V planes holds the low 16 bits from both frames, earlier frame
+first. For 10-bit video an additional word per 2 × 2 cell carries six
+nibbles in raster luma order followed by U and V, least significant
+first. Each nibble holds the upper two bits of each blend. This keeps
+all 18 bits through upload. The first convolution reconstructs and
+clips both RGB triplets once per shared tile using BT.601 (flag 16)
+or BT.709 (flag 32), range and bit depth. RGB fallback capacity stays
+unchanged. Changing input format invalidates recorded commands.
+
+At 4K, the input upload or mapped cache flush now covers 47.46 MiB
+for 8-bit and 55.37 MiB for 10-bit instead of 94.92 MiB for the
+previous compact FP32 input. The RX 7900 XT host comparison against
+`bb2abcde0` ran 24 fresh mapped 4K 10-bit pairs per model in each
+order. Times are milliseconds.
+
+| Model | FP32 input medians | Integer input medians | Integer input p95 |
+| --- | --- | --- | --- |
+| S | 76.97 / 76.19 | 64.20 / 58.89 | 71.26 / 68.42 |
+| M | 100.27 / 97.68 | 90.70 / 89.67 | 96.67 / 96.07 |
+
+All moving pairs missed 41.67 ms. In the separate 32-run resident
+graph checks, S missed zero deadlines and M missed all 32 in each
+order. On the first moving pair, GPU output conversion matched CPU
+conversion for all 12,441,600 samples per model given the same input.
+Against RGB staging, 85 samples for S and 3 for M differed by one
+code. These host checks exclude decoding and display.
 
 Reflected edges, reduced resolution, CPUs without AVX2 and backends
 without compact input support keep the six-channel RGB layout.
@@ -575,9 +594,9 @@ A failed validation or missed deadline discards the scratch frame.
 The 4K output readback or mapped invalidation shrinks from 94.92 MiB
 to 11.87 MiB. Allocation sizes stay unchanged for RGB fallback.
 
-On the RX 7900 XT, two comparisons with 24 fresh 10-bit 4K pairs per
+Before integer input packing, two RX 7900 XT comparisons with 24 fresh 10-bit 4K pairs per
 model and mapped buffers reversed the order against `942364334`.
-Both versions used compact inputs. Times are milliseconds.
+Both versions used compact FP32 inputs. Times are milliseconds.
 
 | Model | CPU conversion medians | GPU conversion medians | GPU conversion p95 |
 | --- | --- | --- | --- |
@@ -600,9 +619,10 @@ Build the shader and playback code together because both layouts changed.
 
 AVX2 processes eight input pixels at a time for widths divisible
 by eight. A 16 × 2 tile shares eight pairs of U and V samples. AVX2
-aligns and scales them once per source. The worker handling the even
-luma row writes the corresponding compact chroma row. A worker handles a single row when a tile crosses
-its assigned slice or reaches reflected padding. Aligned, unpadded rows at least 1920 pixels wide use streaming
+aligns them once per source. Integer input workers round slice
+boundaries up to even rows so one worker owns every shared word.
+RGB fallback can handle a single row when a tile crosses its assigned
+slice or reaches reflected padding. Aligned, unpadded rows at least 1920 pixels wide use streaming
 stores and each worker fences its writes before returning. Residual
 conversion handles eight 2 × 2 chroma blocks at a time. Narrow edges and
 CPUs without AVX2 use the SSE2 or scalar paths. AVX2 input workers check

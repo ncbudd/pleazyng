@@ -257,14 +257,14 @@ static inline __m128i plz_plane8(const uint8_t *src,int ten,int tail){
 }
 
 __attribute__((target("avx2")))
-static inline __m256 plz_weighted8(const AVFrame *f,int c,int x,int y,int dx,int dy,
-                                   int ten,int tail,__m256i weights,__m256 unit){
+static inline __m256i plz_weighted8(const AVFrame *f,int c,int x,int y,int dx,int dy,
+                                   int ten,int tail,__m256i weights){
     int stride=f->linesize[c];
     const uint8_t *src=f->data[c]+y*stride+x*(1+ten);
     __m128i a=plz_plane8(src,ten,tail);
     __m128i b=plz_plane8(src+dy*stride+dx*(1+ten),ten,tail);
     __m256i pairs=_mm256_set_m128i(_mm_unpackhi_epi16(a,b),_mm_unpacklo_epi16(a,b));
-    return _mm256_mul_ps(unit,_mm256_cvtepi32_ps(_mm256_madd_epi16(pairs,weights)));
+    return _mm256_madd_epi16(pairs,weights);
 }
 
 __attribute__((target("avx2")))
@@ -290,10 +290,58 @@ static inline void plz_store_pair8(float *dst,__m256 rgb[6],int stream){
 }
 
 __attribute__((target("avx2")))
-static inline void plz_store_planes(float *out,__m256 a,__m256 b,int step,int stream){
-    __m256 lo=_mm256_permute2f128_ps(a,b,0x20),hi=_mm256_permute2f128_ps(a,b,0x31);
-    if(stream){_mm256_stream_ps(out,lo);_mm256_stream_ps(out+step,hi);}
-    else{_mm256_storeu_ps(out,lo);_mm256_storeu_ps(out+step,hi);}
+static inline __m256i plz_store_codes(float *out,__m256i a,__m256i b,int stream){
+    __m256i low=_mm256_or_si256(_mm256_and_si256(a,_mm256_set1_epi32(65535)),_mm256_slli_epi32(b,16));
+    if(stream)_mm256_stream_si256((__m256i*)out,low);
+    else _mm256_storeu_si256((__m256i*)out,low);
+    return _mm256_or_si256(_mm256_srli_epi32(a,16),_mm256_slli_epi32(_mm256_srli_epi32(b,16),2));
+}
+
+// Keep the integer motion blend before normalization. Each Y, U and V
+// word holds the low 16 bits of both frames. Ten-bit sources need an
+// extra word per chroma cell for six high nibbles (TL, TR, BL, BR, U, V).
+__attribute__((target("avx2")))
+static void plz_pack_codes(plz_refine_job *p,int first,int end){
+    int w=p->gpu->width,n=w*p->gpu->height,ten=p->scale==4;
+    float *out=p->gpu->input;
+    int stream=w>=1920 && !((uintptr_t)out&31);
+    // Give both rows of a chroma cell to one worker at odd slice boundaries.
+    for(int y=(first+1)&~1;y<end;y+=2){
+        if(plz_anvil_expired(p->deadline))break;
+        for(int x=0;x<w;x+=16){
+            plz_flow flow=p->r->field[(y/16)*(w/16)+x/16];
+            __m256i weights=_mm256_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
+            int cell=(y/2)*(w/2)+x/2;
+            __m256i high=_mm256_setzero_si256();
+            for(int c=1;c<=2;c++){
+                int dx=flow.dx/2,dy=flow.dy/2;
+                __m256i a=plz_weighted8(p->a,c,x/2,y/2,-dx,-dy,ten,0,weights);
+                __m256i b=plz_weighted8(p->b,c,x/2,y/2,dx,dy,ten,0,weights);
+                __m256i bits=plz_store_codes(out+n+(c-1)*(n/4)+cell,a,b,stream);
+                if(ten)high=_mm256_or_si256(high,_mm256_sll_epi32(bits,_mm_cvtsi32_si128(12+c*4)));
+            }
+            for(int j=0;j<2;j++){
+                __m256i bits[2];
+                for(int k=0;k<2;k++){
+                    int xx=x+k*8;
+                    __m256i a=plz_weighted8(p->a,0,xx,y+j,-flow.dx,-flow.dy,ten,0,weights);
+                    __m256i b=plz_weighted8(p->b,0,xx,y+j,flow.dx,flow.dy,ten,0,weights);
+                    bits[k]=plz_store_codes(out+(y+j)*w+xx,a,b,stream);
+                }
+                if(ten){
+                    __m256i pairs=_mm256_permute4x64_epi64(_mm256_packus_epi32(bits[0],bits[1]),0xd8);
+                    __m256i row=_mm256_madd_epi16(pairs,_mm256_set1_epi32(0x00100001));
+                    high=_mm256_or_si256(high,j?_mm256_slli_epi32(row,8):row);
+                }
+            }
+            if(ten){
+                __m256i *dst=(__m256i*)(out+n+n/2+cell);
+                if(stream)_mm256_stream_si256(dst,high);
+                else _mm256_storeu_si256(dst,high);
+            }
+        }
+    }
+    if(stream)_mm_sfence();
 }
 
 __attribute__((target("avx2")))
@@ -319,26 +367,12 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                 const AVFrame *f=side?p->b:p->a;
                 int sign=side?1:-1;
                 for(int c=0;c<2;c++){
-                    __m256 value=plz_weighted8(f,c+1,tile/2,y/2,sign*(flow.dx/2),sign*(flow.dy/2),
-                                               ten,tail,weights,unit);
+                    __m256i codes=plz_weighted8(f,c+1,tile/2,y/2,sign*(flow.dx/2),sign*(flow.dy/2),
+                                                ten,tail,weights);
+                    __m256 value=_mm256_mul_ps(unit,_mm256_cvtepi32_ps(codes));
                     value=_mm256_div_ps(_mm256_sub_ps(value,_mm256_set1_ps(128)),_mm256_set1_ps(p->cscale));
                     chroma[side][c]=_mm256_mul_ps(_mm256_set1_ps(2*(1-(c?p->kr:p->kb))),value);
                 }
-            }
-            // One vec4 per chroma position stores both frames' blue
-            // and red offsets. The even row owns this chroma row even
-            // when workers split a pair of luma rows.
-            int compact=p->gpu->pair_format!=PLZ_PAIR_RGB;
-            if(compact && !(row&1)){
-                float *uv=p->gpu->input+((size_t)p->gpu->height*width+(size_t)(row/2)*width+tile)*2;
-                __m256 u0=_mm256_unpacklo_ps(chroma[0][0],chroma[1][0]);
-                __m256 u1=_mm256_unpackhi_ps(chroma[0][0],chroma[1][0]);
-                __m256 v0=_mm256_unpacklo_ps(chroma[0][1],chroma[1][1]);
-                __m256 v1=_mm256_unpackhi_ps(chroma[0][1],chroma[1][1]);
-                __m256 blocks[4]={_mm256_shuffle_ps(u0,v0,0x44),_mm256_shuffle_ps(u0,v0,0xee),
-                                  _mm256_shuffle_ps(u1,v1,0x44),_mm256_shuffle_ps(u1,v1,0xee)};
-                plz_store_planes(uv,blocks[0],blocks[1],16,stream);
-                plz_store_planes(uv+8,blocks[2],blocks[3],16,stream);
             }
             for(int x=tile;x<tile+16 && x<width;x+=8){
                 __m256i select=x==tile?_mm256_setr_epi32(0,0,1,1,2,2,3,3):_mm256_setr_epi32(4,4,5,5,6,6,7,7);
@@ -348,9 +382,9 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                     for(int side=0;side<2;side++){
                         const AVFrame *f=side?p->b:p->a;
                         int sign=side?1:-1;
-                        __m256 value=plz_weighted8(f,0,x,y+j,sign*flow.dx,sign*flow.dy,ten,0,weights,unit);
+                        __m256i codes=plz_weighted8(f,0,x,y+j,sign*flow.dx,sign*flow.dy,ten,0,weights);
+                        __m256 value=_mm256_mul_ps(unit,_mm256_cvtepi32_ps(codes));
                         __m256 l=_mm256_div_ps(_mm256_sub_ps(value,_mm256_set1_ps(p->black)),_mm256_set1_ps(p->yscale));
-                        if(compact){rgb[side]=l;continue;}
                         __m256 u=chroma[side][0],v=chroma[side][1];
                         __m256 red=_mm256_add_ps(l,_mm256_permutevar8x32_ps(v,select));
                         __m256 blue=_mm256_add_ps(l,_mm256_permutevar8x32_ps(u,select));
@@ -359,11 +393,7 @@ static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
                         rgb[3*side+1]=_mm256_div_ps(green,_mm256_set1_ps(1-p->kr-p->kb));
                         rgb[3*side+2]=blue;
                     }
-                    if(compact){
-                        float *out=p->gpu->input+((size_t)(row+j)*width+x)*2;
-                        __m256 lo=_mm256_unpacklo_ps(rgb[0],rgb[1]),hi=_mm256_unpackhi_ps(rgb[0],rgb[1]);
-                        plz_store_planes(out,lo,hi,8,stream);
-                    }else plz_store_pair8(dst+x*6,rgb,stream);
+                    plz_store_pair8(dst+x*6,rgb,stream);
                 }
             }
         }
@@ -381,7 +411,8 @@ static void plz_prepare_pair(void *arg,int job,int jobs){
     plz_refine_job *p=arg;
     int first=p->first+p->count*job/jobs,end=p->first+p->count*(job+1)/jobs;
     if(p->gpu && p->factor==1){
-        if(!(p->a->width&7) && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))plz_gpu_pair8(p,first,end);
+        if(p->gpu->pair_format)plz_pack_codes(p,first,end);
+        else if(!(p->a->width&7) && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))plz_gpu_pair8(p,first,end);
         else plz_gpu_pair(p,first,end);
         return;
     }
@@ -798,9 +829,9 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         // Reflection and reduced-resolution inference keep the RGB path.
         gpu->pair_format=gpu->accepts_yuv && factor==1 && a->width==pw && a->height==ph &&
                          (av_get_cpu_flags()&AV_CPU_FLAG_AVX2)
-                         ?(hd?PLZ_PAIR_709:PLZ_PAIR_601):PLZ_PAIR_RGB;
+                         ?(hd?PLZ_PAIR_709:PLZ_PAIR_601)|(full?PLZ_FULL:0)|(scale==4?PLZ_TEN:0):PLZ_PAIR_RGB;
         gpu->delta_flags=target && gpu->pair_format && gpu->accepts_delta
-                         ?PLZ_DELTA|(full?PLZ_FULL:0)|(scale==4?PLZ_TEN:0):0;
+                         ?PLZ_DELTA:0;
         job.count=ph;
         plz_prepare_input(&job);
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;

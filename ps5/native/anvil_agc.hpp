@@ -224,8 +224,9 @@ public:
         if(!queue || !fence || !cmd || !pipeline || !model || !arena || model==arena ||
            !layout.bytes || !src ||
            (pair!=PLZ_PAIR_RGB && pair!=PLZ_PAIR_601 && pair!=PLZ_PAIR_709) ||
-           (flags && (!layout.fused || !pair || !(flags&PLZ_DELTA) || (flags&~(PLZ_DELTA|PLZ_FULL|PLZ_TEN)))) ||
-           bytes!=(pair==PLZ_PAIR_RGB?in.bytes():in.bytes()/2))return AGC_ERROR_INVALID_ARGUMENT;
+           (flags && !pair) || (flags&~(PLZ_DELTA|PLZ_FULL|PLZ_TEN)) ||
+           ((flags&PLZ_DELTA) && !layout.fused) ||
+           bytes!=plz_input_span(in.bytes(),format))return AGC_ERROR_INVALID_ARGUMENT;
         int32_t code=mapped && src==static_cast<void*>(mapped+in.offset)
             ?agcFlushMemory(memory,in.offset,bytes)
             :agcWriteBuffer(arena,in.offset,src,bytes);

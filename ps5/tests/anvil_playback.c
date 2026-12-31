@@ -43,7 +43,9 @@ void check_playback(plz_compute *compute,const char *model){
     // All widths share the same padded 112x96 tensor. Exercise the SSE
     // tail, AVX2 with reflected edges, and a complete AVX2 tile.
     const int widths[]={102,104,112,112};
-    for(int i=0;i<4;i++)for(int ten=0;ten<=1;ten++){
+    for(int i=0;i<4;i++)for(int ten=0;ten<=1;ten++)
+    for(int variant=0;variant<(i==3?4:1);variant++){
+        int hd=ten^(variant&1),full=ten^(variant>>1);
         const int width=widths[i];
         plz_motion cpu={.enabled=1,.quality=compute->quality};
         plz_motion gpu={.enabled=1,.quality=compute->quality,.compute=compute};
@@ -51,8 +53,8 @@ void check_playback(plz_compute *compute,const char *model){
             AVFrame *f=av_frame_alloc();
             f->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
             f->width=width;f->height=i==3?96:94;
-            f->colorspace=ten?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
-            f->color_range=ten?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
+            f->colorspace=hd?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
+            f->color_range=full?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
             assert(av_frame_get_buffer(f,32)>=0);
             for(int c=0;c<3;c++)for(int y=0;y<(f->height>>!!c);y++)
                 for(int x=0;x<(f->width>>!!c);x++){
@@ -66,9 +68,10 @@ void check_playback(plz_compute *compute,const char *model){
             av_frame_free(&f);
         }
         if(compute->accepts_yuv && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))
-            assert(compute->pair_format==(i==3?(ten?PLZ_PAIR_709:PLZ_PAIR_601):PLZ_PAIR_RGB));
+            assert(compute->pair_format==(i==3?
+                (hd?PLZ_PAIR_709:PLZ_PAIR_601)|(full?PLZ_FULL:0)|(ten?PLZ_TEN:0):PLZ_PAIR_RGB));
         if(compute->accepts_delta && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))
-            assert(compute->delta_flags==(i==3?(ten?PLZ_DELTA|PLZ_FULL|PLZ_TEN:PLZ_DELTA):0));
+            assert(compute->delta_flags==(i==3?PLZ_DELTA:0));
         assert(cpu.anvil_used && gpu.anvil_used && !gpu.refine->net.model);
         for(int c=0;c<3;c++)for(int y=0;y<(cpu.middle->height>>!!c);y++){
             const uint8_t *a=cpu.middle->data[c]+y*cpu.middle->linesize[c];
@@ -107,7 +110,7 @@ void measure_playback(plz_compute *compute,int count,int64_t *times){
         compute->accepts_delta=0;
         assert(!plz_interpolate(&compact,f[0],0,0));
         assert(plz_interpolate(&compact,f[1],1000000/24,0) && compact.anvil_gpu);
-        assert(compute->pair_format==PLZ_PAIR_709 && !compute->delta_flags);
+        assert(compute->pair_format==(PLZ_PAIR_709|PLZ_TEN) && !compute->delta_flags);
         for(size_t j=0;j<compute->output_bytes/sizeof(float);j++)
             assert(fabsf(compute->output[j]-reference[j])<=0.0002f);
         av_freep(&reference);
@@ -126,7 +129,7 @@ void measure_playback(plz_compute *compute,int count,int64_t *times){
         int64_t elapsed=av_gettime_relative()-start;
         assert(ok && m.anvil_used && m.anvil_gpu && m.anvil_factor==1 && !m.anvil_skipped);
         if(i==1 && expected){
-            assert(compute->delta_flags==(PLZ_DELTA|PLZ_TEN));
+            assert(compute->delta_flags==PLZ_DELTA);
             int changed=0,changed_output=0;
             for(int c=0;c<3;c++)for(int y=0;y<(2160>>!!c);y++){
                 const uint16_t *a=(const uint16_t *)(expected->data[c]+y*expected->linesize[c]);

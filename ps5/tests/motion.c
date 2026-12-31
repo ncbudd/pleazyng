@@ -162,27 +162,41 @@ static void check_adaptive_sampling(void){
     }
 }
 
-// Reconstruct all six first-layer values from the two packed planes.
+// Reconstruct all six first-layer values from the packed integer planes.
 // Compare with the independent RGB staging path, including clipping.
 static void check_compact(plz_refine_job *j,const float *reference,int parts){
     plz_compute *gpu=j->gpu;
     int w=gpu->width,h=gpu->height;
-    gpu->pair_format=j->kr==.2126f?PLZ_PAIR_709:PLZ_PAIR_601;
+    int ten=j->scale==4;
+    gpu->pair_format=(j->kr==.2126f?PLZ_PAIR_709:PLZ_PAIR_601)|(ten?PLZ_TEN:0)|(j->black?0:PLZ_FULL);
     gpu->input_bytes=(size_t)w*h*6*sizeof(float);
-    assert(plz_pair_bytes(gpu)==gpu->input_bytes/2);
+    assert(plz_pair_bytes(gpu)==(size_t)w*h*(ten?7:6));
     memset(gpu->input,0xff,gpu->input_bytes);
     if(parts)for(int i=0;i<parts;i++)plz_prepare_pair(j,i,parts);
     else plz_prepare_input(j);
     for(int y=0;y<h;y++)for(int x=0;x<w;x++)for(int k=0;k<2;k++){
         int i=(y*w+x)*2+k;
-        float l=gpu->input[i];
-        float *uv=gpu->input+2*w*h+4*((y/2)*(w/2)+x/2)+k;
-        float red=l+uv[2],blue=l+uv[0],green=(l-j->kr*red-j->kb*blue)/(1-j->kr-j->kb);
+        int cell=(y/2)*(w/2)+x/2,n=w*h;
+        uint32_t high=0;
+        if(ten)memcpy(&high,gpu->input+n+n/2+cell,4);
+        float value[3];
+        for(int c=0;c<3;c++){
+            int pos=c?n+(c-1)*(n/4)+cell:y*w+x;
+            int shift=c?12+4*c:(y%2)*8+(x%2)*4;
+            uint32_t low;
+            memcpy(&low,gpu->input+pos,4);
+            unsigned code=((low>>(16*k))&65535)|(((high>>(shift+2*k))&3)<<16);
+            value[c]=code/(256.f*j->scale);
+        }
+        float l=(value[0]-j->black)/j->yscale;
+        float red=l+2*(1-j->kr)*((value[2]-128)/j->cscale);
+        float blue=l+2*(1-j->kb)*((value[1]-128)/j->cscale);
+        float green=(l-j->kr*red-j->kb*blue)/(1-j->kr-j->kb);
         assert(fabsf(plz_unit(red)-reference[i*3])<1e-6f);
         assert(fabsf(plz_unit(green)-reference[i*3+1])<1e-6f);
         assert(fabsf(plz_unit(blue)-reference[i*3+2])<1e-6f);
     }
-    for(int i=w*h*3;i<w*h*6;i++)assert(isnan(gpu->input[i]));
+    for(size_t i=plz_pair_bytes(gpu);i<gpu->input_bytes;i++)assert(((uint8_t*)gpu->input)[i]==255);
     gpu->pair_format=PLZ_PAIR_RGB;
 }
 
@@ -408,7 +422,7 @@ static int synthetic_residual(plz_compute *frame,int64_t deadline,int64_t (*now)
             int8_t *codes=(int8_t *)frame->output;
             assert(plz_result_bytes(frame)==112*96*3/2);
             memset(codes,0,plz_result_bytes(frame));
-            memset(codes,(frame->delta_flags&PLZ_TEN)?64:16,112*96);
+            memset(codes,(frame->pair_format&PLZ_TEN)?64:16,112*96);
             if(frame->context)codes[plz_result_bytes(frame)-1]=INT8_MIN;
         }else for(int i=0;i<frame->width*frame->height*3;i++)frame->output[i]=1.f;
         return PLZ_REFINE_APPLIED;
