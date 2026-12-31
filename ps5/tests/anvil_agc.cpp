@@ -29,6 +29,7 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     AgcBufferDesc desc=AGC_BUFFER_DESC_INIT;
     desc.usage=AGC_BUFFER_USAGE_STORAGE_BIT;
     desc.flags=AGC_BUFFER_CREATE_UPLOAD_BIT;
+    weights.resize(plzanvil::modelBufferBytes(spec));
     desc.size=weights.size();
     AgcBuffer model=nullptr,arena=nullptr;
     CHECK(agcCreateBuffer(device,&desc,&model));

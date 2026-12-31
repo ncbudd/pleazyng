@@ -16,7 +16,7 @@
 #endif
 
 namespace {
-bool readAsset(const char* name, size_t limit, void** bytes, size_t* size) {
+bool readAsset(const char* name, size_t limit, void** bytes, size_t* size, size_t padded = 0) {
   char path[512];
   int length = std::snprintf(path, sizeof(path), "%s/%s", PLZ_ANVIL_ASSET_ROOT, name);
   if (length < 0 || size_t(length) >= sizeof(path)) return false;
@@ -26,7 +26,7 @@ bool readAsset(const char* name, size_t limit, void** bytes, size_t* size) {
   if (std::fseek(file, 0, SEEK_END) == 0) {
     long end = std::ftell(file);
     if (end > 0 && size_t(end) <= limit && std::fseek(file, 0, SEEK_SET) == 0) {
-      void* data = std::malloc(size_t(end));
+      void* data = padded ? std::calloc(1, std::max(padded, size_t(end))) : std::malloc(size_t(end));
       if (data && std::fread(data, 1, size_t(end), file) == size_t(end)) {
         *bytes = data;
         *size = size_t(end);
@@ -141,11 +141,12 @@ class Runtime {
     const auto layout = plzanvil::Layout::plan(*spec, width, height, 256);
     if (!layout.bytes) return false;
     const size_t weightBytes = size_t(spec->floats) * sizeof(float);
+    const size_t uploadBytes = plzanvil::modelBufferBytes(*spec);
     if (cachedSpec_ != spec) {
       const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
       void* weights = nullptr;
       size_t length = 0;
-      if (!readAsset(modelName, weightBytes, &weights, &length) || length != weightBytes) {
+      if (!readAsset(modelName, weightBytes, &weights, &length, uploadBytes) || length != weightBytes) {
         std::free(weights);
         return false;
       }
@@ -156,9 +157,9 @@ class Runtime {
     AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;
     desc.usage = AGC_BUFFER_USAGE_STORAGE_BIT;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT;
-    desc.size = weightBytes;
+    desc.size = uploadBytes;
     int32_t result = agcCreateBuffer(device_, &desc, &session_.model);
-    if (result == AGC_OK) result = agcWriteBuffer(session_.model, 0, weights_, weightBytes);
+    if (result == AGC_OK) result = agcWriteBuffer(session_.model, 0, weights_, uploadBytes);
     if (result != AGC_OK) return false;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT | AGC_BUFFER_CREATE_READBACK_BIT;
     desc.size = layout.bytes;

@@ -40,6 +40,13 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
 
 int main(){
     for(const auto* spec:{&plz_s,&plz_m}){
+        assert(plzanvil::modelBufferBytes(*spec)==sizeof(float)*(spec->floats+1));
+        std::array<plz_layer,Layout::maxTensors> layers{};
+        std::copy_n(spec->layers,spec->count,layers.begin());
+        const plz_spec shifted{layers.data(),spec->count,spec->floats};
+        assert(layers[spec->count-1].k==1);
+        --layers[spec->count-1].weights;
+        assert(!Layout::plan(shifted,112,96,16).bytes);
         check(*spec,112,96,16);
         check(*spec,1920,1088,256);
         check(*spec,3840,2160,256);

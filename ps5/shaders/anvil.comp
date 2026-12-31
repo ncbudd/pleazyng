@@ -25,11 +25,6 @@ uniform ivec4 layer;
 // Keep each four-channel texture load together in shared memory.
 shared vec4 samples[4][66];
 
-
-float scalarWeight(int index) {
-    return weights[index / 4][index % 4];
-}
-
 void storeOutput(int x, int y, int group, vec4 value) {
     if (x >= outputShape.x)
         return;
@@ -43,11 +38,18 @@ void storeOutput(int x, int y, int group, vec4 value) {
 
 vec4 project(int x, int y) {
     int start = (y * inputShape.x + x) * inputShape.w;
-    vec3 sum = vec3(scalarWeight(layer.z), scalarWeight(layer.z + 1), scalarWeight(layer.z + 2));
-    for (int i = 0; i < inputShape.z; ++i) {
-        int k = layer.z + 3 + 3 * i;
-        float value = inputData[start + i / 4][i % 4];
-        sum = fma(vec3(value), vec3(scalarWeight(k), scalarWeight(k + 1), scalarWeight(k + 2)), sum);
+    // Each block of four RGB coefficients occupies three contiguous vectors.
+    vec4 header = weights[layer.z / 4];
+    vec3 sum = header.xyz;
+    int k = layer.z / 4 + 1;
+    for (int i = 0; i < inputShape.w; ++i, k += 3) {
+        vec4 rgb = inputData[start + i];
+        vec4 a = weights[k], b = weights[k + 1], c = weights[k + 2];
+        sum = fma(vec3(rgb.x), vec3(header.w, a.xy), sum);
+        sum = fma(vec3(rgb.y), vec3(a.zw, b.x), sum);
+        sum = fma(vec3(rgb.z), b.yzw, sum);
+        sum = fma(vec3(rgb.w), c.xyz, sum);
+        header = c;
     }
     return vec4(sum, 0.0);
 }

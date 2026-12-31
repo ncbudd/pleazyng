@@ -76,7 +76,7 @@ inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
     const auto& output=layout.tensors[spec.count];
     if(input.offset<output.offset+output.bytes() && output.offset<input.offset+input.bytes())
         return AGC_ERROR_INVALID_ARGUMENT;
-    const size_t modelBytes=size_t(spec.floats)*sizeof(float);
+    const size_t modelBytes=modelBufferBytes(spec);
 #define PLZ_AGC_TRY(call) do { const int32_t code=(call); if(code!=AGC_OK)return code; } while(0)
     PLZ_AGC_TRY(agcBeginCommandBuffer(cmd));
     PLZ_AGC_TRY(agcCmdBindComputePipeline(cmd,pipeline));

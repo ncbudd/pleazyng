@@ -222,7 +222,7 @@ int main(int argc,char **argv){
         std::ifstream file(argv[i+2],std::ios::binary);
         require(bool(file.read(reinterpret_cast<char *>(weights.data()),weights.size()*sizeof(float))) &&
                 file.peek()==std::char_traits<char>::eof(),"Invalid packed ANVIL weights");
-        weights.resize((weights.size()+3)&~size_t(3));
+        weights.resize(plzanvil::modelBufferBytes(spec)/sizeof(float));
         GLuint buffer=0;
         glGenBuffers(1,&buffer);
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,buffer);

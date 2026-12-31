@@ -8,6 +8,12 @@
 #include <limits>
 
 namespace plzanvil {
+// The packed file ends in RGB triples. The last shader load still reads
+// a whole vec4, so include its unused lane in uploads and descriptor ranges.
+inline size_t modelBufferBytes(const plz_spec& spec){
+    return ((size_t(spec.floats)+3)&~size_t(3))*sizeof(float);
+}
+
 struct Tensor {
     int w=0,h=0,channels=0;
     size_t offset=0;
@@ -57,7 +63,7 @@ struct Layout {
             dst={width/l.w,height/l.h,l.oc};
             if(l.ic!=src.channels) return {};
             if(l.k==1){
-                if(l.stride!=1 || l.oc!=3 || dst.w!=src.w || dst.h!=src.h) return {};
+                if(l.stride!=1 || l.oc!=3 || l.ic%4 || l.weights%4 || dst.w!=src.w || dst.h!=src.h) return {};
             }else{
                 if((l.k!=2 && l.k!=3) || l.oc%16 || l.weights%4) return {};
                 if(l.k==2){
