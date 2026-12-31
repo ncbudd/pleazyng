@@ -78,18 +78,24 @@ operations as other codecs. A refusal ends the trial; no firmware changes are
 made. The service can still reject every request on a given system.
 
 FFmpeg converts stream configuration and samples to Annex B. A failed open
-keeps the original FFmpeg route. Until the first successful hardware copy,
-the player retains up to 24 packets or 16 MiB. On an early submit failure, a
-timeout, or exhausting that window without output, it opens the software
-decoder with the filtered parameters and replays the packets in decode order
-without seeking. Main10, Dolby Vision and PQ/HLG sources stay on the existing
+keeps the original FFmpeg route. After startup, the player keeps
+compressed packets back to the most recent keyframe that reached the
+display queue. This covers reordered pictures still in flight. A refused
+submission, timeout, failed copy, incomplete drain or 24 packets without
+output triggers software replay. Reaching the history limit (256 packets
+or 16 MiB of payload) also switches playback to software, even on a
+healthy decoder with a long keyframe interval. FFmpeg uses the filtered
+parameters and replays in decode order without seeking, skipping pictures
+already queued for display. Main10, Dolby Vision and PQ/HLG sources stay on the existing
 software path to preserve color precision and metadata.
 
 The emulatable test path is `console/tests/hevc_service.c` (run by
 `console/switch2/build.sh` through `console/tests/hevc_service.sh`). It
 compiles the generated submission path with a fake service and real FFmpeg
 HEVC packets, covering admission, refusal at command `201`, partial image
-setup, submit refusal, timeout, and no-output replay. The standalone probe
+setup, submit refusal, timeout, copy failure, stalled output and incomplete
+drain. It checks all 64 presentation timestamps across four groups of
+pictures with B frames, including after a midstream switch. The standalone probe
 reports the raw service result for a synthetic configuration; it cannot
 establish that a picture was decoded. For a console run, use the moving SDR
 HEVC fixture and check displayed frames with

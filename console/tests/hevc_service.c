@@ -85,23 +85,55 @@ typedef struct {
     int stream, max_threads, frames;
     bool decoder_open, retried_hevc;
     char description[96], retry_description[96], error[128];
-    int64_t submitted_max_ns, frame_ns, previous;
+    int64_t submitted_max_ns, frame_ns, previous, skip_until_ns;
 } Video;
-static int sent;
-#define videoDecoderSubmit(d,b,n,t,l,timeout) (++sent, failure==3 && sent>=3 ? 1u : failure==4 ? 2u : 0u)
+static int sent, delivered;
+typedef struct { int64_t timestamp_ns; } VideoFrame;
+typedef struct { int64_t pts_ns; } Slot;
+static Slot slot;
+#define TAIL_TIMEOUT_NS 1000
 #define interrupted(v) false
 #define fail(v,m) do {fprintf(stderr,"%s\n",m); abort();} while(0)
-static bool takeFrames(Video *v, u64 timeout){
+#define armGetSystemTick() 0
+#define armTicksToNs(t) (t)
+#define videoDecoderReleaseFrame(d,f) ((void)0)
+#define videoDecoderCopyFrame(d,f,y,w,u,p) (failure==8 && delivered==20)
+#define takeSoftwareFrames(v) true
+#define waitForSlot(v) (&slot)
+static int64_t frameTime(int n){
+    return av_rescale_q(n,(AVRational){1,24},(AVRational){1,1000000000});
+}
+static Result sendPacket(void){
+    ++sent;
+    if((failure==3 && sent>=3) || (failure==6 && sent==24)) return 1;
+    if(failure==4 || (failure==7 && sent>=25)) return 2;
+    return 0;
+}
+#define videoDecoderSubmit(d,b,n,t,l,timeout) sendPacket()
+static Result videoDecoderGetFrame(VideoDecoder *d,VideoFrame *f,u64 timeout){
+    assert(d->started);
+    // Model reordering by holding four pictures until the end-of-stream drain.
+    int ready=sent==64 && failure!=10 ? sent : sent-4;
+    if(failure==5 || (failure==9 && delivered==21) || delivered>=ready) return 2;
     (void)timeout;
-    if (!failure && sent && v->hevc.pending) {
-        plzHevcClear(&v->hevc);
-        v->hevc.pending=false;
-    }
+    f->timestamp_ns=frameTime(delivered++);
+    return 0;
+}
+static bool commitSlot(Video *v,double ms){
+    (void)ms;
+    assert(slot.pts_ns==frameTime(v->frames));
+    ++v->frames;
     return true;
 }
 static void drain(Video *v){
     int rc;
     while((rc=avcodec_receive_frame(v->software,v->software_frame))==0){
+        int64_t pts=av_rescale_q(v->software_frame->pts,v->time_base,(AVRational){1,1000000000});
+        if(pts<v->skip_until_ns){
+            av_frame_unref(v->software_frame);
+            continue;
+        }
+        assert(pts==frameTime(v->frames));
         assert(!v->frames || v->software_frame->pts>v->previous);
         v->previous=v->software_frame->pts;
         ++v->frames;
@@ -140,17 +172,25 @@ static void run(const char *file){
         assert(!rc && reserved && v.decoder.started);
         v.decoder_open=true;
         AVPacket *pkt=av_packet_alloc();
-        sent=0;
+        sent=delivered=0;
         int count=0;
         while(av_read_frame(v.fmt,pkt)>=0){
             assert(!av_bsf_send_packet(v.bsf,pkt));
             assert(!av_bsf_receive_packet(v.bsf,pkt));
-            assert(submit(&v,pkt,++count==32));
+            assert(submit(&v,pkt,++count==64));
             av_packet_unref(pkt);
         }
-        assert(count==32 && !v.hevc.pending && !v.hevc.count);
-        if(!failure){assert(sent==32 && !v.software);videoDecoderClose(&v.decoder);}
-        else assert(v.frames==32 && v.retried_hevc && !v.decoder_open && !reserved);
+        assert(count==64 && finish(&v,true) && v.frames==64);
+        if(!failure){
+            assert(sent==64 && !v.software && !v.hevc.pending);
+            assert(v.hevc.count==16 && v.hevc.packets[0]->flags&AV_PKT_FLAG_KEY);
+            plzHevcClear(&v.hevc);
+            assert(!v.hevc.bytes && !v.hevc.count && v.hevc.pending && !v.hevc.since_output);
+            videoDecoderClose(&v.decoder);
+        }else{
+            if(failure>=6) assert(v.skip_until_ns>frameTime(16));
+            assert(v.retried_hevc && !v.decoder_open && !reserved && !v.hevc.count);
+        }
         av_packet_free(&pkt);
         plzHevcRelease(&v.hevc);
     }
@@ -161,8 +201,26 @@ static void run(const char *file){
     avformat_close_input(&v.fmt);
     pthread_mutex_destroy(&v.lock);
 }
+static void checkHistoryLimits(void){
+    PlzHevcTrial trial={0};
+    AVPacket *pkt=av_packet_alloc();
+    assert(pkt && av_new_packet(pkt,1)==0);
+    for(unsigned i=0;i<PLZ_HEVC_HISTORY;++i){
+        assert(plzHevcHold(&trial,pkt));
+        plzHevcCopied(&trial,frameTime(i),(AVRational){1,24});
+    }
+    assert(!plzHevcHold(&trial,pkt) && trial.bytes==PLZ_HEVC_HISTORY);
+    plzHevcClear(&trial);
+    av_packet_unref(pkt);
+    assert(av_new_packet(pkt,PLZ_HEVC_REPLAY)==0 && plzHevcHold(&trial,pkt));
+    av_shrink_packet(pkt,1);
+    assert(!plzHevcHold(&trial,pkt) && trial.count==1 && trial.bytes==PLZ_HEVC_REPLAY);
+    av_packet_free(&pkt);
+    plzHevcClear(&trial);
+}
 int main(int argc,char **argv){
+    checkHistoryLimits();
     assert(argc==2);
-    for(failure=0;failure<=5;++failure) run(argv[1]);
-    puts("HEVC service simulation: admission, rejection, partial setup, refusal, timeout and no-output replay passed");
+    for(failure=0;failure<=10;++failure) run(argv[1]);
+    puts("HEVC service simulation: startup, midstream refusal, timeout, copy failure, stall and tail recovery passed");
 }

@@ -7,29 +7,56 @@
 #define PLZ_HEVC_WORK (320ull << 20)
 #define PLZ_HEVC_REPLAY (16u << 20)
 #define PLZ_HEVC_TRIAL_PACKETS 24
+#define PLZ_HEVC_HISTORY 256
 
 typedef struct {
-    AVPacket *packets[PLZ_HEVC_TRIAL_PACKETS];
-    unsigned count, bytes;
+    AVPacket *packets[PLZ_HEVC_HISTORY];
+    unsigned count, bytes, since_output;
+    int64_t last_output_ns;
     uint64_t reserved;
     double fps;
-    bool pending;
+    bool pending, copy_failed;
 } PlzHevcTrial;
 
 static void plzHevcClear(PlzHevcTrial *t)
 {
     while (t->count) av_packet_free(&t->packets[--t->count]);
-    t->bytes = 0;
+    t->bytes = t->since_output = 0;
+    t->pending = true;
+    t->copy_failed = false;
+}
+
+// Keep the previous keyframe until the next one reaches the presentation
+// queue. Earlier B pictures can still be in flight when its packet arrives.
+static void plzHevcCopied(PlzHevcTrial *t, int64_t pts_ns, AVRational time_base)
+{
+    t->last_output_ns = pts_ns;
+    t->pending = false;
+    t->since_output = 0;
+    for (unsigned i = t->count; i > 1; --i) {
+        AVPacket *key = t->packets[i-1];
+        if (!(key->flags & AV_PKT_FLAG_KEY) || key->pts == AV_NOPTS_VALUE ||
+            av_rescale_q(key->pts, time_base, (AVRational){1, 1000000000}) > pts_ns) continue;
+        for (unsigned j = 0; j < i-1; ++j) {
+            t->bytes -= t->packets[j]->size;
+            av_packet_free(&t->packets[j]);
+        }
+        t->count -= i-1;
+        memmove(t->packets, t->packets+i-1, t->count * sizeof(*t->packets));
+        break;
+    }
 }
 
 static bool plzHevcHold(PlzHevcTrial *t, const AVPacket *p)
 {
-    if (t->count == PLZ_HEVC_TRIAL_PACKETS || p->size <= 0 ||
+    if (t->since_output >= PLZ_HEVC_TRIAL_PACKETS || t->count == PLZ_HEVC_HISTORY ||
+        p->size <= 0 ||
         (unsigned)p->size > PLZ_HEVC_REPLAY - t->bytes) return false;
     AVPacket *copy = av_packet_clone(p);
     if (!copy) return false;
     t->packets[t->count++] = copy;
     t->bytes += p->size;
+    ++t->since_output;
     return true;
 }
 
