@@ -221,16 +221,16 @@ jobs:
               raise SystemExit("The Android APK and developer variant artifacts are missing or expired.")
           print(f"artifact_name={artifact_name}")
           PY
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          cmdline-tools-version: '15859902'
-          log-accepted-android-sdk-licenses: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: microsoft
           java-version: '21'
           verify-signature: true
           force-download: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          log-accepted-android-sdk-licenses: false
       - name: Load the pinned Flutter version
         if: ${{ inputs.build_source || inputs.source_only }}
         shell: bash
