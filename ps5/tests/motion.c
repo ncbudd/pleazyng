@@ -375,6 +375,62 @@ static void check_setup_retry(void){
     av_frame_free(&a);
 }
 
+static int synthetic_residual(plz_compute *frame,int64_t deadline,int64_t (*now)(void)){
+    (void)deadline;(void)now;
+    for(int i=0;i<frame->width*frame->height*3;i++)frame->output[i]=((i*17%253)-126)/512.f;
+    if(frame->context)frame->output[plz_rgb_index(frame->width,111,93,2)]=NAN;
+    return PLZ_REFINE_APPLIED;
+}
+
+// Exercise the same correction through the fused path and the separate
+// delta/commit passes. A corrupt last sample must leave the source intact.
+static void check_fused_correction(void){
+    int flags=av_get_cpu_flags();
+    if(!(flags&AV_CPU_FLAG_AVX2))return;
+    plz_compute gpu={.quality=1,.width=112,.height=96,.run=synthetic_residual,
+        .input_bytes=112*96*6*sizeof(float),.output_bytes=112*96*3*sizeof(float)};
+    gpu.input=av_malloc(gpu.input_bytes);gpu.output=av_malloc(gpu.output_bytes);
+    assert(gpu.input && gpu.output);
+    plz_motion owner={.refine=av_mallocz(sizeof(plz_refinement))};
+    assert(owner.refine);
+    for(int ten=0;ten<=1;ten++){
+        AVFrame *src=av_frame_alloc();assert(src);
+        src->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
+        src->width=112;src->height=94;src->color_range=ten?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
+        src->colorspace=ten?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
+        src->color_trc=AVCOL_TRC_BT709;src->pts=123456;
+        assert(av_frame_get_buffer(src,32)>=0);
+        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++){
+            uint8_t *row=src->data[c]+y*src->linesize[c];
+            for(int x=0;x<(112>>!!c);x++){
+                int v=(x*37+y*73+c*87)&255;
+                if(ten)((uint16_t*)row)[x]=v*4+(v&3);else row[x]=v;
+            }
+        }
+        AVFrame *ref=av_frame_clone(src),*out=av_frame_clone(src);
+        assert(ref && out && av_frame_make_writable(ref)>=0 && av_frame_make_writable(out)>=0);
+        AVFrame *original=out;
+        gpu.context=&owner;
+        assert(plz_refine(owner.refine,src,src,&out,0,&gpu,1,1)==PLZ_REFINE_UNAVAILABLE);
+        assert(out==original);
+        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++)
+            assert(!memcmp(out->data[c]+y*out->linesize[c],src->data[c]+y*src->linesize[c],(112>>!!c)*(1+ten)));
+        gpu.context=NULL;
+        assert(plz_refine(owner.refine,src,src,&out,0,&gpu,1,1)==PLZ_REFINE_APPLIED);
+        assert(out!=original && owner.refine->corrected==original);
+        assert(out->pts==src->pts && out->color_range==src->color_range &&
+               out->colorspace==src->colorspace && out->color_trc==src->color_trc);
+        av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);
+        assert(plz_refine(owner.refine,src,src,&ref,0,&gpu,1,1)==PLZ_REFINE_APPLIED);
+        av_force_cpu_flags(flags);
+        for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++)
+            assert(!memcmp(out->data[c]+y*out->linesize[c],ref->data[c]+y*ref->linesize[c],(112>>!!c)*(1+ten)));
+        av_frame_free(&src);av_frame_free(&ref);av_frame_free(&out);
+    }
+    plz_motion_reset(&owner);
+    av_free(gpu.input);av_free(gpu.output);
+}
+
 static void check_fast_prepare(void){
     AVFrame *a=av_frame_alloc(),*b=av_frame_alloc();assert(a && b);
     for(int i=0;i<2;i++){
@@ -558,6 +614,30 @@ static void check_uhd_upload(int samples){
         assert(!memcmp(maps,maps+codes,codes*sizeof(*maps)));
         printf("4K %d-bit residual over %d pairs, SSE2 %.2f ms, AVX2 %.2f ms, %d codes identical\n",
                ten?10:8,samples,total[0]/(1000.*samples),total[1]/(1000.*samples),codes);
+        // Start both correction paths with the same motion midpoint.
+        // Restore the in-place reference before timing either path.
+        AVFrame *corrected=plz_motion_buffer(&r->corrected,f[0]);assert(corrected);
+        total[0]=total[1]=0;
+        for(int n=0;n<=samples;n++){
+            assert(av_frame_copy(f[1],f[0])>=0);
+            for(int pass=0;pass<2;pass++){
+                int i=pass^(n&1);
+                j.m=i?f[0]:f[1];
+                j.target=i?corrected:NULL;
+                r->delta=i?NULL:maps;
+                int64_t begin=av_gettime_relative();
+                plz_anvil_phase(&r->net,plz_residual,&j,j.count);
+                if(!i)plz_anvil_phase(&r->net,plz_commit_pair,&j,j.count);
+                if(n)total[i]+=av_gettime_relative()-begin;
+                for(int k=0;k<8;k++)assert(!j.invalid[k]);
+            }
+            for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++)
+                assert(!memcmp(f[1]->data[c]+y*f[1]->linesize[c],corrected->data[c]+y*corrected->linesize[c],
+                               (w>>!!c)*(1+ten)));
+        }
+        printf("4K %d-bit correction over %d pairs, staged %.2f ms, fused %.2f ms, identical YUV\n",
+               ten?10:8,samples,total[0]/(1000.*samples),total[1]/(1000.*samples));
+        av_frame_free(&r->corrected);
         av_frame_free(&f[0]);av_frame_free(&f[1]);
     }
     avpriv_slicethread_free(&r->net.pool);
@@ -613,7 +693,7 @@ int main(int argc,char **argv){
         check_uhd_motion(n);
         check_uhd_upload(n);
     }
-    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();check_setup_retry();
+    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();check_setup_retry();check_fused_correction();
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);

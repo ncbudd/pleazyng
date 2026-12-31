@@ -212,7 +212,7 @@ typedef struct AgcKernelSwVersion {
         self.assertIn("if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;", runtime)
         motion = (release.HERE / "native/motion.hpp").read_text()
         self.assertIn("result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline)", motion)
-        self.assertIn("result=plz_refine(r,a,b,m,deadline,NULL,modelQuality,factor)", motion)
+        self.assertIn("result=plz_refine(r,a,b,&s->middle,deadline,NULL,modelQuality,factor)", motion)
         build = (release.HERE / "build.sh").read_text()
         self.assertIn("prepare_openagc_game_app.py", build)
         self.assertIn(

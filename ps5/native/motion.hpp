@@ -21,6 +21,7 @@ typedef struct { int8_t dx,dy; uint16_t confidence; } plz_flow;
 typedef struct {
     plz_anvil net;
     plz_flow field[256*135];
+    AVFrame *corrected;
     int16_t *delta;
     unsigned capacity;
     int16_t expanded[8][2][4096];
@@ -157,6 +158,7 @@ typedef struct {
     const AVFrame *a,*b;
     AVFrame *m;
     float kr,kb,yscale,cscale,black;
+    AVFrame *target;
     int scale,first,count,invalid[8],factor,width,height;
     int64_t deadline;
     plz_compute *gpu;
@@ -441,6 +443,36 @@ static inline __m256i plz_delta8(__m256 v,int scale){
 }
 
 __attribute__((target("avx2")))
+static inline void plz_correct16(const uint8_t *src,uint8_t *dst,__m256i correction,int scale){
+    const __m256i zero=_mm256_setzero_si256(),peak=_mm256_set1_epi16(1023);
+    __m256i original=scale==4?_mm256_loadu_si256((const __m256i*)src):
+        _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)src));
+    __m256i corrected=_mm256_add_epi16(original,correction);
+    if(scale==4){
+        corrected=_mm256_min_epi16(peak,_mm256_max_epi16(zero,corrected));
+        _mm256_storeu_si256((__m256i*)dst,corrected);
+    }else{
+        __m128i bytes=_mm_packus_epi16(_mm256_castsi256_si128(corrected),_mm256_extracti128_si256(corrected,1));
+        _mm_storeu_si128((__m128i*)dst,bytes);
+    }
+}
+
+// Correct one vector without touching the confidence midpoint. A chroma
+// vector spans two independent planes with eight samples each.
+__attribute__((target("avx2")))
+static inline void plz_correct8(const plz_refine_job *p,int c,int x,int y,__m128i delta){
+    int ten=p->scale==4;
+    const uint8_t *src=p->m->data[c]+y*p->m->linesize[c]+x*(1+ten);
+    uint8_t *dst=p->target->data[c]+y*p->target->linesize[c]+x*(1+ten);
+    __m128i v=ten?_mm_loadu_si128((const __m128i*)src):_mm_cvtepu8_epi16(_mm_loadl_epi64((const __m128i*)src));
+    v=_mm_add_epi16(v,delta);
+    if(ten){
+        v=_mm_min_epi16(_mm_set1_epi16(1023),_mm_max_epi16(v,_mm_setzero_si128()));
+        _mm_storeu_si128((__m128i*)dst,v);
+    }else _mm_storel_epi64((__m128i*)dst,_mm_packus_epi16(v,v));
+}
+
+__attribute__((target("avx2")))
 static int plz_gpu_residual_row(const plz_refine_job *p,const float *lines[2],int y){
     const int w=p->width,h=p->height;
     int16_t *delta=p->r->delta;
@@ -466,7 +498,12 @@ static int plz_gpu_residual_row(const plz_refine_job *p,const float *lines[2],in
                 v=_mm256_add_ps(v,_mm256_sub_ps(red,l));
             }
             __m256i lo=_mm256_unpacklo_epi32(codes[0],codes[1]),hi=_mm256_unpackhi_epi32(codes[0],codes[1]);
-            _mm256_storeu_si256((__m256i*)(delta+(y+j)*w+x),_mm256_packs_epi32(lo,hi));
+            __m256i luma=_mm256_packs_epi32(lo,hi);
+            if(p->target){
+                int offset=p->scale==4?2*x:x;
+                plz_correct16(p->m->data[0]+(y+j)*p->m->linesize[0]+offset,
+                              p->target->data[0]+(y+j)*p->target->linesize[0]+offset,luma,p->scale);
+            }else _mm256_storeu_si256((__m256i*)(delta+(y+j)*w+x),luma);
         }
         if(_mm256_movemask_epi8(invalid) ||
            _mm256_movemask_epi8(_mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(u),mask),mask)) ||
@@ -475,9 +512,14 @@ static int plz_gpu_residual_row(const plz_refine_job *p,const float *lines[2],in
         v=_mm256_div_ps(_mm256_mul_ps(v,_mm256_set1_ps(p->cscale)),_mm256_set1_ps(8*(1-p->kr)));
         __m256i pair=_mm256_packs_epi32(plz_delta8(u,p->scale),plz_delta8(v,p->scale));
         pair=_mm256_permute4x64_epi64(pair,0xd8);
-        int uv=w*h+(y/2)*(w/2)+x/2;
-        _mm_storeu_si128((__m128i*)(delta+uv),_mm256_castsi256_si128(pair));
-        _mm_storeu_si128((__m128i*)(delta+uv+w*h/4),_mm256_extracti128_si256(pair,1));
+        if(p->target){
+            plz_correct8(p,1,x/2,y/2,_mm256_castsi256_si128(pair));
+            plz_correct8(p,2,x/2,y/2,_mm256_extracti128_si256(pair,1));
+        }else{
+            int uv=w*h+(y/2)*(w/2)+x/2;
+            _mm_storeu_si128((__m128i*)(delta+uv),_mm256_castsi256_si128(pair));
+            _mm_storeu_si128((__m128i*)(delta+uv+w*h/4),_mm256_extracti128_si256(pair,1));
+        }
     }
     return x;
 }
@@ -619,20 +661,10 @@ static void plz_commit_fast(void *arg,int job,int jobs){
 
 __attribute__((target("avx2")))
 static int plz_commit_row(uint8_t *p,const int16_t *d,int width,int scale){
-    const __m256i zero=_mm256_setzero_si256(),peak=_mm256_set1_epi16(1023);
+    int bytes=scale==4?2:1;
     int x=0;
-    for(;x+16<=width;x+=16){
-        __m256i original=scale==4?_mm256_loadu_si256((const __m256i*)(p+2*x)):
-            _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p+x)));
-        __m256i corrected=_mm256_add_epi16(original,_mm256_loadu_si256((const __m256i*)(d+x)));
-        if(scale==4){
-            corrected=_mm256_min_epi16(peak,_mm256_max_epi16(zero,corrected));
-            _mm256_storeu_si256((__m256i*)(p+2*x),corrected);
-        }else{
-            __m128i bytes=_mm_packus_epi16(_mm256_castsi256_si128(corrected),_mm256_extracti128_si256(corrected,1));
-            _mm_storeu_si128((__m128i*)(p+x),bytes);
-        }
-    }
+    for(;x+16<=width;x+=16)
+        plz_correct16(p+x*bytes,p+x*bytes,_mm256_loadu_si256((const __m256i*)(d+x)),scale);
     return x;
 }
 
@@ -661,7 +693,21 @@ static void plz_commit_pair(void *arg,int job,int jobs){
     }
 }
 
-static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame *m,int64_t deadline,plz_compute *gpu,int quality,int factor){
+static AVFrame *plz_motion_buffer(AVFrame **slot,const AVFrame *m){
+    AVFrame *f=*slot;
+    if(!f || f->width!=m->width || f->height!=m->height || f->format!=m->format || !av_frame_is_writable(f)){
+        av_frame_free(slot);
+        f=*slot=av_frame_alloc();
+        if(!f)return NULL;
+        f->format=m->format;f->width=m->width;f->height=m->height;
+        if(av_frame_get_buffer(f,32)<0){av_frame_free(slot);return NULL;}
+    }
+    f->pts=m->pts;f->colorspace=m->colorspace;f->color_range=m->color_range;f->color_trc=m->color_trc;
+    return f;
+}
+
+static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFrame **middle,int64_t deadline,plz_compute *gpu,int quality,int factor){
+    AVFrame *m=*middle;
     const int w=plz_anvil_extent(m->width,factor),h=plz_anvil_extent(m->height,factor);
     const int pw=(w+15)&~15,ph=(h+15)&~15;
     if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
@@ -673,12 +719,19 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
     if(!gpu && !plz_anvil_size(&r->net,pw,ph))return PLZ_REFINE_UNAVAILABLE;
     if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
-    av_fast_malloc(&r->delta,&r->capacity,(size_t)w*h*3/2*sizeof(*r->delta));
-    if(!r->delta)return PLZ_REFINE_UNAVAILABLE;
+    // Complete AVX2 groups can apply RGB residuals as they are decoded,
+    // avoiding a full-frame signed delta write and subsequent read.
+    AVFrame *target=NULL;
+    if(gpu && factor==1 && !(w&15) && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))
+        target=plz_motion_buffer(&r->corrected,m);
+    if(!target){
+        av_fast_malloc(&r->delta,&r->capacity,(size_t)w*h*3/2*sizeof(*r->delta));
+        if(!r->delta)return PLZ_REFINE_UNAVAILABLE;
+    }
     int full=b->color_range==AVCOL_RANGE_JPEG,scale=b->format==AV_PIX_FMT_YUV420P10LE?4:1;
     int hd=b->colorspace==AVCOL_SPC_BT709 || (b->colorspace==AVCOL_SPC_UNSPECIFIED && b->height>=720);
     float kr=hd?.2126f:.299f,kb=hd?.0722f:.114f,yscale=full?255:219,cscale=full?255:224;
-    plz_refine_job job={.r=r,.a=a,.b=b,.m=m,.kr=kr,.kb=kb,.yscale=yscale,.cscale=cscale,
+    plz_refine_job job={.r=r,.a=a,.b=b,.m=m,.target=target,.kr=kr,.kb=kb,.yscale=yscale,.cscale=cscale,
                         .black=full?0:16,.scale=scale,.gpu=gpu,.width=w,.height=h,.factor=factor,.deadline=deadline};
     if(gpu){
         // Both input alignment and final correction touch the full frame.
@@ -709,7 +762,10 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     // Commit all planes together. An interrupted graph leaves the
     // confidence midpoint untouched and its scratch is reused next time.
     if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
-    plz_anvil_phase(&r->net,factor==1?plz_commit_pair:plz_commit_fast,&job,m->height/2);
+    if(target){
+        r->corrected=m;
+        *middle=target;
+    }else plz_anvil_phase(&r->net,factor==1?plz_commit_pair:plz_commit_fast,&job,m->height/2);
     return PLZ_REFINE_APPLIED;
 }
 
@@ -744,6 +800,7 @@ static void plz_motion_reset(plz_motion *s){
     av_frame_free(&s->previous);av_frame_free(&s->middle);
     if(s->refine){
         plz_anvil_free(&s->refine->net);
+        av_frame_free(&s->refine->corrected);
         av_free(s->refine->delta);
         av_freep(&s->refine);
     }
@@ -1066,15 +1123,9 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         goto done;
     }
     const int64_t deadline=started?started+(pts-prev):0;
-    AVFrame *m=s->middle;
-    if(!m || m->format!=b->format || m->width!=b->width || m->height!=b->height){
-        av_frame_free(&s->middle);s->middle=m=av_frame_alloc();
-        if(!m)goto done;
-        m->format=b->format;m->width=b->width;m->height=b->height;
-        if(av_frame_get_buffer(m,32)<0){av_frame_free(&s->middle);goto done;}
-    }
-    m->colorspace=b->colorspace;m->color_range=b->color_range;
-    m->color_trc=b->color_trc;m->pts=prev+(pts-prev)/2;
+    AVFrame *m=plz_motion_buffer(&s->middle,b);
+    if(!m)goto done;
+    m->pts=prev+(pts-prev)/2;
     const int pixel=s->quality==PLZ_PIXEL_QUALITY;
     const int eligible=!pixel && s->quality &&
         b->color_trc!=AVCOL_TRC_SMPTE2084 && b->color_trc!=AVCOL_TRC_ARIB_STD_B67 &&
@@ -1111,7 +1162,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         if(motion_late)result=PLZ_REFINE_DEADLINE;
         else if(r){
             if(s->compute){
-                result=plz_refine(r,a,b,m,deadline,s->compute,modelQuality,factor);
+                result=plz_refine(r,a,b,&s->middle,deadline,s->compute,modelQuality,factor);
                 // Release borrowed GPU ranges after the final CPU reader,
                 // including invalid output, deadline and allocation failures.
                 if(s->compute->end_frame)s->compute->end_frame(s->compute);
@@ -1120,7 +1171,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
             }
             if(result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline) &&
                plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
-                result=plz_refine(r,a,b,m,deadline,NULL,modelQuality,factor);
+                result=plz_refine(r,a,b,&s->middle,deadline,NULL,modelQuality,factor);
         }
         if(result==PLZ_REFINE_UNAVAILABLE && plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
         s->anvil_unavailable=result==PLZ_REFINE_UNAVAILABLE;

@@ -466,12 +466,26 @@ CPUs without AVX2 use the SSE2 or scalar paths. AVX2 input workers check
 the deadline before each group of one or two rows. The correction pass
 checks every eight rows and again before committing the frame.
 
+With full-resolution GPU inference, AVX2 workers can apply residuals
+directly to a spare YUV frame when the width is divisible by 16. At
+3840 × 2160 this avoids writing and rereading 23.73 MiB of signed
+deltas. A completed frame replaces the motion midpoint only after every
+worker finishes, all results are finite and the deadline check passes.
+A failed correction leaves the original midpoint available. Other widths,
+subsampled inference and CPU inference retain the separate delta pass.
+
 The motion tests cover tight 8-bit and 10-bit rows, reflected edges, both
-color ranges, clipping and BT.601/BT.709. The controller fixture also runs
-two 4K comparisons on AVX2 hosts. Set `PLEAZYNG_UPLOAD_PAIRS=32` when
-running the motion test binary directly for a longer comparison. Each run
-alternates the order of the SSE2 and AVX2 paths, excludes a warmup and
-checks the complete input and YUV correction buffers for equality.
+color ranges, clipping and BT.601/BT.709. The controller fixture runs 4K
+comparisons on AVX2 hosts. Set `PLEAZYNG_UPLOAD_PAIRS=32` when running
+the motion test binary directly for a longer comparison. It alternates
+execution order, excludes a warmup and checks the complete input and
+YUV correction buffers. The staged and fused paths must match on every
+active sample of each corrected frame.
+
+In a 48-pair CPU comparison with synthetic full-size residuals, mean
+correction time fell from 4.45 to 3.48 ms at 8 bits and from 5.90 to
+5.49 ms at 10 bits. This measures only the final conversion and correction.
+It excludes inference and does not establish real-time playback.
 
 At 512 × 512 input pixels or more, the PS5 runtime tries a mapped
 OpenAGC arena. A decoder borrows the input and output ranges from
