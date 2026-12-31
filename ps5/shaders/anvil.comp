@@ -128,15 +128,19 @@ void winogradTile(int lane, int quad, int group, int start, vec4 bias) {
         mat4 horizontal = transformInput(d);
         for (int k = 0; k < 4; k++) samples[quad][lane + 16*k] = horizontal[k];
         barrier();
-        // Each quad owns one transform column for all 16 outputs.
-        // Compute its vertical transform once per tile and input group.
-        int i = lane + 16 * quad;
-        mat4 v = transformInput(mat4(samples[0][i], samples[1][i], samples[2][i], samples[3][i]));
+        // A lane covers four tiles spaced four apart and four channels.
+        // Reuse each weight vector for all four tiles of this column.
+        mat4 v[4];
+        for (int t = 0; t < 4; t++) {
+            int i = lane % 4 + 4*t + 16*quad;
+            v[t] = transformInput(mat4(samples[0][i], samples[1][i], samples[2][i], samples[3][i]));
+        }
         for (int j = 0; j < 4; j++) {
             for (int c = 0; c < 4; c++) {
                 int pos = channel * 16 + (quad * 4 + j) * 4 + c;
-                for (int o = 0; o < 4; o++)
-                    acc[j*4+o] = fma(vec4(v[j][c]), weights[start + pos*4 + o], acc[j*4+o]);
+                vec4 weight = weights[start + pos*4 + lane/4];
+                for (int t = 0; t < 4; t++)
+                    acc[j*4+t] = fma(vec4(v[t][j][c]), weight, acc[j*4+t]);
             }
         }
         barrier();
@@ -146,10 +150,12 @@ void winogradTile(int lane, int quad, int group, int start, vec4 bias) {
     // Each quad now reconstructs four output channels. Even a masked
     // row must finish the exchange before another row reuses the slots.
     for (int row = 0; row < 2; row++) {
-        for (int o = 0; o < 4; o++)
-            samples[quad][lane + o*16] = row == 0
-                ? acc[o] + acc[o+4] + acc[o+8]
-                : acc[o+4] - acc[o+8] - acc[o+12];
+        for (int t = 0; t < 4; t++) {
+            int tile = lane % 4 + 4*t;
+            samples[quad][tile + 16*(lane/4)] = row == 0
+                ? acc[t] + acc[t+4] + acc[t+8]
+                : acc[t+4] - acc[t+8] - acc[t+12];
+        }
         barrier();
         int i = lane + quad * 16;
         vec4 a = samples[0][i], b = samples[1][i], c = samples[2][i], d = samples[3][i];

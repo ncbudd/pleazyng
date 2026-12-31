@@ -381,10 +381,13 @@ The loader transforms each filter once per model with G g Gᵀ. This
 expands nine coefficients to sixteen in the GPU buffer and leaves the
 bundled models and CPU fallback unchanged. Each 4 × 4 input patch needs
 sixteen products per input and output channel instead of thirty-six.
-The four thread groups within a workgroup each transform one column
-vertically and reuse it across all 16 output channels. After the vertical
-inverse transform they exchange columns through shared memory, reconstruct
-two pixels per row and apply bias, skip and activation. All threads take
+Each lane processes one transform column for four tiles and four output
+channels. The low two lane bits select the first tile and the high two
+select the output channel group. Tiles are four positions apart, so
+each weight vector feeds four accumulators before the next load.
+After the vertical inverse transform the lanes exchange columns through
+shared memory, reconstruct two pixels per row and apply bias, skip and
+activation. All threads take
 part in that exchange even when a partial tile masks a whole output row.
 The 16 × 16 fixture checks this against the CPU with a 1 × 1 bottleneck.
 The six-channel input and final convolution retain direct filtering,
@@ -493,6 +496,28 @@ The graph ran faster in both orders but missed the sustained deadline.
 Mapped 10-bit playback matched all 24,883,200 reference values for
 each model. All eight fresh pairs per model missed the deadline, with
 median host times of 138.72 ms for S and 169.95 ms for M.
+
+With four tiles per lane on the RX 7900 XT at 3840 × 2160, the
+180-run resident-input diagnostic (per-layer timestamps on the first
+measured frame) gave the following graph timings. The preceding shader
+from `b80c68c45` measured 44.08 ms for S and 72.88 ms for M in a separate
+64-run baseline without per-layer timestamps.
+
+| Model | Median (ms) | p95 (ms) | Late out of 180 |
+| --- | --- | --- | --- |
+| S | 38.05 | 38.69 | 0 |
+| M | 60.65 | 61.40 | 180 |
+
+In a separate 7,200-run resident-input test without per-layer timestamps,
+S had a median of 40.41 ms and p95 of 41.91 ms. It missed 712 deadlines,
+including frame 7,199. The longest on-time streak was 3,257 frames.
+The offline compiler build and CPU tests overlapped part of this run.
+The shorter result did not hold for the full test.
+
+With fresh 10-bit input, mapped host playback took 127.56 ms median for
+S and 135.31 ms for M. All eight pairs per model missed the deadline.
+Each mapped output matched all 24,883,200 values of its ordinary GPU path.
+These results cover host inference and playback only.
 
 Full-resolution GPU playback prepares both motion-aligned RGB inputs in
 one pass. Each pair of adjacent pixels occupies three FP32 vectors. The
