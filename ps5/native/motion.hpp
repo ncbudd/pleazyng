@@ -162,6 +162,7 @@ typedef struct {
     AVFrame *m;
     float kr,kb,yscale,cscale,black;
     int scale,first,count,invalid[8],factor,width,height;
+    int64_t deadline;
     plz_compute *gpu;
 } plz_refine_job;
 
@@ -193,6 +194,7 @@ static void plz_gpu_pair(plz_refine_job *p,int first,int end){
     const __m128 unit=_mm_set1_ps(ten?1.f/1024:1.f/256);
     const __m128 kr=_mm_set1_ps(p->kr),kb=_mm_set1_ps(p->kb);
     for(int row=first;row<end;row++){
+        if(!((row-first)&7) && plz_anvil_expired(p->deadline))break;
         int y=plz_reflect(row,p->a->height);
         float *dst=p->gpu->input+(size_t)row*p->gpu->width*8;
         for(int tile=0;tile<width;tile+=16){
@@ -243,10 +245,91 @@ static void plz_gpu_pair(plz_refine_job *p,int first,int end){
     }
 }
 
+// Convert eight pixels from each aligned source into eight contiguous RGB
+// pairs. Four 4:2:0 samples cover each group. The SSE path handles widths
+// with partial groups, so these loads never require decoder row padding.
+__attribute__((target("avx2")))
+static inline __m128i plz_plane8(const uint8_t *src,int ten,int chroma){
+    __m128i v;
+    if(ten)v=chroma?_mm_loadl_epi64((const __m128i*)src):_mm_loadu_si128((const __m128i*)src);
+    else {
+        if(chroma){int a;memcpy(&a,src,4);v=_mm_cvtsi32_si128(a);}
+        else v=_mm_loadl_epi64((const __m128i*)src);
+        v=_mm_cvtepu8_epi16(v);
+    }
+    return chroma?_mm_unpacklo_epi16(v,v):v;
+}
+
+__attribute__((target("avx2")))
+static void plz_gpu_pair8(plz_refine_job *p,int first,int end){
+    const int width=p->a->width,pitch=(width+15)/16,ten=p->a->format==AV_PIX_FMT_YUV420P10LE;
+    const __m256 unit=_mm256_set1_ps(ten?1.f/1024:1.f/256);
+    const __m256 kr=_mm256_set1_ps(p->kr),kb=_mm256_set1_ps(p->kb);
+    const int stream=width>=1920 && width==p->gpu->width && !((uintptr_t)p->gpu->input&31);
+    for(int row=first;row<end;row++){
+        if(!((row-first)&7) && plz_anvil_expired(p->deadline))break;
+        int y=plz_reflect(row,p->a->height);
+        float *dst=p->gpu->input+(size_t)row*p->gpu->width*8;
+        for(int tile=0;tile<width;tile+=16){
+            plz_flow flow=p->r->field[(y/16)*pitch+tile/16];
+            __m256i weights=_mm256_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
+            for(int x=tile;x<tile+16 && x<width;x+=8){
+                __m256 rgb[6];
+                for(int side=0;side<2;side++){
+                    const AVFrame *f=side?p->b:p->a;
+                    __m256 value[3];
+                    for(int c=0;c<3;c++){
+                        int sub=!!c,stride=f->linesize[c];
+                        const uint8_t *src=f->data[c]+(y>>sub)*stride+(x>>sub)*(1+ten);
+                        int offset=(side?1:-1)*((flow.dy/(1<<sub))*stride+(flow.dx/(1<<sub))*(1+ten));
+                        __m128i a=plz_plane8(src,ten,sub),b=plz_plane8(src+offset,ten,sub);
+                        __m256i pairs=_mm256_set_m128i(_mm_unpackhi_epi16(a,b),_mm_unpacklo_epi16(a,b));
+                        value[c]=_mm256_mul_ps(unit,_mm256_cvtepi32_ps(_mm256_madd_epi16(pairs,weights)));
+                    }
+                    __m256 l=_mm256_div_ps(_mm256_sub_ps(value[0],_mm256_set1_ps(p->black)),_mm256_set1_ps(p->yscale));
+                    __m256 u=_mm256_div_ps(_mm256_sub_ps(value[1],_mm256_set1_ps(128)),_mm256_set1_ps(p->cscale));
+                    __m256 v=_mm256_div_ps(_mm256_sub_ps(value[2],_mm256_set1_ps(128)),_mm256_set1_ps(p->cscale));
+                    __m256 red=_mm256_add_ps(l,_mm256_mul_ps(_mm256_set1_ps(2*(1-p->kr)),v));
+                    __m256 blue=_mm256_add_ps(l,_mm256_mul_ps(_mm256_set1_ps(2*(1-p->kb)),u));
+                    __m256 green=_mm256_sub_ps(_mm256_sub_ps(l,_mm256_mul_ps(kr,red)),_mm256_mul_ps(kb,blue));
+                    rgb[3*side]=red;
+                    rgb[3*side+1]=_mm256_div_ps(green,_mm256_set1_ps(1-p->kr-p->kb));
+                    rgb[3*side+2]=blue;
+                }
+                for(int i=0;i<6;i++)
+                    rgb[i]=_mm256_min_ps(_mm256_set1_ps(1),_mm256_max_ps(_mm256_setzero_ps(),rgb[i]));
+                // Interleave the two triplets with two zero padding lanes.
+                __m256 a=_mm256_unpacklo_ps(rgb[0],rgb[1]),b=_mm256_unpackhi_ps(rgb[0],rgb[1]);
+                __m256 c=_mm256_unpacklo_ps(rgb[2],rgb[3]),d=_mm256_unpackhi_ps(rgb[2],rgb[3]);
+                __m256 e=_mm256_unpacklo_ps(rgb[4],rgb[5]),f=_mm256_unpackhi_ps(rgb[4],rgb[5]);
+                __m256 zero=_mm256_setzero_ps();
+                __m256 lo[]={_mm256_shuffle_ps(a,c,0x44),_mm256_shuffle_ps(a,c,0xee),
+                             _mm256_shuffle_ps(b,d,0x44),_mm256_shuffle_ps(b,d,0xee)};
+                __m256 hi[]={_mm256_shuffle_ps(e,zero,0x44),_mm256_shuffle_ps(e,zero,0xee),
+                             _mm256_shuffle_ps(f,zero,0x44),_mm256_shuffle_ps(f,zero,0xee)};
+                for(int j=0;j<4;j++){
+                    __m256 left=_mm256_permute2f128_ps(lo[j],hi[j],0x20);
+                    __m256 right=_mm256_permute2f128_ps(lo[j],hi[j],0x31);
+                    float *out=dst+(x+j)*8;
+                    if(stream){_mm256_stream_ps(out,left);_mm256_stream_ps(out+32,right);}
+                    else {_mm256_storeu_ps(out,left);_mm256_storeu_ps(out+32,right);}
+                }
+            }
+        }
+        for(int x=width;x<p->gpu->width;x++)
+            memcpy(dst+x*8,dst+plz_reflect(x,width)*8,8*sizeof(float));
+    }
+    if(stream)_mm_sfence();
+}
+
 static void plz_prepare_pair(void *arg,int job,int jobs){
     plz_refine_job *p=arg;
     int first=p->first+p->count*job/jobs,end=p->first+p->count*(job+1)/jobs;
-    if(p->gpu && p->factor==1){plz_gpu_pair(p,first,end);return;}
+    if(p->gpu && p->factor==1){
+        if(!(p->a->width&7) && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2))plz_gpu_pair8(p,first,end);
+        else plz_gpu_pair(p,first,end);
+        return;
+    }
     plz_align(p->r,p->a,-1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end,p->gpu,p->factor);
     plz_align(p->r,p->b, 1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end,p->gpu,p->factor);
 }
@@ -265,6 +348,7 @@ static void plz_prepare_input(plz_refine_job *p){
     p->count=rows;
     plz_anvil_phase(net,plz_prepare_pair,p,rows);
     p->count=height;
+    if(plz_anvil_expired(p->deadline))return;
     for(int y=rows;y<height;y++){
         int src=plz_reflect(y,rows);
         if(p->gpu){
@@ -321,20 +405,77 @@ static int plz_gpu_residual8(const plz_refine_job *p,const float *lines[2],int x
     return 1;
 }
 
+// Treat the two halves of a vector as independent sets of four 2x2
+// blocks so the chroma sum retains the scalar sample order.
+__attribute__((target("avx2")))
+static inline __m256i plz_delta8(__m256 v,int scale){
+    v=_mm256_min_ps(_mm256_set1_ps(16),_mm256_max_ps(_mm256_set1_ps(-16),v));
+    return _mm256_cvtps_epi32(_mm256_mul_ps(v,_mm256_set1_ps(scale)));
+}
+
+__attribute__((target("avx2")))
+static int plz_gpu_residual_row(const plz_refine_job *p,const float *lines[2],int y){
+    const int w=p->width,h=p->height;
+    int16_t *delta=p->r->delta;
+    const __m256i mask=_mm256_set1_epi32(0x7f800000);
+    int x=0;
+    for(;x+16<=w;x+=16){
+        __m256 u=_mm256_setzero_ps(),v=_mm256_setzero_ps();
+        __m256i invalid=_mm256_setzero_si256();
+        for(int j=0;j<2;j++){
+            __m256i codes[2];
+            for(int i=0;i<2;i++){
+                const float *s=lines[j]+4*(x+i);
+                __m256 a=_mm256_set_m128(_mm_loadu_ps(s+32),_mm_loadu_ps(s));
+                __m256 b=_mm256_set_m128(_mm_loadu_ps(s+40),_mm_loadu_ps(s+8));
+                __m256 c=_mm256_set_m128(_mm_loadu_ps(s+48),_mm_loadu_ps(s+16));
+                __m256 d=_mm256_set_m128(_mm_loadu_ps(s+56),_mm_loadu_ps(s+24));
+                __m256 ab=_mm256_unpacklo_ps(a,b),cd=_mm256_unpacklo_ps(c,d);
+                __m256 red=_mm256_shuffle_ps(ab,cd,0x44);
+                __m256 green=_mm256_shuffle_ps(ab,cd,0xee);
+                __m256 blue=_mm256_shuffle_ps(_mm256_unpackhi_ps(a,b),_mm256_unpackhi_ps(c,d),0x44);
+                __m256 l=_mm256_add_ps(_mm256_mul_ps(red,_mm256_set1_ps(p->kr)),
+                                       _mm256_mul_ps(green,_mm256_set1_ps(1-p->kr-p->kb)));
+                l=_mm256_add_ps(l,_mm256_mul_ps(blue,_mm256_set1_ps(p->kb)));
+                invalid=_mm256_or_si256(invalid,_mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(l),mask),mask));
+                codes[i]=plz_delta8(_mm256_mul_ps(l,_mm256_set1_ps(p->yscale)),p->scale);
+                u=_mm256_add_ps(u,_mm256_sub_ps(blue,l));
+                v=_mm256_add_ps(v,_mm256_sub_ps(red,l));
+            }
+            __m256i lo=_mm256_unpacklo_epi32(codes[0],codes[1]),hi=_mm256_unpackhi_epi32(codes[0],codes[1]);
+            _mm256_storeu_si256((__m256i*)(delta+(y+j)*w+x),_mm256_packs_epi32(lo,hi));
+        }
+        if(_mm256_movemask_epi8(invalid) ||
+           _mm256_movemask_epi8(_mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(u),mask),mask)) ||
+           _mm256_movemask_epi8(_mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(v),mask),mask)))return -1;
+        u=_mm256_div_ps(_mm256_mul_ps(u,_mm256_set1_ps(p->cscale)),_mm256_set1_ps(8*(1-p->kb)));
+        v=_mm256_div_ps(_mm256_mul_ps(v,_mm256_set1_ps(p->cscale)),_mm256_set1_ps(8*(1-p->kr)));
+        __m256i pair=_mm256_packs_epi32(plz_delta8(u,p->scale),plz_delta8(v,p->scale));
+        pair=_mm256_permute4x64_epi64(pair,0xd8);
+        int uv=w*h+(y/2)*(w/2)+x/2;
+        _mm_storeu_si128((__m128i*)(delta+uv),_mm256_castsi256_si128(pair));
+        _mm_storeu_si128((__m128i*)(delta+uv+w*h/4),_mm256_extracti128_si256(pair,1));
+    }
+    return x;
+}
+
 // A job owns whole pairs of rows, including the shared chroma samples.
 // Record invalid output separately so that no partial correction is visible.
 static void plz_residual(void *arg,int job,int jobs){
     plz_refine_job *p=arg;
     plz_refinement *r=p->r;
+    const int avx2=p->gpu && (av_get_cpu_flags()&AV_CPU_FLAG_AVX2);
     int w=p->width,h=p->height,last=r->net.output,scale=p->scale;
     float kr=p->kr,kb=p->kb,yscale=p->yscale,cscale=p->cscale;
     int first=p->first+2*(p->count*job/jobs),end=p->first+2*(p->count*(job+1)/jobs);
     for(int y=first;y<end;y+=2){
+        if(!((y-first)&7) && plz_anvil_expired(p->deadline))return;
         const float *lines[2];
         for(int j=0;j<2;j++)
             lines[j]=p->gpu?p->gpu->output+(size_t)(y+j)*p->gpu->width*4:
                            plz_anvil_row(&r->net,last,y+j)+3;
-        int x=0;
+        int x=avx2?plz_gpu_residual_row(p,lines,y):0;
+        if(x<0){p->invalid[job]=1;return;}
         if(p->gpu)for(;x+8<=w;x+=8)
             if(!plz_gpu_residual8(p,lines,x,y)){p->invalid[job]=1;return;}
         for(;x<w;x+=2){
@@ -452,7 +593,27 @@ static void plz_commit_fast(void *arg,int job,int jobs){
     }
 }
 
+__attribute__((target("avx2")))
+static int plz_commit_row(uint8_t *p,const int16_t *d,int width,int scale){
+    const __m256i zero=_mm256_setzero_si256(),peak=_mm256_set1_epi16(1023);
+    int x=0;
+    for(;x+16<=width;x+=16){
+        __m256i original=scale==4?_mm256_loadu_si256((const __m256i*)(p+2*x)):
+            _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p+x)));
+        __m256i corrected=_mm256_add_epi16(original,_mm256_loadu_si256((const __m256i*)(d+x)));
+        if(scale==4){
+            corrected=_mm256_min_epi16(peak,_mm256_max_epi16(zero,corrected));
+            _mm256_storeu_si256((__m256i*)(p+2*x),corrected);
+        }else{
+            __m128i bytes=_mm_packus_epi16(_mm256_castsi256_si128(corrected),_mm256_extracti128_si256(corrected,1));
+            _mm_storeu_si128((__m128i*)(p+x),bytes);
+        }
+    }
+    return x;
+}
+
 static void plz_commit_pair(void *arg,int job,int jobs){
+    const int avx2=av_get_cpu_flags()&AV_CPU_FLAG_AVX2;
     plz_refine_job *ctx=arg;
     AVFrame *m=ctx->m;
     int w=m->width,h=m->height,scale=ctx->scale;
@@ -461,7 +622,9 @@ static void plz_commit_pair(void *arg,int job,int jobs){
         const int16_t *d=ctx->r->delta+(c?w*h+(c-1)*w*h/4:0)+top*(w>>!!c);
         for(int y=top;y<limit;y++){
             uint8_t *p=m->data[c]+y*m->linesize[c];
-            for(int x=0;x<(w>>!!c);x++,d++){
+            int x=avx2?plz_commit_row(p,d,w>>!!c,scale):0;
+            d+=x;
+            for(;x<(w>>!!c);x++,d++){
                 if(scale==4){
                     int z=((uint16_t*)p)[x]+*d;
                     ((uint16_t*)p)[x]=z<0?0:z>1023?1023:z;
@@ -492,7 +655,7 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     int hd=b->colorspace==AVCOL_SPC_BT709 || (b->colorspace==AVCOL_SPC_UNSPECIFIED && b->height>=720);
     float kr=hd?.2126f:.299f,kb=hd?.0722f:.114f,yscale=full?255:219,cscale=full?255:224;
     plz_refine_job job={.r=r,.a=a,.b=b,.m=m,.kr=kr,.kb=kb,.yscale=yscale,.cscale=cscale,
-                        .black=full?0:16,.scale=scale,.gpu=gpu,.width=w,.height=h,.factor=factor};
+                        .black=full?0:16,.scale=scale,.gpu=gpu,.width=w,.height=h,.factor=factor,.deadline=deadline};
     if(gpu){
         // Both input alignment and final correction touch the full frame.
         if(!r->net.pool && m->height>=480)

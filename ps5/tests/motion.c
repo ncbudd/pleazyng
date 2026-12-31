@@ -125,8 +125,8 @@ static void check_adaptive_sampling(void){
 
 // Compare the GPU staging kernels with the scalar formulas on unpadded
 // decoder rows, including a two-pixel tail, chroma motion and reflection.
-static void check_gpu_staging(void){
-    const int w=102,h=94,pw=112,ph=96;
+static void check_gpu_staging(int w){
+    const int h=94,pw=112,ph=96;
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
     r->delta=av_malloc(3*w*h);assert(r->delta);
     plz_compute gpu={.width=pw,.height=ph,.input=av_malloc(pw*ph*8*sizeof(float)),
@@ -159,6 +159,15 @@ static void check_gpu_staging(void){
             float *actual=gpu.input;gpu.input=expected;
             for(int k=0;k<2;k++)plz_align(r,f+k,k?1:-1,j.kr,j.kb,j.yscale,j.cscale,j.black,0,ph,&gpu,1);
             gpu.input=actual;
+            j.deadline=av_gettime_relative()-1;
+            gpu.input[0]=gpu.input[(ph-1)*pw*8]=-1;
+            r->delta[0]=INT16_MIN;
+            plz_prepare_input(&j);
+            assert(gpu.input[0]==-1 && gpu.input[(ph-1)*pw*8]==-1);
+            j.count=h/2;
+            plz_residual(&j,0,1);
+            assert(r->delta[0]==INT16_MIN);
+            j.deadline=0;j.count=ph;
             plz_prepare_input(&j);
             for(int i=0;i<pw*ph*8;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
             j.count=h/2;
@@ -176,6 +185,29 @@ static void check_gpu_staging(void){
                 assert(r->delta[pos]==plz_delta(u*j.cscale/(8*(1-j.kb)),j.scale));
                 assert(r->delta[pos+w*h/4]==plz_delta(v*j.cscale/(8*(1-j.kr)),j.scale));
             }
+            // Compare final clipping and plane offsets with the scalar path
+            // using the same unpadded frame for both implementations.
+            AVFrame copy=f[0];
+            for(int c=0;c<3;c++){
+                size_t bytes=(h>>!!c)*copy.linesize[c];
+                copy.data[c]=malloc(bytes);assert(copy.data[c]);
+                memcpy(copy.data[c],f[0].data[c],bytes);
+            }
+            j.m=&copy;
+            plz_commit_pair(&j,0,1);
+            for(int c=0;c<3;c++){
+                int off=c?w*h+(c-1)*w*h/4:0;
+                for(int n=0;n<(w>>!!c)*(h>>!!c);n++){
+                    int old=ten?((uint16_t*)f[0].data[c])[n]:f[0].data[c][n];
+                    int actual=ten?((uint16_t*)copy.data[c])[n]:copy.data[c][n];
+                    int v=old+r->delta[off+n],peak=ten?1023:255;
+                    assert(actual==(v<0?0:v>peak?peak:v));
+                }
+                free(copy.data[c]);
+            }
+            gpu.output[4*(pw+15)]=INFINITY;
+            plz_residual(&j,0,1);assert(j.invalid[0]);
+            gpu.output[4*(pw+15)]=0;j.invalid[0]=0;
             gpu.output[4*(pw+7)+2]=NAN;
             plz_residual(&j,0,1);assert(j.invalid[0]);
             gpu.output[4*(pw+7)+2]=0;
@@ -392,6 +424,77 @@ static void check_uhd(int quality,int count){
     plz_motion_reset(&m);av_frame_free(&f[0]);av_frame_free(&f[1]);
 }
 
+// Exercise the actual large, aligned upload path. Keep the SSE run as
+// a reference and compare the entire buffer, including zero padding.
+static void check_uhd_upload(int samples){
+    if(!(av_get_cpu_flags()&AV_CPU_FLAG_AVX2))return;
+    const int w=3840,h=2160;
+    size_t bytes=(size_t)w*h*8*sizeof(float);
+    plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
+    assert(avpriv_slicethread_create(&r->net.pool,&r->net,plz_anvil_rows,NULL,8)>=0);
+    for(int y=1;y<h/16-1;y++)for(int x=1;x<w/16-1;x++)
+        r->field[y*(w/16)+x]=(plz_flow){x%9-4,y%7-3,(x*31+y*13)%257};
+    plz_compute gpu={.width=w,.height=h};
+    float *buffers[]={av_malloc(bytes),av_malloc(bytes)};
+    assert(buffers[0] && buffers[1]);
+    int flags=av_get_cpu_flags();
+    for(int ten=0;ten<2;ten++){
+        AVFrame *f[]={av_frame_alloc(),av_frame_alloc()};
+        for(int i=0;i<2;i++){
+            assert(f[i]);f[i]->width=w;f[i]->height=h;
+            f[i]->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
+            assert(av_frame_get_buffer(f[i],32)>=0);
+            for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
+                uint8_t *line=f[i]->data[c]+y*f[i]->linesize[c];
+                for(int x=0;x<(w>>!!c);x++){
+                    int code=(x*23+y*53+c*101+i*173)&1023;
+                    if(ten)((uint16_t*)line)[x]=code;
+                    else line[x]=code&255;
+                }
+            }
+        }
+        plz_refine_job j={.r=r,.a=f[0],.b=f[1],.width=w,.height=h,.kr=.2126f,.kb=.0722f,
+            .yscale=219,.cscale=224,.black=16,.factor=1,.count=h,.scale=ten?4:1,.gpu=&gpu};
+        int64_t total[2]={0};
+        for(int n=0;n<=samples;n++)for(int pass=0;pass<2;pass++){
+            int i=pass^(n&1);
+            gpu.input=buffers[i];
+            av_force_cpu_flags(i?flags:flags&~AV_CPU_FLAG_AVX2);
+            int64_t begin=av_gettime_relative();
+            plz_prepare_input(&j);
+            if(n)total[i]+=av_gettime_relative()-begin;
+        }
+        av_force_cpu_flags(flags);
+        assert(!memcmp(buffers[0],buffers[1],bytes));
+        printf("4K %d-bit aligned input over %d pairs, SSE2 %.2f ms, AVX2 %.2f ms, %zu bytes identical\n",
+               ten?10:8,samples,total[0]/(1000.*samples),total[1]/(1000.*samples),bytes);
+        // The two staging allocations are no longer live. Reuse their
+        // storage for a signed RGB correction and two full YUV delta maps.
+        gpu.output=buffers[0];
+        for(int n=0;n<w*h*4;n++)gpu.output[n]=((n*47%257)-128)/1024.f;
+        int16_t *maps=(int16_t*)buffers[1];
+        const int codes=w*h*3/2;
+        j.count=h/2;
+        total[0]=total[1]=0;
+        for(int n=0;n<=samples;n++)for(int pass=0;pass<2;pass++){
+            int i=pass^(n&1);
+            r->delta=maps+i*codes;
+            av_force_cpu_flags(i?flags:flags&~AV_CPU_FLAG_AVX2);
+            int64_t begin=av_gettime_relative();
+            plz_anvil_phase(&r->net,plz_residual,&j,j.count);
+            if(n)total[i]+=av_gettime_relative()-begin;
+            for(int k=0;k<8;k++)assert(!j.invalid[k]);
+        }
+        av_force_cpu_flags(flags);
+        assert(!memcmp(maps,maps+codes,codes*sizeof(*maps)));
+        printf("4K %d-bit residual over %d pairs, SSE2 %.2f ms, AVX2 %.2f ms, %d codes identical\n",
+               ten?10:8,samples,total[0]/(1000.*samples),total[1]/(1000.*samples),codes);
+        av_frame_free(&f[0]);av_frame_free(&f[1]);
+    }
+    avpriv_slicethread_free(&r->net.pool);
+    av_free(buffers[0]);av_free(buffers[1]);av_free(r);
+}
+
 int main(int argc,char **argv){
     assert(argc==3);
     check_pixel();
@@ -399,11 +502,19 @@ int main(int argc,char **argv){
     int samples=pixel?atoi(pixel):4;
     assert(samples>=1 && samples<=43200);
     check_uhd(PLZ_PIXEL_QUALITY,samples);
-    check_search();check_gpu_staging();check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
+    check_search();
+    check_gpu_staging(102);check_gpu_staging(104);check_gpu_staging(112);
+    const char *uploads=getenv("PLEAZYNG_UPLOAD_PAIRS");
+    if(uploads){
+        int n=atoi(uploads);
+        assert(n>=1 && n<=7200);
+        check_uhd_upload(n);
+    }
+    check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);
-        check_expansion();
+        check_expansion();check_gpu_staging(104);
         av_force_cpu_flags(flags);
     }
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");

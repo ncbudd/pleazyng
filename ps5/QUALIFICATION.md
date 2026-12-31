@@ -369,7 +369,7 @@ both pinned graphs against the same ONNX reference as the CPU test at
 102 × 94, the 240 × 144 Fast inference size, 1080p and 4K. It compares every
 Fast-size feature value against the CPU graph and reports that graph's timing.
 It times the GPU graph after uploading the model and
-input. A separate 102 × 94 playback test runs the motion estimator, packs
+input. A playback test at widths 102, 104 and 112 and height 94 runs the motion estimator, packs
 the two aligned RGB images into eight floats per padded pixel, executes the
 graph and converts the four-float residual back to YUV. Each 8-bit and 10-bit
 sample must match CPU playback within one code value for both models.
@@ -382,6 +382,13 @@ the last 16-channel convolution and RGB projection into one dispatch, giving
 35 dispatches for S and 45 for M. They share intermediate values within each
 workgroup, avoiding a 506.25 MiB write and read at 3840 × 2160.
 
+For a second diagnostic, add `PLZ_ANVIL_RESIDENT_INPUT=1` to a repeated
+4K run. This binds a separate immutable copy of the input on the GPU,
+requiring another 253.125 MiB. It removes the repeated host upload between
+samples and can change clock behavior. Keep these measurements separate
+from the default host upload results. Neither timing includes the rest of
+playback or establishes the console frame rate.
+
 The GPU grid uses X for 64-pixel spans, Y for blocks of 16 output channels
 and Z for rows. This keeps channel blocks that read the same row close
 together. Build the shader and the dispatch code from the same revision.
@@ -391,12 +398,20 @@ agreement against the ONNX and CPU references after any change to this
 order. For timing comparisons, alternate revisions on the same GPU to
 reduce the influence of changing clocks.
 
-Full-resolution GPU playback prepares both motion-aligned RGB inputs
-in a single pass over the destination. Its SSE2 output conversion handles
-four 2 × 2 chroma blocks together and uses the scalar formula for any
-remaining pairs. The motion tests compare these paths with scalar results
-for tight 8-bit and 10-bit rows, reflected edges, both color ranges and
-BT.601/BT.709. Time these stages separately from the graph and copies.
+Full-resolution GPU playback prepares both motion-aligned RGB inputs in
+one pass. AVX2 processes eight input pixels at a time for widths divisible
+by eight. Aligned, unpadded rows at least 1920 pixels wide use streaming
+stores and each worker fences its writes before returning. Residual
+conversion handles eight 2 × 2 chroma blocks at a time. Narrow edges and
+CPUs without AVX2 use the SSE2 or scalar paths. Workers check the deadline
+every eight rows before committing the correction to a frame.
+
+The motion tests cover tight 8-bit and 10-bit rows, reflected edges, both
+color ranges, clipping and BT.601/BT.709. The controller fixture also runs
+two 4K comparisons on AVX2 hosts. Set `PLEAZYNG_UPLOAD_PAIRS=32` when
+running the motion test binary directly for a longer comparison. Each run
+alternates the order of the SSE2 and AVX2 paths, excludes a warmup and
+checks the complete input and YUV correction buffers for equality.
 
 At 512 × 512 input pixels or more, the PS5 runtime tries a mapped
 OpenAGC arena. A decoder borrows the input and output ranges from

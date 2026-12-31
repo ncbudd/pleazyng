@@ -139,16 +139,27 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
                     "PLZ_ANVIL_4K_RUNS must be between 1 and 7200");
         }
     }
+    // Optional graph-only diagnostic. Keep a pristine input on the GPU
+    // because later passes reuse its normal arena range as scratch.
+    GLuint resident=0;
+    const char *mode=std::getenv("PLZ_ANVIL_RESIDENT_INPUT");
+    if(runs>1 && mode && std::string(mode)=="1"){
+        glGenBuffers(1,&resident);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER,resident);
+        glBufferData(GL_SHADER_STORAGE_BUFFER,tensors[0].bytes(),input.data(),GL_STATIC_DRAW);
+        require(resident && glGetError()==GL_NO_ERROR,"Cannot allocate resident ANVIL input");
+    }
     std::vector<GLuint64> times;
     for(int repetition=0;repetition<=runs;repetition++){
         // Earlier inference may have reused this input range.
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
-        glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
+        if(!resident)glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
         glFinish();
         glBeginQuery(GL_TIME_ELAPSED,query);
         for(int i=0;i<layout.passes;i++){
             const auto pass=layout.dispatch(spec.layers[i]);
-            bind(0,tensors[pass.tensors[0]]);
+            if(resident && pass.tensors[0]==0)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,resident);
+            else bind(0,tensors[pass.tensors[0]]);
             bind(2,tensors[pass.tensors[1]]);
             bind(3,tensors[pass.tensors[2]]);
             glUniform4iv(inputShape,1,pass.params[0].data());
@@ -166,11 +177,12 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         if(repetition)times.push_back(elapsed); // exclude warmup
     }
     glDeleteQueries(1,&query);
+    if(resident)glDeleteBuffers(1,&resident);
     if(runs>1){
         std::sort(times.begin(),times.end());
         const auto late=std::count_if(times.begin(),times.end(),[](GLuint64 ns){return ns>1000000000ULL/24;});
-        std::printf("ANVIL-%c 4K graph over %ld runs, median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
-                    model,runs,(times[(runs-1)/2]+times[runs/2])/2e6,times[(95*runs-1)/100]/1e6,long(late));
+        std::printf("ANVIL-%c 4K graph over %ld runs (%s), median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
+                    model,runs,resident?"resident input":"host upload",(times[(runs-1)/2]+times[runs/2])/2e6,times[(95*runs-1)/100]/1e6,long(late));
     }
     if(profile){
         GLuint64 previous=0;
@@ -251,7 +263,7 @@ int main(int argc,char **argv){
                           dst.size()*sizeof(float),&ctx,
             [](plz_compute *f,int64_t,int64_t (*)())->int{
                 auto& c=*static_cast<Context*>(f->context);
-                check(c.program,*c.spec,c.weights,c.modelPath,102,94,0,
+                check(c.program,*c.spec,c.weights,c.modelPath,f->width,f->height,0,
                       f->quality==1?'S':'M',f);
                 return PLZ_REFINE_APPLIED;
             },nullptr,nullptr,nullptr,nullptr};

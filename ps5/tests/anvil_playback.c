@@ -40,13 +40,17 @@ int check_anvil_feature_output(const plz_spec *spec,const char *model,int width,
 // execution, residual conversion, chroma subsampling and clipping.
 void check_playback(plz_compute *compute,const char *model){
     path=model;
-    for(int ten=0;ten<=1;ten++){
+    // All widths share the same padded 112x96 tensor. Exercise the SSE
+    // tail, AVX2 with reflected edges, and a complete AVX2 tile.
+    const int widths[]={102,104,112};
+    for(int i=0;i<3;i++)for(int ten=0;ten<=1;ten++){
+        const int width=widths[i];
         plz_motion cpu={.enabled=1,.quality=compute->quality};
         plz_motion gpu={.enabled=1,.quality=compute->quality,.compute=compute};
         for(int k=0;k<2;k++){
             AVFrame *f=av_frame_alloc();
             f->format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
-            f->width=102;f->height=94;
+            f->width=width;f->height=94;
             f->colorspace=ten?AVCOL_SPC_BT709:AVCOL_SPC_SMPTE170M;
             f->color_range=ten?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
             assert(av_frame_get_buffer(f,32)>=0);
@@ -65,7 +69,7 @@ void check_playback(plz_compute *compute,const char *model){
         for(int c=0;c<3;c++)for(int y=0;y<(94>>!!c);y++){
             const uint8_t *a=cpu.middle->data[c]+y*cpu.middle->linesize[c];
             const uint8_t *b=gpu.middle->data[c]+y*gpu.middle->linesize[c];
-            for(int x=0;x<(102>>!!c);x++){
+            for(int x=0;x<(width>>!!c);x++){
                 int delta=ten?((const uint16_t*)a)[x]-((const uint16_t*)b)[x]:a[x]-b[x];
                 assert(abs(delta)<=1);
             }
