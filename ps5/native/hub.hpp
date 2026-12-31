@@ -18,6 +18,7 @@
 #include "game_shelf.h"
 #include "settings_backup.hpp"
 #include "subtitle_store.hpp"
+#include "playlist_edit.hpp"
 #if __has_include("trakt_client.h")
 #include "trakt_client.h"
 #else
@@ -148,7 +149,7 @@ struct Browse {
     string kind,source,state,term,query,notice,summary,provider,parent;
     // A library owns the two recommendation shelves and the current tab.
     // Artwork still lives only in the visible gallery window.
-    string library,libraryName,listScope;
+    string library,libraryName,listScope,focusEntry;
     std::function<void(int)> receivedPage;
     int tab=1,control=-1,split=-1,settling=-1;
     std::chrono::steady_clock::time_point settleAt;

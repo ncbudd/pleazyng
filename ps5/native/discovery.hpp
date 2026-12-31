@@ -38,6 +38,13 @@
                 }
                 if(current->errors && page.rows.empty())add("Retry","Try unavailable sources again","",[this]{retryBrowse();},{},nullptr,"Retry");
                 finishBrowse();
+                if(!current->focusEntry.empty()){
+                    for(size_t i=0;i<page.rows.size();++i){
+                        const auto& item=page.rows[i].item;
+                        if(item && item->entry==current->focusEntry){page.pos=int(i);break;}
+                    }
+                    current->focusEntry.clear();
+                }
                 if(!current->library.empty() && current->number==0 && !page.rows.empty()){
                     const auto &anchor=current->anchors[current->tab];
                     page.pos=std::clamp(anchor.index,0,int(page.rows.size())-1);
@@ -106,7 +113,7 @@
         b.kind=old->kind;b.source=old->source;b.state=old->state;b.term=old->term;b.sort=old->sort;
         if(!busy)applyBrowse();
     }
-    void retryBrowse(){
+    void retryBrowse(int requestedPage=-1,string focusEntry={}){
         auto old=page.browse;
         if(!old)return;
         if(old->receivedPage){old->receivedPage(old->number);return;}
@@ -114,7 +121,10 @@
         const string name=page.title;
         const bool split=page.splitSearch;
         if(!history.empty())back();
-        if(!old->provider.empty())singleCatalog(name,old->provider,old->query,old->parent,old->number);
+        if(!old->provider.empty()){
+            singleCatalog(name,old->provider,old->query,old->parent,
+                          requestedPage<0?old->number:requestedPage,std::move(focusEntry));
+        }
         else if(!old->query.empty())submitSearch(old->query,split);
         inheritFilters(old);
     }
@@ -234,11 +244,12 @@
         }
         return false;
     }
-    void singleCatalog(const string& title,const string& id,string query,string parent,int number){
+    void singleCatalog(const string& title,const string& id,string query,string parent,int number,string focusEntry={}){
         auto *p=evo_provider_find(id.c_str());
         if(!p){page.hint="Server is unavailable";return;}
         show(title,"Browsing "+id);page.gallery=true;page.browse=std::make_shared<Browse>();page.browse->query=query;looking=1;errors=0;busy=true;
         page.browse->provider=id;page.browse->parent=parent;page.browse->number=number;
+        page.browse->focusEntry=std::move(focusEntry);
         for(string op:{"artists","artist","albums","songs","mix","newmusic","popular","audiolists"})
             if(parent.rfind("plzview:"+op+":",0)==0)page.browse->musicView=true;
         if(!history.empty() && history.back().browse && history.back().browse->musicView &&

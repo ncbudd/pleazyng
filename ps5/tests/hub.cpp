@@ -590,9 +590,15 @@ static void dashboardChecks(){
         auto it=std::find_if(h.page.rows.begin(),h.page.rows.end(),[&](auto& row){return row.label==label;});
         assert(it!=h.page.rows.end());h.page.pos=int(it-h.page.rows.begin());h.input(Cross);
     };
-    choose("Move up");assert(verb=="POST" && url.find("/Playlists/1/Items/E2/Move/0")!=std::string::npos);
+    const auto order=R"({"Items":[{"PlaylistItemId":"E1"},{"PlaylistItemId":"E2"}]})";
+    choose("Move up");assert(verb=="GET" && url.find("/Playlists/1/Items?UserId=user1&StartIndex=0&Limit=4")!=std::string::npos);
+    reply(R"({"Items":[{"PlaylistItemId":"changed"},{"PlaylistItemId":"E2"}]})");
+    assert(!callback && h.page.hint.find("changed")!=std::string::npos);
+    choose("Move up");reply(order);
+    assert(verb=="POST" && url.find("/Playlists/1/Items/E2/Move/0")!=std::string::npos);
     reply("",204);answer(int(jobs.size())-1,duplicate,2);
     h.page.pos=0;h.input(Options);choose("Remove from server playlist");choose("Confirm");
+    assert(verb=="GET");reply(order);
     assert(verb=="DELETE" && url.find("/Playlists/1/Items?entryIds=E1")!=std::string::npos);
     reply("",403);assert(h.page.hint.find("403")!=std::string::npos);
     h.back();assert(h.page.rows.size()==2);

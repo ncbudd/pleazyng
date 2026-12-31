@@ -100,29 +100,51 @@
         }
         const int pos=previous.rows[previous.pos].index;
         if(pos<0 || pos>=int(b->original.size()))return;
-        auto edit=[this,target,b,entry,list,pos,name=title->title](int delta){
-            string path;
-            if(!delta)path=target.plex()?"/playlists/"+list+"/items/"+entry:"/Playlists/"+list+"/Items?entryIds="+entry;
-            else if(target.plex()){
-                int prior=delta==1?pos+1:pos-2;
-                string after="0";
-                if(prior>=0){
-                    auto item=b->original[prior].item;
-                    if(!item || !decimalId(item->entry)){page.hint="Missing adjacent entry ID.";return;}
-                    after=item->entry;
-                }else if(b->number>0){page.hint="Open the preceding page to change this boundary.";return;}
-                path="/playlists/"+list+"/items/"+entry+"/move?after="+after;
-            }else path="/Playlists/"+list+"/Items/"+entry+"/Move/"+std::to_string(96*b->number+pos+delta);
-            auto send=[this,target,path,delta,b]{
-                playlistRequest(target,!delta?"DELETE":target.plex()?"PUT":"POST",path,[this,b](const string&){
-                    back();if(page.browse==b)retryBrowse();
+        using Edit=PlaylistEdit;
+        Edit state;
+        state.plex=target.plex();state.list=list;state.entry=entry;
+        if(pos>=state.pageSize() || b->number<0 || b->number>1000)return;
+        state.index=b->number*state.pageSize()+pos;
+        for(int j=-2;j<=1;j++){
+            int slot=pos+j;
+            if(slot<0 || slot>=int(b->original.size()))continue;
+            const auto& row=b->original[slot];
+            if(row.item)state.expected[j+2]=row.item->entry;
+        }
+        if(state.expected[2]!=entry)return;
+        auto edit=[this,target,b,state,name=title->title](Edit::Action action){
+            auto send=[this,target,b,state,action]{
+                string base,auth,user;
+                if(!target.read(base,auth,user)){page.hint="Account changed. Reopen the playlist.";return;}
+                playlistRequest(target,"GET",state.query(encode(user)),[this,target,b,state,action](const string& raw){
+                    Json current(cJSON_ParseWithLength(raw.data(),raw.size()),cJSON_Delete);
+                    auto path=state.command(current.get(),action);
+                    if(path.empty()){
+                        page.hint="Playlist changed or could not be verified. Refresh before editing.";return;
+                    }
+                    const char* method=action==Edit::Remove?"DELETE":target.plex()?"PUT":"POST";
+                    playlistRequest(target,method,path,[this,target,b,state,action](const string&){
+                        string base,auth,user;
+                        if(!target.read(base,auth,user)){page.hint="Account changed. Reopen the playlist.";return;}
+                        back();
+                        if(page.browse!=b)return;
+                        int destination=state.destination(action)/state.pageSize();
+                        if(action==Edit::Remove && destination>0 && b->original.size()==1)--destination;
+                        retryBrowse(destination,action==Edit::Remove?string{}:state.entry);
+                    });
                 });
             };
-            if(delta)send();
-            else confirmed("Remove from server playlist","Remove this occurrence of "+name+"? The media stays in the library.",send);
+            if(action==Edit::Remove)confirmed("Remove from server playlist","Remove this occurrence of "+name+"? The media stays in the library.",send);
+            else send();
         };
         const bool ordered=!b->sort && b->kind.empty() && b->term.empty() && b->state.empty() && b->source.empty();
-        if(ordered && pos>0 && (!target.plex() || !b->number || pos>1))add("Move up",title->title,"",[edit]{edit(-1);});
-        if(ordered && pos+1<int(b->original.size()) && b->original[pos+1].item)add("Move down",title->title,"",[edit]{edit(1);});
-        add("Remove from server playlist",title->title,"",[edit]{edit(0);});
+        if(ordered && state.index>0)add("Move up",title->title,"",[edit]{edit(Edit::Up);});
+        if(ordered && pos+1<int(b->original.size()) &&
+           (b->original[pos+1].item || b->original[pos+1].kind=="Next page"))
+            add("Move down",title->title,"",[edit]{edit(Edit::Down);});
+        if(ordered && state.index>1)add("Move to beginning",title->title,"",[edit]{edit(Edit::First);});
+        add("Remove from server playlist",title->title,"",[edit]{edit(Edit::Remove);});
+        add("Refresh playlist","Reload the current page from the server","",[this,b,entry]{
+            back();if(page.browse==b)retryBrowse(b->number,entry);
+        });
     }
