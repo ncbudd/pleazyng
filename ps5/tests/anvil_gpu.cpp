@@ -254,15 +254,15 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     if(profile)glGenQueries(timestamps.size(),timestamps.data());
     long runs=1;
     const char *target=std::getenv("PLZ_ANVIL_4K_MODEL");
-    require(!target || std::string(target)=="S" || std::string(target)=="M",
-            "PLZ_ANVIL_4K_MODEL must be S or M");
+    require(!target || std::string(target)=="S" || std::string(target)=="M" || std::string(target)=="L",
+            "PLZ_ANVIL_4K_MODEL must be S, M or L");
     if(w==3840 && h==2160){
         if(const char *requested=std::getenv("PLZ_ANVIL_4K_RUNS")){
             char *end=nullptr;
             runs=std::strtol(requested,&end,10);
             require(end!=requested && !*end && runs>=1 && runs<=7200,
                     "PLZ_ANVIL_4K_RUNS must be between 1 and 7200");
-            // Retain both models' numerical checks even for a single-model soak.
+            // Retain every model's numerical checks during a single-model soak.
             if(target && *target!=model)runs=1;
         }
     }
@@ -492,13 +492,13 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
 
 int main(int argc,char **argv){
 #ifndef PLZ_COMPARE
-    require(argc==4,"Usage: anvil-gpu SHADER PACKED_S PACKED_M");
+    require(argc==5,"Usage: anvil-gpu SHADER PACKED_S PACKED_M PACKED_L");
 #else
-    require(argc==4 || argc==5,"Usage: anvil-gpu SHADER PACKED_S PACKED_M [REFERENCE_SHADER]");
+    require(argc==5 || argc==6,"Usage: anvil-gpu SHADER PACKED_S PACKED_M PACKED_L [REFERENCE_SHADER]");
     const char *pairs=std::getenv("PLZ_ANVIL_PLAYBACK_PAIRS");
     char *end=nullptr;
     long count=pairs?std::strtol(pairs,&end,10):0;
-    if(argc==5 && !pairs){
+    if(argc==6 && !pairs){
         const char *runs=std::getenv("PLZ_ANVIL_4K_RUNS");
         require(runs && std::strtol(runs,nullptr,10)>1,
                 "Shader comparison requires at least two 4K runs or four playback pairs");
@@ -508,10 +508,13 @@ int main(int argc,char **argv){
     EGLContext context=EGL_NO_CONTEXT;
     auto display=start(context);
     GLuint program=compile(argv[1]);
-    GLuint previous=argc==5?compile(argv[4]):0;
+    GLuint previous=argc==6?compile(argv[5]):0;
     glUseProgram(program);
-    for(int i=0;i<2;i++){
-        const auto &spec=i?plz_m:plz_s;
+    const plz_spec *specs[]={&plz_s,&plz_m,&plz_l};
+    const int qualities[]={1,2,PLZ_ANVIL_COMPACT_QUALITY};
+    const char models[]={'S','M','L'};
+    for(int i=0;i<3;i++){
+        const auto &spec=*specs[i];
         std::vector<float> weights(spec.floats);
         std::ifstream file(argv[i+2],std::ios::binary);
         require(bool(file.read(reinterpret_cast<char *>(weights.data()),weights.size()*sizeof(float))) &&
@@ -527,26 +530,27 @@ int main(int argc,char **argv){
         struct Context {GLuint program,weights;const plz_spec *spec;const char *modelPath;}
             ctx{program,buffer,&spec,argv[i+2]};
         std::vector<float> src(112*96*6),dst(112*96*3);
-        plz_compute frame{i+1,112,96,src.data(),dst.data(),src.size()*sizeof(float),
+        plz_compute frame{qualities[i],112,96,src.data(),dst.data(),src.size()*sizeof(float),
                           dst.size()*sizeof(float),&ctx,
             [](plz_compute *f,int64_t,int64_t (*)())->int{
                 auto& c=*static_cast<Context*>(f->context);
                 check(c.program,*c.spec,c.weights,c.modelPath,f->width,f->height,0,
-                      f->quality==1?'S':'M',f);
+                      f->quality==1?'S':f->quality==2?'M':'L',f);
                 return PLZ_REFINE_APPLIED;
             },nullptr,nullptr,nullptr,nullptr,1,0,1,0};
         check_playback(&frame,argv[i+2]);
-        check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S');
-        check(program,spec,buffer,argv[i+2],102,94,i,i?'M':'S',nullptr,false);
+        const int smallRef=i<2?i:6,hdRef=i<2?2+i:7,uhdRef=i<2?4+i:8;
+        check(program,spec,buffer,argv[i+2],102,94,smallRef,models[i]);
+        check(program,spec,buffer,argv[i+2],102,94,smallRef,models[i],nullptr,false);
         // The deepest feature map has one row and one column. All
         // quads must participate even when most stores are masked.
-        check(program,spec,buffer,argv[i+2],16,16,-1,i?'M':'S');
+        check(program,spec,buffer,argv[i+2],16,16,-1,models[i]);
         // Exercise the internal 64-pixel seam and a stride-two row ending
         // exactly at a tile boundary, without reflection padding.
-        check(program,spec,buffer,argv[i+2],128,64,-1,i?'M':'S');
-        check(program,spec,buffer,argv[i+2],240,144,-1,i?'M':'S');
-        check(program,spec,buffer,argv[i+2],1920,1080,2+i,i?'M':'S');
-        check(program,spec,buffer,argv[i+2],3840,2160,4+i,i?'M':'S',nullptr,true,previous);
+        check(program,spec,buffer,argv[i+2],128,64,-1,models[i]);
+        check(program,spec,buffer,argv[i+2],240,144,-1,models[i]);
+        check(program,spec,buffer,argv[i+2],1920,1080,hdRef,models[i]);
+        check(program,spec,buffer,argv[i+2],3840,2160,uhdRef,models[i],nullptr,true,previous);
         glDeleteBuffers(1,&buffer);
     }
     if(previous)glDeleteProgram(previous);

@@ -198,7 +198,7 @@ exclusive claim, packet submission and handback on hardware. Use the
 for reception. A rehearsal can exercise all five transactions in memory.
 
 - Compare SDR, HDR10 and a known Profile 7 FEL title. Check the changes in reconstructed and base-layer frame counters. A reconstruction count does not establish Dolby Vision HDMI output. Record the native Sony OS driver and transport state separately from the SDR or HDR10 compatibility scanout. Match the active playback interval to the HDMI capture.
-- With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S and ANVIL-M separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.
+- With a 3840 × 2160 SDR source at 24 fps, test ANVIL-S, ANVIL-M and ANVIL-Compact separately. Confirm that the reported model and input size match. A midpoint exceeding 41.67 ms fails the real-time budget. One fast sample cannot establish sustained performance. Check at least five minutes of motion, audio sync, seek and recovery.
 - Start four independent 3840 × 2160 titles, first AVC, then HEVC Main10, then mixed providers. Use a known input frame count. Record the per-pane decoder, resolution and submitted and decoded counts. Compare both with the source and verify wall time, actual display cadence and audio sync. Keep all four panes visible during the count. An intentionally hidden pane continues decoding without being submitted.
 - In a separate run, switch audio, mix, reorder, promote, exit and reconnect. Check playback position after promotion, including recovery from a decoder failure. Verify that a game session and a promoted movie can regain the decoder when the grid closes.
 
@@ -214,7 +214,7 @@ windows to cover the measured span, allowing a final partial window.
 Older exports without window timing require a new measurement for this check.
 These counters measure decoder progress or uploads. They cannot verify scanout.
 
-In schema 1, `playerMode` is 0 for unobserved, 1 for HDR10, 2 for SDR after an unavailable HDR10 request, 3 for SDR with HDR disabled and 4 for normal SDR. `videoOutRange` is 0 for unknown, 1 for SDR and 2 for HDR. ANVIL `quality` is 1 for S, 2 for M, 3 for S Fast and 4 for M Fast. The `frames` count includes completed and aborted attempts. The separate `skipped` count covers eligible midpoints during recovery. The source dimensions are `width` and `height`. The padded inference dimensions are `graphWidth` and `graphHeight`. Inspect the TV independently for actual input signalling.
+In schema 1, `playerMode` is 0 for unobserved, 1 for HDR10, 2 for SDR after an unavailable HDR10 request, 3 for SDR with HDR disabled and 4 for normal SDR. `videoOutRange` is 0 for unknown, 1 for SDR and 2 for HDR. ANVIL `quality` is 1 for S, 2 for M, 3 for S Fast, 4 for M Fast and 6 for Compact; quality 5 is Neural Pixel. The `frames` count includes completed and aborted attempts. The separate `skipped` count covers eligible midpoints during recovery. The source dimensions are `width` and `height`. The padded inference dimensions are `graphWidth` and `graphHeight`. Inspect the TV independently for actual input signalling.
 
 The ANVIL provider counts record completed corrections. `gpuApplied` and
 `cpuApplied` sum to `frames - aborted`. A rejected GPU dispatch followed by
@@ -280,6 +280,8 @@ The `pixel` object uses quality 5 and the exact source dimensions. The
 `anvil` object and existing ANVIL checks remain separate.
 
 **ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (128 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. Fast tries the smaller graph on the next pair and keeps the active model weights in memory. If motion alone exhausts the budget or the smallest graph still misses, it backs off for up to 24 eligible midpoints. Restoring one resolution step requires 120 consecutive corrections using at most three quarters of the interval. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
+
+**ANVIL-Compact** is a separate full-resolution model choice backed by the upstream D-unet-s-nomv capacity-sweep checkpoint (129K parameters). It keeps source dimensions for inference and does not use the Fast downscaling path. Its checkpoint uses the upstream basic prealignment training path, while the existing S/M models use smoothed prealignment, so equivalent output quality is not claimed. The ONNX graph, packed weights, CPU reference samples and GPU layouts are source checked. Its 4K 41.67 ms target and physical console behavior remain unqualified; the upstream mobile 1080p latency is not PS5 or 4K evidence.
 
 The motion search divides pictures into 24 bands. At heights of 480 or
 more, decoder surface copies and NV12 unpacking use the same workers
@@ -494,14 +496,14 @@ The packets describe RGB 4:4:4 full-range 8-bit transport of the packed 12-bit p
 
 ### ANVIL GPU graph and shader artifacts
 
-The compute shader in `ps5/shaders/anvil.comp` runs both complete packed
+The compute shader in `ps5/shaders/anvil.comp` runs all three complete packed
 graphs. It supports the padded 3 × 3 convolutions, stride-two downsampling,
 2 × 2 transpose convolutions, residual adds, ReLU and the final 1 × 1
 projection. The shared GPU planner assigns aligned
 ranges in one feature arena and retains each tensor through its last
 convolution or skip consumer. The harness reuploads the fixture before each
 timed run because a later layer can reuse the input range. At 3840 × 2160,
-the arena uses 1,518.75 MiB for either model, matching the peak simultaneously
+the S/M arena uses 1,518.75 MiB, matching the peak simultaneously
 live tensor size at 256-byte alignment. This excludes weights, driver
 overhead and playback buffers. The shader shares input tiles in workgroup
 memory. Interior stride-one 3 × 3 layers use Winograd F(2 × 2, 3 × 3).
@@ -536,7 +538,7 @@ With multiple render nodes the script requires bubblewrap and an explicit
 `/dev/dri/by-path/` ending in `-render`. The script resolves the symlink and
 exposes only that device to EGL. A missing selection on a multi-GPU host
 or an invalid device stops the test before compilation. The test verifies
-both pinned graphs against the same ONNX reference as the CPU test at
+all three pinned graphs against the same ONNX reference as the CPU test at
 102 × 94, the 240 × 144 Fast inference size, 1080p and 4K. It compares every
 Fast-size feature value against the CPU graph and reports that graph's timing.
 It times the GPU graph after uploading the model and
@@ -545,7 +547,7 @@ the two aligned RGB images into six floats per padded pixel, executes the
 graph and converts the planar RGB residual back to YUV. A 112 × 96
 case checks compact input and packed output across a partial tile.
 Each 8-bit and 10-bit
-sample must match CPU playback within one code value for both models.
+sample must match CPU playback within one code value for all models.
 Graph timing excludes alignment, upload, readback and the final YUV correction. Set `PLZ_ANVIL_PROFILE=1`
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
 default run for whole-graph timing comparisons. Set `PLZ_ANVIL_4K_RUNS=30`
@@ -555,14 +557,14 @@ reports also give the longest consecutive run within budget and the index
 of the last missed deadline. Index 1 is the first measured frame. Zero
 means no misses. Startup misses remain in every statistic.
 
-Set `PLZ_ANVIL_4K_MODEL=S` or `M` to repeat only that graph. Both models
+Set `PLZ_ANVIL_4K_MODEL=S`, `M` or `L` to repeat only that graph. All models
 still run the numerical checks. This setting also selects the model for
-paired comparisons. Ordinary playback timing still covers both models.
-Omit it to repeat both graphs.
+paired comparisons. Ordinary playback timing covers each model. Omit it to
+repeat all three graphs.
 
 Both GPU backends combine
 the last 16-channel convolution and RGB projection into one dispatch, giving
-35 dispatches for S and 45 for M. They share intermediate values within each
+35 dispatches for S, 45 for M and 16 for Compact. They share intermediate values within each
 workgroup, avoiding a 506.25 MiB write and read at 3840 × 2160.
 
 For a second diagnostic, add `PLZ_ANVIL_RESIDENT_INPUT=1` to a repeated
@@ -791,7 +793,7 @@ clips both RGB triplets once per shared tile using BT.601 (flag 16)
 or BT.709 (flag 32), range and bit depth. RGB fallback capacity stays
 unchanged. Changing input format invalidates recorded commands.
 
-For ANVIL-S and M, once the provider advertises packed YUV support,
+For ANVIL-S, ANVIL-M and ANVIL-Compact, once the provider advertises packed YUV support,
 the AVX2 packer also builds the confidence midpoint from the two
 weighted samples. It adds the predictions before rounding. This saves
 one pass over the source planes. An expired motion search or unavailable
@@ -968,11 +970,11 @@ model, 29 and 32 respectively exceeded budget. All eight mapped host
 midpoints per model were late. This host fixture uses planar frames and
 does not measure the native decoder surface copy.
 
-The normal PS5 build compiles the gfx1013 shader and validates both models
+The normal PS5 build compiles the gfx1013 shader and validates all three models
 before packaging. The app and source archive carry the same `anvil.sb`,
 `anvil.reflection` and `anvil.sha256` under `assets/pleazyng`. From that
 directory, run `sha256sum -c anvil.sha256` to check the code, reflection
-and both weight files together. The release verifier compares both copies.
+and all three weight files together. The release verifier compares both copies.
 
 To reproduce the shader checks separately on Linux x86-64, run
 
@@ -994,8 +996,8 @@ The third command uses CMake and Clang to build the generic OpenAGC runtime and
 compiles the same player runtime adapter into its host test. It checks lazy
 attach and detach without opening a device, then verifies command submission
 through the test's explicit generic pipeline.
-It loads the binary and reflection, uploads both models separately and records
-35 S and 45 M dispatches at 112 × 96 and 3840 × 2160. The first submission
+It loads the binary and reflection, uploads all three models separately and records
+35 S, 45 M and 16 Compact dispatches at 112 × 96 and 3840 × 2160. The first submission
 acquires the arena and model. The second records the transitions needed
 between frames. Subsequent submissions reuse those commands only after the
 fence retires and while the model, buffers and dimensions stay fixed.
@@ -1049,3 +1051,5 @@ PS5 hardware qualification or imply direct contribution to or endorsement of
 Pleazyng. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
 
 [@Andrea-StartIt's research report](https://github.com/sainsaji/EVO-PLAYER-PS5/commit/e2d7e7f97d41188d4a4232a61b854751c7470215) in [@sainsaji's EVO Player project](https://github.com/sainsaji/EVO-PLAYER-PS5) discusses Standard Dolby Vision output on PS5 Pro firmware 13.60. It informs the unresolved HDMI investigation and does not establish a shipped implementation, output signal, or conclusion for future firmware. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).
+
+[@NihilDigit](https://github.com/NihilDigit) authored the pinned [ANVIL source](https://github.com/NihilDigit/anvil/commit/f701fd9b01b9fbb20822637b5d82cac626079e5f) and [model revision](https://huggingface.co/NihilDigit/anvil/commit/fa97e30f6aabe897bd4f6f82d971ad607f5d61fa), including the D-unet-s-nomv capacity-sweep checkpoint used for ANVIL-Compact. Pleazyng independently adapted and integrated that checkpoint; this attribution does not claim quality equivalence or device performance. See [`UPSTREAM_ATTRIBUTION.md`](../UPSTREAM_ATTRIBUTION.md).

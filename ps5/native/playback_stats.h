@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { PLZ_PIXEL_QUALITY=5 };
+enum { PLZ_PIXEL_QUALITY=5, PLZ_ANVIL_COMPACT_QUALITY=6 };
 
 // Shared by the C decoder and C++ diagnostics. All times are microseconds.
 typedef struct {

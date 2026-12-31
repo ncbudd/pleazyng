@@ -351,14 +351,15 @@ assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"]
                 release.verify_title_params({**packaged, "attribute": attribute}, "3.0.62")
 
     def test_shader_pair_and_model_binding(self):
-        model_data = {"anvil-s.bin": b"model-s", "anvil-m.bin": b"model-m"}
+        model_data = {"anvil-s.bin": b"model-s", "anvil-m.bin": b"model-m", "anvil-l.bin": b"model-l"}
         model_hashes = {"s": hashlib.sha256(model_data["anvil-s.bin"]).hexdigest(),
-                        "m": hashlib.sha256(model_data["anvil-m.bin"]).hexdigest()}
+                        "m": hashlib.sha256(model_data["anvil-m.bin"]).hexdigest(),
+                        "l": hashlib.sha256(model_data["anvil-l.bin"]).hexdigest()}
         assets = {"assets/pleazyng/anvil.sb": b"shader", "assets/pleazyng/anvil.reflection": b"reflection"}
         assets.update({"assets/pleazyng/" + name: data for name, data in model_data.items()})
         hashes = {"anvil.sb": hashlib.sha256(b"shader").hexdigest(),
                   "anvil.reflection": hashlib.sha256(b"reflection").hexdigest()}
-        hashes.update({f"anvil-{key}.bin": model_hashes[key] for key in ("s", "m")})
+        hashes.update({f"anvil-{key}.bin": model_hashes[key] for key in ("s", "m", "l")})
         assets["assets/pleazyng/anvil.sha256"] = "".join(
             f"{digest}  {name}\n" for name, digest in hashes.items()).encode()
         with patch.dict(release.LOCK["anvil"]["packed_sha256"], model_hashes):

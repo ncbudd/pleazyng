@@ -206,7 +206,9 @@ extern "C" int pleazyng_source_sample(plz_source_stats* s,plz_anvil_stats* a){
 }
 extern "C" int pleazyng_anvil_sample(plz_anvil_stats* v){
     if(!displayMode)return 0;
-    *v={3840,2160,4,5000000,41666,3,1,5000000,5080000,124998,1,240,144,2,1,1,4,2,1};return 1;
+    *v={3840,2160,displayMode==2?PLZ_ANVIL_COMPACT_QUALITY:4,
+        5000000,41666,3,1,5000000,5080000,124998,1,
+        displayMode==2?3840:240,displayMode==2?2160:144,2,1,1,4,2,1};return 1;
 }
 static int felAuto=1;
 extern "C" void pleazyng_fel_set(int mode){felAuto=mode;}
@@ -2305,6 +2307,10 @@ int main(int argc,char** argv){
         assert(view.page.rows[8].detail=="2 applied" && view.page.rows[8].badge=="2 skipped during recovery");
         assert(view.page.rows[9].label=="Neural Pixel recovery" && view.page.rows[9].badge=="1 late");
         assert(view.page.rows[10].detail=="1 GPU  /  1 CPU corrections" && view.page.rows[10].badge=="4 unavailable");
+        displayMode=2;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[5].label=="ANVIL-Compact  3840 x 2160");
+        assert(view.page.rows[6].badge=="3840 x 2160");
+        displayMode=1;view.input(evo::PadButtons::Cross);
         assert(view.page.rows[3].label=="Test Dolby Vision carrier");
         view.page.pos=3;view.input(evo::PadButtons::Cross);
         assert(dvReport.state==PLZ_DV_ARMED && view.page.rows[4].badge=="Unavailable");

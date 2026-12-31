@@ -57,7 +57,7 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
         peak=std::max(peak,liveBytes);
     }
     assert(layout.bytes>=peak);
-    if(w==3840 && h==2160 && alignment==256){
+    if(spec.count!=plz_l.count && w==3840 && h==2160 && alignment==256){
         constexpr size_t expected=1592524800;
         assert(peak==expected && layout.bytes==peak);
     }
@@ -108,7 +108,7 @@ static void checkPacking(const plz_spec& spec){
 }
 
 int main(){
-    for(const auto* spec:{&plz_s,&plz_m}){
+    for(const auto* spec:{&plz_s,&plz_m,&plz_l}){
         checkPacking(*spec);
         std::array<plz_layer,Layout::maxTensors> layers{};
         std::copy_n(spec->layers,spec->count,layers.begin());

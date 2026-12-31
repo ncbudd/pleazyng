@@ -56,7 +56,7 @@ assets="$tree/projects/evoplayer/assets"
         tar -x -C "$tree/third_party/openagc"
     python3 ps5/install_openagc_vm_lock.py "$tree/third_party/openagc"
     python3 -B ps5/prepare_openagc_game_app.py "$tree/third_party/openagc"
-    (cd "$assets/pleazyng" && sha256sum anvil.sb anvil.reflection anvil-s.bin anvil-m.bin > anvil.sha256)
+    (cd "$assets/pleazyng" && sha256sum anvil.sb anvil.reflection anvil-s.bin anvil-m.bin anvil-l.bin > anvil.sha256)
 )
 git init -q "$scratch/wasm3"
 git -C "$scratch/wasm3" fetch --depth=1 --no-tags "$(pdf_field engine)" "$(pdf_field revision)"

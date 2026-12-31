@@ -16,6 +16,9 @@
 #ifndef PLZ_ANVIL_M_PATH
 #define PLZ_ANVIL_M_PATH "/app0/assets/pleazyng/anvil-m.bin"
 #endif
+#ifndef PLZ_ANVIL_L_PATH
+#define PLZ_ANVIL_L_PATH "/app0/assets/pleazyng/anvil-l.bin"
+#endif
 
 typedef struct { int8_t dx,dy; uint16_t confidence; } plz_flow;
 typedef struct {
@@ -34,10 +37,11 @@ static float plz_unit(float x){return x<0?0:x>1?1:x;}
 // divisors keep every box on the same displacement, even in chroma.
 static int plz_anvil_factor(int quality,int w,int h){
     int factor=1;
-    if(quality>=3)while(factor<16 && (w>256*factor || h>144*factor) &&
+    if((quality==3 || quality==4))while(factor<16 && (w>256*factor || h>144*factor) &&
         w>=64*factor && h>=64*factor)factor*=2;
     return factor;
 }
+static int plz_anvil_fast_mode(int quality){return quality==3 || quality==4;}
 static int plz_anvil_extent(int size,int factor){
     return ((size+factor-1)/factor+1)&~1;
 }
@@ -1287,7 +1291,8 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     // Aligned full-size GPU input already computes the two weighted
     // predictions. Avoid reading the same decoder planes twice per pair.
     if(s->work.r)s->work.r->pending_blend=s->compute && s->compute->accepts_yuv &&
-        s->quality<=2 && !((b->width|b->height)&15) && (s->work.cpu_flags&AV_CPU_FLAG_AVX2);
+        (s->quality<=2 || s->quality==PLZ_ANVIL_COMPACT_QUALITY) &&
+        !((b->width|b->height)&15) && (s->work.cpu_flags&AV_CPU_FLAG_AVX2);
     plz_motion_stage(s,b->height,plz_motion_rows,&s->work);
     int tiles=0,poor=0;
     for(int i=0;i<PLZ_FLOW_BANDS;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
@@ -1302,9 +1307,11 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
     if(ok && try_anvil){
         int result=PLZ_REFINE_UNAVAILABLE;
         int medium=s->quality==2 || s->quality==4;
-        int modelQuality=medium?2:1;
+        int compact=s->quality==PLZ_ANVIL_COMPACT_QUALITY;
+        int modelQuality=compact?PLZ_ANVIL_COMPACT_QUALITY:medium?2:1;
         int baseFactor=plz_anvil_factor(s->quality,m->width,m->height);
-        int factor=s->quality>=3?plz_anvil_fast_factor(&s->fast,baseFactor):baseFactor;
+        int fast=plz_anvil_fast_mode(s->quality);
+        int factor=fast?plz_anvil_fast_factor(&s->fast,baseFactor):baseFactor;
         s->anvil_factor=factor;
         plz_refinement *r=s->refine;
         int motion_late=plz_anvil_expired(deadline);
@@ -1326,7 +1333,8 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
                 plz_motion_stage(s,b->height,plz_motion_rows,&s->work);
             }
             if(result==PLZ_REFINE_UNAVAILABLE && !plz_anvil_expired(deadline) &&
-               plz_anvil_open(&r->net,medium?&plz_m:&plz_s,medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
+               plz_anvil_open(&r->net,compact?&plz_l:medium?&plz_m:&plz_s,
+                              compact?PLZ_ANVIL_L_PATH:medium?PLZ_ANVIL_M_PATH:PLZ_ANVIL_PATH))
                 result=plz_refine(r,a,b,&s->middle,deadline,NULL,modelQuality,factor);
         }
         if(result==PLZ_REFINE_UNAVAILABLE && plz_anvil_expired(deadline))result=PLZ_REFINE_DEADLINE;
@@ -1344,10 +1352,10 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         }else if(missed){
             // Retry the smaller graph on the next pair. Only throttle when
             // there is no cheaper graph left or motion alone ran out of time.
-            int reduced=s->quality>=3 && factor<baseFactor*4 && r &&
+            int reduced=fast && factor<baseFactor*4 && r &&
                         !motion_late;
-            if(s->quality>=3)plz_anvil_fast_miss(&s->fast,baseFactor);
-            s->backoff=reduced?0:s->quality<3 || s->backoff>=12?24:s->backoff?2*s->backoff:1;
+            if(fast)plz_anvil_fast_miss(&s->fast,baseFactor);
+            s->backoff=reduced?0:!fast || s->backoff>=12?24:s->backoff?2*s->backoff:1;
             s->anvil_cooldown=s->backoff;
         }else if(s->anvil_unavailable){
             // Do not reopen missing weights or a failed provider on every pair.
@@ -1355,7 +1363,7 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         }else if(s->anvil_used){
             s->retried_setup=0;
             s->backoff=0;
-            if(s->quality>=3){
+            if(fast){
                 int64_t elapsed=started?av_gettime_relative()-started:0;
                 plz_anvil_fast_applied(&s->fast,baseFactor,elapsed,pts-prev);
             }

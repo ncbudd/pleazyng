@@ -16,8 +16,9 @@ The main output query follows PS5 React's published firmware observations.
 The display capability probe follows punktfunk/client-ps5 observations.
 https://github.com/punktfunk/client-ps5
 
-The ANVIL motion settings use ANVIL-S and ANVIL-M by NihilDigit. See ANVIL_MIT_LICENSE.txt.
-The source archive contains both ONNX graphs and PS5 weight packing tools.
+The ANVIL motion settings use ANVIL-S, ANVIL-M and ANVIL-Compact by NihilDigit.
+See ANVIL_MIT_LICENSE.txt. The source archive contains all three ONNX graphs
+and the PS5 weight packing tools.
 
 The comic reader uses libarchive 3.7.4 for RAR5 and libwebp 1.4.0 for WebP,
 as provided by the PS5 toolchain. See libarchive.txt and libwebp.txt.

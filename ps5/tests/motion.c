@@ -2,6 +2,7 @@
 static const char *model_path;
 #define PLZ_ANVIL_PATH model_path
 #define PLZ_ANVIL_M_PATH model_path
+#define PLZ_ANVIL_L_PATH model_path
 #include "../native/motion.hpp"
 #include <assert.h>
 #include <string.h>
@@ -394,19 +395,20 @@ static int late_session(plz_compute *frame,int quality,int width,int height,
 
 static void check_setup_retry(void){
     AVFrame *a=picture(-1);
-    for(int quality=1;quality<=4;quality++){
+    for(int quality=1;quality<=6;quality++){
+        if(quality==PLZ_PIXEL_QUALITY)continue;
         int attempts=0;
         plz_compute compute={.prepare=late_session,.context=&attempts};
         plz_motion motion={.enabled=1,.quality=quality,.compute=&compute};
         assert(!plz_interpolate(&motion,a,0,0));
-        if(quality>=3)motion.fast.on_time=119;
+        if(plz_anvil_fast_mode(quality))motion.fast.on_time=119;
         assert(plz_interpolate(&motion,a,41666,0));
         assert(attempts==1 && motion.anvil_deadline && !motion.anvil_used &&
                !motion.anvil_gpu && !motion.anvil_cooldown && !motion.fast.factor && !motion.fast.on_time);
         int factor=motion.anvil_factor;
         assert(plz_interpolate(&motion,a,83332,0));
         assert(attempts==2 && motion.anvil_deadline && motion.anvil_factor==factor);
-        if(quality<3)assert(motion.anvil_cooldown==24);
+        if(!plz_anvil_fast_mode(quality))assert(motion.anvil_cooldown==24);
         else assert(motion.fast.factor==factor*2);
         assert(!plz_interpolate(&motion,a,1000000,0));
         assert(!motion.retried_setup && !motion.anvil_cooldown);
@@ -585,7 +587,7 @@ static void check_uhd(int quality,int count){
     AVFrame *f[2];
     init_uhd_pair(f);
     assert(!plz_interpolate(&m,f[0],0,0));
-    if(quality==1 || quality==2){
+    if(quality==1 || quality==2 || quality==PLZ_ANVIL_COMPACT_QUALITY){
         plz_compute compute={.prepare=prepare_deadline};
         m.compute=&compute;
         int initial=prepare_calls,late=0;
@@ -604,7 +606,7 @@ static void check_uhd(int quality,int count){
         }
         assert(prepare_calls==initial+2);
         printf("UHD ANVIL-%c simulated timeout: 24/24 Neural Pixel recovery frames, %d late, %.2f ms mean, %.2f ms peak\n",
-               quality==1?'S':'M',late,total/24000.,peak/1000.);
+               quality==1?'S':quality==2?'M':'C',late,total/24000.,peak/1000.);
         plz_motion_reset(&m);av_frame_free(&f[0]);av_frame_free(&f[1]);
         return;
     }
@@ -848,7 +850,7 @@ static void check_compact_blend(int w,int h,int ten,int pairs){
 }
 
 int main(int argc,char **argv){
-    assert(argc==3);
+    assert(argc==4);
     check_pixel();
     const char *pixel=getenv("PLEAZYNG_PIXEL_FRAMES");
     int samples=pixel?atoi(pixel):4;
@@ -880,7 +882,7 @@ int main(int argc,char **argv){
     const char *frames=getenv("PLEAZYNG_FAST_FRAMES");
     int count=frames?atoi(frames):1;
     assert(count>=1 && count<=7200);
-    check_uhd(1,26);check_uhd(2,26);
+    check_uhd(1,26);check_uhd(2,26);check_uhd(PLZ_ANVIL_COMPACT_QUALITY,26);
     model_path=argv[1];check_uhd(3,count);
     model_path=argv[2];check_uhd(4,count);
     // Every confidence value, including exact endpoints and half-way
@@ -934,6 +936,14 @@ int main(int argc,char **argv){
     assert(!plz_interpolate(&m,b,3000000,0));
     assert(!plz_interpolate(&m,b,AV_NOPTS_VALUE,0) && !m.previous);
     plz_motion_reset(&m);
+    model_path=argv[3];
+    plz_motion compact={.enabled=1,.quality=PLZ_ANVIL_COMPACT_QUALITY};
+    assert(!plz_interpolate(&compact,a,0,0));
+    assert(plz_interpolate(&compact,b,41666,0));
+    assert(compact.anvil_used==((av_get_cpu_flags()&requires)==requires));
+    if(compact.anvil_used)assert(compact.refine->net.spec==&plz_l);
+    plz_motion_reset(&compact);
+    model_path=argv[1];
     assert(!m.refine && !m.anvil_used);
     plz_motion base={.enabled=1};
     assert(!plz_interpolate(&base,a,0,0));

@@ -897,10 +897,17 @@ def motion(app, decoder):
     service = app / 'core/src/services/SettingsService.cpp'
     settings = app / 'core/src/screens/SettingsScreen.cpp'
     replace(app / "core/include/evo/Common.hpp", "High = 2    // quarter-pel search, full-strength warp",
-            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3, AnvilS = 4, AnvilM = 5, AnvilFastS = 6, AnvilFastM = 7, NeuralPixel = 8")
+            "High = 2,   // quarter-pel search, full-strength warp\n    Neural = 3, AnvilS = 4, AnvilM = 5, AnvilFastS = 6, AnvilFastM = 7, NeuralPixel = 8, AnvilCompact = 9")
     replace(service, 'case MotionSmoothing::High: return "HIGH";',
-            'case MotionSmoothing::High: return "HIGH";\n        case MotionSmoothing::Neural: return "NEURAL";\n        case MotionSmoothing::AnvilS: return "ANVIL-S";\n        case MotionSmoothing::AnvilM: return "ANVIL-M";\n        case MotionSmoothing::AnvilFastS: return "ANVIL-S FAST";\n        case MotionSmoothing::AnvilFastM: return "ANVIL-M FAST";\n        case MotionSmoothing::NeuralPixel: return "NEURAL PIXEL";')
-    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 8')
+            '''case MotionSmoothing::High: return "HIGH";
+        case MotionSmoothing::Neural: return "NEURAL";
+        case MotionSmoothing::AnvilS: return "ANVIL-S";
+        case MotionSmoothing::AnvilM: return "ANVIL-M";
+        case MotionSmoothing::AnvilFastS: return "ANVIL-S FAST";
+        case MotionSmoothing::AnvilFastM: return "ANVIL-M FAST";
+        case MotionSmoothing::NeuralPixel: return "NEURAL PIXEL";
+        case MotionSmoothing::AnvilCompact: return "ANVIL COMPACT";''')
+    replace(service, 'rawMotionSmoothing <= 2','rawMotionSmoothing <= 9')
     replace(service, '#include "evo_vdec.h"', '#include "evo_vdec.h"\nextern "C" void pleazyng_neural_set(int);')
     replace(service, 'bool SettingsService::saveSettings() {', '''bool SettingsService::saveSettings() {
     pleazyng_neural_set(int(m_motionSmoothing)>=3 ? int(m_motionSmoothing)-2 : 0);''')
@@ -909,8 +916,8 @@ def motion(app, decoder):
     replace(settings, '24 -> 60 FPS ON THE GPU - SOFT EDGES AND HALOES AROUND FAST MOTION',
             'NEURAL PIXEL BLENDS AT SOURCE SIZE. ANVIL FAST USES A SMALLER INPUT.')
     replace(settings, '''"../icons/icon_wind.png", 3, static_cast<int>(settings->getMotionSmoothing()));
-        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 9, static_cast<int>(settings->getMotionSmoothing()));
-        for (int i = 0; i < 9; ++i)''')
+        for (int i = 0; i < 3; ++i)''','''"../icons/icon_wind.png", 10, static_cast<int>(settings->getMotionSmoothing()));
+        for (int i = 0; i < 10; ++i)''')
     if __package__:
         from .videoout import wire_videoout
     else:
@@ -1633,7 +1640,7 @@ bool SettingsService::importPortableSettingsInternal(const std::string& data,boo
     PLZ_IMPORT_INT("upscaler",m_upscaler,0,2);
     PLZ_IMPORT_INT("aiNetwork",m_aiNetwork,0,static_cast<int>(AiNetwork::Live));
     PLZ_IMPORT_BOOL("aiRestore",m_aiRestoreEnabled);
-    PLZ_IMPORT_INT("motionSmoothing",m_motionSmoothing,0,static_cast<int>(MotionSmoothing::NeuralPixel));
+    PLZ_IMPORT_INT("motionSmoothing",m_motionSmoothing,0,static_cast<int>(MotionSmoothing::AnvilCompact));
     PLZ_IMPORT_INT("deepBlacks",m_deepBlacks,0,2);
     PLZ_IMPORT_BOOL("debugOverlay",m_debugOverlayEnabled);
     PLZ_IMPORT_INT("refreshRateMode",m_refreshRateMode,0,2);

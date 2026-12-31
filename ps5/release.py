@@ -28,7 +28,7 @@ FFMPEG = f"third_party/ffmpeg/ffmpeg-{LOCK['ffmpeg']}.tar.xz"
 MOON_SOURCE = LOCK["streaming"]["moonlight"]["source"]
 GPU_FILES = ("anvil.sb", "anvil.reflection", "anvil.sha256")
 GPU_PATHS = {"assets/pleazyng/" + name for name in GPU_FILES}
-GPU_MODEL_FILES = ("anvil-s.bin", "anvil-m.bin")
+GPU_MODEL_FILES = ("anvil-s.bin", "anvil-m.bin", "anvil-l.bin")
 GPU_ASSET_PATHS = GPU_PATHS | {"assets/pleazyng/" + name for name in GPU_MODEL_FILES}
 HDMI_TOOLS = ("check_hdmi_capture.py", "ps5_hdmi_capture.py", "test_ps5_hdmi_capture.py",
               "emulate_ps5_hdmi_video.py")
@@ -53,7 +53,8 @@ REQUIRED = {
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
     "assets/icons/icon_pleazyng_compact.png",
     "assets/web/log.html",
-    "assets/pleazyng/anvil-s.bin", "assets/pleazyng/anvil-m.bin", "assets/licenses/pleazyng/ANVIL_MIT_LICENSE.txt",
+    "assets/pleazyng/anvil-s.bin", "assets/pleazyng/anvil-m.bin", "assets/pleazyng/anvil-l.bin",
+    "assets/licenses/pleazyng/ANVIL_MIT_LICENSE.txt",
     "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",
     "assets/licenses/pleazyng/libarchive.txt", "assets/licenses/pleazyng/libwebp.txt",
     "assets/licenses/pleazyng/EVO-NOTICE", "assets/licenses/pleazyng/components.json",
@@ -100,7 +101,7 @@ def source_bundle(tree, target):
     for file in ("direct.sh", "direct.cpp", "direct_pad.cpp", "steam.inc"):
         files.add("scripts/pleazyng-direct/" + file)
     files.add("scripts/pleazyng-unarr.sh")
-    files.update(f"projects/evoplayer/assets/pleazyng/anvil-{key}.bin" for key in ("s", "m"))
+    files.update(f"projects/evoplayer/assets/pleazyng/anvil-{key}.bin" for key in ("s", "m", "l"))
     files.update("projects/evoplayer/" + name for name in GPU_PATHS)
     files.update([FFMPEG, "projects/evoplayer/include/pleazyng_home.hpp"])
     files.add("projects/evoplayer/media/src/evo_anvil_agc_runtime.cpp")
@@ -119,7 +120,8 @@ def source_bundle(tree, target):
         for file in ps5_source_files():
             tar.add(file, "pleazyng/ps5/" + file.relative_to(HERE).as_posix(), recursive=False)
         for file in ("assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
-                     "assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx", "assets/motion_models/manifest.json",
+                     "assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx",
+                     "assets/motion_models/desktop/D_unet_s_nomv_1080p.onnx", "assets/motion_models/manifest.json",
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",
                      "lib/ng/tv/player/ng_player_more.dart", "lib/ng/tv/kit/ng_kit_theme.dart",
                      "lib/ng/tv/kit/ng_tab_settle.dart", "lib/ng/tv/widgets/ng_surfaces.dart",
@@ -143,9 +145,11 @@ def verify_source(path, version):
                 "player/projects/evoplayer/SDL_ps5tilemap.inc",
                 "pleazyng/ps5/anvil.py", "pleazyng/assets/motion_models/desktop/D_unet_v3bs_nomv_1080p.onnx",
                 "pleazyng/assets/motion_models/desktop/D_unet_v3bm_nomv_1080p.onnx",
+                "pleazyng/assets/motion_models/desktop/D_unet_s_nomv_1080p.onnx",
                 "pleazyng/assets/motion_models/manifest.json", "pleazyng/assets/licenses/ANVIL_MIT_LICENSE.txt",
                 "player/projects/evoplayer/assets/pleazyng/anvil-s.bin",
                 "player/projects/evoplayer/assets/pleazyng/anvil-m.bin",
+                "player/projects/evoplayer/assets/pleazyng/anvil-l.bin",
                 "player/projects/evoplayer/include/pleazyng/anvil_graph.hpp",
                 "player/projects/evoplayer/include/pleazyng/localization.hpp",
                 "player/projects/evoplayer/media/src/evo_anvil_agc_runtime.cpp",
@@ -236,7 +240,7 @@ def verify_gpu(read):
         data = read("assets/pleazyng/" + name)
         require(0 < len(data) <= 16 * 1024**2, "Invalid ANVIL GPU asset")
         hashes[name] = hashlib.sha256(data).hexdigest()
-    for model in ("s", "m"):
+    for model in ("s", "m", "l"):
         name = f"anvil-{model}.bin"
         data = read("assets/pleazyng/" + name)
         require(0 < len(data) <= 16 * 1024**2, "Invalid ANVIL model asset")
@@ -291,7 +295,7 @@ def verify_folder(path, version):
         require(hashlib.sha256(read("assets/pleazyng/pdfium.wasm")).hexdigest() == LOCK["pdf"]["sha256"],
                 "Incorrect PDFium module")
         require(len(read("assets/licenses/pleazyng/pdfium-THIRD_PARTY_NOTICES.md")) > 10000, "Missing PDFium notices")
-        for name in ("s", "m"):
+        for name in ("s", "m", "l"):
             require(hashlib.sha256(read(f"assets/pleazyng/anvil-{name}.bin")).hexdigest()
                     == LOCK["anvil"]["packed_sha256"][name], f"Incorrect ANVIL-{name.upper()} weights")
         require(b"PLEAZYNG" in read("assets/rml/launch.rml"), "Missing Pleazyng home")

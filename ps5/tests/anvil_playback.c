@@ -2,6 +2,7 @@
 static const char *path;
 #define PLZ_ANVIL_PATH path
 #define PLZ_ANVIL_M_PATH path
+#define PLZ_ANVIL_L_PATH path
 #include "../native/motion.hpp"
 #include <assert.h>
 #include "anvil_uhd.h"

@@ -65,19 +65,27 @@ static void check(plz_anvil *a,int w,int h,int which){
                 const float *p=row+(x+1)*3;
                 for(int k=0;k<3;k++){
                     int i=(y*w+x)*3+k,step=w*h*3/10+1;
-                    if(i%step==0)assert(fabsf(p[k]-reference[which].sample[i/step])<.00015f);
+                    if(i%step==0 && fabsf(p[k]-reference[which].sample[i/step])>=.00015f){
+                        fprintf(stderr,"ANVIL reference %d at %dx%d sample %d: %.8f expected %.8f\n",
+                                which,w,h,i,p[k],reference[which].sample[i/step]);
+                        assert(0);
+                    }
                     total+=p[k];
                     count++;
                 }
             }
         }
     }
-    assert(count==w*h*3 && fabs(total-reference[which].total)<count*.000001);
+    if(count!=w*h*3 || fabs(total-reference[which].total)>=count*.000001){
+        fprintf(stderr,"ANVIL reference %d at %dx%d total %.12g expected %.12g (%d samples)\n",
+                which,w,h,total,reference[which].total,count);
+        assert(0);
+    }
 }
 int main(int argc,char **argv){
-    assert(argc==3);
+    assert(argc==4);
     checked_size_math();
-    schedule(&plz_s);schedule(&plz_m);
+    schedule(&plz_s);schedule(&plz_m);schedule(&plz_l);
     int required=AV_CPU_FLAG_AVX2|AV_CPU_FLAG_FMA3;
     if((av_get_cpu_flags()&required)!=required){
         puts("ANVIL reference requires AVX2 and FMA3");
@@ -85,30 +93,31 @@ int main(int argc,char **argv){
     }
     plz_anvil a={0};
     assert(!plz_anvil_open(&a,&plz_s,"/dev/null"));
-    for(int i=0;i<2;i++){
-        assert(!plz_anvil_open(&a,i?&plz_m:&plz_s,argv[2-i]));
-        assert(plz_anvil_open(&a,i?&plz_m:&plz_s,argv[i+1]));
+    const plz_spec *specs[]={&plz_s,&plz_m,&plz_l};
+    for(int i=0;i<3;i++){
+        assert(!plz_anvil_open(&a,specs[i],i==0?argv[2]:argv[1]));
+        assert(plz_anvil_open(&a,specs[i],argv[i+1]));
         assert(a.transforms && a.scratch);
-        // Both graphs have a full-width 16-to-16 stage after the input.
+        // Each graph has a full-width 16-to-16 stage after the input.
         assert(a.spec->layers[1].ic==16 && a.spec->layers[1].oc==16 && a.win[1]);
         for(int j=0;j<a.spec->count;j++)
             assert((a.win[j]!=NULL)==plz_tiled(&a.spec->layers[j]));
         assert(!plz_anvil_size(&a,102,94));
-        check(&a,102,94,i);
+        check(&a,102,94,i<2?i:6);
         int64_t start=av_gettime_relative();
-        check(&a,1920,1080,2+i);
-        printf("ANVIL-%c 1920x1080 reference OK in %lld ms\n",i?'M':'S',
+        check(&a,1920,1080,i<2?2+i:7);
+        printf("ANVIL-%c 1920x1080 reference OK in %lld ms\n",i==0?'S':i==1?'M':'C',
                (long long)((av_gettime_relative()-start)/1000));
-        check(&a,1920,1080,2+i); // Reuse rings without clearing valid interior data.
+        check(&a,1920,1080,i<2?2+i:7); // Reuse rings without clearing valid interior data.
         start=av_gettime_relative();
-        check(&a,3840,2160,4+i);
-        printf("ANVIL-%c 3840x2160 reference OK in %lld ms\n",i?'M':'S',
+        check(&a,3840,2160,i<2?4+i:8);
+        printf("ANVIL-%c 3840x2160 reference OK in %lld ms\n",i==0?'S':i==1?'M':'C',
                (long long)((av_gettime_relative()-start)/1000));
         if(a.pool)avpriv_slicethread_free(&a.pool);
-        check(&a,102,94,i);
+        check(&a,102,94,i<2?i:6);
         // Low memory must leave the original direct convolution usable.
         memset(a.win,0,sizeof(a.win));
-        check(&a,102,94,i);
+        check(&a,102,94,i<2?i:6);
         plz_anvil_free(&a);
     }
 }

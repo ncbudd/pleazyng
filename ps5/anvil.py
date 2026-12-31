@@ -16,7 +16,14 @@ MODELS = ROOT / "assets/motion_models"
 DIGEST = {
     "s": "65e871aed25b331e3a3747cf9019942121a94af71997476f5804a24b768cd0d8",
     "m": "261f95a17c865b45e4d7e2be3439d91b47315bef96e32d46f3cfc785941774fd",
+    "l": "05eb40a0f5dd12a0becb8c968570ebb60847dec1e0f76e74a9f8fd10ef0d32aa",
 }
+MODEL_FILE = {
+    "s": "D_unet_v3bs_nomv_1080p.onnx",
+    "m": "D_unet_v3bm_nomv_1080p.onnx",
+    "l": "D_unet_s_nomv_1080p.onnx",
+}
+MODEL_META = {"s": "anvil-s-1080p", "m": "anvil-m-1080p", "l": "anvil-compact-1080p"}
 # Relative scale only. The runtime selects the actual dimensions.
 WIDTH, HEIGHT = 16, 16
 
@@ -52,8 +59,8 @@ def fields(data):
 
 
 def graph(which):
-    data = (MODELS / f"desktop/D_unet_v3b{which}_nomv_1080p.onnx").read_bytes()
-    meta = json.loads((MODELS / "manifest.json").read_text())["models"][f"anvil-{which}-1080p"]
+    data = (MODELS / "desktop" / MODEL_FILE[which]).read_bytes()
+    meta = json.loads((MODELS / "manifest.json").read_text())["models"][MODEL_META[which]]
     digest = DIGEST[which]
     if hashlib.sha256(data).hexdigest() != digest or meta["sha256"] != digest or len(data) != meta["bytes"]:
         raise ValueError("ANVIL graph changed. Requalify operators and weights before packaging.")
@@ -69,40 +76,79 @@ def compile_graph(app, which, table):
     nodes, initial = graph(which)
     weights = array.array("f")
     layers = []
-    names = {nodes[47][2][0]: 0}
+    names = {nodes[0][1][0] if which == "l" else nodes[47][2][0]: 0}
     sizes = [(WIDTH, HEIGHT, 6)]
     last_conv = max(i for i, n in enumerate(nodes) if n[4][0] == b"Conv")
-    for n in nodes[48:last_conv+1]:
+
+    def append_conv(src, skip, w, h, ic, oc, k, stride, up, raw, bias):
+        layers.append([src, skip, 0, w, h, ic, oc, k, stride, len(weights)])
+        weights.extend(bias)
+        for block in range(0, oc, 16):
+            for xy in range(k*k):
+                for c in range(ic):
+                    for out in range(block, min(oc, block+16)):
+                        channel = c*oc + out if up else out*ic + c
+                        weights.append(raw[channel*k*k+xy])
+        sizes.append((w, h, oc))
+        return len(layers)
+
+    first_node = 0 if which == "l" else 48
+    for n in nodes[first_node:last_conv+1]:
         op = n[4][0]
         src = names[n[1][0]]
         if op == b"Add":
             layers[-1][1] = names[n[1][1]]
         elif op == b"Relu":
             layers[-1][2] = 1
+        elif op == b"Concat":
+            attrs = [fields(raw) for raw in n[5]]
+            axes = [attr[3][0] for attr in attrs if attr[1][0] == b"axis"]
+            refs = tuple(names[name] for name in n[1])
+            if axes != [1] or len(refs) != 2 or not all(isinstance(ref, int) for ref in refs):
+                raise ValueError("Unsupported ANVIL channel concatenation")
+            if sizes[refs[0]][:2] != sizes[refs[1]][:2]:
+                raise ValueError("ANVIL concatenation inputs have different dimensions")
+            names[n[2][0]] = refs
         elif op in (b"Conv", b"ConvTranspose"):
             attr = {fields(v)[1][0]: fields(v)[8] for v in n[5]}
             stride = attr[b"strides"][0]
-            w, h, ic = sizes[src]
             kernel = initial[n[1][1]]
             first, second, k, _ = kernel[1]
             up = op == b"ConvTranspose"
             oc = second if up else first
+            base = sizes[src[0] if isinstance(src, tuple) else src]
+            w, h = base[:2]
+            ic = sum(sizes[index][2] for index in src) if isinstance(src, tuple) else base[2]
             assert ic == (first if up else second)
             ow, oh = (w*2, h*2) if up else (w//stride, h//stride)
-            sizes.append((ow, oh, oc))
-            layers.append([src, -1, 0, ow, oh, ic, oc, k, stride, len(weights)])
-            weights.frombytes(initial[n[1][2]][9][0])
+            bias = array.array("f", initial[n[1][2]][9][0])
             raw = array.array("f", kernel[9][0])
-            for block in range(0, oc, 16):
-                for xy in range(k*k):
-                    for c in range(ic):
-                        for out in range(block, min(oc, block+16)):
-                            channel = c*oc + out if up else out*ic + c
-                            weights.append(raw[channel*k*k+xy])
+            if isinstance(src, tuple):
+                if up:
+                    raise ValueError("Transposed convolution after concatenation is unsupported")
+                left, right = src
+                left_ic, right_ic = sizes[left][2], sizes[right][2]
+                if left_ic + right_ic != ic:
+                    raise ValueError("ANVIL concatenation channel count does not match its convolution")
+                left_raw, right_raw = array.array("f"), array.array("f")
+                for output in range(oc):
+                    for channel in range(ic):
+                        target = left_raw if channel < left_ic else right_raw
+                        start = (output*ic+channel)*k*k
+                        target.extend(raw[start:start+k*k])
+                zero_bias = array.array("f", [0.0]) * oc
+                left_dst = append_conv(left, -1, ow, oh, left_ic, oc, k, stride,
+                                       False, left_raw, zero_bias)
+                dst = append_conv(right, left_dst, ow, oh, right_ic, oc, k, stride,
+                                  False, right_raw, bias)
+            else:
+                dst = append_conv(src, -1, ow, oh, ic, oc, k, stride, up, raw, bias)
+            names[n[2][0]] = dst
         else:
             raise ValueError(op)
-        names[n[2][0]] = len(layers)
-    assert len(layers) == {"s": 36, "m": 46}[which] and sizes[-1] == (WIDTH, HEIGHT, 3)
+        if op in (b"Add", b"Relu"):
+            names[n[2][0]] = len(layers)
+    assert len(layers) == {"s": 36, "m": 46, "l": 17}[which] and sizes[-1] == (WIDTH, HEIGHT, 3)
     data = weights.tobytes()
     folder = app / "assets/pleazyng"
     folder.mkdir(exist_ok=True, parents=True)
@@ -123,7 +169,7 @@ def compile_graph(app, which, table):
 
 def compile_model(app):
     table = ["// Generated by ps5/anvil.py. Width and height are divisors until binding."]
-    hashes = {name: compile_graph(app, name, table) for name in DIGEST}
+    hashes = {name: compile_graph(app, name, table) for name in ("s", "m", "l")}
     (app / "include/pleazyng/anvil_graph.hpp").write_text("\n".join(table)+"\n")
     return hashes
 

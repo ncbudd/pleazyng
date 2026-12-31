@@ -63,4 +63,4 @@ if (( ${#nodes[@]} > 1 )); then
     --unsetenv XDG_RUNTIME_DIR --unsetenv DBUS_SESSION_BUS_ADDRESS
     --bind "$tmp" "$tmp" --setenv MESA_SHADER_CACHE_DIR "$tmp/cache")
 fi
-"${launcher[@]}" "$tmp/anvil-gpu" ps5/shaders/anvil.comp "$tmp/assets/pleazyng/anvil-s.bin" "$tmp/assets/pleazyng/anvil-m.bin" "${shader[@]}"
+"${launcher[@]}" "$tmp/anvil-gpu" ps5/shaders/anvil.comp "$tmp/assets/pleazyng/anvil-s.bin" "$tmp/assets/pleazyng/anvil-m.bin" "$tmp/assets/pleazyng/anvil-l.bin" "${shader[@]}"

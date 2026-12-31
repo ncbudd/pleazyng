@@ -518,9 +518,10 @@ struct Hub {
         const bool measured=pleazyng_anvil_sample(&sample);
         if(measured && sample.frames){
             auto ms=[](int64_t us){return std::to_string(us/1000)+"."+std::to_string((us%1000)/100)+" ms";};
-            string model=sample.quality==2 || sample.quality==4?"ANVIL-M":"ANVIL-S";
+            string model=sample.quality==PLZ_ANVIL_COMPACT_QUALITY?"ANVIL-Compact":
+                sample.quality==2 || sample.quality==4?"ANVIL-M":"ANVIL-S";
             if(sample.quality==PLZ_PIXEL_QUALITY)model="Neural Pixel";
-            else if(sample.quality>=3)model+=" Fast";
+            else if(sample.quality==3 || sample.quality==4)model+=" Fast";
             add(model+"  "+std::to_string(sample.width)+" x "+std::to_string(sample.height),
                 ms(sample.latest)+" last attempt  /  "+ms(sample.interval)+" source interval",
                 sample.latest>sample.interval?"Late":"In budget",refresh);

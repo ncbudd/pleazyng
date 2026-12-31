@@ -6,7 +6,7 @@
 #include <cstring>
 
 namespace plzanvil {
-// One pipeline per device for both models. Keep it alive through the last
+// One pipeline per device for all three models. Keep it alive through the last
 // queue drain. The installed device supplies its own address32 window.
 class Pipeline {
     AgcShader shader=nullptr;

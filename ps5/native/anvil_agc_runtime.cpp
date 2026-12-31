@@ -142,7 +142,8 @@ class Runtime {
   }
 
   bool createSession(int quality, int width, int height) {
-    const plz_spec* spec = quality == 1 ? &plz_s : quality == 2 ? &plz_m : nullptr;
+    const plz_spec* spec = quality == 1 ? &plz_s : quality == 2 ? &plz_m :
+                          quality == PLZ_ANVIL_COMPACT_QUALITY ? &plz_l : nullptr;
     if (!spec) return false;
     const auto layout = plzanvil::Layout::plan(*spec, width, height, 256);
     if (!layout.bytes) return false;
@@ -151,7 +152,7 @@ class Runtime {
     AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;
     desc.usage = AGC_BUFFER_USAGE_STORAGE_BIT;
     if (cachedSpec_ != spec) {
-      const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
+      const char* modelName = quality == 1 ? "anvil-s.bin" : quality == 2 ? "anvil-m.bin" : "anvil-l.bin";
       void* weights = nullptr;
       size_t length = 0;
       if (!readAsset(modelName, weightBytes, &weights, &length) || length != weightBytes) {
@@ -255,7 +256,8 @@ class Runtime {
   }
 
   int configure(plz_compute* frame, int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
-    if ((quality != 1 && quality != 2) || width < 16 || width > 4096 || height < 16 || height > 2160 ||
+    if ((quality != 1 && quality != 2 && quality != PLZ_ANVIL_COMPACT_QUALITY) ||
+        width < 16 || width > 4096 || height < 16 || height > 2160 ||
         ((width | height) & 15))
       return PLZ_REFINE_UNAVAILABLE;
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;

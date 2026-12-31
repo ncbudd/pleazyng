@@ -17,6 +17,7 @@
 - PS5 can show new episode alerts when Home is open. Turn them on in Settings → Notifications for each profile.
 - PS5 adds read-only lists for Simkl, AniList, MyAnimeList, MDBList and Hardcover. Select a title to search connected libraries. Sign-in stays in memory unless you choose to save it in the encrypted profile store.
 
+- PS5 adds ANVIL-Compact, a source-resolution motion option based on the D-unet-s-nomv capacity-sweep checkpoint. [@NihilDigit](https://github.com/NihilDigit) contributed the [ANVIL source](https://github.com/NihilDigit/anvil/commit/f701fd9b01b9fbb20822637b5d82cac626079e5f) and [model revision](https://huggingface.co/NihilDigit/anvil/commit/fa97e30f6aabe897bd4f6f82d971ad607f5d61fa) to upstream; Pleazyng independently adapted the checkpoint. CPU references and packaging are covered. PS5 4K GPU timing and physical behavior remain unqualified.
 - PS5 shows profile tiles and a controller PIN pad at sign-in. Jellyfin Quick Connect shows its code on a dedicated screen. Plex sign-in offers a timed retry after a connection failure.
 - PS5 Settings groups language and accessibility controls together, adds a shortcut reset and exposes startup and service actions in their TV categories.
 

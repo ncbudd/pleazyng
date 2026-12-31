@@ -257,6 +257,10 @@ static void checkResize(const AgcShaderReflection& ref){
         frame.end_frame(&frame);
         if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_APPLIED || other.end_frame)std::exit(1);
     }
+    if(prepare(PLZ_ANVIL_COMPACT_QUALITY,112,96,0)!=PLZ_REFINE_APPLIED ||
+       !plz_compute_matches(&frame,PLZ_ANVIL_COMPACT_QUALITY,112,96) ||
+       frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
+    frame.end_frame(&frame);
     // Releasing a decoder between alignment and submission must unlock
     // the arena without attempting to free the borrowed ranges.
     if(prepare(1,640,480,0)!=PLZ_REFINE_APPLIED || !frame.end_frame)std::exit(1);
@@ -274,7 +278,7 @@ static void checkResize(const AgcShaderReflection& ref){
 }
 
 int main(int argc,char **argv){
-    if(argc!=4 && argc!=5)return 2;
+    if(argc!=5 && argc!=6)return 2;
     plz_compute attached{};
     if(!plz_agc_compute_attach(&attached) || !attached.owner || !attached.prepare || !attached.release ||
        !attached.accepts_yuv || !attached.accepts_delta)
@@ -302,8 +306,9 @@ int main(int argc,char **argv){
     if(pipeline.open(device,binary.data(),binary.size(),&wrong,sizeof(wrong))!=AGC_ERROR_NOT_SUPPORTED ||
        pipeline.get())return 1;
     CHECK(pipeline.open(device,binary.data(),binary.size(),&ref,sizeof(ref)));
-    for(int i=0;i<2;i++){
-        const auto& spec=i?plz_m:plz_s;
+    const plz_spec *specs[]={&plz_s,&plz_m,&plz_l};
+    for(int i=0;i<3;i++){
+        const auto& spec=*specs[i];
         run(device,queue,pipeline.get(),spec,argv[i+2],112,96);
         run(device,queue,pipeline.get(),spec,argv[i+2],3840,2160);
     }
@@ -311,9 +316,9 @@ int main(int argc,char **argv){
     CHECK(agcDestroyQueue(queue));
     CHECK(agcDestroyDevice(device));
     checkResize(ref);
-    // Only export the exact reflection accepted with this binary and both models.
-    if(argc==5){
-        std::ofstream file(argv[4],std::ios::binary|std::ios::trunc);
+    // Only export the exact reflection accepted with this binary and all models.
+    if(argc==6){
+        std::ofstream file(argv[5],std::ios::binary|std::ios::trunc);
         file.write(reinterpret_cast<const char*>(&ref),sizeof(ref));
         file.close();
         if(!file)return 1;
