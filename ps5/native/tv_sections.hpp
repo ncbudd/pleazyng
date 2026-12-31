@@ -27,7 +27,7 @@
         add("Profiles","Switch profiles, manage names and PINs",profileStore.active()?profileStore.active()->name:"",[this]{profileMenu();});
         add("Servers","Add a connection, manage sources and test connectivity",std::to_string(connected(false).size()),[this]{connectors();});
         add("Playback","Dolby Vision, motion smoothing and display output",autoFel?"Automatic":"Manual",[this]{playbackSettings();});
-        add("Audio and subtitles","Audio output, tracks, language and subtitle presentation","",[this]{playerPreferences();});
+        add("Audio and subtitles","Audio output, tracks, language and subtitle presentation","",[this]{playerOptions(true);});
         add("Home and sidebar","Startup destination, visible rows and library order","",[this]{
             show("Home and sidebar","Personalize your starting screen");
             add("Startup section","Choose where Pleazyng opens",destinations.rows[tabIndex(startup)].label,[this]{startupMenu();});
@@ -54,6 +54,7 @@
         add("Live TV","Manage sources, schedules and recordings","",[this]{liveSources();});
         add("Downloads","Manage saved copies, rules and active transfers",std::to_string(downloads.rules.size()),[this]{
             show("Downloads","Offline files and subscriptions");
+            add("Download queue","Active rules and pending downloads",downloads.active?"Active":"Idle",[this]{downloadQueue();});
             add("Saved downloads","Browse files stored on this console","",[this]{destinations.rows[tabIndex("downloads")].choose();});
             add("Automatic downloads","Manage subscriptions and run a check","",[this]{downloadRules();});
         });

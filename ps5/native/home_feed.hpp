@@ -473,7 +473,9 @@
         if(keys&Options){
             auto &selected=b.cards[d.onHero?std::clamp(d.spot,0,n-1):b.cursor];
             string ref=selected.key,label=selected.row.label;
-            show("Home options","Choose what appears on Home");
+            auto title=selected.row.item;
+            auto open=selected.row.choose;
+            show("Home options",label);
             add("Refresh","Reload all connected libraries","",[this]{back();openHome(false);});
             add("Home layout","Choose rows, order and spotlight rotation","",[this]{customizeHome();});
             if(!d.libraries.empty() || !libraryOrder.empty())
@@ -487,6 +489,11 @@
             add("Files and sources","Browse files on the console and USB","",[this]{
                 shelf("Files",false,true);
             });
+            if(title && open){
+                add("Details",title->title,title->name,open);
+                watchlistAction(title);pickAction(title);
+                if(canDownload(*title))add("Download","Save on this console","",[this,title]{downloadTitle(title);});
+            }
             return true;
         }
         if(keys&Triangle){search();return true;}

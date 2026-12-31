@@ -71,6 +71,24 @@
             });
         });
     }
+    void featuredGames(){
+        auto list=readGames();
+        if(!list || !list->count)return;
+        std::set<int> seen;
+        for(int filter:{2,1}){
+            int indices[PLZ_GAMES];
+            const int count=plz_game_list(list.get(),indices,filter,"");
+            for(int i=0;i<count && seen.size()<8;++i){
+                if(!seen.insert(indices[i]).second)continue;
+                PlzGame entry=list->rows[indices[i]];
+                add(entry.title,entry.host,filter==2?"Recently played":"Favorite",[this,entry]{
+                    show(entry.title,entry.moon?"Stream from Sunshine":"Stream from Steam");
+                    add("Play","Connect to the streaming PC","",[this,entry]{connectPc(entry.moon?entry.host:"",false,entry);});
+                    add("Saved games","Manage favorite games and shortcuts","",[this]{back();savedGames();});
+                },{},nullptr,"Game");
+            }
+        }
+    }
     void savedGames(bool remember=true){
         if(remember){savedGameQuery.clear();savedGameFilter=0;}
         show("Saved games","Select a game to play, favorite or remove.",remember);

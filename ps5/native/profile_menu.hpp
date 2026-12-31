@@ -251,7 +251,7 @@
         recentQueriesDirty=false;
         readDecisions(nullptr,false);
         deckKey.clear();deckPos=0;
-        removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;deckDirty=true;dashboard.reset();history.clear();
+        removedBookmark={};watchlistQuery.clear();watchlistByTitle=false;watchlistType=0;deckDirty=true;dashboard.reset();history.clear();
         if(!save()){
             profileStore.setActive(previousId);
             pleazyng_profile_credentials_set_active_profile(previousId.c_str());

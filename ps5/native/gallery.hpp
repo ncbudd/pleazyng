@@ -132,7 +132,7 @@
             if(page.browse){
                 if(!page.browse->summary.empty())gallery.title+="   ·   "+page.browse->summary;
                 gallery.kinds=browseKinds(*page.browse);
-                for(const auto& r:page.browse->original)if(r.kind!="Next page"){
+                for(const auto& r:page.browse->original)if(r.kind!="Next page" && r.kind!="Retry"){
                     ++gallery.typeTotals[""];
                     if(!r.kind.empty())++gallery.typeTotals[r.kind];
                 }

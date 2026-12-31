@@ -102,7 +102,8 @@
     void confirmRemoveDownload(string dir,string name){
         if(name.empty() || name[0]=='.' || name.find('/')!=string::npos)return;
         string path=dir+"/"+name;
-        confirmed("Remove download","Delete only this console copy of "+name+"?",[this,path,dir,name]{
+        const int filter=page.downloadFilter,prior=page.pos;
+        confirmed("Remove download","Delete only this console copy of "+name+"?",[this,path,dir,name,prior,filter]{
             struct stat st{};
             if(lstat(path.c_str(),&st) || !S_ISREG(st.st_mode) || std::remove(path.c_str())){
                 page.hint="Could not remove this download";return;
@@ -113,6 +114,8 @@
             }),bookmarks.end());
             if(dir==evo_data_path("Downloads"))setPick("local:Downloads/"+name,name,false);
             else save();
-            folder(dir,false,true,false);page.hint="Removed the saved copy";
+            folder(dir,false,true,false,false,filter);
+            page.pos=std::min(prior,std::max(0,int(page.rows.size())-1));
+            page.hint="Removed the saved copy";
         });
     }

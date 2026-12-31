@@ -1397,7 +1397,9 @@ int main(int argc,char** argv){
     h.recordAddress("http://host.invalid/unsafe.ts",15);
     assert(!h.recorder.active() && h.page.hint.find("HTTPS")!=std::string::npos);
     h.home();click("Games");click("Saved games");click("Add a Steam game");enter("1234");enter("Controller game");
-    click("Controller game");click("Favorite");click("Show games");
+    click("Controller game");click("Favorite");
+    h.back();h.streaming(false);assert(h.page.rows.front().label=="Controller game");
+    click("Controller game");click("Saved games");click("Show games");
     click("Controller game");click("Unfavorite");click("Show games");click("Show games");
     click("Search games");enter("cOnTroLLer");click("Controller game");click("Remove from library");
     assert(h.page.title=="Saved games" && h.page.hint.find("No matching games")!=std::string::npos);
@@ -1573,6 +1575,22 @@ int main(int argc,char** argv){
     click("Restore appearance");assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.appearance.still &&
                                          h.appearance.clockFormat==plztv::ClockFormat::System);
     {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
+    {
+        auto& prefs=evo::Application::getInstance().settings;
+        auto before=prefs.portable;
+        prefs.portable=R"({"schema":1,"audioLanguage":2,"subtitleSize":1,"audioDelayMs":0,"autoSubtitles":true,"skipSegments":0,"autoPlayNext":true,"motionSmoothing":5})";
+        h.back();click("Audio and subtitles");click("Preferred audio");click("French");
+        assert(prefs.portable.find("\"audioLanguage\":4")!=std::string::npos);
+        click("Automatic subtitles");click("Off");assert(prefs.portable.find("\"autoSubtitles\":false")!=std::string::npos);
+        click("Audio delay");click("-50 ms");assert(prefs.portable.find("\"audioDelayMs\":-50")!=std::string::npos);
+        click("Subtitle size");auto snapshot=prefs.portable;
+        prefs.failNextImport=true;click("Large");
+        assert(prefs.portable==snapshot && h.page.title=="Subtitle size");
+        h.back();h.back();click("Playback");click("Playback behavior");click("Intros and credits");click("Ask");
+        assert(prefs.portable.find("\"skipSegments\":1")!=std::string::npos);
+        assert(prefs.portable.find("\"motionSmoothing\":5")!=std::string::npos);
+        prefs.portable=before;h.save();h.back();
+    }
     h.back();click("Remote and buttons");click("Home shortcuts");
     click("Search");click("Options");click("Cancel");assert(h.homeKeys=="0123");
     click("Options");click("Swap");assert(h.homeKeys=="1023");
@@ -1736,7 +1754,9 @@ int main(int argc,char** argv){
     assert(plz::readSmall("pleazyng-library.json",512*1024).find("neverPersist")==std::string::npos);
     {plz::Hub again;again.home();assert(again.picked("evo://plex/video:0:512"));}
     {plz::Hub again;again.home();assert(again.bookmarked("evo://plex/video:0:512"));}
-    h.back();click("Watchlist");click("Remember me");click("Remove from Watchlist");
+    h.back();click("Watchlist");click("Filter Watchlist");click("TV shows");
+    assert(h.watchlistType==2 && h.page.rows.front().label!="Remember me");
+    click("Filter Watchlist");click("All titles");click("Remember me");click("Remove from Watchlist");
     assert(h.watchlist.empty() && h.picks.size()==1 && h.page.title=="Watchlist");
     click("Undo removal");assert(h.watchlist.size()==1);
     click("Remember me");click("Remove from Watchlist");
@@ -1874,6 +1894,19 @@ int main(int argc,char** argv){
         server.search=[](const char* q,int n,evo_provider_items_cb done,void* arg){
             assert(std::string(q)=="series" && (n==0 || n==1));searchDone=done;searchArg=arg;return 0;
         };
+        {
+            plz::Hub queue;queue.home();
+            queue.downloads.active=true;queue.downloads.remaining=1;
+            plz::Episode pending{"A private feed episode","https://example.invalid/feed?token=test-only","","",0};
+            queue.downloads.pending.push_back({"private folder key",0,{},pending});
+            queue.downloadQueue();assert(queue.page.rows.back().label==pending.title);
+            for(auto& row:queue.page.rows){
+                auto text=row.label+row.detail+row.badge;
+                assert(text.find("token=")==std::string::npos && text.find("private folder key")==std::string::npos);
+            }
+            queue.page.pos=1;queue.input(PadButtons::Cross);
+            assert(!queue.downloads.active && queue.downloads.pending.empty());
+        }
         h.home();h.runSearch("series");
         evo_provider_item_t batch[6]{};
         for(int i=0;i<6;++i){
@@ -1905,6 +1938,23 @@ int main(int argc,char** argv){
         assert(h.page.browse->number==1 && h.page.rows[0].label=="Series 1");
         h.input(PadButtons::Circle);assert(h.page.browse && h.page.browse->number==0);
         server.item_action=originalAction;server.search=originalSearch;
+        plz::Browse season;
+        season.provider="plex";season.parent="show:@first:abc";
+        for(int i=25;i>=0;--i){
+            auto ep=std::make_shared<plz::TitleItem>();ep->provider="plex";ep->series="Series";
+            ep->id="video:@first:"+std::to_string(i);ep->title="Episode "+std::to_string(i);
+            ep->season=std::min(24,i);ep->episode=i==25?7:1;
+            plz::Row row{};row.item=ep;season.original.push_back(row);
+        }
+        auto groups=plz::Hub::episodeGroups(season);
+        assert(groups.size()==25 && groups[24][0]->episode==1);
+        h.seasonBrowser(groups,groups[24][1]);
+        assert(h.page.rows.front().label=="Specials" && h.page.pos==24);
+        h.input(PadButtons::Cross);assert(h.page.pos==1 && h.page.rows[1].label=="Episode 25");
+        h.input(PadButtons::Cross);assert(h.page.details && h.page.title=="Episode 25");
+        h.back();assert(h.page.pos==1);h.back();assert(h.page.pos==24);h.back();
+        season.original.front().item->series="Different series";
+        assert(plz::Hub::episodeGroups(season).empty());
     }
     h.home();click("Search");h.page.queryText="series";h.input(PadButtons::Options);
     searchDone(0,nullptr,0,0,searchArg);assert(h.page.splitSearch && h.page.browse->errors);
@@ -2183,7 +2233,11 @@ int main(int argc,char** argv){
         h.collectLocal();int films=0;
         for(auto &c:h.localChoices)if(c.category=="Watch")++films;
         assert(films==3);
-        click("Downloads");
+        click("Downloads");click("Download queue");click("Refresh queue");
+        assert(h.page.title=="Download queue" && !h.downloads.active);h.back();
+        click("Filter downloads");click("Audio");assert(h.page.downloadFilter==2);
+        for(const auto& row:h.page.rows)assert(row.label.find("Feature - ")!=0);
+        click("Filter downloads");click("Videos");assert(h.page.downloadFilter==1);
         auto prefix=[](auto& r){return r.label.find("Feature - ")==0;};
         auto it=std::find_if(h.page.rows.begin(),h.page.rows.end(),prefix);
         assert(it!=h.page.rows.end());auto name=it->label;
@@ -2191,6 +2245,7 @@ int main(int argc,char** argv){
         assert(Application::getInstance().played==file && plz::readSmall(file,3000000)==std::string(2097152,'x')+"last");
         h.input(PadButtons::Options);click("Cancel");assert(!plz::readSmall(file,3000000).empty());
         h.input(PadButtons::Options);click("Confirm");
+        assert(h.page.downloadFilter==1);
         assert(plz::readSmall(file,3000000).empty() && std::none_of(h.page.rows.begin(),h.page.rows.end(),prefix));
         h.back();assert(h.rail());
     }

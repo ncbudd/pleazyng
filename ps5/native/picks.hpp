@@ -6,6 +6,7 @@
     Pick removedBookmark;
     string watchlistQuery;
     bool watchlistByTitle=false;
+    int watchlistType=0;
     static string pickRef(const TitlePtr& t){return "evo://"+t->provider+"/"+t->id;}
     bool picked(const string& ref)const{
         return std::any_of(picks.begin(),picks.end(),[&](const Pick& p){return p.ref==ref;});
@@ -105,12 +106,17 @@
     }
     void showWatchlist(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{showWatchlist(remember);});return;}
-        if(remember)watchlistQuery.clear();
+        if(remember){watchlistQuery.clear();watchlistType=0;}
         show("Watchlist",watchlist.empty()?"Choose Add to Watchlist beside Play on a library title.":
             watchlistQuery.empty()?"Saved on this console":"Matching "+watchlistQuery,remember);
         vector<Pick> matches;
-        for(const auto& p:watchlist)
+        for(const auto& p:watchlist){
+            if((watchlistType==1 && seriesPick(p.ref)) || (watchlistType==2 && !seriesPick(p.ref)) ||
+               (watchlistType==3 && !knownFinished(p.ref)))continue;
             if(watchlistQuery.empty() || matchAt(p.title,watchlistQuery)!=string::npos)matches.push_back(p);
+        }
+        if(!watchlist.empty())page.hint=std::to_string(matches.size())+" of "+std::to_string(watchlist.size())+
+            " saved titles"+(watchlistQuery.empty()?"":"   ·   "+watchlistQuery);
         if(watchlistByTitle)std::stable_sort(matches.begin(),matches.end(),
             [](const Pick& a,const Pick& b){return a.title<b.title;});
         for(const auto& p:matches)add(p.title,pickSource(p),"",[this,p]{openPick(p,true);},{},nullptr,"Watchlist",0,knownFinished(p.ref));
@@ -122,6 +128,14 @@
         });
         if(watchlist.empty())add("Explore","Browse your libraries","",[this]{explore();});
         else{
+            static const char* filters[]={"All titles","Videos","TV shows","Known watched"};
+            add("Filter Watchlist","Watched status uses loaded sources and local history",filters[watchlistType],[this]{
+                show("Filter Watchlist","Choose the titles to show.");
+                for(int i=0;i<4;++i)add(filters[i],"",i==watchlistType?"Selected":"",[this,i]{
+                    watchlistType=i;back();showWatchlist(false);
+                });
+                page.pos=watchlistType;
+            });
             add("Search Watchlist","Find a saved title","",[this]{prompt("Search Watchlist",[this](string q){
                 watchlistQuery=q;showWatchlist(false);
             });});

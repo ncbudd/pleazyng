@@ -40,6 +40,21 @@ This compares pixel values only. Preserve capture provenance and run the
 controller path separately. The default reference set also contains component
 fixtures that need a matching test harness.
 
+## Regression coverage for the December audit
+
+| Audit IDs | Implemented path | Remaining acceptance work |
+| --- | --- | --- |
+| F01–F10, X05 | Hub panels, controller tap and hold, language-independent route dispatch, Flutter category check, exact frame comparison | Match the complete set of screens and state transitions, including overlays, under device input. Compare typography, spacing and motion with equivalent frames. |
+| A01–A07, S01, S11 | Startup profile chooser, PIN checks, profile-scoped data and recovery, sign-in cancellation | Test real household switching and different accounts of the same provider. Isolate downloaded files and reconcile recent history. |
+| B01–B06, H02–H03, T02, V04 | Search, recent queries, manual copy choice, focused Home actions, bulk watched updates, loaded episode browser | Check larger catalogs, interruptions, partial permissions, conflicting records, cross-device progress and unavailable episodes. Metadata matches only suggest copies. |
+| T06 | Standard and 4K requests with season and destination selection | Verify actual server response, denied permission, pending duplicates, approval and later availability. |
+| S00, S03–S05, S07 | Settings categories, player-backed audio, subtitle and playback options, profile-specific sidebar and Home shortcuts | Verify live player defaults, stream-specific overrides, accessibility, firmware behavior and recovery. |
+| H04, D01–D02, G01 | Watchlist type and known watch state, download folder filters, pending automatic transfer snapshot, recent and favorite remote games | Compare service watchlists, offline reconciliation, interrupted transfers, quality and on-device streaming controls. |
+| V10, L07, X06 | Host-side checks only in this change set | Collect console captures, HDMI observations, input latency, sustained frame pacing and simultaneous stream measurements. |
+
+The table identifies changed paths. It does not certify an audit ID as complete.
+The journeys below also cover remaining work outside those paths.
+
 ## Completion rule
 
 A native route is not complete just because it appears in the controller
@@ -66,14 +81,14 @@ set has not been audited end to end against Flutter behavior.
 | --- | --- | --- |
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
 | Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, profile-scoped Find Next filters and decision history, portable Hub and embedded-player preferences, and Plex/Jellyfin/Emby connection snapshots are implemented. Provider records use console-local AES-GCM storage; legacy files are claimed by the first profile that loads them, provider state rebinds on profile changes, pending sign-ins are cancelled during rebind, and deleting a profile purges its encrypted records. Existing installations migrate portable preferences and legacy Find Next state to the active profile; new profiles start with native, player and discovery defaults. Skip undo survives profile switches, restart and reopening Find Next. | One connection per provider is supported for each profile. Plex Home member switching, multiple connections to the same provider, episode notifications, ownership of shared media files, broader reconnect behavior, and device acceptance remain open. |
-| Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. Recent searches are trimmed, validated, limited to 20 entries and 256 UTF-16 code units per query, and stored with the active local profile across restart; add, repeat, remove and clear paths have host regression coverage. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
+| Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. Recent searches are trimmed, validated, limited to 20 entries and 256 UTF-16 code units per query, and stored with the active local profile across restart; add, repeat, remove and clear paths have host regression coverage. | Options supports a filtered selection of loaded videos, serial watched writes, partial failure retry, and season groups for a single show folder. Next-page and retry actions preserve sort and filters. Selection across pages, unloaded seasons, full library tabs, cross-source identity and server-side filtering remain open. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. Saved picks, Watchlist, discovery filters and decision history are stored per local profile. A one-time migration moves legacy discovery state to the active profile. Skip undo is reconstructed from saved decisions after profile switches and restart, and remains available when Find Next is reopened. Failed history restore, skip undo, filter changes and clearing skipped titles roll back in-memory state. | Full Flutter workflow, provider actions and offline recovery comparison remain open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
 | Video playback, subtitles, Dolby Vision/FEL and motion | The EVO player has native settings, FEL reconstruction, ANVIL modes and playback diagnostics. Its subtitle picker handles embedded, downloaded and sidecar tracks, manual delay and scale, and audio-activity Auto-Sync for local files. | Continue comparing track actions, external subtitle workflows and correction persistence. Flutter's local speech recognition, translation, transcript review, revision history and supported server attachment remain unported. The external-transmitter bench route is separate. The native Sony OS driver binds the onboard HDMI path on supported firmware. Physical signal qualification remains open. |
 | Music and podcasts | Native music queues, playlists, local/server albums and podcast feeds are present. | Compare the Flutter music services, discovery, metadata, effects, sharing, queue and offline workflows. |
 | Live TV, IPTV, DVR and watch together | Native provider, guide, recording and room workflows are present. Per-channel PIN locks are persisted for IPTV, Xtream, Jellyfin and Emby; the provider player gates direct channel activation and Hub routes gate Multiview, saved picks and Watch Together. | Compare remaining feature behavior, provider coverage and recovery; qualify audio timing and console playback. |
 | Games and remote play | Native Steam and Sunshine clients and embedded Multiview are present. | Compare the Flutter game library, ROMM, Steam, input, configuration and diagnostics workflows; record platform-specific exclusions. |
-| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Versioned USB backup/restore now includes portable Hub and embedded-player presentation, playback, subtitle and audio preferences, validates the full file before applying it, and preserves compatibility with older Hub-only backups. | App localization, profile-scoped episode notifications and cloud sync for embedded-player preferences remain open. Player server/listener setup stays local to the console. Flutter keyboard shortcut editing is desktop-only, so it is outside the shared PS5 target. Parental playback and channel locks still need console acceptance. |
+| Settings, integrations, accessibility, localization and account | Native appearance, playback, startup, per-channel parental locks, connectors, account, Help/About, persisted Default/Large/Larger text size across native Hub and embedded-player menus, motion/contrast controls, stronger poster focus outline, system/12-hour/24-hour clock formats, read-only connection checks for configured catalog sources, local activity log and current/previous-run problem reports are present. A confirmed reset restores native Hub and embedded-player preferences while preserving sign-ins, parental controls and personal media data. Versioned USB backup/restore now includes portable Hub and embedded-player presentation, playback, subtitle and audio preferences, validates the full file before applying it, and preserves compatibility with older Hub-only backups. | App localization, profile-scoped episode notifications and cloud sync for embedded-player preferences remain open. Player server/listener setup stays local to the console. The TV remote editor is in scope. Native remapping currently covers four Home commands. Player, game and general shortcuts are separate. Parental playback and channel locks still need console acceptance. |
 
 This matrix records known evidence, not a parity pass. Replace a row's open
 status only after comparing its Flutter implementation, native behavior and
@@ -92,14 +107,16 @@ tests. Keep device-only qualifications in the console acceptance section of
   profiles rebinds the provider registry and invalidates pending sign-ins;
   deleting a profile removes its encrypted provider records and any claimed
   legacy file. Parental controls remain console-wide. Multiple connections per
-  provider, Plex Home member switching, episode notifications and personal
-  media data are still open, so the native profile picker is not full Flutter
-  profile parity.
+  provider, Plex Home member switching, episode notifications and ownership
+  of downloaded files and player recents are still open. PIN-protected active
+  profiles require selection on startup. Other profiles can opt into the
+  chooser through the Profiles screen.
 
 - **Settings:** Flutter TV has 16 settings categories in
   [`ng_settings.dart`](../../lib/ng/tv/settings/ng_settings.dart). The native
-  homebrew menu exposes Appearance, Accessibility, Home layout, Startup,
-  Playback, Player settings, Help/About, Account and Private connection.
+  menu follows that order. Home and sidebar controls include placement under
+  More. Audio and subtitles and Playback behavior edit the active embedded
+  player preferences through the validated settings interface.
   Accessibility exposes persisted Default/Large/Larger text size, reduce-motion,
   contrast and stronger focus outline controls. Text size is applied through the
   embedded player's shared UI text primitives. Appearance exposes persisted
@@ -113,8 +130,8 @@ tests. Keep device-only qualifications in the console acceptance section of
   player UI-kit, settings-row labels and static RML page copy. Dynamic media
   titles and provider text bypass translation; catalog-missing or ambiguous
   strings remain open. Native equivalents remain open for profile-scoped episode
-  notifications. Flutter keyboard shortcut editing
-  is desktop-only, so it is outside the shared PS5 target. The native Help
+  notifications. Home button swaps and resets are available from Remote
+  and buttons. Shortcuts outside Home still need comparison. The native Help
   pages cover controller basics, playback diagnostics, recent local activity
   and problem reports. The activity viewer reapplies the embedded player's
   credential redactor to older log lines. Problem reports can be reviewed from
@@ -161,8 +178,8 @@ tests. Keep device-only qualifications in the console acceptance section of
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.
 
-These findings are source-level gaps, not proof that no buried or inherited
-player behavior exists. Before implementing a row, inspect the generated EVO
+These findings describe the source review. The embedded player may expose
+additional behavior. Before implementing a row, inspect the generated EVO
 player UI and the native provider surface, then add a behavioral regression
 case. Keep platform exclusions explicit instead of calling a different route
 equivalent.

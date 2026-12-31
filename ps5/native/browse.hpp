@@ -133,12 +133,64 @@
         recentQueries.erase(recentQueries.begin()+index);
         return persistRecentQueries();
     }
+    using EpisodeGroups=std::map<int,vector<TitlePtr>>;
+    static EpisodeGroups episodeGroups(const Browse& b){
+        // Only group a single show's loaded folder. Searches can contain
+        // remakes and unrelated servers with identically named series.
+        if(!b.query.empty() || b.provider.empty() || b.parent.empty())return {};
+        EpisodeGroups seasons;
+        std::set<string> ids;
+        string series;
+        for(const auto& row:b.original){
+            auto v=row.item;
+            if(!v || v->live || v->folder || v->movie || v->series.empty() ||
+               v->season<0 || v->episode<0 || v->provider!=b.provider || v->id.empty())continue;
+            if(series.empty())series=v->series;
+            if(series!=v->series)return {};
+            if(ids.insert(v->id).second)seasons[v->season].push_back(v);
+        }
+        for(auto& group:seasons)std::stable_sort(group.second.begin(),group.second.end(),
+            [](const TitlePtr& a,const TitlePtr& b){return a->episode<b->episode;});
+        return seasons;
+    }
+    static string seasonName(int n){return n?"Season "+std::to_string(n):"Specials";}
+    void seasonBrowser(const EpisodeGroups& seasons,const TitlePtr& focus){
+        if(seasons.empty())return;
+        show(seasons.begin()->second.front()->series,"Choose a season. Only episodes loaded from this folder appear here.");
+        for(const auto& group:seasons){
+            const string label=seasonName(group.first);
+            const auto& videos=group.second;
+            size_t watched=0;
+            for(const auto& v:videos)if(v->played && v->resume<=0)++watched;
+            add(label,std::to_string(videos.size())+" loaded",std::to_string(watched)+" watched",[this,label,videos,focus]{
+                show(label,"Open an episode to play from the beginning or resume.");
+                bool located=false;
+                for(const auto& v:videos){
+                    const bool started=v->resume>0 && (v->duration<=0 || v->resume<v->duration);
+                    string status=started?"Resume "+playbackClock(v->resume):v->played?"Watched":"";
+                    string detail="Episode "+std::to_string(v->episode)+"   "+v->facts;
+                    add(v->title,detail,status,[this,v]{titleScreen(v);},{},v,"Episode");
+                    if((focus && v->id==focus->id) || (!located && (started || !v->played))){
+                        page.pos=int(page.rows.size())-1;located=true;
+                    }
+                }
+            });
+            if(focus && focus->season==group.first)page.pos=int(page.rows.size())-1;
+        }
+    }
     void browseMenu(){
         auto b=page.browse;
         if(!b || history.size()>=40)return;
         string folderTitle=page.title;
         show("Sort and filter","Applies to the loaded results. L2 and R2 switch media types.");
         if(b->errors)add("Retry","Refresh unavailable sources","",[this]{back();retryBrowse();});
+        auto episodes=episodeGroups(*b);
+        if(!episodes.empty()){
+            const auto& previous=history.back();
+            TitlePtr current=size_t(previous.pos)<previous.rows.size()?previous.rows[previous.pos].item:nullptr;
+            add("Seasons and episodes","View the loaded episodes in order",std::to_string(episodes.size()),
+                [this,episodes,current]{back();seasonBrowser(episodes,current);});
+        }
         auto selection=selectVisible(history.back().rows);
         if(!selection->titles.empty())add("Select titles","Update watch history on this page",
             std::to_string(selection->titles.size()),[this,selection]{back();selectionMenu(selection,true);});

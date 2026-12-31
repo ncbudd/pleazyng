@@ -214,6 +214,11 @@
         if(!item->folder && !item->live && canDownload(*item))
             add("Download","Save the original file on this console","",[this,item]{downloadTitle(item);});
         sourceChoices(item);
+        if(item->season>=0 && !item->series.empty() && !history.empty() && history.back().browse){
+            auto episodes=episodeGroups(*history.back().browse);
+            if(!episodes.empty())add("Seasons and episodes",item->series,seasonName(item->season),
+                [this,episodes,item]{seasonBrowser(episodes,item);});
+        }
         musicActions(item);
         partyAction(item);
         pickAction(item);

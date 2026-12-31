@@ -244,6 +244,41 @@
         if(provider!="rss" && !ruleFolder(provider,id))return;
         add("Automatic downloads","Save original files from "+title,"",[this,provider,id,title]{editRule({provider,id,title,{}});});
     }
+    void downloadQueue(bool remember=true){
+        const auto& d=downloads;
+        const string summary=std::to_string(d.saved)+" saved   ·   "+std::to_string(d.existing)+
+            " already present   ·   "+std::to_string(d.errors)+" failed";
+        show("Download queue",d.active?summary:d.note.empty()?"No automatic transfers running.":d.note,remember);
+        add("Refresh queue",summary,d.active?"Active":"Idle",[this]{downloadQueue(false);});
+        if(d.active){
+            add("Stop remaining transfers","Keep saved copies and automatic rules","",[this]{
+                cancelDownloads();downloadQueue(false);
+            });
+        }else if(!d.rules.empty()){
+            add("Run now","Check all enabled rules","",[this]{startDownloads();downloadQueue(false);});
+        }
+        add("Automatic downloads","Review rules for this profile","",[this]{downloadRules();});
+        if(!d.active)return;
+        if(d.next && d.next<=d.rules.size()){
+            const auto& rule=d.rules[d.next-1];
+            add(rule.title,downloader?downloader->loading:"Checking this source",rule.provider,
+                [this]{downloadQueue(false);});
+        }
+        // Treat filenames, credentials and request URLs as private. Show
+        // only the pending media titles in this snapshot of the rule.
+        int remaining=d.remaining;
+        for(const auto& transfer:d.pending){
+            if(remaining<=0)break;
+            string name=transfer.item?transfer.item->title:transfer.episode.title;
+            if(name.empty())continue;
+            --remaining;
+            add(name,"Refresh to check this transfer","Pending",[this]{downloadQueue(false);},{},nullptr,"Pending");
+        }
+        for(size_t i=d.next;i<d.rules.size();++i)if(d.rules[i].enabled){
+            const auto& rule=d.rules[i];
+            add(rule.title,rule.provider,"Waiting",[this,rule]{editRule(rule);},{},nullptr,"Rule");
+        }
+    }
     void downloadRules(bool remember=true){
         auto &d=downloads;
         show("Automatic downloads",d.active?"Checking subscriptions and libraries":d.note.empty()?

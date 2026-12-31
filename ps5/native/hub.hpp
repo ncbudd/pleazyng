@@ -145,6 +145,7 @@ enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLib
                    Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false,recordingPage=false;
+    int downloadFilter=0;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
     Route route=Route::Other;
@@ -878,6 +879,7 @@ struct Hub {
             std::to_string(pleazyng_neural_count())+" generated",[]{
             if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
         });
+        add("Playback behavior","Resume, next episode, intros, credits and buffering","",[this]{playerOptions(false);});
     }
     PortableSettings portableSettings()const{
         PortableSettings value;
@@ -1747,7 +1749,7 @@ struct Hub {
             add("USB "+std::to_string(i),usb,"",[this,usb,audio,allFiles]{folder(usb,audio,false,true,allFiles);});
         }
     }
-    void folder(string path,bool audio,bool downloads=false,bool remember=true,bool allFiles=false){
+    void folder(string path,bool audio,bool downloads=false,bool remember=true,bool allFiles=false,int filter=0){
         const bool mixed=downloads || allFiles;
         DIR* dir=opendir(path.c_str());
         if(!dir){page.hint="Storage unavailable";return;}
@@ -1767,7 +1769,20 @@ struct Hub {
         std::sort(folders.begin(),folders.end(),natural);
         std::sort(files.begin(),files.end(),natural);
         show(path.substr(path.rfind('/')+1),downloads?"Cross opens a file. Options removes a saved copy.":allFiles?"Cross opens a video, audio file or publication.":audio?"Music, audiobooks and local episodes":"EPUB, PDF, comics and plain text",remember);
-        if(downloads)page.downloadsDir=path;
+        if(downloads){
+            page.downloadsDir=path;page.downloadFilter=filter;
+            static const char* names[]={"All files","Videos","Audio","Reading","In progress"};
+            add("Filter downloads","Filter the files in this folder",names[filter],[this,path,filter]{
+                show("Filter downloads","Subfolders stay visible.");
+                for(int i=0;i<5;++i)add(names[i],"",i==filter?"Selected":"",[this,i,path]{
+                    back();folder(path,false,true,false,false,i);
+                });
+                page.pos=filter;
+            });
+            if(path==evo_data_path("Downloads"))
+                add("Download queue","Review active subscriptions and pending transfers",this->downloads.active?"Active":"Idle",
+                    [this]{downloadQueue();});
+        }
         if(audio && !mixed && !files.empty()){
             loadMusic();page.audioDirectory=path;
             auto songs=std::make_shared<vector<Song>>();
@@ -1785,6 +1800,11 @@ struct Hub {
             string full=path+"/"+name;
             bool playable=audible(extension(name)) || videoFile(extension(name));
             bool resume=playable?recent_lookup(full.c_str())>0:positions.count(full)>0;
+            if(downloads){
+                const auto ext=extension(name);
+                if((filter==1 && !videoFile(ext)) || (filter==2 && !audible(ext)) ||
+                   (filter==3 && !readable(ext)) || (filter==4 && (!resume || knownFinished(full))))continue;
+            }
             add(name,resume?"Continue":"Open",extension(name),[this,full,name,playable]{
                 if(playable)play(full,name);else readBook(full,name);
             },{},nullptr,downloads?"Download":audio?"Track":"");
@@ -1890,6 +1910,7 @@ struct Hub {
     }
     void streaming(bool remember=true){
         show("Game streaming","Connect directly to your PC or use a paired gateway.",remember);
+        featuredGames();
         directChoices();
         gameChoices();
         add("Moonlight","Pair with a Sunshine host","ProsperoLight",[this]{startClient("/app0/moonlight.bin");});
@@ -1905,6 +1926,7 @@ struct Hub {
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";
         });
     }
+#include "tv_player_settings.hpp"
 #include "tv_sections.hpp"
     void home(){
         cancelPairing();catalogGrant.clear();
