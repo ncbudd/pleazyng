@@ -36,14 +36,16 @@ void storeOutput(int x, int y, int group, vec4 value) {
     outputData[index] = value;
 }
 
-vec4 project(int x, int y) {
+vec4 project(int x, int y, bool fused) {
     int start = (y * inputShape.x + x) * inputShape.w;
     // Each block of four RGB coefficients occupies three contiguous vectors.
-    vec4 header = weights[layer.z / 4];
+    // Fused RGB coefficients follow 16 biases and a 3x3x16x16 filter.
+    int offset = layer.z / 4 + (fused ? 580 : 0);
+    vec4 header = weights[offset];
     vec3 sum = header.xyz;
-    int k = layer.z / 4 + 1;
+    int k = offset + 1;
     for (int i = 0; i < inputShape.w; ++i, k += 3) {
-        vec4 rgb = inputData[start + i];
+        vec4 rgb = fused ? samples[i][x] : inputData[start + i];
         vec4 a = weights[k], b = weights[k + 1], c = weights[k + 2];
         sum = fma(vec3(rgb.x), vec3(header.w, a.xy), sum);
         sum = fma(vec3(rgb.y), vec3(a.zw, b.x), sum);
@@ -92,7 +94,7 @@ void main() {
         // The final RGB projection needs one invocation per pixel.
         int pixel = tileX + quad * 16 + lane;
         if (pixel < outputShape.x)
-            storeOutput(pixel, y, 0, project(pixel, y));
+            storeOutput(pixel, y, 0, project(pixel, y, false));
         return;
     }
 
@@ -190,6 +192,23 @@ void main() {
                 barrier();
             }
         }
+    }
+    if ((layer.w & 4) != 0) {
+        // Reuse the input tile after the last convolution barrier. Every
+        // lane participates, including the masked end of a partial row.
+        for (int p = 0; p < 4; ++p) {
+            int localX = lane + p * 16;
+            int pixel = tileX + localX;
+            vec4 value = sum[p];
+            if ((layer.w & 1) != 0 && pixel < outputShape.x)
+                value += residual[(y * outputShape.x + pixel) * 4 + quad];
+            samples[quad][localX] = (layer.w & 2) != 0 ? max(value, vec4(0.0)) : value;
+        }
+        barrier();
+        int localX = quad * 16 + lane;
+        if (tileX + localX < outputShape.x)
+            outputData[y * outputShape.x + tileX + localX] = project(localX, y, true);
+        return;
     }
     for (int p = 0; p < 4; ++p)
         storeOutput(tileX + lane + p * 16, y, group, sum[p]);

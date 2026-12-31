@@ -34,14 +34,19 @@ struct Layout {
     std::array<Tensor,maxTensors> tensors{};
     size_t bytes=0;
 
+    int passes=0;
+    bool fused=false;
     Dispatch dispatch(const plz_layer& layer)const{
         const auto& src=tensors[layer.src];
         const auto& dst=tensors[layer.dst];
-        return {{layer.src,layer.skip>=0?layer.skip:layer.src,layer.dst},
+        // The final convolution still uses its 16-channel shape for the
+        // residual, but only packed RGB leaves the workgroup.
+        const bool project=fused && layer.dst==passes;
+        return {{layer.src,layer.skip>=0?layer.skip:layer.src,layer.dst+int(project)},
                 {(dst.w+63)/64,dst.h,(dst.channels+15)/16},
                 {{{src.w,src.h,src.channels,src.blocks()},
                   {dst.w,dst.h,dst.channels,dst.blocks()},
-                  {layer.k,layer.stride,layer.weights,(layer.skip>=0?1:0)|(layer.relu?2:0)}}}};
+                  {layer.k,layer.stride,layer.weights,(layer.skip>=0?1:0)|(layer.relu?2:0)|(project?4:0)}}}};
     }
 
     // A layer reads both input ranges until its destination is written.
@@ -86,6 +91,21 @@ struct Layout {
             }
             order[i]=i;
         }
+        layout.passes=graph.count;
+        if(graph.count>=2){
+            const auto& conv=graph.layers[graph.count-2];
+            const auto& rgb=graph.layers[graph.count-1];
+            if(conv.k==3 && conv.stride==1 && conv.ic==16 && conv.oc==16 &&
+               rgb.k==1 && rgb.src==conv.dst && rgb.skip<0 && !rgb.relu &&
+               rgb.weights==conv.weights+16+9*16*16){
+                layout.fused=true;
+                --layout.passes;
+                // Keep both inputs live through the write of the final RGB
+                // tensor. The intermediate is only held in shared memory.
+                last[conv.src]=graph.count;
+                if(conv.skip>=0)last[conv.skip]=graph.count;
+            }
+        }
         last[graph.count]=graph.count+1; // The readback happens after the final dispatch.
         // Allocate the largest ranges first. Small tensors can fill the
         // gaps around long-lived inputs and skip edges.
@@ -97,6 +117,7 @@ struct Layout {
         int count=0;
         for(int step=0;step<=graph.count;step++){
             int id=order[step];
+            if(layout.fused && id==layout.passes)continue;
             Tensor& next=layout.tensors[id];
             size_t offset=0;
             for(int p=0;p<count;p++){

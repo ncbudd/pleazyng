@@ -128,15 +128,25 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     glGenQueries(1,&query);
     GLuint64 elapsed=0;
     const bool profile=std::getenv("PLZ_ANVIL_PROFILE")!=nullptr;
-    std::vector<GLuint> timestamps(profile?spec.count+1:0);
+    std::vector<GLuint> timestamps(profile?layout.passes+1:0);
     if(profile)glGenQueries(timestamps.size(),timestamps.data());
-    for(int repetition=0;repetition<2;repetition++){
+    long runs=1;
+    if(w==3840 && h==2160){
+        if(const char *requested=std::getenv("PLZ_ANVIL_4K_RUNS")){
+            char *end=nullptr;
+            runs=std::strtol(requested,&end,10);
+            require(end!=requested && !*end && runs>=1 && runs<=7200,
+                    "PLZ_ANVIL_4K_RUNS must be between 1 and 7200");
+        }
+    }
+    std::vector<GLuint64> times;
+    for(int repetition=0;repetition<=runs;repetition++){
         // Earlier inference may have reused this input range.
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
         glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
         glFinish();
         glBeginQuery(GL_TIME_ELAPSED,query);
-        for(int i=0;i<spec.count;i++){
+        for(int i=0;i<layout.passes;i++){
             const auto pass=layout.dispatch(spec.layers[i]);
             bind(0,tensors[pass.tensors[0]]);
             bind(2,tensors[pass.tensors[1]]);
@@ -153,12 +163,19 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         glEndQuery(GL_TIME_ELAPSED);
         glGetQueryObjectui64v(query,GL_QUERY_RESULT,&elapsed);
         require(glGetError()==GL_NO_ERROR,"ANVIL GPU dispatch failed");
+        if(repetition)times.push_back(elapsed); // exclude warmup
     }
     glDeleteQueries(1,&query);
+    if(runs>1){
+        std::sort(times.begin(),times.end());
+        const auto late=std::count_if(times.begin(),times.end(),[](GLuint64 ns){return ns>1000000000ULL/24;});
+        std::printf("ANVIL-%c 4K graph over %ld runs, median %.2f ms, p95 %.2f ms, %ld over 24 fps budget\n",
+                    model,runs,(times[(runs-1)/2]+times[runs/2])/2e6,times[(95*runs-1)/100]/1e6,long(late));
+    }
     if(profile){
         GLuint64 previous=0;
         glGetQueryObjectui64v(timestamps.front(),GL_QUERY_RESULT,&previous);
-        for(int i=0;i<spec.count;i++){
+        for(int i=0;i<layout.passes;i++){
             GLuint64 end=0;
             glGetQueryObjectui64v(timestamps[i+1],GL_QUERY_RESULT,&end);
             const auto &layer=spec.layers[i];

@@ -93,7 +93,7 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     CHECK(agcDestroyCommandBuffer(cmd));
     CHECK(agcDestroyBuffer(arena));
     CHECK(agcDestroyBuffer(model));
-    std::printf("OpenAGC validated 5 frames of %d dispatches at %dx%d\n",spec.count,w,h);
+    std::printf("OpenAGC validated 5 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
 }
 
 // Exercise actual per-decoder bindings against the command validator.

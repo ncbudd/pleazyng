@@ -375,7 +375,12 @@ graph and converts the four-float residual back to YUV. Each 8-bit and 10-bit
 sample must match CPU playback within one code value for both models.
 Graph timing excludes alignment, upload, readback and the final YUV correction. Set `PLZ_ANVIL_PROFILE=1`
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
-default run for whole-graph timing comparisons.
+default run for whole-graph timing comparisons. Set `PLZ_ANVIL_4K_RUNS=30`
+to report median, 95th percentile and over-budget count for each model after
+one warmup. The benchmark repeats the same input. Both GPU backends combine
+the last 16-channel convolution and RGB projection into one dispatch, giving
+35 dispatches for S and 45 for M. They share intermediate values within each
+workgroup, avoiding a 506.25 MiB write and read at 3840 × 2160.
 
 Full-resolution GPU playback prepares both motion-aligned RGB inputs
 in a single pass over the destination. Its SSE2 output conversion handles

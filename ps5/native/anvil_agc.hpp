@@ -100,7 +100,7 @@ inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
         PLZ_AGC_TRY(transition(model,0,modelBytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
         PLZ_AGC_TRY(transition(arena,0,layout.bytes,kAgcResourceUsageUndefined,kAgcResourceUsageShaderRead));
     }
-    for(int i=0;i<spec.count;i++){
+    for(int i=0;i<layout.passes;i++){
         const auto pass=layout.dispatch(spec.layers[i]);
         const auto& out=layout.tensors[pass.tensors[2]];
         PLZ_AGC_TRY(transition(arena,out.offset,out.bytes(),kAgcResourceUsageShaderRead,kAgcResourceUsageShaderWrite));
@@ -120,7 +120,7 @@ inline int32_t recordGraph(AgcCommandBuffer cmd,AgcComputePipeline pipeline,
         PLZ_AGC_TRY(agcCmdPushConstants(cmd,1u<<kAgcShaderStageCs,0,sizeof(pass.params),pass.params.data()));
         PLZ_AGC_TRY(agcCmdDispatch(cmd,pass.groups[0],pass.groups[1],pass.groups[2]));
         PLZ_AGC_TRY(transition(arena,out.offset,out.bytes(),kAgcResourceUsageShaderWrite,
-                   i+1==spec.count?kAgcResourceUsageHostRead:kAgcResourceUsageShaderRead));
+                   i+1==layout.passes?kAgcResourceUsageHostRead:kAgcResourceUsageShaderRead));
     }
     PLZ_AGC_TRY(transition(arena,input.offset,input.bytes(),kAgcResourceUsageShaderRead,kAgcResourceUsageHostWrite));
     PLZ_AGC_TRY(agcEndCommandBuffer(cmd));

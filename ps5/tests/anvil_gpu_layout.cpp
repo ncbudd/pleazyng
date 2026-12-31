@@ -8,7 +8,12 @@ using plzanvil::Layout;
 
 static void check(const plz_spec& spec,int w,int h,size_t alignment){
     const auto layout=Layout::plan(spec,w,h,alignment);
-    assert(layout.bytes);
+    assert(layout.bytes && layout.fused && layout.passes==spec.count-1);
+    const auto& conv=spec.layers[layout.passes-1];
+    const auto pass=layout.dispatch(conv);
+    assert(pass.tensors[2]==spec.count && (pass.params[2][3]&4));
+    assert(pass.groups[2]==1 && pass.params[1][2]==16);
+    assert(spec.layers[spec.count-1].weights==conv.weights+580*4);
     std::array<int,Layout::maxTensors> last{};
     for(int i=0;i<=spec.count;i++)last[i]=i;
     for(int i=0;i<spec.count;i++){
@@ -16,15 +21,17 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
         last[l.src]=i+1;
         if(l.skip>=0)last[l.skip]=i+1;
     }
+    last[conv.src]=last[conv.skip]=spec.count;
     last[spec.count]=spec.count+1;
 
     size_t peak=0;
     for(int i=0;i<=spec.count;i++){
+        if(i==layout.passes)continue; // Workgroup-local intermediate.
         size_t liveBytes=0;
         const auto& a=layout.tensors[i];
         assert(a.offset%alignment==0 && a.offset+a.bytes()<=layout.bytes);
         for(int j=0;j<=i;j++){
-            if(last[j]<i)continue;
+            if(j==layout.passes || last[j]<i)continue;
             const auto& b=layout.tensors[j];
             liveBytes+=b.bytes();
             assert(i==j || a.offset+a.bytes()<=b.offset || b.offset+b.bytes()<=a.offset);
@@ -45,7 +52,11 @@ int main(){
         std::copy_n(spec->layers,spec->count,layers.begin());
         const plz_spec shifted{layers.data(),spec->count,spec->floats};
         assert(layers[spec->count-1].k==1);
-        --layers[spec->count-1].weights;
+        // Changing the packed coefficients must restore separate passes.
+        layers[spec->count-1].weights-=4;
+        const auto separate=Layout::plan(shifted,112,96,16);
+        assert(separate.bytes && !separate.fused && separate.passes==spec->count);
+        layers[spec->count-1].weights+=3;
         assert(!Layout::plan(shifted,112,96,16).bytes);
         check(*spec,112,96,16);
         check(*spec,1920,1088,256);
