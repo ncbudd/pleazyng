@@ -237,7 +237,7 @@ public:
         sockaddr_in address{};address.sin_family=AF_INET;address.sin_port=htons(port);address.sin_addr.s_addr=inet_addr(ip.c_str());
         fd=socket(AF_INET,SOCK_STREAM,0);
         if(fd<0 || !CastRelay::nonblock(fd) ||
-           (connect(fd,reinterpret_cast<sockaddr*>(&address),sizeof address) && errno!=EINPROGRESS) ||
+           (connect(fd,reinterpret_cast<sockaddr*>(&address),sizeof address) && errno!=EINPROGRESS) || // connect-ok: socket is nonblocking; the event loop enforces a 10-second deadline.
            !(ctx=SSL_CTX_new(TLS_client_method())) || !SSL_CTX_set_min_proto_version(ctx,TLS1_2_VERSION) ||
            !(tls=SSL_new(ctx)) || !SSL_set_fd(tls,fd)){clear();return false;}
         SSL_set_mode(tls,SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);

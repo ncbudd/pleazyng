@@ -386,6 +386,16 @@ assert.deepEqual([...new URL(reportURL()).searchParams], [["title", "[PS5] App"]
         self.assertIn('json.load(open("ps5/lock.json"))["anvil"]["runtime"]["revision"]', runtime_guard)
         self.assertIn('git -C "$runtime" rev-parse HEAD', runtime_guard)
 
+    def test_cast_sender_connect_is_nonblocking_and_guarded(self):
+        cast = (release.HERE / "native/cast.hpp").read_text()
+        relay = (release.HERE / "native/cast_relay.hpp").read_text()
+        connect_lines = [line for line in cast.splitlines() if "connect(fd,reinterpret_cast" in line]
+        self.assertEqual(len(connect_lines), 1)
+        self.assertIn("connect-ok:", connect_lines[0])
+        self.assertIn("errno!=EINPROGRESS", connect_lines[0])
+        self.assertIn("flags|O_NONBLOCK", relay)
+        self.assertIn("CastRelay::nonblock(fd)", cast)
+
     def test_invalid_archives(self):
         for file in ["../loose", "other-title/eboot.bin", "sce_sys/icon0.png", "evo-pkg-install"]:
             buf = io.BytesIO()
