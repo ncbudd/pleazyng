@@ -102,6 +102,10 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           PACKAGING_SOURCE_SHA: ${{ inputs.recovery_source }}
         run: python3 scripts/release_assembly_mode.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: steps.mode.outputs.append_only != 'true'
+        with:
+          node-version: '24'
       - name: Validate launcher, navigation and packaging
         if: steps.mode.outputs.append_only != 'true'
         run: |
@@ -129,7 +133,7 @@ jobs:
           set -euo pipefail
           ffmpeg -version
           go test -v -count=1 -run '^Test(Roku|ConsoleAnalogPad)' ./cmd/steam-player
-      - name: Prepare the hosted toolchain
+      - name: Prepare the PS5 toolchain
         if: steps.mode.outputs.append_only != 'true'
         run: |
           set -euo pipefail
