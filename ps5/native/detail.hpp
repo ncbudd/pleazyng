@@ -215,6 +215,7 @@
         }
         if(!item->folder && !item->live && canDownload(*item))
             add("Download","Save the original file on this console","",[this,item]{downloadTitle(item);});
+        videoOutput(item);
         sourceChoices(item);
         if(item->season>=0 && !item->series.empty() && !history.empty() && history.back().browse){
             auto episodes=episodeGroups(*history.back().browse);

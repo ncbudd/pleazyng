@@ -876,6 +876,50 @@ static void musicChecks(){
     assert(h.castLookup && h.castLookup->bytes==1200);
     h.castEnd();h.page=std::move(beforePicker);
     {
+        auto video=std::make_shared<TitleItem>();
+        video->title="Film";video->provider="jellyfin";video->id="i:9";
+        video->resume=12;video->duration=110;video->video=true;video->movie=true;
+        h.titleScreen(video);click("Play on");
+        assert(h.castChoice.video==video && h.page.outputSheet);
+        h.castBrowser.close();
+        click("This TV");
+        assert(evo::ProviderHostScreen::promoted=="evo://jellyfin/i:9" && evo::ProviderHostScreen::at==12);
+        h.back();h.back();
+        auto& out=h.outputMusic;
+        out.profile=h.profileStore.activeId();out.song=h.castChoice;
+        assert(h.castPrepare(out.song) && url.find("/Users/user1/Items/9?Fields=MediaSources")!=string::npos);
+        reply(R"({"Id":"9","Type":"Movie","MediaSources":[{"Id":"bad","Container":"mp4","Size":100,"SupportsDirectStream":false},{"Id":"movie","Container":"mp4","Size":160000}]})");
+        assert(h.castLookup && h.castLookup->path=="https://jelly.example.org/media/Videos/9/stream?Static=true&MediaSourceId=movie");
+        out.source=h.castLookup->source;out.session="session";out.resolving=false;
+        h.sender.position=26.25;h.castProgress();
+        assert(url=="https://jelly.example.org/media/Sessions/Playing" && verb=="POST" &&
+            post.find(R"("PositionTicks":262500000)")!=string::npos && post.find(R"("MediaSourceId":"movie")")!=string::npos);
+        reply("",204);h.castProgress();assert(!callback);
+        h.sender.paused=true;h.castProgress();
+        assert(url.find("/Sessions/Playing/Progress")!=string::npos && post.find(R"("IsPaused":true)")!=string::npos);
+        reply("",204);
+        switchedAccount=true;h.castProgress(true);assert(!callback && !h.castAuthorized(out.song));
+        switchedAccount=false;h.castEnd();assert(url.find("/Sessions/Playing/Stopped")!=string::npos);reply("",204);
+        video->provider="plex";video->id="video:@first:42";
+        h.titleScreen(video);click("Play on");h.castBrowser.close();
+        out.song=h.castChoice;out.profile=h.profileStore.activeId();
+        assert(h.castPrepare(out.song) && url=="https://plex.example/library/metadata/42");
+        reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"episode","Media":[{"container":"webm","Part":[{"size":6000,"key":"/library/parts/98/1/e.webm"}]}]}]}})");
+        assert(h.castLookup && h.castLookup->mime=="video/webm");
+        h.sender.position=12;h.castProgress();
+        assert(url.find("/:/timeline?ratingKey=42&key=/library/metadata/42&state=playing&time=12000&duration=110000")!=string::npos);
+        reply("");h.sender.phase=CastSender::Finished;h.castEnd();
+        assert(url.find("state=stopped&time=110000")!=string::npos);reply("");
+        h.parentalLockNow();assert(!h.castPlayable(h.castChoice));
+        h.back();h.back();
+        assert(Hub::castFile("emby","1","https://server","auth",
+            R"({"Id":"1","Type":"Audio","MediaSources":[{"Id":"x","Container":"mp4","Size":6000}]})",true).path.empty());
+        assert(Hub::castFile("emby","1","https://server","auth",
+            R"({"Id":"1","Type":"Movie","MediaSources":[{"Id":"x","Container":"mp4","Size":6000}]})").path.empty());
+        assert(Hub::castFile("emby","1","https://server","auth",
+            R"({"Id":"1","Type":"Episode","MediaSources":[{"Id":"x","Container":"mp4","Size":6000}]})",true).mime=="video/mp4");
+    }
+    {
         plztv::MusicPanel panel;panel.first=2;
         h.musicThumbnails(panel);
         assert(callback && url.find("https://plex.example/photo/:/transcode?width=96") == 0);

@@ -8,7 +8,8 @@
 int main(int argc,char **argv){
     using namespace plz;
     using namespace std::chrono;
-    assert(argc==2);
+    assert(argc==2 || argc==3);
+    bool video=argc==3;
     CastMessage frame{"a","b","media",R"({"type":"PLAY"})"},parsed;
     auto bytes=frame.packet().substr(4);
     assert(parsed.decode(bytes) && parsed.data==frame.data && parsed.channel=="media");
@@ -32,7 +33,7 @@ int main(int argc,char **argv){
             assert(!sender.approve("wrong") && sender.fingerprint.size()==64);
             assert(sender.approve(sender.fingerprint));
         }else if(sender.phase==CastSender::Ready){
-            assert(sender.load("Song \"one\"","audio/mpeg",1100000,1.25,
+            assert(sender.load(video?"Episode 1":"Song \"one\"",video?"video/mp4":"audio/mpeg",1100000,video?314.5:1.25,
                 [](int64_t begin,int64_t end,CastRelay::Reply reply){
                     assert(begin>=0 && end<1100000 && end-begin<524288);
                     std::string output;

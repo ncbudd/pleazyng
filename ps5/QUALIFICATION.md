@@ -89,6 +89,9 @@ The normal controller suite simulates account responses. It exercises the app HT
 9. Start group playback from Triangle on the Now Playing controls and repeat from the phone. Test paused starts, duplicate tracks, automatic advance, seeks, interruption, stale anchors, account changes and leave. Confirm the leader keeps playing on disconnect. Measure actual output skew separately. The follower must not add a second history entry for the same listen.
 10. From a paired Android phone or iPhone, open the remote playback tab and choose Play on. Select the Cast option for the paired PS5. Cancel once before choosing a receiver. Confirm the console continues on cancel and pauses on successful transfer. Check playhead, order, shuffle, repeat and receiver loss.
 
+11. For Music → Play on, open the native receiver list, test manual address entry and reject a fingerprint. Confirm the source keeps playing. Approve the correct receiver, then test seek, pause, repeat, automatic advance and This TV. Check that the previous range URL closes on each new track.
+12. From Plex, Jellyfin and Emby movie and episode details, select Play on. Check that a blocked title still requires the PIN. Cast an MP4 with a saved resume position. Seek, pause and return to This TV. Verify the server position against the remote playhead. Repeat with WebM. Switch profiles or relock parental controls during setup and verify that the receiver loses access. Test an incompatible file and check that it never replaces the local queue.
+
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.

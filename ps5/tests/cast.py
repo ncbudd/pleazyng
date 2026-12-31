@@ -48,8 +48,10 @@ def respond(sock, source, target, channel, body):
     sock.sendall(raw[3:])
 
 
-def check_media(media):
-    assert media['metadata']['title'] == 'Song "one"' and media['contentType'] == 'audio/mpeg'
+def check_media(media, video):
+    assert media['metadata'] == (dict(metadataType=0, title='Episode 1') if video else
+                                 dict(metadataType=3, title='Song "one"'))
+    assert media['contentType'] == ('video/mp4' if video else 'audio/mpeg')
     target = urlsplit(media['contentId'])
     assert target.hostname == '127.0.0.1' and len(target.path) == 33 and not target.query
     for method, value, code, begin, end in [
@@ -68,7 +70,7 @@ def check_media(media):
         assert bad.recv(1) == b''
 
 
-def serve(sock):
+def serve(sock, video):
     actions = []
     with sock.makefile('rb') as reader:
         while True:
@@ -92,9 +94,9 @@ def serve(sock):
             assert ns.endswith('.media') and dst == 'transport'
             if kind == 'LOAD':
                 media = data['media']
-                check_media(media)
+                check_media(media, video)
                 position = data['currentTime']
-                assert position == 1.25
+                assert position == (314.5 if video else 1.25)
                 state = 'PLAYING'
             else:
                 assert data['mediaSessionId'] == 42
@@ -126,9 +128,13 @@ with tempfile.TemporaryDirectory() as folder, socket.socket() as listener:
     subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1', '-subj',
                     '/CN=Test', '-keyout', 'key', '-out', 'cert'], cwd=folder, stderr=subprocess.PIPE, check=True)
     context.load_cert_chain(folder + '/cert', folder + '/key')
-    with subprocess.Popen([sys.argv[1], str(listener.getsockname()[1])]) as sender:
-        with listener.accept()[0] as raw, context.wrap_socket(raw, server_side=True) as conn:
-            conn.settimeout(6)
-            serve(conn)
-        assert sender.wait(timeout=4) == 0
-    print('Cast launch, TLS, status, byte ranges, revocation and transport passed')
+    for video in (False, True):
+        args = [sys.argv[1], str(listener.getsockname()[1])]
+        if video:
+            args.append('video')
+        with subprocess.Popen(args) as sender:
+            with listener.accept()[0] as raw, context.wrap_socket(raw, server_side=True) as conn:
+                conn.settimeout(6)
+                serve(conn, video)
+            assert sender.wait(timeout=4) == 0
+    print('Audio and video Cast launch, TLS, resume, byte ranges, revocation and transport passed')

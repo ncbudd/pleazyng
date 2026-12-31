@@ -251,7 +251,7 @@ public:
         position=seconds;session=-1;phase=Loading;expires=Clock::now()+std::chrono::seconds(30);
         auto args=R"(,"autoplay":true,"currentTime":)"+std::to_string(seconds)+
             R"(,"media":{"contentId":)"+quoted(relay.url)+R"(,"streamType":"BUFFERED","contentType":)"+quoted(type)+
-            R"(,"metadata":{"metadataType":3,"title":)"+quoted(title)+"}}";
+            R"(,"metadata":{"metadataType":)"+(type.rfind("video/",0)==0?"0":"3")+R"(,"title":)"+quoted(title)+"}}";
         if(!request("LOAD",args,true)){clear();return false;}
         pending=serial;return true;
     }

@@ -61,16 +61,25 @@ sheet. Cast v2 discovers private IPv4 receivers with DNS-SD or accepts a
 manual address. The user confirms the selected endpoint and its TLS
 certificate fingerprint on each connection. This is manual trust, without
 Google device attestation. The sender launches the Default Media Receiver.
-It serves one selected track at a time over a temporary LAN HTTP endpoint
+It serves one selected track or video at a time over a temporary LAN HTTP endpoint
 restricted to the receiver address and an unpredictable URL. Provider
 credentials remain on the PS5. The source must support authenticated HTTPS
 byte ranges, a known length and a format the receiver can play directly.
-The console must remain running. Receiver queue persistence, automatic
-session recovery across restart and video casting are separate work.
+The console must remain running.
+
+Movie and episode details → Play on uses the same picker for direct-play
+MP4 and WebM from Plex, Jellyfin and Emby. The selected item keeps the
+server's resume point. The parental gate runs before selecting a receiver.
+A changed account, profile or parental lock invalidates the selection.
+The PS5 sends best-effort progress to the item's Plex timeline or a separate
+Jellyfin/Emby playback session. This TV reopens the item at the receiver's
+playhead. This path starts on the title page. Mid-playback video transfer
+from the OSD, transcoding, external subtitle tracks, persistent receiver
+queues and automatic session recovery across restart remain open.
 
 The output sheet reads its width, inset, focus color, row gap and corner
 radius from Flutter at integration time. The controller suite runs a local TLS receiver with synthetic bytes. It
-exercises a fragmented reply, app launch, buffering, seek, transport and
+exercises audio and video resume, fragmented replies, app launch, buffering, seek, transport and
 range requests. The draw-list fixture checks the 530-unit sheet, 44-unit
 two-line focus row, text bounds and selected state at three sizes against
 the geometry of `mus-07-speakers-1200.png`. Geometry checks do not certify

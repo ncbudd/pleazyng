@@ -4,7 +4,7 @@
 #include <functional>
 #include <memory>
 namespace plz {
-// A single selected receiver can read one track. The random path is
+// A single selected receiver can read one media item. The random path is
 // replaced on every load. Requests never select an upstream URL or header.
 struct CastRelay {
     using Text=std::string;
@@ -42,7 +42,7 @@ struct CastRelay {
     void clear(){reset();drop(listener);url.clear();path.clear();read={};size=0;}
     bool open(const Text& ip,const Text& device,const Text& type,int64_t length,Read source){
         clear();
-        if(!lan(ip) || !lan(device) || !source || type.rfind("audio/",0)!=0 || length<=0 ||
+        if(!lan(ip) || !lan(device) || !source || (type.rfind("audio/",0)!=0 && type!="video/mp4" && type!="video/webm") || length<=0 ||
            length>(1LL<<40) || type.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-/")!=Text::npos)return false;
         auto id=CompanionProtocol::randomId();
         if(id.empty())return false;

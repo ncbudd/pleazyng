@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included in Hub. Resolve only profile-owned audio items. Both metadata
+// Included in Hub. Resolve only profile-owned media items. Both metadata
 // and byte ranges use the existing private HTTPS transport without redirects.
     struct CastSource {
         string path,auth,mime;
         int64_t bytes=0;
+        string source{};
+    };
+    // A title never enters the audio queue or the music history. Keep the
+    // exact profile, server and parental decision attached to the choice.
+    struct CastItem : Song {
+        TitlePtr video;
+        unsigned gate=0;
+        CastItem()=default;
+        CastItem(const Song& song):Song(song){}
     };
     struct CastOutput {
-        Song song;
+        CastItem song;
+        string session,source;
+        bool reported=false,lastPaused=false;
+        HomeClock::time_point nextReport{};
         vector<Song> queue;
         size_t index=0;
         unsigned serial=0;
@@ -17,8 +29,13 @@
     } outputMusic;
     CastSender sender;
     std::shared_ptr<CastSource> castLookup;
-    static string castMime(string type){
+    static string castMime(string type,bool video=false){
         type=privateLower(type);
+        if(video){
+            if(type=="mp4" || type=="m4v")return "video/mp4";
+            if(type=="webm")return "video/webm";
+            return {};
+        }
         if(type=="mp3" || type=="mpeg")return "audio/mpeg";
         if(type=="m4a" || type=="mp4" || type=="alac")return "audio/mp4";
         if(type=="flac")return "audio/flac";
@@ -29,11 +46,12 @@
         return {};
     }
     static CastSource castFile(const string& provider,const string& id,const string& base,
-                               const string& auth,const string& data){
+                               const string& auth,const string& data,bool video=false){
         auto root=CompanionProtocol::parse(data);
         auto object=root.get();
         if(!object)return {};
         if(provider=="subsonic"){
+            if(video)return {};
             auto song=prop(prop(object,"subsonic-response"),"song");
             if(str(song,"id")!=id || cJSON_IsTrue(prop(song,"isVideo")))return {};
             return {base,{},castMime(str(song,"suffix")),Party::number(song,"size",1LL<<40)};
@@ -42,13 +60,15 @@
             auto items=prop(prop(object,"MediaContainer"),"Metadata");
             if(!cJSON_IsArray(items) || cJSON_GetArraySize(items)!=1)return {};
             auto song=items->child,media=prop(song,"Media");
-            if(str(song,"type")!="track" || str(song,"ratingKey")!=id || !cJSON_IsArray(media))return {};
+            auto type=str(song,"type");
+            if((video?(type!="movie" && type!="episode" && type!="clip"):type!="track") ||
+               str(song,"ratingKey")!=id || !cJSON_IsArray(media))return {};
             for(auto m=media->child;m;m=m->next){
                 auto parts=prop(m,"Part");
                 if(!cJSON_IsArray(parts) || cJSON_GetArraySize(parts)!=1)continue;
                 auto part=parts->child;
-                auto key=str(part,"key"),mime=castMime(str(part,"container"));
-                if(mime.empty())mime=castMime(str(m,"container"));
+                auto key=str(part,"key"),mime=castMime(str(part,"container"),video);
+                if(mime.empty())mime=castMime(str(m,"container"),video);
                 if(mime.empty() || key.rfind("/library/parts/",0)!=0 || key.find("..")!=string::npos ||
                    key.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ/_.-")!=string::npos)continue;
                 return {base+key,auth,mime,Party::number(part,"size",1LL<<40)};
@@ -56,13 +76,15 @@
             return {};
         }
         if((provider!="jellyfin" && provider!="emby") || str(object,"Id")!=id ||
-           str(object,"Type")!="Audio" || safeId(id).empty())return {};
+           safeId(id).empty() || cJSON_IsTrue(prop(object,"IsFolder")) || str(object,"PlayAccess")=="None")return {};
+        auto type=str(object,"Type");
+        if(video?(type!="Movie" && type!="Episode" && type!="Video"):type!="Audio")return {};
         auto sources=prop(object,"MediaSources");
         if(cJSON_IsArray(sources))for(auto s=sources->child;s;s=s->next){
-            auto source=safeId(str(s,"Id")),mime=castMime(str(s,"Container"));
+            auto source=safeId(str(s,"Id")),mime=castMime(str(s,"Container"),video);
             auto size=Party::number(s,"Size",1LL<<40);
             if(source.empty() || mime.empty() || size<=0 || cJSON_IsFalse(prop(s,"SupportsDirectStream")))continue;
-            return {base+"/Audio/"+id+"/stream?Static=true&MediaSourceId="+source,auth,mime,size};
+            return {base+(video?"/Videos/":"/Audio/")+id+"/stream?Static=true&MediaSourceId="+source,auth,mime,size,source};
         }
         return {};
     }
@@ -85,15 +107,67 @@
             },task.get()))return false;
         task.release();return true;
     }
-    bool castAuthorized(const Song& song){
-        return !song.scope.empty() && safeSong(song) && songIdentity(song.ref)==song.scope &&
+    static bool castVideoId(const TitlePtr& t){
+        return t && !t->folder && !t->live && canDownload(*t) &&
+            (t->provider=="plex" ? t->id.rfind("video:@",0)==0 && !plexScope(t->id).empty() :
+             t->id.rfind("i:",0)==0);
+    }
+    bool castPlayable(const CastItem& song){
+        if(!song.video)return safeSong(song);
+        const auto& t=song.video;
+        return castVideoId(t) && song.gate==parentalGeneration &&
+            song.ref=="evo://"+t->provider+"/"+t->id && song.title==t->title &&
+            Party::validText(song.title,256) && song.title.find("://")==string::npos;
+    }
+    bool castAuthorized(const CastItem& song){
+        return !song.scope.empty() && castPlayable(song) && songIdentity(song.ref)==song.scope &&
                profileStore.activeId()==outputMusic.profile && !needsCatalogPin() && !party.bound && group.id.empty();
     }
+    // Cast and local playback can overlap. Never change the provider player's
+    // chosen source, paused flag or session while reporting the remote video.
+    void castProgress(bool stop=false,bool finished=false){
+        auto& o=outputMusic;
+        auto& t=o.song.video;
+        if(!t || (stop && !o.reported) || !castAuthorized(o.song))return;
+        auto now=HomeClock::now();
+        if(!stop && o.reported && now<o.nextReport && o.lastPaused==sender.paused)return;
+        if(!stop)o.position=sender.position;
+        if(!std::isfinite(o.position) || o.position<0 || o.position>86400)return;
+        if(t->duration>0 && t->duration<=86400){
+            if(finished)o.position=double(t->duration);
+            if(o.position>t->duration+1)return;
+        }
+        bool plex=t->provider=="plex";
+        string base,auth,user,path,body;
+        if(!albumAuth(plex?"plex:"+plexScope(t->id):t->provider,base,auth,user) ||
+           base.find_first_of("?#")!=string::npos)return;
+        if(base.back()=='/')base.pop_back();
+        auto key=t->id.substr(t->id.rfind(':')+1);
+        auto ms=int64_t(o.position*1000);
+        if(plex){
+            path=base+"/:/timeline?ratingKey="+key+"&key=/library/metadata/"+key+
+                 "&state="+(stop?"stopped":sender.paused?"paused":"playing")+"&time="+std::to_string(ms);
+            if(t->duration>0 && t->duration<=86400)path+="&duration="+std::to_string(1000*t->duration);
+        }else{
+            if(o.session.empty() || safeId(o.source).empty())return;
+            path=base+"/Sessions/Playing"+(stop?"/Stopped":o.reported?"/Progress":"");
+            body=R"({"ItemId":")"+key+R"(","MediaSourceId":")"+o.source+R"(","PlaySessionId":")"+o.session+
+                 R"(","PlayMethod":"DirectPlay","CanSeek":true,"IsPaused":)"+(sender.paused?"true":"false")+
+                 R"(,"PositionTicks":)"+std::to_string(ms*10000)+"}";
+        }
+        const char* headers[]={"X-Pleazyng-Private: 1",auth.c_str(),"Content-Type: application/json"};
+        o.nextReport=now+std::chrono::seconds(10);
+        if(path.size()<EVO_NET_MAX_URL && !evo_net_request_async(plex?"GET":"POST",path.c_str(),
+            plex?nullptr:body.c_str(),headers,plex?2:3,[](int,int,const char*,size_t,void*){},nullptr)){
+            o.reported=!stop;o.lastPaused=sender.paused;
+        }
+    }
     void castEnd(bool failed=false){
+        castProgress(true,sender.phase==CastSender::Finished);
         castLookup.reset();sender.clear();outputMusic={};
         if(failed)sender.phase=CastSender::Failed;
     }
-    bool castPrepare(const Song& song){
+    bool castPrepare(const CastItem& song){
         string provider,id,base,auth,user,path,body;
         if(!castAuthorized(song) || !splitSource(song.ref,provider,id))return false;
         if(provider=="subsonic"){
@@ -111,9 +185,9 @@
         }
         castLookup=std::make_shared<CastSource>();
         outputMusic.resolving=true;
-        return castFetch(path,auth,{},[weak=std::weak_ptr<CastSource>(castLookup),provider,id,base,auth](string data){
+        return castFetch(path,auth,{},[weak=std::weak_ptr<CastSource>(castLookup),provider,id,base,auth,video=bool(song.video)](string data){
             if(auto result=weak.lock()){
-                *result=castFile(provider,id,base,auth,data);
+                *result=castFile(provider,id,base,auth,data,video);
                 if(!result->bytes)result->bytes=-1;
             }
         },body);
@@ -129,11 +203,15 @@
         o.index=size_t(next);o.song=o.queue[o.index];o.position=0;o.move=false;
         if(!castPrepare(o.song))castEnd(true);
     }
-    void castStart(Song song,const string& ip,string name,uint16_t port=8009,bool player=false){
+    void castStart(CastItem song,const string& ip,string name,uint16_t port=8009,bool player=false){
         castBrowser.close();
         castEnd();auto& o=outputMusic;
         o.song=song;o.profile=profileStore.activeId();o.name=std::move(name);o.serial=music.serial;
-        if(music.index<music.queue.size() && music.queue[music.index].ref==song.ref &&
+        if(song.video){
+            o.session=CompanionProtocol::randomId();
+            if(song.video->resume>0 && song.video->resume<=86400 &&
+               (song.video->duration<=0 || song.video->resume<song.video->duration))o.position=song.video->resume;
+        }else if(music.index<music.queue.size() && music.queue[music.index].ref==song.ref &&
            music.queue[music.index].scope==song.scope){
             o.queue=music.queue;o.index=music.index;o.one=music.one;o.repeat=music.repeat;
             o.move=music.bound && music.expected==song.ref;
@@ -155,9 +233,11 @@
             }else sender.pump();
         }
         if(sender.phase==CastSender::Ready && !o.resolving && !castPrepare(o.song))castEnd(true);
-        if(sender.phase==CastSender::Finished && !o.resolving)castSkip(1,true);
+        if(sender.phase==CastSender::Finished && !o.resolving){
+            if(o.song.video)castEnd();else castSkip(1,true);
+        }
         if(castLookup && castLookup->bytes && sender.phase!=CastSender::Failed){
-            auto src=std::move(castLookup);o.resolving=false;
+            auto src=std::move(castLookup);o.resolving=false;o.source=src->source;
             if(o.move){
                 o.move=music.bound && music.serial==o.serial && music.expected==o.song.ref;
                 if(o.move)o.position=music.ticks/10000000.;
@@ -168,6 +248,10 @@
                       auto range="Range: bytes="+std::to_string(first)+"-"+std::to_string(last);
                       return castFetch(src->path,src->auth,range,std::move(reply));
                   }))castEnd(true);
+        }
+        if(sender.phase==CastSender::Playing && o.song.video){
+            o.position=sender.position;
+            castProgress();
         }
         if(sender.phase==CastSender::Playing && !sender.paused && !o.resolving && o.move){
             if(music.bound && o.serial==music.serial && music.expected==o.song.ref)music.pauseOnAck=true;
@@ -184,19 +268,44 @@
            page.rows.front().kind!="speaker-current")castPicker(o.song,false);
     }
     CastDiscovery castBrowser;
-    Song castChoice;
+    CastItem castChoice;
+    void videoOutput(const TitlePtr& t){
+        if(!castVideoId(t))return;
+        auto ref="evo://"+t->provider+"/"+t->id;
+        auto owner=songIdentity(ref);
+        if(owner.empty())return;
+        add("Play on",t->resume>0?"Resume on a Cast device":"Play on a Cast device","Cast",[this,t,ref,owner]{
+            if(!outputMusic.profile.empty()){castMenu();return;}
+            parentalAuthorize(true,t->rating,[this,t,ref,owner]{
+                CastItem choice(Song{ref,t->title,owner});
+                choice.video=t;choice.gate=parentalGeneration;
+                if(owner!=songIdentity(ref) || !castPlayable(choice)){page.hint="Reopen this title to cast";return;}
+                castPicker(choice);
+            },ref);
+        });
+    }
+    void castHere(const CastItem& item,double start,bool remote){
+        auto video=item.video;
+        if(!video || !castPlayable(item) || item.scope!=songIdentity(item.ref) || needsCatalogPin() ||
+           (remote && (!castAuthorized(item) || outputMusic.song.ref!=item.ref)))return;
+        auto ref=item.ref;
+        if(!ProviderHostScreen::launchRecent(ref.c_str(),video->title.c_str(),start)){
+            page.hint="Could not start playback on this TV";return;
+        }
+        if(remote){castProgress(true);sender.control("STOP");}
+    }
     void castMenu(bool remember=true){
         int cursor=remember?0:page.pos;
         auto& o=outputMusic;
         show("Play on",o.name,remember);page.castControls=true;page.outputSheet=true;
         if(sender.phase==CastSender::Idle || sender.phase==CastSender::Failed){
-            page.hint=sender.phase==CastSender::Failed?"Cast disconnected. Check the device and audio format.":"Casting stopped";
+            page.hint=sender.phase==CastSender::Failed?"Cast disconnected. Check the device and media format.":"Casting stopped";
             page.castControls=false;
-            add("Back","Return to Music","",[this]{back();});return;
+            add("Back","Return to the previous screen","",[this]{back();});return;
         }
         if(sender.phase==CastSender::Confirm){
             page.hint="Confirm the receiver and its SHA-256 fingerprint";
-            add(sender.device+"   ·   "+o.name,"Stream this track and queue on your local network","Cast",
+            add(sender.device+"   ·   "+o.name,o.song.video?"Stream this video on your local network":"Stream this track and queue on your local network","Cast",
                 [this,cert=sender.fingerprint]{if(!sender.approve(cert))castEnd(true);});
             for(int i=0;i<2;i++)add(sender.fingerprint.substr(i*32,32),"","",[this]{page.pos=0;});
             add("Cancel","Keep playing here","",[this]{castEnd();back();});
@@ -211,7 +320,10 @@
             command("Back 10 seconds","SEEK",-10);command("Forward 10 seconds","SEEK",10);
             if(o.index || o.repeat)add("Previous","Play the previous track","",[this]{castSkip(-1);});
             if(o.index+1<o.queue.size() || o.repeat)add("Next","Play the next track","",[this]{castSkip(1);});
-            add("This TV","Resume this song on the console","",[this]{
+            if(o.song.video)add("This TV","Resume this video on the console","",[this]{
+                castHere(outputMusic.song,sender.position,true);
+            });
+            else add("This TV","Resume this song on the console","",[this]{
                 auto& state=outputMusic;
                 if(!castAuthorized(state.song) || state.index>=music.queue.size() ||
                    music.queue[state.index].ref!=state.song.ref || music.queue[state.index].scope!=state.song.scope){
@@ -228,7 +340,7 @@
     }
     unsigned castReturn=0;
     double castPosition=0;
-    void castOptions(Song song){
+    void castOptions(CastItem song){
         show("Advanced","Manual connection, allow playback on this device");
         page.outputSheet=true;
         add("Enter an address","Cast to a private IPv4 address","",[this,song]{
@@ -241,7 +353,7 @@
         add("Companion remote","Pair a phone for music control and group playback","",[this]{companionSettings();});
         page.rows.back().kind="advanced";
     }
-    void castPicker(Song song,bool remember=true){
+    void castPicker(CastItem song,bool remember=true){
         int cursor=remember?0:page.pos;
         if(remember){
             castChoice=song;
@@ -249,7 +361,7 @@
             if(sender.phase==CastSender::Idle)castBrowser.start();
         }
         auto opened=remember?HomeClock::now():page.sheetOpened;
-        show("Play on","Choose where the music plays",remember);
+        show("Play on",song.video?"Choose where the video plays":"Choose where the music plays",remember);
         page.outputSheet=true;page.castPicker=true;page.sheetOpened=opened;
         if(sender.phase!=CastSender::Idle && sender.phase!=CastSender::Failed){
             add(outputMusic.name,"Playing here","",[this]{castMenu();});
@@ -257,7 +369,8 @@
         }else{
             bool playing=music.bound && music.expected==song.ref;
             add("This TV",playing?"Playing here":"Play on this device","",[this,song]{
-                if(music.bound && music.expected==song.ref)back();
+                if(song.video)castHere(song,std::max<int64_t>(0,song.video->resume),false);
+                else if(music.bound && music.expected==song.ref)back();
                 else if(song.scope==songIdentity(song.ref))playSongs({song},0,false);
             });
             page.rows.back().kind=playing?"tv-current":"tv";
@@ -318,6 +431,7 @@
             out.hint=o.name+"   ·   "+o.song.title;
             addRow("tv","This TV","Resume on the console","tv",[&]{
                 if(!castAuthorized(o.song))return;
+                if(o.song.video){castHere(o.song,sender.position,true);close();return;}
                 if(music.bound && music.expected==o.song.ref && p && p->isActive()){
                     p->seekTo(sender.position);p->setPaused(false);
                 }else{
@@ -338,7 +452,7 @@
         }else if(sender.phase==CastSender::Confirm){
             out.hint="Check the receiver and its SHA-256 fingerprint";
             addRow("approve:"+sender.fingerprint,sender.device+"   ·   "+o.name,
-                   "Stream this track and queue on your local network","cast",[&]{
+                   o.song.video?"Stream this video on your local network":"Stream this track and queue on your local network","cast",[&]{
                 if(!sender.approve(sender.fingerprint))castEnd(true);
             });
             for(int i=0;i<2;i++)addRow("print",sender.fingerprint.substr(i*32,32),"","cast",[&]{out.cursor=0;});
