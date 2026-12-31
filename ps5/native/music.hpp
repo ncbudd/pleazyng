@@ -224,6 +224,10 @@
             if(music.bound || HomeClock::now()>music.deadline)detachQueue();
             return;
         }
+        if(castReturn){
+            if(castReturn==music.serial && castPosition>0)player->seekTo(castPosition);
+            castReturn=0;
+        }
         auto previous=music.ticks;
         double seconds=player->getPositionSeconds();
         music.ticks=seconds>=0 && seconds<=31536000?static_cast<long long>(seconds*10000000.):0;
@@ -440,7 +444,8 @@
         loadMusic();shelf("Music",true);
         add("Play queue",music.queue.empty()?"Start with a track or album":music.queue[music.index].title,
             std::to_string(music.queue.size()),[this]{trackList("");});
-        if(music.index<music.queue.size())speakerLink(music.queue[music.index]);
+        if(!outputMusic.profile.empty())add("Play on",outputMusic.name,"Cast",[this]{castMenu();});
+        else if(music.index<music.queue.size())speakerLink(music.queue[music.index]);
         add("Playlists","Saved on this console","",[this]{playlists();});
         add("Listening history","Tracks played from the queue","",[this]{listeningHistory();});
         if(!music.history.empty())add("Mix from history","Shuffle recently played tracks","",[this]{

@@ -56,6 +56,25 @@ The encrypted loopback test covers both leadership directions, stale
 anchors, retired sessions and a changed queue. It does not measure speaker
 latency or provide sample-accurate synchronization.
 
+Music → Play on and Now Playing → More → Speakers share the TV output
+sheet. Cast v2 discovers private IPv4 receivers with DNS-SD or accepts a
+manual address. The user confirms the selected endpoint and its TLS
+certificate fingerprint on each connection. This is manual trust, without
+Google device attestation. The sender launches the Default Media Receiver.
+It serves one selected track at a time over a temporary LAN HTTP endpoint
+restricted to the receiver address and an unpredictable URL. Provider
+credentials remain on the PS5. The source must support authenticated HTTPS
+byte ranges, a known length and a format the receiver can play directly.
+The console must remain running. Receiver queue persistence, automatic
+session recovery across restart and video casting are separate work.
+
+The controller suite runs a local TLS receiver with synthetic bytes. It
+exercises a fragmented reply, app launch, buffering, seek, transport and
+range requests. The draw-list fixture checks the 530-unit sheet, 44-unit
+two-line focus row, text bounds and selected state at three sizes against
+the geometry of `mus-07-speakers-1200.png`. Geometry checks do not certify
+pixel identity.
+
 For a frame comparison install Pillow and run
 `python3 ps5/compare_tv.py /path/to/captures --screen onb-01-welcome-1200.png`.
 Use the same filename, pixel dimensions, focus, media fixture, theme, language
@@ -96,7 +115,7 @@ fixtures that need a matching test harness.
 | D01–D03 | Per-profile download roots, file-linked progress for new server downloads, resumable original files with a strong server validator, server snapshot comparison, sequential batch sync that resumes after conflict review, retry or skipping an item, revalidation before overwrite, account matching, retry and concurrent playback protection. | Verify Plex timeline and Jellyfin-family stop reports on live services. Existing files lack a reliable source link. Servers can still change between the last check and the write. Cross-device download management, downloads without a strong validator and non-library enclosure resume remain open. |
 | G01–G02 | Per-profile host pairing directory and controller settings, bitrate requests wired to both direct clients, separate suspension and floating-pane editing shortcuts, neutral input and held-button suppression, per-button mapping, stick and trigger exchange, dead zones, camera sensitivity and direct feedback controls. | Measure negotiated rate and latency with real hosts. Exercise motion, touch, reconnects, rumble, trigger effects and host-side input profiles. |
 | V02, V07, V09 | L3 OSD, paused timestamp-based frame stepping, profile bookmarks, A/B loop, playback position, sleep timer, audio and subtitle offsets, decoded volume boost, per-profile ten-band PCM equalizer with preamp and headroom compensation, a separate 32-band parametric editor with peak and shelf filters and profile backups, pitch-preserving PCM speed control, renderer zoom, dialogue navigation, two-point external subtitle correction, cue text and timing edits, undo/redo, version history, USB SRT export and attachment of saved versions to Plex, Jellyfin and Emby. | Test A/V sync, decoder throughput at high rates, exports and the HDMI receiver on hardware. Check reverse seeks across long GOPs and audio resumption on hardware. Speech translation, group audio correction and shader workflows remain open. |
-| F04, B04, M03 | Library tabs follow the Flutter settle interval, type size, padding and selected indicator. The music client handles OpenSubsonic API keys and salted username/password sign-in, library and radio queries, playlist editing and server-wide visibility. Jellyfin and Emby support session discovery, play, queue and current-track transfer with playback confirmation. Plex music supports received playlists, whole-invitation decisions and owner-verified individual grants and revocation. | Check rapid focus movement on real controllers, verify direct OpenSubsonic playback against authenticated servers and compare actual reference frames. Verify sharing with a real Plex Home administrator, restricted member and second server. Validate phone pairing on hardware. Verify group audio alignment across real outputs. Check transfer to Cast through the paired phone. |
+| F04, B04, M03 | Library tabs follow the Flutter settle interval, type size, padding and selected indicator. The music client handles OpenSubsonic API keys and salted username/password sign-in, library and radio queries, playlist editing and server-wide visibility. Jellyfin and Emby support session discovery, play, queue and current-track transfer with playback confirmation. Plex music supports received playlists, whole-invitation decisions and owner-verified individual grants and revocation. | Check rapid focus movement on real controllers, verify direct OpenSubsonic playback against authenticated servers and compare actual reference frames. Verify sharing with a real Plex Home administrator, restricted member and second server. Validate phone pairing on hardware. Verify group audio alignment across real outputs. Check both direct LAN Cast and transfer through the paired phone. |
 | F01, D01, M02, V09 | Download actions above a full-width list, live queue progress, separate local playlist actions and track list, full-height More drawer with automatic advance and aspect controls. The drawer reads its width, fill and dimming from Flutter. It uses the TV grouping, switch, glyphs and choice lists, a 250 ms entry with reduced motion support, conditional speed and next-episode rows, and a scrolling Advanced list with track, chapter, information and statistics actions. The host draw-list test checks focus and glyph bounds in English, French and German at all three text sizes. | Compare to the matching Flutter states with identical assets, including artwork, fonts, focus transitions and service-specific choices. The layouts and control sets still differ. |
 | V10, L07, X06 | Host-side checks only in this change set | Collect console captures, HDMI observations, input latency, sustained frame pacing and simultaneous stream measurements. |
 
@@ -230,7 +249,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   persistence fails. Provider action, offline recovery and Flutter workflow
   comparisons remain open.
 - **Music:** native PS5 supports local/server albums, playlists, queues and
-  playback. OpenSubsonic supports an API key with optional encrypted profile storage, artist and album search,
+  playback. OpenSubsonic supports an API key or username/password with optional encrypted profile storage, artist and album search,
   recent albums, songs, editable playlists, server-wide sharing, favorites
   and similar-song stations. Jellyfin and Emby support current-track handoff
   to a controllable session for the same user. Plex music libraries support
@@ -240,7 +259,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   Play on and select the Cast entry for the paired device. The phone chooses
   the receiver and takes the PS5 queue through Music Connect before selecting
   Cast. Canceling the chooser leaves the source alone. A failed Cast switch
-  after handoff can leave the queue on the phone. No native Cast SDK runs on PS5.
+  after handoff can leave the queue on the phone. The PS5 also has its own Cast v2 sender for direct LAN playback without a phone.
   The PS5 renderer reads the Flutter music layout constants during integration.
   Host draw tests check cover art, matching album thumbnails, play button
   and seek geometry. Independent artwork for other albums and exact frame

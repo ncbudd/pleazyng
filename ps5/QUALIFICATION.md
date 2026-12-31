@@ -70,6 +70,8 @@ The normal controller suite simulates account responses. It exercises the app HT
 
 7. Open Sleep timer in Now Playing and check Off, 15 minutes, 30 minutes, 60 minutes and End of track. Start a timed sleep, advance automatically and jump with both the controller and phone. Check that the deadline survives without restarting. Test End of track with repeat enabled. Stop and play an unrelated video or switch profiles and confirm the sleep setting does not follow.
 
+7. From a server track, open Play on. Repeat from Now Playing → More → Speakers. Find a receiver on the LAN, then try a manual address. Cancel at fingerprint confirmation. Check that the TV still plays. Confirm a known receiver. Verify buffering does not pause the TV before a PLAYING acknowledgement for that same track. Seek, pause, resume, advance across two tracks, return to This TV and stop. Repeat with another app taking the output and with a provider sign-out. Old track URLs and requests from other addresses must fail. Do not save media URLs, pairing codes, server tokens or passwords in the evidence.
+
 ## Companion remote
 
 1. In Settings → Remote and buttons → Companion remote, choose the same account as the phone. Use a private IPv4 network. Test Plex Home, direct Plex, Jellyfin and Emby separately. Check discovery and manual connection to the displayed address and port. Enter the eight groups of four hexadecimal digits. Confirm that connecting hides the code, Circle hides it early and it disappears after two minutes. The pairing itself lasts until forgotten or replaced.

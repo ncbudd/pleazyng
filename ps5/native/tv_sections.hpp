@@ -236,6 +236,26 @@
            (reading && !toolsOpen) || mosaic.active)return false;
         out={};
         out.title=page.title;out.hint=page.hint;
+        if(page.outputSheet){
+            out.outputSheet=true;out.total=int(page.rows.size());
+            int count=appearance.textSize?9:12;
+            out.first=std::clamp(page.pos-count/2,0,std::max(0,out.total-count));
+            for(int i=out.first;i<std::min(out.total,out.first+count);++i){
+                auto &r=page.rows[i];
+                out.rows.push_back({r.label,r.detail,r.kind,i==page.pos});
+            }
+            if(!appearance.still && page.sheetOpened!=HomeClock::time_point{}){
+                float t=std::clamp(std::chrono::duration<float>(HomeClock::now()-page.sheetOpened).count()*4,0.f,1.f);
+                // NgKit.ease is Cubic(0.2, 0, 0, 1). Invert the x-coordinate.
+                float low=0,high=1;
+                for(int i=0;i<14;i++){
+                    float k=(low+high)*.5f;
+                    if(.6f*k*(1-k)*(1-k)+k*k*k<t)low=k;else high=k;
+                }
+                out.sheetProgress=t>=1?1:low*low*(3-2*low);
+            }
+            return true;
+        }
         if(page.route==Route::Setup && page.rows.size()>1){
             out.setup=true;
             out.total=int(page.rows.size())-1;

@@ -97,7 +97,8 @@ struct Panel {
     std::vector<std::string> steps;
     std::string clock;
     bool setup=false,policy=false;
-    bool downloads=false,queue=false;
+    bool downloads=false,queue=false,outputSheet=false;
+    float sheetProgress=1;
     int historyTab=-1,historyTabs=0;
     std::string historyCount;
     int percent=-1;

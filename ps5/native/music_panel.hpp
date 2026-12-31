@@ -14,8 +14,17 @@ namespace plztv {
 // and playback URLs stay in the profile's queue on the application thread.
 struct MusicPanel {
     enum Button { Shuffle, Previous, Play, Next, Repeat, Words, Queue, More, Count };
-    enum Command { Refresh, RestoreScene, SaveScene, ToggleGroup, ChangeShuffle, CycleRepeat, Jump, Earlier, Later, Remove, Advance, Rewind };
+    enum Command { Refresh, RestoreScene, SaveScene, ToggleGroup, OpenOutputs, PickOutput, CloseOutputs, ChangeShuffle, CycleRepeat, Jump, Earlier, Later, Remove, Advance, Rewind };
     enum Focus { Controls, Bar, Upcoming, List, Lines, Follow, Transport };
+    struct Outputs {
+        struct Line {std::string title,description,badge;bool selected=false;};
+        std::vector<Line> rows;
+        std::string title,hint;
+        int first=0,total=0,cursor=0;
+        bool visible=false,strongFocus=false;
+        float sheetProgress=1;
+        int textSize=0;
+    } outputs;
     Visualizer visualizer;
     Focus focus=Controls;
     int button=Play,selected=0,index=0,total=0,first=0,repeat=0;

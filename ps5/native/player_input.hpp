@@ -187,6 +187,8 @@ static bool plz_player_input(IPlaybackController *p,uint32_t& pressed){
         // Reuse the player's normal shortcuts, including modal navigation,
         // chapter checks and statistics state owned by PlayerScreen.
         switch(tools.redirect){
+        case Tools::Speakers:
+            pleazyng_music_panel(plztv::musicPanel,plztv::MusicPanel::OpenOutputs);return true;
         case Tools::Scene:{
             auto& m=plztv::musicPanel;
             pleazyng_music_panel(m,plztv::MusicPanel::RestoreScene);

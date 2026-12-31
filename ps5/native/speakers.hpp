@@ -89,7 +89,7 @@
         });
     }
     void speakerActions(Song song,Receiver target){
-        show(target.name,song.title);
+        show(target.name,song.title);page.outputSheet=true;
         auto revision=music.serial;
         bool move=music.bound && music.expected==song.ref;
         auto option=[this,song,target,revision](string label,string cmd,bool transfer){
@@ -108,11 +108,12 @@
     void speakers(Song song,bool remember=true){
         receivers(song,[this,song,remember](vector<Receiver> devices){
             show("Speakers",devices.empty()?"No controllable audio players for this user":song.title,remember);
+            page.outputSheet=true;
             add("Refresh","Look for available devices","",[this,song]{speakers(song,false);});
             for(auto &r:devices)add(r.name,"Server playback","",[this,song,r]{speakerActions(song,r);});
         });
     }
     void speakerLink(const Song& song){
-        if(song.ref.rfind("evo://jellyfin/a:",0)==0 || song.ref.rfind("evo://emby/a:",0)==0)
-            add("Speakers","Play on another device",song.title,[this,song]{speakers(song);});
+        if(!song.scope.empty() && safeSong(song))
+            add("Play on","Play on another device",song.title,[this,song]{castPicker(song);});
     }

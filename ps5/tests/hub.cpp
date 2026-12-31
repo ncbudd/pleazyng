@@ -725,6 +725,7 @@ static void musicChecks(){
     auto click=[&](string label){
         auto &rows=h.page.rows;
         auto it=std::find_if(rows.begin(),rows.end(),[&](auto &r){return r.label==label;});
+        if(it==rows.end())std::fprintf(stderr,"Missing %s in %s\n",label.c_str(),h.page.title.c_str());
         assert(it!=rows.end());h.page.pos=int(it-rows.begin());h.input(evo::PadButtons::Cross);
     };
     click("Music");
@@ -740,6 +741,7 @@ static void musicChecks(){
         bool isLiveSource(){return false;}
         bool paused=false;
         void setPaused(bool p){paused=p;}
+        void seekTo(double){}
         double getPositionSeconds(){return 12.5;}
         string getCurrentFilePath(){return evo::Application::getInstance().played;}
         Source& getSource(){return source;}
@@ -835,6 +837,27 @@ static void musicChecks(){
     player.source={"plex","track:@first:777"};h.musicTick(&player,false);
     assert(h.music.bound && h.musicFinished() && evo::ProviderHostScreen::promoted=="evo://jellyfin/a:1234");
     player.source={"jellyfin","a:1234"};h.musicTick(&player,false);assert(h.music.bound);
+    auto mediaFile=Hub::castFile("plex","12","https://media.example","header",
+        R"({"MediaContainer":{"Metadata":[{"type":"track","ratingKey":"12","Media":[{"Part":[{"key":"/library/parts/123/file.mp3","size":3000,"container":"mp3"}]}]}]}})");
+    assert(mediaFile.mime=="audio/mpeg" && mediaFile.bytes==3000 && mediaFile.path=="https://media.example/library/parts/123/file.mp3");
+    assert(Hub::castFile("plex","12","https://media.example","header",
+        R"({"MediaContainer":{"Metadata":[{"type":"track","ratingKey":"12","Media":[{"Part":[{"key":"https://foreign/","size":3000,"container":"mp3"}]}]}]}})").path.empty());
+    assert(Hub::castFile("emby","42","https://server","auth",
+        R"({"Id":"42","Type":"Audio","MediaSources":[{"Id":"live","Container":"flac","Size":8192}]})").path==
+        "https://server/Audio/42/stream?Static=true&MediaSourceId=live");
+    assert(Hub::castFile("subsonic","12","https://server/stream","",
+        R"({"subsonic-response":{"song":{"id":"12","size":7000,"suffix":"ogg"}}})").mime=="audio/ogg");
+    assert(h.sender.phase==CastSender::Idle);
+    auto beforePicker=h.page;
+    h.castChoice=h.music.queue[3];h.castPicker(h.castChoice,false);
+    plztv::Panel outputs;
+    assert(h.panelView(outputs) && outputs.outputSheet && outputs.rows[0].badge=="tv-current");
+    click("Advanced");assert(h.page.outputSheet && h.page.rows.size()==2);h.back();
+    h.outputMusic.profile=h.profileStore.activeId();
+    assert(h.castPrepare(h.music.queue[3]) && url.find("Items/1234?Fields=MediaSources")!=string::npos);
+    reply(R"({"Id":"1234","Type":"Audio","MediaSources":[{"Id":"audio","Container":"flac","Size":1200}]})");
+    assert(h.castLookup && h.castLookup->bytes==1200);
+    h.castEnd();h.page=std::move(beforePicker);
     const char *receiver=R"([{"Id":"session","UserId":"user1","DeviceId":"one","DeviceName":"Lounge","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"]},{"Id":"blocked","UserId":"user2","DeviceId":"two","DeviceName":"Other user","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"]}])";
     h.speakers(h.music.queue[3]);assert(url=="https://jelly.example.org/media/Sessions?ControllableByUserId=user1");
     reply(receiver);assert(h.page.rows.size()==2);click("Lounge");click("Move playback");
@@ -1485,6 +1508,10 @@ static void musicPeerFixture(){
                 protocol.beacon("192.168.1.2",5151,1800000000).c_str());
     std::fflush(stdout);
     CompanionPlayer p;p.active=false;
+    plztv::MusicPanel panel;panel.outputs.visible=true;
+    h.playerOutputs(panel,plztv::MusicPanel::Refresh,&p);
+    assert(panel.outputs.rows.size()==1 && panel.outputs.rows.front().selected);
+    h.playerOutputs(panel,plztv::MusicPanel::PickOutput,&p);assert(!panel.outputs.visible);
     bool stopped=false;
     auto until=Hub::HomeClock::now()+std::chrono::seconds(20);
     while(Hub::HomeClock::now()<until){

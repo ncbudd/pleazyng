@@ -48,6 +48,8 @@ inline constexpr char plz_trakt_client[]="";
 #include "cJSON.h"
 #include "private_gateway.hpp"
 #include "companion_host.hpp"
+#include "cast.hpp"
+#include "cast_discovery.hpp"
 #include "playback_tools.hpp"
 #include "tempo.h"
 #include "find_next_state.hpp"
@@ -183,8 +185,9 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     std::shared_ptr<Browse> browse=nullptr;
     Route route=Route::Other;
     int section=-1;
-    bool sectionRoot=false,companionMenu=false;
+    bool sectionRoot=false,companionMenu=false,outputSheet=false,castPicker=false,castControls=false;
     string queryText{};
+    std::chrono::steady_clock::time_point sheetOpened{};
     int key=0;
     bool keyboard=true,splitSearch=false;
     Action options{},find{},hold{};
@@ -1734,6 +1737,7 @@ struct Hub {
 #include "plex_sharing.hpp"
 #include "music_history.hpp"
 #include "history_peer.hpp"
+#include "cast_music.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);

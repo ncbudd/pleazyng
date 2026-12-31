@@ -534,11 +534,13 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
 // Draw native navigation inside the same stage as Home, gallery and details.
 // Page owns the rows. Only the visible window is copied across the UI boundary.
 #include "history_draw.hpp"
+#include "speakers_draw.hpp"
 extern "C" bool pleazyng_panel_view(plztv::Panel*);
 #include "welcome_draw.hpp"
 static bool pleazyngPanel(DrawList &list,const Context &ctx){
     plztv::Panel v;
     if(!pleazyng_panel_view(&v))return false;
+    if(v.outputSheet){pleazyngSpeakers(list,ctx.fonts,v,*pleazyng_appearance());return true;}
     if(v.setup){
         pleazyngWelcome(list,ctx.fonts,v,pleazyng_appearance()->strongFocus);
         if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))

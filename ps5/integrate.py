@@ -946,6 +946,12 @@ bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command co
         auto data=panel.visualizer.setting();
         return !pleazyng_profile_credentials_write("visualizer",data.c_str(),data.size());
     }
+    if(command==plztv::MusicPanel::OpenOutputs || command==plztv::MusicPanel::CloseOutputs ||
+       command==plztv::MusicPanel::PickOutput ||
+       (command==plztv::MusicPanel::Refresh && panel.outputs.visible)){
+        h.playerOutputs(panel,command,evo::Application::getInstance().getPlaybackController());
+        if(command!=plztv::MusicPanel::Refresh)return true;
+    }
     if(command==plztv::MusicPanel::ToggleGroup)
         return h.toggleGroup(evo::Application::getInstance().getPlaybackController());
     if(command==plztv::MusicPanel::Refresh){
@@ -975,6 +981,7 @@ extern "C" void pleazyng_background(){
     h.partyTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
+    h.outputTick();
     using Remote=plz::CompanionHost;
     auto event=h.companionTick();
     if(event.action==Remote::None && !h.companion.enabled() && h.group.id.empty())return;

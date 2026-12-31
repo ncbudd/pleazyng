@@ -46,6 +46,13 @@ static bool plz_music_input(PlzEngine& engine,uint32_t pressed,uint64_t now){
     plz_music_update(engine);
     if(!pressed)return true;
     m.notice.clear();
+    if(m.outputs.visible){
+        auto& out=m.outputs;
+        if(pressed&Circle)pleazyng_music_panel(m,Panel::CloseOutputs);
+        else if(pressed&(Up|Down))out.cursor=std::clamp(out.cursor+(pressed&Up?-1:1),0,std::max(0,out.total-1));
+        else if(pressed&Cross)pleazyng_music_panel(m,Panel::PickOutput);
+        return true;
+    }
     if(m.visualizer.visible){
         using V=plztv::Visualizer;
         auto& scene=m.visualizer;

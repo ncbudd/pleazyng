@@ -61,6 +61,24 @@ int main(int argc,char** argv){
                std::abs(q.rect[2]-(1920-contentLeft-contentRightInset))<.1f)focus=true;
         }
         assert(focus);
+        Panel output;output.title="Play on";output.hint="Choose where the music plays";
+        output.rows={{"This TV","Playing here","tv-current",true},{"Kitchen","Android","speaker"},
+            {"Office","Linux","speaker"},{"Cast to a device","","cast"},
+            {"Advanced","Manual connection, allow playback on this device","advanced"}};
+        while(output.rows.size()<(mode?9u:12u))output.rows.push_back({std::string(200,'W'),std::string(200,'W'),"speaker"});
+        output.total=32;
+        hui::gfx::DrawList sheet;
+        overlay::pleazyngSpeakers(sheet,ctx.fonts,output,a);
+        bool selected=false;
+        for(auto& q:sheet.instances()){
+            if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                assert(q.rect[0]>=1072 && q.rect[0]+q.rect[2]<=1920);
+                assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+            }
+            if(std::abs(q.rect[0]-1094.4f)<.1f && std::abs(q.rect[1]-128.f)<.1f &&
+               std::abs(q.rect[2]-803.2f)<.1f && std::abs(q.rect[3]-(mode?93.f:70.4f))<.1f)selected=true;
+        }
+        assert(selected);
     }
     scale=1;
     auto& t=playbackTools;

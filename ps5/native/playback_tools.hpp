@@ -15,10 +15,10 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, LyricPanel, Scene, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Volume, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, LyricPanel, Speakers, Scene, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Volume, Gain, Equalizer, Parametric, Review, AudioTracks, SubtitleTracks, Chapters, Information, Statistics, Step, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
-        static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Lyrics","Visualizer","Zoom",
+        static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Lyrics","Speakers","Visualizer","Zoom",
                                      "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume","Volume boost","Equalizer","Parametric EQ","Subtitle editor",
                                      "Audio track","Subtitles","Chapters","File information","Playback statistics","Frame step","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
@@ -46,7 +46,7 @@ struct PlaybackTools {
         return lo*lo*(3-2*lo);
     }
     bool visible(int row)const{
-        return ((row!=LyricPanel && row!=Scene) || showLyrics) && (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
+        return ((row!=LyricPanel && row!=Speakers && row!=Scene) || showLyrics) && (row!=Speed || showSpeed) && (row!=AutoNext || showNext) && (row!=Chapters || showChapters);
     }
     // Leave space for section headings, the preview and the help footer.
     // The same visibility rules apply to drawing and D-pad traversal.
@@ -407,8 +407,8 @@ struct PlaybackTools {
             break;
         }
         case LyricPanel:if(select && showLyrics)lyrics=e.lyrics();break;
-        case Scene:
-            if(select && showLyrics){opened=false;redirect=Scene;}
+        case Speakers:case Scene:
+            if(select && showLyrics){opened=false;redirect=selection;}
             break;
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
