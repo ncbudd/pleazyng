@@ -4318,6 +4318,12 @@ jobs:
           }
           $bin >> $env:GITHUB_PATH
 
+      - name: Provision and verify pinned Windows build tools
+        shell: pwsh
+        run: |
+          .\windows\tool\prepare-build-toolchain.ps1
+          .\windows\tool\prepare-build-toolchain.ps1 -VerifyOnly
+
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -4326,12 +4332,6 @@ jobs:
           verify-signature: true
           force-download: true
           architecture: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
-
-      - name: Provision and verify pinned Windows build tools
-        shell: pwsh
-        run: |
-          .\windows\tool\prepare-build-toolchain.ps1
-          .\windows\tool\prepare-build-toolchain.ps1 -VerifyOnly
 
       - name: Cache Windows native dependencies
         id: windows-native-cache

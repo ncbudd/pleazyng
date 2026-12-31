@@ -43,6 +43,7 @@ WINDOWS_TORRENT_DEPENDENCIES_DOWNLOADER = (
     WORKFLOW.parents[2] / "windows/tool/download-pinned-torrent-dependencies.ps1"
 )
 WINDOWS_TOOLCHAIN_LOCK = WORKFLOW.parents[2] / "windows/tool/build-toolchain.lock.json"
+WINDOWS_TOOLCHAIN_HELPER = ROOT / "windows/tool/prepare-build-toolchain.ps1"
 PLEZY_TORRENT_CMAKE = WORKFLOW.parents[2] / "packages/plezy_torrent/src/CMakeLists.txt"
 WEBOS_CANDIDATE_BUILDER = ROOT / "tools/webos/build_release_candidate.sh"
 WEBOS_IPK_BUILDER = ROOT / "tools/webos/build_ipk.sh"
@@ -260,6 +261,14 @@ require(
 
 def validate_windows_jni_jdk(block: str, context: str) -> None:
     setup_java = named_step(block, "Setup Java")
+    provision_tools = named_step(block, "Provision and verify pinned Windows build tools")
+    require(
+        bool(provision_tools)
+        and "prepare-build-toolchain.ps1" in provision_tools
+        and block.find("name: Provision and verify pinned Windows build tools")
+        < block.find("name: Setup Java"),
+        f"{context} must provision pinned GnuPG before signature-verified Java setup",
+    )
     require(
         "uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0"
         in setup_java
@@ -516,10 +525,27 @@ plezy_torrent_cmake = (
 windows_toolchain_lock = {}
 if WINDOWS_TOOLCHAIN_LOCK.is_file():
     windows_toolchain_lock = json.loads(WINDOWS_TOOLCHAIN_LOCK.read_text(encoding="utf-8"))
+windows_gnupg_pin = windows_toolchain_lock.get("gnupg", {})
+windows_toolchain_helper = (
+    WINDOWS_TOOLCHAIN_HELPER.read_text(encoding="utf-8")
+    if WINDOWS_TOOLCHAIN_HELPER.is_file()
+    else ""
+)
 windows_winsparkle_pin = windows_toolchain_lock.get("winSparkle", {})
 windows_sdl3_pin = windows_toolchain_lock.get("sdl3", {})
 windows_boost_pin = windows_toolchain_lock.get("boost", {})
 windows_libtorrent_pin = windows_toolchain_lock.get("libtorrent", {})
+require(
+    windows_gnupg_pin.get("version") == "2.5.24"
+    and windows_gnupg_pin.get("filename") == "gnupg-w32-2.5.24_20260923.exe"
+    and windows_gnupg_pin.get("url")
+    == "https://gnupg.org/ftp/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe"
+    and windows_gnupg_pin.get("sha256")
+    == "ea6f9dee2cccd83287432625b8b399173805add81d27067fcaf019c0c4da1ad8"
+    and "Assert-GnuPGVersion" in windows_toolchain_helper
+    and "gnupg\\$($lock.gnupg.version)" in windows_toolchain_helper,
+    "Windows Java signature verification must use the pinned GnuPG release and exact version check",
+)
 require(
     "URL_HASH SHA256=${MPV_SHA256}" in windows_mpv_block,
     "Windows libmpv fetch must keep URL_HASH enforcement",

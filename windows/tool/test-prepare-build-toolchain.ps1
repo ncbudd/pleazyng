@@ -42,6 +42,9 @@ try {
     $pin = [pscustomobject]@{ sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(); authenticodePublisher = 'Toolchain Test Publisher' }
     Assert-PinnedFile $file $pin
     if ($script:signatureCalls -ne 1) { throw 'Valid-file signature was not checked.' }
+    $shaOnlyPin = [pscustomobject]@{ sha256 = $pin.sha256 }
+    Assert-PinnedFile $file $shaOnlyPin
+    if ($script:signatureCalls -ne 1) { throw 'SHA-256-only GnuPG package unexpectedly used Authenticode.' }
     [IO.File]::AppendAllText($file, 'tampered')
     Expect-Rejection { Assert-PinnedFile $file $pin } 'SHA-256 mismatch*'
     if ($script:signatureCalls -ne 1) { throw 'Tampered bytes reached signature verification.' }

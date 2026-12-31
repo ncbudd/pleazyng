@@ -39,12 +39,14 @@ function Assert-PinnedFile([string]$Path, $Pin) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing pinned tool: $Path" }
     $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($hash -cne $Pin.sha256) { throw "SHA-256 mismatch for $Path; expected $($Pin.sha256), got $hash" }
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate) {
-        throw "Invalid Authenticode signature on $Path ($($signature.Status))."
+    if ($Pin.authenticodePublisher) {
+        $signature = Get-AuthenticodeSignature -LiteralPath $Path
+        if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate) {
+            throw "Invalid Authenticode signature on $Path ($($signature.Status))."
+        }
+        $publisher = $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+        if ($publisher -cne $Pin.authenticodePublisher) { throw "Unexpected publisher for $Path`: $publisher" }
     }
-    $publisher = $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-    if ($publisher -cne $Pin.authenticodePublisher) { throw "Unexpected publisher for $Path`: $publisher" }
 }
 
 function Get-PinnedDownload($Pin) {
@@ -83,6 +85,14 @@ function Assert-ToolVersion([string]$Path, [string]$Version) {
     $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path).ProductVersion
     if ($actual -notmatch ('^' + [regex]::Escape($Version) + '(?:\D|$)')) {
         throw "Unexpected version of $Path`: $actual; expected $Version."
+    }
+}
+
+function Assert-GnuPGVersion([string]$Path, [string]$Version) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing installed tool: $Path" }
+    $output = & $Path --version 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0 -or $output -notmatch ('(?m)^gpg \(GnuPG\) ' + [regex]::Escape($Version) + '(?:\s|$)')) {
+        throw "Unexpected GnuPG version from $Path; expected $Version. Output: $output"
     }
 }
 
@@ -160,6 +170,21 @@ Publish-Environment 'PLEZY_NUGET_EXE' $nuget
 if (($env:PATH -split ';') -notcontains $nugetDirectory) { $env:PATH = "$nugetDirectory;$env:PATH" }
 if ($env:GITHUB_PATH) { [IO.File]::AppendAllText($env:GITHUB_PATH, "$nugetDirectory`n", [Text.UTF8Encoding]::new($false)) }
 Write-Host "Verified NuGet $($lock.nuget.version): $nuget"
+
+$gpgDirectory = Join-Path $InstallRoot "gnupg\$($lock.gnupg.version)"
+$gpg = Join-Path $gpgDirectory 'bin\gpg.exe'
+if (-not (Test-Path -LiteralPath $gpg -PathType Leaf)) {
+    if ($VerifyOnly) { throw "GnuPG is missing. Run windows/tool/prepare-build-toolchain.ps1 before signature-verified Java setup." }
+    $installer = Get-PinnedDownload $lock.gnupg
+    New-Item -ItemType Directory -Path (Split-Path -Parent $gpgDirectory) -Force | Out-Null
+    $process = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$gpgDirectory") -Wait -PassThru -NoNewWindow
+    if ($process.ExitCode -ne 0) { throw "Pinned GnuPG installation failed ($($process.ExitCode))." }
+}
+Assert-GnuPGVersion $gpg $lock.gnupg.version
+$gpgBin = Split-Path -Parent $gpg
+if (($env:PATH -split ';') -notcontains $gpgBin) { $env:PATH = "$gpgBin;$env:PATH" }
+if ($env:GITHUB_PATH) { [IO.File]::AppendAllText($env:GITHUB_PATH, "$gpgBin`n", [Text.UTF8Encoding]::new($false)) }
+Write-Host "Verified GnuPG $($lock.gnupg.version): $gpg"
 
 if ($IncludeInstaller) {
     $innoRoot = Join-Path $InstallRoot "inno-setup\$($lock.innoSetup.version)"
