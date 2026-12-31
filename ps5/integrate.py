@@ -1358,7 +1358,7 @@ extern "C" int pleazyng_drawer(int *cursor,int *selected,const char **titles,con
         titles[i]=row.label.c_str();
         icons[i]=row.badge.c_str();
         if(pos==cursorPos)*cursor=i;
-        if(pos==h.drawerPosition(h.section))*selected=i;
+        if(pos==h.selectedRoute())*selected=i;
     }
     return n;
 }

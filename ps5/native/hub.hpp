@@ -143,6 +143,9 @@ struct Browse {
     string library,libraryName;
     int tab=1,control=-1,split=-1;
     vector<Row> ranked;
+    // Only opaque catalog identities and positions survive a tab change.
+    struct Anchor {string id;int index=0;};
+    std::array<Anchor,6> anchors{};
     int sort=0;
     bool errors=false;
     int number=0;
@@ -157,6 +160,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     std::shared_ptr<Browse> browse=nullptr;
     Route route=Route::Other;
     int section=-1;
+    bool sectionRoot=false;
     string queryText{};
     int key=0;
     bool keyboard=true,splitSearch=false;
@@ -1438,13 +1442,14 @@ struct Hub {
     }
     void show(string title,string hint,bool remember=true,Route route=Route::Other){
         crossPending=false;
+        const bool sameRoot=!remember && page.sectionRoot && page.section==section;
         if(page.homeFeed && dashboard)dropHomeArt();
         if(remember && (!page.rows.empty() || page.browse)){
             if(history.size()>=40)history.erase(history.begin()+1);
             history.push_back(std::move(page));
         }
         title=i18n::text(title,appLanguage);hint=i18n::text(hint,appLanguage);
-        page={title,hint,{},0};page.route=route;page.section=section;++generation;busy=false;
+        page={title,hint,{},0};page.route=route;page.section=section;page.sectionRoot=sameRoot;++generation;busy=false;
     }
     void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0,bool completed=false) {
         // Icons belong to actions, never to translated labels or provider titles.
@@ -1977,6 +1982,7 @@ struct Hub {
         }
         if(pressed==Cross && (held&Cross) && !overlay && !busy && !sensitive && !reading &&
            !mosaic.active && !game.live() && !pairing.provider && !rail() && !evo_keyboard_is_open() &&
+           !(page.browse && page.browse->control>=0) &&
            (page.hold || page.homeFeed || (!page.downloadsDir.empty() && size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download") ||
             (!page.splitSearch && page.gallery && size_t(page.pos)<page.rows.size() && page.rows[page.pos].item))){
             crossPending=true;crossSince=now;crossPos=page.pos;crossVersion=generation;return true;

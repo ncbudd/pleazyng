@@ -18,6 +18,21 @@ int main(){
     assert(card.sample(true,true,start+4*half)==1);
     assert(card.sample(false,true,start+4*half)==0);
     assert(card.sample(false,false,start+5*half)==0);
+    Guide guide;
+    guide.nearest(100);assert(guide.col==-1);
+    guide.stations.resize(2);
+    Guide::Program first{},second{};
+    first.start=100;first.end=200;
+    second.start=200;second.end=350;
+    guide.stations[0].shows={first,second};
+    guide.nearest(100);assert(guide.col==0);
+    guide.nearest(199);assert(guide.col==0);
+    guide.nearest(200);assert(guide.col==1);
+    // A gap in the EPG should still land on the nearer program.
+    guide.stations[0].shows[1].start=250;
+    guide.nearest(205);assert(guide.col==0);
+    guide.nearest(245);assert(guide.col==1);
+    guide.row=1;guide.nearest(205);assert(guide.col==-1);
     for(float scale:posterScales){
         GridLayout grid(scale);
         float edge=grid.top+grid.pitch+grid.height;

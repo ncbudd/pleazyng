@@ -26,6 +26,22 @@
     // Freeze the expanded menu until it closes. An arriving server must
     // never move a different command under the user's selection.
     vector<Row> libraryLinks;
+    int selectedLibrary=-1;
+    string activeLibraryKey()const{
+        auto key=[](const Page& p)->string{
+            if(p.browse && !p.browse->library.empty())return "evo://"+p.browse->provider+"/"+p.browse->library;
+            return {};
+        };
+        if(auto id=key(page);!id.empty())return id;
+        for(auto p=history.rbegin();p!=history.rend() && p->section==section;++p){
+            if(auto id=key(*p);!id.empty())return id;
+            if(p->sectionRoot)break;
+        }
+        return {};
+    }
+    int selectedRoute()const{
+        return overlay && selectedLibrary>=0?selectedLibrary:drawerPosition(section);
+    }
     bool groupByServer=true;
     std::set<string> collapsedServers;
     static string libraryServer(const string& id){
@@ -116,9 +132,11 @@
         return tab<0?moreRow:routeRow(tab);
     }
     void openDrawer(bool expanded=false){
-        libraryLinks.clear();
+        libraryLinks.clear();selectedLibrary=-1;
+        auto current=activeLibraryKey();
         if(dashboard && !hiddenBands.count("libraries")){
             auto shortcut=[&](auto& card){
+                if(card.key==current)selectedLibrary=firstLibrary()+int(libraryLinks.size());
                 Row link=card.row;
                 link.label+="  ·  "+link.badge;
                 link.badge="icon_folder_tree";
@@ -139,6 +157,7 @@
                     auto &indices=groups[id];
                     int toggle=firstLibrary()+int(libraryLinks.size());
                     bool closed=collapsedServers.count(id);
+                    if(closed && !current.empty() && libraryServer(current)==id)selectedLibrary=toggle;
                     auto name=cards[indices.front()].row.badge;
                     libraryLinks.push_back({name+(closed?"  +":"  −"),"","icon_folder_tree",
                         [this,id,expanded,toggle,prior=section]{
@@ -167,7 +186,7 @@
                 section=tabIndex("music");trackList("");
             }});
         arrangeDrawer();
-        overlay=true;railCursor=drawerPosition(section);
+        overlay=true;railCursor=selectedRoute();
     }
     void selectDestination(int i,bool replaceStack){
         const bool catalog=i==tabIndex("explore") || i==tabIndex("watchlist") || i==tabIndex("requests");
@@ -181,9 +200,12 @@
             overlay=false;
             if(page.route==Route::Rail)page.pos=i;
             section=i;
-            if(i==tabIndex("settings")){settingsMenu();return;}
-            Action fn=destinations.rows[i].choose;
-            fn();
+            if(i==tabIndex("settings"))settingsMenu();
+            else{
+                Action fn=destinations.rows[i].choose;
+                fn();
+            }
+            if(page.section==i && page.route!=Route::Rail)page.sectionRoot=true;
         };
         if(catalog)catalogAction(select);
         else if(i==tabIndex("settings"))activeProfileAction(select);
@@ -207,13 +229,20 @@
             }
             i=drawerTabs[i];
             if(i>=int(destinations.rows.size())){
+                if(section==i && page.sectionRoot){overlay=false;return;}
                 Action fn=routeRow(i).choose;
-                catalogGrant.clear();overlay=false;section=i;fn();return;
+                catalogGrant.clear();overlay=false;section=i;fn();
+                if(page.section==i)page.sectionRoot=true;
+                return;
             }
         }
         if(i<0 || i>=int(destinations.rows.size()))return;
-        if(overlay && section==i && (i!=tabIndex("discover") || page.homeFeed)){overlay=false;return;}
-        selectDestination(i,overlay);
+        // Reselecting a nested route returns to its destination root. Search
+        // is transient so cancelling the editor restores the previous route.
+        if(overlay && section==i && (page.sectionRoot || page.homeFeed) && selectedLibrary<0){
+            overlay=false;return;
+        }
+        selectDestination(i,overlay && i!=tabIndex("search"));
     }
     bool railInput(uint32_t keys){
         using namespace PadButtons;

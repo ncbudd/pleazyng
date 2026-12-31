@@ -522,7 +522,20 @@ static void dashboardChecks(){
     answer(10,episodes,2);h.back();assert(h.page.browse->tab==4);
     h.input(TouchPad);assert(kb);kb("A & B",context);kb=nullptr;h.update();
     assert(jobs[11].parent=="plzview:search:A%20%26%20B:lib:movies:0");
-    answer(11,episodes,2);h.input(Circle);assert(h.overlay);h.input(Right);
+    answer(11,episodes,2);h.input(Circle);assert(h.overlay);
+    assert(h.railCursor==h.firstLibrary() && h.selectedRoute()==h.firstLibrary());
+    h.activateTab(h.drawerPosition(h.tabIndex("search")));
+    assert(h.page.route==plz::Route::Search && h.section==h.tabIndex("search"));
+    h.input(Circle);assert(h.page.browse && h.page.browse->tab==5 && h.section==h.tabIndex("libraries"));
+    for(int i=0;i<4;++i)h.input(Left);
+    h.input(Cross);assert(jobs[12].parent=="lib:movies:0");
+    evo_provider_item_t reordered[]={episodes[1],episodes[0]};
+    answer(12,reordered,2);
+    assert(h.page.pos==0 && h.page.rows[h.page.pos].label=="Glacier");
+    h.input(Down);h.input(Right);h.input(Up);assert(h.page.browse->control==1);
+    h.input(Right);h.input(Cross);answer(13,&genre,1);
+    h.input(Left);h.input(Cross);answer(14,reordered,2);
+    assert(h.page.pos==1 && h.page.rows[h.page.pos].label=="Summit");
     h.back();assert(h.page.homeFeed && h.section==h.tabIndex("discover"));
     h.input(Cross);assert(h.page.details && h.page.title=="Summit");h.back();
     h.input(L3);assert(h.panes.size()==1 && h.panes[0]=="evo://jellyfin/i:7");h.back();
@@ -555,8 +568,8 @@ static void dashboardChecks(){
     h.railCursor=h.firstLibrary();h.input(Cross);
     assert(h.overlay && h.libraryLinks.size()==5 && h.libraryLinks[1].label.find("Upstairs")==0);
     h.input(Cross);assert(h.libraryLinks.size()==7);h.input(Right);
-    h.input(Options);h.input(Cross);assert(jobs.size()==13);
-    h.home();answer(12,episodes,2);
+    h.input(Options);h.input(Cross);assert(jobs.size()==16);
+    h.home();answer(15,episodes,2);
     assert(!h.dashboard && h.rail());
     server=original;rowLimit=0;
 }
@@ -1589,7 +1602,13 @@ int main(int argc,char** argv){
     h.start();h.update();assert(h.visible && h.page.homeFeed && h.dashboard && !h.dashboard->view.rows.empty());
     h.home();assert(h.page.rows[h.page.pos].label=="Home");
     {
-        plz::Hub drawer;drawer.home();drawer.openDrawer();
+        plz::Hub drawer;drawer.home();
+        drawer.activateTab(drawer.tabIndex("libraries"));
+        assert(drawer.page.route==plz::Route::Libraries && drawer.page.sectionRoot);
+        drawer.podcasts();assert(!drawer.page.sectionRoot);
+        drawer.openDrawer();drawer.activateTab(drawer.drawerPosition(drawer.tabIndex("libraries")));
+        assert(!drawer.overlay && drawer.page.route==plz::Route::Libraries);
+        drawer.home();drawer.openDrawer();
         assert(drawer.shelfLinks.size()==6);
         const int files=int(drawer.destinations.rows.size());
         drawer.railCursor=drawer.drawerPosition(files);

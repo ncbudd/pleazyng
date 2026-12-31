@@ -38,6 +38,19 @@
                 }
                 if(current->errors && page.rows.empty())add("Retry","Try unavailable sources again","",[this]{retryBrowse();},{},nullptr,"Retry");
                 finishBrowse();
+                if(!current->library.empty() && current->number==0 && !page.rows.empty()){
+                    const auto &anchor=current->anchors[current->tab];
+                    page.pos=std::clamp(anchor.index,0,int(page.rows.size())-1);
+                    if(!anchor.id.empty()){
+                        int nearest=-1;
+                        for(int i=0;i<int(page.rows.size());++i){
+                            auto& r=page.rows[i];
+                            if(r.item && r.item->id==anchor.id &&
+                               (nearest<0 || std::abs(i-anchor.index)<std::abs(nearest-anchor.index)))nearest=i;
+                        }
+                        if(nearest>=0)page.pos=nearest;
+                    }
+                }
             }
         }
     }
@@ -87,6 +100,7 @@
         if(!old || !page.browse || old==page.browse)return;
         auto& b=*page.browse;
         b.library=old->library;b.libraryName=old->libraryName;b.tab=old->tab;
+        b.anchors=old->anchors;
         if(!b.library.empty())page.title=b.libraryName;
         b.kind=old->kind;b.source=old->source;b.state=old->state;b.term=old->term;b.sort=old->sort;
         if(!busy)applyBrowse();
@@ -110,11 +124,20 @@
         string arg=encode(term);
         if(arg.size()>398){page.hint="Search is too long";return;}
         string parent=tab==1?library:"plzview:"+string(views[tab])+":"+arg+":"+library;
+        std::array<Browse::Anchor,6> anchors{};
+        if(auto old=page.browse;!remember && old && old->library==library && old->provider==provider){
+            anchors=old->anchors;
+            if(old->tab>=0 && old->tab<5 && size_t(page.pos)<page.rows.size()){
+                auto& row=page.rows[page.pos];
+                anchors[old->tab]={row.item?row.item->id:"",page.pos};
+            }
+        }
         show(title,"Browsing "+provider,remember);
         page.gallery=true;
         auto b=page.browse=std::make_shared<Browse>();
         b->library=library;b->libraryName=title;b->provider=provider;b->parent=parent;b->tab=tab;
-        b->control=tab;b->notice=term;
+        b->control=tab;b->anchors=std::move(anchors);
+        if(!term.empty())page.title=title+"   ·   "+term;
         looking=tab==0?2:1;errors=0;busy=true;
         const int previous=evo_provider_row_limit();
         if(tab==0)evo_provider_set_row_limit(24);
